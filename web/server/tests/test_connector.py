@@ -1124,6 +1124,28 @@ def test_a_report_keeps_only_what_each_field_can_hold(server, paired, admin):
     assert kept().state == "needs-sign-in"
 
 
+def test_a_report_is_unlocked_only_when_it_says_locked_false(server, paired, admin):
+    """Protocol §4.2, S18.5.1: a sealed box goes only to a connector that reports
+    `"locked": false` in as many words; a report without it, or with null or any other
+    value, is read as locked, and nothing sealed is handed over."""
+    jane = make_user(server, "jane").id
+    connection(server, jane)
+
+    def sealed(**body) -> bool:
+        r = paired.call("/connector/v1/report", {"connections": [], **body})
+        assert r.status_code == 200, r.text
+        (c,) = r.json()["connections"]
+        locked = admin.get("/ui/api/settings/connector").json()["locked"]
+        assert locked is (c["sealed"] is None), body
+        return c["sealed"] is not None
+
+    assert sealed(locked=False)
+    for body in ({}, {"locked": None}, {"locked": True}, {"locked": 0}, {"locked": "false"},
+                 {"locked": "no"}, {"locked": []}):  # fmt: skip
+        assert not sealed(**body), body
+    assert sealed(locked=False)
+
+
 def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired):
     """S18.7.1: the sign-in call names a Connection of the paired connector, and an address
     that is the driver's own page; one that can't be read is refused as one that isn't."""

@@ -205,7 +205,8 @@ owner pastes back is exchanged within seconds), `POST /connector/v1/report`.
 the time, the version and the address it came from (item 3 below), marks the connector locked,
 and answers `{"ok": true, "certificate": …}` and nothing more, whatever else the body says; the
 connector runs nothing and posts nothing until it is unlocked. **Unlocked**, the report is the
-action key's:
+action key's and says `"locked": false` in as many words; one under the action key without it,
+or with null or any other value, is taken as locked:
 
 ```json
 {

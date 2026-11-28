@@ -342,7 +342,9 @@ def apply_report(
     with srv.db.tx(unscoped="connector.manage: apply report") as s:
         row = s.get(Connector, row.id)
         _heard(s, row, version, protocol, address)
-        row.locked = bool(body.get("locked", False))
+        # Unlocked only when the report says so in as many words: missing, null or anything
+        # else is read as locked, so no sealed box goes out on a report that didn't say.
+        row.locked = body.get("locked") is not False
         row.pageAddress = _page(body.get("page"))
         # Removed Connections (deleted here, S18.6.4) are listed so the connector deletes
         # their credentials, until it has reported without them once.
