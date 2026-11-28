@@ -1,8 +1,9 @@
 """The base image's digest (requirements S17.8.5): both Dockerfiles pin
 `python:3.14-slim-bookworm` by digest, which moves with each release and on a Debian or
 Python fix. `update` fetches the tag's current digest from Docker Hub, writes it into both
-Dockerfiles and records the move in web/audit.json; `check` warns, without failing, when the
-recorded move is older than 90 days.
+Dockerfiles, records the move in web/audit.json and writes it into the register's row
+(docs/dependencies.md: the date and what the move picked up). `check` fails when the row and
+the record disagree, and warns, without failing, when the recorded move is older than 90 days.
 
     python -m moolakata.dev.base update [--packages]   --packages: diff the Debian packages
     python -m moolakata.dev.base check
@@ -22,6 +23,20 @@ from .audit import AUDIT, record
 DOCKERFILES = (paths.WEB / "install" / "Dockerfile", paths.ROOT / "connector" / "Dockerfile")
 ARG = re.compile(r"^ARG PYTHON=(?P<image>[\w.-]+:[\w.-]+)@(?P<digest>sha256:[0-9a-f]{64})$", re.M)
 WARN_DAYS = 90
+REGISTER = paths.ROOT / "docs" / "dependencies.md"
+# The register's rows naming the base image: the server's, whose last cell ends with the
+# move, and the connector's, which follows it.
+ROWS = re.compile(
+    r"^\| (?P<image>[\w.-]+:[\w.-]+) \| by digest in (the |`connector/)Dockerfile", re.M
+)
+MOVED = re.compile(
+    r"^(?P<head>\| (?P<image>[\w.-]+:[\w.-]+) \| by digest in the Dockerfile \|.*)"
+    r"Last moved: (?P<date>\d{4}-\d{2}-\d{2})[^|]*\|$",
+    re.M,
+)
+# The packages carrying what S17.8.5 names (OpenSSL, zlib, libjpeg, expat, SQLite), which the
+# row names by version; the rest it counts.
+SECURITY = re.compile(r"^(openssl|libssl\d|zlib1g|libjpeg|libexpat1|libsqlite3)")
 
 
 def pinned() -> tuple[str, str]:
@@ -31,11 +46,13 @@ def pinned() -> tuple[str, str]:
     return m["image"], m["digest"]
 
 
-def current_digest(image: str) -> str:
+def current_digest(image: str) -> tuple[str, str]:
+    """The tag's digest on Docker Hub, and the date it was built."""
     name, tag = image.split(":", 1)
     url = f"https://hub.docker.com/v2/repositories/library/{name}/tags/{tag}"
     with urllib.request.urlopen(url, timeout=30) as r:
-        return json.load(r)["digest"]
+        info = json.load(r)
+    return info["digest"], str(info.get("last_updated") or "")[:10]
 
 
 def packages(ref: str) -> dict[str, str]:
@@ -46,25 +63,78 @@ def packages(ref: str) -> dict[str, str]:
     return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
 
 
+def changed(before: dict[str, str], after: dict[str, str]) -> dict[str, tuple[str, str]]:
+    return {
+        name: (before.get(name, "—"), after.get(name, "—"))
+        for name in sorted(set(before) | set(after))
+        if before.get(name) != after.get(name)
+    }
+
+
+def picked_up(moves: dict[str, tuple[str, str]] | None) -> str:
+    """What a move picked up, as the register's row says it."""
+    if moves is None:
+        return "the packages not compared"
+    if not moves:
+        return "no Debian package changed"
+    named = [f"{n} {a} → {b}" for n, (a, b) in moves.items() if SECURITY.match(n)]
+    count = f"{len(moves)} Debian package{'s' if len(moves) != 1 else ''}"
+    return f"picked up {count}" + (f", among them {', '.join(named)}" if named else "")
+
+
+def write_register(text: str, image: str, moved: str, built: str, what: str) -> str:
+    """The register with its base image rows naming `image`, and the server's row's last
+    move rewritten."""
+    m = MOVED.search(text)
+    if not m:
+        raise SystemExit(f"no base image row with `Last moved:` in {REGISTER.name}")
+    was = m["image"]
+    tags = f"from {was.split(':', 1)[1]} to {image.split(':', 1)[1]}, " if was != image else ""
+    from_hub = f" (Docker Hub's build of {built})" if built else ""
+    row = f"{m['head']}Last moved: {moved}, {tags}{what}{from_hub} |"
+    text = text[: m.start()] + row + text[m.end() :]
+    return ROWS.sub(lambda r: r[0].replace(r["image"], image, 1), text)
+
+
 def cmd_update(diff_packages: bool) -> int:
     image, old = pinned()
-    new = current_digest(image)
+    new, built = current_digest(image)
+    rec = record()
+    moves = None
     if new == old:
         print(f"{image} is at the current digest already ({old[:19]}…)")
+        if (rec.get("base") or {}).get("digest") == new:
+            # Nothing moved, and the move is recorded already: its date stays (S17.8.5).
+            return 0
     else:
         for path in DOCKERFILES:
             text = path.read_text()
             path.write_text(ARG.sub(f"ARG PYTHON={image}@{new}", text))
         print(f"{image}: {old[:19]}… → {new[:19]}… in {len(DOCKERFILES)} Dockerfiles")
         if diff_packages:
-            before, after = packages(f"{image}@{old}"), packages(f"{image}@{new}")
-            for name in sorted(set(before) | set(after)):
-                if before.get(name) != after.get(name):
-                    print(f"  {name}: {before.get(name, '—')} → {after.get(name, '—')}")
-    rec = record()
-    rec["base"] = {"image": image, "digest": new, "movedAt": dt.date.today().isoformat()}
+            moves = changed(packages(f"{image}@{old}"), packages(f"{image}@{new}"))
+            for name, (a, b) in moves.items():
+                print(f"  {name}: {a} → {b}")
+    today = dt.date.today().isoformat()
+    rec["base"] = {"image": image, "digest": new, "movedAt": today}
     AUDIT.write_text(json.dumps(rec, indent=2, sort_keys=True) + "\n")
+    what = picked_up(moves) if new != old else "already the current digest"
+    REGISTER.write_text(write_register(REGISTER.read_text(), image, today, built, what))
+    print(f"recorded in {AUDIT.relative_to(paths.ROOT)} and {REGISTER.relative_to(paths.ROOT)}")
     return 0
+
+
+def register_problems(text: str, image: str, moved: str) -> list[str]:
+    """Where the register's base image rows disagree with the pinned image and its move."""
+    m = MOVED.search(text)
+    if not m:
+        return ["no base image row with `Last moved:`"]
+    out = [
+        f"a row names {r['image']}, not {image}" for r in ROWS.finditer(text) if r["image"] != image
+    ]
+    if m["date"] != moved:
+        out.append(f"the row says last moved {m['date']}, web/audit.json {moved}")
+    return out
 
 
 def cmd_check() -> int:
@@ -77,6 +147,11 @@ def cmd_check() -> int:
             "run `web/dev.sh base-update`"
         )
         return 0
+    problems = register_problems(REGISTER.read_text(), image, moved)
+    if problems:
+        print(f"{REGISTER.relative_to(paths.ROOT)} disagrees with web/audit.json:", file=sys.stderr)
+        print("\n".join("  " + p for p in problems), file=sys.stderr)
+        return 1
     age = (dt.date.today() - dt.date.fromisoformat(moved)).days
     if age > WARN_DAYS:
         print(

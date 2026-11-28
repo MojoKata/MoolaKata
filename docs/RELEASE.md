@@ -126,10 +126,10 @@ an earlier one between releases.
    web/dev.sh base-update --packages
    ```
 
-   It writes the new digest into both Dockerfiles and records the move in `web/audit.json`.
-   It also prints the Debian packages that changed, for the commit message and the release
-   notes. Bring the base image's row in `docs/dependencies.md` up to date by hand: the date
-   it last moved and what the move picked up.
+   It writes the new digest into both Dockerfiles, records the move in `web/audit.json` and
+   rewrites the base image's row in `docs/dependencies.md` (the date it last moved and what
+   the move picked up; `web/check` fails when the two disagree). It also prints the Debian
+   packages that changed, for the commit message and the release notes.
 4. **Regenerate what carries the version**: the API's OpenAPI document (S13.8.9), in a few
    seconds. (The generated mockup isn't committed: CI builds it, with the version, on the
    release's pull request.)

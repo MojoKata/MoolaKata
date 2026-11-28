@@ -114,7 +114,9 @@
       and between releases when Debian or Python publishes a fix for something the image
       uses (OpenSSL, zlib, libjpeg, expat, SQLite, Python itself): `web/dev.sh base-update`
       fetches the tag's current digest, writes it into the Dockerfile and the register
-      (`docs/dependencies.md`, with the date and what the move picked up), and prints the
-      Debian packages that changed between the two for the commit message. `web/check`
-      warns, without failing, when the pinned digest is older than 90 days, since the check
-      needs the network and a release shouldn't fail on it.
+      (`docs/dependencies.md`, with the date and what the move picked up: the OpenSSL,
+      zlib, libjpeg, expat and SQLite packages by version, the rest counted), records the
+      move in `web/audit.json`, and prints the Debian packages that changed between the two
+      for the commit message. `web/check` fails when the register's row and the recorded
+      move disagree, and warns, without failing, when the pinned digest is older than 90
+      days, since the check needs the network and a release shouldn't fail on it.

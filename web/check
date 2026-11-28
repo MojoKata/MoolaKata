@@ -54,7 +54,7 @@ if want static; then
 step "uv.lock matches pyproject.toml" bash -c "cd '$SERVER' && uv lock --check --quiet"
 step "every dependency has amd64 and arm64 wheels" py python -m moolakata.dev.wheels
 step "the dependency register is audited (S17.2.1)" py python -m moolakata.dev.audit check
-step "the base image's age (a warning only)" py python -m moolakata.dev.base check
+step "the base image's register row (S17.8.5), and its age (a warning)" py python -m moolakata.dev.base check
 step "vendored browser libraries" python3 "$WEB/ui/vendor/vendor.py" extract
 step "ruff" py ruff check src tests ../ui/mockup ../ui/kit ../../docs/mockups ../../connector
 step "ruff format" py ruff format --check --quiet src tests ../ui/mockup ../ui/kit ../../docs/mockups ../../connector
