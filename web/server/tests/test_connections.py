@@ -287,6 +287,20 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         r = make(c, "Conn", driver="ofx-direct", label=f"CU {url}", settings={**base, "url": url})
         assert r.status_code == 200, (url, r.text)
         assert r.json()["host"] == "ofx.cu.example" and r.json()["address"] == url.strip()
+    # A sign-in in the address is refused, made or changed: it goes in the credentials.
+    words = "An https address, without a user name or password: those go in the credentials."
+    signed_in = ("https://jane:pw@ofx.cu.example/ofx", "https://jane@ofx.cu.example/ofx",
+                 "https://:pw@ofx.cu.example/ofx", "https://@ofx.cu.example/ofx")  # fmt: skip
+    for url in signed_in:
+        r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "url": url})
+        assert r.status_code == 422, url
+        e = r.json()["errors"][0]
+        assert (e["field"], e["code"], e["message"]) == ("settings.url", "settings-invalid", words)
+    made = make(c, "Conn", driver="ofx-direct", label="CU 3", settings=base).json()
+    r = change(c, "Conn", made, label="CU 3", settings={**base, "url": signed_in[0]})
+    assert r.status_code == 422 and r.json()["errors"][0]["message"] == words
+    mine = c.get("/ui/api/profile/connections").json()["items"]
+    assert [x["address"] for x in mine if x["id"] == made["id"]] == [base["url"]]
     made = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "days": 30}).json()
     out = paired.call("/connector/v1/report", {"locked": False, "connections": []}).json()
     (conn,) = [x for x in out["connections"] if x["id"] == made["id"]]

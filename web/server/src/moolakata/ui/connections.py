@@ -93,15 +93,21 @@ def connector_info(request: Request, c: Caller = Depends(caller)):
         return _info(s)
 
 
-def _https_host(address: str) -> bool:
+def _address_refused(address: str) -> str | None:
+    """Why an institution's server address is refused, or None: where its credentials go,
+    over https only (S18.9.1, S18.7.3, R3.11), and never with a sign-in of its own in it."""
     from urllib.parse import urlsplit
 
     try:
         u = urlsplit(address)
         u.port  # noqa: B018 - a port that isn't a number raises here
     except ValueError:
-        return False
-    return u.scheme == "https" and bool(u.hostname)
+        return "An https address."
+    if u.scheme != "https" or not u.hostname:
+        return "An https address."
+    if "@" in u.netloc:
+        return "An https address, without a user name or password: those go in the credentials."
+    return None
 
 
 def _check_settings(driver: str, settings: dict) -> dict:
@@ -130,9 +136,9 @@ def _check_settings(driver: str, settings: dict) -> dict:
         if len(v) > 500:
             errors.append(FieldError(f"settings.{key}", "settings-invalid", "Too long."))
             continue
-        if ADDRESS.get(driver) == key and not _https_host(v.strip()):
-            # Where its credentials go, over https only (S18.9.1, S18.7.3, R3.11).
-            errors.append(FieldError(f"settings.{key}", "settings-invalid", "An https address."))
+        why = _address_refused(v.strip()) if ADDRESS.get(driver) == key else None
+        if why:
+            errors.append(FieldError(f"settings.{key}", "settings-invalid", why))
             continue
         out[key] = v.strip()
     if errors:
