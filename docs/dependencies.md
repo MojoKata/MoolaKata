@@ -23,10 +23,11 @@ server's own HTTP client, not native code or a library's own client. So:
    nothing to find afterwards, so the run is traced by `strace` through every process it
    starts, and every connect and send (`connect`, `sendto`, `sendmsg`, `sendmmsg`) is judged by
    its destination: one that is neither a Unix socket nor loopback, by Python or native code,
-   fails the run. The audit needs `strace` and `unshare` on the machine.
-2. **`web/check` only checks that the audit happened**: the hashes above must match the
-   files, which costs nothing. The audit itself runs when a dependency changes, not on every
-   test cycle.
+   fails the run. The audit needs `strace` and an unprivileged user namespace on the machine
+   (`unshare -U -n`, which some distributions turn off).
+2. **`web/check` only checks that the audit happened**: the hashes in `web/audit.json` must
+   match the files, which costs nothing, and that check is the gate. The audit itself is run
+   by hand, on a developer's machine, when a dependency changes; no CI job runs it.
 3. **A finding is recorded here, with its switch.** A library that *can* reach out is marked
    **egress** in its Risks column with what turns it off and where MoolaKata does so; a
    library that is *known* to send telemetry is marked **telemetry** as well, and is the first

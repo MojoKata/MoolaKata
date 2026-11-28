@@ -87,10 +87,13 @@ which the projects on one development machine share its large downloads and VMs,
 they need of it. Its `status` is the first step on a machine: it lists what the machine lacks for
 MoolaKata (`.coworker/deps.json`, each need with its reason) and the command for each.
 
-Needs Python 3 and curl (and `strace` for `web/dev.sh audit`); `setup` installs the pinned [uv](https://docs.astral.sh/uv/) (by the
+Needs Python 3 and curl; `setup` installs the pinned [uv](https://docs.astral.sh/uv/) (by the
 hashes in `web/install/build-requirements.txt`, into a venv of its own in `web/.tools`), which
 brings Python 3.14, and fetches the pinned Deno and Playwright's headless Chromium, each
 checked against its SHA-256 in `web/pins` before it is unpacked (Chromium's for amd64 only).
+`web/dev.sh audit`, run by hand when a dependency changes (`docs/dependencies.md`), also needs
+`strace` and an unprivileged user namespace (`unshare -U -n`); `web/check` gates on the hashes
+it records in `web/audit.json`, and no CI job runs the audit itself.
 
 ```
 coworker/bin/coworker status     # once per machine: what it lacks, and how to add it
