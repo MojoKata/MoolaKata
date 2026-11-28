@@ -80,8 +80,9 @@ NOISE = {
         ANY,
     ),
 }  # fmt: skip
-# Documentation sites by their host's nature, and the names reserved for examples (RFC 2606),
-# with every name under them.
+# Matched by domain, not by exact host, as the rest are: every name under readthedocs.io (or
+# .org) is a project's built documentation and nothing else, and the names reserved for
+# examples (RFC 2606, RFC 6761) never resolve to anyone's endpoint.
 NOISE_DOMAINS = re.compile(
     r"(^|\.)(readthedocs\.(io|org)|example\.(com|org|net)|example|test|invalid|localhost)$"
 )
