@@ -394,7 +394,7 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
                     "cost": -0.65,
                 },
             ],
-        },  # fmt: skip
+        },
         {
             "activityId": 4,
             "time": when.format(3),
@@ -422,7 +422,7 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
             "type": "SMA_ADJUSTMENT",
             "description": "SMA ADJ",
             "netAmount": 12.5,
-        },  # fmt: skip
+        },
     ]
     positions = [
         {"instrument": option(), "longQuantity": 1, "shortQuantity": 0, "marketValue": 320},
@@ -432,7 +432,7 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
             "longQuantity": 2,
             "shortQuantity": 2,
             "marketValue": 0,
-        },  # fmt: skip
+        },
     ]
     r = schwab_run(txns, positions)
     assert r.state == "ok"
