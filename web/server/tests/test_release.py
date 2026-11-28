@@ -295,3 +295,110 @@ def test_a_pull_request_that_changes_what_goes_into_the_images_builds_them():
     for path in [*sorted(server | connector), "web/install/smoke.sh", "connector/Dockerfile"]:
         assert covered(path) or covered(path + "/x"), f"a change to {path} isn't smoke-run"
     assert covered("web/install/Dockerfile") and covered(workflow)
+
+
+# --- web/release.sh, in a throwaway clone whose `upstream` is a local MojoKata/MoolaKata ------
+
+INSTALL_FILES = {
+    "web/install/compose.yaml": "services: {}\n",
+    "web/install/compose.tls.yaml": "services: {tls: {}}\n",
+    "web/install/moolakata.toml": "mode = 'proxy'\n",
+    "web/install/proxy/Caddyfile": "moolakata.home {}\n",
+}
+
+
+class Clone:
+    """A clone with web/release.sh, its main at a release's commit, pushed to `upstream`."""
+
+    def __init__(self, fakes: Fakes):
+        self.fakes = fakes
+        self.dir = fakes.tmp / "clone"
+        upstream = fakes.tmp / "hub" / "MojoKata" / "MoolaKata.git"
+        upstream.mkdir(parents=True)
+        self.git("init", "-q", "--bare", str(upstream), cwd=upstream)
+        self.dir.mkdir()
+        self.git("init", "-q")
+        for name in ("release.sh", "uv-path", "install/build-requirements.txt"):
+            (self.dir / "web" / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.dir / "web" / name).write_bytes((paths.WEB / name).read_bytes())
+        self.commit("Release 0.2.0 (#9)", {"web/VERSION": "0.2.0\n", **INSTALL_FILES})
+        self.git("remote", "add", "upstream", str(upstream))
+        self.git("push", "-q", "upstream", "main")
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        done = self.fakes.run(["git", *args], cwd=cwd or self.dir)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    def commit(self, subject: str, files: dict[str, str]) -> str:
+        for name, text in files.items():
+            (self.dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.dir / name).write_text(text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-verify", "-m", subject)
+        return self.git("rev-parse", "HEAD")
+
+    def release(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
+        return self.fakes.run(
+            ["bash", str(self.dir / "web" / "release.sh"), *args], self.dir, stdin
+        )
+
+
+@pytest.fixture
+def clone(fakes) -> Clone:
+    return Clone(fakes)
+
+
+def _check_runs(*ids: int) -> dict:
+    return {"when": ["run list", "--workflow check", "--branch main"],
+            "json": [{"databaseId": i} for i in ids]}  # fmt: skip
+
+
+def test_sign_shows_main_s_passing_check_and_asks_before_signing(clone):
+    """§5: the release's commit on main, its check passed: the commit, the run, and a question;
+    answered no, nothing is signed."""
+    head = clone.git("rev-parse", "HEAD")
+    clone.fakes.gh(_check_runs(4242))
+    done = clone.release("sign", "0.2.0", stdin="n\n")
+    assert done.returncode == 1 and "nothing done" in done.stderr
+    assert f"commit  {head[:7]} Release 0.2.0 (#9)" in done.stdout
+    assert "check   passed on main: https://github.com/MojoKata/MoolaKata/actions/runs/4242" in (
+        done.stdout
+    )
+    (call,) = clone.fakes.gh_calls()
+    assert call[call.index("--commit") + 1] == head and "success" in call
+    assert clone.git("tag", "-l") == ""
+
+
+def test_sign_refuses_a_commit_that_isn_t_on_main(clone):
+    """S17.10.2.1: a tag pushed on a commit no pull request merged would upload it with the tag
+    and build code nobody reviewed; refused before gh is asked or anything signed."""
+    clone.git("switch", "-q", "-c", "fix")
+    commit = clone.commit("an unpushed fix", {"web/server.py": "pass\n"})
+    clone.fakes.gh(_check_runs(4242))
+    for target in ("HEAD", commit, "fix"):
+        done = clone.release("sign", "0.2.0", target, stdin="y\ny\n")
+        assert done.returncode == 1
+        assert f"{commit[:12]} isn't on MojoKata/MoolaKata's main" in done.stderr
+    assert clone.fakes.gh_calls() == [] and clone.git("tag", "-l") == ""
+
+
+def test_sign_refuses_a_commit_main_s_check_hasn_t_passed(clone):
+    """release.yml would stop at the screenshots step; sign stops first, before signing."""
+    clone.fakes.gh(_check_runs())
+    done = clone.release("sign", "0.2.0", stdin="y\ny\n")
+    assert done.returncode == 1
+    assert "main's check hasn't passed on" in done.stderr
+    assert clone.git("tag", "-l") == ""
+
+
+def test_sign_takes_an_earlier_commit_of_main(clone):
+    """§5 step 1: something merged after the release's pull request; its commit is still on
+    main, and is the one shown."""
+    release = clone.git("rev-parse", "HEAD")
+    clone.commit("Something else (#10)", {"web/other.txt": "x\n"})
+    clone.git("push", "-q", "upstream", "main")
+    clone.fakes.gh(_check_runs(7))
+    done = clone.release("sign", "0.2.0", release[:10], stdin="n\n")
+    assert f"commit  {release[:7]} Release 0.2.0 (#9)" in done.stdout
+    assert "nothing done" in done.stderr

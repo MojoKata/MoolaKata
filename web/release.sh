@@ -25,8 +25,9 @@ The steps of docs/RELEASE.md that run from a terminal, in their order. Each chec
 can first, and asks before anything that can't be taken back.
 
   sign VERSION [COMMIT]
-               §5: sign the tag vVERSION on MojoKata's main (or COMMIT) with your GPG
-               key, check the signature, then push it, which starts release.yml
+               §5: sign the tag vVERSION on MojoKata's main (or COMMIT, one on main
+               whose check passed) with your GPG key, check the signature, then push
+               it, which starts release.yml
   watch VERSION
                §6: follow the tag's release.yml run, then list the draft's files
   check VERSION
@@ -116,20 +117,29 @@ verify_image() {
 
 cmd_sign() {
   version_arg "${1:-}"
-  need git gpg
-  local version=$1 up commit tagger key
+  need git gpg gh
+  local version=$1 up commit run tagger key
   up=$(remote)
   git -C "$ROOT" fetch -q "$up"
   commit=$(git -C "$ROOT" rev-parse --verify "${2:-$up/main}^{commit}")
+  # A release is a tag on main (§5): a commit no pull request merged would be uploaded by
+  # the tag's push and built from code nobody reviewed.
+  git -C "$ROOT" merge-base --is-ancestor "$commit" "$up/main" ||
+    die "${commit:0:12} isn't on $REPO's main: tag the release's merged commit (§5)"
   [[ "$(git -C "$ROOT" show "$commit:web/VERSION")" == "$version" ]] ||
     die "web/VERSION at ${commit:0:12} says $(git -C "$ROOT" show "$commit:web/VERSION"), not $version (§3)"
   [[ -z "$(git -C "$ROOT" ls-remote --tags "$up" "refs/tags/v$version")" ]] ||
     die "v$version is already on $REPO (§11 says how to delete a wrong one)"
   ! git -C "$ROOT" rev-parse -q --verify "refs/tags/v$version" >/dev/null ||
     die "v$version is already a tag here, never pushed: git tag -d v$version to start again"
+  # The same question release.yml asks before it builds (§6), asked before anything is signed.
+  run=$(gh run list -R "$REPO" --workflow check --branch main --commit "$commit" \
+    --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  [[ -n $run ]] || die "main's check hasn't passed on ${commit:0:12}, so release.yml would refuse it (§6)"
   tagger=$(git -C "$ROOT" var GIT_COMMITTER_IDENT | sed -E 's/ [0-9]+ [-+][0-9]{4}$//')
   key=$(git -C "$ROOT" config user.signingkey || echo "gpg's default key")
   echo "commit  $(git -C "$ROOT" log -1 --format='%h %s' "$commit")"
+  echo "check   passed on main: https://github.com/$REPO/actions/runs/$run"
   echo "tagger  $tagger"
   echo "key     $key"
   echo "GitHub shows the tag Verified only if that key is on your account and the email is"

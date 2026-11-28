@@ -247,11 +247,13 @@ and tagged again under the same version (§11). Once published, the release is i
 can still change. GitHub's **Draft a new release** form isn't used at any point, because a
 tag it makes carries no signature.
 
-`web/release.sh sign 0.2.0` does the three steps below. It checks that `web/VERSION` says
-`0.2.0` on the commit it tags (MojoKata's `main`) and that no `v0.2.0` exists yet, shows the
-commit, the tagger and the key, and asks before signing and again before pushing. To tag
-another commit (step 1), give it as well: `web/release.sh sign 0.2.0 <commit>`. Run it where your own GPG key and
-your own push access are, since the tag carries the signature of whoever runs it.
+`web/release.sh sign 0.2.0` does the three steps below. It checks that the commit it tags
+(MojoKata's `main`) is on `main` and that `main`'s `check` passed on it, as `release.yml` does
+before it builds, that `web/VERSION` says `0.2.0` there and that no `v0.2.0` exists yet. It
+shows the commit, its check run, the tagger and the key, and asks before signing and again
+before pushing. To tag another commit of `main` (step 1), give it as well: `web/release.sh
+sign 0.2.0 <commit>`. Run it where your own GPG key and your own push access are, since the
+tag carries the signature of whoever runs it.
 
 1. **Find the release's commit**:
 
