@@ -8,6 +8,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -32,3 +34,14 @@ for _name in (
     "admin_client",
 ):
     globals()[_name] = getattr(server_conftest, _name)
+
+
+@pytest.fixture
+def money(server, admin_client, client):
+    """A MoolaKata whose address is known, so it makes pairing codes; with an admin's client
+    and a user's."""
+    from moolakata import settings
+
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "publicUrl", server_conftest.ORIGIN, None)
+    return server, admin_client, client

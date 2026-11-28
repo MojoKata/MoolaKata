@@ -206,17 +206,16 @@ def cmd_unlock(args) -> int:
     return 0
 
 
-def cmd_simple(what: str):
-    def run(args) -> int:
-        out = _ask({"command": what})
-        if what == "status":
-            for k, v in out.items():
-                print(f"{k}: {v}")
-        else:
-            print(what + "ed" if what != "lock" else "locked")
-        return 0
+def cmd_status(args) -> int:
+    for k, v in _ask({"command": "status"}).items():
+        print(f"{k}: {v}")
+    return 0
 
-    return run
+
+def cmd_lock(args) -> int:
+    _ask({"command": "lock"})
+    print("locked")
+    return 0
 
 
 def cmd_pair(args) -> int:
@@ -243,6 +242,13 @@ def cmd_connect(args) -> int:
         if not name:
             break
         creds[name] = getpass.getpass(f"{name}: ")
+        # A blank credential is refused at its field, never filed as one (R3.11).
+        if not creds[name].strip():
+            print(f"refused: {name} is blank; nothing filed", file=sys.stderr)
+            return 1
+    if not creds:
+        print("refused: no credentials typed; nothing filed", file=sys.stderr)
+        return 1
     _ask({"command": "connect", "id": args.id, "credentials": creds, "host": where["host"]})
     print(f"filed in the vault, bound to {hosts}")
     return 0
@@ -252,8 +258,8 @@ COMMANDS = {
     "serve": ("run the connector (the default)", lambda: cmd_serve, None),
     "init": ("make the vault and show its words", lambda: cmd_init, None),
     "unlock": ("unlock the vault with its words", lambda: cmd_unlock, None),
-    "lock": ("lock the vault", lambda: cmd_simple("lock"), None),
-    "status": ("what the connector is doing", lambda: cmd_simple("status"), None),
+    "lock": ("lock the vault", lambda: cmd_lock, None),
+    "status": ("what the connector is doing", lambda: cmd_status, None),
     "unpair": ("forget the paired server and its credentials", lambda: cmd_unpair, None),
     "reset": ("a new vault with new words (the old one is lost)", lambda: cmd_reset, None),
     "pair": ("pair with MoolaKata, with the code Settings shows", lambda: cmd_pair, "code"),
