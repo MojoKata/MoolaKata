@@ -5,6 +5,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,7 @@ WORKFLOW = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "release.yml")
 GHCR = "ghcr.io/mojokata"
 HUB = "docker.io/mojokata"
 IMAGES = ("moolakata", "moolakata-connector")
+GUARD = paths.WEB / "tag-guard.sh"
 
 # A registry and a Docker CLI in one: each tag's digest in a JSON file, every call logged with
 # the Docker config it ran under. A pushed image's digest is new for each build (FAKE_BUILD),
@@ -47,7 +49,10 @@ elif args[0] in ("tag", "pull"):
     code = 0 if args[0] == "tag" or args[-1] in refs else 1
 elif args[:3] == ["buildx", "imagetools", "inspect"]:
     ref, form = args[3], args[args.index("--format") + 1] if "--format" in args else ""
-    if ref not in refs:
+    if ref in state.get("fail", {}):
+        print(state["fail"][ref], file=sys.stderr)
+        code = 1
+    elif ref not in refs:
         print(f"ERROR: {ref}: not found", file=sys.stderr)
         code = 1
     elif "json .Manifest" in form:
@@ -146,6 +151,12 @@ class Fakes:
         state["refs"] = refs
         self.docker_state.write_text(json.dumps(state))
 
+    def fail(self, ref: str, error: str):
+        """The registry answers this error for ref's inspect."""
+        state = json.loads(self.docker_state.read_text())
+        state.setdefault("fail", {})[ref] = error
+        self.docker_state.write_text(json.dumps(state))
+
     def docker_calls(self) -> list[dict]:
         return json.loads(self.docker_state.read_text())["log"]
 
@@ -185,11 +196,13 @@ def _run_step(fakes: Fakes, job: str, name: str, build: str = "1") -> subprocess
     checkout = fakes.tmp / "checkout"
     (checkout / "web").mkdir(parents=True, exist_ok=True)
     (checkout / "web" / "VERSION").write_text("0.2.0\n")
+    shutil.copy(GUARD, checkout / "web")
     return fakes.run(
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _step(job, name)],
         cwd=checkout, FAKE_BUILD=build, GITHUB_REF_NAME="v0.2.0",
         GITHUB_REPOSITORY_OWNER="MojoKata", GITHUB_ACTOR="releaser",
         GITHUB_OUTPUT=str(fakes.tmp / "output"), TOKEN="t", HUB_USER="mojokata", HUB_TOKEN="h",
+        GITHUB_ACTIONS="true",
     )  # fmt: skip
 
 
@@ -225,8 +238,10 @@ def test_a_build_pushes_its_architecture_until_the_version_is_joined(fakes):
     before, calls = fakes.refs, len(fakes.docker_calls())
     done = _push(fakes, build="3")
     assert done.returncode == 1
-    assert "ghcr.io/mojokata/moolakata-connector:0.2.0 exists" in done.stdout
-    assert "never run again" in done.stdout
+    assert (
+        f"::error::{GHCR}/moolakata-connector:0.2.0 is already {_sha('joined')}: a version's tag "
+        "never moves"
+    ) in done.stdout
     assert fakes.refs == before
     assert [c["args"][0] for c in fakes.docker_calls()[calls:]] == ["login", "buildx", "buildx"]
 
@@ -268,6 +283,61 @@ def test_an_unset_docker_hub_copies_nothing(fakes):
                      cwd=fakes.tmp, HUB_USER="", HUB_TOKEN="")  # fmt: skip
     assert done.returncode == 0 and "Docker Hub isn't set up" in done.stdout
     assert fakes.docker_calls() == []
+
+
+NOT_FOUND = f"ERROR: {GHCR}/moolakata:0.2.0: not found"
+DOWN = 'ERROR: failed to do request: Head "https://ghcr.io/v2/": dial tcp: i/o timeout'
+UNKNOWN = "ERROR: denied: permission_denied: the token can't read it"
+
+
+@pytest.mark.parametrize(
+    ("answer", "digest", "ok", "says"),
+    [
+        (None, "", True, ""),
+        (None, _sha("joined"), True, ""),
+        (_sha("joined"), _sha("joined"), True, ""),
+        (_sha("joined"), "", False, f"is already {_sha('joined')}: a version's tag never moves"),
+        (_sha("joined"), _sha("x"), False, f"is already {_sha('joined')}, not {_sha('x')}"),
+        (DOWN, "", False, "didn't say whether ghcr.io/mojokata/moolakata:0.2.0 exists"),
+        (UNKNOWN, _sha("joined"), False, UNKNOWN),
+        (f"{DOWN}\n{NOT_FOUND}", "", True, ""),
+        (f"{NOT_FOUND}\n{DOWN}", "", False, DOWN),
+    ],
+    ids=["no tag", "no tag, a digest to write", "the same digest", "a tag that must be absent",
+         "another digest", "the registry down", "words it doesn't know",
+         "not found, said last", "not found, then an error"],
+)  # fmt: skip
+def test_the_guard_goes_ahead_only_on_no_tag_or_the_same_digest(fakes, answer, digest, ok, says):
+    """S17.8.2, failing closed: only the registry's own "not found" counts as no tag; any
+    other answer stops with the command's own words, and the step is run again (§11)."""
+    ref = f"{GHCR}/moolakata:0.2.0"
+    if answer and answer.startswith("sha256:"):
+        fakes.refs = {ref: answer}
+    elif answer:
+        fakes.fail(ref, answer)
+    done = fakes.run(["bash", str(GUARD), ref, *([digest] if digest else [])], fakes.tmp)
+    assert (done.returncode == 0) is ok, done.stderr
+    assert says in done.stderr and (ok or done.stderr.startswith("tag-guard.sh: "))
+    assert fakes.refs == ({ref: answer} if answer and answer.startswith("sha256:") else {})
+
+
+@pytest.mark.parametrize(
+    ("step", "ref", "refs"),
+    [
+        (_push, f"{GHCR}/moolakata:0.2.0", {}),
+        (_join, f"{GHCR}/moolakata:0.2.0", _per_arch("1")),
+        (_copy, f"{HUB}/moolakata:0.2.0", {f"{GHCR}/{i}:0.2.0": _sha(i) for i in IMAGES}),
+    ],
+    ids=["build", "join", "docker hub"],
+)
+def test_a_registry_that_doesn_t_answer_stops_the_step_before_it_writes(fakes, step, ref, refs):
+    fakes.refs = refs
+    fakes.fail(ref, DOWN)
+    done = step(fakes)
+    assert done.returncode == 1
+    assert f"::error::the registry didn't say whether {ref} exists" in done.stdout
+    assert DOWN in done.stdout
+    assert fakes.refs == refs, "nothing pushed, joined or copied"
 
 
 def _copied(dockerfile: Path, context: str) -> set[str]:
@@ -318,9 +388,9 @@ class Clone:
         self.git("init", "-q", "--bare", str(upstream), cwd=upstream)
         self.dir.mkdir()
         self.git("init", "-q")
-        for name in ("release.sh", "uv-path", "install/build-requirements.txt"):
+        for name in ("release.sh", "tag-guard.sh", "uv-path", "install/build-requirements.txt"):
             (self.dir / "web" / name).parent.mkdir(parents=True, exist_ok=True)
-            (self.dir / "web" / name).write_bytes((paths.WEB / name).read_bytes())
+            shutil.copy(paths.WEB / name, self.dir / "web" / name)
         self.commit("Release 0.2.0 (#9)", {"web/VERSION": "0.2.0\n", **INSTALL_FILES})
         self.git("remote", "add", "upstream", str(upstream))
         self.git("push", "-q", "upstream", "main")
@@ -509,6 +579,15 @@ def test_copy_refuses_a_docker_hub_tag_of_another_digest(clone):
     assert f"{HUB}/moolakata-connector:0.2.0 is already {_sha('another')}" in done.stderr
     made = [c["args"] for c in clone.fakes.docker_calls()]
     assert not [a for a in made if a[0] == "login" or "create" in a]
+
+
+def test_copy_stops_when_docker_hub_doesn_t_answer(clone):
+    clone.fakes.refs = {f"{GHCR}/{image}:0.2.0": _sha(image) for image in IMAGES}
+    clone.fakes.fail(f"{HUB}/moolakata:0.2.0", DOWN)
+    done = clone.release("copy", "0.2.0")
+    assert done.returncode == 1
+    assert DOWN in done.stderr and "nothing copied" in done.stderr
+    assert not [c for c in clone.fakes.docker_calls() if c["args"][0] == "login"]
 
 
 def test_copy_refuses_an_image_ghcr_io_hasn_t_got(clone):

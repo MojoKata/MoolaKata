@@ -451,8 +451,13 @@ images:
 Before §8 there is only a draft, so a version can still be tagged again. The next run's
 draft replaces any draft an earlier run made. **Re-run failed jobs** is for a run that
 failed; a run that finished is never run again. Its builds refuse once the version's tag
-exists, and nothing a rerun makes may move that tag (§2). A wrong tag is deleted by a
-maintainer, because the ruleset (GENESIS.md §3 step 2) lets only them:
+exists, and nothing a rerun makes may move that tag (§2). Before writing a version's tag, the
+build, the join and the Docker Hub copy (and `web/release.sh copy`) ask the registry whether
+it exists (`web/tag-guard.sh`). Only the registry's own *not found* lets them write a new one:
+any other answer, such as the registry down or a sign-in refused, stops the step with the
+registry's words and writes nothing. Once the registry answers again, use **Re-run failed
+jobs**. A wrong tag is deleted by a maintainer, because the ruleset (GENESIS.md §3 step 2)
+lets only them:
 
 ```sh
 git push upstream :refs/tags/v0.2.0      # GitHub's tag

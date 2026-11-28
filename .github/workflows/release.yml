@@ -78,12 +78,10 @@ jobs:
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # A failed build's per-architecture tags may be replaced; once the version is joined,
-          # a rebuild would move it to new digests, so nothing is pushed.
+          # a rebuild would move it to new digests, so nothing is pushed: a finished release run
+          # is never run again (docs/RELEASE.md §11).
           for image in moolakata moolakata-connector; do
-            if docker buildx imagetools inspect "ghcr.io/$owner/$image:$version" >/dev/null 2>&1; then
-              echo "::error::ghcr.io/$owner/$image:$version exists: a finished release run is never run again (docs/RELEASE.md §11)"
-              exit 1
-            fi
+            web/tag-guard.sh "ghcr.io/$owner/$image:$version"
           done
           for image in moolakata moolakata-connector; do
             docker tag "$image:$version-smoke" "ghcr.io/$owner/$image:$version-${{ matrix.arch }}"
@@ -102,6 +100,10 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # For web/tag-guard.sh, the one reading of whether a version's tag exists.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: join the architectures under the version's tag
         id: join
         env:
@@ -118,11 +120,7 @@ jobs:
             # a version already joined are refused.
             index="$(docker buildx imagetools create --dry-run -t "$ref:$version" "$ref:$version-amd64" "$ref:$version-arm64")"
             want="sha256:$(printf '%s' "$index" | sha256sum | cut -d' ' -f1)"
-            have="$(docker buildx imagetools inspect "$ref:$version" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest)" || have=""
-            if [ -n "$have" ] && [ "$have" != "$want" ]; then
-              echo "::error::$ref:$version is already $have, not the $want these builds make: a version's tag never moves"
-              exit 1
-            fi
+            web/tag-guard.sh "$ref:$version" "$want"
             docker buildx imagetools create -t "$ref:$version" "$ref:$version-amd64" "$ref:$version-arm64"
             digest="$(docker buildx imagetools inspect "$ref:$version" --format '{{json .Manifest}}' | jq -r .digest)"
             if [ "$digest" != "$want" ]; then
@@ -156,6 +154,10 @@ jobs:
       contents: read
       packages: read
     steps:
+      # For web/tag-guard.sh, the one reading of whether a version's tag exists.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The joined images, copied as they are: the same digests, so the attestations made
       # for ghcr.io verify the copies too.
       - name: copy both images, their digests unchanged
@@ -177,11 +179,7 @@ jobs:
             from="ghcr.io/$owner/$image:$version" to="docker.io/$owner/$image:$version"
             want="$(digest "$from")"
             # A copy already made is made again the same; one of other images is refused.
-            have="$(digest "$to" 2>/dev/null)" || have=""
-            if [ -n "$have" ] && [ "$have" != "$want" ]; then
-              echo "::error::$to is already $have, not $from's $want: a version's tag never moves"
-              exit 1
-            fi
+            web/tag-guard.sh "$to" "$want"
             docker buildx imagetools create -t "$to" "$from"
             test "$(digest "$to")" = "$want"
           done

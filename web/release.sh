@@ -314,14 +314,13 @@ cmd_attach() {
 cmd_copy() {
   version_arg "${1:-}"
   need docker
-  local version=$1 image from to have yours
+  local version=$1 image from to yours
   for image in "${IMAGES[@]}"; do
     from="ghcr.io/$OWNER/$image:$version" to="docker.io/$OWNER/$image:$version"
     docker buildx imagetools inspect "$from" >/dev/null || die "$from isn't there to copy"
-    # A version's tag never moves (S17.8.2): only a copy that is missing, or the same, is made.
-    have=$(digest "$to" 2>/dev/null || true)
-    [[ -z $have || $have == "$(digest "$from")" ]] ||
-      die "$to is already $have, not $from's digest: a published tag never moves (§11)"
+    # A version's tag never moves (S17.8.2): only a copy that is missing, or the same, is made;
+    # a registry that doesn't answer stops it too.
+    "$WEB/tag-guard.sh" "$to" "$(digest "$from")" || die "nothing copied"
   done
   # A throwaway Docker config, as token's: the shared account's sign-in is left nowhere (§12).
   # Your Docker's plugins, buildx among them, are still found where they are.
