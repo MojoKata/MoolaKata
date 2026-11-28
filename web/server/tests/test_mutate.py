@@ -759,3 +759,115 @@ def test_a_fixs_run_takes_only_the_changes_on_the_lines_it_wrote():
     assert not mutate.on_added(both, added), "one of its lines is older"
     assert not mutate.on_added("+    pass\n", added), "takes nothing away"
     assert not mutate.on_added("-    \n+    x\n", added), "only a blank line"
+
+
+def _names(module, n):
+    return [
+        f"{module.removesuffix('.py').replace('/', '.')}.x_f__mutmut_{i}" for i in range(1, n + 1)
+    ]
+
+
+def test_a_full_run_splits_a_job_of_more_changes_than_its_share_of_the_run_dealt_out():
+    """docs/mutation-testing.md: a run's jobs are as many as it may run at once, a job of more
+    changes than its share split into jobs that each run some (`.r0-<k>`, round 0, the first
+    run, as `rest` names its rounds), so one large module doesn't set the run's length; a job
+    is never cut below `least` changes, a job's own setup and test runs being its cost too."""
+    loans, money = "moolakata/ui/loans.py", "moolakata/money.py"
+
+    def job(name, area, lines, modules):
+        return {"name": name, "area": area, "lines": lines, "size": f"{lines} lines",
+                "modules": modules}  # fmt: skip
+
+    jobs = [
+        job("core-1", "server/core", 90, money),
+        job("keys-1", "server/keys", 40, "moolakata/keys/files.py"),  # no test reaches it
+        job("loans-1", "server/loans", 982, loans),
+    ]
+    changes = {"core-1": _names(money, 2), "loans-1": _names(loans, 9)}
+    # 11 changes over 3 jobs at once: a share of 4, so loans-1's 9 go to 3 jobs of 3.
+    got, names = mutate.split_jobs(jobs, changes, 3, 2)
+    assert [j["name"] for j in got] == [
+        "core-1", "keys-1", "loans-1.r0-1", "loans-1.r0-2", "loans-1.r0-3"
+    ]  # fmt: skip
+    assert got[:2] == jobs[:2], "a job within its share runs whole"
+    assert names["loans-1.r0-1"] == _names(loans, 9)[0::3]
+    assert sorted(n for these in names.values() for n in these) == sorted(_names(loans, 9))
+    assert got[2] == {
+        **job("loans-1.r0-1", "server/loans", 0, loans),
+        "size": "3 changes",
+        "only": "loans-1.r0-1.txt",
+    }
+    assert {mutate.source_of(j["name"]) for j in got[2:]} == {"loans-1"}
+    assert {mutate.round_of(j["name"]) for j in got} == {0}
+    # Never below `least`: a share of 5 here, so 2 jobs.
+    assert [len(x) for x in mutate.split_jobs(jobs, changes, 3, 5)[1].values()] == [5, 4]
+    assert mutate.split_jobs(jobs, changes, 3, 500) == (jobs, {})
+    assert mutate.split_jobs(jobs, {}, 3, 2) == (jobs, {})
+
+
+def test_a_split_jobs_changes_left_unrun_are_the_rest_of_the_job_it_was_split_from(tmp_path):
+    loans = "moolakata/ui/loans.py"
+    # loans-1 split in two, each running its half; the second ran out of time at 1 of its 3,
+    # the pace its round sets: a job each for the 2 left, numbered as rounds after the first.
+    first = _job(tmp_path, "1", "loans-1.r0-1", "server/loans", loans, [1, None, 1, None, 0, None])
+    second = _job(tmp_path, "1", "loans-1.r0-2", "server/loans", loans, [None, 1] + [None] * 4)
+    got, names = mutate.rest_jobs({"loans-1.r0-1": first, "loans-1.r0-2": second})
+    assert [j["name"] for j in got] == ["loans-1.r1-1", "loans-1.r1-2"]
+    assert [x for these in names.values() for x in these] == [
+        f"moolakata.ui.loans.py.x_f__mutmut_{i}" for i in (4, 6)
+    ]
+
+
+def test_the_plan_of_a_full_run_splits_by_the_changes_mutmut_makes_and_writes_each_jobs(
+    tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    """`plan --parallel` makes the run's modules' changes in the copy (mutmut's own generation,
+    no test run) for the jobs a test reaches, and writes each split job's for `run --only-file`;
+    `--jobs` runs a job again whole, by its name or a part's."""
+    duration, tokens = "moolakata/duration.py", "moolakata/ui/tokens.py"
+    asked = []
+
+    def changes_of(modules):
+        asked.append(modules)
+        return {m: _names(m, {duration: 6, tokens: 4}[m]) for m in modules}
+
+    monkeypatch.setattr(mutate, "changes_of", changes_of)
+    monkeypatch.setattr(mutate, "TESTMAP", tmp_path / "no-map")  # no test file reaches tokens.py
+    out = tmp_path / "rest"
+    plan = ["plan", "--all", "--modules", duration, tokens, "--rest-dir", str(out)]
+    assert mutate.main([*plan, "--parallel", "2", "--least", "1"]) == 0
+    jobs = json.loads(capsys.readouterr().out)
+    assert asked == [[duration]]
+    split = [j for j in jobs if j.get("only")]
+    assert [j["name"] for j in split] == ["core-1.r0-1", "core-1.r0-2"]
+    assert (out / "core-1.r0-2.txt").read_text().split() == _names(duration, 6)[1::2]
+    assert [j["modules"] for j in jobs if not j.get("only")] == [tokens]
+    for again in ("core-1", "core-1.r0-2"):
+        assert mutate.main([*plan, "--parallel", "2", "--least", "1", "--jobs", again]) == 0
+        assert [j["name"] for j in json.loads(capsys.readouterr().out)] == split_names(split)
+    # Without --parallel, the jobs as packed.
+    assert mutate.main(plan) == 0
+    assert not any(j.get("only") for j in json.loads(capsys.readouterr().out))
+    assert len(asked) == 3
+
+
+def split_names(split):
+    return [j["name"] for j in split]
+
+
+def test_the_workflows_full_run_splits_its_jobs_by_its_parallel_and_the_trial_splits_too():
+    """The plan of a full run is given the jobs the run may run at once, and the trial a share
+    small enough that one of its two modules is split, so the chain is checked before merging;
+    the jobs' changes go up for whichever plan wrote them."""
+    import yaml
+
+    flow = yaml.safe_load((mutate.paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text())
+    plan = flow["jobs"]["plan"]
+    (step,) = [s for s in plan["steps"] if s.get("id") == "plan"]
+    full = [x for x in step["run"].splitlines() if "--areas" in x]
+    assert len(full) == 1 and '--parallel "$PARALLEL"' in full[0] and "--rest-dir" in full[0]
+    assert full[0].index("--parallel") < full[0].index("$TRIAL"), "the trial's own share wins"
+    assert step["env"]["PARALLEL"] == "${{ inputs.parallel || '14' }}"
+    assert "--parallel 2 --least" in step["env"]["TRIAL"]
+    (upload,) = [s for s in plan["steps"] if s.get("with", {}).get("name") == "rest"]
+    assert "if" not in upload and upload["with"]["if-no-files-found"] == "ignore"

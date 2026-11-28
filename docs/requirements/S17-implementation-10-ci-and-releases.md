@@ -65,7 +65,9 @@
     4. **The mutation baseline**: `.github/workflows/mutate.yml`, started by hand on `main`,
        runs every server module's mutation run (S17.5.12) on the standard runners side by
        side: the fast tests once in six parts under coverage, for the map of the test files
-       that reach each module; then one job per group of an area's modules, each stopped
+       that reach each module; then one job per group of an area's modules, a group of more
+       changes than its share of the jobs at once split into jobs that each run some of them
+       (so one large module doesn't set the run's length), each stopped
        before the runner's six hours with what it finished kept, and its outcomes and
        survivors kept as the run's artifacts for 90 days. It runs at most as many jobs at once
        as its input says (14 by default), leaving the rest of the account's runners to pull

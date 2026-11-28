@@ -3,7 +3,9 @@
 # First the fast tests run once in six parts under coverage, each test's file its context, and
 # the map of the test files that reach each module is made from them (a route module is reached
 # through HTTP, not imported); then the modules, area by area, are packed into jobs of about
-# `size` code lines, and each job's run is kept as an artifact for `web/dev.sh mutate gather`.
+# `size` code lines, a job of more changes than its share of the jobs at once (`parallel`) split
+# into jobs that each run some of them, and each job's run is kept as an artifact for
+# `web/dev.sh mutate gather`.
 # `jobs` runs only the named jobs again (one stopped early, after a fix to the tools); `rest`
 # runs the changes earlier runs left unrun (a job out of time), split by mutmut's estimates, in
 # jobs that run only those; `gather` takes the runs together, a later run's job over the earlier
@@ -119,7 +121,9 @@ jobs:
           SIZE: ${{ inputs.size || '1000' }}
           ALL: ${{ inputs.all && '--all' || '' }}
           JOBS: ${{ inputs.jobs && format('--jobs {0}', inputs.jobs) || '' }}
-          TRIAL: ${{ github.event_name == 'pull_request' && '--modules moolakata/duration.py moolakata/ui/tokens.py' || '' }}
+          PARALLEL: ${{ inputs.parallel || '14' }}
+          # The trial's share is small enough that one of its modules is split.
+          TRIAL: ${{ github.event_name == 'pull_request' && '--modules moolakata/duration.py moolakata/ui/tokens.py --parallel 2 --least 20' || '' }}
           REST: ${{ inputs.rest }}
           CHANGED: ${{ inputs.changed }}
           GH_TOKEN: ${{ github.token }}
@@ -131,7 +135,7 @@ jobs:
           elif [ -n "$REST" ]; then
             jobs=$(web/dev.sh mutate plan --rest $REST $JOBS --rest-dir "$GITHUB_WORKSPACE/web/.dev/rest")
           else
-            jobs=$(web/dev.sh mutate plan --areas $AREAS --size "$SIZE" $ALL $JOBS $TRIAL)
+            jobs=$(web/dev.sh mutate plan --areas $AREAS --size "$SIZE" $ALL $JOBS --parallel "$PARALLEL" $TRIAL --rest-dir "$GITHUB_WORKSPACE/web/.dev/rest")
           fi
           echo "$jobs" | python3 -c 'import json,sys; [print(j["name"], j["size"], j["modules"]) for j in json.load(sys.stdin)]'
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
@@ -142,12 +146,12 @@ jobs:
           name: testmap
           path: web/.dev/testmap/map.json
           retention-days: 7
-      - name: each job's changes, for rest or changed
-        if: inputs.rest != '' || inputs.changed != ''
+      - name: each job's changes, for the jobs that run only some (split, rest or changed)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rest
           path: web/.dev/rest/
+          if-no-files-found: ignore
           retention-days: 7
 
   # Each job's mutation run, stopped before the runner's six hours so what it found is kept.

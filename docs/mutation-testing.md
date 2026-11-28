@@ -212,7 +212,8 @@ workflow** on `main`. Its inputs: the areas (globs, every one by default), the c
 job (1000), whether to run modules whose settled run is current too (no), the jobs at once
 (14 of the account's 20, leaving room for pull requests' checks), and the jobs to run, by name
 (every one; a name only runs an earlier run's job again, which the same tree's plan names the
-same), or instead the earlier runs whose unrun changes to run (`rest`).
+same, and a split job's part runs its whole job again), or instead the earlier runs whose unrun
+changes to run (`rest`).
 
 1. **The test map** (6 jobs): the fast tests run once under coverage, each test's setup, call
    and teardown measured in a context named by its file (`moolakata.dev.testmap`, through
@@ -221,10 +222,19 @@ same), or instead the earlier runs whose unrun changes to run (`rest`).
    files importing it are not enough; `run --map` takes both.
 2. **The plan**: `mutate plan` packs each area's modules into jobs of about the size, the
    largest first (a module larger than the size is a job of its own), as the coverage site
-   draws its areas, leaving out the modules whose settled run is current.
+   draws its areas, leaving out the modules whose settled run is current. Then, so that one
+   large module doesn't set the run's length, it makes the jobs' changes in a copy (mutmut's
+   own generation, no test run) and splits each job of more changes than its share (the run's
+   changes over the jobs at once, and never under 500) into jobs that each run some of them,
+   dealt out so one function's are spread (`loans-1.r0-1`, …: round 0 of its rest, which a
+   later `rest` round follows). A job's time follows its changes' count more than mutmut's
+   estimates: on the first baseline's runs a change took 10 to 40 seconds of a worker, mostly
+   its own test session, so the share is counted in changes. A job no test file reaches is
+   never split.
 3. **The jobs**: each runs `mutate run <modules> --map map.json --workers 4 --limit 12` (a
-   runner has 4 CPUs and 16 GB) and stops it at 5½ hours, before the runner's 6; mutmut saves
-   each outcome as it comes, so what it finished is kept, and the rest counts as not run.
+   split job's with `--only-file`, its changes; a runner has 4 CPUs and 16 GB) and stops it
+   at 5½ hours, before the runner's 6; mutmut saves each outcome as it comes, so what it
+   finished is kept, and the rest counts as not run.
    `mutate export` keeps the outcomes, the survivors and the log as the job's artifact
    (`mutation-<area>-<n>`, 90 days).
 
@@ -254,7 +264,7 @@ survivor), and a job is given twice what 240 minutes of 4 workers allows at that
 change stops at its first failing test; and, since an estimate is the tests' time alone, no
 more than half what the slowest job of the round that left them finished in its time (the first
 run's job, then each round's). More time per job isn't to be had (a runner stops at
-6 hours), and a smaller size can't split a module larger than one job. `gather` with every run
+6 hours). `gather` with every run
 takes each change's outcome from whichever job finished it; a round that leaves some unrun again
 is followed by another, numbered after it. A job stopped before its
 first change (the memory limit, or a test failing in the copy) is run again by name, with the
@@ -279,8 +289,9 @@ the procedure step by step, what the first baseline ran into and how each was se
 to make it again, whole or in part.
 
 A pull request that changes the workflow or these tools runs a trial on two small modules,
-`duration.py` and `ui/tokens.py` (which no test file imports), so the whole chain is checked
-before it is merged.
+`duration.py` and `ui/tokens.py` (which no test file imports), with a share small enough (2
+jobs at once, at least 20 changes a job) that one of them is split, so the whole chain is
+checked before it is merged.
 
 ## Checking one change by hand
 
