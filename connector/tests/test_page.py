@@ -292,6 +292,113 @@ def test_a_pairing_code_that_leads_nowhere_is_refused_on_its_form(running, monke
     assert core.pairing is None and not core.vault.locked
 
 
+def test_each_address_answers_as_the_vault_allows(running, caplog):
+    # S18.11.2, S18.11.4: with no vault only the welcome acts; with one, the welcome is gone;
+    # anything else isn't here.
+    core, settings, _ = running
+    for path in ("/lock", "/pair", "/unpair", "/reset"):
+        status, headers, _ = call(running, "GET", path)
+        assert (status, headers["location"]) == (303, "/"), path
+        status, headers, _ = call(running, "POST", path, {"words": "x"})
+        assert (status, headers["location"]) == (303, "/"), path
+    assert call(running, "POST", "/elsewhere", {})[0] == 404
+    status, headers, text = call(running, "HEAD", "/")
+    assert status == 200 and text == "" and int(headers["content-length"]) > 0
+    # Words no longer on offer (an hour passed, or the server restarted): new ones offered.
+    for path in ("/welcome/words", "/welcome/check", "/welcome/vault"):
+        status, _, text = call(running, "POST", path, {"token": "gone"})
+        assert status == 410 and "Show new words" in text, path
+    # A vault made meanwhile, on the host or in another browser: the one made first is kept.
+    _, _, shown = call(running, "POST", "/welcome", {})
+    token, offered_words = offered(shown)
+    _, _, check = call(running, "POST", "/welcome/check", {"token": token})
+    picks = [int(n) for n in re.findall(r'name="word(\d+)"', check)]
+    core.made(bytes(range(16)))
+    form = {"token": token, **{f"word{n}": offered_words[n - 1] for n in picks}}
+    status, headers, _ = call(running, "POST", "/welcome/vault", form)
+    assert (status, headers["location"]) == (303, "/")
+    assert core.vault.fingerprint() == page.fingerprint(bytes(range(16)))
+    status, _, text = call(running, "POST", "/welcome/check", {"token": token})
+    assert status == 410 and "Back to its status" in text, "every other offer dropped"
+    assert call(running, "POST", "/welcome", {})[0] == 303
+    # Each action's form, each asking for the words.
+    for path, title in (("/lock", "Lock"), ("/pair", "Pair with MoolaKata"),
+                        ("/unpair", "Unpair"), ("/reset", "Reset the vault")):  # fmt: skip
+        status, _, text = call(running, "GET", path)
+        assert status == 200 and f"<h2>{title}</h2>" in text and 'name="words"' in text, path
+    assert "Not paired." in call(running, "GET", "/unpair")[2]
+    # Unlocked already: Unlock just goes home. Reset with wrong words: refused, nothing made.
+    assert call(running, "POST", "/unlock", {"words": "x"})[0] == 303
+    status, _, text = call(running, "POST", "/reset", {"words": "x y", "confirm": "RESET"})
+    assert status == 403 and "A phrase has 12 words, not 2." in text
+    # A form whose length isn't a number.
+    status, _, _ = call(running, "POST", "/lock", {"words": "x"}, headers={"Content-Length": "x"})
+    assert status == 413
+    # A client that isn't speaking TLS, or hangs up: its connection alone ends, logged quietly.
+    caplog.set_level(logging.DEBUG, logger="connector.page")
+    with socket.create_connection(("127.0.0.1", settings.port)) as raw:
+        raw.sendall(b"GET / HTTP/1.1\r\n\r\n")
+        raw.recv(1024)
+    assert call(running, "GET", "/")[0] == 200
+    assert "the page's connection from 127.0.0.1 ended early" in caplog.text
+
+
+def test_words_on_offer_last_an_hour_twenty_at_most(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(page.time, "time", lambda: now[0])
+    p = page.Page(None, page.Settings())
+    first, _ = p.offer()
+    for _ in range(page.OFFERS_KEPT - 1):
+        now[0] += 1
+        p.offer()
+    assert len(p.offers) == page.OFFERS_KEPT and p.on_offer(first)
+    now[0] += 1
+    latest, offer = p.offer()
+    assert len(p.offers) == page.OFFERS_KEPT and p.on_offer(first) is None, "the oldest goes"
+    assert offer.reset is False and len(offer.words) == 12 and len(offer.picks) == 3
+    now[0] += page.OFFER_SECONDS
+    assert p.on_offer(latest) is offer, "an hour to the second"
+    now[0] += 1
+    assert p.on_offer(latest) is None
+    p.offer(reset=True)
+    assert len(p.offers) == 1, "the expired ones went"
+
+
+def test_the_status_says_how_long_ago_and_how_the_connections_are(monkeypatch):
+    # S18.11.3: its last report, and how many Connections work and need attention.
+    now = 1_800_000_000.0
+    monkeypatch.setattr(page.time, "time", lambda: now)
+    assert [page._ago(t) for t in (None, now - 59, now - 60, now - 3599, now - 3600)] == [
+        "never",
+        "just now",
+        "1 min ago",
+        "59 min ago",
+        "1 h ago",
+    ]
+    assert [page._ago(t) for t in (now - 86399, now - 86400, now - 3 * 86400)] == [
+        "23 h ago",
+        "1 day ago",
+        "3 days ago",
+    ]
+    base = {"locked": False, "vault": "c2f108aa5e7d91b3", "paired": True, "server": "https://m",
+            "fingerprint": "c2f1", "confirmed": False, "reachable": False, "lastError": None,
+            "lastReport": now - 120}  # fmt: skip
+
+    def counted(states, **over):
+        conns = {f"Conn_{n}": {"state": s} for n, s in enumerate(states)}
+        text = page.status_rows({**base, **over, "connections": conns})
+        return re.search(r"Connections</span>([^<]*)</div>", text).group(1)
+
+    assert counted([]) == "none yet"
+    assert counted(["ok", "ok"]) == "2 working"
+    assert counted(["ok", "failing", "needs-sign-in"]) == "1 working, 2 need attention"
+    assert counted(["new", "removed"]) == "0 working, 2 starting"
+    assert counted(["ok", "failing"], locked=True) == "2, waiting for the unlock"
+    text = page.status_rows({**base, "connections": {}})
+    assert "c2f1 08aa 5e7d 91b3" in text and "not confirmed yet" in text
+    assert "2 min ago" in text and "MoolaKata isn’t answering" in text
+
+
 def test_the_status_names_no_institution_connection_or_account(running, monkeypatch):
     core, _, _ = running
     make_vault(running)
@@ -358,6 +465,25 @@ def test_the_certificate_names_what_browsers_use_and_follows_them(tmp_path):
     page.certificate(tmp_path, page.Settings(names=("money.lan",)))
     assert cert.read_bytes() != kept and key.read_bytes() != stray
     assert not list((tmp_path / "tls").glob("*.tmp"))
+    # A certificate file damaged, or one naming nothing: made again, never served.
+    from cryptography.hazmat.primitives import hashes
+
+    for damaged in (
+        b"not a certificate",
+        x509.CertificateBuilder()
+        .subject_name(made.subject)
+        .issuer_name(made.subject)
+        .public_key(serialization.load_pem_private_key(key.read_bytes(), None).public_key())
+        .serial_number(1)
+        .not_valid_before(made.not_valid_before_utc)
+        .not_valid_after(made.not_valid_after_utc)
+        .sign(serialization.load_pem_private_key(key.read_bytes(), None), hashes.SHA256())
+        .public_bytes(serialization.Encoding.PEM),
+    ):
+        cert.write_bytes(damaged)
+        page.certificate(tmp_path, page.Settings(names=("money.lan",)))
+        assert cert.read_bytes() != damaged
+        assert b"BEGIN CERTIFICATE" in cert.read_bytes()
     import ssl
 
     ssl.create_default_context(ssl.Purpose.CLIENT_AUTH).load_cert_chain(cert, key)
@@ -375,6 +501,27 @@ def test_its_settings_and_address_come_from_the_environment():
     assert page.Settings.from_env({}).address is None
     with pytest.raises(ValueError, match="go together"):
         page.Settings.from_env({"MOOLAKATA_CONNECTOR_TLS_CERT": "/c.pem"})
+    # A port that isn't one is refused, never read as the default or as any port (R3.11).
+    for port in ("", " ", "0", "65536", "-1", "443x", "4.5", "١٢٣"):
+        with pytest.raises(ValueError) as e:
+            page.Settings.from_env({"MOOLAKATA_CONNECTOR_PORT": port})
+        assert str(e.value) == (
+            f"MOOLAKATA_CONNECTOR_PORT is {port!r}: a port number, 1 to 65535, or not set"
+        )
+    assert page.Settings.from_env({"MOOLAKATA_CONNECTOR_PORT": " 65535 "}).port == 65535
+    assert page.Settings.from_env({"MOOLAKATA_CONNECTOR_PORT": "1"}).port == 1
+    # Each name is one a browser can use, as its certificate names it: a host name or an
+    # address; anything else is refused at the start, never served or reported.
+    for name in ("münchen.lan", "bad name", "*.lan", "a" * 64 + ".lan", "-x.lan", "x_y.lan",
+                 "fd00::1%eth0", "money..lan", "a." * 127 + "lan"):  # fmt: skip
+        with pytest.raises(ValueError) as e:
+            page.Settings.from_env({"MOOLAKATA_CONNECTOR_NAMES": f"money.lan,{name}"})
+        assert str(e.value) == (
+            f"MOOLAKATA_CONNECTOR_NAMES names {name!r}: not a host name or an IP address"
+        )
+    kept = ("xn--mnchen-3ya.lan", "MONEY", "192.168.1.20", "fd00::7", "a" * 63 + ".lan", "x.")
+    s = page.Settings.from_env({"MOOLAKATA_CONNECTOR_NAMES": ",".join(kept)})
+    assert s.names == kept
 
 
 def _block(css: str, start: str) -> dict[str, str]:

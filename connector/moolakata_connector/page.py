@@ -10,6 +10,7 @@ import html
 import ipaddress
 import logging
 import os
+import re
 import secrets
 import ssl
 import threading
@@ -64,12 +65,26 @@ class Settings:
     @staticmethod
     def from_env(env=os.environ) -> Settings:
         names = tuple(n.strip() for n in env.get("MOOLAKATA_CONNECTOR_NAMES", "").split(","))
+        names = tuple(n for n in names if n)
+        for n in names:
+            if not _usable(n):
+                raise ValueError(
+                    f"MOOLAKATA_CONNECTOR_NAMES names {n!r}: not a host name or an IP address"
+                )
         cert, key = env.get("MOOLAKATA_CONNECTOR_TLS_CERT"), env.get("MOOLAKATA_CONNECTOR_TLS_KEY")
         if bool(cert) != bool(key):
             raise ValueError("MOOLAKATA_CONNECTOR_TLS_CERT and _TLS_KEY go together")
+        port = env.get("MOOLAKATA_CONNECTOR_PORT")
+        # Not set, the default port; set, a port: blank, 0 or out of range is refused (R3.11).
+        if port is not None and not (
+            re.fullmatch(r"[0-9]{1,5}", port.strip()) and 1 <= int(port) <= 65535
+        ):
+            raise ValueError(
+                f"MOOLAKATA_CONNECTOR_PORT is {port!r}: a port number, 1 to 65535, or not set"
+            )
         return Settings(
-            port=int(env.get("MOOLAKATA_CONNECTOR_PORT") or PORT),
-            names=tuple(n for n in names if n),
+            port=int(port) if port is not None else PORT,
+            names=names,
             cert=Path(cert) if cert else None,
             key=Path(key) if key else None,
         )
@@ -81,6 +96,21 @@ class Settings:
             return None
         host = self.names[0]
         return f"https://{f'[{host}]' if ':' in host else host}:{self.port}"
+
+
+LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
+
+
+def _usable(name: str) -> bool:
+    """A name a browser reaches the page by, as its certificate names it (S18.11.1): an IP
+    address without a zone, or a host name of letters, numbers and hyphens (an international
+    one in its xn-- form), at most 253 long."""
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        labels = name.removesuffix(".").split(".")
+        return len(name) <= 253 and all(LABEL.fullmatch(x) for x in labels)
+    return getattr(ip, "scope_id", None) is None
 
 
 # ---------- its certificate ----------
@@ -275,7 +305,8 @@ def _ago(t: float | None) -> str:
         return f"{int(s // 60)} min ago"
     if s < 86400:
         return f"{int(s // 3600)} h ago"
-    return f"{int(s // 86400)} days ago"
+    days = int(s // 86400)
+    return f"{days} day{'s' if days != 1 else ''} ago"
 
 
 def _when(t: float) -> str:
