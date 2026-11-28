@@ -3,8 +3,10 @@
 # ghcr.io under the repository's owner, joined into one tag per image, and attested (build
 # provenance, Sigstore); then copied to Docker Hub with the same digests, and the GitHub
 # release drafted with the tag's install files, for a maintainer to publish with its notes
-# (docs/RELEASE.md §8). On a pull request that touches
-# what goes into the images: the same builds and smoke runs, and nothing is pushed.
+# (docs/RELEASE.md §8). A version's tag is written once and never moves (S17.8.2): a run of a
+# tag whose version is already joined refuses, so only a failed run's jobs are run again
+# (RELEASE.md §11). On a pull request that touches what goes into the images: the same builds
+# and smoke runs, and nothing is pushed.
 name: release
 
 on:
@@ -69,6 +71,14 @@ jobs:
           version="$(cat web/VERSION)"
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # A failed build's per-architecture tags may be replaced; once the version is joined,
+          # a rebuild would move it to new digests, so nothing is pushed.
+          for image in moolakata moolakata-connector; do
+            if docker buildx imagetools inspect "ghcr.io/$owner/$image:$version" >/dev/null 2>&1; then
+              echo "::error::ghcr.io/$owner/$image:$version exists: a finished release run is never run again (docs/RELEASE.md §11)"
+              exit 1
+            fi
+          done
           for image in moolakata moolakata-connector; do
             docker tag "$image:$version-smoke" "ghcr.io/$owner/$image:$version-${{ matrix.arch }}"
             docker push --quiet "ghcr.io/$owner/$image:$version-${{ matrix.arch }}"
@@ -97,8 +107,22 @@ jobs:
           echo "registry=ghcr.io/$owner" >> "$GITHUB_OUTPUT"
           for image in moolakata moolakata-connector; do
             ref="ghcr.io/$owner/$image"
+            # The index the two architectures make, and its digest, before anything is written:
+            # a rerun after a failed attestation writes the same one again; other images under
+            # a version already joined are refused.
+            index="$(docker buildx imagetools create --dry-run -t "$ref:$version" "$ref:$version-amd64" "$ref:$version-arm64")"
+            want="sha256:$(printf '%s' "$index" | sha256sum | cut -d' ' -f1)"
+            have="$(docker buildx imagetools inspect "$ref:$version" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest)" || have=""
+            if [ -n "$have" ] && [ "$have" != "$want" ]; then
+              echo "::error::$ref:$version is already $have, not the $want these builds make: a version's tag never moves"
+              exit 1
+            fi
             docker buildx imagetools create -t "$ref:$version" "$ref:$version-amd64" "$ref:$version-arm64"
             digest="$(docker buildx imagetools inspect "$ref:$version" --format '{{json .Manifest}}' | jq -r .digest)"
+            if [ "$digest" != "$want" ]; then
+              echo "::error::$ref:$version is $digest, not the $want joined: nothing attested"
+              exit 1
+            fi
             echo "${image//-/_}=$digest" >> "$GITHUB_OUTPUT"
           done
       - name: attest the server's image
@@ -145,8 +169,15 @@ jobs:
           digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
           for image in moolakata moolakata-connector; do
             from="ghcr.io/$owner/$image:$version" to="docker.io/$owner/$image:$version"
+            want="$(digest "$from")"
+            # A copy already made is made again the same; one of other images is refused.
+            have="$(digest "$to" 2>/dev/null)" || have=""
+            if [ -n "$have" ] && [ "$have" != "$want" ]; then
+              echo "::error::$to is already $have, not $from's $want: a version's tag never moves"
+              exit 1
+            fi
             docker buildx imagetools create -t "$to" "$from"
-            test "$(digest "$to")" = "$(digest "$from")"
+            test "$(digest "$to")" = "$want"
           done
 
   draft:

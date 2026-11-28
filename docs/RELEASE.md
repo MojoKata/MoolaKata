@@ -293,15 +293,17 @@ Five jobs. The first three took about two minutes in all at 0.1.0:
 
 1. **build and smoke (amd64)** and **build and smoke (arm64)**, side by side, on runners
    of their own architecture. Each first checks that the tag names `web/VERSION`, then runs
-   `smoke.sh`, then pushes its images as `0.2.0-amd64` or `0.2.0-arm64`.
+   `smoke.sh`, then pushes its images as `0.2.0-amd64` or `0.2.0-arm64`. It refuses to push
+   once `0.2.0` exists on ghcr.io, since a rebuild would move it to new digests.
 2. **one tag per image, attested**, once both have passed. It joins each image's two
-   architectures under `0.2.0` and attests each joined image.
+   architectures under `0.2.0` and attests each joined image. It refuses when `0.2.0` already
+   names another index than the one the two builds make.
 3. **the images copied to Docker Hub**, after that. It copies both joined images to
    `docker.io/mojokata/…:0.2.0` as they are, and checks that each copy's digest is the
-   original's. The attestations were made for those digests, so they verify the copies too.
-   It runs in the `docker-hub` environment, the only place Docker Hub's token can be read
-   (GENESIS.md §5). If Docker Hub isn't set up yet, the job copies nothing and leaves a
-   warning on the run.
+   original's. It refuses a Docker Hub tag that already names another digest. The
+   attestations were made for those digests, so they verify the copies too. It runs in the
+   `docker-hub` environment, the only place Docker Hub's token can be read (GENESIS.md §5).
+   If Docker Hub isn't set up yet, the job copies nothing and leaves a warning on the run.
 4. **the release drafted, with the tag's install files**, beside the copy. It drafts the
    release *MoolaKata 0.2.0* and attaches, from the tagged commit:
    1. the four `compose*.yaml` files;
@@ -444,8 +446,10 @@ images:
 ## 11. When something goes wrong
 
 Before §8 there is only a draft, so a version can still be tagged again. The next run's
-draft replaces any draft an earlier run made. A wrong tag is deleted by a maintainer, because
-the ruleset (GENESIS.md §3 step 2) lets only them:
+draft replaces any draft an earlier run made. **Re-run failed jobs** is for a run that
+failed; a run that finished is never run again. Its builds refuse once the version's tag
+exists, and nothing a rerun makes may move that tag (§2). A wrong tag is deleted by a
+maintainer, because the ruleset (GENESIS.md §3 step 2) lets only them:
 
 ```sh
 git push upstream :refs/tags/v0.2.0      # GitHub's tag
