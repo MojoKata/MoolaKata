@@ -135,7 +135,7 @@ exchange after the link is approved:
 {
   "household": {"serverName": "doe-parents", "name": "Jeremy & Candace", "avatar": {...}},
   "users": [{"id": "User_…", "username": "candace", "displayName": "Candace Doe",
-             "email": "candace@parents.home", "sex": "female"}]
+             "email": "candace@parents.example", "sex": "female"}]
 }
 ```
 

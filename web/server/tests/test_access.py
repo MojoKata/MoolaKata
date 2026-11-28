@@ -83,7 +83,7 @@ def edge_cases(s) -> dict[str, str]:
             personId=p.id,
             username=name,
             displayName=name.title(),
-            email=f"{name}@doe.home",
+            email=f"{name}@doe.example",
             active=active,
             passwordHash=passwords.hash_password(PASSWORD),
         )

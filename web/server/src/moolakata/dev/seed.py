@@ -79,7 +79,7 @@ def seed_users(s) -> dict[str, User]:
     admin = s.scalars(select(User).where(User.username == "admin")).one_or_none()
     if admin is None:
         chosen = passwords.Chosen(None, passwords.hash_password(PASSWORD))
-        admin = accounts.make_first_admin(s, "Admin", "male", "admin@doe.home", chosen)
+        admin = accounts.make_first_admin(s, "Admin", "male", "admin@doe.example", chosen)
     people = {"admin": admin}
     for username, name, sex, born in (
         ("jane", "Jane Doe", "female", dt.date(1979, 4, 12)),
@@ -100,7 +100,7 @@ def seed_users(s) -> dict[str, User]:
             personId=p.id,
             username=username,
             displayName=name,
-            email=f"{username}@doe.home",
+            email=f"{username}@doe.example",
             passwordHash=passwords.hash_password(PASSWORD),
         )
         s.add(u)
