@@ -20,8 +20,10 @@
       at it again. A library that can reach out is marked **egress**, one that sends telemetry
       **telemetry** as well. **Every change to `uv.lock` or the vendor manifest is followed by
       an audit** before it is committed: `web/dev.sh audit` scans the installed wheels and the
-      vendored files for URLs and the words of telemetry and update checks, diffs the findings
-      against the register, and runs the server and the receipt worker in a network namespace
+      vendored files for URLs and the words of telemetry and update checks, leaving out only
+      the URLs that name documentation (a documentation site by its exact host, a repository's
+      pages on GitHub, a project's page on PyPI, the names reserved for examples), so an API or
+      download host is always a finding, diffs the findings against the register, and runs the server and the receipt worker in a network namespace
       with no interfaces through a receipt read, a price refresh against the stubs, a backup
       and a pass of the tasks, failing on any socket opened to a non-loopback address. The
       hashes of the files it was audited against are kept beside the register, in

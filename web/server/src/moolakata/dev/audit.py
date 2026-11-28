@@ -27,21 +27,73 @@ from .. import paths
 AUDIT = paths.WEB / "audit.json"
 LOCK = paths.WEB / "server" / "uv.lock"
 MANIFEST = paths.UI / "vendor" / "manifest.json"
-URL = re.compile(rb"https?://[A-Za-z0-9][A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# A URL's host and path; the path stops at what can't be in one (a quote, a space, a byte a
+# binary puts after it).
+URL = re.compile(
+    rb"https?://([A-Za-z0-9][A-Za-z0-9.-]+\.[A-Za-z]{2,})(?::\d+)?"
+    rb"(/[^\s\"'<>\\`)\]}\x00-\x1f\x7f-\xff]*)?"
+)
 WORDS = re.compile(rb"telemetry|analytics|crash[_ -]?report|check[_ -]?for[_ -]?update", re.I)
 SKIP = re.compile(r"\.(dist-info|egg-info)$|/(tests?|testing|__pycache__)/|\.pyc$")
-# Hosts every library names for its own documentation or licence: not an endpoint.
-NOISE = re.compile(
-    r"(^|\.)(w3\.org|github\.com|githubusercontent\.com|readthedocs\.io|python\.org|pypi\.org|"
-    r"example\.(com|org|net)|localhost|mozilla\.org|apache\.org|opensource\.org|gnu\.org|"
-    r"creativecommons\.org|json\.org|ietf\.org|iana\.org|unicode\.org|wikipedia\.org|"
-    r"schema\.org|xml\.org|npmjs\.com|nodejs\.org|yarnpkg\.com|stackoverflow\.com|"
-    r"microsoft\.com/typescript|sourceforge\.net|gitlab\.com|bitbucket\.org|openssl\.org|"
-    r"ecma-international\.org|whatwg\.org|json-schema\.org|jsdelivr\.net|unpkg\.com|"
-    r"developer\.mozilla\.org|docs\.rs|crates\.io|rust-lang\.org|llvm\.org|gcc\.gnu\.org|"
-    r"cloudflare\.com|google\.com|googleapis\.com|googlesource\.com|chromium\.org|"
-    r"preactjs\.com|echarts\.apache\.org|zlib\.net|libpng\.org|sqlite\.org|zetetic\.net)$"
+ANY = re.compile(r".*", re.S)
+# A page: no file at the end of its path but an HTML one, and no query, so a site's own
+# downloads (`/ftp/python/3.14.0/Python-3.14.0.tgz`, `/zlib-1.3.tar.gz`) are findings.
+PAGE = re.compile(r"(/([^/?#]*/)*([^/.?#]*|[^/?#]*\.x?html?))?(#.*)?", re.S)
+# A repository's own pages on GitHub (an owner, a repository and what a reader opens there), not
+# its downloads (`/releases/download/`, `/archive/`, `/raw/`) or GitHub's own routes.
+GITHUB_PAGE = re.compile(
+    r"(/(?!(?i:login|session|settings|apps|orgs)\b)[\w.-]+"
+    r"(/[\w.-]+(/(issues|pull|pulls|blob|tree|commit|commits|wiki|discussions|security|compare|"
+    r"blame|tags|releases/tag|milestone)(/[^#?]*)?)?)?)?/?(#.*)?",
+    re.S,
 )
+# What a library names for its own documentation, licence or bug reports, by exact host: any
+# path on a host that serves only pages and texts (a specification, a licence, a bug tracker),
+# only its pages on one that serves downloads or an API too. Never an endpoint: every other
+# host is a finding the register accepts once (S17.2.1).
+NOISE = {
+    "github.com": GITHUB_PAGE,
+    "gist.github.com": re.compile(r"(/[\w.-]+)?/[0-9a-f]+/?(#.*)?", re.S),
+    "pypi.org": re.compile(r"/project/[^?]*", re.S),
+    **dict.fromkeys(
+        (
+            "python.org", "www.python.org", "docs.python.org", "unicode.org", "www.unicode.org",
+            "llvm.org", "gcc.gnu.org", "sqlite.org", "www.sqlite.org", "www.zetetic.net",
+            "www.openssl.org", "zlib.net",
+        ),
+        PAGE,
+    ),
+    **dict.fromkeys(
+        (
+            "bugs.python.org", "discuss.python.org", "hg.python.org", "legacy.python.org",
+            "mail.python.org", "packaging.python.org", "peps.python.org", "typing.python.org",
+            "wiki.python.org", "docs.github.com", "github.github.com",
+            "w3.org", "www.w3.org", "html.spec.whatwg.org", "url.spec.whatwg.org",
+            "datatracker.ietf.org", "tools.ietf.org", "svn.tools.ietf.org", "www.ietf.org",
+            "www.rfc-editor.org", "www.iana.org", "json-schema.org", "www.json.org",
+            "www.ecma-international.org", "developer.mozilla.org", "bugzilla.mozilla.org",
+            "en.wikipedia.org", "en.m.wikipedia.org", "fr.wikipedia.org", "stackoverflow.com",
+            "opensource.org", "www.opensource.org", "www.apache.org", "www.gnu.org",
+            "creativecommons.org", "docs.rs", "www.rust-lang.org", "doc.rust-lang.org",
+            "www.chromium.org", "bugs.chromium.org", "issues.chromium.org",
+        ),
+        ANY,
+    ),
+}  # fmt: skip
+# Documentation sites by their host's nature, and the names reserved for examples (RFC 2606),
+# with every name under them.
+NOISE_DOMAINS = re.compile(
+    r"(^|\.)(readthedocs\.(io|org)|example\.(com|org|net)|example|test|invalid|localhost)$"
+)
+
+
+def noise(host: str, path: str) -> bool:
+    """Whether a URL names documentation rather than something a library could call."""
+    if NOISE_DOMAINS.search(host):
+        return True
+    page = NOISE.get(host)
+    # A link in prose takes the sentence's stop with it.
+    return page is not None and page.fullmatch(path.rstrip(".,:;")) is not None
 
 
 def _hash(path: Path) -> str:
@@ -54,9 +106,9 @@ def _scan_file(path: Path) -> tuple[set[str], bool]:
     except OSError:
         return set(), False
     hosts = set()
-    for m in URL.findall(data):
-        host = m.decode("latin-1").split("://", 1)[1].lower()
-        if not NOISE.search(host):
+    for h, p in URL.findall(data):
+        host, path = h.decode("latin-1").lower(), p.decode("latin-1")
+        if not noise(host, path):
             hosts.add(host)
     return hosts, bool(WORDS.search(data))
 
