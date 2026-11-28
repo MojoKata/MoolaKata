@@ -11,7 +11,7 @@ Reads the requirements, the other documents under docs/ and the code's comments,
 3. section files past 500 lines;
 4. words and dates a statement doesn't carry (docs/requirements and docs/schema.md), for a
    reader to judge: some are fine in context;
-5. the schema's prefix tables out of byte order, or a prefix used twice;
+5. the schema's table of prefixes out of byte order, or a prefix listed twice;
 6. the next free Q number, counted over the files and the requirements' history (a floor: a
    question asked while building may have taken a number no file shows).
 
@@ -131,6 +131,23 @@ def statement_words(line: str) -> list[str]:
     return found + [m.group(0) for m in VERSIONED.finditer(line)]
 
 
+def prefix_problems(schema: str) -> list[str]:
+    """schema.md §3, one table of prefixes: in byte order, and each prefix once."""
+    section = schema.split("## 3. Prefixes", 1)[1].split("\n## ", 1)[0]
+    prefixes = re.findall(r"^\| ([A-Z][A-Za-z]{0,4}) +\|", section, re.M)
+    prefixes = [p for p in prefixes if p != "Prefix"]
+    problems = []
+    if prefixes != sorted(prefixes):
+        first = next(a for a, b in zip(prefixes, sorted(prefixes), strict=True) if a != b)
+        problems.append(f"docs/schema.md: §3: prefixes out of byte order at {first}")
+    problems += [
+        f"docs/schema.md: §3: prefix {p} is listed twice"
+        for i, p in enumerate(prefixes)
+        if p in prefixes[:i]
+    ]
+    return problems
+
+
 def git(*args: str) -> str:
     return subprocess.run(  # noqa: S603 (fixed arguments)
         ["git", *args],  # noqa: S607 (git from PATH)
@@ -228,18 +245,7 @@ def main(argv: list[str]) -> int:
                 warnings.append(f'{rel(path)}:{n}: "{word}": {line.strip()[:90]}')
 
     # 5. The schema's prefixes.
-    seen: dict[str, str] = {}
-    for block in re.split(r"^### ", SCHEMA.read_text(), flags=re.M)[1:]:
-        title = block.split("\n", 1)[0]
-        prefixes = re.findall(r"^\| ([A-Z][A-Za-z]{0,4}) +\|", block, re.M)
-        prefixes = [p for p in prefixes if p != "Prefix"]
-        if prefixes != sorted(prefixes):
-            first = next(a for a, b in zip(prefixes, sorted(prefixes), strict=True) if a != b)
-            problems.append(f"docs/schema.md: §{title}: prefixes out of byte order at {first}")
-        for p in prefixes:
-            if p in seen:
-                problems.append(f"docs/schema.md: prefix {p} in both §{seen[p]} and §{title}")
-            seen[p] = title
+    problems += prefix_problems(SCHEMA.read_text())
 
     # 6. The next free question number: past every one ever used, in the files or the history.
     history = git("log", "-p", "--format=", "--", "docs/requirements")

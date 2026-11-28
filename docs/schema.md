@@ -84,12 +84,9 @@ Transaction ID: Txn_01k7ab4vstfggspkjt3my8wzr2
 
 ## 3. Prefixes
 
-Tables for many-to-many relationships have no prefix (§1.2), so they are not listed. Each
-list is sorted by prefix, and a prefix is unique across both.
-
-### 3.1 Tables
-
-The prefixes of the tables that exist.
+Each row is a table's: its prefix, its name and what it holds. Tables for many-to-many
+relationships have no prefix (§1.2), so they are not listed. The table is sorted by prefix,
+and each prefix is unique.
 
 | Prefix | Table            | Description                                                                                           |
 |--------|------------------|-------------------------------------------------------------------------------------------------------|
@@ -191,15 +188,6 @@ The prefixes of the tables that exist.
 | WashS  | WashSale         | A loss disallowed as a wash sale, moved to its replacement's basis; worked out again from the trades. |
 | XfrMt  | TransferMatch    | A bitcoin transfer out of one of the owner's accounts and in to another, proposed as a pair.          |
 
-### 3.2 Reserved
-
-The prefixes of the entities the requirements name whose tables are not declared yet. A row
-moves to §3.1 when its table is.
-
-| Prefix | Table          | Description                                                                         |
-|--------|----------------|-------------------------------------------------------------------------------------|
-| Posn   | Position       | An instrument held in an account, followed from open to closed.                     |
-
 ## 4. Soft deletes
 
 Records are never removed from the database: they are marked deleted. The exceptions are in
@@ -262,8 +250,8 @@ Records are never removed from the database: they are marked deleted. The except
 A test fails when:
 
 1. a table or field name breaks §1;
-2. a table with an `id` has no row in §3.1, a row in §3.1 names no table, a prefix is listed
-   twice, or a list in §3 is not sorted by prefix;
+2. a table with an `id` has no row in §3, a row in §3 names no table, a prefix is listed
+   twice, or §3 is not sorted by prefix;
 3. a table with an `id` lacks the `WITHOUT ROWID` option or the ID's `CHECK` constraint.
 4. a table outside the exceptions of §4.4 lacks the fields of §4.1 or their `CHECK`, or its
    `<Table>Effective` view is missing or does not match its cascading foreign keys;

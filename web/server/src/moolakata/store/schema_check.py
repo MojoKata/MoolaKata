@@ -20,20 +20,17 @@ SOFT_FIELDS = {"deleted", "deletedAt", "deletedById"}
 class PrefixRow:
     prefix: str
     table: str
-    reserved: bool
 
 
 def prefix_rows(text: str | None = None) -> list[PrefixRow]:
-    """The rows of schema.md §3's two tables: prefixes in use, then reserved ones."""
+    """The rows of schema.md §3's one table of prefixes, each a table's."""
     text = text if text is not None else SCHEMA_MD.read_text()
     section = text.split("## 3. Prefixes", 1)[1].split("\n## ", 1)[0]
-    rows, reserved = [], False
+    rows = []
     for line in section.splitlines():
-        if line.startswith("### ") and "Reserved" in line:
-            reserved = True
         m = re.match(r"^\|\s*([A-Z][A-Za-z]{0,4})\s*\|\s*([A-Za-z]+)\s*\|", line)
         if m and m.group(1) != "Prefix":
-            rows.append(PrefixRow(m.group(1), m.group(2), reserved))
+            rows.append(PrefixRow(m.group(1), m.group(2)))
     return rows
 
 
@@ -51,18 +48,15 @@ def counted_tables(text: str | None = None) -> set[str]:
 def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
     problems: list[str] = []
     rows = prefix_rows(text)
-    in_use = [r for r in rows if not r.reserved]
-    for group, label in ((in_use, "in use"), ([r for r in rows if r.reserved], "reserved")):
-        prefixes = [r.prefix for r in group]
-        if prefixes != sorted(prefixes):
-            problems.append(f"schema.md §3: the {label} prefixes are not sorted by prefix")
-    seen: dict[str, str] = {}
+    prefixes = [r.prefix for r in rows]
+    if prefixes != sorted(prefixes):
+        problems.append("schema.md §3: the prefixes are not sorted by prefix")
+    seen: set[str] = set()
     for r in rows:
         if r.prefix in seen:
             problems.append(f"schema.md §3: prefix {r.prefix} is listed twice")
-        seen[r.prefix] = r.table
-    documented = {r.table: r.prefix for r in in_use}
-    reserved_tables = {r.table for r in rows if r.reserved}
+        seen.add(r.prefix)
+    documented = {r.table: r.prefix for r in rows}
 
     for t in metadata.sorted_tables:
         problems += _check_names(t)
@@ -70,8 +64,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
         prefix = t.info.get("prefix")
         if has_id:
             if t.name not in documented:
-                where = "is still under Reserved" if t.name in reserved_tables else "has no row"
-                problems.append(f"{t.name} {where} in schema.md §3")
+                problems.append(f"{t.name} has no row in schema.md §3")
             elif documented[t.name] != prefix:
                 problems.append(
                     f"{t.name}: prefix {prefix} but schema.md §3 says {documented[t.name]}"
@@ -84,7 +77,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
                 problems.append(f"{t.name} lacks {sorted(KEPT - set(t.c.keys()))} (schema.md §2)")
         problems += _check_soft_delete(t)
         problems += _check_seen(t)
-    for r in in_use:
+    for r in rows:
         if r.table not in metadata.tables:
             problems.append(f"schema.md §3 names {r.table}, which is not a table")
     return problems

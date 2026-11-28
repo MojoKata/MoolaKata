@@ -90,3 +90,28 @@ def test_s17_1_s_layout_names_every_document_and_folder_tracked_in_docs():
     tracked |= {p[2] for p in parts if p[1] == "mockups"}
     assert {"requirements/", "schema.md", "mockups/", "check.py"} <= tracked
     assert sorted(tracked - named) == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "found"),
+    [
+        (["Acct", "Bud", "User"], []),
+        (["Bud", "Acct"], ["docs/schema.md: §3: prefixes out of byte order at Bud"]),
+        (["Acct", "Acct"], ["docs/schema.md: §3: prefix Acct is listed twice"]),
+        ([], []),
+    ],
+)
+def test_the_schema_s_one_table_of_prefixes_is_in_byte_order_with_each_prefix_once(rows, found):
+    """§3 is one table, with no subsections; the tables of the other sections aren't read."""
+    table = "".join(f"| {r} | {r}x | about it |\n" for r in rows)
+    text = (
+        "## 2. Primary keys\n\n| Zed | a |\n\n## 3. Prefixes\n\n| Prefix | Table | Description |\n"
+        f"|---|---|---|\n{table}\n## 4. Soft deletes\n\n| Ab | b |\n"
+    )
+    assert doccheck.prefix_problems(text) == found
+
+
+def test_the_schema_md_in_the_repository_passes_its_prefix_checks():
+    text = doccheck.SCHEMA.read_text()
+    assert text.count("\n| Prefix ") == 1
+    assert doccheck.prefix_problems(text) == []
