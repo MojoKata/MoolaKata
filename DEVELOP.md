@@ -89,7 +89,8 @@ MoolaKata (`.coworker/deps.json`, each need with its reason) and the command for
 
 Needs Python 3 and curl; `setup` installs the pinned [uv](https://docs.astral.sh/uv/) (by the
 hashes in `web/install/build-requirements.txt`, into a venv of its own in `web/.tools`), which
-brings Python 3.14, and fetches the pinned Deno and Playwright's Chromium.
+brings Python 3.14, and fetches the pinned Deno and Playwright's headless Chromium, each
+checked against its SHA-256 in `web/pins` before it is unpacked (Chromium's for amd64 only).
 
 ```
 coworker/bin/coworker status     # once per machine: what it lacks, and how to add it

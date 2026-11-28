@@ -83,7 +83,7 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 | ruff | from `uv.lock` | lint and format | — |
 | mutmut, libcst, textual, click, setproctitle, linkify-it-py, mdit-py-plugins | from `uv.lock`, group `mutation` | mutation runs (`web/dev.sh mutate`, S17.5.12), installed only in the run's scratch copy, never by `setup` | none; their files name only documentation hosts (textual's include its docs' and example apps'), with no telemetry words; setproctitle renames mutmut's workers (`mutmut: <change>`), so the run measures memory by process tree |
 | coverage | from `uv.lock` | what the tests reach, in `web/check` and `web/dev.sh coverage` (S17.5.8) | none; its files name only its documentation |
-| playwright | from `uv.lock` | browser tests; downloads its Chromium (`web/pins`) | **egress** at `web/dev.sh setup` only |
+| playwright | from `uv.lock` | browser tests, on its headless Chromium, which `web/dev.sh setup` fetches from Playwright's CDN itself and refuses unless the archive's SHA-256 is `web/pins`' (amd64; the revision and version are the ones this playwright runs) | **egress** at `web/dev.sh setup` only |
 | sigstore | from `uv.lock` | verifying npm provenance in `vendor add` (S17.3.1) | **egress** at `vendor add` only |
 | uv | 0.12.5 | the build stage's installer (`install/build-requirements.txt`, hashed), and the development environment's: `web/dev.sh setup` installs it from the same file into its own venv in `web/.tools` (`web/uv-path`) | fetches wheels at image build and at setup only |
 | Deno | 2.9.7 | type-check, lint and format of the browser app (`web/pins`) | **egress** at `setup` only |

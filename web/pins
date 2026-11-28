@@ -2,6 +2,9 @@
 DENO_VERSION=2.9.7
 DENO_SHA256_x86_64=c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490
 DENO_SHA256_aarch64=c832298b1ad4422481334855f6003e0f54145762c5a134f20a489511d2f65bbf
-# Playwright's Chromium comes with the playwright version pinned in uv.lock; this is the
-# browser build that version installs, checked after `playwright install`.
+# Playwright's headless Chromium: the revision and Chrome version that the playwright pinned in
+# uv.lock runs, and the SHA-256 of its archive (amd64), which dev.sh fetches and checks itself.
+# Moved together, with playwright.
 PLAYWRIGHT_CHROMIUM_REVISION=1243
+PLAYWRIGHT_CHROMIUM_VERSION=153.0.8010.12
+PLAYWRIGHT_CHROMIUM_SHA256_x86_64=a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d
