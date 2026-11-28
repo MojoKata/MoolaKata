@@ -67,9 +67,11 @@ The rule holds from 0.1.0 on, with no exception for 0.x. The first upgrade that 
 is 1.0.0, unless 1.0.0 is released earlier by choice. What marks a release for testers is
 being a pre-release on GitHub (§8) and the README's **Release** line, not its number.
 
-**Tags.** Each image gets exactly its version's tag on both registries (`0.2.0`), plus the
-build's per-architecture tags on ghcr.io. There is no `latest`, and no tag that moves to a
-newer release. A server starts locked after every update (S15.4), so an automatic update
+**Tags.** Each image gets exactly its version's tag on both registries (`0.2.0`), the one
+installs name. ghcr.io also holds the build's own per-architecture tags (`0.2.0-amd64`,
+`0.2.0-arm64`), which the version's tag is joined from (§6) and no install names. A build run
+again after a failure replaces them only until `0.2.0` exists (§11). There is no `latest`, and
+once the version's tag exists no tag moves. A server starts locked after every update (S15.4), so an automatic update
 would leave it waiting for its phrase. Every upgrade should be someone's decision.
 
 A version is never reused. Browsers keep the app's files for a year under `/ui/v/<version>/`,

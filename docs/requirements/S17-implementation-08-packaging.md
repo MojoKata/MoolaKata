@@ -31,8 +31,12 @@
       run.
    2. **Published images.** Each release is published as `ghcr.io/mojokata/moolakata` and
       `ghcr.io/mojokata/moolakata-connector`, tagged with the version, one tag for both
-      architectures. There is no other tag, no `latest` and none that moves: a server starts
-      locked after every update (S15.4), so an upgrade is always the household's decision.
+      architectures, which is the tag installs name. Beside it, ghcr.io holds the build's own
+      per-architecture tags (`<version>-amd64`, `<version>-arm64`), which the version's tag is
+      joined from and no install names; a build run again after a failure replaces them only
+      until the version's tag exists. There is no `latest`, and once the version's tag exists
+      no tag moves: a server starts locked after every update (S15.4), so an upgrade is always
+      the household's decision.
       Each image has a build-provenance attestation that anyone can check. The check
       `gh attestation verify oci://ghcr.io/mojokata/moolakata:<version> -R MojoKata/MoolaKata
       --signer-workflow MojoKata/MoolaKata/.github/workflows/release.yml --source-ref
