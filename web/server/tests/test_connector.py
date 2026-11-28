@@ -984,3 +984,171 @@ def test_the_pairing_code_carries_the_connectors_own_address_else_the_public_url
     assert r.status_code == 422
     assert save_settings(admin, {"connectorAddress": "https://money.lan:37373"}).status_code == 200
     assert carried() == "https://money.lan:37373"
+
+
+def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server, admin, client):
+    """Protocol §4.1, S18.4.2: a code that isn't one, or is damaged, or names no secret, and a
+    key of the wrong size, are refused as a code that can't be used; a signature that isn't
+    base64url is no signature. None of them uses the code, which still pairs once."""
+    fake = FakeConnector(server, client)
+    code = pair_code(admin)
+    body = fake.pair_body(code)
+
+    def code_of(raw: bytes) -> str:
+        return "mkp1." + keys.b64(raw)
+
+    for broken in (
+        {"code": ""},
+        {"code": "abc." + code[5:]},  # not a pairing code: it starts mkp1.
+        {"code": "mkp1.!!!!"},  # damaged
+        {"code": code_of(b"\xff\xfe")},  # not text
+        {"code": code_of(b"[1, 2]")},  # not an object
+        {"code": code_of(b'{"a": "https://x", "f": "y"}')},  # no secret
+        {"code": code_of(b'{"a": "https://x", "f": "y", "c": 5}')},  # a secret that isn't text
+        {"code": code_of(b'{"a": "https://x", "f": "y", "c": null}')},
+        {"sealingKey": keys.b64(b"\x11" * 31)},
+        {"sealingKey": "é"},
+        {"statusKey": None},
+        {"statusKey": keys.b64(b"\x11" * 33)},
+    ):
+        r = fake.call("/connector/v1/pair", {**body, **broken})
+        assert r.status_code == 403 and r.json()["code"] == "code-used", broken
+        assert r.json()["message"] == "The pairing code was used, expired or withdrawn."
+    for broken, code_ in (
+        ({"sealingSignature": "é"}, "sealing-unsigned"),
+        ({"sealingSignature": None}, "sealing-unsigned"),
+        ({"statusSignature": "é"}, "keys-unsigned"),
+        ({"actionSignature": keys.b64(b"\x00" * 10)}, "keys-unsigned"),
+    ):
+        r = fake.call("/connector/v1/pair", {**body, **broken})
+        assert r.status_code == 403 and r.json()["code"] == code_, broken
+    assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"
+    # Copied with its lines broken (a terminal's wrap), the code is still the code.
+    spread = {**body, "code": code[:20] + "\n  " + code[20:] + " "}
+    assert fake.call("/connector/v1/pair", spread).status_code == 200
+
+
+def test_confirm_and_accept_need_a_paired_connector_and_keep_the_first_confirmation(
+    server, admin, client
+):
+    """S18.4.3, S18.2.4.4: with nothing paired, or only a code out, Confirm and Accept are
+    `not-found`; a second Confirm keeps who confirmed first and when."""
+    for path in ("confirm", "accept-address"):
+        r = admin.post(f"/ui/api/settings/connector/{path}")
+        assert r.status_code == 404 and r.json()["code"] == "not-found", path
+        assert r.json()["detail"] == "No connector is paired."
+    code = pair_code(admin)
+    for path in ("confirm", "accept-address"):
+        assert admin.post(f"/ui/api/settings/connector/{path}").status_code == 404, path
+    fake = FakeConnector(server, client)
+    assert fake.pair(code).status_code == 200
+    first = admin.post("/ui/api/settings/connector/confirm").json()
+    make_user(server, "root2", admin=True)
+    other = sign_in(server, "root2")
+    again = other.post("/ui/api/settings/connector/confirm")
+    assert again.status_code == 200
+    assert (again.json()["confirmedAt"], again.json()["confirmedBy"]) == (
+        first["confirmedAt"],
+        first["confirmedBy"],
+    )
+    kinds = [a.kind for a in activity_rows(server)]
+    assert kinds.count("connector.confirmed") == 1
+
+
+def test_a_report_keeps_only_what_each_field_can_hold(server, paired, admin):
+    """S18.5, protocol §4.2: a report's parts are each taken only in their own shape; one
+    that isn't keeps what was there (a state, a run's time) or is kept as unknown (a count),
+    and never fails the report, so the rest of it and its answer still count."""
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane)
+
+    def report(rep: dict | None = None, **body) -> dict:
+        body = {"locked": False, "connections": [{"id": cid, **(rep or {})}], **body}
+        r = paired.call("/connector/v1/report", body)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def kept() -> Connection:
+        with server.db.read(unscoped="test") as s:
+            return s.get(Connection, cid)
+
+    report({"state": "ok", "lastRunAt": "2026-10-15T05:40:12Z", "lastRunAdded": 3})
+    for rep in ({"state": "bogus"}, {"state": None}, {"state": 1}, {"state": "removed"}):
+        report(rep)
+        assert kept().state == "ok", rep
+    # A run's time: an offset is kept as the moment it names, none is read as UTC, and one
+    # that isn't a time, or isn't one that can be kept, leaves the last run's.
+    report({"lastRunAt": "2026-10-16T01:00:00-05:00"})
+    assert kept().lastRunAt == dt.datetime(2026, 10, 16, 6, 0, tzinfo=dt.UTC)
+    report({"lastRunAt": "2026-10-17T05:00:00"})
+    assert kept().lastRunAt == dt.datetime(2026, 10, 17, 5, 0, tzinfo=dt.UTC)
+    for when in ("yesterday", "2026-13-01T00:00:00Z", 1760000000, "0001-01-01T00:00:00+14:00",
+                 "0005-01-01T00:00:00Z"):  # fmt: skip
+        report({"lastRunAt": when})
+        assert kept().lastRunAt == dt.datetime(2026, 10, 17, 5, 0, tzinfo=dt.UTC), when
+    assert admin.get("/ui/api/settings/connector").status_code == 200
+    # How many rows the last run added: a count, or unknown.
+    for added, shown in ((0, 0), (2**31 - 1, 2**31 - 1), (-1, None), (2**31, None),
+                         (10**20, None), (True, None), ("14", None), (1.5, None)):  # fmt: skip
+        report({"lastRunAdded": added})
+        assert kept().lastRunAdded == shown, added
+    # The accounts the institution has: a list of objects, up to 50, each name text.
+    report({"institutionAccounts": [{"name": 7, "last4": 4417}, "x", None]})
+    assert json.loads(kept().institutionAccounts) == [{"name": "", "last4": "4417"}]
+    report({"institutionAccounts": "Individual 4417"})
+    assert json.loads(kept().institutionAccounts) == [{"name": "", "last4": "4417"}]
+    report({"institutionAccounts": [{"name": f"A{n}", "last4": "1234"} for n in range(60)]})
+    assert len(json.loads(kept().institutionAccounts)) == 50
+    # A sign-in address that isn't one is kept as none.
+    for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth/authorize",
+                    "https://api.schwabapi.com/v1/oauth/authorize" + "x" * 2000, 7):  # fmt: skip
+        report({"state": "needs-sign-in", "signInAddress": address})
+        assert kept().signInAddress is None, address
+    # Entries that aren't a Connection's, and a list that isn't one, are passed over.
+    for connections in (["x", 5, None, [cid]], 5, "x", {"id": cid}, None):
+        r = paired.call("/connector/v1/report", {"locked": False, "connections": connections})
+        assert r.status_code == 200, (connections, r.text)
+        assert r.json()["connections"][0]["id"] == cid
+    assert kept().state == "needs-sign-in"
+
+
+def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired):
+    """S18.7.1: the sign-in call names a Connection of the paired connector, and an address
+    that is the driver's own page; one that can't be read is refused as one that isn't."""
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane)
+    page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
+    r = paired.call("/connector/v1/connections/Conn_nothere/sign-in", {"address": page})
+    assert r.status_code == 404 and r.json()["code"] == "not-found"
+    assert r.json()["message"] == "No such Connection."
+    for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth"):
+        r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": address})
+        assert r.status_code == 403 and r.json()["code"] == "address-invalid", address
+    other = connection(server, jane, label="Jane's UMB", driver="ofx-direct")
+    r = paired.call(f"/connector/v1/connections/{other}/sign-in", {"address": page})
+    assert r.status_code == 403 and r.json()["code"] == "address-invalid", "no page of its own"
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Connection, cid).signInAddress is None
+        assert s.get(Connection, other).signInAddress is None
+
+
+def test_where_a_connections_credentials_go_is_its_drivers_host_or_its_servers(
+    server, paired, admin
+):
+    """S18.7.1, S18.7.3: Schwab's credentials go to Schwab's API; OFX Direct Connect's to the
+    server its settings name, by host, lower case; an address with no host, or one that
+    can't be read, names none, and Settings › Connector still shows the rest."""
+    jane = make_user(server, "jane").id
+    made = []
+    for driver, url in (("schwab", None), ("ofx-direct", "https://OFX.UMB.com:443/ofx"),
+                        ("ofx-direct", "ofx.umb.com"), ("ofx-direct", "https://[::1/ofx"),
+                        ("ofx-direct", 7), ("folder", "https://x.test")):  # fmt: skip
+        cid = connection(server, jane, label=f"{driver} {url}", driver=driver)
+        with server.db.tx(unscoped="test") as s:
+            s.get(Connection, cid).settings = json.dumps({"url": url} if url else {})
+        made.append(cid)
+    r = admin.get("/ui/api/settings/connector")
+    assert r.status_code == 200, r.text
+    hosts = {c["id"]: c["host"] for c in r.json()["connections"]}
+    assert [hosts[c] for c in made] == ["api.schwabapi.com", "ofx.umb.com", None, None, None, None]
+    assert all(c["settings"] is None and c["address"] is None for c in r.json()["connections"])

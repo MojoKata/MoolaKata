@@ -50,7 +50,7 @@ def decode_code(code: str) -> dict:
         raise ConnectorError("code-invalid", "That isn't a pairing code: it starts mkp1.")
     try:
         out = json.loads(keys.unb64(code[5:]))
-        assert isinstance(out, dict) and {"a", "f", "c"} <= set(out)
+        assert isinstance(out, dict) and all(isinstance(out.get(k), str) for k in "afc")
     except ValueError, AssertionError:
         raise ConnectorError(
             "code-invalid", "The pairing code is damaged: copy it whole."
@@ -341,7 +341,8 @@ def apply_report(
         mine = {
             c.id: c for c in s.scalars(select(Connection).where(Connection.connectorId == row.id))
         }
-        for rep in body.get("connections") or []:
+        reps = body.get("connections")
+        for rep in reps if isinstance(reps, list) else []:
             if not isinstance(rep, dict):
                 continue
             c = mine.get(str(rep.get("id") or ""))
@@ -353,8 +354,11 @@ def apply_report(
             c.message = _short(rep.get("message"))
             c.lastRunAt = _when(rep.get("lastRunAt")) or c.lastRunAt
             added = rep.get("lastRunAdded")
+            # A count, or unknown: what a column holds and the page shows whole.
             c.lastRunAdded = (
-                added if isinstance(added, int) and not isinstance(added, bool) else None
+                added
+                if isinstance(added, int) and not isinstance(added, bool) and 0 <= added < 2**31
+                else None
             )
             found = rep.get("institutionAccounts")
             if isinstance(found, list):
@@ -466,11 +470,16 @@ def _last4(v) -> str | None:
 
 
 def _when(v) -> dt.datetime | None:
-    try:
-        t = dt.datetime.fromisoformat(v) if isinstance(v, str) else None
-    except ValueError:
+    """A run's time in UTC, one without an offset read as UTC; None for one that isn't a
+    time, or is one before the year 1000, which a timestamp's four-digit year can't keep."""
+    if not isinstance(v, str):
         return None
-    return t if t is None or t.tzinfo else t.replace(tzinfo=dt.UTC)
+    try:
+        t = dt.datetime.fromisoformat(v)
+        t = (t if t.tzinfo else t.replace(tzinfo=dt.UTC)).astimezone(dt.UTC)
+    except ValueError, OverflowError:
+        return None
+    return t if t.year >= 1000 else None
 
 
 def connection_of(s, row: Connector, connection_id: str) -> Connection | None:
@@ -510,7 +519,10 @@ def bound_host(driver: str, settings: dict) -> str | None:
     sealing them, and admins in Settings › Connector."""
     if driver in ADDRESS:
         address = settings.get(ADDRESS[driver])
-        host = urlsplit(address).hostname if isinstance(address, str) else None
+        try:
+            host = urlsplit(address).hostname if isinstance(address, str) else None
+        except ValueError:  # its owner's text, which needn't read as an address
+            return None
         return host.lower() if host else None
     return DRIVER_HOSTS.get(driver)
 
@@ -522,10 +534,12 @@ SIGN_IN_PAGES = {"schwab": ("api.schwabapi.com", "/v1/oauth/authorize")}
 
 
 def sign_in_allowed(driver: str, address: str) -> bool:
-    from urllib.parse import urlsplit
-
     page = SIGN_IN_PAGES.get(driver)
-    u = urlsplit(address)
+    try:
+        u = urlsplit(address)
+        u.port  # noqa: B018 - a port that isn't a number raises here
+    except ValueError:  # not an address a browser opens
+        return False
     return page is not None and u.scheme == "https" and (u.hostname, u.path) == page
 
 
