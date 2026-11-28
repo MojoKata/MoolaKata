@@ -471,7 +471,9 @@ git tag -d v0.2.0                        # your own copy
 - **The Docker Hub job fails** (Docker Hub down, or the token expired): renew the token if
   it has expired (§12), then **Re-run failed jobs**. The copy can run again on its own, and
   ghcr.io and the draft don't depend on it. If it still can't run, `web/release.sh copy
-  0.2.0` makes the same copy from your terminal, signed in to Docker Hub as `mojokata`.
+  0.2.0` makes the same copy from your terminal. It signs in to Docker Hub as `mojokata` in a
+  throwaway Docker configuration, removed afterwards, so the shared account's sign-in isn't
+  left in yours. Like the job, it refuses a tag that already names another digest.
 - **The drafting job fails**: **Re-run failed jobs**. It deletes any draft for the tag before
   making its own, so a rerun never leaves two. A draft that ends up without all its files
   takes them from the tag with `web/release.sh attach 0.2.0`.

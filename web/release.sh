@@ -45,7 +45,7 @@ can first, and asks before anything that can't be taken back.
                them: a draft, or one published before immutability (0.1.0)
   copy VERSION
                §11: copy both images to Docker Hub, digests unchanged, when
-               release.yml's copy can't
+               release.yml's copy can't; signed in through a throwaway Docker config
   token        §12: check a new Docker Hub token, then store it as the docker-hub
                environment's secret
   setup        §12: check the setup done once (docs/GENESIS.md): immutable releases,
@@ -314,11 +314,21 @@ cmd_attach() {
 cmd_copy() {
   version_arg "${1:-}"
   need docker
-  local version=$1 image from to
+  local version=$1 image from to have yours
   for image in "${IMAGES[@]}"; do
-    docker buildx imagetools inspect "ghcr.io/$OWNER/$image:$version" >/dev/null ||
-      die "ghcr.io/$OWNER/$image:$version isn't there to copy"
+    from="ghcr.io/$OWNER/$image:$version" to="docker.io/$OWNER/$image:$version"
+    docker buildx imagetools inspect "$from" >/dev/null || die "$from isn't there to copy"
+    # A version's tag never moves (S17.8.2): only a copy that is missing, or the same, is made.
+    have=$(digest "$to" 2>/dev/null || true)
+    [[ -z $have || $have == "$(digest "$from")" ]] ||
+      die "$to is already $have, not $from's digest: a published tag never moves (§11)"
   done
+  # A throwaway Docker config, as token's: the shared account's sign-in is left nowhere (§12).
+  # Your Docker's plugins, buildx among them, are still found where they are.
+  yours="${DOCKER_CONFIG:-$HOME/.docker}"
+  TMP=$(mktemp -d)
+  [[ ! -d $yours/cli-plugins ]] || ln -s "$yours/cli-plugins" "$TMP/cli-plugins"
+  export DOCKER_CONFIG="$TMP"
   echo "Sign in to Docker Hub as $OWNER (its password, or a token with Read & Write):"
   docker login docker.io -u "$OWNER"
   for image in "${IMAGES[@]}"; do

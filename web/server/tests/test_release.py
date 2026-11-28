@@ -472,3 +472,47 @@ def test_publish_refuses_two_install_files_of_one_name(clone):
     done = _publish(clone, "v0.2.0\n")
     assert done.returncode == 1
     assert "the tag's install files have one name twice: compose.yaml" in done.stderr
+
+
+@pytest.mark.parametrize("plugins", [True, False], ids=["with buildx in yours", "without"])
+def test_copy_signs_in_through_a_throwaway_docker_config(clone, plugins):
+    """§11's copy, §12's care: the shared account's sign-in goes to a Docker config made for
+    the copy and removed after it, never yours; your plugins (buildx) are still found."""
+    yours = Path(clone.fakes.env["HOME"]) / ".docker"
+    if plugins:
+        (yours / "cli-plugins").mkdir(parents=True)
+    clone.fakes.refs = {f"{GHCR}/{image}:0.2.0": _sha(image) for image in IMAGES}
+    done = clone.release("copy", "0.2.0")
+    assert done.returncode == 0, done.stderr
+    assert {i: clone.fakes.refs[f"{HUB}/{i}:0.2.0"] for i in IMAGES} == {i: _sha(i) for i in IMAGES}
+    calls = clone.fakes.docker_calls()
+    (login,) = [c for c in calls if c["args"][0] == "login"]
+    assert login["args"] == ["login", "docker.io", "-u", "mojokata"]
+    after = calls[calls.index(login) :]
+    assert all(c["config"] == login["config"] for c in after), "the copy runs signed in there"
+    assert login["config"] and not login["config"].startswith(str(yours))
+    assert login["plugins"] is plugins
+    assert not Path(login["config"]).exists(), "removed when the script ends"
+    assert not (yours / "config.json").exists()
+
+
+def test_copy_refuses_a_docker_hub_tag_of_another_digest(clone):
+    """S17.8.2: a version's tag never moves; refused before the sign-in is asked for. A copy
+    already made the same is made again."""
+    clone.fakes.refs = {
+        **{f"{GHCR}/{image}:0.2.0": _sha(image) for image in IMAGES},
+        f"{HUB}/moolakata:0.2.0": _sha("moolakata"),
+        f"{HUB}/moolakata-connector:0.2.0": _sha("another"),
+    }
+    done = clone.release("copy", "0.2.0")
+    assert done.returncode == 1
+    assert f"{HUB}/moolakata-connector:0.2.0 is already {_sha('another')}" in done.stderr
+    made = [c["args"] for c in clone.fakes.docker_calls()]
+    assert not [a for a in made if a[0] == "login" or "create" in a]
+
+
+def test_copy_refuses_an_image_ghcr_io_hasn_t_got(clone):
+    clone.fakes.refs = {f"{GHCR}/moolakata:0.2.0": _sha("moolakata")}
+    done = clone.release("copy", "0.2.0")
+    assert done.returncode == 1
+    assert "ghcr.io/mojokata/moolakata-connector:0.2.0 isn't there to copy" in done.stderr
