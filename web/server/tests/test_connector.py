@@ -1146,6 +1146,45 @@ def test_a_report_is_unlocked_only_when_it_says_locked_false(server, paired, adm
     assert sealed(locked=False)
 
 
+def test_a_removed_or_deleted_connection_is_named_removed_for_the_pairings_life(
+    server, paired, frozen_clock
+):
+    """Protocol §4.2, S18.6.4: `removed` names every Connection of the pairing removed or
+    deleted, on every answer while the pairing lasts, whatever the connector reported and
+    however long it was locked; that is how it learns to delete their credentials."""
+    from edits import remove
+
+    jane = make_user(server, "jane").id
+    kept, gone, deleted = (connection(server, jane, label=n) for n in ("Kept", "Gone", "Deleted"))
+    c = sign_in(server, "jane")
+    mine = c.get("/ui/api/profile/connections").json()["items"]
+    (row,) = [x for x in mine if x["id"] == gone]
+    assert remove(c, "Conn", row).status_code == 200
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connection, deleted).mark_deleted(jane)
+
+    def answer(**body) -> dict:
+        r = paired.call("/connector/v1/report", {"locked": False, **body})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    both = [{"id": gone, "state": "ok"}, {"id": deleted, "state": "ok"}]
+    for body in ({}, {"connections": [{"id": kept, "state": "ok"}]}, {"connections": both}):
+        out = answer(**body)
+        assert sorted(out["removed"]) == sorted([gone, deleted]), body
+        assert [x["id"] for x in out["connections"]] == [kept]
+    # Locked for weeks: the status key's reports are answered with nothing of a Connection,
+    # and the first unlocked report after still names both.
+    for _ in range(3):
+        clock.fix(clock.now() + dt.timedelta(days=15))
+        r = paired.call("/connector/v1/report", {"locked": True}, status=True)
+        assert r.status_code == 200 and "removed" not in r.json()
+    assert sorted(answer()["removed"]) == sorted([gone, deleted])
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Connection, gone).state == "removed"
+        assert s.get(Connection, deleted).state == "new", "a report changes nothing removed"
+
+
 def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired):
     """S18.7.1: the sign-in call names a Connection of the paired connector, and an address
     that is the driver's own page; one that can't be read is refused as one that isn't."""

@@ -346,8 +346,9 @@ def apply_report(
         # else is read as locked, so no sealed box goes out on a report that didn't say.
         row.locked = body.get("locked") is not False
         row.pageAddress = _page(body.get("page"))
-        # Removed Connections (deleted here, S18.6.4) are listed so the connector deletes
-        # their credentials, until it has reported without them once.
+        # Every Connection of the pairing removed or deleted (S18.6.4) is listed on every
+        # answer while the pairing lasts: how the connector learns to delete its credentials,
+        # however long it was locked.
         mine = {
             c.id: c for c in s.scalars(select(Connection).where(Connection.connectorId == row.id))
         }

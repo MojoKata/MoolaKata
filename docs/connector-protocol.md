@@ -254,10 +254,12 @@ or with null or any other value, is taken as locked:
    accounts whose sync names it, each with the formats MoolaKata takes for it; `sealed` is
    present while a credential waits (section 4.3), **the report said `locked: false`** (a
    locked connector has no sealing key to open it with) **and an admin confirmed the pairing**
-   (section 4.1); `removed` names Connections whose owners removed them (S18.6.4), and the
-   connector deletes their credentials and never reports them again. `confirmed` says whether
-   an admin confirmed the pairing, which the connector's page shows (S18.11.3). `certificate`,
-   while MoolaKata's certificate is its own, is its key's fingerprint (section 1.2).
+   (section 4.1); `removed` lists every Connection of the pairing that was removed or deleted
+   (S18.6.4), on every answer while the pairing lasts, however long the connector was locked:
+   it is how a connector learns of a removal, and it deletes their credentials and never
+   reports them again. `confirmed` says whether an admin confirmed the pairing, which the
+   connector's page shows (S18.11.3). `certificate`, while MoolaKata's certificate is its own,
+   is its key's fingerprint (section 1.2).
 3. MoolaKata records the report's time, so a connector silent for 15 minutes raises the alert
    of S18.5.2, and shows `locked` as S18.5.1 says. It records the address the report came from
    as well: the first is taken as the connector's; a report from another address is still
