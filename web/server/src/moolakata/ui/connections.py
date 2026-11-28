@@ -125,7 +125,9 @@ def _check_settings(driver: str, settings: dict) -> dict:
             out[key] = int(v)
             continue
         if kind is None:  # optional text
-            if v not in (None, "") and (not isinstance(v, str) or len(v) > 500):
+            if v not in (None, "") and not isinstance(v, str):
+                errors.append(FieldError(f"settings.{key}", "settings-invalid", "Not text."))
+            elif isinstance(v, str) and len(v) > 500:
                 errors.append(FieldError(f"settings.{key}", "settings-invalid", "Too long."))
             elif isinstance(v, str) and v.strip():
                 out[key] = v.strip()
@@ -209,11 +211,6 @@ def _make(s, c: Caller, body: NewConnection, connection_id: str) -> Connection:
         detail={"driver": body.driver, "label": label},
     )
     return conn
-
-
-def command(connection_id: str) -> str:
-    """For the stricter way: typed on the connector's host (S18.7.2)."""
-    return f"docker compose exec connector moolakata-connector connect {connection_id}"
 
 
 @router.post("/profile/connections/{connection_id}/credential", response_model=ConnectionOut)

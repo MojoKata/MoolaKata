@@ -309,3 +309,77 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
     out = paired.call("/connector/v1/report", {"locked": False, "connections": []}).json()
     (conn,) = [x for x in out["connections"] if x["id"] == other["id"]]
     assert "days" not in conn["settings"]
+
+
+def test_a_connections_name_and_settings_are_refused_at_their_field(server, paired):
+    """S18.6, R3.11: a name of 1 to 60 letters; each setting text up to 500 characters, an
+    optional one (the routing number) kept only when given, trimmed; each refused at its
+    field in its words, when a Connection is made and when it is changed."""
+    from conftest import stale
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    base = {"url": "https://ofx.cu.example/ofx", "org": "CU", "fid": "1",
+            "accountType": "CHECKING", "accountId": "4417"}  # fmt: skip
+
+    def refused(r, field: str, code: str, words: str) -> None:
+        assert r.status_code == 422, r.text
+        e = r.json()["errors"][0]
+        assert (e["field"], e["code"], e["message"]) == (field, code, words)
+
+    for label in ("", "   ", "x" * 61):
+        r = make(c, "Conn", driver="ofx-direct", label=label, settings=base)
+        refused(r, "label", "label-invalid", "A name to tell it apart: up to 60 letters.")
+    for key, value, words in (("org", "x" * 501, "Too long."), ("bankId", "1" * 501, "Too long."),
+                              ("bankId", 101000695, "Not text."), ("org", 7, "Needed."),
+                              ("org", "  ", "Needed.")):  # fmt: skip
+        r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, key: value})
+        code = "settings-missing" if words == "Needed." else "settings-invalid"
+        refused(r, f"settings.{key}", code, words)
+    for bank, kept in (("", None), (None, None), ("  101000695 ", "101000695")):
+        r = make(c, "Conn", driver="ofx-direct", label=f"CU {bank!r}",
+                 settings={**base, "bankId": bank, "org": " CU "})  # fmt: skip
+        assert r.status_code == 200, r.text
+        assert r.json()["settings"].get("bankId") == kept and r.json()["settings"]["org"] == "CU"
+    made = make(c, "Conn", driver="ofx-direct", label="Credit union", settings=base).json()
+    cid = made["id"]
+
+    def updates() -> int:
+        from moolakata.store.entities.core import Activity
+
+        with server.db.read(unscoped="test") as s:
+            return s.query(Activity).filter_by(subjectId=cid, kind="connection.updated").count()
+
+    def now() -> dict:
+        mine = c.get("/ui/api/profile/connections").json()["items"]
+        return next(x for x in mine if x["id"] == cid)
+
+    r = change(c, "Conn", made, label=" ")
+    refused(r, "label", "label-invalid", "A name: up to 60 letters.")
+    # Saved as it was: nothing changes and nothing is recorded; the name alone changes alone.
+    assert change(c, "Conn", now(), label="Credit union", settings=base).status_code == 200
+    assert updates() == 0
+    assert change(c, "Conn", now(), label="CU checking", settings=base).status_code == 200
+    assert updates() == 1 and now()["label"] == "CU checking"
+    # Where its credentials go, changed: the password again (S13.7.2).
+    moved = {**base, "url": "https://ofx2.cu.example/ofx"}
+    stale(server)
+    r = change(c, "Conn", now(), settings=moved)
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "reauth-required", r.text
+    assert now()["address"] == base["url"]
+    r = c.post("/ui/api/session/reauth", json={"password": "a long user passphrase"})
+    assert r.status_code == 204
+    assert change(c, "Conn", now(), settings=moved).status_code == 200
+    assert now()["address"] == moved["url"] and now()["host"] == "ofx2.cu.example"
+    assert updates() == 2
+    # A credential for a Connection that isn't the caller's, or isn't there, or is removed.
+    box = sealed.seal(b"{}", b"\x11" * 32, cid)
+    make_user(server, "john")
+    other = sign_in(server, "john")
+    for who, where in ((other, cid), (c, "Conn_nothere")):
+        r = who.post(f"/ui/api/profile/connections/{where}/credential", json={"sealed": box})
+        assert r.status_code == 404 and r.json()["code"] == "not-found", where
+        assert r.json()["detail"] == "No such connection."
+    assert remove(c, "Conn", now()).status_code == 200
+    r = c.post(f"/ui/api/profile/connections/{cid}/credential", json={"sealed": box})
+    assert r.status_code == 404
