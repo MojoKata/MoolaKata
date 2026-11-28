@@ -18,5 +18,7 @@
    `--listen` sets the address it listens on and each `--hostname` adds a name (or address) to
    its certificate, which is made again when it doesn't cover them all; `web/dev.md` describes
    the setups. Dev mode refuses to run as root, outside a checkout or on an installed server's
-   data directory, and never calls a real provider unless one is configured; the image leaves
+   data directory, and never calls a real provider unless one is configured: the seed's other
+   servers (the linked household, the connector's banks) have reserved names (`.example`) that
+   never resolve, so a server seeded without `--stubs` reaches none of them. The image leaves
    dev mode's code out.

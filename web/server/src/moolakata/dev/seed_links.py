@@ -1,8 +1,8 @@
 """Dev mode's linked server (requirements S17.7): doe-parents, linked and active, with its
 two users so linked people can be shared with, and what it shares with Jane and John waiting in
 its copy. The copy's access key is fixed in dev mode only, so its words are known:
-`python -m moolakata.dev.seed_links` prints them. Its address is never reached: dev mode with
-stubs makes no outside calls."""
+`python -m moolakata.dev.seed_links` prints them. Its address is a reserved name that never
+resolves, so the hourly exchange, which runs without `--stubs`, reaches nothing."""
 
 import datetime as dt
 import hashlib
@@ -55,7 +55,7 @@ def seed_links(server, s, people: dict) -> None:
         peerName="doe-parents",
         householdName="Jeremy & Candace",
         householdAvatar=json.dumps({"kind": "initials", "initials": "JC", "color": "#7a4b9c"}),
-        address="https://money.parents.ts.net",
+        address="https://money.parents.example",
         peerKey=keys.b64(keys.raw_public(peer.public_key())),
         approvedAt=clock.now(),
         lastOkAt=clock.now(),
