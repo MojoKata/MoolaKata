@@ -75,7 +75,14 @@ class Vault:
         return self._key is None
 
     def unlock(self, phrase: str) -> None:
+        """The words are this vault's, and its contents open under them: a file changed since
+        it was sealed is told at the unlock (S18.3.1), never at its first use."""
         self._key = self._key_of(phrase)
+        try:
+            self._read()
+        except VaultError:
+            self._key = None
+            raise
 
     def check(self, phrase: str) -> None:
         """Whether these are the vault's words, changing nothing: what each action on the page
@@ -115,7 +122,13 @@ class Vault:
             raise VaultError("no vault: run `moolakata-connector init` first") from None
         except ValueError:
             raise VaultError(f"{self.path} is not a vault") from None
-        if d.get("format") != FORMAT:
+        # Its format named and its fingerprint in the clear (S18.3.1), or it isn't one: what
+        # `status` and the health check read never fails on a file damaged or replaced.
+        if (
+            not isinstance(d, dict)
+            or d.get("format") != FORMAT
+            or not isinstance(d.get("fingerprint"), str)
+        ):
             raise VaultError(f"{self.path} is not a vault")
         return d
 
