@@ -717,10 +717,10 @@ def _tls_server(tmp_path, answer):
                 raw, _ = listener.accept()
             except OSError:
                 return
-            with ctx.wrap_socket(raw, server_side=True) as s:
+            # A client that refuses the certificate, or hangs up, ends its own connection only.
+            with contextlib.suppress(OSError), ctx.wrap_socket(raw, server_side=True) as s:
                 s.recv(65536)
-                with contextlib.suppress(OSError):
-                    answer(s)
+                answer(s)
 
     threading.Thread(target=serve, daemon=True).start()
     der = x509_mod.load_pem_x509_certificate(cert.read_bytes()).public_bytes(Encoding.DER)
@@ -730,13 +730,13 @@ def _tls_server(tmp_path, answer):
 def test_a_call_ends_at_its_deadline_however_slowly_the_answer_trickles(tmp_path, monkeypatch):
     # The 60 seconds bound the whole call, not each read (S18.2.2).
     monkeypatch.setattr(client, "LOOPBACK_OK", True)
-    monkeypatch.setattr(client, "DEADLINE", 1.5)
+    monkeypatch.setattr(client, "DEADLINE", 0.5)
 
     def trickle(s):
         s.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n")
         for _ in range(100):
             s.sendall(b"x")
-            idle(0.4, why="a slow peer, under test: each byte comes inside the socket's timeout")
+            idle(0.2, why="a slow peer, under test: each byte comes inside the socket's timeout")
 
     def prompt(s):
         s.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
@@ -754,7 +754,7 @@ def test_a_call_ends_at_its_deadline_however_slowly_the_answer_trickles(tmp_path
                 )
                 assert r.body == b"ok"
             else:
-                with pytest.raises(TimeoutError, match=r"longer than 1\.5 seconds"):
+                with pytest.raises(TimeoutError, match=r"longer than 0\.5 seconds"):
                     client.Transport(e).request(
                         "GET", f"https://127.0.0.1:{port}/", {}, b"", pins=frozenset([pin])
                     )
