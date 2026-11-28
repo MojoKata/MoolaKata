@@ -1,5 +1,5 @@
 {
-  "auditedAt": "2026-11-13",
+  "auditedAt": "2026-11-28",
   "base": {
     "digest": "sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83",
     "image": "python:3.14-slim-bookworm",
@@ -40,8 +40,10 @@
     "coverage": {
       "hosts": [
         "aosabook.org",
+        "bitbucket.org",
         "code.activestate.com",
-        "coverage.rtfd.io"
+        "coverage.rtfd.io",
+        "raw.githubusercontent.com"
       ],
       "inImage": false,
       "words": []
@@ -50,7 +52,8 @@
       "hosts": [
         "bugzilla.mindrot.org",
         "cryptography.io",
-        "cs.opensource.google"
+        "cs.opensource.google",
+        "github.com"
       ],
       "inImage": true,
       "words": []
@@ -65,16 +68,17 @@
     "email-validator": {
       "hosts": [
         "news.ycombinator.com",
-        "www.icann.org",
-        "www.rfc-editor.org"
+        "www.icann.org"
       ],
       "inImage": true,
       "words": []
     },
     "fastapi": {
       "hosts": [
+        "cdn.jsdelivr.net",
         "commonmark.org",
         "fastapi.tiangolo.com",
+        "fonts.googleapis.com",
         "opentelemetry.io",
         "sethmlarson.dev",
         "spdx.dev",
@@ -103,27 +107,12 @@
     "h11": {
       "hosts": [
         "python-hyper.org",
-        "pythonclock.org",
-        "www.rfc-editor.org"
+        "pythonclock.org"
       ],
       "inImage": true,
       "words": [
         "_abnf.py"
       ]
-    },
-    "h2": {
-      "hosts": [
-        "www.rfc-editor.org"
-      ],
-      "inImage": true,
-      "words": []
-    },
-    "hpack": {
-      "hosts": [
-        "www.rfc-editor.org"
-      ],
-      "inImage": true,
-      "words": []
     },
     "httpx": {
       "hosts": [
@@ -131,7 +120,6 @@
         "domain.tld",
         "httpbin.org",
         "other.com",
-        "www.rfc-editor.org",
         "xn--fiqs8s.icom.museum"
       ],
       "inImage": true,
@@ -149,18 +137,23 @@
       "hosts": [
         "adamj.eu",
         "antithesis.com",
+        "api.github.com",
         "blog.ganssle.io",
         "blog.nelhage.com",
         "blog.regehr.org",
         "code.djangoproject.com",
+        "data.iana.org",
         "docs.djangoproject.com",
         "docs.pytest.org",
         "faultlore.com",
+        "github.com",
+        "gitlab.com",
         "hillelwayne.com",
         "hpiers.obspm.fr",
         "hypofuzz.com",
         "hypothesis.works",
         "moyix.blogspot.com",
+        "mozilla.org",
         "nearley.js.org",
         "no-color.org",
         "numpy.org",
@@ -169,7 +162,8 @@
         "simonbyrne.github.io",
         "unix.stackexchange.com",
         "wcventure.github.io",
-        "www.keithschwarz.com"
+        "www.keithschwarz.com",
+        "www.unicode.org"
       ],
       "inImage": false,
       "words": [
@@ -178,7 +172,9 @@
     },
     "id": {
       "hosts": [
-        "test.audience"
+        "iamcredentials.googleapis.com",
+        "test.audience",
+        "www.googleapis.com"
       ],
       "inImage": false,
       "words": []
@@ -276,14 +272,13 @@
       "hosts": [
         "aggregate.ee.engr.uky.edu",
         "arxiv.org",
-        "brighton-webs.co.uk",
-        "cens.ioc.ee",
         "data-apis.org",
         "digitalassets.lib.berkeley.edu",
         "dmlc.github.io",
         "docs.scipy.org",
         "doi.org",
         "fsf.org",
+        "gcc.gnu.org",
         "graphics.stanford.edu",
         "ipython.org",
         "j3-fortran.org",
@@ -293,16 +288,16 @@
         "numpy.org",
         "people.eecs.berkeley.edu",
         "personal.math.ubc.ca",
+        "pracrand.sourceforge.net",
         "pv.github.io",
         "scipy.org",
         "stat.ethz.ch",
         "web.archive.org",
         "www.ams.org",
-        "www.brighton-webs.co.uk",
         "www.cs.hmc.edu",
+        "www.google.com",
         "www.inference.org.uk",
         "www.itl.nist.gov",
-        "www.math.hmc.edu",
         "www.math.sci.hiroshima-u.ac.jp",
         "www.mathworks.com",
         "www.openblas.net",
@@ -340,16 +335,20 @@
         "arxiv.org",
         "cupy.dev",
         "curl.se",
+        "dawn.googlesource.com",
         "devblogs.nvidia.com",
+        "developers.google.com",
         "dmlc.github.io",
         "docs.nvidia.com",
         "docs.scipy.org",
         "download.pytorch.org",
+        "github.com",
         "gitlab.arm.com",
         "hf.co",
         "huggingface.co",
         "ieeexplore.ieee.org",
         "mobile.events.data.microsoft.com",
+        "mozilla.org",
         "numpy.org",
         "nvidia.github.io",
         "on-demand.gputechconf.com",
@@ -357,9 +356,13 @@
         "onnxruntime.ai",
         "papers.nips.cc",
         "pytorch.org",
+        "sourceforge.net",
+        "storage.googleapis.com",
+        "test.pypi.org",
         "tinyurl.com",
         "unlicense.org",
         "web.engr.illinois.edu",
+        "www.google.com",
         "www.microsoft.com",
         "www.opencompute.org",
         "www.tensorflow.org"
@@ -376,6 +379,7 @@
         "arxiv.org",
         "fsf.org",
         "homepages.inf.ed.ac.uk",
+        "mozilla.org",
         "netron.app",
         "ns.adobe.com",
         "numpy.org",
@@ -435,12 +439,17 @@
       "hosts": [
         "archive.org",
         "bugs.ghostscript.com",
+        "chromium.googlesource.com",
+        "code.google.com",
         "cyclonedx.org",
         "dotcolon.net",
         "download.osgeo.org",
+        "download.savannah.gnu.org",
         "drafts.csswg.org",
         "exiv2.org",
         "freetype.org",
+        "github.com",
+        "gitlab.com",
         "harfbuzz.github.io",
         "ijg.org",
         "learn.microsoft.com",
@@ -448,20 +457,18 @@
         "libtiff.gitlab.io",
         "msdn.microsoft.com",
         "ns.adobe.com",
-        "oss.sgi.com",
-        "partners.adobe.com",
         "pngquant.org",
         "python-pillow.github.io",
         "savannah.nongnu.org",
         "spider.wadsworth.org",
         "web.archive.org",
         "winprotocoldoc.blob.core.windows.net",
+        "wvware.sourceforge.net",
         "www.adobe.com",
         "www.cazabon.com",
         "www.fileformat.info",
         "www.flipcode.com",
         "www.graficaobscura.com",
-        "www.jpegcameras.com",
         "www.littlecms.com",
         "www.matthewflickinger.com",
         "www.mia.uni-saarland.de",
@@ -487,14 +494,22 @@
     "playwright": {
       "hosts": [
         "bbc.com",
+        "chromium.googlesource.com",
+        "cs.chromium.org",
         "demo.playwright.dev",
         "developer.chrome.com",
+        "developers.google.com",
         "dog.ceo",
+        "google.com",
+        "hacks.mozilla.org",
         "keycode.info",
         "mozilla.github.io",
         "peter.sh",
         "playwright.dev",
+        "support.mozilla.org",
         "w3c.github.io",
+        "wiki.mozilla.org",
+        "www.google.com",
         "www.howtogeek.com",
         "www.softwareishard.com",
         "yaml.org"
@@ -506,6 +521,7 @@
     },
     "protobuf": {
       "hosts": [
+        "developers.google.com",
         "protobuf.dev"
       ],
       "inImage": true,
@@ -542,10 +558,9 @@
         "pydantic-docs.helpmanual.io",
         "pydantic.dev",
         "python-devtools.helpmanual.io",
+        "raw.githubusercontent.com",
         "typing-inspection.pydantic.dev",
-        "www.example",
         "www.example.xn",
-        "www.rfc-editor.org",
         "www.xn--80ak6aa92e.com",
         "www.xudongz.com",
         "xn--punycode-eja.com",
@@ -559,6 +574,8 @@
         "antonok.com",
         "bitvecto-rs.github.io",
         "errors.pydantic.dev",
+        "gitlab.com",
+        "icu4x.unicode.org",
         "myrrlyn.net",
         "rustwasm.github.io",
         "serde.rs"
@@ -582,6 +599,7 @@
         "baremessages.org",
         "berry-lang.github.io",
         "bford.info",
+        "bitbucket.org",
         "blackboxframework.org",
         "blitzbasic.com",
         "blitzresearch.itch.io",
@@ -602,7 +620,9 @@
         "claylabs.com",
         "clean.cs.ru.nl",
         "clojure.org",
+        "cloud.google.com",
         "cmake.org",
+        "code.google.com",
         "code.kx.com",
         "coffeescript.org",
         "community.sap.com",
@@ -623,6 +643,7 @@
         "developer.apple.com",
         "developer.nvidia.com",
         "developer.r-project.org",
+        "developers.google.com",
         "dlang.org",
         "doc.qt.io",
         "docker.io",
@@ -652,6 +673,7 @@
         "facebook.github.io",
         "factorcode.org",
         "fennel-lang.org",
+        "firefox-source-docs.mozilla.org",
         "fishshell.com",
         "fmwww.bc.edu",
         "fortran-lang.org",
@@ -661,6 +683,7 @@
         "futhark-lang.org",
         "genshi.edgewall.org",
         "git.sr.ht",
+        "github.com",
         "gitlab.gnome.org",
         "gizmojo.org",
         "gleam.run",
@@ -680,6 +703,7 @@
         "help.gooddata.com",
         "help.qlik.com",
         "hpccsystems.com",
+        "httpd.apache.org",
         "httpwg.org",
         "hylang.org",
         "inform-fiction.org",
@@ -689,6 +713,7 @@
         "isabelle.in.tum.de",
         "isocpp.org",
         "janet-lang.org",
+        "jasmin.sourceforge.net",
         "jfbillingsley.com",
         "jinja.palletsprojects.com",
         "jmespath.org",
@@ -715,6 +740,7 @@
         "macaulay2.com",
         "manpages.debian.org",
         "mathworks.com",
+        "maxima.sourceforge.net",
         "mc-stan.org",
         "mcmc-jags.sourceforge.io",
         "mesonbuild.com",
@@ -735,10 +761,13 @@
         "nim-lang.org",
         "nitlanguage.org",
         "nixos.org",
+        "nodejs.org",
         "notmuchmail.org",
+        "nsis.sourceforge.net",
         "numpy.org",
         "nusmv.fbk.eu",
         "ocaml.org",
+        "octodex.github.com",
         "offload.codeplay.com",
         "ooc-lang.github.io",
         "opalang.org",
@@ -750,6 +779,7 @@
         "perldoc.perl.org",
         "phix.x10.mx",
         "php.net",
+        "pig.apache.org",
         "pike.lysator.liu.se",
         "projects.eclipse.org",
         "prometheus.io",
@@ -793,6 +823,7 @@
         "tango.freedesktop.org",
         "testanything.org",
         "texfaq.org",
+        "thrift.apache.org",
         "tiddlywiki.com",
         "todotxt.com",
         "toml.io",
@@ -805,6 +836,7 @@
         "unicode-org.github.io",
         "us3.php.net",
         "vala.dev",
+        "velocity.apache.org",
         "verifpal.com",
         "virustotal.github.io",
         "vuejs.org",
@@ -911,7 +943,6 @@
         "www.regressive.org",
         "www.rexxinfo.org",
         "www.rfc-base.org",
-        "www.rfc-editor.org",
         "www.ruby-lang.org",
         "www.rubydoc.info",
         "www.sarl.io",
@@ -934,6 +965,7 @@
         "www.thingsdb.net",
         "www.tsql.info",
         "www.typescriptlang.org",
+        "www.unicode.org",
         "www.unicon.org",
         "www.varnish-software.com",
         "www.vim.org",
@@ -957,13 +989,6 @@
         "perl.py"
       ]
     },
-    "pyjwt": {
-      "hosts": [
-        "www.rfc-editor.org"
-      ],
-      "inImage": false,
-      "words": []
-    },
     "pyopenssl": {
       "hosts": [
         "brew.sh",
@@ -978,9 +1003,14 @@
       "hosts": [
         "casper.beckman.uiuc.edu",
         "chasen.aist-nara.ac.jp",
+        "chromium.googlesource.com",
         "crbug.com",
+        "github.com",
+        "groups.google.com",
         "ns.adobe.com",
         "numpy.org",
+        "pdfium-review.googlesource.com",
+        "sourceforge.net",
         "www.antigrain.com",
         "www.freetype.org"
       ],
@@ -990,11 +1020,13 @@
     "pytest": {
       "hosts": [
         "bford.info",
+        "bitbucket.org",
         "bpa.st",
         "ci.appveyor.com",
         "conemu.github.io",
         "docs.microsoft.com",
         "docs.pytest.org",
+        "github.com",
         "pybites.blogspot.be"
       ],
       "inImage": false,
@@ -1002,16 +1034,10 @@
     },
     "pytest-xdist": {
       "hosts": [
+        "bitbucket.org",
         "pytest.org"
       ],
       "inImage": false,
-      "words": []
-    },
-    "python-multipart": {
-      "hosts": [
-        "www.rfc-editor.org"
-      ],
-      "inImage": true,
       "words": []
     },
     "pyyaml": {
@@ -1045,6 +1071,7 @@
     },
     "rfc3161-client": {
       "hosts": [
+        "github.com",
         "rust-random.github.io"
       ],
       "inImage": false,
@@ -1052,8 +1079,10 @@
     },
     "rich": {
       "hosts": [
+        "cdnjs.cloudflare.com",
         "docs.microsoft.com",
         "force-color.org",
+        "github.com",
         "pygments.org",
         "www.oreilly.com",
         "www.textualize.io",
@@ -1066,8 +1095,10 @@
       "hosts": [
         "doc.servo.org",
         "docs.astral.sh",
+        "gitlab.com",
         "gitlab.redox-os.org",
         "graham.cool",
+        "icu4x.unicode.org",
         "knurling.ferrous-systems.com",
         "lib.rs",
         "libcst.rtfd.org",
@@ -1084,12 +1115,15 @@
     },
     "securesystemslib": {
       "hosts": [
+        "cloud.google.com",
         "developer.hashicorp.com",
         "docs.aws.amazon.com",
         "docs.oasis-open.org",
         "ed25519.cr.yp.to",
+        "github.com",
         "learn.microsoft.com",
         "lists.gnupg.org",
+        "token.actions.githubusercontent.com",
         "wiki.laptop.org",
         "www.hyperelliptic.org"
       ],
@@ -1099,6 +1133,7 @@
     "segno": {
       "hosts": [
         "jinja.palletsprojects.com",
+        "netpbm.sourceforge.net",
         "research.swtch.com",
         "strokescribe.com",
         "www.djangoproject.com"
@@ -1108,8 +1143,8 @@
     },
     "shapely": {
       "hosts": [
+        "arrow.apache.org",
         "cfconventions.org",
-        "cgafaq.info",
         "geojson.org",
         "geos.osgeo.org",
         "ia600900.us.archive.org",
@@ -1123,6 +1158,7 @@
     },
     "sigstore": {
       "hosts": [
+        "accounts.google.com",
         "blog.sigstore.dev",
         "ctfe.sigstage.dev",
         "ctfe.sigstore.dev",
@@ -1144,9 +1180,9 @@
         "slsa.dev",
         "timestamp.sigstage.dev",
         "timestamp.sigstore.dev",
+        "token.actions.githubusercontent.com",
         "tuf-repo-cdn.sigstage.dev",
-        "tuf-repo-cdn.sigstore.dev",
-        "www.rfc-editor.org"
+        "tuf-repo-cdn.sigstore.dev"
       ],
       "inImage": false,
       "words": []
@@ -1157,6 +1193,7 @@
         "asktom.oracle.com",
         "blogs.oracle.com",
         "bugs.mysql.com",
+        "code.google.com",
         "community.oracle.com",
         "database.windows.net",
         "dev.mysql.com",
@@ -1172,6 +1209,7 @@
         "msdn.microsoft.com",
         "neopythonic.blogspot.com",
         "oracle.github.io",
+        "sourceforge.net",
         "sqlalche.me",
         "sqlserverbuilds.blogspot.com",
         "technet.microsoft.com",
@@ -1185,7 +1223,8 @@
         "www.postgresql.org",
         "www.psycopg.org",
         "www.sql-workbench.eu",
-        "www.sqlalchemy.org"
+        "www.sqlalchemy.org",
+        "www.sqlite.org"
       ],
       "inImage": true,
       "words": [
@@ -1195,8 +1234,7 @@
     },
     "starlette": {
       "hosts": [
-        "sethmlarson.dev",
-        "www.rfc-editor.org"
+        "sethmlarson.dev"
       ],
       "inImage": true,
       "words": [
@@ -1226,11 +1264,11 @@
       "hosts": [
         "cryptography.io",
         "erickt.github.io",
+        "google.com",
         "httpbin.org",
         "httpwg.org",
         "twitter.com",
         "www.pyopenssl.org",
-        "www.rfc-editor.org",
         "yahoo.com"
       ],
       "inImage": true,

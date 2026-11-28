@@ -16,7 +16,10 @@ server's own HTTP client, not native code or a library's own client. So:
 
 1. **Every change to `uv.lock` or `manifest.json` is followed by an audit** before it is
    committed: `web/dev.sh audit` scans the installed wheels and the vendored files for URLs
-   and the words of telemetry and update checks, diffs the findings against this page, and
+   and the words of telemetry and update checks, leaving out only the URLs that name
+   documentation (a documentation site by its exact host, a repository's pages on GitHub, a
+   project's page on PyPI, the names reserved for examples), so an API or download host is
+   always a finding, diffs the findings against this page, and
    runs the server and the receipt worker in a network namespace with no interfaces through a
    receipt read, a price refresh against the stubs, a backup and a pass of the tasks, failing
    on any socket opened to a non-loopback address. There a call out fails at once and leaves
@@ -42,8 +45,8 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 
 | Library | Version | Purpose | Decision | Risks | Revisit |
 |---|---|---|---|---|---|
-| fastapi | 0.143.0 | the routes and the generated OpenAPI (R3.9) | the common choice with Pydantic; the contract check (S17.5) needs its OpenAPI | none known; pulls starlette and anyio | if the OpenAPI output drifts between releases and the typedef check keeps breaking |
-| pydantic | 2.14.1 | request and response models, exact decimals (S13.8.2) | FastAPI's own; pydantic-core is Rust | none known | with FastAPI |
+| fastapi | 0.143.0 | the routes and the generated OpenAPI (R3.9) | the common choice with Pydantic; the contract check (S17.5) needs its OpenAPI | **egress** from the browser: its docs pages load Swagger UI and ReDoc from `cdn.jsdelivr.net` and their fonts from `fonts.googleapis.com`; `app.py:198–200` turns the pages and the OpenAPI route off (`openapi_url`, `docs_url`, `redoc_url` are `None`), so no page loads them. Pulls starlette and anyio | if the OpenAPI output drifts between releases and the typedef check keeps breaking |
+| pydantic | 2.14.1 | request and response models, exact decimals (S13.8.2) | FastAPI's own; pydantic-core is Rust | none known; `raw.githubusercontent.com` is named only in a docstring of `pydantic.v1`'s date parser, crediting the source it was taken from, and never fetched | with FastAPI |
 | hypercorn | 0.18.0 | the listener: HTTP/1.1 and HTTP/2, TLS in `tls` mode, SSE (S13.3) | the ASGI server with HTTP/2 and no C extension; uvicorn had no HTTP/2 | none known | if HTTP/2 or the graceful stop (S13.6) misbehave behind a proxy |
 | sqlalchemy | 2.1.4 | Core tables mapped onto dataclasses (S14.1) | Core without the ORM's models keeps the schema free of logic; SQLModel rejected (rejected ideas 8) | none known; greenlet for its async bits, unused | — |
 | alembic | 1.20.0 | numbered schema revisions (S14.1.3) | SQLAlchemy's own migration tool | none known | — |
@@ -60,7 +63,7 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 | pypdfium2 | 5.14.0 | a PDF's text layer and first-page render (S9.5, S9.8.2) | PDFium is the engine browsers ship; wheels for both architectures | parses untrusted PDFs: only in the worker, with its limits | on PDFium advisories |
 | pi-heif | 1.4.0 | reading iPhone photos (HEIC) (S9.1) | decodes only, smaller than pillow-heif | libheif parses untrusted input: worker only | — |
 | rapidocr | 3.10.0 | the OCR pipeline over the PP-OCR models (S9.8) | runs the models on ONNX Runtime with no service and no GPU; ships the models in its wheel | **egress**: downloads a model when its path is missing (`requests`); MoolaKata names every model's path and checks its hash first (S9.8.3), so it never does. Brings opencv, shapely, pyclipper, omegaconf, tqdm, requests, six, colorlog | when a smaller English-only model ships, or an engine without the `requests` and `tqdm` baggage |
-| onnxruntime | 1.31.0 | runs the OCR models on the CPU (S9.8.2) | the runtime RapidOCR targets; CPU wheels for amd64 and arm64 | **egress, telemetry**: carries Microsoft's 1DS telemetry client with its collector URL (`mobile.events.data.microsoft.com`) compiled in. MoolaKata calls `disable_telemetry_events()` before the first session (`receipts/ocr.py`); a probe of the image saw no connection either way. In the image, where the home directory is unwritable, the import logs *Failed to persist telemetry device ID; using an in-memory identifier* once per worker start: expected, and better than the file it wanted to write. First on the list to replace | each release: whether the wheel's telemetry became opt-out at run time, and whether a build without it (or another runtime) is available |
+| onnxruntime | 1.31.0 | runs the OCR models on the CPU (S9.8.2) | the runtime RapidOCR targets; CPU wheels for amd64 and arm64 | **egress, telemetry**: carries Microsoft's 1DS telemetry client with its collector URL (`mobile.events.data.microsoft.com`) compiled in. MoolaKata calls `disable_telemetry_events()` before the first session (`receipts/ocr.py`); a probe of the image saw no connection either way. Its model tools (`onnxruntime.transformers`) download models from `storage.googleapis.com` and name a nightly index on `test.pypi.org` in their usage notes; nothing in MoolaKata imports them. In the image, where the home directory is unwritable, the import logs *Failed to persist telemetry device ID; using an in-memory identifier* once per worker start: expected, and better than the file it wanted to write. First on the list to replace | each release: whether the wheel's telemetry became opt-out at run time, and whether a build without it (or another runtime) is available |
 
 ### Transitive, worth knowing
 
@@ -89,7 +92,8 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 | mutmut, libcst, textual, click, setproctitle, linkify-it-py, mdit-py-plugins | from `uv.lock`, group `mutation` | mutation runs (`web/dev.sh mutate`, S17.5.12), installed only in the run's scratch copy, never by `setup` | none; their files name only documentation hosts (textual's include its docs' and example apps'), with no telemetry words; setproctitle renames mutmut's workers (`mutmut: <change>`), so the run measures memory by process tree |
 | coverage | from `uv.lock` | what the tests reach, in `web/check` and `web/dev.sh coverage` (S17.5.8) | none; its files name only its documentation |
 | playwright | from `uv.lock` | browser tests, on its headless Chromium, which `web/dev.sh setup` fetches from Playwright's CDN itself and refuses unless the archive's SHA-256 is `web/pins`' (amd64; the revision and version are the ones this playwright runs) | **egress** at `web/dev.sh setup` only |
-| sigstore | from `uv.lock` | verifying npm provenance in `vendor add` (S17.3.1) | **egress** at `vendor add` only |
+| sigstore | from `uv.lock` | verifying npm provenance in `vendor add` (S17.3.1) | **egress** at `vendor add` only. Its sign-in for signing (`accounts.google.com`, `token.actions.githubusercontent.com`) is used only to sign, as a CI job does; `vendor add` only verifies, so never signs in |
+| securesystemslib, id | from `uv.lock` | sigstore's signers and its sign-in for signing | **egress** when signing only: securesystemslib's Sigstore signer (`token.actions.githubusercontent.com`) and id's ambient credentials (`iamcredentials.googleapis.com`, `www.googleapis.com`) fetch an identity token to sign with, as a CI job does; `vendor add` only verifies, so neither is called |
 | uv | 0.12.5 | the build stage's installer (`install/build-requirements.txt`, hashed), and the development environment's: `web/dev.sh setup` installs it from the same file into its own venv in `web/.tools` (`web/uv-path`) | fetches wheels at image build and at setup only |
 | Deno | 2.9.7 | type-check, lint and format of the browser app (`web/pins`) | **egress** at `setup` only |
 | python:3.14-slim-bookworm | by digest in the Dockerfile | the image's base | security updates arrive only when the digest moves: with each release and on a Debian or Python fix, by `web/dev.sh base-update` (S17.8.5). Last moved: 2026-10-15, from 3.12 to 3.14 (Docker Hub's build of 2026-10-06) |
