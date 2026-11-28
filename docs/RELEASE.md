@@ -475,10 +475,10 @@ git tag -d v0.2.0                        # your own copy
 ## 12. Upkeep
 
 What keeps releases working between them. `web/release.sh setup` checks everything
-`GENESIS.md` set up: immutable releases, the tag ruleset and its bypass list, the
-`docker-hub` environment with its secret and variable, and both registries' repositories
-being public (GENESIS.md §7). Some of these only an admin can read, so run it signed in to
-`gh` as a maintainer: before each release, and after any change below.
+`GENESIS.md` set up: immutable releases, the tag ruleset and its bypass list, the `main`
+branch's ruleset, the `docker-hub` environment with its secret and variable, and both
+registries' repositories being public (GENESIS.md §7). Some of these only an admin can read,
+so run it signed in to `gh` as a maintainer: before each release, and after any change below.
 
 - **Docker Hub's token, every year.** The token stops working on the expiry date set in
   GENESIS.md §5 step 3, and then only the Docker Hub copy fails (§11). Before that date, make

@@ -427,3 +427,25 @@ def test_the_workflows_pin_their_actions_and_the_register_lists_them():
             assert f"| {action} |" in register and ref in register, (
                 f"{action} isn't in the register"
             )
+
+
+def test_the_register_names_the_one_job_that_attests():
+    """S17.10.3: `id-token: write` is held by release.yml's joining and attesting job alone,
+    and the register's row for the attesting action names that job, not another."""
+    jobs = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "release.yml").read_text())[
+        "jobs"
+    ]
+    holders = [
+        n for n, job in jobs.items() if job.get("permissions", {}).get("id-token") == "write"
+    ]
+    attesting = [
+        n
+        for n, job in jobs.items()
+        if any("attest-build-provenance" in step.get("uses", "") for step in job["steps"])
+    ]
+    assert holders == attesting == ["publish"]
+    register = (paths.ROOT / "docs" / "dependencies.md").read_text()
+    (row,) = [
+        r for r in register.splitlines() if r.startswith("| actions/attest-build-provenance |")
+    ]
+    assert "(`publish`) only, which alone holds `id-token: write`" in row
