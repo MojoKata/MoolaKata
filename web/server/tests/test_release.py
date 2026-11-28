@@ -2,6 +2,7 @@
 `docker` and `gh` on PATH and a throwaway repository: nothing here reaches GitHub or a registry
 (R3.5). The fake registry keeps each tag's digest, so a test reads what a step moved."""
 
+import contextlib
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ import pytest
 import yaml
 
 from moolakata import paths
+from moolakata.dev.waits import eventually
 
 WORKFLOW = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "release.yml").read_text())
 GHCR = "ghcr.io/mojokata"
@@ -107,6 +109,47 @@ print("fake gh: no rule for " + line, file=sys.stderr)
 sys.exit(99)
 """
 
+# `gpg` that never runs: release.sh only needs it on PATH, and a real one would start
+# keyboxd and gpg-agent in the test's home, which outlive the test. A call is logged, and
+# refused.
+FAKE_GPG = r"""
+import os, sys
+open(os.environ["FAKE_GPG"], "a").write(" ".join(sys.argv[1:]) + "\n")
+print("fake gpg: the release tests never sign", file=sys.stderr)
+sys.exit(2)
+"""
+# What gpg starts and leaves running in its home.
+GPG_DAEMONS = {"keyboxd", "gpg-agent", "dirmngr", "scdaemon"}
+
+
+def gpg_daemons(under: Path) -> dict[int, str]:
+    """The gpg daemons running with an argument under `under`, by PID."""
+    found = {}
+    for proc in Path("/proc").iterdir():
+        try:
+            argv = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+        except OSError:
+            continue
+        if any(Path(a).name in GPG_DAEMONS for a in argv) and any(str(under) in a for a in argv):
+            found[int(proc.name)] = " ".join(argv).strip()
+    return found
+
+
+def stop_gpg(under: Path, homes: list[Path]) -> dict[int, str]:
+    """Stop every gpg daemon under `under`, by gpgconf for each home and then by PID; what
+    was running."""
+    running = gpg_daemons(under)
+    gpgconf = shutil.which("gpgconf")
+    for home in homes:
+        if running and gpgconf and home.is_dir():
+            subprocess.run(
+                [gpgconf, "--homedir", str(home), "--kill", "all"], capture_output=True, timeout=30
+            )
+    for pid in gpg_daemons(under):
+        with contextlib.suppress(ProcessLookupError):  # it ended meanwhile
+            os.kill(pid, 15)
+    return running
+
 
 class Fakes:
     """The fake tools' bin directory, their state, and an environment that puts them first."""
@@ -119,12 +162,14 @@ class Fakes:
         self.gh_state = tmp / "gh.json"
         self.docker_state.write_text(json.dumps({"refs": {}, "log": []}))
         self.gh_state.write_text(json.dumps({"rules": [], "log": []}))
-        for name, source in (("docker", FAKE_DOCKER), ("gh", FAKE_GH)):
+        self.gpg_log = tmp / "gpg.log"
+        for name, source in (("docker", FAKE_DOCKER), ("gh", FAKE_GH), ("gpg", FAKE_GPG)):
             tool = self.bin / name
             tool.write_text(f"#!{sys.executable}\n{source}")
             tool.chmod(0o755)
         home = tmp / "home"
         home.mkdir()
+        self.gpg_homes = [tmp / "gnupg", home / ".gnupg"]
         (tmp / "gitconfig").write_text("[init]\n\tdefaultBranch = main\n")
         self.env = {
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -132,6 +177,9 @@ class Fakes:
             "LANG": "C.UTF-8",
             "FAKE_DOCKER": str(self.docker_state),
             "FAKE_GH": str(self.gh_state),
+            "FAKE_GPG": str(self.gpg_log),
+            # Any gpg that does run keeps its keys and daemons in the test's own tree.
+            "GNUPGHOME": str(self.gpg_homes[0]),
             # A throwaway repository's own identity, apart from anyone's git config.
             "GIT_CONFIG_GLOBAL": str(tmp / "gitconfig"),
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -176,8 +224,14 @@ class Fakes:
 
 
 @pytest.fixture
-def fakes(tmp_path) -> Fakes:
-    return Fakes(tmp_path)
+def fakes(tmp_path):
+    """The fakes, and afterwards no gpg daemon left in the test's tree: one that ran fails the
+    test, once it is stopped."""
+    fake = Fakes(tmp_path)
+    yield fake
+    left = stop_gpg(tmp_path, fake.gpg_homes)
+    eventually(lambda: gpg_daemons(tmp_path) == {}, what="the test's gpg daemons stopped")
+    assert left == {}, f"gpg started daemons in the test's home: {left}"
 
 
 def _sha(text: str) -> str:
@@ -417,6 +471,57 @@ class Clone:
 @pytest.fixture
 def clone(fakes) -> Clone:
     return Clone(fakes)
+
+
+def test_gpg_in_the_release_tests_is_refused_and_starts_nothing(fakes):
+    done = fakes.run(["gpg", "--list-keys"], cwd=fakes.tmp)
+    assert done.returncode == 2 and "never sign" in done.stderr
+    assert fakes.gpg_log.read_text() == "--list-keys\n"
+    assert gpg_daemons(fakes.tmp) == {}
+
+
+def test_a_gpg_daemon_left_in_a_test_s_tree_is_found_and_stopped(tmp_path):
+    """The fakes' teardown check, on a stand-in named as gpg's daemon is: found by its name and
+    an argument under the tree, and stopped by PID."""
+    daemon = tmp_path / "keyboxd"
+    daemon.write_text("#!/bin/bash\nread -r -t 60\n")  # a builtin: no child to orphan
+    daemon.chmod(0o755)
+    other = tmp_path / "not-gpg"
+    other.write_text(daemon.read_text())
+    other.chmod(0o755)
+    home = tmp_path / "home" / ".gnupg"
+    procs = [
+        subprocess.Popen([str(p), "--homedir", str(home)], stdin=subprocess.PIPE)
+        for p in (daemon, other)
+    ]
+    try:
+        eventually(lambda: len(gpg_daemons(tmp_path)) == 1, what="the stand-in seen")
+        assert list(gpg_daemons(tmp_path)) == [procs[0].pid]
+        assert gpg_daemons(tmp_path / "elsewhere") == {}
+        assert list(stop_gpg(tmp_path, [home])) == [procs[0].pid]
+        assert procs[0].wait(timeout=30) == -15
+        assert gpg_daemons(tmp_path) == {}
+    finally:
+        for p in procs:
+            p.kill()
+            p.wait(timeout=30)
+            p.stdin.close()
+
+
+@pytest.mark.skipif(not shutil.which("gpgconf"), reason="no gpg on this machine")
+def test_a_real_gpg_s_daemons_in_a_temporary_home_are_found_and_stopped(tmp_path):
+    """What the fakes keep from happening: gpg starts its agent (and keyboxd) in its home, and
+    they outlive it; the teardown's stop ends them."""
+    home = tmp_path / "gnupg"
+    home.mkdir(mode=0o700)
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "GNUPGHOME": str(home)}
+    launch = ["gpgconf", "--homedir", str(home), "--launch", "gpg-agent"]
+    subprocess.run(launch, env=env, capture_output=True, timeout=60, check=True)
+    try:
+        eventually(lambda: gpg_daemons(tmp_path) != {}, what="gpg's daemon running")
+    finally:
+        stop_gpg(tmp_path, [home])
+        eventually(lambda: gpg_daemons(tmp_path) == {}, what="gpg's daemons stopped")
 
 
 def _check_runs(*ids: int) -> dict:
