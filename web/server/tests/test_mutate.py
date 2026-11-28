@@ -14,6 +14,8 @@ import pytest
 
 from moolakata.dev import mutate
 
+HEAD_OF, BLOB_AT = mutate.head_of, mutate.blob_at  # the real ones, before _one_commit's stand-ins
+
 
 @pytest.fixture(autouse=True)
 def _one_commit(monkeypatch):
@@ -871,3 +873,336 @@ def test_the_workflows_full_run_splits_its_jobs_by_its_parallel_and_the_trial_sp
     assert "--parallel 2 --least" in step["env"]["TRIAL"]
     (upload,) = [s for s in plan["steps"] if s.get("with", {}).get("name") == "rest"]
     assert "if" not in upload and upload["with"]["if-no-files-found"] == "ignore"
+
+
+# --- The commands, against stand-ins for mutmut, the copy's Python, uv, gh and git ------------
+
+# The copy's Python: `mutant_diffs` answering from FAKE_DIFFS, and with "generate" writing the
+# changes FAKE_CHANGES names as mutmut's .meta files; `pytest` (mutate check) exiting FAKE_EXIT.
+FAKE_PYTHON = r"""
+import json, os, sys
+from pathlib import Path
+log = os.environ.get("FAKE_LOG")
+if log:
+    open(log, "a").write(" ".join(sys.argv[1:]) + " PYTHONPATH=" + os.environ.get("PYTHONPATH", "")
+                         + " MUTANT_UNDER_TEST=" + os.environ.get("MUTANT_UNDER_TEST", "") + "\n")
+if sys.argv[1:3] == ["-m", "moolakata.dev.mutant_diffs"]:
+    asked = json.load(sys.stdin)
+    if asked["generate"]:
+        for rel, names in json.loads(os.environ["FAKE_CHANGES"]).items():
+            meta = Path("mutants") / f"{rel}.meta"
+            meta.parent.mkdir(parents=True, exist_ok=True)
+            meta.write_text(json.dumps({"exit_code_by_key": {n: None for n in names}}))
+    diffs = json.loads(os.environ.get("FAKE_DIFFS", "{}"))
+    sys.stdout.write("\n" + json.dumps({n: diffs.get(n, "") for n in asked["names"]}))
+elif sys.argv[1:3] == ["-m", "pytest"]:
+    sys.exit(int(os.environ["FAKE_EXIT"]))
+"""
+
+# mutmut: one change's worker, named as the watcher finds it, which waits to be stopped; then
+# its outcome (the code it ended with) written as mutmut writes it, and a survivor.
+FAKE_MUTMUT = r"""
+import json, os, subprocess, sys
+from pathlib import Path
+name = "moolakata.money.x_total__mutmut_1"
+if os.environ.get("FAKE_HOLD"):  # held until the run is stopped
+    import signal
+    signal.pause()
+held = "import signal; signal.pause()"
+named = f'exec -a "mutmut: {name}" "$0" -c "{held}"'
+worker = subprocess.run(["bash", "-c", named, sys.executable])
+meta = Path("mutants/src/moolakata/money.py.meta")
+meta.parent.mkdir(parents=True, exist_ok=True)
+meta.write_text(json.dumps({"exit_code_by_key": {name: worker.returncode,
+                                                 "moolakata.money.x_total__mutmut_2": 0}}))
+print("2/2  done")
+"""
+
+
+def tool(path, source):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!{sys.executable}\n{source}")
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def copy(tmp_path, monkeypatch):
+    """The scratch copy in a throwaway folder, its Python and mutmut stand-ins."""
+    work = tmp_path / "work"
+    monkeypatch.setattr(mutate, "WORK", work)
+    monkeypatch.setattr(mutate, "COPY", work / "web")
+    monkeypatch.setattr(mutate, "UNREACHED", work / "unreached.txt")
+    tool(work / "web" / ".venv" / "bin" / "python", FAKE_PYTHON)
+    tool(work / "web" / ".venv" / "bin" / "mutmut", FAKE_MUTMUT)
+    (work / "web" / "pyproject.toml").write_text('[project]\nname = "x"\n')
+    monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
+    return work / "web"
+
+
+def test_a_run_stops_a_worker_past_its_memory_and_ends_with_the_outcomes_and_survivors(
+    copy, monkeypatch, capsys
+):  # fmt: skip
+    """`mutate run`: the copy's mutmut over the module with the tests that reach it, its
+    workers watched by name, one past `--worker-limit` stopped with the code counted killed, and
+    at the end the outcomes by file and each survivor's change."""
+    import threading
+
+    monkeypatch.setattr(mutate, "make_copy", lambda: None)
+    pause = threading.Event()
+    monkeypatch.setattr(mutate, "time", argparse.Namespace(sleep=lambda _s: pause.wait(0.02)))
+    monkeypatch.setenv("FAKE_DIFFS", json.dumps({"moolakata.money.x_total__mutmut_2": SHOWN}))
+    got = mutate.main(["run", "moolakata/money.py", "--workers", "2", "--worker-limit", "-1"])
+    out = capsys.readouterr().out
+    assert got == 0, out
+    assert out.startswith("mutating moolakata/money.py\nwith ")
+    assert "stopped moolakata.money.x_total__mutmut_1" in out
+    assert "  moolakata/money.py " in out and "1 survivors" in out
+    by_file, _, survivors = mutate.outcomes(copy / "mutants" / "src")
+    assert by_file["moolakata/money.py"]["killed"] == 1
+    assert (mutate.WORK / "survivors.txt").read_text().startswith(f"# {survivors[0]}\n def total")
+    settings = tomllib.loads((copy / "pyproject.toml").read_text())["tool"]["mutmut"]
+    assert settings["only_mutate"] == ["src/moolakata/money.py"]
+    assert "tests/test_ids_money.py" in settings["pytest_add_cli_args_test_selection"]
+    assert mutate.summary(None) == 0
+
+
+def test_a_run_past_the_memory_limit_is_stopped_and_fails(copy, monkeypatch, capsys):
+    import threading
+
+    monkeypatch.setattr(mutate, "make_copy", lambda: None)
+    pause = threading.Event()
+    monkeypatch.setattr(mutate, "time", argparse.Namespace(sleep=lambda _s: pause.wait(0.02)))
+    monkeypatch.setenv("FAKE_HOLD", "1")
+    got = mutate.main(["run", "moolakata/money.py", "--limit", "-1"])
+    out = capsys.readouterr().out
+    assert got == 1 and "stopping: " in out and "past the -1 GB limit" in out
+    assert mutate._mutmut_pids() == [], "nothing of the run left"
+    assert "no run yet" in out
+
+
+def test_the_copy_is_made_afresh_with_the_locks_mutation_group(copy, tmp_path, monkeypatch):
+    """`make_copy`: the server's code, tests and lock copied in, the links made, and uv's own
+    environment synced there, never the checkout's."""
+    uv = """import os, sys
+said = " ".join(sys.argv[1:]) + " cwd=" + os.getcwd()
+said += " venv=" + os.environ.get("VIRTUAL_ENV", "-")
+open(os.environ["FAKE_LOG"], "a").write(said + "\\n")
+"""
+    tool(tmp_path / "bin" / "uv", uv)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setenv("VIRTUAL_ENV", "/somewhere/else")
+    (copy / "src").mkdir()
+    (copy / "src" / "stale.py").write_text("")
+    (copy / "dev.sh").mkdir()  # a folder where a link goes is left as it is
+    mutate.make_copy()
+    mutate.make_copy()
+    assert (copy / "src" / "moolakata" / "money.py").exists()
+    assert not (copy / "src" / "stale.py").exists(), "the code is copied afresh"
+    assert (copy / "tests" / "test_mutate.py").exists() and (copy / "uv.lock").exists()
+    assert (copy / "VERSION").read_text() == (mutate.paths.WEB / "VERSION").read_text()
+    assert (copy / "ui").resolve() == (mutate.paths.WEB / "ui").resolve()
+    assert (copy / "dev.sh").is_dir() and not (copy / "dev.sh").is_symlink()
+    synced = (tmp_path / "log").read_text().splitlines()
+    assert synced == [f"sync --frozen --group mutation --quiet cwd={copy} venv=-"] * 2
+
+
+def test_a_plan_makes_its_changes_in_the_copy_and_a_fix_keeps_those_on_its_lines(
+    copy, tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    """`changes_of` reads the changes mutmut makes in the copy; `plan --changed` keeps those
+    whose removed lines a commit since the base wrote, in a throwaway repository."""
+    monkeypatch.setattr(mutate, "make_copy", lambda: None)
+    money = "moolakata/money.py"
+    names = _names(money, 3)
+    monkeypatch.setenv("FAKE_CHANGES", json.dumps({f"src/{money}": names}))
+    assert mutate.changes_of([money]) == {money: names}
+    repo = tmp_path / "repo"
+    src = repo / "web" / "server" / "src" / money
+    src.parent.mkdir(parents=True)
+    src.write_text("def total(xs):\n    return sum(xs)\n\n\ndef count(xs):\n    return len(xs)\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.invalid")
+
+    def git(*a):
+        return subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True, text=True)
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD").stdout.strip()
+    src.write_text(src.read_text().replace("sum(xs)", "sum(xs, 0)"))
+    git("commit", "-q", "-am", "fix")
+    monkeypatch.setattr(mutate.paths, "ROOT", repo)
+    diffs = {
+        names[0]: "@@ -1 +1 @@\n def total(xs):\n-    return sum(xs, 0)\n+    return None\n",
+        names[1]: "@@ -1 +1 @@\n def count(xs):\n-    return len(xs)\n+    return None\n",
+    }
+    monkeypatch.setenv("FAKE_DIFFS", json.dumps(diffs))
+    out = tmp_path / "rest"
+    assert mutate.main(["plan", "--changed", base, "--rest-dir", str(out)]) == 0
+    jobs = json.loads(capsys.readouterr().out)
+    assert [(j["name"], j["modules"], j["size"]) for j in jobs] == [
+        ("core.c-1", money, "1 changes")
+    ]
+    assert (out / "core.c-1.txt").read_text().split() == [names[0]]
+    git("commit", "-q", "--allow-empty", "-m", "nothing")
+    assert mutate.changed_jobs(git("rev-parse", "HEAD").stdout.strip()) == ([], {})
+
+
+def test_check_runs_one_change_against_one_test_file_ahead_of_the_installed_code(
+    copy, tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    (copy / "mutants" / "tests").mkdir(parents=True)
+    for code, said in (("1", "caught"), ("0", "not caught: every test passed with the change")):
+        monkeypatch.setenv("FAKE_EXIT", code)
+        assert mutate.main(["check", "moolakata.money.x_total__mutmut_1", "test_ids_money.py"]) == 0
+        assert capsys.readouterr().out.strip() == said
+    assert (copy / "mutants" / "tests" / "test_ids_money.py").exists(), "copied in first"
+    ran = (tmp_path / "log").read_text().splitlines()[0]
+    assert ran.startswith("-m pytest tests/test_ids_money.py -q -p no:randomly")
+    assert ran.endswith(f"PYTHONPATH={copy / 'mutants' / 'src'} "
+                        "MUTANT_UNDER_TEST=moolakata.money.x_total__mutmut_1")  # fmt: skip
+
+
+def test_the_test_runs_part_runs_the_fast_tests_with_each_files_context(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr(mutate, "TESTMAP", tmp_path / "map")
+    log = tmp_path / "log"
+    tool(tmp_path / "python", "import os, sys\nopen(os.environ['FAKE_LOG'], 'a').write("
+         "' '.join(sys.argv[1:]) + ' ' + os.environ['COVERAGE_FILE'])\nsys.exit(3)\n")  # fmt: skip
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    monkeypatch.setattr(mutate.sys, "executable", str(tmp_path / "python"))
+    assert mutate.main(["testrun"]) == 0
+    assert "tests exited 3" in capsys.readouterr().out, "a failing test still maps"
+    ran = log.read_text()
+    assert ran.startswith("-m coverage run -m pytest -q -n auto -m not browser and not audit")
+    assert "-p moolakata.dev.testmap tests/" in ran and "test_browser" not in ran
+    assert ran.endswith(str(tmp_path / "map" / ".coverage"))
+
+
+def test_record_refuses_no_run_a_settling_without_its_pull_request_or_first_run(
+    copy, tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    monkeypatch.setattr(mutate, "RECORDS", tmp_path / "records")
+    assert mutate.main(["record", "core", "--first"]) == 1
+    meta(copy / "mutants" / "src", "moolakata/money.py", [1, 0])
+    assert mutate.main(["record", "core"]) == 1
+    assert mutate.main(["record", "core", "--pr", "5"]) == 1
+    out = capsys.readouterr().out
+    assert "no run yet" in out and "--pr N" in out and "no first run" in out
+
+
+def test_a_runs_commit_and_artifacts_come_from_gh_and_a_files_content_from_git(
+    tmp_path, monkeypatch
+):  # fmt: skip
+    """`downloaded` fetches a run's artifacts once and keeps the commit it ran; `blob_at` fetches
+    a commit the checkout lacks from the run's repository: from stand-ins for gh and git."""
+    calls = tmp_path / "calls"
+    tool(tmp_path / "bin" / "gh", f"""
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+open({str(calls)!r}, "a").write("gh " + " ".join(args) + "\\n")
+if args[:2] == ["run", "view"]:
+    print("c0ffee")
+elif args[:2] == ["run", "download"]:
+    d = Path(args[args.index("-D") + 1]) / "mutation-core-1"
+    d.mkdir(parents=True)
+    (d / "job.json").write_text(json.dumps({{"name": "core-1", "area": "server/core",
+                                             "modules": "moolakata/money.py"}}))
+""")  # fmt: skip
+    tool(tmp_path / "bin" / "git", f"""
+import os, sys
+args = sys.argv[1:]
+open({str(calls)!r}, "a").write("git " + " ".join(args) + "\\n")
+fetched = os.path.exists({str(tmp_path / "fetched")!r})
+if args[0] == "fetch":
+    open({str(tmp_path / "fetched")!r}, "w").close()
+elif args[0] == "rev-parse":
+    sys.exit(0 if fetched and print("b10b") is None else 128)
+""")  # fmt: skip
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    monkeypatch.setattr(mutate.paths, "WEB", tmp_path)
+    monkeypatch.setattr(mutate, "head_of", HEAD_OF)
+    for _ in range(2):
+        jobs = mutate.downloaded(["someone/MoolaKata:9"])
+    assert list(jobs) == ["core-1"]
+    ran = json.loads((tmp_path / ".dev" / "mutate-ci" / "9" / "run.json").read_text())
+    assert ran == {"repo": "someone/MoolaKata", "run": "9", "commit": "c0ffee"}
+    assert BLOB_AT.__wrapped__("someone/MoolaKata", "c0ffee", "moolakata/money.py") == "b10b"
+    said = calls.read_text().splitlines()
+    assert (
+        said[0]
+        == f"gh run download 9 -R someone/MoolaKata -p mutation-* -D {tmp_path}/.dev/mutate-ci/9"
+    )
+    assert said[1] == "gh run view 9 -R someone/MoolaKata --json headSha -q .headSha"
+    assert len([c for c in said if c.startswith("gh run download")]) == 1, "downloaded once"
+    assert said[-3:] == [
+        "git rev-parse c0ffee:web/server/src/moolakata/money.py",
+        "git fetch --no-tags -q https://github.com/someone/MoolaKata c0ffee",
+        "git rev-parse c0ffee:web/server/src/moolakata/money.py",
+    ]
+
+
+def test_the_baseline_starts_its_run_finds_it_and_waits_for_its_end_through_gh(
+    tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    """`dispatch` takes the run's id from the link gh prints, or, from an older gh printing
+    none, the newest dispatch since; `wait` prints the jobs as their states change and returns
+    those that failed: against a stand-in for gh that answers at once."""
+    from moolakata.dev import baseline
+
+    views = tmp_path / "views"
+    views.write_text(json.dumps([
+        {"status": "in_progress", "jobs": [{"name": "a", "conclusion": None, "status": "queued"}]},
+        {"status": "completed", "jobs": [{"name": "a", "conclusion": "success", "status": "x"},
+                                         {"name": "b", "conclusion": "failure", "status": "x"}]},
+    ]))  # fmt: skip
+    tool(tmp_path / "bin" / "gh", f"""
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+views = Path({str(views)!r})
+if args[:2] == ["workflow", "run"]:
+    print("created a run")  # an older gh: no link
+elif args[:2] == ["run", "list"]:
+    print(json.dumps([{{"databaseId": 77, "createdAt": "2999-01-01T00:00:00Z"}}]))
+elif args[:2] == ["run", "view"]:
+    left = json.loads(views.read_text())
+    print(json.dumps(left[0]))
+    views.write_text(json.dumps(left[1:] or left))
+""")  # fmt: skip
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    import time as real
+
+    at_once = argparse.Namespace(
+        sleep=lambda _s: None, strftime=real.strftime, gmtime=real.gmtime, time=real.time
+    )
+    monkeypatch.setattr(baseline, "time", at_once)
+    assert baseline.dispatch("someone/MoolaKata", "main", {"areas": "server/*"}) == "77"
+    assert baseline.wait("someone/MoolaKata", "77") == ["b"]
+    out = capsys.readouterr().out.splitlines()
+    assert [x.split(": ", 1)[1] for x in out] == ["1 queued", "1 failure, 1 success"]
+
+
+def test_a_rest_round_passes_over_unreached_jobs_and_holds_what_the_matrix_cannot_take(
+    tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    users = "moolakata/auth/users.py"
+    first = _job(tmp_path, "1", "auth-1", "server/auth", users, [1] * 4 + [None] * 6)
+    unreached = _job(tmp_path, "1", "keys-1", "server/keys", "moolakata/keys/files.py", [None])
+    job = json.loads((unreached / "job.json").read_text())
+    (unreached / "job.json").write_text(json.dumps({**job, "unreached": True}))
+    monkeypatch.setattr(mutate, "MATRIX", 2)
+    got, names = mutate.rest_jobs({"auth-1": first, "keys-1": unreached})
+    assert [j["name"] for j in got] == ["auth-1.r1-1", "auth-1.r1-2"]
+    assert set(names) == {"auth-1.r1-1", "auth-1.r1-2"}
+    assert "4 jobs wait for the next round" in capsys.readouterr().err
+    # And the test files named are added to those importing the module.
+    assert mutate.tests_for([users], ["tests/test_waits.py", "test_waits.py"])[-1] == (
+        "tests/test_waits.py"
+    )
