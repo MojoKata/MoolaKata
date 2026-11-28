@@ -2,18 +2,22 @@
 lock or the vendor manifest is followed by a scan of what the installed wheels and the
 vendored files could reach (URLs and the words of telemetry and update checks), diffed
 against what the register last accepted, and by a run of the server with no network
-(tests/test_no_network.py under `unshare -U -n`). `web/audit.json` records what was accepted
-and the hashes of the files it was audited against; `web/check` only checks those still
-match, which costs nothing.
+(tests/test_no_network.py under `unshare -U -n`), traced by strace through every process it
+starts. `web/audit.json` records what was accepted and the hashes of the files it was audited
+against; `web/check` only checks those still match, which costs nothing.
 
     python -m moolakata.dev.audit scan      what each package could reach, and what is new
     python -m moolakata.dev.audit accept    record the scan and the files' hashes as audited
     python -m moolakata.dev.audit check     the hashes still match (what web/check runs)
+    python -m moolakata.dev.audit run       the no-network run, traced and judged
 """
 
 import hashlib
+import ipaddress
 import json
 import re
+import shutil
+import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -234,9 +238,96 @@ def cmd_check() -> int:
     return 0
 
 
+# The no-network run (S17.2.1). In a namespace with no interface a call out fails at once and
+# leaves nothing behind to find, so every process's connects and sends are traced as they are
+# made, and each destination is judged: a Unix socket, loopback or none (a connected socket's
+# send, a disconnect) passes; any other, native or Python, TCP, UDP or netlink, fails the run.
+TRACE = paths.WEB / ".dev" / "audit-trace.txt"
+TRACED = "connect,sendto,sendmsg,sendmmsg"
+CALL = re.compile(r"^(\d+) +(connect|sendto|sendmsg|sendmmsg)\(")
+FAMILY = re.compile(r"sa_family=(AF_\w+)([^}]*)")
+INET = re.compile(r'sin6?_port=htons\((\d+)\).*?(?:inet_addr\(|inet_pton\(AF_INET6, )"([^"]+)"')
+# The test's own connect, which only a trace of its run holds (tests/test_no_network.py).
+CANARY = ("127.0.0.1", 9)
+
+
+def run_command(strace: str, trace: Path) -> list[str]:
+    test = ["-m", "pytest", "-q", "-m", "audit", "tests/test_no_network.py"]
+    tracer = [strace, "-f", "-qq", "-e", f"trace={TRACED}", "-e", "signal=none", "-o", str(trace)]
+    return ["unshare", "-U", "-n", *tracer, sys.executable, *test]
+
+
+def _outside(family: str, rest: str) -> str | None:
+    """The destination named, unless it is a Unix socket, loopback or none."""
+    if family in ("AF_UNIX", "AF_UNSPEC"):
+        return None
+    m = INET.search(rest)
+    if family not in ("AF_INET", "AF_INET6") or not m:
+        return family
+    port, given = m.groups()
+    try:
+        ip = ipaddress.ip_address(given)
+    except ValueError:
+        return f"{family} {given}:{port}"
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if ip.is_loopback or (mapped is not None and mapped.is_loopback):
+        return None
+    return f"{given}:{port}"
+
+
+def trace_problems(text: str) -> list[str]:
+    """Each call out an strace log of the run holds, once, in the order seen; and the log's own
+    fault when it holds no sign of being the run's."""
+    found: list[str] = []
+    canary = False
+    for line in text.splitlines():
+        call = CALL.match(line)
+        if not call:
+            continue
+        for family, rest in FAMILY.findall(line):
+            m = INET.search(rest)
+            if call.group(2) == "connect" and family == "AF_INET" and m:
+                canary |= (m.group(2), int(m.group(1))) == CANARY
+            where = _outside(family, rest)
+            what = f"{call.group(1)} {call.group(2)} to {where}"
+            if where and what not in found:
+                found.append(what)
+    if not canary:
+        host, port = CANARY
+        test = "tests/test_no_network.py"
+        found.append(f"the trace has no connect to {host}:{port} from {test}: not of its run")
+    return found
+
+
+def cmd_run(which=shutil.which, run=subprocess.run) -> int:
+    tools = {name: which(name) for name in ("strace", "unshare")}
+    for name, at in tools.items():
+        if not at:
+            print(f"the no-network run needs {name} (dnf or apt install {name})", file=sys.stderr)
+            return 1
+    TRACE.parent.mkdir(parents=True, exist_ok=True)
+    TRACE.unlink(missing_ok=True)
+    code = run(run_command(str(tools["strace"]), TRACE), cwd=paths.WEB / "server").returncode
+    if code:
+        print(f"the no-network test failed (exit {code})", file=sys.stderr)
+    if not TRACE.exists():
+        print(f"no trace at {TRACE}", file=sys.stderr)
+        return 1
+    text = TRACE.read_text()
+    problems = trace_problems(text)
+    if problems:
+        print(f"the run reached outside with no network ({TRACE}):", file=sys.stderr)
+        print("\n".join("  " + p for p in problems), file=sys.stderr)
+        return 1
+    calls = sum(1 for line in text.splitlines() if CALL.match(line))
+    print(f"{calls} calls traced, none to an address outside")
+    return 1 if code else 0
+
+
 def main(argv: list[str]) -> int:
     what = argv[1] if len(argv) > 1 else "scan"
-    return {"scan": cmd_scan, "accept": cmd_accept, "check": cmd_check}.get(what, cmd_scan)()
+    commands = {"scan": cmd_scan, "accept": cmd_accept, "check": cmd_check, "run": cmd_run}
+    return commands.get(what, cmd_scan)()
 
 
 if __name__ == "__main__":

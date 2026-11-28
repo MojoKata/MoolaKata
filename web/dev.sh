@@ -33,7 +33,8 @@ web/dev.sh <command>
   mocks        fake bitcoin backends (Esplora, Electrum, Bitcoin node) on local ports
   audit [--accept]
                the egress audit after a dependency change: the scan, the
-               no-network run; --accept records it (docs/dependencies.md)
+               no-network run under strace; --accept records it
+               (docs/dependencies.md)
   base-update [--packages]
                move the base image's digest to the current one
   codegen      regenerate the generated code: the OpenAPI document, the browser's
@@ -150,15 +151,16 @@ case "$cmd" in
     ;;
   audit)
     # The egress audit (S17.2.1): what the wheels and vendored files could reach, and the
-    # server run with no network. --accept records the scan and the files' hashes.
+    # server run with no network, traced by strace and judged by every destination it tried.
+    # --accept records the scan and the files' hashes.
     cd "$SERVER"
     if [[ "${1:-}" == "--accept" ]]; then
       exec uv run --frozen python -m moolakata.dev.audit accept
     fi
     uv run --frozen python -m moolakata.dev.audit scan || true
     echo
-    echo "== the server with no network (unshare -U -n)"
-    unshare -U -n uv run --frozen pytest -q -m audit tests/test_no_network.py
+    echo "== the server with no network (unshare -U -n), traced"
+    exec uv run --frozen python -m moolakata.dev.audit run
     ;;
   base-update)
     # Move the base image's digest to the current one (S17.8.5); --packages diffs Debian's.

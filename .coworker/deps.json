@@ -27,6 +27,10 @@
       "why": "web/dev.sh audit: unshare runs the server with no network (docs/dependencies.md)"
     },
     {
+      "package": "strace",
+      "why": "web/dev.sh audit: traces every connect and send of the no-network run, which fails on any that leaves the machine (docs/dependencies.md)"
+    },
+    {
       "package": "docker-ce",
       "platform": "rocky*",
       "why": "web/install/smoke.sh builds and runs the two images; the DEPLOY.md labs run their VMs in containers; Docker's own repository's package"

@@ -19,7 +19,11 @@ server's own HTTP client, not native code or a library's own client. So:
    and the words of telemetry and update checks, diffs the findings against this page, and
    runs the server and the receipt worker in a network namespace with no interfaces through a
    receipt read, a price refresh against the stubs, a backup and a pass of the tasks, failing
-   on any socket opened to a non-loopback address.
+   on any socket opened to a non-loopback address. There a call out fails at once and leaves
+   nothing to find afterwards, so the run is traced by `strace` through every process it
+   starts, and every connect and send (`connect`, `sendto`, `sendmsg`, `sendmmsg`) is judged by
+   its destination: one that is neither a Unix socket nor loopback, by Python or native code,
+   fails the run. The audit needs `strace` and `unshare` on the machine.
 2. **`web/check` only checks that the audit happened**: the hashes above must match the
    files, which costs nothing. The audit itself runs when a dependency changes, not on every
    test cycle.
