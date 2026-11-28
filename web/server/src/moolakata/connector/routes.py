@@ -122,6 +122,10 @@ def sign_in(call: Call, connection_id: str):
     address = str(call.json().get("address") or "")
     if not address.startswith("https://"):
         raise signing.Refused("address-invalid", "The address must be https.")
+    if len(address) >= manage.SIGN_IN_LONGEST:
+        raise signing.Refused(
+            "address-invalid", f"The address must be under {manage.SIGN_IN_LONGEST} characters."
+        )
     took = manage.sign_in_address(call.srv, row, connection_id, address)
     if took is None:
         raise signing.Refused("address-invalid", "That isn't the institution's own sign-in page.")

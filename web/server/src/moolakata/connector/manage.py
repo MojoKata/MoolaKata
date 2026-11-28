@@ -383,7 +383,7 @@ def apply_report(
             c.signInAddress = (
                 address
                 if isinstance(address, str)
-                and len(address) < 2000
+                and len(address) < SIGN_IN_LONGEST
                 and sign_in_allowed(c.driver, address)
                 else None
             )
@@ -539,6 +539,7 @@ def bound_host(driver: str, settings: dict) -> str | None:
 # OAuth page, so a connector that isn't ours can't phish a password with "Open Schwab's
 # sign-in".
 SIGN_IN_PAGES = {"schwab": ("api.schwabapi.com", "/v1/oauth/authorize")}
+SIGN_IN_LONGEST = 2000  # an address this long or longer is refused, never cut to fit
 
 
 def sign_in_allowed(driver: str, address: str) -> bool:
@@ -560,7 +561,7 @@ def sign_in_address(srv, row: Connector, connection_id: str, address: str) -> bo
             return False
         if not sign_in_allowed(c.driver, address):
             return None
-        c.signInAddress = address[:2000]
+        c.signInAddress = address
         c.state = "needs-sign-in"
         c.message = "sign in at the institution's page"
         return True

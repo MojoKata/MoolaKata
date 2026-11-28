@@ -289,13 +289,14 @@ action key's:
    enter the credentials again*; a credential entered then is bound to the new host. No
    change to `settings` can therefore send a stored credential anywhere but where its owner
    entered it for.
-4. **A sign-in through the institution's page** (OAuth, as Schwab's): the driver calls
-   `sign-in` with `{address}`, the institution's sign-in address for this Connection, with a
-   random `state` in it; MoolaKata takes it only on the driver's own sign-in host (refusing
-   another with `address-invalid`) and shows it, with that host, to the owner under Profile ›
-   Connections. The owner opens it, signs in, and pastes the address they land on into the same
-   credential dialog, which seals it as in 4.3.1; the driver checks its `state`, reads the code
-   from it and completes the sign-in at its next report, within seconds (section 4.2).
+4. **A sign-in through the institution's page** (OAuth, as Schwab's): the driver calls `sign-in`
+   with `{address}`, the institution's sign-in address for this Connection, with a random
+   `state` in it; MoolaKata takes it only on the driver's own sign-in page and under 2000
+   characters, never cut to fit (refusing another with `address-invalid`), and shows it, with
+   that host, to the owner under Profile › Connections. The owner opens it, signs in, and pastes
+   the address they land on into the same credential dialog, which seals it as in 4.3.1; the
+   driver checks its `state`, reads the code from it and completes the sign-in at its next
+   report, within seconds (section 4.2).
 5. **Typed on the connector's host** (S18.7.2): `moolakata-connector connect <connection id>`
    shows the host the Connection's settings name, asks the admin to confirm it, asks for the
    credentials there and files them in the vault bound to that host; the connector must have
@@ -390,7 +391,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `file-refused` | the file's content isn't a type MoolaKata imports, or the reader can't read it (its message says why) |
 | `limit` | the owner's upload limit; `Retry-After` says when to try again. Also the 60 calls a minute of section 3.4, counted only once the paired connector's signature checks; a call that fails its checks counts against its address instead (S13.7.5.4), and one from an address past that is refused unsigned, before it is checked |
 | `not-found` | (404) the Connection or account doesn't exist, or isn't this connector's |
-| `address-invalid` | a sign-in address that isn't on the driver's own sign-in host |
+| `address-invalid` | a sign-in address that isn't https on the driver's own sign-in page, or is 2000 characters or more |
 | `too-large` | (413) a file over Settings › Imports' size (S16.8), signed; unsigned, a body past the hard limit (1 MB of JSON, that size and the form around it), refused before it is read |
 | `uploads-in-flight` | (429, unsigned) more uploads are arriving at once than MoolaKata holds (S13.7.6); the file waits for a later round |
 | `server-error` | (500) MoolaKata failed on the call; it logged why. The file waits for a later round |

@@ -1136,6 +1136,17 @@ def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired)
     for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth"):
         r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": address})
         assert r.status_code == 403 and r.json()["code"] == "address-invalid", address
+    # One of 2000 characters or more is refused, never cut to fit: cut, it is no address.
+    long = page + "&state=" + "s" * (2000 - len(page) - 7)
+    r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": long})
+    assert r.status_code == 403 and r.json()["code"] == "address-invalid"
+    assert r.json()["message"] == "The address must be under 2000 characters."
+    r = paired.call(f"/connector/v1/connections/{cid}/sign-in", {"address": long[:-1]})
+    assert r.status_code == 200
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Connection, cid).signInAddress == long[:-1]
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connection, cid).signInAddress = None
     other = connection(server, jane, label="Jane's UMB", driver="ofx-direct")
     r = paired.call(f"/connector/v1/connections/{other}/sign-in", {"address": page})
     assert r.status_code == 403 and r.json()["code"] == "address-invalid", "no page of its own"
