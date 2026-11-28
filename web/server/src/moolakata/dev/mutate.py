@@ -37,7 +37,10 @@ file as its context (`moolakata.dev.testmap`); `testmap` combines what the parts
 web/.dev/testmap/map.json, each module's reaching test files, which `run --map` adds to those
 importing it (a route module is reached through HTTP, not imported). `plan` packs the modules,
 area by area, into jobs of about `--size` code lines (a module larger than that is a job of its
-own), leaving out those whose settled run is current; with `--rest <run>...`, instead, jobs
+own), leaving out those whose settled run is current; with `--parallel N`, the jobs the run may
+run at once, it makes their changes as mutmut does (no test run) and splits a job of more than
+its share (the run's changes over N, never under `--least`) into jobs that each run some, dealt
+out, named as round 0 of its rest (`loans-1.r0-1`); with `--rest <run>...`, instead, jobs
 for the changes those runs left unrun (a job out of time), split by mutmut's estimates and run
 with `run --only-file`; `export` keeps a job's outcomes, survivors and log in a directory for
 its artifact; `gather` downloads a run's artifacts and records each area's first run as
@@ -614,6 +617,46 @@ def plan_jobs(modules: dict[str, int], areas: list[str], size: int, skip: set[st
 
 # A job of changes on lines a pull request wrote: about an hour's worth at the jobs' pace.
 CHANGED_PER_JOB = 100
+# The fewest changes a full run splits a job into: about an hour of its 4 workers at the
+# baseline's pace (a change took 10 to 40 s of a worker, mostly its own test session rather
+# than its tests' time, which mutmut's estimates measure), beside the job's setup, mutmut's
+# stats and its clean run, which each job pays.
+LEAST_PER_JOB = 500
+
+
+def changes_of(modules: list[str]) -> dict[str, list[str]]:
+    """Each module's changes, by name, as mutmut makes them in the copy: its own generation,
+    no test run, so they are the changes a run of the same code and mutmut makes."""
+    make_copy()
+    configure(modules, [])
+    shown({}, generate=True)
+    # The .meta files sit beside the mutants' copy of src: `src/moolakata/x.py`.
+    return {rel.removeprefix("src/"): list(keys) for rel, keys in codes(COPY / "mutants").items()}
+
+
+def split_jobs(
+    jobs: list[dict], changes: dict[str, list[str]], parallel: int, least: int
+) -> tuple[list[dict], dict[str, list[str]]]:
+    """A full run's jobs, each of more changes than its share split: the share is the run's
+    changes over the jobs it may run at once, never under `least`, and a split job's changes
+    are dealt out (one function's spread) to jobs named as round 0 of its rest
+    (`loans-1.r0-1`), which run only theirs. `changes` holds the jobs a test reaches."""
+    total = sum(len(these) for these in changes.values())
+    share = max(least, -(-total // parallel))
+    out: list[dict] = []
+    names: dict[str, list[str]] = {}
+    for job in jobs:
+        these = changes.get(job["name"], [])
+        if len(these) <= share:
+            out.append(job)
+            continue
+        parts = -(-len(these) // share)
+        for k in range(parts):
+            name = f"{job['name']}.r0-{k + 1}"
+            names[name] = these[k::parts]
+            out.append({**job, "name": name, "lines": 0, "size": f"{len(names[name])} changes",
+                        "only": f"{name}.txt"})  # fmt: skip
+    return out, names
 
 
 def added_lines(base: str, module: str) -> set[str]:
@@ -650,11 +693,7 @@ def changed_jobs(base: str) -> tuple[list[dict], dict[str, list[str]]]:
     changed = [m for m in changed if m in modules]
     if not changed:
         return [], {}
-    make_copy()
-    configure(changed, [])
-    shown({}, generate=True)  # the copy's mutants made, for their names and diffs
-    # The .meta files sit beside the mutants' copy of src: `src/moolakata/x.py`.
-    named = {n: rel for rel, keys in codes(COPY / "mutants").items() for n in keys}
+    named = {n: f"src/{m}" for m, these in changes_of(changed).items() for n in these}
     diffs = shown(named)
     added = {m: added_lines(base, m) for m in changed}
     by_area: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
@@ -682,10 +721,7 @@ def changed_jobs(base: str) -> tuple[list[dict], dict[str, list[str]]]:
 def plan(args) -> int:
     if args.changed:
         jobs, names = changed_jobs(args.changed)
-        out = Path(args.rest_dir)
-        out.mkdir(parents=True, exist_ok=True)
-        for name, these in names.items():
-            (out / f"{name}.txt").write_text("\n".join(these) + "\n")
+        write_changes(Path(args.rest_dir), names)
         print(json.dumps(jobs))
         print(f"{len(jobs)} jobs, {sum(len(x) for x in names.values())} changes", file=sys.stderr)
         return 0
@@ -694,10 +730,7 @@ def plan(args) -> int:
         if args.jobs:  # only these baseline jobs' unrun changes: another's are under way
             given = {n: d for n, d in given.items() if source_of(n) in args.jobs}
         jobs, names = rest_jobs(given)
-        out = Path(args.rest_dir)
-        out.mkdir(parents=True, exist_ok=True)
-        for name, these in names.items():
-            (out / f"{name}.txt").write_text("\n".join(these) + "\n")
+        write_changes(Path(args.rest_dir), names)
         print(json.dumps(jobs))
         print(f"{len(jobs)} jobs, {sum(len(x) for x in names.values())} changes", file=sys.stderr)
         return 0
@@ -707,15 +740,32 @@ def plan(args) -> int:
     skip = set() if args.all or args.modules else current_modules()
     jobs = plan_jobs(modules, args.areas, args.size, skip)
     if args.jobs:  # an earlier run's jobs again: the same tree's plan names them the same
-        unknown = sorted(set(args.jobs) - {j["name"] for j in jobs})
+        again = {source_of(n) for n in args.jobs}  # a split job's part: its job, whole again
+        unknown = sorted(again - {j["name"] for j in jobs})
         if unknown:
             print(f"not in the plan: {' '.join(unknown)}", file=sys.stderr)
             return 1
-        jobs = [j for j in jobs if j["name"] in args.jobs]
-    print(json.dumps(jobs))
+        jobs = [j for j in jobs if j["name"] in again]
     total = sum(j["lines"] for j in jobs)
+    if args.parallel:
+        testmap = TESTMAP / "map.json"
+        reach = json.loads(testmap.read_text()) if testmap.exists() else None
+        reached = [j for j in jobs if tests_for(j["modules"].split(), [], reach)]
+        made = changes_of([m for j in reached for m in j["modules"].split()]) if reached else {}
+        changes = {j["name"]: [n for m in j["modules"].split() for n in made.get(m, [])]
+                   for j in reached}  # fmt: skip
+        jobs, names = split_jobs(jobs, changes, args.parallel, args.least)
+        write_changes(Path(args.rest_dir), names)
+    print(json.dumps(jobs))
     print(f"{len(jobs)} jobs, {total} code lines", file=sys.stderr)
     return 0
+
+
+def write_changes(out: Path, names: dict[str, list[str]]) -> None:
+    """Each job's changes, one a line, for `run --only-file`."""
+    out.mkdir(parents=True, exist_ok=True)
+    for name, these in names.items():
+        (out / f"{name}.txt").write_text("\n".join(these) + "\n")
 
 
 def testrun(_args) -> int:
@@ -1114,6 +1164,11 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--all", action="store_true", help="also modules whose run is current")
     pl.add_argument("--modules", nargs="*", help="only these modules (a trial)")
     pl.add_argument("--jobs", nargs="*", help="only these jobs, by name, run again")
+    pl.add_argument("--parallel", type=int,
+                    help="the jobs the run may run at once: a job of more changes than its "
+                         "share is split")  # fmt: skip
+    pl.add_argument("--least", type=int, default=LEAST_PER_JOB,
+                    help="the fewest changes a job is split into")  # fmt: skip
     pl.add_argument(
         "--rest",
         nargs="*",

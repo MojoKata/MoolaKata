@@ -93,7 +93,8 @@ def pytest_collection_modifyitems(config, items):
     """MK_TEST_PART=k/n keeps the k-th of n parts, once the marks have chosen the tests, split
     by measured time (`parts.py`): CI runs the server's tests and the browser tests in parts
     side by side (S17.10.1). Tests of one xdist_group, which run one after another, stay in
-    one part."""
+    one part. A part that runs a check beside its tests (MK_TEST_AHEAD) takes that much less
+    of them, as its workers wait for it."""
     part = os.environ.get("MK_TEST_PART")
     if not part:
         return
@@ -103,7 +104,10 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         group = item.get_closest_marker("xdist_group")
         named.append((item.nodeid, group.args[0] if group else None))
-    keep = parts.choose(named, k, n, *parts.load())
+    times, short, took = parts.load()
+    workers = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1"))
+    start = parts.ahead(os.environ.get("MK_TEST_AHEAD", ""), n, took, workers)
+    keep = parts.choose(named, k, n, times, short, start)
     left = [item for item, ok in zip(items, keep, strict=True) if not ok]
     config.hook.pytest_deselected(items=left)
     items[:] = [item for item, ok in zip(items, keep, strict=True) if ok]

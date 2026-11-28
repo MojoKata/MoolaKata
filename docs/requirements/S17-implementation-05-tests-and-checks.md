@@ -260,7 +260,8 @@
       area's first run is made before the sweeps, on CI's runners side by side (the mutate
       workflow, started by hand): the fast tests run once under coverage to map the test files
       that reach each module (a route module is reached through HTTP, not imported), the
-      modules are packed by area into jobs of about a thousand code lines, and each job's
+      modules are packed by area into jobs of about a thousand code lines (a job of more
+      changes than its share of the jobs at once split into several), and each job's
       outcomes and survivors are kept for the area's sweep, which runs again only the modules
       changed since. How to run it: `docs/mutation-testing.md`.
    13. **The ui-kit's pages** (S17.3.10.4): each component's page is driven in headless

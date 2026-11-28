@@ -16,9 +16,13 @@ SERVER="$WEB/server"
 source "$WEB/uv-path"
 unset VIRTUAL_ENV
 failed=()
+# The seconds the static checks and the connector's tests took, which a CI part runs beside
+# its share of the server's tests: written beside the tests' times (MK_DURATIONS), for the
+# parts' split (tests/parts.py). `timing` names the part the steps run for.
+timing="" static_took=0 connector_took=0
 
 step() {
-  local name="$1"
+  local name="$1" started=$SECONDS
   shift
   printf '\n== %s\n' "$name"
   if "$@"; then
@@ -27,6 +31,10 @@ step() {
     printf '   FAILED: %s\n' "$name"
     failed+=("$name")
   fi
+  case $timing in
+    static) static_took=$((static_took + SECONDS - started)) ;;
+    connector) connector_took=$((connector_took + SECONDS - started)) ;;
+  esac
 }
 
 PARTS=(static kit app-mockup hand-mockup server browser connector coverage)
@@ -51,6 +59,7 @@ export COVERAGE_FILE="$COVERAGE/server/.coverage" COVERAGE_CORE=sysmon MK_JS_COV
 deno() { "$WEB/dev.sh" deno "$@"; }
 
 if want static; then
+timing=static
 step "uv.lock matches pyproject.toml" bash -c "cd '$SERVER' && uv lock --check --quiet"
 step "every dependency has amd64 and arm64 wheels" py python -m moolakata.dev.wheels
 step "the dependency register is audited (S17.2.1)" py python -m moolakata.dev.audit check
@@ -70,6 +79,7 @@ step "deno fmt" deno fmt --check --quiet --config "$WEB/ui/deno.json"
 # libraries' declarations, so the run itself loads their code through the tests' import map.
 step "deno test" deno test --quiet --no-check --config "$WEB/ui/deno.json" \
   --import-map "$WEB/ui/tests/import_map.json" --coverage="$COVERAGE/js" "$WEB/ui/tests/"
+timing=""
 fi
 # The ui-kit (S17.3.10): its own unit tests, its import boundary among them, and its pages driven
 # in Chromium (S17.5.13); CI runs it only when the kit changes, and on every push to main.
@@ -79,7 +89,9 @@ step "deno test (the ui-kit)" deno test --quiet --no-check --allow-read --config
 step "pytest (the ui-kit's pages)" py python -m pytest -n 2 "$WEB/ui/kit/tests/"
 fi
 if want static; then
+timing=static
 step "OpenAPI and typedef drift" py python -m moolakata.contract check
+timing=""
 fi
 # The mockup generated from the app (S12.9): built, then opened screen by screen; CI keeps it as
 # the run's artifact and publishes main's. CI crawls it in parts side by side: MK_MOCKUP_PART=k/n
@@ -103,11 +115,25 @@ want server &&
   step "pytest (server, schema)" py coverage run -m pytest -n auto -m "not browser and not audit" --durations=30
 want browser &&
   step "pytest (browser)" py coverage run -m pytest -n 4 --dist loadgroup -m "browser and not mockup"
-want connector && step "pytest (the connector)" py coverage run -m pytest "$ROOT/connector/tests"
+if want connector; then
+  timing=connector
+  step "pytest (the connector)" py coverage run -m pytest "$ROOT/connector/tests"
+  timing=""
+fi
 want coverage &&
   step "coverage: by area, the changed lines, the floor" py python -m moolakata.dev.coverage report --check
 want hand-mockup &&
   step "hand-written mockup" py python "$ROOT/docs/mockups/check.py" "$WEB/.dev/check-shots"
+
+if [[ -n ${MK_DURATIONS:-} ]]; then
+  took=()
+  want static && took+=("\"static\": $static_took")
+  want connector && took+=("\"connector\": $connector_took")
+  if ((${#took[@]})); then
+    mkdir -p "$(dirname "$MK_DURATIONS")"
+    (IFS=,; printf '{%s}\n' "${took[*]}") >"${MK_DURATIONS%.json}.checks.json"
+  fi
+fi
 
 if ((${#failed[@]})); then
   printf '\nFAILED: %s\n' "${failed[*]}"
