@@ -1,7 +1,12 @@
-"""How the documents cite issues (requirements README, how the requirements are organised)."""
+"""How the documents cite issues (requirements README, how the requirements are organised), and
+what they must name."""
+
+import re
+import tomllib
 
 import pytest
 
+from moolakata import paths
 from moolakata.dev import doccheck
 
 URL = "https://github.com/MojoKata/MoolaKata/issues/"
@@ -63,3 +68,12 @@ def test_a_retired_gap_or_later_id_is_found(line, cited):
 )
 def test_a_version_or_status_is_found_in_labels_and_prose(line, found):
     assert doccheck.statement_words(line) == found
+
+
+def test_every_direct_dependency_of_the_server_has_its_ruling_in_s17_2():
+    """S17.2 rules on each of the server's own dependencies, as the register lists them."""
+    spec = tomllib.loads((paths.WEB / "server" / "pyproject.toml").read_text())["project"]
+    names = [re.split(r"[<>=!~;\[ ]", d, maxsplit=1)[0] for d in spec["dependencies"]]
+    ruling = (doccheck.REQ / "S17-implementation-02-server-dependencies.md").read_text().lower()
+    assert names
+    assert [n for n in names if not re.search(rf"\b{re.escape(n.lower())}\b", ruling)] == []
