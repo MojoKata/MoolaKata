@@ -4,7 +4,9 @@ takes the words, wrong ones logged with their address and counted; forms come on
 page itself; and its certificate names the addresses browsers use. Driven over HTTPS against
 its own certificate."""
 
+import html
 import http.client
+import json
 import logging
 import re
 import socket
@@ -13,7 +15,7 @@ from urllib.parse import urlencode
 
 import pytest
 from cryptography import x509
-from moolakata_connector import client, page, words
+from moolakata_connector import client, keys, page, words
 from moolakata_connector.client import ServerError
 from moolakata_connector.core import ConnectionState, Core
 
@@ -214,6 +216,80 @@ def test_pair_and_unpair_take_the_words(running, monkeypatch):
     monkeypatch.setattr(core, "unpair", lambda: unpaired.append(True))
     assert call(running, "POST", "/unpair", {"words": "wrong"})[0] == 403 and not unpaired
     assert call(running, "POST", "/unpair", {"words": phrase})[0] == 303 and unpaired
+
+
+def test_the_right_words_are_taken_every_time(running):
+    # Each action counts only wrong tries (S18.3.3): an address that never typed a wrong
+    # word, and one whose wrong ones are over a minute old, act as often as they like.
+    core, _, _ = running
+    phrase = make_vault(running)
+    for _ in range(3):
+        assert call(running, "POST", "/lock", {"words": phrase})[0] == 303 and core.vault.locked
+        assert call(running, "POST", "/unlock", {"words": phrase})[0] == 303
+        assert not core.vault.locked
+    assert call(running, "POST", "/lock", {"words": "abandon " * 11 + "about"})[0] == 403
+    assert call(running, "POST", "/lock", {"words": phrase})[0] == 303
+
+
+def test_wrong_tries_are_counted_for_a_minute_from_each_address(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(page.time, "monotonic", lambda: now[0])
+    p = page.Page(None, page.Settings())
+    assert p.may_try("10.0.0.1") and p.tried == {}, "nothing kept for an address that tried none"
+    for _ in range(page.TRIES):
+        p.wrong("10.0.0.1")
+    p.wrong("10.0.0.2")
+    assert not p.may_try("10.0.0.1") and p.may_try("10.0.0.2"), "one address waits, not another"
+    now[0] += 30
+    p.wrong("10.0.0.2")
+    now[0] += 31
+    # The first's tries are over a minute old, and gone; the second's last one counts still.
+    assert p.may_try("10.0.0.1") and set(p.tried) == {"10.0.0.2"}
+    assert p.may_try("10.0.0.2") and p.tried == {"10.0.0.2": [1030.0]}
+    now[0] += 60
+    assert p.may_try("10.0.0.3") and p.tried == {}
+
+
+def pairing_code(**fields) -> str:
+    return "mkp1." + keys.b64(json.dumps(fields).encode())
+
+
+def test_a_pairing_code_that_leads_nowhere_is_refused_on_its_form(running, monkeypatch, tmp_path):
+    # S18.4.2: a code that isn't one, a server that isn't there or isn't MoolaKata: the form
+    # says why, and nothing is kept.
+    from test_core import _tls_server
+
+    core, _, _ = running
+    core.transport = client.Transport(core.egress)  # as `serve` makes it: the core's allowlist
+    phrase = make_vault(running)
+    monkeypatch.setattr(client, "LOOPBACK_OK", True)
+    listener, pin = _tls_server(
+        tmp_path / "elsewhere",
+        lambda s: s.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"),
+    )
+    port = listener.getsockname()[1]
+    fp = "0" * 64
+    damaged = "The pairing code is damaged: copy it whole."
+    cases = [
+        ("nope", "That isn't a pairing code: it starts mkp1."),
+        ("mkp1.!!!", damaged),
+        ("mkp1." + keys.b64(b"[1, 2]"), damaged),
+        (pairing_code(a=7, f=fp, c="s"), damaged),
+        (pairing_code(a="https://money.lan", f=None, c="s"), damaged),
+        (pairing_code(a="http://money.lan", f=fp, c="s"), "is not https"),
+        (pairing_code(a="https://127.0.0.1:9", f=fp, c="s"), "can't be reached"),
+        (
+            pairing_code(a=f"https://127.0.0.1:{port}", f=fp, c="s", t=pin),
+            "doesn't answer as a MoolaKata server",
+        ),
+    ]
+    try:
+        for code, said in cases:
+            status, _, text = call(running, "POST", "/pair", {"code": code, "words": phrase})
+            assert status == 422 and html.escape(said) in text, (code, status, text)
+    finally:
+        listener.close()
+    assert core.pairing is None and not core.vault.locked
 
 
 def test_the_status_names_no_institution_connection_or_account(running, monkeypatch):

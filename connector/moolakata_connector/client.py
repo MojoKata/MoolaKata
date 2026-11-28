@@ -286,9 +286,15 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
         )
     except CertificateRefused as e:
         raise ServerError("certificate-changed", str(e)) from None
-    if r.status != 200:
+    try:
+        out = r.json() if r.status == 200 else None
+    except ValueError:
+        out = None
+    # MoolaKata's hello is a JSON object naming its key (protocol §4); anything else, at any
+    # status, is some other server.
+    if not isinstance(out, dict) or not isinstance(out.get("key"), str):
         raise ServerError("not-moolakata", f"{address} doesn't answer as a MoolaKata server.")
-    return r.json()
+    return out
 
 
 def server_key(hello_answer: dict) -> bytes:

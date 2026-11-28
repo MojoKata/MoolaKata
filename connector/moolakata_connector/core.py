@@ -4,6 +4,7 @@ into the vault, bound to the host they may be sent to; each Connection's driver 
 interval, never against a host its credentials aren't bound to; what it fetched posted for its
 accounts, a post refused for a limit kept for a later run."""
 
+import contextlib
 import http.client
 import json
 import logging
@@ -122,7 +123,8 @@ class Core:
         c = decode_code(code)
         self.egress.allow(_host(c["a"]))
         cert = c.get("t") if isinstance(c.get("t"), str) else None
-        hi = client.hello(self.transport, c["a"], frozenset([cert]) if cert else None)
+        with _reaching(c["a"]):
+            hi = client.hello(self.transport, c["a"], frozenset([cert]) if cert else None)
         key = client.server_key(hi)
         if keys.fingerprint(key) != c["f"]:
             raise ServerError(
@@ -137,19 +139,20 @@ class Core:
         # The action key signs the sealing key, so a browser seals only to the key of the
         # connector an admin confirmed (S18.4.5); the action and status keys sign each other,
         # so MoolaKata knows both are this connector's. The call itself is the action key's.
-        out = server.call(
-            "/connector/v1/pair",
-            {
-                "code": code,
-                "sealingKey": keys.b64(public),
-                "sealingSignature": keys.b64(action.sign(SEALING_LABEL + public)),
-                "statusKey": keys.b64(pairing.status_public),
-                "statusSignature": keys.b64(action.sign(STATUS_LABEL + pairing.status_public)),
-                "actionSignature": keys.b64(pairing.status.sign(ACTION_LABEL + action_public)),
-                "version": client.VERSION,
-            },
-            key=action,
-        )
+        with _reaching(c["a"]):
+            out = server.call(
+                "/connector/v1/pair",
+                {
+                    "code": code,
+                    "sealingKey": keys.b64(public),
+                    "sealingSignature": keys.b64(action.sign(SEALING_LABEL + public)),
+                    "statusKey": keys.b64(pairing.status_public),
+                    "statusSignature": keys.b64(action.sign(STATUS_LABEL + pairing.status_public)),
+                    "actionSignature": keys.b64(pairing.status.sign(ACTION_LABEL + action_public)),
+                    "version": client.VERSION,
+                },
+                key=action,
+            )
         # The fingerprint shown is worked out here, from the key itself; an answer naming
         # another means the server took some other key, and nothing is kept (S18.4.2).
         if out.get("connectorFingerprint") != pairing.fingerprint:
@@ -632,10 +635,27 @@ def decode_code(code: str) -> dict:
         raise ServerError("code-invalid", "That isn't a pairing code: it starts mkp1.")
     try:
         out = json.loads(keys.unb64(code[5:]))
-        assert isinstance(out, dict) and {"a", "f", "c"} <= set(out)
-    except ValueError, AssertionError:
-        raise ServerError("code-invalid", "The pairing code is damaged: copy it whole.") from None
+    except ValueError:
+        out = None
+    # Each field read from it is text: anything else is a code cut short or changed.
+    if not isinstance(out, dict) or not all(isinstance(out.get(k), str) for k in "afc"):
+        raise ServerError("code-invalid", "The pairing code is damaged: copy it whole.")
     return out
+
+
+@contextlib.contextmanager
+def _reaching(address: str):
+    """A pairing's call that doesn't get through, refused in words its form shows (S18.4.2):
+    MoolaKata out of reach, at an address the connector never calls, or an answer that isn't
+    its own."""
+    try:
+        yield
+    except (OSError, http.client.HTTPException, client.EgressRefused) as e:
+        raise ServerError(
+            "server-unreachable", f"MoolaKata at {address} can't be reached: {e}"
+        ) from None
+    except signing.Refused as e:
+        raise ServerError(e.code, e.message) from None
 
 
 def _host(address: str) -> str:

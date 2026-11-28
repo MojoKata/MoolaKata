@@ -198,8 +198,11 @@ class Page:
             now = time.monotonic()
             for a in [a for a, ts in self.tried.items() if ts[-1] < now - 60]:
                 del self.tried[a]
-            self.tried[address] = [t for t in self.tried.get(address, []) if t >= now - 60]
-            return len(self.tried[address]) < TRIES
+            # Only an address with a wrong try in the minute is kept: none is ever empty.
+            recent = [t for t in self.tried.pop(address, []) if t >= now - 60]
+            if recent:
+                self.tried[address] = recent
+            return len(recent) < TRIES
 
     def wrong(self, address: str) -> None:
         with self._lock:
