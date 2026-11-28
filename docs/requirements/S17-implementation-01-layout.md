@@ -6,12 +6,19 @@
    README.md             what MoolaKata is, its release, the dashboard (CI's, on the Pages site)
    DEVELOP.md            the build's status, the conventions, the stack, setting up
    .github/workflows/    check.yml (web/check on every pull request), release.yml (S17.10)
-   docs/                 requirements/ (README.md and its sections), schema.md, api.md,
-                         link-protocol.md, connector-protocol.md, operations.md,
-                         DEPLOY.md (a test server on Proxmox or TrueNAS, its screenshots
-                         in deploy/), dependencies.md (the register, S17.2.1),
-                         test-plan.md (the manual tests),
-                         mockups/MoolaKata-mock.html
+   docs/                 requirements/ (README.md and its sections), schema.md,
+                         schema-review.md (what a review of the schema looks at), api.md,
+                         link-protocol.md, connector-protocol.md, draft-record.md (the
+                         drafts and their one save), operations.md, DEPLOY.md (a test
+                         server on Proxmox or TrueNAS, its screenshots in deploy/),
+                         dependencies.md (the register, S17.2.1), test-plan.md (the manual
+                         tests), RELEASE.md (making a release, S17.10, its screenshots in
+                         release/), GENESIS.md (the one-time setup for publishing),
+                         REVIEW.md (how a review is run), mutation-testing.md (S17.5.12),
+                         mutation-baseline.md and hardening/mutation/ (the CI baseline and
+                         its survivors), external/ (copies of the outside documents the
+                         requirements rest on), mockups/ (MoolaKata-mock.html, and
+                         check.py, which opens its every view, S12.9)
    web/
      VERSION  dev.sh  release.sh  check  pins
      ui/                 index.html, deno.json, kit/ (the ui-kit, S17.3.10: its controls,

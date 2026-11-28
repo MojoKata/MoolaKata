@@ -77,3 +77,16 @@ def test_every_direct_dependency_of_the_server_has_its_ruling_in_s17_2():
     ruling = (doccheck.REQ / "S17-implementation-02-server-dependencies.md").read_text().lower()
     assert names
     assert [n for n in names if not re.search(rf"\b{re.escape(n.lower())}\b", ruling)] == []
+
+
+def test_s17_1_s_layout_names_every_document_and_folder_tracked_in_docs():
+    """S17.1's `docs/` entry is where a reader learns what lives where, so it names each
+    document and folder, and each of the mockups' files."""
+    layout = (doccheck.REQ / "S17-implementation-01-layout.md").read_text()
+    entry = layout.split("\n   docs/", 1)[1].split("\n   web/", 1)[0]
+    named = set(re.findall(r"[A-Za-z][\w.-]*\.(?:md|py|html)|[a-z][\w-]*/", entry))
+    parts = [p.split("/") for p in doccheck.git("ls-files", "docs").splitlines()]
+    tracked = {p[1] + "/" if len(p) > 2 else p[1] for p in parts}
+    tracked |= {p[2] for p in parts if p[1] == "mockups"}
+    assert {"requirements/", "schema.md", "mockups/", "check.py"} <= tracked
+    assert sorted(tracked - named) == []
