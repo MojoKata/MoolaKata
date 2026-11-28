@@ -34,8 +34,9 @@ can first, and asks before anything that can't be taken back.
                §7: both images on both registries: both platforms, the same digests,
                the strict attestation check, and a pull without signing in
   publish VERSION NOTES [--households]
-               §8: publish the draft with the notes file, as a pre-release unless
-               --households; then verify the release and each of its files
+               §8: once the draft's files are the tag's, by name and SHA-256, publish
+               it with the notes file, as a pre-release unless --households; then
+               verify the release and each of its files
   next VERSION
                §9: once web/VERSION's release is published, move web/VERSION and the
                connector to VERSION-dev, and regenerate the API's document
@@ -222,17 +223,26 @@ cmd_check() {
 cmd_publish() {
   version_arg "${1:-}"
   need git gh
-  local version=$1 notes=${2:-} households=${3:-} name wanted got typed
+  local version=$1 notes=${2:-} households=${3:-} name names twice wanted got typed
   [[ -s $notes ]] || die "the release notes' file (§4) is missing or empty: '$notes'"
   [[ -z $households || $households == --households ]] || die "unknown option '$households'"
   [[ "$(gh release view "v$version" -R "$REPO" --json isDraft --jq .isDraft)" == true ]] ||
     die "v$version has no draft release to publish"
   fetch_tag "$version"
-  wanted=$(install_files "$version" | xargs -n1 basename | sort)
-  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[].name' | sort)
-  [[ $got == "$wanted" ]] || die "the draft's files aren't the tag's install files:
+  # A release's files go by name alone, so two of the tag's with one name would leave one
+  # of them unchecked.
+  names=$(install_files "$version" | xargs -n1 basename | sort)
+  twice=$(uniq -d <<<"$names")
+  [[ -z $twice ]] || die "the tag's install files have one name twice: $twice"
+  # Each file by its content as well (§8): one replaced on the draft under the same name would
+  # be locked for good by publishing, and verify-asset would then vouch for it.
+  wanted=$(install_files "$version" | while read -r name; do
+    echo "$(basename "$name") sha256:$(git -C "$ROOT" show "v$version:$name" | sha256sum | cut -d' ' -f1)"
+  done | sort)
+  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[] | "\(.name) \(.digest)"' | sort)
+  [[ $got == "$wanted" ]] || die "the draft's files aren't the tag's install files, by name and SHA-256:
 $(diff <(echo "$wanted") <(echo "$got") || true)
-web/release.sh attach $version adds what is missing"
+web/release.sh attach $version puts the tag's files on the draft"
   if [[ -n $households ]]; then
     echo "v$version will be published for households: not a pre-release."
   else
@@ -249,7 +259,7 @@ web/release.sh attach $version adds what is missing"
   gh release verify "v$version" -R "$REPO"
   TMP=$(mktemp -d)
   gh release download "v$version" -R "$REPO" -D "$TMP"
-  for name in $wanted; do
+  for name in $names; do
     gh release verify-asset "v$version" "$TMP/$name" -R "$REPO"
   done
   local major minor

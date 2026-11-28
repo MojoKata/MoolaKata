@@ -247,13 +247,13 @@ and tagged again under the same version (§11). Once published, the release is i
 can still change. GitHub's **Draft a new release** form isn't used at any point, because a
 tag it makes carries no signature.
 
-`web/release.sh sign 0.2.0` does the three steps below. It checks that the commit it tags
-(MojoKata's `main`) is on `main` and that `main`'s `check` passed on it, as `release.yml` does
-before it builds, that `web/VERSION` says `0.2.0` there and that no `v0.2.0` exists yet. It
-shows the commit, its check run, the tagger and the key, and asks before signing and again
-before pushing. To tag another commit of `main` (step 1), give it as well: `web/release.sh
-sign 0.2.0 <commit>`. Run it where your own GPG key and your own push access are, since the
-tag carries the signature of whoever runs it.
+`web/release.sh sign 0.2.0` does the three steps below. It tags the head of MojoKata's
+`main`, or the commit given after the version (`web/release.sh sign 0.2.0 <commit>`, step 1).
+It checks that the commit is on `main` and that `main`'s `check` passed on it, as
+`release.yml` does before it builds, that `web/VERSION` says `0.2.0` there, and that no
+`v0.2.0` exists yet. It shows the commit, its check run, the tagger and the key, and asks
+before signing and again before pushing. Run it where your own GPG key and your own push
+access are, since the tag carries the signature of whoever runs it.
 
 1. **Find the release's commit**:
 
@@ -363,8 +363,9 @@ docker logout docker.io && docker pull docker.io/mojokata/moolakata:0.2.0
 Once §7's checks pass, publish the draft that §6 made, with the notes from §4 saved as
 `notes-0.2.0.md`. Then check what GitHub attested. `web/release.sh publish 0.2.0
 notes-0.2.0.md` does all of it: it first checks that the draft holds exactly the tag's
-install files, then asks for the tag to be typed back before publishing, and verifies the
-release and each of its files afterwards. By hand:
+install files, each by its name and its SHA-256, so a file replaced on the draft under the
+same name is caught before publishing locks it. It then asks for the tag to be typed back
+before publishing, and verifies the release and each of its files afterwards. By hand:
 
 ```sh
 gh release edit v0.2.0 -R MojoKata/MoolaKata --draft=false --prerelease \

@@ -402,3 +402,73 @@ def test_sign_takes_an_earlier_commit_of_main(clone):
     done = clone.release("sign", "0.2.0", release[:10], stdin="n\n")
     assert f"commit  {release[:7]} Release 0.2.0 (#9)" in done.stdout
     assert "nothing done" in done.stderr
+
+
+def _draft(clone: Clone, assets: dict[str, str]):
+    """The tag on upstream, and a draft holding these files (name: SHA-256 digest)."""
+    clone.git("tag", "v0.2.0")
+    clone.git("push", "-q", "upstream", "v0.2.0")
+    clone.fakes.gh(
+        {"when": ["release view v0.2.0", "isDraft"], "json": {"isDraft": True}},
+        {"when": ["release view v0.2.0", "assets"],
+         "json": {"assets": [{"name": n, "digest": d} for n, d in assets.items()]}},
+        {"when": ["release edit v0.2.0"]},
+        {"when": ["release verify"]},
+        {"when": ["release download v0.2.0"]},
+    )  # fmt: skip
+
+
+def _tag_files() -> dict[str, str]:
+    return {Path(p).name: _sha(text) for p, text in INSTALL_FILES.items()}
+
+
+def _publish(clone: Clone, typed: str) -> subprocess.CompletedProcess:
+    notes = clone.fakes.tmp / "notes-0.2.0.md"
+    notes.write_text("For testers.\n")
+    return clone.release("publish", "0.2.0", str(notes), stdin=typed)
+
+
+def test_publish_takes_a_draft_whose_files_are_the_tag_s(clone):
+    """§8: each file the tag's by name and SHA-256; published once typed back, then each file
+    verified by its name."""
+    _draft(clone, _tag_files())
+    done = _publish(clone, "v0.2.0\n")
+    assert done.returncode == 0, done.stderr
+    calls = clone.fakes.gh_calls()
+    (edit,) = [c for c in calls if c[:2] == ["release", "edit"]]
+    assert "--draft=false" in edit and "--prerelease" in edit
+    checked = sorted(Path(c[3]).name for c in calls if c[:2] == ["release", "verify-asset"])
+    assert checked == sorted(_tag_files())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(lambda files: {**files, "compose.yaml": _sha("pinned elsewhere")},
+                     id="a file replaced under its name"),
+        pytest.param(lambda files: {n: d for n, d in files.items() if n != "Caddyfile"},
+                     id="a file missing"),
+        pytest.param(lambda files: {**files, "extra.yaml": _sha("x")}, id="a file added"),
+        pytest.param(lambda files: {**files, "moolakata.toml": None}, id="a file with no digest"),
+    ],
+)  # fmt: skip
+def test_publish_refuses_a_draft_whose_files_aren_t_the_tag_s(clone, change):
+    """CR3-316: a draft's compose.yaml swapped for one of the same name would be locked for
+    good by publishing and vouched for by verify-asset; refused before the tag is asked for."""
+    _draft(clone, change(_tag_files()))
+    done = _publish(clone, "v0.2.0\n")
+    assert done.returncode == 1
+    assert "the draft's files aren't the tag's install files, by name and SHA-256" in done.stderr
+    assert "Type v0.2.0" not in done.stdout + done.stderr
+    assert not [c for c in clone.fakes.gh_calls() if c[:2] == ["release", "edit"]]
+
+
+def test_publish_refuses_two_install_files_of_one_name(clone):
+    """A release's files go by name, so the tag's proxy/compose.yaml and compose.yaml would
+    stand for each other: refused outright."""
+    clone.commit("a proxy file named as a compose file", {"web/install/proxy/compose.yaml": "x\n"})
+    clone.git("push", "-q", "upstream", "main")
+    _draft(clone, _tag_files())
+    done = _publish(clone, "v0.2.0\n")
+    assert done.returncode == 1
+    assert "the tag's install files have one name twice: compose.yaml" in done.stderr
