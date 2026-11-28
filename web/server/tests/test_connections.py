@@ -264,6 +264,29 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
     for days in (0, 91, "many", True):
         r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "days": days})
         assert r.json()["errors"][0]["field"] == "settings.days", days
+    # The server its credentials go to: an https address with its host (S18.9.1, R3.11).
+    refused = (
+        "ofx.cu.example/ofx",
+        "http://ofx.cu.example/ofx",
+        "https://",
+        "https:///ofx",
+        "https://[::1/ofx",
+        "https://ofx.cu.example:x/ofx",
+        "ftp://ofx.cu.example",
+    )
+    for url in refused:
+        r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "url": url})
+        assert r.status_code == 422, url
+        e = r.json()["errors"][0]
+        assert (e["field"], e["code"], e["message"]) == (
+            "settings.url",
+            "settings-invalid",
+            "An https address.",
+        ), url
+    for url in ("https://OFX.cu.example:8443/ofx", " https://ofx.cu.example/ofx "):
+        r = make(c, "Conn", driver="ofx-direct", label=f"CU {url}", settings={**base, "url": url})
+        assert r.status_code == 200, (url, r.text)
+        assert r.json()["host"] == "ofx.cu.example" and r.json()["address"] == url.strip()
     made = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "days": 30}).json()
     out = paired.call("/connector/v1/report", {"locked": False, "connections": []}).json()
     (conn,) = [x for x in out["connections"] if x["id"] == made["id"]]

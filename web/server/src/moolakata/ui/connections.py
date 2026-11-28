@@ -93,6 +93,17 @@ def connector_info(request: Request, c: Caller = Depends(caller)):
         return _info(s)
 
 
+def _https_host(address: str) -> bool:
+    from urllib.parse import urlsplit
+
+    try:
+        u = urlsplit(address)
+        u.port  # noqa: B018 - a port that isn't a number raises here
+    except ValueError:
+        return False
+    return u.scheme == "https" and bool(u.hostname)
+
+
 def _check_settings(driver: str, settings: dict) -> dict:
     shape = SETTINGS[driver]
     out = {}
@@ -118,6 +129,10 @@ def _check_settings(driver: str, settings: dict) -> dict:
             continue
         if len(v) > 500:
             errors.append(FieldError(f"settings.{key}", "settings-invalid", "Too long."))
+            continue
+        if ADDRESS.get(driver) == key and not _https_host(v.strip()):
+            # Where its credentials go, over https only (S18.9.1, S18.7.3, R3.11).
+            errors.append(FieldError(f"settings.{key}", "settings-invalid", "An https address."))
             continue
         out[key] = v.strip()
     if errors:
