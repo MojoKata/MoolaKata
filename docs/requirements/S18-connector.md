@@ -423,8 +423,8 @@ ask it for anything. People give it its words on **its page**, which it serves i
       4. **Positions** by kind (shares, funds, bonds, options, a short one below zero), with
          Schwab's market value, and the account's cash.
       5. **What it can't write whole** (a trade of options that says neither opening nor
-         closing, an option removed for a reason not given, a kind with no OFX form, such as a
-         future) is left out of the file and named in the Connection's message, never
+         closing, an option removed for a reason not given, an option whose right, expiry or
+         strike Schwab doesn't give, a position or trade of a kind with no OFX form, such as a future) is left out of the file and named in the Connection's message, never
          dropped unsaid; the statement's cash check then shows what is missing. Its sign-in lasts seven days, so the Connection asks for a sign-in every
       week (S18.5.3). Once a day it asks for the last 45 days. The app registered at Schwab
       must name `https://127.0.0.1` as its callback, the address the owner lands on and pastes

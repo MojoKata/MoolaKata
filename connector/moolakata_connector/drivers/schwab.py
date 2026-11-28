@@ -100,6 +100,13 @@ def _kind(inst: dict) -> tuple[str, str, str] | None:
     return KINDS.get(str(inst.get("assetType") or ""))
 
 
+def _whole(inst: dict) -> bool:
+    """A security the file can name whole: one with an OFX form, and an option with its
+    terms, never made-up ones (S18.9.2.5)."""
+    kind = _kind(inst)
+    return kind is not None and (kind[1] != "OPT" or _terms(inst) is not None)
+
+
 def _key(inst: dict) -> str:
     """How the file names a security: an option by its symbol, which a position and a trade of
     it share, else by its CUSIP, else its symbol."""
@@ -151,7 +158,7 @@ def _trade(t: dict, item: dict, fitid: str, when: str, total: Decimal, fees: Dec
     inst = item.get("instrument") or {}
     kind = _kind(inst)
     qty = _num(item.get("amount"))
-    if kind is None or not qty:
+    if kind is None or not _whole(inst) or not qty:
         return None
     side = "BUY" if qty > 0 else "SELL"
     effect = item.get("positionEffect")
@@ -185,7 +192,7 @@ def _closure(t: dict, item: dict, fitid: str, when: str) -> str | None:
     said = str(t.get("description") or "").upper()
     action = next((a for word, a in ENDS if word in said), None)
     qty = abs(_num(item.get("amount")))
-    if action is None or not qty:
+    if action is None or not qty or not _whole(inst):
         return None
     return (
         f"<CLOSUREOPT>{_invtran(fitid, when, t.get('description', ''))}{_secid(inst)}"
@@ -198,7 +205,7 @@ def _transfer(t: dict, item: dict, fitid: str, when: str) -> str | None:
     """Shares moved in or out with no cash (from another broker, say)."""
     inst = item.get("instrument") or {}
     qty = _num(item.get("amount"))
-    if _kind(inst) is None or not qty:
+    if not _whole(inst) or not qty:
         return None
     action = "IN" if qty > 0 else "OUT"
     return (
@@ -233,7 +240,7 @@ def _margin_interest(fitid: str, when: str, net: Decimal, memo: str) -> str:
 def _position(p: dict, as_of: dt.datetime) -> str | None:
     inst = p.get("instrument") or {}
     kind = _kind(inst)
-    if kind is None:
+    if kind is None or not _whole(inst):
         return None
     units = _num(p.get("longQuantity")) - _num(p.get("shortQuantity"))
     side = "SHORT" if units < 0 else "LONG"
@@ -257,7 +264,7 @@ def _secinfo(inst: dict) -> str:
     ticker = _x(" ".join(str(inst.get("symbol") or "").split())[:32])
     info = f"<SECINFO>{_secid(inst)}<SECNAME>{name}<TICKER>{ticker}</SECINFO>"
     if tag == "OPTINFO":
-        right, expiry, strike = _terms(inst) or ("CALL", dt.date(1970, 1, 1), Decimal(0))
+        right, expiry, strike = _terms(inst)  # only whole ones are named (`_whole`)
         info += (
             f"<OPTTYPE>{right}<STRIKEPRICE>{strike}<DTEXPIRE>{expiry:%Y%m%d}"
             f"<SHPERCTRCT>{_multiplier(inst)}"
@@ -331,7 +338,7 @@ def statement(acct: dict, transactions: list[dict], as_of: dt.datetime) -> tuple
     secs: dict[str, dict] = {}
     for p in positions:
         inst = p.get("instrument") or {}
-        if _kind(inst):
+        if _whole(inst):
             secs.setdefault(_key(inst), inst)
     rows, days, left = [], [], []
     for t in transactions:
@@ -345,7 +352,7 @@ def statement(acct: dict, transactions: list[dict], as_of: dt.datetime) -> tuple
             continue
         for leg in _legs(t):
             inst = leg.get("instrument") or {}
-            if _kind(inst):
+            if _whole(inst):
                 secs.setdefault(_key(inst), inst)
         rows += made
         if made:
@@ -359,7 +366,16 @@ def statement(acct: dict, transactions: list[dict], as_of: dt.datetime) -> tuple
             0,
         )
     )
-    held = "".join(x for x in (_position(p, as_of) for p in positions) if x)
+    held = ""
+    for p in positions:
+        row = _position(p, as_of)
+        if row:
+            held += row
+        else:
+            # A position it can't write whole is named as a transaction is (S18.9.2.5).
+            inst = p.get("instrument") or {}
+            symbol = " ".join(str(inst.get("symbol") or "?").split())
+            left.append(f"position {symbol} ({inst.get('assetType') or 'no type'})")
     body = (
         HEADER + "<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS>"
         f"<DTSERVER>{stamp}<LANGUAGE>ENG<FI><ORG>Schwab<FID>5104</FI></SONRS>"
@@ -453,7 +469,7 @@ class Schwab(Driver):
                 "endDate": as_of.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
             }
         )
-        files, left = [], []
+        files, left, held = [], [], []
         for a in accounts:
             acct, h = by_last4.get(a.last4 or ""), hashes.get(a.last4 or "")
             if acct is None or not h:
@@ -462,10 +478,19 @@ class Schwab(Driver):
             name = f"schwab-{as_of:%Y-%m-%d}.ofx"
             data, skipped = statement(acct, txns, as_of)
             files.append(File(a.id, name, data, "ofx"))
-            left += [f"••{a.last4} {x}" for x in skipped]
+            for x in skipped:
+                if x.startswith("position "):
+                    held.append(f"••{a.last4} {x}")
+                else:
+                    left.append(f"••{a.last4} {x}")
         message = f"{len(files)} statement{'s' if len(files) != 1 else ''}"
-        if left:
-            # What couldn't be written whole is named, never dropped unsaid (S18.9.2).
-            n = len(left)
-            message += f"; {n} transaction{'s' if n != 1 else ''} left out: " + "; ".join(left)
+        if left or held:
+            # What couldn't be written whole is named, never dropped unsaid (S18.9.2.5): the
+            # counts first, so the cut to 200 never takes them.
+            counts = [
+                f"{n} {what}{'s' if n != 1 else ''}"
+                for n, what in ((len(left), "transaction"), (len(held), "position"))
+                if n
+            ]
+            message += f"; {' and '.join(counts)} left out: " + "; ".join(left + held)
         return Result("ok", message[:200], found=found, files=files, credentials=kept)

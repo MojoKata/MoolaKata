@@ -9,7 +9,7 @@ import json
 import pytest
 from moolakata_connector import client
 from moolakata_connector.core import Core
-from server_conftest import ORIGIN, make_user, sign_in
+from server_conftest import make_user, sign_in
 
 from moolakata import ids
 
@@ -43,15 +43,6 @@ class Wired(client.Transport):
             return client.Answer(200, {}, self.bank["ofx"])
         r = self.app.request(method, u.path, content=body, headers=headers)
         return client.Answer(r.status_code, dict(r.headers), r.content)
-
-
-@pytest.fixture
-def money(server, admin_client, client):
-    from moolakata import settings
-
-    with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", ORIGIN, None)
-    return server, admin_client, client
 
 
 def test_the_connector_pairs_reports_collects_and_posts(money, tmp_path):

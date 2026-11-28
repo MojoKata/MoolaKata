@@ -717,10 +717,10 @@ def _tls_server(tmp_path, answer):
                 raw, _ = listener.accept()
             except OSError:
                 return
-            with ctx.wrap_socket(raw, server_side=True) as s:
+            # A client that refuses the certificate, or hangs up, ends its own connection only.
+            with contextlib.suppress(OSError), ctx.wrap_socket(raw, server_side=True) as s:
                 s.recv(65536)
-                with contextlib.suppress(OSError):
-                    answer(s)
+                answer(s)
 
     threading.Thread(target=serve, daemon=True).start()
     der = x509_mod.load_pem_x509_certificate(cert.read_bytes()).public_bytes(Encoding.DER)
@@ -730,13 +730,13 @@ def _tls_server(tmp_path, answer):
 def test_a_call_ends_at_its_deadline_however_slowly_the_answer_trickles(tmp_path, monkeypatch):
     # The 60 seconds bound the whole call, not each read (S18.2.2).
     monkeypatch.setattr(client, "LOOPBACK_OK", True)
-    monkeypatch.setattr(client, "DEADLINE", 1.5)
+    monkeypatch.setattr(client, "DEADLINE", 0.5)
 
     def trickle(s):
         s.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n")
         for _ in range(100):
             s.sendall(b"x")
-            idle(0.4, why="a slow peer, under test: each byte comes inside the socket's timeout")
+            idle(0.2, why="a slow peer, under test: each byte comes inside the socket's timeout")
 
     def prompt(s):
         s.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
@@ -754,7 +754,7 @@ def test_a_call_ends_at_its_deadline_however_slowly_the_answer_trickles(tmp_path
                 )
                 assert r.body == b"ok"
             else:
-                with pytest.raises(TimeoutError, match=r"longer than 1\.5 seconds"):
+                with pytest.raises(TimeoutError, match=r"longer than 0\.5 seconds"):
                     client.Transport(e).request(
                         "GET", f"https://127.0.0.1:{port}/", {}, b"", pins=frozenset([pin])
                     )
@@ -983,3 +983,84 @@ def test_reset_tells_moolakata_with_the_status_key(tmp_path):
     fp, was_told = core.reset(" ".join(words.to_words(bytes(range(16)))))
     assert was_told and told == [("/connector/v1/unpaired", pairing.status_public)]
     assert core.pairing is None and fp == vault.fingerprint(bytes(range(16)))
+
+
+def test_a_vault_file_missing_damaged_or_changed_is_said_and_status_still_answers(tmp_path):
+    # S18.3.1, S18.3.2: `status` answers whatever the file holds; unlocking names what is
+    # wrong with it, never opening a file changed since it was sealed.
+    from moolakata_connector.core import Core
+
+    core = Core(tmp_path, transport=client.Transport(client.Egress()))
+    path = tmp_path / "sock"
+    sock.serve(core, path)
+    phrase = " ".join(words.to_words(bytes(range(16))))
+    out = sock.ask(path, {"command": "unlock", "words": phrase})
+    assert out == {"error": "no vault: run `moolakata-connector init` first"}
+    file = tmp_path / "vault.json"
+    for held in ("not json", "[1, 2]", '{"format": "moolakata-connector-vault-1"}', '"text"'):
+        file.write_text(held)
+        st = sock.ask(path, {"command": "status"})
+        assert st["vault"] is None and st["locked"] is True, held
+        out = sock.ask(path, {"command": "unlock", "words": phrase})
+        assert out == {"error": f"{file} is not a vault"}, held
+    file.unlink()
+    v = vault.Vault(file)
+    v.create(bytes(range(16)))
+    sealed = json.loads(file.read_text())
+    sealed["sealed"] = sealed["sealed"][:-2] + ("00" if sealed["sealed"][-2:] != "00" else "11")
+    file.write_text(json.dumps(sealed))
+    out = sock.ask(path, {"command": "unlock", "words": phrase})
+    assert out == {"error": "the vault does not open: changed, or another vault's words"}
+    assert core.vault.locked
+    # Locking twice is locking; deleting what isn't held writes nothing.
+    v.lock()
+    v.lock()
+    assert v.locked
+    file.unlink()
+    v.reset()
+    before = file.read_bytes()
+    v.delete("Conn_9")
+    assert file.read_bytes() == before
+
+
+def test_the_socket_takes_one_request_a_connection_and_answers_whatever_it_is(tmp_path):
+    # S18.3.2: a socket left from the last run is replaced; a request that isn't one, or
+    # that ends without its newline, still gets an answer.
+    import socket as socket_mod
+
+    from moolakata_connector.core import Core
+
+    core = Core(tmp_path, transport=client.Transport(client.Egress()))
+    path = tmp_path / "sock"
+    path.write_text("left from the last run")
+    sock.serve(core, path)
+    assert oct(path.stat().st_mode & 0o777) == "0o600"
+
+    def raw(data: bytes) -> dict:
+        with socket_mod.socket(socket_mod.AF_UNIX, socket_mod.SOCK_STREAM) as c:
+            c.connect(str(path))
+            c.sendall(data)
+            c.shutdown(socket_mod.SHUT_WR)
+            return json.loads(c.makefile().readline())
+
+    assert raw(b'{"command": "status"}')["locked"] is True, "no newline: the end is the end"
+    assert raw(b"not json\n")["error"].startswith("JSONDecodeError: ")
+    assert raw(b"[1, 2]\n") == {"error": "AttributeError: 'list' object has no attribute 'get'"}
+    assert raw(b'{"command": "goes-to"}\n') == {"error": "KeyError: 'id'"}
+
+
+def test_the_word_list_is_the_one_shipped_and_a_phrase_is_128_bits(tmp_path, monkeypatch):
+    changed = tmp_path / "words.txt"
+    changed.write_bytes(words.WORDS_FILE.read_bytes().replace(b"abandon", b"abandom"))
+    monkeypatch.setattr(words, "WORDS_FILE", changed)
+    words.wordlist.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="the shipped BIP39 word list has been changed"):
+            words.wordlist()
+    finally:
+        monkeypatch.undo()
+        words.wordlist.cache_clear()
+    assert len(words.wordlist()) == 2048
+    for key in (b"", b"\x00" * 15, b"\x00" * 17):
+        with pytest.raises(ValueError, match="a phrase holds exactly 128 bits"):
+            words.to_words(key)

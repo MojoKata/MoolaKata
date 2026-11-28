@@ -141,17 +141,19 @@ class Transport:
                 with contextlib.suppress(OSError):
                     s.shutdown(socket.SHUT_RDWR)
 
+        def hold(s: socket.socket) -> socket.socket:
+            """The socket now in use, shut at once when the deadline passed while it opened."""
+            live.append(s)
+            if ended.is_set():
+                end()
+            return s
+
         timer = threading.Timer(DEADLINE, end)
         timer.daemon = True
         timer.start()
         try:
-            live.append(socket.create_connection((vetted(host, port), port), timeout=DEADLINE))
-            if ended.is_set():
-                end()
-            conn.sock = ctx.wrap_socket(live[0], server_hostname=host)
-            live.append(conn.sock)
-            if ended.is_set():
-                end()
+            hold(socket.create_connection((vetted(host, port), port), timeout=DEADLINE))
+            conn.sock = hold(ctx.wrap_socket(live[0], server_hostname=host))
             cert = None
             if pins is not None:
                 cert = key_fingerprint(conn.sock.getpeercert(binary_form=True) or b"")
@@ -286,9 +288,15 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
         )
     except CertificateRefused as e:
         raise ServerError("certificate-changed", str(e)) from None
-    if r.status != 200:
+    try:
+        out = r.json() if r.status == 200 else None
+    except ValueError:
+        out = None
+    # MoolaKata's hello is a JSON object naming its key (protocol §4); anything else, at any
+    # status, is some other server.
+    if not isinstance(out, dict) or not isinstance(out.get("key"), str):
         raise ServerError("not-moolakata", f"{address} doesn't answer as a MoolaKata server.")
-    return r.json()
+    return out
 
 
 def server_key(hello_answer: dict) -> bytes:

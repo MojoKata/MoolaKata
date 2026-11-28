@@ -10,6 +10,7 @@ import html
 import ipaddress
 import logging
 import os
+import re
 import secrets
 import ssl
 import threading
@@ -64,12 +65,26 @@ class Settings:
     @staticmethod
     def from_env(env=os.environ) -> Settings:
         names = tuple(n.strip() for n in env.get("MOOLAKATA_CONNECTOR_NAMES", "").split(","))
+        names = tuple(n for n in names if n)
+        for n in names:
+            if not _usable(n):
+                raise ValueError(
+                    f"MOOLAKATA_CONNECTOR_NAMES names {n!r}: not a host name or an IP address"
+                )
         cert, key = env.get("MOOLAKATA_CONNECTOR_TLS_CERT"), env.get("MOOLAKATA_CONNECTOR_TLS_KEY")
         if bool(cert) != bool(key):
             raise ValueError("MOOLAKATA_CONNECTOR_TLS_CERT and _TLS_KEY go together")
+        port = env.get("MOOLAKATA_CONNECTOR_PORT")
+        # Not set, the default port; set, a port: blank, 0 or out of range is refused (R3.11).
+        if port is not None and not (
+            re.fullmatch(r"[0-9]{1,5}", port.strip()) and 1 <= int(port) <= 65535
+        ):
+            raise ValueError(
+                f"MOOLAKATA_CONNECTOR_PORT is {port!r}: a port number, 1 to 65535, or not set"
+            )
         return Settings(
-            port=int(env.get("MOOLAKATA_CONNECTOR_PORT") or PORT),
-            names=tuple(n for n in names if n),
+            port=int(port) if port is not None else PORT,
+            names=names,
             cert=Path(cert) if cert else None,
             key=Path(key) if key else None,
         )
@@ -81,6 +96,21 @@ class Settings:
             return None
         host = self.names[0]
         return f"https://{f'[{host}]' if ':' in host else host}:{self.port}"
+
+
+LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
+
+
+def _usable(name: str) -> bool:
+    """A name a browser reaches the page by, as its certificate names it (S18.11.1): an IP
+    address without a zone, or a host name of letters, numbers and hyphens (an international
+    one in its xn-- form), at most 253 long."""
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        labels = name.removesuffix(".").split(".")
+        return len(name) <= 253 and all(LABEL.fullmatch(x) for x in labels)
+    return getattr(ip, "scope_id", None) is None
 
 
 # ---------- its certificate ----------
@@ -198,8 +228,11 @@ class Page:
             now = time.monotonic()
             for a in [a for a, ts in self.tried.items() if ts[-1] < now - 60]:
                 del self.tried[a]
-            self.tried[address] = [t for t in self.tried.get(address, []) if t >= now - 60]
-            return len(self.tried[address]) < TRIES
+            # Only an address with a wrong try in the minute is kept: none is ever empty.
+            recent = [t for t in self.tried.pop(address, []) if t >= now - 60]
+            if recent:
+                self.tried[address] = recent
+            return len(recent) < TRIES
 
     def wrong(self, address: str) -> None:
         with self._lock:
@@ -272,7 +305,8 @@ def _ago(t: float | None) -> str:
         return f"{int(s // 60)} min ago"
     if s < 86400:
         return f"{int(s // 3600)} h ago"
-    return f"{int(s // 86400)} days ago"
+    days = int(s // 86400)
+    return f"{days} day{'s' if days != 1 else ''} ago"
 
 
 def _when(t: float) -> str:
@@ -750,12 +784,37 @@ class Server(ThreadingHTTPServer):
         log.debug("the page's connection from %s ended early", client_address[0], exc_info=True)
 
 
-def serve(core, settings: Settings, data: Path) -> ThreadingHTTPServer:
-    """Its page, on its own port, in threads of its own (S18.11)."""
-    cert, key = certificate(data, settings)
+class Unreadable(ValueError):
+    """A certificate or key named to the page that it can't serve with: refused at the start,
+    by name (S18.11.1)."""
+
+
+def _context(cert: Path, key: Path) -> ssl.SSLContext:
+    def private(raw: bytes):
+        return serialization.load_pem_private_key(raw, password=None)
+
+    for what, path, load in (
+        ("certificate", cert, x509.load_pem_x509_certificate),
+        ("key", key, private),
+    ):
+        try:
+            load(path.read_bytes())
+        except OSError as err:
+            raise Unreadable(f"its {what} can't be read: {path}: {err.strerror}") from None
+        except (ValueError, TypeError) as err:
+            raise Unreadable(f"its {what} can't be read: {path}: {err}") from None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(cert, key)
+    try:
+        context.load_cert_chain(cert, key)
+    except ssl.SSLError as err:
+        raise Unreadable(f"its key {key} isn't its certificate's: {err.reason}") from None
+    return context
+
+
+def serve(core, settings: Settings, data: Path) -> ThreadingHTTPServer:
+    """Its page, on its own port, in threads of its own (S18.11)."""
+    context = _context(*certificate(data, settings))
     page = Page(core, settings)
     handler = type("PageHandler", (Handler,), {"page": page})
     server = Server(("", settings.port), handler)
