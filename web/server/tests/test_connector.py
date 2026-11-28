@@ -1283,3 +1283,29 @@ def test_a_posted_file_that_moves_a_filed_years_gains_is_kept_and_listed(server,
         assert w.gains() - before == 300 and w.listed() == 300
     finally:
         clock.fix(None)
+
+
+def test_a_sealed_box_opens_only_whole_and_for_its_connection(server):
+    """S18.7.1, protocol §4.3: the box opens with the sealing key for the Connection it was
+    sealed for; one too short to be a box, or another Connection's, doesn't open, and the
+    Profile refuses as no sealed credential what can't be one, base64url or not."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    from moolakata.connector import sealed
+
+    key = X25519PrivateKey.generate()
+    box = sealed.seal(b"pw", key.public_key().public_bytes_raw(), "Conn_1")
+    assert sealed.looks_sealed(box) and sealed.open_box(box, key, "Conn_1") == b"pw"
+    with pytest.raises(InvalidTag):
+        sealed.open_box(box, key, "Conn_2")
+    short = keys.b64(b"\x00" * 59)
+    assert not sealed.looks_sealed(short)
+    with pytest.raises(ValueError, match="not a sealed box"):
+        sealed.open_box(short, key, "Conn_1")
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    for bad in ("é" * 100, keys.b64(b"\x00" * 59), "", box + "A" * 20000):
+        r = c.post(f"/ui/api/profile/connections/Conn_{jane.id}/credential", json={"sealed": bad})
+        assert r.status_code == 422 and r.json()["code"] == "sealed-invalid", bad[:20]
+        assert r.json()["errors"][0]["field"] == "sealed"
