@@ -437,6 +437,39 @@ def test_serve_refuses_to_start_with_the_reason(at, monkeypatch, capsys):
     assert err.startswith(f"refusing to start: its page can't listen on {port}: ")
 
 
+def test_serve_refuses_a_certificate_or_key_it_cant_read(at, tmp_path, monkeypatch, capsys):
+    # S18.11.1: the pair named to it, missing, unreadable, not PEM, or not a pair, is named at
+    # the start, never as the page's port.
+    (tmp_path / "own").mkdir()
+    (tmp_path / "other").mkdir()
+    cert, key = page.certificate(tmp_path / "own", page.Settings())
+    other_cert, other_key = page.certificate(tmp_path / "other", page.Settings())
+    junk = tmp_path / "junk.pem"
+    junk.write_text("not PEM")
+    hidden = tmp_path / "hidden.pem"
+    hidden.write_bytes(key.read_bytes())
+    hidden.chmod(0)
+    gone = tmp_path / "gone.pem"
+    monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(free_port()))
+    cases = [
+        (gone, key, f"its certificate can't be read: {gone}: No such file or directory"),
+        (junk, key, f"its certificate can't be read: {junk}: "),
+        (cert, gone, f"its key can't be read: {gone}: No such file or directory"),
+        (cert, junk, f"its key can't be read: {junk}: "),
+        (cert, other_key, f"its key {other_key} isn't its certificate's: KEY_VALUES_MISMATCH"),
+    ]
+    if os.geteuid() != 0:  # root reads whatever the mode says
+        cases.append((cert, hidden, f"its key can't be read: {hidden}: Permission denied"))
+    for c, k, said in cases:
+        monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_CERT", str(c))
+        monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_KEY", str(k))
+        assert main.main(["serve"]) == 78, said
+        err = capsys.readouterr().err
+        assert err.startswith(f"refusing to start: {said}"), (said, err)
+        assert err.count("\n") == 1 and "can't listen" not in err
+    assert other_cert.exists()
+
+
 def test_every_command_is_listed_with_what_it_does(capsys):
     with pytest.raises(SystemExit):
         main.main(["--help"])

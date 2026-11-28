@@ -784,12 +784,37 @@ class Server(ThreadingHTTPServer):
         log.debug("the page's connection from %s ended early", client_address[0], exc_info=True)
 
 
-def serve(core, settings: Settings, data: Path) -> ThreadingHTTPServer:
-    """Its page, on its own port, in threads of its own (S18.11)."""
-    cert, key = certificate(data, settings)
+class Unreadable(ValueError):
+    """A certificate or key named to the page that it can't serve with: refused at the start,
+    by name (S18.11.1)."""
+
+
+def _context(cert: Path, key: Path) -> ssl.SSLContext:
+    def private(raw: bytes):
+        return serialization.load_pem_private_key(raw, password=None)
+
+    for what, path, load in (
+        ("certificate", cert, x509.load_pem_x509_certificate),
+        ("key", key, private),
+    ):
+        try:
+            load(path.read_bytes())
+        except OSError as err:
+            raise Unreadable(f"its {what} can't be read: {path}: {err.strerror}") from None
+        except (ValueError, TypeError) as err:
+            raise Unreadable(f"its {what} can't be read: {path}: {err}") from None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(cert, key)
+    try:
+        context.load_cert_chain(cert, key)
+    except ssl.SSLError as err:
+        raise Unreadable(f"its key {key} isn't its certificate's: {err.reason}") from None
+    return context
+
+
+def serve(core, settings: Settings, data: Path) -> ThreadingHTTPServer:
+    """Its page, on its own port, in threads of its own (S18.11)."""
+    context = _context(*certificate(data, settings))
     page = Page(core, settings)
     handler = type("PageHandler", (Handler,), {"page": page})
     server = Server(("", settings.port), handler)

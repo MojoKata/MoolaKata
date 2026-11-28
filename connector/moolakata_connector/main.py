@@ -166,6 +166,9 @@ def cmd_serve(args) -> int:
     sock.serve(core, SOCKET)
     try:
         page.serve(core, settings, DATA)
+    except page.Unreadable as e:
+        print(f"refusing to start: {e}", file=sys.stderr)
+        return 78
     except OSError as e:
         print(f"refusing to start: its page can't listen on {settings.port}: {e}", file=sys.stderr)
         return 78
