@@ -48,8 +48,9 @@ web/dev.sh <command>
   kit-pack OUT pack the ui-kit's pages into OUT/kit.html, a file that opens on its own
   ci-times [RUN | --pr N]
                a CI run's job times against the budget, and how evenly its parts split
-  ci-durations [RUN | --pr N]
-               what each test took in a CI run, into tests/durations.json (the parts' split)
+  ci-durations [RUN...] [--pr N] [--last K]
+               what each test took in CI runs (by default main's last 5), averaged into
+               tests/durations.json (the parts' split)
   mutate       a mutation run over modules, in web/.dev/mutate (run, summary, check, record;
                the CI baseline: testrun, testmap, plan, export, gather)
   make-screenshots [--set guides|readme|truenas] [--out DIR] [--check] [key ...]

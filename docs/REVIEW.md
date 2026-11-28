@@ -347,10 +347,11 @@ by a script from the work pad's files, safe to run again, after a dry run the us
    Before a step is signed off, its last CI run's times are checked (`web/dev.sh ci-times`): a
    job past the budget (6 minutes), or a family of parts more uneven than 1.4 to 1 whose slowest
    part is the run's slowest job, is split further in that step (more parts, or the parts' times
-   refreshed with `web/dev.sh ci-durations`, by which they are split), so CI stays as quick as
-   the tests allow while they grow. Making a test itself quicker (fewer cases or seeds, smaller
-   data, a cheaper fixture, a test reworked or dropped) trades some checking for time: it is put
-   to the user first, with what it costs, what it saves and a recommendation.
+   refreshed with `web/dev.sh ci-durations`, by which they are split: the mean of several recent
+   runs, so a refresh evens the parts out rather than following one runner's pace), so CI stays
+   as quick as the tests allow while they grow. Making a test itself quicker (fewer cases or
+   seeds, smaller data, a cheaper fixture, a test reworked or dropped) trades some checking for
+   time: it is put to the user first, with what it costs, what it saves and a recommendation.
    Each step also answers the **coverage question**, as its walk's last round and again at its
    sign-off: from CI's coverage artifact (`server.json` per function, `browser.lcov` per line),
    whether each changed function's lines and branches are at diminishing returns (the 90s), and

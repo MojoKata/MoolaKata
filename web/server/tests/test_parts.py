@@ -1,10 +1,11 @@
 """CI's parts split by measured time (S17.10.1, tests/parts.py): every test in exactly one
-part, an xdist_group's tests together, the heavy ones spread, and the times gathered from a
-run's parts."""
+part, an xdist_group's tests together, the heavy ones spread, a part's other checks weighed in
+its share, and the times gathered from several runs' parts."""
 
 import json
 
 import parts
+import pytest
 
 from moolakata.dev import citimes
 
@@ -66,18 +67,100 @@ def test_a_run_writes_its_long_tests_by_name_and_the_short_ones_as_a_total():
 def test_a_runs_parts_are_gathered_into_one_file(tmp_path):
     a = {"tests": {"tests/test_a.py::x": 3.0}, "shortTotal": 1.0, "shortCount": 4}
     b = {"tests": {"tests/test_b.py::y": 2.0}, "shortTotal": 2.0, "shortCount": 8}
-    assert citimes.gathered([a, b]) == {
-        "short": 0.25, "tests": {"tests/test_a.py::x": 3.0, "tests/test_b.py::y": 2.0},
+    assert citimes.gathered([{"tests-1.json": a, "tests-2.json": b}]) == {
+        "short": 0.25, "ahead": {},
+        "tests": {"tests/test_a.py::x": 3.0, "tests/test_b.py::y": 2.0},
     }  # fmt: skip
     path = tmp_path / "durations.json"
-    path.write_text(json.dumps(citimes.gathered([a, b])))
-    assert parts.load(path) == ({"tests/test_a.py::x": 3.0, "tests/test_b.py::y": 2.0}, 0.25)
-    assert parts.load(tmp_path / "none.json") == ({}, 1.0)
+    path.write_text(json.dumps(citimes.gathered([{"tests-1.json": a, "tests-2.json": b}])))
+    got = ({"tests/test_a.py::x": 3.0, "tests/test_b.py::y": 2.0}, 0.25, {})
+    assert parts.load(path) == got
+    assert parts.load(tmp_path / "none.json") == ({}, 1.0, {})
+    path.write_text(json.dumps({"short": 0.25, "tests": {}}))
+    assert parts.load(path) == ({}, 0.25, {}), "a file from before the checks were measured"
+
+
+def test_several_runs_are_averaged_test_by_test_so_one_slow_runner_moves_little():
+    """A test's time is the mean of the runs that named it, a short test's the mean of every
+    short one, and each check's the mean of the runs that measured it."""
+    first = {
+        "tests-1.json": {"tests": {"t::a": 3.0}, "shortTotal": 1.0, "shortCount": 4},
+        "tests-1.checks.json": {"static": 50},
+        "tests-2.json": {"tests": {"t::b": 2.0}, "shortTotal": 2.0, "shortCount": 8},
+    }
+    second = {
+        "tests-1.json": {"tests": {"t::a": 5.0, "t::c": 1.5}, "shortTotal": 3.0, "shortCount": 4},
+        "tests-1.checks.json": {"static": 71},
+        "tests-9.checks.json": {"connector": 20},
+    }
+    assert citimes.gathered([first, second]) == {
+        "short": 0.375,
+        "ahead": {"connector": 20.0, "static": 60.5},
+        "tests": {"t::a": 4.0, "t::b": 2.0, "t::c": 1.5},
+    }
+    assert citimes.gathered([{}])["short"] == 1.0, "no short test measured"
 
 
 def test_the_committed_times_name_tests_of_at_least_keep_seconds():
     if not parts.DURATIONS.exists():
         return
-    times, short = parts.load()
+    times, short, ahead = parts.load()
     assert 0 < short < parts.KEEP
     assert all(t >= parts.KEEP and "::" in n for n, t in times.items())
+    assert set(ahead) <= {"static", "connector"}
+
+
+def test_a_part_running_a_check_beside_its_tests_starts_with_its_time_on_every_worker():
+    """S17.10.1: the server's first part runs the static checks and its last the connector's
+    tests on top of their share. Each part's tests run on its 4 workers, so a check of 60 s is
+    240 s of their tests: the split gives that part so much less."""
+    start = parts.ahead("1:static 3:connector", 3, {"static": 60.0, "connector": 15.0}, 4)
+    assert start == [240.0, 0.0, 60.0]
+    assert parts.ahead("", 3, {"static": 60.0}, 4) == [0.0, 0.0, 0.0]
+    assert parts.ahead("2:nothing", 2, {}, 4) == [0.0, 0.0], "a check not yet measured"
+    for wrong in ("4:static", "0:static", "1:"):
+        with pytest.raises(AssertionError):
+            parts.ahead(wrong, 3, {}, 4)
+    # 30 tests of 10 s across 3 parts, 100 s each by count; the checks even it out instead.
+    tests = [(f"tests/test_t.py::test_{i}", None) for i in range(30)]
+    times = {t: 10.0 for t, _ in tests}
+    share = [sum(parts.choose(tests, k, 3, times, 0.2, start)) * 10.0 for k in (1, 2, 3)]
+    assert share == [0.0, 180.0, 120.0]
+    assert [a + b for a, b in zip(start, share, strict=True)] == [240.0, 180.0, 180.0]
+    assert parts.assign([5, 5], 2, [0.0, 3.0]) == [0, 1]
+
+
+def test_conftest_splits_the_parts_with_the_checks_they_run_and_their_workers(
+    tmp_path, monkeypatch
+):  # fmt: skip
+    """The split as each xdist worker makes it, from MK_TEST_PART, MK_TEST_AHEAD, the workers
+    of its run and the times."""
+    import conftest
+
+    monkeypatch.setattr(parts, "DURATIONS", tmp_path / "durations.json")
+    times = {"short": 0.5, "ahead": {"static": 20.0}, "tests": {"tests/test_t.py::test_0": 100.0}}
+    parts.DURATIONS.write_text(json.dumps(times))
+    monkeypatch.setenv("MK_TEST_AHEAD", "1:static")
+    monkeypatch.setenv("PYTEST_XDIST_WORKER_COUNT", "4")
+
+    class Item:
+        def __init__(self, nodeid):
+            self.nodeid = nodeid
+
+        def get_closest_marker(self, _name):
+            return None
+
+    class Hook:
+        def pytest_deselected(self, items):
+            pass
+
+    class Config:
+        hook = Hook()
+
+    # Part 1 starts at 80 s (20 s on each of 4 workers): the 100 s test goes to part 2, and
+    # the short one to part 1, the lighter then.
+    for k, want in ((1, "tests/test_t.py::test_1"), (2, "tests/test_t.py::test_0")):
+        monkeypatch.setenv("MK_TEST_PART", f"{k}/2")
+        items = [Item("tests/test_t.py::test_0"), Item("tests/test_t.py::test_1")]
+        conftest.pytest_collection_modifyitems(Config, items)
+        assert [i.nodeid for i in items] == [want]
