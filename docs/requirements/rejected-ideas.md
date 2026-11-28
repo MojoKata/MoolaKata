@@ -111,3 +111,13 @@ reason.
     theme, and each browser lays the segments out its own way. `DateInput` and `TimeInput`
     take a date or a time typed as people write them, with the kit's calendar (S12.18.10,
     S12.18.11).
+28. **uPlot** for the charts: the smallest and fastest (about 20 KB, millions of points), but it
+    draws no donut, treemap or Sankey, which would be a few hundred lines of SVG of our own to
+    write and keep, and it has no accessibility support. ECharts draws every chart in S5–S7
+    (S17.4).
+29. **Lightweight Charts** (TradingView) for the charts, or beside ECharts for a holding's price
+    chart: it draws financial time series only (no donut, treemap, Sankey or fan) and requires a
+    TradingView attribution link on the chart (S17.4).
+30. **Chart.js** for the charts: treemap and Sankey only through plugins, its time axis needs a
+    separate date-adapter dependency, and its ES module build imports a further package. It
+    offers less than ECharts for little size saved (S17.4).

@@ -1,7 +1,12 @@
-"""How the documents cite issues (requirements README, how the requirements are organised)."""
+"""How the documents cite issues (requirements README, how the requirements are organised), and
+what they must name."""
+
+import re
+import tomllib
 
 import pytest
 
+from moolakata import paths
 from moolakata.dev import doccheck
 
 URL = "https://github.com/MojoKata/MoolaKata/issues/"
@@ -63,3 +68,50 @@ def test_a_retired_gap_or_later_id_is_found(line, cited):
 )
 def test_a_version_or_status_is_found_in_labels_and_prose(line, found):
     assert doccheck.statement_words(line) == found
+
+
+def test_every_direct_dependency_of_the_server_has_its_ruling_in_s17_2():
+    """S17.2 rules on each of the server's own dependencies, as the register lists them."""
+    spec = tomllib.loads((paths.WEB / "server" / "pyproject.toml").read_text())["project"]
+    names = [re.split(r"[<>=!~;\[ ]", d, maxsplit=1)[0] for d in spec["dependencies"]]
+    ruling = (doccheck.REQ / "S17-implementation-02-server-dependencies.md").read_text().lower()
+    assert names
+    assert [n for n in names if not re.search(rf"\b{re.escape(n.lower())}\b", ruling)] == []
+
+
+def test_s17_1_s_layout_names_every_document_and_folder_tracked_in_docs():
+    """S17.1's `docs/` entry is where a reader learns what lives where, so it names each
+    document and folder, and each of the mockups' files."""
+    layout = (doccheck.REQ / "S17-implementation-01-layout.md").read_text()
+    entry = layout.split("\n   docs/", 1)[1].split("\n   web/", 1)[0]
+    named = set(re.findall(r"[A-Za-z][\w.-]*\.(?:md|py|html)|[a-z][\w-]*/", entry))
+    parts = [p.split("/") for p in doccheck.git("ls-files", "docs").splitlines()]
+    tracked = {p[1] + "/" if len(p) > 2 else p[1] for p in parts}
+    tracked |= {p[2] for p in parts if p[1] == "mockups"}
+    assert {"requirements/", "schema.md", "mockups/", "check.py"} <= tracked
+    assert sorted(tracked - named) == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "found"),
+    [
+        (["Acct", "Bud", "User"], []),
+        (["Bud", "Acct"], ["docs/schema.md: §3: prefixes out of byte order at Bud"]),
+        (["Acct", "Acct"], ["docs/schema.md: §3: prefix Acct is listed twice"]),
+        ([], []),
+    ],
+)
+def test_the_schema_s_one_table_of_prefixes_is_in_byte_order_with_each_prefix_once(rows, found):
+    """§3 is one table, with no subsections; the tables of the other sections aren't read."""
+    table = "".join(f"| {r} | {r}x | about it |\n" for r in rows)
+    text = (
+        "## 2. Primary keys\n\n| Zed | a |\n\n## 3. Prefixes\n\n| Prefix | Table | Description |\n"
+        f"|---|---|---|\n{table}\n## 4. Soft deletes\n\n| Ab | b |\n"
+    )
+    assert doccheck.prefix_problems(text) == found
+
+
+def test_the_schema_md_in_the_repository_passes_its_prefix_checks():
+    text = doccheck.SCHEMA.read_text()
+    assert text.count("\n| Prefix ") == 1
+    assert doccheck.prefix_problems(text) == []

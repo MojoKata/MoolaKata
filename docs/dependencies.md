@@ -19,7 +19,11 @@ server's own HTTP client, not native code or a library's own client. So:
    and the words of telemetry and update checks, diffs the findings against this page, and
    runs the server and the receipt worker in a network namespace with no interfaces through a
    receipt read, a price refresh against the stubs, a backup and a pass of the tasks, failing
-   on any socket opened to a non-loopback address.
+   on any socket opened to a non-loopback address. There a call out fails at once and leaves
+   nothing to find afterwards, so the run is traced by `strace` through every process it
+   starts, and every connect and send (`connect`, `sendto`, `sendmsg`, `sendmmsg`) is judged by
+   its destination: one that is neither a Unix socket nor loopback, by Python or native code,
+   fails the run. The audit needs `strace` and `unshare` on the machine.
 2. **`web/check` only checks that the audit happened**: the hashes above must match the
    files, which costs nothing. The audit itself runs when a dependency changes, not on every
    test cycle.
@@ -43,7 +47,7 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 | sqlalchemy | 2.1.4 | Core tables mapped onto dataclasses (S14.1) | Core without the ORM's models keeps the schema free of logic; SQLModel rejected (rejected ideas 8) | none known; greenlet for its async bits, unused | — |
 | alembic | 1.20.0 | numbered schema revisions (S14.1.3) | SQLAlchemy's own migration tool | none known | — |
 | argon2-cffi | 25.1.0 | password hashes, argon2id (S13.7.3) | the reference binding | none known | — |
-| cryptography | 50.0.2 | AES-GCM, HKDF, Ed25519 for links, X25519 for receipts and copies (S15.3, S11.9.6) | the one maintained Python crypto library with these primitives; Rust and OpenSSL inside | none known | on every OpenSSL advisory it carries |
+| cryptography | 50.0.2 | AES-GCM, HKDF, Ed25519 for links and the connector, X25519 for receipts, copies and sealed boxes (S15.3, S11.9.6, S18.4.5) | the one maintained Python crypto library with these primitives; Rust and OpenSSL inside | none known | on every OpenSSL advisory it carries |
 | httpx | 0.28.1 | the one outbound client, behind the egress guard (S13.5) | sync and async, HTTP/2, a transport the guard can wrap | **the** egress path, by design: every call goes through the guard | — |
 | sqlcipher3 | 0.6.3 | SQLCipher for the main database and the linked copies (S14.1, S11.9.11) | the wheel that bundles SQLCipher, so the image compiles nothing | few maintainers; a stale wheel would pin SQLCipher's version | each release: is its SQLCipher current, and does the arm64 wheel exist |
 | ofxtools | 1.1.1 | reading OFX and QFX (S1.3.2) | the only maintained parser; pure Python; GPL-3.0-only, compatible | slow releases | if an institution's file it refuses can't be worked around |

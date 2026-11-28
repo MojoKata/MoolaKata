@@ -1,57 +1,39 @@
 """The server with no network (requirements S17.2.1, S13.5): run by `web/dev.sh audit` inside
-`unshare -U -n`, a network namespace with no interface, so nothing can reach out. The server
-starts in-process, reads a receipt in its worker, refreshes prices from the stubs, makes a
-backup and runs every task; any socket opened to a non-loopback address, by Python or by
-native code, fails the test. Deselected from an ordinary run (`-m audit`)."""
+`unshare -U -n`, a network namespace with no interface, under strace, which follows every
+process it starts. The server starts in-process, reads a receipt in its worker, refreshes prices
+from the stubs, makes a backup and runs every task. A call out fails at once there and leaves
+nothing to find afterwards, so the audit judges the trace (moolakata.dev.audit run): any connect
+or send by Python or native code, in this process or the worker, to a destination that is
+neither a Unix socket nor loopback fails the run. Deselected from an ordinary run (`-m audit`)."""
 
 import socket
 from pathlib import Path
 
 import pytest
 
+from moolakata.dev.audit import CANARY
+
 pytestmark = pytest.mark.audit
 
 
-def _peers() -> set[str]:
-    out = set()
-    for table in ("/proc/net/tcp", "/proc/net/tcp6", "/proc/net/udp", "/proc/net/udp6"):
-        try:
-            lines = Path(table).read_text().splitlines()[1:]
-        except OSError:
-            continue
-        for line in lines:
-            remote = line.split()[2]
-            host, port = remote.split(":")
-            if int(port, 16) == 0 or host.endswith("0100007F") or host.endswith("00000000"):
-                continue
-            if host == "00000000000000000000000001000000":  # ::1
-                continue
-            out.add(f"{host}:{int(port, 16)}")
-    return out
+def _tracer() -> int:
+    status = Path("/proc/self/status").read_text()
+    return int(status.split("TracerPid:", 1)[1].split()[0])
 
 
-@pytest.fixture
-def watched(monkeypatch):
-    """Every connect a Python socket attempts, recorded; a non-loopback one fails."""
-    attempts: list[str] = []
-    real = socket.socket.connect
-
-    def connect(self, address, *a, **k):
-        if isinstance(address, tuple):
-            host = str(address[0])
-            if not host.startswith(("127.", "::1", "localhost")):
-                attempts.append(f"{host}:{address[1]}")
-        return real(self, address, *a, **k)
-
-    monkeypatch.setattr(socket.socket, "connect", connect)
-    return attempts
+def _canary() -> None:
+    """A connect the trace must hold, so a trace that saw nothing is known not to be this run's."""
+    with socket.socket() as s:
+        s.connect_ex(CANARY)
 
 
-def test_nothing_leaves_the_server_with_no_network(server, admin_client, watched, tmp_path):
+def test_nothing_leaves_the_server_with_no_network(server, admin_client):
     from moolakata import alerts, settings
     from moolakata.prices import refresh
     from moolakata.store import maintenance
 
+    assert _tracer(), "run by `web/dev.sh audit`, which traces it"
+    _canary()
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "readReceipts", True, None)
     # A receipt read in the worker process (native OCR), a price refresh (the stub source
@@ -77,5 +59,3 @@ def test_nothing_leaves_the_server_with_no_network(server, admin_client, watched
     maintenance.backup(server.config, server.store)
     alerts.evaluate(server)
     assert admin_client.get("/ui/api/dashboard").status_code == 200
-    assert watched == [], f"a socket was opened to {watched}"
-    assert _peers() == set(), f"native code reached {_peers()}"

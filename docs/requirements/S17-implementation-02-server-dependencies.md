@@ -1,8 +1,9 @@
 # S17.2. Server dependencies
 
 2. **Server dependencies**, each a ruling, kept short because each runs with the database: fastapi, pydantic,
-   hypercorn, sqlalchemy, alembic, argon2-cffi, cryptography (AES-GCM, Ed25519 for links),
-   httpx, segno (two-step QR), **Pillow** and **pypdfium2** (thumbnails and receipt reading,
+   hypercorn, sqlalchemy, alembic, argon2-cffi, cryptography (AES-GCM, HKDF, Ed25519, X25519),
+   httpx, python-multipart (multipart uploads, bounded by the request limits, S13.7.6),
+   google-re2 (a rule's pattern, matched in linear time, S2.7.1), segno (two-step QR), **Pillow** and **pypdfium2** (thumbnails and receipt reading,
    S9.5, S9.8), **sqlcipher3** (the wheel that bundles SQLCipher, for the main database and the
    linked copies, S14.1, S11.9), **rapidocr** with **onnxruntime** (receipt reading, S9.8). rapidocr brings
    numpy, opencv-python-headless, shapely, pyclipper and pyyaml with it, about 100 MB in all;

@@ -143,7 +143,7 @@ web/dev.sh uv run python -m moolakata.dev.doccheck --cites "$PWD/<pad>/cites.tsv
 
 It reports what needs no judgement: requirement ids cited in the documents or the code that
 no section numbers; gaps, questions and later items cited that are not open; the README's
-tables against the files; section files past 500 lines; the schema's prefix tables out of
+tables against the files; section files past 500 lines; the schema's table of prefixes out of
 order; the next free G, Q and L numbers; and the first-level items no code cites. It also
 lists words and dates a statement doesn't carry (CLAUDE.md), for a reader to judge: a
 button's *Lock now* is fine, "now stores" is not. `web/check` runs it with `--quiet`

@@ -11,14 +11,10 @@ from moolakata.store.tables._base import DELETED, DELETED_BY, Seen
 SERVER = {"softDelete": False, "exception": "§4.4", "seen": Seen.server()}
 
 
-def _prefixes(*rows: str, reserved: tuple[str, ...] = ()) -> str:
-    """schema.md §3 with these rows in use, then these reserved."""
+def _prefixes(*rows: str) -> str:
+    """schema.md §3 with these rows, each a table's."""
     used = "\n".join(f"| {r} |" for r in rows)
-    kept = "\n".join(f"| {r} |" for r in reserved)
-    return (
-        "## 3. Prefixes\n\n### 3.1 Tables\n\n| Prefix | Table |\n|---|---|\n"
-        f"{used}\n\n### 3.2 Reserved\n\n| Prefix | Table |\n|---|---|\n{kept}\n"
-    )
+    return f"## 3. Prefixes\n\n| Prefix | Table |\n|---|---|\n{used}\n\n## 4. Soft deletes\n"
 
 
 def _problems(md: MetaData, text: str = _prefixes()) -> list[str]:
@@ -39,28 +35,39 @@ def _soft(name: str, md: MetaData, *columns, **info) -> Table:
     )
 
 
-def test_schema_md_s_prefix_tables_are_sorted_and_each_prefix_listed_once():
-    """§5.2: each list of §3 sorted by prefix, and no prefix twice across them."""
-    text = _prefixes("Zeta | Zeta", "Alpha | Alpha", reserved=("Yy | Yes", "Bb | Bee", "Alpha | A"))
+def test_schema_md_s_prefix_table_is_sorted_and_each_prefix_listed_once():
+    """§5.2: §3 sorted by prefix, no prefix twice, and every row a table's."""
+    text = _prefixes("Zeta | Zeta", "Alpha | Alpha", "Alpha | Ant")
     assert _problems(MetaData(), text) == [
-        "schema.md §3: the in use prefixes are not sorted by prefix",
-        "schema.md §3: the reserved prefixes are not sorted by prefix",
+        "schema.md §3: the prefixes are not sorted by prefix",
         "schema.md §3: prefix Alpha is listed twice",
         "schema.md §3 names Zeta, which is not a table",
         "schema.md §3 names Alpha, which is not a table",
+        "schema.md §3 names Ant, which is not a table",
     ]
 
 
-def test_a_tables_prefix_is_the_one_its_row_gives_and_a_reserved_one_is_not_in_use():
-    """§5.2: a table with an id has its row in §3, in use and with its own prefix."""
+def test_a_tables_prefix_is_the_one_its_row_gives():
+    """§5.2: a table with an id has its row in §3, with its own prefix."""
     md = MetaData()
     for name in ("Thing", "Spare"):
         Table(name, md, Column("id", Text, primary_key=True), sqlite_with_rowid=False,
               info={**SERVER, "prefix": "Thng"})  # fmt: skip
-    found = _problems(md, _prefixes("Thg | Thing", reserved=("Spare | Spare",)))
+    found = _problems(md, _prefixes("Thg | Thing"))
     assert "Thing: prefix Thng but schema.md §3 says Thg" in found
-    assert "Spare is still under Reserved in schema.md §3" in found
+    assert "Spare has no row in schema.md §3" in found
     assert "Thing lacks the CHECK on its id's form" in found
+
+
+def test_a_row_is_a_tables_wherever_it_sits_in_s3_and_nothing_past_s3_is_read():
+    """§3 is one table of prefixes, each a table's: no heading in it sets rows apart, and a
+    table further on (§6's rulings) holds no prefix rows."""
+    md = MetaData()
+    Table("Spare", md, Column("id", Text, primary_key=True), sqlite_with_rowid=False,
+          info={**SERVER, "prefix": "Spare"})  # fmt: skip
+    text = _prefixes("Spare | Spare").replace("| Prefix", "### Reserved\n\n| Prefix")
+    found = _problems(md, text + "\n| Zzz | Zzz |\n")
+    assert [p for p in found if "§3" in p] == []
 
 
 @pytest.mark.parametrize(
