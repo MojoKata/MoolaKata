@@ -987,9 +987,10 @@ def test_the_pairing_code_carries_the_connectors_own_address_else_the_public_url
 
 
 def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server, admin, client):
-    """Protocol §4.1, S18.4.2: a code that isn't one, or is damaged, or names no secret, and a
-    key of the wrong size, are refused as a code that can't be used; a signature that isn't
-    base64url is no signature. None of them uses the code, which still pairs once."""
+    """Protocol §4.1, S18.4.2: a code that isn't one, or is damaged, or names no secret, is
+    refused as a code that can't be used; a key missing, not base64url or of the wrong size,
+    as keys that can't be read; a signature that isn't base64url is no signature. None of them
+    uses the code, which still pairs once."""
     fake = FakeConnector(server, client)
     code = pair_code(admin)
     body = fake.pair_body(code)
@@ -1006,14 +1007,25 @@ def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server
         {"code": code_of(b'{"a": "https://x", "f": "y"}')},  # no secret
         {"code": code_of(b'{"a": "https://x", "f": "y", "c": 5}')},  # a secret that isn't text
         {"code": code_of(b'{"a": "https://x", "f": "y", "c": null}')},
-        {"sealingKey": keys.b64(b"\x11" * 31)},
-        {"sealingKey": "é"},
-        {"statusKey": None},
-        {"statusKey": keys.b64(b"\x11" * 33)},
     ):
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "code-used", broken
         assert r.json()["message"] == "The pairing code was used, expired or withdrawn."
+    for broken in (
+        {"sealingKey": keys.b64(b"\x11" * 31)},
+        {"sealingKey": "é"},
+        {"sealingKey": None},
+        {"statusKey": ""},
+        {"statusKey": keys.b64(b"\x11" * 33)},
+        {"statusKey": 7},
+    ):
+        r = fake.call("/connector/v1/pair", {**body, **broken})
+        assert r.status_code == 403 and r.json()["code"] == "keys-invalid", broken
+        assert r.json()["message"] == (
+            "The connector's keys can't be read; update the connector and pair again."
+        )
+    missing = {k: v for k, v in body.items() if k != "statusKey"}
+    assert fake.call("/connector/v1/pair", missing).json()["code"] == "keys-invalid"
     for broken, code_ in (
         ({"sealingSignature": "é"}, "sealing-unsigned"),
         ({"sealingSignature": None}, "sealing-unsigned"),

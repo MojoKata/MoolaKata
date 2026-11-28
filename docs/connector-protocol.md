@@ -381,6 +381,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `status-key` | a call the status key may not make: only a report and `unpaired` are its |
 | `keys-unsigned` | at pairing, the status and action keys don't sign each other, or are one key |
 | `sealing-unsigned` | at pairing, the sealing key isn't signed by the action key |
+| `keys-invalid` | at pairing, the sealing or status key is missing, isn't base64url, or isn't 32 bytes |
 | `not-confirmed` | an admin has not yet confirmed the pairing (S18.4.2); the file is kept for a later run |
 | `code-used` | the pairing code was used, expired or withdrawn |
 | `protocol-unsupported` | the call's protocol isn't one this server answers |

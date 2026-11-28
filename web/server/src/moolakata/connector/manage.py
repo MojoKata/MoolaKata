@@ -170,10 +170,18 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
     would."""
     try:
         c = decode_code(str(body.get("code") or ""))
+    except ConnectorError:
+        return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
+    try:
         sealing = _key_field(body, "sealingKey", 32)
         status = _key_field(body, "statusKey", 32)
-    except ConnectorError, ValueError:
-        return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
+    except ValueError:
+        return {
+            "error": (
+                "keys-invalid",
+                "The connector's keys can't be read; update the connector and pair again.",
+            )
+        }
     signatures = {}
     for name in ("sealingSignature", "statusSignature", "actionSignature"):
         try:
