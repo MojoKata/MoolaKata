@@ -16,7 +16,7 @@ writes one way. The invariant:
 
 Left out, with where they are covered: *both real* and a matched transfer carrying basis (to
 come with the commit-time check's own tests), a Connection's posted file (the same import
-path as a file uploaded, `test_connections`).
+path as a file uploaded, `test_connector`).
 """
 
 import datetime as dt

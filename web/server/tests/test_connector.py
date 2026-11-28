@@ -1152,3 +1152,134 @@ def test_where_a_connections_credentials_go_is_its_drivers_host_or_its_servers(
     hosts = {c["id"]: c["host"] for c in r.json()["connections"]}
     assert [hosts[c] for c in made] == ["api.schwabapi.com", "ofx.umb.com", None, None, None, None]
     assert all(c["settings"] is None and c["address"] is None for c in r.json()["connections"])
+
+
+def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
+    """Protocol §4.4, S18.8: a post is multipart, with a `file` part and a `meta` part that is
+    a JSON object; a body that isn't, and a file of no kind MoolaKata imports, are refused
+    `file-refused` with what is wrong, and add nothing. Parts of other names are passed over."""
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane)
+    aid = account(server, jane, cid)
+    files = f"/connector/v1/accounts/{aid}/files"
+
+    def post(body: bytes, ctype: str):
+        return paired.call(files, raw=body, headers={"Content-Type": ctype})
+
+    def part(name: str, data: bytes) -> bytes:
+        head = f'--b\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+        return head.encode() + data + b"\r\n"
+
+    meta = json.dumps({"connectionId": cid}).encode()
+    mp, end = "multipart/form-data; boundary=b", b"--b--\r\n"
+    not_multipart = "A file post is multipart, with a file part and a meta part."
+    not_both = "A file post carries a file part and a meta part."
+    for body, ctype, words in (
+        (OFX, "application/x-ofx", not_multipart),
+        (OFX, "", not_multipart),
+        (part("file", OFX) + part("meta", b"{not json") + end, mp, "The meta part isn't JSON."),
+        (part("file", OFX) + end, mp, not_both),
+        (part("file", OFX) + part("meta", b"[1]") + end, mp, not_both),
+        (part("file", b"") + part("meta", meta) + end, mp, not_both),
+        (part("meta", meta) + end, mp, not_both),
+        (part("file", OFX) + part("meta", meta) + end, "multipart/form-data", not_both),
+        (*_multipart(b"\x00\x01\x02 just bytes", {"connectionId": cid}, name="x.bin"),
+         "Not a file MoolaKata imports (OFX, QFX, CSV, a statement)."),
+    ):  # fmt: skip
+        r = post(body, ctype)
+        assert r.status_code == 403 and r.json()["code"] == "file-refused", (ctype, body[:60])
+        assert r.json()["message"] == words, body[:60]
+    # A meta part that names nothing is no Connection's post; parts besides the two are
+    # passed over.
+    r = post(part("file", OFX) + part("meta", b"") + end, mp)
+    assert r.status_code == 403 and r.json()["code"] == "account-not-synced"
+    r = post(part("note", b"hello") + part("meta", meta) + part("file", OFX) + end, mp)
+    assert r.status_code == 200 and r.json()["imported"]["added"] == 2, r.text
+    with server.db.read(unscoped="test") as s:
+        (imp,) = s.query(Import).filter_by(accountId=aid).all()
+        assert imp.fileName == "file", "a post that names no file is called file"
+
+
+def test_a_posted_csv_is_read_with_the_owners_saved_mapping(server, paired):
+    """S18.8, S1.3.2: a CSV is read with the mapping its owner saved for the account's
+    institution, as their own upload is; another institution's mapping isn't it."""
+    from moolakata.importers import csvfile
+    from moolakata.store.entities.accounts import ImportMapping
+
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane)
+    aid = account(server, jane, cid, institution="Credit Union")
+    data = b"Date,Description,Amount\n2026-09-01,Pay,100.00\n2026-09-02,Shop,-10.00\n"
+    mapping = exactjson.dumps(csvfile.propose(data)["mapping"])
+    with server.db.tx(unscoped="test") as s:
+        s.add(ImportMapping(id=ids.new_id("Map"), ownerId=jane, institution="UMB",
+                            columns=mapping))  # fmt: skip
+    body, ctype = _multipart(data, {"connectionId": cid, "fileName": "x" * 300}, name="cu.csv")
+    r = paired.call(
+        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+    )
+    assert r.status_code == 403 and r.json()["code"] == "mapping-missing"
+    assert r.json()["message"] == (
+        "The account has no saved CSV mapping: import one file by hand first."
+    )
+    with server.db.tx(unscoped="test") as s:
+        s.add(ImportMapping(id=ids.new_id("Map"), ownerId=jane, institution="Credit Union",
+                            columns=mapping))  # fmt: skip
+    r = paired.call(
+        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == {"imported": {"added": 2, "matched": 0, "changed": 0}, "kept": False}
+    with server.db.read(unscoped="test") as s:
+        (imp,) = s.query(Import).filter_by(accountId=aid).all()
+        assert imp.format == "csv" and imp.fileName == "x" * 200
+
+
+def test_a_posted_photo_is_kept_on_the_account_unread(server, paired):
+    """S18.8, S1.3.3.6: a statement as a photo is kept as it is, once, with no text layer to
+    read it by."""
+    from test_receipts import png
+
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane, driver="ofx-direct")
+    aid = account(server, jane, cid)
+    body, ctype = _multipart(png(), {"connectionId": cid}, name="statement.png")
+    r = paired.call(
+        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == {"imported": None, "kept": True, "repeated": False}
+    r = paired.call(
+        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+    )
+    assert r.json()["repeated"] is True
+    c = sign_in(server, "jane")
+    (got,) = c.get("/ui/api/receipts").json()["items"]
+    assert got["mediaType"] == "image/png" and got["readStatus"] == "off"
+    assert got["date"] is None and got["payee"].endswith("statement")
+
+
+def test_a_posted_file_that_moves_a_filed_years_gains_is_kept_and_listed(server, paired):
+    """S2.8, S18.8: no one is there to ask, as for an upload read in the background: a sale
+    the file brings into a filed year is kept, and the book lists the move since filing."""
+    from test_filed_years import OFX as MISSED
+    from test_filed_years import World
+
+    try:
+        w = World(server)
+        w.state("filed")
+        before = w.gains()
+        jane = w.a.get("/ui/api/session").json()["user"]["id"]
+        cid = connection(server, jane)
+        aid = w.acct["Second"]["id"]
+        with server.db.tx(unscoped="test") as s:
+            s.get(Account, aid).connectionId = cid
+        body, ctype = _multipart(MISSED.encode(), {"connectionId": cid}, name="missed.ofx")
+        r = paired.call(
+            f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["imported"]["added"] == 2
+        assert w.gains() - before == 300 and w.listed() == 300
+    finally:
+        clock.fix(None)

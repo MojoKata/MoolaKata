@@ -12,7 +12,6 @@ from email.policy import HTTP
 from fastapi import Request
 
 from .. import activity, clock, parsing, receipts, settings
-from ..errors import Problem
 from ..importers import csvfile, ofx, statements
 from ..importers.parsed import ReadError
 from ..store.entities.accounts import Account, Import
@@ -80,15 +79,14 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     except ReadError as e:
         # A file the reader can't make out is refused, signed, with its words (S18.8).
         raise Refused("file-refused", str(e)) from None
-    try:
-        with srv.db.tx(unscoped="connector.files: post") as s:
-            account = s.get(Account, a.id)
-            applied = repo.apply_import(
-                s, account, c.ownerId, parsed, name, hashlib.sha256(data).hexdigest()
-            )
-            _record(s, c, a, "import", {"added": applied.added, "matched": applied.matched})
-    except (ReadError, Problem) as e:
-        raise Refused("file-refused", str(e) if isinstance(e, ReadError) else e.detail) from None
+    # Unscoped, the write is the server's: a move of a closed year is kept and recorded, never
+    # refused (S2.8), as an upload read in the background is.
+    with srv.db.tx(unscoped="connector.files: post") as s:
+        account = s.get(Account, a.id)
+        applied = repo.apply_import(
+            s, account, c.ownerId, parsed, name, hashlib.sha256(data).hexdigest()
+        )
+        _record(s, c, a, "import", {"added": applied.added, "matched": applied.matched})
     srv.events.publish("import", {"accountId": a.id}, users=[c.ownerId])
     return {
         "imported": {
