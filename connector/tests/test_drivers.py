@@ -437,8 +437,9 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
     r = schwab_run(txns, positions)
     assert r.state == "ok"
     assert r.message == (
-        "1 statement; 2 transactions left out: ••4417 20260903 RECEIVE_AND_DELIVER: SHARES "
-        "TRANSFERRED IN; ••4417 20260905 SMA_ADJUSTMENT: SMA ADJ"
+        "1 statement; 2 transactions and 1 position left out: ••4417 20260903 "
+        "RECEIVE_AND_DELIVER: SHARES TRANSFERRED IN; ••4417 20260905 SMA_ADJUSTMENT: SMA ADJ; "
+        "••4417 position /ESZ26 (FUTURE)"
     )
     text = r.files[0].data.decode("cp1252")
     assert re_mod.findall(r"<FITID>([^<]+)", text) == ["3", "5"], "nothing pending or cancelled"
@@ -449,6 +450,48 @@ def test_schwab_writes_what_it_can_whole_and_names_the_rest():
     assert "/ESZ26" not in text and "$SPX" not in text, "no OFX form: no position, no security"
     assert "<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>LONG<UNITS>0<UNITPRICE>0" in text
     assert "<UNITS>1<UNITPRICE>3.2<MKTVAL>320" in text, "a contract's price per share"
+    from moolakata.importers import ofx as mk_ofx
+
+    assert mk_ofx.read(r.files[0].data).accountNumber == "12344417", "MoolaKata reads it"
+
+
+def test_an_option_whose_terms_schwab_doesnt_give_is_left_out_and_named():
+    # S18.9.2.5: no right, no expiry and no OCC symbol: never written with made-up terms.
+    # Its position, its trade and its end are left out of the file and named; one whose terms
+    # Schwab gives is written with them.
+    vague = {"assetType": "OPTION", "symbol": "AAPL WEEKLY", "description": "AAPL CALL"}
+    given = {"assetType": "OPTION", "symbol": "AAPL WEEKLY2", "putCall": "PUT",
+             "expirationDate": "2026-12-18T00:00:00.000+00:00", "strikePrice": 95.5,
+             "optionMultiplier": 10}  # fmt: skip
+    when = "2026-09-0{}T10:00:00+0000"
+    txns = [
+        {"activityId": 1, "time": when.format(1), "type": "TRADE", "description": "BUY TO OPEN",
+         "netAmount": -300, "transferItems": [{"instrument": vague, "amount": 1, "price": 3,
+         "cost": -300, "positionEffect": "OPENING"}]},
+        {"activityId": 2, "time": when.format(2), "type": "RECEIVE_AND_DELIVER",
+         "description": "OPTION EXPIRATION", "netAmount": 0,
+         "transferItems": [{"instrument": vague, "amount": -1}]},
+        {"activityId": 3, "time": when.format(3), "type": "TRADE", "description": "SELL TO OPEN",
+         "netAmount": 40, "transferItems": [{"instrument": given, "amount": -1, "price": 4,
+         "cost": 40, "positionEffect": "OPENING"}]},
+    ]  # fmt: skip
+    positions = [
+        {"instrument": vague, "longQuantity": 1, "marketValue": 300},
+        {"instrument": given, "shortQuantity": 1, "marketValue": -38},
+    ]
+    r = schwab_run(txns, positions)
+    assert r.state == "ok"
+    assert r.message == (
+        "1 statement; 2 transactions and 1 position left out: ••4417 20260901 TRADE: BUY TO "
+        "OPEN; ••4417 20260902 RECEIVE_AND_DELIVER: OPTION EXPIRATION; ••4417 position AAPL "
+        "WEEKLY (OPTION)"
+    )
+    text = r.files[0].data.decode("cp1252")
+    assert "AAPL WEEKLY<" not in text and "19700101" not in text, "nothing made up"
+    assert text.count("<OPTINFO>") == 1
+    assert "<OPTTYPE>PUT<STRIKEPRICE>95.5<DTEXPIRE>20261218<SHPERCTRCT>10" in text
+    assert "<OPTSELLTYPE>SELLTOOPEN<SHPERCTRCT>10" in text
+    assert "<POSTYPE>SHORT<UNITS>-1<UNITPRICE>3.8<MKTVAL>-38" in text
     from moolakata.importers import ofx as mk_ofx
 
     assert mk_ofx.read(r.files[0].data).accountNumber == "12344417", "MoolaKata reads it"
