@@ -2,7 +2,7 @@
 
 5. **Tests and checks**, all run by `web/check`, with no Node.js: pytest with a throwaway SQLite per test (most of the
    weight: lots, gains, wash sales, option assignment, imports, budgets, projections, sharing,
-   links), browser component tests in headless Chromium driven by Playwright for Python, Deno
+   links), browser tests in headless Chromium driven by Playwright for Python, Deno
    check/lint/fmt, ruff, OpenAPI and typedef drift, the generated mockup built and opened, the help-guide checks and
    the dependency register's hash check (S17.2.1), and the requirements' own checks: every id
    cited in the documents or the code names an item, the README's tables match the files,
@@ -30,8 +30,10 @@
    its data has its axes named and a case for each combination, and where they multiply past
    reason the choice of cases is written down. A bug that got past the tests is fixed with the
    test that covers its kind, not just its case.
-   Browser tests use a small in-page runner (`web/ui/tests/run.js`) and a fake API; one
-   smoke test drives a running dev server. **Golden files**: a fixture portfolio with known
+   The browser app is tested three ways: its modules by `deno test` in `web/ui/tests/`, the
+   network stubbed at `fetch`; the ui-kit's pages driven by Playwright (S17.5.13); and the app
+   itself against a seeded dev server, Playwright's `page.route` answering for the API where a
+   test needs a state the seed doesn't produce (a 409, an empty list, a refusal). **Golden files**: a fixture portfolio with known
    8949 rows and TXF output, checked byte for byte. **Receipt reading**: the field parser is
    tested on OCR text, and a set of fixture receipts (phone photos, flatbed scans, text-layer
    PDFs; skewed, faded, rotated) runs through the real RapidOCR worker against expected date,
