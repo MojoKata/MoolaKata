@@ -102,7 +102,8 @@ The rulings the rest of the requirements apply.
    dialog on sample data, and its MOCK pill drives it (S12.9).
 5. **A dev mode, `moolakata dev`**, runs the whole server from a checkout as the current user.
    It uses a self-signed certificate, writes emails to a folder, uses canned price feeds and
-   seed data, and keeps every rule as strict as production (S17.7).
+   seed data, and keeps every rule as strict as production but the recovery phrase, which a
+   dev server keeps in a file of its own so it unlocks itself (S17.7).
 6. **Users, groups, invitations, sign-up approval, two-step sign-in and deactivation** (S10.1).
    An admin's extra powers are managing users and groups and the server's Settings. **Admins
    are trusted operators**: the app keeps other users' money off their screens unless it is
