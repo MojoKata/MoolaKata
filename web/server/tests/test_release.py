@@ -516,3 +516,52 @@ def test_copy_refuses_an_image_ghcr_io_hasn_t_got(clone):
     done = clone.release("copy", "0.2.0")
     assert done.returncode == 1
     assert "ghcr.io/mojokata/moolakata-connector:0.2.0 isn't there to copy" in done.stderr
+
+
+# --- publish/truenas/create-pr.sh's pin ---------------------------------------------------------
+
+ATTESTED = [
+    "-R", "MojoKata/MoolaKata",
+    "--signer-workflow", "MojoKata/MoolaKata/.github/workflows/release.yml",
+    "--source-ref", "refs/tags/v0.2.0", "--deny-self-hosted-runners",
+]  # fmt: skip
+
+
+def _pinned(fakes: Fakes, image: str = "moolakata") -> subprocess.CompletedProcess:
+    script = paths.ROOT / "publish" / "truenas" / "create-pr.sh"
+    return fakes.run(["bash", "-c", f'source "$1" && pinned {image} 0.2.0', "-", script], fakes.tmp)
+
+
+def test_the_catalog_pins_the_digest_whose_provenance_it_checked(fakes):
+    """S17.8.3.5: the tag is resolved once; that digest's provenance is checked, and that
+    digest is pinned, so a tag moved meanwhile can't put an unchecked one in the catalog."""
+    digest = _sha("the released image")
+    fakes.refs = {f"{GHCR}/moolakata:0.2.0": digest}
+    fakes.gh({"when": [f"attestation verify oci://{GHCR}/moolakata@{digest} ", *ATTESTED]},
+             {"when": ["attestation verify"], "exit": 1})  # fmt: skip
+    done = _pinned(fakes)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"{digest}\n"
+    assert fakes.gh_calls() == [
+        ["attestation", "verify", f"oci://{GHCR}/moolakata@{digest}", *ATTESTED]
+    ]
+    resolved = [c["args"] for c in fakes.docker_calls()]
+    assert resolved == [["buildx", "imagetools", "inspect", f"{GHCR}/moolakata:0.2.0",
+                         "--format", "{{.Manifest.Digest}}"]]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("refs", "verified", "says"),
+    [
+        ({}, 0, "ghcr.io/mojokata/moolakata:0.2.0 isn't on ghcr.io"),
+        ({f"{GHCR}/moolakata:0.2.0": "latest"}, 0, "moolakata:0.2.0: no digest (latest)"),
+        ({f"{GHCR}/moolakata:0.2.0": _sha("x")}, 1, "provenance doesn't check out"),
+    ],
+    ids=["no such tag", "not a digest", "provenance fails"],
+)
+def test_the_catalog_pins_nothing_unchecked(fakes, refs, verified, says):
+    fakes.refs = refs
+    fakes.gh({"when": ["attestation verify"], "exit": verified})
+    done = _pinned(fakes)
+    assert done.returncode == 1 and done.stdout == ""
+    assert says in done.stderr

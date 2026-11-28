@@ -46,12 +46,17 @@ release() {
 }
 
 # The image's digest, once its provenance shows release.yml built it from the version's tag.
+# The tag is read once, and that digest is the one checked and pinned, so a tag moved between
+# the two can't put an unchecked image in the catalog (S17.8.3.5).
 pinned() {
-  local image="ghcr.io/mojokata/$1:$2"
-  gh attestation verify "oci://$image" -R "$REPO" --signer-workflow "$SIGNER" \
+  local image="ghcr.io/mojokata/$1" digest
+  digest="$(docker buildx imagetools inspect "$image:$2" --format '{{.Manifest.Digest}}')" ||
+    die "$image:$2 isn't on ghcr.io"
+  [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "$image:$2: no digest ($digest)"
+  gh attestation verify "oci://$image@$digest" -R "$REPO" --signer-workflow "$SIGNER" \
     --source-ref "refs/tags/v$2" --deny-self-hosted-runners >/dev/null ||
-    die "$image: its provenance doesn't check out"
-  docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}'
+    die "$image@$digest: its provenance doesn't check out"
+  echo "$digest"
 }
 
 checkout() {
@@ -258,4 +263,5 @@ main() {
   fi
 }
 
-main "$@"
+# Sourced (by the tests), it only defines its functions.
+[[ ${BASH_SOURCE[0]} != "$0" ]] || main "$@"
