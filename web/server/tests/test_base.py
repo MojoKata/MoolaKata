@@ -29,11 +29,19 @@ REGISTER = (
     "# Register\n\n| a | b |\n|---|---|\n" + ROW + "\n\n## The connector\n\n" + CONNECTOR + "\n"
 )
 # docker printing each image's packages as dpkg-query -W does, by the digest it was given.
+# docker printing each image's packages as dpkg-query -W does, or its Python's version as
+# python -c does, by the digest it was given.
 FAKE_DOCKER = r"""
 import os, sys
-ref = sys.argv[sys.argv.index("dpkg-query") + 1]
+entry = sys.argv[sys.argv.index("--entrypoint") + 1]
+ref = sys.argv[sys.argv.index(entry) + 1]
 open(os.environ["FAKE_LOG"], "a").write(" ".join(sys.argv[1:]) + "\n")
-print(os.environ["FAKE_OLD" if ref.endswith(os.environ["OLD"]) else "FAKE_NEW"], end="")
+age = "OLD" if ref.endswith(os.environ["OLD"]) else "NEW"
+if entry == "python":
+    assert sys.argv[-2:] == ["-c", "import platform; print(platform.python_version())"]
+    print(os.environ["FAKE_PY_" + age])
+else:
+    print(os.environ["FAKE_" + age], end="")
 """
 BEFORE = "bash 5.2.15\nlibssl3 3.0.15-1\nzlib1g 1:1.2.13\ntzdata 2024a\ngone 1\n"
 AFTER = "bash 5.2.15\nlibssl3 3.0.17-1\nzlib1g 1:1.2.13\ntzdata 2025b\nnew 2\n"
@@ -83,7 +91,14 @@ def docker(tmp_path, monkeypatch):
     exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
     log = tmp_path / "docker.log"
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    for k, v in {"FAKE_LOG": log, "FAKE_OLD": BEFORE, "FAKE_NEW": AFTER, "OLD": OLD}.items():
+    for k, v in {
+        "FAKE_LOG": log,
+        "FAKE_OLD": BEFORE,
+        "FAKE_NEW": AFTER,
+        "FAKE_PY_OLD": "3.14.0",
+        "FAKE_PY_NEW": "3.14.2",
+        "OLD": OLD,
+    }.items():
         monkeypatch.setenv(k, str(v))
     return log
 
@@ -113,16 +128,22 @@ def test_a_move_writes_both_dockerfiles_the_record_and_the_register(
     assert rec["base"] == {"image": IMAGE, "digest": NEW, "movedAt": _today()}
     assert rec["auditedAt"] == "2026-11-13"  # the rest of the record is kept
     assert _row(repo).endswith(
-        f"Last moved: {_today()}, picked up 4 Debian packages, among them libssl3 3.0.15-1 → "
-        "3.0.17-1 (Docker Hub's build of 2026-11-20) |"
+        f"Last moved: {_today()}, Python 3.14.0 → 3.14.2, picked up 4 Debian packages, among "
+        "them libssl3 3.0.15-1 → 3.0.17-1 (Docker Hub's build of 2026-11-20) |"
     )
     assert _row(repo).startswith(f"| {IMAGE} | by digest in the Dockerfile | the image's base |")
     out = capsys.readouterr().out
+    assert "  Python: 3.14.0 → 3.14.2\n" in out
     assert "  libssl3: 3.0.15-1 → 3.0.17-1\n" in out
     assert "  gone: 1 → —\n" in out and "  new: — → 2\n" in out
     assert "bash" not in out and "zlib1g" not in out
-    refs = [line.split()[4] for line in docker.read_text().splitlines()]
-    assert refs == [f"{IMAGE}@{OLD}", f"{IMAGE}@{NEW}"]
+    runs = [line.split()[3:5] for line in docker.read_text().splitlines()]
+    assert runs == [
+        ["python", f"{IMAGE}@{OLD}"],
+        ["python", f"{IMAGE}@{NEW}"],
+        ["dpkg-query", f"{IMAGE}@{OLD}"],
+        ["dpkg-query", f"{IMAGE}@{NEW}"],
+    ]
     # What it wrote is what check reads as agreeing.
     assert base.main(["base", "check"]) == 0
 
@@ -271,3 +292,15 @@ def test_a_dockerfile_without_the_pin_stops(repo):
 )
 def test_what_a_move_picked_up_names_the_packages_s17_8_5_names(moves, said):
     assert base.picked_up(moves) == said
+
+
+@pytest.mark.parametrize(
+    ("python", "moves", "said"),
+    [
+        (("3.14.0", "3.14.2"), {}, "Python 3.14.0 → 3.14.2, no Debian package changed"),
+        (("3.14.2", "3.14.2"), {"bash": ("1", "2")}, "Python 3.14.2, picked up 1 Debian package"),
+        (("3.14.2", "3.14.2"), None, "the packages not compared"),
+    ],
+)
+def test_what_a_move_picked_up_starts_with_python_s_version_to_the_patch(python, moves, said):
+    assert base.picked_up(moves, python) == said

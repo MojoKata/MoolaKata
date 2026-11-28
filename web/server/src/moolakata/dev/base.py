@@ -5,7 +5,8 @@ Dockerfiles, records the move in web/audit.json and writes it into the register'
 (docs/dependencies.md: the date and what the move picked up). `check` fails when the row and
 the record disagree, and warns, without failing, when the recorded move is older than 90 days.
 
-    python -m moolakata.dev.base update [--packages]   --packages: diff the Debian packages
+    python -m moolakata.dev.base update [--packages]   --packages: diff Python's version and
+                                                      the Debian packages
     python -m moolakata.dev.base check
 """
 
@@ -63,6 +64,15 @@ def packages(ref: str) -> dict[str, str]:
     return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
 
 
+def python_version(ref: str) -> str:
+    """The image's Python, to the patch: the tag names only its minor version, and Python
+    itself is among what a move picks up (S17.8.5)."""
+    docker = shutil.which("docker") or "docker"
+    code = "import platform; print(platform.python_version())"
+    args = [docker, "run", "--rm", "--entrypoint", "python", ref, "-c", code]
+    return subprocess.run(args, capture_output=True, text=True, check=True).stdout.strip()  # noqa: S603
+
+
 def changed(before: dict[str, str], after: dict[str, str]) -> dict[str, tuple[str, str]]:
     return {
         name: (before.get(name, "—"), after.get(name, "—"))
@@ -71,15 +81,20 @@ def changed(before: dict[str, str], after: dict[str, str]) -> dict[str, tuple[st
     }
 
 
-def picked_up(moves: dict[str, tuple[str, str]] | None) -> str:
-    """What a move picked up, as the register's row says it."""
+def picked_up(
+    moves: dict[str, tuple[str, str]] | None, python: tuple[str, str] | None = None
+) -> str:
+    """What a move picked up, as the register's row says it: Python's version, then the
+    Debian packages."""
     if moves is None:
         return "the packages not compared"
+    was, now = python or ("", "")
+    py = f"Python {was} → {now}, " if was != now else f"Python {now}, " if now else ""
     if not moves:
-        return "no Debian package changed"
+        return f"{py}no Debian package changed"
     named = [f"{n} {a} → {b}" for n, (a, b) in moves.items() if SECURITY.match(n)]
     count = f"{len(moves)} Debian package{'s' if len(moves) != 1 else ''}"
-    return f"picked up {count}" + (f", among them {', '.join(named)}" if named else "")
+    return f"{py}picked up {count}" + (f", among them {', '.join(named)}" if named else "")
 
 
 def write_register(text: str, image: str, moved: str, built: str, what: str) -> str:
@@ -100,7 +115,7 @@ def cmd_update(diff_packages: bool) -> int:
     image, old = pinned()
     new, built = current_digest(image)
     rec = record()
-    moves = None
+    moves, python = None, None
     if new == old:
         print(f"{image} is at the current digest already ({old[:19]}…)")
         if (rec.get("base") or {}).get("digest") == new:
@@ -112,13 +127,15 @@ def cmd_update(diff_packages: bool) -> int:
             path.write_text(ARG.sub(f"ARG PYTHON={image}@{new}", text))
         print(f"{image}: {old[:19]}… → {new[:19]}… in {len(DOCKERFILES)} Dockerfiles")
         if diff_packages:
+            python = python_version(f"{image}@{old}"), python_version(f"{image}@{new}")
+            print(f"  Python: {python[0]} → {python[1]}")
             moves = changed(packages(f"{image}@{old}"), packages(f"{image}@{new}"))
             for name, (a, b) in moves.items():
                 print(f"  {name}: {a} → {b}")
     today = dt.date.today().isoformat()
     rec["base"] = {"image": image, "digest": new, "movedAt": today}
     AUDIT.write_text(json.dumps(rec, indent=2, sort_keys=True) + "\n")
-    what = picked_up(moves) if new != old else "already the current digest"
+    what = picked_up(moves, python) if new != old else "already the current digest"
     REGISTER.write_text(write_register(REGISTER.read_text(), image, today, built, what))
     print(f"recorded in {AUDIT.relative_to(paths.ROOT)} and {REGISTER.relative_to(paths.ROOT)}")
     return 0
