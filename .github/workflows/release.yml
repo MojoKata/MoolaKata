@@ -12,13 +12,19 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # What goes into the images: the Dockerfiles and everything they copy, so a break only the
+  # image shows fails the pull request that makes it.
   pull_request:
     paths:
       - .github/workflows/release.yml
       - web/install/**
+      - web/VERSION
+      - web/server/pyproject.toml
       - web/server/uv.lock
-      - connector/Dockerfile
-      - connector/requirements.txt
+      - web/server/src/**
+      - web/ui/**
+      - docs/mockups/MoolaKata-mock.html
+      - connector/**
 
 permissions:
   contents: read

@@ -268,3 +268,30 @@ def test_an_unset_docker_hub_copies_nothing(fakes):
                      cwd=fakes.tmp, HUB_USER="", HUB_TOKEN="")  # fmt: skip
     assert done.returncode == 0 and "Docker Hub isn't set up" in done.stdout
     assert fakes.docker_calls() == []
+
+
+def _copied(dockerfile: Path, context: str) -> set[str]:
+    """What a Dockerfile copies from its build context, as paths from the repository's root."""
+    found = set()
+    for line in dockerfile.read_text().splitlines():
+        words = line.split()
+        if words[:1] in (["COPY"], ["ADD"]) and not any(w.startswith("--from") for w in words):
+            found |= {f"{context}{w}".rstrip("/") for w in words[1:-1] if not w.startswith("--")}
+    return found
+
+
+def test_a_pull_request_that_changes_what_goes_into_the_images_builds_them():
+    """S17.10.2: the pull-request paths cover each Dockerfile, its smoke run and everything it
+    copies, so a break only the image shows fails the pull request that makes it."""
+    watched = WORKFLOW[True]["pull_request"]["paths"]  # YAML reads the key `on` as True
+
+    def covered(path: str) -> bool:
+        return any(path == p or (p.endswith("/**") and path.startswith(p[:-2])) for p in watched)
+
+    server = _copied(paths.WEB / "install" / "Dockerfile", "")
+    connector = _copied(paths.ROOT / "connector" / "Dockerfile", "connector/")
+    assert {"web/server/src", "web/ui", "connector/moolakata_connector"} <= server | connector
+    workflow = ".github/workflows/release.yml"
+    for path in [*sorted(server | connector), "web/install/smoke.sh", "connector/Dockerfile"]:
+        assert covered(path) or covered(path + "/x"), f"a change to {path} isn't smoke-run"
+    assert covered("web/install/Dockerfile") and covered(workflow)
