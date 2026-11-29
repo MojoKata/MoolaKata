@@ -3,6 +3,8 @@
 The household's categories: one tree that every user files under, so a transaction's category is
 the same in every budget and for everyone who sees it.
 
+![Budgets: Categories](shots/budgets-categories.png)
+
 ## Month
 
 The month the budget's other tabs show.

@@ -6,13 +6,13 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { html } from './html.js';
 
-/** @type {import('@preact/signals').Signal<{ title: string, detail?: string,
+/** @type {import('@preact/signals').Signal<{ title: string, detail?: any,
  *   resolve: (v: boolean) => void, back: HTMLElement | null } | null>} */
 const asked = signal(null);
 
 /**
  * Ask before a destructive action; true only for Yes.
- * @param {{ title: string, detail?: string }} q
+ * @param {{ title: string, detail?: any }} q
  * @returns {Promise<boolean>}
  */
 export function confirmAction({ title, detail }) {

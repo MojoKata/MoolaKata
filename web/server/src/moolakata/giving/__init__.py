@@ -14,6 +14,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from .. import access, valuation
+from ..said import Said, esc, said
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Split, Transaction
 from ..store.entities.giving import Donation, GivingPlan, Organisation
@@ -339,16 +340,18 @@ def by_month(plan: GivingPlan | None, gifts: list[Gift], year: int) -> list[Deci
     return out
 
 
-def tax_notes(gifts: list[Gift]) -> list[str]:
+def tax_notes(gifts: list[Gift]) -> list[Said]:
     """What the year's goods need (S8.9): Form 8283 over $500, an appraisal over $5,000."""
     goods = [g for g in gifts if g.kind == "goods" and g.deductible]
     out = []
     if sum((g.amount for g in goods), ZERO) > FORM_8283_AT:
-        out.append("Goods given this year come to over $500: Form 8283 goes with the return.")
+        out.append(
+            said("Goods given this year come to over {0:0}: Form 8283 goes with the return.",
+                 FORM_8283_AT)
+        )  # fmt: skip
     for g in goods:
         if g.amount > APPRAISAL_AT:
-            out.append(
-                f"{g.record.description or 'An item'} to {g.name} is over $5,000: it "
-                "needs a qualified appraisal."
-            )
+            what = esc(f"{g.record.description or 'An item'} to {g.name}")
+            out.append(said(f"{what} is over {{0:0}}: it needs a qualified appraisal.",
+                            APPRAISAL_AT))  # fmt: skip
     return out

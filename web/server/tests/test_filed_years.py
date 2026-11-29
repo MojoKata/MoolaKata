@@ -25,7 +25,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, create, make, remove, saved
+from edits import change, create, make, plain, remove, saved
 from test_accounts import upload
 
 from moolakata import clock
@@ -113,12 +113,12 @@ class World:
 
     def issues(self, kind: str) -> list[str]:
         p = _ok(self.a.get(f"/ui/api/tax-books/{self.book['id']}/panels")).json()
-        return [i["text"] for i in p["issues"] if i["kind"] == kind]
+        return [plain(i["text"]) for i in p["issues"] if i["kind"] == kind]
 
     def listed(self) -> Decimal | None:
         """By how much the book says the gains moved since filing, if it says so."""
         p = _ok(self.a.get(f"/ui/api/tax-books/{self.book['id']}/panels")).json()
-        found = [i["text"] for i in p["issues"] if i["kind"] == "changed-after-filing"]
+        found = [plain(i["text"]) for i in p["issues"] if i["kind"] == "changed-after-filing"]
         if not found:
             return None
         m = re.search(r"changed by ([+−-])\$([\d,]+\.\d\d)", found[0])
@@ -256,7 +256,12 @@ def test_a_filed_years_gains_move_only_asked_and_recorded(world, way, state):
     if closed and way not in UNASKED:
         r = WAYS[way](w, False)
         assert _asked(r), (r.status_code, r.text)
-        said = r.json()["asks"][0]["message"] if "asks" in r.json() else r.json()["detail"]
+        j = r.json()
+        said = (
+            plain({"text": j["asks"][0]["message"], "amounts": j["asks"][0]["amounts"]})
+            if "asks" in j
+            else plain({"text": j["detail"], "amounts": j["amounts"]})
+        )
         assert "realized gains of 2025 by " in said, said
         assert ("close the account instead" in said) == (way == "delete-account"), said
         assert w.gains() == before, "refused: the year as it was"
@@ -323,7 +328,7 @@ def test_a_route_outside_the_save_refuses_until_its_request_confirms(server):
         r = b.post(f"/ui/api/tax-books/{book['id']}/accept", headers={HEADER: "closed-year"})
         assert r.status_code == 200, r.text
         p = _ok(a.get(f"/ui/api/tax-books/{book['id']}/panels")).json()
-        (listed,) = [i["text"] for i in p["issues"] if i["kind"] == "changed-after-filing"]
+        (listed,) = [plain(i["text"]) for i in p["issues"] if i["kind"] == "changed-after-filing"]
         assert listed.startswith("Realized gains changed by +$300.00 after the federal return")
     finally:
         clock.fix(None)
@@ -389,7 +394,12 @@ def test_a_closed_years_question_is_asked_of_the_whole_save_once_its_others_are_
     r = send(confirm)
     assert asked(r) == ["closed-year"]
     # IBM's sale gains $10 more and MSFT's $50: the question names both.
-    assert "realized gains of 2025 by +$60.00" in r.json()["asks"][0]["message"], r.text
+    ask = r.json()["asks"][0]
+    assert "realized gains of 2025 by +$60.00" in plain(
+        {"text": ask["message"], "amounts": ask["amounts"]}
+    ), r.text
+    # The year's move is data beside the words, never written into them (S12.3).
+    assert "{0:+}" in ask["message"] and "$" not in ask["message"]
     confirm += [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
     _ok(send(confirm))
     assert w.gains() - before == w.listed() == Decimal(60)

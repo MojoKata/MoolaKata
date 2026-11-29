@@ -2,6 +2,7 @@
 // one with its fields, what it is attached to, and the transactions it may belong to.
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
+import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
@@ -293,10 +294,10 @@ export function ReceiptDialog({ close, id, account }) {
             : r.totalChecked === false && !rec.get('totalChecked')
             ? html`
               <${Attention} tone="warn" icon=${html`<${Icon} name="alert" />`}>The text and the
-                scan disagree: check the total. Text ${money(r.suggested.total?.value)} · scan ${r
+                scan disagree: check the total. Text ${html`<${Amt} v=${r.suggested.total?.value} />`} · scan ${r
                     .scanTotal === null
                   ? 'reads no total'
-                  : money(r.scanTotal)}<div class="toolbar" style=${{
+                  : html`<${Amt} v=${r.scanTotal} />`}<div class="toolbar" style=${{
                   margin: '8px 0 0',
                 }}>${[r.suggested.total?.value ?? null, r.scanTotal].filter((v) => v !== null).map((
                   /** @type {string} */ v,
@@ -306,7 +307,7 @@ export function ReceiptDialog({ close, id, account }) {
                       // Picked, it is the person's amount, as one typed is (S9.8.2.1.1).
                       rec.set('amount', v);
                       rec.set('totalChecked', true);
-                    }}>Use ${money(v)}</${Action}>
+                    }}>Use ${html`<${Amt} v=${v} />`}</${Action}>
                   `
                 )}</div></${Attention}>
             `
@@ -361,9 +362,9 @@ export function ReceiptDialog({ close, id, account }) {
             ? html`
               <div class="notice mt">
                 <${Icon} name="clip" />
-                <div><b>Attach to</b> ${r.matches[0].payee || 'a transaction'} · ${money(
-                  r.matches[0].amount,
-                )} · ${date(r.matches[0].date)} · ${r.matches[0].accountName}?
+                <div><b>Attach to</b> ${r.matches[0].payee || 'a transaction'} · ${html`<${Amt} v=${
+                  r.matches[0].amount
+                } />`} · ${date(r.matches[0].date)} · ${r.matches[0].accountName}?
                             <div class="toolbar" style=${{ margin: '8px 0 0' }}>${r.matches.map((
                               /** @type {any} */ m,
                               /** @type {number} */ i,

@@ -12,7 +12,8 @@ yesterday, a month ago and a year ago.
 
 ## Investments
 
-Brokerage and retirement accounts, valued at the latest daily close of what they hold.
+Brokerage, retirement, 529 and crypto accounts (exchanges and wallets), valued at the latest
+daily close of what they hold.
 
 ## Cash
 

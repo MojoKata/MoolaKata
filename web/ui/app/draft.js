@@ -7,6 +7,7 @@
 // Record with what only the browser needs (defaults, declared rules, values for display).
 
 import { signal } from '@preact/signals-core';
+import { refusal } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { api } from '../api/client.js';
 import { CREATES } from '../api/fields.js';
@@ -273,7 +274,7 @@ export class Record {
   /** For each field changed: the value it had, and the field whose change caused it. */
   #modified = /** @type {Map<string, { was: any, cause: string | null }>} */ (new Map());
   #tick = signal(0);
-  /** @type {Map<string | null, string>} */
+  /** @type {Map<string | null, import('../kit/amount.js').Words>} */
   #errors = new Map();
   /** What was typed in a field, kept as typed while it is being edited. @type {Map<string, string>} */
   #typed = new Map();
@@ -541,7 +542,11 @@ export class Record {
     return out;
   }
 
-  /** The refusal at a field (`null` for the record as a whole). @param {string | null} name */
+  /**
+   * The refusal at a field (`null` for the record as a whole), its amounts kept (S12.3).
+   * @param {string | null} name
+   * @returns {import('../kit/amount.js').Words | null}
+   */
   error(name) {
     this.#tick.value;
     return this.#errors.get(name) || null;
@@ -553,7 +558,7 @@ export class Record {
     return [...this.#errors].map(([field, message]) => ({ field, message }));
   }
 
-  /** @param {string | null} name @param {string} message */
+  /** @param {string | null} name @param {import('../kit/amount.js').Words} message */
   refuse(name, message) {
     this.#errors.set(name, message);
     this.#tick.value++;
@@ -695,7 +700,7 @@ export class Draft {
   #tick = signal(0);
   /** The questions the last save asked (S12.15.4). @type {any[]} */
   asks = [];
-  /** A refusal that belongs to no record. @type {string | null} */
+  /** A refusal that belongs to no record. @type {import('../kit/amount.js').Words | null} */
   formError = null;
   /** Whether the last save was refused for want of the password again (S13.7.2). */
   reauth = false;
@@ -931,8 +936,8 @@ export class Draft {
         (err.errors || []).some((/** @type {any} */ x) => x.code === 'reauth-required');
       for (const x of err.errors || []) {
         const r = x.id ? this.get(x.id) : null;
-        if (r) r.refuse(x.field, x.message);
-        else this.formError = x.message;
+        if (r) r.refuse(x.field, refusal(x));
+        else this.formError = refusal(x);
       }
       if (!(err.errors || []).length) this.formError = err.message;
       this.#tick.value++;

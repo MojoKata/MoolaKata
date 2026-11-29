@@ -10,7 +10,7 @@ from .. import clock
 from ..money import grouped
 from ..store import scoping
 from ..taxes import books, closed, dependents, exports, panels
-from .conventions import ExactRoute, Model, Money, Quantity, Ratio
+from .conventions import ExactRoute, Model, Money, Quantity, Ratio, SaidText, plain
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["taxes"])
@@ -96,7 +96,7 @@ class ContributionOut(Model):
     personTotal: Money
     across: str | None
     over: bool
-    note: str
+    note: SaidText
     # A Roth IRA's: the most the return's MAGI allows its owner in Roth IRAs, once the MAGI and
     # the filing status are known, and whether what they put in theirs passes it (S8.6).
     rothAllowed: Money | None = None
@@ -171,7 +171,7 @@ class GivingOut(Model):
     apart: list[DonationRow]  # QCDs, grants, gifts to non-deductible organisations
     deductibleTotal: Money
     missingAcks: int
-    notes: list[str]
+    notes: list[SaidText]
 
 
 class EducationOut(Model):
@@ -233,7 +233,7 @@ class ResidenceOut(Model):
 
 class IssueOut(Model):
     kind: str
-    text: str
+    text: SaidText
     link: str | None
 
 
@@ -262,7 +262,7 @@ class Panels(Model):
     education: list[EducationOut]
     students: list[StudentOut]  # dependent students (S8.14.5.3)
     giftTax: list[GiftTaxOut]
-    elections: list[str]
+    elections: list[SaidText]
     loans: list[LoanOut]
     residences: list[ResidenceOut]
     issues: list[IssueOut]
@@ -556,7 +556,7 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
                 [
                     f"Deductible: {grouped(p.giving.deductibleTotal)}; "
                     f"{p.giving.missingAcks} acknowledgements missing.",
-                    *p.giving.notes,
+                    *(plain(n) for n in p.giving.notes),
                 ],
             ),
             (
@@ -582,11 +582,11 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
                         f"{grouped(g.exclusion)} exclusion"
                         for g in p.giftTax
                     ),
-                    *p.elections,
+                    *(plain(e) for e in p.elections),
                 ]
                 or ["None."],
             ),
-            ("To look at", [i.text for i in p.issues] or ["Nothing."]),
+            ("To look at", [plain(i.text) for i in p.issues] or ["Nothing."]),
         ]
         body = exports.pdf(f"Tax summary {b.year}: {filers}", sections)
         return _download(body, f"tax-summary-{b.year}.pdf", "application/pdf")

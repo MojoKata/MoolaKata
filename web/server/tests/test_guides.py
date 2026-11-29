@@ -159,3 +159,132 @@ def test_the_wallet_and_loan_guides_say_the_rules_the_ledger_applies():
     assert "aren’t a transfer yet or filed under another category" in mock
     assert "once two reads in a row miss it" in mock
     assert "'spin', '1-1000'" not in mock
+
+
+def sections(name: str) -> dict[str, str]:
+    """A guide's headings, each with its text on one line."""
+    parts = re.split(r"^## (.+)$", (GUIDES / f"{name}.md").read_text(), flags=re.M)
+    return {h.strip(): " ".join(t.split()) for h, t in zip(parts[1::2], parts[2::2], strict=True)}
+
+
+def test_the_settings_guides_name_the_rows_and_links_the_screens_have():
+    """S16.13: Key Storage has no *Unlocked* row; its *Recovery phrase* row says when the
+    phrase was last confirmed and how. S16.2: a written email's link works an hour for a
+    reset, a week for an invitation and a day for the rest. The mockup follows."""
+    keys = sections("settings-keys")
+    assert "Unlocked" not in keys
+    assert "last confirmed and how" in keys["Recovery phrase"]
+    assert "`moolakata keys unlock`" in keys["Recovery phrase"]
+    written = " ".join((GUIDES / "dialog-written-email.md").read_text().split())
+    assert "an hour for a password reset, a week for an invitation, a day for the rest" in written
+    mock = MOCKUP.read_text()
+    assert 'id="h-unlocked"' not in mock and '"grow dim">Unlocked<' not in mock
+    assert "when the phrase was last confirmed and how" in mock
+
+
+# Each kind of alert the alerts task raises, and the words the Alerts guide says it in.
+ALERT_WORDS = {
+    "source-failing": (
+        "a price source, the bitcoin explorer or node, email, or a linked server failing",
+        "their wallets' explorer or node failing",
+    ),
+    "link-refusing": ("a linked server whose data is refused",),
+    "link-refused": ("one that refuses what this server sent",),
+    "link-broken": ("one marked broken",),
+    "link-certificate": ("one whose certificate changed",),
+    "link-key-waiting": ("a first share waiting for its access key",),
+    "node-certificate": ("the bitcoin node showing a certificate other than the one trusted",),
+    "connector-locked": ("the MoolaKata Connector locked",),
+    "connector-silent": ("not heard from for 15 minutes",),
+    "connector-moved": ("reporting from a new address",),
+    "connection-failing": ("a Connection needing a sign-in or failing",),
+    "backup-failed": ("a failed backup",),
+    "phrase-check": ("the yearly check of the master key's recovery phrase",),
+    "key-rotation": ("its rotation once due",),
+    "break-glass": ("a break-glass code asked for on the host",),
+    "reader-sandbox": ("the receipt reader running without its file sandbox",),
+    "statement-overdue": ("the next statement or import overdue",),
+    "reconcile-mismatch": ("a balance that has disagreed with the institution's for a week",),
+    "off-chain": ("a wallet transaction the chain has dropped",),
+    "option-expired": ("an option past its expiry that wasn't settled",),
+    "statement-value-old": ("a holding still valued from an older statement",),
+    "import-left-out": ("a loan's rows an import left out",),
+    "share-asked": ("a request to share a private person they made",),
+    "occasion": ("an occasion within its lead time",),
+    "option-expiring": ("an option expiring within a week",),
+    "pledge-due": ("a pledge due",),
+    "projection-behind": ("an active projection falling behind",),
+    "cash-short": ("the budget's cash running short before payday",),
+}
+
+
+def test_the_alerts_guides_name_every_cause_the_alerts_task_raises():
+    """S12.11.1: the Alerts guide says what raises an alert, for admins, an account's owner
+    and everyone, every kind the task raises; Settings › Alerts' threshold delays the
+    explorer or node and linked servers as well as prices and email; the Dashboard's
+    *Investments* sums brokerage, retirement, 529 and crypto accounts. The mockup follows."""
+    code = (paths.ROOT / "web/server/src/moolakata/alerts.py").read_text()
+    assert set(re.findall(r'kind="([a-z-]+)"', code)) == set(ALERT_WORDS)
+    alerts = sections("alerts")["Open"]
+    for kind, words in ALERT_WORDS.items():
+        assert all(w in alerts for w in words), kind
+    threshold = sections("settings-alerts")["Alert when a source has failed for {#alert-source}"]
+    assert "the bitcoin explorer or node, email, or a linked server" in threshold
+    investments = sections("dashboard")["Investments"]
+    assert "Brokerage, retirement, 529 and crypto accounts" in investments
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "a sync source failing" not in mock
+    assert "the budget’s cash running short before payday" in mock
+    assert "Brokerage, retirement, 529 and crypto accounts" in mock
+
+
+def test_the_reconcile_guides_say_the_rules_s1_11_sets():
+    """S1.11.3 names the first parting row; S1.11.5: a duplicate is also two rows a file gave
+    one id; S1.3.3.8.1: half a percent or $1, whichever is more; S1.11.7.1: the full
+    defaults; a card's import flips purchases only when its mapping says so."""
+    rec = sections("account-reconcile")
+    assert "named by its date, payee and amount" in rec["Mismatch"]
+    assert "or two rows the file gave the same id" in rec["Possible duplicate"]
+    assert "half a percent or $1, whichever is more" in rec["Statement Values {#value-checks}"]
+    expected = sections("account-settings")["Statements expected {#statements-expected}"]
+    for words in ("crypto exchanges", "donor-advised funds", "`cash`", "watched wallets",
+                  "physical assets"):  # fmt: skip
+        assert words in expected, words
+    card = " ".join((GUIDES / "account-credit-card.md").read_text().replace("\n> ", " ").split())
+    assert "flips them when its mapping says **Spending is positive**" in card
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "within half a percent counts" not in mock
+    assert "quarterly for 401(k)s, 403(b)s, 457(b)s, 529s and donor-advised funds" in mock
+
+
+def test_the_budget_guides_say_what_takes_from_to_budget_and_what_compare_shows():
+    """S7.13.4: money leaving the budget's accounts takes from To Budget, as do a left-out
+    purchase and an overspent line taken from next month's; S7.12.3: Compare's totals, To
+    Budget, reserves by balance and the lines where the two part."""
+    to_budget = sections("budgets-month")["To Budget {#to-budget}"]
+    assert "only assigning money takes from it" not in to_budget
+    for words in ("money leaving the budget's accounts", "a purchase left out of the budget",
+                  "take from next month's To Budget"):  # fmt: skip
+        assert words in to_budget, words
+    compare = " ".join((GUIDES / "budgets-compare.md").read_text().split("## ")[0].split())
+    assert "with the totals and, for an envelope budget, its To Budget" in compare
+    assert "A reserve's Left is its balance" in compare and "**differs**" in compare
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "a reserve’s balance as its Left, the totals" in mock
+
+
+def test_the_tax_guides_say_what_is_carried_and_how_a_payment_is_matched():
+    """S8.14.3: only the filers change what a book counts; S8.17: last year's result and
+    the carryover applied to the Summary's net; S8.15.5: a payment's transaction."""
+    summary = sections("taxes-summary")
+    assert "Only the book's filers change what it counts" in summary["Accounts Counted"]
+    last = summary["From Last Year"]
+    assert "each filing's result (the refund or the amount owed)" in last
+    assert "applied to the Summary's net capital gain or loss" in last
+    assert (
+        "**Paid in**, the transaction that paid it"
+        in sections("dialog-filing")["Estimated Payments"]
+    )
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "<b>Paid in</b>, the transaction that paid it" in mock
+    assert "with each filing’s result: the refund or the amount owed" in mock

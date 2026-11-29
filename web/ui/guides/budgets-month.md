@@ -33,8 +33,9 @@ charged to a card beyond an envelope's money, named *on cards, not backed*.
 ## To Budget {#to-budget}
 
 In an envelope budget, the money in its accounts not yet handed out: the cash, less what the
-envelopes hold and what is set aside for the cards. Income adds to it; only assigning money takes from
-it. Below zero, more is assigned than there is. **Assign** moves some to an envelope.
+envelopes hold and what is set aside for the cards. Income adds to it. Assigning money takes from it,
+and so does money leaving the budget's accounts, a purchase left out of the budget, and an
+overspent line set to take from next month's To Budget. Below zero, more is assigned than there is. **Assign** moves some to an envelope.
 
 ## Categories
 

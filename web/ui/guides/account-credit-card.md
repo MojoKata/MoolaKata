@@ -5,4 +5,5 @@
 
 @@ settings
 
-> Card exports often show purchases as positive: the import flips them.
+> Card exports often show purchases as positive: the import flips them when its mapping says
+> **Spending is positive**.

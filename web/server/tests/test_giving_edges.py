@@ -4,7 +4,7 @@ price, shares into a fund, and the pace of a year past or to come."""
 
 import pytest
 from conftest import make_user, sign_in
-from edits import _save, change, create, giving_plan, make, new_id, remove, saved, share
+from edits import _save, change, create, giving_plan, make, new_id, plain, remove, saved, share
 from test_accounts import add, new_account
 from test_giving import T0, _cat, org
 
@@ -285,7 +285,7 @@ def test_only_an_item_over_5000_needs_an_appraisal(jane):
     for amount, what in (("6000", "A piano"), ("400", "Two bags of clothes")):
         made(make(jane, "Dnatn", date="2026-05-01", kind="goods", organisationId=shop["id"],
                   amount=amount, description=what))  # fmt: skip
-    notes = jane.get("/ui/api/giving").json()["notes"]
+    notes = [plain(n) for n in jane.get("/ui/api/giving").json()["notes"]]
     assert [n for n in notes if "appraisal" in n] == [
         "A piano to Goodwill is over $5,000: it needs a qualified appraisal."
     ]

@@ -25,6 +25,7 @@ from .conventions import (
     Model,
     Money,
     Ratio,
+    SaidText,
 )
 from .deps import Caller, admin, caller, server
 
@@ -42,7 +43,7 @@ class ProjectionRow(Model):
     ownerName: str
     builtOn: dict
     builtOnLabel: str
-    headline: str
+    headline: SaidText
     status: str | None
     shown: bool
     sharedWith: int
@@ -778,7 +779,7 @@ class Plan(Model):
     name: str
     goal: str
     status: str | None
-    headline: str
+    headline: SaidText
     actual: list[tuple[str, Money]]  # exact, as the tracking is (S6.9)
     baseline: list[tuple[str, Money]]
     sharedBy: str | None

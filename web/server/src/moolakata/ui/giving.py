@@ -34,6 +34,7 @@ from .conventions import (
     Money,
     Quantity,
     Ratio,
+    SaidText,
 )
 from .deps import Caller, caller, server
 
@@ -104,7 +105,7 @@ class GivingView(Model):
     history: list[YearPct]
     funds: list[FundOut]
     missingAcks: int
-    notes: list[str]
+    notes: list[SaidText]
 
 
 def _plan_out(s, p: GivingPlan, held: Perms) -> PlanOut:

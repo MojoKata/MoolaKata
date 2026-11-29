@@ -9,11 +9,6 @@ never stored, entered when the server starts, and changed with **Rotate**.
 
 A short name for the key that reveals nothing about it, such as `mk-3f9a…c21e`.
 
-## Unlocked
-
-When the phrase was last entered. The server locks again at every restart, until someone
-enters the phrase on the locked screen or with `moolakata keys unlock` on the host.
-
 ## Encrypted under it
 
 The database, the receipt files and the secrets MoolaKata keeps, with their sizes and counts.
@@ -24,7 +19,10 @@ Passwords are hashed, not encrypted.
 The master key, written as 12 words. MoolaKata showed it once, on the welcome when the server
 was new, and never shows it again. Without it, the server can't start after a restart, and
 neither its data nor any backup can be opened. Keep it in two places, one of them offline. Each
-unlock confirms the phrase; check every copy once a year with **Verify Key**.
+unlock confirms the phrase; check every copy once a year with **Verify Key**. Under it, when the
+phrase was last confirmed and how: by the unlock, with **Verify Key**, or with
+`moolakata keys verify` on the host. The server locks again at every restart, until someone
+enters the phrase on the locked screen or with `moolakata keys unlock` on the host.
 
 ## Verify Key
 

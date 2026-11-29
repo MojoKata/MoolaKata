@@ -558,6 +558,31 @@ def test_a_readers_tax_book_opens_what_holds_more_than_its_row(browser, househol
     page.close()
 
 
+def test_a_helper_with_write_sees_a_books_accounts_off_saying_why(browser, household, reader):
+    """S8.14.3: a helper edits filings, never what the book counts: Leave Out and Count It are
+    shown off to one with write, saying why, as the server refuses them (`filers-only`)."""
+    h = household
+    book = h.extra["book"]["id"]
+    made(make(h.c, "TxBkA", bookId=book, accountId=h.checking["id"], counted=False))
+    made(share(h.c, "tax-book", book, users={reader["id"]: "write"}))
+    try:
+        page, problems = signed_in_as_reader(
+            browser, h, "/ui/taxes/summary", '.list-item button:has-text("Count It")'
+        )
+        why = "Only its owner changes its settings"
+        for name in ("Count It", "Leave Out"):
+            b = page.locator(f'.list-item button:has-text("{name}")').first
+            assert b.get_attribute("aria-disabled") == "true", name
+            assert b.get_attribute("data-tip") == why, name
+        assert problems == []
+        page.close()
+    finally:
+        made(share(h.c, "tax-book", book, users={reader["id"]: "read"}))
+        row = h.c.get(f"/ui/api/tax-books/{book}").json()
+        [a] = [x for x in row["leftOut"] if x["id"] == h.checking["id"]]
+        made(remove(h.c, "TxBkA", {"id": a["rowId"], "version": a["rowVersion"]}))
+
+
 def test_a_readers_giving_rows_that_show_all_have_no_tool(browser, household, reader):
     """S12.19.5: an organisation with nothing more than its row, read, has no tool."""
     h = household

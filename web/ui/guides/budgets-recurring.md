@@ -5,6 +5,8 @@ accounts. Each shows how often it comes, its next expected date and its usual am
 keep to the calendar: a bill on the 1st is next due on the 1st, one on the 15th and the last day
 on those days, whatever the month's length.
 
+![Budgets: Recurring](shots/budgets-recurring.png)
+
 **missed** means the next one is late; **higher** or **lower** means the last one moved from the
 usual amount by 5% or more. A payee needs three or more payments at a weekly, two-weekly, twice-monthly,
 monthly, quarterly or yearly interval to show here.

@@ -4,6 +4,8 @@ Your rules for the transactions you import: each says what a payee looks like an
 when one matches. They are yours alone, never shared, and never sent to a linked server. The
 list is on the left; the rule you choose is on the right.
 
+![Transactions: Rules](shots/transactions-rules.png)
+
 ## First match wins {#first-match}
 
 A transaction takes the first rule, top to bottom, that it matches, so a narrow rule goes above a

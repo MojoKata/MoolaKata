@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import make_user
+from edits import plain
 from sqlalchemy import select
 
 from moolakata import ids
@@ -659,7 +660,7 @@ def test_each_kind_of_account_expects_its_forms(st, type, moves, forms):
     got = books.expected(st.s, st.book())
     assert [e.form for e in got] == forms
     assert all((e.issuer, e.accountId) == ("Inst", a.id) for e in got)
-    assert all(e.why.startswith("From Acct: ") and e.document is None for e in got)
+    assert all(plain(e.why).startswith("From Acct: ") and e.document is None for e in got)
 
 
 def test_the_forms_say_why_and_name_the_institution_or_else_the_account(st):
@@ -676,7 +677,7 @@ def test_the_forms_say_why_and_name_the_institution_or_else_the_account(st):
         st.txn(a, dt.date(2026, 6, 1), "-1")
         st.txn(a, dt.date(2026, 6, 1), "1")
     got = books.expected(st.s, st.book())
-    assert sorted((e.form, e.issuer, e.why) for e in got) == [
+    assert sorted((e.form, e.issuer, plain(e.why)) for e in got) == [
         ("1098", "Home loan", "From Home loan: mortgage interest"),
         ("1098-E", "Loan", "From Loan: student-loan interest"),
         ("1099 (composite)", "Taxable", "From Taxable: a taxable brokerage account"),
@@ -739,7 +740,9 @@ def test_a_bank_account_expects_a_1099_int_from_10_of_interest(st, type):
     assert books.expected(st.s, b) == []
     st.txn(a, dt.date(2026, 4, 1), "0.01", kind="interest")
     got = books.expected(st.s, b)
-    assert [(e.form, e.why) for e in got] == [("1099-INT", "From Bank: $10 or more of interest")]
+    assert [(e.form, plain(e.why)) for e in got] == [
+        ("1099-INT", "From Bank: $10 or more of interest")
+    ]
 
 
 def test_last_years_received_documents_are_expected_again_unless_already_expected(st):
@@ -757,7 +760,7 @@ def test_last_years_received_documents_are_expected_again_unless_already_expecte
     st.document(last, "1099-INT", account=two)
     st.document(last, "1099-B", issuer="Gone", deleted=True)
     got = books.expected(st.s, st.book(2026, fromLastYear=True))
-    assert [(e.form, e.issuer, e.why) for e in got] == [
+    assert [(e.form, e.issuer, plain(e.why)) for e in got] == [
         ("1098", "Rocket", "From Home: mortgage interest"),
         ("1099 (composite)", "Fidelity", "From Taxable: a taxable brokerage account"),
         ("W-2", "Acme", "Received in 2025"),
@@ -781,7 +784,7 @@ def test_a_form_last_year_from_another_account_or_issuer_is_expected_again(st):
     st.document(last, "1099 (composite)", issuer="Vanguard")
     got = books.expected(st.s, st.book(2026, fromLastYear=True, owner="john",
                                        filers={"jane": True}))  # fmt: skip
-    assert [(e.issuer, e.why) for e in got] == [
+    assert [(e.issuer, plain(e.why)) for e in got] == [
         ("Fidelity", "From Taxable: a taxable brokerage account"),
         ("Vanguard", "Received in 2025"),
     ]
@@ -793,7 +796,7 @@ def test_a_student_dependent_expects_a_1098_t_unless_last_years_stands_for_them(
     b = st.book(2026, fromLastYear=True)
     st.dependent(b, "Ann", 2006, student=True)
     st.dependent(b, "Ben", 2008, student=False)
-    assert [(e.form, e.issuer, e.why) for e in books.expected(st.s, b)] == [
+    assert [(e.form, e.issuer, plain(e.why)) for e in books.expected(st.s, b)] == [
         ("1098-T", "State U", "Received in 2025"),
     ]
     st.dependent(b, "Cat", 2007, student=True)
@@ -1106,7 +1109,7 @@ def test_a_stand_in_lot_is_an_issue_crypto_first(st):
                    asOf=dt.date(2026, 1, 31), quantity=D(10)))  # fmt: skip
     st.put(Holding(id=ids.new_id("Hold"), accountId=ex.id, instrumentId=btc.id,
                    asOf=dt.date(2026, 2, 28), quantity=D("0.5")))  # fmt: skip
-    got = [(i.kind, i.text, i.link) for i in panels.issues(st.s, b, [])]
+    got = [(i.kind, plain(i.text), i.link) for i in panels.issues(st.s, b, [])]
     said = "as a statement reported it: when it was bought, and its basis, aren't known"
     assert got == [
         ("acquired-unknown", f"Exchange: 0.5 BTC held on Feb 28, 2026, {said}",

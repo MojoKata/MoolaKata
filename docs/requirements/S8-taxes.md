@@ -199,9 +199,10 @@ produces worksheets and exports. It never files, and says so (R1.16).
        them.
 17. **Carried forward**: on each filing, the figures next year needs, typed from the filed
     return: adjusted gross income (needed to sign next year's e-filed return), total tax, the
-    refund or amount owed, the overpayment applied, capital-loss carryovers (short and long
-    term), the Form 8606 basis, and charitable-contribution carryovers. The next tax book
-    shows them under **From last year**, from each of last year's books (S8.14.4) with whose it
+    overpayment applied, capital-loss carryovers (short and long term), the Form 8606 basis,
+    and charitable-contribution carryovers; the refund or amount owed is the filing's own
+    result (S8.15.4). The next tax book shows them, the result among them, under **From last
+    year**, from each of last year's books (S8.14.4) with whose it
     was. It also puts the capital-loss carryover in its Summary and the 8606 basis in the
     backdoor-Roth figures (S8.6), and shows last year's total tax beside the estimated
     payments: joint after separate, the two returns' carryovers and total tax are added, and

@@ -1,6 +1,7 @@
 // The projections built on one portfolio or one account (requirements S6.8.2): shown on its
 // own page, beside the Projections screen.
 import { html } from '../app/html.js';
+import { said } from '../kit/amount.js';
 import { useList } from '../app/hooks.js';
 import { Empty } from '../kit/state.js';
 
@@ -31,7 +32,7 @@ export function PlansFor({ kind, id, all = false }) {
               r.status && r.status !== 'untracked' ? r.status : 'active'
             }</span>`
             : html`<span class="pill">scenario</span>`
-        }<div class="row-more">${r.headline}</div></div></a>`
+        }<div class="row-more">${said(r.headline)}</div></div></a>`
       )}
     </div>
   `;

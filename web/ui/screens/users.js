@@ -2,6 +2,7 @@
 // the built-in Admins group.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
+import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useList, useSubmit } from '../app/hooks.js';
 import { ago } from '../kit/format.js';
@@ -277,7 +278,7 @@ function SignupRequest({ r, groups, done }) {
       <div
         class="grow">${r.displayName} · ${r.email}<div class="small dim">${r
           .username} · sign-up · ${ago(r.confirmedAt)}</div>${decide.error
-          ? html`<div class="err">${decide.error.message}</div>`
+          ? html`<div class="err">${said(decide.error.message)}</div>`
           : null}</div>
       <select class="in" style=${{ maxWidth: '150px' }} aria-label=${'Group for ' + r.displayName}
         data-help="request-group" value=${group}
@@ -387,7 +388,7 @@ function GroupPicker({ groups, ids, setIds, error }) {
       <span class="grow">${g.name}</span></label>`
     )
   }
-    ${error ? html`<div class="err">${error}</div>` : null}</fieldset>`;
+    ${error ? html`<div class="err">${said(error)}</div>` : null}</fieldset>`;
 }
 
 /** @param {{ close: (v?: any) => void, users: any[], group?: any }} p */
@@ -426,7 +427,7 @@ function GroupDialog({ close, users, group }) {
                   class="grow">${u.displayName}</span></label>`
             )}
             ${rec.error('memberIds')
-              ? html`<div class="err">${rec.error('memberIds')}</div>`
+              ? html`<div class="err">${said(rec.error('memberIds'))}</div>`
               : null}</fieldset>
         `
         : null}

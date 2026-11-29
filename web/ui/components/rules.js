@@ -6,9 +6,9 @@ import { effect, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { money } from '../kit/format.js';
 import { confirmAction } from '../kit/confirm.js';
 import { useDialogGuide, useGuide } from './help.js';
 import { FormError } from '../kit/fields.js';
@@ -24,21 +24,24 @@ import { CategoryField } from './categories.js';
 const DIRECTIONS = [['any', 'Money in or out'], ['out', 'Money out'], ['in', 'Money in']];
 const RULES = '/ui/transactions/rules';
 
-/** @param {any} r */
+/** What a rule matches, its amounts drawn as amounts (S12.3). @param {any} r */
 function when(r) {
+  /** @type {any[]} */
   const parts = [r.payeeMatch.toLowerCase().startsWith('re:') ? r.payeeMatch : `“${r.payeeMatch}”`];
+  const lo = html`<${Amt} v=${r.amountMin} />`;
+  const hi = html`<${Amt} v=${r.amountMax} />`;
   if (r.amountMin != null || r.amountMax != null) {
     parts.push(
       r.amountMin != null && r.amountMax != null
-        ? `${money(r.amountMin)}–${money(r.amountMax)}`
+        ? html`${lo}–${hi}`
         : r.amountMin != null
-        ? `${money(r.amountMin)} or more`
-        : `up to ${money(r.amountMax)}`,
+        ? html`${lo} or more`
+        : html`up to ${hi}`,
     );
   }
   if (r.direction !== 'any') parts.push(r.direction === 'in' ? 'money in' : 'money out');
   if (r.accountId) parts.push(`in ${r.accountName}`);
-  return parts.join(' · ');
+  return parts.map((x, i) => html`${i ? ' · ' : ''}${x}`);
 }
 
 /** @param {any} r */

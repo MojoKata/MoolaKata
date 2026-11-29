@@ -6,7 +6,7 @@ import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date } from '../kit/format.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { errAt, Field, FormError, Input, Select, SwitchRow, TypedInput } from '../kit/fields.js';
 import { check, KINDS } from '../kit/kinds.js';
@@ -512,7 +512,7 @@ function Saved({ a, canWrite, f, plans, reload, load, refused }) {
               <div class="grow">${p.name}<div class="small dim">${p
                   .following
                 ? html`the plan you're following, since ${date(p.followingSince)} ·${' '}`
-                : null}${p.headline}</div></div>
+                : null}${said(p.headline)}</div></div>
               <button class="btn sm" onClick=${() => load(p.inputs)}>Show</button>
               <${Action} class=${'btn sm' + (p.following ? ' primary' : '')}
                 why=${canWrite ? null : READ_ONLY}

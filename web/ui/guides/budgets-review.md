@@ -3,6 +3,8 @@
 Last month's loose ends, each with its action: what was overspent, what is to move, what is left in
 To Budget, and what waits to be sorted.
 
+![Budgets: Review](shots/budgets-review.png)
+
 ## Month
 
 The month the budget's other tabs show.

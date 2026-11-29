@@ -13,6 +13,7 @@ from edits import (
     make,
     new_id,
     option_trade,
+    plain,
     remove,
     saved,
     sell,
@@ -302,7 +303,7 @@ def test_a_roth_contribution_is_flagged_past_what_the_typed_magi_allows(jane):
     [c] = panels(jane, b)["retirement"]["contributions"]
     # 8,600 (with the catch-up) × 8,000 / 15,000 = 4,586.67, raised to the next $10.
     assert (c["rothAllowed"], c["rothOver"]) == ("4590.00", False)
-    assert c["note"].endswith(
+    assert plain(c["note"]).endswith(
         "partly eligible for a Roth IRA at the MAGI typed ($160,000.00): at most $4,590.00, "
         "the phase-out running $153,000 to $168,000"
     )
@@ -377,7 +378,7 @@ def test_a_possible_wash_sale_is_an_issue_linking_to_the_wash_sales(jane):
     p = panels(jane, book(jane))
     [w] = p["washes"]
     assert w["review"] and w["symbol"] == "MSFT"
-    got = [(i["text"], i["link"]) for i in p["issues"] if i["kind"] == "possible-wash-sale"]
+    got = [(plain(i["text"]), i["link"]) for i in p["issues"] if i["kind"] == "possible-wash-sale"]
     assert got == [
         (
             "Possible wash sale: MSFT sold at a loss of $5,000.00 on Sep 1 in Brokerage, "
@@ -787,7 +788,7 @@ def test_an_hsa_counts_its_employers_money_against_its_coverages_limit(server, f
     b = book(c)
     [x] = panels(c, b)["retirement"]["contributions"]
     assert x["contributed"] == "5500.00" and x["limit"] == "9750.00", "family 8,750 + 1,000"
-    assert "set the coverage" in x["note"]
+    assert "set the coverage" in plain(x["note"])
     r = edit(c, "Acct", f"/ui/api/accounts/{hsa['id']}", hsaCoverage="self")
     assert r.status_code == 200, r.text
     [x] = panels(c, b)["retirement"]["contributions"]

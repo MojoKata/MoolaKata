@@ -8,6 +8,7 @@ import datetime as dt
 from decimal import Decimal as D
 
 import pytest
+from edits import plain
 from sqlalchemy import select
 
 from moolakata import clock, ids, valuation
@@ -185,7 +186,7 @@ def test_a_limit_takes_the_catch_up_its_owners_age_reaches(db, type_, age, limit
         _acct(s, u, "Plan", type_)
         b = _book(s, u)
     [c] = _retirement(db, b).contributions
-    assert (c.limit, c.note, c.contributed) == (D(limit), note, 0)
+    assert (c.limit, plain(c.note), c.contributed) == (D(limit), note, 0)
     label = panels.atypes.LABELS[type_]
     assert (c.account, c.kind, c.owner, c.ownerId) == ("Plan", label, "Ann", u)
 
@@ -206,7 +207,7 @@ def test_an_hsas_limit_is_its_coverages_with_1000_more_at_55(db, coverage, age, 
         _acct(s, u, "HSA", "hsa", hsaCoverage=coverage)
         b = _book(s, u)
     [c] = _retirement(db, b).contributions
-    assert (c.limit, c.note, c.group) == (D(limit), note, "hsa")
+    assert (c.limit, plain(c.note), c.group) == (D(limit), note, "hsa")
 
 
 def test_the_hsa_catch_up_is_the_years_figure_as_corrected(db):
@@ -279,7 +280,7 @@ def test_a_roth_contribution_is_read_against_the_magi_by_the_filing_status(
                          form="Form 1040", filingStatus=status))  # fmt: skip
         s.flush()
     [c] = _retirement(db, b).contributions
-    got = (c.note, c.rothAllowed, c.rothTotal > c.rothAllowed if c.rothAllowed is not None
+    got = (plain(c.note), c.rothAllowed, c.rothTotal > c.rothAllowed if c.rothAllowed is not None
            else False)  # fmt: skip
     assert got == (note, None if allowed is None else D(allowed), over)
 
@@ -354,9 +355,9 @@ def test_what_counts_is_the_contribution_years_and_the_owners_alone_but_in_an_hs
         _txn(s, h, d(2025, 6, 1), "deposit", "999", contributionSource="employer")
         b = _book(s, u)
     c = {x.account: x for x in _retirement(db, b).contributions}
-    assert c["A 401k"].contributed == D("1650") and c["A 401k"].note == ""
+    assert c["A 401k"].contributed == D("1650") and plain(c["A 401k"].note) == ""
     assert c["B HSA"].contributed == D("2334.50")
-    assert c["B HSA"].note == "self-only coverage; 1,334.50 of it from the employer"
+    assert plain(c["B HSA"].note) == "self-only coverage; $1,334.50 of it from the employer"
 
 
 def test_an_account_with_no_contributions_still_shows_its_limit(db):
@@ -1152,7 +1153,9 @@ def test_a_529_and_its_student_as_stored(db):
     assert (row.distributions, row.expenses, row.notCovered) == (D(200), 0, D(200))
     assert (student.name, student.received1098T, student.withdrawals529) == ("Kid", True, 200)
     assert flagged == []
-    assert elections == ["Ann's 2026 five-year election to Kid 529: year 1 of 5, 2,000 a year"]
+    assert [plain(e) for e in elections] == [
+        "Ann's 2026 five-year election to Kid 529: year 1 of 5, $2,000 a year"
+    ]
     assert (loan.account, loan.interest, loan.pmi, loan.propertyTax) == ("Mortgage", 0, 0, 0)
     # Money, even with no payment in the year: exact amounts (S13.8.2), never a bare 0.
     assert {type(v) for v in (loan.interest, loan.pmi, loan.propertyTax)} == {D}
@@ -1198,9 +1201,9 @@ def test_gifts_over_the_exclusion_and_the_five_year_elections_still_running(db, 
     assert [(g.giver, g.person, g.given, g.exclusion) for g in flagged] == [
         ("Ann", f"Kid of {ann[-4:]}", D("20000"), D("19000"))
     ]
-    assert elections == [
-        "Ann's 2022 five-year election to Ann 529: year 5 of 5, 2,001 a year",
-        "Gran's 2026 five-year election to Ann 529: year 1 of 5, 19,000 a year",
+    assert [plain(e) for e in elections] == [
+        "Ann's 2022 five-year election to Ann 529: year 5 of 5, $2,001 a year",
+        "Gran's 2026 five-year election to Ann 529: year 1 of 5, $19,000 a year",
     ]
 
 

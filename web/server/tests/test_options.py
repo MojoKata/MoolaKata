@@ -6,7 +6,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, create, make, option_trade, remove, saved
+from edits import change, create, make, option_trade, plain, remove, saved
 from test_accounts import add, new_account
 
 from moolakata import clock
@@ -836,7 +836,8 @@ def _trade(c, acct, **changed):
 
 def _refused(r):
     assert r.status_code == 422, r.text
-    return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    return [(e["field"], e["code"], plain({"text": e["message"], "amounts": e.get("amounts", [])}))
+            for e in r.json()["errors"]]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -940,7 +941,10 @@ def test_every_contract_held_closes_even_after_its_expiry(jane, opened, kind):
 def test_an_option_trade_comes_to_its_cash_or_is_refused_saying_what(jane):
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
     r = _trade(jane, brk, quantity="20", amount="12799.00")
-    assert _refused(r) == [("amount", "amount-mismatch", "The trade comes to 12,799.35.")]
+    assert _refused(r) == [("amount", "amount-mismatch", "The trade comes to $12,799.35.")]
+    # Its amount is data beside the words, never written into them (S12.3).
+    (e,) = r.json()["errors"]
+    assert (e["message"], e["amounts"]) == ("The trade comes to {0}.", ["12799.35"])
 
 
 def test_an_option_trade_is_saved_with_its_contract_payee_and_who_made_it(server, jane):

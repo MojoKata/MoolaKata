@@ -24,6 +24,7 @@ from pydantic import (
 
 from .. import exactjson, ids, money
 from ..errors import Problem
+from ..said import Said, words
 
 
 class Sent(Decimal):
@@ -194,6 +195,37 @@ class Model(BaseModel):
     """Every request and response body: camelCase as in the database, no extra fields."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=False)
+
+
+class SaidOut(Model):
+    """Words that name amounts (S12.3): `{0}`, `{1:+}`, `{2:0}` mark where each amount goes,
+    signed or in whole dollars; the browser draws each as an amount."""
+
+    text: str
+    amounts: list[Money]
+
+    def plain(self) -> str:
+        """Its words with the amounts written in, for a printed export."""
+        return Said(self.text, tuple(self.amounts)).plain()
+
+
+def said_out(x: Said | str) -> str | SaidOut:
+    """Words as sent: text when they name no amount, else the words and their amounts."""
+    w = words(x)
+    return SaidOut(text=w.text, amounts=list(w.amounts)) if w.amounts else w.text
+
+
+def plain(x: str | SaidOut) -> str:
+    """Words as sent, written out for a printed export."""
+    return x if isinstance(x, str) else x.plain()
+
+
+# A field of words that may name amounts (S12.3): given text or Said, sent as text when it
+# names none, else as SaidOut.
+SaidText = Annotated[
+    str | SaidOut,
+    BeforeValidator(lambda v: said_out(v) if isinstance(v, str | Said) else v),
+]
 
 
 class Access(Model):

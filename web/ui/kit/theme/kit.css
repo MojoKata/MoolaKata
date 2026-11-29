@@ -348,6 +348,20 @@
     flex: 1;
     min-width: 0;
   }
+  /* A list whose chosen option names an amount, in privacy mode: the amount beside it (S12.3). */
+  .sel-priced {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sel-priced > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .sel-amount {
+    white-space: nowrap;
+  }
   .value-in.ends-1 input.in {
     padding-right: 34px;
   }

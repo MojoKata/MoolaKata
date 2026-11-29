@@ -11,11 +11,12 @@ from .. import access, budgets, figures, projections, valuation
 from ..ledger import expected, reconcile
 from ..ledger import types as atypes
 from ..prices import refresh as pricing
+from ..said import said
 from ..store import scoping
 from ..store.entities.accounts import Lot, Split, Transaction
 from ..store.entities.budgets import Budget
 from ..store.repos import ledger as repo
-from .conventions import ExactRoute, Model, Money
+from .conventions import ExactRoute, Model, Money, SaidText
 from .deps import Caller, caller, server
 from .portfolios import AllocationSlice
 from .sharing import counted_for
@@ -39,7 +40,7 @@ class GroupTotal(Model):
 class Attention(Model):
     kind: str
     count: int
-    text: str
+    text: SaidText  # its amounts drawn as such (S12.3)
     link: str
 
 
@@ -443,7 +444,9 @@ def _giving(s, c: Caller, today: dt.date) -> list[Attention]:
         Attention(
             kind="giving-behind",
             count=1,
-            text=f"Giving is ${behind:,.0f} behind pace · {given / goal * 100:.0f}% of the target",
+            text=said(
+                f"Giving is {{0:0}} behind pace · {given / goal * 100:.0f}% of the target", behind
+            ),
             link="/ui/giving",
         )
     ]

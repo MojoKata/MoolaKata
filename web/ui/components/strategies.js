@@ -8,7 +8,7 @@ import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { date, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
@@ -317,7 +317,7 @@ function AdjustDialog({ close }) {
                                             `contracts.${i}.root`,
                                           )
                                           ? html`<div class="err">${
-                                            errAt(save.error, `contracts.${i}.root`)
+                                            said(errAt(save.error, `contracts.${i}.root`))
                                           }</div>`
                                           : null}</td>
                           <td class="num"><input class="in num" style=${{ maxWidth: '90px' }}

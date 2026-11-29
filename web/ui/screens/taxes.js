@@ -4,11 +4,11 @@ import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { date, money } from '../kit/format.js';
+import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
@@ -244,7 +244,7 @@ function Summary({ b, done }) {
               /** @type {any} */ a,
             ) =>
               html`<div class="list-item"><span class="grow dim">${a.name}</span><${Action}
-                class="btn sm" why=${whyRead(b)} onClick=${() =>
+                class="btn sm" why=${whyNot(b, 'configurable')} onClick=${() =>
                 count.run(a, null).catch(() => {})}>Count It</${Action}></div>`
             )}
           `
@@ -281,6 +281,18 @@ function Summary({ b, done }) {
         ) =>
           html`<h4 style=${{ margin: '8px 0 4px' }}>${l.filing}<span class="small dim"
             style=${{ fontWeight: 400 }}> · ${l.filers}${l.joint ? ', joint' : ''}</span></h4>${
+            // The filing's own result, the refund or the amount owed (S8.17).
+            l.resultKind
+              ? html`<div class="list-item"><span class="grow dim">${
+                {
+                  refund: 'Refund',
+                  owed: 'Amount owed',
+                  none: 'Nothing due',
+                }[/** @type {'refund'} */ (l.resultKind)]
+              }</span>${
+                l.resultKind === 'none' ? null : html`<${Amt} v=${l.resultAmount} />`
+              }</div>`
+              : null}${
             CARRIED.filter(([k]) => l.figures[k] != null).flatMap(([k, label]) =>
               // Form 8606 is each filer's own: a joint return's basis, one for each (S8.17).
               (k === 'basis8606'
@@ -372,7 +384,7 @@ function Dependents({ b, done }) {
         html`
           <div class="mt">
             <${Attention} icon=${html`<${Icon} name="alert" />`}>${f.name}:${' '}
-            ${money(f.unearned)} unearned, above ${money(f.threshold)} · Form 8615 may
+            <${Amt} v=${f.unearned} /> unearned, above <${Amt} v=${f.threshold} /> · Form 8615 may
             apply</${Attention}></div>
         `
       )}
@@ -549,10 +561,11 @@ function Filings({ b, done }) {
                     </div>
                     ${f.payments.length
                       ? html`<div class="small dim mt">Estimated payments: ${
-                        f.payments.map((
-                          /** @type {any} */ p,
-                        ) => `Q${p.quarter} ${money(p.amount, { cents: false })}`).join(
-                          ' · ',
+                        f.payments.map((/** @type {any} */ p, /** @type {number} */ i) =>
+                          html`
+                            ${i ? ' · ' : ''}Q${p.quarter} <${Amt} v=${p.amount}
+                              cents=${false} />
+                          `
                         )
                       }</div>`
                       : null}
@@ -596,8 +609,7 @@ function Documents({ b, done }) {
             <tr>
               <td>${e.form}</td>
               <td class="dim">${e.issuer || '—'}</td>
-              <td class="small dim">${e
-                .why}</td>
+              <td class="small dim">${said(e.why)}</td>
               <td>${e.document
                 ? html`<span class="pill ok"><${Icon} name="check" /> received</span>${
                   e.document
@@ -934,6 +946,15 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   const can = b.access.writable;
   const statuses = /** @type {any} */ (meta.data)?.statuses || [];
   const items = /** @type {any} */ (txns.data)?.items || [];
+  // A transaction to match the result or a payment to (S8.15.4, S8.15.5).
+  const txnOptions = (/** @type {string} */ none) => [
+    ['', none],
+    ...items.map((/** @type {any} */ t) => {
+      const named = `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''}`;
+      // Its amount apart, for privacy mode (S12.3).
+      return [t.id, `${named} ${t.amount}`, { name: named, amount: t.amount }];
+    }),
+  ];
   const where = rec?.get('jurisdiction');
   const carried = rec?.get('carried') || {};
   return html`
@@ -992,7 +1013,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
             ) => rec.set('progress', v)} options=${PROGRESS} />
             ${
               rec.error('progress')
-                ? html`<div class="err" role="alert">${rec.error('progress')}</div>`
+                ? html`<div class="err" role="alert">${said(rec.error('progress'))}</div>`
                 : null
             }</div>`}
           <div class="row">
@@ -1021,13 +1042,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
               ]} />
             <${RecField} rec=${rec} name="resultAmount" label="Amount" id="result-amount" />
             <${RecField} rec=${rec} name="resultTransactionId" label="Paid or received in"
-              id="result-transaction" options=${[
-                ['', 'Not yet'],
-                ...items.map((/** @type {any} */ t) => [
-                  t.id,
-                  `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''} ${t.amount}`,
-                ]),
-              ]} />
+              id="result-transaction" options=${txnOptions('Not yet')} />
           </div>
           <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated
               payments</b><span class="spacer"></span><${Action} class="btn sm"
@@ -1053,12 +1068,16 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
                       <${Field} label="Paid on" help="estimated-payments" id=${'pay-on-' + i}>
                         <${RecField} rec=${p} name="paidOn" bare label="Paid on" type="date" />
                         </${Field}>
-                        <${Action} class="icon-btn" aria-label="Remove the payment"
-                          why=${whyRead(b)} onClick=${() => draft?.remove(p)}>
-                          <${Icon}
-                            name="x" />
-                          </${Action}>
-                          </div>
+                        <${Field} label="Paid in" help="estimated-payments" id=${'pay-txn-' + i}>
+                          <${RecField} rec=${p} name="transactionId" bare label="Paid in"
+                            options=${txnOptions('Not matched yet')} />
+                          </${Field}>
+                          <${Action} class="icon-btn" aria-label="Remove the payment"
+                            why=${whyRead(b)} onClick=${() => draft?.remove(p)}>
+                            <${Icon}
+                              name="x" />
+                            </${Action}>
+                            </div>
             `
           )}
           <h4 style=${{ margin: '10px 0 2px' }} data-help="carried-forward">Carried Forward to

@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import asked, change, create, make, remove, saved, share
+from edits import asked, change, create, make, plain, remove, saved, share
 from test_accounts import add, new_account
 from test_save import made_at
 
@@ -127,6 +127,20 @@ def test_filings_due_dates_overdue_and_results(couple):
     d = jane.get(f"/ui/api/tax-books/{now['id']}").json()
     assert d["lastYear"][0]["filing"] == "Federal · Form 1040"
     assert d["lastYear"][0]["figures"]["agi"] == "214380.00"
+    # With its result, the refund, from the filing itself (S8.15.4, S8.17).
+    assert (d["lastYear"][0]["resultKind"], d["lastYear"][0]["resultAmount"]) == (
+        "refund",
+        "1240.00",
+    )
+    # A filing that carries no figures still carries its result.
+    r = make(jane, "Filng", bookId=last["id"], jurisdiction="state", place="Utah", form="TC-40",
+             dueDate="2026-04-15", resultKind="owed", resultAmount="310")  # fmt: skip
+    assert r.status_code == 200, r.text
+    d = jane.get(f"/ui/api/tax-books/{now['id']}").json()
+    utah = [x for x in d["lastYear"] if x["filing"].startswith("Utah")]
+    assert [(x["resultKind"], x["resultAmount"], x["figures"]["agi"]) for x in utah] == [
+        ("owed", "310.00", None)
+    ]
     assert d["federalDue"] == "2027-04-15"
 
 
@@ -450,7 +464,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
 
     def issues():
         p = jane.get(f"/ui/api/tax-books/{b['id']}/panels").json()
-        return [i["text"] for i in p["issues"] if i["kind"] == "changed-after-filing"]
+        return [plain(i["text"]) for i in p["issues"] if i["kind"] == "changed-after-filing"]
 
     def attention():
         d = jane.get("/ui/api/dashboard").json()
@@ -493,7 +507,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
     assert asked(r) == ["closed-year"]
     assert edit("1690.00", confirm=True).status_code == 200
     assert issues() == [
-        "Realized gains changed by -$10.00 after the federal return was filed: Brokerage, 1 edit"
+        "Realized gains changed by −$10.00 after the federal return was filed: Brokerage, 1 edit"
     ]
     # The amended return accepted later settles nothing it never had in.
     filings = jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]

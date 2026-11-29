@@ -3,7 +3,7 @@
 import datetime as dt
 
 import pytest
-from edits import budget_accounts, edit, giving_plan, make, new_id, saved
+from edits import budget_accounts, edit, giving_plan, make, new_id, plain, saved
 from test_accounts import add, new_account
 from test_budgets import month, plan, row, save_plan, setup_budget
 
@@ -208,7 +208,7 @@ def test_an_estimate_adds_up_what_recurs_in_a_category(server, frozen):
 
     got = proposed()["Housing › Insurance"]
     assert (got["amount"], got["cadence"], got["target"]) == ("7140.00", "year", None)
-    assert got["detail"] == (
+    assert plain(got["detail"]) == (
         "recurring: Allstate $2,400 a year, Geico $1,140 a year, and $300 a month besides"
     )
     change(c, b, reserves=True)
@@ -241,7 +241,7 @@ def test_an_estimate_takes_a_split_bills_parts_out_of_each_categorys_rest(server
     assert r.status_code == 200, r.text
     got = {x["label"]: x for x in r.json()["items"]}
     ins = got["Housing › Insurance"]
-    assert (ins["amount"], ins["cadence"], ins["detail"]) == (
+    assert (ins["amount"], ins["cadence"], plain(ins["detail"])) == (
         "9600.00",
         "year",
         "recurring: Allstate $2,400 a quarter",

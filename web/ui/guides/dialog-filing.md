@@ -73,8 +73,9 @@ The transaction that paid it or received it, matched with this result.
 
 ## Estimated Payments
 
-Each quarter's estimated payment for this jurisdiction: its due date, amount and the day it was
-paid. Last year's total tax shows beside them.
+Each quarter's estimated payment for this jurisdiction: its due date, amount, the day it was
+paid, and **Paid in**, the transaction that paid it, matched as the result is. Last year's total
+tax shows beside them.
 
 ## Carried Forward to Next Year {#carried-forward}
 

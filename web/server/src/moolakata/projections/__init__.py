@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from .. import access, clock, valuation
 from ..ledger import types as atypes
+from ..said import Said, said
 from ..store import scoping
 from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
@@ -115,7 +116,7 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             amount,
             {k: v / total for k, v in mix.items()},
             [],
-            f"a typed {amount:,.0f}",
+            "an amount typed",
             (amount * crypto).quantize(Decimal("0.01")),
         )
     accounts, label = _accounts(s, user_id, spec)
@@ -679,15 +680,23 @@ def _education_answer(s: Session, p: Projection, prep: Prepared, result, inputs:
     }
 
 
-def headline(p: Projection, result: dict) -> str:
+def headline(p: Projection, result: dict) -> Said:
     answer = result.get("answer")
     if answer is None:
-        return result["unready"][0]["message"]
+        # Why it can't be worked out names no amount: its words as they are.
+        return Said(result["unready"][0]["message"])
     if answer["kind"] == "education":
-        return f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"
+        return said(
+            f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"
+        )
     if answer["kind"] == "retirement":
-        return f"{answer['chance'] * 100:.0f}% chance the money lasts to {answer['horizonAge']}"
-    return f"{answer['chance'] * 100:.0f}% chance of {answer['target']:,.0f} by {answer['date']}"
+        return said(
+            f"{answer['chance'] * 100:.0f}% chance the money lasts to {answer['horizonAge']}"
+        )
+    return said(
+        f"{answer['chance'] * 100:.0f}% chance of {{0:0}} by {answer['date']}",
+        Decimal(str(answer["target"])),
+    )
 
 
 # ---------- active projections and tracking (S6.7) ----------

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import make_user, sign_in
-from edits import create, drop, make, option_trade, saved, sell, share
+from edits import create, drop, make, option_trade, plain, saved, sell, share
 from test_accounts import add, new_account
 from test_assets import item
 from test_taxpanels import book, trade
@@ -200,7 +200,7 @@ def test_edits_since_filing_say_how_far_and_where_in_the_order_made(monkeypatch)
         return changes
 
     monkeypatch.setattr(panels.closed, "unsettled", unsettled)
-    text = panels.changed_after_filing(s, BOOK)
+    text = plain(panels.changed_after_filing(s, BOOK))
     assert text == (
         "Realized gains changed by +$1,301.50 after the federal return was filed: "
         "Brokerage, 3 edits; Savings, 1 edit"
@@ -209,18 +209,18 @@ def test_edits_since_filing_say_how_far_and_where_in_the_order_made(monkeypatch)
 
 def test_edits_since_filing_that_lower_the_gains_say_minus(monkeypatch):
     monkeypatch.setattr(panels.closed, "unsettled", lambda s, book: [change("a", "-0.01")])
-    text = panels.changed_after_filing(Names(a="Savings"), None)
+    text = plain(panels.changed_after_filing(Names(a="Savings"), None))
     assert text == (
-        "Realized gains changed by -$0.01 after the federal return was filed: Savings, 1 edit"
+        "Realized gains changed by −$0.01 after the federal return was filed: Savings, 1 edit"
     )
 
 
-def test_edits_since_filing_that_cancel_out_say_plus_nothing(monkeypatch):
+def test_edits_since_filing_that_cancel_out_say_nothing_moved(monkeypatch):
     changes = [change("a", "-5"), change("a", "5")]
     monkeypatch.setattr(panels.closed, "unsettled", lambda s, book: changes)
-    text = panels.changed_after_filing(Names(a="Savings"), None)
+    text = plain(panels.changed_after_filing(Names(a="Savings"), None))
     assert text == (
-        "Realized gains changed by +$0.00 after the federal return was filed: Savings, 2 edits"
+        "Realized gains changed by $0.00 after the federal return was filed: Savings, 2 edits"
     )
 
 
@@ -240,10 +240,10 @@ def test_a_difference_from_filed_is_of_each_accounts_gains_and_names_them_sorted
         row("A", "100", None, account="b"),  # no basis: counted as no gain
         row("C", "10", "4", account=None),  # an item with no account: not in the check
     ]
-    text = panels.differs_from_filed(s, BOOK, rows)
+    text = plain(panels.differs_from_filed(s, BOOK, rows))
     assert seen == {"a": D("120.00"), "b": D("0")}
     assert text == (
-        "Realized gains differ by -$1,100.25 from those when the federal return was filed, "
+        "Realized gains differ by −$1,100.25 from those when the federal return was filed, "
         "by no change made here: Alpha, Zeta"
     )
 
@@ -257,8 +257,8 @@ def test_a_difference_from_filed_that_cancels_out_says_plus_nothing(monkeypatch)
     monkeypatch.setattr(
         panels.closed, "unexplained", lambda s, book, live: {"a": D("3"), "b": D("-3")}
     )
-    text = panels.differs_from_filed(Names(a="A", b="B"), None, [])
-    assert text.startswith("Realized gains differ by +$0.00 from those")
+    text = plain(panels.differs_from_filed(Names(a="A", b="B"), None, []))
+    assert text.startswith("Realized gains differ by $0.00 from those")
 
 
 # ---------- Physical items sold, a residence (S8.13) ----------
@@ -652,7 +652,7 @@ def test_a_stock_sold_at_a_loss_with_an_option_bought_or_written_on_it_is_flagge
         "2026-03-10",
         ["option"],
     )
-    issues = [i["text"] for i in p["issues"] if i["kind"] == "possible-wash-sale"]
+    issues = [plain(i["text"]) for i in p["issues"] if i["kind"] == "possible-wash-sale"]
     assert issues[0] == (
         "Possible wash sale: DDD sold at a loss of $100.00 on Mar 5 in Brokerage, near an "
         "option on it bought or written: for the preparer to decide"
@@ -736,7 +736,7 @@ def test_an_options_loss_with_its_stock_bought_is_flagged(jane, kind):
             ("XYZ 18DEC26 500 C", "300.00", "2026-03-20", "7.0", ["stock-bought"]),
             ("PQR 18DEC26 500 P", "50.00", "2026-03-20", "7.0", ["stock-bought"]),
         ]
-        said = [i["text"] for i in p["issues"] if i["kind"] == "possible-wash-sale"]
+        said = [plain(i["text"]) for i in p["issues"] if i["kind"] == "possible-wash-sale"]
         assert said[0].endswith("near its stock bought: for the preparer to decide")
 
 
@@ -937,7 +937,7 @@ def test_each_doubtful_thing_is_listed_with_its_kind_words_and_link(quiet, monke
     ]
     got = panels.issues(Records(records, [gift, own, lost]), SimpleNamespace(year=2026), rows)
     link = "/ui/accounts/a2/holdings"
-    assert [(i.kind, i.text, i.link) for i in got] == [
+    assert [(i.kind, plain(i.text), i.link) for i in got] == [
         ("changed-after-filing", "Changed.", None),
         ("differs-from-filed", "Differs.", None),
         ("carryover-share", "Type your share of 2025's joint return's capital-loss carryover: "
@@ -991,7 +991,11 @@ def test_shares_moved_in_from_another_users_account_in_the_year_keep_its_basis(s
         out.transferId, into.transferId = into.id, out.id
         s.add(Transaction(id=ids.new_id("Txn"), accountId=mine["id"], date=dt.date(2026, 3, 3),
                           kind="transfer-in", amount=D(7)))  # fmt: skip
-    got = [i["text"] for i in read_panels(jane, book(jane))["issues"] if i["kind"] == "gift-basis"]
+    got = [
+        plain(i["text"])
+        for i in read_panels(jane, book(jane))["issues"]
+        if i["kind"] == "gift-basis"
+    ]
     assert sorted(got) == [
         "Mine: shares from John's on Dec 31 keep the giver's basis",
         "Mine: shares from John's on Jan 1 keep the giver's basis",
@@ -1083,7 +1087,7 @@ def test_a_short_sales_loss_with_another_short_sale_within_30_days_is_flagged(
     (w,) = got
     assert w["rules"] == rules
     if len(rules) == 2:
-        (said,) = [i["text"] for i in read_panels(jane, b)["issues"]
+        (said,) = [plain(i["text"]) for i in read_panels(jane, b)["issues"]
                    if i["kind"] == "possible-wash-sale"]  # fmt: skip
         assert said.endswith(
             "near another short sale of it, and an option on it bought or written: for the "

@@ -1,9 +1,13 @@
 # Compare
 
 The budget shown beside another, per category: what is available, spent and left in each, for the
-month or the year to it. Over the year, a line's available is what it carried into the year's
+month or the year to it, with the totals and, for an envelope budget, its To Budget. A reserve's
+Left is its balance at the end of the month or range. A line where the two part is marked
+**differs**. Over the year, a line's available is what it carried into the year's
 first month plus what each month put in and moved, so a rolled-over remainder counts once, and
 what is left is what its last month leaves.
+
+![Budgets: Compare](shots/budgets-compare.png)
 
 **Copy as Scenario…** on Budgets makes another to compare.
 

@@ -7,7 +7,7 @@ import { date, money, quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, Seg, Select } from '../kit/fields.js';
@@ -25,7 +25,7 @@ import { confirmAction } from '../kit/confirm.js';
 
 /** What a grant's pill and a missing acknowledgement's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';
-const ACK_WHY = 'A single gift of $250 or more needs a written acknowledgement.';
+const ACK_WHY = 'A gift this size needs a written acknowledgement.';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['overview', 'Overview'],
@@ -194,16 +194,18 @@ function Overview({ v, shown, reload }) {
         <div class="mt">
           <${Attention} icon=${html`<${Icon} name="alert" />`}
             actions=${html`<a class="btn sm" href="/ui/giving/donations">See Them</a>`}>${v
-              .missingAcks} donation${v.missingAcks === 1 ? '' : 's'} of $250 or more without a
+              .missingAcks} donation${v.missingAcks === 1
+              ? ''
+              : 's'} of <span class="amt">$250</span> or more without a
           written acknowledgement</${Attention}>
         </div>
       `
       : null}
-    ${v.notes.map((/** @type {string} */ n) =>
+    ${v.notes.map((/** @type {any} */ n) =>
       html`
         <div class="notice mt">
           <${Icon} name="info" />
-          <div>${n}</div>
+          <div>${said(n)}</div>
         </div>
       `
     )}
@@ -609,16 +611,18 @@ function DonationDialog({ close, from, shown }) {
   const shares = kind === 'securities' ||
     (kind === 'daf-contribution' && payers.find((a) => a.id === fromId)?.investing);
   const holdings = useApi(shares && fromId ? `/accounts/${fromId}/holdings` : null);
-  /** @type {[string, string][]} */
+  /** @type {any[]} */
   const lots = [];
   for (const h of /** @type {any} */ (holdings.data)?.holdings || []) {
     for (const l of h.lots) {
       if (!l.lotId) continue;
+      const named = `${h.symbol} · ${quantity(l.quantity)} · bought ${date(l.acquiredOn)}`;
+      const held = l.longTerm ? ' · held over a year' : '';
       lots.push([
         `${l.lotId}|${h.price || ''}`,
-        `${h.symbol} · ${quantity(l.quantity)} · bought ${date(l.acquiredOn)}${
-          l.basis ? ` · basis ${money(l.basis, { cents: false })}` : ''
-        }${l.longTerm ? ' · held over a year' : ''}`,
+        `${named}${l.basis ? ` · basis ${money(l.basis, { cents: false })}` : ''}${held}`,
+        // Its basis apart, for privacy mode (S12.3).
+        ...(l.basis ? [{ name: `${named}${held}`, amount: l.basis }] : []),
       ]);
     }
   }

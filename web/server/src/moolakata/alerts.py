@@ -686,7 +686,7 @@ def cash_short(s: Session, server) -> Iterable[Cause]:
             yield Cause(
                 key=f"cash:{b.id}:{a.id}:{u.id}",
                 kind="cash-short",
-                title=f"{name} dips below $0 on the {_ordinal(dip.day)}",
+                title=f"{name} dips below zero on the {_ordinal(dip.day)}",
                 about=f"{before} · the recurring payments from it",
                 user_id=u.id,
                 link=f"/ui/budgets/{b.id}/recurring",

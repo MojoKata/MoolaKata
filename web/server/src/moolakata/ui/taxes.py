@@ -28,7 +28,7 @@ from ..store.entities.users import User
 from ..store.rows import by_key
 from ..taxes import books, closed, dependents
 from . import save
-from .conventions import Access, ExactRoute, IdOf, Model, Money
+from .conventions import Access, ExactRoute, IdOf, Model, Money, SaidText
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["taxes"])
@@ -410,7 +410,7 @@ class ExpectedOut(Model):
     form: str
     issuer: str | None
     accountId: str | None
-    why: str
+    why: SaidText
     document: DocumentOut | None
 
 
@@ -420,6 +420,9 @@ class LastYear(Model):
     filers: str  # whose book it was, of this book's filers (S8.17)
     joint: bool  # a joint return's, split between its filers (S8.18)
     names: dict[str, str]  # the names of those whose 8606 basis it carries
+    # The filing's own result, the refund or the amount owed (S8.15.4, S8.17).
+    resultKind: str | None
+    resultAmount: Money | None
 
 
 class DependentOut(Model):
@@ -641,6 +644,8 @@ def _detail(s, c: Caller, b: TaxBook, held: Perms) -> BookDetail:
                 filers=" and ".join(books.names(s, ly.filers)[u] for u in ly.filers),
                 joint=ly.joint,
                 names=books.names(s, list(figures.get("basis8606") or {})),
+                resultKind=f.resultKind,
+                resultAmount=f.resultAmount,
             )
             for f, figures, ly in books.carried_from_last_year(s, b)
         ],

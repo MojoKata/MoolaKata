@@ -7,7 +7,7 @@ import { api } from '../api/client.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date, quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { TimeChart } from '../charts/chart.js';
 import { openDialog } from '../kit/dialog.js';
@@ -632,7 +632,9 @@ function ResidencePeriods({ rec, draft, why }) {
       return html`
         <div class="list-item" key=${ps[0].key}>
           <div class="grow">${line}${errors.length
-            ? html`<div class="err">${[...new Set(errors)].join(' ')}</div>`
+            ? html`<div class="err">${
+              [...new Set(errors)].map((e, i) => html`${i ? ' ' : ''}${said(e)}`)
+            }</div>`
             : null}</div>
           <${Action} class="icon-btn" why=${why} aria-label=${'Change ' + line}
             onClick=${() => change(ps)}>
@@ -719,7 +721,9 @@ function Valuations({ it, rec, draft }) {
           date(v.get('date'))
         }${
           v.errors.length
-            ? html`<div class="err">${v.errors.map((e) => e.message).join(' ')}</div>`
+            ? html`<div class="err">${
+              v.errors.map((e, i) => html`${i ? ' ' : ''}${said(e.message)}`)
+            }</div>`
             : null
         }</div></div>${html`
           <${Action} class="icon-btn" why=${whyRead(it)} aria-label=${`Remove the ${
@@ -777,7 +781,9 @@ function Improvements({ it, rec, draft }) {
         <div class="list-item" key=${m.key}>
           <div class="grow">${m.get('description')}<div
           class="small dim">${date(m.get('date'))}${m.errors.length
-            ? html`<div class="err">${m.errors.map((e) => e.message).join(' ')}</div>`
+            ? html`<div class="err">${
+              m.errors.map((e, i) => html`${i ? ' ' : ''}${said(e.message)}`)
+            }</div>`
             : null}</div></div>
           <${Amt} v=${m.get('amount')} cents=${false} />
           <${Action} class="icon-btn" why=${whyRead(it)}
@@ -850,7 +856,9 @@ function Documents({ it, rec }) {
         `
       )
       : html`<${Empty}>No documents yet</${Empty}>`}
-    ${rec.error('receiptIds') ? html`<div class="err">${rec.error('receiptIds')}</div>` : null}
+    ${rec.error('receiptIds')
+      ? html`<div class="err">${said(rec.error('receiptIds'))}</div>`
+      : null}
     ${!it.access.writable
       ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="upload" /> Add</${Action}>`
       : html`

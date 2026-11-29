@@ -16,6 +16,7 @@ from ..errors import FieldError, Problem, refuse
 from ..ledger import transfers
 from ..loans import payoff
 from ..projections import assumptions
+from ..said import said
 from ..store.entities.accounts import (
     Account,
     Category,
@@ -33,6 +34,7 @@ from .conventions import (
     Rate,
     Ratio,
     ResetRate,
+    SaidText,
 )
 from .deps import Caller, caller, server
 
@@ -780,7 +782,7 @@ class SavedPlan(Model):
     followingSince: dt.date | None
     createdAt: dt.datetime
     version: int
-    headline: str  # "Paid off Apr 2049 · $41,210 interest saved"
+    headline: SaidText  # "Paid off Apr 2049 · {0:0} interest saved", its amount as data
 
 
 def _plan(body: PlanIn) -> payoff.Plan:
@@ -915,7 +917,7 @@ def _saved(s, c: Caller, a: Account, p: PayoffPlan) -> SavedPlan:
         shortened = r.plan
         saved = r.schedule.interest - shortened.interest
         when = f"{shortened.payoffDate:%b %Y}" if shortened.payoffDate else "—"
-        headline = f"Paid off {when} · ${saved:,.0f} interest saved"
+        headline = said(f"Paid off {when} · {{0:0}} interest saved", saved)
     return SavedPlan(
         id=p.id,
         name=p.name,

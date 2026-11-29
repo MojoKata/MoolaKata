@@ -5,7 +5,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, create, loan_payment, make, remove, saved, terms
+from edits import change, create, loan_payment, make, plain, remove, saved, terms
 from test_accounts import add, new_account
 
 from moolakata import clock
@@ -409,7 +409,7 @@ def test_the_planner_and_plans_through_the_api(server, frozen):
     r = make(c, "Pyoff", accountId=loan["id"], name="Extra $300", inputs={"monthly": "300"})
     assert r.status_code == 200, r.text
     plan = r.json()
-    assert plan["headline"].startswith("Paid off ")
+    assert plain(plan["headline"]).startswith("Paid off ")
     r = c.post(
         f"/ui/api/accounts/{loan['id']}/loan/plans/{plan['id']}/follow",
         json={"following": True},

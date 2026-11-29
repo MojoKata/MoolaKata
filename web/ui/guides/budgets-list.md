@@ -2,6 +2,8 @@
 
 The budgets you can see: the one you follow, and the scenarios beside it.
 
+![Budgets: the list](shots/budgets-list.png)
+
 A budget plans spending per category over the accounts you choose; share it with a group at write
 for a household budget.
 

@@ -2,12 +2,13 @@
 // by its underlying, call or put, strike and expiry.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
+import { Amt } from '../kit/amount.js';
 import { canAdd, Record } from '../app/draft.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
 import { FIELDS } from '../api/fields.js';
 import { api } from '../api/client.js';
 import { useList, useSubmit } from '../app/hooks.js';
-import { money, symbol } from '../kit/format.js';
+import { symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { Dialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
@@ -117,9 +118,9 @@ export function OptionTrade({ close, accountId, start }) {
               reset=${{ value: FEES, label: '$0.65' }} />
           </div>
           ${cash !== null && !dec(rec.get('price') || 0).isZero()
-            ? html`<p class="small dim">${dec(cash).isNegative() ? 'Paid' : 'Received'}: ${
-              money(String(dec(cash).abs()))
-            }.</p>`
+            ? html`<p class="small dim">${
+              dec(cash).isNegative() ? 'Paid' : 'Received'
+            }: ${html`<${Amt} v=${String(dec(cash).abs())} />`}.</p>`
             : null}
         `
         : null}

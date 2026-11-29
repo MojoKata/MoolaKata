@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
@@ -61,6 +62,8 @@ const TONE = /** @type {Record<string, string>} */ ({
 const pct = (x) => `${Math.round(num(x) * 100)}%`;
 /** @param {number} v */
 const dollars = (v) => money(String(Math.round(num(v))), { cents: false });
+/** Dollars drawn as an amount, blurred in privacy mode (S12.3). @param {number} v */
+const shown = (v) => html`<span class="amt">${dollars(v)}</span>`;
 
 /** @param {{ id?: string }} p */
 export default function Projections({ id }) {
@@ -93,7 +96,7 @@ export default function Projections({ id }) {
             <div class="grow"><span class="row-name">${r.name}</span> ${r.status
               ? html`<span class=${'pill ' + (TONE[r.status] || '')}>${r.status}</span>`
               : null}
-              <div class="row-more">${r.headline} · on ${r.builtOnLabel}${r.access.mine
+              <div class="row-more">${said(r.headline)} · on ${r.builtOnLabel}${r.access.mine
                 ? ''
                 : ` · shared by ${r.ownerName}`}</div></div></a>
     `;
@@ -133,20 +136,20 @@ const COMPARED = /** @type {Record<string, [string, string, string | null]>} */ 
 });
 const COLOURS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8'];
 
-/** @param {any} a @returns {[string, string, string | null]} */
+/** Its figures, each amount drawn as one, blurred in privacy mode (S12.3). @param {any} a */
 function compared(a) {
   if (a.kind === 'retirement') {
     return [
       `${pct(a.chance)} to ${a.horizonAge}`,
-      `${dollars(a.atRetirement)} (${a.retireYear})`,
+      html`${shown(a.atRetirement)} (${a.retireYear})`,
       null,
     ];
   }
-  const needed = a.neededMonthly === null ? 'none reaches it' : dollars(a.neededMonthly);
+  const needed = a.neededMonthly === null ? 'none reaches it' : shown(a.neededMonthly);
   if (a.kind === 'education') {
-    return [`${Math.round(num(a.funded))}%`, `${dollars(a.atStart)} (${a.firstYear})`, needed];
+    return [`${Math.round(num(a.funded))}%`, html`${shown(a.atStart)} (${a.firstYear})`, needed];
   }
-  return [pct(a.chance), `${dollars(a.atTarget)} (${date(a.date)})`, needed];
+  return [pct(a.chance), html`${shown(a.atTarget)} (${date(a.date)})`, needed];
 }
 
 /**
@@ -218,7 +221,7 @@ function Compare({ rows }) {
                     <tr>
                       <td><a href=${`/ui/projections/${x.id}`}>${x.name}</a></td>
                       <td
-                        colspan=${cols[2] ? 3 : 2} class="dim">${x.headline}</td>
+                        colspan=${cols[2] ? 3 : 2} class="dim">${said(x.headline)}</td>
                     </tr>
                   `;
                 }
@@ -370,7 +373,7 @@ export function Projected({ x }) {
       <${FanChart} label=${`${x.name}: projected value by year`} years=${r.years} p=${p}
         paths=${real === 'nominal' ? cases : null} marks=${marks} />
       <div class="small dim" data-help="projected-value">
-        <div>Starts from: ${dollars(r.start)} (${classes})</div>
+        <div>Starts from: ${shown(r.start)} (${classes})</div>
         <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${Object.keys(
           r.weights || r.assumptions.classes,
         ).map((k) =>
@@ -390,9 +393,9 @@ export function Projected({ x }) {
       </div>
       ${r.leftOut?.length
         ? html`<p class="small dim" data-help="left-out">Left out: ${
-          r.leftOut.map((
-            /** @type {any} */ o,
-          ) => `${o.name} ${dollars(o.value)}`).join('; ')
+          r.leftOut.map((/** @type {any} */ o, /** @type {number} */ i) =>
+            html`${i ? '; ' : ''}${o.name} ${shown(o.value)}`
+          )
         }</p>`
         : null}
     </div>
@@ -427,7 +430,7 @@ export function Answer({ a }) {
       <div class="card kpi">
         <div class="label">Chance the Money Lasts to ${a.horizonAge}</div>
         <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
-        <div class="delta dim">median at retirement (${a.retireYear}) ${dollars(
+        <div class="delta dim">median at retirement (${a.retireYear}) ${shown(
           a.atRetirement,
         )}</div>
       </div>
@@ -435,11 +438,11 @@ export function Answer({ a }) {
   }
   return html`
     <div class="card kpi">
-      <div class="label">Chance of ${dollars(a.target)} by ${date(a.date)}</div>
+      <div class="label">Chance of ${shown(a.target)} by ${date(a.date)}</div>
       <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
-      <div class="delta dim">saving ${dollars(a.monthly)} a month; ${a.neededMonthly === null
+      <div class="delta dim">saving ${shown(a.monthly)} a month; ${a.neededMonthly === null
         ? 'no monthly saving reaches it by then'
-        : html`${dollars(a.neededMonthly)} a month would reach it with a 90% chance`}</div>
+        : html`${shown(a.neededMonthly)} a month would reach it with a 90% chance`}</div>
     </div>
   `;
 }
@@ -454,11 +457,11 @@ export function EducationAnswer({ a }) {
       <div class="label">Funded for ${a.name}'s ${a.years} Years of School</div>
       <div class=${'value ' + (funded >= 100 ? 'up' : '')}>${funded}%</div>
       <div
-        class="delta dim">median ${dollars(a.atStart)} when school starts in ${a
-          .firstYear}, against ${dollars(a.needed)} needed then${a.neededMonthly === null
+        class="delta dim">median ${shown(a.atStart)} when school starts in ${a
+          .firstYear}, against ${shown(a.needed)} needed then${a.neededMonthly === null
           ? '; no monthly saving reaches it by then'
           : a.neededMonthly
-          ? html`; ${dollars(a.neededMonthly)} a month would fund it fully`
+          ? html`; ${shown(a.neededMonthly)} a month would fund it fully`
           : ''}</div>
     </div>
   `;

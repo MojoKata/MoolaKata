@@ -6,6 +6,7 @@
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { plainSaid, refusal, said } from '../kit/amount.js';
 import { useSubmit } from '../app/hooks.js';
 import { api } from '../api/client.js';
 import { Draft, READ_ONLY } from '../app/draft.js';
@@ -112,7 +113,7 @@ export function SaveOutcome({ outcome, draft, what, again }) {
         <${Icon} name="alert" />
         <div>Saving this asks ${outcome.asks.length === 1 ? 'one thing' : 'these'} first:<ol
             class="asks">${outcome.asks.map((/** @type {any} */ a) =>
-              html`<li>${a.message}</li>`
+              html`<li>${said(refusal(a))}</li>`
             )}</ol></div>
       </div>
     `;
@@ -130,7 +131,7 @@ export function SaveOutcome({ outcome, draft, what, again }) {
     return html`
       <div class="notice warn" role="alert">
         <${Icon} name="alert" />
-        <div>${draft.formError}</div>
+        <div>${said(draft.formError)}</div>
       </div>
     `;
   }
@@ -554,8 +555,8 @@ export function RowErrors({ rec, span }) {
   return html`
     <tr class="row-err">
       <td colspan=${span}>
-        <div class="err" role="alert">${errors.map((e) => e.message).join(
-          ' ',
+        <div class="err" role="alert">${errors.map((e, i) =>
+          html`${i ? ' ' : ''}${said(e.message)}`
         )}</div>
       </td>
     </tr>
@@ -588,11 +589,11 @@ export async function saveNow(fill) {
   const o = await draft.save();
   if (o.status === 'saved') return o.saved;
   const reasons = o.status === 'asks'
-    ? o.asks.map((/** @type {any} */ a) => a.message)
+    ? o.asks.map((/** @type {any} */ a) => plainSaid(refusal(a)))
     : o.status === 'stale'
     ? ['It changed since this page read it: reload and try again.']
-    : draft.records.flatMap((r) => r.errors.map((e) => e.message)).concat(
-      draft.formError ? [draft.formError] : [],
+    : draft.records.flatMap((r) => r.errors.map((e) => plainSaid(e.message))).concat(
+      draft.formError ? [plainSaid(draft.formError)] : [],
     );
   throw Object.assign(new Error(reasons.join(' ') || 'Nothing was saved.'), {
     errors: draft.records.flatMap((r) => r.errors),

@@ -899,7 +899,8 @@ def test_a_saved_plans_headline_is_its_payoff_month_and_the_interest_it_saves(bo
     _loan(s, a)
     p = _plan_row(s, a, inputs='{"monthly": "500"}')
     assert (
-        UL._saved(s, _caller(uid), a, p).headline == "Paid off Mar 2044 · $151,952 interest saved"
+        UL._saved(s, _caller(uid), a, p).headline.plain()
+        == "Paid off Mar 2044 · $151,952 interest saved"
     )
 
 
@@ -910,7 +911,8 @@ def test_a_plan_on_a_loan_paid_off_has_no_payoff_month_ahead(book):
     a = _account(s, uid)
     _loan(s, a, startDate=d(2020, 1, 1), termMonths=12)
     assert (
-        UL._saved(s, _caller(uid), a, _plan_row(s, a)).headline == "Paid off — · $0 interest saved"
+        UL._saved(s, _caller(uid), a, _plan_row(s, a)).headline.plain()
+        == "Paid off — · $0 interest saved"
     )
 
 

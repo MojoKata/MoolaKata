@@ -630,6 +630,9 @@ function Reconcile({ a, all, reload }) {
 /** @param {{ a: any, check: any, all: any[], again: () => void }} p */
 function Mismatch({ a, check, all, again }) {
   const s = check.suspects;
+  // The first row where the file's running balance parts is named and opened (S1.11.3).
+  const parting = useApi(s.firstParting ? `/transactions/${s.firstParting}` : null);
+  const row = /** @type {any} */ (parting.data);
   const both = useSubmit(async (/** @type {string} */ id) => {
     await api.post(`/transactions/${id}/both-real`);
     toast('Kept both: remembered');
@@ -650,7 +653,7 @@ function Mismatch({ a, check, all, again }) {
               <${Icon} name="receipt" />
               <div
                 class="grow"><span class="row-name">Possible duplicate</span>: ${ids
-                  .length} identical rows on one day.</div>
+                  .length} identical rows on one day, or rows the file gave the same id.</div>
               <${Action} class="btn sm" why=${whyRead(a)} onClick=${() =>
                 both.run(ids[0])}>Both Are Real</${Action}>
                   <a class="btn sm" href=${`/ui/accounts/${a.id}/transactions`}>Remove One</a></div>
@@ -683,12 +686,19 @@ function Mismatch({ a, check, all, again }) {
                 )}>Import a File</${Action}></div>
           `
         )}
-        ${s.firstParting
+        ${row
           ? html`
             <div class="list-item">
               <${Icon} name="info" />
               <div
-                class="grow small">The file's running balance parts from MoolaKata's at one row.</div>
+                class="grow small">The file's running balance parts from MoolaKata's at ${date(
+                  row.date,
+                )} · ${row.payee || row.payeeRaw || 'no payee'} · <${Amt} v=${row
+                  .amount} signed />.</div>
+              <button type="button" class="btn sm" onClick=${() =>
+                openDialog(TransactionDialog, { txn: row, accounts: all }).then((x) =>
+                  x && again()
+                )}>Open</button>
             </div>
           `
           : null}
