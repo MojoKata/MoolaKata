@@ -94,7 +94,8 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
    the address the example `moolakata.toml` trusts. A proxy on the host reaches
    `127.0.0.1:37373` from the bridge's gateway, `172.30.37.1`, as every other process on the
    host does. The compose file gives the container the host's time zone (`/etc/localtime` and
-   `TZ`), which backups and daily emails follow.
+   `TZ`), which backups follow, and each user's daily summary while their time zone is **Auto**
+   (S14.9); a user who sets their own gets it in theirs (S12.11.5).
 4. **Open it: the welcome.** With no keyring, the server starts uninitialised and its page
    welcomes the first admin (S15.4.4): **Show my recovery phrase** shows the 12 words once,
    three typed back make the key, and **Set up the admin account** makes `admin`, signed in at
