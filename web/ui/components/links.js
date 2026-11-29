@@ -145,6 +145,10 @@ export function LinksSection() {
     toast('Saved');
     s.reload();
   });
+  // Once the settings read again hold what was saved, they say it themselves.
+  if (releasing.current !== null && values?.linkReleaseMinutes === releasing.current) {
+    releasing.current = null;
+  }
   /** The duration typed, committed: saved when it reads and differs. @param {string} v @param {boolean} ok */
   const commitRelease = (v, ok) => {
     const d = parseDuration(v);
@@ -318,7 +322,12 @@ export function LinksSection() {
       res.reload,
       copyAct,
       release,
-      [releaseShown, setRelease, commitRelease],
+      // What was saved shows until the settings read again say so (S16.9).
+      [
+        releaseShown ?? (releasing.current === null ? null : formatDuration(releasing.current)),
+        setRelease,
+        commitRelease,
+      ],
       fmt,
     )}
     ${live.filter((/** @type {any} */ l) => l.outgoing.length).map((/** @type {any} */ l) =>
