@@ -438,8 +438,12 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     _num(inputs, "cost", 0, 1_000_000, e, "Zero or more.")
     if inputs.get("costBasis") not in (None, "public", "private", "typed"):
         e.append(FieldError("inputs.costBasis", "input-invalid", "Public, private or typed."))
-    for i, _ in enumerate(inputs.get("people") or []):
-        _num(inputs, f"people.{i}.retireAge", 30, 90, e, "Between 30 and 90.")
+    listed = inputs.get("people") or []
+    for i, _ in enumerate(listed):
+        # Each person's retirement age is read as given: a blank is refused, never read as 65
+        # (R3.11); the field's default link fills that in. More than a couple is refused whole.
+        _num(inputs, f"people.{i}.retireAge", 30, 90, e, "Between 30 and 90.",
+             asked=goal == "retirement" and len(listed) <= 2)  # fmt: skip
     _num(inputs, "runs", 100, 5000, e, "Between 100 and 5,000.", required=True)
     if inputs.get("date"):
         try:
@@ -456,7 +460,9 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     # or first year of school within the next 100 (S6.4).
     year = clock.today().year
     people = inputs.get("people") or []
-    if not isinstance(people, list) or len(people) > 2:
+    # Who retires is given: one person or a couple, each with their own birth year and
+    # retirement age; none listed is refused, never read as the owner retiring at 65 (R3.11).
+    if not isinstance(people, list) or len(people) > 2 or (goal == "retirement" and not people):
         e.append(FieldError("inputs.people", "input-invalid", "One person, or a couple."))
         people = []
     for i, p in enumerate(people):

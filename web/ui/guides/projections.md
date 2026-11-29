@@ -84,12 +84,13 @@ The typed amount it starts from.
 ## Retirement age
 
 When you retire: contributions stop, and withdrawals start, when the last of the people in it
-retires. Under it, the person's birth year, which is theirs in **Profile**: one not set is
-refused, never taken from another's.
+retires. From 30 to 90: **default** fills in 65. Left blank, it is refused. Under it, the
+person's birth year, which is theirs in **Profile**: one not set is refused, never taken from
+another's.
 
 ## Partner retirement age
 
-Your partner's, for a couple.
+Your partner's, for a couple, as yours: **default** fills in 65; left blank, it is refused.
 
 ## Runs to age {#horizon-age}
 

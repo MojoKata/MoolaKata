@@ -19,7 +19,6 @@ from ..store import scoping
 from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
 from ..store.entities.sharing import Portfolio
-from ..store.entities.users import User
 from ..store.repos import ledger as repo
 from . import assumptions, bitcoin, engine, taxtables
 
@@ -242,23 +241,17 @@ def btc_history(s: Session) -> list[tuple[dt.date, Decimal]]:
     return valuation.market_points(s, [inst.id], GENESIS, clock.today())[inst.id]
 
 
-def people_of(s: Session, owner: User, inputs: dict) -> list[dict]:
-    """Retirement's people: those listed, else the owner (and their spouse for a couple)."""
-    from .. import people as household
-
-    born = household.birth_year(s, owner.id)
-    out = []
-    for p in inputs.get("people") or []:
-        out.append(
-            {
-                "name": p.get("name") or "",
-                "birthYear": int(p.get("birthYear") or born or 1980),
-                "retireAge": int(p.get("retireAge") or 65),
-            }
-        )
-    if not out:
-        out.append({"name": owner.displayName, "birthYear": born or 1980, "retireAge": 65})
-    return out
+def people_of(inputs: dict) -> list[dict]:
+    """Retirement's people, as listed: one or a couple, each birth year and retirement age
+    given, a blank refused at save and nothing standing in for it (R3.11, S10.10)."""
+    return [
+        {
+            "name": p.get("name") or "",
+            "birthYear": int(p["birthYear"]),
+            "retireAge": int(p["retireAge"]),
+        }
+        for p in inputs["people"]
+    ]
 
 
 def _until(until, default: int, part: float, today: dt.date, born: int | None) -> tuple[int, float]:
@@ -341,7 +334,6 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     """The model's plan from the projection's inputs, its owner's assumptions and what it is
     built on today."""
     inputs = json.loads(p.inputs or "{}")
-    owner = s.get(User, p.ownerId)
     figures = assumptions.load(s, p.ownerId)
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
         if k in figures["classes"]:
@@ -360,7 +352,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # each given: a blank is refused at its field, never read as 0 or a default (R3.11).
     growth = 0.0
     if p.goal == "retirement":
-        people = people_of(s, owner, inputs)
+        people = people_of(inputs)
         contribution = float(inputs["contribution"]["amount"])
         growth = float(inputs["contribution"]["growth"]) / 100
         horizon = int(inputs["horizonAge"])

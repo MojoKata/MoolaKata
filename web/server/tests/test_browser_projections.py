@@ -388,3 +388,22 @@ def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, househ
     assert "No birth year" not in names
     assert [x for x in problems if "422" not in x] == []
     page.close()
+
+
+def test_a_blank_retirement_age_is_refused_and_default_fills_in_65(browser, household):
+    """R3.11: a retirement age left blank is refused at its field, never read as 65; its
+    **default** link fills 65 in."""
+    h = household
+    p = _retire(h, "Blank age", 62)
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
+        page.fill("#f-retirement-age", "")
+        _run(page, problems, refused="Between 30 and 90.")
+        assert _inputs(h, p)["people"][0]["retireAge"] == 62, "nothing was saved"
+        page.click('button[aria-label="Use the default: 65"]')
+        _run(page, problems)
+        assert _inputs(h, p)["people"][0]["retireAge"] == 65
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)

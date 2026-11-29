@@ -575,13 +575,16 @@ function Inputs({ x, reload }) {
                   } · <a href="/ui/profile">Profile</a>`}
                   error=${errAt(e, `inputs.people.${i}.retireAge`) ||
                     errAt(e, `inputs.people.${i}.birthYear`)}>
-                  <${SpinInput} min=${30} max=${90} value=${p.retireAge} onInput=${(
-                    /** @type {string} */ v,
-                  ) => {
-                    const next = copied(f);
-                    next.people[i].retireAge = Number(v);
-                    setF(next);
-                  }} />
+                  <${TypedInput} kind="count" above=${29} atMost=${90}
+                    value=${String(p.retireAge ?? '')} reset=${{ value: '65', label: '65' }}
+                    onInput=${(
+                      /** @type {string} */ v,
+                    ) => {
+                      // A blank is refused at Save, never read as 0 or 65 (R3.11).
+                      const next = copied(f);
+                      next.people[i].retireAge = v === '' ? null : Number(v);
+                      setF(next);
+                    }} />
                   </${Field}>
                   </div>
             `
@@ -929,7 +932,7 @@ function Overrides({ f, setF, e, x }) {
           <caption class="sr-only">This projection's own figures</caption>
           <thead>
             <tr>
-              <th>Asset class</th>
+              <th>Asset Class</th>
               <th class="num">Return (%)</th>
               <th
                 class="num">Volatility (%)</th>
