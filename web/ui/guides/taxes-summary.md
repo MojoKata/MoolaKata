@@ -28,7 +28,8 @@ those sales are left out of it, counted beside it, and entered from the CSV.
 ## Accounts Counted
 
 The filers' own accounts, each once even when they share them with each other. **Leave Out** one
-that doesn't belong; the panels say what was left out.
+that doesn't belong, and **Count It** to take it back; the panels say what was left out. Only the
+book's filers change what it counts.
 
 ## Add an Account
 
@@ -37,10 +38,12 @@ child's name.
 
 ## From Last Year
 
-What last year's filings carried forward: the AGI needed to sign this year's e-filed return,
-capital-loss and charitable carryovers, and the Form 8606 basis. Each is from the book its filer
-accepted last year, named with whose it was: after filing separately, a joint book shows both,
-and the Summary adds their carryovers and last year's total tax. Until last year's filings are
+What last year's filings carried forward: each filing's result (the refund or the amount owed),
+the AGI needed to sign this year's e-filed return, capital-loss and charitable carryovers, and the
+Form 8606 basis. Each is from the book its filer accepted last year, named with whose it was:
+after filing separately, a joint book shows both, and the Summary adds their carryovers and last
+year's total tax. The capital-loss carryover is applied to the Summary's net capital gain or
+loss, with the amount carried named under it. Until last year's filings are
 typed in, nothing is carried forward.
 
 ## Your Share of the Joint Carryover {#carryover-share}

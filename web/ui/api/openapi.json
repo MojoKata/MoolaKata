@@ -11825,6 +11825,32 @@
             },
             "title": "Names",
             "type": "object"
+          },
+          "resultAmount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultamount"
+          },
+          "resultKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultkind"
           }
         },
         "required": [
@@ -11832,7 +11858,9 @@
           "figures",
           "filers",
           "joint",
-          "names"
+          "names",
+          "resultKind",
+          "resultAmount"
         ],
         "title": "LastYear",
         "type": "object"

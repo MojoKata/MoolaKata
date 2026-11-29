@@ -230,6 +230,7 @@ def build(h) -> World:
                  counted=False))  # fmt: skip
     made(make(c, "Filng", bookId=w.books[EMPTY]["id"], jurisdiction="federal", form="Form 1040",
               progress="accepted", filedOn=f"{y}-04-01", sentBy="e-file",
+              resultKind="refund", resultAmount="2400",
               carried={"agi": "90000", "totalTax": "8400", "capitalLossShort": "500",
                        "capitalLossLong": "1200", "basis8606": {w.me: "2000"}}))  # fmt: skip
     # This year's book: Lisa a dependent student with her custodial account, a relative of
@@ -595,7 +596,8 @@ def test_the_summary_shows_the_years_figures_and_exports(browser, world):
     page, problems = opened(browser, world, YEAR, "summary", 'text="2 acknowledgements missing"')
     kpis = [" ".join(x.split()) for x in page.locator(".card.kpi").all_inner_texts()]
     assert kpis[:4] == [
-        "Net Capital Gain or Loss +$102,590 short +$300 · long +$102,290",
+        # Last year's capital-loss carryover applied to the net, and named (S8.17).
+        "Net Capital Gain or Loss +$100,890 short +$300 · long +$102,290 · carried −$1,700",
         "Dividends $350 qualified $300",
         "Interest $3,121 2 payers",
         "Charitable Gifts $6,800 2 acknowledgements missing",
@@ -624,7 +626,8 @@ def test_the_summary_shows_the_years_figures_and_exports(browser, world):
     assert "TP coin" in csv and "10 KO" in csv
     last = _text(page, _card("From Last Year"))
     assert (
-        "Federal · Form 1040 · Admin Adjusted gross income $90,000.00 Total tax $8,400.00 "
+        "Federal · Form 1040 · Admin Refund $2,400.00 Adjusted gross income $90,000.00 "
+        "Total tax $8,400.00 "
         "Capital-loss carryover, short term $500.00 Capital-loss carryover, long term "
         "$1,200.00 Form 8606 basis, Admin $2,000.00"
     ) in last

@@ -358,15 +358,16 @@ def _last_years(s: Session, book: TaxBook) -> list[LastYear]:
 
 
 def carried_from_last_year(s: Session, book: TaxBook) -> list[tuple[Filing, dict, LastYear]]:
-    """Each of last year's books' carried figures, by filing."""
+    """Each of last year's books' carried figures, by filing, with its result."""
     out = []
     lys = last_years(s, book)
     with scoping.as_server(s, "last year's carried figures, by filer", expire=False) as srv:
         found = [(f, ly) for ly in lys for f in filings(srv, ly.book)]
     for f, ly in found:
-        # A filing's carried figures hold only those typed (S8.17): none typed, none carried.
+        # A filing's carried figures hold only those typed (S8.17): none typed, none carried;
+        # its result, the refund or amount owed, is carried with them (S8.15.4).
         figures = json.loads(f.carried)
-        if figures:
+        if figures or f.resultKind:
             out.append((f, figures, ly))
     return out
 

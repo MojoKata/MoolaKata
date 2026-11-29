@@ -1942,6 +1942,8 @@
  * @property {string} filers
  * @property {boolean} joint
  * @property {Object<string, string>} names
+ * @property {(string | null)} resultKind
+ * @property {(import('../kit/dec.js').Dec | null)} resultAmount
  */
 
 /**

@@ -65,12 +65,17 @@ export function SummaryFigures({ b }) {
       <div class="card kpi">
         <div class="label">Net Capital Gain or Loss</div>
         <div class="value">
-          <${Amt}
-            v=${dec(d.shortTerm).add(dec(d.longTerm))} signed cents=${false} />
+          <${Amt} v=${d.net} signed cents=${false} />
         </div>
         <div
           class="delta dim">short <${Amt} v=${d.shortTerm} signed cents=${false} /> · long <${Amt}
-          v=${d.longTerm} signed cents=${false} /></div>
+          v=${d.longTerm} signed cents=${false} />${// Last year's capital-loss carryover, applied to the net (S8.17).
+          num(d.carryoverShort) || num(d.carryoverLong)
+            ? html`
+              ${' '}· carried <${Amt} v=${dec(d.carryoverShort).add(dec(d.carryoverLong)).neg()}
+                signed cents=${false} />
+            `
+            : null}</div>
       </div>
       <div class="card kpi">
         <div class="label">Dividends</div>

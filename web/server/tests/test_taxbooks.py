@@ -127,6 +127,20 @@ def test_filings_due_dates_overdue_and_results(couple):
     d = jane.get(f"/ui/api/tax-books/{now['id']}").json()
     assert d["lastYear"][0]["filing"] == "Federal · Form 1040"
     assert d["lastYear"][0]["figures"]["agi"] == "214380.00"
+    # With its result, the refund, from the filing itself (S8.15.4, S8.17).
+    assert (d["lastYear"][0]["resultKind"], d["lastYear"][0]["resultAmount"]) == (
+        "refund",
+        "1240.00",
+    )
+    # A filing that carries no figures still carries its result.
+    r = make(jane, "Filng", bookId=last["id"], jurisdiction="state", place="Utah", form="TC-40",
+             dueDate="2026-04-15", resultKind="owed", resultAmount="310")  # fmt: skip
+    assert r.status_code == 200, r.text
+    d = jane.get(f"/ui/api/tax-books/{now['id']}").json()
+    utah = [x for x in d["lastYear"] if x["filing"].startswith("Utah")]
+    assert [(x["resultKind"], x["resultAmount"], x["figures"]["agi"]) for x in utah] == [
+        ("owed", "310.00", None)
+    ]
     assert d["federalDue"] == "2027-04-15"
 
 

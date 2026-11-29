@@ -244,7 +244,7 @@ function Summary({ b, done }) {
               /** @type {any} */ a,
             ) =>
               html`<div class="list-item"><span class="grow dim">${a.name}</span><${Action}
-                class="btn sm" why=${whyRead(b)} onClick=${() =>
+                class="btn sm" why=${whyNot(b, 'configurable')} onClick=${() =>
                 count.run(a, null).catch(() => {})}>Count It</${Action}></div>`
             )}
           `
@@ -281,6 +281,18 @@ function Summary({ b, done }) {
         ) =>
           html`<h4 style=${{ margin: '8px 0 4px' }}>${l.filing}<span class="small dim"
             style=${{ fontWeight: 400 }}> · ${l.filers}${l.joint ? ', joint' : ''}</span></h4>${
+            // The filing's own result, the refund or the amount owed (S8.17).
+            l.resultKind
+              ? html`<div class="list-item"><span class="grow dim">${
+                {
+                  refund: 'Refund',
+                  owed: 'Amount owed',
+                  none: 'Nothing due',
+                }[/** @type {'refund'} */ (l.resultKind)]
+              }</span>${
+                l.resultKind === 'none' ? null : html`<${Amt} v=${l.resultAmount} />`
+              }</div>`
+              : null}${
             CARRIED.filter(([k]) => l.figures[k] != null).flatMap(([k, label]) =>
               // Form 8606 is each filer's own: a joint return's basis, one for each (S8.17).
               (k === 'basis8606'
@@ -934,6 +946,14 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   const can = b.access.writable;
   const statuses = /** @type {any} */ (meta.data)?.statuses || [];
   const items = /** @type {any} */ (txns.data)?.items || [];
+  // A transaction to match the result or a payment to (S8.15.4, S8.15.5).
+  const txnOptions = (/** @type {string} */ none) => [
+    ['', none],
+    ...items.map((/** @type {any} */ t) => [
+      t.id,
+      `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''} ${t.amount}`,
+    ]),
+  ];
   const where = rec?.get('jurisdiction');
   const carried = rec?.get('carried') || {};
   return html`
@@ -1021,13 +1041,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
               ]} />
             <${RecField} rec=${rec} name="resultAmount" label="Amount" id="result-amount" />
             <${RecField} rec=${rec} name="resultTransactionId" label="Paid or received in"
-              id="result-transaction" options=${[
-                ['', 'Not yet'],
-                ...items.map((/** @type {any} */ t) => [
-                  t.id,
-                  `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''} ${t.amount}`,
-                ]),
-              ]} />
+              id="result-transaction" options=${txnOptions('Not yet')} />
           </div>
           <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated
               payments</b><span class="spacer"></span><${Action} class="btn sm"
@@ -1053,12 +1067,16 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
                       <${Field} label="Paid on" help="estimated-payments" id=${'pay-on-' + i}>
                         <${RecField} rec=${p} name="paidOn" bare label="Paid on" type="date" />
                         </${Field}>
-                        <${Action} class="icon-btn" aria-label="Remove the payment"
-                          why=${whyRead(b)} onClick=${() => draft?.remove(p)}>
-                          <${Icon}
-                            name="x" />
-                          </${Action}>
-                          </div>
+                        <${Field} label="Paid in" help="estimated-payments" id=${'pay-txn-' + i}>
+                          <${RecField} rec=${p} name="transactionId" bare label="Paid in"
+                            options=${txnOptions('Not matched yet')} />
+                          </${Field}>
+                          <${Action} class="icon-btn" aria-label="Remove the payment"
+                            why=${whyRead(b)} onClick=${() => draft?.remove(p)}>
+                            <${Icon}
+                              name="x" />
+                            </${Action}>
+                            </div>
             `
           )}
           <h4 style=${{ margin: '10px 0 2px' }} data-help="carried-forward">Carried Forward to

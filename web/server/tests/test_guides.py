@@ -271,3 +271,20 @@ def test_the_budget_guides_say_what_takes_from_to_budget_and_what_compare_shows(
     assert "A reserve's Left is its balance" in compare and "**differs**" in compare
     mock = " ".join(MOCKUP.read_text().split())
     assert "a reserve’s balance as its Left, the totals" in mock
+
+
+def test_the_tax_guides_say_what_is_carried_and_how_a_payment_is_matched():
+    """S8.14.3: only the filers change what a book counts; S8.17: last year's result and
+    the carryover applied to the Summary's net; S8.15.5: a payment's transaction."""
+    summary = sections("taxes-summary")
+    assert "Only the book's filers change what it counts" in summary["Accounts Counted"]
+    last = summary["From Last Year"]
+    assert "each filing's result (the refund or the amount owed)" in last
+    assert "applied to the Summary's net capital gain or loss" in last
+    assert (
+        "**Paid in**, the transaction that paid it"
+        in sections("dialog-filing")["Estimated Payments"]
+    )
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "<b>Paid in</b>, the transaction that paid it" in mock
+    assert "with each filing’s result: the refund or the amount owed" in mock

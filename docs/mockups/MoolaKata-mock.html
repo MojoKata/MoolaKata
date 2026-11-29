@@ -810,7 +810,7 @@ const FILINGS = {
     { j: 'Utah', form: 'TC-40', st: 'accepted', due: 'Apr 15, 2025', prep: 'Jane, with tax software', sent: 'e-file', filed: '2025-04-01', conf: 'UT 2024-090312', result: ['Refund', 95, 'received Apr 22 · Everyday Checking'], est: [], docs: [['TC-40 as filed', 'PDF · 5 pages']] },
   ],
 };
-const CARRIED_2025 = [['Adjusted gross income', 214380, 'to sign the 2026 e-filed return'], ['Total tax', 31920, 'beside this year’s estimated payments'], ['Capital-loss carryover (long term)', 2100, 'counted in the Summary'], ['Form 8606 basis, Jane', 0, 'used in her conversions’ figures'], ['Form 8606 basis, John', 6500, 'used in his conversions’ figures'], ['Charitable carryover', 0, ''], ['Overpayment applied to 2026', 0, '']];
+const CARRIED_2025 = [['Refund', 1240, 'the filing’s result'], ['Adjusted gross income', 214380, 'to sign the 2026 e-filed return'], ['Total tax', 31920, 'beside this year’s estimated payments'], ['Capital-loss carryover (long term)', 2100, 'counted in the Summary'], ['Form 8606 basis, Jane', 0, 'used in her conversions’ figures'], ['Form 8606 basis, John', 6500, 'used in his conversions’ figures'], ['Charitable carryover', 0, ''], ['Overpayment applied to 2026', 0, '']];
 const GIVING_PACE = (() => { const target = (GIVING.income * GIVING.pct) / 100, pace = (target * 284) / 365; return { target, pace, behind: Math.max(0, pace - GIVEN), pct: Math.round((GIVEN / target) * 100) }; })();
 const RECEIPTS = [
   { name: 'IMG_2304.jpg', kind: 'JPG', d: '2026-10-10', amt: null, payee: '', link: null, status: 'reading' },
@@ -1910,7 +1910,7 @@ SCREENS.taxes = (param) => {
   const [cur, bar] = tabs('tax', ['Summary', 'Filings', 'Capital Gains (8949)', 'Income', 'Retirement', 'Deductions', 'Giving', 'Education and Gifts', 'Loans and Property', 'Documents', 'Issues'], 'Summary');
   let body = '';
   if (cur === 'Summary') body = `<div class="grid g4">
-    <div class="card kpi"><div class="label">Net Capital Gain/Loss</div><div class="value">${signed(-1965, { cents: false })}</div><div class="delta dim">ST ${signed(825)} · LT ${signed(-2790)}</div></div>
+    <div class="card kpi"><div class="label">Net Capital Gain/Loss</div><div class="value">${signed(bk.id === 'tb26' ? -4065 : -1965, { cents: false })}</div><div class="delta dim">ST ${signed(825)} · LT ${signed(-2790)}${bk.id === 'tb26' ? ` · carried ${signed(-2100)}` : ''}</div></div>
     <div class="card kpi"><div class="label">Dividends</div><div class="value">${money(7310.22, { cents: false })}</div><div class="delta dim">qualified ${money(6120.4, { cents: false })}</div></div>
     <div class="card kpi"><div class="label">Interest</div><div class="value">${money(1478.6, { cents: false })}</div><div class="delta dim">3 payers</div></div>
     <div class="card kpi"><div class="label">Charitable Gifts</div><div class="value">${money(12665, { cents: false })}</div><div class="delta">${icon('alert')} 2 acknowledgements missing</div></div></div>
@@ -2725,6 +2725,8 @@ DIALOGS.filing = (d) => {
     <div class="row">${field('Due date', f && f.j === 'Federal' ? withReset(inp(f.due, '', 'date'), `Apr 15, ${+taxBook().year + 1}`, `Apr 15, ${+taxBook().year + 1}`) : inp(f ? f.due : '', '', 'date'))}${field('Extension filed', inp('', '', 'date'))}${field('Extended to', f && f.j === 'Federal' ? withReset(inp('', '', 'date'), `Oct 15, ${+taxBook().year + 1}`, `Oct 15, ${+taxBook().year + 1}`) : inp('', '', 'date'))}${field('Date filed', inp(f && f.filed ? f.filed : '', '', 'text'))}</div>
     ${field('Confirmation number', inp(f && f.conf ? f.conf : ''))}
     <div class="row">${field('Result', sel(['Not known yet', 'Refund', 'Amount owed', 'Nothing due'], f && f.result ? f.result[0].replace('Owed', 'Amount owed') : 'Not known yet'))}${field('Amount', inp(f && f.result ? nf.format(f.result[1]) : ''))}${field('Paid or received in', sel(['Not yet', 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00', 'Everyday Checking · Mar 2 · UT STATE TAX −$310.00'], cf ? 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00' : 'Not yet'))}</div>
+    <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated payments</b><span class="spacer"></span><button class="btn sm">${icon('plus')} Add a Payment</button></div>
+    ${(f && f.j === 'Federal' ? [['1', 'Apr 15', '2,500.00', 'Apr 14', 'Apr 14 · IRS USATAXPYMT −$2,500.00'], ['2', 'Jun 15', '2,500.00', '', 'Not matched yet']] : []).map((r) => { const pf = (label, input) => `<div class="field" data-help="estimated-payments"${label === 'Paid in' ? ' style="flex:2.5;min-width:0"' : ''}><label>${label}</label>${input.replace(/<(input|select)/, `<$1 aria-label="${label}"`)}</div>`; return `<div class="row">${pf('Quarter', sel(['1', '2', '3', '4'], r[0]))}${pf('Due', inp(r[1]))}${pf('Amount', inp(r[2]))}${pf('Paid on', inp(r[3]))}${pf('Paid in', sel(['Not matched yet', 'Apr 14 · IRS USATAXPYMT −$2,500.00'], r[4]))}<button class="icon-btn" aria-label="Remove the payment">${icon('x')}</button></div>`; }).join('')}
     <h4 style="margin:6px 0 2px">Carried Forward to Next Year</h4>
     <div class="row">${field('Adjusted gross income', inp(cf ? '214,380' : ''))}${field('Total tax', inp(cf ? '31,920' : ''))}${field('Overpayment applied', inp(cf ? '0' : ''))}</div>
     <div class="row">${field('Capital-loss carryover', inp(cf ? '0 short · 2,100 long' : '', 'ex: 0 short · 2,100 long'))}${['Jane', 'John'].map((n) => `<div class="field" data-help="form-8606-basis"><label for="x-basis-${n.toLowerCase()}">Form 8606 basis, ${n}</label>${inp(cf ? (n === 'John' ? '6,500' : '0') : '').replace('<input', `<input id="x-basis-${n.toLowerCase()}"`)}</div>`).join('')}${field('Charitable carryover', inp(cf ? '0' : ''))}</div>`, ok: 'Save' };
@@ -3475,8 +3477,9 @@ const GUIDES = {
     <h2 ${hid('Result')}>Result</h2><p>A refund, an amount owed, or nothing due.</p>
     <h2 ${hid('Amount')}>Amount</h2><p>The refund or the amount owed, as on the return.</p>
     <h2 ${hid('Paid or received in')}>Paid or received in</h2><p>The transaction that paid it or received the refund.</p>
+    <h2 id="h-estimated-payments">Estimated payments</h2><p>Each quarter’s estimated payment for this jurisdiction: its due date, amount, the day it was paid, and <b>Paid in</b>, the transaction that paid it, matched as the result is.</p>
     <h2>Carried Forward to Next Year</h2><p>Typed from the return as filed. The next tax book shows them under <b>From Last Year</b>.</p>
-    <h2 id="h-from-last-year">From Last Year</h2><p>Figures typed from last year’s filed return that this year’s preparation needs. Nothing is carried forward until the previous tax book’s filings are filed.</p>
+    <h2 id="h-from-last-year">From Last Year</h2><p>Figures typed from last year’s filed return that this year’s preparation needs, with each filing’s result: the refund or the amount owed. The capital-loss carryover is applied to the Summary’s net capital gain or loss, the amount carried named under it. Nothing is carried forward until the previous tax book’s filings are filed.</p>
     <h2 ${hid('Adjusted gross income')}>Adjusted gross income</h2><p>Last year’s AGI. You need it to sign an e-filed return.</p>
     <h2 ${hid('Total tax')}>Total tax</h2><p>Shown beside this year’s estimated payments.</p>
     <h2 ${hid('Overpayment applied')}>Overpayment applied</h2><p>Last year’s refund kept as a payment toward this year.</p>

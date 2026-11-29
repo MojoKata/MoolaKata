@@ -201,6 +201,39 @@ def test_an_extension_filed_asks_for_its_new_due_date_and_offers_the_federal_one
         made(remove(h.c, "TaxBk", h.c.get(f"/ui/api/tax-books/{book['id']}").json()))
 
 
+def test_an_estimated_payment_is_matched_to_its_transaction_in_the_filing(browser, household):
+    """S8.15.5: each estimated payment picks the transaction that paid it, as the result does,
+    and the save keeps it."""
+    h = household
+    year = int(months_back(0)[:4]) - 6
+    me = h.c.get("/ui/api/session").json()["user"]["id"]
+    book = made(make(h.c, "TaxBk", year=year, filers=[me]))
+    paid = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(0)}-03",
+                     amount="-750.00", payee="TP estimated tax Q1"))  # fmt: skip
+    try:
+        pay = {"quarter": 1, "dueDate": f"{year}-04-15", "amount": "750"}
+        made(make(h.c, "Filng", bookId=book["id"], form="Form 1040", payments=[pay]))
+        page, problems = signed_in(browser, h, "/ui/taxes/filings", "#f-tax-book")
+        page.select_option("#f-tax-book", book["id"])
+        wait(page, "h3 .row-tool", problems)
+        page.locator("h3 .row-tool").first.click()
+        wait(page, ".dialog #x-pay-txn-0 option:has-text('TP estimated tax Q1')", problems,
+             state="attached")  # fmt: skip
+        dialog = page.locator(".dialog")
+        assert dialog.locator("#x-pay-txn-0").input_value() == ""
+        assert dialog.locator("#x-pay-txn-0 option").first.inner_text() == "Not matched yet"
+        dialog.locator("#x-pay-txn-0").select_option(paid["id"])
+        dialog.locator("footer button.primary").click()
+        wait(page, ".dialog", problems, state="detached")
+        [f] = h.c.get(f"/ui/api/tax-books/{book['id']}").json()["filings"]
+        assert [p["transactionId"] for p in f["payments"]] == [paid["id"]]
+        assert problems == []
+        page.close()
+    finally:
+        made(remove(h.c, "TaxBk", h.c.get(f"/ui/api/tax-books/{book['id']}").json()))
+        made(remove(h.c, "Txn", h.c.get(f"/ui/api/transactions/{paid['id']}").json()))
+
+
 def test_the_magi_typed_on_the_summary_reads_a_roth_contribution(browser, household):
     """S8.6: the MAGI typed on the Summary, with the federal filing's status, says how much of
     a Roth IRA contribution the year's phase-out allows, and marks one past it."""
