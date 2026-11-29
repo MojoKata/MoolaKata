@@ -1,7 +1,7 @@
 // A physical-asset account's items (requirements S1.10): the Items tab, with precious metals
 // summarised by metal; the item dialog, with its fields, valuations, a property's
 // improvements, photos and documents, the loans it secures, and its sale.
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList } from '../app/hooks.js';
@@ -338,13 +338,19 @@ const ADD_FIRST = 'Its value, valuations and sale follow once it is added.';
 /** The item's fields on the Valuation tab: its sale and documents. */
 const ON_VALUATION = ['soldOn', 'proceeds', 'saleFees', 'receiptIds'];
 
+/** The item's fields no tab draws: a refusal there is said in the bar (S12.15.4). */
+const ON_NO_TAB = ['accountId', 'description'];
+
 /**
- * The tab a refused field is on: a valuation's or an improvement's on Valuation.
- * @param {Record} r @param {string | null} field @returns {string}
+ * The tab a refusal is on: a valuation's or an improvement's on Valuation, a residence
+ * period's on General; none for the item as a whole or a field no tab draws.
+ * @param {Record} r @param {string | null} field @returns {string | null}
  */
 function tabOf(r, field) {
   if (r instanceof PeriodRec) return 'general';
-  if (!(r instanceof ItemRec) || ON_VALUATION.includes(field || '')) return 'valuation';
+  if (!(r instanceof ItemRec)) return 'valuation';
+  if (field == null || ON_NO_TAB.includes(field)) return null;
+  if (ON_VALUATION.includes(field)) return 'valuation';
   return field === 'notes' ? 'notes' : 'general';
 }
 
@@ -379,15 +385,18 @@ export function ItemDialog({ close, a, id }) {
   const canWrite = it ? it.access.writable : true;
   const t = a.type;
   const spot = rec?.get('valuation') === 'spot';
-  const [chosen, setTab] = useState('general');
-  // A refusal shows at its field: its tab comes forward when the one shown has none (S1.10.6).
-  // Read without drawing them: one no tab draws is the bar's (S12.15.4), the item's as a whole.
-  const refused = (f.draft?.records || []).flatMap((r) =>
-    r.refusals.filter((e) => !(r instanceof ItemRec && e.field == null)).map((e) =>
-      tabOf(r, e.field)
-    )
+  const [tab, setTab] = useState('general');
+  // The tabs holding a refusal, in their order, each marked until put right: read without
+  // drawing them, so one no tab draws is the bar's (S12.15.4).
+  const holding = new Set(
+    (f.draft?.records || []).flatMap((r) => r.refusals.map((e) => tabOf(r, e.field))),
   );
-  const tab = refused.length && !refused.includes(chosen) ? refused[0] : chosen;
+  const marked = ITEM_TABS.map(([k]) => k).filter((k) => holding.has(k));
+  // Each refused save brings the first of them forward, once: then the person moves freely
+  // (S1.10.6).
+  useLayoutEffect(() => {
+    if (marked.length) setTab(marked[0]);
+  }, [f.draft?.refusedSaves]);
   return html`
     <${DraftDialog} f=${f} wide close=${close} what="This item"
       title=${it ? it.name : 'Add an Item'} label=${it ? 'Save' : 'Add'}
@@ -398,7 +407,7 @@ export function ItemDialog({ close, a, id }) {
       }}>
       ${rec
         ? html`
-          <${Tabs} tabs=${ITEM_TABS} current=${tab} onChange=${setTab}
+          <${Tabs} tabs=${ITEM_TABS} current=${tab} onChange=${setTab} marked=${marked}
             off=${it ? {} : { valuation: ADD_FIRST }} />
           <${Reads} why=${!canWrite} row=${id ? ITEM_ROW : []}>
           ${tab === 'general'

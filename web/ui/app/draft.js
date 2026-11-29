@@ -721,6 +721,9 @@ export class Draft {
   formError = null;
   /** Whether the last save was refused for want of the password again (S13.7.2). */
   reauth = false;
+  /** The saves refused so far: a dialog in tabs brings the first refused one forward after
+   * each (S1.10.6). */
+  refusedSaves = 0;
   #lastBody = '';
   #key = '';
 
@@ -922,6 +925,7 @@ export class Draft {
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
       this.formError = 'Correct the fields marked first.';
+      this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: this.formError };
     }
@@ -957,6 +961,7 @@ export class Draft {
         else this.formError = refusal(x);
       }
       if (!(err.errors || []).length) this.formError = err.message;
+      this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: err.message };
     }

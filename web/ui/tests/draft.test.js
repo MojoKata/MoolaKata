@@ -235,6 +235,29 @@ Deno.test('a refusal lands on its record and field; a stale version saves nothin
   equal(await d.save(), { status: 'stale' });
 });
 
+Deno.test('each refused save is counted, so a dialog in tabs brings one forward (S1.10.6)', async () => {
+  const refused = Object.assign(new Error('Nothing was saved.'), {
+    status: 422,
+    errors: [{ id: 'Txn_01k8nfgq4g0000000000000000', field: 'amount', message: 'Too much.' }],
+  });
+  const { d } = draft(refused);
+  const t = d.load(Txn, read());
+  equal(d.refusedSaves, 0);
+  t.set('amount', Dec.parse('9.00'));
+  await d.save();
+  await d.save();
+  equal(d.refusedSaves, 2, 'refused by the server, each time');
+  t.input('amount', '1.2.3');
+  await d.save();
+  equal(d.refusedSaves, 3, 'or before it is sent');
+  t.input('amount', '9.00');
+  d.post = () => Promise.reject(Object.assign(new Error('stale'), { status: 412 }));
+  await d.save();
+  d.post = () => Promise.resolve({ saved: [] });
+  await d.save();
+  equal(d.refusedSaves, 3, 'a stale or saved one is no refusal');
+});
+
 Deno.test('ids sort by when they were made, and repeat when counted', () => {
   let now = NOW;
   const make = idMaker({ now: () => now });

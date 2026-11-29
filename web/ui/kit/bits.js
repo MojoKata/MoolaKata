@@ -4,23 +4,32 @@ import { html } from './html.js';
 import { initials } from './format.js';
 import { Icon } from './icon.js';
 
+/** What a screen reader hears of a tab marked as holding a refusal. */
+const MARKED = 'Something here needs correcting';
+
 /**
  * Tabs: as links, so each tab has its own address (the base and its key, or one of its own);
  * or, given `onChange`, as buttons that choose a tab in place, one in `off` shown off with
- * its reason (S12.19).
+ * its reason (S12.19), one in `marked` marked as holding a refusal (S12.15.4).
  * @param {{ tabs: ([string, string] | [string, string, string])[], current: string,
- *   base?: string, onChange?: (key: string) => void, off?: { [key: string]: string } }} p
+ *   base?: string, onChange?: (key: string) => void, off?: { [key: string]: string },
+ *   marked?: string[] }} p
  */
-export function Tabs({ tabs, current, base = '', onChange, off = {} }) {
+export function Tabs({ tabs, current, base = '', onChange, off = {}, marked = [] }) {
   return html`<div class="tabs" role="tablist">${
     tabs.map(([k, l, href]) => {
       const cls = 'tab' + (k === current ? ' on' : '');
+      // A tab holding a refusal carries a red mark until it is put right (S12.15.4).
+      const mark = marked.includes(k);
       return onChange
         ? html`
           <button type="button" role="tab" aria-selected=${k === current ? 'true' : 'false'}
             class=${cls} data-v=${l} aria-disabled=${off[k] ? 'true' : undefined}
-            data-tip=${off[k] || undefined} aria-description=${off[k] || undefined}
-            onClick=${() => off[k] || onChange(k)}>${l}</button>
+            data-tip=${off[k] || undefined}
+            aria-description=${off[k] || (mark ? MARKED : undefined)}
+            onClick=${() => off[k] || onChange(k)}>${l}${mark
+              ? html`<span class="tab-mark" aria-hidden="true"></span>`
+              : null}</button>
         `
         : html`
           <a role="tab" aria-selected=${k === current ? 'true' : 'false'} class=${cls}

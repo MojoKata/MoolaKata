@@ -70,7 +70,7 @@ export default function StatePage() {
         ]} />
       </${Demo}>
       <${Demo} id="tabs" title="Tabs" report=${tab}>
-        <${Tabs} current=${tab} onChange=${setTab} tabs=${[
+        <${Tabs} current=${tab} onChange=${setTab} marked=${['numbers']} tabs=${[
           ['state', 'State'],
           ['fields', 'Fields'],
           ['numbers', 'Numbers'],

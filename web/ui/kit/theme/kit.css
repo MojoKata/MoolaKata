@@ -262,6 +262,16 @@
     color: var(--fg);
     border-bottom-color: var(--accent);
   }
+  /* A tab holding a refusal (S12.15.4): a red dot after its name. */
+  .tab-mark {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: var(--deny);
+    vertical-align: middle;
+  }
   .field {
     display: flex;
     flex-direction: column;
