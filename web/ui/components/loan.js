@@ -96,17 +96,13 @@ export class LoanRec extends Record {
   /** @override */
   static rules = {
     // A whole payment counts in the category chosen; split, by the schedule, each part in
-    // the category named for it, kept while it counts whole (S1.9.7).
-    budgetCategoryId: {
-      when: (/** @type {LoanRec} */ r) => !isSplit(r),
-      requiredWhen: (/** @type {LoanRec} */ r) => !isSplit(r),
-    },
-    ...Object.fromEntries(BUDGET_PARTS.map(([f]) => [f, { requiredWhen: isSplit }])),
+    // the category named for it, kept while it counts whole (S1.9.7). A blank one is the
+    // server's to refuse at Save, at its field.
+    budgetCategoryId: { when: (/** @type {LoanRec} */ r) => !isSplit(r) },
     // Points come whole: the day paid and what they paid for, once an amount is typed (S1.9.6).
-    pointsPaidOn: { when: hasPoints, requiredWhen: hasPoints },
+    pointsPaidOn: { when: hasPoints },
     pointsPurpose: {
       when: hasPoints,
-      requiredWhen: hasPoints,
       setWhen: (/** @type {LoanRec} */ r) => hasPoints(r) && r.get('pointsPurpose') == null,
       value: 'purchase',
     },
