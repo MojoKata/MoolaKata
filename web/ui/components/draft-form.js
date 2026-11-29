@@ -186,7 +186,13 @@ function Reauth({ again }) {
  */
 function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) {
   if (outcome?.status === 'stale') {
-    return html`<button type="button" class="btn primary" onClick=${reload}>Reload</button>`;
+    // The draw after the click makes this button Save before the click is done with it: its
+    // default is kept from submitting the form, which would send the changes Reload drops
+    // (S12.15.5).
+    return html`<button type="button" class="btn primary" onClick=${(/** @type {Event} */ e) => {
+      e.preventDefault();
+      reload();
+    }}>Reload</button>`;
   }
   return html`<button class="btn primary" disabled=${busy || !ready || disabled}>${
     outcome?.status === 'asks' ? confirm : label
