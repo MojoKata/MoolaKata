@@ -270,6 +270,30 @@ def test_a_quote_taken_on_a_day_the_market_never_opened_is_not_stale(admin_clien
     assert x["priceKind"] == "quote" and x["price"] == D(101) and not x["stale"]
 
 
+def test_a_halted_shares_quote_goes_stale_on_a_day_spy_traded(admin_client, server):
+    """S4.4.1: SPY said the market was open, so the share's day counts in full; without SPY's
+    word, the share alone would show the market shut."""
+    eastern = ZoneInfo("America/New_York")
+    iid = closes(server, "HALT", "equity", [(dt.date(2026, 11, 16), "100.00")])
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            Quote(
+                instrumentId=iid, price=D("101.00"),
+                quotedAt=dt.datetime(2026, 11, 17, 15, 59, tzinfo=eastern), source="cboe",
+                delayMinutes=15, fetchedAt=dt.datetime(2026, 11, 18, 10, 30, tzinfo=eastern),
+            )
+        )  # fmt: skip
+    clock.fix(dt.datetime(2026, 11, 18, 12, 46, tzinfo=eastern).astimezone(dt.UTC))
+    try:
+        saved(add(admin_client, "HALT"))
+        assert not items(admin_client)[0]["stale"]
+        server.market_days[dt.date(2026, 11, 18)] = False
+        assert items(admin_client)[0]["stale"]
+    finally:
+        clock.fix(None)
+        server.market_days.clear()
+
+
 def test_a_close_is_stale_by_its_own_rule(admin_client, server, fixed):
     """S4.7: a stock's close past two trading days."""
     closes(server, "AAPL", "equity", [(TODAY - dt.timedelta(days=7), "10.00")])

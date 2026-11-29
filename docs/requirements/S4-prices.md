@@ -76,7 +76,12 @@
       instrument. One that can't be taken leaves the one before, which turns stale (S4.7). A
       day the market never opens (a holiday, an unplanned close) is learnt from the quotes:
       once a share's quote taken that day, past the open and its source's delay, carries an
-      earlier day's trade and none carries that day's, no share is quoted again that day. A
+      earlier day's trade and none carries that day's, SPY is quoted from the same source,
+      once that day, and only if its quote also carries an earlier day's trade is the market
+      shut: no share is quoted again that day. SPY trading that day, the market is open, and a
+      share that hasn't traded (a halt) turns stale as any other does. SPY's quote is kept only
+      for a Watchlist that holds SPY; one that can't be had leaves the shares' quotes to
+      decide. A
       mutual fund, a metal, a symbol only Tiingo serves, or one no source quotes shows its last
       close. Nothing else is quoted through the day.
 5. **Option marks**: the day's close from the source that serves options, else manual or
