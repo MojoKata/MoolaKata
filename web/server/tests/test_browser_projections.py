@@ -5,6 +5,7 @@ away again, so the shared household's other figures stay as they were.
 """
 
 import math
+import os
 import re
 
 import pytest
@@ -132,6 +133,27 @@ def _only(page, h, goal: str, names: set[str]) -> None:
             expect(chip).to_have_attribute("aria-pressed", "false")
 
 
+def _show_table(page, card, problems) -> None:
+    """The chart's table shown: its button pressed, which says it took the click. A click a
+    redraw swallowed (the chart above it laid out again as it landed) is made again; one
+    that never takes says what the page showed."""
+    button = card.locator("button", has_text=re.compile("^Show as (table|chart)$"))
+    for _ in range(3):
+        expect(button).to_be_enabled(timeout=30_000)
+        if button.get_attribute("aria-pressed") != "true":
+            button.click()
+        try:
+            expect(button).to_have_attribute("aria-pressed", "true", timeout=10_000)
+            return
+        except AssertionError:
+            continue
+    shot = os.environ.get("MK_FAIL_SHOT")
+    if shot:
+        page.screenshot(path=shot)
+    pytest.fail(f"the chart's table never showed; the page said {problems}; "
+                f"its card: {card.inner_html()[:2000]}")  # fmt: skip
+
+
 def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
     """S6.6: Compare offers each goal type with two or more projections, all of the first
     chosen; each one's answer in a row, its median path on one chart; two at least. It counts
@@ -157,10 +179,14 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
             a = h.c.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]
             assert rows[name][0] == f"{_pct(a['chance'])}% to 95"
             assert rows[name][1].endswith(f"({a['retireYear']})")
-        # The chart's table lists each one's median by year.
-        page.click('.card:has(h3:has-text("Median Paths")) button:has-text("Show as table")')
-        # The table is drawn after the click: its head waited for, never read before.
-        head = page.locator('.card:has(h3:has-text("Median Paths")) thead th')
+        # The chart names each one in its legend, in the table's order.
+        card = page.locator(".card", has=page.locator("h3", has_text="Median Paths"))
+        legend = card.locator(".legend span")
+        expect(legend).to_have_count(len(mine), timeout=30_000)
+        assert legend.all_inner_texts() == list(rows), "the table's order"
+        # Its table lists each one's median by year.
+        _show_table(page, card, problems)
+        head = card.locator("thead th")
         expect(head).to_have_count(1 + len(mine), timeout=30_000)
         chart = head.all_inner_texts()
         assert chart[0] == "Year" and chart[1:] == list(rows), "the table's order"
