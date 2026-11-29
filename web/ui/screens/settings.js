@@ -42,6 +42,8 @@ import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 /** A year, by which the recovery phrase's check is due again (S15.6). */
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
+/** The sections in S16's order: as numbered, but Storage follows Backups and Connector follows
+ * Linked servers. */
 const SECTIONS = /** @type {[string, string][]} */ ([
   ['general', 'General'],
   ['email', 'Email (SMTP)'],
@@ -50,9 +52,9 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['passwords', 'Passwords'],
   ['prices', 'Prices'],
   ['bitcoin', 'Bitcoin'],
+  ['imports', 'Imports'],
   ['links', 'Linked Servers'],
   ['connector', 'Connector'],
-  ['imports', 'Imports'],
   ['receipts', 'Receipts'],
   ['tax-tables', 'Tax Tables'],
   ['backups', 'Backups'],
