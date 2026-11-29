@@ -5,10 +5,12 @@ away again, so the shared household's other figures stay as they were.
 """
 
 import math
+import re
 
 import pytest
 from browser import made, signed_in, wait
 from edits import change, make, remove, saved
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
@@ -107,8 +109,13 @@ def _pct(x, scale=100) -> int:
     return math.floor(float(x) * scale + 0.5)
 
 
-def _rows(page) -> dict[str, list[str]]:
+def _rows(page, n: int, cells: int) -> dict[str, list[str]]:
+    """Compare's rows, once all `n` are drawn, each with its `cells` figures: never read while
+    the table is still being drawn."""
     rows = page.locator('.card[data-help="compare"] tbody tr')
+    expect(rows).to_have_count(n, timeout=30_000)
+    for r in rows.all():
+        expect(r.locator("td.num")).to_have_count(cells, timeout=30_000)
     return {r.locator("a").inner_text(): r.locator("td.num").all_inner_texts() for r in rows.all()}
 
 
@@ -127,7 +134,7 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
         assert goals == ["Retirement", "Savings target"], "education has one or none"
         heads = page.locator('.card[data-help="compare"] thead th').all_inner_texts()
         assert heads == ["Projection", "Chance the Money Lasts", "Median at Retirement"]
-        rows = _rows(page)
+        rows = _rows(page, 3, 2)
         assert set(rows) == {"Retire at 62", "Compare at 60", "Compare at 67"}
         for p in (early, late):
             a = h.c.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]
@@ -136,19 +143,21 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
             assert got[1].endswith(f"({a['retireYear']})")
         # The chart's table lists each one's median by year.
         page.click('.card:has(h3:has-text("Median Paths")) button:has-text("Show as table")')
-        chart = page.locator('.card:has(h3:has-text("Median Paths")) thead th').all_inner_texts()
+        # The table is drawn after the click: its head waited for, never read before.
+        head = page.locator('.card:has(h3:has-text("Median Paths")) thead th')
+        expect(head).to_have_count(4, timeout=30_000)
+        chart = head.all_inner_texts()
         assert chart[0] == "Year" and chart[1:] == list(rows), "the table's order"
         # One left out; then one alone is not a comparison.
         page.click('[aria-label="Projections to compare"] button:has-text("Retire at 62")')
-        wait(page, ".card[data-help='compare'] tbody tr >> nth=1", problems)
-        assert set(_rows(page)) == {"Compare at 60", "Compare at 67"}
+        assert set(_rows(page, 2, 2)) == {"Compare at 60", "Compare at 67"}
         page.click('[aria-label="Projections to compare"] button:has-text("Compare at 60")')
         wait(page, ".empty:has-text('Choose two or more to compare')", problems)
         assert page.locator("h3:has-text('Median Paths')").count() == 0
         # Another goal type: all of its projections, with the saving that would reach each.
         page.click('[aria-label="Goal type"] button:has-text("Savings target")')
         wait(page, ".card[data-help='compare'] th:has-text('Monthly Saving')", problems)
-        rows = _rows(page)
+        rows = _rows(page, 2, 3)
         assert set(rows) == {"Compare house", "Compare car"}
         a = h.c.get(f"/ui/api/projections/{house['id']}").json()["result"]["answer"]
         assert rows["Compare house"][0] == f"{_pct(a['chance'])}%"
@@ -183,7 +192,7 @@ def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, hous
         wait(page, '[aria-label="Goal type"] button:has-text("Education")', problems)
         page.click('[aria-label="Goal type"] button:has-text("Education")')
         wait(page, ".card[data-help='compare'] th:has-text('Funded')", problems)
-        rows = _rows(page)
+        rows = _rows(page, 2, 3)
         x = h.c.get(f"/ui/api/projections/{a['id']}").json()["result"]["answer"]
         assert rows["Compare school A"][0] == f"{_pct(x['funded'], 1)}%"
         assert rows["Compare school A"][1].endswith(f"({x['firstYear']})")
@@ -333,7 +342,11 @@ def test_built_on_several_accounts_ticked(browser, household):
         page.select_option("#f-built-on", "accounts")
         _run(page, problems, refused="Choose accounts.")
         for acct in (a, b):
-            page.check(f'label.list-item:has-text("{acct["name"]}") input')
+            name = h.c.get(f"/ui/api/accounts/{acct['id']}").json()["name"]
+            exactly = page.locator("span.grow", has_text=re.compile(f"^{re.escape(name)}$"))
+            box = page.locator("label.list-item").filter(has=exactly).locator("input")
+            expect(box).to_be_enabled(timeout=30_000)
+            box.check()
         _run(page, problems)
         got = h.c.get(f"/ui/api/projections/{p['id']}").json()["builtOn"]
         assert got["kind"] == "accounts" and sorted(got["ids"]) == sorted([a["id"], b["id"]])
@@ -355,9 +368,11 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
                                **SPENT}))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
+        expect(page.locator("#f-saving-until option", has_text="At Admin's age")).to_have_count(
+            1, timeout=30_000
+        )
         options = page.locator("#f-saving-until option").all_inner_texts()
         assert options[0] == "By the target date" and options[-1] == "On a date"
-        assert "At Admin's age" in options
         page.select_option("#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2031-01-01")
         _run(page, problems, refused="Before the target date.")
