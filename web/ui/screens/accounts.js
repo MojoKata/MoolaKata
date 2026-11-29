@@ -40,18 +40,20 @@ const ORDER = [
 export function ShareMarks({ a }) {
   if (a.access.mine) {
     return a.sharedWith
-      ? html`<span class="mark" data-tip="Shared by me"><${Icon} name="share" /> ${a.sharedWith}</span>`
+      ? html`
+        <span class="mark"
+          data-tip="Shared by me"><span class="sr-only">Shared by me with</span><${Icon}
+                  name="share" /> ${a.sharedWith}</span>
+      `
       : null;
   }
   // An owner made inactive is still named, so the account stays theirs (S10.1.7).
   const owner = a.ownerActive === false ? `${a.ownerName} (inactive)` : a.ownerName;
-  return html`<span class="mark" data-tip=${`Shared with me by ${owner} (${
-    a.access.writable ? 'write' : 'read'
-  })`}>
+  const said = `Shared with me by ${owner} (${a.access.writable ? 'write' : 'read'})`;
+  // Its words for a screen reader too: an avatar and an icon say nothing alone (S12.8).
+  return html`<span class="mark" data-tip=${said}><span class="sr-only">${said}</span>
     <${Avatar} sm name=${a.ownerName} image=${a.ownerAvatar} id=${a.ownerId} />
-    <${Icon} name=${a.access.writable ? 'pencil' : 'eye'} label=${
-    a.access.writable ? 'write' : 'read'
-  } /></span>`;
+    <${Icon} name=${a.access.writable ? 'pencil' : 'eye'} /></span>`;
 }
 
 export default function Accounts() {
