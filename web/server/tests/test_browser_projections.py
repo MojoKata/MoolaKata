@@ -119,53 +119,72 @@ def _rows(page, n: int, cells: int) -> dict[str, list[str]]:
     return {r.locator("a").inner_text(): r.locator("td.num").all_inner_texts() for r in rows.all()}
 
 
+def _only(page, h, goal: str, names: set[str]) -> None:
+    """Compare's projections of a goal type, all picked at first, narrowed to `names`: the
+    shared household holds whatever other tests made, so each other one is left out."""
+    theirs = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]
+              if x["goal"] == goal]  # fmt: skip
+    chips = page.locator('[aria-label="Projections to compare"] button')
+    expect(chips).to_have_count(len(theirs), timeout=30_000)
+    for chip in chips.all():
+        if chip.inner_text() not in names and chip.get_attribute("aria-pressed") == "true":
+            chip.click()
+            expect(chip).to_have_attribute("aria-pressed", "false")
+
+
 def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
     """S6.6: Compare offers each goal type with two or more projections, all of the first
-    chosen; each one's answer in a row, its median path on one chart; two at least."""
+    chosen; each one's answer in a row, its median path on one chart; two at least. It counts
+    only what it made: the household is shared with other tests."""
     h = household
-    early, late = _retire(h, "Compare at 60", 60), _retire(h, "Compare at 67", 67)
-    house, car = _target(h, "Compare house", 900), _target(h, "Compare car", 0)
+    mine = {"Side by side at 60": 60, "Side by side at 64": 64, "Side by side at 67": 67}
+    made_ = {n: _retire(h, n, age) for n, age in mine.items()}
+    house, car = _target(h, "Side by side house", 900), _target(h, "Side by side car", 0)
     try:
         page, problems = signed_in(browser, h, "/ui/projections", 'button:has-text("Compare")')
         page.click('button:has-text("Compare")')
         page.wait_for_url("**/ui/projections/compare")
+        goals = page.locator('[aria-label="Goal type"] button')
+        expect(goals.first).to_have_text("Retirement", timeout=30_000)
+        assert {"Retirement", "Savings target"} <= set(goals.all_inner_texts())
+        _only(page, h, "retirement", set(mine))
         wait(page, ".card:has(h3:has-text('Median Paths'))", problems)
-        goals = page.locator('[aria-label="Goal type"] button').all_inner_texts()
-        assert goals == ["Retirement", "Savings target"], "education has one or none"
         heads = page.locator('.card[data-help="compare"] thead th').all_inner_texts()
         assert heads == ["Projection", "Chance the Money Lasts", "Median at Retirement"]
         rows = _rows(page, 3, 2)
-        assert set(rows) == {"Retire at 62", "Compare at 60", "Compare at 67"}
-        for p in (early, late):
+        assert set(rows) == set(mine)
+        for name, p in made_.items():
             a = h.c.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]
-            got = rows[p["name"]]
-            assert got[0] == f"{_pct(a['chance'])}% to 95"
-            assert got[1].endswith(f"({a['retireYear']})")
+            assert rows[name][0] == f"{_pct(a['chance'])}% to 95"
+            assert rows[name][1].endswith(f"({a['retireYear']})")
         # The chart's table lists each one's median by year.
         page.click('.card:has(h3:has-text("Median Paths")) button:has-text("Show as table")')
         # The table is drawn after the click: its head waited for, never read before.
         head = page.locator('.card:has(h3:has-text("Median Paths")) thead th')
-        expect(head).to_have_count(4, timeout=30_000)
+        expect(head).to_have_count(1 + len(mine), timeout=30_000)
         chart = head.all_inner_texts()
         assert chart[0] == "Year" and chart[1:] == list(rows), "the table's order"
         # One left out; then one alone is not a comparison.
-        page.click('[aria-label="Projections to compare"] button:has-text("Retire at 62")')
-        assert set(_rows(page, 2, 2)) == {"Compare at 60", "Compare at 67"}
-        page.click('[aria-label="Projections to compare"] button:has-text("Compare at 60")')
+        chip = page.locator('[aria-label="Projections to compare"] button')
+        chip.filter(has_text="Side by side at 64").click()
+        assert set(_rows(page, 2, 2)) == {"Side by side at 60", "Side by side at 67"}
+        chip.filter(has_text="Side by side at 60").click()
         wait(page, ".empty:has-text('Choose two or more to compare')", problems)
         assert page.locator("h3:has-text('Median Paths')").count() == 0
-        # Another goal type: all of its projections, with the saving that would reach each.
+        # Another goal type: all of its projections picked, with the saving that would reach
+        # each; narrowed to the two made here.
         page.click('[aria-label="Goal type"] button:has-text("Savings target")')
+        _only(page, h, "savings", {"Side by side house", "Side by side car"})
         wait(page, ".card[data-help='compare'] th:has-text('Monthly Saving')", problems)
         rows = _rows(page, 2, 3)
-        assert set(rows) == {"Compare house", "Compare car"}
+        assert set(rows) == {"Side by side house", "Side by side car"}
         a = h.c.get(f"/ui/api/projections/{house['id']}").json()["result"]["answer"]
-        assert rows["Compare house"][0] == f"{_pct(a['chance'])}%"
-        assert rows["Compare house"][1].endswith("(Jun 1, 2030)")
+        assert rows["Side by side house"][0] == f"{_pct(a['chance'])}%"
+        assert rows["Side by side house"][1].endswith("(Jun 1, 2030)")
         assert problems == []
         page.close()
     finally:
-        _drop(h, early, late, house, car)
+        _drop(h, *made_.values(), house, car)
 
 
 def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, household):
@@ -191,6 +210,7 @@ def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, hous
         page.goto(h.base + "/ui/projections/compare")
         wait(page, '[aria-label="Goal type"] button:has-text("Education")', problems)
         page.click('[aria-label="Goal type"] button:has-text("Education")')
+        _only(page, h, "education", {"Compare school A", "Compare school B"})
         wait(page, ".card[data-help='compare'] th:has-text('Funded')", problems)
         rows = _rows(page, 2, 3)
         x = h.c.get(f"/ui/api/projections/{a['id']}").json()["result"]["answer"]
@@ -207,12 +227,30 @@ def test_compare_is_off_saying_why_until_a_goal_has_two(browser, household):
     """S6.6, permissions: with no goal type holding two projections, Compare is shown off
     with its reason; a projection that can't be read shows why in place of the figures."""
     h = household
-    page, problems = signed_in(browser, h, "/ui/projections", 'button:has-text("Compare")')
+    page, problems = signed_in(browser, h, "/ui/", "main")
+
+    def one_each(route):
+        # The shared household holds whatever other tests made: the list as one projection of
+        # each goal type, so no goal type has two.
+        got = route.fetch()
+        body = got.json()
+        seen, items = set(), []
+        for x in body["items"]:
+            if x["goal"] not in seen:
+                seen.add(x["goal"])
+                items.append(x)
+        route.fulfill(response=got, json={**body, "items": items})
+
+    listed = re.compile(r".*/ui/api/projections(\?.*)?$")
+    page.route(listed, one_each)
+    page.goto(h.base + "/ui/projections")
+    wait(page, 'button:has-text("Compare")', problems)
     button = page.locator('button:has-text("Compare")')
     assert button.get_attribute("aria-disabled") == "true"
     assert button.get_attribute("data-tip") == (
         "Compare needs two or more projections of one goal type."
     )
+    page.unroute(listed)
     early = _retire(h, "Compare gone", 60)
     try:
         page.route(f"**/ui/api/projections/{early['id']}", lambda r: r.fulfill(status=404,
