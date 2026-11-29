@@ -162,6 +162,17 @@ def test_the_pairing_code_is_shown_and_copied(page):
     dialog.get_by_role("button", name="Done").click()
     expect(dialog).to_have_count(0)
     page.unroute("**/ui/api/settings/connector/*")
+    # Nothing paired: no warning; a code refused says why, and nothing can be copied.
+    shown(page, state="none", fingerprint=None)
+    answered(page, "pairings", {"code": "no-address", "detail": "No address to put in it."}, 409)
+    page.locator(CARD).get_by_role("button", name="Pair…").click()
+    expect(dialog.locator(".notice.bad")).to_contain_text("No address to put in it.")
+    expect(dialog).not_to_contain_text("Pairing replaces")
+    expect(dialog.get_by_role("button", name="Copy the Code")).to_be_disabled()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    page.unroute("**/ui/api/settings/connector/*")
+    page.problems[:] = [p for p in page.problems if not p.startswith("409 for ")]
     assert page.problems == []
 
 
