@@ -313,10 +313,12 @@ def test_once_a_quote_shows_the_market_shut_no_share_is_asked_again_that_day(mar
     assert not quotes.is_stale("etf", got[spy], later, EVERY)
     CALLS.clear()
     clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
-    assert quotes.refresh(server)["quoted"] == 1
+    # SPY confirms it, and is kept as the quote of the SPY watched; no other share is asked.
+    assert quotes.refresh(server)["quoted"] == 2
+    assert kept(server)[spy].fetchedAt == clock.now()
     clock.fix(et(*THANKSGIVING, 16, 30).astimezone(dt.UTC))
     quotes.refresh(server)  # nor once after the close
-    assert CALLS == ["BTC", "BTC"]  # a coin trades on a holiday: asked as ever
+    assert CALLS == ["SPY", "BTC", "BTC"]  # a coin trades on a holiday: asked as ever
     assert kept(server)[btc].fetchedAt == clock.now()
     # The next trading day, shares are asked again.
     SHUT.clear()
@@ -365,6 +367,84 @@ def test_a_half_days_quote_after_its_close_keeps_shares_asked(market):
     assert not quotes.is_stale("equity", kept(server)[aapl], clock.now(), EVERY)
 
 
+# ---------- SPY's word on a day the watched shares show shut ----------
+
+
+def shut(server) -> set:
+    """The days the market counts as shut, from every share's quote kept and SPY's word."""
+    with server.db.read(unscoped="test") as s:
+        return quotes.shut_days(s, server.market_days)
+
+
+def test_on_a_holiday_spy_from_an_earlier_day_confirms_the_market_shut(market):
+    server = market
+    SHUT.update(AAPL=et(2026, 11, 25, 15, 59), SPY=et(2026, 11, 25, 15, 59))
+    enable(server, "quoting-test")
+    aapl = watch(server, make_user(server, "jane"), "AAPL")
+    clock.fix(et(*THANKSGIVING, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
+    assert quotes.refresh(server) == {"quoted": 0, "removed": 0}  # SPY isn't watched: not kept
+    clock.fix(et(*THANKSGIVING, 14, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    assert CALLS == ["AAPL", "SPY"]  # SPY asked once, and no share after it
+    assert dt.date(*THANKSGIVING) in shut(server)
+    later = et(*THANKSGIVING, 15, 59).astimezone(dt.UTC)
+    assert not quotes.is_stale("equity", kept(server)[aapl], later, EVERY, shut(server))
+
+
+def test_a_halted_share_alone_on_a_normal_day_leaves_the_market_open_and_goes_stale(market):
+    """SPY traded today: the share that hasn't is asked as ever, and stale past its interval
+    as any share is, its day counting in full."""
+    server = market
+    SHUT.update(HALT=et(2026, 11, 17, 15, 59))
+    enable(server, "quoting-test")
+    halt = watch(server, make_user(server, "jane"), "HALT")
+    clock.fix(et(2026, 11, 18, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    clock.fix(et(2026, 11, 18, 12, 30).astimezone(dt.UTC))
+    assert quotes.refresh(server)["quoted"] == 1  # SPY says open: the share is asked again
+    clock.fix(et(2026, 11, 18, 14, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    assert CALLS == ["HALT", "SPY", "HALT", "HALT"]  # SPY asked once that day
+    assert shut(server) == set()
+    q = kept(server)[halt]
+    assert not quotes.is_stale("equity", q, et(2026, 11, 18, 15, 59), EVERY, shut(server))
+    # Its last taken at 2:30 PM: past 2h 15m of the market's hours, the next morning, stale.
+    assert quotes.is_stale("equity", q, et(2026, 11, 19, 10, 46), EVERY, shut(server))
+    assert not quotes.is_stale("equity", q, et(2026, 11, 19, 10, 46), EVERY)  # the old rule
+
+
+def test_with_spy_unavailable_the_watched_shares_decide_and_it_is_asked_once(market):
+    server = market
+    SHUT.update(AAPL=et(2026, 11, 25, 15, 59))
+    DOWN.add("SPY")
+    enable(server, "quoting-test")
+    watch(server, make_user(server, "jane"), "AAPL")
+    clock.fix(et(*THANKSGIVING, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
+    assert quotes.refresh(server)["quoted"] == 0  # shut, as the shares show
+    clock.fix(et(*THANKSGIVING, 14, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    assert CALLS == ["AAPL", "SPY"]
+    assert dt.date(*THANKSGIVING) in shut(server)
+
+
+def test_spy_is_asked_again_on_another_day(market):
+    server = market
+    SHUT.update(HALT=et(2026, 11, 17, 15, 59))
+    enable(server, "quoting-test")
+    watch(server, make_user(server, "jane"), "HALT")
+    for day in (18, 19):
+        clock.fix(et(2026, 11, day, 10, 30).astimezone(dt.UTC))
+        quotes.refresh(server)
+        clock.fix(et(2026, 11, day, 12, 30).astimezone(dt.UTC))
+        quotes.refresh(server)
+    assert CALLS == ["HALT", "SPY", "HALT"] * 2
+    assert set(server.market_days) == {dt.date(2026, 11, 19)}  # the earlier day's word goes
+
+
 def test_the_interval_is_read_at_each_run():
     minutes = [120]
     started = dt.datetime(2026, 11, 18, 12, tzinfo=dt.UTC)
@@ -380,6 +460,8 @@ def test_the_interval_is_read_at_each_run():
 CALLS: list[str] = []
 # A symbol's last trade, where it isn't the source's delay before now.
 SHUT: dict[str, dt.datetime] = {}
+# Symbols the source answers with a failure.
+DOWN: set[str] = set()
 
 
 @register
@@ -396,7 +478,7 @@ class Quoting(TickerSource):
 
     def intraday(self, ref):
         CALLS.append(ref.symbol)
-        if ref.symbol == "FAIL":
+        if ref.symbol == "FAIL" or ref.symbol in DOWN:
             raise SourceError("Quoting answered HTTP 500")
         if ref.symbol == "ODD":
             raise ValueError("unexpected token")
@@ -425,6 +507,7 @@ class Second(Quoting):
 def market(server):
     CALLS.clear()
     SHUT.clear()
+    DOWN.clear()
     clock.fix(et(2026, 11, 18, 14).astimezone(dt.UTC))
     yield server
     clock.fix(None)

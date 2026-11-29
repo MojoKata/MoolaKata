@@ -87,6 +87,9 @@ class Server:
     # The folders of files rows name, and who may sweep them (filestore.py).
     files: FileStores = field(default_factory=FileStores)
     copies: Copies = field(default_factory=Copies)
+    # SPY's word on whether the share market is shut each day it was asked (S4.4.1), by its
+    # Eastern day: in memory alone, so a restart asks it again (prices/quotes.reference).
+    market_days: dict = field(default_factory=dict)
     # This server's link key's public half and fingerprint, once worked out (S11.1).
     link_public: tuple[bytes, str] | None = None
 
