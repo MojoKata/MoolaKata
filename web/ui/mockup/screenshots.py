@@ -12,7 +12,8 @@ committed.
 
 With --out, each set goes to DIR/<set>/; without it, the guides' to web/ui/guides/shots/ (where
 the dev server finds them) and the rest to web/.dev/screenshots/<set>/. --check fails when a
-guide shows a screenshot no screen makes, or a screen is made that no guide shows.
+guide shows a screenshot no screen makes, a screen is made that no guide shows, or a screen's
+guide shows none (S12.7.4).
 """
 
 import argparse
@@ -53,6 +54,50 @@ SETTINGS = (
 )
 
 
+# Guides that are no screen of their own (S12.7.4 asks a screenshot of a screen's guide): a
+# dialog's, the account types' and price sources' parts of other guides, and the lists the guides
+# draw on.
+NOT_SCREENS = ("forms", "terms", "tour-uses", "setup-prices")
+# Screens the generated mockup doesn't draw yet: the linked household's window, and the pages
+# shown before signing in. Their guides show no picture until it does (S12.7.5).
+UNDRAWN = {
+    *(
+        f"linked-{k}"
+        for k in (
+            "account", "accounts", "budgets", "dashboard", "gifts", "giving", "locked",
+            "portfolios", "positions", "projections", "receipts", "taxes", "transactions",
+        )
+    ),
+    *("confirm-email", "locked", "new-server", "reset", "setup", "signin", "signup"),
+    "signup-confirm",
+    "welcome",
+}  # fmt: skip
+
+
+def screen_guides() -> dict[str, str]:
+    """Each screen's guide, by its key: not a dialog's, nor a part of another guide."""
+    out = {}
+    for md in sorted((UI / "guides").glob("*.md")):
+        text = md.read_text()
+        part = md.stem.startswith(("dialog-", "prices-")) or re.search(r"^@@ ", text, re.M)
+        if not part and md.stem not in NOT_SCREENS:
+            out[md.stem] = text
+    return out
+
+
+def unpictured() -> list[str]:
+    """What --check finds wrong with the screens' guides' pictures, page or none: a screen's
+    guide with no screenshot, or one listed as undrawn that shows one now."""
+    out = []
+    for key, text in screen_guides().items():
+        shows = bool(re.search(r"\(shots/[\w-]+\.png\)", text))
+        if not shows and key not in UNDRAWN:
+            out.append(f"the {key} guide shows no screenshot of its screen")
+        if shows and key in UNDRAWN:
+            out.append(f"the {key} guide shows a screenshot: take it off UNDRAWN")
+    return out
+
+
 def wanted() -> set[str]:
     """Every screenshot a guide shows."""
     keys = set()
@@ -62,6 +107,8 @@ def wanted() -> set[str]:
 
 
 def routes(page) -> dict[str, str]:
+    from build import BUDGET_TABS  # the crawl's, beside this file
+
     accounts = page.evaluate("async () => (await (await fetch('/ui/api/accounts')).json()).items")
     ports = page.evaluate("async () => (await (await fetch('/ui/api/portfolios')).json()).items")
     by_type = {a["type"]: a["id"] for a in accounts}
@@ -82,7 +129,7 @@ def routes(page) -> dict[str, str]:
         "alerts": "/ui/alerts",
         "receipts": "/ui/receipts",
         "projections": "/ui/projections",
-        "budgets-month": f"/ui/budgets/{budget}/month",
+        **{f"budgets-{t}": f"/ui/budgets/{budget}/{t}" for t in BUDGET_TABS},
         "users": "/ui/users",
         "profile": "/ui/profile",
         "account-overview": f"/ui/accounts/{checking}/overview",
@@ -123,6 +170,8 @@ def routes(page) -> dict[str, str]:
         },
         "portfolio-performance": f"/ui/portfolios/{port}/performance",
         "portfolio-holdings": f"/ui/portfolios/{port}/holdings",
+        "portfolio-projections": f"/ui/portfolios/{port}/projections",
+        "transactions-rules": "/ui/transactions/rules",
     }
     out.update({f"settings-{s}": f"/ui/settings/{s}" for s in SETTINGS})
     return out
@@ -208,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         page.wait_for_selector(".side")
         paths = routes(page)
         if args.check:
+            problems += unpictured()
             shown, made = wanted(), set(paths)
             problems += [
                 f"a guide shows shots/{k}.png, which no screen makes" for k in shown - made

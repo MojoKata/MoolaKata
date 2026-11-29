@@ -7,6 +7,8 @@ Left is its balance at the end of the month or range. A line where the two part 
 first month plus what each month put in and moved, so a rolled-over remainder counts once, and
 what is left is what its last month leaves.
 
+![Budgets: Compare](shots/budgets-compare.png)
+
 **Copy as Scenario…** on Budgets makes another to compare.
 
 ## Month

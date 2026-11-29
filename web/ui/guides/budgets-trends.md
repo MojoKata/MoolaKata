@@ -3,6 +3,8 @@
 Planned against actual spending over the last 12 months: everything, or one category with its
 children.
 
+![Budgets: Trends](shots/budgets-trends.png)
+
 ## Month
 
 The last month shown.

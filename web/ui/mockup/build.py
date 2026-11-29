@@ -53,6 +53,19 @@ OWN_CERT = re.compile(r'("certificate":\s*")[0-9a-f]{64}(")')
 SHOWN_CERT = "5e1a77c20b9d3f48c07e9a1255b3e8f09d04e1b722fa6c034b8e5a19d7c20e66"
 PASSWORD = "moolakata-dev"  # noqa: S105 - dev mode's seed users
 USERS = ("jane", "john", "admin")
+# A budget's tabs, each a screen with its guide and its screenshot (S12.7.4).
+BUDGET_TABS = (
+    "list",
+    "categories",
+    "month",
+    "where",
+    "review",
+    "cash-flow",
+    "trends",
+    "recurring",
+    "reimbursements",
+    "compare",
+)
 # The API allows a session 600 requests a minute (requirements S13.7.5); the crawl keeps under it.
 API_PER_MINUTE = 500
 # The crawl's jobs run side by side, each browser signed in as each user it crawls for. Most of a
@@ -478,9 +491,7 @@ class Recorder:
         for x in self.api("/projections")["items"]:
             paths.append(f"/ui/projections/{x['id']}")
         for b in self.api("/budgets")["items"]:
-            paths += [
-                f"/ui/budgets/{b['id']}/{t}" for t in ("month", "cash-flow", "trends", "recurring")
-            ]
+            paths += [f"/ui/budgets/{b['id']}/{t}" for t in BUDGET_TABS]
         paths += ["/ui/profile", "/ui/transactions?category=none", "/ui/transactions/rules"]
         # Transactions › Rules with a rule chosen (S12.2.3.2).
         rules = self.api("/rules")["items"]
