@@ -398,6 +398,22 @@ Deno.test('an action off says why: read only, a permission lacking, or none to g
   equal(whyNot(read, 'something-else'), READ_ONLY, 'a permission with no words of its own');
 });
 
+Deno.test("a refusal at a field nothing drew is the form's to show (S12.15.4)", () => {
+  const { d } = draft();
+  const t = d.add(Txn, { payee: 'Shop' });
+  equal(t.error('payee'), null, 'drawn: its field asks for its refusal');
+  t.refuse('payee', 'Name the payee.');
+  t.refuse('costBasis', 'Only the owner sets it.');
+  t.refuse(null, 'The record as a whole.');
+  equal(t.unshown(), [{ field: 'costBasis', message: 'Only the owner sets it.' }]);
+  equal(t.error('costBasis'), 'Only the owner sets it.');
+  equal(t.unshown(), [], 'once drawn, its field shows it');
+  const u = d.add(Txn, { payee: 'Other' });
+  u.refuse('amount', 'Not a number.');
+  equal(u.errors.length, 1);
+  equal(u.unshown(), [], 'what reads them all shows them');
+});
+
 Deno.test('an Add off says why canAdd refuses it', () => {
   const read = { access: { writable: false, configurable: false, shareable: false } };
   const mine = { access: { writable: true, configurable: true, shareable: true } };

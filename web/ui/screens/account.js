@@ -997,6 +997,8 @@ function Settings({ a, reload }) {
   return html`
     <${DraftForm} f=${f} where="the account's settings" what="This account" done="Saved"
       saved=${() => {
+        // Deleted, Delete Account… says so and leaves for Accounts: nothing to read again.
+        if (rec?.removed) return;
         toast('Saved');
         f.reload();
         reload();

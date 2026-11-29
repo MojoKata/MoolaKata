@@ -276,6 +276,8 @@ export class Record {
   #tick = signal(0);
   /** @type {Map<string | null, import('../kit/amount.js').Words>} */
   #errors = new Map();
+  /** The fields whose refusal something drawn has asked for (`error`, `errors`). */
+  #asked = /** @type {Set<string | null>} */ (new Set());
   /** What was typed in a field, kept as typed while it is being edited. @type {Map<string, string>} */
   #typed = new Map();
 
@@ -549,13 +551,25 @@ export class Record {
    */
   error(name) {
     this.#tick.value;
+    this.#asked.add(name);
     return this.#errors.get(name) || null;
   }
 
-  /** Every refusal on the record, each with its field (`null` for the record as a whole). */
+  /** Every refusal on the record, each with its field (`null` for the record as a whole);
+   * what reads them all shows them. */
   get errors() {
     this.#tick.value;
+    for (const k of this.#errors.keys()) this.#asked.add(k);
     return [...this.#errors].map(([field, message]) => ({ field, message }));
+  }
+
+  /** The refusals at fields nothing drawn asked for (a field its dialog doesn't have), which
+   * show above the buttons instead (S12.15.4). */
+  unshown() {
+    this.#tick.value;
+    return [...this.#errors]
+      .filter(([field]) => field != null && !this.#asked.has(field))
+      .map(([field, message]) => ({ field, message }));
   }
 
   /** @param {string | null} name @param {import('../kit/amount.js').Words} message */

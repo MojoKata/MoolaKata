@@ -41,6 +41,7 @@ export default function SignIn() {
       if (info?.twoStepToken) {
         setTwoStep(info.twoStepToken);
         setCode('');
+        second.setError(null); // a new token: the last one's refusal goes with it
         setMode('code');
         return;
       }
@@ -55,7 +56,11 @@ export default function SignIn() {
       signedIn(await api.post('/session/two-step', { token: twoStep, code }));
     } catch (e) {
       if (/** @type {any} */ (e).code === 'two-step-expired') {
+        // The token is gone: the card starts over from the password, saying why (S10.1.6.3).
         setPassword('');
+        setCode('');
+        setRecovery(false);
+        signIn.setError(e);
         setMode('signin');
       }
       throw e;
@@ -222,7 +227,7 @@ export default function SignIn() {
                   e.preventDefault();
                   reactivate.run().catch(() => {});
                 }}>
-                  <${Field} label="Username or email">
+                  <${Field} label="Username or email" error=${errAt(reactivate.error, 'login')}>
                     <${Input} value=${login} onInput=${setLogin}
                       autocomplete="username" />
                     </${Field}>
@@ -230,7 +235,7 @@ export default function SignIn() {
                       <${Input} type="password" value=${password}
                         onInput=${setPassword} autocomplete="current-password" />
                       </${Field}>
-                      <${FormError} error=${reactivate.error} />
+                      <${FormError} error=${reactivate.error} shown=${['login']} />
                       <button class="btn primary" style=${{
                         width: '100%',
                         justifyContent: 'center',

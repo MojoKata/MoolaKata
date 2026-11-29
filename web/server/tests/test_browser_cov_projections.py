@@ -1,0 +1,167 @@
+"""Projections driven in headless Chromium (requirements S6): an active plan's Share and Stop
+Following, its re-baseline question closed unanswered, an education scenario's typed cost and
+what it is built on, and a projection shared with a user shown on their Dashboard or not. What
+a test changes in the household's retirement plan is put back after it."""
+
+import re
+
+import pytest
+from browser import PASSWORD, SAVED_TOAST, client, made, open_page, signed_in, wait
+from edits import make, remove, share
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_projections")]
+
+NOOR_PW = "a long passphrase for noor"
+
+
+def projection(h, pid: str) -> dict:
+    return h.c.get(f"/ui/api/projections/{pid}").json()
+
+
+def test_a_new_projection_opens_within_the_app(browser, household):
+    """S12.2: New Projection, created, opens the projection made, in the page it was made
+    from, as every screen's new record opens."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/projections", "text=Retire at 62")
+    page.evaluate("() => { window.cov_stayed = true; }")
+    page.get_by_role("button", name="New Projection").first.click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-name", problems)
+    dialog.locator("#f-name").fill("Cov new plan")
+    dialog.get_by_role("button", name="Create").click()
+    page.wait_for_url(re.compile(r".*/ui/projections/Prjct_\w+$"))
+    pid = page.url.rsplit("/", 1)[1]
+    try:
+        page.locator(".toolbar b", has_text="Cov new plan").wait_for()
+        assert page.evaluate("() => window.cov_stayed === true"), "the page was loaded afresh"
+    finally:
+        made(remove(h.c, "Prjct", projection(h, pid), confirm=True))
+    assert problems == []
+    page.close()
+
+
+def test_share_opens_the_projections_sharing(browser, household):
+    h = household
+    retire = h.extra["retire"]
+    page, problems = signed_in(browser, h, f"/ui/projections/{retire['id']}", "text=Retire at 62")
+    page.get_by_role("button", name="Share", exact=True).click()
+    wait(page, ".dialog", problems)
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_stop_following_makes_an_active_plan_a_scenario_again(browser, household):
+    """S6.7: Stop Following ends the plan's tracking; it stays as a scenario."""
+    h = household
+    retire = h.extra["retire"]
+    page, problems = signed_in(browser, h, f"/ui/projections/{retire['id']}", "text=Retire at 62")
+    try:
+        page.get_by_role("button", name="Stop Following").click()
+        page.locator(SAVED_TOAST, has_text="It is a scenario again").wait_for()
+        page.get_by_role("button", name="Make Active").wait_for()
+        assert projection(h, retire["id"])["active"] is False
+    finally:
+        made(h.c.post(f"/ui/api/projections/{retire['id']}/activate"))
+    assert problems == []
+    page.close()
+
+
+def test_the_rebaseline_question_closed_unanswered_runs_nothing(browser, household):
+    """S6.7.4: an active plan's inputs changed ask whether its baseline moves; closing the
+    question unanswered leaves the plan as it was."""
+    h = household
+    retire = h.extra["retire"]
+    before = projection(h, retire["id"])
+    page, problems = signed_in(browser, h, f"/ui/projections/{retire['id']}", "#f-horizon-age")
+    page.locator("#f-horizon-age").fill("94")
+    page.get_by_role("button", name="Run", exact=True).click()
+    ask = page.locator(".dialog", has=page.locator("#dialog-title", has_text="Re-baseline?"))
+    ask.wait_for()
+    assert "Retire at 62 is active." in ask.inner_text()
+    page.keyboard.press("Escape")
+    ask.wait_for(state="detached")
+    assert projection(h, retire["id"])["version"] == before["version"]
+    assert problems == []
+    page.close()
+
+
+def test_an_education_scenarios_cost_typed_and_what_it_is_built_on(browser, household):
+    """S6.4: Cost per year typed asks for the cost; Built on a typed amount asks for it, and
+    a portfolio chosen in its place asks for none; For names a household person."""
+    h = household
+    lisa = h.extra["lisa"]["personId"]
+    plan = made(make(h.c, "Prjct", name="Cov college", goal="education",
+                     builtOn={"kind": "typed", "amount": 5000},
+                     inputs={"beneficiary": {"kind": "person", "id": lisa}, "startAge": 18,
+                             "schoolYears": 4, "costBasis": "public", "monthly": 200,
+                             "fees": 0.1}))  # fmt: skip
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{plan['id']}", "#f-cost-basis")
+        assert page.locator("#f-cost").count() == 0
+        page.locator("#f-cost-basis").select_option("typed")
+        page.locator("#f-cost").fill("31000")
+        assert page.locator("#f-typed-amount").input_value() in ("5,000.00", "5000", "5,000")
+        page.locator("#f-typed-amount").fill("7500")
+        portfolio = f"portfolio:{h.extra['portfolio']['id']}"
+        page.locator("#f-built-on").select_option(portfolio)
+        page.locator("#f-typed-amount").wait_for(state="detached")
+        page.locator("#f-built-on").select_option("typed")
+        page.locator("#f-typed-amount").wait_for()
+        who = page.locator("#f-beneficiary")
+        options = who.locator("option").evaluate_all("(os) => os.map((o) => o.value)")
+        assert f"person:{lisa}" in options
+        other = next(o for o in options if o != f"person:{lisa}")
+        who.select_option(other)
+        who.select_option(f"person:{lisa}")
+        page.get_by_role("button", name="Run", exact=True).click()
+        page.locator(SAVED_TOAST).first.wait_for()
+        saved = projection(h, plan["id"])
+        assert saved["inputs"]["costBasis"] == "typed"
+        assert str(saved["inputs"]["cost"]) in ("31000", "31000.0", "31000.00")
+        assert saved["builtOn"]["kind"] == "typed"
+        assert problems == []
+        page.close()
+    finally:
+        made(remove(h.c, "Prjct", projection(h, plan["id"]), confirm=True))
+
+
+@pytest.fixture(scope="module")
+def noor(household):
+    """Noor, who has joined, with the household's retirement plan shared to read."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    user = made(make(h.c, "User", displayName="Noor Aziz", username="noor",
+                     email="noor@home.lan", sex="female"))  # fmt: skip
+    written = h.c.get("/ui/api/settings/email/written").json()["items"]
+    [mail] = [m for m in written if "noor@home.lan" in m["to"]]
+    text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    token = re.search(r"https?://\S+#(\S+)", text).group(1)
+    with client(h.base) as anon:
+        made(anon.post("/ui/api/invitations/accept", json={"token": token, "password": NOOR_PW}))
+    pid = h.extra["retire"]["id"]
+    made(share(h.c, "projection", pid, users={user["id"]: "read"}))
+    yield user
+    made(share(h.c, "projection", pid, users={user["id"]: "none"}))
+
+
+def test_a_projection_shared_with_me_is_shown_on_my_dashboard_or_not(browser, household, noor):
+    """S6.8.3: a shared active plan is shown on the receiver's Dashboard by their own choice,
+    a record of theirs, and taken off again."""
+    h = household
+    pid = h.extra["retire"]["id"]
+    page, problems = open_page(browser, h.base + "/ui/")
+    r = page.request.post(h.base + "/ui/api/session", data={"login": "noor", "password": NOOR_PW},
+                          headers={"Origin": h.base})  # fmt: skip
+    assert r.ok, r.text()
+    page.goto(h.base + f"/ui/projections/{pid}")
+    box = page.locator("#f-show-on-dashboard")
+    wait(page, "#f-show-on-dashboard", problems)
+    was = box.is_checked()
+    box.click()
+    wait(page, f"#f-show-on-dashboard{':not(:checked)' if was else ':checked'}", problems)
+    box.click()
+    wait(page, f"#f-show-on-dashboard{':checked' if was else ':not(:checked)'}", problems)
+    assert problems == []
+    page.close()
