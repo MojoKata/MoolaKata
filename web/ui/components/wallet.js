@@ -1,6 +1,7 @@
 // A self-custody wallet's keys and addresses (requirements S1.6.1, S1.6.3): extended public keys
-// (xpub, ypub, zpub) or addresses, never a private key or seed phrase. Text that looks like one
-// is cleared from the form at once, before anything is sent; the server checks again.
+// (xpub, ypub, zpub), descriptors or addresses, never a private key or seed phrase. Text that
+// looks like one is cleared from the form at once, before anything is sent; the server checks
+// again.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -21,6 +22,23 @@ const SCRIPT = /** @type {Record<string, string>} */ ({
   p2wsh: 'segwit script (bc1q…)',
   p2tr: 'taproot (bc1p…)',
 });
+
+/**
+ * What a saved key is (S1.6.1.4): an extended public key or a descriptor with the addresses it
+ * derives (a multisig with how many of its keys sign), or an address.
+ * @param {{ kind: string, script: string, addresses: number, threshold: number | null,
+ *   keyCount: number | null }} k
+ */
+function keyLabel(k) {
+  const script = SCRIPT[k.script] || k.script;
+  if (k.kind === 'address') return `Address · ${script}`;
+  const what = k.kind === 'xpub'
+    ? 'Extended public key'
+    : (k.keyCount ?? 1) > 1
+    ? `Descriptor · ${k.threshold} of ${k.keyCount}`
+    : 'Descriptor';
+  return `${what} · ${script} · ${k.addresses} addresses`;
+}
 
 /**
  * What secret the text looks like, if any: the same shapes the server refuses.
@@ -125,9 +143,7 @@ export function WalletCard({ a, rec }) {
             <div
               class="grow"><span class="mono small">${k.value.length > 40
                 ? k.value.slice(0, 12) + '…' + k.value.slice(-8)
-                : k.value}</span><div class="small dim">${k.kind === 'xpub'
-                ? `Extended public key · ${SCRIPT[k.script] || k.script} · ${k.addresses} addresses`
-                : `Address · ${SCRIPT[k.script] || k.script}`}</div></div>
+                : k.value}</span><div class="small dim">${keyLabel(k)}</div></div>
           </div>
         `
       )}

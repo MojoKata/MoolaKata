@@ -29412,6 +29412,17 @@
             "title": "Id",
             "type": "string"
           },
+          "keyCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keycount"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -29419,6 +29430,17 @@
           "script": {
             "title": "Script",
             "type": "string"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
           },
           "used": {
             "title": "Used",
@@ -29434,6 +29456,8 @@
           "kind",
           "value",
           "script",
+          "threshold",
+          "keyCount",
           "gapLimit",
           "addresses",
           "used"

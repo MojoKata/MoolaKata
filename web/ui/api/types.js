@@ -4989,6 +4989,8 @@
  * @property {string} kind
  * @property {string} value
  * @property {string} script
+ * @property {(number | null)} threshold
+ * @property {(number | null)} keyCount
  * @property {number} gapLimit
  * @property {number} addresses
  * @property {number} used
