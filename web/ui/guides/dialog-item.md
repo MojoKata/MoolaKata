@@ -150,4 +150,4 @@ property you used yourself is marked **personal**: a loss on it isn't deductible
 
 ## Notes
 
-Anything else, in Markdown: provenance, service history.
+Anything else, in Markdown, up to 20,000 characters: provenance, service history.

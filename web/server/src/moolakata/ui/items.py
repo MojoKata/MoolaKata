@@ -432,6 +432,9 @@ def _values(body: ItemIn, account_type: str) -> dict:
             e.append(FieldError("purity", "purity-invalid", "Such as .9999, .925 or 22k."))
         if not -50 <= body.sellPremium <= 100:
             e.append(FieldError("sellPremium", "premium-invalid", "Between −50% and 100%."))
+    # As an account's notes are (S1.10.1).
+    if body.notes and len(body.notes) > 20000:
+        e.append(FieldError("notes", "notes-too-long", "Notes are up to 20,000 characters."))
     if body.valuation == "depreciation" and not (
         body.depreciationRate is not None and 0 < body.depreciationRate < 100
     ):
