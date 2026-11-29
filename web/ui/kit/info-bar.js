@@ -25,8 +25,7 @@ export function InfoBar({ kind = 'error', close, children }) {
   const [lines, setLines] = useState(1);
   // Measured after each draw and whenever its width changes (the dialog's, the window's).
   useLayoutEffect(() => {
-    const el = text.current;
-    if (!el) return;
+    const el = /** @type {HTMLDivElement} */ (text.current);
     const measure = () => setLines(linesOf(el));
     measure();
     const seen = new ResizeObserver(measure);
