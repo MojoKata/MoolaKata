@@ -338,12 +338,11 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     check_guide(page, ".dialog", "a token shown once")
     assert "mkt_" in page.inner_text(".dialog")
     close_dialog(page)
-    # A linked copy's access key, shown once (after a reset: the seeded copy has its key).
+    # A linked copy's access key, shown once: Reset Copy opens it once confirmed (S11.9.8).
     visit(page, "/ui/settings/links")
     page.get_by_role("button", name="Reset Copy").click()
     page.get_by_role("alertdialog").get_by_role("button", name="Yes", exact=True).click()
-    page.wait_for_selector("text=Copy reset")
-    open_dialog(page, "/ui/settings/links", "Create the Access Key", "dialog-copy-key")
+    wait_guide(page, "dialog-copy-key")
     page.wait_for_selector(".dialog .words")
     check_guide(page, ".dialog", "a linked copy's access key")
     close_dialog(page)
