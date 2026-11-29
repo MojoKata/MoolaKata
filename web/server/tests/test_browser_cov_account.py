@@ -1,0 +1,276 @@
+"""The account page driven in headless Chromium (requirements S1, S12.2.2): its holdings with
+their lots, the Reconcile tab's gaps, overlaps and mismatches with what each offers (both
+real, an adjustment, the parting row opened), who has it by a group, a receiver's own view of
+it, and deleting it from Settings. Each test makes the accounts it uses, taken away after it."""
+
+import re
+
+import httpx
+import pytest
+from browser import PASSWORD, SAVED_TOAST, made, open_page, signed_in, wait
+from corpus import HERE
+from edits import make, share
+from test_accounts import upload, wait_job
+from test_reading import text_pdf
+from test_statements import _import
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_account")]
+
+
+def account(h, name: str, type_: str = "checking", **fields) -> dict:
+    return made(make(h.c, "Acct", name=name, type=type_, **fields))
+
+
+def imported(h, acct: dict, name: str, data: bytes) -> None:
+    """A CSV imported through the API, its columns as proposed."""
+    result = upload(h.c, acct["id"], name, data)["result"]
+    if result.get("needsMapping"):
+        r = h.c.post(f"/ui/api/imports/{result['uploadId']}/mapping",
+                     json={"mapping": result["mapping"]})  # fmt: skip
+        assert r.status_code == 202, r.text
+        assert wait_job(h.c, r.json())["state"] == "done"
+
+
+def test_holdings_open_their_lots_and_say_what_is_missing(browser, household):
+    """S1.4: a symbol opens its lots, long or short term; a lot moved in without its basis is
+    marked missing, and a symbol with no price yet says so."""
+    h = household
+    brk = account(h, "Cov holdings", "brokerage")
+    made(make(h.c, "Txn", accountId=brk["id"], date="2020-03-02", kind="buy", symbol="VTI",
+              quantity="3", price="150.00", amount="-450.00"))  # fmt: skip
+    made(make(h.c, "Txn", accountId=brk["id"], date="2026-09-01", kind="buy", symbol="VTI",
+              quantity="2", price="290.00", amount="-580.00"))  # fmt: skip
+    made(make(h.c, "Txn", accountId=brk["id"], date="2026-09-02", kind="transfer-in",
+              symbol="ZZQX", quantity="4", amount="0"))  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/accounts/{brk['id']}/holdings", "table.t")
+    vti = page.get_by_role("button", name="VTI", exact=True)
+    assert vti.get_attribute("aria-expanded") == "false"
+    vti.click()
+    lots = page.locator("table.t table.t", has=page.locator("caption", has_text="Lots of VTI"))
+    lots.wait_for()
+    assert lots.locator("tbody tr").count() == 2
+    terms = lots.locator("tbody td.small").all_inner_texts()
+    assert sorted(terms) == ["long term", "short term"]
+    vti.click()
+    lots.wait_for(state="detached")
+    zzqx = page.locator("tbody tr", has=page.get_by_role("button", name="ZZQX", exact=True))
+    assert zzqx.first.locator(".pill.warn", has_text="basis missing").count() == 1
+    assert zzqx.first.locator("td.num.amt").get_attribute("data-tip") == "No price yet"
+    page.get_by_role("button", name="ZZQX", exact=True).click()
+    moved = page.locator("table.t table.t", has=page.locator("caption", has_text="Lots of ZZQX"))
+    moved.wait_for()
+    assert moved.locator(".pill.warn", has_text="missing").count() >= 1
+    assert problems == []
+    page.close()
+
+
+def test_the_reconcile_tab_names_gaps_and_overlaps_between_imports(browser, household):
+    """S1.11.2: two imports with days between them leave a gap, which offers Import a File;
+    two that cover the same days overlap, their shared rows matched."""
+    h = household
+    acct = account(h, "Cov gaps", institution="Gap CU")
+    imported(h, acct, "one.csv", b"Date,Description,Amount\n2026-08-01,Pay,100.00\n"
+                                 b"2026-08-05,Shop,-10.00\n")  # fmt: skip
+    imported(h, acct, "two.csv", b"Date,Description,Amount\n2026-09-10,Pay,100.00\n"
+                                 b"2026-09-20,Shop,-10.00\n")  # fmt: skip
+    imported(h, acct, "three.csv", b"Date,Description,Amount\n2026-09-15,Cafe,-4.00\n"
+                                   b"2026-09-25,Cafe,-5.00\n")  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/reconcile", "text=Gap")
+    gap = page.locator(".list-item", has_text="nothing imported between")
+    assert " ".join(gap.first.inner_text().split()).startswith(
+        "Gap: nothing imported between Aug 6, 2026 and Sep 9, 2026."
+    )
+    overlap = page.locator(".list-item", has_text="two imports both cover")
+    assert "Rows they share were matched, not doubled." in overlap.first.inner_text()
+    gap.first.get_by_role("button", name="Import a File").click()
+    wait(page, ".dialog input[type=file]", problems)
+    page.locator(".dialog").get_by_role("button", name="Close").click()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_a_mismatch_keeps_both_rows_and_is_accepted_as_an_adjustment(browser, household):
+    """S1.11.4, S1.11.5: Both Are Real remembers the two rows as two; Accept as an
+    Adjustment… records the difference as a transaction marked an adjustment, its note why;
+    the parting row opened and saved reads the tab again."""
+    h = household
+    acct = account(h, "Cov mismatch", institution="Parting CU")
+    imported(h, acct, "parting.csv", b"Date,Description,Amount,Balance\n"
+                                     b"2026-09-01,Pay,100.00,100.00\n"
+                                     b"2026-09-02,Corner Shop,-10.00,95.00\n"
+                                     b"2026-09-03,Coffee,-4.50,90.50\n"
+                                     b"2026-09-03,Coffee,-4.50,86.00\n")  # fmt: skip
+    path = f"/ui/accounts/{acct['id']}/reconcile"
+    page, problems = signed_in(browser, h, path, "h3:has-text('Mismatch on')")
+    card = page.locator(".card", has=page.locator("h3:has-text('Mismatch on')"))
+    assert card.locator("p.small.dim").inner_text().startswith(("Between the last match", "Up to "))
+    remove = card.get_by_role("link", name="Remove One")
+    assert remove.get_attribute("href") == f"/ui/accounts/{acct['id']}/transactions"
+    card.get_by_role("button", name="Both Are Real").click()
+    page.locator(SAVED_TOAST, has_text="Kept both: remembered").wait_for()
+
+    parting = card.locator(".list-item", has_text="parts from")
+    parting.get_by_role("button", name="Open").click()
+    wait(page, ".dialog #f-memo", problems)
+    page.locator(".dialog #f-memo").fill("checked against the paper statement")
+    page.locator(".dialog footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+
+    card.get_by_role("button", name="Accept as an Adjustment…").click()
+    wait(page, ".dialog #f-note", problems)
+    dialog = page.locator(".dialog")
+    assert dialog.locator("#dialog-title").inner_text() == "Accept as a Balance Adjustment"
+    assert dialog.locator("p.small.dim").inner_text().startswith("A transaction of ")
+    dialog.locator("#f-note").fill("the bank's own rounding")
+    dialog.get_by_role("button", name="Record the Adjustment").click()
+    page.locator(SAVED_TOAST, has_text="Recorded as a balance adjustment").wait_for()
+    wait(page, ".dialog", problems, state="detached")
+    txns = h.c.get("/ui/api/transactions", params={"account": [acct["id"]]}).json()["items"]
+    adjusted = [t for t in txns if t["kind"] == "adjustment"]
+    assert [t["memo"] for t in adjusted] == ["the bank's own rounding"]
+    assert problems == []
+    page.close()
+
+
+CORA_PW = "a long passphrase for cora"
+
+
+@pytest.fixture(scope="module")
+def cora(household):
+    """Cora, invited by the admin, who has joined."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    user = made(make(h.c, "User", displayName="Cora Lind", username="cora",
+                     email="cora@home.lan", sex="female"))  # fmt: skip
+    written = h.c.get("/ui/api/settings/email/written").json()["items"]
+    [mail] = [m for m in written if "cora@home.lan" in m["to"]]
+    text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    token = re.search(r"https?://\S+#(\S+)", text).group(1)
+    with httpx.Client(base_url=h.base, headers={"Origin": h.base}) as anon:
+        made(anon.post("/ui/api/invitations/accept", json={"token": token, "password": CORA_PW}))
+    return user
+
+
+def as_cora(browser, h, path: str, ready: str):
+    page, problems = open_page(browser, h.base + "/ui/")
+    r = page.request.post(h.base + "/ui/api/session",
+                          data={"login": "cora", "password": CORA_PW},
+                          headers={"Origin": h.base})  # fmt: skip
+    assert r.ok, r.text()
+    page.goto(h.base + path)
+    wait(page, ready, problems)
+    return page, problems
+
+
+def test_who_has_an_account_names_a_group_and_those_in_it(browser, household, cora):
+    """S10.3: an account shared with a group shows the group, its members counted, and each
+    member by the group they hold it through; one shared with a person directly says so; Share
+    opens the dialog that changes it."""
+    h = household
+    acct = account(h, "Cov shared")
+    group = h.extra["group"]
+    made(share(h.c, "account", acct["id"], groups={group["id"]: "read"},
+               users={cora["id"]: "write"}))  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/sharing",
+                               "h3:has-text('Who Has This Account')")  # fmt: skip
+    card = page.locator(".card", has=page.locator("h3:has-text('Who Has This Account')"))
+    card.locator(".list-item").first.wait_for()
+    rows = [" ".join(x.split()) for x in card.locator(".list-item").all_inner_texts()]
+    assert "John Doe via Household read" in rows, rows
+    assert "Cora Lind directly write" in rows, rows
+    assert "Household group of 1 read" in rows, rows
+    card.get_by_role("button", name="Share").click()
+    wait(page, ".dialog", problems)
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_one_an_account_is_shared_with_sees_whose_it_is_and_counts_it_or_not(
+    browser, household, cora
+):
+    """S10.3, S10.7: the receiver's Sharing tab says whose it is and how far; their Settings
+    hold only whether it counts in their totals, a record of their own."""
+    h = household
+    acct = account(h, "Cov theirs")
+    made(share(h.c, "account", acct["id"], users={cora["id"]: "read"}))
+    page, problems = as_cora(browser, h, f"/ui/accounts/{acct['id']}/sharing",
+                             "h3:has-text('Shared with You')")  # fmt: skip
+    said = " ".join(page.locator(".card", has_text="Shared with You").inner_text().split())
+    assert "Admin shares this account with you at read." in said
+    assert "You can see everything about it, and change nothing." in said
+    page.goto(h.base + f"/ui/accounts/{acct['id']}/settings")
+    wait(page, "h3:has-text('Your View of It')", problems)
+    switch = page.get_by_role("switch", name="Count in my totals")
+    was = switch.get_attribute("aria-checked") == "true"
+    switch.click()
+    page.locator(SAVED_TOAST, has_text="Left out of your totals" if was else
+                 "Counted in your totals").wait_for()  # fmt: skip
+    wait(page, f'[role=switch][aria-checked="{str(not was).lower()}"]', problems)
+    switch.click()
+    page.locator(SAVED_TOAST, has_text="Counted in your totals" if was else
+                 "Left out of your totals").wait_for()  # fmt: skip
+    assert problems == []
+    page.close()
+
+
+def test_a_brokerage_statements_holdings_are_checked_on_the_reconcile_tab(browser, household):
+    """S1.3.3.8: the latest statement's positions against what is held: matching, or over,
+    with the basis the statement gives."""
+    h = household
+    brk = account(h, "Cov checked", "brokerage", institution="Charles Schwab")
+    for sym, qty, price in (("VTI", "22", "290.00"), ("SCHD", "101", "27.50")):
+        amount = f"-{float(qty) * float(price):.2f}"
+        made(make(h.c, "Txn", accountId=brk["id"], date="2026-09-03", kind="buy", symbol=sym,
+                  quantity=qty, price=price, amount=amount))  # fmt: skip
+    lines = (HERE / "steps" / "schwab-brokerage-sep.statement.txt").read_text().splitlines()
+    review = _import(h.c, brk["id"], text_pdf(lines))["result"]
+    keys = ("label", "symbol", "instrumentId", "quantity", "price", "marketValue", "costBasis",
+            "cash")  # fmt: skip
+    body = {
+        "periodStart": review["periodStart"],
+        "periodEnd": review["periodEnd"],
+        "endingValue": review["summary"]["ending"],
+        "positions": [{k: p.get(k) for k in keys} for p in review["positions"]],
+        "rows": [],
+    }
+    r = h.c.post(f"/ui/api/imports/{review['uploadId']}/brokerage", json=body)
+    assert r.status_code == 200, r.text
+    page, problems = signed_in(browser, h, f"/ui/accounts/{brk['id']}/reconcile",
+                               "h3:has-text('Holdings on')")  # fmt: skip
+    card = page.locator(".card", has=page.locator("h3:has-text('Holdings on')"))
+    assert card.locator("h3").inner_text() == "Holdings on Sep 30, 2026"
+    vti = card.locator(".list-item", has_text="VTI")
+    assert vti.locator(".pill").inner_text() == "matches"
+    schd = card.locator(".list-item", has_text="SCHD")
+    assert schd.locator(".pill").inner_text() == "1.0 over"
+    assert "basis on the statement" in schd.inner_text()
+    assert problems == []
+    page.close()
+
+
+def test_deleting_an_account_from_settings_asks_first(browser, household):
+    """S12.16: Delete Account… asks first, saying what goes with it; kept, nothing changes;
+    confirmed, it goes and the page returns to Accounts."""
+    h = household
+    acct = account(h, "Cov doomed")
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/settings",
+                               "button:has-text('Delete Account…')")  # fmt: skip
+    page.get_by_role("button", name="Delete Account…").click()
+    ask = page.get_by_role("alertdialog", name="Delete Cov doomed?")
+    ask.wait_for()
+    assert "To keep its history, close it instead." in ask.inner_text()
+    ask.get_by_role("button", name="No").click()
+    ask.wait_for(state="detached")
+    assert h.c.get(f"/ui/api/accounts/{acct['id']}").status_code == 200
+    page.get_by_role("button", name="Delete Account…").click()
+    ask.wait_for()
+    ask.get_by_role("button", name="Yes").click()
+    page.locator(SAVED_TOAST, has_text="Cov doomed deleted").wait_for()
+    page.wait_for_url(h.base + "/ui/accounts")
+    assert h.c.get(f"/ui/api/accounts/{acct['id']}").status_code == 404
+    # Saved, the form reads its record again, gone by then: a 404 nobody sees.
+    assert [p for p in problems if not p.startswith("404 for ")] == []
+    page.close()
