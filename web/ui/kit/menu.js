@@ -1,7 +1,7 @@
 // The one popup menu (requirements S12.1.3): it closes on choosing, Escape, or a click or focus
 // outside it.
 import { signal } from '@preact/signals';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 
 /** @type {import('@preact/signals').Signal<{ x: number, y: number, above: number, items: any[], back: any } | null>} */
@@ -33,20 +33,28 @@ export function MenuHost() {
     const h = ref.current?.offsetHeight ?? 0;
     setTop(m && m.y + h > innerHeight && m.above - h >= 0 ? m.above - h : null);
   }, [m]);
-  useEffect(() => {
+  // Before the menu is drawn, not after: a click or an Escape in the first frame it shows
+  // closes it too. Heard first, on the way down, so nothing under the pointer (a chart) can
+  // keep a press from it; its Escape is its own, never also a dialog's under it.
+  useLayoutEffect(() => {
     if (!m) return;
     /** @type {HTMLElement | null} */ (ref.current?.querySelector('button,a'))?.focus();
     const outside = (/** @type {Event} */ e) => {
       if (ref.current && !ref.current.contains(/** @type {Node} */ (e.target))) open.value = null;
     };
-    const key = (/** @type {KeyboardEvent} */ e) => e.key === 'Escape' && close();
-    document.addEventListener('mousedown', outside);
+    const key = (/** @type {KeyboardEvent} */ e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside);
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
     return () => {
-      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside);
-      document.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', key, true);
     };
   }, [m]);
   if (!m) return null;
