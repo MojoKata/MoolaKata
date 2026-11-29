@@ -765,12 +765,6 @@
  */
 
 /**
- * @typedef {Object} Confirm
- * @property {string} token
- * @property {Object<string, string>} [words]
- */
-
-/**
  * @typedef {Object} Confirmation
  * @property {string} at
  * @property {string} fingerprint
@@ -5259,6 +5253,12 @@
  */
 
 /**
+ * The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.
+ * @typedef {Object} moolakata__ui__projections__Confirm
+ * @property {Array<Confirmed>} [confirm]
+ */
+
+/**
  * A transaction it supports, the account it is kept on (a statement), or what else it is
  * kept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and
  * `version` are the link's own (`ReceiptLink`); a tax document's file has none.
@@ -5363,6 +5363,12 @@
  * @property {(boolean | null)} [deductible]
  * @property {string} id
  * @property {number} version
+ */
+
+/**
+ * @typedef {Object} moolakata__ui__welcome__Confirm
+ * @property {string} token
+ * @property {Object<string, string>} [words]
  */
 
 export {};

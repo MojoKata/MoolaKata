@@ -4463,27 +4463,6 @@
         "title": "CompareView",
         "type": "object"
       },
-      "Confirm": {
-        "additionalProperties": false,
-        "properties": {
-          "token": {
-            "title": "Token",
-            "type": "string"
-          },
-          "words": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Words",
-            "type": "object"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "title": "Confirm",
-        "type": "object"
-      },
       "Confirmation": {
         "additionalProperties": false,
         "properties": {
@@ -30868,6 +30847,21 @@
         "title": "SecretSet",
         "type": "object"
       },
+      "moolakata__ui__projections__Confirm": {
+        "additionalProperties": false,
+        "description": "The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.",
+        "properties": {
+          "confirm": {
+            "items": {
+              "$ref": "#/components/schemas/Confirmed"
+            },
+            "title": "Confirm",
+            "type": "array"
+          }
+        },
+        "title": "Confirm",
+        "type": "object"
+      },
       "moolakata__ui__receipts__LinkOut": {
         "additionalProperties": false,
         "description": "A transaction it supports, the account it is kept on (a statement), or what else it is\nkept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and\n`version` are the link's own (`ReceiptLink`); a tax document's file has none.",
@@ -31490,6 +31484,27 @@
           "version"
         ],
         "title": "SplitOut",
+        "type": "object"
+      },
+      "moolakata__ui__welcome__Confirm": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "words": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Words",
+            "type": "object"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "Confirm",
         "type": "object"
       }
     }
@@ -37800,7 +37815,7 @@
     },
     "/ui/api/projections/{projection_id}/activate": {
       "post": {
-        "description": "At most one active per subject (S6.7.1): those it replaces go back to being scenarios.\nIts median path and 10th–90th band as of today become its baseline (S6.7.2).",
+        "description": "At most one active per subject (S6.7.1): those it replaces go back to being scenarios,\neach asked about first as a question (S13.8.11.5) and turned off only once confirmed. Its\nmedian path and 10th–90th band as of today become its baseline (S6.7.2).",
         "operationId": "activate_ui_api_projections__projection_id__activate_post",
         "parameters": [
           {
@@ -37813,6 +37828,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/moolakata__ui__projections__Confirm"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -41806,7 +41838,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Confirm"
+                "$ref": "#/components/schemas/moolakata__ui__welcome__Confirm"
               }
             }
           },

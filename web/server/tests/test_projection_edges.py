@@ -547,6 +547,26 @@ def test_one_active_education_plan_per_beneficiary(jane):
     for p in (a, other):
         assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
     assert _replaces(jane, b) == [{"id": a["id"], "name": "College", "accounts": []}]
+    # Making it active asks about the same one, for every goal (S6.7.1).
+    r = jane.post(f"/ui/api/projections/{b['id']}/activate")
+    assert r.status_code == 409
+    assert [x["message"] for x in r.json()["asks"]] == [
+        "College is the active plan for the same beneficiary."
+    ]
+
+
+def test_a_savings_target_names_every_account_it_shares(jane):
+    """S6.7.1: the question names each account the two share, as a list."""
+    from test_accounts import add, new_account
+
+    accts = [new_account(jane, name=n, type="savings") for n in ("A", "B", "C")]
+    for a in accts:
+        add(jane, a["id"], "100.00", "2026-10-01")
+    on = {"kind": "accounts", "ids": [a["id"] for a in accts]}
+    first, second = _saving(jane, "First", on), _saving(jane, "Second", on)
+    assert jane.post(f"/ui/api/projections/{first['id']}/activate").status_code == 200
+    r = jane.post(f"/ui/api/projections/{second['id']}/activate")
+    assert r.json()["asks"][0]["message"] == "First is active on A, B, and C."
 
 
 def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
@@ -840,7 +860,19 @@ def test_an_account_backs_at_most_one_active_savings_target(jane):
         {"id": car["id"], "name": "Car", "accounts": ["Joint Savings"]},
         {"id": trip["id"], "name": "Trip", "accounts": ["Brokerage"]},
     ]
-    assert jane.post(f"/ui/api/projections/{house['id']}/activate").json() == {
+    # Asked first, each by name with the accounts they share; a confirm for one of them is
+    # not a confirm for both (S13.8.11.5).
+    asks = [
+        {"code": "replaces-active", "id": car["id"], "message": "Car is active on Joint Savings."},
+        {"code": "replaces-active", "id": trip["id"], "message": "Trip is active on Brokerage."},
+    ]
+    for confirm in ([], asks[:1]):
+        body = {"confirm": [{"code": a["code"], "id": a["id"]} for a in confirm]}
+        r = jane.post(f"/ui/api/projections/{house['id']}/activate", json=body)
+        assert r.status_code == 409 and r.json()["asks"] == asks[len(confirm) :]
+        assert _active(jane) == {"Car", "Trip", "What if"}
+    both = {"confirm": [{"code": a["code"], "id": a["id"]} for a in asks]}
+    assert jane.post(f"/ui/api/projections/{house['id']}/activate", json=both).json() == {
         "replaced": ["Car", "Trip"]
     }
     assert _active(jane) == {"House", "What if"}

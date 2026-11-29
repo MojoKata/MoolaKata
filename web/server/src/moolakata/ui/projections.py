@@ -67,6 +67,32 @@ class Activated(Model):
     replaced: list[str]
 
 
+class Confirm(Model):
+    """The questions a step asks first, answered (S13.8.11.5): each `{code, id}`."""
+
+    confirm: list[save.Confirmed] = Field(default_factory=list)
+
+
+REPLACES = "replaces-active"
+
+
+def _replacing(other: Projection, shared: list[str], goal: str) -> str:
+    """What making another active asks about one it turns off (S6.7.1): the accounts a savings
+    target shares with it, or that it is the plan for the same people or beneficiary."""
+    if shared:
+        # Listed as the dialog lists them (Intl.ListFormat's English): A, B, and C.
+        names = (
+            shared[0]
+            if len(shared) == 1
+            else " and ".join(shared)
+            if len(shared) == 2
+            else ", ".join(shared[:-1]) + ", and " + shared[-1]
+        )
+        return f"{other.name} is active on {names}."
+    who = "beneficiary" if goal == "education" else "people"
+    return f"{other.name} is the active plan for the same {who}."
+
+
 class Replaced(Model):
     """An active projection that making another active turns off, and the accounts the two
     share (a savings target's; S6.7.1)."""
@@ -408,13 +434,30 @@ def replaces(projection_id: str, request: Request, c: Caller = Depends(caller)):
 
 
 @router.post("/projections/{projection_id}/activate", response_model=Activated)
-def activate(projection_id: str, request: Request, c: Caller = Depends(caller)):
-    """At most one active per subject (S6.7.1): those it replaces go back to being scenarios.
-    Its median path and 10th–90th band as of today become its baseline (S6.7.2)."""
+def activate(
+    projection_id: str,
+    request: Request,
+    body: Confirm | None = None,
+    c: Caller = Depends(caller),
+):
+    """At most one active per subject (S6.7.1): those it replaces go back to being scenarios,
+    each asked about first as a question (S13.8.11.5) and turned off only once confirmed. Its
+    median path and 10th–90th band as of today become its baseline (S6.7.2)."""
+    confirmed = {(a.code, a.id) for a in (body.confirm if body else [])}
     with server(request).db.tx(user=c.id) as s:
         p, _ = _get(s, c.id, projection_id, "configurable")
+        others = projections.replaces(s, c.id, p)
+        asks = [
+            {"code": REPLACES, "id": o.id, "message": _replacing(o, shared, p.goal)}
+            for o, shared in others
+            if (REPLACES, o.id) not in confirmed
+        ]
+        if asks:
+            raise Problem(
+                409, "confirm-needed", "Making it active asks first.", extra={"asks": asks}
+            )
         replaced = []
-        for other, _shared in projections.replaces(s, c.id, p):
+        for other, _shared in others:
             other.active, other.baseline, other.baselineAt = False, None, None
             replaced.append(other.name)
         p.active = True

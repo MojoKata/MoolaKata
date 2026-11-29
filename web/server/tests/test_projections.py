@@ -154,7 +154,15 @@ def test_one_active_plan_per_subject_and_its_baseline(jane):
     a = retirement(jane)
     b = retirement(jane, contribution={"amount": 40000, "growth": 3})
     assert jane.post(f"/ui/api/projections/{a['id']}/activate").json() == {"replaced": []}
-    assert jane.post(f"/ui/api/projections/{b['id']}/activate").json() == {
+    # It asks first, naming the plan it turns off (S6.7.1, S13.8.11.5), and changes nothing.
+    r = jane.post(f"/ui/api/projections/{b['id']}/activate")
+    assert r.status_code == 409 and r.json()["code"] == "confirm-needed"
+    ask = {"code": "replaces-active", "id": a["id"],
+           "message": "Retire at 62 is the active plan for the same people."}  # fmt: skip
+    assert r.json()["asks"] == [ask]
+    assert jane.get(f"/ui/api/projections/{a['id']}").json()["active"]
+    confirm = {"confirm": [{"code": ask["code"], "id": ask["id"]}]}
+    assert jane.post(f"/ui/api/projections/{b['id']}/activate", json=confirm).json() == {
         "replaced": ["Retire at 62"]
     }
     rows = {p["id"]: p for p in jane.get("/ui/api/projections").json()["items"]}

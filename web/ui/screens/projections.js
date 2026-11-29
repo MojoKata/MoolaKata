@@ -673,17 +673,26 @@ const AND = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 
 /**
  * Asks before turning off what it replaces (S6.7.1): the active plan for the same people or
- * beneficiary, or a savings target sharing an account with it, as the server reads them.
+ * beneficiary, or a savings target sharing an account with it, as the server reads them. Each
+ * is confirmed by name as one of the step's questions (S13.8.11.5): one made active after the
+ * dialog opened is asked about anew, never turned off unasked.
  * @param {{ close: (v?: any) => void, p: any }} props
  */
 function MakeActive({ close, p }) {
   useDialogGuide('dialog-make-active');
   const asks = useList(`/projections/${p.id}/replaces`);
+  const others = /** @type {any[] | null} */ (asks.data);
   const go = useSubmit(async () => {
-    await api.post(`/projections/${p.id}/activate`);
+    const confirm = (others || []).map((o) => ({ code: 'replaces-active', id: o.id }));
+    try {
+      await api.post(`/projections/${p.id}/activate`, { confirm });
+    } catch (e) {
+      if (/** @type {any} */ (e)?.code !== 'confirm-needed') throw e;
+      asks.reload();
+      throw new Error('Another plan became active meanwhile: it is named above now.');
+    }
     close(true);
   });
-  const others = /** @type {any[] | null} */ (asks.data);
   const why = (/** @type {any} */ o) =>
     o.accounts.length
       ? `is active on ${AND.format(o.accounts)}`
