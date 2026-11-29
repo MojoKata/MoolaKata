@@ -80,6 +80,10 @@ export function useDraft(load, deps = [], o = {}) {
  */
 function useSave(draft, o) {
   const [last, setLast] = useState(/** @type {{ outcome: any, at: string } | null} */ (null));
+  // The form as it is when the answer comes: a record removed just before the save (a
+  // dialog's Delete) is said as deleted, not as it was drawn when the save began.
+  const latest = useRef(o);
+  latest.current = o;
   const at = () => (draft ? draft.fingerprint() : '');
   // An answer stands while the draft holds what was sent; a refusal stays at its fields.
   const outcome = last && (last.outcome.status !== 'asks' || last.at === at())
@@ -87,11 +91,11 @@ function useSave(draft, o) {
     : null;
   const save = useSubmit(async () => {
     if (!draft) return;
-    if (o.before?.() === false) return;
+    if (latest.current.before?.() === false) return;
     const confirmAsks = last?.outcome.status === 'asks' && last.at === at();
     const r = await draft.save({ confirmAsks });
     setLast({ outcome: r, at: at() });
-    if (r.status === 'saved') o.saved(r);
+    if (r.status === 'saved') latest.current.saved(r);
     return r;
   });
   return { save, outcome, clear: () => setLast(null) };

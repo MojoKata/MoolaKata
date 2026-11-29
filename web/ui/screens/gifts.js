@@ -94,8 +94,10 @@ function Upcoming() {
                 <${Icon} name="gift" />
               </div>
               <div class="grow"><span class="row-name">${u.person.name} · ${u.label}${u.turns
-                ? ` (${u.label === 'Birthday' ? 'turns' : ''} ${u.turns}${
-                  u.label === 'Birthday' ? '' : ' years'
+                ? ` (${
+                  u.label === 'Birthday'
+                    ? `turns ${u.turns}`
+                    : `${u.turns} year${u.turns === 1 ? '' : 's'}`
                 })`
                 : ''}</span>
                           <div class="row-more">${date(u.date)} · ${u.days === 0
@@ -508,14 +510,9 @@ function PersonDialog({ close, row }) {
     draft.remove(who);
     setUsing(true);
   };
-  /** Typing the name again: a new person after all. */
-  const unuse = () => {
-    setClash(null);
-    if (!who || !plan || !draft || !using) return;
-    draft.unremove(who);
-    plan.set('personId', who.id);
-    setUsing(false);
-  };
+  /** Typing the name again: the one already here was for the name before. Once used, the
+   * person reads, so the name can't be typed again. */
+  const unuse = () => setClash(null);
   const holiday = (/** @type {string} */ key) =>
     occasions.find((o) => o.get('kind') === 'holiday' && o.get('holiday') === key);
   const toggle = (/** @type {string} */ key) => {
@@ -804,8 +801,8 @@ function History({ p }) {
   return html`<h4 style=${{ margin: '14px 0 8px' }} data-help="given-before">Given Before</h4>
     ${
     rows.map((g) =>
-      html`<div class="list-item"><span class="grow">${g.description}<span class="small dim">
-        · ${g.occasionLabel} ${g.occasionYear || ''}</span></span>${
+      html`<div class="list-item"><span class="grow">${g.description}<span class="small dim"
+        >${' '}· ${g.occasionLabel} ${g.occasionYear || ''}</span></span>${
         g.cost ? html`<${Amt} v=${g.cost} />` : null
       }</div>`
     )
