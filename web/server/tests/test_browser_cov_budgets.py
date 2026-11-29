@@ -8,7 +8,7 @@ import re
 
 import pytest
 from browser import SAVED_TOAST, made, months_back, signed_in, wait
-from edits import change, make, saved
+from edits import change, make, remove, saved
 from test_budgets import save_plan
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-budgets")]
@@ -58,6 +58,22 @@ def cov(household):
     return {"budget": b, "acct": acct, "bill": bill}
 
 
+def gone(h, name: str) -> None:
+    """A budget of the test's own deleted: an envelope one left behind would be the first
+    other budget the household's Compare shows."""
+    [b] = [x for x in h.c.get("/ui/api/budgets").json()["items"] if x["name"] == name]
+    made(remove(h.c, "Bdgt", h.c.get(f"/ui/api/budgets/{b['id']}").json(), confirm=True))
+
+
+def mark_page(page) -> None:
+    """A mark on the page's window, gone if the page is loaded again."""
+    page.evaluate("() => { window.__mkStayed = true; }")
+
+
+def same_page(page) -> bool:
+    return page.evaluate("() => window.__mkStayed === true")
+
+
 def at(h, cov, tab: str, ready: str):
     return f"/ui/budgets/{cov['budget']['id']}/{tab}", ready
 
@@ -72,12 +88,12 @@ def test_the_toolbar_moves_the_month_and_the_budget_and_works_it_out_again(brows
     wait(page, f'main .card h3:has-text("Moves in {month_label(months_back(1)).split()[0]}")',
          problems)  # fmt: skip
     page.select_option("#f-month", months_back(0))
-    # Reloaded here, so what this page ran is measured before the screen goes elsewhere.
-    page.reload()
-    wait(page, "#f-budget", problems)
-    with page.expect_navigation():
-        page.select_option("#f-budget", h.budget["id"])
-    assert page.url.endswith(f"/ui/budgets/{h.budget['id']}/month")
+    # Another budget chosen opens it within the app: the page isn't loaded again.
+    mark_page(page)
+    page.select_option("#f-budget", h.budget["id"])
+    page.wait_for_url(lambda u: u.endswith(f"/ui/budgets/{h.budget['id']}/month"))
+    wait(page, f'#f-budget option[value="{h.budget["id"]}"]:checked', problems, state="attached")
+    assert same_page(page)
     assert problems == []
     page.close()
 
@@ -251,9 +267,12 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
     gym.locator("input[type=checkbox]").uncheck()
     groceries = page.locator(f"{DIALOG} tr", has_text="Food › Groceries")
     groceries.locator("input:not([type=checkbox])").fill("90")
+    mark_page(page)
     page.click(f"{DIALOG} footer button.primary")
     cov_id = cov["budget"]["id"]
     page.wait_for_url(lambda u: "/ui/budgets/" in u and cov_id not in u)
+    wait(page, '#f-budget option:checked:has-text("Cov from history")', problems, state="attached")
+    assert same_page(page)
     made_id = page.url.split("/ui/budgets/")[1].split("/")[0]
     plan = h.c.get(f"/ui/api/budgets/{made_id}/plan", params={"month": months_back(0)}).json()
     got = {x["categoryId"]: x["amount"] for x in plan["lines"]}
@@ -264,33 +283,43 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
 
 
 def test_a_scenario_is_made_active_and_copied(browser, household, cov):
+    # Made active by one who joined: the budget the admin follows is the other tests'.
+    from joined import join, signed_in_as, their_client
+
     h = household
-    me = h.c.get("/ui/api/profile").json()
-    was = me["activeBudgetId"]
-    path, _ = at(h, cov, "month", "")
-    page, problems = signed_in(browser, h, path, 'main .notice:has-text("Scenario")')
-    try:
-        page.locator("main .notice").get_by_role("button", name="Make Active").click()
-        wait(page, f'{DIALOG}:has-text("Make This Budget Active?")', problems)
-        assert "in place of" in page.locator(DIALOG).inner_text()
-        page.locator(DIALOG).get_by_role("button", name="Make Active").click()
-        wait(page, f'{SAVED_TOAST}:has-text("Cov budget is the budget you follow")', problems)
-        wait(page, 'main .notice:has-text("Scenario")', problems, state="detached")
-    finally:
-        me = h.c.get("/ui/api/profile").json()
-        saved(change(h.c, "User", me, activeBudgetId=was))
-    page.goto(h.base + f"/ui/budgets/{cov['budget']['id']}/list")
+    join(h, "cy", "Cy Scenario")
+    cy = their_client(h, "cy")
+    acct = made(make(cy, "Acct", name="Cy checking", type="checking"))
+    made(make(cy, "Bdgt", name="Cy plan", accountIds=[acct["id"]]))
+    other = made(make(cy, "Bdgt", name="Cy what-if", accountIds=[acct["id"]]))
+    cy.close()
+    page, problems = signed_in_as(
+        browser, h, "cy", f"/ui/budgets/{other['id']}/month", 'main .notice:has-text("Scenario")'
+    )
+    page.locator("main .notice").get_by_role("button", name="Make Active").click()
+    wait(page, f'{DIALOG}:has-text("Make This Budget Active?")', problems)
+    assert "in place of Cy plan, which stays as a scenario" in page.locator(DIALOG).inner_text()
+    page.locator(DIALOG).get_by_role("button", name="Make Active").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Cy what-if is the budget you follow")', problems)
+    wait(page, 'main .notice:has-text("Scenario")', problems, state="detached")
+    assert problems == []
+    page.close()
+    page, problems = signed_in(browser, h, f"/ui/budgets/{cov['budget']['id']}/list", "main")
     item = 'main .list-item:has(.row-name:text-is("Cov budget"))'
     wait(page, item, problems)
     page.locator(item).get_by_role("button", name="Copy as Scenario…").click()
     wait(page, f'{DIALOG}:has-text("Copy as Scenario")', problems)
     assert page.input_value(f"{DIALOG} #f-name") == "Cov budget, envelope"
     page.fill(f"{DIALOG} #f-name", "Cov copy")
+    mark_page(page)
     page.locator(DIALOG).get_by_role("button", name="Copy").click()
     page.wait_for_url(lambda u: cov["budget"]["id"] not in u)
     assert page.url.endswith("/month")
+    wait(page, '#f-budget option:checked:has-text("Cov copy")', problems, state="attached")
+    assert same_page(page)
     names = [b["name"] for b in h.c.get("/ui/api/budgets").json()["items"]]
     assert "Cov copy" in names
+    gone(h, "Cov copy")
     assert problems == []
     page.close()
 
@@ -416,6 +445,7 @@ def test_an_envelope_budgets_card_is_covered_from_an_envelope(browser, household
     page.goto(h.base + f"/ui/budgets/{b['id']}/where")
     wait(page, 'main .card:has(h3:has-text("Env card"))', problems)
     assert "Owed" in page.locator('main .card:has(h3:has-text("Env card"))').inner_text()
+    gone(h, "Env budget")
     assert problems == []
     page.close()
 
