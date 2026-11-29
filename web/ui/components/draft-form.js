@@ -127,11 +127,17 @@ export function SaveOutcome({ outcome, draft, what, again }) {
       </div>
     `;
   }
-  if (draft?.formError) {
+  // A refusal at a field the form doesn't draw is its, above the buttons, as one that belongs
+  // to no field is (S12.15.4).
+  const reasons = draft
+    ? [draft.formError, ...draft.records.flatMap((r) => r.unshown().map((e) => e.message))]
+      .filter(Boolean)
+    : [];
+  if (reasons.length) {
     return html`
       <div class="notice warn" role="alert">
         <${Icon} name="alert" />
-        <div>${said(draft.formError)}</div>
+        <div>${reasons.map((m, i) => html`${i ? ' ' : ''}${said(m)}`)}</div>
       </div>
     `;
   }

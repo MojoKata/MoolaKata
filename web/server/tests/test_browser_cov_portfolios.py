@@ -90,6 +90,43 @@ def test_a_writer_of_a_shared_portfolio_changes_its_name_not_its_accounts(browse
     page.close()
 
 
+def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_above_its_buttons(
+    browser, household, pia
+):
+    """S12.15.4: a reason that belongs to a field the dialog has none of (the accounts, in a
+    writer's portfolio dialog) is shown above the buttons, in the server's words. The save's
+    answer stands in for the refusal."""
+    h = household
+    joint = pia["joint"]
+    refused = json.dumps({
+        "status": 422, "code": "save-refused", "detail": "Nothing was saved.",
+        "errors": [{"field": "accountIds", "code": "owner-only",
+                    "message": "Only the owner chooses the accounts.", "id": joint["id"]}],
+    })  # fmt: skip
+    page, problems = as_pia(browser, h, f"/ui/portfolios/{joint['id']}", "h1, h2")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-name", problems)
+    page.route(
+        "**/ui/api/save",
+        lambda route: route.fulfill(status=422, content_type="application/json", body=refused),
+    )
+    dialog.locator("#f-name").fill("Joint fund")
+    dialog.locator("footer button.primary").click()
+    said = dialog.locator(".notice[role=alert]", has_text="Only the owner chooses the accounts.")
+    said.wait_for()
+    assert said.inner_text().strip() == "Only the owner chooses the accounts."
+    assert dialog.locator(".err").count() == 0, "no field of the dialog's holds it"
+    page.unroute("**/ui/api/save")
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    if discard.count():
+        discard.click()
+    wait(page, ".dialog", problems, state="detached")
+    assert [p for p in problems if "/ui/api/save" not in p] == []
+    page.close()
+
+
 def test_new_portfolio_refuses_an_account_no_longer_shared_at_the_accounts(browser, household, pia):
     """S5.1, S12.15.4: an account shared when the dialog opened and not when it is saved is
     refused at the accounts, in the server's words; closing the dialog makes nothing."""
