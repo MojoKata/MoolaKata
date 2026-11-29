@@ -441,11 +441,12 @@ function DependentDialog({ close, b, d, fromRow }) {
   return html`
     <${DraftDialog} f=${f} close=${close} what="This dependent" row=${fromRow ? DEPENDENT_ROW : []}
       title=${d ? d.name : 'Add a Dependent'}
-      label=${d ? 'Save' : 'Add'} done=${rec?.removed
-        ? 'Dependent removed'
-        : d
-        ? 'Dependent saved'
-        : 'Dependent added'} disabled=${!rec?.get('personId')} read=${whyRead(b) || false}
+      label=${d ? 'Save' : 'Add'} done=${() =>
+        rec?.removed
+          ? 'Dependent removed'
+          : d
+          ? 'Dependent saved'
+          : 'Dependent added'} disabled=${!rec?.get('personId')} read=${whyRead(b) || false}
       extra=${({ save }) =>
         d
           ? html`
@@ -960,7 +961,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   return html`
     <${DraftDialog} f=${f} wide close=${close} what="This filing" row=${fromRow ? FILING_ROW : []}
       title=${filing ? `${filing.label} · ${b.year}` : 'Add a Filing'}
-      done=${rec?.removed ? 'Filing deleted' : 'Filing saved'} saveWhy=${whyRead(b)}
+      done=${() => rec?.removed ? 'Filing deleted' : 'Filing saved'} saveWhy=${whyRead(b)}
       read=${!can}
       extra=${({ save }) =>
         filing
@@ -1168,7 +1169,7 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
     <${DraftDialog} f=${f} close=${close} what="This document" row=${fromRow ? DOCUMENT_ROW : []}
       title=${doc ? doc.form : filed ? 'Add a Filed Document' : 'Add a Tax Document'}
       label=${doc ? 'Save' : 'Add'}
-      done=${rec?.removed ? 'Document removed' : doc ? 'Document saved' : 'Document kept'}
+      done=${() => rec?.removed ? 'Document removed' : doc ? 'Document saved' : 'Document kept'}
       read=${whyRead(b) || false}
       extra=${({ save }) =>
         doc
