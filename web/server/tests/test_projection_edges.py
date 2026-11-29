@@ -1,6 +1,7 @@
 """Projections at their edges (requirements S6): each input refused at its field (R3.11,
 S13.8.3), never an error out of the model."""
 
+import itertools
 from decimal import Decimal
 
 import pytest
@@ -88,6 +89,17 @@ def _retire(c, built=TYPED, **inputs):
         ({"income": ["pension"]}, "income.0"),
         ({"people": ["Jane"]}, "people.0"),
         ({"people": [{"name": 5, "birthYear": 1979}]}, "people.0.name"),
+        ({"people": [{"name": "Jane", "retireAge": 62}]}, "people.0.birthYear"),
+        ({"until": "soon"}, "until"),
+        ({"until": {}}, "until"),
+        ({"until": {"age": 55, "date": "2030-01-01"}}, "until"),
+        ({"until": {"age": 55}}, "until.person"),
+        ({"until": {"age": 55, "person": 1}}, "until.person"),
+        ({"until": {"age": 55, "person": True}}, "until.person"),
+        ({"until": {"age": None, "person": 0}}, "until.age"),
+        ({"until": {"age": 55.5, "person": 0}}, "until.age"),
+        ({"until": {"age": 63, "person": 0}}, "until.age"),
+        ({"until": {"date": "2041-01-01"}}, "until.date"),
         ({"contribution": None}, "contribution"),
         ({"contribution": 3000}, "contribution"),
         ({"runs": None}, "runs"),
@@ -98,6 +110,96 @@ def test_every_input_the_model_reads_is_checked_at_its_field(jane, inputs, field
     """S13.8.3, R3.11: an input the model reads that isn't of its kind and range is refused
     at its field, never a server error."""
     refused(_retire(jane, **inputs), f"inputs.{field}")
+
+
+def test_a_person_without_a_birth_year_is_refused_by_name(jane):
+    """S6.2.1, S10.10, R3.11: a person's birth year is theirs; one not set is refused, named,
+    never taken from another's."""
+    r = _retire(jane, people=[{"name": "Jane", "birthYear": 1979, "retireAge": 62},
+                              {"name": "John", "retireAge": 62}])  # fmt: skip
+    refused(r, "inputs.people.1.birthYear")
+    assert r.json()["errors"][0]["message"] == "John's birth year isn't set: it is set in Profile."
+    r = _retire(jane, people=[{"retireAge": 62}])
+    assert r.json()["errors"][0]["message"] == "A birth year: it is set in Profile."
+
+
+@pytest.mark.parametrize(
+    ("goal", "inputs", "field", "words"),
+    [
+        ("savings", {"until": {"age": 50}}, "inputs.until", "A date."),
+        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date",
+         "Before the target date."),
+        ("education", {"until": {"age": 18}}, "inputs.until.age", "Before school starts."),
+        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date",
+         "Before school starts."),
+        ("education", {"until": {"age": 10, "person": 0}}, "inputs.until", "An age or a date."),
+    ],
+)  # fmt: skip
+def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, words):
+    """S6.1.2: an education goal's saving stops when school starts or earlier, at the
+    beneficiary's age or on a date; a savings target's on or before its date, on a date."""
+    if goal == "savings":
+        r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
+                 inputs={"target": 1000, "date": "2030-01-01", **SPENT, **inputs})  # fmt: skip
+    else:
+        gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+        who = {"kind": "person", "id": gift["personId"]}
+        r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                 inputs={"beneficiary": who, **SPENT, **inputs})  # fmt: skip
+    refused(r, field)
+    assert r.json()["errors"][0]["message"] == words
+
+
+def test_an_until_date_is_a_date_in_the_future(jane):
+    for until, code in (({"date": ""}, "date-invalid"), ({"date": 2030}, "date-invalid"),
+                        ({"date": "2026-10-13"}, "date-past")):  # fmt: skip
+        refused(_retire(jane, until=until), "inputs.until.date", code)
+
+
+# Cash at a return with no swing: every run alike, whatever the seed, so two projections'
+# medians compare exactly.
+STILL = {"overrides": {"classes": {"cash": {"volatility": 0}}}}
+
+
+def _median(c, goal, inputs, built=TYPED):
+    r = made(make(c, "Prjct", name="Until", goal=goal, builtOn=built, inputs={**inputs, **STILL}))
+    return [float(v) for v in r["result"]["percentiles"]["50"]]
+
+
+def test_contributions_stop_at_their_end(jane):
+    """S6.1.2, S6.4.2.1: contributions go on until retirement, school's start or the target
+    date, or stop earlier, at an age (the year it is reached) or on a date (part of its year
+    counting); an end at the default is the default."""
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    plain = {**RETIRE, "withdrawal": {"method": "fixed", "amount": 0}, "income": []}
+    full = _median(jane, "retirement", plain, cash)
+    # Jane, born 1979, retires at 62 in 2041: stopping at 62 is retiring's own end.
+    assert _median(jane, "retirement", {**plain, "until": {"age": 62, "person": 0}}, cash) == full
+    early = _median(jane, "retirement", {**plain, "until": {"age": 55, "person": 0}}, cash)
+    assert early[2033 - 2026] == full[2033 - 2026] and early[2034 - 2026] < full[2034 - 2026]
+    # From 55 (2034) on, nothing more goes in: the balance only grows.
+    grown = [b / a for a, b in itertools.pairwise(early[8:16])]
+    assert max(grown) - min(grown) < 1e-6, "the same growth each year, to the cent"
+    dated = _median(jane, "retirement", {**plain, "until": {"date": "2034-07-01"}}, cash)
+    assert early[-1] < dated[-1] < full[-1], "half of 2034's saving counts"
+    target = {"target": 50000, "date": "2030-01-01", "monthly": 500, "fees": 0.1}
+    full = _median(jane, "savings", target, cash)
+    half = _median(jane, "savings", {**target, "until": {"date": "2028-01-01"}}, cash)
+    assert half[-1] < full[-1]
+    # A day before the date: almost all of its last part of a year saved.
+    nearly = _median(jane, "savings", {**target, "until": {"date": "2029-12-31"}}, cash)
+    assert half[-1] < nearly[-1] < full[-1] and nearly[-1] > full[-1] - 50
+
+
+def test_an_education_goal_saves_until_the_age_given(jane):
+    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
+    who = {"kind": "person", "id": gift["personId"]}
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    goal = {"beneficiary": who, "monthly": 300, "fees": 0.1}
+    full = _median(jane, "education", goal, cash)
+    early = _median(jane, "education", {**goal, "until": {"age": 12}}, cash)
+    # Lisa is 12 in 2030: nothing goes in from then.
+    assert early[2029 - 2026] == full[2029 - 2026] and early[2035 - 2026] < full[2035 - 2026]
 
 
 def test_a_target_date_that_isnt_text_is_refused(jane):

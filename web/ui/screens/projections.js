@@ -22,7 +22,9 @@ import {
   Seg,
   Select,
   SpinInput,
+  Switch,
   TypedInput,
+  useReading,
 } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { ShareDialog } from '../components/share.js';
@@ -567,8 +569,12 @@ function Inputs({ x, reload }) {
               <div class="row">
                 <${Field} label=${i ? 'Partner retirement age' : 'Retirement age'}
                   id=${i ? 'partner-retirement-age' : 'retirement-age'}
-                  hint=${`${p.name || 'Born'} ${p.birthYear}`}
-                  error=${errAt(e, `inputs.people.${i}.retireAge`)}>
+                  hint=${html`${p.name ? `${p.name}, born` : 'Born'} ${
+                    p.birthYear ??
+                      '—'
+                  } · <a href="/ui/profile">Profile</a>`}
+                  error=${errAt(e, `inputs.people.${i}.retireAge`) ||
+                    errAt(e, `inputs.people.${i}.birthYear`)}>
                   <${SpinInput} min=${30} max=${90} value=${p.retireAge} onInput=${(
                     /** @type {string} */ v,
                   ) => {
@@ -598,6 +604,11 @@ function Inputs({ x, reload }) {
                     onInput=${set('contribution.growth')} />
                   </${Field}>
                   </div>
+                  <${Until} f=${f} setF=${setF} e=${e} first="At retirement"
+                    ages=${people.map((/** @type {any} */ p, /** @type {number} */ i) => [
+                      `age:${i}`,
+                      `At ${p.name ? `${p.name}'s` : i ? "your partner's" : 'your'} age`,
+                    ])} />
                   <${Field} label="Withdrawal" id="withdrawal" error=${errAt(
                     e,
                     'inputs.withdrawal.method',
@@ -627,23 +638,7 @@ function Inputs({ x, reload }) {
                 </${Field}>
             `
             : null}
-          ${(f.income || []).map((/** @type {any} */ inc, /** @type {number} */ i) =>
-            html`
-              <div class="row">
-                <${Field} label=${`${inc.label || 'Other income'} a month`} id=${'income-' + i}
-                  help="other-income" error=${errAt(e, `inputs.income.${i}.monthly`)}
-                  hint=${`From age ${inc.fromAge}`}>
-                  <${TypedInput} kind="money" value=${inc.monthly} onInput=${(
-                    /** @type {string} */ v,
-                  ) => {
-                    const next = copied(f);
-                    next.income[i].monthly = Number(v);
-                    setF(next);
-                  }} />
-                  </${Field}>
-                  </div>
-            `
-          )}
+          <${OtherIncome} f=${f} setF=${setF} e=${e} people=${people} />
         `
         : x.goal === 'education'
         ? html`<${EducationInputs} f=${f} set=${set} setF=${setF} e=${e} />`
@@ -661,6 +656,8 @@ function Inputs({ x, reload }) {
                     'monthly',
                   )} />
                   </${Field}>
+                  <${Until} f=${f} setF=${setF} e=${e} first="By the target date"
+                    ages=${[]} saving />
         `}
       <div class="row">
         <${Field} label="Fees a year (%)" id="fees" error=${errAt(e, 'inputs.fees')}>
@@ -680,6 +677,7 @@ function Inputs({ x, reload }) {
             ]} />
         </${Field}>
       </div>
+      <${Overrides} f=${f} setF=${setF} e=${e} x=${x} />
     </${DraftForm}>
   `;
 }
@@ -731,6 +729,225 @@ function EducationInputs({ f, set, setF, e }) {
     <${Field} label="Saving per month" id="monthly" error=${errAt(e, 'inputs.monthly')}>
       <${TypedInput} kind="money" min=${0} value=${f.monthly ?? ''} onInput=${set('monthly')} />
     </${Field}>
+    <${Until} f=${f} setF=${setF} e=${e} first="When school starts" saving
+      ages=${[[
+        'age',
+        `At ${list.find((p) => `person:${p.id}` === who)?.name || 'their'}'s age`,
+      ]]} />
+  `;
+}
+
+/**
+ * When contributions stop (S6.1.2): by default at retirement (when the last of its people
+ * retires), when school starts, or by the target date; or earlier, at a person's age or on a
+ * date. An age or a date left blank is refused at its field (R3.11).
+ * Education's and a savings target's are its saving's: *Saving until*.
+ * @param {{ f: any, setF: (f: any) => void, e: any, first: string,
+ *   ages: [string, string][], saving?: boolean }} p
+ */
+function Until({ f, setF, e, first, ages, saving }) {
+  const name = saving ? 'Saving until' : 'Until';
+  const id = saving ? 'saving-until' : 'until';
+  const u = f.until;
+  const mode = !u ? '' : 'date' in u ? 'date' : 'person' in u ? `age:${u.person}` : 'age';
+  const choose = (/** @type {string} */ v) =>
+    setF({
+      ...f,
+      until: v === ''
+        ? null
+        : v === 'date'
+        ? { date: '' }
+        : v === 'age'
+        ? { age: u?.age ?? null }
+        : { age: u?.age ?? null, person: Number(v.split(':')[1]) },
+    });
+  return html`
+    <div class="row">
+      <${Field} label=${name} id=${id} error=${errAt(e, 'inputs.until') ||
+        errAt(e, 'inputs.until.person')}>
+        <${Select} value=${mode} onChange=${choose}
+          options=${[['', first], ...ages, ['date', 'On a date']]} />
+      </${Field}>
+      ${mode === 'date'
+        ? html`
+          <${Field} label=${`${name} date`} id=${`${id}-date`} error=${errAt(
+            e,
+            'inputs.until.date',
+          )}>
+            <${TypedInput} kind="date" value=${u.date || ''} onInput=${(/** @type {string} */ v) =>
+              setF({ ...f, until: { date: v } })} />
+            </${Field}>
+        `
+        : mode
+        ? html`
+          <${Field} label=${`${name} age`} id=${`${id}-age`} error=${errAt(e, 'inputs.until.age')}>
+            <${SpinInput} min=${0} max=${120} value=${u.age ?? ''} onInput=${(
+              /** @type {string} */ v,
+            ) => setF({ ...f, until: { ...u, age: v === '' ? null : Number(v) } })} />
+            </${Field}>
+        `
+        : null}
+    </div>
+  `;
+}
+
+/**
+ * A retirement's other income (S6.2.1): Social Security, a pension, each a row with its name,
+ * whose it is, the age it starts at, a month's amount and whether it rises with inflation;
+ * added and removed. A blank age or amount is refused at its field (R3.11).
+ * @param {{ f: any, setF: (f: any) => void, e: any, people: any[] }} p
+ */
+function OtherIncome({ f, setF, e, people }) {
+  // Read, its rows are read values with no Add or Remove (S12.18.6).
+  const reading = useReading(undefined);
+  const rows = /** @type {any[]} */ (f.income || []);
+  const put = (/** @type {number} */ i, /** @type {string} */ k, /** @type {any} */ v) => {
+    const next = copied(f);
+    next.income[i][k] = v;
+    setF(next);
+  };
+  const whose = people.map((/** @type {any} */ p, /** @type {number} */ i) => [
+    String(i),
+    p.name || (i ? 'Your partner' : 'You'),
+  ]);
+  return html`
+    <h4 style=${{ margin: '8px 0' }} data-help="other-income">Other Income</h4>
+    ${rows.map((inc, i) =>
+      html`
+        <div style=${{ borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
+          <div class="row">
+            <${Field} label="Name" id=${`income-label-${i}`} help="income-label"
+              error=${errAt(e, `inputs.income.${i}.label`)}>
+              <${Input} value=${inc.label || ''} onInput=${(/** @type {string} */ v) =>
+                put(i, 'label', v)} />
+              </${Field}>
+              <${Field} label="Whose" id=${`income-person-${i}`} help="income-person"
+                error=${errAt(e, `inputs.income.${i}.person`)}>
+                <${Select} value=${String(inc.person ?? 0)} options=${whose}
+                  onChange=${(/** @type {string} */ v) => put(i, 'person', Number(v))} />
+                </${Field}>
+                </div>
+                <div class="row">
+                  <${Field} label="From age" id=${`income-from-${i}`} help="income-from-age"
+                    error=${errAt(e, `inputs.income.${i}.fromAge`)}>
+                    <${SpinInput} min=${0} max=${120} value=${inc.fromAge ?? ''} onInput=${(
+                      /** @type {string} */ v,
+                    ) => put(i, 'fromAge', v === '' ? null : Number(v))} />
+                    </${Field}>
+                    <${Field} label="A month" id=${`income-monthly-${i}`} help="income-monthly"
+                      error=${errAt(e, `inputs.income.${i}.monthly`)}>
+                      <${TypedInput} kind="money" min=${0} value=${inc.monthly ?? ''} onInput=${(
+                        /** @type {string} */ v,
+                      ) => put(i, 'monthly', v === '' ? null : Number(v))} />
+                      </${Field}>
+                      </div>
+                      <div class="row" style=${{ alignItems: 'center', marginBottom: '8px' }}>
+            <${Switch} on=${inc.inflates !== false} label="Rises with inflation"
+              id=${`income-inflates-${i}`} help="income-inflates"
+              onChange=${(/** @type {boolean} */ on) => put(i, 'inflates', on)} /><span
+              class="small">Rises with inflation</span><span class="spacer"></span>
+            ${reading ? null : html`
+              <button type="button" class="icon-btn" title=${`Remove ${inc.label || 'this income'}`}
+                aria-label=${`Remove ${inc.label || 'this income'}`}
+                onClick=${() => setF({ ...f, income: rows.filter((_, k) => k !== i) })}><${Icon}
+                  name="x" /></button>
+            `}
+          </div>
+                      </div>
+      `
+    )}
+    ${reading ? null : html`
+      <button type="button" class="btn sm" data-help="other-income"
+        onClick=${() =>
+          setF({
+            ...f,
+            income: [...rows, {
+              label: '',
+              person: 0,
+              fromAge: null,
+              monthly: null,
+              inflates: true,
+            }],
+          })}><${Icon} name="plus" /> Add Income</button>
+    `}
+  `;
+}
+
+const CLASSES = /** @type {[string, string][]} */ ([
+  ['usStocks', 'US stocks'],
+  ['intlStocks', 'International stocks'],
+  ['bonds', 'Bonds'],
+  ['cash', 'Cash'],
+  ['crypto', 'Crypto'],
+  ['realEstate', 'Real estate'],
+  ['metals', 'Metals'],
+]);
+
+/**
+ * Its own figures in place of its owner's assumptions (S6.3): an asset class's return or
+ * volatility, or inflation. A blank one follows the assumptions, whose figure it shows.
+ * @param {{ f: any, setF: (f: any) => void, e: any, x: any }} p
+ */
+function Overrides({ f, setF, e, x }) {
+  const o = f.overrides || {};
+  const given = x.result.assumptions;
+  const own = x.inputs.overrides || {};
+  const put = (/** @type {string[]} */ path, /** @type {string} */ v) => {
+    const next = copied(o);
+    let at = next;
+    for (const k of path.slice(0, -1)) at = at[k] ??= {};
+    const last = path[path.length - 1];
+    if (v === '') delete at[last];
+    else at[last] = Number(v);
+    if (next.classes) {
+      for (const k of Object.keys(next.classes)) {
+        if (!Object.keys(next.classes[k]).length) delete next.classes[k];
+      }
+      if (!Object.keys(next.classes).length) delete next.classes;
+    }
+    setF({ ...f, overrides: Object.keys(next).length ? next : undefined });
+  };
+  // What a blank gets: the assumptions' figure, as it was last worked out with none of its
+  // own there; one saved over it hides theirs, so its blank shows nothing.
+  const shown = (/** @type {string} */ k, /** @type {string} */ fig) =>
+    own.classes?.[k]?.[fig] === undefined ? String(given.classes[k]?.[fig] ?? '') : '';
+  const cell = (/** @type {string} */ k, /** @type {string} */ fig, /** @type {string} */ name) => {
+    const err = errAt(e, `inputs.overrides.classes.${k}.${fig}`);
+    return html`<td class="num"><${TypedInput} kind="quantity" negative=${fig === 'return'}
+      value=${o.classes?.[k]?.[fig] ?? ''} placeholder=${shown(k, fig)}
+      aria-label=${`${name}: ${fig} (%)`} data-help=${`override-${fig}`}
+      aria-invalid=${err ? 'true' : undefined}
+      onInput=${(/** @type {string} */ v) => put(['classes', k, fig], v)} />${
+      err ? html`<div class="err" role="alert">${err}</div>` : null
+    }</td>`;
+  };
+  return html`
+    <details class="mt" open=${!!f.overrides}>
+      <summary class="small" data-help="assumptions">Assumptions</summary>
+      <div class="table-wrap">
+        <table class="t">
+          <caption class="sr-only">This projection's own figures</caption>
+          <thead>
+            <tr>
+              <th>Asset class</th>
+              <th class="num">Return (%)</th>
+              <th
+                class="num">Volatility (%)</th>
+            </tr>
+          </thead>
+          <tbody>${CLASSES.map(([k, name]) =>
+            html`<tr><td>${name}</td>${cell(k, 'return', name)}${cell(k, 'volatility', name)}</tr>`
+          )}</tbody>
+        </table>
+      </div>
+      <${Field} label="Inflation (%)" id="override-inflation"
+        error=${errAt(e, 'inputs.overrides.inflation')}>
+        <${TypedInput} kind="quantity" value=${o.inflation ?? ''} placeholder=${own.inflation ===
+            undefined
+          ? String(given.inflation)
+          : ''} onInput=${(/** @type {string} */ v) => put(['inflation'], v)} />
+        </${Field}>
+        </details>
   `;
 }
 
@@ -738,20 +955,31 @@ function EducationInputs({ f, set, setF, e }) {
  * What a projection is built on: a portfolio, chosen accounts, or a typed amount.
  * @param {{ value: any, onChange: (v: any) => void, error?: string | null }} p
  */
-function BuiltOn({ value, onChange, error }) {
+function BuiltOn({ value, onChange: given, error }) {
+  // Chosen here, no accounts ticked is the chooser's own blank, refused at Save; only as it
+  // came from the server does it mean none of them is shared with them.
+  const [picked, setPicked] = useState(false);
+  const reading = useReading(undefined);
+  const onChange = (/** @type {any} */ v) => {
+    setPicked(true);
+    given(v);
+  };
   const ports = useList('/portfolios');
   const accts = useList('/accounts');
+  const accounts = /** @type {any[]} */ (accts.data) || [];
   const options = /** @type {[string, string][]} */ ([
     ...(/** @type {any[]} */ (ports.data) || []).filter((p) => !p.implicit).map((p) => [
       `portfolio:${p.id}`,
       `Portfolio: ${p.name}`,
     ]),
-    ...(/** @type {any[]} */ (accts.data) || []).map((a) => [`accounts:${a.id}`, a.name]),
+    ['accounts', 'Chosen accounts'],
     ['typed', 'A typed amount (what if)'],
   ]);
   // Shared none of the accounts it is built on, or not its portfolio, a writer can't choose
   // among them: shown off, saying why, never as the first option; a save keeps them (S6.1).
-  const unseen = value.kind === 'accounts' && !value.ids?.length
+  const unseen = picked
+    ? null
+    : value.kind === 'accounts' && !value.ids?.length
     ? 'None of the accounts it is built on is shared with you: it stays built on them.'
     : value.kind === 'portfolio' && !value.id
     ? 'The portfolio it is built on isn’t shared with you: it stays built on it.'
@@ -763,24 +991,38 @@ function BuiltOn({ value, onChange, error }) {
         </${Field}>
     `;
   }
-  const current = value.kind === 'portfolio'
-    ? `portfolio:${value.id}`
-    : value.kind === 'accounts'
-    ? `accounts:${value.ids?.[0]}`
-    : 'typed';
+  const current = value.kind === 'portfolio' ? `portfolio:${value.id}` : value.kind;
+  const ids = /** @type {string[]} */ (value.ids || []);
   return html`
-    <${Field} label="Built on" id="built-on" error=${error}
-      hint=${value.kind === 'accounts' && value.ids?.length > 1
-        ? `${value.ids.length} accounts`
-        : undefined}>
+    <${Field} label="Built on" id="built-on" error=${value.kind === 'accounts' ? null : error}>
       <${Select} value=${current} options=${options} onChange=${(/** @type {string} */ v) => {
         if (v === 'typed') onChange({ kind: 'typed', amount: 100000 });
-        else {
-          const [kind, id] = v.split(':');
-          onChange(kind === 'portfolio' ? { kind, id } : { kind, ids: [id] });
-        }
+        else if (v === 'accounts') onChange({ kind: 'accounts', ids: [] });
+        else onChange({ kind: 'portfolio', id: v.split(':')[1] });
       }} />
     </${Field}>
+    ${value.kind === 'accounts' && reading
+      ? html`
+        <div class="field"><label>Accounts</label><${ReadValue} data-help="built-on-accounts"
+          text=${accounts.filter((a) => ids.includes(a.id)).map((a) => a.name).join(', ')} /></div>
+      `
+      : value.kind === 'accounts'
+      ? html`
+        <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
+          <legend class="small" style=${{ color: 'var(--fg-dim)' }}>Accounts</legend>
+          ${accounts.map((a) =>
+            html`<label class="list-item" style=${{ cursor: 'pointer' }}><input
+              type="checkbox" data-help="built-on-accounts" checked=${ids.includes(a.id)}
+              onChange=${() =>
+              onChange({
+                ...value,
+                ids: ids.includes(a.id) ? ids.filter((i) => i !== a.id) : [...ids, a.id],
+              })} /><span class="grow">${a.name}</span></label>`
+          )}
+          ${error ? html`<div class="err" role="alert">${error}</div>` : null}
+        </fieldset>
+      `
+      : null}
     ${value.kind === 'typed'
       ? html`
         <${Field} label="Amount" id="typed-amount">
@@ -872,13 +1114,20 @@ function NewProjection({ close }) {
   const people = useList('/persons');
   const [child, setChild] = useState('');
   const save = useSubmit(async () => {
-    const p = /** @type {any} */ (me.data);
-    const born = p?.birthYear || fmt.thisYear() - 40;
-    const people = [{ name: p?.displayName || 'Me', birthYear: born, retireAge: 65 }];
+    // Read before it is made, whether or not the dialog had it yet: the names and birth years
+    // are the profile's, never a stand-in for one not loaded.
+    const p = /** @type {any} */ (me.data || await api.get('/profile'));
+    // Each birth year is the person's own, from Profile: one not set is refused at Save,
+    // never taken from another's (S10.10, R3.11).
+    const people = [{
+      name: p?.displayName || 'Me',
+      birthYear: p?.birthYear ?? null,
+      retireAge: 65,
+    }];
     if (who === 'couple' && p?.spouse) {
       people.push({
         name: p.spouse.displayName,
-        birthYear: p.spouse.birthYear || born,
+        birthYear: p.spouse.birthYear ?? null,
         retireAge: 65,
       });
     }
@@ -936,7 +1185,8 @@ function NewProjection({ close }) {
         : null}
       ${goal === 'retirement'
         ? html`
-          <${Field} label="Who" id="who">
+          <${Field} label="Who" id="who" error=${errAt(save.error, 'inputs.people.0.birthYear') ||
+            errAt(save.error, 'inputs.people.1.birthYear')}>
             <${Select} value=${who} onChange=${setWho} options=${[['me', 'Me'], [
               'couple',
               'Me and my spouse',
@@ -944,7 +1194,13 @@ function NewProjection({ close }) {
             </${Field}>
         `
         : null}
-      <${FormError} error=${save.error} shown=${['name', 'builtOn', 'inputs.beneficiary']} />
+      <${FormError} error=${save.error} shown=${[
+        'name',
+        'builtOn',
+        'inputs.beneficiary',
+        'inputs.people.0.birthYear',
+        'inputs.people.1.birthYear',
+      ]} />
     </${Dialog}>
   `;
 }

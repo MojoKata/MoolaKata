@@ -261,6 +261,23 @@ def people_of(s: Session, owner: User, inputs: dict) -> list[dict]:
     return out
 
 
+def _until(until, default: int, part: float, today: dt.date, born: int | None) -> tuple[int, float]:
+    """The years contributions are made and the share of the last one saved (S6.1.2): by
+    default up to retirement, school's start or the target date (`default`, `part`); or earlier,
+    to the year a person reaches an age (`born` their birth year), as their retirement would,
+    or to a date, part of its year counting. Never past the default."""
+    if isinstance(until, dict) and "age" in until and born is not None:
+        mine = (max(0, born + int(until["age"]) - today.year - 1), 1.0)
+    elif isinstance(until, dict) and "date" in until:
+        span = max((dt.date.fromisoformat(until["date"]) - today).days, 0) / 365.25
+        years = math.ceil(span)
+        mine = (years, span - (years - 1) if years else 1.0)
+    else:
+        return default, part
+    # The earlier of the two: fewer years, or as many with less of the last one saved.
+    return min((default, part), mine)
+
+
 @dataclass
 class Prepared:
     plan: engine.Plan
@@ -353,7 +370,15 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         # withdrawals start then.
         retire_year = max(x["birthYear"] + x["retireAge"] for x in people)
         retire_index = max(1, retire_year - year)
-        contribute_years = retire_index - 1 if retire_index > 1 else 0
+        until = inputs.get("until")
+        whose = until.get("person", 0) if isinstance(until, dict) else 0
+        contribute_years, contribute_part = _until(
+            until,
+            retire_index - 1 if retire_index > 1 else 0,
+            1.0,
+            today,
+            people[min(int(whose), len(people) - 1)]["birthYear"],
+        )
         income = []
         for item in inputs.get("income") or []:
             who = people[min(int(item.get("person", 0)), len(people) - 1)]
@@ -375,8 +400,9 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
             target_index, start_part = MAX_YEARS - school["years"], 1.0
         years = target_index + school["years"]
         contribution = float(inputs["monthly"]) * 12
-        contribute_years = target_index
-        contribute_part = start_part
+        contribute_years, contribute_part = _until(
+            inputs.get("until"), target_index, start_part, today, school["birthYear"]
+        )
         income = []
         withdrawal = {
             "method": "costs",
@@ -394,7 +420,13 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         last_part = span - (target_index - 1)
         years = target_index + 1
         contribution = float(inputs["monthly"]) * 12
-        contribute_years = target_index
+        contribute_years, contribute_part = _until(
+            inputs.get("until"), target_index, last_part, today, None
+        )
+        # The date's own year counts only its part already: what is saved of it is the share
+        # of that part.
+        if contribute_years == target_index:
+            contribute_part /= last_part
         income, withdrawal = [], {}
     if p.goal in ("retirement", "education"):
         last_part = 1.0

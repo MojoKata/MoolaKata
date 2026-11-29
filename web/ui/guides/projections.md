@@ -66,11 +66,16 @@ money that can be drawn on; a home isn't sold to pay for retirement, and a car l
 
 ## Built on
 
-A portfolio, an account, or a typed amount for a what-if. Built on accounts, it starts from their
+A portfolio, chosen accounts, or a typed amount for a what-if. Built on accounts, it starts from their
 value today and their mix of asset classes; each class follows your assumptions in Profile. In a
 projection shared with you to change, you choose among the accounts shared with you, and the
 others stay; shared none of them, or built on a portfolio not shared with you, it reads **Not
 shared with you**, and it stays built on them.
+
+## Accounts {#built-on-accounts}
+
+The accounts it is built on, one or several, when it is built on chosen accounts. None ticked, it
+is refused.
 
 ## Amount {#typed-amount}
 
@@ -79,7 +84,8 @@ The typed amount it starts from.
 ## Retirement age
 
 When you retire: contributions stop, and withdrawals start, when the last of the people in it
-retires.
+retires. Under it, the person's birth year, which is theirs in **Profile**: one not set is
+refused, never taken from another's.
 
 ## Partner retirement age
 
@@ -100,6 +106,21 @@ refused.
 How much the contribution rises each year, with your pay, from −20% to 50%: **default** fills
 in 0% and **min** −20%. Left blank, it is refused.
 
+## Until
+
+When the contributions stop: **at retirement** by default, the year the last of the people in it
+reaches the retirement age set here, so a scenario's ages move it. Or earlier: **at an age** of
+one person's, the year they reach it, or **on a date**. Never after retirement: a later one is
+refused.
+
+## Until date
+
+The day the contributions stop; part of its year counts. Left blank, it is refused.
+
+## Until age
+
+The age they stop at, the year the person reaches it. Left blank, it is refused.
+
 ## Withdrawal
 
 How much is taken each year in retirement: the **4% rule** (4% of the balance at retirement, then
@@ -114,10 +135,30 @@ The fixed amount, before inflation.
 
 Taken from each year's balance.
 
-## Other income {#other-income}
+## Other Income {#other-income}
 
-Social Security or a pension, from an age, a month, rising with inflation. It covers part of each
-withdrawal.
+Social Security, a pension or an annuity, a row each: it covers part of each withdrawal. **Add
+Income** adds a row; the × at its end removes it.
+
+## Name {#income-label}
+
+What it is: Social Security, a pension.
+
+## Whose {#income-person}
+
+Whose age it starts at.
+
+## From age {#income-from-age}
+
+The age it starts at. Left blank, it is refused.
+
+## A month {#income-monthly}
+
+What it pays a month, in today's dollars. Left blank, it is refused.
+
+## Rises with inflation {#income-inflates}
+
+Social Security does; many pensions don't.
 
 ## For {#beneficiary}
 
@@ -157,6 +198,20 @@ What goes in each month until then. The answer says what a month would reach it 
 or that no monthly saving reaches it by then. **min** fills in $0.00 for none; left blank, it is
 refused.
 
+## Saving until
+
+When the saving stops: when school starts, or by the target date, by default; or earlier. For an
+education goal, at the beneficiary's age, the year they reach it, or on a date; for a savings
+target, on a date. Never after: a later one is refused.
+
+## Saving until date
+
+The day the saving stops; part of its year counts. Left blank, it is refused.
+
+## Saving until age
+
+The beneficiary's age it stops at, the year they reach it. Left blank, it is refused.
+
 ## Fees a year (%) {#fees}
 
 Fund and advisory fees, taken from the balance each year, from 0% to 5%: **default** fills in
@@ -170,6 +225,23 @@ with bear, base and bull cases shows those three paths instead of a fan; its tar
 bitcoin price: with none on the server yet, the model isn't used, and bitcoin grows by the crypto
 assumption. In a projection shared with you without every account it is built on, you see the
 fan, and no model named: they follow the bitcoin in its mix.
+
+## Assumptions
+
+This projection's own figures in place of its owner's assumptions in Profile: an asset class's
+return or volatility, or inflation. A blank one follows the assumptions, and shows their figure.
+
+## Return (%) {#override-return}
+
+The class's expected return a year, from −50% to 100%.
+
+## Volatility (%) {#override-volatility}
+
+How much a year's return swings, from 0% to 200%.
+
+## Inflation (%) {#override-inflation}
+
+General inflation a year, from 0% to 20%.
 
 ## Run
 

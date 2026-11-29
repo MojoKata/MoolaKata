@@ -1,6 +1,7 @@
 """The Projections screen (requirements S6): making one active asks first about each plan it
-turns off, by name, for every goal type. The records made are taken away again, so the shared
-household's other figures stay as they were.
+turns off, by name, for every goal type; Compare sets projections of one goal side by side; the
+Inputs form sets what the model reads, each refusal at its field. The records made are taken
+away again, so the shared household's other figures stay as they were.
 """
 
 import pytest
@@ -207,3 +208,183 @@ def test_compare_is_off_saying_why_until_a_goal_has_two(browser, household):
         page.close()
     finally:
         _drop(h, early)
+
+
+def _run(page, problems, *, refused: str | None = None) -> None:
+    page.click('form.card:has(h3:has-text("Inputs")) button:has-text("Run")')
+    if refused:
+        wait(page, f'form.card .err:has-text("{refused}")', problems)
+    else:
+        wait(page, '.toast:has-text("Recomputed")', problems)
+
+
+def _inputs(h, p) -> dict:
+    return h.c.get(f"/ui/api/projections/{p['id']}").json()["inputs"]
+
+
+def test_a_retirements_contributions_stop_at_an_age_or_a_date(browser, household):
+    """S6.1.2, R3.11: contributions go on until retirement, or stop earlier at one person's
+    age or on a date; a blank age or date is refused at its field, and so is one after
+    retirement."""
+    h = household
+    p = _retire(h, "Until at 62", 62)
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
+        assert page.locator("#f-until option").all_inner_texts() == [
+            "At retirement", "At Admin's age", "On a date"]  # fmt: skip
+        hint = page.locator(".field:has(#f-retirement-age) .hint")
+        assert hint.inner_text().startswith("Admin, born 1979")
+        assert hint.locator("a").get_attribute("href") == "/ui/profile"
+        page.select_option("#f-until", "age:0")
+        _run(page, problems, refused="Between 0 and 120.")
+        page.fill("#f-until-age", "63")
+        _run(page, problems, refused="Before retirement.")
+        page.fill("#f-until-age", "55")
+        _run(page, problems)
+        assert _inputs(h, p)["until"] == {"age": 55, "person": 0}
+        page.select_option("#f-until", "date")
+        _run(page, problems, refused="A date.")
+        page.fill("#f-until-date", "2035-07-01")
+        _run(page, problems)
+        assert _inputs(h, p)["until"] == {"date": "2035-07-01"}
+        page.select_option("#f-until", "")
+        _run(page, problems)
+        assert _inputs(h, p)["until"] is None
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+
+
+def test_other_income_is_rows_added_and_removed(browser, household):
+    """S6.2.1, R3.11: other income is a row each, its name, whose, from what age, a month and
+    whether it rises with inflation; a blank age or amount is refused at its field."""
+    h = household
+    p = _retire(h, "Income rows", 62)
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
+        assert page.locator('[data-help="income-label"]').count() == 0
+        page.click('button:has-text("Add Income")')
+        page.fill("#x-income-label-0", "Teachers' pension")
+        _run(page, problems, refused="Between 0 and 120.")
+        page.fill("#x-income-from-0", "60")
+        _run(page, problems, refused="Zero or more.")
+        page.fill("#x-income-monthly-0", "1850")
+        page.click('[data-help="income-inflates"]')
+        _run(page, problems)
+        assert _inputs(h, p)["income"] == [{"label": "Teachers' pension", "person": 0,
+                                             "fromAge": 60, "monthly": 1850,
+                                             "inflates": False}]  # fmt: skip
+        page.click('button[aria-label="Remove Teachers\' pension"]')
+        _run(page, problems)
+        assert _inputs(h, p)["income"] == []
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+
+
+def test_a_projection_overrides_its_owners_assumptions_in_the_fold(browser, household):
+    """S6.3: a projection's own return, volatility or inflation in place of its owner's; a
+    blank follows the assumptions and shows their figure; one out of range is refused."""
+    h = household
+    p = _retire(h, "Own figures", 62)
+    given = h.c.get(f"/ui/api/projections/{p['id']}").json()["result"]["assumptions"]
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
+        page.click('summary:has-text("Assumptions")')
+        cell = page.locator('[aria-label="US stocks: return (%)"]')
+        us = given["classes"]["usStocks"]["return"]
+        assert float(cell.get_attribute("placeholder")) == float(us)
+        cell.fill("5")
+        page.fill("#f-override-inflation", "21")
+        _run(page, problems, refused="Between 0% and 20%.")
+        page.fill("#f-override-inflation", "3")
+        _run(page, problems)
+        assert _inputs(h, p)["overrides"] == {"classes": {"usStocks": {"return": 5}},
+                                              "inflation": 3}  # fmt: skip
+        page.click('summary:has-text("Assumptions")') if not page.is_visible(
+            '[aria-label="US stocks: return (%)"]'
+        ) else None
+        page.fill('[aria-label="US stocks: return (%)"]', "")
+        page.fill("#f-override-inflation", "")
+        _run(page, problems)
+        assert "overrides" not in _inputs(h, p)
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+
+
+def test_built_on_several_accounts_ticked(browser, household):
+    """S6.1.1: built on chosen accounts, one or several; none ticked is refused."""
+    h = household
+    p = _target(h, "Several accounts", 100)
+    a, b = h.extra["savings"], h.checking
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-built-on")
+        page.select_option("#f-built-on", "accounts")
+        _run(page, problems, refused="Choose accounts.")
+        for acct in (a, b):
+            page.check(f'label.list-item:has-text("{acct["name"]}") input')
+        _run(page, problems)
+        got = h.c.get(f"/ui/api/projections/{p['id']}").json()["builtOn"]
+        assert got["kind"] == "accounts" and sorted(got["ids"]) == sorted([a["id"], b["id"]])
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+
+
+def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, household):
+    """S6.1.2: a savings target's saving stops by its date or on an earlier one; an education
+    goal's when school starts, or at the beneficiary's age or on a date before."""
+    h = household
+    p = _target(h, "Saving until", 100)
+    me = {"kind": "person", "id": h.c.get("/ui/api/profile").json()["personId"]}
+    school = made(make(h.c, "Prjct", name="School until", goal="education",
+                       builtOn={"kind": "typed", "amount": 1000},
+                       inputs={"beneficiary": me, **SPENT}))  # fmt: skip
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
+        assert page.locator("#f-saving-until option").all_inner_texts() == [
+            "By the target date", "On a date"]  # fmt: skip
+        page.select_option("#f-saving-until", "date")
+        page.fill("#f-saving-until-date", "2031-01-01")
+        _run(page, problems, refused="Before the target date.")
+        page.fill("#f-saving-until-date", "2029-01-01")
+        _run(page, problems)
+        assert _inputs(h, p)["until"] == {"date": "2029-01-01"}
+        page.goto(h.base + f"/ui/projections/{school['id']}")
+        wait(page, "#f-saving-until", problems)
+        options = page.locator("#f-saving-until option").all_inner_texts()
+        assert options[0] == "When school starts" and options[1].endswith("'s age")
+        page.select_option("#f-saving-until", "age")
+        page.fill("#f-saving-until-age", "10")
+        # The admin's birth year isn't set: an age would be reached in no known year.
+        _run(page, problems, refused="birth year isn't set: choose a date.")
+        page.select_option("#f-saving-until", "date")
+        page.fill("#f-saving-until-date", "2099-01-01")
+        _run(page, problems, refused="Before school starts.")
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p, school)
+
+
+def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, household):
+    """S6.2.1, S10.10, R3.11: a person's birth year is theirs in Profile: a new retirement
+    projection for one without it is refused at Who, naming them, never given another's."""
+    h = household
+    me = h.c.get("/ui/api/profile").json()
+    assert me["birthYear"] is None, "the household's admin has set none"
+    page, problems = signed_in(browser, h, "/ui/projections", 'button:has-text("New Projection")')
+    page.click('button:has-text("New Projection")')
+    page.fill(".dialog #f-name", "No birth year")
+    page.click('.dialog footer button:has-text("Create")')
+    wait(page, f'.dialog .err:has-text("{me["displayName"]}\'s birth year isn\'t set")',
+         problems)  # fmt: skip
+    names = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]]
+    assert "No birth year" not in names
+    assert [x for x in problems if "422" not in x] == []
+    page.close()

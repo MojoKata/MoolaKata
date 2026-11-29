@@ -12,19 +12,27 @@
    are; shared none of them, or built on a portfolio not shared with them, they see what it
    is built on as *not shared with you*, shown off, and change the rest, and it stays built on
    them.
-   1. **Built on** chosen accounts, a portfolio, or a typed amount for a what-if. Built on
-      accounts or a portfolio, it starts from their **current values** each time it opens,
-      with their *as of*, and from their allocation by asset class.
-   2. **Contributions**: an amount, its frequency, growth per year (0% by default), and until
-      when. Capping them, for retirement accounts, by the limits of S1.4 comes later ([F#563](https://github.com/MojoKata/MoolaKata/issues/563)).
+   1. **Built on** chosen accounts, one or several, a portfolio, or a typed amount for a
+      what-if. Built on accounts or a portfolio, it starts from their **current values** each
+      time it opens, with their *as of*, and from their allocation by asset class.
+   2. **Contributions**: an amount, a year for retirement and a month for education and a
+      savings target, as their answers are worded; its growth per year (0% by default); and
+      **until** when. By default they go on until retirement (the year the last of its people
+      reaches the retirement age set in that projection, so a scenario's ages move it), school's
+      start or the target date; or they stop earlier, at an age (one of retirement's people's, or
+      an education goal's beneficiary's) or on a date, never after. Capping them, for
+      retirement accounts, by the limits of S1.4 comes later
+      ([F#563](https://github.com/MojoKata/MoolaKata/issues/563)).
 2. **Goal types.** All three use the same models (S6.4).
-   1. **Retirement**, for one person or a **couple**: each person's birth year and
+   1. **Retirement**, for one person or a **couple**: each person's birth year, theirs as
+      Profile holds it (S10.10), one not set refused rather than taken from another's, and
       retirement age, and the accounts that are theirs. After retirement come
       **withdrawals** (the 4% rule: 4% of the balance at retirement, then that amount rising
       with inflation; a fixed amount rising with inflation; or a percentage of each year's
-      balance) set against **other income**: Social Security from an age, a pension,
-      each with its amount. The answer: the **chance the money lasts** to the horizon (age
-      95 by default), and the balance by age.
+      balance) set against **other income**: Social Security, a pension, each with its name,
+      whose it is, the age it starts at, its amount a month, and whether it rises with
+      inflation, added and removed as rows. The answer: the **chance the money lasts** to the
+      horizon (age 95 by default), and the balance by age.
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
       birth year gives the first year of school, which starts on Sep 1; contributions go on
       until then. The user sets the years of school and the yearly cost in today's dollars:
@@ -42,7 +50,8 @@
 3. **Assumptions**, kept once per user in **Profile › Assumptions**: expected return and
    volatility for each asset class (US stocks, international stocks, bonds, cash, crypto,
    real estate, metals), general inflation (2.5% by default) and education inflation (5% by
-   default). Every projection uses them unless it overrides a figure, so the user's
+   default). Every projection uses them unless it overrides a figure (an asset class's return
+   or volatility, or inflation; a blank one follows the assumptions), so the user's
    projections and the payoff planner (S6.10) agree with each other. Fees per projection.
    1. **Bitcoin models.** For the bitcoin in what a projection is built on, the user can choose
       a published model in place of the crypto assumption, in Profile › Assumptions or per
@@ -93,9 +102,9 @@
       later ([F#673](https://github.com/MojoKata/MoolaKata/issues/673)).
       1. **Each year**, the balance grows by its mix of asset classes' returns, each drawn
          log-normal on its own (correlation between classes is not modelled), less fees;
-         contributions are added, rising by their growth, until retirement or the target
-         date; after retirement the withdrawal is taken, less what other income covers. A
-         couple's household retires when the last of them does. A target date part-way
+         contributions are added, rising by their growth, until their end (S6.1.2); after
+         retirement the withdrawal is taken, less what other income covers. A couple's
+         household retires when the last of them does. A target date part-way
          through a year counts that part of it.
       2. **The mix** comes from the holdings of what it is built on: cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
