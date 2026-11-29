@@ -281,7 +281,7 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
         ({"household": {"avatar": ["x"]}}, "its household's avatar isn't initials or an image"),
         (
             {"household": {"avatar": {"kind": "image", "image": "data:image/gif;base64,R0"}}},
-            "its household's avatar isn't a PNG, JPEG or WebP image",
+            "its household's avatar isn't a PNG, JPEG or WebP image of up to 192 KB",
         ),
         ({"household": {"serverName": 7}}, "its server name isn't text"),
         ({"household": {"name": "x" * 61}}, "its household's name is longer than 60 characters"),

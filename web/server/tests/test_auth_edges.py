@@ -574,7 +574,7 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
          "Each alert, a daily summary or none."),
         ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "choice-invalid", "BTC or sats."),
         ({"avatar": "data:image/png;base64," + "A" * 300_000}, "avatar", "avatar-invalid",
-         "Use a PNG, JPEG or WebP image under 192 KB."),
+         "Use a PNG, JPEG or WebP image of up to 192 KB."),
     ],
 )  # fmt: skip
 def test_profile_refuses_each_field_at_its_own(server, fields, field, code, message):

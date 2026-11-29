@@ -246,7 +246,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
             not settings.AVATAR_IMAGE.fullmatch(body.avatar)
             or len(body.avatar) > settings.AVATAR_MAX
         ):
-            raise refuse("avatar", "avatar-invalid", "Use a PNG, JPEG or WebP image under 192 KB.")
+            raise refuse("avatar", "avatar-invalid", settings.AVATAR_REFUSED)
         u.avatar = body.avatar
         fields.append("avatar")
     if "sex" in sent:

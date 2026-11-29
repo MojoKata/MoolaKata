@@ -184,11 +184,14 @@ def _address(v: Any) -> str | None:
     return v.strip()
 
 
-# An image avatar, a user's (S12.2.16) or the household's (S16.1): a PNG, JPEG or WebP image as
-# a data URL of up to 256 KB, one bound for both, so what one server keeps its peers keep too
-# (S11.3).
+# An image avatar, a user's (S12.2.16) or the household's (S16.1): a PNG, JPEG or WebP image of
+# up to 192 KB, kept as a base64 data URL of up to 256 KB (four characters to three bytes), one
+# bound for both, so what one server keeps its peers keep too (S11.3). Either refused says so in
+# the same words, naming the size of image a person picks.
 AVATAR_IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
 AVATAR_MAX = 256 * 1024
+AVATAR_MUST = "a PNG, JPEG or WebP image of up to 192 KB"
+AVATAR_REFUSED = f"Use {AVATAR_MUST}."
 
 
 def avatar(v: Any) -> dict:
@@ -206,10 +209,8 @@ def avatar(v: Any) -> dict:
             raise Invalid("a colour such as #3b7a57")
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
-    if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image):
-        raise Invalid("a PNG, JPEG or WebP image")
-    if len(image) > AVATAR_MAX:
-        raise Invalid("an image of up to 256 KB")
+    if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:
+        raise Invalid(AVATAR_MUST, AVATAR_REFUSED)
     return {"kind": "image", "image": image}
 
 
