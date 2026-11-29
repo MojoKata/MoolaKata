@@ -38,8 +38,8 @@ How many: each covers 100 shares.
 
 ## Premium
 
-The price per share, as quoted: a contract costs 100 times it. Once it is typed, the dialog shows
-the cash paid or received, fees included.
+The price per share, as quoted: a contract costs 100 times it. Once it and the contracts are
+typed, the dialog shows the cash paid or received, fees included.
 
 ## Fees and commission {#fees}
 
