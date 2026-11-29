@@ -159,3 +159,24 @@ def test_the_wallet_and_loan_guides_say_the_rules_the_ledger_applies():
     assert "aren’t a transfer yet or filed under another category" in mock
     assert "once two reads in a row miss it" in mock
     assert "'spin', '1-1000'" not in mock
+
+
+def sections(name: str) -> dict[str, str]:
+    """A guide's headings, each with its text on one line."""
+    parts = re.split(r"^## (.+)$", (GUIDES / f"{name}.md").read_text(), flags=re.M)
+    return {h.strip(): " ".join(t.split()) for h, t in zip(parts[1::2], parts[2::2])}
+
+
+def test_the_settings_guides_name_the_rows_and_links_the_screens_have():
+    """S16.13: Key Storage has no *Unlocked* row; its *Recovery phrase* row says when the
+    phrase was last confirmed and how. S16.2: a written email's link works an hour for a
+    reset, a week for an invitation and a day for the rest. The mockup follows."""
+    keys = sections("settings-keys")
+    assert "Unlocked" not in keys
+    assert "last confirmed and how" in keys["Recovery phrase"]
+    assert "`moolakata keys unlock`" in keys["Recovery phrase"]
+    written = " ".join((GUIDES / "dialog-written-email.md").read_text().split())
+    assert "an hour for a password reset, a week for an invitation, a day for the rest" in written
+    mock = MOCKUP.read_text()
+    assert 'id="h-unlocked"' not in mock and '"grow dim">Unlocked<' not in mock
+    assert "when the phrase was last confirmed and how" in mock
