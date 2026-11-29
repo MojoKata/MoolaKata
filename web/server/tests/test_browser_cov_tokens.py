@@ -17,13 +17,19 @@ def test_a_token_for_chosen_items_is_shown_once_copied_and_listed(page):
     visit(page, "/ui/profile")
     card = page.locator(CARD)
     expect(card).to_contain_text("No access tokens yet")
-    card.get_by_role("button", name="New Token").click()
     dialog = page.locator(".dialog")
+    # Closed without making one: nothing is shown after it.
+    card.get_by_role("button", name="New Token").click()
+    dialog.get_by_role("button", name="Close").click()
+    expect(dialog).to_have_count(0)
+    card.get_by_role("button", name="New Token").click()
     expect(dialog.get_by_role("heading")).to_have_text("New Access Token")
     page.fill("#f-token-name", "Chosen reader")
     dialog.get_by_label("Can read").select_option("chosen")
     boxes = dialog.locator("[data-help=chosen-items] label")
+    # Both lists arrived: a portfolio and one of the seed's accounts.
     expect(boxes.filter(has_text="(portfolio)").first).to_be_visible()
+    expect(boxes.filter(has_text="Everyday checking")).to_be_visible()
     names = boxes.all_inner_texts()
     # All my accounts is no item of its own: Everything I can see is that choice.
     assert "All my accounts (portfolio)" not in names

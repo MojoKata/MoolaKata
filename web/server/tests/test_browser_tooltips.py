@@ -83,6 +83,22 @@ def test_an_element_without_text_is_named_by_its_tip_and_one_with_text_described
     expect(late).to_have_accessible_name("Drawn late")
     page.evaluate("document.getElementById('late').dataset.tip = 'Its tip changed'")
     expect(late).to_have_accessible_name("Its tip changed")
+    # Named by its tip, or carrying its own description, or saying what its tip says: shown,
+    # the tooltip describes none of them again.
+    page.evaluate(
+        """() => { for (const [id, text, more] of [['said', 'Archive', {'aria-description': 'x'}],
+                                                    ['same', 'Same words', {}]]) {
+          const b = document.createElement('button'); b.id = id; b.textContent = text;
+          b.dataset.tip = id === 'same' ? 'Same words' : 'Hides it';
+          for (const k in more) b.setAttribute(k, more[k]);
+          document.querySelector('main').append(b); } }"""
+    )
+    for el in (late, page.locator("#said"), page.locator("#same")):
+        el.focus()
+        expect(page.locator("#mk-tooltip")).to_be_visible()
+        expect(el).not_to_have_attribute("aria-describedby", re.compile("."))
+        el.blur()
+    page.evaluate("for (const id of ['said', 'same']) document.getElementById(id).remove()")
     page.evaluate("delete document.getElementById('late').dataset.tip")
     expect(late).to_have_accessible_name("")
     page.evaluate("document.getElementById('late').remove()")
