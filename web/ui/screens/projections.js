@@ -3,6 +3,7 @@
 // A model, not a forecast.
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
+import { withAmounts } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
@@ -58,6 +59,8 @@ const TONE = /** @type {Record<string, string>} */ ({
 const pct = (x) => `${Math.round(num(x) * 100)}%`;
 /** @param {number} v */
 const dollars = (v) => money(String(Math.round(num(v))), { cents: false });
+/** Dollars drawn as an amount, blurred in privacy mode (S12.3). @param {number} v */
+const shown = (v) => html`<span class="amt">${dollars(v)}</span>`;
 
 /** @param {{ id?: string }} p */
 export default function Projections({ id }) {
@@ -203,7 +206,7 @@ function Detail({ id, reloadList }) {
         <${FanChart} label=${`${x.name}: projected value by year`} years=${r.years} p=${p}
           paths=${real === 'nominal' ? cases : null} marks=${marks} />
         <div class="small dim" data-help="projected-value">
-          <div>Starts from: ${dollars(r.start)} (${classes})</div>
+          <div>Starts from: ${shown(r.start)} (${classes})</div>
           <div>Returns (${mine ? 'your' : `${x.ownerName}'s`} assumptions): ${Object.keys(
             r.weights || r.assumptions.classes,
           ).map((k) =>
@@ -225,9 +228,11 @@ function Detail({ id, reloadList }) {
         </div>
         ${r.leftOut?.length
           ? html`<p class="small dim" data-help="left-out">Left out: ${
-            r.leftOut.map((
-              /** @type {any} */ o,
-            ) => `${o.name} ${dollars(o.value)}`).join('; ')
+            withAmounts(
+              r.leftOut.map((
+                /** @type {any} */ o,
+              ) => `${o.name} ${dollars(o.value)}`).join('; '),
+            )
           }</p>`
           : null}
       </div>
@@ -238,7 +243,7 @@ function Detail({ id, reloadList }) {
               <div class="label">Chance the Money Lasts to ${a
                 .horizonAge}</div>
               <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
-              <div class="delta dim">median at retirement (${a.retireYear}) ${dollars(
+              <div class="delta dim">median at retirement (${a.retireYear}) ${shown(
                 a.atRetirement,
               )}</div>
             </div>
@@ -247,14 +252,12 @@ function Detail({ id, reloadList }) {
           ? html`<${EducationAnswer} a=${a} />`
           : html`
             <div class="card kpi">
-              <div class="label">Chance of ${dollars(a.target)} by ${date(a.date)}</div>
+              <div class="label">Chance of ${shown(a.target)} by ${date(a.date)}</div>
               <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
               <div
-                class="delta dim">saving ${dollars(a.monthly)} a month; ${a.neededMonthly === null
+                class="delta dim">saving ${shown(a.monthly)} a month; ${a.neededMonthly === null
                   ? 'no monthly saving reaches it by then'
-                  : html`${
-                    dollars(a.neededMonthly)
-                  } a month would reach it with a 90% chance`}</div>
+                  : html`${shown(a.neededMonthly)} a month would reach it with a 90% chance`}</div>
             </div>
           `}
         <${Inputs} x=${x} reload=${reload} />
@@ -273,11 +276,11 @@ export function EducationAnswer({ a }) {
       <div class="label">Funded for ${a.name}'s ${a.years} Years of School</div>
       <div class=${'value ' + (funded >= 100 ? 'up' : '')}>${funded}%</div>
       <div
-        class="delta dim">median ${dollars(a.atStart)} when school starts in ${a
-          .firstYear}, against ${dollars(a.needed)} needed then${a.neededMonthly === null
+        class="delta dim">median ${shown(a.atStart)} when school starts in ${a
+          .firstYear}, against ${shown(a.needed)} needed then${a.neededMonthly === null
           ? '; no monthly saving reaches it by then'
           : a.neededMonthly
-          ? html`; ${dollars(a.neededMonthly)} a month would fund it fully`
+          ? html`; ${shown(a.neededMonthly)} a month would fund it fully`
           : ''}</div>
     </div>
   `;

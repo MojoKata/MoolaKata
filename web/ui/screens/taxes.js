@@ -8,7 +8,7 @@ import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, withAmounts } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
@@ -384,7 +384,7 @@ function Dependents({ b, done }) {
         html`
           <div class="mt">
             <${Attention} icon=${html`<${Icon} name="alert" />`}>${f.name}:${' '}
-            ${money(f.unearned)} unearned, above ${money(f.threshold)} · Form 8615 may
+            <${Amt} v=${f.unearned} /> unearned, above <${Amt} v=${f.threshold} /> · Form 8615 may
             apply</${Attention}></div>
         `
       )}
@@ -561,10 +561,10 @@ function Filings({ b, done }) {
                     </div>
                     ${f.payments.length
                       ? html`<div class="small dim mt">Estimated payments: ${
-                        f.payments.map((
-                          /** @type {any} */ p,
-                        ) => `Q${p.quarter} ${money(p.amount, { cents: false })}`).join(
-                          ' · ',
+                        withAmounts(
+                          f.payments.map((
+                            /** @type {any} */ p,
+                          ) => `Q${p.quarter} ${money(p.amount, { cents: false })}`).join(' · '),
                         )
                       }</div>`
                       : null}

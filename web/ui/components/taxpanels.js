@@ -6,7 +6,7 @@ import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useApi } from '../app/hooks.js';
 import { api } from '../api/client.js';
-import { date, money, quantity, symbol } from '../kit/format.js';
+import { date, quantity, symbol } from '../kit/format.js';
 import { Amt } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
@@ -476,7 +476,9 @@ function Deductions({ p }) {
         : html`<${Empty}>None recorded in the filings</${Empty}>`}
         ${p.lastYearTax
           ? html`<p class="small dim">Last year's total tax: <${Amt} v=${p.lastYearTax}
-            cents=${false} />; paid in ${p.year} so far: ${money(total, { cents: false })}.</p>`
+            cents=${false} />; paid in ${p.year} so far: <${Amt} v=${
+            String(total)
+          } cents=${false} />.</p>`
           : null}</div>
     </div>
     <div
@@ -606,7 +608,7 @@ function Education({ p }) {
               /** @type {any} */ x,
             ) =>
               html`<div class="list-item"><div class="grow">${x.name}<div class="small dim">529
-              withdrawals for them: ${money(x.withdrawals529)}</div></div><span class=${
+              withdrawals for them: <${Amt} v=${x.withdrawals529} /></div></div><span class=${
                 'pill ' +
                 (x.received1098T ? 'ok' : 'warn')
               }>1098-T ${x.received1098T ? 'received' : 'missing'}</span></div>`

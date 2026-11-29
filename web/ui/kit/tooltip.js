@@ -1,7 +1,9 @@
 // Styled tooltips that also show on keyboard focus and reach screen readers (S12.1.3): any
 // element with data-tip shows it; the text is also its aria-label when it has no text of its own.
+// Its amounts are drawn as amounts, blurred in privacy mode (S12.3).
 import { signal } from '@preact/signals';
 import { html } from './html.js';
+import { withAmounts } from './amount.js';
 
 const tip = signal(/** @type {{ text: string, x: number, y: number } | null} */ (null));
 
@@ -38,5 +40,5 @@ export function TooltipHost() {
   return html`<div class="tooltip" role="tooltip" style=${{
     left: Math.min(t.x, innerWidth - 330) + 'px',
     top: t.y + 'px',
-  }}>${t.text}</div>`;
+  }}>${withAmounts(t.text)}</div>`;
 }

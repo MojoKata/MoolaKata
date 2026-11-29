@@ -32,9 +32,12 @@ import { FIELDS } from '../api/fields.js';
 import { TransactionDialog } from './transaction-dialog.js';
 import { changes } from '../app/stream.js';
 import { spreadByBalance } from '../app/reserves.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, withAmounts } from '../kit/amount.js';
 import { CategoriesTab, CategoryField } from '../components/categories.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
+
+/** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
+const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
 
 /** What the uncategorised count means, its pill's tooltip (S12.19.3). */
 const UNCATEGORISED = 'Transactions without a category count nowhere until sorted: open them.';
@@ -271,7 +274,9 @@ function ThisMonth({ b, month, reloadList }) {
             <div class="value amt">${money(dec(v.assigned).add(dec(v.assignedByMoves)), {
               cents: false,
             })}</div>
-            <div class="delta dim">${money(v.assigned, { cents: false })} by the plan, ${money(
+            <div class="delta dim">${shownMoney(v.assigned, {
+              cents: false,
+            })} by the plan, ${shownMoney(
               v.assignedByMoves,
               { cents: false },
             )} by moves</div>
@@ -280,7 +285,7 @@ function ThisMonth({ b, month, reloadList }) {
             <div class="label">Set Aside for Cards</div>
             <div class="value amt">${money(setAside, { cents: false })}</div>
             <div class=${'delta' + (notBacked.gt(0) ? ' down' : ' dim')}>${notBacked.gt(0)
-              ? `${money(notBacked)} owed, not backed`
+              ? withAmounts(`${money(notBacked)} owed, not backed`)
               : 'every card backed'}</div>
           </div>
         </div>
@@ -292,7 +297,7 @@ function ThisMonth({ b, month, reloadList }) {
             <div class="value amt">${money(v.income, {
               cents: false,
             })}</div>
-            <div class="delta dim">expected ${money(v.expectedIncome, { cents: false })}</div>
+            <div class="delta dim">expected ${shownMoney(v.expectedIncome, { cents: false })}</div>
           </div>
           <div class="card kpi">
             <div class="label">Spent</div>
@@ -300,15 +305,17 @@ function ThisMonth({ b, month, reloadList }) {
               cents: false,
             })}</div>
             <div
-              class="delta dim">of ${money(v.available, {
+              class="delta dim">of ${shownMoney(v.available, {
                 cents: false,
-              })} available · ${money(
+              })} available · ${shownMoney(
                 left.abs(),
                 { cents: false },
               )} ${left.isNegative() ? 'over' : 'left'}${v.daysLeft
                 ? `, ${v.daysLeft} day${v.daysLeft === 1 ? '' : 's'} to go`
                 : ''}${dec(v.yearlySpent).gt(0)
-                ? ` · and ${money(v.yearlySpent, { cents: false })} against yearly lines`
+                ? withAmounts(
+                  ` · and ${money(v.yearlySpent, { cents: false })} against yearly lines`,
+                )
                 : ''}</div>
           </div>
           <div class="card kpi">
@@ -356,7 +363,7 @@ function ThisMonth({ b, month, reloadList }) {
                   class="num small amt">${money(x.setAside)} <span class="dim">set aside of ${money(
                     x.owed,
                   )} owed</span>${dec(x.notBacked).gt(0)
-                    ? html`<div class="down">${money(x.notBacked)} owed, not backed</div>${
+                    ? html`<div class="down">${shownMoney(x.notBacked)} owed, not backed</div>${
                       canMove
                         ? html`
                           <div>
@@ -427,7 +434,7 @@ function ThisMonth({ b, month, reloadList }) {
             ? v.moves.map((/** @type {any} */ m) =>
               html`
                 <div class="list-item">
-                  <div class="grow">${money(m.amount)} from ${m.fromLabel} to ${m.toLabel}<div
+                  <div class="grow">${shownMoney(m.amount)} from ${m.fromLabel} to ${m.toLabel}<div
                     class="small dim">${date(m.createdAt.slice(0, 10))}${m.byName
                       ? ` · ${m.byName}`
                       : ''}${m.note ? ` · “${m.note}”` : ''}</div></div>
@@ -511,13 +518,13 @@ function BudgetRow({ r, cover, coverWhy }) {
           `
           : null}${num(r.moved)
           ? html`<div class="dim">${dec(r.moved).gt(0) ? '+' : '−'}${
-            money(dec(r.moved).abs(), { cents: false })
+            shownMoney(dec(r.moved).abs(), { cents: false })
           } moved ${dec(r.moved).gt(0) ? 'in' : 'out'}</div>`
           : null}${num(
             r.carried,
           )
           ? html`<div class="dim">${dec(r.carried).gt(0) ? '+' : '−'}${
-            money(
+            shownMoney(
               dec(r.carried).abs(),
               { cents: false },
             )
@@ -528,7 +535,7 @@ function BudgetRow({ r, cover, coverWhy }) {
           }>${r.fromPlan === 'gifts' ? 'gift plans' : 'giving plan'}</a></div>`
           : null}${r.projectionName
           ? html`<div class="dim">${r.projectionName} assumes ${
-            money(r.projectionMonthly, {
+            shownMoney(r.projectionMonthly, {
               cents: false,
             })
           }</div>`
@@ -582,7 +589,7 @@ function Review({ b }) {
       ${v.overspent.map((/** @type {any} */ o) =>
         html`
           <div
-            class="list-item"><${Icon} name="alert" /><div class="grow">${o.label} was ${money(
+            class="list-item"><${Icon} name="alert" /><div class="grow">${o.label} was ${shownMoney(
               o.over,
             )} over</div><a href=${`/ui/budgets/${b.id}/month`}>See the Month</a></div>
         `
@@ -590,7 +597,7 @@ function Review({ b }) {
       ${v.toMove.map((/** @type {any} */ x) =>
         html`
           <div
-            class="list-item"><${Icon} name="sync" /><div class="grow">${money(
+            class="list-item"><${Icon} name="sync" /><div class="grow">${shownMoney(
               dec(x.toMove).abs(),
             )} to move ${x.fromName
               ? `from ${x.fromName} to`
@@ -621,7 +628,7 @@ function Review({ b }) {
       ${v.toBudget != null && !dec(v.toBudget).isZero()
         ? html`
           <div
-            class="list-item"><${Icon} name="info" /><div class="grow">${money(
+            class="list-item"><${Icon} name="info" /><div class="grow">${shownMoney(
               v.toBudget,
             )} left in To Budget</div><a href=${`/ui/budgets/${b.id}/month`}>Assign</a></div>
         `
@@ -1059,7 +1066,7 @@ function WhereMoneyIs({ b, month }) {
               <div
                 class="list-item"><span class="grow">${x.kept
                   ? "Kept as the account's own"
-                  : 'Moved in'}<div class="small dim">${money(x.amount)} ${what(
+                  : 'Moved in'}<div class="small dim">${shownMoney(x.amount)} ${what(
                     x,
                     'a transfer',
                   )}</div></span>${x.kept ? null : html`
@@ -1072,7 +1079,7 @@ function WhereMoneyIs({ b, month }) {
           ${h.unassigned.map((/** @type {any} */ x) =>
             html`
               <div
-                class="list-item"><span class="grow">Unassigned<div class="small dim">${money(
+                class="list-item"><span class="grow">Unassigned<div class="small dim">${shownMoney(
                   x.free,
                 )} ${what(x, 'landed')}</div></span><${Action} class="btn sm"
                   data-help="unassigned" why=${h.accountId ? moveWhy : NOT_SHARED_ASSIGN}
@@ -1083,7 +1090,7 @@ function WhereMoneyIs({ b, month }) {
               dec(h.total),
             )
             ? html`<div class="small down" data-help="shortfall">short of its reserves by ${
-              money(
+              shownMoney(
                 dec(h.total).sub(dec(h.balance)),
               )
             }</div>`
@@ -1100,7 +1107,7 @@ function WhereMoneyIs({ b, month }) {
               html`
                 <div class="notice warn mt">
                   <${Icon} name="alert" />
-                  <div><b>${money(x.amount)} to move from ${x.fromName} to ${x
+                  <div><b>${shownMoney(x.amount)} to move from ${x.fromName} to ${x
                     .toName}</b>: ${x.toName} paid for a reserve ${x.fromName} holds.</div>
                 </div>
               `
@@ -1124,7 +1131,7 @@ function WhereMoneyIs({ b, month }) {
             : html`
               <div class="notice warn mt">
                 <${Icon} name="alert" />
-                <div><b>${money(
+                <div><b>${shownMoney(
                   dec(h.toMove).abs(),
                 )} to move</b> ${dec(h.toMove).gt(0)
                   ? `from ${h.movedFromName || 'checking'} to ${h.accountName}`
@@ -1226,7 +1233,7 @@ function AssignDialog({ close, b, h, landed, month }) {
   return html`
     <${DraftDialog} f=${f} title="Assign Landed Money" close=${close} what="This assignment"
       label="Assign" done="Assigned" before=${before}>
-      <p style=${{ marginTop: 0 }}>${money(landed.amount)} ${landed.payee || 'landed'} in ${h
+      <p style=${{ marginTop: 0 }}>${shownMoney(landed.amount)} ${landed.payee || 'landed'} in ${h
         .accountName} on ${date(landed.date)}.</p>
       ${lines.length
         ? html`
@@ -1239,7 +1246,7 @@ function AssignDialog({ close, b, h, landed, month }) {
           <${RecField} rec=${lines[lines.length - 1]} name="amount"
             label="Kept as the account's own" id="assign-own" help="own" />
           <div
-            class="toolbar"><span class="small dim">${money(String(given))} of ${money(
+            class="toolbar"><span class="small dim">${shownMoney(String(given))} of ${shownMoney(
               free,
             )} given</span><span class="spacer"></span><button
             type="button" class="btn sm" onClick=${spread}>Spread by Balance</button></div>
@@ -1263,7 +1270,7 @@ function CashFlow({ b, month }) {
             uses=${f.uses} />
         `
         : html`<${Empty}>No categorised income or spending this month</${Empty}>`}
-      <p class="small dim">In ${money(f.income)} · out ${money(f.spending)}</p>
+      <p class="small dim">In ${shownMoney(f.income)} · out ${shownMoney(f.spending)}</p>
     </div>
   `;
 }
@@ -1437,7 +1444,7 @@ function PairDialog({ close, item }) {
   return html`
     <${DraftDialog} f=${f} title="Pair a Payback" close=${close} what="This pairing"
       label="Pair" done="Paired: that much is paid back" disabled=${!pick}>
-      <p style=${{ marginTop: 0 }}>${item.payee || 'Spending'}, ${date(item.date)}: ${money(
+      <p style=${{ marginTop: 0 }}>${item.payee || 'Spending'}, ${date(item.date)}: ${shownMoney(
         item.awaited,
       )} awaited${item.owedBy ? ` from ${item.owedBy}` : ''}.</p>
       ${rec
@@ -1950,7 +1957,7 @@ function EstimateDialog({ close, b, month, months }) {
                   </td>
                   <td>${x.cadence === 'year' ? 'Year' : 'Month'}</td>
                   <td class="small dim">${x.detail}${x.target
-                    ? `; a reserve toward ${money(x.target, { cents: false })}`
+                    ? withAmounts(`; a reserve toward ${money(x.target, { cents: false })}`)
                     : ''}</td>
                 </tr>
               `;

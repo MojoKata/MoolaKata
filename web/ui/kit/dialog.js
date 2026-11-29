@@ -7,6 +7,7 @@ import { createContext } from 'preact';
 import { computed, signal } from '@preact/signals';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
+import { withAmounts } from './amount.js';
 import { IdPrefix } from './fields.js';
 import { Icon } from './icon.js';
 
@@ -270,7 +271,9 @@ export function Dialog(
           e.preventDefault();
           onSubmit?.();
         }} class="dialog-form">
-            <header><h2 id=${ids + 'dialog-title'}>${title}</h2>
+            <header><h2 id=${ids + 'dialog-title'}>${typeof title === 'string'
+              ? withAmounts(title)
+              : title}</h2>
               <button type="button" class="icon-btn dialog-x" aria-label="Close" onClick=${() =>
                 leave()}><${Icon} name="x" /></button></header>
             <div class="body">${children}</div>

@@ -1,6 +1,7 @@
 // Toasts: short confirmations at the bottom of the page (requirements S12.1.2).
 import { signal } from '@preact/signals';
 import { html } from './html.js';
+import { withAmounts } from './amount.js';
 
 const toasts = signal(/** @type {{ id: number, text: string, leaving?: boolean }[]} */ ([]));
 let n = 0;
@@ -22,7 +23,9 @@ export function toast(text) {
 export function Toasts() {
   return html`<div class="toasts" role="status" aria-live="polite">${
     toasts.value.map((t) =>
-      html`<div class=${'toast' + (t.leaving ? ' leaving' : '')} key=${t.id}>${t.text}</div>`
+      html`<div class=${'toast' + (t.leaving ? ' leaving' : '')} key=${t.id}>${
+        withAmounts(t.text)
+      }</div>`
     )
   }</div>`;
 }

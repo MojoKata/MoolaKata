@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
 import { ACCEPT, ReceiptLinkRec, uploadAll } from '../components/receipt.js';
 import { html } from '../app/html.js';
+import { withAmounts } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { FIELDS } from '../api/fields.js';
 import { canAdd, READ_ONLY, Record, whyRead } from '../app/draft.js';
@@ -226,7 +227,7 @@ function Beyond({ t, parts, type }) {
     t.get('costBasis') != null ? `cost basis ${money(t.get('costBasis'))}` : null,
   ].filter(Boolean);
   return said.length
-    ? html`<p class="small dim" style=${{ marginTop: 0 }}>${said.join(' · ')}</p>`
+    ? html`<p class="small dim" style=${{ marginTop: 0 }}>${withAmounts(said.join(' · '))}</p>`
     : null;
 }
 
@@ -479,7 +480,9 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                   )}
                   ${parts.length
                     ? html`<div class=${'small ' + (left.isZero() ? 'dim' : 'err')}>${
-                      left.isZero() ? 'The parts add up.' : `${money(left)} still to place`
+                      left.isZero()
+                        ? 'The parts add up.'
+                        : withAmounts(`${money(left)} still to place`)
                     }</div>`
                     : null}
                   ${t.error('splits') ? html`<div class="err">${t.error('splits')}</div>` : null}
@@ -614,7 +617,7 @@ function LotPicks({ t, draft, saleId }) {
               <tr key=${l.lotId}>
                 <td>${l.acquiredOn}</td>
                 <td class="num">${qty(l.quantity)}</td>
-                <td class="num">${l.basis == null ? 'missing' : money(l.basis)}</td>
+                <td class="num">${l.basis == null ? 'missing' : withAmounts(money(l.basis))}</td>
                 <td>${l.longTerm ? 'long' : 'short'}</td>
                 <td class="num">${p
                   ? html`

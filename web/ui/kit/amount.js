@@ -17,6 +17,37 @@ export function Amt({ v, signed = false, cents = true, cls = '', title }) {
   }</span>`;
 }
 
+// A dollar figure in running text: "$1,234", "−$12.00", "+$5". Money is written by money(), so
+// this is every amount a sentence or a tooltip can hold.
+const FIGURE = /[−+-]?\$\d[\d,]*(?:\.\d+)?/g;
+
+/**
+ * Text with each dollar figure in it drawn as an amount (S12.3): blurred in privacy mode with
+ * the rest of the page's amounts. For a sentence built around figures (a server's message, a
+ * line joined from parts, a tooltip), where a single Amt can't go.
+ * @param {string | null | undefined} text
+ * @returns {any[]}
+ */
+export function withAmounts(text) {
+  const s = text ?? '';
+  /** @type {any[]} */
+  const out = [];
+  let at = 0;
+  for (const m of s.matchAll(FIGURE)) {
+    const i = /** @type {number} */ (m.index);
+    if (i > at) out.push(s.slice(at, i));
+    out.push(html`<span class="amt">${m[0]}</span>`);
+    at = i + m[0].length;
+  }
+  if (at < s.length) out.push(s.slice(at));
+  return out;
+}
+
+/** The text with its amounts drawn as such (withAmounts). @param {{ text: string | null | undefined }} p */
+export function Amounts({ text }) {
+  return html`${withAmounts(text)}`;
+}
+
 /** @param {{ v: string | null | undefined }} p */
 export function Pct({ v }) {
   if (v == null) return html`<span class="dim">—</span>`;

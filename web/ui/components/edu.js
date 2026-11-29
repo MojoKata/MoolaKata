@@ -647,5 +647,6 @@ export function Goal({ a }) {
 
 /** @param {number} v */
 function money0(v) {
-  return money(String(Math.round(num(v))), { cents: false });
+  // Drawn as an amount, blurred in privacy mode (S12.3).
+  return html`<span class="amt">${money(String(Math.round(num(v))), { cents: false })}</span>`;
 }

@@ -8,7 +8,7 @@ import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { date, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, withAmounts } from '../kit/amount.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
@@ -37,7 +37,7 @@ const money = (v, cents = false) =>
 const notPriced = html`<span class="dim">not priced</span>`;
 
 /** A strategy's capital at risk: none is unlimited, or not priced. @param {any} x @param {string} k */
-const atRisk = (x, k) => x[k] == null && !x.priced ? notPriced : money(x[k]);
+const atRisk = (x, k) => x[k] == null && !x.priced ? notPriced : withAmounts(money(x[k]));
 
 export function Strategies() {
   const res = useApi('/positions/strategies', {}, ['import', 'prices']);
@@ -82,7 +82,9 @@ export function Strategies() {
     );
   // One strategy's unlimited risk makes the total unlimited, never left out of it (S3.5.5).
   const risk = (/** @type {string} */ k) =>
-    open.some((/** @type {any} */ x) => x[k] == null) ? money(null) : money(String(total(k)));
+    open.some((/** @type {any} */ x) => x[k] == null)
+      ? money(null)
+      : withAmounts(money(String(total(k))));
   return html`
     ${v.proposals.map((/** @type {any} */ p) =>
       html`
@@ -149,12 +151,12 @@ export function Strategies() {
                       <td class="num">${!x.expiryKnown
                         ? html`<span class="dim">—</span>`
                         : x.priced
-                        ? money(x.maxProfit)
+                        ? withAmounts(money(x.maxProfit))
                         : notPriced}</td>
                       <td class="num">${!x.expiryKnown
                         ? html`<span class="dim">—</span>`
                         : x.priced
-                        ? money(x.maxLoss)
+                        ? withAmounts(money(x.maxLoss))
                         : notPriced}</td>
                       <td class="small">${!x.expiryKnown
                         ? 'P/L only: it rests on volatility'

@@ -6,6 +6,7 @@ import { effect, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { withAmounts } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { money } from '../kit/format.js';
@@ -175,7 +176,7 @@ export function RulesTab({ id }) {
                 <div class=${'list-item rule-row' + (r.id === id ? ' sel' : '')} key=${r.id}>
                   <span class="dim small rule-n">${i + 1}</span>${' '}<a class="grow rule-link"
                     href=${RULES + '/' + r.id}
-                    aria-current=${r.id === id ? 'true' : undefined}>${when(r)}<div
+                    aria-current=${r.id === id ? 'true' : undefined}>${withAmounts(when(r))}<div
                       class="small">${sets(r)}</div></a>${' '}<span class="rule-moves">${arrow(
                         r,
                         i,

@@ -194,7 +194,9 @@ function Overview({ v, shown, reload }) {
         <div class="mt">
           <${Attention} icon=${html`<${Icon} name="alert" />`}
             actions=${html`<a class="btn sm" href="/ui/giving/donations">See Them</a>`}>${v
-              .missingAcks} donation${v.missingAcks === 1 ? '' : 's'} of $250 or more without a
+              .missingAcks} donation${v.missingAcks === 1
+              ? ''
+              : 's'} of <span class="amt">$250</span> or more without a
           written acknowledgement</${Attention}>
         </div>
       `
