@@ -364,7 +364,13 @@ def test_a_session_ended_elsewhere_says_so_on_the_sign_in_card(site, browser):
     page, problems = signed_in(site, browser, "/ui/accounts")
     wait(page, ".side", problems)
     page.context.clear_cookies()
-    page.locator(".side").get_by_role("link", name="Budgets").click()
+    # The next thing the app asks for meets no session. Its live stream may find out first and
+    # redraw the frame, so no link of it is waited on: the address moves within the app, as a
+    # link's click moves it, and either way the card comes back.
+    page.evaluate(
+        "() => { history.pushState(null, '', '/ui/budgets');"
+        " dispatchEvent(new PopStateEvent('popstate')); }"
+    )
     heading(page, "Sign In")
     assert sub(page) == "Your session ended. Sign in again."
     page.close()
