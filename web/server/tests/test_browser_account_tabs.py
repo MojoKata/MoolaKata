@@ -8,7 +8,7 @@ import io
 
 import pytest
 from browser import Household, made, months_back, signed_in, wait
-from edits import attach, make
+from edits import attach, edit, make
 from test_browser_positions import brokerage, trade
 
 pytestmark = pytest.mark.browser
@@ -114,15 +114,69 @@ def test_receipts_lists_those_kept_with_the_account_or_its_transactions(browser,
     page.close()
 
 
-def test_a_receipt_uploaded_on_the_tab_opens_to_be_attached(browser, household):
-    h = household
-    acct = made(make(h.c, "Acct", name="Tabs Upload", type="checking"))["id"]
+def upload_on_tab(browser, h: Household, acct: str, name: str, data: bytes):
+    """The account's Receipts tab with the file uploaded on it, its dialog open."""
     page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/receipts", ".drop")
     page.set_input_files(
-        "#f-receipt-files",
-        files=[{"name": "tabs-up.png", "mimeType": "image/png", "buffer": png((90, 90, 9))}],
+        "#f-receipt-files", files=[{"name": name, "mimeType": "image/png", "buffer": data}]
     )
     wait(page, '.toast:has-text("Uploaded 1 receipt")', problems)
     wait(page, ".dialog", problems)
+    return page, problems
+
+
+def links(h: Household, name: str) -> list[dict]:
+    r = next(x for x in h.c.get("/ui/api/receipts").json()["items"] if x["fileName"] == name)
+    return [{"kind": x["kind"], "itemId": x["itemId"]} for x in r["links"]]
+
+
+def test_a_receipt_uploaded_on_the_tab_is_attached_to_the_account_in_one_click(browser, household):
+    h = household
+    acct = made(make(h.c, "Acct", name="Tabs Upload", type="checking"))["id"]
+    page, problems = upload_on_tab(browser, h, acct, "tabs-up.png", png((90, 90, 9)))
+    wait(page, '.dialog .list-item:has-text("Tabs Upload"):has-text("attached when you save")',
+         problems)  # fmt: skip
+    page.locator(".dialog footer").get_by_role("button", name="Save", exact=True).click()
+    wait(page, ".dialog", problems, state="detached")
+    assert links(h, "tabs-up.png") == [{"kind": "account", "itemId": acct}]
+    wait(page, '.receipts .receipt:has-text("tabs-up")', problems)
+    assert problems == []
+    page.close()
+
+
+def test_a_receipt_uploaded_on_the_tab_goes_to_a_transaction_instead(browser, household):
+    h = household
+    acct = made(make(h.c, "Acct", name="Tabs Instead", type="checking"))["id"]
+    txn = made(make(h.c, "Txn", accountId=acct, date=SOLD, amount="-17.30", payee="Tabs Deli"))
+    data = png((30, 140, 70))
+    # Uploaded before with its date and amount, so the same file again offers the transaction.
+    r = made(h.c.post("/ui/api/receipts", files={"file": ("tabs-deli.png", data, "image/png")}))
+    made(edit(h.c, "Rcpt", f"/ui/api/receipts/{r['id']}", date=SOLD, amount="17.30"))
+    page, problems = upload_on_tab(browser, h, acct, "tabs-deli.png", data)
+    notice = page.locator(".dialog .notice", has_text="Attach to")
+    wait(page, '.dialog .notice:has-text("Tabs Deli")', problems)
+    notice.get_by_role("button", name="Attach", exact=True).click()
+    wait(page, '.dialog .list-item:has-text("Tabs Deli")', problems)
+    chosen = page.locator(".dialog .list-item", has_text="attached when you save")
+    assert chosen.all_inner_texts() == [chosen.first.inner_text()], "one: the account's gone"
+    assert "Tabs Deli" in chosen.first.inner_text()
+    page.locator(".dialog footer").get_by_role("button", name="Save", exact=True).click()
+    wait(page, ".dialog", problems, state="detached")
+    assert links(h, "tabs-deli.png") == [{"kind": "transaction", "itemId": txn["id"]}]
+    assert problems == []
+    page.close()
+
+
+def test_a_receipt_uploaded_on_the_tab_and_closed_stays_in_the_inbox(browser, household):
+    h = household
+    acct = made(make(h.c, "Acct", name="Tabs Closed", type="checking"))["id"]
+    page, problems = upload_on_tab(browser, h, acct, "tabs-closed.png", png((140, 30, 140)))
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    assert page.locator(".dialog-ask").count() == 0, "nothing changed: nothing asked"
+    assert links(h, "tabs-closed.png") == []
+    inbox = h.c.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"]
+    assert "tabs-closed.png" in [x["fileName"] for x in inbox]
+    wait(page, ".empty:has-text('No receipts yet')", problems)
     assert problems == []
     page.close()

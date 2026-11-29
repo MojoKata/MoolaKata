@@ -159,7 +159,11 @@ function AccountReceipts({ a }) {
   const send = async (/** @type {FileList} */ files) => {
     const made = await uploadAll(files);
     res.reload();
-    if (made.length === 1) openDialog(ReceiptDialog, { id: made[0].id }).then(res.reload);
+    if (made.length === 1) {
+      openDialog(ReceiptDialog, { id: made[0].id, account: { id: a.id, name: a.name } }).then(
+        res.reload,
+      );
+    }
   };
   return html`
     <label class="drop" for="f-receipt-files"><${Icon} name="upload" />

@@ -8,7 +8,8 @@ to what it holds.
 ## Drop PDFs or photos here {#receipt-files}
 
 Drop PDFs or photos, or click to choose. A new receipt goes to the Receipts inbox, and one uploaded
-alone opens to be attached; it shows here once it is attached to this account's transactions.
+alone opens with this account already chosen: **Save** attaches it here, or **Attach** one of the
+transactions offered instead. Closed without saving, it stays in the inbox.
 
 ## Receipts
 

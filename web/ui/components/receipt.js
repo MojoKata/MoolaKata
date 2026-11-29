@@ -140,10 +140,12 @@ export class ReceiptLinkRec extends Rec {
 
 /**
  * One receipt: the picture or PDF, its fields, and what it is attached to, a draft saved
- * together: attaching and detaching are its links made and taken away.
- * @param {{ close: (v?: any) => void, id: string }} p
+ * together: attaching and detaching are its links made and taken away. Uploaded on an account's
+ * Receipts tab (S12.2.2), it opens with that `account` already chosen, so Save attaches it there;
+ * attaching a transaction instead takes that choice back, and closing leaves it in the inbox.
+ * @param {{ close: (v?: any) => void, id: string, account?: { id: string, name: string } }} p
  */
-export function ReceiptDialog({ close, id }) {
+export function ReceiptDialog({ close, id, account }) {
   const fmt = useFormats();
   useDialogGuide('dialog-receipt');
   const res = useApi(`/receipts/${id}`, {}, ['receipt']);
@@ -155,6 +157,10 @@ export function ReceiptDialog({ close, id }) {
       if (!l.id) continue; // a tax document's file: kept with the document
       const data = { id: l.id, version: l.version, receiptId: id, kind: l.kind, itemId: l.itemId };
       draft.load(ReceiptLinkRec, data);
+    }
+    // Where the form starts, so closing asks nothing: the account it was uploaded on.
+    if (account && !got.links.some((/** @type {any} */ l) => l.accountId === account.id)) {
+      draft.add(ReceiptLinkRec, { receiptId: id, kind: 'account', itemId: account.id });
     }
   }, [id]);
   const rec = /** @type {ReceiptRec | undefined} */ (f.draft?.get(id) ?? undefined);
@@ -178,12 +184,18 @@ export function ReceiptDialog({ close, id }) {
     !l.id || linkRecs.some((x) => x.id === l.id)
   );
   const added = linkRecs.filter((x) => x.state === 'new').map((x) => {
+    if (x.get('kind') === 'account') {
+      return { label: `${account?.name} · attached when you save`, rec: x };
+    }
     const m = r.matches.find((/** @type {any} */ m) => m.transactionId === x.get('itemId'));
     // Not saved yet: the draft's to take back.
     return { ...m, rec: x };
   });
-  const attach = (/** @type {string} */ tid) =>
+  const attach = (/** @type {string} */ tid) => {
+    // A transaction instead of the account it was uploaded on.
+    for (const x of linkRecs) if (x.state === 'new' && x.get('kind') === 'account') draft.remove(x);
     draft.add(ReceiptLinkRec, { receiptId: id, kind: 'transaction', itemId: tid });
+  };
   const detach = (/** @type {any} */ l) => {
     const x = l.rec || draft.get(l.id);
     if (x) draft.remove(x);
@@ -345,7 +357,7 @@ export function ReceiptDialog({ close, id }) {
                   : 'things'} not shared with you.</p>
             `
             : null}
-          ${r.matches.length && !added.length
+          ${r.matches.length && !added.some((/** @type {any} */ l) => l.transactionId)
             ? html`
               <div class="notice mt">
                 <${Icon} name="clip" />
