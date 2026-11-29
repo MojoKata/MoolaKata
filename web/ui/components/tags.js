@@ -33,7 +33,8 @@ export function TagsField(
   const made = /** @type {TagRec[]} */ (draft.records.filter((r) => r instanceof TagRec));
   const items = [
     ...saved.map((t) => ({ key: t.id, label: t.name, uses: t.uses })),
-    ...made.map((r) => ({ key: r.id, label: String(r.get('name') ?? ''), uses: 0 })),
+    // Each made with the name typed (onCreate below).
+    ...made.map((r) => ({ key: r.id, label: String(r.get('name')), uses: 0 })),
   ];
   const ids = /** @type {string[]} */ (rec.get(name) || []);
   const set = (/** @type {string[]} */ keys) => {
