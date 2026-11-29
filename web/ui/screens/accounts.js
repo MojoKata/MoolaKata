@@ -39,12 +39,11 @@ const ORDER = [
 /** The sharing marks on an account's row (S10.6). @param {{ a: any }} p */
 export function ShareMarks({ a }) {
   if (a.access.mine) {
+    const mine = 'Shared by me';
+    // Its words for a screen reader too: an icon and a count say nothing alone (S12.8).
     return a.sharedWith
-      ? html`
-        <span class="mark"
-          data-tip="Shared by me"><span class="sr-only">Shared by me with</span><${Icon}
-                  name="share" /> ${a.sharedWith}</span>
-      `
+      ? html`<span class="mark" data-tip=${mine}><span class="sr-only">${mine}</span><${Icon}
+          name="share" /> ${a.sharedWith}</span>`
       : null;
   }
   // An owner made inactive is still named, so the account stays theirs (S10.1.7).
