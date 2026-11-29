@@ -15,6 +15,7 @@ from jscoverage import keep
 
 from moolakata.auth import twostep
 from moolakata.config import load
+from moolakata.dev.waits import eventually
 from moolakata.keys import master, phrase
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_signedout")]
@@ -313,7 +314,7 @@ def test_the_two_step_code_switches_to_a_recovery_code_and_back(site, browser):
             status=401,
             content_type="application/json",
             body='{"status": 401, "code": "two-step-expired", '
-            '"message": "Too many wrong codes. Sign in again."}',
+            '"detail": "Too many wrong codes. Sign in again."}',
         ),
     )
     page.locator("#f-code").fill("123456")
@@ -382,6 +383,7 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
     try:
         page, problems = open_page(browser, base + "/ui/")
         page.get_by_role("button", name="Show My Recovery Phrase").click()
+        heading(page, "Your Recovery Phrase")
         words = page.locator("ol.phrase li").all_inner_texts()
         page.get_by_role("button", name="I've Written Them Down").click()
         heading(page, "Check What You Wrote")
@@ -416,5 +418,8 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         heading(page, "Set Up the Admin Account")
         assert unexpected(problems, "/ui/api/welcome/key") == []
         page.close()
+        # The new database's first backup runs once it opens: a stop waits for it.
+        log = tmp_path / "server.log"
+        eventually(lambda: "made and verified" in log.read_text(), timeout=60, what="the backup")
     finally:
         stop(proc)
