@@ -201,7 +201,34 @@ def _check(s, user_id: str, name, goal, built, inputs, kept=None) -> list[FieldE
             errors += _check_beneficiary(s, user_id, who)
         if goal == "education" and not errors:
             errors += _check_school_until(s, inputs)
+        if goal == "savings" and not errors:
+            errors += _check_saving_until(s, user_id, inputs)
     return errors
+
+
+def _check_saving_until(s, user_id: str, inputs: dict) -> list[FieldError]:
+    """A savings target's saving stops by its date, or earlier at a household person's age
+    (S6.1.2): one the user sees, whose birth year is set, reaching it before the date."""
+    from .. import people
+    from ..store.entities.education import Person
+
+    until = inputs.get("until")
+    if not isinstance(until, dict) or "personId" not in until:
+        return []
+    p = s.get(Person, until["personId"])
+    if p is None or not people.readable(s, user_id, p.id):
+        return [FieldError("inputs.until.personId", "input-invalid", "Choose a person.")]
+    if p.birthYear is None:
+        # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
+        words = f"{p.name}'s birth year isn't set: choose a date, or set it."
+        return [FieldError("inputs.until.personId", "input-invalid", words)]
+    try:
+        target = dt.date.fromisoformat(inputs.get("date") or "")
+    except ValueError:
+        return []
+    if p.birthYear + until["age"] > target.year:
+        return [FieldError("inputs.until.age", "input-invalid", "Before the target date.")]
+    return []
 
 
 def _check_school_until(s, inputs: dict) -> list[FieldError]:
@@ -365,25 +392,29 @@ def _retire_year(people) -> int | None:
 
 def _check_until(inputs: dict, goal, people: list, e: list) -> None:
     """When contributions end (S6.1.2): by default at retirement, school's start or the target
-    date; or earlier, at an age (one of retirement's people, or an education goal's
-    beneficiary) or on a date. Never after the default."""
+    date; or earlier, at an age (one of retirement's people, an education goal's beneficiary,
+    or for a savings target a household person named by `personId`) or on a date. Never after
+    the default."""
     until = inputs.get("until")
     at = "inputs.until"
     if until is None:
         return
     keys = {"age", "date"} & set(until) if isinstance(until, dict) else set()
-    allowed = {"age", "person", "date"} if goal == "retirement" else {"age", "date"}
-    if goal == "savings":
-        allowed = {"date"}
+    allowed = {
+        "retirement": {"age", "person", "date"},
+        "savings": {"age", "personId", "date"},
+    }.get(goal, {"age", "date"})
     if len(keys) != 1 or set(until) - allowed:
-        e.append(FieldError(at, "input-invalid", "An age or a date." if goal != "savings"
-                            else "A date."))  # fmt: skip
+        e.append(FieldError(at, "input-invalid", "An age or a date."))
         return
     year = clock.today().year
     if "age" in until:
         age = until["age"]
         if not _number(age, 0, 120) or not isinstance(age, int):
             e.append(FieldError(f"{at}.age", "input-invalid", "Between 0 and 120."))
+            return
+        if goal == "savings" and not isinstance(until.get("personId"), str):
+            e.append(FieldError(f"{at}.personId", "input-invalid", "Choose a person."))
             return
         if goal != "retirement":
             return

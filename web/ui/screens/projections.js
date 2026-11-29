@@ -659,8 +659,7 @@ function Inputs({ x, reload }) {
                     'monthly',
                   )} />
                   </${Field}>
-                  <${Until} f=${f} setF=${setF} e=${e} first="By the target date"
-                    ages=${[]} saving />
+                  <${SavingUntil} f=${f} setF=${setF} e=${e} />
         `}
       <div class="row">
         <${Field} label="Fees a year (%)" id="fees" error=${errAt(e, 'inputs.fees')}>
@@ -741,6 +740,26 @@ function EducationInputs({ f, set, setF, e }) {
 }
 
 /**
+ * A savings target's saving stops by its date, or earlier at a household person's age
+ * (*until Jane is 60*) or on a date (S6.1.2). One chosen before and no longer listed stays.
+ * @param {{ f: any, setF: (f: any) => void, e: any }} p
+ */
+function SavingUntil({ f, setF, e }) {
+  const persons = useList('/persons');
+  const list = /** @type {any[]} */ (persons.data) || [];
+  const chosen = f.until?.personId;
+  const ages = /** @type {[string, string][]} */ ([
+    ...(chosen && !list.some((p) => p.id === chosen) ? [[`who:${chosen}`, 'At their age']] : []),
+    ...list.map((p) => [`who:${p.id}`, `At ${p.name}'s age`]),
+  ]);
+  return html`
+    <${Until} f=${f} setF=${setF} e=${e} first="By the target date"
+      ages=${ages}
+      saving />
+  `;
+}
+
+/**
  * When contributions stop (S6.1.2): by default at retirement (when the last of its people
  * retires), when school starts, or by the target date; or earlier, at a person's age or on a
  * date. An age or a date left blank is refused at its field (R3.11).
@@ -752,7 +771,15 @@ function Until({ f, setF, e, first, ages, saving }) {
   const name = saving ? 'Saving until' : 'Until';
   const id = saving ? 'saving-until' : 'until';
   const u = f.until;
-  const mode = !u ? '' : 'date' in u ? 'date' : 'person' in u ? `age:${u.person}` : 'age';
+  const mode = !u
+    ? ''
+    : 'date' in u
+    ? 'date'
+    : 'personId' in u
+    ? `who:${u.personId}`
+    : 'person' in u
+    ? `age:${u.person}`
+    : 'age';
   const choose = (/** @type {string} */ v) =>
     setF({
       ...f,
@@ -762,12 +789,14 @@ function Until({ f, setF, e, first, ages, saving }) {
         ? { date: '' }
         : v === 'age'
         ? { age: u?.age ?? null }
+        : v.startsWith('who:')
+        ? { age: u?.age ?? null, personId: v.slice(4) }
         : { age: u?.age ?? null, person: Number(v.split(':')[1]) },
     });
   return html`
     <div class="row">
       <${Field} label=${name} id=${id} error=${errAt(e, 'inputs.until') ||
-        errAt(e, 'inputs.until.person')}>
+        errAt(e, 'inputs.until.person') || errAt(e, 'inputs.until.personId')}>
         <${Select} value=${mode} onChange=${choose}
           options=${[['', first], ...ages, ['date', 'On a date']]} />
       </${Field}>

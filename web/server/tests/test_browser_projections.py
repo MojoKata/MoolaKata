@@ -4,6 +4,8 @@ Inputs form sets what the model reads, each refusal at its field. The records ma
 away again, so the shared household's other figures stay as they were.
 """
 
+import math
+
 import pytest
 from browser import made, signed_in, wait
 from edits import make, remove
@@ -100,6 +102,11 @@ def _target(h, name, monthly):
                      builtOn={"kind": "typed", "amount": 20000}, inputs=inputs))  # fmt: skip
 
 
+def _pct(x, scale=100) -> int:
+    """A share as the screen rounds it: Math.round, a half rounding up, never to even."""
+    return math.floor(float(x) * scale + 0.5)
+
+
 def _rows(page) -> dict[str, list[str]]:
     rows = page.locator('.card[data-help="compare"] tbody tr')
     return {r.locator("a").inner_text(): r.locator("td.num").all_inner_texts() for r in rows.all()}
@@ -125,7 +132,7 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
         for p in (early, late):
             a = h.c.get(f"/ui/api/projections/{p['id']}").json()["result"]["answer"]
             got = rows[p["name"]]
-            assert got[0] == f"{round(float(a['chance']) * 100)}% to 95"
+            assert got[0] == f"{_pct(a['chance'])}% to 95"
             assert got[1].endswith(f"({a['retireYear']})")
         # The chart's table lists each one's median by year.
         page.click('.card:has(h3:has-text("Median Paths")) button:has-text("Show as table")')
@@ -144,7 +151,7 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
         rows = _rows(page)
         assert set(rows) == {"Compare house", "Compare car"}
         a = h.c.get(f"/ui/api/projections/{house['id']}").json()["result"]["answer"]
-        assert rows["Compare house"][0] == f"{round(float(a['chance']) * 100)}%"
+        assert rows["Compare house"][0] == f"{_pct(a['chance'])}%"
         assert rows["Compare house"][1].endswith("(Jun 1, 2030)")
         assert problems == []
         page.close()
@@ -178,7 +185,7 @@ def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, hous
         wait(page, ".card[data-help='compare'] th:has-text('Funded')", problems)
         rows = _rows(page)
         x = h.c.get(f"/ui/api/projections/{a['id']}").json()["result"]["answer"]
-        assert rows["Compare school A"][0] == f"{round(float(x['funded']))}%"
+        assert rows["Compare school A"][0] == f"{_pct(x['funded'], 1)}%"
         assert rows["Compare school A"][1].endswith(f"({x['firstYear']})")
         assert rows["Compare school B"][2] == "none reaches it"
         assert problems == []
@@ -347,8 +354,9 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
                        inputs={"beneficiary": me, **SPENT}))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
-        assert page.locator("#f-saving-until option").all_inner_texts() == [
-            "By the target date", "On a date"]  # fmt: skip
+        options = page.locator("#f-saving-until option").all_inner_texts()
+        assert options[0] == "By the target date" and options[-1] == "On a date"
+        assert "At Admin's age" in options
         page.select_option("#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2031-01-01")
         _run(page, problems, refused="Before the target date.")
@@ -407,3 +415,29 @@ def test_a_blank_retirement_age_is_refused_and_default_fills_in_65(browser, hous
         page.close()
     finally:
         _drop(h, p)
+
+
+def test_a_savings_target_saves_until_a_household_persons_age(browser, household):
+    """S6.1.2: a savings target's saving stops at a household person's age (until Lisa is
+    10); one without a birth year is refused by name, and an age past the date is refused."""
+    h = household
+    p = _target(h, "Until Lisa", 100)
+    plan = made(make(h.c, "GfPln", name="Until Lisa", sex="female", birthYear=2018))
+    me = h.c.get("/ui/api/profile").json()
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
+        page.select_option("#f-saving-until", f"who:{me['personId']}")
+        page.fill("#f-saving-until-age", "50")
+        _run(page, problems, refused=f"{me['displayName']}'s birth year isn't set")
+        page.select_option("#f-saving-until", f"who:{plan['personId']}")
+        page.fill("#f-saving-until-age", "13")
+        _run(page, problems, refused="Before the target date.")
+        page.fill("#f-saving-until-age", "10")
+        _run(page, problems)
+        assert _inputs(h, p)["until"] == {"age": 10, "personId": plan["personId"]}
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        _drop(h, p)
+        now = h.c.get(f"/ui/api/gift-plans/{plan['id']}").json()
+        made(remove(h.c, "GfPln", now, confirm=True))

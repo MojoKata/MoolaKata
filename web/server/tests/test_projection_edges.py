@@ -131,7 +131,10 @@ def test_a_person_without_a_birth_year_is_refused_by_name(jane):
 @pytest.mark.parametrize(
     ("goal", "inputs", "field", "words"),
     [
-        ("savings", {"until": {"age": 50}}, "inputs.until", "A date."),
+        ("savings", {"until": {"age": 50}}, "inputs.until.personId", "Choose a person."),
+        ("savings", {"until": {"age": 50, "person": 0}}, "inputs.until", "An age or a date."),
+        ("savings", {"until": {"age": 50, "personId": "Prsn_none"}}, "inputs.until.personId",
+         "Choose a person."),
         ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date",
          "Before the target date."),
         ("education", {"until": {"age": 18}}, "inputs.until.age", "Before school starts."),
@@ -153,6 +156,33 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, wor
                  inputs={"beneficiary": who, **SPENT, **inputs})  # fmt: skip
     refused(r, field)
     assert r.json()["errors"][0]["message"] == words
+
+
+def test_a_savings_target_saves_until_a_household_persons_age(jane):
+    """S6.1.2: a savings target's saving stops by its date, or earlier at a household
+    person's age, the year they reach it; their birth year is needed, and the age must come
+    before the date."""
+    lisa = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))["personId"]
+    sam = made(make(jane, "GfPln", name="Sam Roe", sex="male"))["personId"]
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    target = {"target": 50000, "date": "2030-06-01", "monthly": 500, "fees": 0.1}
+
+    def car(until):
+        return make(jane, "Prjct", name="Car", goal="savings", builtOn=cash,
+                    inputs={**target, "until": until})  # fmt: skip
+
+    r = car({"age": 13, "personId": lisa})
+    refused(r, "inputs.until.age")
+    assert r.json()["errors"][0]["message"] == "Before the target date."
+    r = car({"age": 10, "personId": sam})
+    refused(r, "inputs.until.personId")
+    assert r.json()["errors"][0]["message"] == (
+        "Sam Roe's birth year isn't set: choose a date, or set it."
+    )
+    full = _median(jane, "savings", target, cash)
+    # Lisa is 10 in 2028: nothing goes in from then.
+    early = _median(jane, "savings", {**target, "until": {"age": 10, "personId": lisa}}, cash)
+    assert early[2027 - 2026] == full[2027 - 2026] and early[-1] < full[-1]
 
 
 def test_an_until_date_is_a_date_in_the_future(jane):

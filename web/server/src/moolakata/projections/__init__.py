@@ -271,6 +271,19 @@ def _until(until, default: int, part: float, today: dt.date, born: int | None) -
     return min((default, part), mine)
 
 
+def _birth_year(s: Session, inputs: dict) -> int | None:
+    """The birth year of the household person a savings target's saving stops at the age of
+    (S6.1.2), seen by the reader or not, as a beneficiary's is."""
+    from ..store.entities.education import Person
+
+    until = inputs.get("until")
+    ident = until.get("personId") if isinstance(until, dict) else None
+    if not isinstance(ident, str):
+        return None
+    q = select(Person.birthYear).where(Person.id == ident)
+    return s.execute(scoping.unscoped(q, "a savings target's person, for their age")).scalar()
+
+
 @dataclass
 class Prepared:
     plan: engine.Plan
@@ -413,7 +426,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         years = target_index + 1
         contribution = float(inputs["monthly"]) * 12
         contribute_years, contribute_part = _until(
-            inputs.get("until"), target_index, last_part, today, None
+            inputs.get("until"), target_index, last_part, today, _birth_year(s, inputs)
         )
         # The date's own year counts only its part already: what is saved of it is the share
         # of that part.

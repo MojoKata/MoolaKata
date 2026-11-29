@@ -203,7 +203,9 @@ refused.
 
 When the saving stops: when school starts, or by the target date, by default; or earlier. For an
 education goal, at the beneficiary's age, the year they reach it, or on a date; for a savings
-target, on a date. Never after: a later one is refused.
+target, at the age of one of the household's people (*until Jane is 60*), or on a date. An age
+needs that person's birth year, set in their Profile or on Gifts. Never after: a later one is
+refused.
 
 ## Saving until date
 
@@ -211,7 +213,8 @@ The day the saving stops; part of its year counts. Left blank, it is refused.
 
 ## Saving until age
 
-The beneficiary's age it stops at, the year they reach it. Left blank, it is refused.
+The age it stops at, the beneficiary's or the person's chosen, the year they reach it. Left
+blank, it is refused.
 
 ## Fees a year (%) {#fees}
 

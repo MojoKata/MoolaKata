@@ -19,8 +19,9 @@
       savings target, as their answers are worded; its growth per year (0% by default); and
       **until** when. By default they go on until retirement (the year the last of its people
       reaches the retirement age set in that projection, so a scenario's ages move it), school's
-      start or the target date; or they stop earlier, at an age (one of retirement's people's, or
-      an education goal's beneficiary's) or on a date, never after. Capping them, for
+      start or the target date; or they stop earlier, at an age (one of retirement's people's,
+      an education goal's beneficiary's, or for a savings target a household person's: *until
+      Jane is 60*), whose birth year is then needed, or on a date, never after. Capping them, for
       retirement accounts, by the limits of S1.4 comes later
       ([F#563](https://github.com/MojoKata/MoolaKata/issues/563)).
 2. **Goal types.** All three use the same models (S6.4).
@@ -102,7 +103,8 @@
       later ([F#673](https://github.com/MojoKata/MoolaKata/issues/673)).
       1. **Each year**, the balance grows by its mix of asset classes' returns, each drawn
          log-normal on its own (correlation between classes is not modelled), less fees;
-         contributions are added, rising by their growth, until their end (S6.1.2); after
+         contributions are added, rising by their growth, until their end (S6.1.2): an age
+         ends them the year the person reaches it, a date part-way through its year; after
          retirement the withdrawal is taken, less what other income covers. A couple's
          household retires when the last of them does. A target date part-way
          through a year counts that part of it.
