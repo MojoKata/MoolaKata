@@ -188,11 +188,11 @@ Your own figure for a year, in today's dollars.
 
 ## Target amount {#target}
 
-What the savings target is.
+What the savings target is. Left blank, it is refused.
 
 ## Target date
 
-By when.
+By when. Left blank, it is refused.
 
 ## Saving per month {#monthly}
 

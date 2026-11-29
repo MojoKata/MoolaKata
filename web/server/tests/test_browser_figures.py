@@ -43,7 +43,7 @@ def test_holdings_and_a_projection_show_loans_and_items(browser, household):
     p = made(make(h.c, "Portf", name="Figures", accountIds=ids))
     pr = made(make(h.c, "Prjct", name="Figures grow", goal="savings",
                    builtOn={"kind": "portfolio", "id": p["id"]},
-                   inputs={"target": 50000, "targetDate": "2030-01-01", "monthly": 0,
+                   inputs={"target": 50000, "date": "2030-01-01", "monthly": 0,
                            "fees": 0.1}))  # fmt: skip
     try:
         # Read exactly: a float parse of $207,036.40 is 207036.3999… (money is a JSON number).

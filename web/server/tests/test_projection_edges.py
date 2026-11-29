@@ -261,6 +261,56 @@ def test_an_until_date_is_a_date_in_the_future(jane):
     for until, code in (({"date": ""}, "date-invalid"), ({"date": 2030}, "date-invalid"),
                         ({"date": "2026-10-13"}, "date-past")):  # fmt: skip
         refused(_retire(jane, until=until), "inputs.until.date", code)
+    r = _retire(jane, until={"date": "2200-01-01"})
+    refused(r, "inputs.until.date", "date-invalid")
+    assert r.json()["errors"][0]["message"] == "A date within 100 years."
+
+
+def test_a_retirement_age_is_whole_years(jane):
+    """R3.11: a retirement age is a whole number of years, never one cut down to it."""
+    r = _retire(jane, people=[{"personId": "@me", "retireAge": 62.5}])
+    refused(r, "inputs.people.0.retireAge")
+    assert r.json()["errors"][0]["message"] == "A whole number of years."
+
+
+@pytest.mark.parametrize(
+    ("inputs", "field", "code", "words"),
+    [
+        ({"target": 1000}, "inputs.date", "date-invalid", "A date."),
+        ({"date": "2030-01-01"}, "inputs.target", "input-invalid", "Zero or more."),
+        ({"target": 1000, "date": "someday", "until": {"date": "2029-01-01"}}, "inputs.date",
+         "date-invalid", "A date."),
+    ],
+)  # fmt: skip
+def test_a_savings_target_is_an_amount_by_a_date_given(jane, inputs, field, code, words):
+    """S6.2.3, R3.11: a savings target's amount and date are each given, never read as 0 or
+    three years on; a target date that isn't one is refused at it, and an end of saving
+    against it waits for it."""
+    r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
+             inputs={**SPENT, **inputs})  # fmt: skip
+    refused(r, field, code)
+    assert r.json()["errors"][0]["message"] == words
+
+
+def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
+    """S6.1.2, R3.11: an age is reached in a year only a birth year gives: for a beneficiary
+    without one it is refused, naming them, never read from a stand-in."""
+    kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
+    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+             inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SPENT,
+                     "until": {"age": 10}})  # fmt: skip
+    refused(r, "inputs.until.age")
+    assert r.json()["errors"][0]["message"] == "Kid Doe's birth year isn't set: choose a date."
+
+
+def test_an_education_goal_saves_until_a_date_before_school(jane):
+    """S6.1.2: a date before school starts ends the saving; it is kept."""
+    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
+    who = {"kind": "person", "id": gift["personId"]}
+    until = {"date": "2030-01-01"}
+    p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                  inputs={"beneficiary": who, **SPENT, "until": until}))  # fmt: skip
+    assert p["inputs"]["until"] == {"date": "2030-01-01"}
 
 
 # Cash at a return with no swing: every run alike, whatever the seed, so two projections'

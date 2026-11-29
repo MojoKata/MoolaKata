@@ -460,7 +460,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         retire_index = target_index
         last_part = 1.0
     else:
-        target_date = dt.date.fromisoformat(inputs.get("date") or f"{year + 3}-01-01")
+        target_date = dt.date.fromisoformat(inputs["date"])  # given: a save refuses none (R3.11)
         span = max((target_date - today).days, 1) / 365.25
         target_index = max(1, math.ceil(span))
         # The last year counts only up to the date: 1.6 years is a year and 0.6 of one.
@@ -573,7 +573,7 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
     elif p.goal == "education":
         out["answer"] = _education_answer(s, p, prep, result, inputs)
     else:
-        target = float(inputs.get("target", 0) or 0)
+        target = float(inputs["target"])  # given: a save refuses none (R3.11)
         idx = prep.target_index
         chance = float((result.at[:, idx] >= target).mean()) if target else 1.0
         yearly = engine.needed_saving(plan, target, idx)  # no target: none needed, 0

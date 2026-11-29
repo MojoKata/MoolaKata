@@ -197,18 +197,19 @@ def _check(
                 or any(not isinstance(i, str) or i not in mine for i in ids)
             ):
                 errors.append(FieldError("builtOn", "accounts-unknown", "Choose accounts."))
-    if inputs is not None:
-        errors += _check_inputs(inputs, goal)
-        who = inputs.get("beneficiary")
-        # The one it already names stays, seen by the user or not (R3.14).
-        if (goal == "education" or who is not None) and not (who and who == kept):
-            errors += _check_beneficiary(s, user_id, who)
-        if goal == "retirement" and not errors:
-            errors += _check_people(s, user_id, inputs, kept_people)
-        if goal == "education" and not errors:
-            errors += _check_school_until(s, inputs)
-        if goal == "savings" and not errors:
-            errors += _check_saving_until(s, user_id, inputs)
+    # The inputs are always a group of figures (Loose), an empty one when none are sent.
+    errors += _check_inputs(inputs, goal)
+    who = inputs.get("beneficiary")
+    # The one it already names stays, seen by the user or not (R3.14).
+    if (goal == "education" or who is not None) and not (who and who == kept):
+        errors += _check_beneficiary(s, user_id, who)
+    # What reads the people themselves, once the inputs are each of their kind.
+    if goal == "retirement" and not errors:
+        errors += _check_people(s, user_id, inputs, kept_people)
+    if goal == "education" and not errors:
+        errors += _check_school_until(s, inputs)
+    if goal == "savings" and not errors:
+        errors += _check_saving_until(s, user_id, inputs)
     return errors
 
 
@@ -234,19 +235,14 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
     until = inputs.get("until")
     if errors or not isinstance(until, dict):
         return errors
-    retire = _retire_year(rows)
-    if retire is None:
-        return errors
-    if "age" in until and isinstance(until.get("person"), int) and until["person"] < len(rows):
+    # The household retires when the last of them does (S6.4.2.1); the inputs' check has
+    # made each age a whole number, an until's person one of them, its date a date.
+    retire = max(r["birthYear"] + int(r["retireAge"]) for r in rows)
+    if "age" in until:
         if rows[until["person"]]["birthYear"] + until["age"] > retire:
             errors.append(FieldError("inputs.until.age", "input-invalid", "Before retirement."))
-    elif "date" in until:
-        try:
-            when = dt.date.fromisoformat(until["date"])
-        except TypeError, ValueError:
-            return errors
-        if when.year >= retire:
-            errors.append(FieldError("inputs.until.date", "input-invalid", "Before retirement."))
+    elif dt.date.fromisoformat(until["date"]).year >= retire:
+        errors.append(FieldError("inputs.until.date", "input-invalid", "Before retirement."))
     return errors
 
 
@@ -266,11 +262,8 @@ def _check_saving_until(s, user_id: str, inputs: dict) -> list[FieldError]:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
         words = f"{p.name}'s birth year isn't set: choose a date, or set it."
         return [FieldError("inputs.until.personId", "input-invalid", words)]
-    try:
-        target = dt.date.fromisoformat(inputs.get("date") or "")
-    except ValueError:
-        return []
-    if p.birthYear + until["age"] > target.year:
+    # The target date is a date by now: the inputs' check refuses one that isn't.
+    if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
         return [FieldError("inputs.until.age", "input-invalid", "Before the target date.")]
     return []
 
@@ -283,20 +276,16 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
         return []
     year = clock.today().year
     school = projections.education_school(s, inputs, year)
-    if "age" in until and _number(until["age"], 0, 120):
+    # An age or a date, each of its kind: the inputs' check refuses any other.
+    if "age" in until:
         if school["birthYear"] is None:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
             words = f"{school['name']}'s birth year isn't set: choose a date."
             return [FieldError("inputs.until.age", "input-invalid", words)]
         if until["age"] >= int(inputs.get("startAge") or 18):
             return [FieldError("inputs.until.age", "input-invalid", "Before school starts.")]
-    elif "date" in until:
-        try:
-            when = dt.date.fromisoformat(until["date"])
-        except TypeError, ValueError:
-            return []
-        if when >= dt.date(school["firstYear"], 9, 1):
-            return [FieldError("inputs.until.date", "input-invalid", "Before school starts.")]
+    elif dt.date.fromisoformat(until["date"]) >= dt.date(school["firstYear"], 9, 1):
+        return [FieldError("inputs.until.date", "input-invalid", "Before school starts.")]
     return []
 
 
@@ -344,7 +333,7 @@ def _mix(mix) -> bool:
 # null, is refused at its field, never read as 0 or a default (R3.11).
 READS = {
     "retirement": ("contribution.amount", "contribution.growth", "horizonAge", "fees"),
-    "savings": ("monthly", "fees"),
+    "savings": ("target", "monthly", "fees"),
     "education": ("monthly", "fees"),
 }
 
@@ -422,18 +411,6 @@ def _check_overrides(overrides: dict, e: list) -> None:
                     e.append(FieldError(f"{where}.{name}", "input-invalid", "Not a figure."))
 
 
-def _retire_year(people) -> int | None:
-    """The year the household retires, when the last of them does (S6.4.2.1): None while a
-    birth year or a retirement age isn't a whole number."""
-    years = []
-    for p in people:
-        born, age = p.get("birthYear"), p.get("retireAge")
-        if not all(isinstance(v, int) and not isinstance(v, bool) for v in (born, age)):
-            return None
-        years.append(born + age)
-    return max(years) if years else None
-
-
 def _check_until(inputs: dict, goal, people: list, e: list) -> None:
     """When contributions end (S6.1.2): by default at retirement, school's start or the target
     date; or earlier, at an age (one of retirement's people, an education goal's beneficiary,
@@ -500,7 +477,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
         ("fees", 0, 5, "Between 0% and 5%."),
     ):
         _num(inputs, path, lo, hi, e, words, asked=path in reads)
-    _num(inputs, "target", 0, MOST, e, "Zero or more.")
+    _num(inputs, "target", 0, MOST, e, "Zero or more.", asked="target" in reads)
     _num(inputs, "startAge", 3, 40, e, "Between 3 and 40.")
     _num(inputs, "schoolYears", 1, 12, e, "Between 1 and 12.")
     _num(inputs, "cost", 0, 1_000_000, e, "Zero or more.")
@@ -512,8 +489,14 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
         # (R3.11); the field's default link fills that in. More than a couple is refused whole.
         _num(inputs, f"people.{i}.retireAge", 30, 90, e, "Between 30 and 90.",
              asked=goal == "retirement" and len(listed) <= 2)  # fmt: skip
+        age = listed[i].get("retireAge") if isinstance(listed[i], dict) else None
+        if isinstance(age, float) and 30 <= age <= 90 and not age.is_integer():
+            e.append(FieldError(f"inputs.people.{i}.retireAge", "input-invalid",
+                                "A whole number of years."))  # fmt: skip
     _num(inputs, "runs", 100, 5000, e, "Between 100 and 5,000.", required=True)
-    if inputs.get("date"):
+    if goal == "savings" and not inputs.get("date"):
+        e.append(FieldError("inputs.date", "date-invalid", "A date."))
+    elif inputs.get("date"):
         try:
             if not isinstance(inputs["date"], str):
                 raise ValueError
