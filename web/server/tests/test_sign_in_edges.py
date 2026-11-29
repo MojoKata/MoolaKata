@@ -127,25 +127,6 @@ def test_the_first_admin_is_hashed_with_the_writer_free(store, keyed_config, mon
     assert got == [True]
 
 
-def test_an_admins_setup_is_hashed_with_the_writer_free(client, server, monkeypatch):
-    from moolakata.auth import users as accounts
-    from moolakata.store.entities.users import User
-
-    u = make_user(server, "legacy", password=accounts.DEFAULT_PASSWORD)
-    with server.db.tx(unscoped="test") as s:
-        s.get(User, u.id).needsSetup = True
-    r = client.post("/ui/api/session", json={"login": "legacy", "password": "moolakata-setup"})
-    assert r.status_code == 200
-    got = _writes_meanwhile(server, monkeypatch, "hash_password")
-    r = client.post(
-        "/ui/api/session/setup", json={"password": "moolakata-setup", "email": "l@home.lan"}
-    )
-    assert r.status_code == 422 and r.json()["code"] == "password-is-default" and got == []
-    r = client.post("/ui/api/session/setup", json={"password": NEW_PW, "email": "l@home.lan"})
-    assert r.status_code == 200, r.text
-    assert got == [True]
-
-
 def test_an_invitation_accepted_is_hashed_with_the_writer_free(client, server, monkeypatch):
     token = _issued(server, make_user(server, "ivy"), "invitation")
     got = _writes_meanwhile(server, monkeypatch, "hash_password")

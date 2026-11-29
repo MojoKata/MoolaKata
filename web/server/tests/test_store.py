@@ -2019,6 +2019,48 @@ def test_0079_names_each_projection_person_by_their_household_person(tmp_path):
     engine.dispose()
 
 
+def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path):
+    """S10.1.2: no one waits for a setup step, so `needsSetup` goes from users and sessions; a
+    user still waiting, with the once-published password, keeps no password and no session,
+    and everyone else is as they were."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    later = "2026-09-02T08:00:00.000000Z"
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0079")
+        conn.commit()
+        q = conn.exec_driver_sql
+        jane = _jane_at(conn, made)
+        person, waiting = ids.new_id("Persn"), ids.new_id("User")
+        q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
+          "VALUES (?, 'Admin', 'female', ?, ?)", (person, made, made))  # fmt: skip
+        q('INSERT INTO "User" (id, "personId", username, "displayName", "passwordHash", '
+          '"needsSetup", "createdAt", "updatedAt") VALUES (?, ?, \'admin\', \'Admin\', '
+          "'old', 1, ?, ?)", (waiting, person, made, made))  # fmt: skip
+        q('UPDATE "User" SET "passwordHash" = \'hers\' WHERE id = ?', (jane,))
+        for uid, n in ((jane, "a"), (waiting, "b")):
+            row = (ids.new_id("Sessn"), n, uid, made, made, made, later, made, uid == waiting)
+            q('INSERT INTO "Session" (id, "tokenHash", "userId", "createdAt", "updatedAt", '
+              '"lastSeenAt", "expiresAt", "authAt", "needsSetup") '
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
+        conn.commit()
+
+    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+        for table in ("User", "Session"):
+            cols = [r[1] for r in q(f'PRAGMA table_xinfo("{table}")').all()]
+            assert "needsSetup" not in cols, table
+        hashes = dict(q('SELECT id, "passwordHash" FROM "User"').all())
+        assert hashes == {jane: "hers", waiting: None}
+        assert [r[0] for r in q('SELECT "userId" FROM "Session"').all()] == [jane]
+        assert q("PRAGMA foreign_key_check").fetchall() == []
+    engine.dispose()
+
+
 def test_a_failed_write_names_no_value_it_was_given(store):
     # S13.7.9: the engines hide statement parameters, so a failed write logs no value.
     from sqlalchemy.exc import IntegrityError

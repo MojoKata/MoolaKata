@@ -109,6 +109,8 @@ def test_the_first_admin_is_set_up_once_and_signed_in(new_server):
     first = {"displayName": "Pat Tester", "sex": "female", "email": "Pat@Home.lan"}
     for bad, code in (
         ({**first, "password": "short"}, "password-too-short"),
+        # Published for the first admin before the welcome made one (S10.1.2).
+        ({**first, "password": "moolakata-setup"}, "password-is-default"),
         ({**first, "displayName": " ", "password": ADMIN_PW}, "name-invalid"),
         ({**first, "sex": "other", "password": ADMIN_PW}, "sex-invalid"),
         ({**first, "email": "nope", "password": ADMIN_PW}, "email-invalid"),
@@ -118,7 +120,7 @@ def test_the_first_admin_is_set_up_once_and_signed_in(new_server):
     r = c.post("/ui/api/welcome/admin", json={**first, "password": ADMIN_PW})
     assert r.status_code == 200, r.text
     me = r.json()["user"]
-    assert me["username"] == "admin" and me["admin"] is True and me["needsSetup"] is False
+    assert me["username"] == "admin" and me["admin"] is True
     assert me["email"] == "pat@home.lan" and me["displayName"] == "Pat Tester"
     assert c.get("/ui/api/session").status_code == 200  # signed in by the cookie it set
     assert c.get("/ui/api/unlock").json()["needsAdmin"] is False

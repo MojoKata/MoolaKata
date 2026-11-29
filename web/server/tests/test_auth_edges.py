@@ -135,30 +135,7 @@ def test_a_new_password_past_1024_characters_is_refused(server):
     assert c.post("/ui/api/profile/password", json=body).status_code == 204
 
 
-# ---------- the setup step and the first admin (S10.1.2) ----------
-
-
-def test_an_admins_setup_takes_their_name_and_sex_to_their_person(client, server):
-    from moolakata import people
-
-    u = make_user(server, "legacy", password=accounts.DEFAULT_PASSWORD, sex="male")
-    _set(server, u.id, needsSetup=True)
-    r = client.post("/ui/api/session", json={"login": "legacy", "password": "moolakata-setup"})
-    assert r.status_code == 200
-    body = {"password": NEW_PW, "email": "l@home.lan", "sex": "female"}
-    r = client.post("/ui/api/session/setup", json={**body, "displayName": "Lee\tAnn"})
-    refused(r, 422, "displayName", "name-invalid", people.ONE_LINE)
-    r = client.post("/ui/api/session/setup", json={**body, "displayName": " Lee Ann "})
-    assert r.status_code == 200, r.text
-    with server.db.read(unscoped="test") as s:
-        me = people.of_user(s, u.id)
-        assert (s.get(User, u.id).displayName, me.name, me.sex) == ("Lee Ann",) * 2 + ("female",)
-    problem(
-        client.post("/ui/api/session/setup", json=body),
-        409,
-        "setup-done",
-        "This account is already set up.",
-    )
+# ---------- the first admin (S10.1.2) ----------
 
 
 def test_the_first_admins_name_is_one_line(store, keyed_config):

@@ -71,8 +71,8 @@ function App() {
   const s = session.value;
 
   useEffect(() => {
-    if (s && !s.user.needsSetup) connect(signOutLocally);
-  }, [s?.user?.id, s?.user?.needsSetup]);
+    if (s) connect(signOutLocally);
+  }, [s?.user?.id]);
 
   if (ended.value === 'locked') {
     return html`
@@ -85,7 +85,6 @@ function App() {
   if (ended.value === 'needs-admin') return html`<${SetupScreen} />`;
   if (PUBLIC_PATHS.some((p) => path.startsWith(p))) return html`<${PublicScreens} />`;
   if (!s) return ended.value ? html`<${PublicScreens} />` : null;
-  if (s.user.needsSetup) return html`<${SetupScreen} />`;
   if (LINKED) {
     return html`
       <${Router}>

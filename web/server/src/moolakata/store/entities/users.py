@@ -14,7 +14,6 @@ class User(Record):
     active: bool = True
     passwordHash: str | None = None
     passwordChangedAt: dt.datetime | None = None
-    needsSetup: bool = False
     avatar: str | None = None
     timeZone: str = "auto"
     personId: str
@@ -69,7 +68,6 @@ class Session(Kept):
     authAt: dt.datetime
     address: str | None = None
     admin: bool = False
-    needsSetup: bool = False
 
 
 @dataclass(kw_only=True, eq=False)

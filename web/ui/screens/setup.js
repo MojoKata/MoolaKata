@@ -1,13 +1,11 @@
 // The first admin's account, once the key is made: name, sex, email address and password,
 // then signed in as `admin` (requirements S10.1.2), and the welcome's last step, the price
-// sources that need no key, each off until the admin turns it on (S12.14.1, R3.5). An admin
-// made before the welcome, with the published password, reaches the same form at its first
-// sign-in.
+// sources that need no key, each off until the admin turns it on (S12.14.1, R3.5).
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
-import { ended, session, setSession } from '../store/session.js';
+import { ended, setSession } from '../store/session.js';
 import { AuthCard } from '../components/auth.js';
 import { saveNow } from '../components/draft-form.js';
 import { SrcRec } from '../components/price-sources.js';
@@ -23,20 +21,8 @@ export default function Setup() {
   const [password, setPassword] = useState('');
   // The first admin, signed in: the session is taken once the price sources are chosen.
   const [made, setMade] = useState(/** @type {any} */ (null));
-  const first = !session.value; // no session: the welcome's first admin
   const save = useSubmit(async () => {
-    if (first) {
-      setMade(await api.post('/welcome/admin', { displayName, sex, email, password }));
-      return;
-    }
-    setSession(
-      await api.post('/session/setup', {
-        password,
-        email,
-        displayName: displayName || null,
-        sex: sex || null,
-      }),
-    );
+    setMade(await api.post('/welcome/admin', { displayName, sex, email, password }));
   });
   if (made) {
     return html`<${PriceSources} done=${() => {
@@ -46,22 +32,20 @@ export default function Setup() {
   }
   return html`
     <${AuthCard} title="Set Up the Admin Account" guide="setup"
-      sub=${first
-        ? html`
-          The key is made and MoolaKata is open. Now your account: you'll sign in as <b
-          >admin</b>.
-        `
-        : null}>
+      sub=${html`
+        The key is made and MoolaKata is open. Now your account: you'll sign in as <b
+        >admin</b>.
+      `}>
       <form onSubmit=${(/** @type {Event} */ e) => {
         e.preventDefault();
         save.run().catch(() => {});
       }}>
         <${Field} label="Your name" error=${errAt(save.error, 'displayName')}>
           <${Input}
-            value=${displayName} onInput=${setName} autocomplete="name" required=${first} />
+            value=${displayName} onInput=${setName} autocomplete="name" required />
           </${Field}>
           <${Field} label="Sex" error=${errAt(save.error, 'sex')}>
-            <${Select} value=${sex} onChange=${setSex} required=${first}
+            <${Select} value=${sex} onChange=${setSex} required
               options=${[
                 ['', 'Choose…'],
                 ['female', 'Female'],

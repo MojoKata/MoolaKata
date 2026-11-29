@@ -34,7 +34,7 @@ def set_cookie(request: Request, token: str | None) -> None:
     request.state.set_cookie = token if token is not None else ""
 
 
-def _resolve(request: Request, allow_setup: bool, touch: bool) -> Caller:
+def _resolve(request: Request, touch: bool) -> Caller:
     """Most requests only read: a write (and its lock) is taken only to remove an ended
     session, to rotate the token, or to note the session's use once a minute."""
     srv = server(request)
@@ -47,9 +47,7 @@ def _resolve(request: Request, allow_setup: bool, touch: bool) -> Caller:
         raise Problem(401, "not-signed-in", "Sign in to continue.")
     row = found.session
     gone = user is None or user.deleted or not user.active
-    rotate = (
-        not found.ended and not gone and (admin != row.admin or user.needsSetup != row.needsSetup)
-    )
+    rotate = not found.ended and not gone and admin != row.admin
     stale_touch = touch and (sessions.now() - row.lastSeenAt).total_seconds() >= TOUCH_SECONDS
     if found.ended or gone or rotate or stale_touch:
         with srv.db.tx(unscoped="sign-in: the session ended, rotated or touched") as s:
@@ -62,7 +60,7 @@ def _resolve(request: Request, allow_setup: bool, touch: bool) -> Caller:
                 live = sessions.by_hash(s, row.tokenHash)
                 if live is not None and rotate:
                     # A change of privilege: a new token; the old one never works again.
-                    new = sessions.rotate(s, live, admin, user.needsSetup)
+                    new = sessions.rotate(s, live, admin)
                     set_cookie(request, new)
                     live = sessions.find(s, new).session
                 if live is not None and stale_touch:
@@ -72,24 +70,18 @@ def _resolve(request: Request, allow_setup: bool, touch: bool) -> Caller:
         raise Problem(401, "session-expired", "Your session ended. Sign in again.")
     if gone:
         raise Problem(401, "account-disabled", "This account is disabled.")
-    if row.needsSetup and not allow_setup:
-        raise Problem(403, "setup-required", "Finish setting up the admin account first.")
     srv.api_limit.check(row.tokenHash, "requests")
     request.state.user_id = user.id
     return Caller(user, row, admin)
 
 
 def caller(request: Request) -> Caller:
-    return _resolve(request, allow_setup=False, touch=True)
-
-
-def caller_in_setup(request: Request) -> Caller:
-    return _resolve(request, allow_setup=True, touch=True)
+    return _resolve(request, touch=True)
 
 
 def caller_quiet(request: Request) -> Caller:
     """For the live stream: it never extends the session (S12.6)."""
-    return _resolve(request, allow_setup=True, touch=False)
+    return _resolve(request, touch=False)
 
 
 def admin(c: Caller = Depends(caller)) -> Caller:
