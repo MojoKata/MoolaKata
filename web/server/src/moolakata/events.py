@@ -60,7 +60,11 @@ class Broker:
             self._subs.discard(sub)
 
     def _deliver(
-        self, event: Event, users: frozenset[str] | None, session_hash: str | None
+        self,
+        event: Event,
+        users: frozenset[str] | None,
+        session_hash: str | None,
+        spare: str | None = None,
     ) -> None:
         with self._lock:
             subs = list(self._subs)
@@ -68,6 +72,8 @@ class Broker:
             if users is not None and sub.user_id not in users:
                 continue
             if session_hash is not None and sub.session_hash != session_hash:
+                continue
+            if spare is not None and sub.session_hash == spare:
                 continue
             try:
                 sub.queue.put_nowait(event)
@@ -81,8 +87,10 @@ class Broker:
         data: dict | None = None,
         users: Iterable[str] | None = None,
         session_hash: str | None = None,
+        spare: str | None = None,
     ) -> None:
-        """Tell every stream (or those of the users named) that something changed."""
+        """Tell every stream (or those of the users named) that something changed; `spare`, a
+        session whose streams aren't told."""
         event = Event(kind, data or {})
         audience = None if users is None else frozenset(users)
         loop = self._loop
@@ -93,17 +101,19 @@ class Broker:
         except RuntimeError:
             running = None
         if running is loop:
-            self._deliver(event, audience, session_hash)
+            self._deliver(event, audience, session_hash, spare)
         elif not loop.is_closed():
             with contextlib.suppress(RuntimeError):  # the loop closed as the server stopped
-                loop.call_soon_threadsafe(self._deliver, event, audience, session_hash)
+                loop.call_soon_threadsafe(self._deliver, event, audience, session_hash, spare)
 
     def end_session(self, session_hash: str, reason: str) -> None:
         """A session ended (signed out, disabled): its streams say so and close."""
         self.publish("session", {"state": reason}, session_hash=session_hash)
 
-    def end_user(self, user_id: str, reason: str) -> None:
-        self.publish("session", {"state": reason}, users=[user_id])
+    def end_user(self, user_id: str, reason: str, keep: str | None = None) -> None:
+        """Every session of the user ended: its streams say so and close, but those of `keep`,
+        the session the browser that ended them goes on with (S13.7.1)."""
+        self.publish("session", {"state": reason}, users=[user_id], spare=keep)
 
     async def close_all(self) -> None:
         """On stopping: every stream ends, so requests in flight can finish (S13.6)."""

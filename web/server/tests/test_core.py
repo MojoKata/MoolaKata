@@ -404,6 +404,21 @@ def test_a_stream_ends_on_its_sessions_end_and_one_begun_while_stopping_says_hel
     assert [c.split("\n")[0] for c in stopped] == ["retry: 3000", "event: hello"]
 
 
+def test_a_users_end_spares_the_session_kept():
+    """S13.7.1: a password changed ends the user's other sessions; the browser that changed
+    it has a fresh session, so its own stream is not told it ended."""
+
+    async def scenario():
+        broker = Broker()
+        broker.bind(asyncio.get_running_loop())
+        mine = broker.subscribe("User_a", "h1")
+        other = broker.subscribe("User_a", "h2")
+        broker.end_user("User_a", "signed-out", keep="h1")
+        return mine.queue.qsize(), other.queue.qsize()
+
+    assert asyncio.run(scenario()) == (0, 1)
+
+
 def test_jobs_are_their_users_own():
     seen = []
     jobs = Jobs(announce=seen.append)

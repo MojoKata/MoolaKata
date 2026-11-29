@@ -1,0 +1,312 @@
+"""Profile (requirements S12.2.16), in headless Chromium, as users who joined for each test: a
+birthday refused at its field and saved; a marriage confirmed; relationships made and changed
+from either side, and by an admin between two others; a new email address and a password,
+each refused at its field, the password asked again where it must be; two-step sign-in turned
+on, its codes made again, and turned off; the assumptions changed and a blank refused; the
+statement lines ignored, taken back; and the screen's failed state."""
+
+import re
+
+import pytest
+from browser import SAVED_TOAST, made, signed_in, wait
+from edits import make, remove
+from joined import JOINED_PW, join, signed_in_as, their_client
+
+pytestmark = pytest.mark.browser
+
+RELS = "[data-help=relationships]"
+DIALOG = ".dialog"
+AGAIN = {"code": "reauth-required", "detail": "Enter your password again to do this."}
+
+
+def asks_once(page, pattern: str) -> list:
+    """The first request to `pattern` answered as one that needs the password again (S13.7.2):
+    the password was given long enough ago; the next goes through."""
+    asked = []
+
+    def answer(route):
+        if asked:
+            route.continue_()
+        else:
+            asked.append(route.request.url)
+            route.fulfill(status=403, json=AGAIN)
+
+    page.route(pattern, answer)
+    return asked
+
+
+def person_of(c) -> str:
+    return c.get("/ui/api/profile").json()["personId"]
+
+
+def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
+    h = household
+    join(h, "pia", "Pia Profile")
+    page, problems = signed_in_as(browser, h, "pia", "/ui/profile", "#f-birthday")
+    # A file dialog closed with nothing chosen changes nothing.
+    page.set_input_files("#f-avatar", files=[])
+    page.fill("#f-birthday", "May the 6th")
+    form = "form.card:has(h3:text-is('Profile'))"
+    page.click(f"{form} button.primary")
+    err = ".field:has(#f-birthday) .err"
+    wait(page, err, problems)
+    assert page.locator(err).inner_text() == "Type 2018-10-20, or 10-20 without the year."
+    page.fill("#f-birthday", "1990-05-06")
+    page.click(f"{form} button.primary")
+    wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+    c = their_client(h, "pia")
+    me = c.get(f"/ui/api/persons/{person_of(c)}").json()
+    c.close()
+    assert (me["birthYear"], me["birthMonth"], me["birthDay"]) == (1990, 5, 6)
+    assert problems == []
+    page.close()
+
+
+def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser, household):
+    h = household
+    join(h, "rex", "Rex Rel")
+    join(h, "rue", "Rue Rel")
+    # Made by an admin, the marriage waits for either spouse to confirm it (S10.10.4).
+    rue = their_client(h, "rue")
+    rex = their_client(h, "rex")
+    made(make(h.c, "Rltn", person1Id=person_of(rue), person2Id=person_of(rex), relation="spouse",
+              fromDate="2015-06-20"))  # fmt: skip
+    rue.close()
+    rex.close()
+    page, problems = signed_in_as(browser, h, "rex", "/ui/profile", f"{RELS} .list-item")
+    row = page.locator(f"{RELS} .list-item", has_text="Rue Rel")
+    assert "since Jun 20, 2015" in row.inner_text()
+    row.get_by_role("button", name="Confirm").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Confirmed")', problems)
+    wait(page, f'{RELS} .list-item:has-text("Rue Rel") .pill.ok', problems)
+    # Child of John: from the other side, John is the first person.
+    page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
+    wait(page, f'{DIALOG}:has-text("Add a Relationship")', problems)
+    assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "I am the"
+    page.select_option("#f-relation", "child-of")
+    page.select_option("#f-other-person", label="John Doe")
+    page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()
+    wait(page, DIALOG, problems, state="detached")
+    john = f'{RELS} .list-item:has-text("John Doe")'
+    wait(page, john, problems)
+    # Opened again, it reads from Rex's side; made parent of John, with a date.
+    page.locator(john).locator(".row-tool").click()
+    wait(page, f'{DIALOG}:has-text("A Relationship")', problems)
+    assert page.input_value("#f-relation") == "child-of"
+    page.select_option("#f-relation", "parent-of")
+    page.fill("#f-from-date", "2001-02-03")
+    page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
+    wait(page, DIALOG, problems, state="detached")
+    # Rex first now: opened again, it reads parent of.
+    wait(page, f'{RELS} .list-item:has-text("John Doe"):has-text("Feb 3, 2001")', problems)
+    page.locator(john).locator(".row-tool").click()
+    wait(page, f'{DIALOG}:has-text("A Relationship")', problems)
+    assert page.input_value("#f-relation") == "parent-of"
+    page.click(".dialog-x")
+    wait(page, DIALOG, problems, state="detached")
+    c = their_client(h, "rex")
+    mine = [r for r in c.get("/ui/api/relationships").json()["items"]
+            if "John Doe" in (r["person1"]["name"], r["person2"]["name"])]  # fmt: skip
+    c.close()
+    assert [(r["relation"], r["person1"]["name"], r["fromDate"]) for r in mine] == [
+        ("child", "Rex Rel", "2001-02-03")
+    ]
+    assert problems == []
+    page.close()
+
+
+def test_an_admin_relates_two_others(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/profile", RELS)
+    page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
+    wait(page, f'{DIALOG}:has-text("Add a Relationship") #f-person', problems)
+    page.select_option("#f-person", label="John Doe")
+    assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "They are the"
+    page.select_option("#f-relation", "friend")
+    page.select_option("#f-other-person", label="Lisa Doe")
+    page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()
+    wait(page, DIALOG, problems, state="detached")
+    wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+    # Made as asked; not the admin's own, it is no row of theirs.
+    lisa = h.extra["lisa"]["personId"]
+    stored = [r for r in h.c.get("/ui/api/relationships", params={"person": lisa}).json()["items"]
+              if r["relation"] == "friend"]  # fmt: skip
+    assert {stored[0]["person1"]["name"], stored[0]["person2"]["name"]} == {"John Doe", "Lisa Doe"}
+    assert page.locator(f'{RELS} .list-item:has-text("· friend")').count() == 0
+    made(remove(h.c, "Rltn", stored[0]))
+    assert problems == []
+    page.close()
+
+
+def test_an_email_address_and_a_password_are_refused_then_changed(browser, household):
+    h = household
+    join(h, "eve", "Eve Email")
+    page, problems = signed_in_as(browser, h, "eve", "/ui/profile", "#f-new-email-address")
+    email = page.locator("form.card:has(h3:text-is('Email Address'))")
+    page.fill("#f-new-email-address", "admin@home.lan")
+    email.get_by_role("button", name="Send the Confirmation Link").click()
+    err = ".field:has(#f-new-email-address) .err"
+    wait(page, err, problems)
+    assert page.locator(err).inner_text() == "Another user has this email address."
+    # Asked for the password again, then sent.
+    asked = asks_once(page, "**/ui/api/profile/email")
+    page.fill("#f-new-email-address", "eve@new.lan")
+    email.get_by_role("button", name="Send the Confirmation Link").click()
+    wait(page, "#f-reauth-password", problems)
+    page.fill("#f-reauth-password", JOINED_PW)
+    email.get_by_role("button", name="Send the Confirmation Link").click()
+    wait(page, f'{SAVED_TOAST}:has-text("A confirmation link went to eve@new.lan")', problems)
+    wait(page, "#f-reauth-password", problems, state="detached")
+    assert len(asked) == 1
+    # The password: the current one wrong, then right.
+    pw = page.locator("form.card:has(h3:text-is('Password'))")
+    page.fill("#f-current-password", "not the one")
+    page.fill("#f-new-password", "a newer joined passphrase")
+    pw.get_by_role("button", name="Change Password").click()
+    err = ".field:has(#f-current-password) .err"
+    wait(page, err, problems)
+    assert page.locator(err).inner_text() == "That is not your current password."
+    page.fill("#f-current-password", JOINED_PW)
+    pw.get_by_role("button", name="Change Password").click()
+    words = "Password changed: your other sessions were signed out"
+    wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
+    # This browser goes on, signed in with its fresh session.
+    wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems, state="detached")
+    assert page.input_value("#f-current-password") == ""
+    assert page.locator("main h3:text-is('Password')").count() == 1
+    assert [p for p in problems if not p.startswith(("422 for", "403 for", "409 for"))] == []
+    page.close()
+
+
+def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(browser, household):
+    from moolakata.auth import twostep
+
+    h = household
+    join(h, "tom", "Tom Twostep")
+    page, problems = signed_in_as(browser, h, "tom", "/ui/profile", "#two-step")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    card = page.locator("#two-step")
+    card.get_by_role("button", name="Turn On").click()
+    wait(page, f"{DIALOG} code.key", problems)
+    key = page.locator(f"{DIALOG} code.key").inner_text().replace(" ", "")
+    page.fill("#f-two-step-code", twostep.code_at(key, twostep._step()))
+    page.locator(DIALOG).get_by_role("button", name="Turn On").click()
+    wait(page, f'{DIALOG}:has-text("Two-Step Sign-In Is On") .codes', problems)
+    assert page.locator(f"{DIALOG} .codes li").count() == 10
+    page.get_by_role("button", name="I've Saved Them").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is on")', problems)
+    wait(page, "#two-step .pill.ok", problems)
+    assert re.sub(r"\s+", " ", card.locator("p.small").inner_text()) == "10 recovery codes left."
+    # New codes: the old ones no longer work; copied.
+    card.get_by_role("button", name="New Recovery Codes").click()
+    wait(page, f'{DIALOG}:has-text("New Recovery Codes")', problems)
+    assert "The old ones no longer work." in page.locator(DIALOG).inner_text()
+    page.locator(DIALOG).get_by_role("button", name="Copy").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Copied")', problems)
+    page.get_by_role("button", name="I've Saved Them").click()
+    wait(page, DIALOG, problems, state="detached")
+    # Off, once the password is given again.
+    asks_once(page, "**/ui/api/profile/two-step/off")
+    card.get_by_role("button", name="Turn Off").click()
+    wait(page, "#f-two-step-password", problems)
+    page.fill("#f-two-step-password", "not the password")
+    card.get_by_role("button", name="Turn Off").click()
+    wait(page, '#two-step .notice.bad:has-text("That is not your password.")', problems)
+    page.fill("#f-two-step-password", JOINED_PW)
+    card.get_by_role("button", name="Turn Off").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is off")', problems)
+    wait(page, "#two-step .pill:text-is('off')", problems)
+    assert page.locator("#f-two-step-password").count() == 0
+    assert [p for p in problems if not p.startswith(("403 for", "401 for"))] == []
+    page.close()
+
+
+def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
+    h = household
+    join(h, "ada", "Ada Assumes")
+    page, problems = signed_in_as(browser, h, "ada", "/ui/profile", "#f-general-inflation")
+    form = "form.card:has(h3:text-is('Assumptions'))"
+    first_return = page.locator(f'{form} input[aria-label$=" expected return"]').first
+    first_volatility = page.locator(f'{form} input[aria-label$=" volatility"]').first
+    first_return.fill("")
+    page.click(f"{form} button.primary")
+    wait(page, f"{form} td .err", problems)
+    first_return.fill("6.5")
+    first_volatility.fill("14")
+    page.fill("#f-general-inflation", "2.8")
+    page.fill("#f-education-inflation", "4.5")
+    models = page.eval_on_selector_all("#f-bitcoin-model option", "os => os.map((o) => o.value)")
+    chosen = page.input_value("#f-bitcoin-model")
+    other = next(m for m in models if m != chosen)
+    page.select_option("#f-bitcoin-model", other)
+    page.click(f"{form} button.primary")
+    wait(page, f'{SAVED_TOAST}:has-text("Saved · projections recompute when opened")', problems)
+    c = their_client(h, "ada")
+    figures = c.get("/ui/api/assumptions").json()["figures"]
+    c.close()
+    assert (figures["inflation"], figures["educationInflation"]) == (2.8, 4.5)
+    assert figures["bitcoinModel"] == other
+    first = next(iter(figures["classes"].values()))
+    assert (first["return"], first["volatility"]) == (6.5, 14)
+    assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()
+
+
+def test_a_statement_line_ignored_is_taken_back(browser, household):
+    # Lines are ignored from a statement's import (S1.3.3.4); the list here is the test's own.
+    h = household
+    lines = [{"institution": "Empower", "kind": "brokerage", "start": "employer match"},
+             {"institution": "UMB Bank", "kind": "bank", "start": "daily balance"}]  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route(
+        "**/ui/api/statement-layouts/ignored",
+        lambda route: route.fulfill(json={"items": lines, "total": len(lines)}),
+    )
+    forgot = []
+
+    def forget(route):
+        forgot.append(route.request.post_data_json)
+        if len(forgot) == 1:  # the first refused, as a server busy elsewhere would
+            route.fulfill(status=409, json={"code": "busy", "detail": "Try again in a moment."})
+            return
+        lines.pop(0)
+        route.continue_()
+
+    page.route("**/ui/api/statement-layouts/ignored/forget", forget)
+    page.goto(h.base + "/ui/profile")
+    card = "[data-help=ignored-statement-lines]"
+    wait(page, f"{card} .list-item", problems)
+    rows = page.locator(f"{card} .list-item").all_inner_texts()
+    assert [re.sub(r"\s+", " ", x) for x in rows] == [
+        "“employer match” Empower · brokerage statements Remove",
+        "“daily balance” UMB Bank · bank and card statements Remove",
+    ]
+    page.locator(f"{card} .list-item").first.get_by_role("button", name="Remove").click()
+    assert page.locator("#confirm-title").inner_text() == (
+        "Stop Ignoring Lines Starting “employer match”?"
+    )
+    page.get_by_role("button", name="No", exact=True).click()
+    assert forgot == []
+    page.locator(f"{card} .list-item").first.get_by_role("button", name="Remove").click()
+    page.get_by_role("button", name="Yes", exact=True).click()
+    wait(page, f'{SAVED_TOAST}:has-text("Try again in a moment.")', problems)
+    page.locator(f"{card} .list-item").first.get_by_role("button", name="Remove").click()
+    page.get_by_role("button", name="Yes", exact=True).click()
+    words = "Lines starting “employer match” are read again"
+    wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
+    wait(page, f'{card} .list-item:has-text("employer match")', problems, state="detached")
+    assert forgot == 2 * [
+        {"institution": "Empower", "kind": "brokerage", "start": "employer match"}
+    ]
+    assert [p for p in problems if not p.startswith("409 for")] == []
+    page.close()
+
+
+def test_a_profile_that_fails_to_load_says_so(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/profile", lambda route: route.fulfill(status=500, json={}))
+    page.goto(h.base + "/ui/profile")
+    wait(page, "main .notice.bad", problems)
+    assert [p for p in problems if "500 for" not in p] == []
+    page.close()

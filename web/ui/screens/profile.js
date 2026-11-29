@@ -298,10 +298,10 @@ function RelationshipDialog({ close, me, r }) {
   useDialogGuide('dialog-relationship');
   const persons = useApi('/persons');
   const admin = !!session.value?.user?.admin;
-  // A stored relationship, read from the side of the first person shown.
+  // A stored relationship, read from the user's side: Profile lists their own alone.
   const start = () => {
     if (!r) return { who: me, relation: 'spouse', other: '', fromDate: '', toDate: '', label: '' };
-    const who = r.person1.id === me || r.person2.id === me ? me : r.person1.id;
+    const who = me;
     const otherId = who === r.person1.id ? r.person2.id : r.person1.id;
     const relation = r.relation === 'child'
       ? (r.person1.id === who ? 'parent-of' : 'child-of')
