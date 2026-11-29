@@ -99,3 +99,30 @@ def test_a_charts_table_stays_when_the_chart_library_arrives_after_the_click(
     finally:
         made(remove(h.c, "Prjct", h.c.get(f"/ui/api/projections/{other['id']}").json(),
                     confirm=True))  # fmt: skip
+
+
+def test_a_charts_table_marks_what_a_series_has_no_figure_for(browser, household):
+    """S12.8: a table puts each series in a column; where one has no figure for a row (a
+    benchmark with no prices yet, a projection running fewer years than another), its cell
+    says so (—), never a figure from elsewhere."""
+    h = household
+    retire = h.c.get(f"/ui/api/projections/{h.extra['retire']['id']}").json()["inputs"]
+    longer = made(make(h.c, "Prjct", name="Chart table longer", goal="retirement",
+                       builtOn={"kind": "typed", "amount": 1000},
+                       inputs={**retire, "horizonAge": 105}))  # fmt: skip
+    try:
+        for path, heading in (
+            (f"/ui/portfolios/{h.extra['portfolio']['id']}/performance", "Value over Time"),
+            ("/ui/projections/compare", "Median Paths"),
+        ):
+            page, problems = signed_in(browser, h, path, f".card:has(h3:has-text('{heading}'))")
+            card = _card(page, heading)
+            wait(page, f".card:has(h3:has-text('{heading}')) .chart-box svg", problems)
+            card.locator("button", has_text="Show as table").click()
+            blank = card.locator("tbody td").filter(has_text="—")
+            expect(blank.first).to_be_visible(timeout=30_000)
+            assert problems == []
+            page.close()
+    finally:
+        made(remove(h.c, "Prjct", h.c.get(f"/ui/api/projections/{longer['id']}").json(),
+                    confirm=True))  # fmt: skip
