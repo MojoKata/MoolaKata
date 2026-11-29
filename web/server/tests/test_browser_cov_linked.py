@@ -79,14 +79,16 @@ def test_the_sidebar_folds_and_the_amounts_hide(page, link):
 
 
 def test_its_positions_and_a_budgets_tabs_show(page, link):
-    """S12.10.3: Positions over its shared accounts; a shared budget's month, trends, cash
-    flow and recurring, each as its copy has it."""
+    """S12.10.3: Positions holds each shared investing account's holdings, under its name;
+    a shared budget's month, trends, cash flow and recurring, each as its copy has it."""
     opened(page, link)
     items = api_items(page, f"/ui/api/linked/{link}/items")
     budget = next(i["id"] for i in items if i["kind"] == "budget")
     visit(page, f"/ui/linked/{link}/positions")
     page.wait_for_selector(".peer-strip")
-    page.wait_for_selector("main .content .card, main .content .empty, main .content .notice")
+    page.wait_for_selector('main .content h3:has-text("Mom\'s Retirement")')
+    assert page.locator("main .content h3", has_text="Joint checking").count() == 0
+    page.wait_for_selector("main .content table.t tbody tr")
     for tab in ("month", "trends", "cash-flow", "recurring"):
         visit(page, f"/ui/linked/{link}/budget/{budget}/{tab}")
         page.wait_for_selector(
