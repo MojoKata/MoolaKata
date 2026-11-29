@@ -33,11 +33,12 @@ from the earliest one reported, standing in for history before the first import,
 
 When they differ, the window between the last matching balance and this one is searched for what's
 suspect: identical rows on one day, amounts that changed between imports, gaps, and the first row
-where a CSV's running balance parts from MoolaKata's: check the transactions around that row.
+where a CSV's running balance parts from MoolaKata's, named by its date, payee and amount:
+**Open** shows it, and the transactions around it are the ones to check.
 
 ## Possible duplicate
 
-Two identical rows on one day. **Both Are Real** keeps both and remembers it; otherwise delete one
+Two identical rows on one day, or two rows the file gave the same id. **Both Are Real** keeps both and remembers it; otherwise delete one
 from Transactions.
 
 ## Accept as an Adjustment
@@ -48,7 +49,7 @@ Activity.
 ## Statement Values {#value-checks}
 
 A brokerage statement's ending value against what MoolaKata says the account was worth that day:
-cash and holdings at that day's prices. Within half a percent counts as a match.
+cash and holdings at that day's prices. Within half a percent or $1, whichever is more, counts as a match.
 
 ## Holdings check {#holdings-check}
 

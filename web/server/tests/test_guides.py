@@ -236,3 +236,22 @@ def test_the_alerts_guides_name_every_cause_the_alerts_task_raises():
     assert "a sync source failing" not in mock
     assert "the budget’s cash running short before payday" in mock
     assert "Brokerage, retirement, 529 and crypto accounts" in mock
+
+
+def test_the_reconcile_guides_say_the_rules_s1_11_sets():
+    """S1.11.3 names the first parting row; S1.11.5: a duplicate is also two rows a file gave
+    one id; S1.3.3.8.1: half a percent or $1, whichever is more; S1.11.7.1: the full
+    defaults; a card's import flips purchases only when its mapping says so."""
+    rec = sections("account-reconcile")
+    assert "named by its date, payee and amount" in rec["Mismatch"]
+    assert "or two rows the file gave the same id" in rec["Possible duplicate"]
+    assert "half a percent or $1, whichever is more" in rec["Statement Values {#value-checks}"]
+    expected = sections("account-settings")["Statements expected {#statements-expected}"]
+    for words in ("crypto exchanges", "donor-advised funds", "`cash`", "watched wallets",
+                  "physical assets"):  # fmt: skip
+        assert words in expected, words
+    card = " ".join((GUIDES / "account-credit-card.md").read_text().replace("\n> ", " ").split())
+    assert "flips them when its mapping says **Spending is positive**" in card
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "within half a percent counts" not in mock
+    assert "quarterly for 401(k)s, 403(b)s, 457(b)s, 529s and donor-advised funds" in mock

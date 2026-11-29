@@ -81,8 +81,9 @@ digits, from what the driver found on its first run; typed until then.
 ## Statements expected {#statements-expected}
 
 How often the institution issues statements: monthly, quarterly, yearly or none. Left as the type,
-it follows the account's type: monthly for banking, cards, brokerage, IRAs, HSAs and loans; quarterly
-for 401(k)s, 403(b)s, 457(b)s and 529s; none for accounts kept by hand. A statement is overdue once
+it follows the account's type: monthly for banking, cards, brokerage, crypto exchanges, IRAs, HSAs
+and loans; quarterly for 401(k)s, 403(b)s, 457(b)s, 529s and donor-advised funds; none for `cash`
+accounts and other accounts kept by hand, watched wallets and physical assets. A statement is overdue once
 its period has passed and a grace after it (15 days monthly, 30 quarterly, 60 yearly): an alert
 names the one missing, and clears when it arrives, read or kept. Once three statements or imports
 have arrived, MoolaKata proposes the interval they arrive at when it differs; dismissed, it isn't
