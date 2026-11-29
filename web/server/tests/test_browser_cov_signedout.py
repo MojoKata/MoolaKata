@@ -320,8 +320,17 @@ def test_the_two_step_code_switches_to_a_recovery_code_and_back(site, browser):
     page.locator("#f-code").fill("123456")
     page.get_by_role("button", name="Sign In", exact=True).click()
     heading(page, "Sign In")
+    # The card says why, in the server's words, and the form starts over from the password.
+    said = page.locator("main.auth .notice.bad")
+    said.wait_for()
+    assert said.inner_text() == "Too many wrong codes. Sign in again."
     assert page.locator("#f-password").input_value() == ""
     assert page.locator("#f-username-or-email").input_value() == "tess"
+    page.locator("#f-password").fill(GOOD)
+    page.get_by_role("button", name="Sign In", exact=True).click()
+    heading(page, "Two-Step Sign-In")
+    assert page.locator("#f-code").input_value() == ""
+    assert page.locator("main.auth .notice.bad").count() == 0
     assert unexpected(problems, "/ui/api/session/two-step") == []
     page.close()
 

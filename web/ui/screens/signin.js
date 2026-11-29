@@ -41,6 +41,7 @@ export default function SignIn() {
       if (info?.twoStepToken) {
         setTwoStep(info.twoStepToken);
         setCode('');
+        second.setError(null); // a new token: the last one's refusal goes with it
         setMode('code');
         return;
       }
@@ -55,7 +56,11 @@ export default function SignIn() {
       signedIn(await api.post('/session/two-step', { token: twoStep, code }));
     } catch (e) {
       if (/** @type {any} */ (e).code === 'two-step-expired') {
+        // The token is gone: the card starts over from the password, saying why (S10.1.6.3).
         setPassword('');
+        setCode('');
+        setRecovery(false);
+        signIn.setError(e);
         setMode('signin');
       }
       throw e;
