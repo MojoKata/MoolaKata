@@ -1,0 +1,354 @@
+"""A physical asset's items driven in headless Chromium (requirements S1.10): a new item as its
+account's type has it, the Valuation tab of a home with the loan it secures and its equity, a
+metal valued at spot, valuations and improvements added and refused at their lines, documents
+uploaded and removed, a sale as recorded and undone, and what one who only reads is shown."""
+
+import json
+
+import pytest
+from browser import made, signed_in, wait
+from edits import edit, make
+from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
+from test_receipts import png
+
+from moolakata.dev.waits import until
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_items")]
+
+
+def opened(page, problems, name: str) -> None:
+    """The item's dialog opened from its row, ready to save."""
+    page.click(f'tr:has-text("{name}") .row-tool')
+    wait(page, ".dialog footer button.primary:enabled", problems)
+
+
+def tab(page, problems, name: str) -> None:
+    page.click(f'.dialog [role=tab]:has-text("{name}")')
+    wait(page, f'.dialog [role=tab][aria-selected=true]:has-text("{name}")', problems)
+
+
+def sold(h, item_id: str, proceeds: str, fees: str = "0") -> None:
+    """The item's sale recorded (S1.10.5), the questions it asks answered yes."""
+    r = edit(h.c, "Item", f"/ui/api/items/{item_id}", confirm=True, soldOn="2025-02-01",
+             proceeds=proceeds, saleFees=fees)  # fmt: skip
+    assert r.status_code == 200, r.text
+
+
+def answered(page, pattern: str, change) -> None:
+    """The server's answer at `pattern`, changed by `change` (its body in, a body out)."""
+
+    def fulfil(route):
+        got = route.fetch()
+        route.fulfill(response=got, body=json.dumps(change(got.json())))
+
+    page.route(pattern, fulfil)
+
+
+@pytest.mark.parametrize(
+    ("kind", "category", "valued", "depreciation"),
+    [
+        ("precious-metals", "Coin", "spot", None),
+        ("vehicle", None, "depreciation", 12),
+        ("real-estate", None, "valuations", None),
+    ],
+)
+def test_a_new_item_starts_as_its_accounts_type_has_one(
+    browser, household, kind, category, valued, depreciation
+):
+    """S1.10.1: a metal starts a gold coin of one troy ounce valued at spot, a vehicle
+    depreciating 12% a year, a home on its valuations; each named by its own field."""
+    h = household
+    a = made(make(h.c, "Acct", name=f"New {kind}", type=kind))
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add an Item")
+    page.click('button:has-text("Add an Item")')
+    wait(page, ".dialog footer button.primary:enabled", problems)
+    page.fill("#f-name", f"A new {kind}")
+    page.fill("#f-acquired-on", "2024-02-01")
+    page.fill("#f-cost-basis", "1000")
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    page.locator(".toast", has_text=f"A new {kind} added").wait_for()
+    [row] = h.c.get(f"/ui/api/accounts/{a['id']}/items").json()["items"]
+    it = h.c.get(f"/ui/api/items/{row['id']}").json()
+    assert (it["category"], it["valuation"]) == (category, valued)
+    assert (it["depreciationRate"] and float(it["depreciationRate"])) == depreciation
+    if kind == "precious-metals":
+        assert (it["metal"], it["weightUnit"], float(it["unitWeight"])) == ("gold", "ozt", 1)
+    assert problems == []
+    page.close()
+
+
+def test_a_homes_valuation_tab_names_the_loan_it_secures_and_its_equity(browser, household):
+    """S1.10.3, S1.10.6: the home the mortgage is secured by names it, with what is owed, and
+    its equity; its valuations and improvements are listed, nothing saved."""
+    h = household
+    path = f"/ui/accounts/{h.extra['homes']['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("1428 Elm St") .row-tool')
+    opened(page, problems, "1428 Elm St")
+    tab(page, problems, "Valuation")
+    wait(page, ".dialog .chart-box", problems)
+    secures = page.locator(".dialog .list-item", has_text="Secures")
+    assert secures.locator("a").inner_text() == "Mortgage"
+    assert secures.locator("a").get_attribute("href") == f"/ui/accounts/{h.extra['mortgage']['id']}"
+    assert page.locator(".dialog .list-item", has_text="Equity").count() == 1
+    assert page.locator(".dialog .list-item", has_text="Kitchen remodel").count() == 1
+    assert page.locator(".dialog h4", has_text="Improvements").count() == 1
+    assert problems == []
+    page.close()
+
+
+def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser, household):
+    """S1.10.6: a valuation or an improvement refused at Save shows why on its own line, and
+    the Valuation tab, where they are, comes forward from whichever tab was open; each is
+    removed from the draft by its line's button."""
+    h = household
+    homes = made(make(h.c, "Acct", name="Cov homes", type="real-estate"))
+    made(make(h.c, "Item", accountId=homes["id"], name="Shore house", acquiredOn="2020-06-01",
+              costBasis="300000"))  # fmt: skip
+    path = f"/ui/accounts/{homes['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("Shore house") .row-tool')
+    opened(page, problems, "Shore house")
+    tab(page, problems, "Valuation")
+    ahead = "2999-01-01"
+    page.fill("#x-valuation-value", "350000")
+    page.fill("#x-valuation-date", ahead)
+    page.select_option("#x-valuation-source", "appraisal")
+    page.click('.dialog button:has-text("Add"):not(:has-text("Improvement"))')
+    row = page.locator(".dialog .list-item", has_text="Appraisal")
+    row.wait_for()
+    page.fill("#x-improvement-description", "New roof")
+    page.fill("#x-improvement-amount", "18000")
+    page.fill("#x-improvement-date", ahead)
+    page.click('.dialog button:has-text("Add Improvement")')
+    roof = page.locator(".dialog .list-item", has_text="New roof")
+    roof.wait_for()
+    tab(page, problems, "Notes")
+    page.click(".dialog footer button.primary")
+    wait(page, '.dialog [role=tab][aria-selected=true]:has-text("Valuation")', problems)
+    wait(page, '.dialog .list-item:has-text("Appraisal") .err', problems)
+    assert row.locator(".err").inner_text() == "Not after today."
+    assert roof.locator(".err").inner_text() == "Not after today."
+    # Each taken out of the draft, the item saves as it was.
+    page.click('.dialog button[aria-label="Remove New roof"]')
+    page.click('.dialog button[aria-label^="Remove the "][aria-label$=" valuation"]')
+    assert roof.count() == 0 and row.count() == 0
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    page.locator(".toast", has_text="Saved").wait_for()
+    assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()
+
+
+def test_a_metal_valued_at_spot_shows_its_ounces_spot_and_premium(browser, household):
+    """S1.10.2: a metal valued at spot shows its fine ounces at the spot price and its
+    selling premium, or that it waits for a price; it keeps no valuations. The account's
+    summary names each metal's spot and average cost, or that no spot price is in yet."""
+    h = household
+    vault = made(make(h.c, "Acct", name="Vault", type="precious-metals"))
+    made(make(h.c, "Item", accountId=vault["id"], name="Eagles", acquiredOn="2021-03-01",
+              costBasis="3800", valuation="spot", metal="gold", quantity="2", unitWeight="1",
+              weightUnit="ozt", purity=".9167", sellPremium="2", category="Coin"))  # fmt: skip
+    path = f"/ui/accounts/{vault['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("Eagles") .row-tool')
+    card = page.locator(".card", has=page.locator("h3", has_text="Gold"))
+    assert "no spot price yet" in card.locator("h3").inner_text()
+    opened(page, problems, "Eagles")
+    tab(page, problems, "Valuation")
+    spot = page.locator(".dialog p.small.dim", has_text="fine oz")
+    assert "spot, once a price is in" in spot.inner_text()
+    assert "2.00% when selling" in spot.inner_text()
+    assert page.locator(".dialog h4", has_text="Valuations").count() == 0
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+
+    # With a spot price in: the summary and the item at it, the premium left out at none.
+    def priced(body):
+        if "metals" in body:
+            for m in body["metals"]:
+                m.update(spot="2400", spotAsOf="2026-11-02", averageCost="1900")
+            return body
+        return {**body, "spot": "2400", "spotAsOf": "2026-11-02", "sellPremium": "0"}
+
+    answered(page, f"**/ui/api/accounts/{vault['id']}/items", priced)
+    answered(page, "**/ui/api/items/Item_*", priced)
+    page.reload()
+    wait(page, 'tr:has-text("Eagles") .row-tool', problems)
+    assert "spot" in card.locator("h3").inner_text()
+    assert "no spot price" not in card.locator("h3").inner_text()
+    assert card.locator(".kv > div", has_text="Average cost").locator(".v").inner_text() != "—"
+    opened(page, problems, "Eagles")
+    tab(page, problems, "Valuation")
+    text = spot.inner_text()
+    assert "spot on Nov 2, 2026" in text and "when selling" not in text
+    assert problems == []
+    page.close()
+
+
+def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, household, uploaded):  # noqa: F811
+    """S12.15.7: a file added is uploaded at once and listed by its name, kept with the item
+    when it saves; one removed is let go at the next save."""
+    h = household
+    coll = made(make(h.c, "Acct", name="Cov stamps", type="collectables"))
+    stamp = made(make(h.c, "Item", accountId=coll["id"], name="Penny Black",
+                      acquiredOn="2019-04-01", costBasis="900"))  # fmt: skip
+    path = f"/ui/accounts/{coll['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("Penny Black") .row-tool')
+    opened(page, problems, "Penny Black")
+    tab(page, problems, "Valuation")
+    assert page.locator(".dialog", has_text="No documents yet").count() == 1
+    page.locator("#f-item-files").set_input_files(
+        {"name": "stamp.png", "mimeType": "image/png", "buffer": png((90, 20, 160))}
+    )
+    doc = page.locator(".dialog .list-item", has_text="stamp.png")
+    doc.wait_for()
+    assert page.locator("#f-item-files").input_value() == ""
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    it = h.c.get(f"/ui/api/items/{stamp['id']}").json()
+    assert [d["fileName"] for d in it["documents"]] == ["stamp.png"]
+    # Opened again, it is listed by its name, and removed.
+    opened(page, problems, "Penny Black")
+    tab(page, problems, "Valuation")
+    doc.wait_for()
+    page.click('.dialog button[aria-label="Remove stamp.png"]')
+    assert doc.count() == 0
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    assert h.c.get(f"/ui/api/items/{stamp['id']}").json()["documents"] == []
+    assert problems == []
+    page.close()
+
+
+def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, household, uploaded):  # noqa: F811
+    """S9.6, S12.15.7: while files upload, the button says so; a refusal of the documents kept
+    (a receipt shared to read, which attaches nowhere) shows under them."""
+    h = household
+    coll = make(h.c, "Acct", name="Cov cards", type="collectables").json()
+    card = made(make(h.c, "Item", accountId=coll["id"], name="Rookie card",
+                     acquiredOn="2019-04-01", costBasis="40"))  # fmt: skip
+    path = f"/ui/accounts/{coll['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("Rookie card") .row-tool')
+    opened(page, problems, "Rookie card")
+    tab(page, problems, "Valuation")
+    held = []
+    page.route("**/ui/api/receipts", lambda route: held.append(route))
+    page.locator("#f-item-files").set_input_files(
+        {"name": "card.png", "mimeType": "image/png", "buffer": png((20, 160, 90))}
+    )
+    page.locator(".dialog label.btn", has_text="Uploading…").wait_for()
+    until(page, lambda: held, what="the upload held")
+    held[0].continue_()
+    page.locator(".dialog .list-item", has_text="card.png").wait_for()
+    page.unroute("**/ui/api/receipts")
+    why = "That receipt is shared with you to read: it can't be attached to anything else."
+    refused = {"status": 403, "code": "receipt-read-only", "detail": why,
+               "errors": [{"id": card["id"], "field": "receiptIds", "code": "receipt-read-only",
+                           "message": why}]}  # fmt: skip
+    page.route(
+        "**/ui/api/save",
+        lambda route: route.fulfill(
+            status=403, content_type="application/problem+json", body=json.dumps(refused)
+        ),
+    )
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog .err", problems)
+    assert page.locator(".dialog .err").inner_text() == why
+    assert [p for p in problems if not p.startswith("403 for")] == []
+    page.close()
+
+
+def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, household):
+    """S1.10.5, S8.13: a sale saved shows its day, proceeds less fees and its gain, a
+    collectable's pill; a personal-use loss its pill and Loss. Undone in the draft, it says the
+    sale goes once saved, and can be recorded again."""
+    h = household
+    coll = made(make(h.c, "Acct", name="Cov art", type="collectables"))
+    art = made(make(h.c, "Item", accountId=coll["id"], name="Etching", acquiredOn="2019-04-01",
+                    costBasis="900"))  # fmt: skip
+    sold(h, art["id"], "1500", "100")
+    cars = made(make(h.c, "Acct", name="Cov cars", type="vehicle"))
+    car = made(make(h.c, "Item", accountId=cars["id"], name="Sedan", acquiredOn="2019-04-01",
+                    costBasis="30000", valuation="valuations", personalUse=True))  # fmt: skip
+    sold(h, car["id"], "9000")
+
+    page, problems = signed_in(browser, h, f"/ui/accounts/{coll['id']}/items",
+                               'tr:has-text("Etching") .row-tool')  # fmt: skip
+    opened(page, problems, "Etching")
+    tab(page, problems, "Valuation")
+    wait(page, '.dialog h4:has-text("Sold")', problems)
+    assert page.locator(".dialog .list-item", has_text="Gain").count() == 1
+    assert page.locator(".dialog .pill", has_text="collectable").count() == 1
+    assert page.locator(".dialog .pill", has_text="personal").count() == 0
+    page.click('.dialog button:has-text("Undo the Sale")')
+    wait(page, '.dialog :text("The sale is undone when you save.")', problems)
+    page.click('.dialog button:has-text("Record the Sale…")')
+    wait(page, "#x-proceeds", problems)
+    page.keyboard.press("Escape")
+    page.locator('.dialog button:has-text("Discard")').click()
+    wait(page, ".dialog", problems, state="detached")
+
+    page.goto(h.base + f"/ui/accounts/{cars['id']}/items")
+    wait(page, 'tr:has-text("Sedan") .row-tool', problems)
+    opened(page, problems, "Sedan")
+    tab(page, problems, "Valuation")
+    wait(page, '.dialog h4:has-text("Sold")', problems)
+    assert page.locator(".dialog .list-item", has_text="Loss").count() == 1
+    assert page.locator(".dialog .pill", has_text="personal").count() == 1
+    assert page.locator(".dialog .pill", has_text="collectable").count() == 0
+    assert problems == []
+    page.close()
+
+
+def test_one_who_only_reads_sees_the_valuation_tabs_adds_off(browser, household):
+    """S12.19.1: an item read only shows its Add buttons off, with why, and no fields to add
+    with; a sale is not offered."""
+    h = household
+
+    def read_only(body):
+        return {**body, "access": {**body["access"], "writable": False}}
+
+    path = f"/ui/accounts/{h.extra['homes']['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("1428 Elm St") .row-tool')
+    answered(page, f"**/ui/api/items/{h.extra['home']['id']}", read_only)
+    page.click('tr:has-text("1428 Elm St") .row-tool')
+    wait(page, ".dialog [role=tab]", problems)
+    tab(page, problems, "Valuation")
+    wait(page, ".dialog .chart-box", problems)
+    for name in ("Add a Valuation", "Add Improvement", "Add", "Record the Sale…"):
+        b = page.locator(f'.dialog button:text-is("{name}"), .dialog button:has-text("{name}")')
+        assert b.first.get_attribute("aria-disabled") == "true", name
+        assert b.first.get_attribute("data-tip"), name
+    assert page.locator("#x-improvement-description").count() == 0
+    assert page.locator("#x-valuation-value").count() == 0
+    assert page.locator("#f-item-files").count() == 0
+    assert problems == []
+    page.close()
+
+
+def test_residence_lines_are_in_order_and_one_changed_to_no_end_runs_to_the_sale(
+    browser, household
+):
+    """S1.10.4: a home's residence periods are listed by their start, whatever order they were
+    added in; one changed with its end cleared runs to the sale."""
+    h = household
+    homes = made(make(h.c, "Acct", name="Cov lodges", type="real-estate"))
+    made(make(h.c, "Item", accountId=homes["id"], name="Ski lodge", acquiredOn="2019-06-01",
+              costBasis="200000"))  # fmt: skip
+    path = f"/ui/accounts/{homes['id']}/items"
+    page, problems = signed_in(browser, h, path, 'tr:has-text("Ski lodge") .row-tool')
+    opened(page, problems, "Ski lodge")
+    for start, end in (("2023-01-01", "2023-06-30"), ("2020-01-01", "2020-06-30"),
+                       ("2021-01-01", "2021-06-30")):  # fmt: skip
+        page.fill("#x-lived-from", start)
+        page.fill("#x-lived-until", end)
+        page.click('.dialog button:has-text("Add Period")')
+    lines = page.locator('.dialog .list-item:has(button[aria-label^="Change You, "])')
+    until(page, lambda: lines.count() == 3, what="three lines")
+    starts = [t.split(", ", 1)[1].split(" to ")[0] for t in lines.all_inner_texts()]
+    assert starts == ["Jan 1, 2020", "Jan 1, 2021", "Jan 1, 2023"]
+    page.click('.dialog button[aria-label^="Change You, Jan 1, 2023"]')
+    page.fill("#x-lived-until", "")
+    page.click('.dialog button:has-text("Change Period")')
+    wait(page, '.dialog .list-item:has-text("Jan 1, 2023 to the sale")', problems)
+    assert problems == []
+    page.close()
