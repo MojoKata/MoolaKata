@@ -17,8 +17,9 @@
                          REVIEW.md (how a review is run), mutation-testing.md (S17.5.12),
                          mutation-baseline.md and hardening/mutation/ (the CI baseline and
                          its survivors), external/ (copies of the outside documents the
-                         requirements rest on), mockups/ (MoolaKata-mock.html, and
-                         check.py, which opens its every view, S12.9)
+                         requirements rest on), mockups/ (MoolaKata-mock.html; check.py,
+                         which opens its every view; and MoolaKata-app.html, which
+                         web/ui/mockup/build.py writes there and git leaves out, S12.9)
    web/
      VERSION  dev.sh  release.sh  check  pins
      ui/                 index.html, deno.json, kit/ (the ui-kit, S17.3.10: its controls,

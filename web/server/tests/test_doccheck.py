@@ -115,3 +115,14 @@ def test_the_schema_md_in_the_repository_passes_its_prefix_checks():
     text = doccheck.SCHEMA.read_text()
     assert text.count("\n| Prefix ") == 1
     assert doccheck.prefix_problems(text) == []
+
+
+def test_s17_1_s_layout_names_the_generated_mockup_where_the_build_writes_it():
+    """The generated mockup is not tracked, so the test above can't ask for it; S12.9 has
+    `web/ui/mockup/build.py` write it into `docs/mockups/`, and the layout says so."""
+    layout = (doccheck.REQ / "S17-implementation-01-layout.md").read_text()
+    entry = layout.split("\n   docs/", 1)[1].split("\n   web/", 1)[0]
+    mockups = " ".join(entry.split("mockups/ (", 1)[1].split())
+    assert "MoolaKata-app.html" in mockups
+    assert "web/ui/mockup/build.py" in mockups
+    assert "S12.9" in mockups
