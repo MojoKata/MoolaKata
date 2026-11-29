@@ -1,0 +1,179 @@
+"""The Receipts screen driven in headless Chromium (requirements S9): files chosen or dropped
+are uploaded, one opening its receipt, the count being read shown meanwhile; the inbox and the
+search say what they found, and a list that fails to load says why. The receipts a test
+uploads are deleted after it, so the household is as it was."""
+
+import base64
+import json
+
+import pytest
+from browser import signed_in, wait
+from edits import drop
+from test_receipts import png
+
+from moolakata.dev.waits import eventually
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_receipts")]
+
+FAILED = json.dumps(
+    {"status": 500, "code": "internal", "detail": "Something broke.", "errorId": "err_t"}
+)
+
+
+def failing(route):
+    route.fulfill(status=500, content_type="application/json", body=FAILED)
+
+
+@pytest.fixture
+def uploaded(household):
+    """The ids of the receipts a test uploaded, deleted once their reading ends."""
+    h = household
+    before = {r["id"] for r in h.c.get("/ui/api/receipts", params={"limit": 500}).json()["items"]}
+    yield
+    after = h.c.get("/ui/api/receipts", params={"limit": 500}).json()["items"]
+    for r in after:
+        if r["id"] in before:
+            continue
+        path = f"/ui/api/receipts/{r['id']}"
+        eventually(
+            lambda path=path: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
+            timeout=60,
+            what="the uploaded receipt read",
+        )
+        assert drop(h.c, "Rcpt", path, confirm=True).status_code == 200
+
+
+def test_one_file_chosen_is_uploaded_and_opens_its_receipt(browser, household, uploaded):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page.locator("#f-receipt-files").set_input_files(
+        {"name": "lunch.png", "mimeType": "image/png", "buffer": png((10, 200, 30))}
+    )
+    wait(page, ".dialog", problems)
+    page.locator(".toast", has_text="Uploaded 1 receipt").wait_for()
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    page.get_by_role("button", name="Receipt lunch.png").wait_for()
+    assert page.locator("#f-receipt-files").input_value() == ""  # the same file can come again
+    assert problems == []
+    page.close()
+
+
+def test_files_dropped_are_uploaded_together(browser, household, uploaded):
+    """S9.1: two files dropped upload together and open nothing; the drop zone shows a file
+    over it, and not once it leaves."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    zone = page.locator("label.drop")
+    # Two pictures of their own: a file uploaded again is the receipt already kept.
+    data = [base64.b64encode(png(c)).decode() for c in ((40, 40, 200), (200, 40, 40))]
+    files = page.evaluate_handle(
+        """(data) => {
+            const t = new DataTransfer();
+            data.forEach((d, i) => {
+                const bytes = Uint8Array.from(atob(d), (c) => c.charCodeAt(0));
+                t.items.add(new File([bytes], ['one.png', 'two.png'][i], { type: 'image/png' }));
+            });
+            return t;
+        }""",
+        data,
+    )
+    zone.dispatch_event("dragover", {"dataTransfer": files})
+    page.locator("label.drop.over").wait_for()
+    zone.dispatch_event("dragleave")
+    page.locator("label.drop:not(.over)").wait_for()
+    zone.dispatch_event("dragover", {"dataTransfer": files})
+    zone.dispatch_event("drop", {"dataTransfer": files})
+    page.locator(".toast", has_text="Uploaded 2 receipts").wait_for()
+    page.locator("label.drop:not(.over)").wait_for()
+    assert page.locator(".dialog").count() == 0
+    for name in ("one.png", "two.png"):
+        page.get_by_role("button", name=f"Receipt {name}").wait_for()
+    assert problems == []
+    page.close()
+
+
+def test_a_drop_of_nothing_uploads_nothing(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    shown = page.locator(".receipts .receipt").count()
+    page.locator("label.drop").dispatch_event("drop")  # no files with it at all
+    empty = page.evaluate_handle("() => new DataTransfer()")
+    page.locator("label.drop").dispatch_event("drop", {"dataTransfer": empty})
+    page.locator("label.drop:not(.over)").wait_for()
+    assert page.locator(".toast").count() == 0
+    assert page.locator(".receipts .receipt").count() == shown
+    assert problems == []
+    page.close()
+
+
+def test_the_inbox_and_a_search_say_what_they_found(browser, household):
+    """S12.19.2: a search that matches nothing says so, in the inbox too, where a receipt
+    attached to nothing still waits; the receipt read off its file is found by its payee."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page.get_by_role("group", name="Show").get_by_role("button", name="Inbox").click()
+    page.get_by_role("button", name="Receipt Blue Bottle").wait_for()
+    search = page.get_by_label("Search receipts")
+    search.fill("no receipt says this")
+    wait(page, "text=No receipt matches", problems)
+    page.get_by_role("group", name="Show").get_by_role("button", name="All").click()
+    wait(page, "text=No receipt matches", problems)
+    search.fill("Blue Bottle")
+    page.get_by_role("button", name="Receipt Blue Bottle").wait_for()
+    page.get_by_role("button", name="Receipt Blue Bottle").click()
+    wait(page, ".dialog", problems)
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_a_list_that_fails_to_load_says_why(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/accounts", ".side")
+    page.route("**/ui/api/receipts?*", failing)
+    page.locator(".side").get_by_role("link", name="Receipts").click()
+    wait(page, ".notice.bad", problems)
+    assert page.locator(".notice.bad").inner_text() == "Something broke. (err_t)"
+    assert [p for p in problems if "/ui/api/receipts" not in p] == []
+    page.close()
+
+
+def test_the_receipts_being_read_are_counted(browser, household):
+    """S9.2: while receipts are read, the toolbar counts them and each card says so. The
+    reader is quicker than a test can look, so the list's answer says one is waiting."""
+    h = household
+
+    def waiting(route):
+        answer = route.fetch()
+        body = answer.json()
+        body["items"][0]["readStatus"] = "waiting"
+        route.fulfill(response=answer, body=json.dumps(body))
+
+    page, problems = signed_in(browser, h, "/ui/accounts", ".side")
+    page.route("**/ui/api/receipts?*", waiting)
+    page.locator(".side").get_by_role("link", name="Receipts").click()
+    wait(page, ".toolbar .pill.info", problems)
+    assert page.locator(".toolbar .pill.info").inner_text() == "1 being read"
+    assert page.locator(".receipts .receipt .pill.info", has_text="Reading…").count() == 1
+    assert problems == []
+    page.close()
+
+
+def test_no_receipts_at_all_and_an_empty_inbox_say_so(browser, household):
+    """S12.19.2: the list's answer stood in for a household with none."""
+    h = household
+
+    def none(route):
+        answer = route.fetch()
+        route.fulfill(response=answer, body=json.dumps({**answer.json(), "items": [], "total": 0}))
+
+    page, problems = signed_in(browser, h, "/ui/accounts", ".side")
+    page.route("**/ui/api/receipts?*", none)
+    page.locator(".side").get_by_role("link", name="Receipts").click()
+    wait(page, "text=No receipts yet", problems)
+    page.get_by_role("group", name="Show").get_by_role("button", name="Inbox").click()
+    wait(page, "text=The inbox is empty", problems)
+    assert problems == []
+    page.close()

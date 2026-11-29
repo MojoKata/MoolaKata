@@ -69,7 +69,7 @@ export default function Receipts() {
       ? html`<${Loading} lines=${4} />`
       : !rows.length
       ? html`<${Empty}>${
-        show === 'inbox' ? 'The inbox is empty' : q ? 'No receipt matches' : 'No receipts yet'
+        q ? 'No receipt matches' : show === 'inbox' ? 'The inbox is empty' : 'No receipts yet'
       }</${Empty}>`
       : html`<div class="receipts mt">${
         rows.map((r) =>
