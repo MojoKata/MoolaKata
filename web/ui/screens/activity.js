@@ -29,7 +29,10 @@ export default function Activity() {
   const first = d?.items?.[0]?.id;
   useEffect(() => {
     if (first && page === 1) {
-      api.get('/activity/newer', { since: first }).then((r) => setNewer(r.count), () => {});
+      api.get('/activity/newer', { since: first, account: account || undefined }).then(
+        (r) => setNewer(r.count),
+        () => {},
+      );
     }
   }, [first, Object.values(changes.value).reduce((a, b) => a + b, 0)]);
   return html`

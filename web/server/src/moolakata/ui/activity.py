@@ -277,6 +277,15 @@ def _visible(s, c: Caller):
     return exists().where(v.c.targetId == Activity.id, v.c.userId == c.id)
 
 
+def _filtered(q, account: str | None, person: str | None):
+    """The list's filters: entries about an account, or done by a person."""
+    if account:
+        q = q.where(Activity.subjectKind == "account", Activity.subjectId == account)
+    if person:
+        q = q.where(Activity.actorId == person)
+    return q
+
+
 @router.get("/activity", response_model=Page[ActivityItem])
 def list_activity(
     request: Request,
@@ -286,11 +295,7 @@ def list_activity(
     person: str | None = None,
 ):
     with server(request).db.read(user=c.id) as s:
-        q = select(Activity).where(_visible(s, c))
-        if account:
-            q = q.where(Activity.subjectKind == "account", Activity.subjectId == account)
-        if person:
-            q = q.where(Activity.actorId == person)
+        q = _filtered(select(Activity).where(_visible(s, c)), account, person)
         page, total = paging.query(s, q.order_by(Activity.at.desc(), Activity.id.desc()))
         names = _names(s, page)
         users = {u.id: u for u in s.scalars(select(User))}
@@ -315,8 +320,15 @@ def list_activity(
 
 
 @router.get("/activity/newer", response_model=Newer)
-def newer(request: Request, c: Caller = Depends(caller), since: str = Query(...)):
-    """How many entries arrived after one the page shows: the +N new pill (S12.1.3)."""
+def newer(
+    request: Request,
+    c: Caller = Depends(caller),
+    since: str = Query(...),
+    account: str | None = None,
+    person: str | None = None,
+):
+    """How many entries arrived after one the page shows: the +N new pill (S12.1.3), of those
+    the list's filters keep."""
     with server(request).db.read(user=c.id) as s:
         first = s.get(Activity, since)
         if first is None:
@@ -325,6 +337,7 @@ def newer(request: Request, c: Caller = Depends(caller), since: str = Query(...)
             _visible(s, c),
             or_(Activity.at > first.at, and_(Activity.at == first.at, Activity.id > first.id)),
         )
+        q = _filtered(q, account, person)
         return Newer(count=len(s.scalars(q).all()))
 
 
