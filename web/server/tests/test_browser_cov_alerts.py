@@ -9,6 +9,7 @@ import pytest
 from browser import months_back, signed_in, wait
 from edits import change, make, remove, saved, terms
 from joined import join, signed_in_as, their_client
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import eventually
 
@@ -72,8 +73,8 @@ def test_leave_them_out_from_the_alert_resolves_it(browser, household, left_out)
     wait(page, done, problems)
     assert page.locator(f"{done} .pill.ok").inner_text() == "resolved"
     assert ": the rows were left out" in page.locator(f"{done} .row-more").inner_text()
-    assert page.locator(done).get_by_role("button").count() == 0
-    assert page.locator(row).count() == 0
+    expect(page.locator(done).get_by_role("button")).to_have_count(0)
+    expect(page.locator(row)).to_have_count(0)
     assert problems == []
     page.close()
 
@@ -113,6 +114,6 @@ def test_alerts_that_fail_to_load_say_so(browser, household):
     page.route("**/ui/api/alerts", lambda route: route.fulfill(status=500, json={}))
     page.goto(h.base + "/ui/alerts")
     wait(page, "main .notice.bad", problems)
-    assert page.locator(OPEN).count() == 0
+    expect(page.locator(OPEN)).to_have_count(0)
     assert [p for p in problems if "500 for" not in p] == []
     page.close()

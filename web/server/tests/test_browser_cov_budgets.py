@@ -9,6 +9,7 @@ import re
 import pytest
 from browser import SAVED_TOAST, made, months_back, signed_in, wait
 from edits import change, make, remove, saved
+from playwright.sync_api import expect
 from test_budgets import save_plan
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-budgets")]
@@ -111,7 +112,8 @@ def test_spending_outside_the_plan_and_a_transfer_out_are_shown_and_sorted(brows
     assert "$70.00" in row.inner_text()
     moved = '.card:has(h3:text-is("Left or Entered the Budget"))'
     wait(page, moved, problems)
-    assert "Cov checking → Savings" in page.locator(moved).inner_text()
+    name = h.c.get(f"/ui/api/accounts/{savings['id']}").json()["name"]
+    assert f"Cov checking → {name}" in page.locator(moved).inner_text()
     page.locator(moved).get_by_role("button", name="Sort").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     page.click(".dialog-x")
@@ -226,8 +228,12 @@ def test_the_budgets_accounts_change_from_a_month_and_where_money_comes_from(
     wait(page, f'{DIALOG}:has-text("Cov budget: Settings") input[type=checkbox]', problems)
     assert "A tracking budget: it keeps its method." in page.locator(DIALOG).inner_text()
     picker = page.locator(f"{DIALOG} fieldset").first
+    # The household's savings by its name now: other tests rename it.
+    savings = h.c.get(f"/ui/api/accounts/{h.extra['savings']['id']}").json()["name"]
     picker.locator("label.list-item", has_text="Cov card").locator("input").check()
-    picker.locator("label.list-item", has_text="Savings").locator("input").check()
+    picker.locator("label.list-item", has_text=re.compile(rf"^\s*{re.escape(savings)}")).locator(
+        "input"
+    ).check()
     counts = f"{DIALOG} #x-the-change-counts-from"
     wait(page, counts, problems)
     options = page.locator(f"{counts} option").all_inner_texts()
@@ -237,9 +243,11 @@ def test_the_budgets_accounts_change_from_a_month_and_where_money_comes_from(
     wait(page, '.help [data-anchor="counts-from"].active', problems)
     page.select_option(counts, "start")
     page.select_option(f"{DIALOG} [aria-label='Cov card: paid from']", cov["acct"]["id"])
-    page.select_option(f"{DIALOG} [aria-label='Savings: moved from']", cov["acct"]["id"])
+    page.select_option(f"{DIALOG} [aria-label='{savings}: moved from']", cov["acct"]["id"])
     # Savings taken out again, before it was saved: it never counted.
-    picker.locator("label.list-item", has_text="Savings").locator("input").uncheck()
+    picker.locator("label.list-item", has_text=re.compile(rf"^\s*{re.escape(savings)}")).locator(
+        "input"
+    ).uncheck()
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     rows = h.c.get(f"/ui/api/budgets/{cov['budget']['id']}/accounts").json()["items"]
@@ -259,9 +267,14 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
     wait(page, f'{DIALOG}:has-text("New Budget") #f-name', problems)
     page.fill(f"{DIALOG} #f-name", "Cov from history")
     picker = page.locator(f"{DIALOG} fieldset").first
-    picker.locator("label.list-item", has_text="Checking").first.locator("input").check()
+    checking = h.c.get(f"/ui/api/accounts/{h.checking['id']}").json()["name"]
+    picker.locator(
+        "label.list-item", has_text=re.compile(rf"^\s*{re.escape(checking)}")
+    ).first.locator("input").check()
     picker.locator("label.list-item", has_text="Cov checking").locator("input").check()
-    picker.locator("label.list-item", has_text="Checking").first.locator("input").uncheck()
+    picker.locator(
+        "label.list-item", has_text=re.compile(rf"^\s*{re.escape(checking)}")
+    ).first.locator("input").uncheck()
     page.select_option(f"{DIALOG} #f-estimate-from-history", "3")
     page.get_by_role("button", name="Make It").click()
     wait(page, f'{SAVED_TOAST}:has-text("Budget made")', problems)
@@ -391,7 +404,7 @@ def test_where_the_reserves_money_is_kept_as_the_accounts_own_and_assigned(brows
     page, problems = signed_in(browser, h, f"/ui/budgets/{b['id']}/where", card)
     text = re.sub(r"\s+", " ", page.locator(card).inner_text())
     assert "Withdrawals this month 0 of 1 allowed" in text
-    assert page.locator(f"{card} .pill:has-text('scenario')").count() == 1
+    expect(page.locator(f"{card} .pill:has-text('scenario')")).to_have_count(1)
     page.locator(card).get_by_role("button", name="Keep as the Account's Own").first.click()
     wait(page, f'{SAVED_TOAST}:has-text("Kept as the account\'s own")', problems)
     page.locator(card).get_by_role("button", name="Assign").first.click()

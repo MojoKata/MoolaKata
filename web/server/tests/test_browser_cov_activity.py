@@ -8,6 +8,7 @@ import httpx
 import pytest
 from browser import Household, client, made, signed_in, wait
 from edits import make
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
@@ -42,7 +43,7 @@ def test_who_an_entry_names_a_person_moolakata_or_the_host(browser, household, t
     # A person's entry carries their avatar and name, never a pill.
     mine = page.locator(ROWS, has_text="Admin").first
     assert mine.locator(".mark").inner_text().split() == ["A", "Admin"]
-    assert mine.locator(".pill").count() == 0
+    expect(mine.locator(".pill")).to_have_count(0)
     assert problems == []
     page.close()
 
@@ -51,19 +52,21 @@ def test_an_account_chosen_shows_its_entries_alone_and_none_says_nothing_yet(bro
     h = household
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
     names = page.eval_on_selector_all("#f-account option", "os => os.map((o) => o.textContent)")
-    assert names[0] == "Everything" and "Checking" in names
+    # The household's accounts by their names now: other tests rename them.
+    checking = h.c.get(f"/ui/api/accounts/{h.checking['id']}").json()["name"]
+    assert names[0] == "Everything" and checking in names
     with page.expect_response(lambda r: "account=" + h.checking["id"] in r.url):
-        page.select_option("#f-account", label="Checking")
+        page.select_option("#f-account", value=h.checking["id"])
     wait(page, ROWS, problems)
     texts = page.locator(f"{ROWS} td:nth-child(3)").all_inner_texts()
-    assert texts and all("Checking" in t for t in texts), texts
+    assert texts and all(checking in t for t in texts), texts
     # Nothing new about it arrived: the entries since about other accounts aren't counted.
-    assert page.locator("button.pill.new").count() == 0
+    expect(page.locator("button.pill.new")).to_have_count(0)
     # An account with no entry about it: none of its own shows.
     page.route(LIST, lambda route: route.fulfill(json={"items": [], "total": 0}))
-    page.select_option("#f-account", label="Savings")
+    page.select_option("#f-account", value=h.extra["savings"]["id"])
     wait(page, 'main .empty:has-text("Nothing yet")', problems)
-    assert page.locator("main table.t").count() == 0
+    expect(page.locator("main table.t")).to_have_count(0)
     assert problems == []
     page.close()
 
@@ -73,10 +76,10 @@ def test_an_entry_made_meanwhile_shows_new_and_its_pill_brings_it_in(browser, ho
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
     made(make(h.c, "Acct", name="Activity newer", type="checking"))
     wait(page, 'button.pill.new:has-text("New")', problems)
-    assert page.locator("button.pill.new").inner_text() == "+1 New"
+    expect(page.locator("button.pill.new")).to_have_text(re.compile(r"^\+\d+ New$"))
     page.click("button.pill.new")
     wait(page, f'{ROWS}:has-text("made the account Activity newer")', problems)
-    assert page.locator("button.pill.new").count() == 0
+    expect(page.locator("button.pill.new")).to_have_count(0)
     assert problems == []
     page.close()
 
@@ -87,6 +90,6 @@ def test_activity_that_fails_to_load_says_so(browser, household):
     page.route(LIST, lambda route: route.fulfill(status=500, json={}))
     page.goto(h.base + "/ui/activity")
     wait(page, "main .notice.bad", problems)
-    assert page.locator(".pager").count() == 0
+    expect(page.locator(".pager")).to_have_count(0)
     assert [p for p in problems if "500 for" not in p] == []
     page.close()

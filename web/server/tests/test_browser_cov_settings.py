@@ -11,6 +11,7 @@ import re
 import pytest
 from browser import SAVED_TOAST, signed_in, wait
 from edits import save_settings
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import eventually
 
@@ -96,7 +97,7 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
         wait(page, DIALOG, problems, state="detached")
         page.locator(row).get_by_role("button", name="Remove").click()
         page.get_by_role("button", name="No", exact=True).click()
-        assert page.locator(row).count() == 1
+        expect(page.locator(row)).to_have_count(1)
         page.locator(row).get_by_role("button", name="Remove").click()
         page.get_by_role("button", name="Yes", exact=True).click()
         wait(page, f'{SAVED_TOAST}:has-text("{src["label"]} removed")', problems)
@@ -134,10 +135,10 @@ def test_with_every_source_added_there_is_none_to_add(browser, household):
     page.route("**/ui/api/price-sources", lambda route: route.fulfill(json=every))
     page.goto(h.base + "/ui/settings/prices")
     wait(page, "main table", problems)
-    assert page.locator('main td div:text-is("Refused: 401")').count() == len(v["available"])
+    expect(page.locator('main td div:text-is("Refused: 401")')).to_have_count(len(v["available"]))
     page.get_by_role("button", name="Add a Source").click()
     wait(page, f'{DIALOG} .empty:has-text("Every source MoolaKata ships is added")', problems)
-    assert page.get_by_role("button", name="Add the Source").is_disabled()
+    expect(page.get_by_role("button", name="Add the Source")).to_be_disabled()
     page.click(".dialog-x")
     assert problems == []
     page.close()
@@ -164,7 +165,7 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
             assert nums.input_value() == "1, two"
             nums.fill(", ".join(str(x) for x in many["shipped"]))
         # The year can't change while a change waits.
-        assert page.locator("#f-year").is_disabled()
+        expect(page.locator("#f-year")).to_be_disabled()
         box.fill(str(float(one["shipped"]) + 1))
         page.click(f"{form('Tax Tables')} button.primary")
         wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
@@ -221,7 +222,7 @@ def test_emails_waiting_and_set_aside_are_said_and_a_test_needs_a_host(browser, 
     assert said.endswith(": connection refused")
     hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
     assert hint.startswith("Set ") and hint.endswith(" by Admin.")
-    assert page.get_by_role("button", name="Send a Test Email").is_disabled()
+    expect(page.get_by_role("button", name="Send a Test Email")).to_be_disabled()
     # A password typed and cleared changes nothing.
     page.fill("#f-smtp-password", "secret")
     page.fill("#f-smtp-password", "")
@@ -269,7 +270,7 @@ def test_fewer_copies_than_the_days_kept_asks_for_the_phrase(browser, household)
     page.goto(h.base + "/ui/settings/backups")
     wait(page, "[data-help=copies-kept]", problems)
     assert ": failed (disk full)" in page.locator("main .notice.bad").inner_text()
-    assert page.locator('main td.num:text-is("2048 MB")').count() == 5
+    expect(page.locator('main td.num:text-is("2048 MB")')).to_have_count(5)
     page.locator("[data-help=copies-kept]").get_by_role("button", name="Change").click()
     wait(page, f"{DIALOG} #f-days-of-backups-kept", problems)
     page.fill(f"{DIALOG} #f-days-of-backups-kept", "4")
@@ -456,11 +457,11 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
     assert "Without the recovery phrase, nothing here or in a backup opens." in text
     assert ", on the host: set aside 1 receipt files and left 0 secrets" in text
     assert "The rotation didn't finish: re-encrypted under e5f6-a7b8" in text
-    assert page.locator("main .pill.warn:has-text('old key')").count() == 1
+    expect(page.locator("main .pill.warn:has-text('old key')")).to_have_count(1)
     assert "A re-encryption, brought by a rotation, waits for the restart" in text
     assert "After the restore of backup-1.tar: 1 receipts' files don't open" in text
     # Waiting for the restart, there is nothing to rotate or re-encrypt.
-    assert page.get_by_role("button", name="Rotate", exact=True).count() == 0
+    expect(page.get_by_role("button", name="Rotate", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Forget").click()
     assert page.locator("#confirm-title").inner_text() == f"Forget {fp}?"
     page.get_by_role("button", name="No", exact=True).click()

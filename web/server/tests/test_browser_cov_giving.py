@@ -11,6 +11,7 @@ import pytest
 from browser import SAVED_TOAST, made, signed_in, wait
 from edits import make, remove, share
 from joined import join, signed_in_as
+from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-giving")]
 
@@ -77,7 +78,7 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     wait(page, f"{DIALOG} #f-kind", problems)
     page.select_option(f"{DIALOG} #f-kind", "goods")
     wait(page, f'{DIALOG} label[for=f-amount]:text-is("Fair market value")', problems)
-    assert page.locator(f"{DIALOG} #f-from-account").count() == 0
+    expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
     page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
     page.fill(f"{DIALOG} #f-amount", "6,000")
     page.fill(f"{DIALOG} #f-description", "Upright piano")
@@ -117,7 +118,7 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
     # Cash alone, from the transaction: no account to choose.
     kinds = page.eval_on_selector_all(f"{DIALOG} #f-kind option", "os => os.map((o) => o.value)")
     assert kinds == ["cash"]
-    assert page.locator(f"{DIALOG} #f-from-account").count() == 0
+    expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
     assert page.input_value(f"{DIALOG} #f-amount") == "75.00"
     page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
     page.click(f"{DIALOG} footer button.primary")
@@ -193,7 +194,7 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     paid = page.locator(DIALOG).get_by_role("switch", name="Paid by the fund")
-    assert paid.get_attribute("aria-checked") == "true"
+    expect(paid).to_have_attribute("aria-checked", "true")
     assert "Deductible\nno" in page.locator(DIALOG).inner_text().replace("\t", "\n")
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
@@ -253,7 +254,7 @@ def test_a_fund_funded_from_an_investing_account_takes_shares_from_a_lot(browser
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     page.select_option(f"{DIALOG} #f-kind", "daf-contribution")
-    assert page.locator(f"{DIALOG} #f-organisation").count() == 0
+    expect(page.locator(f"{DIALOG} #f-organisation")).to_have_count(0)
     page.select_option(f"{DIALOG} #f-from-account", label="Brokerage")
     wait(page, f'{DIALOG} #f-lot option:has-text("VTI")', problems, state="attached")
     assert page.locator(f"{DIALOG} label[for=f-amount]").inner_text() == "Market value"

@@ -7,6 +7,7 @@ made, switched off, and the Admins group kept with an admin; and the screen's fa
 import pytest
 from browser import PASSWORD, SAVED_TOAST, client, signed_in, wait
 from joined import JOINED_PW, join, their_client
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
@@ -195,7 +196,7 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
     page.locator(row(USERS, "Tess Twostep")).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     # The email of one who joined is theirs to change.
-    assert page.locator(f"{DIALOG} #f-email").is_disabled()
+    expect(page.locator(f"{DIALOG} #f-email")).to_be_disabled()
     page.get_by_role("button", name="Reset Two-Step").click()
     wait(page, '.dialog:has-text("Reset Two-Step Sign-In")', problems)
     assert "This turns off two-step sign-in for Tess Twostep" in page.locator(DIALOG).inner_text()
@@ -252,8 +253,8 @@ def test_a_group_is_made_switched_off_and_the_admins_keep_an_admin(browser, hous
     # The built-in Admins group: its name fixed, no switch, and its last admin kept.
     page.locator(row(GROUPS, "Admins")).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
-    assert page.locator(DIALOG).get_by_label("Name", exact=True).is_disabled()
-    assert page.locator(DIALOG).get_by_role("switch", name="Active").count() == 0
+    expect(page.locator(DIALOG).get_by_label("Name", exact=True)).to_be_disabled()
+    expect(page.locator(DIALOG).get_by_role("switch", name="Active")).to_have_count(0)
     page.locator(f'{DIALOG} label:has(span.grow:text-is("Admin")) input').uncheck()
     page.click(f"{DIALOG} footer button.primary")
     words = "The Admins group must keep at least one active admin."
@@ -270,6 +271,6 @@ def test_users_that_fail_to_load_say_so(browser, household):
     page.route("**/ui/api/groups", lambda route: route.fulfill(status=500, json={}))
     page.goto(h.base + "/ui/users")
     wait(page, "main .notice.bad", problems)
-    assert page.locator(USERS).count() == 0
+    expect(page.locator(USERS)).to_have_count(0)
     assert [p for p in problems if "500 for" not in p] == []
     page.close()
