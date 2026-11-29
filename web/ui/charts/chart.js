@@ -492,6 +492,56 @@ export function FanChart({ label, years, p: p0, paths: paths0, marks = [] }) {
   `;
 }
 
+/**
+ * Several paths by year on one chart, each its own colour: projections' median paths side by
+ * side (S6.6). A year a path has no figure for (it runs shorter) is left blank.
+ * @param {{ label: string, years: number[],
+ *   paths: { name: string, color: string, values: (number | string | null)[] }[] }} p
+ */
+export function PathsChart({ label, years, paths: given }) {
+  const paths = given.map((x) => ({
+    ...x,
+    values: x.values.map((v) => v == null ? null : num(v)),
+  }));
+  const fmt = (/** @type {number | null} */ v) =>
+    v == null ? '—' : money(String(Math.round(v)), { cents: false });
+  return html`
+    <${Chart} label=${label} legend=${paths.map((x) => [x.name, x.color])}
+      head=${['Year', ...paths.map((x) => x.name)]}
+      rows=${years.map((y, i) => [String(y), ...paths.map((x) => fmt(x.values[i] ?? null))])}
+      deps=${[JSON.stringify([years, paths])]}
+      option=${(/** @type {(n: string) => string} */ t) => ({
+        grid: { left: 72, right: 16, top: 16, bottom: 28 },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: t('--bg-4'),
+          borderColor: t('--border-strong'),
+          textStyle: { color: t('--fg') },
+          valueFormatter: (/** @type {number} */ v) => fmt(v),
+        },
+        xAxis: {
+          type: 'category',
+          data: years.map(String),
+          axisLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted') },
+        },
+        yAxis: {
+          type: 'value',
+          splitLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted'), formatter: (/** @type {number} */ v) => short(v) },
+        },
+        series: paths.map((x) => ({
+          name: x.name,
+          type: 'line',
+          data: x.values,
+          symbol: 'none',
+          lineStyle: { color: t(x.color), width: 2 },
+          itemStyle: { color: t(x.color) },
+        })),
+      })} />
+  `;
+}
+
 /** A day as a year and its fraction: 2026-07-02 is about 2026.5. */
 const yearOf = (/** @type {string} */ day) => {
   const d = new Date(day + 'T00:00:00Z');

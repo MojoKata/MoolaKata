@@ -20,6 +20,15 @@ that day: its **baseline**.
 Projections that aren't active: what-ifs to compare, such as retiring at 60 against 65, or saving
 $500 more a month. **New Projection** starts one.
 
+## Compare {#compare}
+
+Two or more projections of one goal type side by side, such as retiring at 60, 62 and 65: each
+one's answer in a row, and their median paths on one chart. For retirement, the chance the money
+lasts and the median at retirement; for education, how much is funded, the median when school
+starts and the monthly saving that would fund it; for a savings target, the chance of reaching
+it, the median by the date and the monthly saving for a 90% chance. Choose the goal type, then
+the projections; each is worked out as it is when opened.
+
 ## Tracking
 
 For an active projection, the actual balance of what it is built on against its baseline: **on

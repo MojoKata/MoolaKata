@@ -500,6 +500,8 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
             "chance": chance,
             "target": _cents(target),
             "date": inputs.get("date"),
+            # The median by the date, which Compare sets beside another's (S6.6).
+            "atTarget": _cents(result.percentiles[50][idx]),
             "monthly": _cents(float(inputs["monthly"])),
             "neededMonthly": _cents(needed),
         }

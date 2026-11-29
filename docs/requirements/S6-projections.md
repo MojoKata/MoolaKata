@@ -120,7 +120,10 @@
    age by the shipped tax rules and the user's own tax rate on withdrawals. A projection's
    balances and withdrawals are before tax.
 6. **Scenarios compare** side by side, for example retiring at 60 against 65, or contributing
-   $500 more a month. Projections that are not active are the scenarios.
+   $500 more a month. Projections that are not active are the scenarios. **Compare** sets two or
+   more projections of one goal type side by side, active or not: each one's answer in a row
+   (its chance, its median at its target, and the monthly saving that would reach it) and their
+   median paths on one chart, each worked out as it is when opened.
 7. **Active projections** are the plans being followed.
    1. **At most one per subject**: one retirement projection per person or couple, one
       education projection per beneficiary, and one savings target per account: tracking

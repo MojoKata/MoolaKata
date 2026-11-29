@@ -555,6 +555,14 @@ def test_one_active_education_plan_per_beneficiary(jane):
     ]
 
 
+def test_a_savings_answer_gives_its_median_by_the_date(jane):
+    """S6.6: Compare sets a savings target's median by its date beside another's: the fan's
+    median in the year the date falls in, its last."""
+    p = _saving(jane, "By the date", {"kind": "typed", "amount": 20000})
+    r = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert r["answer"]["atTarget"] == r["percentiles"]["50"][-1] > 0
+
+
 def test_a_savings_target_names_every_account_it_shares(jane):
     """S6.7.1: the question names each account the two share, as a list."""
     from test_accounts import add, new_account

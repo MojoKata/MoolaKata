@@ -1,7 +1,8 @@
 // Projections (requirements S6): the active plans being followed and the scenarios, one at a
 // time below them with its fan or paths, its answer, the assumptions in full, and its inputs.
 // A model, not a forecast.
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
@@ -25,7 +26,7 @@ import {
 } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { ShareDialog } from '../components/share.js';
-import { FanChart, TimeChart } from '../charts/chart.js';
+import { FanChart, PathsChart, TimeChart } from '../charts/chart.js';
 import { copied, num } from '../kit/dec.js';
 import { Record as Rec, whyNot } from '../app/draft.js';
 import { DraftForm, saveNow, saveOne, useDraft } from '../components/draft-form.js';
@@ -63,6 +64,7 @@ const dollars = (v) => money(String(Math.round(num(v))), { cents: false });
 export default function Projections({ id }) {
   useTitle('Projections');
   useGuide('projections');
+  const loc = useLocation();
   const list = useList('/projections', {}, ['share']);
   const rows = /** @type {any[]} */ (list.data);
   if (list.error) return html`<${Failed} error=${list.error} />`;
@@ -74,7 +76,10 @@ export default function Projections({ id }) {
         location.assign(`/ui/projections/${p.id}`);
       }
     });
-  const current = rows.find((r) => r.id === id) || rows.find((r) => r.active) || rows[0];
+  const comparing = id === 'compare';
+  const current = comparing
+    ? null
+    : rows.find((r) => r.id === id) || rows.find((r) => r.active) || rows[0];
   const active = rows.filter((r) => r.active);
   const scenarios = rows.filter((r) => !r.active);
   const item = (/** @type {any} */ r) =>
@@ -94,14 +99,148 @@ export default function Projections({ id }) {
     <div class="grid g2">
       <div class="card"><h3>Active</h3>
         ${active.length ? active.map(item) : html`<${Empty}>None yet</${Empty}>`}</div>
-      <div class="card"><h3>Scenarios<span class="spacer"></span><button type="button"
-        class="btn sm" onClick=${create}><${Icon} name="plus" /> New Projection</button></h3>
+      <div class="card">
+        <h3>Scenarios<span class="spacer"></span><${Action} class="btn sm" why=${comparable(rows)
+          ? null
+          : 'Compare needs two or more projections of one goal type.'}
+        onClick=${() => loc.route('/ui/projections/compare')}>Compare</${Action}><button
+        type="button" class="btn sm" onClick=${create}><${Icon} name="plus" /> New
+        Projection</button></h3>
         ${scenarios.length ? scenarios.map(item) : html`<${Empty}>None</${Empty}>`}</div>
     </div>
-    ${current
+    ${comparing
+      ? html`<${Compare} rows=${rows} />`
+      : current
       ? html`<${Detail} key=${current.id} id=${current.id} reloadList=${list.reload} />`
       : html`<${Empty} action=${html`<button type="button" class="btn primary" onClick=${create}>
           <${Icon} name="plus" /> New Projection</button>`}>No projections yet</${Empty}>`}
+  `;
+}
+
+/** Whether some goal type has two or more projections to compare (S6.6). @param {any[]} rows */
+function comparable(rows) {
+  return Object.keys(GOAL).some((g) => rows.filter((r) => r.goal === g).length > 1);
+}
+
+// Each goal's figures in a row of Compare: its chance, its median at its target, and the
+// monthly saving that would reach it (S6.6, S6.2).
+const COMPARED = /** @type {Record<string, [string, string, string | null]>} */ ({
+  retirement: ['Chance the Money Lasts', 'Median at Retirement', null],
+  savings: ['Chance of the Target', 'Median by the Date', 'Monthly Saving for a 90% Chance'],
+  education: ['Funded', 'Median When School Starts', 'Monthly Saving to Fund It'],
+});
+const COLOURS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8'];
+
+/** @param {any} a @returns {[string, string, string | null]} */
+function compared(a) {
+  if (a.kind === 'retirement') {
+    return [
+      `${pct(a.chance)} to ${a.horizonAge}`,
+      `${dollars(a.atRetirement)} (${a.retireYear})`,
+      null,
+    ];
+  }
+  const needed = a.neededMonthly === null ? 'none reaches it' : dollars(a.neededMonthly);
+  if (a.kind === 'education') {
+    return [`${Math.round(num(a.funded))}%`, `${dollars(a.atStart)} (${a.firstYear})`, needed];
+  }
+  return [pct(a.chance), `${dollars(a.atTarget)} (${date(a.date)})`, needed];
+}
+
+/**
+ * Compare (S6.6): two or more projections of one goal type side by side, each one's answer
+ * in a row and their median paths on one chart, each worked out as it is when opened.
+ * @param {{ rows: any[] }} p
+ */
+function Compare({ rows }) {
+  useGuide('projections');
+  const goals = Object.keys(GOAL).filter((g) => rows.filter((r) => r.goal === g).length > 1);
+  const [goal, setGoal] = useState(goals[0] || 'retirement');
+  const of = rows.filter((r) => r.goal === goal);
+  const [picked, setPicked] = useState(/** @type {string[]} */ (of.map((r) => r.id)));
+  const chosen = of.filter((r) => picked.includes(r.id));
+  const [got, setGot] = useState(/** @type {Record<string, any>} */ ({}));
+  const [error, setError] = useState(/** @type {any} */ (null));
+  const want = chosen.map((r) => r.id).filter((i) => !got[i]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(want.map((i) => api.get(`/projections/${i}`))).then((xs) => {
+      if (live && xs.length) {
+        setGot((g) => ({ ...g, ...Object.fromEntries(xs.map((x) => [x.id, x])) }));
+      }
+    }, (e) => live && setError(e));
+    return () => {
+      live = false;
+    };
+  }, [want.join()]);
+  const choose = (/** @type {string} */ g) => {
+    setGoal(g);
+    setPicked(rows.filter((r) => r.goal === g).map((r) => r.id));
+  };
+  const flip = (/** @type {string} */ i) =>
+    setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i]);
+  const ready = chosen.map((r) => got[r.id]).filter(Boolean);
+  const cols = COMPARED[goal];
+  const years = [...new Set(ready.flatMap((x) => x.result.years))].sort((a, b) => a - b);
+  return html`
+    <div class="toolbar mt"><b style=${{ fontSize: '16px' }}>Compare</b>
+      <${Chips} label="Goal type" value=${goal} onChange=${choose}
+        options=${goals.map((g) => [g, GOAL[g][0]])} /></div>
+    <div class="card mt" data-help="compare">
+      <div class="chips" role="group" aria-label="Projections to compare">${of.map((r) =>
+        html`
+          <button type="button" class=${'chip' + (picked.includes(r.id) ? ' on' : '')}
+            aria-pressed=${picked.includes(r.id) ? 'true' : 'false'} onClick=${() => flip(r.id)}>${r
+              .name}</button>
+        `
+      )}</div>
+      ${error
+        ? html`<${Failed} error=${error} />`
+        : chosen.length < 2
+        ? html`<${Empty}>Choose two or more to compare</${Empty}>`
+        : ready.length < chosen.length
+        ? html`<${Loading} lines=${chosen.length} />`
+        : html`
+          <div class="table-wrap mt">
+            <table class="t">
+              <caption class="sr-only">Their answers</caption>
+              <thead>
+                <tr><th>Projection</th>${cols.filter(Boolean).map((c) =>
+                  html`<th class="num">${c}</th>`
+                )}</tr>
+              </thead>
+              <tbody>${ready.map((x) => {
+                const figs = compared(x.result.answer);
+                return html`<tr><td><a href=${`/ui/projections/${x.id}`}>${x.name}</a> <span
+                  class="pill">${x.active ? 'active' : 'scenario'}</span></td>${
+                  figs.slice(
+                    0,
+                    cols[2] ? 3 : 2,
+                  ).map((f) => html`<td class="num">${f}</td>`)
+                }</tr>`;
+              })}</tbody>
+            </table>
+          </div>
+        `}
+    </div>
+    ${!error && chosen.length > 1 && ready.length === chosen.length
+      ? html`
+        <div class="card mt">
+          <h3>Median Paths</h3>
+          <${PathsChart} label="Their median paths by year" years=${years} paths=${ready.map((
+            x,
+            i,
+          ) => ({
+            name: x.name,
+            color: COLOURS[i % COLOURS.length],
+            values: years.map((y) => {
+              const k = x.result.years.indexOf(y);
+              return k < 0 ? null : x.result.percentiles['50'][k];
+            }),
+          }))} />
+        </div>
+      `
+      : null}
   `;
 }
 
