@@ -11,15 +11,28 @@ the cause lasts and **resolves by itself** when the cause clears. The button bes
 fix it. **Dismiss** hides it for you alone; it stays open for anyone else it's for. An admin who owns
 what failed, such as their own Connection, sees it once, as its owner.
 
-Admins are alerted about a price source or email failing for longer than Settings › Alerts allows, a
-failed backup, the yearly check of the master key's recovery phrase, and the receipt reader running
-without its file sandbox on a host that doesn't offer Landlock. An account's owner is alerted when
-its next statement or import is overdue, when its balance has disagreed with the institution's
-for a week (a loan's with the servicer's balance typed on its Overview), when its statements keep arriving but a holding in it is still valued from an
-older one, and when an import left out a loan's rows dated before the loan starts. That alert has
-**Move the Start**, which opens the loan's terms, and **Leave Them Out**, which lets the rows go
-and ends it at once; once the start is on or before them, **Add Them** goes to the loan's
-Overview, where they are added.
+What raises one, by whom it is for:
+
+- **Admins**: a price source, the bitcoin explorer or node, email, or a linked server failing for
+  longer than Settings › Alerts allows; a linked server whose data is refused, one that refuses
+  what this server sent, one marked broken, one whose certificate changed, and a first share
+  waiting for its access key; the bitcoin node showing a certificate other than the one trusted;
+  the MoolaKata Connector locked, not heard from for 15 minutes, or reporting from a new address;
+  a Connection needing a sign-in or failing; a failed backup; the yearly check of the master
+  key's recovery phrase, and its rotation once due; a break-glass code asked for on the host; and
+  the receipt reader running without its file sandbox on a host that doesn't offer Landlock.
+- **An account's owner**: their wallets' explorer or node failing; the next statement or import
+  overdue; a balance that has disagreed with the institution's for a week (a loan's with the
+  servicer's balance typed on its Overview); a Connection that keeps their accounts current
+  needing a sign-in or failing; a wallet transaction the chain has dropped; an option past its
+  expiry that wasn't settled, asking what happened; a holding still valued from an older
+  statement while newer ones arrive; and a loan's rows an import left out for being dated before
+  the loan starts. That alert has **Move the Start**, which opens the loan's terms, and **Leave
+  Them Out**, which lets the rows go and ends it at once; once the start is on or before them,
+  **Add Them** goes to the loan's Overview, where they are added.
+- **Everyone**: a request to share a private person they made (the admins see it too), an
+  occasion within its lead time, an option expiring within a week, a pledge due, an active
+  projection falling behind, and the budget's cash running short before payday.
 
 ## Resolved
 

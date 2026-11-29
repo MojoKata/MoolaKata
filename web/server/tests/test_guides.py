@@ -164,7 +164,7 @@ def test_the_wallet_and_loan_guides_say_the_rules_the_ledger_applies():
 def sections(name: str) -> dict[str, str]:
     """A guide's headings, each with its text on one line."""
     parts = re.split(r"^## (.+)$", (GUIDES / f"{name}.md").read_text(), flags=re.M)
-    return {h.strip(): " ".join(t.split()) for h, t in zip(parts[1::2], parts[2::2])}
+    return {h.strip(): " ".join(t.split()) for h, t in zip(parts[1::2], parts[2::2], strict=True)}
 
 
 def test_the_settings_guides_name_the_rows_and_links_the_screens_have():
@@ -180,3 +180,59 @@ def test_the_settings_guides_name_the_rows_and_links_the_screens_have():
     mock = MOCKUP.read_text()
     assert 'id="h-unlocked"' not in mock and '"grow dim">Unlocked<' not in mock
     assert "when the phrase was last confirmed and how" in mock
+
+
+# Each kind of alert the alerts task raises, and the words the Alerts guide says it in.
+ALERT_WORDS = {
+    "source-failing": (
+        "a price source, the bitcoin explorer or node, email, or a linked server failing",
+        "their wallets' explorer or node failing",
+    ),
+    "link-refusing": ("a linked server whose data is refused",),
+    "link-refused": ("one that refuses what this server sent",),
+    "link-broken": ("one marked broken",),
+    "link-certificate": ("one whose certificate changed",),
+    "link-key-waiting": ("a first share waiting for its access key",),
+    "node-certificate": ("the bitcoin node showing a certificate other than the one trusted",),
+    "connector-locked": ("the MoolaKata Connector locked",),
+    "connector-silent": ("not heard from for 15 minutes",),
+    "connector-moved": ("reporting from a new address",),
+    "connection-failing": ("a Connection needing a sign-in or failing",),
+    "backup-failed": ("a failed backup",),
+    "phrase-check": ("the yearly check of the master key's recovery phrase",),
+    "key-rotation": ("its rotation once due",),
+    "break-glass": ("a break-glass code asked for on the host",),
+    "reader-sandbox": ("the receipt reader running without its file sandbox",),
+    "statement-overdue": ("the next statement or import overdue",),
+    "reconcile-mismatch": ("a balance that has disagreed with the institution's for a week",),
+    "off-chain": ("a wallet transaction the chain has dropped",),
+    "option-expired": ("an option past its expiry that wasn't settled",),
+    "statement-value-old": ("a holding still valued from an older statement",),
+    "import-left-out": ("a loan's rows an import left out",),
+    "share-asked": ("a request to share a private person they made",),
+    "occasion": ("an occasion within its lead time",),
+    "option-expiring": ("an option expiring within a week",),
+    "pledge-due": ("a pledge due",),
+    "projection-behind": ("an active projection falling behind",),
+    "cash-short": ("the budget's cash running short before payday",),
+}
+
+
+def test_the_alerts_guides_name_every_cause_the_alerts_task_raises():
+    """S12.11.1: the Alerts guide says what raises an alert, for admins, an account's owner
+    and everyone, every kind the task raises; Settings › Alerts' threshold delays the
+    explorer or node and linked servers as well as prices and email; the Dashboard's
+    *Investments* sums brokerage, retirement, 529 and crypto accounts. The mockup follows."""
+    code = (paths.ROOT / "web/server/src/moolakata/alerts.py").read_text()
+    assert set(re.findall(r'kind="([a-z-]+)"', code)) == set(ALERT_WORDS)
+    alerts = sections("alerts")["Open"]
+    for kind, words in ALERT_WORDS.items():
+        assert all(w in alerts for w in words), kind
+    threshold = sections("settings-alerts")["Alert when a source has failed for {#alert-source}"]
+    assert "the bitcoin explorer or node, email, or a linked server" in threshold
+    investments = sections("dashboard")["Investments"]
+    assert "Brokerage, retirement, 529 and crypto accounts" in investments
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "a sync source failing" not in mock
+    assert "the budget’s cash running short before payday" in mock
+    assert "Brokerage, retirement, 529 and crypto accounts" in mock
