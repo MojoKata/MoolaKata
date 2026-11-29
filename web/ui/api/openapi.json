@@ -1667,8 +1667,15 @@
             "type": "string"
           },
           "text": {
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Text"
           }
         },
         "required": [
@@ -6878,8 +6885,15 @@
             "title": "Issuer"
           },
           "why": {
-            "title": "Why",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Why"
           }
         },
         "required": [
@@ -8582,7 +8596,14 @@
           },
           "notes": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/SaidOut"
+                }
+              ]
             },
             "title": "Notes",
             "type": "array"
@@ -8815,7 +8836,14 @@
           },
           "notes": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/SaidOut"
+                }
+              ]
             },
             "title": "Notes",
             "type": "array"
@@ -10448,8 +10476,15 @@
             "title": "Link"
           },
           "text": {
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Text"
           }
         },
         "required": [
@@ -17901,7 +17936,14 @@
           },
           "elections": {
             "items": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/SaidOut"
+                }
+              ]
             },
             "title": "Elections",
             "type": "array"
@@ -18930,8 +18972,15 @@
             "type": "string"
           },
           "headline": {
-            "title": "Headline",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Headline"
           },
           "id": {
             "title": "Id",
@@ -19829,6 +19878,13 @@
       "Problem": {
         "description": "A refusal (S13.8.3): its code is one of those listed, and stable.",
         "properties": {
+          "amounts": {
+            "items": {
+              "format": "money",
+              "type": "number"
+            },
+            "type": "array"
+          },
           "code": {
             "enum": [
               "account-disabled",
@@ -20379,6 +20435,13 @@
       },
       "ProblemFieldError": {
         "properties": {
+          "amounts": {
+            "items": {
+              "format": "money",
+              "type": "number"
+            },
+            "type": "array"
+          },
           "code": {
             "anyOf": [
               {
@@ -21136,8 +21199,15 @@
             "type": "string"
           },
           "headline": {
-            "title": "Headline",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Headline"
           },
           "id": {
             "title": "Id",
@@ -21283,8 +21353,15 @@
             "type": "string"
           },
           "headline": {
-            "title": "Headline",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Headline"
           },
           "id": {
             "title": "Id",
@@ -21425,8 +21502,15 @@
             "type": "string"
           },
           "detail": {
-            "title": "Detail",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Detail"
           },
           "label": {
             "title": "Label",
@@ -24121,6 +24205,33 @@
         },
         "x-entity": "Rule"
       },
+      "SaidOut": {
+        "additionalProperties": false,
+        "description": "Words that name amounts (S12.3): `{0}`, `{1:+}`, `{2:0}` mark where each amount goes,\nsigned or in whole dollars; the browser draws each as an amount.",
+        "properties": {
+          "amounts": {
+            "items": {
+              "examples": [
+                1234.5
+              ],
+              "format": "money",
+              "type": "number"
+            },
+            "title": "Amounts",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "amounts"
+        ],
+        "title": "SaidOut",
+        "type": "object"
+      },
       "Sale": {
         "additionalProperties": false,
         "properties": {
@@ -24292,8 +24403,15 @@
             "title": "Followingsince"
           },
           "headline": {
-            "title": "Headline",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Headline"
           },
           "id": {
             "title": "Id",
@@ -31244,8 +31362,15 @@
             "title": "Limit"
           },
           "note": {
-            "title": "Note",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/SaidOut"
+              }
+            ],
+            "title": "Note"
           },
           "over": {
             "title": "Over",

@@ -1,34 +1,51 @@
 /// <reference lib="deno.ns" />
-// Privacy mode (S12.3) blurs what is drawn as an amount: a sentence's dollar figures, each its
-// own `.amt`, the words between them as they were.
+// Words that name amounts (S12.3): the server sends the text with a place for each amount and
+// the amounts as data; each is drawn as an Amt, blurred in privacy mode, and nothing is read as
+// markup. Written out, they read as money() writes them.
 import { equal } from './assert.js';
-import { withAmounts } from '../amount.js';
+import { plainSaid, refusal, said } from '../amount.js';
 
-/** What withAmounts drew: words as they are, an amount as [amt]. @param {string} s */
+/** What said drew: words as they are, an amount as [v signed cents]. @param {any} s */
 const drawn = (s) =>
-  withAmounts(s).map((x) => typeof x === 'string' ? x : `[${x.props.class}:${x.props.children}]`);
+  said(s).map((x) =>
+    typeof x === 'string'
+      ? x
+      : `[${x.props.v}${x.props.signed ? ' signed' : ''}${x.props.cents ? '' : ' whole'}]`
+  );
 
-Deno.test('each dollar figure in a sentence is drawn as an amount', () => {
-  equal(drawn('Owed $1,234.50, due −$12 later; +$5 back'), [
+Deno.test('each place in the words is its amount, drawn', () => {
+  const s = { text: 'Owed {0}, {1:+} since; {2:0} a year', amounts: ['1234.5', '-12', 300] };
+  equal(drawn(s), [
     'Owed ',
-    '[amt:$1,234.50]',
-    ', due ',
-    '[amt:−$12]',
-    ' later; ',
-    '[amt:+$5]',
-    ' back',
+    '[1234.5]',
+    ', ',
+    '[-12 signed]',
+    ' since; ',
+    '[300 whole]',
+    ' a year',
   ]);
-  equal(drawn('$0'), ['[amt:$0]']);
+  equal(plainSaid(s), 'Owed $1,234.50, −$12.00 since; $300 a year');
 });
 
-Deno.test('a sentence with no figure, or none at all, is left as it is', () => {
-  equal(drawn('Q1 paid in full'), ['Q1 paid in full']);
-  equal(drawn('a $ sign alone'), ['a $ sign alone']);
-  equal(drawn(''), []);
-  equal(withAmounts(null), []);
-  equal(withAmounts(undefined), []);
-  // What is already drawn, or a number, is kept as it is.
-  const part = { type: 'b', props: {} };
-  equal(withAmounts(/** @type {any} */ (part)), [part]);
-  equal(withAmounts(/** @type {any} */ (12)), [12]);
+Deno.test("a brace of the words' own is doubled, and read back as one", () => {
+  const s = { text: 'Paid {{rent}} {0}', amounts: ['5'] };
+  equal(drawn(s), ['Paid ', '{', 'rent', '}', ' ', '[5]']);
+  equal(plainSaid(s), 'Paid {rent} $5.00');
+});
+
+Deno.test('words with no amounts are shown as they are, braces and all', () => {
+  equal(drawn({ text: 'Q1 {0} paid', amounts: [] }), ['Q1 {0} paid']);
+  equal(drawn('as {it} is'), ['as {it} is']);
+  equal(drawn(null), []);
+  equal(plainSaid('as it is'), 'as it is');
+  equal(plainSaid(undefined), '');
+});
+
+Deno.test('a refusal keeps its amounts with its words, or is its words alone', () => {
+  equal(refusal({ message: 'The trade comes to {0}.', amounts: ['100'] }), {
+    text: 'The trade comes to {0}.',
+    amounts: ['100'],
+  });
+  equal(refusal({ message: 'A name.' }), 'A name.');
+  equal(refusal({ message: 'A name.', amounts: [] }), 'A name.');
 });

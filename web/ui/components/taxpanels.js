@@ -7,7 +7,7 @@ import { html } from '../app/html.js';
 import { useApi } from '../app/hooks.js';
 import { api } from '../api/client.js';
 import { date, quantity, symbol } from '../kit/format.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { Dec, dec, num } from '../kit/dec.js';
@@ -357,7 +357,9 @@ function Retirement({ p }) {
                     </td>
                     <td class="num">${c.limit
                       ? html`<${Amt} v=${c.limit} cents=${false} />`
-                      : '—'}${c.note ? html`<div class="small dim">${c.note}</div>` : null}</td>
+                      : '—'}${c.note
+                      ? html`<div class="small dim">${said(c.note)}</div>`
+                      : null}</td>
                     <td>${c.over
                       ? html`<${StatePill} tone="warn" why="Over the limit.">over</${StatePill}>`
                       : c.rothOver
@@ -541,11 +543,11 @@ function Giving({ p }) {
       </div>
     `;
   return html`
-    ${g.notes.map((/** @type {string} */ n) =>
+    ${g.notes.map((/** @type {any} */ n) =>
       html`
         <div class="notice mb">
           <${Icon} name="info" />
-          <div>${n}</div>
+          <div>${said(n)}</div>
         </div>
       `
     )}
@@ -628,7 +630,9 @@ function Education({ p }) {
           `
         )
         : html`<${Empty}>No one received more than the annual exclusion</${Empty}>`}
-        ${p.elections.map((/** @type {string} */ x) => html`<p class="small dim">${x}</p>`)}</div>
+        ${p.elections.map((/** @type {any} */ x) =>
+          html`<p class="small dim">${said(x)}</p>`
+        )}</div>
     </div>
   `;
 }
@@ -706,7 +710,7 @@ function Issues({ p, b, reload }) {
       ? p.issues.map((/** @type {any} */ i) =>
         html`
           <div
-            class="list-item"><${Icon} name="alert" /><span class="grow">${i.text}</span>${i
+            class="list-item"><${Icon} name="alert" /><span class="grow">${said(i.text)}</span>${i
                 .kind === 'changed-after-filing'
               ? html`
                 ${''}<a class="btn sm" href="/ui/taxes/filings">Add an Amended Return</a><${Action}

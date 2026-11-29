@@ -3,6 +3,7 @@
 import { cloneElement, createContext, isValidElement } from 'preact';
 import { useContext, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
+import { amountsHidden, Amt, refusal, said } from './amount.js';
 import { slug } from './format.js';
 import { Icon } from './icon.js';
 import { accepts, check, cleanPaste, kindOf, readText, says } from './kinds.js';
@@ -106,7 +107,7 @@ export function Field({ label, id, hint, error, help, children }) {
     <label for=${fid} id=${'lbl-' + fid}>${label}</label>
     ${control}
     ${hint ? html`<div class="hint">${hint}</div>` : null}
-    ${error ? html`<div class="err" id=${fid + '-err'} role="alert">${error}</div>` : null}
+    ${error ? html`<div class="err" id=${fid + '-err'} role="alert">${said(error)}</div>` : null}
   </div>`;
 }
 
@@ -703,18 +704,31 @@ export function CountInput({ value, onInput, max, noun, ...rest }) {
   `;
 }
 
+/** An option's name alone and the amount it names (S12.3). @typedef {{ name: string, amount: string }} Priced */
+
 /**
  * A list. Read, the chosen option's words in the list's place; one naming a record with a page
  * of its own (an account, a budget) is a link to it, when it is among the options, so one the
  * reader may open.
  * `clear` gives it a ×, left of its chevron, that clears it back to its blank. `reset` gives it
  * a **default** word under it, as a typed field's (R3.11).
- * @param {{ value: any, onChange: (v: string) => void, options: ([string, string] | string)[],
+ * An option that names an amount gives a third part, its name alone and the amount: while
+ * privacy mode is on (S12.3) the list shows the names alone, a list's options can't blur part
+ * of themselves, and the chosen option's amount stands beside it, blurred as any amount.
+ * @param {{ value: any, onChange: (v: string) => void,
+ *   options: ([string, string] | [string, string, Priced] | string)[],
  *   id?: string, readonly?: boolean, clear?: boolean,
  *   reset?: { value: string, label: string }, [k: string]: any }} p
  */
 export function Select({ value, onChange, options, readonly, clear, reset, ...rest }) {
   const reading = useReading(readonly);
+  const hidden = amountsHidden.value;
+  /** @type {[string, string, Priced | undefined][]} */
+  const listed = options.map((o) => (Array.isArray(o) ? [o[0], o[1], o[2]] : [o, o, undefined]));
+  const priced = hidden ? listed.find(([x]) => x === String(value ?? ''))?.[2] : undefined;
+  const beside = priced
+    ? html`<span class="sel-amount small dim"><${Amt} v=${priced.amount} /></span>`
+    : null;
   if (reset && !reading) {
     const words = [{
       text: 'default',
@@ -732,29 +746,32 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
   }
   if (reading) {
     const v = String(value ?? '');
-    const chosen = options.map((o) => (Array.isArray(o) ? o : [o, o])).find(([x]) => x === v);
+    const chosen = listed.find(([x]) => x === v);
     // A blank reads as blank, whatever its option says ("None", "Choose…").
-    const text = v === '' ? '—' : chosen ? chosen[1] || '—' : 'Not shared with you';
-    return html`
+    const text = v === ''
+      ? '—'
+      : chosen
+      ? (hidden && chosen[2] ? chosen[2].name : chosen[1]) || '—'
+      : 'Not shared with you';
+    const read = html`
       <${ReadValue} text=${text} select href=${chosen ? pageOf(v) : null} id=${rest.id}
         style=${rest.style} aria-label=${rest['aria-label']}
         aria-describedby=${rest['aria-describedby']} data-help=${rest['data-help']} />
     `;
+    return beside ? html`<span class="sel-priced">${read}${beside}</span>` : read;
   }
   const select = html`
     <select class="in" value=${value ?? ''}
       onChange=${(/** @type {any} */ e) => onChange(e.currentTarget.value)} ...${rest}>
-        ${options.map((o) => {
-          const [v, l] = Array.isArray(o) ? o : [o, o];
-          return html`<option value=${v}>${l}</option>`;
-        })}
+        ${listed.map(([v, l, p]) => html`<option value=${v}>${hidden && p ? p.name : l}</option>`)}
       </select>
   `;
   // × clears it back to its blank (`clear`, while it holds something), left of its chevron.
   if (!clear || value == null || value === '') {
-    return clear ? html`<span class="value-in sel">${select}</span>` : select;
+    const box = clear ? html`<span class="value-in sel">${select}</span>` : select;
+    return beside ? html`<span class="sel-priced">${box}${beside}</span>` : box;
   }
-  return html`<span class="value-in sel ends-1">${select}<span class="value-ends"><button
+  const cleared = html`<span class="value-in sel ends-1">${select}<span class="value-ends"><button
       type="button" class="icon-btn" aria-label="Clear" data-tip="Clear"
       onClick=${(/** @type {any} */ e) => {
     const field = /** @type {HTMLElement | null} */ (e.currentTarget.closest('.value-in')
@@ -762,6 +779,7 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
     onChange('');
     field?.focus();
   }}><${Icon} name="x" /></button></span></span>`;
+  return beside ? html`<span class="sel-priced">${cleared}${beside}</span>` : cleared;
 }
 
 /**
@@ -838,7 +856,9 @@ export function FormError({ error, shown = [] }) {
   if (!error) return null;
   const errs = (error.errors || []).filter((/** @type {any} */ e) => !shown.includes(e.field));
   const text = errs.length
-    ? errs.map((/** @type {any} */ e) => e.message).join(' ')
+    ? errs.map((/** @type {any} */ e, /** @type {number} */ i) =>
+      html`${i ? ' ' : ''}${said(refusal(e))}`
+    )
     : error.message;
   if (error.errors?.length && !errs.length) return null;
   return html`<div class="notice bad" role="alert">${text}${
@@ -852,5 +872,6 @@ export function FormError({ error, shown = [] }) {
  * @param {string} field
  */
 export function errAt(error, field) {
-  return error?.errors?.find((/** @type {any} */ e) => e.field === field)?.message ?? null;
+  const e = error?.errors?.find((/** @type {any} */ x) => x.field === field);
+  return e ? refusal(e) : null;
 }

@@ -20,7 +20,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import access, clock, exactjson, ids
+from .. import access, clock, exactjson, ids, money
 from ..errors import FieldError, Problem, refuse
 from ..store import scoping
 from ..store.tables._base import AllOf, ByKind, Creates, Via, creates_of
@@ -316,7 +316,8 @@ class _Outcome:
             self.statuses.add(p.status)
             if p.errors:
                 self.errors += [
-                    FieldError(e.field, e.code, e.message, e.id or record_id) for e in p.errors
+                    FieldError(e.field, e.code, e.message, e.id or record_id, e.amounts)
+                    for e in p.errors
                 ]
             else:
                 self.errors.append(FieldError(None, p.code, p.detail, record_id))
@@ -368,7 +369,14 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
                 raise
             moves = {int(y): Decimal(v) for y, v in p.extra["moves"].items()}
             ask = closed.question(moves, p.extra["accountDeleted"])
-            out.asks.append({"code": closed.CODE, "id": body.ops[0].id, "message": ask})
+            out.asks.append(
+                {
+                    "code": closed.CODE,
+                    "id": body.ops[0].id,
+                    "message": ask.text,
+                    "amounts": [money.to_cent(a) for a in ask.amounts],
+                }
+            )
     errors, statuses, stale, asks = out.errors, out.statuses, out.stale, out.asks
     if stale:
         raise Problem(

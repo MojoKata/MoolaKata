@@ -433,3 +433,17 @@ def make(c, entity: str, confirm: bool = False, **fields) -> Made:
             return c.get(f"/ui/api/tax-books/{book}").json()
 
     return Made(r, first, read, parent)
+
+
+def plain(words) -> str:
+    """Words that name amounts (S12.3), as an API answer, a model or Said, written out: the
+    amounts in their places, as an export writes them."""
+    from moolakata.said import Said
+
+    if isinstance(words, str):
+        return words
+    if isinstance(words, dict):
+        words = Said(words["text"], tuple(Decimal(str(a)) for a in words.get("amounts", [])))
+    elif not isinstance(words, Said):
+        words = Said(words.text, tuple(words.amounts))
+    return words.plain()

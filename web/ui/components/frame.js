@@ -4,6 +4,7 @@ import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { amountsHidden } from '../kit/amount.js';
 import { dev, mockup, version } from '../app/config.js';
 import { ago, initials } from '../kit/format.js';
 import { badges, changes, updated } from '../app/stream.js';
@@ -131,6 +132,7 @@ export function Frame({ children, onSignOut }) {
 
   useEffect(() => {
     document.body.classList.toggle('privacy', privacy.value);
+    amountsHidden.value = privacy.value;
   }, [privacy.value]);
 
   const onProfile = /^\/ui\/profile\b/.test(path);

@@ -32,7 +32,7 @@ import { FIELDS } from '../api/fields.js';
 import { TransactionDialog } from './transaction-dialog.js';
 import { changes } from '../app/stream.js';
 import { spreadByBalance } from '../app/reserves.js';
-import { Amt, withAmounts } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { CategoriesTab, CategoryField } from '../components/categories.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
 
@@ -285,7 +285,7 @@ function ThisMonth({ b, month, reloadList }) {
             <div class="label">Set Aside for Cards</div>
             <div class="value amt">${money(setAside, { cents: false })}</div>
             <div class=${'delta' + (notBacked.gt(0) ? ' down' : ' dim')}>${notBacked.gt(0)
-              ? withAmounts(`${money(notBacked)} owed, not backed`)
+              ? html`${shownMoney(String(notBacked))} owed, not backed`
               : 'every card backed'}</div>
           </div>
         </div>
@@ -313,9 +313,9 @@ function ThisMonth({ b, month, reloadList }) {
               )} ${left.isNegative() ? 'over' : 'left'}${v.daysLeft
                 ? `, ${v.daysLeft} day${v.daysLeft === 1 ? '' : 's'} to go`
                 : ''}${dec(v.yearlySpent).gt(0)
-                ? withAmounts(
-                  ` · and ${money(v.yearlySpent, { cents: false })} against yearly lines`,
-                )
+                ? html`
+                  · and ${shownMoney(v.yearlySpent, { cents: false })} against yearly lines
+                `
                 : ''}</div>
           </div>
           <div class="card kpi">
@@ -923,6 +923,12 @@ function MoveDialog({ close, b, month, rows, to, cards = [] }) {
     `${r.label}${r.target ? ' (reserve)' : ''}: ${money(left(r).abs())} ${
       left(r).isNegative() ? 'over' : 'left'
     }`;
+  // An option naming what is left or over: its name alone, and the amount, for privacy mode
+  // (S12.3).
+  const option = (/** @type {any} */ r) => [r.categoryId, label(r), {
+    name: `${r.label}${r.target ? ' (reserve)' : ''}`,
+    amount: String(left(r).abs()),
+  }];
   return html`
     <${DraftDialog} f=${f} title=${`Move Money: ${monthLabel(month)}`} close=${close}
       what="This move" label="Move" done="Moved">
@@ -933,7 +939,7 @@ function MoveDialog({ close, b, month, rows, to, cards = [] }) {
               <${Select} value=${from} onChange=${(/** @type {string} */ v) =>
                 rec.set('fromCategoryId', v || null)} options=${[
                 ...(envelope ? [['', 'To Budget']] : []),
-                ...sources.map((r) => [r.categoryId, label(r)]),
+                ...sources.map(option),
               ]} />
               </${Field}>
               <${Field} label="To" error=${rec.error('toCategoryId') || rec.error('cardId')}>
@@ -942,13 +948,11 @@ function MoveDialog({ close, b, month, rows, to, cards = [] }) {
                   rec.set('cardId', v.startsWith('card:') ? v.slice(5) : null);
                 }} options=${[
                   ...(envelope ? [['', 'To Budget']] : [['', 'Choose a category']]),
-                  ...planned.filter((r) => r.categoryId !== from).map((r) => [
-                    r.categoryId,
-                    label(r),
-                  ]),
+                  ...planned.filter((r) => r.categoryId !== from).map(option),
                   ...cards.map((x) => [
                     'card:' + x.accountId,
                     `${x.name}'s payment: ${money(x.notBacked)} not backed`,
+                    { name: `${x.name}'s payment`, amount: x.notBacked },
                   ]),
                 ]} />
                 </${Field}>
@@ -1464,7 +1468,7 @@ function PairDialog({ close, item }) {
               } · ${o.accountName}</div></span><span class="amt">${money(o.free)}</span></label>`
             )}
             ${rec.error('paybackId')
-              ? html`<div class="err">${rec.error('paybackId')}</div>`
+              ? html`<div class="err">${said(rec.error('paybackId'))}</div>`
               : null}
           </fieldset>
           <${RecField} rec=${rec} name="amount" label="Pays back" />
@@ -1497,7 +1501,7 @@ function AccountsPicker({ ids, setIds, error }) {
           a.institution || ''
         }</span></span></label>`
       )}
-      ${error ? html`<div class="err">${error}</div>` : null}
+      ${error ? html`<div class="err">${said(error)}</div>` : null}
     </fieldset>
     ${left.map((x) =>
       html`
@@ -1737,7 +1741,9 @@ function BudgetSettingsDialog({ close, b }) {
             )}
             ${rows.map((r) => r.error('paidFromId') || r.error('movedFromId')).find(Boolean)
               ? html`<div class="err">${
-                rows.map((r) => r.error('paidFromId') || r.error('movedFromId')).find(Boolean)
+                said(
+                  rows.map((r) => r.error('paidFromId') || r.error('movedFromId')).find(Boolean),
+                )
               }</div>`
               : null}
           </fieldset>
@@ -1956,8 +1962,8 @@ function EstimateDialog({ close, b, month, months }) {
                       bad=${r?.error('amount')} />
                   </td>
                   <td>${x.cadence === 'year' ? 'Year' : 'Month'}</td>
-                  <td class="small dim">${x.detail}${x.target
-                    ? withAmounts(`; a reserve toward ${money(x.target, { cents: false })}`)
+                  <td class="small dim">${said(x.detail)}${x.target
+                    ? html`; a reserve toward ${shownMoney(x.target, { cents: false })}`
                     : ''}</td>
                 </tr>
               `;

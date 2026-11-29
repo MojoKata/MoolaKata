@@ -28,7 +28,7 @@ from ..store.entities.users import User
 from ..store.rows import by_key
 from ..taxes import books, closed, dependents
 from . import save
-from .conventions import Access, ExactRoute, IdOf, Model, Money
+from .conventions import Access, ExactRoute, IdOf, Model, Money, SaidText
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["taxes"])
@@ -410,7 +410,7 @@ class ExpectedOut(Model):
     form: str
     issuer: str | None
     accountId: str | None
-    why: str
+    why: SaidText
     document: DocumentOut | None
 
 

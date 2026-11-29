@@ -4,10 +4,11 @@ test_figures covers: giving behind its pace, stale valuations, and sources that 
 attention."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
-from edits import giving_plan, make, saved
+from edits import giving_plan, make, plain, saved
 from test_accounts import add, new_account
 
 from moolakata import clock, ids
@@ -186,7 +187,11 @@ def test_giving_behind_its_even_pace_needs_attention(jane):
     _plan(jane)
     (a,) = attention(jane, "giving-behind")
     # Sep 20 is day 263 of 365: the pace is $865, and nothing given is 0% of the target.
-    assert a["text"] == "Giving is $865 behind pace · 0% of the target"
+    assert plain(a["text"]) == "Giving is $865 behind pace · 0% of the target"
+    # Its words with a place for the amount, the amount as data, never formatted (S12.3).
+    assert a["text"]["text"] == "Giving is {0:0} behind pace · 0% of the target"
+    [behind] = a["text"]["amounts"]
+    assert "$" not in str(behind) and round(Decimal(str(behind))) == 865
     assert a["link"] == "/ui/giving"
 
 

@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from browser import made, months_back, signed_in, wait
-from edits import loan_payment, make, remove, saved, terms
+from edits import loan_payment, make, plain, remove, saved, terms
 
 from moolakata import paths
 from moolakata.dev.waits import until
@@ -427,8 +427,10 @@ def test_a_plan_saved_followed_shown_again_and_deleted(browser, household, new_l
     wait(page, f'{SAVED} .list-item:has-text("Extra $200 and a bonus")', problems)
     (kept,) = h.c.get(f"/ui/api/accounts/{a['id']}/loan/plans").json()["items"]
     item = page.locator(f"{SAVED} .list-item")
-    assert kept["headline"].startswith("Paid off ")
-    assert flat(item.inner_text()) == f"Extra $200 and a bonus {kept['headline']} Show Follow"
+    assert plain(kept["headline"]).startswith("Paid off ")
+    assert (
+        flat(item.inner_text()) == f"Extra $200 and a bonus {plain(kept['headline'])} Show Follow"
+    )
     assert page.locator("#f-plan-name").input_value() == ""
     # Followed from today.
     item.get_by_role("button", name="Follow").click()
@@ -448,7 +450,7 @@ def test_a_plan_saved_followed_shown_again_and_deleted(browser, household, new_l
     assert grow.evaluate("(e) => e.getBoundingClientRect().width") >= 180
     name = grow.evaluate("(e) => e.firstChild.textContent")
     assert "\n" not in grow.inner_text().split("the plan")[0].strip(), name
-    assert since.endswith(kept["headline"])
+    assert since.endswith(plain(kept["headline"]))
     # Opened again, the planner starts from the plan being followed.
     tab(page, problems, "Overview", '.card.facts:has-text("Following")')
     following = page.locator('.card.facts .list-item:has-text("Following")').inner_text()

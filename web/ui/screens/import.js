@@ -3,7 +3,7 @@
 // from an institution seen for the first time asks for its columns, then remembers them.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { withAmounts } from '../kit/amount.js';
+import { Amt } from '../kit/amount.js';
 import { canAdd } from '../app/draft.js';
 import { api } from '../api/client.js';
 import { changes } from '../app/stream.js';
@@ -594,7 +594,7 @@ function StatementReview({ review, setReview, close, done, part = null }) {
           color: diff === 0n ? 'var(--ok)' : 'var(--deny)',
         }}>${diff === 0n
           ? html`<${Icon} name="check" /> yes`
-          : withAmounts(`${money(fromCents(diff))} short`)}</div></div>
+          : html`<${Amt} v=${fromCents(diff)} /> short`}</div></div>
       </div>
       <div class="table-wrap mt"><table class="t">
         <thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead>
@@ -634,9 +634,9 @@ function StatementReview({ review, setReview, close, done, part = null }) {
             id="f-accept-difference" checked=${review.accept}
             onChange=${() =>
           setReview({ ...review, accept: !review.accept })} /><span class="grow">Import
-            anyway: the Reconcile tab will show the ${
-          withAmounts(money(fromCents(diff)))
-        } it is short</span></label>`
+            anyway: the Reconcile tab will show the ${html`<${Amt} v=${
+          fromCents(diff)
+        } />`} it is short</span></label>`
         : null}
       <${FormError} error=${error} shown=${['periodStart', 'periodEnd', 'accountId']} />
     </${Dialog}>
@@ -764,7 +764,7 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
               <td class="num">${p.quantity ?? '—'}</td>
               <td class="num">${p.held ??
                 html`<span class="dim">not held</span>`}</td>
-              <td class="num">${p.marketValue ? withAmounts(money(p.marketValue)) : '—'}</td>
+              <td class="num">${p.marketValue ? html`<${Amt} v=${p.marketValue} />` : '—'}</td>
               <td>${p.difference == null
                 ? html`<span class="pill">${
                   p.instrumentId || p.cash ? 'checked' : 'not matched'
@@ -799,7 +799,7 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
               `}</td>
               <td class="dim">${date(r.date)}</td>
               <td>${r.description}</td>
-              <td class="num">${withAmounts(money(r.amount))}</td>
+              <td class="num">${html`<${Amt} v=${r.amount} />`}</td>
               <td>${r.notRead
                 ? html`<span class="pill warn">not read</span> ${
                   r.kind === 'trade'

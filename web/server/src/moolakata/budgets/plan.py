@@ -11,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
+from ..said import Said, esc, said
 from ..store.entities.accounts import Account, Split, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount
 from . import ZERO, Tree, add_months, amounts, month_end, month_of, recurring
@@ -156,7 +157,7 @@ class Proposal:
     amount: Decimal  # a month's, or a year's for a yearly line
     cadence: str
     source: str  # history, recurring
-    detail: str
+    detail: Said | str  # its bills' amounts as data (S12.3)
     target: Decimal | None = None  # a yearly cost proposed as a reserve
 
 
@@ -220,11 +221,13 @@ def estimate(
         rest = sign * sum(per.get(cid, []), ZERO)
         monthly = max(rest, ZERO) / months
         yearly = sum((abs(x.usual) * (4 if x.every == "quarter" else 1) for x in found), ZERO)
-        named = ", ".join(
-            f"{x.payee} ${_round(abs(x.usual)):,} a {x.every}"
-            for x in sorted(found, key=lambda x: x.payee.lower())
-        )
-        besides = f", and ${_round(monthly):,} a month besides" if _round(monthly) else ""
+        each = sorted(found, key=lambda x: x.payee.lower())
+        named = ", ".join(f"{esc(x.payee)} {{{i}:0}} a {x.every}" for i, x in enumerate(each))
+        figures_ = [_round(abs(x.usual)) for x in each]
+        besides = ""
+        if _round(monthly):
+            besides = f", and {{{len(figures_)}:0}} a month besides"
+            figures_.append(_round(monthly))
         total = yearly + monthly * 12
         # A reserve is for a cost that comes now and then, never income (S7.10).
         reserve = b.reserves and c.kind in ("expense", "savings")
@@ -233,7 +236,7 @@ def estimate(
             _round(total / 12 if reserve else total),
             "month" if reserve else "year",
             "recurring",
-            f"recurring: {named}{besides}",
+            said(f"recurring: {named}{besides}", *figures_),
             target=_round(yearly) if reserve else None,
         )
     return sorted(

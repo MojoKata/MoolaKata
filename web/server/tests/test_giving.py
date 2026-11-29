@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, giving_plan, make, remove, saved, share
+from edits import change, giving_plan, make, plain, remove, saved, share
 from test_accounts import add, new_account
 
 from moolakata import clock
@@ -312,7 +312,7 @@ def test_qcds_goods_and_what_they_need(jane):
     )
     p = donate(jane, date="2026-05-02", kind="cash", organisationId=campaign["id"], amount="500")
     assert not p["deductible"] and not p["needsAck"]
-    notes = jane.get("/ui/api/giving").json()["notes"]
+    notes = [plain(n) for n in jane.get("/ui/api/giving").json()["notes"]]
     assert any("Form 8283" in n for n in notes) and any("appraisal" in n for n in notes)
 
 

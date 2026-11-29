@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import asked, change, create, make, remove, saved, share
+from edits import asked, change, create, make, plain, remove, saved, share
 from test_accounts import add, new_account
 from test_save import made_at
 
@@ -464,7 +464,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
 
     def issues():
         p = jane.get(f"/ui/api/tax-books/{b['id']}/panels").json()
-        return [i["text"] for i in p["issues"] if i["kind"] == "changed-after-filing"]
+        return [plain(i["text"]) for i in p["issues"] if i["kind"] == "changed-after-filing"]
 
     def attention():
         d = jane.get("/ui/api/dashboard").json()
@@ -507,7 +507,7 @@ def test_an_edit_made_anyway_stays_on_the_book_until_amended_or_waved(server, co
     assert asked(r) == ["closed-year"]
     assert edit("1690.00", confirm=True).status_code == 200
     assert issues() == [
-        "Realized gains changed by -$10.00 after the federal return was filed: Brokerage, 1 edit"
+        "Realized gains changed by −$10.00 after the federal return was filed: Brokerage, 1 edit"
     ]
     # The amended return accepted later settles nothing it never had in.
     filings = jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]

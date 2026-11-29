@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 from .. import assets, clock, education, gifts, giving, loans, options, people
 from ..ledger import lots
 from ..ledger import types as atypes
-from ..money import grouped
 from ..projections import taxtables
+from ..said import Said, esc, said, words
 from ..store.entities.accounts import (
     Account,
     Category,
@@ -703,7 +703,7 @@ class Contribution:
     owner: str
     contributed: Decimal
     limit: Decimal | None
-    note: str
+    note: Said | str  # its amounts as data (S12.3)
     # A limit is a person's, across their accounts of its kind (S8.6): what they put in all of
     # them, which the limit is held against.
     personTotal: Decimal = ZERO
@@ -837,14 +837,16 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 )
         counted = put + employer if a.type == "hsa" else put
         limit, note = None, ""
+        amounts: list[Decimal] = []
         if a.type in ("ira", "roth-ira"):
             limit = Decimal(str(figures["iraLimit"]))
             if age and age >= 50:
                 limit += Decimal(str(figures["iraCatchUp"]))
                 note = "with the catch-up at 50 and over"
             if a.type == "roth-ira":
-                said, allowed = _roth_reading(book, phase_out, limit)
-                note = (note + "; " if note else "") + said
+                reading, allowed = _roth_reading(book, phase_out, limit)
+                note = (note + "; " if note else "") + reading.text
+                amounts += reading.amounts
         elif a.type in ("401k", "403b", "457b"):
             limit = Decimal(str(figures["k401Deferral"]))
             if age and 60 <= age <= 63:
@@ -865,7 +867,8 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 limit += Decimal(str(figures["hsaCatchUp"]))
                 note += "; with the catch-up at 55 and over"
             if employer:
-                note += f"; {grouped(employer)} of it from the employer"
+                note += f"; {{{len(amounts)}}} of it from the employer"
+                amounts.append(employer)
         # Every retirement type has a limit, so each account is listed, nothing put in or not.
         contributions.append(
             Contribution(
@@ -874,7 +877,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 owner.displayName,
                 counted,
                 limit,
-                note,
+                said(note, *amounts) if amounts else note,
                 group=LIMIT_GROUPS[a.type],
                 ownerId=owner.id,
                 rothAllowed=allowed if a.type == "roth-ira" else None,
@@ -974,23 +977,31 @@ def roth_allowed(limit: Decimal, magi: Decimal, start: Decimal, end: Decimal) ->
 
 def _roth_reading(
     book: TaxBook, phase_out: tuple[Decimal, Decimal] | None, limit: Decimal
-) -> tuple[str, Decimal | None]:
+) -> tuple[Said, Decimal | None]:
     """A Roth IRA's eligibility at the MAGI typed on the book (S8.6), said, and the most it
     allows; it waits, saying for what, while the MAGI or the filing status isn't known."""
     if book.magi is None:
-        return "Roth eligibility waits: type the return's MAGI", None
+        return said("Roth eligibility waits: type the return's MAGI"), None
     if phase_out is None:
-        return "Roth eligibility waits: choose the federal filing's status", None
+        return said("Roth eligibility waits: choose the federal filing's status"), None
     start, end = phase_out
-    at = f"at the MAGI typed (${grouped(book.magi)})"
+    at = "at the MAGI typed ({0})"
     allowed = roth_allowed(limit, book.magi, start, end)
     if allowed == limit:
-        return f"Roth eligible {at}", allowed
+        return said(f"Roth eligible {at}", book.magi), allowed
     if not allowed:
-        return f"not eligible for a Roth IRA {at}: the phase-out ends at ${end:,.0f}", allowed
+        return said(
+            f"not eligible for a Roth IRA {at}: the phase-out ends at {{1:0}}", book.magi, end
+        ), allowed
     return (
-        f"partly eligible for a Roth IRA {at}: at most ${grouped(allowed)}, the phase-out "
-        f"running ${start:,.0f} to ${end:,.0f}",
+        said(
+            f"partly eligible for a Roth IRA {at}: at most {{1}}, the phase-out running {{2:0}} "
+            "to {3:0}",
+            book.magi,
+            allowed,
+            start,
+            end,
+        ),
         allowed,
     )
 
@@ -1238,8 +1249,11 @@ def gifts_panel(s: Session, book: TaxBook) -> tuple[list[GiftTax], list[str]]:
                 if r.fiveYear and r.date.year <= book.year <= r.date.year + 4:
                     year_n = book.year - r.date.year + 1
                     elections.append(
-                        f"{r.name}'s {r.date.year} five-year election to {a.name}: "
-                        f"year {year_n} of 5, {r.amount / 5:,.0f} a year"
+                        said(
+                            f"{esc(r.name)}'s {r.date.year} five-year election to {esc(a.name)}: "
+                            f"year {year_n} of 5, {{0:0}} a year",
+                            r.amount / 5,
+                        )
                     )
     return flagged, elections
 
@@ -1351,12 +1365,14 @@ def residences(s: Session, book: TaxBook) -> list[Residence]:
 @dataclass
 class Issue:
     kind: str
-    text: str
+    text: Said | str  # its amounts as data (S12.3)
     link: str | None = None
 
     def __post_init__(self) -> None:
         # A contract it names reads as people are shown it (S2.1), whichever line wrote it.
-        self.text = options.shown(self.text)
+        w = words(self.text)
+        shown = options.shown(w.text)
+        self.text = Said(shown, w.amounts) if w.amounts else shown
 
 
 # What a possible wash sale left for review is near (S3.8.5), by its rule.
@@ -1465,9 +1481,12 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
             out.append(
                 Issue(
                     "possible-wash-sale",
-                    f"Possible wash sale: {w.symbol} sold at a loss of ${grouped(w.loss)} on "
-                    f"{w.sold:%b %-d} in {w.account}, near {_and([_NEAR[r] for r in w.rules])}: "
-                    "for the preparer to decide",
+                    said(
+                        f"Possible wash sale: {esc(w.symbol)} sold at a loss of {{0}} on "
+                        f"{w.sold:%b %-d} in {esc(w.account)}, near "
+                        f"{_and([_NEAR[r] for r in w.rules])}: for the preparer to decide",
+                        w.loss,
+                    ),
                     "/ui/taxes/gains",
                 )
             )
@@ -1510,8 +1529,12 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
         out.append(
             Issue(
                 "form-8615",
-                f"{f.name}'s unearned income of ${grouped(f.unearned)} is above the "
-                f"${f.threshold:,.0f} threshold: Form 8615 may apply",
+                said(
+                    f"{esc(f.name)}'s unearned income of {{0}} is above the {{1:0}} threshold: "
+                    "Form 8615 may apply",
+                    f.unearned,
+                    f.threshold,
+                ),
             )
         )
     # Transfers between users' accounts carry a gift's basis over (S8.4).
@@ -1539,7 +1562,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
     return out
 
 
-def changed_after_filing(s: Session, book: TaxBook) -> str | None:
+def changed_after_filing(s: Session, book: TaxBook) -> Said | None:
     """The edits made anyway since the federal return was filed, not yet settled (S8.15): how
     far they moved the realized gains, and in which accounts."""
     edits: dict[str, int] = defaultdict(int)
@@ -1552,14 +1575,13 @@ def changed_after_filing(s: Session, book: TaxBook) -> str | None:
     where = "; ".join(
         f"{s.get(Account, a).name}, {n} edit{'' if n == 1 else 's'}" for a, n in edits.items()
     )
-    sign = "-" if total < 0 else "+"
-    return (
-        f"Realized gains changed by {sign}${grouped(abs(total))} after the federal return was "
-        f"filed: {where}"
+    return said(
+        f"Realized gains changed by {{0:+}} after the federal return was filed: {esc(where)}",
+        total,
     )
 
 
-def differs_from_filed(s: Session, book: TaxBook, rows: list[Row]) -> str | None:
+def differs_from_filed(s: Session, book: TaxBook, rows: list[Row]) -> Said | None:
     """A difference from the gains as filed that no change made here explains (S8.15): a rule
     corrected since, or a backup restored, say. Listed so the return can be checked."""
     live: dict[str, Decimal] = defaultdict(Decimal)
@@ -1571,10 +1593,10 @@ def differs_from_filed(s: Session, book: TaxBook, rows: list[Row]) -> str | None
         return None
     total = sum(off.values(), Decimal(0))
     names = ", ".join(sorted(s.get(Account, a).name for a in off))
-    sign = "-" if total < 0 else "+"
-    return (
-        f"Realized gains differ by {sign}${grouped(abs(total))} from those when the federal return "
-        f"was filed, by no change made here: {names}"
+    return said(
+        f"Realized gains differ by {{0:+}} from those when the federal return was filed, by no "
+        f"change made here: {esc(names)}",
+        total,
     )
 
 

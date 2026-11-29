@@ -2,7 +2,6 @@
 // 90 days. Opening the screen marks them seen, which clears the badge.
 import { useEffect } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { withAmounts } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi } from '../app/hooks.js';
 import { refreshBadges } from '../app/stream.js';
@@ -50,7 +49,7 @@ export default function Alerts() {
       <div class="list-item" style=${{ alignItems: 'flex-start' }}>
         <div class=${'tile ' + (a.resolvedAt ? 't-other' : 't-liability')}><${Icon} name=${a
           .icon} /></div>
-        <div class="grow"><span class="row-name">${withAmounts(a.title)}</span>
+        <div class="grow"><span class="row-name">${a.title}</span>
           <div class="row-more">${a.about ? a.about + ' · ' : ''}opened ${fmt.moment(a.openedAt)}${a
               .resolvedAt
             ? ` · resolved ${fmt.moment(a.resolvedAt)}${a.resolution ? ': ' + a.resolution : ''}`

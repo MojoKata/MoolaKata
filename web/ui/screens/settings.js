@@ -2,6 +2,7 @@
 // General first. Each section saves its own keys; a refusal shows at its field.
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
+import { said } from '../kit/amount.js';
 import { dev } from '../app/config.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
@@ -265,7 +266,7 @@ function Plain({ section }) {
         <${SwitchRow} label="Sign-up" on=${f.signupEnabled}
           onChange=${(/** @type {boolean} */ x) => setF({ ...f, signupEnabled: x })} />
         ${errAt(e, 'signupEnabled')
-          ? html`<div class="err">${errAt(e, 'signupEnabled')}</div>`
+          ? html`<div class="err">${said(errAt(e, 'signupEnabled'))}</div>`
           : null}
         <${Field} label="Allowed email domains" id="signup-domains" error=${errAt(
           e,
@@ -761,7 +762,9 @@ function TaxTables() {
                                 ) => type(r, ev.currentTarget.value)} />${recOf(r.key)?.error(
                                     'value',
                                   )
-                                  ? html`<div class="err">${recOf(r.key)?.error('value')}</div>`
+                                  ? html`<div class="err">${
+                                    said(recOf(r.key)?.error('value'))
+                                  }</div>`
                                   : null}</td>
                 </tr>
               `

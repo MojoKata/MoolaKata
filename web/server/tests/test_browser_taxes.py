@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from browser import made, months_back, signed_in, wait
-from edits import make, remove
+from edits import make, plain, remove
 
 from moolakata.projections import taxtables
 
@@ -262,12 +262,12 @@ def test_the_magi_typed_on_the_summary_reads_a_roth_contribution(browser, househ
             ]
             if x["account"] == "MAGI Roth"
         ]
-        assert c["rothOver"] and "partly eligible for a Roth IRA" in c["note"], c
+        assert c["rothOver"] and "partly eligible for a Roth IRA" in plain(c["note"]), c
         page.goto(h.base + "/ui/taxes/retirement")
         row = 'table:has(caption:text("Contributions")) tr:has-text("MAGI Roth")'
         wait(page, row, problems)
         text = " ".join(page.locator(row).inner_text().split())
-        assert c["note"] in text and text.endswith("over"), text
+        assert plain(c["note"]) in text and text.endswith("over"), text
         assert problems == []
         page.close()
     finally:

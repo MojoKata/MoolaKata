@@ -1,5 +1,6 @@
 // Making or changing a portfolio (requirements S5.1): its name, accounts and benchmark.
 import { html } from '../app/html.js';
+import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useList } from '../app/hooks.js';
 import { useDialogGuide } from '../components/help.js';
@@ -63,7 +64,7 @@ export function PortfolioDialog({ close, portfolio }) {
                   }</label>`
                 )}
                 ${rec.error('accountIds')
-                  ? html`<div class="err">${rec.error('accountIds')}</div>`
+                  ? html`<div class="err">${said(rec.error('accountIds'))}</div>`
                   : null}
               </fieldset>
             `

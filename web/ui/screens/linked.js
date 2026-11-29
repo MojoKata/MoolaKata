@@ -13,7 +13,7 @@ import { collapsed, helpOpen, privacy } from '../store/prefs.js';
 import { HelpCorner, HelpPane, useDialogGuide, useGuide } from '../components/help.js';
 import { Icon } from '../kit/icon.js';
 import { Avatar, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { errAt, Field, FormError } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
@@ -918,7 +918,9 @@ function Projections({ rows }) {
         <div
           class="list-item"><div class="grow"><span class="row-name">${r
             .name}</span><div class="row-more">${r.row
-            ?.headline || ''}</div></div><span class="small dim">${r.row?.status || ''}</span></div>
+              ?.headline
+            ? said(r.row.headline)
+            : ''}</div></div><span class="small dim">${r.row?.status || ''}</span></div>
       `
     )
   }</div>`;

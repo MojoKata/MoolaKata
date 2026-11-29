@@ -2,6 +2,7 @@
 // avatar, password, two-step sign-in (S10.1.6), time zone, theme and alert emails.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
+import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { date, today } from '../kit/format.js';
 import { useApi, useSubmit } from '../app/hooks.js';
@@ -131,7 +132,7 @@ export default function Profile() {
               ? html`<button type="button" class="btn sm" onClick=${() =>
                 rec.set('avatar', null)}>Remove</button>`
               : null}</div>
-          ${rec.error('avatar') ? html`<div class="err">${rec.error('avatar')}</div>` : null}
+          ${rec.error('avatar') ? html`<div class="err">${said(rec.error('avatar'))}</div>` : null}
           <${RecField} rec=${rec} name="displayName" label="Display name" />
           <${RecField} rec=${zrec} name="timeZone" label="Time zone"
             options=${[[
@@ -700,7 +701,7 @@ function Assumptions() {
                             setClass(k, 'return')(ev.currentTarget.value)} />${err(
                               `classes.${k}.return`,
                             )
-                            ? html`<div class="err">${err(`classes.${k}.return`)}</div>`
+                            ? html`<div class="err">${said(err(`classes.${k}.return`))}</div>`
                             : null}</td>
               <td class="num"><input class="in num" style=${{
                 maxWidth: '90px',
@@ -710,7 +711,7 @@ function Assumptions() {
                             setClass(k, 'volatility')(ev.currentTarget.value)} />${err(
                               `classes.${k}.volatility`,
                             )
-                            ? html`<div class="err">${err(`classes.${k}.volatility`)}</div>`
+                            ? html`<div class="err">${said(err(`classes.${k}.volatility`))}</div>`
                             : null}</td>
             </tr>
           `

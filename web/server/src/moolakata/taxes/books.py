@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import access
 from ..projections import taxtables
+from ..said import Said, esc, said, words
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.taxes import (
@@ -163,7 +164,7 @@ class Expected:
     form: str
     issuer: str | None
     accountId: str | None
-    why: str  # what makes it expected
+    why: Said | str  # what makes it expected, its amounts as data (S12.3)
     document: TaxDocument | None = None  # received, when it is
 
 
@@ -218,7 +219,7 @@ def expected(s: Session, book: TaxBook) -> list[Expected]:
             forms.append(("1099 (composite)", "a taxable brokerage account"))
         elif a.type in ("checking", "savings", "money-market", "cd"):
             if _interest(s, a, y) >= 10:
-                forms.append(("1099-INT", "$10 or more of interest"))
+                forms.append(("1099-INT", said("{0:0} or more of interest", Decimal(10))))
         elif a.type in ("ira", "roth-ira"):
             if _paid_in(s, a, y):
                 forms.append(("5498", "contributions"))
@@ -241,7 +242,13 @@ def expected(s: Session, book: TaxBook) -> list[Expected]:
         elif a.type == "crypto-exchange":
             forms.append(("1099-DA", "a crypto exchange"))
         for form, why in forms:
-            out.append(Expected(form, inst, a.id, f"From {a.name}: {why}"))
+            w = words(why)
+            told = (
+                Said(f"From {esc(a.name)}: {w.text}", w.amounts)
+                if w.amounts
+                else f"From {a.name}: {w.text}"
+            )
+            out.append(Expected(form, inst, a.id, told))
     # Last year's received documents are expected again, when the book starts from last year
     # (S8.14.4).
     lys = last_years(s, book) if book.fromLastYear else []

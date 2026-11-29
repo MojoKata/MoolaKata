@@ -15,6 +15,7 @@ from edits import (
     loan_payment,
     make,
     option_trade,
+    plain,
     plan529,
     remove,
     saved,
@@ -431,7 +432,7 @@ def test_the_retirement_panel_shows_limits_distributions_and_moves(browser, worl
     assert rows["TP 401(k)"].startswith("TP 401(k) 401(k) Admin $0.00 $26,000")
     assert "TP 401(k)" not in {r.split("\n")[0] for r in over.all_inner_texts()}
     assert (
-        "set the coverage; with the catch-up at 55 and over; 1,000.00 of it from the employer"
+        "set the coverage; with the catch-up at 55 and over; $1,000.00 of it from the employer"
         in (rows["TP HSA"])
     )
     dist = _text(page, _card("Distributions"))
@@ -528,7 +529,7 @@ def test_the_education_panel_shows_the_529_students_and_gifts(browser, world):
     ) in plans
     gifts = _text(page, _card("Gifts (Form 709)"))
     assert "Admin to Lisa Doe above the $15,000 exclusion $30,000.00" in gifts
-    assert "Admin's 2021 five-year election to TP 529: year 1 of 5, 10,000 a year" in gifts
+    assert "Admin's 2021 five-year election to TP 529: year 1 of 5, $10,000 a year" in gifts
     assert problems == []
     page.close()
 
@@ -574,7 +575,7 @@ def test_the_issues_panel_lists_what_to_look_at(browser, world):
     shown = [" ".join(x.split()) for x in items.all_inner_texts()]
     assert len(shown) == len(issues)
     for i, x in zip(issues, shown, strict=True):
-        assert x == i["text"] + (" Look" if i["link"] else "")
+        assert x == plain(i["text"]) + (" Look" if i["link"] else "")
     kinds = {i["kind"] for i in issues}
     assert {"acquired-missing", "sale-acquired-missing", "sale-basis", "sale-without-lot",
             "basis-missing", "form-8615"} <= kinds  # fmt: skip

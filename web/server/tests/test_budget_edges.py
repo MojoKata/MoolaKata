@@ -201,11 +201,11 @@ def test_a_budget_followed_no_longer_once_its_share_ends(server, frozen):
                 if x["kind"] == "cash-short"]  # fmt: skip
 
     assert bob.get("/ui/api/dashboard").json()["budget"] is not None
-    assert dips(bob) == ["Checking dips below $0 on the 25th"]
+    assert dips(bob) == ["Checking dips below zero on the 25th"]
     share(c, "budget", b["id"], users={bob_id: "none"})
     assert bob.get("/ui/api/dashboard").json()["budget"] is None
     assert dips(bob) == []
-    assert dips(c) == ["Checking dips below $0 on the 25th"]
+    assert dips(c) == ["Checking dips below zero on the 25th"]
 
 
 # ---------- a loan payment the schedule doesn't place (S7.3.3) ----------

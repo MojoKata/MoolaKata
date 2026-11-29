@@ -29,6 +29,7 @@ from .conventions import (
     IdOf,
     Model,
     Money,
+    SaidText,
     stale,
 )
 from .deps import Caller, caller, server
@@ -239,7 +240,7 @@ class Proposal(Model):
     amount: Money
     cadence: str
     source: str  # history or recurring
-    detail: str
+    detail: SaidText
     target: Money | None  # a yearly cost proposed as a reserve
 
 

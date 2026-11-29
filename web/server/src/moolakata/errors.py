@@ -4,13 +4,15 @@ the log (S13.7.8). An error never carries a stack trace, SQL, a host path or a s
 import logging
 import secrets
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import exactjson
+from . import exactjson, money
+from .said import Said, words
 
 log = logging.getLogger("moolakata.errors")
 
@@ -39,6 +41,8 @@ class FieldError:
     code: str
     message: str
     id: str | None = None  # the record, in a save's refusals (S13.8.11.4)
+    # The amounts its words name, each at its `{n}` (S12.3), drawn by the browser.
+    amounts: list[Decimal] = field(default_factory=list)
 
 
 @dataclass
@@ -54,9 +58,12 @@ class Problem(Exception):
     error_id: str | None = None  # one already in the log with the detail behind it
 
 
-def refuse(field_name: str | None, code: str, message: str, status: int = 422) -> Problem:
-    """One refusal at one field: the UI shows it at that field (requirements R3.7)."""
-    return Problem(status, code, message, [FieldError(field_name, code, message)])
+def refuse(field_name: str | None, code: str, message: str | Said, status: int = 422) -> Problem:
+    """One refusal at one field: the UI shows it at that field (requirements R3.7). Words
+    that name an amount come as Said, the amount sent as data (S12.3)."""
+    w = words(message)
+    error = FieldError(field_name, code, w.text, amounts=list(w.amounts))
+    return Problem(status, code, w.plain(), [error])
 
 
 def refuse_all(errors: list[FieldError]) -> None:
@@ -124,6 +131,8 @@ def _field_error(e: FieldError) -> dict:
     out = {"field": e.field, "code": e.code, "message": e.message}
     if e.id is not None:
         out["id"] = e.id
+    if e.amounts:
+        out["amounts"] = [money.to_cent(a) for a in e.amounts]
     return out
 
 

@@ -3,7 +3,7 @@
 // A model, not a forecast.
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { withAmounts } from '../kit/amount.js';
+import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
@@ -89,7 +89,7 @@ export default function Projections({ id }) {
             <div class="grow"><span class="row-name">${r.name}</span> ${r.status
               ? html`<span class=${'pill ' + (TONE[r.status] || '')}>${r.status}</span>`
               : null}
-              <div class="row-more">${r.headline} · on ${r.builtOnLabel}${r.access.mine
+              <div class="row-more">${said(r.headline)} · on ${r.builtOnLabel}${r.access.mine
                 ? ''
                 : ` · shared by ${r.ownerName}`}</div></div></a>
     `;
@@ -228,10 +228,8 @@ function Detail({ id, reloadList }) {
         </div>
         ${r.leftOut?.length
           ? html`<p class="small dim" data-help="left-out">Left out: ${
-            withAmounts(
-              r.leftOut.map((
-                /** @type {any} */ o,
-              ) => `${o.name} ${dollars(o.value)}`).join('; '),
+            r.leftOut.map((/** @type {any} */ o, /** @type {number} */ i) =>
+              html`${i ? '; ' : ''}${o.name} ${shown(o.value)}`
             )
           }</p>`
           : null}

@@ -4,11 +4,11 @@ import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { date, money } from '../kit/format.js';
+import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
-import { Amt, withAmounts } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Field, ReadValue, Seg, Select, SwitchRow, TypedInput } from '../kit/fields.js';
@@ -561,10 +561,11 @@ function Filings({ b, done }) {
                     </div>
                     ${f.payments.length
                       ? html`<div class="small dim mt">Estimated payments: ${
-                        withAmounts(
-                          f.payments.map((
-                            /** @type {any} */ p,
-                          ) => `Q${p.quarter} ${money(p.amount, { cents: false })}`).join(' · '),
+                        f.payments.map((/** @type {any} */ p, /** @type {number} */ i) =>
+                          html`
+                            ${i ? ' · ' : ''}Q${p.quarter} <${Amt} v=${p.amount}
+                              cents=${false} />
+                          `
                         )
                       }</div>`
                       : null}
@@ -608,8 +609,7 @@ function Documents({ b, done }) {
             <tr>
               <td>${e.form}</td>
               <td class="dim">${e.issuer || '—'}</td>
-              <td class="small dim">${e
-                .why}</td>
+              <td class="small dim">${said(e.why)}</td>
               <td>${e.document
                 ? html`<span class="pill ok"><${Icon} name="check" /> received</span>${
                   e.document
@@ -949,10 +949,11 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   // A transaction to match the result or a payment to (S8.15.4, S8.15.5).
   const txnOptions = (/** @type {string} */ none) => [
     ['', none],
-    ...items.map((/** @type {any} */ t) => [
-      t.id,
-      `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''} ${t.amount}`,
-    ]),
+    ...items.map((/** @type {any} */ t) => {
+      const named = `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''}`;
+      // Its amount apart, for privacy mode (S12.3).
+      return [t.id, `${named} ${t.amount}`, { name: named, amount: t.amount }];
+    }),
   ];
   const where = rec?.get('jurisdiction');
   const carried = rec?.get('carried') || {};
@@ -1012,7 +1013,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
             ) => rec.set('progress', v)} options=${PROGRESS} />
             ${
               rec.error('progress')
-                ? html`<div class="err" role="alert">${rec.error('progress')}</div>`
+                ? html`<div class="err" role="alert">${said(rec.error('progress'))}</div>`
                 : null
             }</div>`}
           <div class="row">

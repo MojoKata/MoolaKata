@@ -7,7 +7,7 @@ import { useApi, useList } from '../app/hooks.js';
 import { ago, date } from '../kit/format.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
-import { Amt, withAmounts } from '../kit/amount.js';
+import { Amt, said } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading } from '../kit/bits.js';
 import { GROUP_LABELS, Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
@@ -154,7 +154,7 @@ export default function Dashboard() {
               <div
                 class="list-item"><${Icon} name=${a.kind === 'uncategorised'
                   ? 'info'
-                  : 'alert'} /><div class="grow small">${withAmounts(a.text)}</div><a href=${a
+                  : 'alert'} /><div class="grow small">${said(a.text)}</div><a href=${a
                   .link}>See</a></div>
             `
           )
@@ -211,7 +211,7 @@ function Plans() {
           p.status && p.status !== 'untracked'
             ? html`<span class=${'pill ' + (TONE[p.status] || '')}>${p.status}</span>`
             : null
-        }<div class="row-more">${p.headline}${
+        }<div class="row-more">${said(p.headline)}${
           p.sharedBy ? ` · shared by ${p.sharedBy}` : ''
         }</div></div>
           <${Spark} actual=${p.actual} baseline=${p.baseline} behind=${

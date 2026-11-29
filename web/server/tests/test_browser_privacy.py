@@ -1,18 +1,22 @@
 """Privacy mode (requirements S12.3), in headless Chromium: with it on, every screen and tab
 the seeded household opens shows no amount in the clear. Each amount is drawn by the one
 component that carries the blur (`Amt`, its `.amt`), so a dollar figure in a screen's text or
-a tooltip outside one is an amount the eye would leave readable over a shoulder."""
+a tooltip outside one is an amount the eye would leave readable over a shoulder. The server's
+lines that name amounts send them as data, drawn the same way; a dropdown, which can't blur part
+of an option, shows its options' names alone and the chosen one's amount beside it."""
 
 import json
+import re
+from decimal import Decimal
 
 import pytest
 from browser import signed_in, wait
 
 pytestmark = pytest.mark.browser
 
-# Each screen's own text read for a dollar figure outside `.amt`, and each native tooltip
-# (`title`, which nothing can blur). A styled tooltip (`data-tip`) draws its amounts as such.
-# The help pane is left out: a guide's figures ($1 of tolerance) are no one's money.
+# Each screen's own text read for a dollar figure outside `.amt`, and each tooltip (`title`,
+# `data-tip`), which can't blur part of itself, and each dropdown's options. The help pane is
+# left out: a guide's figures ($1 of tolerance) are no one's money.
 LEAKS = r"""() => {
   const re = /[$]\s?\d/;
   const main = document.querySelector('main');
@@ -22,8 +26,10 @@ LEAKS = r"""() => {
     const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)
       .join('');
     if (re.test(own) && el.getClientRects().length) out.push(own.trim().slice(0, 90));
-    const t = el.getAttribute('title');
-    if (t && re.test(t)) out.push(`title: ${t.slice(0, 90)}`);
+    for (const a of ['title', 'data-tip']) {
+      const t = el.getAttribute(a);
+      if (t && re.test(t)) out.push(`${a}: ${t.slice(0, 90)}`);
+    }
   }
   return out;
 }"""
@@ -89,26 +95,61 @@ def test_privacy_mode_leaves_no_amount_in_the_clear_on_any_screen(browser, house
     page.close()
 
 
-def test_a_tooltips_amounts_are_blurred_in_privacy_mode(browser, household):
-    """S12.3: a styled tooltip that names an amount draws it as one, blurred with the rest."""
+def private(page, problems, path: str, on: bool) -> None:
+    page.evaluate(f"localStorage.setItem('mk-privacy', '{'true' if on else 'false'}')")
+    settled(page, problems, path)
+
+
+def move_dialog(page, problems, h) -> None:
+    page.goto(f"{h.base}/ui/budgets/{h.budget['id']}/month")
+    wait(page, "h3:has-text('Moves in') button:has-text('Move')", problems)
+    page.click("h3:has-text('Moves in') button:has-text('Move')")
+    wait(page, ".dialog #f-from option >> nth=1", problems, state="attached")
+
+
+def test_a_dropdowns_amounts_stand_beside_it_in_privacy_mode(browser, household):
+    """S12.3.2: with privacy mode off, a move's From lists each category with what it has
+    left; on, the names alone, and the chosen one's amount beside the list, blurred."""
     h = household
     page, problems = signed_in(browser, h, "/ui/", "main")
-    page.evaluate("localStorage.setItem('mk-privacy', 'true')")
-    settled(page, problems, "/ui/")
-    page.evaluate(
-        """() => {
-      const b = document.createElement('button');
-      b.id = 'tp-tip';
-      b.dataset.tip = 'Owed $1,234.50, due −$12 later';
-      document.querySelector('main').append(b);
-    }"""
-    )
-    page.hover("#tp-tip")
-    wait(page, ".tooltip .amt", problems)
-    amounts = page.locator(".tooltip .amt").all_inner_texts()
-    assert amounts == ["$1,234.50", "−$12"]
-    assert "blur" in page.evaluate(
-        "getComputedStyle(document.querySelector('.tooltip .amt')).filter"
-    )
+    private(page, problems, "/ui/", False)
+    move_dialog(page, problems, h)
+    names = page.locator(".dialog #f-from option").all_inner_texts()
+    assert any(re.search(r": \$[\d,]+\.\d\d (left|over)$", n) for n in names), names
+    assert page.locator(".dialog .sel-amount").count() == 0
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    private(page, problems, "/ui/", True)
+    move_dialog(page, problems, h)
+    hidden = page.locator(".dialog #f-from option").all_inner_texts()
+    assert all("$" not in n for n in hidden), hidden
+    chosen = page.eval_on_selector(".dialog #f-from", "s => s.options[s.selectedIndex].text")
+    full = next(n for n in names if n.startswith(chosen + ":"))
+    amount = re.search(r"\$[\d,]+\.\d\d", full)[0]
+    beside = page.locator(".dialog .sel-amount .amt")
+    assert beside.inner_text() == amount
+    assert "blur" in beside.evaluate("e => getComputedStyle(e).filter")
+    assert problems == []
+    page.close()
+
+
+def test_the_servers_lines_draw_their_amounts_blurred_and_in_the_persons_format(browser, household):
+    """S12.3.1: the Dashboard's line on giving behind pace comes as words and an amount; the
+    amount is drawn as one, in whole dollars as its place says, and blurred in privacy mode."""
+    h = household
+    (line,) = [
+        a["text"]
+        for a in h.c.get("/ui/api/dashboard").json()["attention"]
+        if a["kind"] == "giving-behind"
+    ]
+    assert line["text"].startswith("Giving is {0:0} behind pace")
+    whole = f"${round(Decimal(str(line['amounts'][0]))):,}"
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    private(page, problems, "/ui/", True)
+    wait(page, "text=behind pace", problems)
+    row = page.locator(".list-item", has_text="behind pace")
+    assert row.locator(".amt").inner_text() == whole
+    assert "blur" in row.locator(".amt").evaluate("e => getComputedStyle(e).filter")
+    assert f"Giving is {whole} behind pace" in row.inner_text()
     assert problems == []
     page.close()

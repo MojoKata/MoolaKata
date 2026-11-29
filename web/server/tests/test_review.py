@@ -123,7 +123,7 @@ def test_cash_before_payday(server, frozen):
     add(c, acct["id"], "-5900.00", "2026-10-05", payee="Car repair")
     opened = alerts.evaluate(server)
     (a,) = [x for x in opened if x.kind == "cash-short"]
-    assert a.title == "Checking dips below $0 on the 25th"
+    assert a.title == "Checking dips below zero on the 25th"
     assert "before money comes in on Nov 1" in a.about
 
 
@@ -137,7 +137,7 @@ def test_cash_before_payday_expects_a_quarterly_payment_on_its_day(server, froze
         add(c, acct["id"], "-1500.00", f"2026-{m:02d}-25", payee="State Farm")
     add(c, acct["id"], "-2500.00", "2026-10-05", payee="Car repair")
     (a,) = [x for x in alerts.evaluate(server) if x.kind == "cash-short"]
-    assert a.title == "Checking dips below $0 on the 25th"
+    assert a.title == "Checking dips below zero on the 25th"
     assert "before money comes in on Nov 1" in a.about
 
 
@@ -156,7 +156,7 @@ def test_cash_before_payday_goes_to_each_who_follows_the_budget(server, frozen):
     alerts.evaluate(server)
     for who in (c, john):
         (a,) = [x for x in who.get("/ui/api/alerts").json()["open"] if x["kind"] == "cash-short"]
-        assert a["title"] == "Checking dips below $0 on the 25th"
+        assert a["title"] == "Checking dips below zero on the 25th"
 
 
 def test_cash_before_payday_names_no_account_not_shared_with_its_follower(server, frozen):
@@ -176,7 +176,7 @@ def test_cash_before_payday_names_no_account_not_shared_with_its_follower(server
     def opened(who):
         return [x for x in who.get("/ui/api/alerts").json()["open"] if x["kind"] == "cash-short"]
 
-    assert [a["title"] for a in opened(c)] == ["Checking dips below $0 on the 25th"]
+    assert [a["title"] for a in opened(c)] == ["Checking dips below zero on the 25th"]
     (a,) = opened(john)
-    assert a["title"] == "An account not shared dips below $0 on the 25th"
+    assert a["title"] == "An account not shared dips below zero on the 25th"
     assert acct["id"] not in str(a) and acct["name"] not in str(a)

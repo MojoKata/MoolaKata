@@ -145,6 +145,8 @@ def _problems(doc: dict) -> None:
                 ]
             },
             "message": {"type": "string"},
+            # The amounts its message names, each at its `{n}` (S12.3); none, left out.
+            "amounts": {"type": "array", "items": {"type": "number", "format": "money"}},
         },
     }
     schemas["Problem"] = {
@@ -156,6 +158,8 @@ def _problems(doc: dict) -> None:
             "title": {"type": "string"},
             "status": {"type": "integer"},
             "detail": {"type": "string"},
+            # The amounts the detail names, each at its `{n}` (S12.3); none, left out.
+            "amounts": {"type": "array", "items": {"type": "number", "format": "money"}},
             "code": {"type": "string", "enum": codes},
             "errorId": {"type": "string"},
             "errors": {
