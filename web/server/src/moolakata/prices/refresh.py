@@ -1,9 +1,10 @@
 """The daily refresh and stored closes (requirements S4.4–S4.7).
 
 Once a day after the US close (Settings › Prices), and on demand, every held or watched
-instrument's close is loaded; history is backfilled when an instrument is first held. A source
-that fails falls back to the next one for that class. Charts and screens read only the stored
-closes, through `stored_closes`, never a source during a request.
+instrument's close is loaded; history is backfilled when an instrument is first held, or a
+year of it when first on a Watchlist. A source that fails falls back to the next one for that
+class. Charts and screens read only the stored closes, through `stored_closes`, never a source
+during a request.
 """
 
 import datetime as dt
@@ -19,7 +20,8 @@ from .. import clock, ids, options, valuation
 from ..projections import taxtables
 from ..store.entities.accounts import Account, Holding, Instrument, OptionContract, Transaction
 from ..store.entities.assets import Item
-from ..store.entities.prices import Price, PriceSource
+from ..store.entities.prices import Price, PriceSource, WatchedInstrument
+from ..store.entities.users import User
 from ..store.repos import secrets as secret_repo
 from ..store.tables import prices as prices_table
 from ..tasks import Later, Stopping, TaskContext
@@ -28,6 +30,8 @@ from .base import SOURCES, NotListed, Ref, SourceError, TickerSource
 log = logging.getLogger("moolakata.prices")
 BENCHMARKS = ("SPY", "VT", "BND")
 BACKFILL_DAYS = 5 * 366
+# A Watchlist's instrument has a year of closes, for its year's change (S12.2.12).
+WATCHED_DAYS = 366
 
 
 def stored_closes(
@@ -140,10 +144,22 @@ def held(s: Session) -> set[str]:
     }
 
 
+def on_watchlists(s: Session, user_id: str | None = None) -> set[str]:
+    """The instruments on a live user's Watchlist, or on one user's alone."""
+    q = (
+        select(WatchedInstrument.instrumentId)
+        .join(User, User.id == WatchedInstrument.userId)
+        .where(WatchedInstrument.deleted == false(), User.deleted == false())
+    )
+    if user_id is not None:
+        q = q.where(WatchedInstrument.userId == user_id)
+    return set(s.scalars(q))
+
+
 def priced_seen(s: Session, viewer: str) -> set[str]:
     """What the refresh prices for the accounts the viewer can see, as `priced` reads them:
     their open lots, an open option's underlying or deliverable parts and a spot metal's
-    spot; and the benchmarks, which are everyone's (S4.2.3)."""
+    spot; the viewer's own Watchlist; and the benchmarks, which are everyone's (S4.2.3)."""
     from .. import access
     from ..assets import METAL_SYMBOLS
     from ..store.repos import ledger as repo
@@ -166,6 +182,7 @@ def priced_seen(s: Session, viewer: str) -> set[str]:
         )
     ).all()
     symbols = [METAL_SYMBOLS[m] for m in set(metals)] + list(BENCHMARKS)
+    out.update(on_watchlists(s, viewer))
     out.update(
         s.scalars(
             select(Instrument.id).where(
@@ -208,8 +225,8 @@ def _held_by(s: Session, viewer: str) -> dict[str, list[str]]:
 
 
 def priced(s: Session) -> list[tuple[Instrument, dt.date]]:
-    """Every instrument held in a live account, or used as a benchmark, with the first day
-    its history is wanted."""
+    """Every instrument held in a live account, on a Watchlist, or used as a benchmark, with
+    the first day its history is wanted."""
     holding = held(s)
     firsts: dict[str, dt.date] = {}
     for iid, day in s.execute(
@@ -258,6 +275,10 @@ def priced(s: Session) -> list[tuple[Instrument, dt.date]]:
         if inst is not None:
             firsts[inst.id] = min(day, firsts.get(inst.id, day))
     today = clock.today()
+    # A Watchlist's instruments (S4.4's "watched"): a year back, held or not.
+    for iid in on_watchlists(s):
+        day = today - dt.timedelta(days=WATCHED_DAYS)
+        firsts[iid] = min(day, firsts.get(iid, day))
     for inst in s.scalars(
         select(Instrument).where(Instrument.symbol.in_(BENCHMARKS), Instrument.deleted == false())
     ):

@@ -41,6 +41,7 @@ export function connect(ended) {
   for (
     const kind of [
       'prices',
+      'quotes',
       'import',
       'share',
       'job',

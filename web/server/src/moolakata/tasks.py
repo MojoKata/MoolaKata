@@ -51,6 +51,20 @@ class Every:
 
 
 @dataclass
+class Spaced:
+    """Every so many minutes, read when needed so a Settings change applies to the next run;
+    the first run soon after start."""
+
+    minutes: Callable[[], int]
+    first_after: float = 30
+
+    def next_due(self, last: dt.datetime | None, started: dt.datetime) -> dt.datetime:
+        if last is None:
+            return started + dt.timedelta(seconds=self.first_after)
+        return last + dt.timedelta(minutes=self.minutes())
+
+
+@dataclass
 class Daily:
     """Once a day at a time of day in a zone, both read when needed so a Settings change
     applies to the next run. A day missed while the server was down runs once at start."""
@@ -78,7 +92,7 @@ class TaskRun:
 class Task:
     name: str
     run: Callable[[TaskContext], None]
-    schedule: Every | Daily | None
+    schedule: Every | Spaced | Daily | None
     last: TaskRun | None = None
     running: bool = False
     requested: bool = False
@@ -176,7 +190,7 @@ class Tasks:
         self,
         name: str,
         run: Callable[[TaskContext], None],
-        schedule: Every | Daily | None,
+        schedule: Every | Spaced | Daily | None,
         last: TaskRun | None = None,
     ) -> None:
         self._tasks[name] = Task(name, run, schedule, last=last)

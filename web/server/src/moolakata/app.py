@@ -263,6 +263,7 @@ def create_app(server: Server) -> FastAPI:
         unlock,
         users,
         wallets,
+        watchlist,
         welcome,
     )
     from .ui import (
@@ -289,6 +290,7 @@ def create_app(server: Server) -> FastAPI:
         rules,
         imports,
         prices,
+        watchlist,
         sharing,
         portfolios,
         positions,

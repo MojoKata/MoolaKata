@@ -30,6 +30,15 @@ class Quote:
 
 
 @dataclass(frozen=True)
+class Intraday:
+    """A quote through the day, for the Watchlist alone (S4.4): the latest price and when it
+    traded, never kept as a close."""
+
+    price: Decimal
+    at: dt.datetime
+
+
+@dataclass(frozen=True)
 class Ref:
     """What a source needs to know about an instrument."""
 
@@ -53,6 +62,9 @@ class TickerSource(ABC):
     terms_checked: ClassVar[dt.date | None] = None
     attribution: ClassVar[str | None] = None
     fetches: ClassVar[bool] = True  # false for sources that are typed, not fetched
+    # A source that quotes through the day with no key, and how many minutes its quotes lag
+    # the market (S4.4); None for one that gives daily closes only.
+    quote_delay: ClassVar[int | None] = None
     dev_only: ClassVar[bool] = False
 
     def __init__(
@@ -76,6 +88,11 @@ class TickerSource(ABC):
                 day, price = closes[-1]
                 out[ref.id] = Quote(price, day)
         return out
+
+    def intraday(self, ref: Ref) -> Intraday | None:
+        """The latest price through the day, for a source with a `quote_delay`; None when it
+        has none for the instrument."""
+        return None
 
     def get_json(self, url: str, **kw):
         if self.client is None:

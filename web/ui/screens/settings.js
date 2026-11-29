@@ -113,6 +113,7 @@ const TIMINGS = /** @type {{ [key: string]: [string, string, string] }} */ ({
   sessionAbsoluteMinutes: ['1d', formatDuration(30 * 1440), '52w'],
   lockoutMinutes: ['1m', '15m', '1d'],
   alertSourceMinutes: ['1h', '2d', '2w'],
+  watchlistQuoteMinutes: ['15m', '2h', '1d'],
 });
 
 /**
@@ -433,7 +434,7 @@ function Prices() {
   const res = useApi('/price-sources', {}, ['prices']);
   const all = useApi('/settings');
   const v = /** @type {any} */ (res.data);
-  const fd = useSettingsDraft(all.data, ['priceRefreshTime']);
+  const fd = useSettingsDraft(all.data, ['priceRefreshTime', 'watchlistQuoteMinutes']);
   const time = fd.rec;
   if (res.error || all.error) return html`<${Failed} error=${res.error || all.error} />`;
   if (!v || !time) return html`<${Loading} />`;
@@ -560,14 +561,16 @@ function Prices() {
       : null
   }
     <${DraftForm} f=${fd} class="draft-form mt" where="Settings › Prices"
-      what="The refresh time" saved=${() => {
+      what="The refresh times" saved=${() => {
     toast('Saved');
     all.reload();
   }}><div style=${{ maxWidth: '360px' }}><${Field} label="Daily refresh at"
       error=${time.error('priceRefreshTime')}
       hint=${`${v.refreshZone} time.`}><${Input} type="time"
       value=${time.get('priceRefreshTime')} onInput=${(/** @type {string} */ x) =>
-    time.set('priceRefreshTime', x)} /></${Field}></div></${DraftForm}>
+    time.set('priceRefreshTime', x)} /></${Field}><${Field} label="Watchlist quotes every"
+      error=${time.error('watchlistQuoteMinutes')}><${Timing} rec=${time}
+      k="watchlistQuoteMinutes" /></${Field}></div></${DraftForm}>
     <div class="toolbar"><button type="button" class="btn" onClick=${() =>
     api.post('/prices/refresh').then(
       () => toast('Refreshing prices: the header shows when it is done'),

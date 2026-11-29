@@ -7,6 +7,7 @@ non-commercial use, and may change it.
 - Stocks and ETFs listed on an exchange: daily closes back to 2010 for a backfill, and the
   day's close from the quote once the market has closed. Mutual funds aren't listed: Tiingo
   prices them.
+- A Watchlist's stocks and ETFs: the quote through the day, 15 minutes delayed (S4.4).
 """
 
 import datetime as dt
@@ -14,7 +15,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from .. import clock
-from .base import NotListed, Ref, SourceError, TickerSource, register
+from .base import Intraday, NotListed, Ref, SourceError, TickerSource, register
 
 BASE = "https://cdn-api.cboe.com/api/global/delayed_quotes"
 API = f"{BASE}/options"
@@ -70,6 +71,7 @@ class Cboe(TickerSource):
         "and ETFs listed on an exchange, and options; not mutual funds."
     )
     terms_checked = dt.date(2026, 10, 14)
+    quote_delay = 15
 
     def __init__(self, *args, **kw) -> None:
         super().__init__(*args, **kw)
@@ -130,6 +132,21 @@ class Cboe(TickerSource):
             if when == today.isoformat() and q.get("close"):
                 out[today] = Decimal(str(q["close"]))
         return sorted(out.items())
+
+    def intraday(self, ref: Ref) -> Intraday | None:
+        """A stock's or ETF's latest price and when it traded, its time Eastern as CBOE writes
+        it; an option has none here (S4.4)."""
+        if ref.instrumentClass not in ("equity", "etf"):
+            return None
+        q = self.listed("quotes", ref.symbol.upper()) or {}
+        try:
+            price = Decimal(str(q.get("current_price") or 0))
+            at = dt.datetime.fromisoformat(str(q.get("last_trade_time") or ""))
+        except ValueError, ArithmeticError:
+            return None
+        if not price.is_finite() or price <= 0:
+            return None
+        return Intraday(price, (at if at.tzinfo else at.replace(tzinfo=EASTERN)).astimezone(dt.UTC))
 
     def option(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:
         """Only the latest close: CBOE gives the chain as it is now, not its history."""

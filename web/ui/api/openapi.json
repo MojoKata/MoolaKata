@@ -20332,6 +20332,8 @@
               "strike-invalid",
               "symbol-invalid",
               "symbol-missing",
+              "symbol-unwatchable",
+              "symbol-watched",
               "sync-account-missing",
               "tag-invalid",
               "tag-taken",
@@ -20386,6 +20388,7 @@
               "value-invalid",
               "value-missing",
               "version-required",
+              "watch-fixed",
               "weight-invalid",
               "word-wrong",
               "words-wrong",
@@ -20889,6 +20892,8 @@
                   "strike-invalid",
                   "symbol-invalid",
                   "symbol-missing",
+                  "symbol-unwatchable",
+                  "symbol-watched",
                   "sync-account-missing",
                   "tag-invalid",
                   "tag-taken",
@@ -20943,6 +20948,7 @@
                   "value-invalid",
                   "value-missing",
                   "version-required",
+                  "watch-fixed",
                   "weight-invalid",
                   "word-wrong",
                   "words-wrong",
@@ -29589,6 +29595,239 @@
           "rules"
         ],
         "title": "WashOut",
+        "type": "object"
+      },
+      "WatchRecord": {
+        "additionalProperties": false,
+        "description": "An entry as the Watchlist's Add makes it: a symbol, and whether it names a coin (a coin\nand a listed share may share a ticker, S2.1).",
+        "properties": {
+          "coin": {
+            "default": false,
+            "title": "Coin",
+            "type": "boolean"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "title": "WatchRecord",
+        "type": "object",
+        "x-creates": {
+          "who": "own"
+        },
+        "x-entity": "Watch"
+      },
+      "WatchedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "closeDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closedate"
+          },
+          "dayChange": {
+            "anyOf": [
+              {
+                "examples": [
+                  12.5
+                ],
+                "format": "decimal",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daychange"
+          },
+          "delayMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delayminutes"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instrumentClass": {
+            "title": "Instrumentclass",
+            "type": "string"
+          },
+          "instrumentId": {
+            "title": "Instrumentid",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "examples": [
+                  12.5
+                ],
+                "format": "decimal",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "priceKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "quote",
+                  "close"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricekind"
+          },
+          "quotedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotedat"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "spark": {
+            "items": {
+              "examples": [
+                12.5
+              ],
+              "format": "decimal",
+              "type": "number"
+            },
+            "title": "Spark",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "unknownSymbol": {
+            "title": "Unknownsymbol",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "yearChange": {
+            "anyOf": [
+              {
+                "examples": [
+                  12.5
+                ],
+                "format": "decimal",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearchange"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "instrumentId",
+          "symbol",
+          "name",
+          "instrumentClass",
+          "priceKind",
+          "price",
+          "quotedAt",
+          "delayMinutes",
+          "closeDate",
+          "source",
+          "stale",
+          "dayChange",
+          "yearChange",
+          "spark",
+          "unknownSymbol"
+        ],
+        "title": "WatchedOut",
+        "type": "object"
+      },
+      "WatchlistView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WatchedOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quoteMinutes": {
+            "title": "Quoteminutes",
+            "type": "integer"
+          },
+          "quoting": {
+            "title": "Quoting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "quoteMinutes",
+          "quoting"
+        ],
+        "title": "WatchlistView",
         "type": "object"
       },
       "WhereView": {
@@ -41979,6 +42218,30 @@
         "summary": "Reset Two Step",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/ui/api/watchlist": {
+      "get": {
+        "operationId": "watchlist_ui_api_watchlist_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Watchlist",
+        "tags": [
+          "watchlist"
         ]
       }
     },

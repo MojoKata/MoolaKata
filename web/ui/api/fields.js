@@ -624,6 +624,10 @@ export const FIELDS = {
     note: {"type": "text", "nullable": true},
     itemId: {"type": "ref", "prefix": "Item"},
   },
+  WatchRecord: {
+    symbol: {"type": "text"},
+    coin: {"type": "bool"},
+  },
 };
 
 /**
@@ -696,4 +700,5 @@ export const CREATES = {
   User: {"who": "code"},
   UsrTz: {"who": "own"},
   Valtn: {"via": "itemId", "needs": "writable"},
+  Watch: {"who": "own"},
 };

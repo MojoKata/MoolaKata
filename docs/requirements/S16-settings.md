@@ -33,7 +33,10 @@ Backups, and Connector (18), which follows Linked servers; 15 is not a section:
 4. **Sign-up**: on or off (it needs SMTP), optionally limited to email domains.
 5. **Passwords**: the minimum length (12 by default, 8 to 128).
 6. **Prices** (S4.2.3): the enabled sources with their classes, keys, order, last run and
-   error; **Add a source**; and the time of the daily refresh (6:00 PM Eastern by default).
+   error; **Add a source**; the time of the daily refresh (6:00 PM Eastern by default); and
+   **Watchlist quotes every**, how often the Watchlist's instruments are quoted through the
+   day (S4.4.1): a duration (S12.13) from 15 minutes to a day, in steps of 15 minutes, 2 hours
+   by default.
 7. **Bitcoin** (S1.6): the explorer or node for self-custody wallets: a public Esplora
    (mempool.space suggested, or Blockstream) or the household's own node (its own mempool or
    Esplora by its address, which a Save left without it refuses rather than read as the

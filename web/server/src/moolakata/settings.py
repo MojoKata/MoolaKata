@@ -42,9 +42,9 @@ def _int(lo: int, hi: int) -> Callable[[Any], int]:
     return check
 
 
-def _minutes(lo: int, hi: int) -> Callable[[Any], int]:
+def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
     """A length of time (S12.13), held in whole minutes: typed and shown as a duration, so its
-    range's ends are named as durations (*1w or less.*)."""
+    range's ends, and the steps it is taken in, are named as durations (*1w or less.*)."""
 
     def check(v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
@@ -55,6 +55,9 @@ def _minutes(lo: int, hi: int) -> Callable[[Any], int]:
         if v > hi:
             most = duration.format(dt.timedelta(minutes=hi))
             raise Invalid(f"at most {most}", f"{most} or less.")
+        if v % step:
+            each = duration.format(dt.timedelta(minutes=step))
+            raise Invalid(f"in steps of {each}", f"In steps of {each}.")
         return v
 
     return check
@@ -269,6 +272,8 @@ _d("passwordMinLength", "passwords", 12, _int(8, 128))
 # Prices (S16.6): the sources themselves are records of their own
 _d("priceRefreshTime", "prices", "18:00", _time)
 _d("priceRefreshZone", "prices", "America/New_York", _zone)
+# How often the Watchlist's instruments are quoted through the day (S4.4), in 15-minute steps
+_d("watchlistQuoteMinutes", "prices", 2 * HOUR, _minutes(15, DAY, 15))
 # Bitcoin (S16.7, S1.6.2): where self-custody wallets are read; a node's password is a secret
 # "stub" is dev mode's made-up history (S17.7), refused elsewhere (ui/settings.py).
 _d("bitcoinSource", "bitcoin", "esplora", _choice("esplora", "electrum", "bitcoinNode", "stub"))

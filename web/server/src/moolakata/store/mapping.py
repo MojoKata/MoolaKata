@@ -161,6 +161,8 @@ def map_all() -> None:
     _counted(pr.PriceSource, prices.PriceSource)  # the price refresh's run (S16.7)
     _counted(pr.Price, prices.Price)
     _versioned(pr.TypedPrice, prices.TypedPrice)
+    _versioned(pr.WatchedInstrument, prices.WatchedInstrument)
+    _counted(pr.Quote, prices.Quote)  # the quote task's (S4.4)
     _versioned(sh.Portfolio, sharing.Portfolio)
     _versioned(sh.AccessClass, shares.AccessClass)
     for kind, entity in sh.SHARE_ENTITIES.items():

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from ...ids import new_id
-from . import Record, _now
+from . import Kept, Record, _now
 
 
 @dataclass(kw_only=True, eq=False)
@@ -35,3 +35,21 @@ class TypedPrice(Record):
     userId: str
     date: dt.date
     close: Decimal
+
+
+@dataclass(kw_only=True, eq=False)
+class WatchedInstrument(Record):
+    id: str = field(default_factory=lambda: new_id("Watch"))
+    userId: str
+    instrumentId: str
+
+
+@dataclass(kw_only=True, eq=False)
+class Quote(Kept):
+    id: str = field(default_factory=lambda: new_id("Quote"))
+    instrumentId: str
+    price: Decimal
+    quotedAt: dt.datetime
+    source: str
+    delayMinutes: int
+    fetchedAt: dt.datetime = field(default_factory=_now)

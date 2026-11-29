@@ -128,6 +128,7 @@ def routes(page) -> dict[str, str]:
         "activity": "/ui/activity",
         "alerts": "/ui/alerts",
         "receipts": "/ui/receipts",
+        "watchlist": "/ui/watchlist",
         "projections": "/ui/projections",
         **{f"budgets-{t}": f"/ui/budgets/{budget}/{t}" for t in BUDGET_TABS},
         "users": "/ui/users",

@@ -7,7 +7,7 @@ import math
 from decimal import Decimal
 
 from .. import clock
-from .base import Ref, TickerSource, register
+from .base import Intraday, Ref, TickerSource, register
 
 START = dt.date(2020, 1, 1)
 
@@ -40,6 +40,16 @@ class Stub(TickerSource):
     )
     terms = "Dev mode only: made-up prices."
     dev_only = True
+    quote_delay = 0
+
+    def intraday(self, ref: Ref) -> Intraday | None:
+        """Today's walk, wandering a little through the day: the same at the same minute."""
+        if ref.instrumentClass not in ("equity", "etf", "crypto"):
+            return None
+        now = clock.now().replace(second=0, microsecond=0)
+        wobble = 1 + math.sin(now.hour * 60 + now.minute + _seed(ref.symbol) % 97) * 0.004
+        price = walk(ref.symbol, now.date()) * Decimal(str(round(wobble, 6)))
+        return Intraday(price.quantize(Decimal("0.01")), now)
 
     def history(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:
         out = []

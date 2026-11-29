@@ -51,6 +51,7 @@ def screens(page) -> list[str]:
         "/ui/activity",
         "/ui/alerts",
         "/ui/receipts",
+        "/ui/watchlist",
         "/ui/projections",
         "/ui/projections/compare",
         "/ui/gifts/upcoming",

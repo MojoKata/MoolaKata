@@ -467,6 +467,7 @@ class Recorder:
             "/ui/activity",
             "/ui/alerts",
             "/ui/receipts",
+            "/ui/watchlist",
             "/ui/projections",
             "/ui/gifts/upcoming",
             "/ui/gifts/people",

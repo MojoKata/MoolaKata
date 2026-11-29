@@ -26,8 +26,11 @@ def test_build_registers_every_background_task(keyed_config, master_key):
             "links",
             "linked-copies",
             "host-events",
+            "quotes",
         }
         assert server.tasks.run_now("prices")
+        # The Watchlist's quotes at the interval Settings › Prices sets, read at each run (S4.4.1).
+        assert server.tasks._tasks["quotes"].schedule.minutes() == 120
     finally:
         server.db.dispose()
 

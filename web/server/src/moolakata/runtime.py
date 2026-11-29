@@ -14,12 +14,13 @@ from .app import Server, create_app
 from .auth import sessions, signup, users
 from .config import Config, RefuseStart
 from .keys import master
+from .prices import quotes
 from .prices import refresh as pricing
 from .store import maintenance
 from .store.entities.core import TaskRun
 from .store.entities.users import OneTimeToken
 from .store.repos import ledger
-from .tasks import Daily, Every, TaskContext, Tasks
+from .tasks import Daily, Every, Spaced, TaskContext, Tasks
 from .tasks import TaskRun as Run
 
 log = logging.getLogger("moolakata")
@@ -39,9 +40,9 @@ def record_run(server: Server):
                 row.startedAt, row.finishedAt, row.error = run.started, run.finished, run.error
         # Its name only: Settings › Backups and Key storage reload when theirs ends.
         server.events.publish("task", {"name": name})
-        if name not in ("alerts", "alert-summaries", "linked-copies"):
+        if name not in ("alerts", "alert-summaries", "linked-copies", "quotes"):
             # A task's outcome can open or resolve an alert: look now, not in 15 minutes. The
-            # copies' sweeper, every minute, raises none.
+            # copies' sweeper, every minute, and the Watchlist's quotes raise none.
             server.tasks.run_now("alerts")
 
     return record
@@ -99,6 +100,15 @@ def register_tasks(server: Server) -> None:
 
     server.tasks.register(
         "prices", lambda ctx: pricing.refresh(server, ctx), Daily(price_time), last.get("prices")
+    )
+
+    def quote_minutes() -> int:
+        with server.db.read(unscoped="runtime: quote interval") as s:
+            return settings.get(s, "watchlistQuoteMinutes")
+
+    # The Watchlist's quotes through the day (S4.4), at the interval Settings › Prices sets.
+    server.tasks.register(
+        "quotes", lambda ctx: quotes.refresh(server, ctx), Spaced(quote_minutes), last.get("quotes")
     )
 
     def mail(ctx: TaskContext) -> None:

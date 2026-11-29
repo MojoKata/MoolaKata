@@ -46,6 +46,7 @@ SCREENS = [
     "/ui/giving",
     "/ui/taxes",
     "/ui/receipts",
+    "/ui/watchlist",
     "/ui/activity",
     "/ui/alerts",
 ]

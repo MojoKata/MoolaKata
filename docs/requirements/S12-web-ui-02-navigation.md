@@ -89,7 +89,16 @@
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then
        the panels of S8, with *Filings* and *Documents* (received and filed, S8.14–S8.17);
    11. **Receipts**: the inbox and every receipt, with a grid or list view and upload;
-   12. **Watchlist** *(small)*: instruments the user follows without holding them;
+   12. **Watchlist** *(small)*: instruments the user follows without holding them, theirs
+       alone (S12.10.3.4). **Symbol** and **Add** put one at the end of the list, with
+       **Coin** for a coin's ticker (S2.1); a symbol on the list already, or one with no price
+       of its own (cash, a money-market fund), is refused at its field. Each shows its symbol,
+       name, price (its quote through the day where it has one, else its last close, S4.4.1),
+       the day's change against the last close before it, the year's change, its last 30 days
+       as a line, and its source with the quote's delay and time or the close's day, *stale*
+       when it is (S4.7); its **Remove** (×) asks first (S12.16). The toolbar says how often
+       quotes are taken, or *Daily closes* while no enabled source quotes. With none, a line
+       says nothing is on it yet;
    13. **Activity**: the changes of S10.8, newest first, filtered by account and person;
    14. **Alerts**: what needs the user's attention, with a live count on its badge (S12.11);
    15. **Users and Groups**, **Settings** (admins);

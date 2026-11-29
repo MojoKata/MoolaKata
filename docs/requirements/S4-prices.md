@@ -1,29 +1,33 @@
 # S4. Prices
 
 1. **What prices must be**: **free** for a household to use, and **daily**. An end-of-day
-   close is enough, and a delay of hours is fine: MoolaKata is not a trading app and fetches
-   no intraday quotes. A source that needs a paid plan can be added (S4.2), but none is
-   required.
+   close is enough, and a delay of hours is fine: MoolaKata is not a trading app, and holdings,
+   net worth and charts are valued at daily closes alone. The one exception is the Watchlist
+   (S12.2.12), whose instruments are quoted through the day (S4.4.1). A source that needs a
+   paid plan can be added (S4.2), but none is required.
 2. **Price sources are integrations behind one interface, `TickerSource`.** Each is one module
    in `prices/` that registers itself, so adding a source is adding a module.
    1. **What a source declares**: its name, the instrument classes it serves, whether it
       needs an **API key** (and where to get a free one), its rate limits, and the terms it
       was written against, with the date.
    2. **What it does**: `quotes(instruments) → {instrument: (price, as_of)}` and `history(
-      instrument, start, end) → daily closes`, or an answer that it doesn't list the symbol.
+      instrument, start, end) → daily closes`, or an answer that it doesn't list the symbol. A
+      source that quotes through the day with no key declares its delay and gives
+      `intraday(instrument) → (price, traded_at)` (S4.4.1).
       A symbol is checked by the daily refresh (S4.4), with whichever sources the server has:
-      a held instrument with no stored close that every enabled source serving its class was
-      asked for, and either didn't list or knew no close of, is recorded as one no price source
-      knows. Its holding and its position say *No price source knows VTIX*, and Settings ›
-      Prices lists it. Its first close clears it, as does a refresh that finds it no longer
-      held or has no source to ask; a source that fails leaves it as it was. An option's ticker
+      a held or watched instrument with no stored close that every enabled source serving its
+      class was asked for, and either didn't list or knew no close of, is recorded as one no
+      price source knows. Its holding, its position and its Watchlist row say *No price source
+      knows VTIX*, and Settings › Prices lists it. Its first close clears it, as does a refresh
+      that finds it no longer held or watched, or has no source to ask; a source that fails leaves it as it was. An option's ticker
       and a metal's proxy are MoolaKata's own and never recorded.
    3. **Settings › Prices** lists the enabled sources, each with its classes, its key
       (*set*, with when and by whom; a key is a secret, S14.4), its order of preference per
       class, its last run and its last error, and below them **Symbols No Source Knows**
       (S4.2.2): each symbol priced for an account the admin can see (what it holds, an open
       option's underlying or deliverable parts, a spot metal's spot) or as a benchmark, its
-      class and since when, and how many more there are, counted and never named (R1.6).
+      class and since when, and how many more there are, counted and never named (R1.6). A
+      symbol on the admin's own Watchlist is named too; another user's is counted.
       **Add a source** picks from every source MoolaKata ships. A source that needs a
       key can't be enabled without one. A new server enables no source (R3.5): the welcome
       offers the ones that need no key, each off until the admin turns it on (S12.14.1). Until
@@ -52,7 +56,8 @@
    background task loads the day's close for every **held or watched** instrument (watched:
    the underlying of an open option, or an adjusted contract's deliverable parts, whether or
    not the account holds it, from the option's first trade, so its expiry has a close to decide
-   it, S3.6), and backfills history when an instrument is first held, from a week before its first
+   it, S3.6; and an instrument on a user's Watchlist, from a year back, for its year's change,
+   S12.2.12), and backfills history when an instrument is first held, from a week before its first
    transaction and at most five years back. SPY, VT and BND are loaded as the benchmarks
    (S5.2.1), held or not, once a source that serves them is enabled. **Refresh prices** does the same on demand. Requests are spread to
    stay inside each source's limits (Tiingo's 50 an hour means a few hours for a large
@@ -60,7 +65,17 @@
    source aside for the rest of it, tries the next one for that class, and runs again once the
    limits allow, picking up what was left. A source that fails falls back to the next one
    for that class; Settings shows the last error, and a failure lasting past the alert
-   threshold raises an alert (S12.11). Intraday quotes are not fetched.
+   threshold raises an alert (S12.11).
+   1. **The Watchlist's quotes**: through the day, every 2 hours by default (Settings ›
+      Prices, S16.6), each instrument on a Watchlist is quoted by the enabled sources that
+      quote with no key, in its class's order of preference: **CBOE's delayed quotes** for
+      stocks and ETFs while the US market is open (9:30 AM to 4:00 PM Eastern, Monday to
+      Friday) and once after it closes, for the day's last price, and **Coinbase** for coins
+      at any hour. A quote is the latest price only, replacing the one before: it is never kept
+      as history or as a close, values nothing, and goes once no Watchlist holds its
+      instrument. One that can't be taken leaves the one before, which turns stale (S4.7). A
+      mutual fund, a metal, a symbol only Tiingo serves, or one no source quotes shows its last
+      close. Nothing else is quoted through the day.
 5. **Option marks**: the day's close from the source that serves options, else manual or
    intrinsic value (S3.7). Other option sources come later ([F#558](https://github.com/MojoKata/MoolaKata/issues/558)). A close older than the last trading day is marked stale.
    An option is named by its OCC ticker, as S2.1 has it (`MSFT  261120P00480000`: the root
@@ -85,7 +100,10 @@
 7. **Every price carries its source and `as_of`.** The UI shows *delayed* or *as of 4:00 PM*
    on every value derived from it. A price older than a threshold (2 trading days for a
    stock) is marked stale, and so is one taken from a trade (S4.10), dated by its trade, by
-   the same threshold.
+   the same threshold. A Watchlist's quote (S4.4.1) shows its source's delay and when it
+   traded (*15 min delayed · Nov 18, 2:45 PM*), and is stale once older than the quote
+   interval and that delay, counted in the market's open hours for a stock and by the clock
+   for a coin. Once its day's close is stored, the close shows instead.
 8. **US dollars only**: every account, holding, price and total is in USD. Prices are fetched
    in USD, including crypto and metals spot. An instrument that trades only in another
    currency is priced by hand.

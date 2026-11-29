@@ -1361,6 +1361,22 @@
   .toolbar .in {
     width: auto;
   }
+  /* The Watchlist's Add (S12.2.12): the symbol's label beside its field, its refusal under it. */
+  .watch-add .field {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  .watch-add .field .err {
+    flex-basis: 100%;
+  }
+  .watch-coin {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
 }
 
 @layer components {

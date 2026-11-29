@@ -63,6 +63,7 @@ def seed(server) -> None:
         seed_budgets(s, people)
         seed_receipts(server, s, people)
         seed_projections(s, people)
+        seed_watchlist(s, people)
         seed_alerts(s)
     log.info("dev: seeded; sign in as admin, jane or john with %r", PASSWORD)
     from .seed_links import words
@@ -182,6 +183,22 @@ def seed_family(s, people: dict[str, User]) -> None:
         relate(parent, john, "child")
     relate(jane, jsmith, "friend", dt.date(2015, 5, 1))
     s.flush()
+
+
+def seed_watchlist(s, people: dict[str, User]) -> None:
+    """Jane's Watchlist (S12.2.12): shares, an ETF, a fund priced by its NAV alone and a coin."""
+    from ..store.entities.prices import WatchedInstrument
+    from ..store.repos import ledger as repo
+
+    for sym, name, cls in (
+        ("GOOGL", "Alphabet Inc.", "equity"),
+        ("COST", "Costco Wholesale", "equity"),
+        ("SCHD", "Schwab US Dividend ETF", "etf"),
+        ("VTSAX", "Vanguard Total Stock Index Adm", "mutual-fund"),
+        ("BTC", "Bitcoin", "crypto"),
+    ):
+        inst = repo.instrument(s, sym, name, cls)
+        s.add(WatchedInstrument(userId=people["jane"].id, instrumentId=inst.id))
 
 
 def seed_alerts(s) -> None:

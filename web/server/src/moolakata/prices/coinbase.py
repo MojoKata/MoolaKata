@@ -1,11 +1,12 @@
-"""Coinbase's public prices (requirements S4.3): major coins in US dollars, with no key."""
+"""Coinbase's public prices (requirements S4.3): major coins in US dollars, with no key: daily
+candles, and for a Watchlist the latest trade (S4.4)."""
 
 import datetime as dt
 from decimal import Decimal
 from urllib.parse import quote
 
 from .. import clock
-from .base import Ref, TickerSource, register
+from .base import Intraday, Ref, TickerSource, register
 
 EXCHANGE = "https://api.exchange.coinbase.com"
 CANDLES_PER_CALL = 300
@@ -20,6 +21,19 @@ class Coinbase(TickerSource):
     hosts = ("api.exchange.coinbase.com",)
     terms = "Public market data, no key. Daily candles close at 00:00 UTC."
     terms_checked = dt.date(2026, 10, 1)
+    quote_delay = 0
+
+    def intraday(self, ref: Ref) -> Intraday | None:
+        """The coin's last trade in US dollars, and when it was (S4.4)."""
+        body = self.get_json(f"{EXCHANGE}/products/{quote(f'{ref.symbol.upper()}-USD')}/ticker")
+        try:
+            price = Decimal(str(body["price"]))
+            at = dt.datetime.fromisoformat(str(body["time"]))
+        except KeyError, TypeError, ValueError, ArithmeticError:
+            return None
+        if not price.is_finite() or price <= 0 or at.tzinfo is None:
+            return None
+        return Intraday(price, at.astimezone(dt.UTC))
 
     def history(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:
         product = quote(f"{ref.symbol.upper()}-USD")

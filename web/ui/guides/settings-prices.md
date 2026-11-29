@@ -1,6 +1,7 @@
 # Settings: Prices
 
-Where daily closes come from. Prices are free and daily, never live.
+Where daily closes come from. Prices are free and daily; only the Watchlist's are quoted through
+the day.
 
 ![Settings: Prices](shots/settings-prices.png)
 
@@ -14,10 +15,10 @@ trade.
 
 ## Symbols No Source Knows {#unknown-symbols}
 
-Held symbols that every enabled source serving their kind was asked for at the last daily refresh,
-and none knew: a typing mistake, or a fund the sources don't list. Each leaves the list once a
-source gives it a price, or once nobody holds it. Only symbols in accounts you can see, and the
-benchmarks, are named; the rest are counted.
+Held or watched symbols that every enabled source serving their kind was asked for at the last
+daily refresh, and none knew: a typing mistake, or a fund the sources don't list. Each leaves the
+list once a source gives it a price, or once nobody holds or watches it. Only symbols in accounts
+you can see, on your own Watchlist, and the benchmarks, are named; the rest are counted.
 
 ## Add a Source
 
@@ -39,6 +40,13 @@ When the source was last used, and its last error.
 
 When the daily refresh runs, in the time zone the field names, after the US market close. 6:00 PM
 Eastern by default.
+
+## Watchlist quotes every
+
+How often the instruments on Watchlists are quoted through the day, by the enabled sources that
+need no key: stocks and ETFs while the US market is open and once after it closes, coins at any
+hour. A duration such as `2h` or `45m`, in steps of 15 minutes, from `15m` to `1d`; `2h` by
+default. Nothing else is quoted: holdings and charts stay on daily closes.
 
 ## Refresh Prices
 

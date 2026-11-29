@@ -53,7 +53,7 @@
          `/run/moolakata/sock` by default.
       4. `[tls] cert` and `[tls] key`, both or neither: a certificate and its key for `tls`
          mode; `[tls] names`, the names and addresses the self-signed certificate carries.
-4. **Background tasks** in the server process: price refresh (S4.4), bitcoin wallet reads
+4. **Background tasks** in the server process: price refresh and the Watchlist's quotes (S4.4), bitcoin wallet reads
    (S1.6), link pulls (S11.4), option expiry (S3.6), backups (S14.6), sending email (S16.2),
    alerts and their daily summary (S12.11), receipt and statement reading (S9.8, S1.3, in its
    own worker process), the linked copies' sweeper (S11.9.4), and the check for statements
