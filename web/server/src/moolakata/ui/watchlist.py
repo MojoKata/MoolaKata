@@ -115,7 +115,7 @@ def rows(s, user_id: str) -> list[WatchedOut]:
             assert q is not None
             price, base = q.price, (last[1] if last else None)
             source = _label(q.source)
-            stale = quoting.is_stale(cls, q.quotedAt, q.delayMinutes, now, every)
+            stale = quoting.is_stale(cls, q, now, every)
         elif last is not None:
             price, base = last[1], (closes[-2][1] if len(closes) > 1 else None)
             source = _label(

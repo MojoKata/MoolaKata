@@ -5,6 +5,7 @@ and year's change and its last 30 days; nobody else's to read or change."""
 import datetime as dt
 import json
 from decimal import Decimal as D
+from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import make_user, sign_in
@@ -246,6 +247,27 @@ def test_a_quote_older_than_its_interval_and_delay_is_stale(admin_client, server
     with server.db.tx(unscoped="test") as s:
         s.scalars(select(Quote)).one().quotedAt = NOW - dt.timedelta(hours=2, minutes=16)
     assert items(admin_client)[0]["stale"]
+
+
+def test_a_quote_taken_on_a_day_the_market_never_opened_is_not_stale(admin_client, server):
+    """Thanksgiving: the quote taken that morning carries the day before's last trade (S4.7)."""
+    eastern = ZoneInfo("America/New_York")
+    traded = dt.datetime(2026, 11, 25, 15, 59, tzinfo=eastern)
+    iid = closes(server, "AAPL", "equity", [(dt.date(2026, 11, 24), "100.00")])
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            Quote(
+                instrumentId=iid, price=D("101.00"), quotedAt=traded, source="cboe",
+                delayMinutes=15, fetchedAt=dt.datetime(2026, 11, 26, 10, tzinfo=eastern),
+            )
+        )  # fmt: skip
+    clock.fix(dt.datetime(2026, 11, 26, 15, 30, tzinfo=eastern).astimezone(dt.UTC))
+    try:
+        saved(add(admin_client, "AAPL"))
+        [x] = items(admin_client)
+    finally:
+        clock.fix(None)
+    assert x["priceKind"] == "quote" and x["price"] == D(101) and not x["stale"]
 
 
 def test_a_close_is_stale_by_its_own_rule(admin_client, server, fixed):

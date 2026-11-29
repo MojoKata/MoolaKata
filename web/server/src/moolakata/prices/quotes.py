@@ -5,7 +5,8 @@ the enabled sources that quote with no key: CBOE's delayed quotes for stocks and
 market is open on a trading day, and once more after it closes, Coinbase for coins at any hour.
 A quote is the latest price only, replacing the one before, never kept as history or as a
 close: holdings, net worth and charts stay on daily closes (S4.1). A quote that can't be taken
-leaves the one before, which turns stale.
+leaves the one before, which turns stale. A day the market never opens (a holiday) is learnt
+from the shares' quotes, and no share is asked again that day (S4.4.1).
 """
 
 import datetime as dt
@@ -30,6 +31,9 @@ OPENS, CLOSES = dt.time(9, 30), dt.time(16, 0)
 # daily NAV only, and an option or a bond no quote here.
 LISTED = frozenset({"equity", "etf"})
 QUOTED = LISTED | {"crypto"}
+# A share's first trade can come some minutes after the open: until then, its quote's earlier
+# day's trade doesn't show the market shut.
+FIRST_TRADES = dt.timedelta(minutes=15)
 
 
 def market_open(at: dt.datetime) -> bool:
@@ -61,25 +65,67 @@ def day_of(cls: str, at: dt.datetime) -> dt.date:
     return at.astimezone(dt.UTC if cls == "crypto" else EASTERN).date()
 
 
-def is_stale(
-    cls: str, quoted: dt.datetime, delay: int, now: dt.datetime, every: dt.timedelta
-) -> bool:
-    """A quote is stale once it is older than the interval it is taken at, and its source's
-    delay: a coin's by the clock, a share's by the market's open hours alone, as none is taken
-    while it is closed (S4.7)."""
-    lag = every + dt.timedelta(minutes=delay)
-    age = now - quoted if cls == "crypto" else market_time(quoted, now)
-    return age > lag
+def opened(at: dt.datetime, delay: int) -> dt.datetime:
+    """When a share's delayed quote, taken on at's day, carries that day's trades if the market
+    opened: its open, the source's delay, and a while for a share's first trade."""
+    day = at.astimezone(EASTERN).date()
+    return dt.datetime.combine(day, OPENS, EASTERN) + dt.timedelta(minutes=delay) + FIRST_TRADES
 
 
-def due(cls: str, quoted: dt.datetime | None, now: dt.datetime) -> bool:
+def shows_closed(q: Quote) -> bool:
+    """Whether a share's quote shows the market never opened on the day it was taken (a holiday,
+    an unplanned close): taken on a weekday once that day's trades would show, it carries a
+    trade from an earlier day."""
+    taken = q.fetchedAt.astimezone(EASTERN)
+    return (
+        taken.weekday() < 5
+        and q.fetchedAt >= opened(q.fetchedAt, q.delayMinutes)
+        and day_of("equity", q.quotedAt) < taken.date()
+    )
+
+
+def closed_today(kept: list[Quote], now: dt.datetime) -> bool:
+    """Whether the shares' quotes taken today show the market shut all day: one carries an
+    earlier day's trade and none today's, so that a share that hasn't traded (a halt) doesn't
+    shut it for the rest."""
+    today = day_of("equity", now)
+    taken = [q for q in kept if day_of("equity", q.fetchedAt) == today]
+    return any(shows_closed(q) for q in taken) and not any(
+        day_of("equity", q.quotedAt) == today for q in taken
+    )
+
+
+def is_stale(cls: str, q: Quote, now: dt.datetime, every: dt.timedelta) -> bool:
+    """A quote is stale once older than the interval it is taken at, and its source's delay: a
+    coin's by the clock, a share's by the market's open hours alone, as none is taken while it
+    is closed (S4.7). It is as current as when it was taken, less that delay: a share that
+    hasn't traded since, as after an early close, is no older for it; and a day its quote shows
+    the market never opened counts for none."""
+    delay = dt.timedelta(minutes=q.delayMinutes)
+    since = max(q.quotedAt, q.fetchedAt - delay)
+    if cls == "crypto":
+        return now - since > every + delay
+    if shows_closed(q):
+        day = q.fetchedAt.astimezone(EASTERN).date()
+        since = max(since, dt.datetime.combine(day, CLOSES, EASTERN))
+    return market_time(since, now) > every + delay
+
+
+def due(cls: str, q: Quote | None, now: dt.datetime, closed: bool = False) -> bool:
     """Whether an instrument is quoted on this run: a coin always; a share while the market is
-    open, and once after it closes for the day's last price."""
-    if cls == "crypto" or market_open(now):
+    open, and once after it closes for the day's last price, when its source's delay has
+    reached the close; neither on a day the quotes show the market shut."""
+    if cls == "crypto":
+        return True
+    if closed:
+        return False
+    if market_open(now):
         return True
     t = now.astimezone(EASTERN)
-    closed = dt.datetime.combine(t.date(), CLOSES, EASTERN)
-    return t.weekday() < 5 and now >= closed and (quoted is None or quoted < closed)
+    shut = dt.datetime.combine(t.date(), CLOSES, EASTERN)
+    if t.weekday() >= 5 or now < shut:
+        return False
+    return q is None or q.fetchedAt < shut + dt.timedelta(minutes=q.delayMinutes)
 
 
 def quoting(sources: list[PriceSource], cls: str) -> list[PriceSource]:
@@ -122,7 +168,11 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         sources = pricing.enabled(s, server.config.dev)
         watchers = watched(s)
         insts = list(s.scalars(select(Instrument).where(Instrument.id.in_(list(watchers)))))
-        have = {q.instrumentId: q.quotedAt for q in s.scalars(select(Quote))}
+        have = {q.instrumentId: q for q in s.scalars(select(Quote))}
+    listed = {i.id for i in insts if i.instrumentClass in LISTED}
+    # A day the market never opens is learnt from the shares' quotes (S4.4.1): no share is
+    # asked again that day.
+    closed = closed_today([q for iid, q in have.items() if iid in listed], now)
     taken: dict[str, tuple[Intraday, str, int]] = {}
     built: dict = {}
     later: dict[str, float] = {}
@@ -130,7 +180,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         if ctx:
             ctx.check()
         cls = inst.instrumentClass
-        if cls not in QUOTED or not due(cls, have.get(inst.id), now):
+        if cls not in QUOTED or not due(cls, have.get(inst.id), now, closed):
             continue
         ref = Ref(inst.id, inst.symbol, cls)
         for src in quoting(sources, cls):

@@ -26,7 +26,8 @@ the list, or one with no price of its own (cash, a money-market fund), is refuse
 Through the day, the latest quote: stocks and ETFs from CBOE's delayed quotes while the US market
 is open (weekdays, 9:30 to 4:00 PM Eastern) and once after it closes, coins from Coinbase at
 any hour, every 2 hours by default (Settings › Prices). A quote is never kept: once the day's
-close is fetched, the close shows instead. A fund's NAV, a symbol only Tiingo serves, or one with
+close is fetched, the close shows instead. On a day the market never opens, such as a holiday, a
+stock's quote stays at its last trade before it. A fund's NAV, a symbol only Tiingo serves, or one with
 no source that quotes shows its last close. The Watchlist is the one place quotes are used:
 holdings, net worth and charts are valued at daily closes.
 
@@ -47,8 +48,9 @@ where it starts, red below.
 
 Where the price came from, and when: a quote's delay and time (*15 min delayed · Nov 18, 2:45
 PM*), or a close's day. **stale** marks a quote older than the quote interval and its delay,
-counted in the market's open hours for a stock, so a weekend never makes one stale; and a close
-past its own limit, two trading days for a stock.
+counted in the market's open hours for a stock, so a weekend or a holiday never makes one stale,
+nor do the hours after an early close; and a close past its own limit, two trading days for a
+stock.
 
 ## Remove
 
