@@ -6,7 +6,7 @@ import { Amt } from '../kit/amount.js';
 import { canAdd, Record } from '../app/draft.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
 import { FIELDS } from '../api/fields.js';
-import { api } from '../api/client.js';
+import { api, ApiError } from '../api/client.js';
 import { useList, useSubmit } from '../app/hooks.js';
 import { symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
@@ -142,6 +142,11 @@ export function Settle({ close, row }) {
   });
   const set = (/** @type {string} */ k) => (/** @type {any} */ x) => setF({ ...f, [k]: x });
   const save = useSubmit(async () => {
+    // A blank is refused at its field, never sent (R3.11): its **all** fills in those held.
+    if (!clean(f.contracts)) {
+      const required = { field: 'contracts', code: 'required', message: 'Required.' };
+      throw new ApiError(422, { detail: 'Required.', errors: [required] });
+    }
     await api.post(`/accounts/${row.accountId}/options/${row.instrumentId}/settle`, {
       how: f.how,
       date: f.date,
@@ -170,7 +175,7 @@ export function Settle({ close, row }) {
               noun="contracts" />
             </${Field}>
             </div>
-            <${FormError} error=${e} />
+            <${FormError} error=${e} shown=${['date', 'contracts']} />
             </${Dialog}>
   `;
 }
