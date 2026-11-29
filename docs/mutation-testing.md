@@ -1,7 +1,8 @@
 # Mutation testing
 
 How an area's tests are measured by mutation (requirements S17.5.12), and what to do with what
-it finds. Coverage says a line ran; a mutation run says whether any test would notice if the
+it finds. Mutation covers the server's Python; the browser app's code has none
+([F#690](https://github.com/MojoKata/MoolaKata/issues/690)). Coverage says a line ran; a mutation run says whether any test would notice if the
 line were wrong. Its first runs found gaps behind 98% covered files, four bugs among them
 (#368, #369, #374, #375), and test data that hid a change by giving the same answer either
 way.

@@ -246,7 +246,8 @@
    12. **Mutation testing**: an area's tests are measured by changing its code one small way at
       a time (mutmut: an operator, a bound, a constant, an argument dropped, a statement
       emptied) and running the tests that reach it; a change no test notices is a gap, whatever
-      the coverage says. It is not part of `web/check`, since every reaching test runs once per
+      the coverage says. It covers the server's Python; the browser app's code has none
+      ([F#690](https://github.com/MojoKata/MoolaKata/issues/690)). It is not part of `web/check`, since every reaching test runs once per
       change: each area's hardening runs it over the area's modules with the fast tests that
       reach them (the generated worlds are left out: run once per change they take hours, and a
       rule is pinned by a fast test, not by a world). The run ends with every surviving change
