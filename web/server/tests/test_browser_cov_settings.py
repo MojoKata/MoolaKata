@@ -1,0 +1,530 @@
+"""Settings (requirements S16), in headless Chromium, as the household's admin: each change is
+put back after it, so the household the other browser tests share is as it was. Sign-up's
+domains and the network's ranges; price sources added, keyed, switched and removed; tax-table
+figures corrected, refused and put back; receipts read again; email's test and its queue;
+backups made, their copies and time; key storage's test, Verify Key, Rotate and Re-encrypt
+refused or cancelled, a copy's removal refused, and the states only a host makes (previous
+keys, a re-encryption's report, a restore's); the rotation reminder; each section failed."""
+
+import re
+
+import pytest
+from browser import SAVED_TOAST, signed_in, wait
+from edits import save_settings
+
+from moolakata.dev.waits import eventually
+
+# One after another on one worker: each test puts back what it changed.
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-settings")]
+
+DIALOG = ".dialog"
+WRONG = "abandon " * 11 + "about"  # a phrase, of another key
+
+
+def form(h3: str) -> str:
+    return f"form:has(h3:text-is('{h3}'))"
+
+
+def put_back(h, values: dict) -> None:
+    r = save_settings(h.c, values)
+    assert r.status_code == 200, r.text
+
+
+def test_sign_up_domains_and_link_ranges_are_saved_as_lists(browser, household):
+    h = household
+    was = h.c.get("/ui/api/settings").json()["values"]
+    page, problems = signed_in(browser, h, "/ui/settings/signup", "#f-signup-domains")
+    try:
+        page.fill("#f-signup-domains", "home.lan, , shaw.family")
+        page.click(f"{form('Sign-Up')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        page.goto(h.base + "/ui/settings/network")
+        wait(page, "#f-network-link-ranges", problems)
+        page.fill("#f-network-link-ranges", "127.0.0.0/8\n10.0.0.0/8, ")
+        page.click(f"{form('Network')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        now = h.c.get("/ui/api/settings").json()["values"]
+        assert now["signupDomains"] == ["home.lan", "shaw.family"]
+        assert now["networkLinkRanges"] == ["127.0.0.0/8", "10.0.0.0/8"]
+    finally:
+        put_back(h, {"signupDomains": was["signupDomains"],
+                     "networkLinkRanges": was["networkLinkRanges"]})  # fmt: skip
+    assert problems == []
+    page.close()
+
+
+def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, household):
+    h = household
+    v = h.c.get("/ui/api/price-sources").json()
+    added = {s["name"] for s in v["sources"]}
+    src = next(s for s in v["available"] if s["needsKey"] and s["name"] not in added)
+    page, problems = signed_in(browser, h, "/ui/settings/prices", "main .card h3")
+    page.get_by_role("button", name="Add a Source").click()
+    wait(page, f'{DIALOG}:has-text("Add a Price Source") select', problems)
+    page.select_option(f"{DIALOG} select", src["name"])
+    if src.get("keyUrl"):
+        link = page.locator(DIALOG).get_by_role("link", name="Get a Free Key")
+        assert link.get_attribute("href") == src["keyUrl"]
+    page.get_by_role("button", name="Add the Source").click()
+    wait(page, f'{SAVED_TOAST}:has-text("{src["label"]} added: set its key to enable it")',
+         problems)  # fmt: skip
+    row = f'main tr:has(b:text-is("{src["label"]}"))'
+    try:
+        wait(page, row, problems)
+        page.locator(row).get_by_role("button", name="Set the Key").click()
+        wait(page, f"{DIALOG} #f-api-key", problems)
+        # Typed and cleared, nothing changes; typed, it turns the source on with it.
+        page.fill(f"{DIALOG} #f-api-key", "x")
+        page.fill(f"{DIALOG} #f-api-key", "")
+        page.fill(f"{DIALOG} #f-api-key", "a-test-key-123")
+        page.get_by_role("button", name="Save the Key").click()
+        words = f"{src['label']}'s key is set and the source is on"
+        wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
+        wait(page, f"{row} .pill.ok", problems)
+        assert page.locator(f"{row} .pill.ok").get_attribute("data-tip").startswith("set ")
+        page.locator(row).get_by_role("switch").click()
+        eventually(
+            lambda: not next(
+                s for s in h.c.get("/ui/api/price-sources").json()["sources"]
+                if s["name"] == src["name"]
+            )["enabled"],
+            what="the source switched off",
+        )  # fmt: skip
+        page.locator(row).get_by_role("button", name="change").click()
+        wait(page, f"{DIALOG} #f-api-key", problems)
+        page.click(".dialog-x")
+        wait(page, DIALOG, problems, state="detached")
+        page.locator(row).get_by_role("button", name="Remove").click()
+        page.get_by_role("button", name="No", exact=True).click()
+        assert page.locator(row).count() == 1
+        page.locator(row).get_by_role("button", name="Remove").click()
+        page.get_by_role("button", name="Yes", exact=True).click()
+        wait(page, f'{SAVED_TOAST}:has-text("{src["label"]} removed")', problems)
+        wait(page, row, problems, state="detached")
+    finally:
+        left = [s for s in h.c.get("/ui/api/price-sources").json()["sources"]
+                if s["name"] == src["name"]]  # fmt: skip
+        if left:
+            from edits import remove
+
+            remove(h.c, "PrcSr", left[0])
+    was = h.c.get("/ui/api/settings").json()["values"]["priceRefreshTime"]
+    try:
+        page.fill("#f-daily-refresh-at", "05:15")
+        page.click("form:has(#f-daily-refresh-at) button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        assert h.c.get("/ui/api/settings").json()["values"]["priceRefreshTime"] == "05:15"
+    finally:
+        put_back(h, {"priceRefreshTime": was})
+    page.get_by_role("button", name="Refresh Prices").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Refreshing prices")', problems)
+    assert [p for p in problems if not p.startswith(("409 for", "503 for"))] == []
+    page.close()
+
+
+def test_with_every_source_added_there_is_none_to_add(browser, household):
+    # The list of sources is the test's own: every one shipped, added.
+    h = household
+    v = h.c.get("/ui/api/price-sources").json()
+    every = {**v, "sources": [{**s, "id": f"PrcSr_{i:026d}", "version": 1, "enabled": False,
+                               "key": None, "lastRunAt": None, "lastError": "Refused: 401",
+                               "terms": s.get("terms", "")}
+                              for i, s in enumerate(v["available"])]}  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/price-sources", lambda route: route.fulfill(json=every))
+    page.goto(h.base + "/ui/settings/prices")
+    wait(page, "main table", problems)
+    assert page.locator('main td div:text-is("Refused: 401")').count() == len(v["available"])
+    page.get_by_role("button", name="Add a Source").click()
+    wait(page, f'{DIALOG} .empty:has-text("Every source MoolaKata ships is added")', problems)
+    assert page.get_by_role("button", name="Add the Source").is_disabled()
+    page.click(".dialog-x")
+    assert problems == []
+    page.close()
+
+
+def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
+    h = household
+    v = h.c.get("/ui/api/settings/tax-tables").json()
+    one = next(r for r in v["rows"] if r["kind"] != "numbers" and not r["corrected"])
+    many = next((r for r in v["rows"] if r["kind"] == "numbers"), None)
+    page, problems = signed_in(browser, h, "/ui/settings/tax-tables", "main form h3")
+    box = page.get_by_label(one["label"], exact=True)
+    shipped = box.input_value()
+    try:
+        box.fill("lots")
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, f'main tr:has(input[aria-label="{one["label"]}"]) .err', problems)
+        assert page.locator(
+            f'main tr:has(input[aria-label="{one["label"]}"]) .err'
+        ).inner_text() == ("A number.")
+        if many is not None:
+            nums = page.get_by_label(many["label"], exact=True)
+            nums.fill("1, two")
+            assert nums.input_value() == "1, two"
+            nums.fill(", ".join(str(x) for x in many["shipped"]))
+        # The year can't change while a change waits.
+        assert page.locator("#f-year").is_disabled()
+        box.fill(str(float(one["shipped"]) + 1))
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        corrected = f'main tr:has(input[aria-label="{one["label"]}"]) .pill.warn'
+        wait(page, corrected, problems)
+        assert page.locator(corrected).get_attribute("title") == f"Shipped: {shipped}"
+        # The shipped value again removes the correction.
+        page.get_by_label(one["label"], exact=True).fill(shipped)
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, corrected, problems, state="detached")
+    finally:
+        rows = h.c.get("/ui/api/settings/tax-tables").json()["rows"]
+        assert not next(r for r in rows if r["key"] == one["key"])["corrected"]
+    other = next(str(y) for y in v["years"] if y != v["year"])
+    page.select_option("#f-year", other)
+    wait(page, f'#f-year option[value="{other}"]:checked', problems, state="attached")
+    assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()
+
+
+def test_receipts_are_queued_to_be_read_again(browser, household):
+    # The host's sandbox, and a queue never run, are the test's own (S9.8.7).
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    queue = {"waiting": 1, "reading": 0, "read": 0, "failed": 0, "lastRun": None,
+             "fileSandbox": False}  # fmt: skip
+    page.route("**/ui/api/settings/receipts", lambda route: route.fulfill(json=queue))
+    page.goto(h.base + "/ui/settings/receipts")
+    wait(page, "main h3:text-is('Reading')", problems)
+    assert (
+        page.locator("[data-help=file-sandbox]")
+        .inner_text()
+        .startswith("Reading runs without its file sandbox")
+    )
+    assert page.locator('main .list-item:has-text("Last read")').inner_text().endswith("never")
+    page.get_by_role("button", name="Re-read All Receipts").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Every receipt is queued to be read again")', problems)
+    assert problems == []
+    page.close()
+
+
+def test_emails_waiting_and_set_aside_are_said_and_a_test_needs_a_host(browser, household):
+    # The queue is the test's own: only an SMTP server that answers fills it.
+    h = household
+    email = {"password": {"setAt": "2026-01-02T10:00:00Z", "setBy": "Admin"}, "waiting": 2,
+             "setAside": 1, "lastRun": "2026-01-02T10:05:00Z",
+             "lastError": "connection refused"}  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/email", lambda route: route.fulfill(json=email))
+    page.goto(h.base + "/ui/settings/email")
+    wait(page, "#f-smtp-host", problems)
+    said = re.sub(r"\s+", " ", page.locator("main .notice.bad").first.inner_text())
+    assert said.startswith("2 waiting to be sent, 1 set aside (refused by the SMTP server) · ")
+    assert said.endswith(": connection refused")
+    hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
+    assert hint.startswith("Set ") and hint.endswith(" by Admin.")
+    assert page.get_by_role("button", name="Send a Test Email").is_disabled()
+    # A password typed and cleared changes nothing.
+    page.fill("#f-smtp-password", "secret")
+    page.fill("#f-smtp-password", "")
+    page.fill("#f-smtp-port", "")
+    assert problems == []
+    page.close()
+
+
+def test_a_backup_is_made_its_copies_and_time_changed(browser, household):
+    h = household
+    was = h.c.get("/ui/api/settings/backups").json()
+    page, problems = signed_in(browser, h, "/ui/settings/backups", "main h3:text-is('Backups')")
+    try:
+        page.get_by_role("button", name="Backup Now").click()
+        wait(page, f'{SAVED_TOAST}:has-text("Backing up now")', problems)
+        wait(page, 'main table:has(caption:text-is("Backups kept")) tbody tr', problems)
+        page.locator("[data-help=copies-kept]").get_by_role("button", name="Change").click()
+        wait(page, f"{DIALOG} #f-days-of-backups-kept", problems)
+        page.fill(f"{DIALOG} #f-days-of-backups-kept", str(was["copies"] + 3))
+        page.locator(DIALOG).get_by_role("button", name="Save").click()
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        wait(page, f'[data-help=copies-kept] span:text-is("{was["copies"] + 3} days")', problems)
+        page.fill("#f-time-of-day", "04:30")
+        page.click(f"{form('Backups')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        assert h.c.get("/ui/api/settings").json()["values"]["backupTime"] == "04:30"
+    finally:
+        put_back(h, {"backupTime": was["time"]})
+        r = h.c.post("/ui/api/settings/backups/copies", json={"copies": was["copies"]})
+        assert r.status_code == 200, r.text
+    assert problems == []
+    page.close()
+
+
+def test_fewer_copies_than_the_days_kept_asks_for_the_phrase(browser, household):
+    # Backups on five days are the test's own: the household's are all from today.
+    h = household
+    real = h.c.get("/ui/api/settings/backups").json()
+    days = [{"name": f"moolakata-2026010{d}-0300.tar", "made": f"2026-01-0{d}T03:00:00Z",
+             "bytes": 2048 * 1048576, "masterKey": "a1b2"} for d in range(1, 6)]  # fmt: skip
+    fake = {**real, "copies": 7, "backups": days, "lastRun": "2026-01-05T03:00:00Z",
+            "lastError": "disk full"}  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/backups", lambda route: route.fulfill(json=fake))
+    page.goto(h.base + "/ui/settings/backups")
+    wait(page, "[data-help=copies-kept]", problems)
+    assert ": failed (disk full)" in page.locator("main .notice.bad").inner_text()
+    assert page.locator('main td.num:text-is("2048 MB")').count() == 5
+    page.locator("[data-help=copies-kept]").get_by_role("button", name="Change").click()
+    wait(page, f"{DIALOG} #f-days-of-backups-kept", problems)
+    page.fill(f"{DIALOG} #f-days-of-backups-kept", "4")
+    wait(page, f"{DIALOG} #f-recovery-phrase", problems)
+    assert "fewer than the 5 days of backups kept" in page.locator(DIALOG).inner_text()
+    page.fill(f"{DIALOG} #f-days-of-backups-kept", "7")
+    wait(page, f"{DIALOG} #f-recovery-phrase", problems, state="detached")
+    page.click(".dialog-x")
+    assert problems == []
+    page.close()
+
+
+def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, household):
+    # The node's answer is the test's own: no Electrum server answers here (S1.6.2.4).
+    h = household
+    sha = "ab" * 32
+    answer = {"answer": f"Reached it: certificate SHA-256 {sha} (not trusted yet)"}
+    trusted = []
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/bitcoin/test", lambda route: route.fulfill(json=answer))
+    page.route(
+        "**/ui/api/settings/bitcoin/certificate",
+        lambda route: (trusted.append(route.request.post_data_json), route.fulfill(status=204)),
+    )
+    page.goto(h.base + "/ui/settings/bitcoin")
+    wait(page, "#f-explorer-or-node", problems)
+    # A node's password typed and cleared changes nothing.
+    page.select_option("#f-explorer-or-node", "bitcoinNode")
+    wait(page, "#f-node-password", problems)
+    page.fill("#f-node-password", "pw")
+    page.fill("#f-node-password", "")
+    page.select_option("#f-explorer-or-node", "electrum")
+    tls = page.get_by_role("switch", name="TLS")
+    if tls.get_attribute("aria-checked") != "true":
+        tls.click()
+    wait(page, "[data-help=certificate]", problems)
+    page.get_by_role("button", name="Test", exact=True).click()
+    wait(page, f'{SAVED_TOAST}:has-text("Reached it")', problems)
+    wait(page, 'main button:has-text("Trust This Certificate")', problems)
+    page.get_by_role("button", name="Trust This Certificate").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Certificate trusted")', problems)
+    assert trusted == [{"sha256": sha}]
+    assert problems == []
+    page.close()
+
+
+def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household):
+    h = household
+    page, problems = signed_in(
+        browser, h, "/ui/settings/keys?verify", f'{DIALOG}:has-text("Verify Key")'
+    )
+    # Opened by the yearly alert's link: Verify Key at once, the address put back.
+    assert page.url.endswith("/ui/settings/keys")
+    page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
+    page.locator(DIALOG).get_by_role("button", name="Verify", exact=True).click()
+    wait(page, f'{DIALOG}:has-text("Those words are not this server\'s key.")', problems)
+    page.click(".dialog-x")
+    wait(page, DIALOG, problems, state="detached")
+    page.get_by_role("button", name="Test", exact=True).click()
+    wait(page, "main h3 .pill:has-text('everything opens')", problems)
+    assert page.locator("main ul.small li").count() >= 2
+    # Rotate: the lost phrase's code, then the phrase, refused once the words are typed back.
+    page.get_by_role("button", name="Rotate", exact=True).click()
+    wait(page, f'{DIALOG}:has-text("Rotate the Master Key")', problems)
+    page.get_by_role("button", name="The Phrase Is Lost").click()
+    wait(page, f"{DIALOG} #f-break-glass-code", problems)
+    page.get_by_role("button", name="I Have the Phrase").click()
+    page.fill(f"{DIALOG} #f-current-recovery-phrase", WRONG)
+    page.get_by_role("button", name="Show the New Phrase").click()
+    wait(page, f'{DIALOG}:has-text("The New Recovery Phrase") ol.phrase li', problems)
+    words = page.locator(f"{DIALOG} ol.phrase li").all_inner_texts()
+    page.get_by_role("button", name="I've Written Them Down").click()
+    wait(page, f'{DIALOG}:has-text("Check What You Wrote")', problems)
+    # A word typed wrong is refused at it, and Back shows the phrase again.
+    boxes = page.locator(f"{DIALOG} input[id^=f-rotate-word-]")
+    numbers = [int(x.split("-")[-1]) for x in boxes.evaluate_all("bs => bs.map((b) => b.id)")]
+    boxes.first.fill("zoo")
+    for n in numbers[1:]:
+        page.fill(f"#f-rotate-word-{n}", words[n - 1])
+    page.get_by_role("button", name="Rotate and Restart").click()
+    wait(page, f"{DIALOG} .field:has(#f-rotate-word-{numbers[0]}) .err", problems)
+    page.get_by_role("button", name="Back").click()
+    wait(page, f'{DIALOG}:has-text("The New Recovery Phrase")', problems)
+    page.get_by_role("button", name="I've Written Them Down").click()
+    page.fill(f"#f-rotate-word-{numbers[0]}", words[numbers[0] - 1])
+    page.get_by_role("button", name="Rotate and Restart").click()
+    wait(page, f"{DIALOG} .notice.bad:has-text(\"That isn't this server's recovery phrase.\")",
+         problems)  # fmt: skip
+    # Back goes to the phrase, refused at its field.
+    page.get_by_role("button", name="Back").click()
+    err = f"{DIALOG} .field:has(#f-current-recovery-phrase) .err"
+    wait(page, err, problems)
+    wait(page, f'{DIALOG}:has-text("Rotate the Master Key") #f-current-recovery-phrase', problems)
+    page.click(".dialog-x")
+    wait(page, DIALOG, problems, state="detached")
+    # Re-encrypt Now asks first, and Cancel puts it away.
+    page.get_by_role("button", name="Re-encrypt Now").click()
+    wait(page, 'main form:has-text("MoolaKata restarts at once, locked.")', problems)
+    page.get_by_role("button", name="Cancel").click()
+    wait(page, 'main button:has-text("Re-encrypt Now")', problems)
+    assert [p for p in problems if not p.startswith(("403 for", "422 for"))] == []
+    page.close()
+
+
+def test_a_copys_removal_asks_for_the_phrase(browser, household):
+    from test_accounts import wait_job
+
+    h = household
+    job = h.c.post("/ui/api/settings/backups/run")
+    assert job.status_code == 202, job.text
+    wait_job(h.c, job.json())
+    copies = 'main table:has(caption:text-is("Copies on this host")) tbody tr'
+    page, problems = signed_in(browser, h, "/ui/settings/keys", copies)
+    first = page.locator(copies).first
+    name = first.locator("code").first.inner_text()
+    assert "opens with this phrase" in first.inner_text()
+    # Re-encrypting, each copy's choice is offered.
+    page.get_by_role("button", name="Re-encrypt Now").click()
+    choice = page.locator("[data-help=copies-at-re-encryption] select").first
+    wait(page, "[data-help=copies-at-re-encryption] select", problems)
+    assert choice.input_value() == "reencrypt"
+    choice.select_option("leave")
+    page.get_by_role("button", name="Cancel").click()
+    first.get_by_role("button", name="Remove").click()
+    wait(page, f'{DIALOG}:has-text("Remove {name}") #f-recovery-phrase', problems)
+    assert "It can't be put back." in page.locator(DIALOG).inner_text()
+    page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
+    page.get_by_role("button", name="Remove It").click()
+    err = f"{DIALOG} .field:has(#f-recovery-phrase) .err"
+    wait(page, err, problems)
+    assert page.locator(err).inner_text() == "That isn't this server's recovery phrase."
+    page.click(".dialog-x")
+    wait(page, DIALOG, problems, state="detached")
+    assert page.locator(copies).count() >= 1
+    assert [p for p in problems if not p.startswith("403 for")] == []
+    page.close()
+
+
+def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, household):
+    """S15.7, S15.6.8: previous keys, a re-encryption's report and one scheduled, and a
+    restore's: states the host's commands bring about, here the test's own answer."""
+    h = household
+    real = h.c.get("/ui/api/settings/keys").json()
+    fp = "a1b2-c3d4"
+    keys = {**real, "reminderDue": True, "reminderMonths": 12,
+            "previous": [{"fingerprint": fp, "removableAfter": "2027-01-01"}],
+            "confirmations": [{"at": "2020-01-01T00:00:00Z", "fingerprint": real["fingerprint"],
+                               "matched": True, "how": "verify"}],
+            "scheduled": {"at": "2026-01-01T00:00:00Z", "why": "rotation", "copies": {},
+                          "started": False},
+            "lastReencryption": {"finishedAt": "2026-01-01T00:00:00Z", "why": "host",
+                                 "receiptsSetAside": ["r1"], "secretsSetAside": [],
+                                 "copies": {"db-old.sqlite": "left under an old key"},
+                                 "rotationUnfinished": "e5f6-a7b8"},
+            "lastRestore": {"at": "2026-01-01T00:00:00Z", "source": "backup-1.tar",
+                            "receiptsSetAside": [], "receiptsUnopened": ["x"],
+                            "secretsUnopened": []}}  # fmt: skip
+    copies = {"copies": [
+        {"name": "db-a.sqlite", "what": "a database copy", "made": "2026-01-01T00:00:00Z",
+         "bytes": 1048576, "opens": "phrase", "kind": "database", "masterKey": None},
+        {"name": "db-b.sqlite", "what": "a database copy", "made": "2026-01-01T00:00:00Z",
+         "bytes": 1048576, "opens": "previous", "kind": "database", "masterKey": fp},
+        {"name": "keyring.old", "what": "a keyring", "made": "2026-01-01T00:00:00Z",
+         "bytes": 1024, "opens": "unreadable", "kind": "keyring", "masterKey": None}],
+        "note": "Snapshots the host keeps are listed by the host."}  # fmt: skip
+    failed = {"ok": False, "checks": [
+        {"name": "keyring", "ok": True, "detail": "opens"},
+        {"name": "a secret", "ok": False, "detail": "won't open"}]}  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/keys", lambda route: route.fulfill(json=keys))
+    page.route("**/ui/api/settings/keys/copies", lambda route: route.fulfill(json=copies))
+    page.route("**/ui/api/settings/keys/test", lambda route: route.fulfill(json=failed))
+    forgot = []
+    page.route(
+        f"**/ui/api/settings/keys/previous/{fp}",
+        lambda route: (forgot.append(route.request.method), route.fulfill(status=204)),
+    )
+    page.goto(h.base + "/ui/settings/keys")
+    wait(page, "main [data-help=last-reencryption]", problems)
+    text = re.sub(r"\s+", " ", page.locator("main .card").first.inner_text())
+    assert "rotation due" in text
+    assert "and by the host's snapshots until it prunes them" in text
+    assert "Last confirmed with moolakata keys verify on " in text
+    assert "Without the recovery phrase, nothing here or in a backup opens." in text
+    assert ", on the host: set aside 1 receipt files and left 0 secrets" in text
+    assert "The rotation didn't finish: re-encrypted under e5f6-a7b8" in text
+    assert page.locator("main .pill.warn:has-text('old key')").count() == 1
+    assert "A re-encryption, brought by a rotation, waits for the restart" in text
+    assert "After the restore of backup-1.tar: 1 receipts' files don't open" in text
+    # Waiting for the restart, there is nothing to rotate or re-encrypt.
+    assert page.get_by_role("button", name="Rotate", exact=True).count() == 0
+    page.get_by_role("button", name="Forget").click()
+    assert page.locator("#confirm-title").inner_text() == f"Forget {fp}?"
+    page.get_by_role("button", name="No", exact=True).click()
+    page.get_by_role("button", name="Forget").click()
+    page.get_by_role("button", name="Yes", exact=True).click()
+    wait(page, f'{SAVED_TOAST}:has-text("{fp} forgotten")', problems)
+    assert forgot == ["DELETE"]
+    said = re.sub(r"\s+", " ", page.locator("main .card").first.inner_text())
+    assert "opens with this phrase (an earlier data key)" in said
+    assert f"needs a previous phrase {fp}" in said and "its keyring cannot be read" in said
+    assert "Snapshots the host keeps are listed by the host." in said
+    page.get_by_role("button", name="Test", exact=True).click()
+    wait(page, "main h3 .pill.bad:text-is('a problem')", problems)
+    assert "✗ a secret: won't open" in page.locator("main ul.small").last.inner_text()
+    # Never confirmed: unchecked, and Verify Key from its row.
+    keys["confirmations"] = []
+    keys["scheduled"] = None
+    page.reload()
+    wait(page, "main .pill.warn:text-is('unchecked')", problems)
+    assert "Not confirmed since install." in page.locator("main .card").first.inner_text()
+    page.get_by_role("button", name="Verify Key").click()
+    wait(page, f'{DIALOG}:has-text("Verify Key")', problems)
+    page.click(".dialog-x")
+    # Re-encrypting, each copy's choice: re-encrypt those that open, leave the rest.
+    page.get_by_role("button", name="Re-encrypt Now").click()
+    picks = page.locator("[data-help=copies-at-re-encryption] select")
+    wait(page, "[data-help=copies-at-re-encryption] select", problems)
+    assert [x.input_value() for x in picks.all()] == ["reencrypt", "leave", "leave"]
+    page.get_by_role("button", name="Cancel").click()
+    assert problems == []
+    page.close()
+
+
+def test_the_rotation_reminder_is_changed(browser, household):
+    h = household
+    was = h.c.get("/ui/api/settings").json()["values"]["keyReminderMonths"]
+    page, problems = signed_in(browser, h, "/ui/settings/keys", "#x-rotation-reminder")
+    try:
+        page.select_option("#x-rotation-reminder", "6" if was != 6 else "12")
+        page.click("form:has(#x-rotation-reminder) button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+    finally:
+        put_back(h, {"keyReminderMonths": was})
+    assert problems == []
+    page.close()
+
+
+@pytest.mark.parametrize(
+    ("section", "path"),
+    [
+        ("general", "**/ui/api/settings"),
+        ("prices", "**/ui/api/price-sources"),
+        ("tax-tables", "**/ui/api/settings/tax-tables*"),
+        ("email", "**/ui/api/settings/email"),
+        ("backups", "**/ui/api/settings/backups"),
+        ("keys", "**/ui/api/settings/keys"),
+        ("network", "**/ui/api/settings/listener"),
+    ],
+)
+def test_each_section_that_fails_to_load_says_so(browser, household, section, path):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route(path, lambda route: route.fulfill(status=500, json={}))
+    page.goto(h.base + f"/ui/settings/{section}")
+    wait(page, "main .notice.bad", problems)
+    assert [p for p in problems if "500 for" not in p] == []
+    page.close()
