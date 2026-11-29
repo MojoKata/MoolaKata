@@ -24812,7 +24812,7 @@
         "properties": {
           "contracts": {
             "examples": [
-              12.5
+              1
             ],
             "format": "decimal",
             "title": "Contracts",
@@ -24830,8 +24830,7 @@
         },
         "required": [
           "how",
-          "date",
-          "contracts"
+          "date"
         ],
         "title": "Settle",
         "type": "object"
@@ -40104,6 +40103,45 @@
         ]
       }
     },
+    "/ui/api/settings/links/{link_id}/copy-key/saved": {
+      "post": {
+        "description": "The access key's words saved, as its dialog confirms (S11.9.2.1): the pull of everything\ninto the copy begins now, as a job (S13.8.7), after Create the Access Key and Reset Copy\nalike (S11.9.8), not at the next exchange.",
+        "operationId": "copy_key_saved_ui_api_settings_links__link_id__copy_key_saved_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Copy Key Saved",
+        "tags": [
+          "links"
+        ]
+      }
+    },
     "/ui/api/settings/links/{link_id}/end": {
       "post": {
         "description": "End a link, or reject a request, or withdraw an invitation.",
@@ -40278,7 +40316,7 @@
     },
     "/ui/api/settings/links/{link_id}/reset-copy": {
       "post": {
-        "description": "The copy deleted and taken again in full, as a job (S11.9.8, S13.8.7); the password\nagain if given over 10 minutes ago (S13.7.2).",
+        "description": "The copy deleted and its key forgotten, as a job (S11.9.8, S13.8.7); the password again\nif given over 10 minutes ago (S13.7.2). It is taken again in full once its new words are\nsaved (`copy-key/saved`): a copy with no key has nothing to pull into.",
         "operationId": "reset_copy_ui_api_settings_links__link_id__reset_copy_post",
         "parameters": [
           {

@@ -83,8 +83,9 @@ def _label(name: str | None) -> str | None:
     return SOURCES[name].label if name in SOURCES else name
 
 
-def rows(s, user_id: str) -> list[WatchedOut]:
-    """The user's Watchlist in the order it was added, each entry with its figures."""
+def rows(s, user_id: str, words: dict) -> list[WatchedOut]:
+    """The user's Watchlist in the order it was added, each entry with its figures; `words`
+    is SPY's word on the days the market may have been shut (prices.quotes.reference)."""
     entries = list(
         s.scalars(
             select(WatchedInstrument)
@@ -99,6 +100,7 @@ def rows(s, user_id: str) -> list[WatchedOut]:
     history = pricing.close_history(s, ids, year_ago - dt.timedelta(days=10), today)
     kept = quoting.stored(s, ids)
     every = quoting.interval(s)
+    shut = quoting.shut_days(s, words)
     out = []
     for w in entries:
         inst = insts[w.instrumentId]
@@ -115,7 +117,7 @@ def rows(s, user_id: str) -> list[WatchedOut]:
             assert q is not None
             price, base = q.price, (last[1] if last else None)
             source = _label(q.source)
-            stale = quoting.is_stale(cls, q.quotedAt, q.delayMinutes, now, every)
+            stale = quoting.is_stale(cls, q, now, every, shut)
         elif last is not None:
             price, base = last[1], (closes[-2][1] if len(closes) > 1 else None)
             source = _label(
@@ -162,7 +164,7 @@ def watchlist(request: Request, c: Caller = Depends(caller)):
     with srv.db.read(user=c.id) as s:
         sources = pricing.enabled(s, srv.config.dev)
         return WatchlistView(
-            items=rows(s, c.id),
+            items=rows(s, c.id, srv.market_days),
             quoteMinutes=settings.get(s, "watchlistQuoteMinutes"),
             quoting=any(quoting.quoting(sources, k) for k in quoting.QUOTED),
         )
@@ -213,7 +215,8 @@ def _delete(ctx, w: WatchedInstrument) -> None:
 
 
 def _read(ctx, record_id: str) -> WatchedOut:
-    return next(r for r in rows(ctx.s, ctx.caller.id) if r.id == record_id)
+    words = server(ctx.request).market_days
+    return next(r for r in rows(ctx.s, ctx.caller.id, words) if r.id == record_id)
 
 
 save.register(

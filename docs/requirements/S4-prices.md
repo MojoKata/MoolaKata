@@ -74,6 +74,14 @@
       at any hour. A quote is the latest price only, replacing the one before: it is never kept
       as history or as a close, values nothing, and goes once no Watchlist holds its
       instrument. One that can't be taken leaves the one before, which turns stale (S4.7). A
+      day the market never opens (a holiday, an unplanned close) is learnt from the quotes:
+      once a share's quote taken that day, past the open and its source's delay, carries an
+      earlier day's trade and none carries that day's, SPY is quoted from the same source,
+      once that day, and only if its quote also carries an earlier day's trade is the market
+      shut: no share is quoted again that day. SPY trading that day, the market is open, and a
+      share that hasn't traded (a halt) turns stale as any other does. SPY's quote is kept only
+      for a Watchlist that holds SPY; one that can't be had leaves the shares' quotes to
+      decide. A
       mutual fund, a metal, a symbol only Tiingo serves, or one no source quotes shows its last
       close. Nothing else is quoted through the day.
 5. **Option marks**: the day's close from the source that serves options, else manual or
@@ -103,7 +111,9 @@
    the same threshold. A Watchlist's quote (S4.4.1) shows its source's delay and when it
    traded (*15 min delayed · Nov 18, 2:45 PM*), and is stale once older than the quote
    interval and that delay, counted in the market's open hours for a stock and by the clock
-   for a coin. Once its day's close is stored, the close shows instead.
+   for a coin, from when it was taken less that delay (a stock that hasn't traded since, as
+   after an early close, is no older for it); a day its quote shows the market never opened
+   counts for none. Once its day's close is stored, the close shows instead.
 8. **US dollars only**: every account, holding, price and total is in USD. Prices are fetched
    in USD, including crypto and metals spot. An instrument that trades only in another
    currency is priced by hand.

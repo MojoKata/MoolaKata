@@ -32,7 +32,7 @@ save or draw anything.
 An **entity class** extends `Record` for each kind. It adds:
 
 - defaults;
-- rules, written as declarations ("required when", "set when", `when`/`otherwise`). The same
+- rules, written as declarations ("set when", `when`/`otherwise`). The same
   declarations decide which inputs show. A hook (`onSet`) is allowed for what a declaration
   can't say, but declarations are preferred. An edit a rule makes is tied to the field that
   caused it and reverts with that field.

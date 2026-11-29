@@ -104,10 +104,21 @@ def cash(action: str, contracts: Decimal, premium: Decimal, fees: Decimal, mult:
 # ---------- expiry, assignment and exercise (S3.4, S3.6) ----------
 
 
-def settle(s: Session, user_id: str, account, inst, how: str, day: dt.date, contracts=None):
+def settle(
+    s: Session,
+    user_id: str,
+    account,
+    inst,
+    how: str,
+    day: dt.date,
+    contracts=None,
+    *,
+    counted: bool = False,
+):
     """Record an option's end: expired, assigned (a short one) or exercised (a long one). An
     assignment or exercise also makes the stock trade at the strike, with the premium folded
-    into its basis or proceeds as the IRS rules say (S3.4); returns the transactions made."""
+    into its basis or proceeds as the IRS rules say (S3.4); returns the transactions made.
+    `counted` is a count a person gave: none (blank, or no number) is refused as 0 is."""
     from ..errors import refuse
     from ..store.entities.accounts import Lot, Transaction
 
@@ -119,9 +130,9 @@ def settle(s: Session, user_id: str, account, inst, how: str, day: dt.date, cont
     if not held:
         raise refuse("instrumentId", "nothing-open", "Nothing of it is open in this account.")
     # All of them only when the caller says nothing (an automatic expiry); a count given is
-    # 1 to those held, a whole number, and 0 is refused, not taken for all.
+    # 1 to those held, a whole number, and 0 or none is refused, not taken for all (R3.11).
     n = abs(held) if contracts is None else Decimal(contracts)
-    if n <= 0 or n > abs(held) or n != n.to_integral_value():
+    if (counted and contracts is None) or n <= 0 or n > abs(held) or n != n.to_integral_value():
         raise refuse("contracts", "contracts-invalid", f"Up to {abs(held)} contracts.")
     long = held > 0
     if how == "exercise" and not long:

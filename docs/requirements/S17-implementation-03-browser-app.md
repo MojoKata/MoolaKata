@@ -56,9 +56,10 @@
          what only the browser needs (labels, input hints, defaults, values worked out for
          display), never a field's type.
       3. **Rules** are declared on the entity class: a field that applies only when another
-         has a value, and what it becomes otherwise; a field required when; a field set when.
-         The same declarations decide which inputs a dialog shows. A hook that runs on a
-         change may do what a declaration can't, and is used only then. An edit a rule makes
+         has a value, and what it becomes otherwise; a field set when. Whether a field must
+         have a value is the server's to say, at Save. The same declarations decide which
+         inputs a dialog shows. A hook that runs on a change may do what a declaration
+         can't, and is used only then. An edit a rule makes
          is tied to the edit that caused it, and is put back with it.
       4. **Related records** are records of the draft, tied by their reference fields; a
          reference marked as deleted with what it refers to (`schema.md` §4) makes the draft

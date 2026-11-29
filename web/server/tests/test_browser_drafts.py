@@ -1244,6 +1244,8 @@ def test_a_kept_document_opens_to_change_it_and_to_remove_it(browser, household)
 def test_a_donations_acknowledgement_is_kept_with_save(browser, household):
     """Its file uploaded, the acknowledgement counts as received once the dialog saves."""
     h = household
+    # The household is shared with other tests, which may add donations: judge only this one.
+    was = {d["id"]: d["acknowledged"] for d in giving_of(h)[2]}
     opener = 'tr:has-text("St. Mark") .row-tool'
     page, problems = signed_in(browser, h, "/ui/giving/donations", opener)
     page.click(opener)
@@ -1254,8 +1256,8 @@ def test_a_donations_acknowledgement_is_kept_with_save(browser, household):
     wait(page, "text=1 acknowledgement to keep on Save", problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    (d,) = giving_of(h)[2]
-    assert d["acknowledged"]
+    (d,) = [d for d in giving_of(h)[2] if d["acknowledged"] and not was.get(d["id"])]
+    assert d["name"].startswith("St. Mark")
     assert problems == []
     page.close()
 

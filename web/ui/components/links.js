@@ -542,16 +542,21 @@ function CopyKey({ close, link }) {
   useEffect(() => {
     make.run().catch(() => {});
   }, []);
+  // The words saved, the pull of everything into the copy begins (S11.9.2.1, S11.9.8).
+  const done = useSubmit(async () => {
+    await api.post(`/settings/links/${link.id}/copy-key/saved`);
+    close(true);
+  });
   return html`
     <${Dialog} title=${`Access Key for ${link.peerName}`} close=${close}
-      onSubmit=${() => saved && close(true)} note="They are shown once."
+      onSubmit=${() => saved && done.run().catch(() => {})} note="They are shown once."
       footer=${html`
         <button type="button" class="btn" disabled=${!words} onClick=${() =>
           // Off until the words are there.
           navigator.clipboard?.writeText(/** @type {string[]} */ (words).join(' ')).then(() =>
             toast('Copied')
           )}>Copy</button>
-        <button class="btn primary" disabled=${!saved}>Done, Words Saved</button>
+        <button class="btn primary" disabled=${!saved || done.busy}>Done, Words Saved</button>
       `}>
       ${make.error
         ? html`<${FormError} error=${make.error} />`
@@ -564,6 +569,7 @@ function CopyKey({ close, link }) {
         id="f-words-saved" checked=${saved} onChange=${(/** @type {any} */ e) =>
           setSaved(e.currentTarget.checked)} /> <span class="grow">I have saved the 12
           words</span></label>
+      <${FormError} error=${done.error} />
     </${Dialog}>
   `;
 }

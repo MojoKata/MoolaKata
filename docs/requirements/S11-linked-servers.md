@@ -362,10 +362,10 @@ preparer.
       with no re-keying. New words are needed only if they reach someone who could also read
       this server's disk (S11.9.10).
    8. **Lost words.** **Reset copy** (Settings › Linked Servers, admins) deletes the folder,
-      makes a new copy key with new words, and pulls everything again from the source.
-      Nothing is lost: the linked copy is only a copy, and the source keeps the data. The
-      master key has a recovery phrase because it is the only way into this server's own
-      data (S15.6); a copy key does not need one.
+      makes a new copy key with new words, and, once they are saved (S11.9.2.1), pulls
+      everything again from the source. Nothing is lost: the linked copy is only a copy,
+      and the source keeps the data. The master key has a recovery phrase because it is the
+      only way into this server's own data (S15.6); a copy key does not need one.
    9. **Backups** leave linked copies out (S14.6); the host's own backup of the data
       directory carries them, encrypted under their access keys. After a restore, which sets
       them aside, the admin makes a new access key for each link, and each copy is pulled in

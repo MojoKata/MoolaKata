@@ -281,12 +281,12 @@ def test_an_assigned_shares_trade_changed_keeps_the_deliverables_cash_off_their_
     [
         ("sell-to-open", "exercise", "2", "short-exercise"),
         ("buy-to-open", "assign", "2", "long-assign"),
-        # From 1 to those held, whole: nothing else means all.
+        # From 1 to those held, whole, in the same plain words when missing: nothing else means all.
         ("sell-to-open", "assign", "3", "contracts-invalid"),
         ("sell-to-open", "assign", "0", "contracts-invalid"),
         ("sell-to-open", "assign", "-1", "contracts-invalid"),
         ("sell-to-open", "assign", "1.5", "contracts-invalid"),
-        ("sell-to-open", "assign", None, "invalid-missing"),
+        ("sell-to-open", "assign", None, "contracts-invalid"),
     ],
 )
 def test_a_settlement_that_cant_be_is_refused(jane, side, how, contracts, code):

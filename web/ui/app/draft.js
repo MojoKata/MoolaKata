@@ -243,9 +243,10 @@ export function countedIds(now) {
 
 /**
  * A rule an entity class declares for a field (S17.3.9.3): it applies only `when`, and is
- * `otherwise` when it doesn't; or it is `requiredWhen`; or it is set to `value` when `setWhen`.
- * @typedef {{ when?: (r: any) => boolean, otherwise?: any, requiredWhen?: (r: any) => boolean,
- *   setWhen?: (r: any) => boolean, value?: any }} Rule
+ * `otherwise` when it doesn't; or it is set to `value` when `setWhen`. Whether one must have a
+ * value is the server's to say, at Save.
+ * @typedef {{ when?: (r: any) => boolean, otherwise?: any, setWhen?: (r: any) => boolean,
+ *   value?: any }} Rule
  */
 
 let serial = 0;
@@ -327,12 +328,6 @@ export class Record {
   applies(name) {
     const rule = this.cls.rules[name];
     return !rule?.when || rule.when(this);
-  }
-
-  /** Whether a field must have a value, by its declared rule. @param {string} name */
-  required(name) {
-    const rule = this.cls.rules[name];
-    return !!rule?.requiredWhen?.(this) || (this.applies(name) && !this.spec(name).nullable);
   }
 
   /**
