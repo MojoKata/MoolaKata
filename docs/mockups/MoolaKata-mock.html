@@ -2202,7 +2202,7 @@ SCREENS.settings = () => {
     <tr><td style="white-space:nowrap"><b>ortiz-cpa</b></td><td class="small dim">none yet</td><td class="small" style="white-space:nowrap">1 share arrived</td><td colspan="2"><button class="btn sm primary" data-act="dlg" data-v="copyKey" data-link="ortiz-cpa">${icon('lock')} Create the Access Key</button></td></tr>
     </tbody></table></div>
     ${field('Release linked keys after', withWords(inp('1h', 'ex: 1h', 'duration'), [['min', '5m', 'Min: 5m'], ['default', '1h', 'Use the default: 1h'], ['max', '1d', 'Max: 1d']]))}
-    <div class="toolbar mt"><button class="btn sm danger" data-act="confirm" data-v="Reset this copy?||Copy deleted; new access key made; pulling everything again from doe-parents">Reset Copy</button></div></div>`;
+    <div class="toolbar mt"><button class="btn sm danger" data-act="confirm" data-v="Reset this copy?|copyKey" data-link="doe-parents" data-reset="1">Reset Copy</button></div></div>`;
   else if (s === 'tax') body = `<div class="card"><h3>Tax Tables<span class="spacer"></span>${sel(['2026', '2025'], '2026').replace('class="in"', 'class="in" style="max-width:100px" aria-label="Year"')}</h3>
     <table class="t"><tbody>${[['IRA contribution limit', '$7,000'], ['IRA catch-up (50+)', '$1,000'], ['401(k) employee deferral', '$23,500'], ['401(k) catch-up (50–59, 64+)', '$7,500'], ['401(k) catch-up (60–63)', '$11,250'], ['HSA family', '$8,550'], ['Roth IRA phase-out (single, head of household)', '153000, 168000'], ['Roth IRA phase-out (joint, qualifying surviving spouse)', '242000, 252000'], ['Roth IRA phase-out (married filing separately)', '0, 10000'], ['RMD starting age', '73'], ['Annual gift exclusion', '$19,000'], ['529 to Roth IRA, lifetime', '$35,000'], ['QCD limit', '$111,000'], ['Collectables rate (max)', '28%'], ['Form 8615 unearned income', '$2,700'], ['Federal return due (month, day)', '4, 15'], ['College cost, public in-state', '$28,000 a year'], ['Bitcoin power law (A, n)', '1e-17, 5.8'], ['Saylor 2045 (bear, base, bull)', '$3M, $13M, $49M'], ['ARK 2030 (bear, base, bull)', '$500K, $1.2M, $2.4M']].map((r) => `<tr><td>${r[0]}</td><td class="num"><input class="in" style="max-width:180px;text-align:right" value="${r[1]}" aria-label="${r[0]}"></td></tr>`).join('')}</tbody></table></div>`;
   else if (s === 'storage') {
@@ -2688,7 +2688,9 @@ DIALOGS.tokenShown = () => ({ title: 'Your New Access Token', note: 'It is shown
 DIALOGS.copyKey = (d) => {
   const link = d.link || 'ortiz-cpa';
   return { title: `Access Key for ${link}`, note: 'They are shown once.', body: `<div class="words">${COPY_WORDS.map((w, i) => `<div class="word"><span>${i + 1}</span><b>${w}</b></div>`).join('')}</div>
-  <label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">I have saved the 12 words</span></label>`, ok: 'Done, Words Saved' };
+  <label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">I have saved the 12 words</span></label>`, ok: 'Done, Words Saved',
+    // Reset Copy opens it at once (S11.9.8), and its Done says the copy was deleted.
+    after: (sc) => (sc.dataset.done = d.reset ? `Copy deleted; new access key made; pulling everything again from ${link}` : `Access key made · pulling from ${link}`) };
 };
 // A plan budgeted per occasion (S7.7.1): the holidays it gives for, and each date's budget.
 const heldHolidays = (x) => ['Christmas', 'Hanukkah', 'Diwali', 'Lunar New Year', 'Eid al-Fitr', 'Valentine’s Day', 'Mother’s Day', 'Father’s Day'].filter((h) => (x.dates || '').includes(h));
@@ -3042,9 +3044,11 @@ function askDiscard() {
 }
 // The question before a delete (S12.16), over the page or the dialog it comes from: Yes and No,
 // nothing more on either, No focused; Enter, Escape or a click outside answer No. data-v is
-// "title|(unused)|toast".
-function askConfirm(v) {
-  const [title, yes, done, detail] = v.split('|');
+// "title|dialog Yes opens (given the button's data)|toast|detail".
+let confirmThen = null;
+function askConfirm(v, data = {}) {
+  const [title, then, done, detail] = v.split('|');
+  confirmThen = then ? { name: then, data } : null;
   const p = document.createElement('div');
   p.className = 'scrim confirm';
   p.innerHTML = `<div class="dialog prompt" role="alertdialog" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2></header>${detail ? `<div class="body"><p class="small dim">${esc(detail)}</p></div>` : ''}<footer><button class="btn danger" data-act="confirmyes" data-v="${esc(done || '')}">Yes</button><button class="btn primary" data-act="confirmno">No</button></footer></div>`;
@@ -4284,13 +4288,13 @@ document.addEventListener('click', (e) => {
     case 'mjoined': state.joinable = false; closeDialog(); toast('Candace Doe on doe-parents is Candace Doe here'); render(); break;
     case 'pfsw': state.payoff[v] = !state.payoff[v]; render(); break;
     case 'goalcost': state.goal.cost = +v; render(); break;
-    case 'ok': { const was = t.closest('.scrim')?.dataset.name; closeDialog(); if (was === 'newRule') { toast('Rule saved'); break; } if (was === 'newCategory' && openDialog) { toast('Category made and chosen'); break; } } if (v === 'Reload') showDialog('editTx'); else if (v === 'Show the new phrase') showDialog('rotatePhrase'); else if (v === 'I’ve written them down') showDialog('rotateCheck'); else if (v === 'Rotate and restart' || v === 'Re-encrypt and restart') go('restarting'); else if (v === 'Upload') simulateUpload(); else if (v === 'Unlock') { state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked · applied 12 changes from doe-parents'); } else if (v === 'Verify') toast('These words open this server’s key mk-3f9a…c21e · recorded as checked today'); else if (v === 'Done, words saved') toast('Access key made · pulling from ortiz-cpa'); else if (v === 'Create token') showDialog('tokenShown'); else if (v === 'Make active') toast('Active · baseline set today'); else toast(v === 'Done' ? 'Waiting for the other server' : `${v}: done (mock)`); break;
+    case 'ok': { const was = t.closest('.scrim')?.dataset.name, done = t.closest('.scrim')?.dataset.done; closeDialog(); if (done) { toast(done); break; } if (was === 'newRule') { toast('Rule saved'); break; } if (was === 'newCategory' && openDialog) { toast('Category made and chosen'); break; } } if (v === 'Reload') showDialog('editTx'); else if (v === 'Show the new phrase') showDialog('rotatePhrase'); else if (v === 'I’ve written them down') showDialog('rotateCheck'); else if (v === 'Rotate and restart' || v === 'Re-encrypt and restart') go('restarting'); else if (v === 'Upload') simulateUpload(); else if (v === 'Unlock') { state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked · applied 12 changes from doe-parents'); } else if (v === 'Verify') toast('These words open this server’s key mk-3f9a…c21e · recorded as checked today'); else if (v === 'Create token') showDialog('tokenShown'); else if (v === 'Make active') toast('Active · baseline set today'); else toast(v === 'Done' ? 'Waiting for the other server' : `${v}: done (mock)`); break;
     case 'newitems': state.newItems = 0; render(); toast('Loaded the newest rows'); break;
     case 'update': toast('Reloading to the new version (mock)'); state.update = false; render(); break;
     case 'pgsize': break;
     case 'toast': toast(v); break;
-    case 'confirm': askConfirm(v); break;
-    case 'confirmyes': t.closest('.scrim.confirm').remove(); if (v) toast(v); break;
+    case 'confirm': askConfirm(v, { ...t.dataset }); break;
+    case 'confirmyes': t.closest('.scrim.confirm').remove(); if (v) toast(v); if (confirmThen) showDialog(confirmThen.name, confirmThen.data); confirmThen = null; break;
     case 'confirmno': t.closest('.scrim.confirm').remove(); break;
     case 'signin': state.signedOut = false; go('dashboard'); render(); break;
   }

@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
+import { finished } from '../api/jobs.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { ago } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
@@ -103,19 +104,29 @@ export function LinksSection() {
         ? 'Its new certificate is accepted'
         : what === 'resume'
         ? 'Link resumed'
-        : what === 'reset-copy'
-        ? 'Resetting the copy: everything is pulled again'
         : `Link ${out.state === 'ended' ? 'ended' : out.state}`,
     );
     res.reload();
   });
   const pause = (/** @type {any} */ l) =>
     openDialog(PauseDialog, { link: l }).then((x) => x && res.reload());
-  const copyAct = useSubmit(async (/** @type {string} */ id, /** @type {string} */ what) => {
-    const out = await api.post(`/settings/links/${id}/${what}`);
-    toast(what === 'lock' ? 'Locked' : 'Copy reset: make its new access key');
+  // Lock Now and Reset Copy, the password asked for again when the server wants it (S13.7.2).
+  // A reset shows the new words at once, in Create the Access Key's dialog (S11.9.8); closed
+  // without them, the copy is left with no key, and Create the Access Key makes one.
+  const copyAct = useSubmit(async (/** @type {any} */ l, /** @type {string} */ what) => {
+    const out = await withReauth(() => api.post(`/settings/links/${l.id}/${what}`));
+    if (what === 'lock') {
+      toast('Locked');
+      res.reload();
+      return;
+    }
+    const job = await finished(out.id, 'The reset is taking too long; it carries on.');
     res.reload();
-    return out;
+    if (job.state === 'failed') throw new Error(job.error?.message || 'The reset failed.');
+    if (await openDialog(CopyKey, { link: l })) {
+      toast(`Copy deleted; new access key made; pulling everything again from ${l.peerName}`);
+      res.reload();
+    }
   });
   // What is typed in Release linked keys after, until it is saved (S16.9).
   const [releaseShown, setRelease] = useState(/** @type {string | null} */ (null));
@@ -402,7 +413,8 @@ const size = (n) =>
 
 /**
  * The Linked copies card (S11.7, S11.9): each copy's access key, size and lock, Create the
- * access key, Lock now and Reset copy, and how long an unused copy stays unlocked.
+ * access key, Lock now and Reset copy (`act`, given the link), and how long an unused copy
+ * stays unlocked.
  * @param {any[]} live @param {any} values @param {() => void} reload @param {any} act
  * @param {any} release @param {[string | null, (v: string | null) => void]} typed what is
  * typed in the release's field until it is saved @param {import('../kit/formats.js').Fmt} fmt
@@ -454,22 +466,24 @@ function copies(live, values, reload, act, release, typed, fmt) {
                       : html`<span class="pill"><${Icon} name="lock" /> locked</span>`}</td>
                     <td class="num" style=${{ whiteSpace: 'nowrap' }}>${!c.keyMadeAt
                       ? html`<button class="btn sm primary" onClick=${() =>
-                        openDialog(CopyKey, { link: l }).then(
-                          reload,
-                        )}>Create the Access Key</button>`
-                      : html`${
-                        c.unlocked
+                        openDialog(CopyKey, { link: l }).then((made) => {
+                          if (made) toast(`Access key made · pulling from ${l.peerName}`);
+                          reload();
+                        })}>Create the Access Key</button>`
+                      : html`
+                        ${c.unlocked
                           ? html`
-                            <button class="btn sm" onClick=${() =>
-                              act.run(l.id, 'lock').catch(() => {})}>Lock Now</button>
+                            <button class="btn sm" disabled=${act.busy} onClick=${() =>
+                              act.run(l, 'lock').catch(() => {})}>Lock Now</button>
                           `
-                          : null
-                      }<button class="btn sm danger" onClick=${async () => {
-                        if (
-                          !(await confirmAction({ title: 'Reset This Copy?' }))
-                        ) return;
-                        act.run(l.id, 'reset-copy').catch(() => {});
-                      }}>Reset Copy</button>`}</td>
+                          : null}<button class="btn sm danger" disabled=${act.busy}
+                          onClick=${async () => {
+                            if (
+                              !(await confirmAction({ title: 'Reset This Copy?' }))
+                            ) return;
+                            act.run(l, 'reset-copy').catch(() => {});
+                          }}>Reset Copy</button>
+                      `}</td>
                   </tr>
                 `;
               })}</tbody>

@@ -67,8 +67,10 @@ stays unlocked for everyone it shares with, each seeing only what names them, un
 Each copy shows its size, the changes **waiting** (pulled while it was locked, sealed so only its
 words open them, and applied when it is next unlocked), when its key was made and by whom, and who
 unlocked it. **Lock Now**
-locks it at once. **Reset Copy** (if the words are lost) deletes the copy and its key: make a new
-access key, and everything is pulled again from the other server, where nothing was lost.
+locks it at once. **Reset Copy** (if the words are lost) deletes the copy and makes a new access
+key, showing its words once as **Create the Access Key** does, and everything is pulled again from
+the other server, where nothing was lost. Closed without saving the words, the copy is left with no
+key until **Create the Access Key** makes one.
 
 ## Release linked keys after {#link-release}
 
