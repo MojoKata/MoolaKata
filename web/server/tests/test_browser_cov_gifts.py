@@ -135,7 +135,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
         "#f-gift-files",
         files=[{"name": "train.png", "mimeType": "image/png", "buffer": png((90, 60, 200))}],
     )
-    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach a receipt (1)")', problems)
+    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach a Receipt (1)")', problems)
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Gift saved")', problems)
     [g] = [x for x in h.c.get("/ui/api/gifts").json()["items"] if x["description"] == "Train set"]

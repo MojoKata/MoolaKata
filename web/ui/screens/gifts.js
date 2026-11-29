@@ -1014,7 +1014,7 @@ function GiftDialog({ close, gift, start, fromRow }) {
               <div class="toolbar"><label class="btn sm" for="f-gift-files"><${Icon}
                 name="clip" /> ${busy
                   ? 'Uploading…'
-                  : `Attach a receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
+                  : `Attach a Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
                   id="f-gift-files" class="sr-only" type="file" multiple accept=${ACCEPT}
                   data-help="receipts" onChange=${(/** @type {any} */ ev) => {
                     send(ev.currentTarget.files);
