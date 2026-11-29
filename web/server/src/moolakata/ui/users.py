@@ -57,7 +57,7 @@ def user_row(s, u: User) -> UserRow:
         avatar=u.avatar,
         active=u.active,
         admin=accounts.is_admin(s, u.id),
-        invited=u.passwordHash is None and not u.needsSetup,
+        invited=u.passwordHash is None,
         invitationLive=accounts.invited(s, u.id),
         twoStep=twostep.is_on(u),
         groupIds=accounts.group_ids(s, u.id),

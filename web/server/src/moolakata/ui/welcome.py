@@ -124,6 +124,6 @@ def first_admin(body: FirstAdmin, request: Request):
     chosen = accounts.new_password(srv.db, body.password, setup=True)
     with srv.db.tx(unscoped="the welcome: the first admin") as s:
         user = accounts.make_first_admin(s, body.displayName, body.sex, body.email, chosen)
-        token = sessions.create(s, user.id, True, False)
+        token = sessions.create(s, user.id, True)
     set_cookie(request, token)
     return info(request, user, True)

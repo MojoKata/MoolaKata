@@ -13719,10 +13719,6 @@
             "title": "Id",
             "type": "string"
           },
-          "needsSetup": {
-            "title": "Needssetup",
-            "type": "boolean"
-          },
           "timeZone": {
             "title": "Timezone",
             "type": "string"
@@ -13743,7 +13739,6 @@
           "email",
           "avatar",
           "admin",
-          "needsSetup",
           "timeZone",
           "zone",
           "bitcoinUnit"
@@ -20300,8 +20295,6 @@
               "setting-unknown",
               "settings-invalid",
               "settings-missing",
-              "setup-done",
-              "setup-required",
               "sex-invalid",
               "share-fixed",
               "share-invalid",
@@ -20859,8 +20852,6 @@
                   "setting-unknown",
                   "settings-invalid",
                   "settings-missing",
-                  "setup-done",
-                  "setup-required",
                   "sex-invalid",
                   "share-fixed",
                   "share-invalid",
@@ -24837,47 +24828,6 @@
           "contracts"
         ],
         "title": "Settle",
-        "type": "object"
-      },
-      "Setup": {
-        "additionalProperties": false,
-        "properties": {
-          "displayName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Displayname"
-          },
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "password": {
-            "title": "Password",
-            "type": "string"
-          },
-          "sex": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sex"
-          }
-        },
-        "required": [
-          "password",
-          "email"
-        ],
-        "title": "Setup",
         "type": "object"
       },
       "Share": {
@@ -38852,43 +38802,6 @@
           }
         },
         "summary": "Reauth",
-        "tags": [
-          "session"
-        ]
-      }
-    },
-    "/ui/api/session/setup": {
-      "post": {
-        "operationId": "setup_ui_api_session_setup_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Setup"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionInfo"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Setup",
         "tags": [
           "session"
         ]

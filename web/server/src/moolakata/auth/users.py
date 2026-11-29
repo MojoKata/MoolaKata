@@ -20,8 +20,8 @@ from . import passwords, sessions
 from .tokens import digest, new_token
 
 DEFAULT_ADMIN = "admin"
-# The password a server made before the welcome (S10.1.2) published for its first admin, which
-# reached only the setup step; refused as anyone's new password.
+# The password servers made before the welcome (S10.1.2) published for their first admin: the
+# welcome still refuses it as the first admin's.
 DEFAULT_PASSWORD = "moolakata-setup"  # noqa: S105
 IS_DEFAULT = FieldError(
     "password", "password-is-default", "Choose a password other than the published one."
@@ -163,7 +163,6 @@ def make_first_admin(
         email=email.strip().lower(),
         passwordHash=password.hash,
         passwordChangedAt=at,
-        needsSetup=False,
         alertEmails="each",
     )
     s.add(u)
@@ -196,54 +195,13 @@ def _setup_problems(
 
 def new_password(db, password: str, setup: bool = False) -> passwords.Chosen:
     """A new password judged by Settings' rule and hashed before the write that keeps it, so
-    no write waits on a hash (S13.7.3); `setup`: an admin's own at the welcome or the setup
-    step, where the published password is refused too (S10.1.2)."""
+    no write waits on a hash (S13.7.3); `setup`: the first admin's at the welcome, where the
+    once-published password is refused too (S10.1.2)."""
     with db.read(unscoped="the password rule") as s:
         min_len = settings.get(s, "passwordMinLength")
     if setup and password == DEFAULT_PASSWORD:
         return passwords.Chosen((IS_DEFAULT.code, IS_DEFAULT.message))
     return passwords.choose(password, min_len)
-
-
-def finish_setup(
-    s: Db,
-    user: User,
-    password: passwords.Chosen,
-    email: str,
-    display_name: str | None,
-    sex: str | None = None,
-) -> None:
-    """The setup step of an admin a server made before the welcome, with the published
-    password (S10.1.2): a password, an email address, a name and a sex."""
-    from .. import people
-
-    errors = _setup_problems(s, password, email, user.id, sex)
-    if display_name and display_name.strip():
-        errors += _name_problems(display_name)
-    if errors:
-        raise Problem(422, errors[0].code, errors[0].message, errors)
-    user.passwordHash = password.hash
-    user.passwordChangedAt = now()
-    _set_email(s, user, email.strip().lower())
-    me = people.of_user(s, user.id)
-    if display_name and display_name.strip():
-        user.displayName = display_name.strip()
-        people.change(s, me, {"name": user.displayName})
-    if sex is not None:
-        people.change(s, me, {"sex": sex})
-    user.needsSetup = False
-    activity.record(
-        s,
-        "user.setup",
-        actor=user.id,
-        subject_kind="user",
-        subject_id=user.id,
-        owner=user.id,
-        for_admins=True,
-    )
-
-
-# ---------- checks ----------
 
 
 def _email_problems(s: Db, email: str | None, user_id: str | None) -> list[FieldError]:
@@ -477,13 +435,7 @@ def accept_invitation(s: Db, token: str, password: passwords.Chosen) -> User:
 def request_reset(s: Db, svc: Services, login: str) -> None:
     """Always answered the same way: whether the user exists is never revealed."""
     user = by_login(s, login)
-    if (
-        user is None
-        or not user.active
-        or user.passwordHash is None
-        or not user.email
-        or user.needsSetup
-    ):
+    if user is None or not user.active or user.passwordHash is None or not user.email:
         return
     token = _issue(s, user, "reset", dt.timedelta(hours=RESET_HOURS))
     url = link(s, svc.config, "/ui/reset", token)

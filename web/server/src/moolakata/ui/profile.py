@@ -326,7 +326,7 @@ def change_password(body: PasswordChange, request: Request, c: Caller = Depends(
             with srv.db.tx(user=c.id) as s:
                 u = s.get(User, c.id)
                 accounts.change_password(s, srv.services, u, checked, new)
-                token = sessions.create(s, u.id, c.admin, False)
+                token = sessions.create(s, u.id, c.admin)
         except Problem as e:
             if e.code == "password-wrong":
                 with srv.db.tx(user=c.id) as s:

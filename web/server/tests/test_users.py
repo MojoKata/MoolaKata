@@ -8,7 +8,6 @@ from edits import change, make, save_settings, saved
 from sqlalchemy import select
 
 from moolakata import settings
-from moolakata.auth import passwords
 from moolakata.auth import users as accounts
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.users import Session, User
@@ -43,65 +42,6 @@ def kinds(server) -> list[str]:
 def set_public_url(server):
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "publicUrl", "https://money.home.lan", None)
-
-
-# ---------- an admin from before the welcome (S10.1.2) ----------
-
-
-def _legacy_admin(server) -> None:
-    """The admin a server made before the welcome: the published password, setup to do."""
-    from moolakata import ids, people
-    from moolakata.store.entities.users import User, UserGroup
-
-    with server.db.tx(unscoped="test") as s:
-        u = User(
-            id=ids.new_id("User"),
-            personId=people.make(s, "Admin", "male").id,
-            username="legacy",
-            displayName="Admin",
-            passwordHash=passwords.hash_password(accounts.DEFAULT_PASSWORD),
-            needsSetup=True,
-        )
-        s.add(u)
-        s.flush()
-        s.add(UserGroup(userId=u.id, groupId=accounts.admins_group(s).id, createdAt=accounts.now()))
-
-
-def test_an_admin_from_before_the_welcome_only_reaches_setup(client, server):
-    _legacy_admin(server)
-    r = client.post("/ui/api/session", json={"login": "LEGACY", "password": "moolakata-setup"})
-    assert r.status_code == 200
-    assert r.json()["user"]["needsSetup"] is True
-    first = client.cookies.get("mk_session")
-    assert client.get("/ui/api/session").status_code == 200
-    r = client.get("/ui/api/profile")
-    assert r.status_code == 403 and r.json()["code"] == "setup-required"
-
-    for bad, code in (
-        ("short", "password-too-short"),
-        ("moolakata-setup", "password-is-default"),
-        ("password1234", "password-too-common"),
-    ):
-        r = client.post("/ui/api/session/setup", json={"password": bad, "email": "a@b.lan"})
-        assert r.status_code == 422 and r.json()["errors"][0]["code"] == code, bad
-    r = client.post(
-        "/ui/api/session/setup", json={"password": "a long admin passphrase", "email": "nope"}
-    )
-    assert r.json()["errors"][0]["field"] == "email"
-
-    r = client.post(
-        "/ui/api/session/setup",
-        json={"password": "a long legacy passphrase", "email": "Legacy@Home.lan"},
-    )
-    assert r.status_code == 200 and r.json()["user"]["needsSetup"] is False
-    assert client.cookies.get("mk_session") != first
-    assert client.get("/ui/api/profile").json()["email"] == "legacy@home.lan"
-    with new_client(server) as old:
-        old.cookies.set("mk_session", first, domain="mk.test", path="/ui")
-        assert old.get("/ui/api/session").status_code == 401
-    with new_client(server) as c2:
-        r = c2.post("/ui/api/session", json={"login": "legacy", "password": "moolakata-setup"})
-        assert r.status_code == 401
 
 
 # ---------- signing in and sessions (S13.7.1) ----------

@@ -22,11 +22,9 @@ User = record(
     Column("displayName", Text, nullable=False),
     Column("email", Text),
     Column("active", Boolean, nullable=False, server_default=text("1")),
-    # A password is set from an invitation or the default admin's setup; until then, none.
+    # A password is set from an invitation or the welcome (S10.1.2); until then, none.
     Column("passwordHash", Text),
     Column("passwordChangedAt", UtcTimestamp),
-    # The default admin's first sign-in leads only to the setup step (S10.1.2).
-    Column("needsSetup", Boolean, nullable=False, server_default=text("0")),
     Column("avatar", Text),
     Column("timeZone", Text, nullable=False, server_default=text("'auto'")),
     # Their person (S10.10.1): name, sex, birthday and relationships.
@@ -128,7 +126,6 @@ Session = exception(
     Column("authAt", UtcTimestamp, nullable=False),
     Column("address", Text),  # the client's address at sign-in (S10.1.9)
     Column("admin", Boolean, nullable=False, server_default=text("0")),
-    Column("needsSetup", Boolean, nullable=False, server_default=text("0")),
     Index("ix_Session_userId", "userId"),
     prefix="Sessn",
     seen=Seen.server(),

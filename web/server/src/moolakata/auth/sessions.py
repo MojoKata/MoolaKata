@@ -24,7 +24,6 @@ def create(
     s: Db,
     user_id: str,
     admin: bool,
-    needs_setup: bool = False,
     auth_at: dt.datetime | None = None,
     address: str | None = None,
 ) -> str:
@@ -41,7 +40,6 @@ def create(
             address=address,
             authAt=auth_at or t,
             admin=admin,
-            needsSetup=needs_setup,
         )
     )
     s.flush()
@@ -72,9 +70,9 @@ def find(s: Db, token: str | None) -> Found | None:
     return Found(row, None)
 
 
-def rotate(s: Db, old: Session, admin: bool, needs_setup: bool) -> str:
+def rotate(s: Db, old: Session, admin: bool) -> str:
     """A new token for a change of privilege: the old one stops working."""
-    token = create(s, old.userId, admin, needs_setup, auth_at=old.authAt)
+    token = create(s, old.userId, admin, auth_at=old.authAt)
     s.delete(old)
     return token
 

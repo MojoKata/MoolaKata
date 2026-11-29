@@ -1,5 +1,5 @@
-"""Signing in and out, the default admin's setup, invitations, password reset and the live
-stream (requirements S10.1, S12.6, S13.7)."""
+"""Signing in and out, invitations, password reset and the live stream (requirements S10.1,
+S12.6, S13.7)."""
 
 import asyncio
 import datetime as dt
@@ -20,7 +20,7 @@ from ..mail import Email
 from ..ratelimit import too_many
 from ..store.entities.users import User
 from .conventions import ExactRoute, Loose, Model
-from .deps import Caller, caller_in_setup, caller_quiet, server, set_cookie
+from .deps import Caller, caller, caller_quiet, server, set_cookie
 from .stream import stream
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["session"])
@@ -38,7 +38,6 @@ class Me(Model):
     email: str | None
     avatar: str | None
     admin: bool
-    needsSetup: bool
     timeZone: str
     zone: str
     bitcoinUnit: str  # btc or sats (S1.6.4)
@@ -66,13 +65,6 @@ class TwoStepNeeded(Model):
 class TwoStepCode(Model):
     token: str
     code: str
-
-
-class Setup(Model):
-    password: str
-    email: str
-    displayName: str | None = None
-    sex: str | None = None  # the default admin's person (S10.10.1)
 
 
 class Password(Model):
@@ -140,7 +132,6 @@ def info(request: Request, user: User, admin: bool) -> SessionInfo:
             email=user.email,
             avatar=user.avatar,
             admin=admin,
-            needsSetup=user.needsSetup,
             timeZone=user.timeZone,
             zone=timezones.zone_for(user.timeZone),
             bitcoinUnit=user.bitcoinUnit,
@@ -170,7 +161,7 @@ def _throttle(request: Request) -> None:
 
 
 @router.get("/session", response_model=SessionInfo)
-def get_session(request: Request, c: Caller = Depends(caller_in_setup)):
+def get_session(request: Request, c: Caller = Depends(caller)):
     return info(request, c.user, c.admin)
 
 
@@ -351,7 +342,7 @@ def _signed_in(
     s, user: User, kind: str = "signin", address: str | None = None, svc=None
 ) -> tuple[bool, str]:
     admin = accounts.is_admin(s, user.id)
-    token = sessions.create(s, user.id, admin, user.needsSetup, address=address)
+    token = sessions.create(s, user.id, admin, address=address)
     before = user.lastSignInAt is not None
     user.lastSignInAt = sessions.now()
     activity.record(
@@ -399,7 +390,7 @@ def _note_address(s, user: User, address: str | None, svc, before: bool) -> None
             subject_id=user.id,
             owner=user.id,
         )
-        if svc is not None and user.email and not user.needsSetup:
+        if svc is not None and user.email:
             svc.mailer.send(
                 s,
                 Email(
@@ -416,7 +407,7 @@ def _note_address(s, user: User, address: str | None, svc, before: bool) -> None
 
 
 @router.delete("/session", status_code=204)
-def sign_out(request: Request, c: Caller = Depends(caller_in_setup)):
+def sign_out(request: Request, c: Caller = Depends(caller)):
     """Signing out ends every session of the user at once (S13.7.1)."""
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
@@ -427,24 +418,8 @@ def sign_out(request: Request, c: Caller = Depends(caller_in_setup)):
     return Response(status_code=204)
 
 
-@router.post("/session/setup", response_model=SessionInfo)
-def setup(body: Setup, request: Request, c: Caller = Depends(caller_in_setup)):
-    if not c.user.needsSetup:
-        raise Problem(409, "setup-done", "This account is already set up.")
-    srv = server(request)
-    chosen = accounts.new_password(srv.db, body.password, setup=True)
-    with srv.db.tx(user=c.id) as s:
-        user = s.get(User, c.id)
-        accounts.finish_setup(s, user, chosen, body.email, body.displayName, body.sex)
-        sessions.end_all(s, user.id)
-        admin = accounts.is_admin(s, user.id)
-        token = sessions.create(s, user.id, admin, False)
-    set_cookie(request, token)
-    return info(request, user, admin)
-
-
 @router.post("/session/reauth", status_code=204)
-def reauth(body: Password, request: Request, c: Caller = Depends(caller_in_setup)):
+def reauth(body: Password, request: Request, c: Caller = Depends(caller)):
     """The password again, counted toward the sign-in's lockout (S13.7.2, S13.7.5.1)."""
     srv = server(request)
     _throttle(request)
@@ -561,7 +536,7 @@ def invitation_accept(body: TokenPassword, request: Request):
         user = accounts.accept_invitation(s, body.token, chosen)
         admin = accounts.is_admin(s, user.id)
         address = _address(request)
-        token = sessions.create(s, user.id, admin, False, address=address)
+        token = sessions.create(s, user.id, admin, address=address)
         user.lastSignInAt = sessions.now()
         # The first sign-in: its address is known from now on, and nothing to report.
         _note_address(s, user, address, None, before=False)
