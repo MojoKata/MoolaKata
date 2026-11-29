@@ -216,14 +216,17 @@ def _portfolio_current(ctx, p: Portfolio) -> dict:
 def _portfolio_update(ctx, p: Portfolio, body: PortfolioRecord) -> None:
     s, c = ctx.s, ctx.caller
     _, held = access.portfolio(s, c.id, p.id, "write")
-    refuse_all(_check(s, p.ownerId, body))
+    moved = set(body.accountIds) != set(member_ids(s, p.id))
+    # The accounts are judged only when they change: a writer may not see them all (S5.1.1),
+    # and the session reads what the caller sees, so unchanged ones would read as unknown.
+    refuse_all([e for e in _check(s, p.ownerId, body) if moved or e.field != "accountIds"])
     fields = []
     for f in ("name", "benchmark", "notes"):
         value = getattr(body, f)
         if value != getattr(p, f):
             setattr(p, f, value.strip() if isinstance(value, str) and f == "name" else value)
             fields.append(f)
-    if set(body.accountIds) != set(member_ids(s, p.id)):
+    if moved:
         if not held.configurable:
             raise refuse("accountIds", "owner-only", "Only the owner chooses the accounts.", 403)
         _set_members(s, p, body.accountIds, c.id)
