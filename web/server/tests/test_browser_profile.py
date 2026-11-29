@@ -60,3 +60,52 @@ def test_an_avatar_is_a_small_square_and_a_file_that_isnt_an_image_is_refused(br
     assert got.startswith("data:image/webp;base64,") and got != was
     assert problems == []
     page.close()
+
+
+def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, household):
+    # S10.10.4: added from Profile's Relationships, its dates checked at their field; its row
+    # opens it again, and Remove asks first.
+    h = household
+    page, problems = signed_in(browser, h, "/ui/profile", "[data-help=relationships]")
+    card = page.locator("[data-help=relationships]")
+    card.get_by_role("button", name="Add", exact=True).click()
+    dialog = page.locator(".dialog")
+    wait(page, '.dialog :text("Add a Relationship")', problems)
+    page.select_option("#f-relation", "colleague")
+    page.select_option("#f-other-person", label="John Doe")
+    page.fill("#f-from-date", "2020-01-01")
+    page.fill("#f-to-date", "2019-01-01")
+    dialog.get_by_role("button", name="Add", exact=True).click()
+    wait(page, '.field:has(#f-to-date) .err:has-text("It ends after it begins.")', problems)
+    assert [x for x in problems if "422" not in x] == []
+    problems.clear()  # the refusal asked for
+    page.fill("#f-to-date", "")
+    dialog.get_by_role("button", name="Add", exact=True).click()
+    wait(page, ".dialog", problems, state="detached")
+    row = card.locator(".list-item", has_text="John Doe")
+    wait(page, '[data-help=relationships] .list-item:has-text("John Doe")', problems)
+    row.locator(".row-tool").click()
+    wait(page, '.dialog :text("A Relationship")', problems)
+    assert page.input_value("#f-relation") == "colleague"
+    dialog.get_by_role("button", name="Remove", exact=True).click()
+    page.get_by_role("button", name="Yes", exact=True).click()
+    wait(page, '.toast:has-text("Relationship removed")', problems)
+    page.wait_for_selector('[data-help=relationships] .list-item:has-text("John Doe")',
+                           state="detached")  # fmt: skip
+    assert problems == []
+    page.close()
+
+
+def test_a_new_email_address_is_waiting_until_its_link_is_followed(browser, household):
+    # S10.1: a change of address mails a link to the new one, and waits for it; signed in
+    # just now, no password is asked again.
+    h = household
+    page, problems = signed_in(browser, h, "/ui/profile", "#f-new-email-address")
+    page.fill("#f-new-email-address", "admin2@home.lan")
+    page.get_by_role("button", name="Send the Confirmation Link").click()
+    wait(page, '.toast:has-text("A confirmation link went to admin2@home.lan")', problems)
+    wait(page, "text=waiting for admin2@home.lan to be confirmed", problems)
+    assert page.locator("#f-reauth-password").count() == 0
+    assert h.c.get("/ui/api/profile").json()["email"] == "admin@home.lan", "until confirmed"
+    assert problems == []
+    page.close()
