@@ -21,6 +21,23 @@ PRAIRIE = UMB.replace("UMB Bank, n.a.", BANK)
 PDF = "application/pdf"
 
 
+@pytest.fixture(autouse=True)
+def _lines_ignored_forgotten(household):
+    """The lines a test asked to ignore are forgotten after it: Profile lists them (S1.3.3.4),
+    and the other tests read the admin's Profile as the household made it."""
+    h = household
+
+    def ignored() -> list[dict]:
+        return h.c.get("/ui/api/statement-layouts/ignored").json()["items"]
+
+    before = ignored()
+    yield
+    for x in ignored():
+        if x not in before:
+            r = h.c.post("/ui/api/statement-layouts/ignored/forget", json=x)
+            assert r.status_code == 204, r.text
+
+
 def account(h, name: str, type_: str = "checking", **fields) -> dict:
     return made(make(h.c, "Acct", name=name, type=type_, **fields))
 
