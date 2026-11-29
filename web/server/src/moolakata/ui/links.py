@@ -403,6 +403,29 @@ def make_copy_key(link_id: str, request: Request, c: Caller = Depends(admin)):
         raise _copy_problem(e) from None
 
 
+@router.post("/settings/links/{link_id}/copy-key/saved", response_model=JobOut, status_code=202)
+def copy_key_saved(link_id: str, request: Request, c: Caller = Depends(admin)):
+    """The access key's words saved, as its dialog confirms (S11.9.2.1): the pull of everything
+    into the copy begins now, as a job (S13.8.7), after Create the Access Key and Reset Copy
+    alike (S11.9.8), not at the next exchange."""
+    srv = server(request)
+    with srv.db.read(user=c.id) as s:
+        link = s.get(Link, link_id)
+        if link is None or link.deleted:
+            raise Problem(404, "not-found", "No such link.")
+        if not link.copyPublicKey:
+            raise Problem(409, "no-key", "This copy has no access key yet.")
+
+    def work(job) -> dict:
+        # A failure is recorded on the link, and the next hourly exchange tries again.
+        with contextlib.suppress(LinkError):
+            manage.exchange(srv, link_id)
+        apply_egress(srv)
+        return {"linkId": link_id}
+
+    return accepted(srv.jobs.start("copy-pull", c.id, work))
+
+
 @router.post("/settings/links/{link_id}/accept-certificate", response_model=LinkOut)
 def accept_certificate(link_id: str, request: Request, c: Caller = Depends(admin)):
     """The certificate the peer presented unannounced, accepted once its fingerprint has been
@@ -432,8 +455,9 @@ def lock_copy(link_id: str, request: Request, c: Caller = Depends(admin)):
 
 @router.post("/settings/links/{link_id}/reset-copy", response_model=JobOut, status_code=202)
 def reset_copy(link_id: str, request: Request, c: Caller = Depends(admin)):
-    """The copy deleted and taken again in full, as a job (S11.9.8, S13.8.7); the password
-    again if given over 10 minutes ago (S13.7.2)."""
+    """The copy deleted and its key forgotten, as a job (S11.9.8, S13.8.7); the password again
+    if given over 10 minutes ago (S13.7.2). It is taken again in full once its new words are
+    saved (`copy-key/saved`): a copy with no key has nothing to pull into."""
     from ..links import copies
     from .deps import recent_auth
 
@@ -446,11 +470,6 @@ def reset_copy(link_id: str, request: Request, c: Caller = Depends(admin)):
 
     def work(job) -> dict:
         copies.reset(srv, link_id, c.id)
-        # Pulled again in full at once; a failure is recorded on the link, and the next
-        # hourly exchange tries again.
-        with contextlib.suppress(LinkError):
-            manage.exchange(srv, link_id)
-        apply_egress(srv)
         return {"linkId": link_id}
 
     return accepted(srv.jobs.start("reset-copy", c.id, work))

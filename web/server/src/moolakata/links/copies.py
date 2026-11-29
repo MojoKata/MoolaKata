@@ -45,7 +45,8 @@ def make_key(srv, link_id: str, by: str) -> list[str]:
         link = _link(s, link_id)
         link.copyPublicKey, link.copyKeyAt, link.copyKeyById = public, clock.now(), by
         link.copyFolder = name
-        link.needsFull = True  # pulls into the copy begin now, with everything
+        # The next pull takes everything: the one the words' saving starts (S11.9.2.1).
+        link.needsFull = True
         activity.record(s, "link.copy-key-made", actor=by, **activity.about_link(link_id))
     return words
 
@@ -98,7 +99,7 @@ def lock(srv, link_id: str, user_id: str, admin: bool) -> None:
 
 def reset(srv, link_id: str, by: str) -> None:
     """Reset copy (S11.9.8): the folder deleted and the key forgotten; a new access key is made
-    next, and everything is pulled again from the source."""
+    next, and everything is pulled again from the source once its words are saved."""
     srv.copies.reset(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.copies: reset") as s:
         link = _link(s, link_id)

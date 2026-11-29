@@ -59,8 +59,9 @@ it has reached and how much of the change has arrived.
 What each link brings in is kept apart from this household's data, in its own encrypted copy under
 its own **access key**: 12 words. This server's master key can't open it, and backups leave it
 out. **Create the Access Key** once the link is active: MoolaKata shows the words once, for the
-household's password manager, where the people its shares name can reach them. Pulls into the copy
-begin then. A copy is kept for each active link, so there is none before the first.
+household's password manager, where the people its shares name can reach them. Once you say they
+are saved, everything shared is pulled into the copy. A copy is kept for each active link, so there
+is none before the first.
 
 The first person its shares name who opens the household's window enters the words; the copy then
 stays unlocked for everyone it shares with, each seeing only what names them, until it goes unused.
@@ -68,8 +69,8 @@ Each copy shows its size, the changes **waiting** (pulled while it was locked, s
 words open them, and applied when it is next unlocked), when its key was made and by whom, and who
 unlocked it. **Lock Now**
 locks it at once. **Reset Copy** (if the words are lost) deletes the copy and makes a new access
-key, showing its words once as **Create the Access Key** does, and everything is pulled again from
-the other server, where nothing was lost.
+key, showing its words once as **Create the Access Key** does; once they are saved, everything is
+pulled again from the other server, where nothing was lost.
 
 ## Release linked keys after {#link-release}
 

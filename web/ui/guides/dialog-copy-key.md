@@ -11,5 +11,5 @@ they open only what is shared with each person.
 
 ## I have saved the 12 words {#words-saved}
 
-**Done** waits for this tick. If the words are ever lost, **Reset Copy** makes new ones, and the
-copy is pulled again in full.
+**Done** waits for this tick, and then everything shared is pulled into the copy. If the words are
+ever lost, **Reset Copy** makes new ones, and once they are saved the copy is pulled again in full.
