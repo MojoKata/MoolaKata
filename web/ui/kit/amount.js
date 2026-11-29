@@ -25,10 +25,11 @@ const FIGURE = /[−+-]?\$\d[\d,]*(?:\.\d+)?/g;
  * Text with each dollar figure in it drawn as an amount (S12.3): blurred in privacy mode with
  * the rest of the page's amounts. For a sentence built around figures (a server's message, a
  * line joined from parts, a tooltip), where a single Amt can't go.
- * @param {string | null | undefined} text
+ * @param {any} text  what is not text (a drawn part, a number) is kept as it is
  * @returns {any[]}
  */
 export function withAmounts(text) {
+  if (text != null && typeof text !== 'string') return [text];
   const s = text ?? '';
   /** @type {any[]} */
   const out = [];

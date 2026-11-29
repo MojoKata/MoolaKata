@@ -27,4 +27,8 @@ Deno.test('a sentence with no figure, or none at all, is left as it is', () => {
   equal(drawn(''), []);
   equal(withAmounts(null), []);
   equal(withAmounts(undefined), []);
+  // What is already drawn, or a number, is kept as it is.
+  const part = { type: 'b', props: {} };
+  equal(withAmounts(/** @type {any} */ (part)), [part]);
+  equal(withAmounts(/** @type {any} */ (12)), [12]);
 });
