@@ -14,6 +14,42 @@ function echarts() {
   return loading;
 }
 
+/**
+ * A chart's ECharts instance, on an element of its own: drawn once the library has come, only
+ * if the chart is still shown and its element still in the page; disposed when it goes, and
+ * before the table takes its place (`leave`), so nothing ECharts does to its element (drawing
+ * late, being disposed, clearing it) ever touches the table.
+ * @param {boolean} table @param {any[]} deps @param {(chart: any) => void} draw
+ */
+function useEcharts(table, deps, draw) {
+  const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const inst = useRef(/** @type {any} */ (null));
+  useEffect(() => {
+    const el = box.current;
+    if (table || !el) return;
+    let live = true;
+    const observer = new ResizeObserver(() => inst.current?.resize());
+    echarts().then((ec) => {
+      // Come after the switch to the table, or after its element went: nothing to draw.
+      if (!live || box.current !== el || !el.isConnected) return;
+      inst.current = ec.init(el, null, { renderer: 'svg' });
+      draw(inst.current);
+      observer.observe(el);
+    });
+    return () => {
+      live = false;
+      observer.disconnect();
+      inst.current?.dispose();
+      inst.current = null;
+    };
+  }, [table, ...deps]);
+  const leave = () => {
+    inst.current?.dispose();
+    inst.current = null;
+  };
+  return { box, leave };
+}
+
 /** @param {string} name */
 function token(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -26,84 +62,67 @@ function token(name) {
  */
 export function TimeChart({ label, series: given, tall }) {
   const series = floats(given);
-  const box = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [table, setTable] = useState(false);
   const themeNow = theme.value;
 
-  useEffect(() => {
-    if (table || !box.current) return;
-    /** @type {any} */
-    let chart = null;
-    let live = true;
-    const observer = new ResizeObserver(() => chart?.resize());
-    echarts().then((ec) => {
-      if (!live || !box.current) return;
-      chart = ec.init(box.current, null, { renderer: 'svg' });
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const values = series.flatMap((s) => s.points.map(([, v]) => num(v)));
-      const flat = values.every((v) => v === values[0]);
-      // The step between the ticks ECharts chose, read once it has laid the axis out.
-      const step = () => {
-        const ticks = chart?.getModel().getComponent('yAxis').axis.scale.getTicks() || [];
-        return ticks.length > 1 ? Math.abs(ticks[1].value - ticks[0].value) : 0;
-      };
-      chart.setOption({
-        animation: !reduce,
-        grid: { left: 64, right: 16, top: 16, bottom: 28 },
-        textStyle: { fontFamily: token('--sans'), color: token('--fg-muted') },
-        tooltip: {
-          trigger: 'axis',
-          backgroundColor: token('--bg-4'),
-          borderColor: token('--border-strong'),
-          textStyle: { color: token('--fg') },
-          valueFormatter: (/** @type {number} */ v) => money(v.toFixed(2)),
-        },
-        xAxis: {
-          type: 'time',
-          axisLine: { lineStyle: { color: token('--border') } },
-          axisLabel: { color: token('--fg-muted') },
-        },
-        yAxis: {
-          type: 'value',
-          scale: true,
-          // A flat line (an account at $0) gets whole-dollar ticks, not $0.2 steps.
-          minInterval: flat ? 1 : 0,
-          splitLine: { lineStyle: { color: token('--border') } },
-          axisLabel: {
-            color: token('--fg-muted'),
-            formatter: (/** @type {number} */ v) => short(v, step()),
-          },
-        },
-        series: series.map((s) => ({
-          name: s.name,
-          type: 'line',
-          stack: s.stack,
-          // Every value stacks onto the running total, negatives too, so a stack's top edge is
-          // the total (net worth: assets less liabilities).
-          stackStrategy: s.stack ? 'all' : undefined,
-          showSymbol: false,
-          data: s.points.map(([d, v]) => [d, num(v)]),
-          lineStyle: {
-            color: token(s.color) || s.color,
-            width: s.dash ? 1.5 : 2,
-            type: s.dash ? 'dashed' : 'solid',
-          },
-          itemStyle: { color: token(s.color) || s.color },
-          areaStyle: s.area ? { opacity: s.stack ? 0.55 : 0.12 } : undefined,
-        })),
-      }, true);
-      observer.observe(box.current);
-    });
-    return () => {
-      live = false;
-      observer.disconnect();
-      chart?.dispose();
-    };
-  }, [
-    table,
+  const { box, leave } = useEcharts(table, [
     themeNow,
     JSON.stringify(series.map((s) => [s.name, s.points.length, s.points[s.points.length - 1]])),
-  ]);
+  ], (/** @type {any} */ chart) => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const values = series.flatMap((s) => s.points.map(([, v]) => num(v)));
+    const flat = values.every((v) => v === values[0]);
+    // The step between the ticks ECharts chose, read once it has laid the axis out.
+    const step = () => {
+      const ticks = chart?.getModel().getComponent('yAxis').axis.scale.getTicks() || [];
+      return ticks.length > 1 ? Math.abs(ticks[1].value - ticks[0].value) : 0;
+    };
+    chart.setOption({
+      animation: !reduce,
+      grid: { left: 64, right: 16, top: 16, bottom: 28 },
+      textStyle: { fontFamily: token('--sans'), color: token('--fg-muted') },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: token('--bg-4'),
+        borderColor: token('--border-strong'),
+        textStyle: { color: token('--fg') },
+        valueFormatter: (/** @type {number} */ v) => money(v.toFixed(2)),
+      },
+      xAxis: {
+        type: 'time',
+        axisLine: { lineStyle: { color: token('--border') } },
+        axisLabel: { color: token('--fg-muted') },
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        // A flat line (an account at $0) gets whole-dollar ticks, not $0.2 steps.
+        minInterval: flat ? 1 : 0,
+        splitLine: { lineStyle: { color: token('--border') } },
+        axisLabel: {
+          color: token('--fg-muted'),
+          formatter: (/** @type {number} */ v) => short(v, step()),
+        },
+      },
+      series: series.map((s) => ({
+        name: s.name,
+        type: 'line',
+        stack: s.stack,
+        // Every value stacks onto the running total, negatives too, so a stack's top edge is
+        // the total (net worth: assets less liabilities).
+        stackStrategy: s.stack ? 'all' : undefined,
+        showSymbol: false,
+        data: s.points.map(([d, v]) => [d, num(v)]),
+        lineStyle: {
+          color: token(s.color) || s.color,
+          width: s.dash ? 1.5 : 2,
+          type: s.dash ? 'dashed' : 'solid',
+        },
+        itemStyle: { color: token(s.color) || s.color },
+        areaStyle: s.area ? { opacity: s.stack ? 0.55 : 0.12 } : undefined,
+      })),
+    }, true);
+  });
 
   const days = [...new Set(series.flatMap((s) => s.points.map(([d]) => d)))].sort();
   const lookup = series.map((s) => new Map(s.points));
@@ -111,7 +130,7 @@ export function TimeChart({ label, series: given, tall }) {
     ${
     table
       ? html`
-        <div class="chart-table table-wrap">
+        <div class="chart-table table-wrap" key="table">
           <table class="t">
             <caption class="sr-only">${label}</caption>
             <thead>
@@ -129,7 +148,7 @@ export function TimeChart({ label, series: given, tall }) {
       `
       : html`
         <div class=${'chart-box amt' + (tall ? ' tall' : '')} ref=${box} role="img"
-          aria-label=${label}></div>
+          aria-label=${label} key="chart"></div>
       `
   }
     <div class="chart-tools">
@@ -143,7 +162,10 @@ export function TimeChart({ label, series: given, tall }) {
       : null
   }
       <button type="button" class="linklike small" aria-pressed=${table ? 'true' : 'false'}
-        onClick=${() => setTable(!table)}>${table ? 'Show as chart' : 'Show as table'}</button>
+        onClick=${() => {
+    if (!table) leave();
+    setTable(!table);
+  }}>${table ? 'Show as chart' : 'Show as table'}</button>
     </div>
   </div>`;
 }
@@ -164,42 +186,26 @@ export const RANGES = /** @type {[string, string][]} */ ([
  *   rows: string[][], legend?: [string, string][], deps: any[] }} p
  */
 function Chart({ label, option, head, rows, legend, deps }) {
-  const box = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [table, setTable] = useState(false);
   const themeNow = theme.value;
-  useEffect(() => {
-    if (table || !box.current) return;
-    /** @type {any} */
-    let chart = null;
-    let live = true;
-    const observer = new ResizeObserver(() => chart?.resize());
-    echarts().then((ec) => {
-      if (!live || !box.current) return;
-      chart = ec.init(box.current, null, { renderer: 'svg' });
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      chart.setOption({
-        animation: !reduce,
-        textStyle: { fontFamily: token('--sans'), color: token('--fg-muted') },
-        tooltip: {
-          backgroundColor: token('--bg-4'),
-          borderColor: token('--border-strong'),
-          textStyle: { color: token('--fg') },
-        },
-        ...option(token),
-      }, true);
-      observer.observe(box.current);
-    });
-    return () => {
-      live = false;
-      observer.disconnect();
-      chart?.dispose();
-    };
-  }, [table, themeNow, ...deps]);
+  const { box, leave } = useEcharts(table, [themeNow, ...deps], (/** @type {any} */ chart) => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    chart.setOption({
+      animation: !reduce,
+      textStyle: { fontFamily: token('--sans'), color: token('--fg-muted') },
+      tooltip: {
+        backgroundColor: token('--bg-4'),
+        borderColor: token('--border-strong'),
+        textStyle: { color: token('--fg') },
+      },
+      ...option(token),
+    }, true);
+  });
   return html`<div>
     ${
     table
       ? html`
-        <div class="chart-table table-wrap">
+        <div class="chart-table table-wrap" key="table">
           <table class="t">
             <caption class="sr-only">${label}</caption>
             <thead>
@@ -211,7 +217,7 @@ function Chart({ label, option, head, rows, legend, deps }) {
           </table>
         </div>
       `
-      : html`<div class="chart-box amt" ref=${box} role="img" aria-label=${label}></div>`
+      : html`<div class="chart-box amt" ref=${box} role="img" aria-label=${label} key="chart"></div>`
   }
     <div class="chart-tools">
       ${
@@ -224,7 +230,10 @@ function Chart({ label, option, head, rows, legend, deps }) {
       : null
   }<span class="spacer"></span>
       <button type="button" class="linklike small" aria-pressed=${table ? 'true' : 'false'}
-        onClick=${() => setTable(!table)}>${table ? 'Show as chart' : 'Show as table'}</button>
+        onClick=${() => {
+    if (!table) leave();
+    setTable(!table);
+  }}>${table ? 'Show as chart' : 'Show as table'}</button>
     </div>
   </div>`;
 }

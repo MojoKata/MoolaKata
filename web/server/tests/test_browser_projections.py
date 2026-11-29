@@ -155,20 +155,16 @@ def _say_what_shows(page, card, problems, wanted: str) -> None:
 
 
 def _show_table(page, card, problems) -> None:
-    """The chart's table shown: its button pressed, which says it took the click. A click a
-    redraw swallowed (the chart above it laid out again as it landed) is made again; one
-    that never takes says what the page showed."""
-    button = card.locator("button", has_text=re.compile("^Show as (table|chart)$"))
-    for _ in range(3):
-        expect(button).to_be_enabled(timeout=30_000)
-        if button.get_attribute("aria-pressed") != "true":
-            button.click()
-        try:
-            expect(button).to_have_attribute("aria-pressed", "true", timeout=10_000)
-            return
-        except AssertionError:
-            continue
-    _say_what_shows(page, card, problems, "the chart's table button pressed")
+    """The chart's table shown: its button clicked, and pressed, which says it took."""
+    button = card.locator("button", has_text="Show as table")
+    expect(button).to_be_enabled(timeout=30_000)
+    button.click()
+    try:
+        expect(card.locator("button", has_text="Show as chart")).to_have_attribute(
+            "aria-pressed", "true", timeout=30_000
+        )
+    except AssertionError:
+        _say_what_shows(page, card, problems, "the chart's table button pressed")
 
 
 def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
