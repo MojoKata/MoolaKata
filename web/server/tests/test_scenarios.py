@@ -62,3 +62,31 @@ def test_one_active_budget_and_scenarios_beside_it(server, frozen):
     make_user(server, "john")
     john = sign_in(server, "john")
     assert john.get("/ui/api/dashboard").json()["budget"] is None
+
+
+def test_compare_gives_each_reserves_balance_at_the_ranges_end(server, frozen):
+    """S7.12.3: Compare shows the reserves' balances, each budget's own, at the end of the
+    month or range; a line that is no reserve has none."""
+    from test_reserves import put_plan, reserves_on
+
+    c, _, cat, b = setup_budget(server)
+    reserves_on(c, b)
+    roof, food = cat["Housing › Maintenance"], cat["Food"]
+    lines = [
+        {"categoryId": roof, "amount": "150", "target": "900", "heldInId": None},
+        {"categoryId": food, "amount": "300"},
+    ]
+    assert put_plan(c, b, "2026-09-01", lines).status_code == 200
+    r = c.post(f"/ui/api/budgets/{b['id']}/copy", json={"name": "Lean", "method": "envelope"})
+    assert r.status_code == 201, r.text
+    lean = r.json()
+    params = {"other": lean["id"], "month": "2026-10"}
+    path = f"/ui/api/budgets/{b['id']}/compare"
+    got = {x["label"]: x for x in c.get(path, params=params).json()["rows"]}
+    two = (got["Housing › Maintenance"]["balance"], got["Housing › Maintenance"]["otherBalance"])
+    assert two == ("300.00", "150.00")  # the copy, made in October, put in once
+    assert (got["Food"]["balance"], got["Food"]["otherBalance"]) == (None, None)
+    year = c.get(path, params={**params, "span": "year"}).json()["rows"]
+    assert {x["label"]: x["balance"] for x in year}["Housing › Maintenance"] == "300.00"
+    v = c.get(path, params=params).json()
+    assert v["toBudget"] is None and v["otherToBudget"] is not None

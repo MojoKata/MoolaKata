@@ -178,6 +178,8 @@ class CompareRow(Model):
     spent: Money | None
     otherAvailable: Money | None  # in the scenario
     otherSpent: Money | None
+    balance: Money | None  # a reserve's, at the range's end (S7.10)
+    otherBalance: Money | None
 
 
 class CompareView(Model):
@@ -1444,6 +1446,8 @@ def compare(
         b, _ = access.budget(s, c.id, other)
         sums: dict[str, dict[str, list]] = {}
         labels: dict[str, str] = {}
+        # A reserve is compared by its balance at the range's end (S7.12.3).
+        held: dict[str, dict[str, Decimal]] = {}
         to_budget = {}
         views = {}
         for key, bud in (("a", a), ("b", b)):
@@ -1465,6 +1469,8 @@ def compare(
                         got = sums[r.categoryId][key] = [r.carried, Decimal(0)]
                     got[0] += r.planned - r.carried
                     got[1] += r.actual
+                    if m == last and r.target is not None and r.balance is not None:
+                        held.setdefault(r.categoryId, {})[key] = r.balance
                 to_budget[key] = getattr(v, "toBudget", None)
         rows = [
             CompareRow(
@@ -1474,6 +1480,8 @@ def compare(
                 spent=v["a"][1] if "a" in v else None,
                 otherAvailable=v["b"][0] if "b" in v else None,
                 otherSpent=v["b"][1] if "b" in v else None,
+                balance=held.get(k, {}).get("a"),
+                otherBalance=held.get(k, {}).get("b"),
             )
             for k, v in sorted(sums.items(), key=lambda x: labels[x[0]])
         ]

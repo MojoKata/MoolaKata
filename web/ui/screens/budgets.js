@@ -776,8 +776,37 @@ function Compare({ b, budgets, month }) {
     return html`<${Empty}>Only one budget so far</${Empty}>`;
   }
   const otherName = others.find((x) => x.id === other)?.name || '';
-  const left = (/** @type {any} */ a, /** @type {any} */ s) =>
-    a == null ? '—' : html`<${Amt} v=${String(dec(a).sub(dec(s)))} signed />`;
+  // A side's Left: a reserve's balance (S7.12.3), else what is available less what was spent.
+  const leftOf = (/** @type {any} */ a, /** @type {any} */ s, /** @type {any} */ held) =>
+    held != null ? dec(held) : a == null ? null : dec(a).sub(dec(s));
+  const sides = (/** @type {any} */ r) => [
+    [r.available, r.spent, leftOf(r.available, r.spent, r.balance), r.balance != null],
+    [
+      r.otherAvailable,
+      r.otherSpent,
+      leftOf(r.otherAvailable, r.otherSpent, r.otherBalance),
+      r.otherBalance != null,
+    ],
+  ];
+  const differs = (/** @type {any} */ r) =>
+    ['available', 'spent', 'balance'].some((k) => {
+      const o = 'other' + k[0].toUpperCase() + k.slice(1);
+      return (r[k] == null) !== (r[o] == null) || (r[k] != null && !dec(r[k]).eq(dec(r[o])));
+    });
+  const amt = (/** @type {any} */ v, /** @type {boolean} */ signed = false) =>
+    v == null ? '—' : html`<${Amt} v=${String(v)} signed=${signed} />`;
+  const cells = (/** @type {any[]} */ side) =>
+    html`
+      <td class="num">${amt(side[0])}</td>
+      <td class="num">${amt(side[1])}</td>
+      <td class="num">${side[3] ? amt(side[2]) : amt(side[2], true)}</td>
+    `;
+  const sum = (/** @type {any[]} */ rows, /** @type {number} */ k, /** @type {number} */ i) =>
+    rows.reduce((t, r) => (sides(r)[k][i] == null ? t : t.add(dec(sides(r)[k][i]))), Dec.of(0));
+  const toBudget = (/** @type {any} */ v) =>
+    v == null
+      ? html`<td class="num dim" colspan="3">a tracking budget has none</td>`
+      : html`<td class="num" colspan="3"><b><${Amt} v=${v} signed /></b></td>`;
   return html`
     <div class="toolbar">
       <span class="small dim">${b.name} beside</span>
@@ -814,22 +843,33 @@ function Compare({ b, budgets, month }) {
             <tbody>${v.rows.map((/** @type {any} */ r) =>
               html`
                 <tr>
-                  <td>${r.label}</td>
-                  <td class="num">${r.available == null
-                    ? '—'
-                    : html`<${Amt} v=${r.available} />`}</td>
-                  <td class="num">${r.spent == null ? '—' : html`<${Amt} v=${r.spent} />`}</td>
-                  <td class="num">${left(r.available, r.spent)}</td>
-                  <td class="num">${r.otherAvailable == null
-                    ? '—'
-                    : html`<${Amt} v=${r.otherAvailable} />`}</td>
-                  <td class="num">${r.otherSpent == null
-                    ? '—'
-                    : html`<${Amt} v=${r.otherSpent} />`}</td>
-                  <td class="num">${left(r.otherAvailable, r.otherSpent)}</td>
+                  <td>${r.label}${r.balance != null || r.otherBalance != null
+                    ? html`${' '}<span class="pill">reserve</span>`
+                    : null}${differs(r)
+                    ? html`
+                      ${' '}<${StatePill} tone="warn"
+                        why="The two budgets part on this line.">differs</${StatePill}>
+                    `
+                    : null}</td>
+                  ${cells(sides(r)[0])}${cells(sides(r)[1])}
                 </tr>
               `
-            )}</tbody>
+            )}
+              <tr class="total">
+                <td><b>Total</b></td>
+                ${[0, 1].map((k) =>
+                  html`
+                    <td class="num"><b>${amt(sum(v.rows, k, 0))}</b></td>
+                    <td class="num"><b>${amt(sum(v.rows, k, 1))}</b></td>
+                    <td class="num"><b>${amt(sum(v.rows, k, 2), true)}</b></td>
+                  `
+                )}
+              </tr>
+              <tr>
+                <td><b>To Budget</b></td>
+                ${toBudget(v.toBudget)}${toBudget(v.otherToBudget)}
+              </tr>
+            </tbody>
           </table>
         </div>
       `}
@@ -946,7 +986,7 @@ function ReserveRow({ r, held }) {
             money(dec(r.moved).abs(), { cents: false })
           } moved`
           : ''}</div>
-        ${held ? html`<div class="dim">in ${held}</div>` : null}</div>
+        <div class="dim">in ${held || "the budget's accounts"}</div></div>
     </div>
   `;
 }

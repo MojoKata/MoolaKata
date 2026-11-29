@@ -255,3 +255,19 @@ def test_the_reconcile_guides_say_the_rules_s1_11_sets():
     mock = " ".join(MOCKUP.read_text().split())
     assert "within half a percent counts" not in mock
     assert "quarterly for 401(k)s, 403(b)s, 457(b)s, 529s and donor-advised funds" in mock
+
+
+def test_the_budget_guides_say_what_takes_from_to_budget_and_what_compare_shows():
+    """S7.13.4: money leaving the budget's accounts takes from To Budget, as do a left-out
+    purchase and an overspent line taken from next month's; S7.12.3: Compare's totals, To
+    Budget, reserves by balance and the lines where the two part."""
+    to_budget = sections("budgets-month")["To Budget {#to-budget}"]
+    assert "only assigning money takes from it" not in to_budget
+    for words in ("money leaving the budget's accounts", "a purchase left out of the budget",
+                  "take from next month's To Budget"):  # fmt: skip
+        assert words in to_budget, words
+    compare = " ".join((GUIDES / "budgets-compare.md").read_text().split("## ")[0].split())
+    assert "with the totals and, for an envelope budget, its To Budget" in compare
+    assert "A reserve's Left is its balance" in compare and "**differs**" in compare
+    mock = " ".join(MOCKUP.read_text().split())
+    assert "a reserve’s balance as its Left, the totals" in mock

@@ -750,6 +750,8 @@
  * @property {(import('../kit/dec.js').Dec | null)} spent
  * @property {(import('../kit/dec.js').Dec | null)} otherAvailable
  * @property {(import('../kit/dec.js').Dec | null)} otherSpent
+ * @property {(import('../kit/dec.js').Dec | null)} balance
+ * @property {(import('../kit/dec.js').Dec | null)} otherBalance
  */
 
 /**

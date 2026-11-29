@@ -4326,6 +4326,21 @@
             ],
             "title": "Available"
           },
+          "balance": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance"
+          },
           "categoryId": {
             "title": "Categoryid",
             "type": "string"
@@ -4348,6 +4363,21 @@
               }
             ],
             "title": "Otheravailable"
+          },
+          "otherBalance": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Otherbalance"
           },
           "otherSpent": {
             "anyOf": [
@@ -4386,7 +4416,9 @@
           "available",
           "spent",
           "otherAvailable",
-          "otherSpent"
+          "otherSpent",
+          "balance",
+          "otherBalance"
         ],
         "title": "CompareRow",
         "type": "object"
