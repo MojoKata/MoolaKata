@@ -145,6 +145,37 @@ def test_a_person_without_a_birth_year_is_refused_by_name(jane):
     )
 
 
+def test_a_person_it_names_no_longer_is_said_in_place_of_its_figures(server, jane):
+    """S6.2.1, R3.11: an entry naming nobody, as an earlier version's left one matching no
+    person, isn't worked out: it says to choose who it is, as its headline too, and is
+    refused at Save until chosen."""
+    from moolakata.store.entities.projections import Projection
+
+    p = made(_retire(jane))
+    with server.db.tx(unscoped="test: an entry naming nobody") as s:
+        row = s.get(Projection, p["id"])
+        row.inputs = json.dumps({**json.loads(row.inputs), "people": [{"retireAge": 62}]})
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    said = [{"field": "inputs.people.0.personId", "message": "Choose who this is."}]
+    assert got["result"]["unready"] == said and got["headline"] == "Choose who this is."
+    row = next(x for x in jane.get("/ui/api/projections").json()["items"] if x["id"] == p["id"])
+    assert row["headline"] == "Choose who this is."
+    refused(change(jane, "Prjct", got, name="Retire again"), "inputs.people.0.personId")
+
+
+def test_a_savings_target_on_a_loan_alone_has_nothing_to_track(jane):
+    """S6.7.3, S6.4.2.2: a projection leaves a loan out of its start and its tracking alike;
+    built on a loan alone, there is no balance to track it against: untracked, never on track
+    with nothing drawn."""
+    from test_accounts import new_account
+
+    loan = new_account(jane, name="Mortgage", type="mortgage")
+    p = _saving(jane, "Pay it down", {"kind": "accounts", "ids": [loan["id"]]})
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    track = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert track["status"] == "untracked" and track["points"] == []
+
+
 def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     """S6.2.1, S10.10: a projection names its people; their birth years are read from them
     each time, so one changed shows in its ages without editing it, and one cleared leaves it

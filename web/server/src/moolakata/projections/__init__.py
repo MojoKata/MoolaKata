@@ -390,9 +390,9 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     built on today."""
     inputs = json.loads(p.inputs or "{}")
     figures = assumptions.load(s, p.ownerId)
+    # Only the classes the assumptions hold: a save refuses any other (S6.3).
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
-        if k in figures["classes"]:
-            figures["classes"][k].update(v)
+        figures["classes"][k].update(v)
     for k in ("inflation",):
         if (inputs.get("overrides") or {}).get(k) is not None:
             figures[k] = inputs["overrides"][k]
@@ -482,11 +482,11 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     crypto_path = None
     # With no price, the crypto assumption grows the bitcoin as it does other coins.
     if model not in ("assumption", None) and base.bitcoin > 0 and btc_now is not None:
+        # A model other than "your assumption", which a save checks is one, has a path.
         prices = bitcoin.median_path(
             model, taxtables.figures(s, year), btc_now, list(range(year, year + years))
         )
-        if prices:
-            crypto_path = engine.growth_by_year(prices)
+        crypto_path = engine.growth_by_year(prices)
     c = figures["classes"]
     plan = engine.Plan(
         start=float(base.value),
@@ -611,15 +611,10 @@ def education_school(s: Session, inputs: dict, year: int) -> dict:
     average)."""
     from ..store.entities.education import Person
 
-    who = inputs.get("beneficiary") or {}
-    name, birth = "the beneficiary", None
-    if who.get("kind") == "person":
-        # The person it names, seen by the reader or not: their name shown, their birth year
-        # used for when school starts (R3.14).
-        q = select(Person.name, Person.birthYear).where(Person.id == (who.get("id") or ""))
-        row = s.execute(scoping.unscoped(q, "an education projection's beneficiary")).first()
-        if row is not None:
-            name, birth = row.name, row.birthYear
+    # The person it names, a save checked, seen by the reader or not: their name shown, their
+    # birth year used for when school starts (R3.14). A person is only ever soft-deleted.
+    q = select(Person.name, Person.birthYear).where(Person.id == inputs["beneficiary"]["id"])
+    name, birth = s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
     start_age = int(inputs.get("startAge") or 18)
     first = int(inputs.get("firstYear") or 0) or ((birth or year - 10) + start_age)
     basis = inputs.get("costBasis") or "public"
@@ -783,7 +778,6 @@ def _tracking(s: Session, p: Projection, viewer: str, upto: dt.date | None) -> d
     spec = json.loads(p.builtOn)
     start = p.baselineAt.date()
     today = upto or clock.today()
-    points: list[tuple[dt.date, Decimal]] = []
     untracked = {"status": "untracked", "points": [], "baseline": base, "since": start.isoformat()}
     if spec.get("kind", "typed") == "typed":
         return untracked
@@ -805,27 +799,28 @@ def _tracking(s: Session, p: Projection, viewer: str, upto: dt.date | None) -> d
             totals[day] = totals.get(day, Decimal(0)) + value
             if seen is not None and a.id in seen:
                 theirs[day] = theirs.get(day, Decimal(0)) + value
-    # The actual balances stay exact (S6.9); the band is the model's, to the cent.
-    for day in sorted(totals):
-        if day >= start:
-            points.append((day, totals[day]))
-    status = "on track"
+    # The actual balances stay exact (S6.9); the band is the model's, to the cent. Each series
+    # starts on the baseline's day, so every point is its day or later.
+    points = sorted(totals.items())
+    if not points:
+        # Built on what a projection leaves out alone (a loan): no balance to track it
+        # against, untracked as a typed amount is (S6.7.3, S6.4.2.2).
+        return untracked
     # The baseline grows from the balance the day it was set; prices that arrive later that
     # day move the start, so the band is anchored on the first actual balance.
     first = Decimal(repr(base["p50"][0])) if base["p50"] else Decimal(0)
-    scale = points[0][1] / first if points and first > 0 and points[0][1] > 0 else Decimal(1)
+    scale = points[0][1] / first if first > 0 and points[0][1] > 0 else Decimal(1)
     band = []
     for d, _ in points:
         lo, mid, hi = widened(*(Decimal(repr(v)) * scale for v in _on_baseline(base, start, d)))
         band.append((d, lo.quantize(CENTS), mid.quantize(CENTS), hi.quantize(CENTS)))
-    if points:
-        _, lo, _, hi = band[-1]
-        value = points[-1][1]
-        status = "behind" if value < lo else "ahead" if value > hi else "on track"
+    _, lo, _, hi = band[-1]
+    value = points[-1][1]
+    status = "behind" if value < lo else "ahead" if value > hi else "on track"
     if seen is not None and len(seen) < len(on.accounts):
         return {
             "status": status,
-            "points": [(d.isoformat(), theirs[d]) for d in sorted(theirs) if d >= start],
+            "points": [(d.isoformat(), theirs[d]) for d in sorted(theirs)],
             "band": [],
             "baseline": base,
             "since": start.isoformat(),
