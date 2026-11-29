@@ -70,7 +70,9 @@ def test_a_mismatch_names_the_first_parting_row_and_opens_it(browser, household)
     balances part, by its date, payee and amount, and **Open** shows it; S1.11.5: a possible
     duplicate is two identical rows on one day, or two rows the file gave the same id."""
     h = household
-    acct = account(h, "Parting checking", "checking", institution="Parting CU")
+    # An institution of its own: a CSV's columns, once saved for an owner's institution, are
+    # read without asking (S1.3.2), and another test of the shared household saves Parting CU's.
+    acct = account(h, "Parting checking", "checking", institution="Parting CU reconciled")
     data = (
         b"Date,Description,Amount,Balance\n"
         b"2026-09-01,Pay,100.00,100.00\n"
@@ -79,7 +81,8 @@ def test_a_mismatch_names_the_first_parting_row_and_opens_it(browser, household)
         b"2026-09-03,Coffee,-4.50,86.00\n"
     )
     result = upload(h.c, acct, "parting.csv", data)["result"]
-    mapping = {"mapping": result["mapping"]}
+    # Read as proposed and not kept, so no later import into the household reads them unasked.
+    mapping = {"mapping": result["mapping"], "save": False}
     r = h.c.post(f"/ui/api/imports/{result['uploadId']}/mapping", json=mapping)
     assert r.status_code == 202, r.text
     assert wait_job(h.c, r.json())["result"]["added"] == 4
