@@ -18,6 +18,28 @@ def projection(h, pid: str) -> dict:
     return h.c.get(f"/ui/api/projections/{pid}").json()
 
 
+def test_a_new_projection_opens_within_the_app(browser, household):
+    """S12.2: New Projection, created, opens the projection made, in the page it was made
+    from, as every screen's new record opens."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/projections", "text=Retire at 62")
+    page.evaluate("() => { window.cov_stayed = true; }")
+    page.get_by_role("button", name="New Projection").first.click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-name", problems)
+    dialog.locator("#f-name").fill("Cov new plan")
+    dialog.get_by_role("button", name="Create").click()
+    page.wait_for_url(re.compile(r".*/ui/projections/Prjct_\w+$"))
+    pid = page.url.rsplit("/", 1)[1]
+    try:
+        page.locator(".toolbar b", has_text="Cov new plan").wait_for()
+        assert page.evaluate("() => window.cov_stayed === true"), "the page was loaded afresh"
+    finally:
+        made(remove(h.c, "Prjct", projection(h, pid), confirm=True))
+    assert problems == []
+    page.close()
+
+
 def test_share_opens_the_projections_sharing(browser, household):
     h = household
     retire = h.extra["retire"]
