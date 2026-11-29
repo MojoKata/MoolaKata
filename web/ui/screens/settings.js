@@ -624,7 +624,6 @@ function AddSource({ close, sources }) {
   `;
 }
 
-/** @param {{ close: (v?: any) => void, src: any }} p */
 /** Removing a copy asks for the recovery phrase as well as the password (S16.13). */
 /** @param {{ close: (v?: any) => void, c: any }} p */
 function RemoveCopy({ close, c }) {
@@ -673,6 +672,7 @@ function VerifyKey({ close }) {
   `;
 }
 
+/** @param {{ close: (v?: any) => void, src: any }} p */
 function SetKey({ close, src }) {
   useDialogGuide('dialog-source-key');
   const f = useDraft((draft) => {

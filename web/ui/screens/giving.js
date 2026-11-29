@@ -781,7 +781,7 @@ function DonationView({ close, d }) {
               ? 'Uploading…'
               : kept
               ? `${kept} acknowledgement${kept === 1 ? '' : 's'} to keep on Save`
-              : 'Attach the acknowledgement'}</label><input id="f-ack-files" class="sr-only"
+              : 'Attach the Acknowledgement'}</label><input id="f-ack-files" class="sr-only"
               type="file" accept=${ACCEPT} data-help="acknowledgement" onChange=${(
                 /** @type {any} */ ev,
               ) => {

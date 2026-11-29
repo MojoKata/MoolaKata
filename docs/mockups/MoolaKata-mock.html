@@ -2722,7 +2722,7 @@ DIALOGS.gift = (d) => {
     <div class="row">${field('Cost', inp(x && x.id === 'lisa' ? '35.00' : ''))}${field('Paid with', sel(['Not bought yet', 'Blue Cash Preferred · Oct 9 · Michaels −$35.00', 'Type the amount'], 'Not bought yet'))}</div>
     <div class="list-item"><span class="grow">Given in money</span>${sw(false)}</div>
     ${field('Where bought', inp(''))}${field('Notes', '<textarea class="in" rows="2"></textarea>')}
-    <div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach Receipt</button></div>`, ok: 'Save' };
+    <div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach a Receipt</button></div>`, ok: 'Save' };
 };
 DIALOGS.donation = () => { const amount = 5980; return { title: 'Record Donation', body: `<div class="row">${field('Organisation', sel(['American Red Cross', 'Greater Chicago Food Depository', 'St. Mark’s Parish', 'Doe Giving Fund (DAF)', 'Add an organisation…'], 'Doe Giving Fund (DAF)'))}${field('Date', inp('2026-10-11', '', 'date'))}</div>
     ${field('Type', sel(['Cash (card, cheque, transfer)', 'Goods (fair value)', 'Appreciated shares', 'QCD from an IRA', 'Contribution to a donor-advised fund', 'Grant from a donor-advised fund'], 'Appreciated shares'))}

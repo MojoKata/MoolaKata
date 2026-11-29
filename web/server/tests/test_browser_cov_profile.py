@@ -11,6 +11,7 @@ import pytest
 from browser import SAVED_TOAST, made, signed_in, wait
 from edits import make, remove
 from joined import JOINED_PW, join, signed_in_as, their_client
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
@@ -41,8 +42,8 @@ def person_of(c) -> str:
 
 def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
     h = household
-    join(h, "pia", "Pia Profile")
-    page, problems = signed_in_as(browser, h, "pia", "/ui/profile", "#f-birthday")
+    join(h, "prue", "Prue Profile")
+    page, problems = signed_in_as(browser, h, "prue", "/ui/profile", "#f-birthday")
     # A file dialog closed with nothing chosen changes nothing.
     page.set_input_files("#f-avatar", files=[])
     page.fill("#f-birthday", "May the 6th")
@@ -54,7 +55,7 @@ def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
     page.fill("#f-birthday", "1990-05-06")
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
-    c = their_client(h, "pia")
+    c = their_client(h, "prue")
     me = c.get(f"/ui/api/persons/{person_of(c)}").json()
     c.close()
     assert (me["birthYear"], me["birthMonth"], me["birthDay"]) == (1990, 5, 6)
@@ -118,6 +119,9 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
 def test_an_admin_relates_two_others(browser, household):
     h = household
     page, problems = signed_in(browser, h, "/ui/profile", RELS)
+    # The admin's own rows, as other tests have left them.
+    rows = page.locator(f"{RELS} .list-item")
+    before = rows.count()
     page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
     wait(page, f'{DIALOG}:has-text("Add a Relationship") #f-person', problems)
     page.select_option("#f-person", label="John Doe")
@@ -132,7 +136,9 @@ def test_an_admin_relates_two_others(browser, household):
     stored = [r for r in h.c.get("/ui/api/relationships", params={"person": lisa}).json()["items"]
               if r["relation"] == "friend"]  # fmt: skip
     assert {stored[0]["person1"]["name"], stored[0]["person2"]["name"]} == {"John Doe", "Lisa Doe"}
-    assert page.locator(f'{RELS} .list-item:has-text("· friend")').count() == 0
+    mine = [r["id"] for r in h.c.get("/ui/api/relationships").json()["items"]]
+    assert stored[0]["id"] not in mine
+    expect(rows).to_have_count(before)
     made(remove(h.c, "Rltn", stored[0]))
     assert problems == []
     page.close()
@@ -173,7 +179,7 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     # This browser goes on, signed in with its fresh session.
     wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems, state="detached")
     assert page.input_value("#f-current-password") == ""
-    assert page.locator("main h3:text-is('Password')").count() == 1
+    expect(page.locator("main h3:text-is('Password')")).to_have_count(1)
     assert [p for p in problems if not p.startswith(("422 for", "403 for", "409 for"))] == []
     page.close()
 
@@ -192,7 +198,7 @@ def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(brows
     page.fill("#f-two-step-code", twostep.code_at(key, twostep._step()))
     page.locator(DIALOG).get_by_role("button", name="Turn On").click()
     wait(page, f'{DIALOG}:has-text("Two-Step Sign-In Is On") .codes', problems)
-    assert page.locator(f"{DIALOG} .codes li").count() == 10
+    expect(page.locator(f"{DIALOG} .codes li")).to_have_count(10)
     page.get_by_role("button", name="I've Saved Them").click()
     wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is on")', problems)
     wait(page, "#two-step .pill.ok", problems)
@@ -216,7 +222,7 @@ def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(brows
     card.get_by_role("button", name="Turn Off").click()
     wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is off")', problems)
     wait(page, "#two-step .pill:text-is('off')", problems)
-    assert page.locator("#f-two-step-password").count() == 0
+    expect(page.locator("#f-two-step-password")).to_have_count(0)
     assert [p for p in problems if not p.startswith(("403 for", "401 for"))] == []
     page.close()
 

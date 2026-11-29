@@ -18,7 +18,9 @@ def join(h: Household, username: str, name: str, **fields) -> dict:
     user = made(make(h.c, "User", displayName=name, username=username,
                      email=f"{username}@home.lan", sex="female", **fields))  # fmt: skip
     written = h.c.get("/ui/api/settings/email/written").json()["items"]
-    [mail] = [m for m in written if f"{username}@home.lan" in m["to"]]
+    # The address whole: rue@home.lan is inside prue@home.lan.
+    to = re.compile(rf"(^|[<\s]){re.escape(username)}@home\.lan($|[>\s,])")
+    [mail] = [m for m in written if to.search(m["to"])]
     text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
     token = re.search(r"https?://\S+#(\S+)", text).group(1)
     with httpx.Client(base_url=h.base, verify=False, headers={"Origin": h.base}) as anon:

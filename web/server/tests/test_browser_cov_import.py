@@ -11,14 +11,28 @@ import pytest
 from browser import SAVED_TOAST, made, signed_in, wait
 from corpus import HERE, entry
 from edits import make
+from playwright.sync_api import expect
 from test_reading import text_pdf
 from test_statements import COMBINED, UMB
+
+from moolakata.dev.waits import until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_import")]
 
 BANK = "Prairie Trust, n.a."
 PRAIRIE = UMB.replace("UMB Bank, n.a.", BANK)
 PDF = "application/pdf"
+
+
+def escaped(page, dialog) -> None:
+    """Escape closes `dialog`, through Discard when it asks first (S12.15.6): whichever comes
+    is waited for, never read at once."""
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    until(page, lambda: discard.is_visible() or dialog.count() == 0, what="closed or asked")
+    if discard.is_visible():
+        discard.click()
+    expect(dialog).to_have_count(0)
 
 
 @pytest.fixture(autouse=True)
@@ -148,21 +162,21 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     rows = dialog.locator("tbody tr")
     kroger = rows.filter(has=page.locator('[aria-label="Import POS KROGER #412"]'))
     kroger.locator("input[type=checkbox]").uncheck()
-    assert footer.inner_text() == "Import 5 new"
-    assert "short" in dialog.locator(".kv").inner_text()
-    assert footer.is_disabled()
+    expect(footer).to_have_text("Import 5 new")
+    expect(dialog.locator(".kv")).to_contain_text("short")
+    expect(footer).to_be_disabled()
     kroger.get_by_text("Remember…").click()
     ask = dialog.locator(".ask-inline input")
-    assert ask.input_value() == "pos kroger #412"
+    expect(ask).to_have_value("pos kroger #412")
     dialog.locator(".ask-inline").get_by_role("button", name="Cancel").click()
     kroger.get_by_text("Remember…").click()
     ask.press("Escape")
-    assert dialog.locator(".ask-inline").count() == 0
-    assert page.locator(".dialog").count() == 1, "Escape closes the question, not the dialog"
+    expect(dialog.locator(".ask-inline")).to_have_count(0)
+    expect(page.locator(".dialog")).to_have_count(1)  # the question goes, not the dialog
     kroger.get_by_text("Remember…").click()
     ask.fill("")
     dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
-    assert dialog.locator(".ask-inline").count() == 1, "a blank start remembers nothing"
+    expect(dialog.locator(".ask-inline")).to_have_count(1)  # a blank start remembers nothing
     ask.fill("pos kroger")
     ask.press("Enter")
     kroger.get_by_text("Ignored next time").wait_for()
@@ -175,11 +189,11 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     duke.locator("input[aria-label=Amount]").fill("-188.41")
     duke.locator("input[aria-label=Description]").fill("DUKE ENERGY CAROLINAS")
     accept = dialog.locator("#f-accept-difference")
-    assert "the Reconcile tab will show the" in dialog.locator("label.list-item").inner_text()
+    expect(dialog.locator("label.list-item")).to_contain_text("the Reconcile tab will show the")
     accept.check()
-    assert footer.is_enabled()
+    expect(footer).to_be_enabled()
     accept.uncheck()
-    assert footer.is_disabled()
+    expect(footer).to_be_disabled()
     accept.check()
     footer.click()
     to_title(page, problems, "Imported")
@@ -200,15 +214,11 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     kroger = rows.filter(has=page.locator('[aria-label="Import POS KROGER #412"]'))
     assert "Ignored (starts with “pos kroger #412”)" in kroger.inner_text()
     kroger.get_by_text("Stop Ignoring").click()
-    assert kroger.locator(".pill.info", has_text="new").count() == 1
+    expect(kroger.locator(".pill.info", has_text="new")).to_have_count(1)
     payroll = rows.filter(has=page.locator('[aria-label="Import ACME CORP PAYROLL"]')).first
     assert payroll.locator(".pill", has_text="duplicate").count() == 1
     assert payroll.locator("input[type=checkbox]").is_disabled()
-    page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
-    if discard.count():
-        discard.click()
-    wait(page, ".dialog", problems, state="detached")
+    escaped(page, page.locator(".dialog"))
     assert problems == []
     page.close()
 
@@ -302,7 +312,7 @@ def test_a_statement_of_two_accounts_is_saved_part_by_part(browser, household):
     assert footer.inner_text() == "Save part 2"
     assert footer.is_disabled(), "no account chosen yet"
     dialog.locator("#f-part-account").select_option(label=checking["name"] + " ··4821")
-    assert footer.is_enabled()
+    expect(footer).to_be_enabled()
     dialog.locator("#f-part-account").select_option("")
     dialog.get_by_role("button", name="Leave This Part Out").click()
     page.locator(SAVED_TOAST, has_text="Statement saved to 1 account").wait_for()
@@ -365,11 +375,7 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
         "price": "290.00",
         "date": "Sep 3, 2026",
     }, filled
-    page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
-    if discard.count():
-        discard.click()
-    trade.wait_for(state="detached")
+    escaped(page, trade)
     assert dialog.locator("footer button.primary").inner_text() == "Save the Holdings"
     dialog.locator("footer button.primary").click()
     to_title(page, problems, "Imported")
@@ -402,17 +408,13 @@ def test_a_brokerage_statements_positions_are_checked_against_what_is_held(brows
         "tbody tr", has=page.locator('[aria-label="Import Interest Bank Interest"]')
     )
     interest.locator("input[type=checkbox]").uncheck()
-    assert "dim" in interest.get_attribute("class")
+    expect(interest).to_have_class(re.compile(r"\bdim\b"))
     interest.get_by_text("Remember…").click()
     dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
     interest.get_by_text("Ignored next time").wait_for()
     interest.locator("input[type=checkbox]").check()
-    assert interest.locator(".pill.info").inner_text() == "interest"
-    page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
-    if discard.count():
-        discard.click()
-    wait(page, ".dialog", problems, state="detached")
+    expect(interest.locator(".pill.info")).to_have_text("interest")
+    escaped(page, page.locator(".dialog"))
     assert problems == []
     page.close()
 
@@ -501,10 +503,6 @@ def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marke
     wait(page, "#f-period-end-err", problems)
     assert dialog.locator("#f-period-end-err").inner_text() == "The period ends before it starts."
     assert dialog.locator(".notice.bad").count() == 0
-    page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
-    if discard.count():
-        discard.click()
-    wait(page, ".dialog", problems, state="detached")
+    escaped(page, page.locator(".dialog"))
     assert [p for p in problems if "/statement" not in p] == []
     page.close()

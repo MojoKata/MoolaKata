@@ -838,6 +838,11 @@
     background: var(--bg-3);
     border-radius: 8px;
   }
+  /* A choice beside a row's name takes its own width, leaving the name room. */
+  .list-item > select.in {
+    width: auto;
+    max-width: 55%;
+  }
   .words {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

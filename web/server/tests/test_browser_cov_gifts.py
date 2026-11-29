@@ -12,6 +12,7 @@ import pytest
 from browser import SAVED_TOAST, made, months_back, signed_in, wait
 from edits import make, remove, share
 from joined import join, signed_in_as, their_client
+from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-gifts")]
 
@@ -66,8 +67,8 @@ def test_upcoming_shows_today_tomorrow_and_the_reminder_and_adds_a_gift_from_one
     wait(page, wedding, problems)
     assert page.locator(f"{wedding} .row-more").inner_text().endswith("· in 1 day · soon")
     dog = upcoming_row("Max Gifts", f"Dog day ({TOMORROW.year - 2020} years)")
-    assert page.locator(dog).count() == 1
-    assert page.locator(upcoming_row("Max Gifts", "Moved in (1 year)")).count() == 1
+    expect(page.locator(dog)).to_have_count(1)
+    expect(page.locator(upcoming_row("Max Gifts", "Moved in (1 year)"))).to_have_count(1)
     page.get_by_role("button", name="Add a gift for Max Gifts's birthday").click()
     wait(page, f'{DIALOG}:has-text("Add a Gift") footer button.primary:enabled', problems)
     assert page.locator(f"{DIALOG} #x-status [aria-checked=true]").inner_text() == "Planned"
@@ -114,7 +115,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
     # Received, it is from someone, with a thank-you; bought, it was paid with something.
     page.locator(f"{DIALOG} #x-status").get_by_role("radio", name="Received").click()
     wait(page, f'{DIALOG} label:text-is("From")', problems)
-    assert page.locator(DIALOG).get_by_role("switch", name="Thank-you sent").count() == 1
+    expect(page.locator(DIALOG).get_by_role("switch", name="Thank-you sent")).to_have_count(1)
     page.locator(f"{DIALOG} #x-status").get_by_role("radio", name="Bought").click()
     wait(page, f"{DIALOG} #f-paid-with", problems)
     # The wedding anniversary is one of his occasions; this year's Christmas chosen, then none.
@@ -135,7 +136,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
         "#f-gift-files",
         files=[{"name": "train.png", "mimeType": "image/png", "buffer": png((90, 60, 200))}],
     )
-    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach a receipt (1)")', problems)
+    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach a Receipt (1)")', problems)
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Gift saved")', problems)
     [g] = [x for x in h.c.get("/ui/api/gifts").json()["items"] if x["description"] == "Train set"]
@@ -147,7 +148,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
     page.locator(DIALOG).get_by_role("button", name="Delete").click()
     assert page.locator("#confirm-title").inner_text() == "Delete This Gift?"
     page.get_by_role("button", name="No", exact=True).click()
-    assert page.locator(row).count() == 1
+    expect(page.locator(row)).to_have_count(1)
     page.locator(DIALOG).get_by_role("button", name="Delete").click()
     page.get_by_role("button", name="Yes", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("Gift deleted")', problems)
@@ -187,9 +188,9 @@ def test_a_plans_holidays_dates_and_birthday_are_changed_and_refused_at_their_fi
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     christmas = page.locator(f"{DIALOG} #x-holidays").get_by_role("button", name="Christmas")
     christmas.click()
-    assert christmas.get_attribute("aria-pressed") == "false"
+    expect(christmas).to_have_attribute("aria-pressed", "false")
     christmas.click()
-    assert christmas.get_attribute("aria-pressed") == "true"
+    expect(christmas).to_have_attribute("aria-pressed", "true")
     valentines = page.locator(f"{DIALOG} #x-holidays").get_by_role("button", name="Valentine's Day")
     valentines.click()
     wait(page, f"{DIALOG} #x-holiday-budget-valentines", problems)
@@ -247,7 +248,7 @@ def test_a_plans_person_shows_their_relationships_and_what_they_were_given(
     assert re.sub(r"\s+", " ", given).startswith(f"Scarf · Birthday {TODAY.year - 1}"), given
     # One given with no cost shows none.
     card = page.locator(f'{DIALOG} .list-item:has-text("Card")')
-    assert card.locator(".amt").count() == 0
+    expect(card.locator(".amt")).to_have_count(0)
     page.keyboard.press("Escape")
     wait(page, DIALOG, problems, state="detached")
     # Opened, last year's occasion is its own choice, beside this year's and next.
@@ -294,8 +295,8 @@ def test_a_plan_shared_reads_its_holidays_and_its_person_is_its_owners_to_change
     wait(page, DIALOG, problems, state="detached")
     page.locator('main tr:has-text("Sol Gifts") .row-tool').click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
-    assert page.locator(f"{DIALOG} .reads [data-help=the-person]").count() == 1
-    assert page.locator(f"{DIALOG} #x-holidays .chips").count() == 1
+    expect(page.locator(f"{DIALOG} .reads [data-help=the-person]")).to_have_count(1)
+    expect(page.locator(f"{DIALOG} #x-holidays .chips")).to_have_count(1)
     page.keyboard.press("Escape")
     wait(page, DIALOG, problems, state="detached")
     assert problems == []
@@ -380,7 +381,7 @@ def test_a_gift_above_the_exclusion_is_flagged_and_a_deleted_person_named_so(bro
     ), said
     # Without a budget, the person's line shows what was spent alone.
     line = page.locator('main .card:has(h3:has-text("By Person")) .list-item', has_text="Quinn")
-    assert line.locator(".bar").count() == 0
+    expect(line.locator(".bar")).to_have_count(0)
     # Deleted, the person is still named, as deleted (S7.8.6).
     person = h.c.get(f"/ui/api/persons/{quinn['personId']}").json()
     made(remove(h.c, "Persn", person, confirm=True))
