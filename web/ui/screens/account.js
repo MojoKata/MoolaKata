@@ -995,7 +995,7 @@ function Settings({ a, reload }) {
       <${StatementsExpected} a=${a} rec=${r} />
     `;
   return html`
-    <${DraftForm} f=${f} where="the account's settings" what="This account" done="Saved"
+    <${DraftForm} f=${f} where="the account's settings" what="This account"
       saved=${() => {
         // Deleted, Delete Account… says so and leaves for Accounts: nothing to read again.
         if (rec?.removed) return;
