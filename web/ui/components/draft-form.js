@@ -336,10 +336,10 @@ export async function askToLeave(where, answered, saveIt) {
  * not yet saved is a change, S12.2.3.2.2). `discard`, given, shows Discard and Save only
  * while the form holds changes (S12.2.3.2.1); Discard calls it. `read` draws every field in
  * its read persona (S12.18.6).
- * @param {{ f: ReturnType<typeof useDraft>, where: string, what: string, done?: Done,
+ * @param {{ f: ReturnType<typeof useDraft>, where: string, what: string,
  *   read?: boolean | string,
  *   label?: string, confirm?: string, before?: () => boolean | void,
- *   saved?: (o: any) => void, extra?: (s: { save: any, outcome: any }) => any,
+ *   saved: (o: any) => void, extra?: (s: { save: any, outcome: any }) => any,
  *   changed?: () => boolean, discard?: () => void, class?: string, children: any }} p
  */
 export function DraftForm(p) {
@@ -348,10 +348,7 @@ export function DraftForm(p) {
   const { route } = useLocation();
   const { save, outcome, clear } = useSave(draft, {
     before: p.before,
-    saved: p.saved || (() => {
-      if (p.done) toast(doneText(p.done, draft));
-      f.reload();
-    }),
+    saved: p.saved,
   });
   const has = p.changed || (() => !!draft?.changed);
   const changedRef = useRef(/** @type {() => boolean} */ (() => false));

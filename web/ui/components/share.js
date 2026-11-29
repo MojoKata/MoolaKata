@@ -181,8 +181,9 @@ export function ShareDialog({ close, kind, id, name }) {
   const setGroups = (/** @type {Record<string, string>} */ next) => {
     for (const [gid, v] of Object.entries(next)) if (v !== groups[gid]) setAllow('groupId', gid)(v);
   };
+  // Only a linked server's Include receipts calls it, drawn once the shares are read.
   const setReceiptsFor = (/** @type {Record<string, boolean>} */ next) => {
-    for (const l of view?.links || []) {
+    for (const l of view.links) {
       if (next[l.linkId] !== receipts[l.linkId]) setReceipts(l)(next[l.linkId]);
     }
   };

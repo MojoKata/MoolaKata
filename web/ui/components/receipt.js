@@ -221,8 +221,6 @@ export function ReceiptDialog({ close, id, account }) {
                 : r.alsoKeptWith
                 ? 'It is kept with something not shared with you'
                 : null)} onClick=${async () => {
-              const draft = f.draft;
-              if (!draft) return;
               if (!(await confirmAction({ title: 'Delete This Receipt?' }))) return;
               draft.remove(rec);
               const o = await save.run().catch(() => null);
@@ -322,12 +320,7 @@ export function ReceiptDialog({ close, id, account }) {
             hint=${hint('payee', 'merchant')} disabled=${!canEdit} />
           <${RecField} rec=${rec} name="notes" label="Notes" id="receipt-notes"
             disabled=${!canEdit} />
-          ${f.draft
-            ? html`
-              <${TagsField} rec=${rec} draft=${f.draft} id="receipt-tags"
-                disabled=${!canEdit} />
-            `
-            : null}
+          <${TagsField} rec=${rec} draft=${draft} id="receipt-tags" disabled=${!canEdit} />
           <h4 class="small dim" data-help="attached-to" id="x-attached-to">Attached To</h4>
           ${kept.length || added.length
             ? [...kept, ...added].map((/** @type {any} */ l) =>

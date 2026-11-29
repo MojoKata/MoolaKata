@@ -389,16 +389,17 @@ function StrategyDialog({ close, x }) {
         html`
           <${Action} class="btn danger" why=${whyRead(x)} disabled=${save.busy || !rec}
             onClick=${async () => {
-              const draft = f.draft;
-              if (!rec || !draft) return;
+              // Off until its record is read, so it and its draft are there once pressed.
+              const draft = /** @type {import('../app/draft.js').Draft} */ (f.draft);
+              const it = /** @type {StrategyRec} */ (rec);
               const sure = await confirmAction({
                 title: 'Ungroup This Strategy?',
                 detail: 'Its legs stay, each on its own.',
               });
               if (!sure) return;
-              draft.remove(rec);
+              draft.remove(it);
               const r = await save.run().catch(() => null);
-              if (r?.status !== 'asks' && r?.status !== 'saved') draft.unremove(rec);
+              if (r?.status !== 'asks' && r?.status !== 'saved') draft.unremove(it);
             }}>Ungroup</${Action}><span class="spacer"></span>
         `}>
       ${rec

@@ -316,7 +316,8 @@ function newItem(type, accountId) {
     accountId,
     name: '',
     category: metals ? 'Coin' : type === 'collectables' ? 'Watch' : null,
-    valuation: BY_TYPE[type]?.physical || 'valuations',
+    // Only a type that holds items has the Items tab (S1.10).
+    valuation: BY_TYPE[type].physical,
     metal: metals ? 'gold' : null,
     unitWeight: metals ? Dec.parse('1') : null,
     weightUnit: metals ? 'ozt' : null,
