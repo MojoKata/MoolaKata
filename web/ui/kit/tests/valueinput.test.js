@@ -115,6 +115,13 @@ function typed(p) {
     getAttribute(/** @type {string} */ k) {
       return this.attrs[k];
     },
+    hasAttribute(/** @type {string} */ k) {
+      return k in this.attrs;
+    },
+    removeAttribute(/** @type {string} */ k) {
+      delete this.attrs[k];
+    },
+    textContent: '',
     getBoundingClientRect: () => ({ left: 0, bottom: 0 }),
     setRangeText(/** @type {string} */ t, /** @type {number} */ a, /** @type {number} */ b) {
       this.value = this.value.slice(0, a) + t + this.value.slice(b);
