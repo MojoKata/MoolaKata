@@ -354,14 +354,16 @@ const ITEM_ROW = ['name', 'metal', 'category', 'quantity', 'acquiredOn', 'costBa
 /** @param {{ close: (v?: any) => void, a: any, id: string | null }} p */
 export function ItemDialog({ close, a, id }) {
   useDialogGuide('dialog-item');
-  const res = useApi(id ? `/items/${id}` : null);
-  const it = /** @type {any} */ (res.data);
+  // The item as read with its draft: Reload reads both again, so what beside the fields
+  // shows (its value, documents, loans) is as it now stands too (S12.15.5).
+  const [it, setIt] = useState(/** @type {any} */ (null));
   const f = useDraft(async (draft) => {
     if (!id) {
       draft.add(ItemRec, newItem(a.type, a.id));
       return;
     }
     const x = await api.get(`/items/${id}`);
+    setIt(x);
     draft.load(ItemRec, {
       ...x,
       saleFees: x.sale?.fees ?? null,
@@ -389,7 +391,6 @@ export function ItemDialog({ close, a, id }) {
       saveWhy=${canWrite ? null : READ_ONLY}
       saved=${(/** @type {any} */ o) => {
         toast(it ? 'Saved' : `${rec?.get('name')} added`);
-        if (it) res.reload();
         close(o.saved);
       }}>
       ${rec
@@ -827,6 +828,7 @@ function Improvements({ it, rec, draft }) {
  */
 function Documents({ it, rec }) {
   const [busy, setBusy] = useState(false);
+  // Each document kept is named: those read with the item, and each one uploaded here.
   const [names, setNames] = useState(
     /** @type {{ [id: string]: string }} */ (Object.fromEntries(
       it.documents.map((/** @type {any} */ d) => [d.id, d.fileName]),
@@ -849,9 +851,10 @@ function Documents({ it, rec }) {
       ? ids.map((id) =>
         html`
           <div
-            class="list-item"><span class="grow"><${Icon} name="clip" /> ${names[id] ||
-              'A file'}</span><${Action} class="icon-btn" why=${whyRead(it)}
-              aria-label=${'Remove ' + (names[id] || '')}
+            class="list-item"><span class="grow"><${Icon} name="clip" /> ${names[
+              id
+            ]}</span><${Action} class="icon-btn" why=${whyRead(it)}
+              aria-label=${'Remove ' + names[id]}
               onClick=${() => rec.set('receiptIds', ids.filter((x) => x !== id))}><${Icon}
               name="x" /></${Action}></div>
         `

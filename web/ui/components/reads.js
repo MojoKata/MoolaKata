@@ -31,10 +31,10 @@ export function Reads({ why, row = [], children }) {
 }
 
 /**
- * Why a form's own actions (add a part, remove a row) are off while it reads, or null: the
- * form's reason, *Shared with you to read* unless it gave another (S12.19.1).
+ * Why a form's own actions (add a part, remove a row) are off while it reads, or null:
+ * *Shared with you to read* (S12.19.1); the form that asks (a transaction's lots) reads for
+ * no other reason.
  */
 export function useReadWhy() {
-  const form = useContext(Reading);
-  return typeof form === 'string' ? form : form ? READ_ONLY : null;
+  return useContext(Reading) ? READ_ONLY : null;
 }

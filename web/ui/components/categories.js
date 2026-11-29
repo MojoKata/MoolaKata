@@ -188,7 +188,8 @@ export function CategoryDialog({ close, cat, kind, parentId }) {
     if (cat) draft.load(CategoryRec, cat);
     else draft.add(CategoryRec, { name: '', kind: kind || 'expense', parentId: parentId || null });
   }, [cat?.id]);
-  const rec = /** @type {CategoryRec | undefined} */ (f.draft?.records[0]);
+  const draft = f.draft;
+  const rec = /** @type {CategoryRec | undefined} */ (draft?.records[0]);
   const locked = !!cat && !cat.allowed.change;
   const hasKids = !!cat && cats.list.some((c) => c.parentId === cat.id);
   return html`
@@ -205,17 +206,17 @@ export function CategoryDialog({ close, cat, kind, parentId }) {
           ? html`<${FindThem} cat=${cat} close=${close} leave=${async () =>
             !f.draft?.changed ||
             await askToLeave('this category', () => {}, () => saveFromQuestion(save))} />`
-          : cat && !cat.serverNamed
+          // Offered once the category is read into the draft it deletes from.
+          : cat && !cat.serverNamed && draft && rec
           ? html`<${Action} class="btn danger" why=${deleteWhy(cat)} onClick=${async () => {
-            if (!f.draft || !rec) return;
             const sure = await confirmAction({
               title: `Delete ${cat.path}?`,
               detail: 'Nothing uses it, so nothing else changes.',
             });
             if (!sure) return;
-            f.draft.remove(rec);
+            draft.remove(rec);
             const out = await save.run().catch(() => null);
-            if (out?.status !== 'saved') f.draft.unremove(rec);
+            if (out?.status !== 'saved') draft.unremove(rec);
           }}>Delete</${Action}>`
           : null}>
       ${rec
