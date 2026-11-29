@@ -228,10 +228,14 @@ def test_the_budgets_accounts_change_from_a_month_and_where_money_comes_from(
     picker = page.locator(f"{DIALOG} fieldset").first
     picker.locator("label.list-item", has_text="Cov card").locator("input").check()
     picker.locator("label.list-item", has_text="Savings").locator("input").check()
-    wait(page, f"{DIALOG} #f-the-change-counts-from", problems)
-    options = page.locator(f"{DIALOG} #f-the-change-counts-from option").all_inner_texts()
+    counts = f"{DIALOG} #x-the-change-counts-from"
+    wait(page, counts, problems)
+    options = page.locator(f"{counts} option").all_inner_texts()
     assert options[0].endswith("(this month)") and options[-1] == "Since the budget began"
-    page.select_option(f"{DIALOG} #f-the-change-counts-from", "start")
+    # Focused, it marks its own heading in the guide (S12.7.3).
+    page.locator(counts).focus()
+    wait(page, '.help [data-anchor="counts-from"].active', problems)
+    page.select_option(counts, "start")
     page.select_option(f"{DIALOG} [aria-label='Cov card: paid from']", cov["acct"]["id"])
     page.select_option(f"{DIALOG} [aria-label='Savings: moved from']", cov["acct"]["id"])
     # Savings taken out again, before it was saved: it never counted.

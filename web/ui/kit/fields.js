@@ -91,13 +91,16 @@ export function ReadValue({ text, href, external, select, rows, id, style, ...re
 export function Field({ label, id, hint, error, help, children }) {
   // A control that repeats (a split's parts) keeps a unique id and names its heading with
   // data-help instead (S12.7.3).
-  const fid = useContext(IdPrefix) + (help ? 'x-' : 'f-') + (id || slug(label));
+  // A control that names its heading itself keeps it: the help pane follows it there.
   const kids = Array.isArray(children) ? children : [children];
+  const bare = (/** @type {any} */ c) => isValidElement(c) && !(/** @type {any} */ (c).props.id);
+  const topic = help || /** @type {any} */ (kids.find(bare))?.props['data-help'];
+  const fid = useContext(IdPrefix) + (topic ? 'x-' : 'f-') + (id || slug(label));
   const control = kids.map((c) =>
-    isValidElement(c) && !(/** @type {any} */ (c).props.id)
+    bare(c)
       ? cloneElement(/** @type {any} */ (c), {
         id: fid,
-        'data-help': help,
+        'data-help': topic,
         'aria-invalid': error ? 'true' : undefined,
         'aria-describedby': error ? fid + '-err' : undefined,
       })
