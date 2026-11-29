@@ -63,6 +63,8 @@ def test_positions_shows_the_accounts_own_open_and_closed(browser, household):
     assert table.locator("th", has_text="Account").count() == 0, "one account: no column"
     assert table.locator("tbody tr").all_inner_texts()[0].startswith("ZTAB")
     assert table.locator("tbody tr").count() == 1, "ZTAC is closed, ZTAD another account's"
+    table.get_by_role("button", name="ZTAB").click()
+    wait(page, 'table.t td[colspan="7"]:has-text("10 bought")', problems)
     page.get_by_role("button", name="Closed", exact=True).click()
     wait(page, "table.t caption:has-text('Closing trades')", problems)
     rows = page.locator("table.t tbody tr").all_inner_texts()
@@ -101,6 +103,10 @@ def test_receipts_lists_those_kept_with_the_account_or_its_transactions(browser,
     cards = page.locator(".receipts .receipt").all_inner_texts()
     assert len(cards) == 2
     assert any("tabs-txn" in c for c in cards) and any("tabs-statement" in c for c in cards)
+    page.locator(".receipts .receipt", has_text="tabs-statement").click()
+    wait(page, ".dialog", problems)
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
     page.goto(f"{h.base}/ui/accounts/{made(make(h.c, 'Acct', name='Tabs None', type='cash'))['id']}"
               "/receipts")  # fmt: skip
     wait(page, ".empty:has-text('No receipts yet')", problems)

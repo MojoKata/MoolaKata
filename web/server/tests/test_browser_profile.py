@@ -58,6 +58,10 @@ def test_an_avatar_is_a_small_square_and_a_file_that_isnt_an_image_is_refused(br
     wait(page, '.toast:has-text("Saved")', problems)
     got = h.c.get("/ui/api/profile").json()["avatar"]
     assert got.startswith("data:image/webp;base64,") and got != was
+    page.get_by_role("button", name="Remove", exact=True).click()
+    page.get_by_role("button", name="Save", exact=True).first.click()
+    wait(page, '.toast:has-text("Saved") >> nth=-1', problems)
+    until(page, lambda: h.c.get("/ui/api/profile").json()["avatar"] is None, what="removed")
     assert problems == []
     page.close()
 

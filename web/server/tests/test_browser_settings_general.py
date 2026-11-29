@@ -96,6 +96,20 @@ def test_a_file_that_isnt_an_image_changes_nothing(general, household):
     assert problems == []
 
 
+def test_a_colour_chosen_is_saved_and_a_choice_put_back_saves_nothing_new(general, household):
+    page, problems = general
+    h = household
+    url = h.c.get("/ui/api/settings").json()["values"]["publicUrl"]
+    page.fill("#f-public-url", "https://elsewhere.lan")
+    page.fill("#f-public-url", url)
+    page.set_input_files("#f-household-avatar", files=[])  # the picker closed: nothing
+    page.locator("#f-household-colour").fill("#112233")
+    save(page, problems)
+    assert avatar(h) == {**INITIALS, "color": "#112233"}
+    assert h.c.get("/ui/api/settings").json()["values"]["publicUrl"] == url
+    assert problems == []
+
+
 def test_initials_refused_show_at_their_field(general, household):
     page, problems = general
     page.fill("#f-household-initials", "ABCD")
