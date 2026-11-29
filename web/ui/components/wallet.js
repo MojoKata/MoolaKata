@@ -11,7 +11,6 @@ import { Field, FormError, ReadValue, useReading } from '../kit/fields.js';
 import { RecField } from './draft-form.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { toast } from '../kit/toast.js';
-import { READ_ONLY } from '../app/draft.js';
 import { Action } from '../kit/state.js';
 
 const SCRIPT = /** @type {Record<string, string>} */ ({
@@ -30,11 +29,12 @@ const SCRIPT = /** @type {Record<string, string>} */ ({
  *   keyCount: number | null }} k
  */
 function keyLabel(k) {
-  const script = SCRIPT[k.script] || k.script;
+  // Every script the server reads has its words here (WalletKey.script).
+  const script = SCRIPT[k.script];
   if (k.kind === 'address') return `Address · ${script}`;
   const what = k.kind === 'xpub'
     ? 'Extended public key'
-    : (k.keyCount ?? 1) > 1
+    : Number(k.keyCount) > 1
     ? `Descriptor · ${k.threshold} of ${k.keyCount}`
     : 'Descriptor';
   return `${what} · ${script} · ${k.addresses} addresses`;
@@ -105,13 +105,13 @@ export function WalletFields({ rec, readonly }) {
 
 /**
  * The wallet's keys and the addresses it watches, on its Settings tab: the keys box is a field
- * of the Settings form's draft, saved with its Save.
+ * of the Settings form's draft, saved with its Save. Only those who configure the account see
+ * its Settings (S10.3), and each of them may change it.
  * @param {{ a: any, rec: import('../app/draft.js').Record }} p
  */
 export function WalletCard({ a, rec }) {
   const res = useApi(`/accounts/${a.id}/wallet`);
   const v = /** @type {any} */ (res.data);
-  const owner = a.access.writable;
   const check = useSubmit(async () => {
     const r = await api.post(`/accounts/${a.id}/wallet/sync`);
     toast(
@@ -132,7 +132,7 @@ export function WalletCard({ a, rec }) {
   return html`
     <div class="card">
       <h3>Keys and Addresses</h3>
-      <${WalletFields} rec=${rec} readonly=${!owner} />
+      <${WalletFields} rec=${rec} />
       <p class="small dim" data-help="watched">${v.watched} addresses watched, ${v.used} used${v
           .checkedAt
         ? `, last checked ${ago(v.checkedAt)}`
@@ -183,9 +183,10 @@ export function WalletCard({ a, rec }) {
         `
         : null}
       <${FormError} error=${check.error} />
-      <div class="toolbar mt"><${Action} disabled=${check.busy} why=${owner
-        ? v.keys.length ? null : 'Give it a key or an address first'
-        : READ_ONLY} onClick=${() => check.run().catch(() => {})}>Check Now</${Action}></div>
+      <div class="toolbar mt"><${Action} disabled=${check.busy} why=${v.keys.length
+        ? null
+        : 'Give it a key or an address first'} onClick=${() =>
+        check.run().catch(() => {})}>Check Now</${Action}></div>
     </div>
   `;
 }
