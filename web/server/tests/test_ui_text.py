@@ -316,3 +316,17 @@ def test_each_subtitle_kept_is_still_there():
     for name, words in SUBTITLES:
         src = (paths.UI / name).read_text()
         assert any(w.startswith(words) for _, w in uitext.auth_subtitles(src)), (name, words)
+
+
+def test_no_screen_names_a_figure_for_the_password_minimum():
+    """The minimum is a setting (S16.5: 12 by default, 8 to 128), so no screen names a figure
+    for it; the guides of the screens that set a password say "the minimum length" (S10.1.1)."""
+    found = [
+        f"{name}: {m.group(0)!r}"
+        for name, src in uitext.sources()
+        for m in re.finditer(r"(?i)at least \d+ characters", src)
+    ]
+    assert not found, "a password's minimum as a figure:\n" + "\n".join(found)
+    for guide in ("welcome", "signup", "reset", "profile"):
+        text = (paths.UI / "guides" / f"{guide}.md").read_text()
+        assert "At least the minimum length" in text, guide

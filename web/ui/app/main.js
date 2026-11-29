@@ -153,11 +153,6 @@ whenClosedYear((problem) =>
 );
 
 const root = document.getElementById('app');
-loadSession().then((info) => {
-  if (info && theme.value !== info.user.theme) {
-    // The profile's theme follows the user to a new browser; this browser remembers it after.
-    theme.value = info.user.theme;
-    applyTheme();
-  }
+loadSession().then(() => {
   if (root) render(html`<${Root} />`, root);
 });

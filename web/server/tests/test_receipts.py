@@ -105,6 +105,23 @@ def test_a_thumbnail_follows_the_photos_orientation(jane):
     assert h > w, "turned upright"
 
 
+def test_one_accounts_receipts_for_its_page(jane):
+    """S12.2.2: an account page's Receipts tab lists those kept with the account (a statement)
+    or attached to its transactions, and no other."""
+    acct, other = new_account(jane)["id"], new_account(jane, name="Other")["id"]
+    t = add(jane, acct, "-42.18", "2026-10-02", payee="Blue Bottle")
+    away = add(jane, other, "-9.00", "2026-10-02", payee="Elsewhere")
+    on_txn, statement, elsewhere, _loose = (
+        upload(jane, png((n * 40, 30, 30)), name=f"r{n}.png").json()["id"] for n in range(4)
+    )
+    saved(attach(jane, on_txn, t["id"]))
+    saved(attach(jane, statement, acct, kind="account"))
+    saved(attach(jane, elsewhere, away["id"]))
+    items = jane.get("/ui/api/receipts", params={"account": acct}).json()["items"]
+    assert {r["id"] for r in items} == {on_txn, statement}
+    assert jane.get("/ui/api/receipts", params={"account": "Acct_none"}).json()["items"] == []
+
+
 def test_attach_suggest_and_share_through_the_transaction(server, jane):
     acct = new_account(jane)
     t = add(jane, acct["id"], "-42.18", "2026-10-02", payee="Blue Bottle Coffee")

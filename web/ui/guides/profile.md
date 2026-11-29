@@ -29,10 +29,6 @@ date you typed yourself stays. When that moves the gains of a year whose return 
 first, and the tax book lists the change. A blank date, one before 1900, or one still to come where
 the new time zone is, is refused.
 
-## Theme
-
-Dark, light or your system's. The button at the foot of the sidebar switches it too.
-
 ## Sex
 
 Chooses the words for the family tree: wife or husband, mother-in-law or father-in-law.

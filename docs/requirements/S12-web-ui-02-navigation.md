@@ -11,8 +11,11 @@
       Investing, Retirement, Education, Crypto, Giving, Liabilities, Physical assets), each with its type icon,
       institution, balance, change, when it was last updated, and sharing marks. **New account** offers a
       type picker, then the account form. An **account page** has the tabs *Overview*
-      (balance chart), *Holdings* (investing only), *Transactions*, *Positions* (investing
-      only), *Receipts*, *Reconcile* (banking, card, brokerage and loan accounts, S1.11),
+      (balance chart), *Holdings* (investing only), *Positions* (investing, but not a 529 or
+      a DAF: the Positions screen's open and closed positions, of this account alone),
+      *Transactions*, *Reconcile* (banking, card, brokerage and loan accounts, S1.11),
+      *Receipts* (those kept with the account, its statements among them, or with its
+      transactions or what it holds, newest first, with upload as on the Receipts screen),
       *Sharing* and *Settings* (how it is kept current, lot method, import mappings).
       Some types add tabs: a loan *Schedule* and *Payoff* (S1.9, S6.10); a 529
       *Contributions*, *Withdrawals* and *Goal* (S1.8); a physical-asset account *Items*
@@ -92,6 +95,6 @@
    15. **Users and Groups**, **Settings** (admins);
    16. the user tile's avatar and name are an entry of the navigation like the others (no
        menu, no underline), opening **Profile** (name, sex, birthday, relationships (S10.10),
-       email, avatar, password, two-step, alert emails, time zone (S14.9), assumptions for
-       projections (S6.3), access tokens). Profile's top bar holds **Sign Out**, where every
+       email, avatar, password, two-step, alert emails, time zone (S14.9), the bitcoin unit
+       (S1.6.4), assumptions for projections (S6.3), Connections (S18.6.4), access tokens). Profile's top bar holds **Sign Out**, where every
        other screen shows the prices' age.

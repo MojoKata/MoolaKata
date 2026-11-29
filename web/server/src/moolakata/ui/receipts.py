@@ -342,13 +342,21 @@ def kept_why(rt: retention.Retention, named: bool) -> str | None:
 
 @router.get("/receipts", response_model=list[ReceiptRow])
 def list_receipts(
-    request: Request, c: Caller = Depends(caller), show: str = "all", q: str | None = None
+    request: Request,
+    c: Caller = Depends(caller),
+    show: str = "all",
+    q: str | None = None,
+    account: str | None = None,
 ):
     """Newest first. *inbox*: the caller's receipts attached to nothing yet. The search looks
-    in what was read from each receipt (S9.8.5) as well as its fields."""
+    in what was read from each receipt (S9.8.5) as well as its fields. With `account`, those
+    kept with that account, its transactions or what it holds, as the caller sees them (its
+    page's Receipts tab, S12.2.2)."""
     with server(request).db.read(user=c.id) as s:
         rows = [row(s, r, p, c.id) for r, p in receipts.visible(s, c.id)]
         in_text = reading.search(s, q) if q else set()
+    if account is not None:
+        rows = [r for r in rows if any(x.accountId == account for x in r.links)]
     if show == "inbox":
         rows = [r for r in rows if not r.links and not r.alsoKeptWith and r.access.mine]
     if q:

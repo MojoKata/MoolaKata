@@ -41,7 +41,6 @@ class Me(Model):
     needsSetup: bool
     timeZone: str
     zone: str
-    theme: str
     bitcoinUnit: str  # btc or sats (S1.6.4)
 
 
@@ -144,7 +143,6 @@ def info(request: Request, user: User, admin: bool) -> SessionInfo:
             needsSetup=user.needsSetup,
             timeZone=user.timeZone,
             zone=timezones.zone_for(user.timeZone),
-            theme=user.theme,
             bitcoinUnit=user.bitcoinUnit,
         ),
         household=house,

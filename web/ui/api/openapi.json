@@ -13628,10 +13628,6 @@
             "title": "Needssetup",
             "type": "boolean"
           },
-          "theme": {
-            "title": "Theme",
-            "type": "string"
-          },
           "timeZone": {
             "title": "Timezone",
             "type": "string"
@@ -13655,7 +13651,6 @@
           "needsSetup",
           "timeZone",
           "zone",
-          "theme",
           "bitcoinUnit"
         ],
         "title": "Me",
@@ -20205,7 +20200,6 @@
               "tax-tag-invalid",
               "term-invalid",
               "testnet",
-              "theme-invalid",
               "time-zone-kept",
               "token-fixed",
               "token-refused",
@@ -20757,7 +20751,6 @@
                   "tax-tag-invalid",
                   "term-invalid",
                   "testnet",
-                  "theme-invalid",
                   "time-zone-kept",
                   "token-fixed",
                   "token-refused",
@@ -20968,10 +20961,6 @@
               }
             ]
           },
-          "theme": {
-            "title": "Theme",
-            "type": "string"
-          },
           "timeZone": {
             "title": "Timezone",
             "type": "string"
@@ -21001,7 +20990,6 @@
           "avatar",
           "timeZone",
           "zone",
-          "theme",
           "personId",
           "sex",
           "birthMonth",
@@ -28728,11 +28716,6 @@
             "title": "Shownprojectionids",
             "type": "array",
             "uniqueItems": true
-          },
-          "theme": {
-            "default": "system",
-            "title": "Theme",
-            "type": "string"
           },
           "username": {
             "title": "Username",
@@ -37114,7 +37097,7 @@
     },
     "/ui/api/positions": {
       "get": {
-        "description": "The open and closed positions, of one kind of instrument or all; another kind is\nrefused, not read as all (R3.11).",
+        "description": "The open and closed positions, of one kind of instrument or all; another kind is\nrefused, not read as all (R3.11). With `account`, that account's alone (S12.2.2): none\nfor an account the caller doesn't see.",
         "operationId": "list_positions_ui_api_positions_get",
         "parameters": [
           {
@@ -37131,6 +37114,22 @@
               ],
               "title": "Kind",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
             }
           }
         ],
@@ -37995,7 +37994,7 @@
     },
     "/ui/api/receipts": {
       "get": {
-        "description": "Newest first. *inbox*: the caller's receipts attached to nothing yet. The search looks\nin what was read from each receipt (S9.8.5) as well as its fields.",
+        "description": "Newest first. *inbox*: the caller's receipts attached to nothing yet. The search looks\nin what was read from each receipt (S9.8.5) as well as its fields. With `account`, those\nkept with that account, its transactions or what it holds, as the caller sees them (its\npage's Receipts tab, S12.2.2).",
         "operationId": "list_receipts_ui_api_receipts_get",
         "parameters": [
           {
@@ -38022,6 +38021,22 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
             }
           },
           {

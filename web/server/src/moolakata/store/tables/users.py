@@ -29,7 +29,6 @@ User = record(
     Column("needsSetup", Boolean, nullable=False, server_default=text("0")),
     Column("avatar", Text),
     Column("timeZone", Text, nullable=False, server_default=text("'auto'")),
-    Column("theme", Text, nullable=False, server_default=text("'dark'")),
     # Their person (S10.10.1): name, sex, birthday and relationships.
     Column(
         "personId",
@@ -66,7 +65,6 @@ User = record(
             name="fk_User_activeBudgetId_Budget",
         ),
     ),
-    CheckConstraint("theme IN ('dark', 'light', 'system')", name="theme"),
     CheckConstraint("\"alertEmails\" IN ('each', 'daily', 'none')", name="alert_emails"),
     CheckConstraint("\"bitcoinUnit\" IN ('btc', 'sats')", name="bitcoin_unit"),
     CheckConstraint(

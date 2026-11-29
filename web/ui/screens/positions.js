@@ -126,8 +126,12 @@ export default function Positions({ tab }) {
   `;
 }
 
-/** @param {{ rows: any[], reload: () => void }} p */
-function Open({ rows, reload }) {
+/**
+ * The open positions; `compact` for one account's page (S12.2.2): no account column, and no
+ * picking legs to group, which the Positions screen does.
+ * @param {{ rows: any[], reload: () => void, compact?: boolean }} p
+ */
+export function Open({ rows, reload, compact = false }) {
   const fmt = useFormats();
   const [shown, setShown] = useState(/** @type {string | null} */ (null));
   // Legs selected to group as a strategy by hand (S3.5.1).
@@ -152,9 +156,9 @@ function Open({ rows, reload }) {
           <caption class="sr-only">Open positions</caption>
           <thead>
             <tr>
-              <th><span class="sr-only">Select</span></th>
+              ${compact ? null : html`<th><span class="sr-only">Select</span></th>`}
               <th>Instrument</th>
-              <th>Account</th>
+              ${compact ? null : html`<th>Account</th>`}
               <th>Side</th>
               <th class="num">Quantity</th>
               <th class="num">Cost</th>
@@ -167,9 +171,9 @@ function Open({ rows, reload }) {
             const key = r.accountId + r.instrumentId;
             return html`
               <tr>
-                <td><input
+                ${compact ? null : html`<td><input
                   type="checkbox" aria-label=${'Select ' + symbol(r.symbol)}
-                  checked=${picked.includes(key)} onChange=${() => pick(key)} /></td>
+                  checked=${picked.includes(key)} onChange=${() => pick(key)} /></td>`}
                 <td><button type="button" class="linklike" aria-expanded=${shown === key
                   ? 'true'
                   : 'false'} onClick=${() => setShown(shown === key ? null : key)}
@@ -190,7 +194,7 @@ function Open({ rows, reload }) {
                       color: 'var(--ask)',
                     }}>No price source knows ${symbol(r.symbol)}</div>`
                     : null}</td>
-                <td class="small dim">${r.accountName}</td>
+                ${compact ? null : html`<td class="small dim">${r.accountName}</td>`}
                 <td><span class=${'pill ' + (r.side === 'short' ? 'warn' : '')}>${r.side === 'short'
                   ? 'Short'
                   : 'Long'}</span></td>
@@ -219,7 +223,7 @@ function Open({ rows, reload }) {
                         ${shown === key
                           ? html`
                             <tr>
-                              <td colspan="9">
+                              <td colspan=${compact ? 7 : 9}>
                                 <div class="small" style=${{ padding: '4px 0' }}>${r.lots.map((
                                   /** @type {any} */ l,
                                 ) =>
@@ -282,8 +286,11 @@ function Open({ rows, reload }) {
   `;
 }
 
-/** @param {{ rows: any[] }} p */
-function Closed({ rows }) {
+/**
+ * The closing trades; `compact` for one account's page (S12.2.2), without the account column.
+ * @param {{ rows: any[], compact?: boolean }} p
+ */
+export function Closed({ rows, compact = false }) {
   if (!rows.length) return html`<${Empty}>Nothing closed yet</${Empty}>`;
   const total = Dec.sum(rows.map((r) => dec(r.realized)));
   return html`
@@ -294,7 +301,7 @@ function Closed({ rows }) {
           <thead>
             <tr>
               <th>Instrument</th>
-              <th>Account</th>
+              ${compact ? null : html`<th>Account</th>`}
               <th>Opened</th>
               <th>Closed</th>
               <th>How</th>
@@ -310,7 +317,7 @@ function Closed({ rows }) {
                 <td><b>${symbol(r.symbol)}</b> <span class="small dim">${quantity(
                   r.quantity,
                 )}</span></td>
-                <td class="small dim">${r.accountName}</td>
+                ${compact ? null : html`<td class="small dim">${r.accountName}</td>`}
                 <td class="small dim">${date(r.opened)}</td>
                 <td class="small dim">${date(r.closed)}</td>
                 <td class="small">${r.how}</td>
@@ -334,7 +341,7 @@ function Closed({ rows }) {
           )}</tbody>
           <tfoot>
             <tr>
-              <td colspan="7">Realized, all shown</td>
+              <td colspan=${compact ? 6 : 7}>Realized, all shown</td>
               <td class="num">
                 <${Amt}
                   v=${String(total)} signed />

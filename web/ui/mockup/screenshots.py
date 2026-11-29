@@ -91,6 +91,8 @@ def routes(page) -> dict[str, str]:
         "account-sharing": f"/ui/accounts/{checking}/sharing",
         "account-settings": f"/ui/accounts/{checking}/settings",
         "account-holdings": f"/ui/accounts/{brokerage}/holdings",
+        "account-positions": f"/ui/accounts/{brokerage}/positions",
+        "account-receipts": f"/ui/accounts/{checking}/receipts",
         "account-schedule": f"/ui/accounts/{by_type['mortgage']}/schedule",
         "account-payoff": f"/ui/accounts/{by_type['mortgage']}/payoff",
         "account-items": f"/ui/accounts/{by_type['precious-metals']}/items",

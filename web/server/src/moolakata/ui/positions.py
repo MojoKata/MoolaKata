@@ -137,11 +137,16 @@ def _how(t: Transaction) -> str:
     }.get(t.kind, t.kind)
 
 
-def gather(s, c: Caller, classes: tuple[str, ...] | None = None):
+def gather(s, c: Caller, classes: tuple[str, ...] | None = None, account: str | None = None):
     """The open rows, the closing trades, and every disposal, for the user's investing
-    accounts; with `classes`, only those of instruments of these classes."""
+    accounts, or the one `account` (its page's Positions tab, S12.2.2); with `classes`, only
+    those of instruments of these classes."""
     today = clock.today()
-    accts = [a for a, _ in access.accounts(s, c.id) if atypes.investing(a.type)]
+    accts = [
+        a
+        for a, _ in access.accounts(s, c.id)
+        if atypes.investing(a.type) and account in (None, a.id)
+    ]
     open_rows, closed_rows, disposals = [], [], []
     insts: dict[str, Instrument] = {}
     for a in accts:
@@ -270,13 +275,15 @@ def gather(s, c: Caller, classes: tuple[str, ...] | None = None):
 def list_positions(
     request: Request,
     kind: Literal["all", "stocks", "options", "crypto"] = "all",
+    account: str | None = None,
     c: Caller = Depends(caller),
 ):
     """The open and closed positions, of one kind of instrument or all; another kind is
-    refused, not read as all (R3.11)."""
+    refused, not read as all (R3.11). With `account`, that account's alone (S12.2.2): none
+    for an account the caller doesn't see."""
     year = clock.today().year
     with server(request).db.read(user=c.id) as s:
-        open_rows, closed_rows, disposals, _ = gather(s, c, KINDS.get(kind))
+        open_rows, closed_rows, disposals, _ = gather(s, c, KINDS.get(kind), account)
         this_year = [d for _, d in disposals if d.soldOn.year == year and d.gain is not None]
         return PositionsView(
             summary=Summary(

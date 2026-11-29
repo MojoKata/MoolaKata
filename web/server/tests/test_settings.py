@@ -88,22 +88,6 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
             {"kind": "initials", "initials": "MK", "color": 3881815},
             "a colour such as #3b7a57",
         ),
-        ("householdAvatar", {"kind": "image"}, "a PNG, JPEG or WebP image"),
-        (
-            "householdAvatar",
-            {"kind": "image", "image": "https://x/y.png"},
-            "a PNG, JPEG or WebP image",
-        ),
-        (
-            "householdAvatar",
-            {"kind": "image", "image": "data:image/svg+xml;base64,PHN2Zz4="},
-            "a PNG, JPEG or WebP image",
-        ),
-        (
-            "householdAvatar",
-            {"kind": "image", "image": AT_MOST + "A"},
-            "an image of up to 256 KB",
-        ),
     ],
 )
 def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, words):
@@ -113,6 +97,24 @@ def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, words):
     assert (p.status, p.code, p.detail) == (422, "invalid-setting", f"{key}: {words}")
     [error] = p.errors
     assert (error.field, error.code, error.message) == (key, "invalid-setting", f"Must be {words}.")
+
+
+@pytest.mark.parametrize(
+    "image",
+    [None, "https://x/y.png", "data:image/svg+xml;base64,PHN2Zz4=", AT_MOST + "A"],
+)
+def test_an_image_avatar_refused_names_the_image_a_person_may_pick(image):
+    # S16.1: the household's in the words a user's is refused with (S12.2.16): its kind and the
+    # size of image picked, whatever the reason.
+    with pytest.raises(Problem) as e:
+        settings.coerce("householdAvatar", {"kind": "image", "image": image})
+    p = e.value
+    assert p.detail == "householdAvatar: a PNG, JPEG or WebP image of up to 192 KB"
+    [error] = p.errors
+    assert error.message == "Use a PNG, JPEG or WebP image of up to 192 KB."
+    assert settings.coerce("householdAvatar", {"kind": "image", "image": AT_MOST})["image"] == (
+        AT_MOST
+    )
 
 
 @pytest.mark.parametrize(

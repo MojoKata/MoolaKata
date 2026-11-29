@@ -5,9 +5,10 @@ import { html } from '../app/html.js';
 import { dev } from '../app/config.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
-import { ago, date, symbol } from '../kit/format.js';
+import { ago, date, initials, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { HouseholdAvatar, useTitle } from '../components/frame.js';
+import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
@@ -42,6 +43,8 @@ import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 /** A year, by which the recovery phrase's check is due again (S15.6). */
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
+/** The sections in S16's order: as numbered, but Storage follows Backups and Connector follows
+ * Linked servers. */
 const SECTIONS = /** @type {[string, string][]} */ ([
   ['general', 'General'],
   ['email', 'Email (SMTP)'],
@@ -50,9 +53,9 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['passwords', 'Passwords'],
   ['prices', 'Prices'],
   ['bitcoin', 'Bitcoin'],
+  ['imports', 'Imports'],
   ['links', 'Linked Servers'],
   ['connector', 'Connector'],
-  ['imports', 'Imports'],
   ['receipts', 'Receipts'],
   ['tax-tables', 'Tax Tables'],
   ['backups', 'Backups'],
@@ -153,6 +156,9 @@ const KEYS = /** @type {{ [section: string]: string[] }} */ ({
  */
 function Plain({ section }) {
   const res = useApi('/settings');
+  // A file picked for the household's avatar that isn't an image: said at the avatar, and the
+  // avatar left as it was.
+  const [pickErr, setPickErr] = useState('');
   const v = /** @type {any} */ (res.data);
   const keys = KEYS[section] || KEYS.imports;
   const fd = useSettingsDraft(v, keys);
@@ -180,6 +186,26 @@ function Plain({ section }) {
     `;
   if (section === 'general') {
     const av = f.householdAvatar || { kind: 'initials', initials: '', color: '#3b7a57' };
+    const saved = v.values?.householdAvatar;
+    const image = av.kind === 'image';
+    const avErr = errAt(e, 'householdAvatar');
+    const pick = (/** @type {any} */ ev) => {
+      const file = ev.currentTarget.files?.[0];
+      ev.currentTarget.value = '';
+      if (!file) return;
+      squareAvatar(file).then((url) => {
+        setPickErr('');
+        setF({ ...f, householdAvatar: { kind: 'image', image: url } });
+      }, () => setPickErr(NOT_AN_IMAGE));
+    };
+    // Remove: back to the initials it had, or the household name's.
+    const remove = () =>
+      setF({
+        ...f,
+        householdAvatar: saved?.kind === 'initials'
+          ? saved
+          : { kind: 'initials', initials: initials(f.householdName || ''), color: '#3b7a57' },
+      });
     return form(
       ['serverName', 'householdName', 'householdAvatar', 'publicUrl'],
       html`
@@ -198,23 +224,34 @@ function Plain({ section }) {
             <${Input} value=${f.householdName}
               onInput=${set('householdName')} />
             </${Field}>
-            <div class="row">
-              <${Field} label="Household initials" id="household-initials" error=${errAt(
-                e,
-                'householdAvatar',
-              )}>
-                <${Input}
-                  value=${av.initials || ''} onInput=${(/** @type {string} */ x) =>
-                    setF({ ...f, householdAvatar: { ...av, kind: 'initials', initials: x } })} />
-                </${Field}>
-                <${Field} label="Household colour"
-                  id="household-colour"><input class="in" type="color" value=${av.color ||
-                    '#3b7a57'}
-                  onInput=${(/** @type {any} */ ev) =>
-                    setF({
-                      ...f,
-                      householdAvatar: { ...av, kind: 'initials', color: ev.currentTarget.value },
-                    })} /></${Field}></div>
+            <div class="field"><label for="f-household-avatar">Household avatar</label>
+              <div class="hh-row"><${HouseholdAvatar} house=${{
+                name: f.householdName,
+                avatar: av,
+              }} /><label class="btn sm">Change Avatar<input
+                id="f-household-avatar" class="sr-only" type="file"
+                accept="image/png,image/jpeg,image/webp" onChange=${pick} /></label>${image
+                  ? html`<button type="button" class="btn sm" onClick=${remove}>Remove</button>`
+                  : null}</div>
+              ${pickErr || (image && avErr)
+                ? html`<div class="err">${pickErr || avErr}</div>`
+                : null}</div>
+            ${image ? null : html`
+              <div class="row">
+                <${Field} label="Household initials" id="household-initials" error=${avErr}>
+                  <${Input}
+                    value=${av.initials || ''} onInput=${(/** @type {string} */ x) =>
+                      setF({ ...f, householdAvatar: { ...av, kind: 'initials', initials: x } })} />
+                  </${Field}>
+                  <${Field} label="Household colour"
+                    id="household-colour"><input class="in" type="color" value=${av.color ||
+                      '#3b7a57'}
+                    onInput=${(/** @type {any} */ ev) =>
+                      setF({
+                        ...f,
+                        householdAvatar: { ...av, kind: 'initials', color: ev.currentTarget.value },
+                      })} /></${Field}></div>
+            `}
               <${Field} label="Public URL" error=${errAt(e, 'publicUrl')}><${Input} value=${f
                 .publicUrl || ''}
                 onInput=${set(

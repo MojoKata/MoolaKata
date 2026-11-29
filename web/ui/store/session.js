@@ -1,8 +1,6 @@
 // Who is signed in, and the household, from GET /ui/api/session.
 import { signal } from '@preact/signals';
 import { api } from '../api/client.js';
-import { Draft, Record } from '../app/draft.js';
-import { FIELDS } from '../api/fields.js';
 
 /** @type {import('@preact/signals').Signal<any>} */
 export const session = signal(null);
@@ -55,30 +53,4 @@ async function needsAdmin() {
 /** @param {any} info */
 export function setSession(info) {
   session.value = info;
-}
-
-/** The user's own record, as the theme toggle changes it. */
-class ThemeRec extends Record {
-  /** @override */
-  static prefix = 'User';
-  /** @override */
-  static fields = FIELDS.UserRecord;
-}
-
-/**
- * Keep the theme with the profile too, so a new browser starts with it.
- * @param {string} theme
- */
-export async function saveTheme(theme) {
-  try {
-    const profile = await api.get('/profile');
-    if (profile.theme === theme) return;
-    // One field of the user's own record, a draft saved at once as every change (S13.8.11).
-    const draft = new Draft();
-    draft.load(ThemeRec, { id: profile.id, version: profile.version, theme: profile.theme })
-      .set('theme', theme);
-    await draft.save();
-  } catch {
-    // the browser still remembers it
-  }
 }
