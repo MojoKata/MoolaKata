@@ -130,7 +130,7 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
 
 
 def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household):
-    from test_receipts import png
+    from test_receipts import png  # a colour of its own: the same file is the same receipt
 
     h = household
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
@@ -157,7 +157,8 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     shares = page.locator(f'{DIALOG} .list-item:has-text("Shares")').inner_text()
     assert re.sub(r"\s+", " ", shares).startswith("Shares 2 VTI · basis $")
     page.set_input_files(
-        "#f-ack-files", files=[{"name": "ack.png", "mimeType": "image/png", "buffer": png()}]
+        "#f-ack-files",
+        files=[{"name": "ack.png", "mimeType": "image/png", "buffer": png((10, 140, 60))}],
     )
     wait(page, f'{DIALOG} label:has-text("1 acknowledgement to keep on Save")', problems)
     page.click(f"{DIALOG} footer button.primary")

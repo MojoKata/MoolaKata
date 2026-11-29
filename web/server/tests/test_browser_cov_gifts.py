@@ -98,7 +98,7 @@ def test_upcoming_shows_today_tomorrow_and_the_reminder_and_adds_a_gift_from_one
 
 
 def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, household, max_plan):
-    from test_receipts import png
+    from test_receipts import png  # a colour of its own: the same file is the same receipt
 
     h = household
     made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{TODAY - dt.timedelta(days=2)}",
@@ -132,7 +132,8 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
     # Its cost is the purchase's, until one is typed.
     assert page.input_value(f"{DIALOG} #f-cost") == "45.00"
     page.set_input_files(
-        "#f-gift-files", files=[{"name": "train.png", "mimeType": "image/png", "buffer": png()}]
+        "#f-gift-files",
+        files=[{"name": "train.png", "mimeType": "image/png", "buffer": png((90, 60, 200))}],
     )
     wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach a receipt (1)")', problems)
     page.click(f"{DIALOG} footer button.primary")
