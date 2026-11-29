@@ -10,7 +10,7 @@ import pytest
 
 from moolakata import exactjson
 from moolakata.dev import seed
-from moolakata.ui.profile import AVATAR, AVATAR_MAX
+from moolakata.settings import AVATAR_IMAGE, AVATAR_MAX
 
 BUILD = Path(__file__).resolve().parents[2] / "ui" / "mockup" / "build.py"
 spec = importlib.util.spec_from_file_location("mockup_build", BUILD)
@@ -98,4 +98,4 @@ def test_the_seeds_avatars_are_ones_profile_would_take():
     for name in ("jane", "john"):
         png = (seed.AVATARS / f"{name}.png").read_bytes()
         url = "data:image/png;base64," + base64.b64encode(png).decode()
-        assert AVATAR.match(url) and len(url) <= AVATAR_MAX, name
+        assert AVATAR_IMAGE.fullmatch(url) and len(url) <= AVATAR_MAX, name

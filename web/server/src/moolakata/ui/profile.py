@@ -3,7 +3,6 @@ S10.10), email, avatar, password, two-step sign-in, time zone, alert emails and 
 (S1.6.4). Assumptions, connections and access tokens come with their features."""
 
 import datetime as dt
-import re
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
@@ -21,8 +20,6 @@ from .deps import Caller, caller, recent_auth, server, set_cookie
 from .session import count_failure, guarded
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["profile"])
-AVATAR = re.compile(r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$")
-AVATAR_MAX = 256 * 1024
 
 
 class Relation(Model):
@@ -246,7 +243,8 @@ def change(s, u: User, body, sent: set[str]) -> None:
         fields.append("displayName")
     if "avatar" in sent:
         if body.avatar is not None and (
-            not AVATAR.match(body.avatar) or len(body.avatar) > AVATAR_MAX
+            not settings.AVATAR_IMAGE.fullmatch(body.avatar)
+            or len(body.avatar) > settings.AVATAR_MAX
         ):
             raise refuse("avatar", "avatar-invalid", "Use a PNG, JPEG or WebP image under 192 KB.")
         u.avatar = body.avatar

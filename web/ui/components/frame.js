@@ -65,8 +65,9 @@ const THEMES = /** @type {const} */ ({
   system: { next: 'dark', icon: 'palette', label: "Theme: the system's" },
 });
 
-/** @param {{ house: any }} p */
-function HouseholdAvatar({ house }) {
+/** A household's avatar: its image, or its initials on its colour (S16.1).
+ * @param {{ house: any }} p */
+export function HouseholdAvatar({ house }) {
   const av = house.avatar || {};
   if (av.kind === 'image') {
     return html`<span class="brand-av"><img src=${av.image} alt="" /></span>`;

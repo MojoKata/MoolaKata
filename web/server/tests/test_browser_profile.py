@@ -4,6 +4,7 @@ a new browser starts from the default, whatever another chose."""
 
 import pytest
 from browser import signed_in, wait
+from test_browser_settings_general import PNG
 
 from moolakata.dev.waits import until
 
@@ -40,4 +41,22 @@ def test_the_theme_is_this_browsers_and_saves_nothing(browser, household):
     assert other.evaluate(THEME) == "dark", "another browser keeps its own"
     assert problems == [] and more == []
     other.close()
+    page.close()
+
+
+def test_an_avatar_is_a_small_square_and_a_file_that_isnt_an_image_is_refused(browser, household):
+    # One rule with the household's (S16.1): picked, cut to a 128-pixel WebP square.
+    h = household
+    was = h.c.get("/ui/api/profile").json()["avatar"]
+    page, problems = signed_in(browser, h, "/ui/profile", "#f-display-name")
+    bad = {"name": "a.png", "mimeType": "image/png", "buffer": b"not an image"}
+    page.set_input_files("#f-avatar", files=[bad])
+    wait(page, '.err:has-text("Choose a PNG, JPEG or WebP image.")', problems)
+    page.set_input_files("#f-avatar", files=[{**bad, "buffer": PNG}])
+    page.wait_for_selector('.err:has-text("Choose a PNG")', state="detached")
+    page.get_by_role("button", name="Save", exact=True).first.click()
+    wait(page, '.toast:has-text("Saved")', problems)
+    got = h.c.get("/ui/api/profile").json()["avatar"]
+    assert got.startswith("data:image/webp;base64,") and got != was
+    assert problems == []
     page.close()

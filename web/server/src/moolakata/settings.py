@@ -184,8 +184,9 @@ def _address(v: Any) -> str | None:
     return v.strip()
 
 
-# A household's image avatar (S16.1): a PNG, JPEG or WebP image as a data URL of up to
-# 256 KB, the bound a user's avatar has, so what one server keeps its peers keep too (S11.3).
+# An image avatar, a user's (S12.2.16) or the household's (S16.1): a PNG, JPEG or WebP image as
+# a data URL of up to 256 KB, one bound for both, so what one server keeps its peers keep too
+# (S11.3).
 AVATAR_IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
 AVATAR_MAX = 256 * 1024
 

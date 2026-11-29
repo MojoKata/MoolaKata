@@ -16,6 +16,7 @@ import { useDialogGuide, useGuide } from '../components/help.js';
 import { loadSession, session } from '../store/session.js';
 import { AccessTokens } from '../components/tokens.js';
 import { Connections } from '../components/connections.js';
+import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { copied, num } from '../kit/dec.js';
 import { Record as Rec } from '../app/draft.js';
 import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form.js';
@@ -88,27 +89,10 @@ export default function Profile() {
   const pickAvatar = (/** @type {any} */ ev) => {
     const file = ev.currentTarget.files?.[0];
     if (!file) return;
-    const img = new Image();
-    img.onload = () => {
-      // Made small in the browser: a 128-pixel square.
-      const c = document.createElement('canvas');
-      c.width = c.height = 128;
-      const side = Math.min(img.width, img.height);
-      c.getContext('2d')?.drawImage(
-        img,
-        (img.width - side) / 2,
-        (img.height - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        128,
-        128,
-      );
-      rec.set('avatar', c.toDataURL('image/webp', 0.85));
-      URL.revokeObjectURL(img.src);
-    };
-    img.src = URL.createObjectURL(file);
+    squareAvatar(file).then(
+      (url) => rec.set('avatar', url),
+      () => rec.refuse('avatar', NOT_AN_IMAGE),
+    );
   };
   const birthday = rec.typed('birthday') ??
     DAY.show(rec.get('birthYear'), rec.get('birthMonth'), rec.get('birthDay'));
