@@ -3,8 +3,11 @@
 colour chosen for it, a record of the chooser's; its sidebar folded; its positions and a
 shared budget's tabs; and its Lock Now."""
 
+import re
+
 import pytest
 from devapp import api_items, visit
+from playwright.sync_api import expect
 
 from moolakata.dev.seed_links import words
 
@@ -20,7 +23,9 @@ def link(page) -> str:
 
 def opened(page, link: str) -> None:
     visit(page, f"/ui/linked/{link}/")
-    if page.locator(".locked-card").count():
+    locked = page.locator(".locked-card")
+    locked.or_(page.locator(".peer-strip")).first.wait_for()
+    if locked.count():
         page.fill("#f-access-key", words())
         page.get_by_role("button", name="Open").click()
     page.wait_for_selector(".peer-strip")
@@ -30,7 +35,7 @@ def test_a_locked_copy_refuses_words_that_arent_its_key_then_opens(page, link):
     visit(page, f"/ui/linked/{link}/")
     page.wait_for_selector(".locked-card")
     open_ = page.get_by_role("button", name="Open")
-    assert open_.is_disabled(), "nothing typed yet"
+    expect(open_).to_be_disabled()  # nothing typed yet
     page.fill("#f-access-key", "these are not the words of its key at all")
     open_.click()
     page.wait_for_selector("#f-access-key-err")
@@ -42,26 +47,40 @@ def test_a_locked_copy_refuses_words_that_arent_its_key_then_opens(page, link):
     assert page.problems == []
 
 
+HUE = {"teal": "#4fc6d6", "violet": "#a98bff"}
+
+
 def test_the_colour_chosen_for_the_window_is_kept(page, link):
-    """S12.10.3.2: a swatch chosen is the chooser's own record; the window takes it."""
+    """S12.10.3.2: a swatch chosen is saved as the chooser's own record, and the window reads
+    its state again and takes it; the dialog opened again shows it chosen. The window's
+    colour is what it reads, so each step waits for it there, never for the dialog alone."""
     opened(page, link)
     tile = page.locator(".user-tile").get_by_role("button", name="Colour for Jeremy & Candace")
+    window = page.locator(".app.peer")
+    dialog = page.locator(".dialog")
+
+    def chosen(colour: str) -> None:
+        tile.click()
+        expect(dialog.locator(".swatches")).to_be_visible()
+        with page.expect_response(
+            lambda r: r.url.endswith("/ui/api/save") and r.request.method == "POST"
+        ) as saved:
+            dialog.locator(f".swatch[aria-label={colour}]").click()
+        assert saved.value.ok, saved.value.text()
+        expect(dialog).to_have_count(0)
+        expect(window).to_have_attribute("style", re.compile(rf"--peer:\s*{HUE[colour]}"))
+
+    # A colour the same as the window's saves nothing: the test starts from another.
+    if HUE["violet"] in (window.get_attribute("style") or ""):
+        chosen("teal")
+    chosen("violet")
     tile.click()
-    page.wait_for_selector(".dialog .swatches")
-    was = page.locator(".dialog .swatch.on").get_attribute("aria-label")
-    choice = next(
-        k for k in page.locator(".dialog .swatch").evaluate_all(
-            "(bs) => bs.map((b) => b.getAttribute('aria-label'))") if k != was
-    )  # fmt: skip
-    page.locator(f".dialog .swatch[aria-label={choice}]").click()
-    page.wait_for_selector(".dialog", state="detached")
-    tile.click()
-    page.wait_for_selector(f".dialog .swatch.on[aria-label={choice}]")
-    if was:
-        page.locator(f".dialog .swatch[aria-label={was}]").click()
-    else:
-        page.locator(".dialog").get_by_role("button", name="Close").click()
-    page.wait_for_selector(".dialog", state="detached")
+    on = dialog.locator(".swatch.on")
+    expect(on).to_have_attribute("aria-label", "violet")
+    expect(on).to_have_attribute("aria-pressed", "true")
+    dialog.get_by_role("button", name="Close").click()
+    expect(dialog).to_have_count(0)
+    chosen("teal")
     assert page.problems == []
 
 
@@ -87,7 +106,7 @@ def test_its_positions_and_a_budgets_tabs_show(page, link):
     visit(page, f"/ui/linked/{link}/positions")
     page.wait_for_selector(".peer-strip")
     page.wait_for_selector('main .content h3:has-text("Mom\'s Retirement")')
-    assert page.locator("main .content h3", has_text="Joint checking").count() == 0
+    expect(page.locator("main .content h3", has_text="Joint checking")).to_have_count(0)
     page.wait_for_selector("main .content table.t tbody tr")
     for tab in ("month", "trends", "cash-flow", "recurring"):
         visit(page, f"/ui/linked/{link}/budget/{budget}/{tab}")

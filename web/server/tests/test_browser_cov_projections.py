@@ -8,6 +8,7 @@ import re
 import pytest
 from browser import PASSWORD, SAVED_TOAST, client, made, open_page, signed_in, wait
 from edits import make, remove, share
+from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_projections")]
 
@@ -102,7 +103,7 @@ def test_an_education_scenarios_cost_typed_and_what_it_is_built_on(browser, hous
         assert page.locator("#f-cost").count() == 0
         page.locator("#f-cost-basis").select_option("typed")
         page.locator("#f-cost").fill("31000")
-        assert page.locator("#f-typed-amount").input_value() in ("5,000.00", "5000", "5,000")
+        expect(page.locator("#f-typed-amount")).to_have_value(re.compile(r"^5,?000(\.00)?$"))
         page.locator("#f-typed-amount").fill("7500")
         portfolio = f"portfolio:{h.extra['portfolio']['id']}"
         page.locator("#f-built-on").select_option(portfolio)
