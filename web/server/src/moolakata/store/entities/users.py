@@ -17,7 +17,6 @@ class User(Record):
     needsSetup: bool = False
     avatar: str | None = None
     timeZone: str = "auto"
-    theme: str = "dark"
     personId: str
     alertEmails: str = "daily"
     bitcoinUnit: str = "btc"

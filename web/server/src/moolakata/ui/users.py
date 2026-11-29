@@ -214,7 +214,6 @@ class UserRecord(Model):
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
     avatar: str | None = None
-    theme: str = "system"
     birthMonth: int | None = None
     birthDay: int | None = None
     birthYear: int | None = None

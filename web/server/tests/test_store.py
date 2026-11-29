@@ -1929,6 +1929,40 @@ def test_0077_keeps_a_loans_rows_an_import_left_out_beside_the_imports_made_befo
     engine.dispose()
 
 
+def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
+    """S12.1.1, S17.3.7: the theme is each browser's, so a user's record keeps none; every user
+    is kept with everything else they had, and their indexes and references with them."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0077")
+        conn.commit()
+        q = conn.exec_driver_sql
+        uid = _jane_at(conn, made)
+        q("UPDATE \"User\" SET theme = 'light', \"bitcoinUnit\" = 'sats', avatar = 'a'")
+        acct = ids.new_id("Acct")
+        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
+          "VALUES (?, ?, 'Checking', 'checking', ?, ?)", (acct, uid, made, made))  # fmt: skip
+        before = q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all()
+        conn.commit()
+
+    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+        cols = [r[1] for r in q('PRAGMA table_xinfo("User")').all()]
+        assert "theme" not in cols and "bitcoinUnit" in cols
+        assert q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all() == (
+            before)  # fmt: skip
+        indexes = {r[0] for r in q("SELECT name FROM sqlite_master WHERE type = 'index' "
+                                   "AND tbl_name = 'User'").all()}  # fmt: skip
+        assert {"ux_User_username", "ux_User_email", "ux_User_personId"} <= indexes
+        assert q("PRAGMA foreign_key_check").fetchall() == []
+    engine.dispose()
+
+
 def test_a_failed_write_names_no_value_it_was_given(store):
     # S13.7.9: the engines hide statement parameters, so a failed write logs no value.
     from sqlalchemy.exc import IntegrityError

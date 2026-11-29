@@ -8,7 +8,7 @@ import { dev, mockup, version } from '../app/config.js';
 import { ago, initials } from '../kit/format.js';
 import { badges, changes, updated } from '../app/stream.js';
 import { api } from '../api/client.js';
-import { saveTheme, session } from '../store/session.js';
+import { session } from '../store/session.js';
 import { applyTheme, collapsed, helpOpen, privacy, theme } from '../store/prefs.js';
 import { Icon } from '../kit/icon.js';
 import { Avatar } from '../kit/bits.js';
@@ -209,7 +209,6 @@ export function Frame({ children, onSignOut }) {
           onClick=${() => {
     theme.value = /** @type {any} */ (themeNow.next);
     applyTheme();
-    saveTheme(themeNow.next);
   }}><${Icon} name=${themeNow.icon} /></button>
       </div>
     </aside>

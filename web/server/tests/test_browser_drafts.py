@@ -1618,15 +1618,11 @@ def test_a_tax_books_account_left_out_and_counted_again(browser, household):
 
 
 def test_a_choice_that_takes_effect_when_made_saves_its_record(browser, household):
-    # The theme toggle (one field of the user's own record) and a link setting typed (a
-    # setting's record), each a draft saved at once: the release is a duration in S16.9's
-    # range (S12.13), saved when Enter is pressed and shown back as one; one out of it is
-    # marked, never saved.
+    # A link setting typed (a setting's record), a draft saved at once: the release is a
+    # duration in S16.9's range (S12.13), saved when Enter is pressed and shown back as one;
+    # one out of it is marked, never saved.
     h = household
     page, problems = signed_in(browser, h, "/ui/settings/links", "#f-link-release")
-    before = h.c.get("/ui/api/profile").json()["theme"]
-    page.click('button[aria-label^="Theme: "]')
-    until(page, lambda: h.c.get("/ui/api/profile").json()["theme"] != before, what="theme saved")
     assert page.input_value("#f-link-release") == "1h"
     page.fill("#f-link-release", "90m")
     page.press("#f-link-release", "Enter")

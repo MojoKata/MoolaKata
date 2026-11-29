@@ -13649,10 +13649,6 @@
             "title": "Needssetup",
             "type": "boolean"
           },
-          "theme": {
-            "title": "Theme",
-            "type": "string"
-          },
           "timeZone": {
             "title": "Timezone",
             "type": "string"
@@ -13676,7 +13672,6 @@
           "needsSetup",
           "timeZone",
           "zone",
-          "theme",
           "bitcoinUnit"
         ],
         "title": "Me",
@@ -20226,7 +20221,6 @@
               "tax-tag-invalid",
               "term-invalid",
               "testnet",
-              "theme-invalid",
               "time-zone-kept",
               "token-fixed",
               "token-refused",
@@ -20778,7 +20772,6 @@
                   "tax-tag-invalid",
                   "term-invalid",
                   "testnet",
-                  "theme-invalid",
                   "time-zone-kept",
                   "token-fixed",
                   "token-refused",
@@ -20989,10 +20982,6 @@
               }
             ]
           },
-          "theme": {
-            "title": "Theme",
-            "type": "string"
-          },
           "timeZone": {
             "title": "Timezone",
             "type": "string"
@@ -21022,7 +21011,6 @@
           "avatar",
           "timeZone",
           "zone",
-          "theme",
           "personId",
           "sex",
           "birthMonth",
@@ -28749,11 +28737,6 @@
             "title": "Shownprojectionids",
             "type": "array",
             "uniqueItems": true
-          },
-          "theme": {
-            "default": "system",
-            "title": "Theme",
-            "type": "string"
           },
           "username": {
             "title": "Username",

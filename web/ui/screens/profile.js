@@ -1,5 +1,6 @@
 // Profile (requirements S12.2.16): name, sex, birthday and relationships (S10.10), email,
-// avatar, password, two-step sign-in (S10.1.6), time zone, theme and alert emails.
+// avatar, password, two-step sign-in (S10.1.6), time zone, alert emails, the bitcoin unit
+// (S1.6.4) and connections (S18.6.4). The theme is the sidebar's, each browser's (S12.1.1).
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -12,7 +13,6 @@ import { toast } from '../kit/toast.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { ModelsChart } from '../charts/chart.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
-import { applyTheme, theme } from '../store/prefs.js';
 import { loadSession, session } from '../store/session.js';
 import { AccessTokens } from '../components/tokens.js';
 import { Connections } from '../components/connections.js';
@@ -116,8 +116,6 @@ export default function Profile() {
     <div class="grid g2" style=${{ alignItems: 'start' }}>
       <${DraftForm} f=${fd} class="card" where="Profile" what="Your profile"
         saved=${() => {
-          theme.value = rec.get('theme');
-          applyTheme();
           toast('Saved');
           res.reload();
           loadSession();
@@ -141,10 +139,6 @@ export default function Profile() {
           ${zrec.isChanged('timeZone')
             ? html`<${RecField} rec=${zrec} name="since" label="Since when?" id="since-when" />`
             : null}
-          <${RecField} rec=${rec} name="theme" label="Theme" options=${[['dark', 'Dark'], [
-            'light',
-            'Light',
-          ], ['system', "The system's"]]} />
           <div class="row">
             <${RecField} rec=${rec} name="sex" label="Sex" options=${[['female', 'Female'], [
               'male',

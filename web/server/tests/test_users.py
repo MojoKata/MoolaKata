@@ -751,14 +751,15 @@ def test_profile_changes_are_checked_and_versioned(server):
     c = sign_in(server, "joy")
     p = c.get("/ui/api/profile").json()
     assert p["timeZone"] == "auto" and p["zone"]
-    r = change(c, "User", p, theme="light", birthYear=1979)
-    assert saved(r)["theme"] == "light" and saved(r)["version"] == p["version"] + 1
-    r = change(c, "User", p, theme="dark")
+    r = change(c, "User", p, alertEmails="none", birthYear=1979)
+    assert saved(r)["alertEmails"] == "none" and saved(r)["version"] == p["version"] + 1
+    r = change(c, "User", p, alertEmails="each")
     assert r.status_code == 412
     v = r.json()["current"][0]["current"]["version"]
     for bad in (
         {"avatar": "javascript:alert(1)"},
-        {"theme": "neon"},
+        {"alertEmails": "hourly"},
+        {"bitcoinUnit": "bits"},
         {"birthYear": 1200},
     ):
         r = change(c, "User", {"id": p["id"], "version": v}, **bad)
@@ -772,7 +773,7 @@ def test_a_users_profile_is_theirs_and_their_email_changes_by_request(server, ad
     row = next(
         u for u in admin_client.get("/ui/api/users").json()["items"] if u["username"] == "kit"
     )
-    r = change(admin_client, "User", row, theme="light")
+    r = change(admin_client, "User", row, alertEmails="none")
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "own-profile"
     p = kit.get("/ui/api/profile").json()
     assert change(kit, "User", p, email="kit@else.lan").status_code == 403

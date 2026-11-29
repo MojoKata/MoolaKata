@@ -609,7 +609,6 @@ export const FIELDS = {
     active: {"type": "bool"},
     groupIds: {"type": "list", "items": {"type": "ref", "prefix": "Group"}, "set": true},
     avatar: {"type": "text", "nullable": true},
-    theme: {"type": "text"},
     birthMonth: {"type": "int", "nullable": true},
     birthDay: {"type": "int", "nullable": true},
     birthYear: {"type": "int", "nullable": true},

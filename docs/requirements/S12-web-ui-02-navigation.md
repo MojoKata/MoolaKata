@@ -92,6 +92,6 @@
    15. **Users and Groups**, **Settings** (admins);
    16. the user tile's avatar and name are an entry of the navigation like the others (no
        menu, no underline), opening **Profile** (name, sex, birthday, relationships (S10.10),
-       email, avatar, password, two-step, alert emails, time zone (S14.9), assumptions for
-       projections (S6.3), access tokens). Profile's top bar holds **Sign Out**, where every
+       email, avatar, password, two-step, alert emails, time zone (S14.9), the bitcoin unit
+       (S1.6.4), assumptions for projections (S6.3), Connections (S18.6.4), access tokens). Profile's top bar holds **Sign Out**, where every
        other screen shows the prices' age.
