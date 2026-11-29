@@ -1,7 +1,7 @@
 // Settings › Linked Servers (requirements S11.1, S11.7): invite a server or enter its code,
 // approve a request after comparing fingerprints, pause, resume, pull now or end a link, and
 // each linked server's users.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { finished } from '../api/jobs.js';
@@ -111,8 +111,8 @@ export function LinksSection() {
   const pause = (/** @type {any} */ l) =>
     openDialog(PauseDialog, { link: l }).then((x) => x && res.reload());
   // Lock Now and Reset Copy, the password asked for again when the server wants it (S13.7.2).
-  // A reset shows the new words at once, in Create the Access Key's dialog (S11.9.8); closed
-  // without them, the copy is left with no key, and Create the Access Key makes one.
+  // A reset shows the new words at once, in Create the Access Key's dialog (S11.9.8), which
+  // makes the key as it opens: closed before they show, Create the Access Key makes one.
   const copyAct = useSubmit(async (/** @type {any} */ l, /** @type {string} */ what) => {
     const out = await withReauth(() => api.post(`/settings/links/${l.id}/${what}`));
     if (what === 'lock') {
@@ -123,18 +123,36 @@ export function LinksSection() {
     const job = await finished(out.id, 'The reset is taking too long; it carries on.');
     res.reload();
     if (job.state === 'failed') throw new Error(job.error?.message || 'The reset failed.');
-    if (await openDialog(CopyKey, { link: l })) {
+    const saved = await openDialog(CopyKey, { link: l });
+    if (saved) {
       toast(`Copy deleted; new access key made; pulling everything again from ${l.peerName}`);
-      res.reload();
     }
+    res.reload();
   });
   // What is typed in Release linked keys after, until it is saved (S16.9).
   const [releaseShown, setRelease] = useState(/** @type {string | null} */ (null));
+  // What a save sent, until the settings read again say so: Enter and then leaving the field
+  // commit the same value twice, and the second must not save it again with the old version.
+  const releasing = useRef(/** @type {number | null} */ (null));
   const release = useSubmit(async (/** @type {number} */ minutes) => {
-    await saveSetting(s.data, 'linkReleaseMinutes', minutes);
+    releasing.current = minutes;
+    try {
+      await saveSetting(s.data, 'linkReleaseMinutes', minutes);
+    } catch (e) {
+      releasing.current = null;
+      throw e;
+    }
     toast('Saved');
     s.reload();
   });
+  /** The duration typed, committed: saved when it reads and differs. @param {string} v @param {boolean} ok */
+  const commitRelease = (v, ok) => {
+    const d = parseDuration(v);
+    const now = releasing.current ?? values.linkReleaseMinutes;
+    if (ok && 'minutes' in d && d.minutes !== now) {
+      release.run(d.minutes).then(() => setRelease(null)).catch(() => {});
+    }
+  };
   if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;
   if (!v || !values || !rec) return html`<${Loading} />`;
   const live = v.links.filter((/** @type {any} */ l) => l.state !== 'ended');
@@ -294,7 +312,15 @@ export function LinksSection() {
         : null}
       <${FormError} error=${act.error} />
     </div>
-    ${copies(live, values, res.reload, copyAct, release, [releaseShown, setRelease], fmt)}
+    ${copies(
+      live,
+      values,
+      res.reload,
+      copyAct,
+      release,
+      [releaseShown, setRelease, commitRelease],
+      fmt,
+    )}
     ${live.filter((/** @type {any} */ l) => l.outgoing.length).map((/** @type {any} */ l) =>
       html`<div class="card mt"><h3 data-help="outgoing">Shared from Here with ${l.peerName}</h3>
         ${
@@ -416,11 +442,12 @@ const size = (n) =>
  * access key, Lock now and Reset copy (`act`, given the link), and how long an unused copy
  * stays unlocked.
  * @param {any[]} live @param {any} values @param {() => void} reload @param {any} act
- * @param {any} release @param {[string | null, (v: string | null) => void]} typed what is
- * typed in the release's field until it is saved @param {import('../kit/formats.js').Fmt} fmt
+ * @param {any} release @param {[string | null, (v: string | null) => void,
+ *   (v: string, ok: boolean) => void]} typed what is typed in the release's field until it
+ * is saved, and its commit @param {import('../kit/formats.js').Fmt} fmt
  */
 function copies(live, values, reload, act, release, typed, fmt) {
-  const [releaseShown, setRelease] = typed;
+  const [releaseShown, setRelease, commit] = typed;
   const rows = live.filter((l) => l.linkedCopy);
   return html`
     <div class="card mt">
@@ -494,12 +521,7 @@ function copies(live, values, reload, act, release, typed, fmt) {
       <${Field} label="Release linked keys after" id="link-release">
         <${TypedInput} kind="duration" min="5m" max="1d" reset=${{ value: '1h', label: '1h' }}
           placeholder="ex: 1h" value=${releaseShown ?? formatDuration(values.linkReleaseMinutes)}
-          onInput=${setRelease} onCommit=${(/** @type {string} */ v, /** @type {boolean} */ ok) => {
-            const d = parseDuration(v);
-            if (ok && 'minutes' in d && d.minutes !== values.linkReleaseMinutes) {
-              release.run(d.minutes).then(() => setRelease(null)).catch(() => {});
-            }
-          }} />
+          onInput=${setRelease} onCommit=${commit} />
       </${Field}>
       <${FormError} error=${act.error || release.error} />
     </div>
@@ -525,7 +547,8 @@ function CopyKey({ close, link }) {
       onSubmit=${() => saved && close(true)} note="They are shown once."
       footer=${html`
         <button type="button" class="btn" disabled=${!words} onClick=${() =>
-          navigator.clipboard?.writeText((words || []).join(' ')).then(() =>
+          // Off until the words are there.
+          navigator.clipboard?.writeText(/** @type {string[]} */ (words).join(' ')).then(() =>
             toast('Copied')
           )}>Copy</button>
         <button class="btn primary" disabled=${!saved}>Done, Words Saved</button>

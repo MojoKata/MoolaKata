@@ -69,8 +69,7 @@ words open them, and applied when it is next unlocked), when its key was made an
 unlocked it. **Lock Now**
 locks it at once. **Reset Copy** (if the words are lost) deletes the copy and makes a new access
 key, showing its words once as **Create the Access Key** does, and everything is pulled again from
-the other server, where nothing was lost. Closed without saving the words, the copy is left with no
-key until **Create the Access Key** makes one.
+the other server, where nothing was lost.
 
 ## Release linked keys after {#link-release}
 
