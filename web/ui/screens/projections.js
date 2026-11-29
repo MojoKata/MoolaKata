@@ -78,7 +78,7 @@ export default function Projections({ id }) {
     openDialog(NewProjection, {}).then((p) => {
       if (p) {
         list.reload();
-        location.assign(`/ui/projections/${p.id}`);
+        loc.route(`/ui/projections/${p.id}`);
       }
     });
   const comparing = id === 'compare';

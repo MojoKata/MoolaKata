@@ -332,7 +332,8 @@ def change_password(body: PasswordChange, request: Request, c: Caller = Depends(
                 with srv.db.tx(user=c.id) as s:
                     count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
             raise
-    srv.events.end_user(c.id, "signed-out")
+    # This browser goes on with its fresh session: its stream is not told the old one ended.
+    srv.events.end_user(c.id, "signed-out", keep=c.session.tokenHash)
     set_cookie(request, token)
     return Response(status_code=204)
 

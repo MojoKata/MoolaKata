@@ -30,6 +30,24 @@ def test_the_new_count_after_an_entry_not_found_is_zero(server):
     assert c.get("/ui/api/activity/newer", params=gone).json() == {"count": 0}
 
 
+def test_the_new_count_of_a_filtered_list_counts_what_the_filter_keeps(server):
+    """S12.1.3: filtered by an account or a person, the +N new pill counts the entries that
+    list would show, not every entry since."""
+    jane = make_user(server, "jane")
+    john = make_user(server, "john")
+    c = sign_in(server, "jane")
+    hers = new_account(c, name="Hers")
+    first = c.get("/ui/api/activity", params={"account": hers["id"]}).json()["items"][0]["id"]
+    new_account(c, name="Other", mask="2222")
+    assert c.get("/ui/api/activity/newer", params={"since": first}).json()["count"] > 0
+    only = {"since": first, "account": hers["id"]}
+    assert c.get("/ui/api/activity/newer", params=only).json() == {"count": 0}
+    by = {"since": first, "person": john.id}
+    assert c.get("/ui/api/activity/newer", params=by).json() == {"count": 0}
+    by = {"since": first, "person": jane.id}
+    assert c.get("/ui/api/activity/newer", params=by).json()["count"] > 0
+
+
 def test_an_entry_names_a_person_until_they_are_deleted(server):
     """A person an entry is about is named while they stand, and not once deleted."""
     from moolakata import people

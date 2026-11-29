@@ -1,0 +1,92 @@
+"""Activity (requirements S10.8), in headless Chromium: the account filter, who an entry names
+(a person, MoolaKata itself, the host), the +N New pill once an entry arrives, and the screen's
+empty and failed states."""
+
+import re
+
+import httpx
+import pytest
+from browser import Household, client, made, signed_in, wait
+from edits import make
+
+pytestmark = pytest.mark.browser
+
+ROWS = "main table.t tbody tr"
+# The list itself, not its count of newer entries.
+LIST = re.compile(r"/ui/api/activity\?")
+
+
+def host_socket(h: Household, tmp_path_factory) -> str:
+    """The shared server's host-commands socket (S13.6), beside the config it was started with."""
+    port = h.base.rsplit(":", 1)[1]
+    for config in tmp_path_factory.getbasetemp().glob("*/moolakata.toml"):
+        if f"port = {port}\n" in config.read_text():
+            return str(config.parent / "run" / "sock")
+    raise AssertionError(f"no config for {h.base}")
+
+
+def test_who_an_entry_names_a_person_moolakata_or_the_host(browser, household, tmp_path_factory):
+    h = household
+    # A sign-in that fails is MoolaKata's own entry; a backup made on the host, the host's.
+    with client(h.base) as anon:
+        r = anon.post("/ui/api/session", json={"login": "nobody-here", "password": "wrong one"})
+        assert r.status_code == 401, r.text
+    transport = httpx.HTTPTransport(uds=host_socket(h, tmp_path_factory))
+    with httpx.Client(transport=transport, base_url="http://host", timeout=60) as host:
+        assert host.post("/host/backup").status_code == 200
+    page, problems = signed_in(browser, h, "/ui/activity", ROWS)
+    host_row = page.locator(ROWS, has_text="A backup was made on the host")
+    assert host_row.first.locator(".pill").inner_text() == "On the host"
+    failed = page.locator(ROWS, has_text="A sign-in as something failed")
+    assert failed.first.locator(".pill").inner_text() == "MoolaKata"
+    # A person's entry carries their avatar and name, never a pill.
+    mine = page.locator(ROWS, has_text="Admin").first
+    assert mine.locator(".mark").inner_text().split() == ["A", "Admin"]
+    assert mine.locator(".pill").count() == 0
+    assert problems == []
+    page.close()
+
+
+def test_an_account_chosen_shows_its_entries_alone_and_none_says_nothing_yet(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/activity", ROWS)
+    names = page.eval_on_selector_all("#f-account option", "os => os.map((o) => o.textContent)")
+    assert names[0] == "Everything" and "Checking" in names
+    with page.expect_response(lambda r: "account=" + h.checking["id"] in r.url):
+        page.select_option("#f-account", label="Checking")
+    wait(page, ROWS, problems)
+    texts = page.locator(f"{ROWS} td:nth-child(3)").all_inner_texts()
+    assert texts and all("Checking" in t for t in texts), texts
+    # Nothing new about it arrived: the entries since about other accounts aren't counted.
+    assert page.locator("button.pill.new").count() == 0
+    # An account with no entry about it: none of its own shows.
+    page.route(LIST, lambda route: route.fulfill(json={"items": [], "total": 0}))
+    page.select_option("#f-account", label="Savings")
+    wait(page, 'main .empty:has-text("Nothing yet")', problems)
+    assert page.locator("main table.t").count() == 0
+    assert problems == []
+    page.close()
+
+
+def test_an_entry_made_meanwhile_shows_new_and_its_pill_brings_it_in(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/activity", ROWS)
+    made(make(h.c, "Acct", name="Activity newer", type="checking"))
+    wait(page, 'button.pill.new:has-text("New")', problems)
+    assert page.locator("button.pill.new").inner_text() == "+1 New"
+    page.click("button.pill.new")
+    wait(page, f'{ROWS}:has-text("made the account Activity newer")', problems)
+    assert page.locator("button.pill.new").count() == 0
+    assert problems == []
+    page.close()
+
+
+def test_activity_that_fails_to_load_says_so(browser, household):
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route(LIST, lambda route: route.fulfill(status=500, json={}))
+    page.goto(h.base + "/ui/activity")
+    wait(page, "main .notice.bad", problems)
+    assert page.locator(".pager").count() == 0
+    assert [p for p in problems if "500 for" not in p] == []
+    page.close()

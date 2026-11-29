@@ -6,7 +6,7 @@ two part marked; a reserve held in no account reads *in the budget's accounts*."
 from decimal import Decimal
 
 import pytest
-from browser import Household, months_back, signed_in
+from browser import Household, months_back, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -42,7 +42,8 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
         browser, h, f"/ui/budgets/{h.budget['id']}/compare", f"{TABLE} >> text=Total"
     )
     page.select_option("#f-compared-with", h.envelope["id"])
-    page.wait_for_selector(f"{TABLE} >> text=To Budget")
+    # Settled on the envelope budget's answer: the one first compared may have a To Budget too.
+    wait(page, f"{TABLE} >> text=To Budget", problems)
     shown = {cells(page, r)[0]: cells(page, r) for r in page.locator(f"{TABLE} tbody tr").all()}
     # The reserve: its Left is its balance, unsigned, with its pill; the other budget plans
     # nothing there, so the two part.

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { Amt } from '../kit/amount.js';
+import { Dec } from '../kit/dec.js';
 import { canAdd } from '../app/draft.js';
 import { api } from '../api/client.js';
 import { changes } from '../app/stream.js';
@@ -769,10 +770,10 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
                 ? html`<span class="pill">${
                   p.instrumentId || p.cash ? 'checked' : 'not matched'
                 }</span>`
-                : Number(p.difference) === 0
+                : Dec.of(p.difference).isZero()
                 ? html`<span class="pill"><${Icon} name="check" /> matches</span>`
-                : html`<span class="pill warn">${String(p.difference).replace(/^-/, '')} ${
-                  Number(p.difference) > 0 ? 'short' : 'over'
+                : html`<span class="pill warn">${Dec.of(p.difference).abs()} ${
+                  Dec.of(p.difference).sign() > 0 ? 'short' : 'over'
                 }</span>`}</td>
             </tr>${p.hint
               ? html`

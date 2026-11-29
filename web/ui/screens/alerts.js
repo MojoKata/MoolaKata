@@ -36,7 +36,6 @@ export default function Alerts() {
       toast('Dismissed for you');
       res.reload();
     }, (e) => toast(e.message));
-  // A fix made from the alert itself, beside its link (Leave Them Out, S1.9.3).
   // A fix made from the alert itself: the records its path lists, deleted in one save (Leave
   // Them Out, S1.9.3).
   const act = (/** @type {any} */ a) =>

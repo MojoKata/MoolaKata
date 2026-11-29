@@ -85,7 +85,8 @@ export default function Budgets({ id, tab }) {
   useTitle('Budgets');
   // `?month=YYYY-MM` opens that month (S12.2.6): a tour's link to a plan line or a move. Once
   // for each address, so the month list still moves it afterwards.
-  const asked = useLocation().query.month;
+  const { query, route } = useLocation();
+  const asked = query.month;
   if (asked && asked !== applied && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked)) {
     applied = asked;
     shown.value = asked;
@@ -113,7 +114,7 @@ export default function Budgets({ id, tab }) {
         await openDialog(EstimateDialog, { b, month: monthKey(now), months: b.estimate });
       }
       list.reload();
-      location.assign(`/ui/budgets/${b.id}/month`);
+      route(`/ui/budgets/${b.id}/month`);
     });
   if (!budgets.length) {
     if (current === 'categories') return html`<${CategoriesTab} />`;
@@ -136,7 +137,7 @@ export default function Budgets({ id, tab }) {
       </select>
       <select class="in" style=${{ maxWidth: '220px' }} aria-label="Budget" id="f-budget"
         value=${b.id} onChange=${(/** @type {any} */ e) =>
-          location.assign(`/ui/budgets/${e.currentTarget.value}/${current}`)}>
+          route(`/ui/budgets/${e.currentTarget.value}/${current}`)}>
         ${budgets.map((x) =>
           html`<option value=${x.id}>${x.name}${x.access.mine ? '' : ` (${x.ownerName})`}${
             x.active ? ' (active)' : ''
@@ -665,6 +666,7 @@ function Review({ b }) {
  * @param {{ budgets: any[], reload: () => void }} p
  */
 function BudgetList({ budgets, reload }) {
+  const { route } = useLocation();
   const active = budgets.find((x) => x.active);
   const item = (/** @type {any} */ x) =>
     html`
@@ -686,7 +688,9 @@ function BudgetList({ budgets, reload }) {
             )}>Make Active</button>`}
         <button type="button" class="btn sm" onClick=${() =>
           openDialog(CopyDialog, { b: x }).then((y) => {
-            if (y) location.assign(`/ui/budgets/${y.id}/month`);
+            if (!y) return;
+            reload();
+            route(`/ui/budgets/${y.id}/month`);
           })}>Copy as Scenario…</button>
       </div>
     `;
@@ -1645,9 +1649,17 @@ function BudgetSettingsDialog({ close, b }) {
     const draft = f.draft;
     if (!draft || !rec) return;
     const first = month === 'start' ? null : month;
+    // One added here and still wanted keeps what was chosen for it (where it is paid from),
+    // counted from the month chosen now.
+    const kept = new Set();
     for (const r of rows) {
-      if (r.state === 'new') draft.remove(r);
-      else {
+      if (r.state === 'new') {
+        if (r.removed || !next.has(r.get('accountId'))) draft.remove(r);
+        else {
+          r.set('fromMonth', first);
+          kept.add(r.get('accountId'));
+        }
+      } else {
         if (r.removed) draft.unremove(r);
         r.revert('untilMonth');
       }
@@ -1660,7 +1672,7 @@ function BudgetSettingsDialog({ close, b }) {
       else r.set('untilMonth', addMonths(first, -1));
     }
     for (const id of next) {
-      if (!counting.has(id)) {
+      if (!counting.has(id) && !kept.has(id)) {
         draft.add(BudgetAccountRec, { budgetId: rec.id, accountId: id, fromMonth: first });
       }
     }

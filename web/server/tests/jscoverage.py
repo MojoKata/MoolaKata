@@ -52,6 +52,14 @@ def _take(page, out: Path, leaving: bool = True) -> None:
         (out / f"{uuid.uuid4()}.json").write_text(json.dumps(sc))
 
 
+def keep(page) -> None:
+    """What the page ran so far, taken now: before a step of the page's own that leaves its
+    document (a `location.replace`), which takes its scripts' coverage with it."""
+    out = os.environ.get("MK_JS_COVERAGE")
+    if out:
+        _take(page, Path(out), leaving=False)
+
+
 def install() -> None:
     out = os.environ.get("MK_JS_COVERAGE")
     if not out:

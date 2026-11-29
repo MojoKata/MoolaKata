@@ -1,0 +1,510 @@
+"""The import dialog driven in headless Chromium (requirements S1.3.2, S1.3.3): a CSV's columns
+asked for once, a statement checked line by line (left out, remembered, stopped ignoring, short
+and imported anyway), a statement kept without reading, one of several accounts saved part by
+part, a brokerage statement's summary and positions, and the file the reader can't open. Each
+test imports into accounts of its own, taken away after it with what they hold; the statements
+name an institution of their own, so what is learned of one stays theirs."""
+
+import re
+
+import pytest
+from browser import SAVED_TOAST, made, signed_in, wait
+from corpus import HERE, entry
+from edits import make
+from test_reading import text_pdf
+from test_statements import COMBINED, UMB
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_import")]
+
+BANK = "Prairie Trust, n.a."
+PRAIRIE = UMB.replace("UMB Bank, n.a.", BANK)
+PDF = "application/pdf"
+
+
+@pytest.fixture(autouse=True)
+def _lines_ignored_forgotten(household):
+    """The lines a test asked to ignore are forgotten after it: Profile lists them (S1.3.3.4),
+    and the other tests read the admin's Profile as the household made it."""
+    h = household
+
+    def ignored() -> list[dict]:
+        return h.c.get("/ui/api/statement-layouts/ignored").json()["items"]
+
+    before = ignored()
+    yield
+    for x in ignored():
+        if x not in before:
+            r = h.c.post("/ui/api/statement-layouts/ignored/forget", json=x)
+            assert r.status_code == 204, r.text
+
+
+def account(h, name: str, type_: str = "checking", **fields) -> dict:
+    return made(make(h.c, "Acct", name=name, type=type_, **fields))
+
+
+def opened(browser, h, acct: dict):
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/transactions", ".toolbar")
+    page.get_by_role("button", name="Import").first.click()
+    wait(page, ".dialog input[type=file]", problems)
+    return page, problems
+
+
+def choose(page, name: str, data: bytes, mime: str) -> None:
+    page.set_input_files(
+        ".dialog input[type=file]", files=[{"name": name, "mimeType": mime, "buffer": data}]
+    )
+
+
+def title(page) -> str:
+    return page.locator("#dialog-title").inner_text()
+
+
+def to_title(page, problems, text: str) -> None:
+    wait(page, f'#dialog-title:text-is("{text}")', problems, timeout=60_000)
+
+
+def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household):
+    """S1.3.2: a CSV from an institution seen for the first time shows its first rows and asks
+    which column is which; the file's own trailer is named; a date format the rows don't read
+    in is refused in the import's words; then the import counts what it added."""
+    h = household
+    card = account(h, "Cov card", "credit-card", institution="Cov Card Co")
+    page, problems = opened(browser, h, card)
+    data = entry("chase-card.csv").data() + b'\r\n"Downloaded 10/01/2026"\r\n'
+    choose(page, "card.csv", data, "text/csv")
+    page.locator(".dialog p.small.dim", has_text="card.csv").wait_for()
+    assert re.fullmatch(r".*card\.csv · \d+ KB", page.locator(".dialog p.small.dim").inner_text())
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Which Columns Are Which?")
+    dialog = page.locator(".dialog")
+    assert dialog.locator("thead th").all_inner_texts()[:3] == [
+        "Transaction Date", "Post Date", "Description"]  # fmt: skip
+    assert dialog.locator("tbody tr").count() == 5
+    assert dialog.locator("#f-map-symbol").count() == 0, "a card's file holds no trades"
+    assert "below the rows was left out: notes, not rows." in dialog.inner_text()
+    dialog.locator("#f-map-memo").select_option("Memo")
+    dialog.locator("#f-map-memo").select_option("")
+    dialog.locator("#f-map-negate").select_option("yes")
+    dialog.locator("#f-map-negate").select_option("no")
+    fmt = dialog.locator("#f-map-date-format")
+    fmt.fill("")
+    dialog.get_by_role("button", name="Import").click()
+    wait(page, "#f-map-date-format-err", problems)
+    assert dialog.locator("#f-map-date-format-err").inner_text() == (
+        "Choose how the dates are written."
+    )
+    fmt.fill("%Y-%m-%d")
+    dialog.get_by_role("button", name="Import").click()
+    wait(page, ".dialog .notice.bad", problems)
+    assert "the date is not written as %Y-%m-%d." in dialog.locator(".notice.bad").inner_text()
+    fmt.fill("%m/%d/%Y")
+    dialog.get_by_role("button", name="Import").click()
+    to_title(page, problems, "Imported")
+    values = dict(zip(dialog.locator(".kv .k").all_inner_texts(),
+                      dialog.locator(".kv .v").all_inner_texts(), strict=True))  # fmt: skip
+    assert values == {"New": "6", "Already here": "0", "Changed since last time": "0",
+                      "Transfers matched": "0"}  # fmt: skip
+    assert dialog.locator("p.small.dim").inner_text() == "Covers Sep 3, 2026 to Sep 28, 2026."
+    dialog.get_by_role("button", name="Done").click()
+    page.locator(SAVED_TOAST, has_text="6 new transactions").wait_for()
+    wait(page, ".dialog", problems, state="detached")
+    assert [p for p in problems if "/imports/" not in p] == []
+    page.close()
+
+
+def test_a_brokerage_csv_asks_for_its_trade_columns_too(browser, household):
+    h = household
+    brk = account(h, "Cov brokerage CSV", "brokerage", institution="Cov Broker")
+    page, problems = opened(browser, h, brk)
+    choose(page, "history.csv", entry("fidelity-trailer.csv").data(), "text/csv")
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Which Columns Are Which?")
+    dialog = page.locator(".dialog")
+    for k in ("action", "symbol", "quantity", "price", "fees"):
+        assert dialog.locator(f"#f-map-{k}").count() == 1, k
+    assert "2 lines below the rows were left out: notes, not rows." in dialog.inner_text()
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_a_statement_checked_line_by_line_and_imported_short(browser, household):
+    """S1.3.3.3, S1.3.3.4: a line left out offers Remember…, whose question opens beneath it
+    (Cancel and Escape close it, OK remembers, ✕ forgets); a statement that doesn't add up
+    says by how much, and imports only once that is accepted."""
+    h = household
+    acct = account(h, "Cov statement", institution="Prairie Trust")
+    page, problems = opened(browser, h, acct)
+    choose(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Check the Statement")
+    dialog = page.locator(".dialog")
+    assert dialog.locator("p.small.dim").first.inner_text() == (
+        "september.pdf · read from its text layer · Prairie Trust"
+    )
+    footer = dialog.locator("footer button.primary")
+    assert footer.inner_text() == "Import 6 new"
+    rows = dialog.locator("tbody tr")
+    kroger = rows.filter(has=page.locator('[aria-label="Import POS KROGER #412"]'))
+    kroger.locator("input[type=checkbox]").uncheck()
+    assert footer.inner_text() == "Import 5 new"
+    assert "short" in dialog.locator(".kv").inner_text()
+    assert footer.is_disabled()
+    kroger.get_by_text("Remember…").click()
+    ask = dialog.locator(".ask-inline input")
+    assert ask.input_value() == "pos kroger #412"
+    dialog.locator(".ask-inline").get_by_role("button", name="Cancel").click()
+    kroger.get_by_text("Remember…").click()
+    ask.press("Escape")
+    assert dialog.locator(".ask-inline").count() == 0
+    assert page.locator(".dialog").count() == 1, "Escape closes the question, not the dialog"
+    kroger.get_by_text("Remember…").click()
+    ask.fill("")
+    dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
+    assert dialog.locator(".ask-inline").count() == 1, "a blank start remembers nothing"
+    ask.fill("pos kroger")
+    ask.press("Enter")
+    kroger.get_by_text("Ignored next time").wait_for()
+    kroger.get_by_role("button", name="Don't ignore it next time").click()
+    kroger.get_by_text("Remember…").click()
+    dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
+    kroger.get_by_text("Ignored next time").wait_for()
+    # A line's amount corrected: the sum follows it.
+    duke = rows.filter(has=page.locator('[aria-label="Import DUKE ENERGY"]'))
+    duke.locator("input[aria-label=Amount]").fill("-188.41")
+    duke.locator("input[aria-label=Description]").fill("DUKE ENERGY CAROLINAS")
+    accept = dialog.locator("#f-accept-difference")
+    assert "the Reconcile tab will show the" in dialog.locator("label.list-item").inner_text()
+    accept.check()
+    assert footer.is_enabled()
+    accept.uncheck()
+    assert footer.is_disabled()
+    accept.check()
+    footer.click()
+    to_title(page, problems, "Imported")
+    dialog.get_by_role("button", name="Done").click()
+    page.locator(SAVED_TOAST, has_text="5 new transactions").wait_for()
+    assert problems == []
+    page.close()
+
+    # The next statement from the same institution: the line remembered is ignored, Stop
+    # Ignoring takes it in again; the lines already imported are duplicates.
+    page, problems = opened(browser, h, acct)
+    choose(page, "september-again.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Check the Statement")
+    dialog = page.locator(".dialog")
+    assert "Read with what was learned of Prairie Trust's statements." in dialog.inner_text()
+    rows = dialog.locator("tbody tr")
+    kroger = rows.filter(has=page.locator('[aria-label="Import POS KROGER #412"]'))
+    assert "Ignored (starts with “pos kroger #412”)" in kroger.inner_text()
+    kroger.get_by_text("Stop Ignoring").click()
+    assert kroger.locator(".pill.info", has_text="new").count() == 1
+    payroll = rows.filter(has=page.locator('[aria-label="Import ACME CORP PAYROLL"]')).first
+    assert payroll.locator(".pill", has_text="duplicate").count() == 1
+    assert payroll.locator("input[type=checkbox]").is_disabled()
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    if discard.count():
+        discard.click()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_a_statement_kept_without_reading_names_its_period(browser, household):
+    """S1.3.3.6: Keep a Statement without Reading It keeps the file on the account, named by
+    the period it covers, read where it could be; a period ending before it starts is refused
+    at its field."""
+    h = household
+    acct = account(h, "Cov kept", institution="Prairie Trust")
+    page, problems = opened(browser, h, acct)
+    dialog = page.locator(".dialog")
+    dialog.get_by_text("Keep a Statement without Reading It").click()
+    to_title(page, problems, "Keep a Statement")
+    assert dialog.get_by_text("Keep a Statement without Reading It").count() == 0
+    choose(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
+    assert dialog.locator("footer button.primary").inner_text() == "Next"
+    dialog.locator("footer button.primary").click()
+    to_title(page, problems, "Keep the Statement")
+    assert dialog.locator(".field:has(#f-period-start) .hint").inner_text() == (
+        "Read from the statement."
+    )
+    dialog.locator("#f-period-start").fill("Sep 2, 2026")
+    dialog.locator("#f-period-end").fill("Aug 1, 2026")
+    dialog.locator("#f-period-end").press("Tab")
+    dialog.get_by_role("button", name="Keep It").click()
+    wait(page, "#f-period-end-err", problems)
+    assert dialog.locator("#f-period-end-err").inner_text() == "The period ends before it starts."
+    dialog.locator("#f-period-end").fill("Sep 30, 2026")
+    dialog.get_by_role("button", name="Keep It").click()
+    page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
+    wait(page, ".dialog", problems, state="detached")
+    assert [p for p in problems if "/keep" not in p] == []
+    page.close()
+
+
+def test_a_statement_with_no_lines_is_offered_to_be_kept(browser, household):
+    """S1.3.3.6: a statement whose lines can't be read says so and offers to keep it as it
+    is, its period read from it."""
+    h = household
+    acct = account(h, "Cov empty", institution="Prairie Trust")
+    page, problems = opened(browser, h, acct)
+    lines = [BANK, "Statement Period: 09/01/26 - 09/30/26", "Nothing happened."]
+    choose(page, "quiet.pdf", text_pdf(lines), PDF)
+    page.locator(".dialog footer button.primary").click()
+    wait(page, ".dialog .notice.warn", problems, timeout=60_000)
+    page.get_by_role("button", name="Keep It without Reading").click()
+    to_title(page, problems, "Keep the Statement")
+    assert page.locator(".dialog #f-period-start").input_value() == "Sep 1, 2026"
+    page.get_by_role("button", name="Keep It").click()
+    page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
+    assert problems == []
+    page.close()
+
+
+def test_a_file_the_reader_cant_open_says_why(browser, household):
+    h = household
+    acct = account(h, "Cov broken", institution="Prairie Trust")
+    page, problems = opened(browser, h, acct)
+    choose(page, "broken.pdf", b"%PDF-1.4\n" + b"\x00" * 64, PDF)
+    page.locator(".dialog footer button.primary").click()
+    wait(page, ".dialog .notice.bad", problems, timeout=60_000)
+    assert page.locator(".dialog .notice.bad").inner_text().startswith("Couldn't read it: ")
+    assert title(page) == "Import Transactions"
+    assert problems == []
+    page.close()
+
+
+def test_a_statement_of_two_accounts_is_saved_part_by_part(browser, household):
+    """S1.3.3.5: each part is checked in turn, to the account its header shows or one chosen;
+    a part left out adds nothing."""
+    h = household
+    checking = account(h, "Cov free checking", institution="Prairie Trust", mask="4821")
+    page, problems = opened(browser, h, checking)
+    choose(page, "both.pdf", text_pdf(COMBINED.replace("UMB Bank, n.a.", BANK).splitlines()), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Part 1 of 2: account ending 4821")
+    dialog = page.locator(".dialog")
+    assert (
+        dialog.locator(".field:has(#f-part-account) .hint")
+        .inner_text()
+        .startswith("Its header shows ")
+    )
+    footer = dialog.locator("footer button.primary")
+    assert footer.inner_text() == "Save part 1 · next part"
+    footer.click()
+    to_title(page, problems, "Part 2 of 2: account ending 9030")
+    assert dialog.locator(".field:has(#f-part-account) .hint").inner_text() == (
+        "No account here ends in 9030."
+    )
+    assert footer.inner_text() == "Save part 2"
+    assert footer.is_disabled(), "no account chosen yet"
+    dialog.locator("#f-part-account").select_option(label=checking["name"] + " ··4821")
+    assert footer.is_enabled()
+    dialog.locator("#f-part-account").select_option("")
+    dialog.get_by_role("button", name="Leave This Part Out").click()
+    page.locator(SAVED_TOAST, has_text="Statement saved to 1 account").wait_for()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_every_part_left_out_saves_nothing(browser, household):
+    h = household
+    checking = account(h, "Cov left out", institution="Prairie Trust", mask="4821")
+    page, problems = opened(browser, h, checking)
+    choose(page, "both.pdf", text_pdf(COMBINED.replace("UMB Bank, n.a.", BANK).splitlines()), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Part 1 of 2: account ending 4821")
+    page.get_by_role("button", name="Leave This Part Out").click()
+    to_title(page, problems, "Part 2 of 2: account ending 9030")
+    page.get_by_role("button", name="Leave This Part Out").click()
+    page.locator(SAVED_TOAST, has_text="Every part left out").wait_for()
+    assert problems == []
+    page.close()
+
+
+def brokerage_statement(page, problems) -> None:
+    lines = (HERE / "steps" / "schwab-brokerage-sep.statement.txt").read_text().splitlines()
+    choose(page, "schwab.pdf", text_pdf(lines), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Check the Statement")
+
+
+def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, household):
+    """S1.3.3.8, R3.2: an account with no trades of its own takes the statement's positions
+    as its holdings; its cash lines show, the trades not read, each opening the trade dialog
+    filled in."""
+    h = household
+    brk = account(h, "Cov snapshots", "brokerage", institution="Charles Schwab")
+    page, problems = opened(browser, h, brk)
+    brokerage_statement(page, problems)
+    dialog = page.locator(".dialog")
+    text = dialog.inner_text()
+    assert (
+        "This account is kept by snapshots: its positions become its holdings on "
+        "Sep 30, 2026." in text
+    )
+    figures = dialog.locator(".kv").first.locator(".k").all_inner_texts()
+    assert figures[0] == "Starting value" and "Ending value" in figures
+    vti = dialog.locator("tbody tr", has_text="VANGUARD TOTAL STOCK MARKET ETF").first
+    assert vti.locator(".pill").inner_text() == "22.0000 short", "none held yet"
+    dialog.get_by_role("link", name="enter it as a trade").first.click()
+    trade = page.locator(".dialog").nth(1)
+    trade.wait_for()
+    # A dialog over another takes ids of its own (d1-).
+    filled = {k: trade.locator(f"#d1-f-{k}").input_value()
+              for k in ("account", "kind", "symbol", "quantity", "price", "date")}  # fmt: skip
+    assert filled == {
+        "account": brk["id"],
+        "kind": "buy",
+        "symbol": "VTI",
+        "quantity": "20.0000",
+        "price": "290.00",
+        "date": "Sep 3, 2026",
+    }, filled
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    if discard.count():
+        discard.click()
+    trade.wait_for(state="detached")
+    assert dialog.locator("footer button.primary").inner_text() == "Save the Holdings"
+    dialog.locator("footer button.primary").click()
+    to_title(page, problems, "Imported")
+    page.get_by_role("button", name="Done").click()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_a_brokerage_statements_positions_are_checked_against_what_is_held(browser, household):
+    """S1.3.3.8: an account with trades keeps its lots; the statement's ending value becomes
+    a balance anchor, and each position says whether what is held matches, or by how much it
+    is over; a cash line left out offers Remember…, as a bank statement's does."""
+    h = household
+    brk = account(h, "Cov anchored", "brokerage", institution="Charles Schwab")
+    for sym, qty, price in (("VTI", "22", "290.00"), ("SCHD", "101", "27.50")):
+        amount = f"-{float(qty) * float(price):.2f}"
+        made(make(h.c, "Txn", accountId=brk["id"], date="2026-09-03", kind="buy", symbol=sym,
+                  quantity=qty, price=price, amount=amount))  # fmt: skip
+    page, problems = opened(browser, h, brk)
+    brokerage_statement(page, problems)
+    dialog = page.locator(".dialog")
+    assert "The ending value becomes a balance anchor on Sep 30, 2026." in dialog.inner_text()
+    vti = dialog.locator("tbody tr", has_text="VANGUARD TOTAL STOCK MARKET ETF").first
+    assert vti.locator(".pill").inner_text() == "matches"
+    schd = dialog.locator("tbody tr", has_text="SCHWAB US DIVIDEND EQUITY ETF").first
+    assert schd.locator(".pill").inner_text() == "1.0000 over"
+    assert dialog.locator("footer button.primary").inner_text() == "Save the Anchor and Check"
+    interest = dialog.locator(
+        "tbody tr", has=page.locator('[aria-label="Import Interest Bank Interest"]')
+    )
+    interest.locator("input[type=checkbox]").uncheck()
+    assert "dim" in interest.get_attribute("class")
+    interest.get_by_text("Remember…").click()
+    dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
+    interest.get_by_text("Ignored next time").wait_for()
+    interest.locator("input[type=checkbox]").check()
+    assert interest.locator(".pill.info").inner_text() == "interest"
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    if discard.count():
+        discard.click()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_a_brokerage_statement_that_doesnt_add_up_names_what_it_cant_read(browser, household):
+    """S1.3.3.8: lines it doesn't read (margin, a corporate action) say to enter them by hand;
+    lines read that don't add up to the summary's deposits say so."""
+    h = household
+    brk = account(h, "Cov off by", "brokerage", institution="Charles Schwab")
+    text = (HERE / "steps" / "schwab-brokerage-sep.statement.txt").read_text()
+    text = text.replace("09/02 Deposit MoneyLink Deposit 10,000.00",
+                        "09/02 Deposit MoneyLink Deposit 9,000.00\n"
+                        "09/15 Margin Interest Charged (3.50)\n"
+                        "09/28 Reorg SCHD spin-off 5.00")  # fmt: skip
+    page, problems = opened(browser, h, brk)
+    choose(page, "schwab.pdf", text_pdf(text.splitlines()), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Check the Statement")
+    dialog = page.locator(".dialog")
+    said = dialog.inner_text()
+    assert "margin: enter it by hand" in said
+    assert "corporate action: enter it by hand" in said
+    assert "The lines read don't add up to the summary's deposits." in said
+    page.keyboard.press("Escape")
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_an_ofx_file_imports_at_once(browser, household):
+    """S1.3.2: a file that names its own transactions needs no check: it is imported, and the
+    dialog counts what it added."""
+    h = household
+    acct = account(h, "Cov OFX")
+    page, problems = opened(browser, h, acct)
+    choose(page, "bank.ofx", (HERE.parent / "bank.ofx").read_bytes(), "application/x-ofx")
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Imported")
+    assert page.locator(".dialog .kv .v").first.inner_text() != "0"
+    page.get_by_role("button", name="Done").click()
+    wait(page, ".dialog", problems, state="detached")
+    assert problems == []
+    page.close()
+
+
+def test_an_upload_that_fails_says_why_on_the_form(browser, household):
+    """The upload's answer stood in for a server that refuses it."""
+    import json
+
+    h = household
+    acct = account(h, "Cov upload fails")
+    page, problems = opened(browser, h, acct)
+    body = json.dumps({"status": 503, "code": "busy", "detail": "The server is busy."})
+    page.route(
+        "**/ui/api/accounts/*/imports",
+        lambda route: route.fulfill(status=503, content_type="application/json", body=body),
+    )
+    choose(page, "bank.ofx", (HERE.parent / "bank.ofx").read_bytes(), "application/x-ofx")
+    page.locator(".dialog footer button.primary").click()
+    wait(page, ".dialog .notice.bad", problems)
+    assert page.locator(".dialog .notice.bad").inner_text() == "The server is busy."
+    assert page.locator(".dialog footer button.primary").inner_text() == "Import"
+    assert [p for p in problems if "/imports" not in p] == []
+    page.close()
+
+
+def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marked(
+    browser, household
+):
+    """S1.3.3.3: a line in no section, its sign not written, is marked as guessed; a period
+    that ends before it starts is refused at Period to, nothing saved."""
+    h = household
+    acct = account(h, "Cov guessed", institution="Prairie Trust")
+    lines = [BANK, "Statement Period: 09/01/26 - 09/30/26", "Beginning Balance $100.00",
+             "Ending Balance $90.00", "09/05 CORNER STORE 10.00"]  # fmt: skip
+    page, problems = opened(browser, h, acct)
+    choose(page, "guessed.pdf", text_pdf(lines), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Check the Statement")
+    dialog = page.locator(".dialog")
+    pill = dialog.locator("tbody .pill.info", has_text="sign guessed")
+    assert pill.get_attribute("data-tip") == "The reader wasn't sure of its sign: check it."
+    dialog.locator("#f-period-end").fill("Aug 1, 2026")
+    dialog.locator("#f-period-end").press("Tab")
+    dialog.locator("footer button.primary").click()
+    wait(page, "#f-period-end-err", problems)
+    assert dialog.locator("#f-period-end-err").inner_text() == "The period ends before it starts."
+    assert dialog.locator(".notice.bad").count() == 0
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    if discard.count():
+        discard.click()
+    wait(page, ".dialog", problems, state="detached")
+    assert [p for p in problems if "/statement" not in p] == []
+    page.close()

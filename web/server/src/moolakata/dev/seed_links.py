@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from .. import clock, ids
 from ..keys import phrase
+from ..ledger import types as atypes
 from ..links import changes, keys
 from ..links.copy import public_of
 from ..links.manage import apply_directory
@@ -231,7 +232,10 @@ def _change(jane: str, john: str) -> dict:
         }
 
     def row(name, balance, change, typ, label, inst):
+        # As the sharing server's Accounts list writes each row, investing or not: the
+        # window's Positions reads it (S12.10.3).
         return {
+            "investing": atypes.investing(typ),
             "name": name,
             "balance": balance,
             "change": change,
