@@ -61,6 +61,27 @@ def test_open_and_closed_with_their_lots(jane):
     assert jane.get("/ui/api/positions", params={"kind": "options"}).json()["open"] == []
 
 
+def test_one_accounts_positions_for_its_page(server, jane):
+    """S12.2.2: an account page's Positions tab asks for that account's alone; another's, or
+    one the caller doesn't see, gives none."""
+    one = new_account(jane, name="One", type="brokerage")["id"]
+    two = new_account(jane, name="Two", type="brokerage")["id"]
+    trade(jane, one, "2026-06-01", "buy", "10", "200")
+    trade(jane, one, "2026-06-01", "buy", "4", "50", "AAPL")
+    trade(jane, one, "2026-08-01", "sell", "4", "60", "AAPL")
+    trade(jane, two, "2026-06-01", "buy", "3", "30", "BND")
+    v = jane.get("/ui/api/positions", params={"account": one}).json()
+    assert [r["symbol"] for r in v["open"]] == ["VTI"]
+    assert [r["symbol"] for r in v["closed"]] == ["AAPL"]
+    assert v["summary"]["realizedThisYear"] == "40.00", "the account's own"
+    v = jane.get("/ui/api/positions", params={"account": two}).json()
+    assert [r["symbol"] for r in v["open"]] == ["BND"] and v["closed"] == []
+    make_user(server, "kim")
+    kim = sign_in(server, "kim")
+    v = kim.get("/ui/api/positions", params={"account": one}).json()
+    assert v["open"] == [] and v["closed"] == [], "not shared: nothing"
+
+
 def test_shares_moved_in_without_their_lots_list_with_their_term_unknown(jane):
     """S2.2: shares moved in with no lots typed are one lot whose day bought is missing: Positions
     lists it with its term unknown, beside a lot bought, and doesn't fail."""

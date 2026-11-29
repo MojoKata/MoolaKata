@@ -1355,7 +1355,8 @@ SCREENS.account = (id) => {
       ${a.linked ? `<div class="notice mt">${icon('link')}<div>Read-only copy from <b>doe-parents</b>, shared by Candace Doe. Pulled 2 hours ago. <a data-act="lock">Lock Now</a></div></div>` : ''}
     </div></div>${PROJ.filter((x) => x.active && x.onGo === 'account/' + a.id && x.type !== 'education').map((x) => `<div class="card mt"><h3>Projection</h3>${planRow(x)}</div>`).join('')}`;
   } else if (cur === 'Holdings') body = `<div class="toolbar"><span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="trade">Add Trade</button></div>${holdingsTable()}`;
-  else if (cur === 'Positions') body = positionsTable(true);
+  // The account's own positions (S12.2.2): the Positions screen's tables, without its account column.
+  else if (cur === 'Positions') body = `<div class="toolbar">${filterChips('acctpos', ['Open', 'Closed'], 'Open')}</div>${positionsTable(true, state.filters.acctpos || 'Open')}`;
   else if (cur === 'Schedule') body = scheduleTab(a);
   else if (cur === 'Payoff') body = payoffTab(a);
   else if (cur === 'Contributions') body = contribTab();
@@ -1365,7 +1366,8 @@ SCREENS.account = (id) => {
   // A physical asset's account takes only the transfers that pay for or are paid by its items (S1.10.7).
   else if (cur === 'Transactions') body = phys ? `${txTable([{ d: '2024-05-14', acct: a.name, payee: 'Transfer from Everyday Checking', cat: 'Transfer', amt: 31800.0 }])}<p class="small dim">Only transfers: a purchase, an improvement or a sale is recorded on its item.</p>` : txTable(TX.filter((t, i) => i % 2 === 0 || !invest));
   else if (cur === 'Reconcile') body = reconcileTab(a);
-  else if (cur === 'Receipts') body = `${a.linked ? `<div class="notice" style="margin-bottom:12px">${icon('lock')}<div>Candace Doe includes receipts in this share.</div></div>` : ''}<div class="receipts">${RECEIPTS.slice(0, 3).map(receiptCard).join('')}</div>`;
+  // The receipts kept with the account or its transactions, its statements among them (S12.2.2).
+  else if (cur === 'Receipts') body = `${a.linked ? `<div class="notice" style="margin-bottom:12px">${icon('lock')}<div>Candace Doe includes receipts in this share.</div></div>` : `<div class="drop" data-act="dlg" data-v="upload">${icon('upload')}<div style="margin-top:6px"><b>Drop PDFs or photos here</b>, or click to choose.</div></div>`}<div class="receipts mt">${RECEIPTS.slice(0, 3).map(receiptCard).join('')}</div>`;
   else if (cur === 'Sharing') body = `<div class="card"><h3>Who Has This Account<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="share" data-name="${esc(a.name)}">${icon('share')} Share</button></h3>
       <div class="list-item"><span class="avatar av-john">JD</span><div class="grow">John Doe <div class="small dim">directly</div></div><span class="pill">${icon('eye')} read</span></div>
       <div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Dave Ortiz <div class="small dim">tax preparer</div></div><span class="pill">${icon('eye')} read</span></div>
@@ -1669,8 +1671,8 @@ function portfolioPage(id) {
   return `<div class="toolbar"><div class="tile t-${id === 'mom' ? 'linked' : 'investing'}">${icon(id === 'mom' ? 'link' : 'pie')}</div><b style="font-size:16px">${esc(name)}</b>${id === 'mom' ? statePill('linked · read', 'Shared from doe-parents, read only, as of 2 h ago.', 'info') : ''}<span class="spacer"></span>${id === 'mom' ? '' : `<button class="btn" data-act="dlg" data-v="share" data-name="${esc(name)}" data-kind="portfolio">${icon('share')} Share</button><button class="btn" data-act="dlg" data-v="newPortfolio">Edit Accounts</button>`}</div>${bar}${body}`;
 }
 
-function positionsTable(compact) {
-  const tab = state.tabs.pos || 'Open', f = state.filters.pos || 'All';
+function positionsTable(compact, shown) {
+  const tab = shown || state.tabs.pos || 'Open', f = compact ? 'All' : state.filters.pos || 'All';
   const kind = { All: null, Stocks: 'stock', Options: 'option', Crypto: 'crypto' }[f];
   if (tab === 'Open') {
     const open = state.unknownSymbol ? [...POSITIONS_OPEN, { kind: 'stock', inst: 'VTIX', acct: 'Fidelity · Individual', side: 'Long', qty: '10', basis: 3011.0, mark: 3011.0, opened: '2026-10-02', term: 'Short', src: 'last trade', asOf: 'Oct 2', unknown: true }] : POSITIONS_OPEN;
