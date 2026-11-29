@@ -163,7 +163,7 @@ def _transactions(srv, w, args):
 def _positions(srv, w, args):
     from .ui import positions
 
-    v = _dump(positions.list_positions(_req(srv), args.get("kind") or "all", w.caller))
+    v = _dump(positions.list_positions(_req(srv), args.get("kind") or "all", c=w.caller))
     if w.chosen is not None:
         v["open"] = _accounts_of(w, v["open"])
         v["closed"] = _accounts_of(w, v["closed"])

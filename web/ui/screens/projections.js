@@ -610,11 +610,7 @@ function Inputs({ x, reload }) {
                   id=${i ? 'partner-retirement-age' : 'retirement-age'}
                   hint=${html`${named[i].name ? `${named[i].name}, born` : 'Born'} ${
                     named[i].birthYear ?? '—'
-                  }${
-                    i ? '' : html`
-                      · <a href="/ui/profile">Profile</a>
-                    `
-                  }`}
+                  }${i ? '' : html`${' · '}<a href="/ui/profile">Profile</a>`}`}
                   error=${errAt(e, `inputs.people.${i}.retireAge`) ||
                     errAt(e, `inputs.people.${i}.birthYear`) ||
                     errAt(e, `inputs.people.${i}.personId`)}>

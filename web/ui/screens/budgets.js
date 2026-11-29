@@ -313,9 +313,9 @@ function ThisMonth({ b, month, reloadList }) {
               )} ${left.isNegative() ? 'over' : 'left'}${v.daysLeft
                 ? `, ${v.daysLeft} day${v.daysLeft === 1 ? '' : 's'} to go`
                 : ''}${dec(v.yearlySpent).gt(0)
-                ? html`
-                  · and ${shownMoney(v.yearlySpent, { cents: false })} against yearly lines
-                `
+                ? html`${' · and '}${
+                  shownMoney(v.yearlySpent, { cents: false })
+                } against yearly lines`
                 : ''}</div>
           </div>
           <div class="card kpi">
