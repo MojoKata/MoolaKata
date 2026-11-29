@@ -266,6 +266,31 @@ def test_an_until_date_is_a_date_in_the_future(jane):
     assert r.json()["errors"][0]["message"] == "A date within 100 years."
 
 
+@pytest.mark.parametrize(
+    ("goal", "key"),
+    [("savings", "targetDate"), ("retirement", "date"), ("retirement", "monthly"),
+     ("savings", "people"), ("savings", "beneficiary"), ("education", "horizonAge"),
+     ("education", "target"), ("retirement", "nonsense")],
+)  # fmt: skip
+def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
+    """The API's convention (extra fields refused): a key the projection's goal type doesn't
+    read, unknown or another goal's, is refused at its field, never kept unread."""
+    given = {
+        "retirement": RETIRE,
+        "savings": {"target": 1000, "date": "2030-01-01", **SPENT},
+        "education": SPENT,
+    }[goal]
+    inputs = _named(jane, {**given, key: "2030-01-01"})
+    if goal == "education":
+        inputs["beneficiary"] = {"kind": "person",
+                                 "id": jane.get("/ui/api/profile").json()["personId"]}  # fmt: skip
+    r = make(jane, "Prjct", name="Extra", goal=goal, builtOn=TYPED, inputs=inputs)
+    assert r.status_code == 422, r.text
+    extra = [e for e in r.json()["errors"] if e["field"] == f"inputs.{key}"]
+    assert extra and extra[0]["code"] == "invalid-extra-forbidden"
+    assert extra[0]["message"] == "Extra inputs are not permitted"
+
+
 def test_a_retirement_age_is_whole_years(jane):
     """R3.11: a retirement age is a whole number of years, never one cut down to it."""
     r = _retire(jane, people=[{"personId": "@me", "retireAge": 62.5}])
@@ -1276,8 +1301,17 @@ BAD = "input-invalid"
     ],
 )  # fmt: skip
 def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
-    """R3.11: each input refused at its field, with its code and words."""
-    r = _retire(jane, **inputs)
+    """R3.11: each input refused at its field, with its code and words, sent with the goal
+    type that reads it."""
+    if "costBasis" in inputs:
+        me = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
+        r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                 inputs={"beneficiary": me, **SPENT, **inputs})  # fmt: skip
+    elif "date" in inputs:
+        r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
+                 inputs={"target": 1000, **SPENT, **inputs})  # fmt: skip
+    else:
+        r = _retire(jane, **inputs)
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
     assert got == [(f"inputs.{field}", code, words)]

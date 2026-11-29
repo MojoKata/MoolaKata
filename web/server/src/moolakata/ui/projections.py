@@ -464,10 +464,28 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         e.append(FieldError(f"{at}.date", "date-invalid", "A date within 100 years."))
 
 
+# What each goal type reads of its inputs (S6.1, S6.2, S6.3): any other key is refused, as the
+# API's models refuse a field they don't know, never kept unread.
+COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until"}
+KEYS = {
+    "retirement": COMMON | {"people", "contribution", "withdrawal", "income", "horizonAge"},
+    "savings": COMMON | {"target", "date", "monthly"},
+    "education": COMMON | {"beneficiary", "firstYear", "startAge", "schoolYears", "costBasis",
+                           "cost", "monthly"},
+}  # fmt: skip
+
+
 def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
+    unread = [k for k in inputs if goal in KEYS and k not in KEYS[goal]]
+    extra = [
+        FieldError(f"inputs.{k}", "invalid-extra-forbidden", "Extra inputs are not permitted")
+        for k in unread
+    ]
+    # Refused whole: what an unread key holds isn't judged too.
+    inputs = {k: v for k, v in inputs.items() if k not in unread}
     e: list[FieldError] = []
     if not _shape(inputs, e):
-        return e
+        return extra + e
     reads = READS.get(goal, ())
     for path, lo, hi, words in (
         ("contribution.amount", 0, 10_000_000, "Zero or more."),
@@ -560,7 +578,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     _check_until(inputs, goal, people, e)
     if inputs.get("bitcoinModel") not in (None, "", *(m for m, _ in assumptions.BITCOIN_MODELS)):
         e.append(FieldError("inputs.bitcoinModel", "input-invalid", "Choose a model."))
-    return e
+    return extra + e
 
 
 @router.get("/projections", response_model=list[ProjectionRow])
