@@ -80,7 +80,9 @@ def test_a_retirement_projection_puts_in_a_twelfth_of_its_yearly_contribution(se
     c, _, cat, b = setup_budget(server)
     r = make(c, "Prjct", name="Retire at 62", goal="retirement",
              builtOn={"kind": "typed", "amount": "1000"},
-             inputs={"people": [{"birthYear": 1980, "retireAge": 65}],
+             inputs={"people": [{"personId": _ok(make(c, "Persn", name="Sam", sex="male",
+                                                   birthYear=1980)).json()["id"],
+                                 "retireAge": 65}],
                      "contribution": {"amount": 7800, "growth": 0}, "horizonAge": 95,
                      "fees": 0.1})  # fmt: skip
     pid = _ok(r).json()["id"]

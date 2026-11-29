@@ -291,7 +291,14 @@ def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
             {"beneficiary": who, "monthly": 0, "fees": 0.1}
             if who
             else {
-                "people": [{"name": "Jane", "birthYear": 1979, "retireAge": 65}],
+                "people": [
+                    {
+                        "personId": made(
+                            make(jane, "Persn", name="Sam", sex="male", birthYear=1980)
+                        )["id"],
+                        "retireAge": 65,
+                    }
+                ],
                 "contribution": {"amount": 0, "growth": 0},
                 "horizonAge": 95,
                 "fees": 0.1,

@@ -25,9 +25,12 @@
       retirement accounts, by the limits of S1.4 comes later
       ([F#563](https://github.com/MojoKata/MoolaKata/issues/563)).
 2. **Goal types.** All three use the same models (S6.4).
-   1. **Retirement**, for one person or a **couple**: each person's birth year, theirs as
-      Profile holds it (S10.10), one not set refused rather than taken from another's, and
-      retirement age, and the accounts that are theirs. After retirement come
+   1. **Retirement**, for one person or a **couple**: each the household person they are
+      (S10.10), the user and their partner, whose name and birth year are read from that person
+      each time, never kept in the projection, so a birth year changed in Profile moves its
+      ages; one not set is refused at Save, by name, and while it is unset the projection says
+      so in place of its figures. Each person's retirement age, and the accounts that are
+      theirs. After retirement come
       **withdrawals** (the 4% rule: 4% of the balance at retirement, then that amount rising
       with inflation; a fixed amount rising with inflation; or a percentage of each year's
       balance) set against **other income**: Social Security, a pension, each with its name,

@@ -182,8 +182,9 @@ function Compare({ rows }) {
   const flip = (/** @type {string} */ i) =>
     setPicked(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked, i]);
   const ready = chosen.map((r) => got[r.id]).filter(Boolean);
+  const drawn = ready.filter((x) => x.result.answer);
   const cols = COMPARED[goal];
-  const years = [...new Set(ready.flatMap((x) => x.result.years))].sort((a, b) => a - b);
+  const years = [...new Set(drawn.flatMap((x) => x.result.years))].sort((a, b) => a - b);
   return html`
     <div class="toolbar mt"><b style=${{ fontSize: '16px' }}>Compare</b>
       <${Chips} label="Goal type" value=${goal} onChange=${choose}
@@ -212,6 +213,15 @@ function Compare({ rows }) {
                 )}</tr>
               </thead>
               <tbody>${ready.map((x) => {
+                if (!x.result.answer) {
+                  return html`
+                    <tr>
+                      <td><a href=${`/ui/projections/${x.id}`}>${x.name}</a></td>
+                      <td
+                        colspan=${cols[2] ? 3 : 2} class="dim">${x.headline}</td>
+                    </tr>
+                  `;
+                }
                 const figs = compared(x.result.answer);
                 return html`<tr><td><a href=${`/ui/projections/${x.id}`}>${x.name}</a> <span
                   class="pill">${x.active ? 'active' : 'scenario'}</span></td>${
@@ -229,7 +239,7 @@ function Compare({ rows }) {
       ? html`
         <div class="card mt">
           <h3>Median Paths</h3>
-          <${PathsChart} label="Their median paths by year" years=${years} paths=${ready.map((
+          <${PathsChart} label="Their median paths by year" years=${years} paths=${drawn.map((
             x,
             i,
           ) => ({
@@ -315,9 +325,9 @@ function Detail({ id, reloadList }) {
       `
       : null}
     <div class="grid g-main mt">
-      <${Projected} x=${x} />
+      ${x.result.answer ? html`<${Projected} x=${x} />` : html`<${Unready} x=${x} />`}
       <div class="grid" style=${{ alignContent: 'start' }}>
-        <${Answer} a=${x.result.answer} />
+        ${x.result.answer ? html`<${Answer} a=${x.result.answer} />` : null}
         <${Inputs} x=${x} reload=${reload} />
       </div>
     </div>
@@ -385,6 +395,26 @@ export function Projected({ x }) {
           ) => `${o.name} ${dollars(o.value)}`).join('; ')
         }</p>`
         : null}
+    </div>
+  `;
+}
+
+/**
+ * Why it can't be worked out yet, in place of its figures: a person it names without a birth
+ * year, or gone (R3.11, S10.10). Each is refused at its field at Run until set.
+ * @param {{ x: any }} p
+ */
+export function Unready({ x }) {
+  return html`
+    <div class="card">
+      <h3>Projected Value</h3>
+      <div class="notice warn" role="alert">
+        <${Icon} name="alert" />
+        <div>Not worked out:<ol
+        class="asks">${x.result.unready.map((/** @type {any} */ u) =>
+          html`<li>${u.message}</li>`
+        )}</ol></div>
+      </div>
     </div>
   `;
 }
@@ -551,6 +581,12 @@ function Inputs({ x, reload }) {
     setF(next);
   };
   const people = f.people || [];
+  // Each person's name and birth year, read from them as it was worked out (S10.10): none
+  // kept in its inputs.
+  const live = /** @type {any[]} */ (x.result.answer?.people || []);
+  const named = people.map((/** @type {any} */ p, /** @type {number} */ i) =>
+    live.find((l) => l.personId === p.personId) || { name: i ? 'Your partner' : '' }
+  );
   return html`
     <${DraftForm} f=${fd} class="card" where="the projection's inputs" what="This projection"
       label="Run" before=${before} read=${!x.access.writable} saved=${() => {
@@ -569,12 +605,16 @@ function Inputs({ x, reload }) {
               <div class="row">
                 <${Field} label=${i ? 'Partner retirement age' : 'Retirement age'}
                   id=${i ? 'partner-retirement-age' : 'retirement-age'}
-                  hint=${html`${p.name ? `${p.name}, born` : 'Born'} ${
-                    p.birthYear ??
-                      '—'
-                  } · <a href="/ui/profile">Profile</a>`}
+                  hint=${html`${named[i].name ? `${named[i].name}, born` : 'Born'} ${
+                    named[i].birthYear ?? '—'
+                  }${
+                    i ? '' : html`
+                      · <a href="/ui/profile">Profile</a>
+                    `
+                  }`}
                   error=${errAt(e, `inputs.people.${i}.retireAge`) ||
-                    errAt(e, `inputs.people.${i}.birthYear`)}>
+                    errAt(e, `inputs.people.${i}.birthYear`) ||
+                    errAt(e, `inputs.people.${i}.personId`)}>
                   <${TypedInput} kind="count" above=${29} atMost=${90}
                     value=${String(p.retireAge ?? '')} reset=${{ value: '65', label: '65' }}
                     onInput=${(
@@ -608,7 +648,7 @@ function Inputs({ x, reload }) {
                   </${Field}>
                   </div>
                   <${Until} f=${f} setF=${setF} e=${e} first="At retirement"
-                    ages=${people.map((/** @type {any} */ p, /** @type {number} */ i) => [
+                    ages=${named.map((/** @type {any} */ p, /** @type {number} */ i) => [
                       `age:${i}`,
                       `At ${p.name ? `${p.name}'s` : i ? "your partner's" : 'your'} age`,
                     ])} />
@@ -641,7 +681,7 @@ function Inputs({ x, reload }) {
                 </${Field}>
             `
             : null}
-          <${OtherIncome} f=${f} setF=${setF} e=${e} people=${people} />
+          <${OtherIncome} f=${f} setF=${setF} e=${e} people=${named} />
         `
         : x.goal === 'education'
         ? html`<${EducationInputs} f=${f} set=${set} setF=${setF} e=${e} />`
@@ -922,7 +962,8 @@ const CLASSES = /** @type {[string, string][]} */ ([
  */
 function Overrides({ f, setF, e, x }) {
   const o = f.overrides || {};
-  const given = x.result.assumptions;
+  // None while it can't be worked out: its blanks then show nothing.
+  const given = x.result.assumptions || { classes: {}, inflation: '' };
   const own = x.inputs.overrides || {};
   const put = (/** @type {string[]} */ path, /** @type {string} */ v) => {
     const next = copied(o);
@@ -1149,20 +1190,10 @@ function NewProjection({ close }) {
     // Read before it is made, whether or not the dialog had it yet: the names and birth years
     // are the profile's, never a stand-in for one not loaded.
     const p = /** @type {any} */ (me.data || await api.get('/profile'));
-    // Each birth year is the person's own, from Profile: one not set is refused at Save,
-    // never taken from another's (S10.10, R3.11).
-    const people = [{
-      name: p?.displayName || 'Me',
-      birthYear: p?.birthYear ?? null,
-      retireAge: 65,
-    }];
-    if (who === 'couple' && p?.spouse) {
-      people.push({
-        name: p.spouse.displayName,
-        birthYear: p.spouse.birthYear ?? null,
-        retireAge: 65,
-      });
-    }
+    // Each is the household person they are, their birth year read from them: one not set
+    // is refused at Save, never taken from another's (S6.2.1, S10.10, R3.11).
+    const people = [{ personId: p.personId, retireAge: 65 }];
+    if (who === 'couple' && p.partner) people.push({ personId: p.partner.personId, retireAge: 65 });
     const year = fmt.thisYear();
     const inputs = goal === 'retirement'
       ? {
@@ -1219,10 +1250,13 @@ function NewProjection({ close }) {
         ? html`
           <${Field} label="Who" id="who" error=${errAt(save.error, 'inputs.people.0.birthYear') ||
             errAt(save.error, 'inputs.people.1.birthYear')}>
-            <${Select} value=${who} onChange=${setWho} options=${[['me', 'Me'], [
-              'couple',
-              'Me and my spouse',
-            ]]} />
+            <${Select} value=${who} onChange=${setWho} options=${[
+              ['me', 'Me'],
+              // A couple is you and your partner, as Profile's relationships name them.
+              ...(/** @type {any} */ (me.data)?.partner
+                ? [['couple', `Me and ${/** @type {any} */ (me.data).partner.name}`]]
+                : []),
+            ]} />
             </${Field}>
         `
         : null}

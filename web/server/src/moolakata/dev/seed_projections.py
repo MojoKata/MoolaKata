@@ -15,10 +15,7 @@ from ..store.entities.sharing import Portfolio
 def seed_projections(s, people: dict) -> None:
     jane, john = people["jane"], people["john"]
     retirement = s.scalars(select(Portfolio).where(Portfolio.name == "Retirement")).first()
-    couple = [
-        {"name": u.displayName, "birthYear": household.birth_year(s, u.id), "retireAge": 62}
-        for u in (john, jane)
-    ]
+    couple = [{"personId": household.of_user(s, u.id).id, "retireAge": 62} for u in (john, jane)]
     base = {
         "contribution": {"amount": 30000, "growth": 3},
         "withdrawal": {"method": "fixed", "amount": 70000},

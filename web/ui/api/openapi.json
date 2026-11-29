@@ -17944,6 +17944,38 @@
         "title": "Panels",
         "type": "object"
       },
+      "Partner": {
+        "additionalProperties": false,
+        "description": "Who the user is married to today, as the household person they are, a user here or not\n(S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all.",
+        "properties": {
+          "birthYear": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthyear"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "personId": {
+            "title": "Personid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "name",
+          "birthYear"
+        ],
+        "title": "Partner",
+        "type": "object"
+      },
       "Password": {
         "additionalProperties": false,
         "properties": {
@@ -20918,6 +20950,16 @@
             "title": "Id",
             "type": "string"
           },
+          "partner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Partner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pendingEmail": {
             "anyOf": [
               {
@@ -21002,6 +21044,7 @@
           "twoStep",
           "relations",
           "spouse",
+          "partner",
           "version"
         ],
         "title": "Profile",

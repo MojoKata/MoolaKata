@@ -85,8 +85,9 @@ The typed amount it starts from.
 
 When you retire: contributions stop, and withdrawals start, when the last of the people in it
 retires. From 30 to 90: **default** fills in 65. Left blank, it is refused. Under it, the
-person's birth year, which is theirs in **Profile**: one not set is refused, never taken from
-another's.
+person's name and birth year, read from them: yours is in **Profile**, so a change there moves
+the projection's ages. One not set is refused, never taken from another's, and until it is set
+the projection says so in place of its figures.
 
 ## Partner retirement age
 

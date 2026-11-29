@@ -24,7 +24,7 @@ import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
-import { Answer, Projected, Tracking } from './projections.js';
+import { Answer, Projected, Tracking, Unready } from './projections.js';
 
 const HUES = /** @type {Record<string, string>} */ ({
   teal: '#4fc6d6',
@@ -946,9 +946,9 @@ function Projection({ pid }) {
         : html`<span class="pill">scenario</span>`}</div>
     ${x.tracking && x.tracking.status !== 'untracked' ? html`<${Tracking} x=${x} />` : null}
     <div class="grid g-main mt">
-      <${Projected} x=${x} />
+      ${x.result.answer ? html`<${Projected} x=${x} />` : html`<${Unready} x=${x} />`}
       <div class="grid" style=${{ alignContent: 'start' }}>
-        <${Answer} a=${x.result.answer} />
+        ${x.result.answer ? html`<${Answer} a=${x.result.answer} />` : null}
       </div>
     </div>
   `;

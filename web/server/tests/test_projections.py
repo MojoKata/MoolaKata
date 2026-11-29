@@ -27,13 +27,18 @@ def jane(server, frozen):
     return sign_in(server, "jane")
 
 
+def me(c, retire_age=62) -> dict:
+    """The signed-in user as a retirement's person: their household person and an age."""
+    return {"personId": c.get("/ui/api/profile").json()["personId"], "retireAge": retire_age}
+
+
 def retirement(c, **inputs):
     body = {
         "name": "Retire at 62",
         "goal": "retirement",
         "builtOn": {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}},
         "inputs": {
-            "people": [{"name": "Jane", "birthYear": 1979, "retireAge": 62}],
+            "people": [me(c)],
             "contribution": {"amount": 30000, "growth": 3},
             "withdrawal": {"method": "fourPercent"},
             "income": [{"label": "Social Security", "person": 0, "fromAge": 67, "monthly": 2900}],
@@ -63,8 +68,8 @@ def test_the_same_inputs_give_the_same_figures(jane):
 
 def test_retiring_later_makes_the_money_more_likely_to_last(jane):
     tight = {"withdrawal": {"method": "fixed", "amount": 90000}, "income": []}
-    early = retirement(jane, people=[{"name": "A", "birthYear": 1979, "retireAge": 55}], **tight)
-    late = retirement(jane, people=[{"name": "A", "birthYear": 1979, "retireAge": 67}], **tight)
+    early = retirement(jane, people=[me(jane, 55)], **tight)
+    late = retirement(jane, people=[me(jane, 67)], **tight)
     assert late["result"]["answer"]["chance"] > early["result"]["answer"]["chance"] + Decimal("0.2")
 
 
@@ -481,7 +486,7 @@ def test_the_years_a_projection_runs_are_bounded(jane):
         builtOn={"kind": "typed", "amount": "1000"},
         inputs={"people": [{"birthYear": 1800}]},
     )
-    assert "inputs.people.0.birthYear" in {e["field"] for e in r.json()["errors"]}
+    assert "inputs.people.0" in {e["field"] for e in r.json()["errors"]}, "a copy is refused"
 
 
 def test_a_viewer_tracks_only_the_accounts_shared_with_them(server, jane):

@@ -1963,6 +1963,62 @@ def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
     engine.dispose()
 
 
+def test_0079_names_each_projection_person_by_their_household_person(tmp_path):
+    """S6.2.1, S10.10: a retirement's people kept as a name and a birth year take the id of
+    the one person of that name and birth year, keeping their retirement age; one matching
+    none, or two, keeps only its age, for its owner to choose; other goals are as they were."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0078")
+        conn.commit()
+        q = conn.exec_driver_sql
+        uid = _jane_at(conn, made)
+        jane = q('SELECT "personId" FROM "User" WHERE id = ?', (uid,)).scalar_one()
+        q('UPDATE "Person" SET "birthYear" = 1979 WHERE id = ?', (jane,))
+        for name in ("Sam", "Sam"):
+            q('INSERT INTO "Person" (id, name, sex, "birthYear", "createdAt", "updatedAt") '
+              "VALUES (?, ?, 'male', 1980, ?, ?)",
+              (ids.new_id("Persn"), name, made, made))  # fmt: skip
+        people = [{"name": "Jane", "birthYear": 1979, "retireAge": 62},
+                  {"name": "Sam", "birthYear": 1980, "retireAge": 65}]  # fmt: skip
+        rows = {
+            "ret": ("retirement", {"people": people, "fees": 0.1}),
+            "gone": (
+                "retirement",
+                {"people": [{"name": "Ann", "birthYear": 1950, "retireAge": 60}]},
+            ),
+            "car": ("savings", {"people": people, "monthly": 1}),
+        }
+        pids = {}
+        for key, (goal, inputs) in rows.items():
+            pids[key] = ids.new_id("Prjct")
+            q('INSERT INTO "Projection" (id, "ownerId", name, goal, "builtOn", inputs, '
+              '"createdAt", "updatedAt") VALUES (?, ?, ?, ?, \'{"kind": "typed"}\', ?, ?, ?)',
+              (pids[key], uid, key, goal, json.dumps(inputs), made, made))  # fmt: skip
+        conn.commit()
+
+    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+
+        def inputs(key):
+            return json.loads(
+                q('SELECT inputs FROM "Projection" WHERE id = ?', (pids[key],)).scalar_one()
+            )
+
+        assert inputs("ret") == {
+            "people": [{"retireAge": 62, "personId": jane}, {"retireAge": 65}],
+            "fees": 0.1,
+        }, "Jane is one; two people are Sam"
+        assert inputs("gone")["people"] == [{"retireAge": 60}]
+        assert inputs("car") == {"people": people, "monthly": 1}
+    engine.dispose()
+
+
 def test_a_failed_write_names_no_value_it_was_given(store):
     # S13.7.9: the engines hide statement parameters, so a failed write logs no value.
     from sqlalchemy.exc import IntegrityError

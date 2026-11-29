@@ -3087,6 +3087,15 @@
  */
 
 /**
+ * Who the user is married to today, as the household person they are, a user here or not
+ * (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all.
+ * @typedef {Object} Partner
+ * @property {string} personId
+ * @property {string} name
+ * @property {(number | null)} birthYear
+ */
+
+/**
  * @typedef {Object} Password
  * @property {string} password
  */
@@ -3445,6 +3454,7 @@
  * @property {TwoStep} twoStep
  * @property {Array<Relation>} relations
  * @property {(Spouse | null)} spouse
+ * @property {(Partner | null)} partner
  * @property {number} version
  */
 

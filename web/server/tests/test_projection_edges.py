@@ -2,6 +2,7 @@
 S13.8.3), never an error out of the model."""
 
 import itertools
+import json
 from decimal import Decimal
 
 import pytest
@@ -46,7 +47,7 @@ def test_a_typed_amount_of_nothing_its_most_or_a_decimal_is_taken(jane):
         assert r.status_code == 200, r.text
 
 
-RETIRE = {"people": [{"name": "Jane", "birthYear": 1979, "retireAge": 62}],
+RETIRE = {"people": [{"personId": "@me", "retireAge": 62}],
           "income": [{"label": "Pension", "person": 0, "fromAge": 67, "monthly": 900}],
           "contribution": {"amount": 30000, "growth": 3}, "horizonAge": 95,
           "fees": 0.1}  # fmt: skip
@@ -56,9 +57,22 @@ TYPED = {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bond
 SPENT = {"monthly": 0, "fees": 0.1}  # a goal saving nothing more, at the usual fees
 
 
+def _named(c, inputs: dict) -> dict:
+    """The inputs with their people named: @me the signed-in user's person, @jim a person
+    born in 1980, @john one with no birth year, each made when first asked for."""
+    text = json.dumps(inputs)
+    if '"@me"' in text:
+        text = text.replace('"@me"', json.dumps(c.get("/ui/api/profile").json()["personId"]))
+    for key, name, born in (("@jim", "Jim", 1980), ("@john", "John", None)):
+        if f'"{key}"' in text:
+            body = {"name": name, "sex": "male"} | ({"birthYear": born} if born else {})
+            text = text.replace(f'"{key}"', json.dumps(made(make(c, "Persn", **body))["id"]))
+    return json.loads(text)
+
+
 def _retire(c, built=TYPED, **inputs):
     return make(c, "Prjct", name="Retire", goal="retirement", builtOn=built,
-                inputs={**RETIRE, **inputs})  # fmt: skip
+                inputs=_named(c, {**RETIRE, **inputs}))  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -88,13 +102,16 @@ def _retire(c, built=TYPED, **inputs):
         ({"income": [{**PENSION, "label": 5}]}, "income.0.label"),
         ({"income": ["pension"]}, "income.0"),
         ({"people": ["Jane"]}, "people.0"),
-        ({"people": [{"name": 5, "birthYear": 1979, "retireAge": 62}]}, "people.0.name"),
-        ({"people": [{"name": "Jane", "retireAge": 62}]}, "people.0.birthYear"),
-        ({"people": [{"name": "Jane", "birthYear": 1979}]}, "people.0.retireAge"),
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0"),
+        ({"people": [{"retireAge": 62}]}, "people.0.personId"),
+        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId"),
+        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId"),
+        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId"),
+        ({"people": [{"personId": "@john", "retireAge": 62}]}, "people.0.birthYear"),
+        ({"people": [{"personId": "@me"}]}, "people.0.retireAge"),
         ({"people": []}, "people"),
         ({"people": None}, "people"),
-        ({"people": [{"name": "Jane", "birthYear": 1979, "retireAge": None}]},
-         "people.0.retireAge"),
+        ({"people": [{"personId": "@me", "retireAge": None}]}, "people.0.retireAge"),
         ({"until": "soon"}, "until"),
         ({"until": {}}, "until"),
         ({"until": {"age": 55, "date": "2030-01-01"}}, "until"),
@@ -120,12 +137,36 @@ def test_every_input_the_model_reads_is_checked_at_its_field(jane, inputs, field
 def test_a_person_without_a_birth_year_is_refused_by_name(jane):
     """S6.2.1, S10.10, R3.11: a person's birth year is theirs; one not set is refused, named,
     never taken from another's."""
-    r = _retire(jane, people=[{"name": "Jane", "birthYear": 1979, "retireAge": 62},
-                              {"name": "John", "retireAge": 62}])  # fmt: skip
+    r = _retire(jane, people=[{"personId": "@me", "retireAge": 62},
+                              {"personId": "@john", "retireAge": 62}])  # fmt: skip
     refused(r, "inputs.people.1.birthYear")
-    assert r.json()["errors"][0]["message"] == "John's birth year isn't set: it is set in Profile."
-    r = _retire(jane, people=[{"retireAge": 62}])
-    assert r.json()["errors"][0]["message"] == "A birth year: it is set in Profile."
+    assert r.json()["errors"][0]["message"] == (
+        "John's birth year isn't set: it is set on Gifts › People."
+    )
+
+
+def test_a_retirement_reads_its_peoples_birth_years_live(jane):
+    """S6.2.1, S10.10: a projection names its people; their birth years are read from them
+    each time, so one changed shows in its ages without editing it, and one cleared leaves it
+    unworked, saying why, until set again."""
+    from edits import change, saved
+
+    p = made(_retire(jane, people=[{"personId": "@jim", "retireAge": 62}]))
+    jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
+    assert p["result"]["answer"]["people"][0]["birthYear"] == 1980
+    assert p["result"]["answer"]["retireYear"] == 2042
+    jim = saved(change(jane, "Persn", jim, birthYear=1983))
+    now = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert now["inputs"] == p["inputs"], "nothing in it changed"
+    assert now["result"]["answer"]["people"][0]["birthYear"] == 1983
+    assert now["result"]["answer"]["retireYear"] == 2045
+    saved(change(jane, "Persn", jim, birthYear=None))
+    now = jane.get(f"/ui/api/projections/{p['id']}").json()
+    words = "Jim's birth year isn't set: it is set on Gifts › People."
+    assert now["result"]["unready"] == [{"field": "inputs.people.0.birthYear", "message": words}]
+    assert now["result"]["answer"] is None and now["headline"] == words
+    r = jane.post(f"/ui/api/projections/{p['id']}/activate")
+    refused(r, "inputs.people.0.birthYear")
 
 
 @pytest.mark.parametrize(
@@ -197,7 +238,16 @@ STILL = {"overrides": {"classes": {"cash": {"volatility": 0}}}}
 
 
 def _median(c, goal, inputs, built=TYPED):
-    r = made(make(c, "Prjct", name="Until", goal=goal, builtOn=built, inputs={**inputs, **STILL}))
+    r = made(
+        make(
+            c,
+            "Prjct",
+            name="Until",
+            goal=goal,
+            builtOn=built,
+            inputs=_named(c, {**inputs, **STILL}),
+        )
+    )
     return [float(v) for v in r["result"]["percentiles"]["50"]]
 
 
@@ -1030,8 +1080,8 @@ def test_an_account_backs_at_most_one_active_savings_target(jane):
 def test_one_active_retirement_per_people_asked_the_same_way(jane):
     """S6.7.1: a retirement's subject is its people, whatever it is built on."""
     a = made(_retire(jane))
-    b = made(_retire(jane, people=[{"name": "Jane", "birthYear": 1979, "retireAge": 65}]))
-    other = made(_retire(jane, people=[{"name": "Jim", "birthYear": 1980, "retireAge": 65}]))
+    b = made(_retire(jane, people=[{"personId": "@me", "retireAge": 65}]))
+    other = made(_retire(jane, people=[{"personId": "@jim", "retireAge": 65}]))
     for p in (a, other):
         assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
     assert _replaces(jane, b) == [{"id": a["id"], "name": "Retire", "accounts": []}]
@@ -1070,7 +1120,7 @@ def test_a_blank_the_model_would_read_as_0_or_its_default_is_refused(jane, goal,
     made or changed."""
     import copy
 
-    inputs = copy.deepcopy(GIVEN[goal])
+    inputs = _named(jane, copy.deepcopy(GIVEN[goal]))
     if goal == "education":
         inputs["beneficiary"] = {"kind": "person",
                                  "id": jane.get("/ui/api/profile").json()["personId"]}  # fmt: skip
@@ -1186,7 +1236,7 @@ def test_the_plans_card_shows_active_plans_and_those_shared_and_asked_for(server
     from edits import share
 
     made(_retire(jane))
-    active = made(_retire(jane, people=[{"name": "Jim", "birthYear": 1980, "retireAge": 65}]))
+    active = made(_retire(jane, people=[{"personId": "@jim", "retireAge": 65}]))
     assert jane.post(f"/ui/api/projections/{active['id']}/activate").status_code == 200
     plans = jane.get("/ui/api/dashboard/plans").json()["items"]
     assert [p["id"] for p in plans] == [active["id"]]

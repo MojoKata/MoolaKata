@@ -31,6 +31,15 @@ class Relation(Model):
     stored: bool
 
 
+class Partner(Model):
+    """Who the user is married to today, as the household person they are, a user here or not
+    (S10.10.4): whom a couple's retirement projection names (S6.2.1), birth year and all."""
+
+    personId: str
+    name: str
+    birthYear: int | None
+
+
 class Spouse(Model):
     """Who the user is married to today, when they are a user here (S10.10.4.3)."""
 
@@ -84,6 +93,7 @@ class Profile(Model):
     twoStep: TwoStep
     relations: list[Relation]
     spouse: Spouse | None
+    partner: Partner | None
     version: int
 
 
@@ -141,8 +151,19 @@ def profile(s, u: User) -> Profile:
         ),
         relations=relations,
         spouse=_spouse(s, u.id),
+        partner=_partner(s, u.id, me.id),
         version=u.version,
     )
+
+
+def _partner(s, user_id: str, person_id: str) -> Partner | None:
+    from ..store.entities.education import Person
+
+    other = people.spouse_on(s, person_id, clock.today())
+    p = s.get(Person, other) if other else None
+    if p is None or p.deleted or not people.readable(s, user_id, p.id):
+        return None
+    return Partner(personId=p.id, name=p.name, birthYear=p.birthYear)
 
 
 def _spouse(s, user_id: str) -> Spouse | None:

@@ -14,7 +14,18 @@ from dataclasses import dataclass, field
 
 import httpx
 import pytest
-from edits import edit, giving_plan, make, save_settings, saved, share, tag, terms, wallet
+from edits import (
+    change,
+    edit,
+    giving_plan,
+    make,
+    save_settings,
+    saved,
+    share,
+    tag,
+    terms,
+    wallet,
+)
 
 from moolakata.config import load
 from moolakata.dev.settled import SETTLED, TRACK_FETCHES
@@ -611,6 +622,9 @@ def transactions(h: Household) -> dict:
         edit(c, "Rcpt", f"/ui/api/receipts/{receipt['id']}", date=f"{months_back(1)}-12",
              amount="6.40", payee="Blue Bottle", notes="with Lisa", tagIds=coffee, keep=True)
     )  # fmt: skip
+    # The admin's own person, born in 1979, retires: their birth year read from them (S10.10).
+    me = c.get("/ui/api/profile").json()["personId"]
+    saved(change(c, "Persn", c.get(f"/ui/api/persons/{me}").json(), birthYear=1979))
     retire = made(
         make(
             c,
@@ -619,7 +633,7 @@ def transactions(h: Household) -> dict:
             goal="retirement",
             builtOn={"kind": "portfolio", "id": portfolio["id"]},
             inputs={
-                "people": [{"name": "Admin", "birthYear": 1979, "retireAge": 62}],
+                "people": [{"personId": me, "retireAge": 62}],
                 "contribution": {"amount": 30000, "growth": 3},
                 "withdrawal": {"method": "fixed", "amount": 60000},
                 "income": [

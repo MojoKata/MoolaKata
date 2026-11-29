@@ -9,6 +9,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from decimal import Context, Decimal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -241,17 +242,57 @@ def btc_history(s: Session) -> list[tuple[dt.date, Decimal]]:
     return valuation.market_points(s, [inst.id], GENESIS, clock.today())[inst.id]
 
 
-def people_of(inputs: dict) -> list[dict]:
-    """Retirement's people, as listed: one or a couple, each birth year and retirement age
-    given, a blank refused at save and nothing standing in for it (R3.11, S10.10)."""
-    return [
-        {
-            "name": p.get("name") or "",
-            "birthYear": int(p["birthYear"]),
-            "retireAge": int(p["retireAge"]),
-        }
-        for p in inputs["people"]
-    ]
+class Unready(Exception):
+    """What keeps a projection from being worked out: a person it names gone, or without a
+    birth year (R3.11, S10.10). Each is a field and why, refused at Save and said in place of
+    its figures until then; nothing stands in for it."""
+
+    def __init__(self, errors: list[dict]):
+        super().__init__(errors)
+        self.errors = errors
+
+
+def person_row(s: Session, ident) -> Any:
+    """A household person a projection names, read live, seen by the reader or not (as a
+    beneficiary is): their id, name and birth year, and whether they are a user here."""
+    from ..store.entities.education import Person
+    from ..store.entities.users import User
+
+    if not isinstance(ident, str):
+        return None
+    q = (
+        select(Person.id, Person.name, Person.birthYear, User.id.label("userId"))
+        .outerjoin(User, User.personId == Person.id)
+        .where(Person.id == ident, Person.deletedAt.is_(None))
+    )
+    return s.execute(scoping.unscoped(q, "a projection's person, for their age")).first()
+
+
+def no_birth_year(row) -> str:
+    """Why a person's age can't be worked out: where their birth year is set."""
+    where = "in their Profile" if row.userId else "on Gifts › People"
+    return f"{row.name}'s birth year isn't set: it is set {where}."
+
+
+def people_of(s: Session, inputs: dict) -> list[dict]:
+    """Retirement's people, each the household person it names, their name and birth year
+    read now (S6.2.1, S10.10), with the retirement age typed for them. A person gone or
+    without a birth year is Unready, never stood in for."""
+    out, errors = [], []
+    for i, p in enumerate(inputs.get("people") or []):
+        row = person_row(s, p.get("personId"))
+        if row is None:
+            errors.append(
+                {"field": f"inputs.people.{i}.personId", "message": "Choose who this is."}
+            )
+        elif row.birthYear is None:
+            errors.append({"field": f"inputs.people.{i}.birthYear", "message": no_birth_year(row)})
+        else:
+            out.append({"personId": row.id, "name": row.name, "birthYear": row.birthYear,
+                        "retireAge": int(p["retireAge"])})  # fmt: skip
+    if errors or not out:
+        raise Unready(errors or [{"field": "inputs.people", "message": "One person, or a couple."}])
+    return out
 
 
 def _until(until, default: int, part: float, today: dt.date, born: int | None) -> tuple[int, float]:
@@ -365,7 +406,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # each given: a blank is refused at its field, never read as 0 or a default (R3.11).
     growth = 0.0
     if p.goal == "retirement":
-        people = people_of(inputs)
+        people = people_of(s, inputs)
         contribution = float(inputs["contribution"]["amount"])
         growth = float(inputs["contribution"]["growth"]) / 100
         horizon = int(inputs["horizonAge"])
@@ -474,8 +515,12 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
 
 
 def compute(s: Session, p: Projection, viewer: str) -> dict:
-    """The fan, the answer and the assumptions in full (S6.9)."""
-    prep = prepare(s, p, viewer)
+    """The fan, the answer and the assumptions in full (S6.9); or, while it can't be worked
+    out, why (`unready`), with no answer and no figures."""
+    try:
+        prep = prepare(s, p, viewer)
+    except Unready as u:
+        return {"unready": u.errors, "answer": None, "builtOnLabel": base_of(s, p, viewer).label}
     plan = prep.plan
     result = engine.run(plan)
     inputs = json.loads(p.inputs or "{}")
@@ -634,7 +679,10 @@ def _education_answer(s: Session, p: Projection, prep: Prepared, result, inputs:
     }
 
 
-def headline(p: Projection, answer: dict) -> str:
+def headline(p: Projection, result: dict) -> str:
+    answer = result.get("answer")
+    if answer is None:
+        return result["unready"][0]["message"]
     if answer["kind"] == "education":
         return f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"
     if answer["kind"] == "retirement":
@@ -650,10 +698,8 @@ def subject(p: Projection) -> str:
     each (S6.7.1). A savings target is the accounts it is built on, which `replaces` reads."""
     inputs = json.loads(p.inputs or "{}")
     if p.goal == "retirement":
-        people = sorted(
-            str(x.get("birthYear")) + (x.get("name") or "").lower()
-            for x in (inputs.get("people") or [{"name": p.ownerId}])
-        )
+        # The household people it names (S6.2.1), whatever order they are listed in.
+        people = sorted(str(x.get("personId")) for x in inputs.get("people") or [])
         return f"{p.ownerId}:retirement:{'|'.join(people)}"
     who = inputs.get("beneficiary") or {}
     return f"{p.ownerId}:education:{who.get('kind')}:{who.get('id')}"

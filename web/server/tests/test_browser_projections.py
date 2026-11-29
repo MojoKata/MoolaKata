@@ -8,7 +8,7 @@ import math
 
 import pytest
 from browser import made, signed_in, wait
-from edits import make, remove
+from edits import change, make, remove, saved
 
 pytestmark = pytest.mark.browser
 
@@ -87,7 +87,7 @@ def test_a_plan_made_active_while_the_dialog_is_open_is_asked_about_anew(browser
 
 def _retire(h, name, age):
     inputs = {
-        "people": [{"name": "Admin", "birthYear": 1979, "retireAge": age}],
+        "people": [{"personId": h.c.get("/ui/api/profile").json()["personId"], "retireAge": age}],
         "contribution": {"amount": 20000, "growth": 0},
         "horizonAge": 95,
         "fees": 0.1,
@@ -348,10 +348,11 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
     goal's when school starts, or at the beneficiary's age or on a date before."""
     h = household
     p = _target(h, "Saving until", 100)
-    me = {"kind": "person", "id": h.c.get("/ui/api/profile").json()["personId"]}
+    kid = made(make(h.c, "Persn", name="School kid", sex="female"))
     school = made(make(h.c, "Prjct", name="School until", goal="education",
                        builtOn={"kind": "typed", "amount": 1000},
-                       inputs={"beneficiary": me, **SPENT}))  # fmt: skip
+                       inputs={"beneficiary": {"kind": "person", "id": kid["id"]},
+                               **SPENT}))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
         options = page.locator("#f-saving-until option").all_inner_texts()
@@ -369,8 +370,8 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         assert options[0] == "When school starts" and options[1].endswith("'s age")
         page.select_option("#f-saving-until", "age")
         page.fill("#f-saving-until-age", "10")
-        # The admin's birth year isn't set: an age would be reached in no known year.
-        _run(page, problems, refused="birth year isn't set: choose a date.")
+        # Their birth year isn't set: an age would be reached in no known year.
+        _run(page, problems, refused="School kid's birth year isn't set: choose a date.")
         page.select_option("#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2099-01-01")
         _run(page, problems, refused="Before school starts.")
@@ -378,6 +379,7 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         page.close()
     finally:
         _drop(h, p, school)
+        made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{kid['id']}").json(), confirm=True))
 
 
 def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, household):
@@ -385,17 +387,47 @@ def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, househ
     projection for one without it is refused at Who, naming them, never given another's."""
     h = household
     me = h.c.get("/ui/api/profile").json()
-    assert me["birthYear"] is None, "the household's admin has set none"
-    page, problems = signed_in(browser, h, "/ui/projections", 'button:has-text("New Projection")')
-    page.click('button:has-text("New Projection")')
-    page.fill(".dialog #f-name", "No birth year")
-    page.click('.dialog footer button:has-text("Create")')
-    wait(page, f'.dialog .err:has-text("{me["displayName"]}\'s birth year isn\'t set")',
-         problems)  # fmt: skip
-    names = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]]
-    assert "No birth year" not in names
-    assert [x for x in problems if "422" not in x] == []
-    page.close()
+    person = h.c.get(f"/ui/api/persons/{me['personId']}").json()
+    born = person["birthYear"]
+    person = saved(change(h.c, "Persn", person, birthYear=None))
+    try:
+        page, problems = signed_in(browser, h, "/ui/projections",
+                                   'button:has-text("New Projection")')  # fmt: skip
+        page.click('button:has-text("New Projection")')
+        page.fill(".dialog #f-name", "No birth year")
+        page.click('.dialog footer button:has-text("Create")')
+        words = f"{person['name']}'s birth year isn't set: it is set in their Profile."
+        wait(page, f'.dialog .err:has-text("{words}")', problems)
+        names = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]]
+        assert "No birth year" not in names
+        assert [x for x in problems if "422" not in x] == []
+        page.close()
+    finally:
+        saved(change(h.c, "Persn", person, birthYear=born))
+
+
+def test_a_birth_year_changed_in_profile_shows_in_the_projections_ages(browser, household):
+    """S6.2.1, S10.10: a projection names its people; their birth years are read from them,
+    so one changed shows in its ages without the projection being edited."""
+    h = household
+    p = _retire(h, "Live ages", 62)
+    me = h.c.get("/ui/api/profile").json()["personId"]
+    person = h.c.get(f"/ui/api/persons/{me}").json()
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
+        hint = page.locator(".field:has(#f-retirement-age) .hint")
+        assert ", born 1979" in hint.inner_text()
+        assert "(2041)" in page.locator(".kpi").first.inner_text()
+        person = saved(change(h.c, "Persn", person, birthYear=1981))
+        page.reload()
+        wait(page, ".field:has(#f-retirement-age) .hint:has-text(', born 1981')", problems)
+        assert "(2043)" in page.locator(".kpi").first.inner_text()
+        assert _inputs(h, p) == p["inputs"], "the projection itself unchanged"
+        assert problems == []
+        page.close()
+    finally:
+        saved(change(h.c, "Persn", person, birthYear=1979))
+        _drop(h, p)
 
 
 def test_a_blank_retirement_age_is_refused_and_default_fills_in_65(browser, household):
@@ -423,12 +455,12 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
     h = household
     p = _target(h, "Until Lisa", 100)
     plan = made(make(h.c, "GfPln", name="Until Lisa", sex="female", birthYear=2018))
-    me = h.c.get("/ui/api/profile").json()
+    sam = made(make(h.c, "Persn", name="Until Sam", sex="male"))
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
-        page.select_option("#f-saving-until", f"who:{me['personId']}")
+        page.select_option("#f-saving-until", f"who:{sam['id']}")
         page.fill("#f-saving-until-age", "50")
-        _run(page, problems, refused=f"{me['displayName']}'s birth year isn't set")
+        _run(page, problems, refused="Until Sam's birth year isn't set")
         page.select_option("#f-saving-until", f"who:{plan['personId']}")
         page.fill("#f-saving-until-age", "13")
         _run(page, problems, refused="Before the target date.")
@@ -441,3 +473,4 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
         _drop(h, p)
         now = h.c.get(f"/ui/api/gift-plans/{plan['id']}").json()
         made(remove(h.c, "GfPln", now, confirm=True))
+        made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{sam['id']}").json(), confirm=True))
