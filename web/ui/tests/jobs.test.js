@@ -20,11 +20,12 @@ async function asking(states, fn) {
     asked.push(path);
     return Promise.resolve({ state: states[Math.min(asked.length, states.length) - 1] });
   };
-  globalThis.setTimeout = /** @type {any} */ ((/** @type {() => void} */ f, /** @type {number} */ ms) => {
-    waits.push(ms);
-    f();
-    return 0;
-  });
+  globalThis.setTimeout =
+    /** @type {any} */ ((/** @type {() => void} */ f, /** @type {number} */ ms) => {
+      waits.push(ms);
+      f();
+      return 0;
+    });
   try {
     return { out: await fn(), asked, waits };
   } catch (e) {
