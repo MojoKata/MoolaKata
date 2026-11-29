@@ -24,6 +24,7 @@ INVENTORY = {
     "pruning": "sessions, one-time tokens and lapsed sign-ups' hashes, in one transaction: none",
     "certificate": "the self-signed pair's files, each written whole and renamed: none",
     "prices": "price rows, in transactions: none",
+    "quotes": "quote rows, in one transaction; a watch changed meanwhile is the next run's: none",
     "mail": "the mail folder's files, its own: none",
     "options": "expiries, in transactions: none",
     "bitcoin": "wallet rows, in transactions: none",
