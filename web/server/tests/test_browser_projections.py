@@ -133,6 +133,27 @@ def _only(page, h, goal: str, names: set[str]) -> None:
             expect(chip).to_have_attribute("aria-pressed", "false")
 
 
+# Every table on the page, with the h3 of the card it sits in.
+TABLES = """() => [...document.querySelectorAll('table')].map((t) => ({
+  card: t.closest('.card')?.querySelector('h3')?.textContent?.trim() ?? null,
+  heads: t.querySelectorAll('thead th').length,
+  rows: t.querySelectorAll('tbody tr').length,
+}))"""
+
+
+def _say_what_shows(page, card, problems, wanted: str) -> None:
+    """Fail saying what the page shows: each card matched and its markup, every table and
+    its card, what went wrong on the page, and a screenshot where MK_FAIL_SHOT says."""
+    shot = os.environ.get("MK_FAIL_SHOT")
+    if shot:
+        page.screenshot(path=shot)
+    cards = [c.inner_html()[:3000] for c in card.all()]
+    pytest.fail(
+        f"expected {wanted}; {card.count()} cards matched: {cards}; "
+        f"the tables: {page.evaluate(TABLES)}; the page said {problems}"
+    )
+
+
 def _show_table(page, card, problems) -> None:
     """The chart's table shown: its button pressed, which says it took the click. A click a
     redraw swallowed (the chart above it laid out again as it landed) is made again; one
@@ -147,11 +168,7 @@ def _show_table(page, card, problems) -> None:
             return
         except AssertionError:
             continue
-    shot = os.environ.get("MK_FAIL_SHOT")
-    if shot:
-        page.screenshot(path=shot)
-    pytest.fail(f"the chart's table never showed; the page said {problems}; "
-                f"its card: {card.inner_html()[:2000]}")  # fmt: skip
+    _say_what_shows(page, card, problems, "the chart's table button pressed")
 
 
 def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
@@ -187,7 +204,10 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
         # Its table lists each one's median by year.
         _show_table(page, card, problems)
         head = card.locator("thead th")
-        expect(head).to_have_count(1 + len(mine), timeout=30_000)
+        try:
+            expect(head).to_have_count(1 + len(mine), timeout=30_000)
+        except AssertionError:
+            _say_what_shows(page, card, problems, f"{1 + len(mine)} table heads")
         chart = head.all_inner_texts()
         assert chart[0] == "Year" and chart[1:] == list(rows), "the table's order"
         # One left out; then one alone is not a comparison.
