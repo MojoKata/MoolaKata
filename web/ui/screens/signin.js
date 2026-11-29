@@ -222,7 +222,7 @@ export default function SignIn() {
                   e.preventDefault();
                   reactivate.run().catch(() => {});
                 }}>
-                  <${Field} label="Username or email">
+                  <${Field} label="Username or email" error=${errAt(reactivate.error, 'login')}>
                     <${Input} value=${login} onInput=${setLogin}
                       autocomplete="username" />
                     </${Field}>
@@ -230,7 +230,7 @@ export default function SignIn() {
                       <${Input} type="password" value=${password}
                         onInput=${setPassword} autocomplete="current-password" />
                       </${Field}>
-                      <${FormError} error=${reactivate.error} />
+                      <${FormError} error=${reactivate.error} shown=${['login']} />
                       <button class="btn primary" style=${{
                         width: '100%',
                         justifyContent: 'center',

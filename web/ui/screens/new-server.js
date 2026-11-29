@@ -22,6 +22,8 @@ export default function NewServer({ refresh }) {
   const show = useSubmit(async () => {
     setOffer(await api.post('/welcome/phrase'));
     setTyped({});
+    // The words of the phrase gone were refused; the new one's are typed back afresh.
+    make.setError(null);
     setStep('phrase');
   });
   const make = useSubmit(async () => {
