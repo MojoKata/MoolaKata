@@ -8,6 +8,7 @@ import re
 import pytest
 from browser import PASSWORD, SAVED_TOAST, client, made, signed_in, wait
 from edits import change, make, remove, share
+from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_taxes")]
 
@@ -71,7 +72,7 @@ def test_a_dependent_added_is_suggested_how_claimed_and_removed_again(browser, h
     if not values:
         pytest.skip("nobody else in the household to claim")
     dialog.locator("#f-person").select_option(values[0])
-    assert add.is_enabled()
+    expect(add).to_be_enabled()
     dialog.locator("#f-claimed-as").select_option("qualifying relative")
     add.click()
     page.locator(SAVED_TOAST, has_text="Dependent added").wait_for()
@@ -181,7 +182,7 @@ def test_a_filing_added_is_deleted_again_and_says_so(browser, household):
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-jurisdiction", problems)
     dialog.locator("#f-jurisdiction").select_option("state")
-    assert dialog.locator("label[for=f-place]").inner_text() == "State"
+    expect(dialog.locator("label[for=f-place]")).to_have_text("State")
     dialog.locator("#f-place").fill("Ohio")
     dialog.locator("#f-form").fill("IT 1040")
     dialog.locator("footer button.primary").click()

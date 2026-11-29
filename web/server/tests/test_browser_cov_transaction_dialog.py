@@ -6,11 +6,23 @@ uses an account of its own, taken away after it with what it holds."""
 import pytest
 from browser import made, signed_in, wait
 from edits import attach, detach, drop, make
+from playwright.sync_api import expect
 from test_receipts import png
 
-from moolakata.dev.waits import eventually
+from moolakata.dev.waits import eventually, until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_transaction_dialog")]
+
+
+def escaped(page, dialog) -> None:
+    """Escape closes `dialog`, through Discard when it asks first (S12.15.6): whichever comes
+    is waited for, never read at once."""
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    until(page, lambda: discard.is_visible() or dialog.count() == 0, what="closed or asked")
+    if discard.is_visible():
+        discard.click()
+    expect(dialog).to_have_count(0)
 
 
 def account(h, name: str, type_: str = "checking") -> dict:
@@ -94,18 +106,14 @@ def test_shares_moved_in_take_lots_added_and_removed(browser, household):
     add = lots.get_by_role("button", name="Add a Lot")
     add.click()
     add.click()
-    assert lots.get_by_label("Lot 2: quantity").count() == 1
+    expect(lots.get_by_label("Lot 2: quantity")).to_have_count(1)
     lots.get_by_label("Lot 1: quantity").fill("6")
     lots.get_by_label("Lot 1: cost basis").fill("300")
     lots.get_by_label("Lot 2: quantity").fill("4")
     lots.get_by_role("button", name="Remove").last.click()
-    assert lots.get_by_label("Lot 2: quantity").count() == 0
+    expect(lots.get_by_label("Lot 2: quantity")).to_have_count(0)
     lots.get_by_role("button", name="Remove").click()
-    assert lots.get_by_label("Lot 1: quantity").count() == 0
-    page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
-    if discard.count():
-        discard.click()
-    wait(page, ".dialog", problems, state="detached")
+    expect(lots.get_by_label("Lot 1: quantity")).to_have_count(0)
+    escaped(page, page.locator(".dialog"))
     assert problems == []
     page.close()

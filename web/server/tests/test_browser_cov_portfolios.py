@@ -11,10 +11,24 @@ import httpx
 import pytest
 from browser import PASSWORD, made, open_page, signed_in, wait
 from edits import make, remove, share
+from playwright.sync_api import expect
+
+from moolakata.dev.waits import until
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_portfolios")]
 
 PW = "a long passphrase for pia"
+
+
+def escaped(page, dialog) -> None:
+    """Escape closes `dialog`, through Discard when it asks first (S12.15.6): whichever comes
+    is waited for, never read at once."""
+    page.keyboard.press("Escape")
+    discard = page.get_by_role("button", name="Discard")
+    until(page, lambda: discard.is_visible() or dialog.count() == 0, what="closed or asked")
+    if discard.is_visible():
+        discard.click()
+    expect(dialog).to_have_count(0)
 
 
 @pytest.fixture(scope="module")
@@ -118,11 +132,7 @@ def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_above_its_buttons(
     assert said.inner_text().strip() == "Only the owner chooses the accounts."
     assert dialog.locator(".err").count() == 0, "no field of the dialog's holds it"
     page.unroute("**/ui/api/save")
-    page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
-    if discard.count():
-        discard.click()
-    wait(page, ".dialog", problems, state="detached")
+    escaped(page, page.locator(".dialog"))
     assert [p for p in problems if "/ui/api/save" not in p] == []
     page.close()
 
@@ -149,11 +159,7 @@ def test_new_portfolio_refuses_an_account_no_longer_shared_at_the_accounts(brows
     finally:
         made(share(h.c, "account", h.checking["id"], users={pia["id"]: "read"}))
     checking.locator("input[type=checkbox]").uncheck()
-    page.keyboard.press("Escape")
-    confirm = page.get_by_role("button", name="Discard")
-    if confirm.count():
-        confirm.click()
-    wait(page, ".dialog", problems, state="detached")
+    escaped(page, page.locator(".dialog"))
     assert page.url == h.base + "/ui/portfolios"
     assert [p for p in problems if "/ui/api/save" not in p] == []
     page.close()
