@@ -3,11 +3,13 @@ the contract they are in."""
 
 import datetime as dt
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BeforeValidator, WithJsonSchema
 from sqlalchemy import select
 
-from .. import access, activity, options, washes
+from .. import access, activity, money, options, washes
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..ledger import types as atypes
 from ..said import said
@@ -119,10 +121,24 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     return t
 
 
+def _count_in(v: object) -> Decimal | None:
+    """A count of contracts as sent: one that doesn't read (blank, no number) is None, refused
+    at its field in its own words, as 0 is (R3.11)."""
+    try:
+        return money.parse(v, places=money.QUANTITY_PLACES)
+    except money.AmountError:
+        return None
+
+
 class Settle(Model):
     how: str  # expired, assign, exercise
     date: dt.date
-    contracts: Quantity  # 1 to those held; never blank for all
+    # 1 to those held; never blank for all.
+    contracts: Annotated[
+        Decimal | None,
+        BeforeValidator(_count_in),
+        WithJsonSchema({"type": "number", "format": "decimal", "examples": [1]}),
+    ] = None
 
 
 @router.post(
@@ -148,7 +164,7 @@ def settle(
             raise refuse("instrumentId", "not-found", "No such option.")
         if confirm:
             closed.confirm(s)
-        made = options.settle(s, c.id, a, inst, body.how, body.date, body.contracts)
+        made = options.settle(s, c.id, a, inst, body.how, body.date, body.contracts, counted=True)
         washes.recompute(s, a.ownerId)
         activity.record(
             s,

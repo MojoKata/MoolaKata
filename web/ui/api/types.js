@@ -4156,7 +4156,7 @@
  * @typedef {Object} Settle
  * @property {string} how
  * @property {string} date
- * @property {import('../kit/dec.js').Dec} contracts
+ * @property {import('../kit/dec.js').Dec} [contracts]
  */
 
 /**

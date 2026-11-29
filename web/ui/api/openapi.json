@@ -24812,7 +24812,7 @@
         "properties": {
           "contracts": {
             "examples": [
-              12.5
+              1
             ],
             "format": "decimal",
             "title": "Contracts",
@@ -24830,8 +24830,7 @@
         },
         "required": [
           "how",
-          "date",
-          "contracts"
+          "date"
         ],
         "title": "Settle",
         "type": "object"
