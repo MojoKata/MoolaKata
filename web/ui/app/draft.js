@@ -558,12 +558,20 @@ export class Record {
     return [...this.#errors].map(([field, message]) => ({ field, message }));
   }
 
-  /** The refusals at fields nothing drawn asked for (a field its dialog doesn't have), which
-   * show above the buttons instead (S12.15.4). */
+  /** Every refusal on the record, read without drawing any (which tab holds one): `unshown`
+   * still names those nothing drew. */
+  get refusals() {
+    this.#tick.value;
+    return [...this.#errors].map(([field, message]) => ({ field, message }));
+  }
+
+  /** The refusals nothing drawn asked for: at a field its dialog doesn't have, or at the
+   * record as a whole where the dialog doesn't draw that itself. A dialog says them in its bar
+   * under the title (S12.15.4). */
   unshown() {
     this.#tick.value;
     return [...this.#errors]
-      .filter(([field]) => field != null && !this.#asked.has(field))
+      .filter(([field]) => !this.#asked.has(field))
       .map(([field, message]) => ({ field, message }));
   }
 

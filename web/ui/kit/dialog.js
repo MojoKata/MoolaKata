@@ -149,14 +149,15 @@ export function DialogHost() {
  * before closing, a click on the dimmed
  * content does nothing, and leaving the page brings the browser's own question.
  * `save`, for such a dialog, saves from the question (resolving to whether it saved). `size`
- * sets its width and least height where its content doesn't.
+ * sets its width and least height where its content doesn't. `bar` is drawn under the title,
+ * above the body: an InfoBar (`info-bar.js`, S12.15.4).
  * @param {{ title: string, wide?: boolean, guide?: string, close: (v?: any) => void,
- *   footer?: any, note?: any, children: any, onSubmit?: () => void,
+ *   footer?: any, note?: any, bar?: any, children: any, onSubmit?: () => void,
  *   changed?: () => boolean, save?: () => Promise<boolean>,
  *   size?: { width?: string, minHeight?: string } }} p
  */
 export function Dialog(
-  { title, wide, close, footer, note, children, onSubmit, changed, save, size },
+  { title, wide, close, footer, note, bar, children, onSubmit, changed, save, size },
 ) {
   const box = useRef(/** @type {HTMLDivElement | null} */ (null));
   const top = useContext(OnTop);
@@ -218,7 +219,7 @@ export function Dialog(
     const el = box.current;
     if (!el) return;
     const first = el.querySelector(
-      'input:not([type=hidden]),select,textarea,button:not(.dialog-x)',
+      'input:not([type=hidden]),select,textarea,button:not(.dialog-x):not(.info-bar *)',
     );
     /** @type {HTMLElement | null} */ (first)?.focus();
     const onKey = (/** @type {KeyboardEvent} */ e) => {
@@ -273,6 +274,7 @@ export function Dialog(
             <header><h2 id=${ids + 'dialog-title'}>${title}</h2>
               <button type="button" class="icon-btn dialog-x" aria-label="Close" onClick=${() =>
                 leave()}><${Icon} name="x" /></button></header>
+            ${bar || null}
             <div class="body">${children}</div>
             ${footer !== null
               ? html`<footer onClick=${(/** @type {any} */ e) => {

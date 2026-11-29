@@ -104,12 +104,10 @@ def test_a_writer_of_a_shared_portfolio_changes_its_name_not_its_accounts(browse
     page.close()
 
 
-def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_above_its_buttons(
-    browser, household, pia
-):
+def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_in_its_bar(browser, household, pia):
     """S12.15.4: a reason that belongs to a field the dialog has none of (the accounts, in a
-    writer's portfolio dialog) is shown above the buttons, in the server's words. The save's
-    answer stands in for the refusal."""
+    writer's portfolio dialog) is said in the bar under its title, in the server's words. The
+    save's answer stands in for the refusal."""
     h = household
     joint = pia["joint"]
     refused = json.dumps({
@@ -127,7 +125,7 @@ def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_above_its_buttons(
     )
     dialog.locator("#f-name").fill("Joint fund")
     dialog.locator("footer button.primary").click()
-    said = dialog.locator(".notice[role=alert]", has_text="Only the owner chooses the accounts.")
+    said = dialog.locator(".info-bar[role=alert]", has_text="Only the owner chooses the accounts.")
     said.wait_for()
     assert said.inner_text().strip() == "Only the owner chooses the accounts."
     assert dialog.locator(".err").count() == 0, "no field of the dialog's holds it"

@@ -246,7 +246,7 @@ def test_a_receipt_is_deleted_once_asked_and_kept_when_the_delete_fails(
     )
     page.locator(f"{DIALOG} footer .btn.danger").click()
     ask.get_by_role("button", name="Yes").click()
-    wait(page, f'{DIALOG} .notice.warn:has-text("Something broke.")', problems)
+    wait(page, f'{DIALOG} .info-bar:has-text("Something broke.")', problems)
     assert page.locator(f"{DIALOG} footer .btn.danger").is_enabled()
     page.unroute("**/ui/api/save")
     page.locator(f"{DIALOG} footer .btn.danger").click()

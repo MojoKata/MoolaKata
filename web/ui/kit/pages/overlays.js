@@ -9,6 +9,7 @@ import { openMenu } from '../menu.js';
 import { toast } from '../toast.js';
 import { Field, Input } from '../fields.js';
 import { Pager } from '../pager.js';
+import { InfoBar } from '../info-bar.js';
 import { Demo, Page, show } from './parts.js';
 
 const size = signal(100);
@@ -32,6 +33,44 @@ function Edit({ close, depth = 0 }) {
       `}>
       <${Field} label="Note" id="note">
         <${Input} value=${v} onInput=${setV} />
+        </${Field}>
+        </${Dialog}>
+  `;
+}
+
+/** What the info bar's dialog can say: one line, two, and past three. */
+const SAYS = /** @type {[string, string][]} */ ([
+  ['One line', 'Shared with you to read only.'],
+  [
+    'Two lines',
+    'This item changed since you opened it, so nothing was saved. Reload opens it as it ' +
+    'stands; what you changed here is lost.',
+  ],
+  [
+    'Past three lines',
+    'You can read this account but not change it: Jane Doe shared it with you to read only. ' +
+    'Ask her to share it to write. The category Groceries is no longer one you can use: its ' +
+    'owner made it private. Another category, or none, saves. The payee is longer than the ' +
+    '200 characters a payee keeps. The memo is longer than the 2,000 characters a memo keeps.',
+  ],
+]);
+
+/**
+ * A dialog with an info bar under its title (S12.15.4): its buttons set what the bar says; ✕
+ * closes the bar.
+ * @param {any} p
+ */
+function Barred({ close }) {
+  const [said, setSaid] = useState(/** @type {string | null} */ (SAYS[0][1]));
+  return html`
+    <${Dialog} title="Edit an item" close=${close} bar=${said
+      ? html`<${InfoBar} kind="error" close=${() => setSaid(null)}>${said}</${InfoBar}>`
+      : null} footer=${html`<button type="button" class="btn" data-cancel>Close</button>`}>
+      <div class="toolbar">${SAYS.map(([label, words]) =>
+        html`<button type="button" class="btn sm" onClick=${() => setSaid(words)}>${label}</button>`
+      )}</div>
+      <${Field} label="Name" id="bar-name">
+        <${Input} value="Gold eagle" onInput=${() => {}} />
         </${Field}>
         </${Dialog}>
   `;
@@ -67,6 +106,11 @@ export default function OverlaysPage() {
           'changed: whether it holds changes; save: saves from the question.',
         ],
         [
+          'InfoBar: kind, close',
+          '',
+          "A dialog's bar under its title (Dialog's bar): an error, reddish; ✕ closes it, Copy from two lines.",
+        ],
+        [
           'confirmAction({ title, detail, yes })',
           'Promise<boolean>',
           'The question; true only for Yes.',
@@ -88,35 +132,39 @@ export default function OverlaysPage() {
         <button type="button" class="btn" onClick=${async () =>
           said(await openDialog(Edit, {}))}>Open a dialog</button>
         </${Demo}>
-        <${Demo} id="confirm" title="The question before a delete" report=${line}>
-          <button type="button" class="btn danger" onClick=${async () =>
-            said(
-              await confirmAction({
-                title: 'Delete this rule?',
-                detail: 'Transactions it filed keep their category.',
-              }),
-            )}>Delete…</button>
+        <${Demo} id="info-bar" title="A dialog's info bar">
+          <button type="button" class="btn" onClick=${() => openDialog(Barred, {})}>Open a
+            dialog with a bar</button>
           </${Demo}>
-          <${Demo} id="menu" title="A menu" report=${line}>
-            <button type="button" class="btn" onClick=${(/** @type {MouseEvent} */ e) =>
-              openMenu(e, [
-                { label: 'Rename', onSelect: () => said('Rename') },
-                { label: 'Export CSV', onSelect: () => said('Export CSV') },
-                { label: 'Delete', onSelect: () => said('Delete') },
-              ])}>More ▾</button>
+          <${Demo} id="confirm" title="The question before a delete" report=${line}>
+            <button type="button" class="btn danger" onClick=${async () =>
+              said(
+                await confirmAction({
+                  title: 'Delete this rule?',
+                  detail: 'Transactions it filed keep their category.',
+                }),
+              )}>Delete…</button>
             </${Demo}>
-            <${Demo} id="toast" title="A toast and a tooltip">
-              <div class="toolbar">
-                <button type="button" class="btn" onClick=${() => toast('Saved')}>Save</button>
-                <span class="pill" tabindex="0"
-                  data-tip="Every row matches the statement.">reconciled</span>
-              </div>
+            <${Demo} id="menu" title="A menu" report=${line}>
+              <button type="button" class="btn" onClick=${(/** @type {MouseEvent} */ e) =>
+                openMenu(e, [
+                  { label: 'Rename', onSelect: () => said('Rename') },
+                  { label: 'Export CSV', onSelect: () => said('Export CSV') },
+                  { label: 'Delete', onSelect: () => said('Delete') },
+                ])}>More ▾</button>
               </${Demo}>
-              <${Demo} id="pager" title="The pager" report=${String(page)}>
-                <${Pager} label="kit" shown=${size.value} page=${page} total=${2340}
-                  onPage=${setPage}
-                  size=${size} newer=${3} onNewer=${() => setPage(1)} />
+              <${Demo} id="toast" title="A toast and a tooltip">
+                <div class="toolbar">
+                  <button type="button" class="btn" onClick=${() => toast('Saved')}>Save</button>
+                  <span class="pill" tabindex="0"
+                    data-tip="Every row matches the statement.">reconciled</span>
+                </div>
                 </${Demo}>
-                </${Page}>
+                <${Demo} id="pager" title="The pager" report=${String(page)}>
+                  <${Pager} label="kit" shown=${size.value} page=${page} total=${2340}
+                    onPage=${setPage}
+                    size=${size} newer=${3} onNewer=${() => setPage(1)} />
+                  </${Demo}>
+                  </${Page}>
   `;
 }

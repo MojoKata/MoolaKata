@@ -90,7 +90,7 @@ def test_a_delete_is_asked_kept_on_no_and_kept_when_it_fails(browser, household)
     )
     page.click(".dialog footer .btn.danger")
     page.click(f'{ASK} button:text-is("Yes")')
-    wait(page, ".dialog .notice", problems)
+    wait(page, ".dialog .info-bar", problems)
     assert page.locator(".dialog").count() == 1
     page.unroute("**/ui/api/save")
     page.keyboard.press("Escape")

@@ -464,7 +464,7 @@
   "tests/test_browser_cov_payoff.py::test_a_lump_sum_saved_without_its_date_is_refused_at_its_row@cov_payoff": 36.3,
   "tests/test_browser_cov_payoff.py::test_saved_plans_read_only_have_follow_and_delete_off@cov_payoff": 10.0,
   "tests/test_browser_cov_portfolios.py::test_a_list_that_fails_to_load_says_why@cov_portfolios": 3.4,
-  "tests/test_browser_cov_portfolios.py::test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_above_its_buttons@cov_portfolios": 3.4,
+  "tests/test_browser_cov_portfolios.py::test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_in_its_bar@cov_portfolios": 3.4,
   "tests/test_browser_cov_portfolios.py::test_a_writer_of_a_shared_portfolio_changes_its_name_not_its_accounts@cov_portfolios": 3.8,
   "tests/test_browser_cov_portfolios.py::test_new_portfolio_refuses_an_account_no_longer_shared_at_the_accounts@cov_portfolios": 3.5,
   "tests/test_browser_cov_portfolios.py::test_new_portfolio_saved_opens_its_page@cov_portfolios": 4.4,

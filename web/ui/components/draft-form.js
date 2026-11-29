@@ -1,9 +1,10 @@
 // The shared form pieces (requirements S12.15, S17.3.9.6): a form is its fields and nothing
 // more. useDraft reads a form's records into a draft, and reads them again after a 412;
 // DraftDialog and DraftForm ask before discarding changes, save, then save anyway or reload,
-// and show what a save came to above the buttons; RecField draws one field of a record by its
-// type.
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+// and show what a save came to: a dialog's refusals that no field shows in its bar under the
+// title, its questions above the buttons, as a screen's form shows all of them; RecField draws
+// one field of a record by its type.
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { plainSaid, refusal, said } from '../kit/amount.js';
@@ -11,6 +12,7 @@ import { useSubmit } from '../app/hooks.js';
 import { api } from '../api/client.js';
 import { Draft, READ_ONLY } from '../app/draft.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
+import { InfoBar } from '../kit/info-bar.js';
 import { guardForm } from '../app/guard.js';
 import {
   Field,
@@ -80,6 +82,8 @@ export function useDraft(load, deps = [], o = {}) {
  */
 function useSave(draft, o) {
   const [last, setLast] = useState(/** @type {{ outcome: any, at: string } | null} */ (null));
+  // The saves begun: a dialog's bar closed by its ✕ is back with the next (S12.15.4).
+  const [runs, setRuns] = useState(0);
   // The form as it is when the answer comes: a record removed just before the save (a
   // dialog's Delete) is said as deleted, not as it was drawn when the save began.
   const latest = useRef(o);
@@ -92,22 +96,37 @@ function useSave(draft, o) {
   const save = useSubmit(async () => {
     if (!draft) return;
     if (latest.current.before?.() === false) return;
+    setRuns((n) => n + 1);
     const confirmAsks = last?.outcome.status === 'asks' && last.at === at();
     const r = await draft.save({ confirmAsks });
     setLast({ outcome: r, at: at() });
     if (r.status === 'saved') latest.current.saved(r);
     return r;
   });
-  return { save, outcome, clear: () => setLast(null) };
+  return { save, outcome, runs, clear: () => setLast(null) };
+}
+
+/**
+ * The refusals a save came to that no field drew (S12.15.4): one that belongs to no record, one
+ * at a field the form doesn't draw, one at a record as a whole that it doesn't draw itself; each
+ * said once.
+ * @param {Draft} draft
+ */
+function unshownOf(draft) {
+  const all = [draft.formError, ...draft.records.flatMap((r) => r.unshown().map((e) => e.message))]
+    .filter(Boolean);
+  return [...new Map(all.map((m) => [plainSaid(m), m])).values()];
 }
 
 /**
  * What a save came to, above the buttons: its questions, listed together; a record changed
- * meanwhile; a refusal that belongs to no field (S12.15.4, S12.15.5).
+ * meanwhile; a refusal that belongs to no field (S12.15.4, S12.15.5). A dialog (`bar`) says
+ * the last two in its bar under the title instead.
  * `again` saves again once the password is given anew, for a save that needs it (S13.7.2).
- * @param {{ outcome: any, draft: Draft | null, what: string, again?: () => void }} p
+ * @param {{ outcome: any, draft: Draft | null, what: string, again?: () => void,
+ *   bar?: boolean }} p
  */
-export function SaveOutcome({ outcome, draft, what, again }) {
+export function SaveOutcome({ outcome, draft, what, again, bar }) {
   if (outcome?.status === 'refused' && draft?.reauth && again) {
     return html`<${Reauth} again=${again} />`;
   }
@@ -122,6 +141,7 @@ export function SaveOutcome({ outcome, draft, what, again }) {
       </div>
     `;
   }
+  if (bar) return null;
   if (outcome?.status === 'stale') {
     return html`
       <div class="notice warn" role="alert">
@@ -133,10 +153,7 @@ export function SaveOutcome({ outcome, draft, what, again }) {
   }
   // A refusal at a field the form doesn't draw is its, above the buttons, as one that belongs
   // to no field is (S12.15.4).
-  const reasons = draft
-    ? [draft.formError, ...draft.records.flatMap((r) => r.unshown().map((e) => e.message))]
-      .filter(Boolean)
-    : [];
+  const reasons = draft ? unshownOf(draft) : [];
   if (reasons.length) {
     return html`
       <div class="notice warn" role="alert">
@@ -247,15 +264,34 @@ export function DraftDialog(p) {
       'input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled)',
     ))?.focus();
   }, [draft]);
-  const { save, outcome, clear } = useSave(draft, {
+  const { save, outcome, runs, clear } = useSave(draft, {
     before: p.before,
     saved: p.saved || ((o) => {
       if (p.done) toast(doneText(p.done, draft));
       close(o.saved);
     }),
   });
+  // What no field shows, in the bar under the title (S12.15.4): read once the fields are
+  // drawn, as they say which refusals they show (a tab brought forward draws its own).
+  const [unshown, setUnshown] = useState(/** @type {any[]} */ ([]));
+  useLayoutEffect(() => {
+    const now = draft && !(outcome?.status === 'refused' && draft.reauth) ? unshownOf(draft) : [];
+    const key = (/** @type {any[]} */ ms) => ms.map((m) => plainSaid(m)).join('\n');
+    if (key(now) !== key(unshown)) setUnshown(now);
+  });
+  const [shutAt, setShutAt] = useState(-1);
+  const failed = save.error
+    ? [`${save.error.message}${save.error.errorId ? ` (${save.error.errorId})` : ''}`]
+    : [];
+  const words = outcome?.status === 'stale'
+    ? html`${p.what} changed since you opened it, so nothing was saved. <b>Reload</b> opens it as
+      it stands; what you changed here is lost.`
+    : [...unshown, ...failed].map((m, i) => html`${i ? ' ' : ''}${said(m)}`);
+  const bar = shutAt !== runs && (outcome?.status === 'stale' || unshown.length || failed.length)
+    ? html`<${InfoBar} kind="error" close=${() => setShutAt(runs)}>${words}</${InfoBar}>`
+    : null;
   return html`
-    <${Dialog} title=${p.title} wide=${p.wide} close=${close} note=${p.note}
+    <${Dialog} title=${p.title} wide=${p.wide} close=${close} note=${p.note} bar=${bar}
       changed=${p.changed || (() => !!draft?.changed)}
       save=${saveWhy ? undefined : () => saveFromQuestion(save)}
       onSubmit=${() => saveWhy || save.run().catch(() => {})}
@@ -278,9 +314,8 @@ export function DraftDialog(p) {
         : !draft
         ? html`<${Loading} lines=${4} />`
         : html`<${Reads} why=${p.read} row=${p.row}>${p.children}</${Reads}>`}
-      <${SaveOutcome} outcome=${outcome} draft=${draft} what=${p.what}
+      <${SaveOutcome} outcome=${outcome} draft=${draft} what=${p.what} bar
         again=${() => save.run().catch(() => {})} />
-      <${FormError} error=${save.error} />
     </${Dialog}>
   `;
 }

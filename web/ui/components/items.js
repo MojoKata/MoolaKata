@@ -381,8 +381,11 @@ export function ItemDialog({ close, a, id }) {
   const spot = rec?.get('valuation') === 'spot';
   const [chosen, setTab] = useState('general');
   // A refusal shows at its field: its tab comes forward when the one shown has none (S1.10.6).
+  // Read without drawing them: one no tab draws is the bar's (S12.15.4), the item's as a whole.
   const refused = (f.draft?.records || []).flatMap((r) =>
-    r.errors.map((/** @type {any} */ e) => tabOf(r, e.field))
+    r.refusals.filter((e) => !(r instanceof ItemRec && e.field == null)).map((e) =>
+      tabOf(r, e.field)
+    )
   );
   const tab = refused.length && !refused.includes(chosen) ? refused[0] : chosen;
   return html`
