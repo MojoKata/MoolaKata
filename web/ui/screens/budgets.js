@@ -1645,9 +1645,17 @@ function BudgetSettingsDialog({ close, b }) {
     const draft = f.draft;
     if (!draft || !rec) return;
     const first = month === 'start' ? null : month;
+    // One added here and still wanted keeps what was chosen for it (where it is paid from),
+    // counted from the month chosen now.
+    const kept = new Set();
     for (const r of rows) {
-      if (r.state === 'new') draft.remove(r);
-      else {
+      if (r.state === 'new') {
+        if (r.removed || !next.has(r.get('accountId'))) draft.remove(r);
+        else {
+          r.set('fromMonth', first);
+          kept.add(r.get('accountId'));
+        }
+      } else {
         if (r.removed) draft.unremove(r);
         r.revert('untilMonth');
       }
@@ -1660,7 +1668,7 @@ function BudgetSettingsDialog({ close, b }) {
       else r.set('untilMonth', addMonths(first, -1));
     }
     for (const id of next) {
-      if (!counting.has(id)) {
+      if (!counting.has(id) && !kept.has(id)) {
         draft.add(BudgetAccountRec, { budgetId: rec.id, accountId: id, fromMonth: first });
       }
     }
