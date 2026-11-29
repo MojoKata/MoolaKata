@@ -109,12 +109,8 @@ export default function Projections({ id }) {
 function Detail({ id, reloadList }) {
   const res = useApi(`/projections/${id}`, {}, ['share']);
   const x = /** @type {any} */ (res.data);
-  const [real, setReal] = useState('nominal');
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!x) return html`<${Loading} lines=${8} />`;
-  const r = x.result;
-  const a = r.answer;
-  const mine = x.access.mine;
   const reload = () => {
     res.reload();
     reloadList();
@@ -126,22 +122,6 @@ function Detail({ id, reloadList }) {
         reload();
       }
     });
-  const p = real === 'real' ? r.real : r.percentiles;
-  const marks =
-    /** @type {[number, string][]} */ (a.kind === 'retirement'
-      ? [[a.retireYear, 'retires']]
-      : a.kind === 'education'
-      ? [[a.firstYear, 'school starts']]
-      : []);
-  // The cases and the bitcoin model follow the bitcoin in its mix: one not shared every
-  // account it is built on sees neither, the fan in their place (S6.3.1.4).
-  const cases = r.weights && Object.keys(r.scenarios || {}).length ? r.scenarios : null;
-  // No mix for one not shared every account it is built on: it is what they hold (S6.1).
-  const classes = r.weights
-    ? Object.entries(r.weights).map(([k, w]) =>
-      `${r.assumptions.classes[k] ? labelOf(k) : k} ${Math.round(num(w) * 100)}%`
-    ).join(', ')
-    : 'its mix: not shared with you';
   return html`
     <div class="toolbar mt">
       <b style=${{ fontSize: '16px' }}>${x.name}</b> <span class="small dim">${GOAL[x.goal]?.[0] ||
@@ -160,7 +140,7 @@ function Detail({ id, reloadList }) {
           openDialog(ShareDialog, { kind: 'projection', id: x.id, name: x.name }).then(
             reload,
           )}><${Icon} name="share" /> Share</${Action}>
-      ${!mine
+      ${!x.access.mine
         ? html`<label class="small dim" style=${{
           display: 'flex',
           gap: '6px',
@@ -194,71 +174,101 @@ function Detail({ id, reloadList }) {
       `
       : null}
     <div class="grid g-main mt">
-      <div class="card">
-        <h3>Projected Value · ${cases
-          ? 'Bear, Base and Bull'
-          : `Monte Carlo, ${r.runs.toLocaleString()} runs`}<span class="spacer"></span>
-        <${Chips} label="Dollars" value=${real} onChange=${setReal}
-          options=${[['nominal', 'Nominal'], ['real', "Today's dollars"]]} /></h3>
-        <${FanChart} label=${`${x.name}: projected value by year`} years=${r.years} p=${p}
-          paths=${real === 'nominal' ? cases : null} marks=${marks} />
-        <div class="small dim" data-help="projected-value">
-          <div>Starts from: ${dollars(r.start)} (${classes})</div>
-          <div>Returns (${mine ? 'your' : `${x.ownerName}'s`} assumptions): ${Object.keys(
-            r.weights || r.assumptions.classes,
-          ).map((k) =>
-            `${labelOf(k)} ${r.assumptions.classes[k].return}% ± ${
-              r.assumptions.classes[k].volatility
-            }%`
-          ).join(', ')}</div>
-          <div>Inflation: ${r.assumptions.inflation}% · Fees: ${x.inputs.fees}% a year</div>
-          ${r.weights &&
-              (r.noBitcoinPrice ||
-                (r.bitcoinModel !== 'assumption' && num(r.bitcoinShare ?? 0) > 0))
-            ? html`<div>Bitcoin: ${
-              r.noBitcoinPrice
-                ? 'no model, no price yet'
-                : `the ${MODEL_NAMES[r.bitcoinModel]} model`
-            }</div>`
-            : null}
-          <div>Seed: ${r.seed}</div>
-        </div>
-        ${r.leftOut?.length
-          ? html`<p class="small dim" data-help="left-out">Left out: ${
-            r.leftOut.map((
-              /** @type {any} */ o,
-            ) => `${o.name} ${dollars(o.value)}`).join('; ')
-          }</p>`
-          : null}
-      </div>
+      <${Projected} x=${x} />
       <div class="grid" style=${{ alignContent: 'start' }}>
-        ${a.kind === 'retirement'
-          ? html`
-            <div class="card kpi">
-              <div class="label">Chance the Money Lasts to ${a
-                .horizonAge}</div>
-              <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
-              <div class="delta dim">median at retirement (${a.retireYear}) ${dollars(
-                a.atRetirement,
-              )}</div>
-            </div>
-          `
-          : a.kind === 'education'
-          ? html`<${EducationAnswer} a=${a} />`
-          : html`
-            <div class="card kpi">
-              <div class="label">Chance of ${dollars(a.target)} by ${date(a.date)}</div>
-              <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
-              <div
-                class="delta dim">saving ${dollars(a.monthly)} a month; ${a.neededMonthly === null
-                  ? 'no monthly saving reaches it by then'
-                  : html`${
-                    dollars(a.neededMonthly)
-                  } a month would reach it with a 90% chance`}</div>
-            </div>
-          `}
+        <${Answer} a=${x.result.answer} />
         <${Inputs} x=${x} reload=${reload} />
       </div>
+    </div>
+  `;
+}
+
+/**
+ * Its fan or its bear, base and bull paths, and the assumptions in full under them (S6.9): what
+ * it starts from, the returns, inflation, fees, the bitcoin model, the seed, and what it leaves
+ * out. Read only, so a linked household's window shows it as its owner does (S12.10.3.4).
+ * @param {{ x: any }} p
+ */
+export function Projected({ x }) {
+  const [real, setReal] = useState('nominal');
+  const r = x.result;
+  const a = r.answer;
+  const p = real === 'real' ? r.real : r.percentiles;
+  const marks =
+    /** @type {[number, string][]} */ (a.kind === 'retirement'
+      ? [[a.retireYear, 'retires']]
+      : a.kind === 'education'
+      ? [[a.firstYear, 'school starts']]
+      : []);
+  // The cases and the bitcoin model follow the bitcoin in its mix: one not shared every
+  // account it is built on sees neither, the fan in their place (S6.3.1.4).
+  const cases = r.weights && Object.keys(r.scenarios || {}).length ? r.scenarios : null;
+  // No mix for one not shared every account it is built on: it is what they hold (S6.1).
+  const classes = r.weights
+    ? Object.entries(r.weights).map(([k, w]) =>
+      `${r.assumptions.classes[k] ? labelOf(k) : k} ${Math.round(num(w) * 100)}%`
+    ).join(', ')
+    : 'its mix: not shared with you';
+  return html`
+    <div class="card">
+      <h3>Projected Value · ${cases
+        ? 'Bear, Base and Bull'
+        : `Monte Carlo, ${r.runs.toLocaleString()} runs`}<span class="spacer"></span>
+      <${Chips} label="Dollars" value=${real} onChange=${setReal}
+        options=${[['nominal', 'Nominal'], ['real', "Today's dollars"]]} /></h3>
+      <${FanChart} label=${`${x.name}: projected value by year`} years=${r.years} p=${p}
+        paths=${real === 'nominal' ? cases : null} marks=${marks} />
+      <div class="small dim" data-help="projected-value">
+        <div>Starts from: ${dollars(r.start)} (${classes})</div>
+        <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${Object.keys(
+          r.weights || r.assumptions.classes,
+        ).map((k) =>
+          `${labelOf(k)} ${r.assumptions.classes[k].return}% ± ${
+            r.assumptions.classes[k].volatility
+          }%`
+        ).join(', ')}</div>
+        <div>Inflation: ${r.assumptions.inflation}% · Fees: ${x.inputs.fees}% a year</div>
+        ${r.weights &&
+            (r.noBitcoinPrice ||
+              (r.bitcoinModel !== 'assumption' && num(r.bitcoinShare ?? 0) > 0))
+          ? html`<div>Bitcoin: ${
+            r.noBitcoinPrice ? 'no model, no price yet' : `the ${MODEL_NAMES[r.bitcoinModel]} model`
+          }</div>`
+          : null}
+        <div>Seed: ${r.seed}</div>
+      </div>
+      ${r.leftOut?.length
+        ? html`<p class="small dim" data-help="left-out">Left out: ${
+          r.leftOut.map((
+            /** @type {any} */ o,
+          ) => `${o.name} ${dollars(o.value)}`).join('; ')
+        }</p>`
+        : null}
+    </div>
+  `;
+}
+
+/** The goal type's answer (S6.2). @param {{ a: any }} p */
+export function Answer({ a }) {
+  if (a.kind === 'education') return html`<${EducationAnswer} a=${a} />`;
+  if (a.kind === 'retirement') {
+    return html`
+      <div class="card kpi">
+        <div class="label">Chance the Money Lasts to ${a.horizonAge}</div>
+        <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
+        <div class="delta dim">median at retirement (${a.retireYear}) ${dollars(
+          a.atRetirement,
+        )}</div>
+      </div>
+    `;
+  }
+  return html`
+    <div class="card kpi">
+      <div class="label">Chance of ${dollars(a.target)} by ${date(a.date)}</div>
+      <div class=${'value ' + (num(a.chance) >= 0.9 ? 'up' : '')}>${pct(a.chance)}</div>
+      <div class="delta dim">saving ${dollars(a.monthly)} a month; ${a.neededMonthly === null
+        ? 'no monthly saving reaches it by then'
+        : html`${dollars(a.neededMonthly)} a month would reach it with a 90% chance`}</div>
     </div>
   `;
 }
@@ -297,7 +307,7 @@ function labelOf(k) {
 }
 
 /** The actual balance against the baseline it was made active with. @param {{ x: any }} p */
-function Tracking({ x }) {
+export function Tracking({ x }) {
   const t = x.tracking;
   const at = (/** @type {number} */ k) =>
     t.band.map((/** @type {any[]} */ b) => [b[0], String(b[k])]);

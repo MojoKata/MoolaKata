@@ -24,6 +24,7 @@ import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
+import { Answer, Projected, Tracking } from './projections.js';
 
 const HUES = /** @type {Record<string, string>} */ ({
   teal: '#4fc6d6',
@@ -301,7 +302,10 @@ function Screen({ id, rows, sub, subId, tab }) {
         ) => r.row?.label || r.name} />
     `;
   }
-  if (sub === 'projections') return html`<${Projections} rows=${of('projection')} />`;
+  if (sub === 'projection' && subId) return html`<${Projection} pid=${subId} />`;
+  if (sub === 'projections') {
+    return html`<${Projections} base=${base} rows=${of('projection')} />`;
+  }
   if (sub === 'giving') return html`<${Giving} rows=${of('giving-plan')} />`;
   if (sub === 'gifts') return html`<${Gifts} rows=${of('gift-plan')} people=${of('person')} />`;
   if (sub === 'receipts') return html`<${Receipts} id=${id} />`;
@@ -909,19 +913,45 @@ function TaxDocuments({ id, bid }) {
   }</div>`;
 }
 
-/** @param {{ rows: any[] }} p */
-function Projections({ rows }) {
+/** @param {{ base: string, rows: any[] }} p */
+function Projections({ base, rows }) {
   useGuide('linked-projections');
+  if (!rows.length) return html`<${Empty}>Nothing of this kind is shared with you</${Empty}>`;
   return html`<div class="card">${
     rows.map((r) =>
       html`
-        <div
-          class="list-item"><div class="grow"><span class="row-name">${r
-            .name}</span><div class="row-more">${r.row
+        <div class="list-item"><div class="grow"><a class="row-name"
+          href=${`${base}/projection/${r.id}`}>${r.name}</a><div class="row-more">${r.row
             ?.headline || ''}</div></div><span class="small dim">${r.row?.status || ''}</span></div>
       `
     )
   }</div>`;
+}
+
+/**
+ * A projection shared with you, as its owner sees it but read only, with its charts
+ * (S12.10.3.4): its tracking, its fan and the assumptions under it, and its answer.
+ * @param {{ pid: string }} p
+ */
+function Projection({ pid }) {
+  useGuide('linked-projections');
+  const res = useApi(`/projections/${pid}`);
+  const x = /** @type {any} */ (res.data);
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!x) return html`<${Loading} lines=${8} />`;
+  return html`
+    <div class="toolbar"><b style=${{ fontSize: '16px' }}>${x.name}</b><span
+      class="small dim">on ${x.builtOnLabel} · ${x.ownerName}</span>${x.active
+        ? html`<span class="pill">active${x.status ? ` · ${x.status}` : ''}</span>`
+        : html`<span class="pill">scenario</span>`}</div>
+    ${x.tracking && x.tracking.status !== 'untracked' ? html`<${Tracking} x=${x} />` : null}
+    <div class="grid g-main mt">
+      <${Projected} x=${x} />
+      <div class="grid" style=${{ alignContent: 'start' }}>
+        <${Answer} a=${x.result.answer} />
+      </div>
+    </div>
+  `;
 }
 
 /** @param {{ rows: any[] }} p */

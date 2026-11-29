@@ -133,15 +133,90 @@ def _months(n: int, end: float, start: float) -> list[dict]:
     return out
 
 
+def _projection(pid: str) -> tuple[dict, dict]:
+    """A retirement projection Candace shares, active and on track: its row, and its detail
+    with its fan, its answer and its tracking, as her server worked them out (S12.10.3.4)."""
+    year = clock.today().year
+    years = list(range(year, year + 25))
+    start, spend = 412880.0, 20000.0
+    median, v = [], start
+    for i in range(len(years)):
+        v = v if i == 0 else v * 1.055 - spend * 1.025**i
+        median.append(round(v, 2))
+    fan = {
+        str(k): [round(m * (1 + w * (i**0.5) * 0.1), 2) for i, m in enumerate(median)]
+        for k, w in ((10, -1.5), (25, -0.7), (50, 0), (75, 0.9), (90, 2.0))
+    }
+    real = {k: [round(x / 1.025**i, 2) for i, x in enumerate(v)] for k, v in fan.items()}
+    months = _months(9, 412880, 404100)
+    row = {
+        "id": pid,
+        "name": "Retirement income",
+        "goal": "retirement",
+        "active": True,
+        "ownerName": "Candace Doe",
+        "builtOnLabel": "Mom's Retirement",
+        "headline": "92% chance the money lasts to 95",
+        "status": "on track",
+    }
+    classes = {
+        "usStocks": {"return": 7, "volatility": 16},
+        "bonds": {"return": 4, "volatility": 6},
+        "cash": {"return": 3, "volatility": 1},
+    }
+    detail = {
+        **row,
+        "builtOn": {"kind": "accounts", "ids": []},
+        "inputs": {"fees": 0.1, "horizonAge": 95},
+        "result": {
+            "years": years,
+            "percentiles": fan,
+            "real": real,
+            "runs": 1000,
+            "seed": 2210,
+            "start": "412880.00",
+            "weights": {"usStocks": 0.6, "bonds": 0.3, "cash": 0.1},
+            "leftOut": [],
+            "assumptions": {"classes": classes, "inflation": 2.5},
+            "bitcoinModel": "assumption",
+            "answer": {
+                "kind": "retirement",
+                "chance": 0.92,
+                "horizonAge": 95,
+                "retireYear": year,
+                "atRetirement": "412880.00",
+            },
+        },
+        "tracking": {
+            "status": "on track",
+            "since": months[0]["date"],
+            "partial": False,
+            "points": [[m["date"], m["value"]] for m in months],
+            "band": [
+                [
+                    m["date"],
+                    f"{float(months[0]['value']) * (0.97 + i * 0.002):.2f}",
+                    f"{float(months[0]['value']) * (1 + i * 0.002):.2f}",
+                    f"{float(months[0]['value']) * (1.03 + i * 0.002):.2f}",
+                ]
+                for i, m in enumerate(months)
+            ],
+        },
+    }
+    return row, detail
+
+
 def _change(jane: str, john: str) -> dict:
     today = clock.today()
     shared = (clock.now() - dt.timedelta(days=30)).isoformat()
-    ira, chk, pf, bud = (
+    ira, chk, pf, bud, prj = (
         "Acct_01m4parentsira000000000a",
         "Acct_01m4parentschecking0000b",
         "Pfol_01m4parentsretirement0c",
         "Budgt_01m4parentshousehold0d",
+        "Prjct_01m4parentsincome0000e",
     )
+    prj_row, prj_detail = _projection(prj)
 
     def item(i, kind, name, viewers):
         return {
@@ -431,6 +506,10 @@ def _change(jane: str, john: str) -> dict:
             },
         },
     ]
+    docs += [
+        {"itemId": prj, "path": "", "viewer": jane, "body": prj_row},
+        {"itemId": prj, "path": f"/projections/{prj}", "viewer": jane, "body": prj_detail},
+    ]
     return {
         "seq": 1,
         "asOf": clock.now().isoformat(),
@@ -440,6 +519,7 @@ def _change(jane: str, john: str) -> dict:
             item(chk, "account", "Joint checking", [jane, john]),
             item(pf, "portfolio", "Retirement", [jane]),
             item(bud, "budget", "Household", [jane]),
+            item(prj, "projection", "Retirement income", [jane]),
         ],
         "removed": [],
         "docs": docs,

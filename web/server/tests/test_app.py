@@ -246,7 +246,7 @@ def test_a_linked_households_window_opens_with_its_words(page):
     page.wait_for_selector(".peer-strip")
     items = api_items(page, f"/ui/api/linked/{link}/items")
     kinds = {i["kind"]: i["id"] for i in items}
-    assert set(kinds) == {"account", "portfolio", "budget"}
+    assert set(kinds) == {"account", "portfolio", "budget", "projection"}
     acct = next(i["id"] for i in items if i["name"] == "Mom's Retirement")
     for sub, guide in (
         ("", "linked-dashboard"),
@@ -259,12 +259,22 @@ def test_a_linked_households_window_opens_with_its_words(page):
         (f"portfolio/{kinds['portfolio']}", "linked-portfolios"),
         ("budgets", "linked-budgets"),
         (f"budget/{kinds['budget']}", "linked-budgets"),
+        ("projections", "linked-projections"),
+        (f"projection/{kinds['projection']}", "linked-projections"),
     ):
         visit(page, f"/ui/linked/{link}/{sub}")
         page.wait_for_selector(".peer-strip")
         wait_guide(page, guide)
         check_guide(page, ".content", f"the linked window's {sub or 'dashboard'}")
     assert "Mom's Retirement" in page.content() or True
+    # A shared projection shows as its owner sees it, read only, with its charts (S12.10.3.4).
+    visit(page, f"/ui/linked/{link}/projections")
+    page.get_by_role("link", name="Retirement income").click()
+    page.wait_for_selector("h3:has-text('Tracking since')")
+    page.wait_for_selector("h3:has-text('Projected Value · Monte Carlo, 1,000 runs')")
+    page.wait_for_selector(".kpi:has-text('Chance the Money Lasts to 95'):has-text('92%')")
+    assert page.locator("main .content").get_by_text("Returns (Candace Doe's assumptions)").count()
+    assert page.locator("main .content button:has-text('Make Active')").count() == 0
     visit(page, f"/ui/linked/{link}/account/{acct}")
     page.wait_for_selector("text=412,880")
     page.get_by_role("button", name="Lock Now").click()
