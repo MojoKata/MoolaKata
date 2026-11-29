@@ -20,15 +20,6 @@ export class ApiError extends Error {
     /** The problem as sent, with anything else it carries (a clash's person). */
     this.body = body;
   }
-
-  /**
-   * The message for one field, or for the form when none names it.
-   * @param {string | null} field
-   */
-  at(field) {
-    const e = this.errors.find((x) => x.field === field);
-    return e ? e.message : null;
-  }
 }
 
 /**
