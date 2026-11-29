@@ -1,6 +1,6 @@
 // The frame (requirements S12.1, S12.2): drawn once around every signed-in screen from one list
 // of navigation entries; no screen draws or changes it.
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -15,8 +15,16 @@ import { Icon } from '../kit/icon.js';
 import { Avatar } from '../kit/bits.js';
 import { openMenu } from '../kit/menu.js';
 import { HelpCorner, HelpPane } from './help.js';
-import { TourPane } from './tour.js';
 import { tour } from '../store/tour.js';
+
+/** The tour's pane (S12.17), loaded once a tour starts: it brings the category forms, which
+ * the first screen does without (S17.3.4). @type {import('@preact/signals').Signal<any>} */
+const tourPane = signal(null);
+effect(() => {
+  if (tour.value && !tourPane.value) {
+    import('./tour.js').then((m) => (tourPane.value = m.TourPane));
+  }
+});
 
 /** The screen's title and crumbs, set by each screen with useTitle(). */
 export const title = signal(
@@ -238,7 +246,7 @@ export function Frame({ children, onSignOut }) {
       </div>
       <div class="content">${children}</div>
     </main>
-    <${TourPane} />
+    ${tourPane.value ? html`<${tourPane.value} />` : null}
     ${helpOpen.value ? html`<${HelpPane} />` : null}
   </div>`;
 }

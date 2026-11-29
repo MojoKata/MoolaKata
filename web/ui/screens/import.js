@@ -7,6 +7,7 @@ import { Amt } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { canAdd } from '../app/draft.js';
 import { api } from '../api/client.js';
+import { finished } from '../api/jobs.js';
 import { changes } from '../app/stream.js';
 import { cents, date, fromCents, money, symbol } from '../kit/format.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
@@ -17,18 +18,7 @@ import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { StatePill } from '../kit/state.js';
 
-/**
- * Wait for a job to finish: the live stream says when, and a slow poll covers a lost event.
- * @param {string} id
- */
-async function finished(id) {
-  for (let i = 0; i < 600; i++) {
-    const job = await api.get(`/jobs/${id}`);
-    if (job.state === 'done' || job.state === 'failed') return job;
-    await new Promise((r) => setTimeout(r, i < 10 ? 200 : 1000));
-  }
-  throw new Error('The import is taking too long; it carries on, and its result shows later.');
-}
+const LATE = 'The import is taking too long; it carries on, and its result shows later.';
 
 // The columns a mapping names; the last five, a trade history's, only for an account that holds
 // instruments (S1.3.2).
@@ -78,7 +68,7 @@ export function ImportDialog({ close, accounts, accountId }) {
     setError(null);
     try {
       const path = keeping ? `/accounts/${target}/statements/keep` : `/accounts/${target}/imports`;
-      const job = await finished((await api.upload(path, file)).id);
+      const job = await finished((await api.upload(path, file)).id, LATE);
       if (job.state === 'failed') setError({ ...job.error });
       else if (job.result.keep) setKept(job.result);
       else if (job.result.needsMapping) setMapping(job.result);
@@ -116,6 +106,7 @@ export function ImportDialog({ close, accounts, accountId }) {
           mapping: mapping.mapping,
           save: true,
         })).id,
+        LATE,
       );
       if (job.state === 'failed') setError({ message: job.error.message });
       else {

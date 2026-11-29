@@ -1,6 +1,7 @@
 // A self-custody wallet's keys and addresses (requirements S1.6.1, S1.6.3): extended public keys
-// (xpub, ypub, zpub) or addresses, never a private key or seed phrase. Text that looks like one
-// is cleared from the form at once, before anything is sent; the server checks again.
+// (xpub, ypub, zpub), descriptors or addresses, never a private key or seed phrase. Text that
+// looks like one is cleared from the form at once, before anything is sent; the server checks
+// again.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -10,7 +11,6 @@ import { Field, FormError, ReadValue, useReading } from '../kit/fields.js';
 import { RecField } from './draft-form.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { toast } from '../kit/toast.js';
-import { READ_ONLY } from '../app/draft.js';
 import { Action } from '../kit/state.js';
 
 const SCRIPT = /** @type {Record<string, string>} */ ({
@@ -21,6 +21,24 @@ const SCRIPT = /** @type {Record<string, string>} */ ({
   p2wsh: 'segwit script (bc1q…)',
   p2tr: 'taproot (bc1p…)',
 });
+
+/**
+ * What a saved key is (S1.6.1.4): an extended public key or a descriptor with the addresses it
+ * derives (a multisig with how many of its keys sign), or an address.
+ * @param {{ kind: string, script: string, addresses: number, threshold: number | null,
+ *   keyCount: number | null }} k
+ */
+function keyLabel(k) {
+  // Every script the server reads has its words here (WalletKey.script).
+  const script = SCRIPT[k.script];
+  if (k.kind === 'address') return `Address · ${script}`;
+  const what = k.kind === 'xpub'
+    ? 'Extended public key'
+    : Number(k.keyCount) > 1
+    ? `Descriptor · ${k.threshold} of ${k.keyCount}`
+    : 'Descriptor';
+  return `${what} · ${script} · ${k.addresses} addresses`;
+}
 
 /**
  * What secret the text looks like, if any: the same shapes the server refuses.
@@ -87,13 +105,13 @@ export function WalletFields({ rec, readonly }) {
 
 /**
  * The wallet's keys and the addresses it watches, on its Settings tab: the keys box is a field
- * of the Settings form's draft, saved with its Save.
+ * of the Settings form's draft, saved with its Save. Only those who configure the account see
+ * its Settings (S10.3), and each of them may change it.
  * @param {{ a: any, rec: import('../app/draft.js').Record }} p
  */
 export function WalletCard({ a, rec }) {
   const res = useApi(`/accounts/${a.id}/wallet`);
   const v = /** @type {any} */ (res.data);
-  const owner = a.access.writable;
   const check = useSubmit(async () => {
     const r = await api.post(`/accounts/${a.id}/wallet/sync`);
     toast(
@@ -114,7 +132,7 @@ export function WalletCard({ a, rec }) {
   return html`
     <div class="card">
       <h3>Keys and Addresses</h3>
-      <${WalletFields} rec=${rec} readonly=${!owner} />
+      <${WalletFields} rec=${rec} />
       <p class="small dim" data-help="watched">${v.watched} addresses watched, ${v.used} used${v
           .checkedAt
         ? `, last checked ${ago(v.checkedAt)}`
@@ -125,9 +143,7 @@ export function WalletCard({ a, rec }) {
             <div
               class="grow"><span class="mono small">${k.value.length > 40
                 ? k.value.slice(0, 12) + '…' + k.value.slice(-8)
-                : k.value}</span><div class="small dim">${k.kind === 'xpub'
-                ? `Extended public key · ${SCRIPT[k.script] || k.script} · ${k.addresses} addresses`
-                : `Address · ${SCRIPT[k.script] || k.script}`}</div></div>
+                : k.value}</span><div class="small dim">${keyLabel(k)}</div></div>
           </div>
         `
       )}
@@ -167,9 +183,10 @@ export function WalletCard({ a, rec }) {
         `
         : null}
       <${FormError} error=${check.error} />
-      <div class="toolbar mt"><${Action} disabled=${check.busy} why=${owner
-        ? v.keys.length ? null : 'Give it a key or an address first'
-        : READ_ONLY} onClick=${() => check.run().catch(() => {})}>Check Now</${Action}></div>
+      <div class="toolbar mt"><${Action} disabled=${check.busy} why=${v.keys.length
+        ? null
+        : 'Give it a key or an address first'} onClick=${() =>
+        check.run().catch(() => {})}>Check Now</${Action}></div>
     </div>
   `;
 }

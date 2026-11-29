@@ -93,7 +93,8 @@ function NewToken({ close }) {
       id: a.id,
       name: a.name,
     })),
-    ...(/** @type {any[]} */ (portfolios.data) || []).map((p) => ({
+    // All my accounts is Everything I can see, never an item of its own (S10.9.1).
+    ...(/** @type {any[]} */ (portfolios.data) || []).filter((p) => !p.implicit).map((p) => ({
       kind: 'portfolio',
       id: p.id,
       name: `${p.name} (portfolio)`,

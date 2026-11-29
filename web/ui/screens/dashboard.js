@@ -13,8 +13,11 @@ import { GROUP_LABELS, Tile } from '../components/groups.js';
 import { Icon } from '../kit/icon.js';
 import { AllocationChart, RANGES, TimeChart } from '../charts/chart.js';
 import { openDialog } from '../kit/dialog.js';
-import { NewAccount } from './new-account.js';
 import { num } from '../kit/dec.js';
+
+// The New account dialog, loaded on its first use: it brings the loan, education and projection
+// forms, which would more than double the first screen (S17.3.4).
+const newAccount = () => import('./new-account.js').then((m) => openDialog(m.NewAccount));
 
 const GROUP_COLORS = /** @type {Record<string, string>} */ ({
   banking: '--hue-banking',
@@ -127,7 +130,7 @@ export default function Dashboard() {
     </div>
     <div class="grid g-main mt">
       <div class="card"><h3>Accounts<span class="spacer"></span><button type="button" class="btn sm"
-        onClick=${() => openDialog(NewAccount)}><${Icon} name="plus" /> New Account</button></h3>
+        onClick=${() => newAccount()}><${Icon} name="plus" /> New Account</button></h3>
         ${d.groups.length
           ? d.groups.map((/** @type {any} */ g) =>
             html`<a class="list-item" href="/ui/accounts" style=${{ color: 'inherit' }}>
@@ -140,7 +143,7 @@ export default function Dashboard() {
           : html`
             <${Empty} action=${html`
               <button type="button" class="btn primary"
-                onClick=${() => openDialog(NewAccount)}><${Icon} name="plus" /> New Account</button>
+                onClick=${() => newAccount()}><${Icon} name="plus" /> New Account</button>
             `}
             >No accounts yet</${Empty}>
           `}

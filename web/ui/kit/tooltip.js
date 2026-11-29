@@ -1,20 +1,88 @@
 // Styled tooltips that also show on keyboard focus and reach screen readers (S12.1.3): any
-// element with data-tip shows it; the text is also its aria-label when it has no text of its own.
+// element with data-tip shows it. An element with no text of its own is named by it (its
+// aria-label, unless it has one of its own); one with text is described by the tooltip while it
+// shows, unless it says the same or carries its own description.
 import { signal } from '@preact/signals';
 import { html } from './html.js';
 
 const tip = signal(/** @type {{ text: string, x: number, y: number } | null} */ (null));
+const TIP_ID = 'mk-tooltip';
+// On an element whose aria-label this module set from its tip, so it follows the tip.
+const NAMED = 'data-tip-named';
+
+/** Name an element with no text by its tip, or take back a name the tip gave. @param {Element} el */
+function name(el) {
+  const ours = el.hasAttribute(NAMED);
+  if (!ours && el.hasAttribute('aria-label')) return; // named by whoever drew it
+  const t = el.getAttribute('data-tip');
+  if (t && !el.textContent?.trim()) {
+    el.setAttribute('aria-label', t);
+    el.setAttribute(NAMED, '');
+  } else if (ours) {
+    el.removeAttribute('aria-label');
+    el.removeAttribute(NAMED);
+  }
+}
+
+/** @param {MutationRecord[]} changes */
+function named(changes) {
+  for (const m of changes) {
+    const at = /** @type {Element} */ (m.target);
+    if (m.type === 'attributes') name(at);
+    else {
+      const own = at.closest?.('[data-tip]');
+      if (own) name(own);
+      for (const n of m.addedNodes) {
+        if (!(n instanceof Element)) continue;
+        if (n.hasAttribute('data-tip')) name(n);
+        n.querySelectorAll('[data-tip]').forEach(name);
+      }
+    }
+  }
+}
+
+/** The element the shown tooltip describes. @type {Element | null} */
+let described = null;
+
+/** @param {Element} el @param {string} text */
+function describe(el, text) {
+  undescribe();
+  if (el.hasAttribute(NAMED) || el.hasAttribute('aria-description')) return;
+  if ((el.getAttribute('aria-label') || el.textContent || '').trim() === text) return;
+  const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  el.setAttribute('aria-describedby', [...ids, TIP_ID].join(' '));
+  described = el;
+}
+
+function undescribe() {
+  if (!described) return;
+  const ids = (described.getAttribute('aria-describedby') || '').split(/\s+/)
+    .filter((x) => x && x !== TIP_ID);
+  if (ids.length) described.setAttribute('aria-describedby', ids.join(' '));
+  else described.removeAttribute('aria-describedby');
+  described = null;
+}
 
 /** @param {Event} e */
 function show(e) {
   const el = /** @type {HTMLElement} */ (e.target)?.closest?.('[data-tip]');
   if (!el) return;
   const r = el.getBoundingClientRect();
-  tip.value = { text: el.getAttribute('data-tip') || '', x: r.left, y: r.bottom + 6 };
+  const text = el.getAttribute('data-tip') || '';
+  tip.value = { text, x: r.left, y: r.bottom + 6 };
+  describe(el, text);
 }
 
 function hide() {
   tip.value = null;
+  undescribe();
+}
+
+/** The pointer leaving a tipped element hides its tooltip; leaving anything else, as an element
+ * redrawn under a still pointer does, leaves a tooltip the keyboard's focus showed. @param {MouseEvent} e */
+function leave(e) {
+  const el = /** @type {HTMLElement} */ (e.target)?.closest?.('[data-tip]');
+  if (el && !el.contains(/** @type {Node | null} */ (e.relatedTarget))) hide();
 }
 
 /** Show an element's tooltip now, as a refused key does while the field has the focus. @param {HTMLElement} el */
@@ -26,16 +94,23 @@ export function showTip(el) {
 export const hideTip = hide;
 
 export function installTooltips() {
+  document.querySelectorAll('[data-tip]').forEach(name);
+  new MutationObserver(named).observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-tip'],
+  });
   document.addEventListener('mouseover', show);
   document.addEventListener('focusin', show);
-  document.addEventListener('mouseout', hide);
+  document.addEventListener('mouseout', leave);
   document.addEventListener('focusout', hide);
 }
 
 export function TooltipHost() {
   const t = tip.value;
   if (!t) return null;
-  return html`<div class="tooltip" role="tooltip" style=${{
+  return html`<div class="tooltip" role="tooltip" id=${TIP_ID} style=${{
     left: Math.min(t.x, innerWidth - 330) + 'px',
     top: t.y + 'px',
   }}>${t.text}</div>`;

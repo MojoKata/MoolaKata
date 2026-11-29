@@ -7,6 +7,7 @@ import datetime as dt
 from fastapi import APIRouter, Depends, Request
 
 from .. import access, activity
+from ..bitcoin import descriptor as bd
 from ..bitcoin import keys as bk
 from ..bitcoin import wallet
 from ..errors import Problem, refuse
@@ -21,9 +22,13 @@ SHOWN = 10  # unused addresses shown a chain
 
 class WalletKeyOut(Model):
     id: str
-    kind: str  # xpub or address
+    kind: str  # xpub, descriptor or address
     value: str
     script: str
+    # A descriptor's signatures needed and keys (S1.6.1.4): "2 of 3" for a multisig, 1 and 1 for
+    # a single key; null for an xpub or an address.
+    threshold: int | None
+    keyCount: int | None
     gapLimit: int
     addresses: int
     used: int
@@ -79,6 +84,23 @@ def _held_sats(s, account_id: str) -> int:
     return int(qty * 100_000_000)
 
 
+def _key_out(k: WalletKey, rows: list) -> WalletKeyOut:
+    """A key as listed; a descriptor with its threshold and key count, read from its saved text
+    (checked as it was saved)."""
+    d = bd.parse(k.value) if k.kind == "descriptor" else None
+    return WalletKeyOut(
+        id=k.id,
+        kind=k.kind,
+        value=k.value,
+        script=k.script,
+        threshold=d.threshold if d else None,
+        keyCount=len(d.keys) if d else None,
+        gapLimit=k.gapLimit,
+        addresses=sum(1 for r in rows if r.keyId == k.id),
+        used=sum(1 for r in rows if r.keyId == k.id and r.used),
+    )
+
+
 def _view(s, account_id: str) -> WalletView:
     keys = wallet.keys_of(s, account_id)
     rows = wallet.addresses_of(s, account_id)
@@ -91,18 +113,7 @@ def _view(s, account_id: str) -> WalletView:
             shown += [r for r in on if r.used or r.chain is None or (r.idx or 0) <= last + SHOWN]
     return WalletView(
         version=version_of(s, WalletKey, WalletKey.accountId == account_id),
-        keys=[
-            WalletKeyOut(
-                id=k.id,
-                kind=k.kind,
-                value=k.value,
-                script=k.script,
-                gapLimit=k.gapLimit,
-                addresses=sum(1 for r in rows if r.keyId == k.id),
-                used=sum(1 for r in rows if r.keyId == k.id and r.used),
-            )
-            for k in keys
-        ],
+        keys=[_key_out(k, rows) for k in keys],
         addresses=[
             WalletAddressOut(
                 address=r.address,
