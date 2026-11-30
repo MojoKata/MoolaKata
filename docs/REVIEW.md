@@ -333,17 +333,18 @@ by a script from the work pad's files, safe to run again, after a dry run the us
    work with an id, so it is not lost when the next review starts.
 6. **Each area's fix cycle ends with its hardening**, in the same pull request: the area's
    code and data-shape coverage looked at again (what the code branches on, each fact a record
-   carries crossed with what can happen to it, the dimensions the generated worlds leave out)
-   and a mutation run over its modules (S17.5.12, `mutation-testing.md`), until every
-   surviving change is caught by a fast test or marked with its reason. What it finds is
-   fixed there and filed as a closed sub-issue of its step; what belongs to another area
-   goes to that area's step.
+   carries crossed with what can happen to it, the dimensions the generated worlds leave out).
+   What it finds is fixed there and filed as a closed sub-issue of its step; what belongs to
+   another area goes to that area's step. Its mutation work (S17.5.12) has no run of its own:
+   it joins the next bulk round (`mutation-testing.md`, *When*).
 7. **The path keeps the sweep in view** (S17.5.8.6): the step issues are the path to the end
    of the sweep, and the hardening page checks each one off as its issue is closed. Opening a
    step's pull request adds "**Pull request:** #<n>" to its issue's body; when it merges, the
-   issue is closed with "done by #<n>" in its body. Its first and settling mutation runs are
-   recorded (`web/dev.sh mutate record`, naming the findings they found by issue, `--found
-   '#412'`) and committed with it.
+   issue is closed with "done by #<n>" in its body. An area's mutation runs are recorded by
+   its round (`web/dev.sh mutate record`, `mutation-testing.md`, *The record*): its first run
+   with its final-round pull request, its settled run with the round's closing pull request,
+   which takes that pull request's number and names the findings the round found by issue
+   (`--found '#412'`).
    Before a step is signed off, its last CI run's times are checked (`web/dev.sh ci-times`): a
    job past the budget (6 minutes), or a family of parts more uneven than 1.4 to 1 whose slowest
    part is the run's slowest job, is split further in that step (more parts, or the parts' times
@@ -358,17 +359,19 @@ by a script from the work pad's files, safe to run again, after a dry run the us
    whether every data axis the change brings is written out with its points (each fact a record
    carries, each choice a caller makes, each kind of refusal). The tests it calls for go in the
    same pull request.
-8. **The sweep starts from the baseline** (`mutation-testing.md`, *The CI baseline*): every
-   server module's first mutation run is made on CI before the sweeps, so an area's sweep
-   begins with its survivors in hand, and only the modules changed since are run again. A
-   test that catches a survivor and changes nothing the code does is written without asking;
-   a survivor that shows a bug, an equivalent to leave unmarked, or a test that would be slow
-   goes to the area's walk, which opens the sweep, so the area's questions are asked once.
-   Every step's pull request says whether it changes code the baseline ran: `web/dev.sh mutate
-   stale` names each module changed since its latest run (the baseline's, until its area's
-   sweep settles it), and the pull request lists them, or says none changed. A changed module's
-   baseline survivors are stale: its area's sweep runs it again instead of starting from them.
-   How the baseline is made again, whole or in part, is in `mutation-baseline.md`.
+8. **Mutation is done in bulk rounds** (`mutation-testing.md`, *When* and *The CI
+   baseline*): every server module's first mutation run is made on CI before the sweeps, and
+   each round starts with one full run of every area whose record isn't current. A test that
+   catches a survivor and changes nothing the code does is written without asking; every
+   other settling (a bug, code removed, a data shape made impossible, a mark, an equivalent
+   left unmarked, a test that would be slow, a function reached only through a started
+   process) is queued for the round's one walk at its end, so no lane waits and each kind of
+   question is asked once. Every step's pull request says whether it changes code a record
+   ran: `web/dev.sh mutate stale` names each module changed since its latest run (the round's
+   first run, until its closing pull request settles it), and the pull request lists them, or
+   says none changed. A changed module's survivors are stale: the next round runs it again
+   instead of starting from them. How the baseline is made again, whole or in part, is in
+   `mutation-baseline.md`.
 
 ## 12. Parallel agents, when asked
 
