@@ -80,7 +80,7 @@ def test_copy_shows_from_two_lines_and_copies_the_text(page, kit):
     copy.click()
     expect(page.locator(".toast", has_text="Copied")).to_be_visible()
     copied = page.evaluate("navigator.clipboard.readText()")
-    assert copied.startswith("This item changed since you opened it")
+    assert copied.startswith("This item changed since you opened this")
     say(page, "One line")
     expect(page.locator(f"{BAR} .info-copy")).to_have_count(0)
 

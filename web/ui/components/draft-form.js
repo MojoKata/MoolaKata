@@ -162,8 +162,8 @@ function useBar(draft, { save, outcome, runs }, what) {
   const stale = outcome?.status === 'stale';
   if (shutAt === runs || !(stale || unshown.length || failed.length)) return null;
   const words = stale
-    ? html`${what} changed since you opened it, so nothing was saved. <b>Reload</b> opens it as
-      it stands; what you changed here is lost.`
+    ? html`${what} changed since you opened this, so nothing was saved. <b>Reload</b> shows the
+      latest; what you changed here is lost.`
     : [...unshown, ...failed].map((m, i) => html`${i ? ' ' : ''}${said(m)}`);
   return html`<${InfoBar} kind="error" close=${() => setShutAt(runs)}>${words}</${InfoBar}>`;
 }

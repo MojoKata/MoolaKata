@@ -43,8 +43,8 @@ const SAYS = /** @type {[string, string][]} */ ([
   ['One line', 'Shared with you to read only.'],
   [
     'Two lines',
-    'This item changed since you opened it, so nothing was saved. Reload opens it as it ' +
-    'stands; what you changed here is lost.',
+    'This item changed since you opened this, so nothing was saved. Reload shows the ' +
+    'latest; what you changed here is lost.',
   ],
   [
     'Past three lines',

@@ -67,7 +67,7 @@ def test_a_save_refused_as_stale_offers_reload(browser, household):
     )
     page.fill("#f-general-inflation", "9.9")
     page.click(f"{FORM} button.primary")
-    notice = f'{FORM} .info-bar:has-text("changed since you opened it")'
+    notice = f'{FORM} .info-bar:has-text("changed since you opened this")'
     wait(page, notice, problems)
     page.click(f'{FORM} button.primary:has-text("Reload")')
     wait(page, notice, problems, state="detached")

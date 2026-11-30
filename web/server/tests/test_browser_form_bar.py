@@ -80,8 +80,8 @@ def test_a_settings_save_changed_meanwhile_is_in_the_bar_and_reload_clears_it(br
     bar_under_heading(
         page,
         EMAIL,
-        "These settings changed since you opened it, so nothing was saved. Reload opens it as "
-        "it stands; what you changed here is lost.",
+        "These settings changed since you opened this, so nothing was saved. Reload shows the "
+        "latest; what you changed here is lost.",
     )
     page.unroute_all(behavior="ignoreErrors")
     page.click(f'{EMAIL} button.primary:has-text("Reload")')
@@ -123,8 +123,8 @@ def test_a_profile_changed_meanwhile_is_in_the_bar(browser, household):
     bar_under_heading(
         page,
         PROFILE,
-        "Your profile changed since you opened it, so nothing was saved. Reload opens it as it "
-        "stands; what you changed here is lost.",
+        "Your profile changed since you opened this, so nothing was saved. Reload shows the "
+        "latest; what you changed here is lost.",
     )
     page.unroute_all(behavior="ignoreErrors")
     page.click(f'{PROFILE} button.primary:has-text("Reload")')

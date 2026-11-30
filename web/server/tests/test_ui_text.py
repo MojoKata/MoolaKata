@@ -185,7 +185,6 @@ def test_a_paragraph_around_a_value_is_found():
 # action, a result the screen works out, a state line, a tour's step. Each by its file and words
 # in it, so a new one is a choice made here.
 AROUND_VALUES = {
-    ("components/draft-form.js", "changed since you opened it"),  # a save refused: it moved on
     ("components/draft-form.js", "isn't saved. Save it, or discard"),  # Save Your Changes?
     ("components/edu.js", "five-year election"),  # a year's figure worked out from an election
     ("components/links.js", "Its certificate changed to"),  # a security prompt: its fingerprint

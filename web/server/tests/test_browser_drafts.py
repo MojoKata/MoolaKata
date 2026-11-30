@@ -576,7 +576,7 @@ def test_a_record_changed_meanwhile_saves_nothing_and_reloads(browser, household
     made(save_plan(h.c, b, f"{months_back(0)}-01", lines))
     amount_of(page, 0).fill("150.00")
     page.click(".dialog footer button.primary")
-    wait(page, "text=changed since you opened it", problems)
+    wait(page, "text=changed since you opened this", problems)
     after = {x["categoryId"]: x["amount"] for x in plan_of(h, b)}
     assert float(after[dining]) == 333, "nothing saved"
     page.click('.dialog footer button:has-text("Reload")')

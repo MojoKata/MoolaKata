@@ -142,8 +142,8 @@ def test_a_record_changed_meanwhile_is_said_in_the_bar_and_reload_clears_it(brow
     save(page)
     wait(page, BAR, problems)
     expect(page.locator(BAR)).to_contain_text(
-        "This item changed since you opened it, so nothing was saved. Reload opens it as it "
-        "stands; what you changed here is lost."
+        "This item changed since you opened this, so nothing was saved. Reload shows the "
+        "latest; what you changed here is lost."
     )
     assert above_buttons(page) == 0
     page.locator(".dialog footer").get_by_role("button", name="Reload").click()
