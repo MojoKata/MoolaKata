@@ -11,7 +11,7 @@
        project downloads from (the installer ISOs among them) aren't probed, and one that is
        slow or down fails only a step that uses it. It runs `web/check`'s parts as jobs
        side by side (the server's tests in nine parts (`MK_TEST_PART`), the first with the
-       static checks and the last with the connector's tests; the browser tests in seven parts
+       static checks and the last with the connector's tests; the browser tests in eight parts
        the same way; the parts split by measured time, each test weighing the mean of what it
        took in recent runs (`web/server/tests/durations.json`, which `web/dev.sh ci-durations`
        gathers from the runs' artifacts, by default from `main`'s last five), the static checks
