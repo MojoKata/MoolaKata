@@ -92,6 +92,19 @@ def test_a_write_that_sets_only_a_counter_stamps_nothing(db, frozen):
         assert (row.version, row.updatedAt) == (7, made)
 
 
+def test_a_counter_is_governed_by_none():
+    """schema.md §2: a counter governs and is never governed, whichever table keeps it."""
+    from moolakata.store.tables import metadata
+    from moolakata.store.tables._base import COUNTER, counter_of
+
+    counters = [c for t in metadata.tables.values() for c in t.c if c.name.startswith(COUNTER)]
+    assert {f"{c.table.name}.{c.name}" for c in counters} >= {
+        "User.version",
+        "Receipt.versionBackEnd",
+    }
+    assert [c for c in counters if counter_of(c) is not None] == []
+
+
 def _uploaded(server):
     from test_receipts import png, upload
 
