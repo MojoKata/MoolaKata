@@ -147,6 +147,35 @@ def test_a_write_moves_only_the_counters_governing_what_it_changed(db):
     assert _versions(db, User, u.id, "version") == (3,)
 
 
+def test_a_set_that_changes_nothing_while_its_stamp_stands_moves_no_counter(db):
+    """schema.md §2: a field set moves its counter when the write changes something its
+    counter governs or its stamp; a same value set, or a hand stamp, in the same moment as the
+    last save changes neither, so the version stays, as a budget's does under a stopped clock."""
+    from moolakata import clock
+    from moolakata.store.entities.accounts import Category
+
+    t0 = dt.datetime(2026, 3, 2, 12, tzinfo=dt.UTC)
+    clock.fix(t0)
+    try:
+        with db.tx(unscoped="test") as s:
+            cat = Category(id=ids.new_id("Cat"), name="Coffee", kind="expense")
+            s.add(cat)
+        with db.tx(unscoped="test") as s:
+            row = s.get(Category, cat.id)
+            row.name = row.name
+            row.updatedAt = clock.now()
+        assert _versions(db, Category, cat.id, "version") == (1,)
+        clock.fix(t0 + dt.timedelta(seconds=1))
+        with db.tx(unscoped="test") as s:
+            row = s.get(Category, cat.id)
+            row.name = row.name
+        assert _versions(db, Category, cat.id, "version", "updatedAt") == (
+            2, t0 + dt.timedelta(seconds=1),
+        )  # fmt: skip
+    finally:
+        clock.fix(None)
+
+
 def test_a_locked_records_unwatched_field_moves_no_version_and_its_lock_holds(db):
     """schema.md §2: a return's gains as filed are watched by none, so the server keeps them
     without making a person's draft of the return stale; its form moves its version, and a

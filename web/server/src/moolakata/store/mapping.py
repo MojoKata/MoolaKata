@@ -227,17 +227,30 @@ def set_fields(mapper, target) -> list[Column]:
     return out
 
 
+def _changes(state, key: str) -> bool:
+    """Whether a field set holds another value than the one it was read with."""
+    h = state.attrs[key].history
+    return bool(h.added) and not (h.deleted and h.added[0] == h.deleted[0])
+
+
 @event.listens_for(Kept, "before_update", propagate=True)
 def _touch(mapper, connection, target) -> None:
     """A write stamps `updatedAt` and moves each counter governing a field it sets, to the
     value it had or not, by 1, and no other (schema.md §2), so a handler needn't: a field
-    nothing watches moves none."""
+    nothing watches moves none. A counter moves only when the write changes something it
+    governs or the stamp: a same value set in the moment of the last save, under a stopped
+    clock, changes neither."""
     written = set_fields(mapper, target)
     if not written:
         return
-    target.updatedAt = _now()
+    state = inspect(target)
+    now = _now()
+    stamped = state.committed_state.get("updatedAt", target.updatedAt) != now
+    changed = {counter_of(c) for c in written if _changes(state, c.key)}
+    target.updatedAt = now
     table = mapper.local_table
-    for counter in sorted({c for c in map(counter_of, written) if c is not None}):
+    governing = {c for c in map(counter_of, written) if c is not None}
+    for counter in sorted(c for c in governing if stamped or c in changed):
         if counter == COUNTER and mapper.version_id_col is not None:
             # The lock: the next version, checked against the one the copy was read at.
             target.version = target.version + 1
