@@ -11,8 +11,6 @@ from browser import signed_in, wait
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
 
-from moolakata.dev.waits import eventually, until
-
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_receipt_dialog")]
 
 FAILED = json.dumps(
@@ -231,37 +229,14 @@ def test_a_receipt_is_deleted_once_asked_and_kept_when_the_delete_fails(
     uploaded,  # noqa: F811
 ):
     """S9.5: Delete asks first; No keeps it; a delete the server refuses leaves it as it was;
-    Yes deletes it. Its reading is over first, and the dialog holds what it read: a reading
-    that lands after Yes changes the receipt under the delete."""
+    Yes deletes it, whenever its reading lands: a reading moves only the receipt's back-end
+    counter, never the version the delete is made against (S13.8.6)."""
     h = household
     page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
-    got = []
-    page.on("response", lambda r: "/ui/api/receipts/Rcpt_" in r.url and got.append(r))
     page.locator("#f-receipt-files").set_input_files(
         {"name": "gone.png", "mimeType": "image/png", "buffer": png((240, 10, 10))}
     )
     wait(page, f"{DIALOG} footer .btn.danger", problems)
-    rid = next(r["id"] for r in h.c.get("/ui/api/receipts", params={"limit": 500}).json()["items"]
-               if r["fileName"] == "gone.png")  # fmt: skip
-    path = f"/ui/api/receipts/{rid}"
-    eventually(
-        lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
-        timeout=60,
-        what="the uploaded receipt read",
-    )
-    last = h.c.get(path).json()["version"]
-    until(
-        page,
-        lambda: (
-            sum(
-                r.url.endswith(path) and r.request.method == "GET" and r.json()["version"] == last
-                for r in got
-            )
-            >= 2
-        ),
-        timeout=60,
-        what="the dialog's receipt and draft as read",
-    )
     page.locator(f"{DIALOG} footer .btn.danger").click()
     ask = page.get_by_role("alertdialog", name="Delete This Receipt?")
     ask.get_by_role("button", name="No").click()

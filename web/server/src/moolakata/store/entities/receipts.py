@@ -33,6 +33,7 @@ class Receipt(Record):
     keep: bool = False
     filePrunedAt: dt.datetime | None = None
     filePrunedById: str | None = None
+    versionBackEnd: int = 1  # the reader's writes, counted (schema.md §2)
 
 
 @dataclass(kw_only=True, eq=False)

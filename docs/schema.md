@@ -74,7 +74,9 @@ answers keep the API's camelCase fields.
     counter column of its own table or none. The counters are the columns named with the
     `version` prefix: `version`, the row's own, which a person's draft is saved against, and
     any other a table keeps for fields its people's drafts don't hold, named for what it
-    counts. A field that declares nothing is governed by `version`; a counter is never itself
+    counts: a receipt's `versionBackEnd` counts the writes of its reading (its status, text,
+    suggestions and scan's total, requirements S9.8.4), and its API returns it, read only, so
+    a screen sees a reading come without the draft being made stale. A field that declares nothing is governed by `version`; a counter is never itself
     governed. A field nothing watches declares none (`versioned=None`): a user's last daily
     summary of alerts (requirements S12.11.5), the time zone they have now, kept from their
     time zones' records (S14.9.2), a return's gains as filed (S2.8), an instrument's missed

@@ -340,7 +340,7 @@ def _a_receipt(s, owner: str | None = None):
         id=ids.new_id("Rcpt"), ownerId=owner or new_user(s).id, fileName="till.jpg",
         mediaType="image/jpeg", size=10, sha256="0" * 64, fileId="f",
     )  # fmt: skip
-    return row, "readStatus", ("reading", "read")
+    return row, "payee", ("Blue Bottle", "Blue Bottle Coffee")
 
 
 def _a_user(s):
@@ -441,7 +441,8 @@ BACKGROUND = {
     "Setting": _a_setting,
     # The hourly prune clears a lapsed request's password hash (S10.1.4).
     "SignupRequest": _a_signup_request,
-    # The receipt reader's reading: its status, text and the fields nobody typed (S9.8.4).
+    # The receipt reader's reading: the fields nobody typed (S9.8.4); its status and text are
+    # counted by its back-end counter.
     "Receipt": _a_receipt,
     # The daily alert summary (S12.11.5) and the hourly exchange's linked users (S11.4), with
     # their persons.

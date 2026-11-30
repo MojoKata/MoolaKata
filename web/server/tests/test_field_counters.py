@@ -37,3 +37,62 @@ def test_the_daily_summary_never_makes_an_open_profile_stale(server, frozen):
     r = c.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 200, r.text
     assert c.get("/ui/api/profile").json()["displayName"] == "Jane Doe"
+
+
+def _uploaded(server):
+    from test_receipts import png, upload
+
+    make_user(server, "bart")
+    c = sign_in(server, "bart")
+    return c, upload(c, png((40, 50, 60))).json()["id"]
+
+
+def _read(server, rid: str, lines: list[str]) -> None:
+    """What the reader writes once its worker has read the receipt's file (S9.8.4)."""
+    from moolakata.receipts.reading import save_reading
+    from moolakata.store.entities.receipts import Receipt
+
+    with server.db.tx(unscoped="receipts.reading: read one") as s:
+        save_reading(s, s.get(Receipt, rid), lines, "ocr", "test")
+
+
+def _save(c, rid: str, version: int, **fields):
+    op = {"op": "update", "entity": "Rcpt", "id": rid, "version": version, "fields": fields}
+    return c.post("/ui/api/save", json={"ops": [op]})
+
+
+def test_a_reading_that_lands_while_a_receipt_is_open_never_makes_its_save_stale(server):
+    """S9.8.4, S13.8.6: what the reader writes (its status, text and suggestions) is counted
+    by `versionBackEnd`; the person's typed fields are kept, so their save, made against the
+    `version` they read, goes in, and the receipt shows the reading."""
+    c, rid = _uploaded(server)
+    typed = c.get(f"/ui/api/receipts/{rid}").json()
+    r = _save(c, rid, typed["version"], date="2026-10-02", amount="12.50", payee="Blue Bottle")
+    assert r.status_code == 200, r.text
+    held = c.get(f"/ui/api/receipts/{rid}").json()
+    _read(server, rid, ["BLUE BOTTLE COFFEE #042", "10/02/2026", "TOTAL 12.50"])
+    now = c.get(f"/ui/api/receipts/{rid}").json()
+    assert now["version"] == held["version"]
+    assert now["versionBackEnd"] > held["versionBackEnd"]
+    assert (now["readStatus"], now["readMethod"]) == ("read", "ocr")
+    r = _save(c, rid, held["version"], notes="Coffee with Lisa")
+    assert r.status_code == 200, r.text
+    after = c.get(f"/ui/api/receipts/{rid}").json()
+    assert (after["notes"], after["payee"], after["readStatus"]) == (
+        "Coffee with Lisa", "Blue Bottle", "read",
+    )  # fmt: skip
+    assert after["versionBackEnd"] == now["versionBackEnd"]
+
+
+def test_a_reading_that_fills_a_field_the_person_holds_makes_their_save_stale(server):
+    """S9.8.1, S13.8.6: a field a person edits is governed by `version` whoever writes it, so a
+    reading that fills one in tells whoever holds the receipt open: their save is refused with
+    the receipt as it now is."""
+    c, rid = _uploaded(server)
+    held = c.get(f"/ui/api/receipts/{rid}").json()
+    _read(server, rid, ["BLUE BOTTLE COFFEE #042", "TOTAL 12.50"])
+    r = _save(c, rid, held["version"], notes="Coffee with Lisa")
+    assert r.status_code == 412, r.text
+    (current,) = r.json()["current"]
+    assert current["version"] == held["version"] + 1
+    assert current["current"]["amount"] == "12.50"

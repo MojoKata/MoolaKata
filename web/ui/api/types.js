@@ -3635,6 +3635,7 @@
  * @property {boolean} keep
  * @property {(string | null)} filePrunedAt
  * @property {number} version
+ * @property {number} versionBackEnd
  * @property {Array<Suggestion>} matches
  * @property {(string | null)} text
  * @property {Object<string, Suggested>} suggested
@@ -3699,6 +3700,7 @@
  * @property {boolean} keep
  * @property {(string | null)} filePrunedAt
  * @property {number} version
+ * @property {number} versionBackEnd
  */
 
 /**

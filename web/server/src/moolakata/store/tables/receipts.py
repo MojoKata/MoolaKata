@@ -15,7 +15,9 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, UtcTimestamp
-from ._base import AllOf, ByKind, Seen, Via, pairs, record, unique_live
+from ._base import AllOf, ByKind, Seen, Via, pairs, record, unique_live, versioned
+
+BACK_END = versioned("versionBackEnd")
 
 Receipt = record(
     "Receipt",
@@ -28,26 +30,28 @@ Receipt = record(
     Column("sha256", Text, nullable=False),
     # receipts/<fileId>.mkr: shared by every receipt with the same hash.
     Column("fileId", Text, nullable=False),
-    Column("thumbnail", LargeBinary),
+    Column("thumbnail", LargeBinary, info=BACK_END),
     Column("date", Day),
     Column("amount", Cents),
     Column("payee", Text),
     Column("notes", Text),
     # Reading it (S9.8): where it stands, how and with what it was read, the full text (also
     # in ReceiptSearch for search), the suggested fields with their confidences, and which of
-    # its fields still hold a suggestion rather than what a person typed.
-    Column("readStatus", Text, nullable=False, server_default=text("'waiting'")),
-    Column("readError", Text),
-    Column("readMethod", Text),
-    Column("readEngine", Text),
-    Column("readAt", UtcTimestamp),
-    Column("text", Text),
-    Column("suggested", Text, nullable=False, server_default=text("'{}'")),
-    Column("filled", Text, nullable=False, server_default=text("'[]'")),
+    # its fields still hold a suggestion rather than what a person typed. The reader's, which no
+    # draft holds: counted by `versionBackEnd` (schema.md §2).
+    Column("readStatus", Text, nullable=False, server_default=text("'waiting'"), info=BACK_END),
+    Column("readError", Text, info=BACK_END),
+    Column("readMethod", Text, info=BACK_END),
+    Column("readEngine", Text, info=BACK_END),
+    Column("readAt", UtcTimestamp, info=BACK_END),
+    Column("text", Text, info=BACK_END),
+    Column("suggested", Text, nullable=False, server_default=text("'{}'"), info=BACK_END),
+    Column("filled", Text, nullable=False, server_default=text("'[]'"), info=BACK_END),
     # Its total checked against the scan of its page (S9.8.2.1.1): the scan's reading when it
     # disagrees with the text layer's (none when the scan reads no total), and whether a person
-    # has confirmed the amount: none with nothing to check, false while waiting for them.
-    Column("scanTotal", Cents),
+    # has confirmed the amount: none with nothing to check, false while waiting for them. The
+    # scan's reading is the reader's; whether it is confirmed is the person's too, by `version`.
+    Column("scanTotal", Cents, info=BACK_END),
     Column("totalChecked", Boolean),
     # Kept for ever, whatever its retention (S14.10.1.3).
     Column("keep", Boolean, nullable=False, server_default=text("0")),
@@ -66,6 +70,9 @@ Receipt = record(
     Index("ix_Receipt_ownerId", "ownerId"),
     Index("ix_Receipt_sha256", "sha256"),
     seen=Seen.rule(creates="anyone"),
+    # Moved by the reader's writes, so a person's draft saved against `version` isn't made
+    # stale by a reading that keeps what they typed (S9.8.4, S13.8.6).
+    counters=("versionBackEnd",),
 )
 
 # A receipt's tags (S9.1), each its tagger's own (Tag).

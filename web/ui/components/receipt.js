@@ -174,7 +174,9 @@ export function ReceiptDialog({ close, id, account }) {
       save: null,
     }),
   );
-  // What reading fills in comes into the draft while nothing in it has changed.
+  // What reading fills in of the person's fields (its `version`) comes into the draft while
+  // nothing in it has changed. The reading itself (`versionBackEnd`) is drawn from the receipt
+  // as read again, the draft and the version it saves against untouched (S9.8.4, S13.8.6).
   useEffect(() => {
     if (r && rec && !f.draft?.changed && rec.version !== r.version) f.reload();
   }, [r?.version]);

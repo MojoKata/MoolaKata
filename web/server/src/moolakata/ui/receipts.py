@@ -79,6 +79,9 @@ class ReceiptRow(Model):
     keep: bool  # kept for ever, whatever its retention (S14.10.1.3)
     filePrunedAt: dt.datetime | None  # its file removed by file pruning (S14.10.5)
     version: int
+    # Read only: moves with what only the reader writes, its reading, which never makes a draft
+    # saved against `version` stale (S9.8.4, S13.8.6).
+    versionBackEnd: int
 
 
 class Suggested(Model):
@@ -267,6 +270,7 @@ def row(s, r: Receipt, held: Perms, user_id: str | None = None) -> ReceiptRow:
         keep=r.keep,
         filePrunedAt=r.filePrunedAt,
         version=r.version,
+        versionBackEnd=r.versionBackEnd,
     )
 
 
