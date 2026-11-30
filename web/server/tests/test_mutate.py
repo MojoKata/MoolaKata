@@ -899,6 +899,60 @@ def test_the_workflows_full_run_splits_its_jobs_by_its_parallel_and_the_trial_sp
     assert "if" not in upload and upload["with"]["if-no-files-found"] == "ignore"
 
 
+def test_the_workflows_collect_the_tests_in_the_copy_before_any_mutation_job():
+    """The mutate workflow's plan runs the preflight before it plans a job; the check runs it on
+    a pull request that changes the tests or the mutation tooling, and passes on its being
+    skipped only then."""
+    import yaml
+
+    flows = mutate.paths.ROOT / ".github" / "workflows"
+    plan = yaml.safe_load((flows / "mutate.yml").read_text())["jobs"]["plan"]
+    runs = [s.get("run") for s in plan["steps"]]
+    assert runs.index("web/dev.sh mutate preflight") < runs.index(
+        next(s["run"] for s in plan["steps"] if s.get("id") == "plan")
+    )
+    check = yaml.safe_load((flows / "check.yml").read_text())
+    job = check["jobs"]["mutation-preflight"]
+    assert job["needs"] == "changes" and job["if"] == "needs.changes.outputs.mutation == 'true'"
+    assert job["steps"][-1]["run"] == "web/dev.sh mutate preflight"
+    assert job["timeout-minutes"] <= 15
+    (step,) = [s for s in check["jobs"]["changes"]["steps"] if s.get("id") == "mutation"]
+    pattern = re.search(r"grep -qE '([^']+)'", step["run"]).group(1)
+    for changed, runs_it in [
+        ("web/server/tests/test_money.py", True),
+        ("web/server/tests/conftest.py", True),
+        ("web/server/src/moolakata/dev/mutate.py", True),
+        ("web/server/src/moolakata/dev/mutate_collect.py", True),
+        ("web/server/src/moolakata/dev/testmap.py", True),
+        ("web/server/src/moolakata/dev/mutant_name.py", True),
+        (".github/workflows/mutate.yml", True),
+        ("web/server/uv.lock", True),
+        ("web/server/src/moolakata/money.py", False),
+        ("web/server/src/moolakata/dev/mutate/x.py", False),
+        ("web/ui/app.js", False),
+        ("docs/mutation-testing.md", False),
+    ]:
+        assert bool(re.search(pattern, changed)) == runs_it, changed
+    verdict = check["jobs"]["check"]
+    assert "mutation-preflight" in verdict["needs"]
+
+    def passes(results, kit="success", kit_changed="true", pre="success", changed="true"):
+        env = {"PATH": os.environ["PATH"], "RESULTS": results, "KIT": kit,
+               "KIT_CHANGED": kit_changed, "PREFLIGHT": pre,
+               "MUTATION_CHANGED": changed}  # fmt: skip
+        # As GitHub runs a step's script: bash -e -o pipefail.
+        cmd = ["bash", "-e", "-o", "pipefail", "-c", verdict["steps"][0]["run"]]
+        return subprocess.run(cmd, env=env, capture_output=True).returncode == 0
+
+    assert passes("success success success")
+    assert passes("success skipped success", pre="skipped", changed="false")
+    assert passes("skipped skipped", kit="skipped", kit_changed="false", pre="skipped",
+                  changed="false")  # fmt: skip
+    assert not passes("success skipped skipped", pre="skipped", changed="false"), "one skip each"
+    assert not passes("success skipped", pre="skipped", changed="true")
+    assert not passes("success failure", pre="failure")
+
+
 # --- The commands, against stand-ins for mutmut, the copy's Python, uv, gh and git ------------
 
 # The copy's Python: `mutant_diffs` answering from FAKE_DIFFS, and with "generate" writing the

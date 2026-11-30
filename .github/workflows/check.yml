@@ -21,13 +21,14 @@ concurrency:
 
 jobs:
   # What a pull request changes, for a part that runs only when it changes (S17.10.1): the
-  # ui-kit's job. On main every part runs.
+  # ui-kit's job and the mutation preflight. On main every part runs.
   changes:
     name: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       kit: ${{ steps.kit.outputs.kit }}
+      mutation: ${{ steps.mutation.outputs.mutation }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +47,19 @@ jobs:
             echo "kit=true" >> "$GITHUB_OUTPUT"
           else
             echo "kit=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+      - name: whether the tests or the mutation tooling changed
+        id: mutation
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "mutation=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          # The server's tests, the mutation tools and workflow, and what makes the copy a run
+          # tests in (its lists in mutate.py, the lock it installs, where the code finds web/).
+          if grep -qE '^(web/server/tests/|web/server/src/moolakata/dev/(mutate[^/]*|testmap|mutant_name)\.py$|web/server/src/moolakata/paths\.py$|web/server/pyproject\.toml$|web/server/uv\.lock$|web/dev\.sh$|\.github/workflows/(mutate|check)\.yml$)' "$RUNNER_TEMP/changed"; then
+            echo "mutation=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mutation=false" >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
 
@@ -382,6 +396,28 @@ jobs:
         if: failure()
         run: python3 web/check-failures.py "$RUNNER_TEMP/check.log"
 
+  # The mutation preflight (docs/mutation-testing.md): every test file a mutation job may use,
+  # collected in the mutation copy as mutmut's stats collect them, so a test the copy can't
+  # collect is found here rather than in the mutate workflow's jobs. On a pull request only
+  # when it changes the tests or the mutation tooling; on every push to main.
+  mutation-preflight:
+    name: mutation preflight
+    needs: changes
+    if: needs.changes.outputs.mutation == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+        run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
+      - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
+        run: web/dev.sh setup
+      - name: the tests collect in the copy (web/dev.sh mutate preflight)
+        run: web/dev.sh mutate preflight
+
   # The coverage of every test job together: totals by area, the changed lines, the floor.
   coverage:
     name: coverage
@@ -459,7 +495,7 @@ jobs:
   # The status the rulesets require (docs/GENESIS.md): passing only when every part did.
   check:
     name: check
-    needs: [changes, tests, browser, ui-kit, mockup-crawl, app-mockup, mockups, coverage]
+    needs: [changes, tests, browser, ui-kit, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -469,13 +505,19 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           KIT: ${{ needs.ui-kit.result }}
           KIT_CHANGED: ${{ needs.changes.outputs.kit }}
+          PREFLIGHT: ${{ needs.mutation-preflight.result }}
+          MUTATION_CHANGED: ${{ needs.changes.outputs.mutation }}
         run: |
-          echo "changes, tests, browser, ui-kit, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
-          # The ui-kit's job is skipped only where the kit is unchanged; anything else that isn't
-          # a success fails the check.
+          echo "changes, tests, browser, ui-kit, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
+          # The ui-kit's job is skipped only where the kit is unchanged, and the mutation
+          # preflight only where neither the tests nor the mutation tooling changed: those skips
+          # pass; anything else that isn't a success fails the check.
+          skips=0
+          if [ "$KIT" = skipped ] && [ "$KIT_CHANGED" = false ]; then skips=$((skips + 1)); fi
+          if [ "$PREFLIGHT" = skipped ] && [ "$MUTATION_CHANGED" = false ]; then skips=$((skips + 1)); fi
           for r in $RESULTS; do
             [ "$r" = success ] && continue
-            [ "$r" = skipped ] && [ "$KIT" = skipped ] && [ "$KIT_CHANGED" = false ] && continue
+            if [ "$r" = skipped ] && [ "$skips" -gt 0 ]; then skips=$((skips - 1)); continue; fi
             exit 1
           done
 
