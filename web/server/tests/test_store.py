@@ -346,6 +346,30 @@ def _an_option_contract(s):
     return row, "multiplier", (10, 1000)
 
 
+def _a_receipt_link(s):
+    from moolakata.store.entities.receipts import ReceiptLink
+
+    acct, _ = _an_account_and_instrument(s)
+    receipt, _, _ = _a_receipt(s, new_user(s, "bart").id)
+    s.add(receipt)
+    s.flush()
+    row = ReceiptLink(
+        id=ids.new_id("RcLnk"), receiptId=receipt.id, kind="account", itemId=acct, statement=True
+    )
+    return row, "linkedById", (receipt.ownerId, new_user(s, "lisa").id)
+
+
+def _a_tax_book_change(s):
+    from moolakata.store.entities.taxes import TaxBook, TaxBookChange
+
+    acct, _ = _an_account_and_instrument(s)
+    book = TaxBook(id=ids.new_id("TaxBk"), ownerId=new_user(s, "bart").id, year=2025)
+    s.add(book)
+    s.flush()
+    row = TaxBookChange(id=ids.new_id("TxChg"), bookId=book.id, accountId=acct, gains=100)
+    return row, "gains", (200, 300)
+
+
 BACKGROUND = {
     "Lot": _a_lot,
     "Holding": _a_holding,
@@ -385,6 +409,10 @@ BACKGROUND = {
     # connector's files bringing in symbols and option contracts (S18.8).
     "Instrument": _an_instrument,
     "OptionContract": _an_option_contract,
+    # The connector's statements, kept on their accounts (S18.8), and the move of a closed
+    # year's gains any write of the server's own records on its book (S2.8).
+    "ReceiptLink": _a_receipt_link,
+    "TaxBookChange": _a_tax_book_change,
 }
 
 

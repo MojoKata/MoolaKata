@@ -118,7 +118,6 @@ def map_all() -> None:
         (tx.Filing, taxes.Filing),
         (tx.TaxBookDependent, taxes.TaxBookDependent),
         (tx.EstimatedPayment, taxes.EstimatedPayment),
-        (tx.TaxBookChange, taxes.TaxBookChange),
         (tx.TaxDocument, taxes.TaxDocument),
         (gv.GivingPlan, giving.GivingPlan),
         (gv.Organisation, giving.Organisation),
@@ -151,6 +150,8 @@ def map_all() -> None:
     # and option contracts the connector's files bring in (S18.8).
     _counted(acc.Instrument, accounts.Instrument)
     _counted(acc.OptionContract, options.OptionContract)
+    # A closed year's gains moved by any write of the server's own, recorded on its book (S2.8).
+    _counted(tx.TaxBookChange, taxes.TaxBookChange)
     _counted(ed.Person, people.Person)  # a linked user's own, kept by the exchange (S11.4)
     _counted(acc.Transaction, accounts.Transaction)
     _counted(acc.Anchor, accounts.Anchor)
@@ -181,7 +182,7 @@ def map_all() -> None:
     _versioned(bd.BudgetAccount, budgets.BudgetAccount)
     _map(bd.BudgetLeaveOut, budgets.BudgetLeaveOuts)
     _counted(rc.Receipt, receipts.Receipt)  # the receipt reader's readings (S9.8.4)
-    _versioned(rc.ReceiptLink, receipts.ReceiptLink)
+    _counted(rc.ReceiptLink, receipts.ReceiptLink)  # the connector's statements kept (S18.8)
     _map(rc.ReceiptTag, receipts.ReceiptTags)
     _map(ed.GiftPerson, people.GiftPersons)
     _counted(acc.WashSale, options.WashSale)

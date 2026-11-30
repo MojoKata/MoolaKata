@@ -65,9 +65,9 @@ answers keep the API's camelCase fields.
     `HoldingCheck`, `Import`, `ImportLeftOut`, `Instrument`, `Link`, `LinkFile`, `LinkSent`,
     `LinkedItem`, `Lot`, `OneTimeToken`, `OptionContract`, `Person`, `PersonShare`,
     `PortfolioShare`, `Price`, `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`,
-    `Receipt`, `RecoveryCode`, `Secret`, `Session`, `Setting`, `SignupRequest`,
-    `TaxBookShare`, `Transaction`, `TransferMatch`, `User`, `WalletAddress`, `WashSale`. The
-    version
+    `Receipt`, `ReceiptLink`, `RecoveryCode`, `Secret`, `Session`, `Setting`,
+    `SignupRequest`, `TaxBookChange`, `TaxBookShare`, `Transaction`, `TransferMatch`,
+    `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
     never refused for it.
 - **Made in the browser.** A record a browser dialog creates (requirements S12.15.3) takes
