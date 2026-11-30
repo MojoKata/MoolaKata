@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import sqlite3
+from decimal import Decimal
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -324,6 +325,27 @@ def _a_share(s):
     return row, "createdById", (bart, lisa)
 
 
+def _an_instrument(s):
+    from moolakata.store.entities.accounts import Instrument
+
+    _, inst = _an_account_and_instrument(s)
+    return s.get(Instrument, inst), "name", ("Vanguard Total Stock Market", "VTI")
+
+
+def _an_option_contract(s):
+    from moolakata.store.entities.accounts import Instrument, OptionContract
+
+    _, under = _an_account_and_instrument(s)
+    opt = Instrument(id=ids.new_id("Instr"), symbol="VTI260320C00300000", instrumentClass="option")
+    s.add(opt)
+    s.flush()
+    row = OptionContract(
+        id=ids.new_id("OptCt"), instrumentId=opt.id, underlyingId=under, right="call",
+        strike=Decimal(300), expiry=dt.date(2026, 3, 20),
+    )  # fmt: skip
+    return row, "multiplier", (10, 1000)
+
+
 BACKGROUND = {
     "Lot": _a_lot,
     "Holding": _a_holding,
@@ -359,6 +381,10 @@ BACKGROUND = {
     # A linked server ending its link ends the shares naming its users (S11.6): every share
     # table is mapped alike.
     "AccountShare": _a_share,
+    # The price refresh's misses (S16.7), the bitcoin sync's coin (S1.6.2), and the
+    # connector's files bringing in symbols and option contracts (S18.8).
+    "Instrument": _an_instrument,
+    "OptionContract": _an_option_contract,
 }
 
 

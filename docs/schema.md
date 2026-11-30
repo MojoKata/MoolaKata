@@ -62,11 +62,12 @@ answers keep the API's camelCase fields.
     (a scheduled task, a sync, a worker, a refresh), whatever else writes them too:
     `Account`, `AccountShare`, `Activity`, `Alert`, `AlertState`, `Anchor`, `BudgetShare`,
     `Connection`, `Connector`, `GiftPlanShare`, `GivingPlanShare`, `Holding`,
-    `HoldingCheck`, `Import`, `ImportLeftOut`, `Link`, `LinkFile`, `LinkSent`, `LinkedItem`,
-    `Lot`, `OneTimeToken`, `Person`, `PersonShare`, `PortfolioShare`, `Price`,
-    `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`, `Receipt`, `RecoveryCode`,
-    `Secret`, `Session`, `Setting`, `SignupRequest`, `TaxBookShare`, `Transaction`,
-    `TransferMatch`, `User`, `WalletAddress`, `WashSale`. The version
+    `HoldingCheck`, `Import`, `ImportLeftOut`, `Instrument`, `Link`, `LinkFile`, `LinkSent`,
+    `LinkedItem`, `Lot`, `OneTimeToken`, `OptionContract`, `Person`, `PersonShare`,
+    `PortfolioShare`, `Price`, `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`,
+    `Receipt`, `RecoveryCode`, `Secret`, `Session`, `Setting`, `SignupRequest`,
+    `TaxBookShare`, `Transaction`, `TransferMatch`, `User`, `WalletAddress`, `WashSale`. The
+    version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
     never refused for it.
 - **Made in the browser.** A record a browser dialog creates (requirements S12.15.3) takes

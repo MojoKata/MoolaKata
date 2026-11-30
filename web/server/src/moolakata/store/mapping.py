@@ -107,12 +107,10 @@ def map_all() -> None:
     _counted(AlertState, alerts.AlertState)
     for entity, table in (
         (acc.Category, accounts.Category),
-        (acc.Instrument, accounts.Instrument),
         (acc.ImportMapping, accounts.ImportMapping),
         (acc.Rule, accounts.Rule),
         (acc.StatementLayout, accounts.StatementLayout),
         (acc.Loan, loans.Loan),
-        (acc.OptionContract, options.OptionContract),
         (acc.Strategy, options.Strategy),
         (acc.WalletKey, wallets.WalletKey),
         (acc.PayoffPlan, loans.PayoffPlan),
@@ -149,6 +147,10 @@ def map_all() -> None:
     _counted(acc.ImportLeftOut, accounts.ImportLeftOut)
     # The connector's unpairing, or a new pairing, turns its accounts' syncs off (S18.4.4).
     _counted(acc.Account, accounts.Account)
+    # The price refresh's misses (S16.7), the bitcoin sync's coin (S1.6.2), and the symbols
+    # and option contracts the connector's files bring in (S18.8).
+    _counted(acc.Instrument, accounts.Instrument)
+    _counted(acc.OptionContract, options.OptionContract)
     _counted(ed.Person, people.Person)  # a linked user's own, kept by the exchange (S11.4)
     _counted(acc.Transaction, accounts.Transaction)
     _counted(acc.Anchor, accounts.Anchor)
