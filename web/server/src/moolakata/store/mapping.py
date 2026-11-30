@@ -107,7 +107,6 @@ def map_all() -> None:
     _counted(AlertState, alerts.AlertState)
     for entity, table in (
         (acc.Category, accounts.Category),
-        (acc.Account, accounts.Account),
         (acc.Instrument, accounts.Instrument),
         (acc.ImportMapping, accounts.ImportMapping),
         (acc.Rule, accounts.Rule),
@@ -148,6 +147,8 @@ def map_all() -> None:
     # the sync's proposals.
     _counted(acc.Import, accounts.Import)
     _counted(acc.ImportLeftOut, accounts.ImportLeftOut)
+    # The connector's unpairing, or a new pairing, turns its accounts' syncs off (S18.4.4).
+    _counted(acc.Account, accounts.Account)
     _counted(ed.Person, people.Person)  # a linked user's own, kept by the exchange (S11.4)
     _counted(acc.Transaction, accounts.Transaction)
     _counted(acc.Anchor, accounts.Anchor)

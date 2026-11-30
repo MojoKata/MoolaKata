@@ -305,6 +305,13 @@ def _a_person(s):
     return Person(id=ids.new_id("Persn"), name="Bart", sex="male"), "name", ("Bartholomew", "B")
 
 
+def _an_account(s):
+    from moolakata.store.entities.accounts import Account
+
+    acct, _ = _an_account_and_instrument(s)
+    return s.get(Account, acct), "syncAccount", ("4471", "4472")
+
+
 BACKGROUND = {
     "Lot": _a_lot,
     "Holding": _a_holding,
@@ -335,6 +342,8 @@ BACKGROUND = {
     # their persons.
     "User": _a_user,
     "Person": _a_person,
+    # The connector's unpairing or a new pairing turns its accounts' syncs off (S18.4.4).
+    "Account": _an_account,
 }
 
 

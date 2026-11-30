@@ -60,10 +60,10 @@ answers keep the API's camelCase fields.
     stale.
   - **Counted** are the tables the server writes in the background, outside a person's save
     (a scheduled task, a sync, a worker, a refresh), whatever else writes them too:
-    `Activity`, `Alert`, `AlertState`, `Anchor`, `Connection`, `Connector`, `Holding`,
-    `HoldingCheck`, `Import`, `ImportLeftOut`, `Link`, `LinkFile`, `LinkSent`, `LinkedItem`,
-    `Lot`, `OneTimeToken`, `Person`, `Price`, `PriceSource`, `QueuedEmail`, `Quote`,
-    `Receipt`, `RecoveryCode`, `Secret`, `Session`, `Setting`, `SignupRequest`,
+    `Account`, `Activity`, `Alert`, `AlertState`, `Anchor`, `Connection`, `Connector`,
+    `Holding`, `HoldingCheck`, `Import`, `ImportLeftOut`, `Link`, `LinkFile`, `LinkSent`,
+    `LinkedItem`, `Lot`, `OneTimeToken`, `Person`, `Price`, `PriceSource`, `QueuedEmail`,
+    `Quote`, `Receipt`, `RecoveryCode`, `Secret`, `Session`, `Setting`, `SignupRequest`,
     `Transaction`, `TransferMatch`, `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
     never refused for it.

@@ -35,7 +35,7 @@ def addresses_of(s: Session, account_id: str) -> list[WalletAddress]:
 def replace(s: Session, account_id: str, entries: list[bk.Entry], gap: int, user_id: str) -> None:
     """The wallet's keys made these: new ones added, missing ones deleted with their addresses,
     and every key's gap limit set. A wallet first given keys is given its Bitcoin node
-    wallet's name too, in the owner's save, as the account is locked by its version."""
+    wallet's name too, in the owner's save, so no sync changes the account under a draft of it."""
     now = clock.now()
     a = s.get(Account, account_id)
     if a.bitcoinNodeWallet is None:
