@@ -82,8 +82,8 @@ answers keep the API's camelCase fields.
     signing in keeps on them (when, the addresses they came from, the last code step, a password
     hash made again, S10.1), the time zone they have now, kept from their time zones' records
     (S14.9.2), a return's gains as filed (S2.8), an instrument's missed prices (S4.2.2). A write
-    adds 1 to each counter governing a field it changes, and to no other; one that changes
-    nothing writes nothing. A person's save is checked only against the counter governing what
+    that sets a field, to the value it had or not, stamps `updatedAt` and adds 1 to each counter
+    governing a field it sets, and to no other, so a handler needn't. A person's save is checked only against the counter governing what
     it writes (S13.8.6), so the server's writes of the other fields never make it stale.
 - **Made in the browser.** A record a browser dialog creates (requirements S12.15.3) takes
   an ID the browser makes the same way: the UUIDv7 from its clock and `crypto.getRandomValues`,

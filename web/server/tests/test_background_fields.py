@@ -25,9 +25,10 @@ def _taken() -> list:
 
 def test_a_background_write_of_a_field_a_draft_is_saved_against_is_caught(db):
     """A category's name is governed by `version` on a Locked table: written by a background
-    session, by the server's work inside one, or made there, it is caught; a write of it
-    elsewhere, a return's gains as filed (watched by none) and a counted table's fields are
-    not."""
+    session or by the server's work inside one, or its row deleted there, it is caught. A row
+    made there is held by no draft yet (the Admins group, made by whoever asks for it first),
+    and a write elsewhere, a return's gains as filed (watched by none) and a counted table's
+    fields are not caught."""
     from moolakata.store.entities.accounts import Category
     from moolakata.store.entities.taxes import Filing, TaxBook
     from moolakata.store.entities.users import User
@@ -46,11 +47,12 @@ def test_a_background_write_of_a_field_a_draft_is_saved_against_is_caught(db):
         s.get(Category, cat.id).name = "Cafés"
         s.get(Filing, f.id).filedGains = "{}"
         s.get(User, u.id).displayName = "Jane Doe"
-        s.add(Category(id=ids.new_id("Cat"), name="Tea", kind="expense"))
-    assert _taken() == [
-        ("prices.refresh: refresh", "Category", "name"),
-        ("prices.refresh: refresh", "Category", "the row"),
-    ]
+        tea = Category(id=ids.new_id("Cat"), name="Tea", kind="expense")
+        s.add(tea)
+    assert _taken() == [("prices.refresh: refresh", "Category", "name")]
+    with db.tx(unscoped="prices.refresh: refresh") as s:
+        s.delete(s.get(Category, tea.id))
+    assert _taken() == [("prices.refresh: refresh", "Category", "the row")]
     with db.tx(unscoped="alerts: evaluate") as s, scoping.as_server(s, "inner work") as srv:
         srv.get(Category, cat.id).name = "Coffee"
     assert _taken() == [("alerts: evaluate", "Category", "name")]

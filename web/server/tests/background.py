@@ -1,9 +1,10 @@
 """What the server's background work writes (docs/schema.md §2): every write of a session that a
 background task, the receipt reader, the connector or a linked server opens, each field it
-changes named with the counter that governs it. A field governed by `version` on a Locked table
-is one a person's draft is saved against, written where no person saves: each test's teardown
-fails on one (conftest.py), so the tables §2 counts and the fields it leaves unwatched are
-checked by every test that runs the server's own work."""
+sets on a row that was there named with the counter that governs it, and each row it deletes. A
+field governed by `version` on a Locked table is one a person's draft is saved against, written
+where no person saves: each test's teardown fails on one (conftest.py), so the tables §2 counts
+and the fields it leaves unwatched are checked by every test that runs the server's own work. A
+row made there is held by no draft yet."""
 
 import re
 from pathlib import Path
@@ -145,21 +146,22 @@ def _locked(entity) -> bool:
 
 
 def _flushed(s: Session, ctx, instances) -> None:
-    from moolakata.store.mapping import changed_fields
+    from moolakata.store.mapping import set_fields
     from moolakata.store.tables._base import counter_of
 
     label = _label(s)
     if label not in BACKGROUND:
         return
-    for o in [*s.new, *s.dirty, *s.deleted]:
+    # A row made there is held by no draft yet: only rows that were there count.
+    for o in [*s.dirty, *s.deleted]:
         if not _locked(type(o)):
             continue
         mapper = inspect(type(o))
         table = mapper.local_table.name
-        if o in s.new or o in s.deleted:
+        if o in s.deleted:
             WRONG.append((label, table, "the row"))
             continue
-        for col in changed_fields(mapper, o):
+        for col in set_fields(mapper, o):
             if counter_of(col) == "version":
                 WRONG.append((label, table, col.name))
 
@@ -168,7 +170,7 @@ def _executed(state) -> None:
     from moolakata.store.tables._base import counter_of
 
     label = _label(state.session)
-    if label not in BACKGROUND or not (state.is_update or state.is_insert or state.is_delete):
+    if label not in BACKGROUND or not (state.is_update or state.is_delete):
         return
     table = getattr(state.statement, "table", None)
     if table is None or "version" not in table.c:

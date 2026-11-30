@@ -132,8 +132,8 @@ def _versions(db, entity, row_id: str, *counters: str) -> tuple:
 
 def test_a_write_moves_only_the_counters_governing_what_it_changed(db):
     """schema.md §2: each field names the counter that governs it. A user's last summary email
-    is watched by none, so writing it moves none; their name moves `version`; a write that
-    changes nothing moves nothing."""
+    is watched by none, so writing it moves none; their name moves `version`, set to the value
+    it had or not."""
     with db.tx(unscoped="test") as s:
         u = new_user(s)
     with db.tx(unscoped="test") as s:
@@ -144,7 +144,7 @@ def test_a_write_moves_only_the_counters_governing_what_it_changed(db):
     assert _versions(db, User, u.id, "version") == (2,)
     with db.tx(unscoped="test") as s:
         s.get(User, u.id).displayName = "Jane Doe"
-    assert _versions(db, User, u.id, "version") == (2,)
+    assert _versions(db, User, u.id, "version") == (3,)
 
 
 def test_a_locked_records_unwatched_field_moves_no_version_and_its_lock_holds(db):
@@ -558,7 +558,7 @@ def test_a_stale_answer_to_a_transfer_match_is_still_refused(server, admin_clien
         match, _, _ = _a_transfer_match(s)
         admin = s.scalars(select(User.id).where(User.username == "admin")).one()
         s.get(Account, s.get(Transaction, match.outId).accountId).ownerId = admin
-        match.ownerId, match.state = admin, "rejected"
+        match.ownerId = admin
         s.add(match)
     with server.db.tx(unscoped="test") as s:
         s.get(type(match), match.id).state = "proposed"  # the sync proposes it again

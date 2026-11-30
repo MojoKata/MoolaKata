@@ -213,30 +213,31 @@ def map_all() -> None:
     _counted(Activity, activity.Activity)
 
 
-def changed_fields(mapper, target) -> list[Column]:
-    """The fields this write changes, its counters aside."""
+def set_fields(mapper, target) -> list[Column]:
+    """The fields this write sets, to the value they had or not, its counters aside: each one
+    set since the record was read or last saved."""
     state = inspect(target)
     out = []
     for prop in mapper.column_attrs:
         col = prop.columns[0]
         if col.name.startswith(COUNTER) or col.table is not mapper.local_table:
             continue
-        h = state.attrs[prop.key].history
-        if h.added and not (h.deleted and h.added[0] == h.deleted[0]):
+        if prop.key in state.committed_state:
             out.append(col)
     return out
 
 
 @event.listens_for(Kept, "before_update", propagate=True)
 def _touch(mapper, connection, target) -> None:
-    """A write moves each counter governing a field it changes by 1, and no other (schema.md
-    §2): a field nothing watches moves none, and a write that changes nothing writes nothing."""
-    changed = changed_fields(mapper, target)
-    if not changed:
+    """A write stamps `updatedAt` and moves each counter governing a field it sets, to the
+    value it had or not, by 1, and no other (schema.md §2), so a handler needn't: a field
+    nothing watches moves none."""
+    written = set_fields(mapper, target)
+    if not written:
         return
     target.updatedAt = _now()
     table = mapper.local_table
-    for counter in sorted({c for c in map(counter_of, changed) if c is not None}):
+    for counter in sorted({c for c in map(counter_of, written) if c is not None}):
         if counter == COUNTER and mapper.version_id_col is not None:
             # The lock: the next version, checked against the one the copy was read at.
             target.version = target.version + 1

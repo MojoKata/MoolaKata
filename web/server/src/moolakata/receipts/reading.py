@@ -454,15 +454,25 @@ def save_reading(
         empty = getattr(r, f) in (None, "")
         if (empty or f in filled) and values[f] is not None:
             v = values[f]
-            setattr(r, f, Decimal(v) if f == "amount" else v)
+            _given(r, f, Decimal(v) if f == "amount" else v)
             filled.add(f)
     r.filled = json.dumps(sorted(filled))
     if check is not None and disagree:
         r.scanTotal = None if check["scan"] is None else Decimal(check["scan"])
-        r.totalChecked = "amount" not in filled  # a person's amount is confirmed already
+        # A person's amount is confirmed already.
+        _given(r, "totalChecked", "amount" not in filled)
     else:
-        r.scanTotal = r.totalChecked = None
+        r.scanTotal = None
+        _given(r, "totalChecked", None)
     index(s, r)
+
+
+def _given(r: Receipt, field: str, value) -> None:
+    """A field a person's draft holds, given what was read only where it differs: a field set
+    moves the version their draft is saved against (schema.md §2), and a reading that finds
+    what is there already tells no one (S13.8.6)."""
+    if getattr(r, field) != value:
+        setattr(r, field, value)
 
 
 def is_statement(s, r: Receipt) -> bool:

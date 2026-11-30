@@ -118,7 +118,6 @@ def test_a_reading_that_lands_while_a_receipt_is_open_never_makes_its_save_stale
     assert (after["notes"], after["payee"], after["readStatus"]) == (
         "Coffee with Lisa", "Blue Bottle", "read",
     )  # fmt: skip
-    assert after["versionBackEnd"] == now["versionBackEnd"]
 
 
 def test_a_reading_that_fills_a_field_the_person_holds_makes_their_save_stale(server):
@@ -133,3 +132,17 @@ def test_a_reading_that_fills_a_field_the_person_holds_makes_their_save_stale(se
     (current,) = r.json()["current"]
     assert current["version"] == held["version"] + 1
     assert current["current"]["amount"] == "12.50"
+
+
+def test_a_receipt_read_again_to_what_it_read_before_never_makes_its_save_stale(server):
+    """S9.8.6, S13.8.6: read again, a receipt whose fields still hold what its last reading
+    filled in is given them only where they differ, so a draft read since stays good."""
+    c, rid = _uploaded(server)
+    lines = ["BLUE BOTTLE COFFEE #042", "TOTAL 12.50"]
+    _read(server, rid, lines)
+    held = c.get(f"/ui/api/receipts/{rid}").json()
+    assert held["amount"] == "12.50"
+    _read(server, rid, lines)
+    assert c.get(f"/ui/api/receipts/{rid}").json()["version"] == held["version"]
+    r = _save(c, rid, held["version"], notes="Coffee with Lisa")
+    assert r.status_code == 200, r.text
