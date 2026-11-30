@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 
 from ..types import Day, UtcTimestamp
-from ._base import Seen, exception, pairs, record, unique_live
+from ._base import Seen, exception, pairs, record, unique_live, versioned
 
 User = record(
     "User",
@@ -26,7 +26,9 @@ User = record(
     Column("passwordHash", Text),
     Column("passwordChangedAt", UtcTimestamp),
     Column("avatar", Text),
-    Column("timeZone", Text, nullable=False, server_default=text("'auto'")),
+    # The one in effect now, kept from the time zones' records (S14.9.2), which drafts hold:
+    # watched by none (schema.md §2).
+    Column("timeZone", Text, nullable=False, server_default=text("'auto'"), info=versioned(None)),
     # Their person (S10.10.1): name, sex, birthday and relationships.
     Column(
         "personId",
@@ -46,8 +48,9 @@ User = record(
     # The addresses this user signed in from in the last 30 days, JSON {address: when}, so a
     # sign-in from a new one is noticed by email (S10.1.9).
     Column("recentAddresses", Text, nullable=False, server_default=text("'{}'")),
-    # When the last daily summary of alerts was sent (S12.11.5).
-    Column("alertSummaryAt", UtcTimestamp),
+    # When the last daily summary of alerts was sent (S12.11.5): the summary's own, watched by
+    # none, so an open Profile isn't made stale by it (schema.md §2).
+    Column("alertSummaryAt", UtcTimestamp, info=versioned(None)),
     # A user of a linked server (S10.3.3.1): its link, and its id there. It never signs in here,
     # so it has no password or two-step sign-in.
     Column("linkId", Text, ForeignKey("Link.id", use_alter=True, name="fk_User_linkId_Link")),

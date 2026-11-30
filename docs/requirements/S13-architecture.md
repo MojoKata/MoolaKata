@@ -293,14 +293,17 @@
       the same way, its `items` taken whole. Rows that arrive while someone reads a long list
       are counted on its "+N new" pill and added to the offset of later pages, so the pages
       don't shift (S12.1.3).
-   6. **Versions**: each record has a `version` that goes up with every save. A change or a
-      delete through the save names it with each op (S13.8.11); a `DELETE` of a record with
+   6. **Versions**: each record has a `version` that goes up with every save of what a person
+      edits. A field only the server writes counts its changes elsewhere, and one nothing
+      watches counts none, so a change is checked only against the counter governing what it
+      writes: the server's writes of other fields never make it stale. A change or a delete
+      through the save names the version with each op (S13.8.11); a `DELETE` of a record with
       a version sends the version it was made against in `If-Match`:
       1. without it, the change is refused with 428 `version-required`;
       2. with a stale one, it is refused with 412 `stale-version`, carrying the record as it is
          now (`current`) and its `version`, for a caller that starts again from it; the
          browser's dialogs reload (S12.15.5);
-      3. with the current one, it is applied and the version goes up.
+      3. with the current one, it is applied and the version goes up with what it changed.
 
       Pure relations, two keys and nothing of their own (a user in a group), have no
       version. A secret (a password, a price source's key) is

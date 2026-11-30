@@ -1,6 +1,6 @@
 """Maps each entity onto its table (requirements S14.1.2). Imported once, at start."""
 
-from sqlalchemy import event
+from sqlalchemy import Column, event, inspect
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import registry
 
@@ -53,6 +53,7 @@ from .tables import (
     users,
     wallets,
 )
+from .tables._base import COUNTER, counter_of
 
 mapper_registry = registry()
 _done = False
@@ -73,8 +74,8 @@ def _map(entity, table, **kw) -> None:
 
 def _versioned(entity, table, **kw) -> None:
     """A table written only within a person's save (schema.md §2): its version is the lock a
-    save is checked against."""
-    _map(entity, table, version_id_col=table.c.version, **kw)
+    save is checked against. `_touch` moves it, only when a field it governs changes."""
+    _map(entity, table, version_id_col=table.c.version, version_id_generator=False, **kw)
 
 
 # The tables the server writes in the background, outside a person's save (schema.md §2): the
@@ -212,9 +213,33 @@ def map_all() -> None:
     _counted(Activity, activity.Activity)
 
 
+def changed_fields(mapper, target) -> list[Column]:
+    """The fields this write changes, its counters aside."""
+    state = inspect(target)
+    out = []
+    for prop in mapper.column_attrs:
+        col = prop.columns[0]
+        if col.name.startswith(COUNTER) or col.table is not mapper.local_table:
+            continue
+        h = state.attrs[prop.key].history
+        if h.added and not (h.deleted and h.added[0] == h.deleted[0]):
+            out.append(col)
+    return out
+
+
 @event.listens_for(Kept, "before_update", propagate=True)
 def _touch(mapper, connection, target) -> None:
+    """A write moves each counter governing a field it changes by 1, and no other (schema.md
+    §2): a field nothing watches moves none, and a write that changes nothing writes nothing."""
+    changed = changed_fields(mapper, target)
+    if not changed:
+        return
     target.updatedAt = _now()
-    if type(target) in COUNTED:
-        # Counted in the database, so a save from a copy read earlier is counted too.
-        target.version = mapper.local_table.c.version + 1
+    table = mapper.local_table
+    for counter in sorted({c for c in map(counter_of, changed) if c is not None}):
+        if counter == COUNTER and mapper.version_id_col is not None:
+            # The lock: the next version, checked against the one the copy was read at.
+            target.version = target.version + 1
+        else:
+            # Counted in the database, so a save from a copy read earlier is counted too.
+            setattr(target, counter, table.c[counter] + 1)

@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, UtcTimestamp
-from ._base import Seen, Via, pairs, record, unique_live
+from ._base import Seen, Via, pairs, record, unique_live, versioned
 
 TaxBook = record(
     "TaxBook",
@@ -129,8 +129,9 @@ Filing = record(
     # Figures next year needs, typed from the return as filed (S8.17), as JSON.
     Column("carried", Text, nullable=False, server_default=text("'{}'")),
     # A federal return that closed its year: the book's realized gains by account then, and
-    # when, as JSON (S2.8, S8.15): what later changes are measured from.
-    Column("filedGains", Text),
+    # when, as JSON (S2.8, S8.15): what later changes are measured from. The server's own,
+    # watched by none, so a draft of the return isn't made stale by it (schema.md §2).
+    Column("filedGains", Text, info=versioned(None)),
     CheckConstraint("jurisdiction IN ('federal', 'state', 'local')", name="jurisdiction"),
     CheckConstraint(
         "progress IN ('not started', 'in progress', 'filed', 'accepted', 'rejected')",

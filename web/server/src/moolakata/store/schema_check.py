@@ -8,7 +8,7 @@ from sqlalchemy import MetaData, Table
 
 from .. import paths
 from . import access_views, views
-from .tables._base import DELETED, DELETED_BY, Seen
+from .tables._base import COUNTER, DELETED, DELETED_BY, Seen
 
 SCHEMA_MD = paths.ROOT / "docs" / "schema.md"
 INFRA = {"SchemaRevision"}
@@ -77,6 +77,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
                 problems.append(f"{t.name} lacks {sorted(KEPT - set(t.c.keys()))} (schema.md §2)")
         problems += _check_soft_delete(t)
         problems += _check_seen(t)
+        problems += _check_counters(t)
     for r in rows:
         if r.table not in metadata.tables:
             problems.append(f"schema.md §3 names {r.table}, which is not a table")
@@ -99,6 +100,23 @@ def _check_names(t: Table) -> list[str]:
             out.append(f"{t.name}.{c.name}: field names are camelCase")
         elif re.search(r"[A-Z]{3}", c.name):
             out.append(f"{t.name}.{c.name}: write acronyms as words")
+    return out
+
+
+def _check_counters(t: Table) -> list[str]:
+    """Each field governed by a counter of its own table or by none; a counter by none (§2)."""
+    out = []
+    for c in t.c:
+        if "versioned" not in c.info:
+            continue
+        named = c.info["versioned"]
+        if c.name.startswith(COUNTER):
+            out.append(f"{t.name}.{c.name}: a counter is never itself governed (schema.md §2)")
+        elif named is not None and not (named.startswith(COUNTER) and named in t.c):
+            out.append(
+                f"{t.name}.{c.name}: versioned names {named}, not a counter of {t.name} "
+                "(schema.md §2)"
+            )
     return out
 
 

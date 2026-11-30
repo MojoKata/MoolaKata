@@ -50,8 +50,8 @@ answers keep the API's camelCase fields.
   ```
   The length is the prefix's length + 1 + 26.
 - **Record fields.** Each table with an `id` also has `version`, an integer that starts at 1
-  and goes up with every save, `createdAt` and `updatedAt`. What the version does depends on
-  who writes the table:
+  and goes up with every save of a field it governs (below), `createdAt` and `updatedAt`. What
+  the version does depends on who writes the table:
   - **Locked** are the tables written only within a person's save: what a person edits
     through a draft (requirements S12.15, S13.8.11), what the server works out with it, and
     what a person's own action writes, such as an access token they make: every table with
@@ -70,6 +70,18 @@ answers keep the API's camelCase fields.
     `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
     never refused for it.
+  - **Each field names the counter that governs it**: `versioned` in its column's `info`, a
+    counter column of its own table or none. The counters are the columns named with the
+    `version` prefix: `version`, the row's own, which a person's draft is saved against, and
+    any other a table keeps for fields its people's drafts don't hold, named for what it
+    counts. A field that declares nothing is governed by `version`; a counter is never itself
+    governed. A field nothing watches declares none (`versioned=None`): a user's last daily
+    summary of alerts (requirements S12.11.5), the time zone they have now, kept from their
+    time zones' records (S14.9.2), a return's gains as filed (S2.8), an instrument's missed
+    prices (S4.2.2). A write adds 1 to each counter governing a field it changes, and to no
+    other; one that changes nothing writes nothing. A person's save is checked only against
+    the counter governing what it writes (S13.8.6), so the server's writes of the other fields
+    never make it stale.
 - **Made in the browser.** A record a browser dialog creates (requirements S12.15.3) takes
   an ID the browser makes the same way: the UUIDv7 from its clock and `crypto.getRandomValues`,
   with the table's prefix. The server accepts it only in exactly this form, with the prefix of

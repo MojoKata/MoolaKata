@@ -158,24 +158,50 @@ def soft_delete(table: str) -> list:
     ]
 
 
-def _kept() -> list[Column]:
-    """The version and times every table with an id carries (schema.md §2)."""
+# A counter column's name starts with it: `version`, the row's own, and any other a table keeps
+# for fields its people's drafts don't hold (`versionBackEnd`), schema.md §2.
+COUNTER = "version"
+
+
+def versioned(counter: str | None) -> dict:
+    """A field's declaration of the counter that governs it (schema.md §2), for its column's
+    `info`: a counter column of its own table, or None for a field nothing watches."""
+    return {"versioned": counter}
+
+
+def counter_of(column: Column) -> str | None:
+    """The counter a write of this field moves (schema.md §2): its declaration, else the row's
+    `version`. A counter governs and is never governed; a table without one has none."""
+    if column.name.startswith(COUNTER):
+        return None
+    if "versioned" in column.info:
+        return column.info["versioned"]
+    return COUNTER if COUNTER in column.table.c else None
+
+
+def _kept(counters: tuple[str, ...] = ()) -> list[Column]:
+    """The version, any other counters, and the times every table with an id carries
+    (schema.md §2)."""
     return [
         Column("version", Integer, nullable=False, server_default=text("1")),
+        *(Column(c, Integer, nullable=False, server_default=text("1")) for c in counters),
         Column("createdAt", UtcTimestamp, nullable=False),
         Column("updatedAt", UtcTimestamp, nullable=False),
     ]
 
 
-def record(name: str, prefix: str, *columns, seen: Seen, **kw) -> Table:
-    """A table of records with a prefixed id (schema.md §2) and soft deletes (§4)."""
+def record(
+    name: str, prefix: str, *columns, seen: Seen, counters: tuple[str, ...] = (), **kw
+) -> Table:
+    """A table of records with a prefixed id (schema.md §2) and soft deletes (§4); `counters`
+    are its counters besides `version`, each named for what it counts."""
     length = len(prefix) + 1 + 26
     return Table(
         name,
         metadata,
         Column("id", Text, primary_key=True),
         *columns,
-        *_kept(),
+        *_kept(counters),
         *soft_delete(name),
         CheckConstraint(f"id GLOB '{prefix}_*' AND length(id) = {length}", name="id"),
         sqlite_with_rowid=False,

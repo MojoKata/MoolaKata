@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, Dec, UtcTimestamp
-from ._base import AllOf, Seen, Via, pairs, record, unique_live
+from ._base import AllOf, Seen, Via, pairs, record, unique_live, versioned
 
 ACCOUNT_TYPES = (
     "checking",
@@ -209,8 +209,8 @@ Instrument = record(
     Column("cusip", Text),
     # Since when the refreshes have found that every enabled source serving its class, asked
     # for it, answered without a price, while none was stored (S4.2.2); cleared by its first
-    # close.
-    Column("priceMissedAt", UtcTimestamp),
+    # close. The price refresh's own, watched by none (schema.md §2).
+    Column("priceMissedAt", UtcTimestamp, info=versioned(None)),
     _in("instrumentClass", INSTRUMENT_CLASSES, "instrument_class"),
     seen=Seen.household(creates="code"),  # as files and typed trades name them
 )

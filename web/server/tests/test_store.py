@@ -124,6 +124,54 @@ def test_a_server_kept_record_counts_its_saves_and_a_stale_copy_never_fails(db):
         assert now.updatedAt > made
 
 
+def _versions(db, entity, row_id: str, *counters: str) -> tuple:
+    with db.read(unscoped="test") as s:
+        row = s.get(entity, row_id)
+        return tuple(getattr(row, c) for c in counters)
+
+
+def test_a_write_moves_only_the_counters_governing_what_it_changed(db):
+    """schema.md §2: each field names the counter that governs it. A user's last summary email
+    is watched by none, so writing it moves none; their name moves `version`; a write that
+    changes nothing moves nothing."""
+    with db.tx(unscoped="test") as s:
+        u = new_user(s)
+    with db.tx(unscoped="test") as s:
+        s.get(User, u.id).alertSummaryAt = dt.datetime(2026, 3, 2, 12, tzinfo=dt.UTC)
+    assert _versions(db, User, u.id, "version") == (1,)
+    with db.tx(unscoped="test") as s:
+        s.get(User, u.id).displayName = "Jane Doe"
+    assert _versions(db, User, u.id, "version") == (2,)
+    with db.tx(unscoped="test") as s:
+        s.get(User, u.id).displayName = "Jane Doe"
+    assert _versions(db, User, u.id, "version") == (2,)
+
+
+def test_a_locked_records_unwatched_field_moves_no_version_and_its_lock_holds(db):
+    """schema.md §2: a return's gains as filed are watched by none, so the server keeps them
+    without making a person's draft of the return stale; its form moves its version, and a
+    write from a copy read before another save is still refused (S13.8.6)."""
+    from sqlalchemy.orm.exc import StaleDataError
+
+    from moolakata.store.entities.taxes import Filing, TaxBook
+
+    with db.tx(unscoped="test") as s:
+        book = TaxBook(id=ids.new_id("TaxBk"), ownerId=new_user(s).id, year=2025)
+        s.add(book)
+        s.flush()
+        f = Filing(id=ids.new_id("Filng"), bookId=book.id, jurisdiction="federal", form="1040")
+        s.add(f)
+    with db.tx(unscoped="test") as s:
+        s.get(Filing, f.id).filedGains = '{"gains": {}}'
+    assert _versions(db, Filing, f.id, "version", "filedGains") == (1, '{"gains": {}}')
+    with db.tx(unscoped="test") as s:
+        s.get(Filing, f.id).form = "1040-SR"
+    assert _versions(db, Filing, f.id, "version") == (2,)
+    with pytest.raises(StaleDataError), db.tx(unscoped="test") as s:
+        s.add(f)  # the copy read at version 1
+        f.form = "1040-NR"
+
+
 def _a_lot(s):
     from moolakata.store.entities.accounts import Lot, Transaction
 
@@ -296,8 +344,7 @@ def _a_receipt(s, owner: str | None = None):
 
 
 def _a_user(s):
-    then = dt.datetime(2026, 3, 2, 18, tzinfo=dt.UTC)
-    return new_user(s), "alertSummaryAt", (then, then + dt.timedelta(days=1))
+    return new_user(s), "displayName", ("Jane Doe", "J. Doe")
 
 
 def _a_person(s):
@@ -510,7 +557,7 @@ def test_a_stale_answer_to_a_transfer_match_is_still_refused(server, admin_clien
         match, _, _ = _a_transfer_match(s)
         admin = s.scalars(select(User.id).where(User.username == "admin")).one()
         s.get(Account, s.get(Transaction, match.outId).accountId).ownerId = admin
-        match.ownerId = admin
+        match.ownerId, match.state = admin, "rejected"
         s.add(match)
     with server.db.tx(unscoped="test") as s:
         s.get(type(match), match.id).state = "proposed"  # the sync proposes it again

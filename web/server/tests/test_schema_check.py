@@ -225,3 +225,30 @@ def test_a_table_missing_or_unlike_its_declaration_is_named(db):
     found = _with(db, 'ALTER TABLE "Setting" RENAME TO "Old"', rebuilt)
     assert "table Setting is not WITHOUT ROWID in the database" in found
     assert any(p.startswith("table Setting lacks CHECK (") for p in found)
+
+
+def test_a_field_is_governed_by_a_counter_of_its_own_table_or_by_none():
+    """§2: a field's `versioned` names a counter of its own table (a column named with the
+    `version` prefix) or none; a counter is never itself governed."""
+    from sqlalchemy import Integer
+
+    md = MetaData()
+    Table(
+        "Thing",
+        md,
+        Column("version", Integer, nullable=False),
+        Column("versionBackEnd", Integer, nullable=False, info={"versioned": "version"}),
+        Column("read", Text, info={"versioned": "versionBackEnd"}),
+        Column("seen", Text, info={"versioned": None}),
+        Column("lost", Text, info={"versioned": "versionLost"}),
+        Column("odd", Text, info={"versioned": "read"}),
+        info=SERVER,
+    )
+    Table("Pair", md, Column("note", Text, info={"versioned": "version"}), info=SERVER)
+    found = [p for p in _problems(md) if "(schema.md §2)" in p]
+    assert found == [
+        "Pair.note: versioned names version, not a counter of Pair (schema.md §2)",
+        "Thing.versionBackEnd: a counter is never itself governed (schema.md §2)",
+        "Thing.lost: versioned names versionLost, not a counter of Thing (schema.md §2)",
+        "Thing.odd: versioned names read, not a counter of Thing (schema.md §2)",
+    ]
