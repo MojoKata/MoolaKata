@@ -126,6 +126,13 @@ def pytest_collection_modifyitems(config, items):
     items[:] = [item for item, ok in zip(items, keep, strict=True) if ok]
 
 
+def pytest_report_header(config):
+    """Which times a part's split uses, in its log (S17.10.1)."""
+    if part := os.environ.get("MK_TEST_PART"):
+        return f"MK_TEST_PART={part}, split by {parts.source()}"
+    return None
+
+
 _took = parts.Recorder()
 
 

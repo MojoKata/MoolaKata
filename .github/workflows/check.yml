@@ -64,11 +64,44 @@ jobs:
           fi
           cat "$GITHUB_OUTPUT"
 
+  # The times the server's and the browser's parts split by (S17.10.1), one file for every part
+  # of the run, so each makes the same split: the mean of what each test took in main's last
+  # five completed runs (their durations-* artifacts), or the committed tests/durations.json
+  # when those can't be had; the log says which. Python's own, no setup: it takes seconds.
+  timings:
+    name: timings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /web/VERSION
+            /web/server/src/moolakata/
+            /web/server/tests/durations.json
+          sparse-checkout-cone-mode: false
+      - name: main's last runs' times, or the committed ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=web/server/src python3 -m moolakata.dev.citimes timings "$RUNNER_TEMP/timings/durations.json"
+      - name: the times, for the parts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timings
+          path: ${{ runner.temp }}/timings/durations.json
+          if-no-files-found: error
+          retention-days: 1
+
   # The server's tests in nine parts side by side (MK_TEST_PART, split by measured time:
   # tests/parts.py), with the static checks in the first and the connector's tests in the last,
   # whose times count in those parts' share (MK_TEST_AHEAD, as the matrix runs them).
   tests:
     name: server tests ${{ matrix.part }} of 9 (${{ matrix.parts }})
+    needs: timings
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -108,8 +141,14 @@ jobs:
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
+      - name: the run's times, the same in every part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: timings
+          path: ${{ runner.temp }}/timings
       - name: web/check ${{ matrix.parts }}
         env:
+          MK_TIMINGS: ${{ runner.temp }}/timings/durations.json
           MK_DURATIONS: ${{ runner.temp }}/durations/tests-${{ matrix.part }}.json
         run: |
           set -o pipefail
@@ -132,7 +171,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
-      # What each test took, for `web/dev.sh ci-durations` (the parts' split by time).
+      # What each test took, for the timings of later runs' parts and `web/dev.sh ci-durations`.
       - name: the tests' times
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -148,6 +187,7 @@ jobs:
   # The browser tests in eight parts side by side, each on four workers.
   browser:
     name: browser tests ${{ matrix.part }} of 8
+    needs: timings
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -168,8 +208,14 @@ jobs:
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
+      - name: the run's times, the same in every part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: timings
+          path: ${{ runner.temp }}/timings
       - name: web/check browser
         env:
+          MK_TIMINGS: ${{ runner.temp }}/timings/durations.json
           MK_DURATIONS: ${{ runner.temp }}/durations/browser-${{ matrix.part }}.json
         run: |
           set -o pipefail
@@ -192,7 +238,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
-      # What each test took, for `web/dev.sh ci-durations` (the parts' split by time).
+      # What each test took, for the timings of later runs' parts and `web/dev.sh ci-durations`.
       - name: the tests' times
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -496,7 +542,7 @@ jobs:
   # The status the rulesets require (docs/GENESIS.md): passing only when every part did.
   check:
     name: check
-    needs: [changes, tests, browser, ui-kit, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
+    needs: [changes, timings, tests, browser, ui-kit, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -509,7 +555,7 @@ jobs:
           PREFLIGHT: ${{ needs.mutation-preflight.result }}
           MUTATION_CHANGED: ${{ needs.changes.outputs.mutation }}
         run: |
-          echo "changes, tests, browser, ui-kit, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
+          echo "changes, timings, tests, browser, ui-kit, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
           # The ui-kit's job is skipped only where the kit is unchanged, and the mutation
           # preflight only where neither the tests nor the mutation tooling changed: those skips
           # pass; anything else that isn't a success fails the check.

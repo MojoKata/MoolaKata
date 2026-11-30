@@ -2,8 +2,8 @@
 job's wall time, slowest first, the run's own, and how evenly each family of parts (server
 tests 1 of 6, …) splits its work. A job past BUDGET, or parts more uneven than SPREAD whose
 slowest is the run's slowest job (balancing others would save nothing), is a reason to split
-the tests further in that step: by more parts, or by time. A change to what a test does to
-make it quicker is the user's to decide (REVIEW.md §11.7).
+the tests further in that step, by more parts: the number of parts, and a change to what a
+test does to make it quicker, are the user's to decide (REVIEW.md §11.7).
 
     web/dev.sh ci-times [RUN | --pr N]
 
@@ -17,7 +17,16 @@ part runs beside its tests, into web/server/tests/durations.json, by which CI's 
 (tests/parts.py): each the mean of the runs that measured it, so a refresh, made when ci-times
 finds the parts uneven, evens them out rather than moving the slowest part with one runner's
 pace. With no run named, main's last LAST passing runs (every part runs there); a run whose
-artifacts are gone (after 30 days) is passed over."""
+artifacts are gone (after 30 days) is passed over. That file is the fallback: CI's parts split
+by what `timings` hands them.
+
+    python -m moolakata.dev.citimes timings OUT
+
+is CI's first job (S17.10.1): main's last LAST completed runs' times, gathered the same way,
+written to OUT for every part of the run to split by, so each makes the same split; when they
+can't be had (no runs yet, their artifacts gone, the API refusing, a fork's token that can't
+read them), the committed durations.json instead. It never fails for want of them, and says in
+the log and in OUT's `from` which it used."""
 
 import argparse
 import datetime as dt
@@ -28,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .. import paths
@@ -121,10 +131,10 @@ def gathered(runs: list[dict[str, dict]]) -> dict:
             "tests": {t: mean(s) for t, s in sorted(tests.items())}}  # fmt: skip
 
 
-def last_runs(k: int) -> list[str]:
-    """The last k passing runs of the check workflow on main."""
+def last_runs(k: int, status: str = "success") -> list[str]:
+    """The last k runs of the check workflow on main of a status (passing by default)."""
     out = gh("run", "list", "-R", REPO, "--workflow", f"{WORKFLOW}.yml", "--branch", "main",
-             "--event", "push", "--status", "success", "-L", str(k), "--json", "databaseId",
+             "--event", "push", "--status", status, "-L", str(k), "--json", "databaseId",
              "-q", ".[].databaseId")  # fmt: skip
     return out.split()
 
@@ -138,6 +148,47 @@ def kept(run: str, into: Path) -> dict[str, dict]:
     return {f.name: json.loads(f.read_text()) for f in sorted(into.rglob("*.json"))}
 
 
+def fetched(runs: list[str]) -> dict[str, dict[str, dict]]:
+    """Each run's durations files, by run, those whose artifacts are gone passed over. The
+    runs are fetched side by side: CI's parts wait for them (`timings`)."""
+    files: dict[str, dict[str, dict]] = {}
+    runs = list(dict.fromkeys(runs))
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max(len(runs), 1)) as pool:
+        for run, got in zip(runs, pool.map(lambda r: kept(r, Path(tmp) / r), runs), strict=True):
+            if got:
+                files[run] = got
+            else:
+                print(f"run {run} kept no durations (they go after 30 days): passed over")
+    return files
+
+
+def timings(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m moolakata.dev.citimes timings",
+                                description="the timings a CI run's parts split by")  # fmt: skip
+    p.add_argument("out", type=Path, help="where to write them")
+    args = p.parse_args(argv)
+    try:
+        runs = last_runs(LAST, "completed")
+        files = fetched(runs)
+        new = gathered(list(files.values())) if files else None
+        why = f"runs {' '.join(runs)} kept no durations" if runs else "main has no completed runs"
+    # Whatever stops the runs' times being had (gh refusing or missing, an artifact not what
+    # parts.py writes), the split goes on by the committed times rather than fail (S17.10.1).
+    except Exception as e:
+        new, why = None, f"main's runs couldn't be read: {type(e).__name__}: {str(e).strip()}"
+        if isinstance(e, subprocess.CalledProcessError) and e.stderr:
+            why += f" ({e.stderr.strip().splitlines()[-1]})"
+    if new is not None:
+        new["from"] = f"the mean of main's check runs {' '.join(files)}"
+    else:
+        new = json.loads(DURATIONS.read_text())
+        new["from"] = f"the committed tests/durations.json, as {why}"
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(new, indent=1) + "\n")
+    print(f"timings: {len(new['tests'])} tests named, from {new['from']}")
+    return 0
+
+
 def durations(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="web/dev.sh ci-durations", description="what each test took")
     p.add_argument("runs", nargs="*", help="run ids; by default main's last passing runs")
@@ -147,13 +198,7 @@ def durations(argv: list[str] | None = None) -> int:
     runs = [*args.runs, *([find_run(args.pr)] if args.pr is not None else [])]
     if args.last or not runs:
         runs += last_runs(args.last or LAST)
-    files: dict[str, dict[str, dict]] = {}
-    with tempfile.TemporaryDirectory() as tmp:
-        for run in dict.fromkeys(runs):
-            if got := kept(run, Path(tmp) / run):
-                files[run] = got
-            else:
-                print(f"run {run} kept no durations (they go after 30 days): passed over")
+    files = fetched(runs)
     if not files:
         raise SystemExit(f"runs {' '.join(runs)} kept no durations")
     new = gathered(list(files.values()))
@@ -182,4 +227,6 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["durations"]:
         sys.exit(durations(sys.argv[2:]))
+    if sys.argv[1:2] == ["timings"]:
+        sys.exit(timings(sys.argv[2:]))
     sys.exit(main())

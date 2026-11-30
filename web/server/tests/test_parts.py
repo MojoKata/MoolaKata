@@ -104,7 +104,7 @@ def test_several_runs_are_averaged_test_by_test_so_one_slow_runner_moves_little(
 def test_the_committed_times_name_tests_of_at_least_keep_seconds():
     if not parts.DURATIONS.exists():
         return
-    times, short, ahead = parts.load()
+    times, short, ahead = parts.load(parts.DURATIONS)
     assert 0 < short < parts.KEEP
     assert all(t >= parts.KEEP and "::" in n for n, t in times.items())
     assert set(ahead) <= {"static", "connector"}
@@ -138,6 +138,7 @@ def test_conftest_splits_the_parts_with_the_checks_they_run_and_their_workers(
     import conftest
 
     monkeypatch.setattr(parts, "DURATIONS", tmp_path / "durations.json")
+    monkeypatch.delenv("MK_TIMINGS", raising=False)  # set in CI's parts: this test's own times
     times = {"short": 0.5, "ahead": {"static": 20.0}, "tests": {"tests/test_t.py::test_0": 100.0}}
     parts.DURATIONS.write_text(json.dumps(times))
     monkeypatch.setenv("MK_TEST_AHEAD", "1:static")
@@ -164,3 +165,37 @@ def test_conftest_splits_the_parts_with_the_checks_they_run_and_their_workers(
         items = [Item("tests/test_t.py::test_0"), Item("tests/test_t.py::test_1")]
         conftest.pytest_collection_modifyitems(Config, items)
         assert [i.nodeid for i in items] == [want]
+
+
+def test_a_part_splits_by_the_times_mk_timings_names_and_says_which_in_its_log(
+    tmp_path, monkeypatch
+):  # fmt: skip
+    """S17.10.1: CI's first job hands every part of a run the same file (MK_TIMINGS); without
+    it, durations.json. A part whose MK_TIMINGS file is missing stops rather than split by
+    other times than the rest of its run. Its log's header says which times it used."""
+    import conftest
+
+    monkeypatch.setattr(parts, "DURATIONS", tmp_path / "durations.json")
+    parts.DURATIONS.write_text(json.dumps({"short": 0.5, "tests": {"t::a": 2.0}}))
+    handed = tmp_path / "timings" / "durations.json"
+    handed.parent.mkdir()
+    handed.write_text(json.dumps({"short": 0.25, "ahead": {"static": 9.0}, "tests": {"t::b": 3.0},
+                                  "from": "the mean of main's check runs 11 12"}))  # fmt: skip
+    monkeypatch.delenv("MK_TIMINGS", raising=False)
+    assert parts.timings() == parts.DURATIONS
+    assert parts.load() == ({"t::a": 2.0}, 0.5, {})
+    assert parts.source() == str(parts.DURATIONS), "a file that doesn't say: its path"
+    monkeypatch.setenv("MK_TIMINGS", str(handed))
+    assert parts.load() == ({"t::b": 3.0}, 0.25, {"static": 9.0})
+    assert parts.source() == "the mean of main's check runs 11 12"
+    monkeypatch.setenv("MK_TEST_PART", "2/9")
+    assert conftest.pytest_report_header(None) == (
+        "MK_TEST_PART=2/9, split by the mean of main's check runs 11 12"
+    )
+    monkeypatch.delenv("MK_TEST_PART")
+    assert conftest.pytest_report_header(None) is None, "no parts: nothing to say"
+    monkeypatch.setenv("MK_TIMINGS", str(tmp_path / "gone.json"))
+    with pytest.raises(AssertionError, match=r"gone\.json: no such file"):
+        parts.load()
+    monkeypatch.delenv("MK_TIMINGS")
+    assert "missing" in parts.source(tmp_path / "none.json")

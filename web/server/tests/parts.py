@@ -1,7 +1,10 @@
 """CI's parts (requirements S17.10.1): `MK_TEST_PART=k/n` keeps the k-th of n parts of the tests
 the marks chose, split by measured time so the parts take about as long as each other. A unit
 is a test, or an xdist_group's tests together (they run one after another); each weighs its
-tests' times from `durations.json`, a test not named there what a short test takes. A part that
+tests' times, a test not named there what a short test takes. The times are the file
+`MK_TIMINGS` names, which CI's first job hands every part of a run alike (the mean of main's
+last runs, or this file when those can't be had: `citimes.timings`), and `durations.json` here
+without it. A part that
 runs a check beside its tests (`MK_TEST_AHEAD`: the server's first part runs the static checks
 and its last the connector's tests) starts with that check's time on each of its workers, which
 wait for it. The units go longest first, each to the part with the least so far, the first such
@@ -15,6 +18,7 @@ several CI runs' files into `durations.json`, each time the mean of the runs tha
 so one slow runner moves the split little."""
 
 import json
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -22,13 +26,31 @@ DURATIONS = Path(__file__).parent / "durations.json"
 KEEP = 1.0  # seconds: a test at least this long is named in durations.json
 
 
+def timings() -> Path:
+    """The file the run splits by: the one MK_TIMINGS names, which must be there (another part
+    of the run splits by it: without it, this one would split otherwise), or durations.json."""
+    if given := os.environ.get("MK_TIMINGS"):
+        assert Path(given).is_file(), f"MK_TIMINGS={given}: no such file"
+        return Path(given)
+    return DURATIONS
+
+
 def load(path: Path | None = None) -> tuple[dict[str, float], float, dict[str, float]]:
     """The named tests' times, what a test not named takes, and each check's beside them."""
-    path = path or DURATIONS
+    path = path or timings()
     if not path.exists():
         return {}, 1.0, {}
     d = json.loads(path.read_text())
     return d["tests"], d["short"], d.get("ahead", {})
+
+
+def source(path: Path | None = None) -> str:
+    """Which times the split uses, for the log: what the file says it holds (CI's first job
+    writes `from`), else the file itself."""
+    path = path or timings()
+    if not path.exists():
+        return f"no times ({path} missing): every test weighs the same"
+    return json.loads(path.read_text()).get("from", str(path))
 
 
 def ahead(given: str, n: int, took: dict[str, float], workers: int) -> list[float]:

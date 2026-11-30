@@ -17,7 +17,8 @@ from moolakata import paths
 from moolakata.dev import citimes
 
 # gh answering from FAKE_GH: `run list` and `pr view` from files, `api` from a file named by its
-# path, `run download` copying a run's artifacts (none kept: gh's own refusal); each call logged.
+# path, `run download` copying a run's artifacts (none kept: gh's own refusal); each call logged;
+# every call refused while a file `refuse` holds the reason.
 FAKE_GH = r"""
 import os, shutil, sys
 from pathlib import Path
@@ -25,6 +26,8 @@ state = Path(os.environ["FAKE_GH"])
 args = sys.argv[1:]
 with open(state / "log", "a") as log:
     log.write(" ".join(args) + "\n")
+if (state / "refuse").exists():
+    sys.exit((state / "refuse").read_text())
 if args[:2] == ["run", "list"]:
     print((state / "runs").read_text(), end="")
 elif args[:2] == ["pr", "view"]:
@@ -117,6 +120,92 @@ def test_ci_durations_takes_the_runs_named_and_a_pull_requests_and_refuses_none_
     assert not any(c.startswith("run list") for c in gh.calls()), "runs named: not main's"
     with pytest.raises(SystemExit, match="kept no durations"):
         citimes.durations(["99"])
+
+
+COMMITTED = {"short": 0.3, "ahead": {"static": 40.0}, "tests": {"t::old": 7.0}}
+
+
+@pytest.fixture
+def committed(tmp_path, monkeypatch) -> Path:
+    """A committed durations.json of the test's own, the fallback."""
+    monkeypatch.setattr(citimes, "DURATIONS", tmp_path / "durations.json")
+    citimes.DURATIONS.write_text(json.dumps(COMMITTED))
+    return tmp_path / "out" / "durations.json"
+
+
+def test_ci_hands_its_parts_the_mean_of_mains_last_completed_runs(gh, committed, capsys):
+    """S17.10.1: CI's first job, the same averaging as ci-durations over main's last five
+    completed runs (a failed run's parts measured their tests too), a run whose artifacts are
+    gone passed over; the file and the log say from which runs."""
+    (gh.state / "runs").write_text("11\n12\n13\n")
+    gh.artifact("11", "durations-tests-1", "tests-1.json", part({"t::a": 3.0}, 1.0, 4))
+    gh.artifact("11", "durations-tests-1", "tests-1.checks.json", {"static": 50})
+    gh.artifact("13", "durations-browser-2", "browser-2.json", part({"t::a": 5.0}, 3.0, 4))
+    assert citimes.timings([str(committed)]) == 0
+    assert json.loads(committed.read_text()) == {
+        "short": 0.5,
+        "ahead": {"static": 50.0},
+        "tests": {"t::a": 4.0},
+        "from": "the mean of main's check runs 11 13",
+    }
+    assert gh.calls()[0] == (
+        f"run list -R {citimes.REPO} --workflow check.yml --branch main --event push "
+        "--status completed -L 5 --json databaseId -q .[].databaseId"
+    )
+    out = capsys.readouterr().out
+    assert "run 12 kept no durations" in out
+    assert out.endswith("timings: 1 tests named, from the mean of main's check runs 11 13\n")
+    assert json.loads(citimes.DURATIONS.read_text()) == COMMITTED, "the fallback left alone"
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [
+        ("runs", "as runs 21 22 kept no durations"),
+        ("no runs", "as main has no completed runs"),
+        ("refused", "as main's runs couldn't be read: CalledProcessError: "),
+        ("no gh", "as main's runs couldn't be read: FileNotFoundError: "),
+        ("malformed", "as main's runs couldn't be read: KeyError: 'tests'"),
+    ],
+)
+def test_ci_hands_its_parts_the_committed_times_when_mains_cant_be_had(
+    gh, committed, capsys, monkeypatch, given, why
+):  # fmt: skip
+    """The split never fails for want of timings (S17.10.1): artifacts expired, no runs yet,
+    the API refusing (a fork's token), gh missing, an artifact not what the parts write. The
+    committed durations.json goes to every part instead, and the file and log say why."""
+    (gh.state / "runs").write_text("21\n22\n" if given in ("runs", "malformed") else "")
+    if given == "refused":
+        (gh.state / "refuse").write_text("HTTP 403: Resource not accessible by integration")
+    if given == "no gh":
+        monkeypatch.setattr(citimes.shutil, "which", lambda _: None)
+        monkeypatch.setenv("PATH", "/nonexistent")
+    if given == "malformed":
+        gh.artifact("21", "durations-tests-1", "tests-1.json", {"took": {}})
+    assert citimes.timings([str(committed)]) == 0
+    got = json.loads(committed.read_text())
+    said = got.pop("from")
+    assert got == COMMITTED
+    assert said.startswith(f"the committed tests/durations.json, {why}")
+    if given == "refused":
+        assert said.endswith("(HTTP 403: Resource not accessible by integration)")
+    assert capsys.readouterr().out.endswith(f"timings: 1 tests named, from {said}\n")
+
+
+def test_the_timings_command_runs_as_ci_runs_it(tmp_path):
+    """As the workflow's first job runs it: the module by itself, with no environment but
+    Python's and no gh (the fallback then), writing where it's told."""
+    out = tmp_path / "timings" / "durations.json"
+    done = subprocess.run(
+        [sys.executable, "-m", "moolakata.dev.citimes", "timings", str(out)],
+        env={"PATH": "/nonexistent", "PYTHONPATH": str(paths.PACKAGE.parent)},
+        capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert "from the committed tests/durations.json, as" in done.stdout
+    got = json.loads(out.read_text())
+    assert got.pop("from").startswith("the committed tests/durations.json")
+    assert got == json.loads(citimes.DURATIONS.read_text())
 
 
 JOBS = [
@@ -232,3 +321,32 @@ def test_the_workflows_parts_say_which_checks_each_runs_beside_its_tests():
     assert beside == {"1:static", f"{len(runs)}:connector"}
     assert all("MK_TEST_AHEAD" not in j.get("env", {}) for n, j in workflow["jobs"].items()
                if n != "tests"), "the browser's parts run nothing beside their tests"  # fmt: skip
+
+
+def test_every_part_of_a_run_splits_by_the_one_file_the_first_job_hands_them():
+    """S17.10.1: the timings job writes the times and keeps them as the run's artifact; each of
+    the server's and the browser's parts waits for it, downloads it and splits by it
+    (MK_TIMINGS), so all make the same split; the check fails if it does."""
+    workflow = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "check.yml").read_text())
+    jobs = workflow["jobs"]
+    first = jobs["timings"]
+    assert first["permissions"] == {"contents": "read", "actions": "read"}
+    assert first["timeout-minutes"] <= 5 and "needs" not in first
+    run = next(s for s in first["steps"] if "run" in s)
+    assert "python3 -m moolakata.dev.citimes timings " in run["run"]
+    assert run["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    sparse = first["steps"][0]["with"]["sparse-checkout"].split()
+    assert "/web/server/src/moolakata/" in sparse and "/web/server/tests/durations.json" in sparse
+    kept = next(s for s in first["steps"] if s.get("uses", "").startswith("actions/upload"))
+    assert kept["with"]["name"] == "timings" and kept["with"]["if-no-files-found"] == "error"
+    for name in ("tests", "browser"):
+        job = jobs[name]
+        assert job["needs"] == "timings", name
+        steps = job["steps"]
+        at = next(i for i, s in enumerate(steps) if s.get("name", "").startswith("web/check"))
+        got = steps[at - 1]
+        assert got["uses"].startswith("actions/download-artifact@"), name
+        assert got["with"] == {"name": "timings", "path": "${{ runner.temp }}/timings"}
+        assert steps[at]["env"]["MK_TIMINGS"] == "${{ runner.temp }}/timings/durations.json"
+    assert [n for n, j in jobs.items() if "MK_TIMINGS" in str(j)] == ["tests", "browser"]
+    assert "timings" in jobs["check"]["needs"]
