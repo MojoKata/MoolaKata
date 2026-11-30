@@ -248,29 +248,30 @@
       emptied) and running the tests that reach it; a change no test notices is a gap, whatever
       the coverage says. It covers the server's Python; the browser app's code has none
       ([F#690](https://github.com/MojoKata/MoolaKata/issues/690)). It is not part of `web/check`, since every reaching test runs once per
-      change: each area's hardening runs it over the area's modules with the fast tests that
-      reach them (the generated worlds are left out: run once per change they take hours, and a
+      change: it runs in bulk rounds, over every area whose record isn't current at once, with
+      the fast tests that reach their modules (the generated worlds are left out: run once per change they take hours, and a
       rule is pinned by a fast test, not by a world). A run tests a commit, in a worktree of it
       (on CI, the runner's checkout). It first collects its test files there as mutmut will: a
       file that fails to collect there and collects on the tree is dropped from the run and
       named, with an entry suggested for the list of tests unfit for a mutation run, and one
       that fails on the tree too stops the run; a test that fails in mutmut's stats or clean
       run is settled the same way, and mutmut runs again without the ones dropped; `web/dev.sh
-      mutate preflight` collects every test file a run may use so, before any run. The run ends with every surviving change
+      mutate preflight` collects every test file a run may use so, before any run. A round ends with every surviving change
       either caught by a fast test that names the rule it pins, or marked `# pragma: no
       mutate` on its statement, with the reason no output can differ on the line above. A mark
       silences every change on its statement, so one whose other changes tests catch stays
       unmarked, and its equivalents are listed with the area's results. Code that only a mark
-      would keep (unreachable, never read) is removed instead. Each area's first run and its
-      settling run are recorded in `docs/hardening/mutation/` (outcomes, the pull request,
-      the bugs found, each module's content), for the hardening page (S17.5.8.6). Every
+      would keep (unreachable, never read) is removed instead. Each area's first run of a round and
+      its settled run, the round's closing run, are recorded in `docs/hardening/mutation/`
+      (outcomes, the pull request, the bugs found, each module's content), for the hardening
+      page (S17.5.8.6). Every
       area's first run is made before the sweeps, on CI's runners side by side (the mutate
       workflow, started by hand): the fast tests run once under coverage to map the test files
       that reach each module (a route module is reached through HTTP, not imported), the
       modules are packed by area into jobs of about a thousand code lines (a job of more
       changes than its share of the jobs at once split into several), and each job's
-      outcomes and survivors are kept for the area's sweep, which runs again only the modules
-      changed since. How to run it: `docs/mutation-testing.md`.
+      outcomes and survivors are kept for the round, and the next round runs again only the
+      modules changed since. How to run it: `docs/mutation-testing.md`.
    13. **The ui-kit's pages** (S17.3.10.4): each component's page is driven in headless
       Chromium by Playwright for Python, through the keyboard and the pointer as a person
       would: the order Tab takes, the keys of S12.18 and of each component, where the focus

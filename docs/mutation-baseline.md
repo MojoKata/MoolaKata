@@ -1,7 +1,8 @@
 # The CI mutation baseline
 
 Every server module's first mutation run, made on GitHub's runners before the sweeps
-(REVIEW.md §11.8), so each area's sweep starts with its survivors in hand. This file is the
+(REVIEW.md §11.8), so the first bulk round starts with every area's survivors in hand; each
+later round's full run is made the same way, over the areas whose record isn't current. This file is the
 procedure, the limits that shape it, what the first baseline (November 9 to 11, 2026) ran into
 and how each problem was settled, and how to check it and make it again. How a single run works,
 and the workflow's inputs, are in `mutation-testing.md` (*The CI baseline*); the requirement is
@@ -13,7 +14,7 @@ What it leaves:
   every module's content as the runs mutated it (`first_content`, git blob ids).
 - `docs/hardening/mutation/survivors/<area>.json`, committed (about 5 MB for the first
   baseline): each surviving change, one a line, with its module, function, line and the lines
-  it removed and added, in the module's order, for the area's sweep.
+  it removed and added, in the module's order, for the round's lanes.
 - The runs' artifacts on GitHub, kept 90 days, from which `gather` can write both again.
 
 ## Making it
@@ -45,9 +46,10 @@ web/dev.sh mutate baseline --repo you/MoolaKata --ref baseline-run    # on a for
    rounds (5): something is wrong that another round won't fix.
 6. Its runs are kept in `web/.dev/mutate-baseline.json`: started again, it picks up where it
    stopped (a run still under way is waited for, not started again). `--new` starts afresh.
-7. **Then, by hand**: a branch from main with the 21 records, and a pull request with the area
-   table `gather` printed. The area's sweep later settles its record with `mutate record
-   baseline-<area> --pr N`.
+7. **Then, by hand**: a branch from main with the records and the survivors and nothing else,
+   and a pull request of their own with the area table `gather` printed: the round's starting
+   records, merged before any lane starts. The round's closing pull request later records each
+   area's settled run with its own number (`mutation-testing.md`, *When*).
 
 It runs for days: start it where it can keep running (a `tmux` session), or start it again
 when it stops; nothing is lost.
@@ -115,7 +117,7 @@ timeouts among them), 20,088 survived, 3,508 reached by no test.
 | 4 | A runner's disk full after 5½ hours | importers-1 | pytest keeps each test's folder for its last three sessions, and under mutmut each change is a session (about 1 GB a change over `imports.py`'s tests) | `tmp_path_retention_policy=failed` in mutmut's pytest arguments, #41 |
 | 5 | auth-1's clean tests failed | auth-1 | mutmut's fork mode ran the stats in the process its workers fork from, and they inherited `ui/imports.py`'s thread pool with its thread gone | mutmut's forkserver mode: each change runs in a fork of a process that only collected the tests (#41) |
 | 6 | mutmut's forced-failure check a "usage error" (pytest exit 4) | store-5, every run | The check makes every changed function raise; conftest called `mapping.map_all()` as it loaded, and store-5 changes `store/mapping.py`, so conftest failed to load | The mapping in a session-scoped autouse fixture: still before every test, and under the check each test fails as it should (#41, asked first since it changes a test file) |
-| 7 | No test file reaches `receipts/worker.py` | receipts-3 | It runs only as a subprocess, where coverage doesn't follow | Run as nothing, exported as unreached, named by `gather` for receipts' sweep |
+| 7 | No test file reaches `receipts/worker.py` | receipts-3 | It runs only as a subprocess, where coverage doesn't follow | Run as nothing, exported as unreached, named by `gather` for the round that settles receipts |
 | 8 | A runner shut down | bitcoin-1 | GitHub's side | Run again by name |
 | 9 | Most jobs reached the time limit with changes unrun: 9,971 in all | almost every job | mutmut runs a job's quickest changes first, so the unrun tail is the slowest; a runner gives 6 hours at most, and a smaller job size can't split a module larger than one job | The `rest` input: each job's unrun changes split into jobs of their own (`run --only-file`), round after round, each change's outcome taken from whichever job finished it (#41) |
 | 10 | Rest jobs sized by mutmut's estimates ran about twice slower than estimated | the first links rest jobs | An estimate is a change's tests' time alone, not the pytest session around them | A rest job also takes no more than half what its job's first run finished in the time (cf2f7ad, #41) |
@@ -130,16 +132,17 @@ timeouts among them), 20,088 survived, 3,508 reached by no test.
 ## Checking it, and making it again
 
 **Is it still current?** `web/dev.sh mutate stale` names every module whose content is no
-longer what its latest run mutated (the baseline's, until its area's sweep settles it; then the
-settled run's), and the server's modules no run has recorded. Each step's pull request lists
+longer what its latest run mutated (the round's full run, until the round's closing pull
+request settles it; then the settled run's), and the server's modules no run has recorded. Each step's pull request lists
 what it names, or says nothing changed (REVIEW.md §11.8); the hardening page marks such a module
 *baseline, changed since*. A test-only change leaves the outcomes standing, except where it
 removes or weakens a test.
 
-**A changed module** needs nothing more from the baseline: its area's sweep runs it again
-(`web/dev.sh mutate run`) before working from its survivors, and settles the run.
+**A changed module** needs nothing more from the baseline: the next round's full run runs it
+again before anyone works from its survivors, and the round's closing run settles it. Between
+rounds, a fix's run takes only the lines it changed (`plan --changed`).
 
-**Part of it again on CI**, an area or two whose code changed a lot before their sweep:
+**Part of it again on CI**, an area or two whose code changed a lot before their round:
 
 ```sh
 web/dev.sh mutate baseline --new --areas server/auth server/keys
@@ -160,12 +163,12 @@ accounts' 40 jobs halve it.
 1. **A possibly intermittent test in the store suite** (problem 14): if a stats run fails
    again, run that job with mutmut's `debug` setting, which keeps the run's output (each test's
    line, `-vv`), to name the test.
-2. **`receipts/worker.py`** has no test that reaches it under coverage: receipts' sweep decides
-   how to test it.
+2. **`receipts/worker.py`** has no test that reaches it under coverage: the round that settles
+   receipts decides how to test it.
 3. **A route module's *no tests*** may be the test map missing a test that reaches it through
-   HTTP rather than a real gap; each sweep checks those first.
+   HTTP rather than a real gap; each round checks those first.
 4. **476 survivors have no line**: their unchanged and removed lines are found more than once
-   in their function, or not at all. The sweep finds them by name: `mutmut show <name>` in a
+   in their function, or not at all. A round's lanes find them by name: `mutmut show <name>` in a
    copy of the same code. The artifacts, from which `gather` can write the records and the
    survivors again, expire 90 days after each run (from February 7, 2027); the committed files
    don't.

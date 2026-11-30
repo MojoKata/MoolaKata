@@ -123,7 +123,9 @@ test catches, so the line stays unmarked and change 3 is listed as an equivalent
 
 In bulk rounds (the skill's *The bulk round*), never at the end of each pull request. An
 area's sweep (REVIEW.md §11.6) fixes its findings and coverage; its mutation work joins the
-next round. The areas are the coverage site's, as `mutation.toml` maps modules to them. The first round starts from the CI baseline (below). Not in
+next round. The areas are the coverage site's, as `mutation.toml` maps modules to them.
+Between rounds, a fix's run takes only the lines it changed (`plan --changed`, *The CI
+baseline*). The first round starts from the CI baseline (below). Not in
 `web/check`: every test that reaches a function runs once per change to it, so a run takes
 minutes to hours, not seconds.
 
@@ -134,16 +136,21 @@ A round here:
    `rest` rounds (`mutate plan --rest`) until nothing is unrun, then `gather`, which records
    each area's run as `docs/hardening/mutation/baseline-<area>.json` and its survivors in
    `docs/hardening/mutation/survivors/`. A fork's run (`--repo`, `--ref`) may take the fork's
-   20 jobs at once; on MojoKata/MoolaKata, 14.
+   20 jobs at once; on MojoKata/MoolaKata, 14. These starting records land in a pull request
+   of their own, the records and the survivors and nothing else, merged before any lane
+   starts.
 2. **The lanes**: each batch is proven by `web/dev.sh mutate run <its modules> --only-file
    <the batch's names>`, a fresh map, and queues its questions in the relay's progress file.
 3. **The walk**: one, once every lane is done.
 4. **The final round's pull requests**: groups of the coverage site's areas, a large area
-   alone, each with its areas' lane tests, answers and round records. Each lists the modules it
-   makes stale (`web/dev.sh mutate stale`).
+   alone, each with its areas' lane tests and answers. Each lists the modules it makes stale
+   (`web/dev.sh mutate stale`).
 5. **The closing run**: once they all merge, the same loop on `main` over the round's areas.
-   One closing pull request settles each area's record from it, with its own number (*The
-   record*), and the survivors it still finds.
+   One closing pull request records each area's settled run from it, with the closing pull
+   request's number (*The record*), and settles the survivors it still finds. It may change
+   code and tests: a leftover that needs the code changed is asked in a short walk thru and
+   changed there, without running again. Its record names each module it changes as stale on
+   purpose, with why, and those modules join the next round.
 
 ## A run
 
@@ -272,8 +279,9 @@ reached its summary; for runs exported before that, `gather` makes the missing d
 from mutmut's own mutants of the checkout (no test runs: the same code and the same mutmut
 name the same changes), for each module whose code is still what the runs mutated. A line is
 where the change's unchanged and removed lines are found once in its function, else empty.
-The records and the survivors are committed; the round's closing pull request settles each
-area's record with `record baseline-<area> --pr N` after the closing run (*When*). A job that ran out of time leaves changes not run, and the
+The records and the survivors are committed in a pull request of their own, the round's
+starting records (*When*); the round's closing pull request records each area's settled run,
+from the closing run, with its own number. A job that ran out of time leaves changes not run, and the
 `rest` input runs them: given the runs (as `gather` takes them), `mutate plan --rest` splits
 each job's unrun changes into jobs (`auth-1.r1-1`, …, round 1) that run only those (`run
 --only-file`); with the `jobs` input too, only those jobs' (another's may be under way). mutmut runs the quickest changes first, so those left are the slowest, each at
@@ -287,7 +295,7 @@ takes each change's outcome from whichever job finished it; a round that leaves 
 is followed by another, numbered after it. A job stopped before its
 first change (the memory limit, or a test failing on the tree too) is run again by name, with the
 `jobs` input, once the cause is fixed; `gather <first run> <rerun>` takes a later run's job over
-the earlier one's, and records no area with a job that ran nothing. A fix's run takes the `changed` input instead: a
+the earlier one's, and records no area with a job that ran nothing. A fix's run between rounds takes the `changed` input instead: a
 commit, and `mutate plan --changed` makes the changed modules' mutants and keeps those on the
 lines written since it (every line a change takes away among them), in jobs of about 100
 changes by area (`ledger.c-1`, …) that run only those. A module no test file
@@ -396,7 +404,7 @@ Each area's runs are kept in `docs/hardening/mutation/<name>.json`, for the hard
 
 ```sh
 web/dev.sh mutate record taxes --first                           # after the round's full run
-web/dev.sh mutate record taxes --pr 38 --found '#411' --equivalent 3   # in the closing pull request, #38
+web/dev.sh mutate record taxes --pr 38 --found '#411' --equivalent 3   # a settled run, in pull request #38
 ```
 
 `--from <dir>...` reads the run from directories `export` wrote (a CI job's artifacts)
@@ -410,8 +418,8 @@ number, the review ids of the bugs the round found, the equivalents left, and ea
 content as git names it. Both runs' records list the tests the run dropped (`dropped`),
 settled before the record is committed. A module whose content on `main` differs from it has
 changed since its run, and its area's mutation counts as needing another. The first records are
-committed with their areas' final-round pull request, the settled ones with the closing pull
-request.
+committed in the round's starting pull request, the settled ones in the closing pull request,
+which names each module it changes after the closing run as stale on purpose, with why.
 
 The final round's pull requests and the closing one carry the round's report, as the skill
 lists it (*The round's report, and done*). Each issue they close names its commit.

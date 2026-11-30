@@ -341,10 +341,10 @@ by a script from the work pad's files, safe to run again, after a dry run the us
    of the sweep, and the hardening page checks each one off as its issue is closed. Opening a
    step's pull request adds "**Pull request:** #<n>" to its issue's body; when it merges, the
    issue is closed with "done by #<n>" in its body. An area's mutation runs are recorded by
-   its round (`web/dev.sh mutate record`, `mutation-testing.md`, *The record*): its first run
-   with its final-round pull request, its settled run with the round's closing pull request,
-   which takes that pull request's number and names the findings the round found by issue
-   (`--found '#412'`).
+   its round (`mutation-testing.md`, *When* and *The record*): its first run in the round's
+   starting pull request (records and survivors only, merged before any lane starts), its
+   settled run in the round's closing pull request, with that pull request's number and the
+   findings the round found, by issue.
    Before a step is signed off, its last CI run's times are checked (`web/dev.sh ci-times`): a
    job past the budget (6 minutes), or a family of parts more uneven than 1.4 to 1 whose slowest
    part is the run's slowest job, is split further in that step (more parts, or the parts' times
@@ -366,7 +366,11 @@ by a script from the work pad's files, safe to run again, after a dry run the us
    other settling (a bug, code removed, a data shape made impossible, a mark, an equivalent
    left unmarked, a test that would be slow, a function reached only through a started
    process) is queued for the round's one walk at its end, so no lane waits and each kind of
-   question is asked once. Every step's pull request says whether it changes code a record
+   question is asked once. The closing pull request may change code and tests: a leftover of
+   the closing run that needs the code changed is asked in a short walk and changed there
+   without running again, and each module it changes is named stale on purpose, with why, for
+   the next round. Between rounds, a fix's run takes only the lines it changed. Every step's
+   pull request says whether it changes code a record
    ran: `web/dev.sh mutate stale` names each module changed since its latest run (the round's
    first run, until its closing pull request settles it), and the pull request lists them, or
    says none changed. A changed module's survivors are stale: the next round runs it again
