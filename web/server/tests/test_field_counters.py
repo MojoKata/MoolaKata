@@ -76,6 +76,22 @@ def test_what_signing_in_keeps_on_a_user_moves_no_counter(db):
         assert s.get(User, u.id).version == 1
 
 
+def test_a_write_that_sets_only_a_counter_stamps_nothing(db, frozen):
+    """schema.md §2: a counter is no field; a write that sets one alone sets no field, so it
+    neither stamps the record nor moves a counter of its own."""
+    from test_store import new_user
+
+    with db.tx(unscoped="test") as s:
+        u = new_user(s)
+        made = u.updatedAt
+    clock.fix(T0 + dt.timedelta(minutes=5))
+    with db.tx(unscoped="test") as s:
+        s.get(User, u.id).version = 7
+    with db.read(unscoped="test") as s:
+        row = s.get(User, u.id)
+        assert (row.version, row.updatedAt) == (7, made)
+
+
 def _uploaded(server):
     from test_receipts import png, upload
 
