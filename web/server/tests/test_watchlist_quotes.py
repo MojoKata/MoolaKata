@@ -445,6 +445,64 @@ def test_spy_is_asked_again_on_another_day(market):
     assert set(server.market_days) == {dt.date(2026, 11, 19)}  # the earlier day's word goes
 
 
+def spy_asked_on_a_holiday(server) -> str:
+    """A share shut since the day before Thanksgiving, and a coin, both watched and quoted
+    once that morning: the next run asks SPY first. The coin's id."""
+    SHUT.update(AAPL=et(2026, 11, 25, 15, 59))
+    enable(server, "quoting-test", 1)
+    enable(server, "second-test", 2)
+    jane = make_user(server, "jane")
+    watch(server, jane, "AAPL")
+    btc = watch(server, jane, "BTC", "crypto")
+    clock.fix(et(*THANKSGIVING, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    CALLS.clear()
+    clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
+    return btc
+
+
+def test_spy_held_by_its_sources_limits_sets_the_source_aside_and_the_shares_decide(market):
+    server = market
+    RAISE["SPY"] = Later("quoting-test", 600)
+    btc = spy_asked_on_a_holiday(server)
+    assert quotes.refresh(server)["quoted"] == 1
+    assert CALLS == ["SPY", "second:BTC"]  # the coin goes straight to the next source
+    assert (kept(server)[btc].source, kept(server)[btc].price) == ("second-test", D(7))
+    assert dt.date(*THANKSGIVING) in shut(server)
+
+
+@pytest.mark.parametrize(
+    "failure, logged",
+    [(SourceError("Quoting answered HTTP 500"), False), (ValueError("unexpected token"), True)],
+)
+def test_spy_failing_leaves_the_shares_to_decide_and_logs_only_the_unexpected(
+    market, caplog, failure, logged
+):
+    server = market
+    RAISE["SPY"] = failure
+    btc = spy_asked_on_a_holiday(server)
+    with caplog.at_level("WARNING", logger="moolakata.prices"):
+        assert quotes.refresh(server)["quoted"] == 1
+    assert CALLS == ["SPY", "BTC"]  # the source isn't set aside for a failure
+    assert kept(server)[btc].source == "quoting-test"
+    assert dt.date(*THANKSGIVING) in shut(server)
+    warned = [r.getMessage() for r in caplog.records]
+    assert warned == (
+        ["quoting-test failed to quote SPY: ValueError('unexpected token')"] if logged else []
+    )
+
+
+def test_a_stop_while_spy_is_asked_ends_the_run_and_keeps_nothing(market):
+    server = market
+    RAISE["SPY"] = Stopping()
+    btc = spy_asked_on_a_holiday(server)
+    was = kept(server)[btc].fetchedAt
+    with pytest.raises(Stopping):
+        quotes.refresh(server)
+    assert CALLS == ["SPY"] and kept(server)[btc].fetchedAt == was
+    assert dt.date(*THANKSGIVING) not in server.market_days  # asked again at the next run
+
+
 def test_the_interval_is_read_at_each_run():
     minutes = [120]
     started = dt.datetime(2026, 11, 18, 12, tzinfo=dt.UTC)
@@ -462,6 +520,8 @@ CALLS: list[str] = []
 SHUT: dict[str, dt.datetime] = {}
 # Symbols the source answers with a failure.
 DOWN: set[str] = set()
+# Symbols the source answers by raising what is given.
+RAISE: dict[str, BaseException] = {}
 
 
 @register
@@ -478,6 +538,8 @@ class Quoting(TickerSource):
 
     def intraday(self, ref):
         CALLS.append(ref.symbol)
+        if ref.symbol in RAISE:
+            raise RAISE[ref.symbol]
         if ref.symbol == "FAIL" or ref.symbol in DOWN:
             raise SourceError("Quoting answered HTTP 500")
         if ref.symbol == "ODD":
@@ -508,6 +570,7 @@ def market(server):
     CALLS.clear()
     SHUT.clear()
     DOWN.clear()
+    RAISE.clear()
     clock.fix(et(2026, 11, 18, 14).astimezone(dt.UTC))
     yield server
     clock.fix(None)

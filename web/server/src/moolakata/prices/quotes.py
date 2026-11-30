@@ -194,11 +194,9 @@ def reference(
     words.clear()  # only today's word is kept
     word, got = None, None
     for src in quoting(sources, "etf")[:1]:
-        if src.id in later:
-            break
         try:
-            if src.id not in built:
-                built[src.id] = pricing.build(server, src, ctx)
+            # Asked before any instrument of the run: nothing is built or set aside yet.
+            built[src.id] = pricing.build(server, src, ctx)
             q = built[src.id].intraday(Ref(spy.id if spy else "", REFERENCE, "etf"))
         except Stopping:
             raise
