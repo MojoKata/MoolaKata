@@ -235,6 +235,26 @@ Deno.test('a refusal lands on its record and field; a stale version saves nothin
   equal(await d.save(), { status: 'stale' });
 });
 
+Deno.test("a save's refusals replace the last one's (S12.15.4)", async () => {
+  const no = (/** @type {any} */ field, /** @type {string} */ message) =>
+    Object.assign(new Error('Nothing was saved.'), {
+      status: 422,
+      errors: [{ id: 'Txn_01k8nfgq4g0000000000000000', field, message }],
+    });
+  const { d } = draft(no(null, 'Shared with you to read only.'));
+  const t = d.load(Txn, read());
+  t.set('amount', Dec.parse('9.00'));
+  await d.save();
+  equal(t.refusals, [{ field: null, message: 'Shared with you to read only.' }]);
+  d.post = () => Promise.reject(no('payee', 'Name the payee.'));
+  await d.save();
+  equal(t.refusals, [{ field: 'payee', message: 'Name the payee.' }], 'the last one alone');
+  equal(t.error('payee'), 'Name the payee.', 'drawn at its field');
+  d.post = () => Promise.resolve({ saved: [] });
+  await d.save();
+  equal(t.refusals, [{ field: 'payee', message: 'Name the payee.' }], 'at its field until changed');
+});
+
 Deno.test('each refused save is counted, so a dialog in tabs brings one forward (S1.10.6)', async () => {
   const refused = Object.assign(new Error('Nothing was saved.'), {
     status: 422,

@@ -1,5 +1,5 @@
-// A dialog's info bar (requirements S12.15.4): a message under the dialog's title, above its
-// body, announced to screen readers. Its text scrolls past 3 lines; ✕ at its top right closes
+// The info bar (requirements S12.15.4): a message under a dialog's title or a form's heading,
+// above its fields, announced to screen readers. Its text scrolls past 3 lines; ✕ at its top right closes
 // it; Copy, below the ✕, copies the text, shown once the text takes two lines (room for it
 // beside the ✕). `kind` names what it says: an error, drawn reddish; a warning and a question
 // are its later uses.

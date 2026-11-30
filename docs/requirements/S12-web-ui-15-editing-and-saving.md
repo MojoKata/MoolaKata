@@ -25,21 +25,22 @@
        applied in one database transaction or not at all. A refusal changes nothing; each
        reason is shown at its field, or on its row for a record the dialog shows as a row. One
        that no field of the form shows (a refusal of the whole record, one at a field the form
-       doesn't draw, one that belongs to no field) is said, in a dialog, in its **info bar**:
-       a bar under the dialog's title, above its body, which the dialog grows by while it
-       shows; reddish, with an error icon at its start, and announced to screen readers. Its
-       text is at most three lines high and scrolls past them; **✕** at its top right closes
-       it, and **Copy** below it, there once the text takes two lines, copies the text. It
-       stays while fields are edited, until its ✕ or the next **Save**, which clears it or
-       says what that save came to. A screen's form says such a reason above its buttons.
-       A save that asks first (a transaction in
+       doesn't draw, one that belongs to no field) is said in the form's **info bar**: in a
+       dialog, a bar under its title, above its body, which the dialog grows by while it shows;
+       on a screen's form (a Settings section, Profile), a bar at the top of the form, under
+       its heading. The bar is reddish, with an error icon at its start, and announced to
+       screen readers. Its text is at most three lines high and scrolls past them; **✕** at
+       its top right closes it, and **Copy** below it, there once the text takes two lines,
+       copies the text. It stays while fields are edited, until its ✕ or the next **Save**,
+       which clears it or says what that save came to. A save that asks first (a transaction in
        a reconciled period, an edit to a year whose return is filed, a reserve that stops being
        kept while it holds money) lists every question together, and the dialog's button that
        goes ahead (**Save anyway**, **Change it anyway**) confirms exactly those; a question
        that arises after them is asked again.
-    5. **Changed meanwhile.** When a record changed since the dialog read it (S13.8.6), nothing
-       is saved: the dialog says so in its info bar (S12.15.4), with **Reload**, which opens it
-       again from the records as they stand and loses the changes made in it, and **Cancel**.
+    5. **Changed meanwhile.** When a record changed since the form read it (S13.8.6), nothing
+       is saved: the form says so in its info bar (S12.15.4), with **Reload**, which opens it
+       again from the records as they stand and loses the changes made in it, and, in a
+       dialog, **Cancel**.
     6. **Changes not saved.** While a draft holds changes, Escape, ✕, **Cancel** or the
        browser's Back asks **Save your changes?**, with **Keep editing**, focused and what
        Escape answers, **Discard**, in red, and **Save**; a click on the dimmed content does

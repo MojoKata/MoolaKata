@@ -1,9 +1,9 @@
 // The shared form pieces (requirements S12.15, S17.3.9.6): a form is its fields and nothing
 // more. useDraft reads a form's records into a draft, and reads them again after a 412;
 // DraftDialog and DraftForm ask before discarding changes, save, then save anyway or reload,
-// and show what a save came to: a dialog's refusals that no field shows in its bar under the
-// title, its questions above the buttons, as a screen's form shows all of them; RecField draws
-// one field of a record by its type.
+// and show what a save came to: the refusals no field shows in an info bar, under a dialog's
+// title or a form's heading, its questions above the buttons; RecField draws one field of a
+// record by its type.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -16,7 +16,6 @@ import { InfoBar } from '../kit/info-bar.js';
 import { guardForm } from '../app/guard.js';
 import {
   Field,
-  FormError,
   Input,
   ReadValue,
   Select,
@@ -119,14 +118,11 @@ function unshownOf(draft) {
 }
 
 /**
- * What a save came to, above the buttons: its questions, listed together; a record changed
- * meanwhile; a refusal that belongs to no field (S12.15.4, S12.15.5). A dialog (`bar`) says
- * the last two in its bar under the title instead.
- * `again` saves again once the password is given anew, for a save that needs it (S13.7.2).
- * @param {{ outcome: any, draft: Draft | null, what: string, again?: () => void,
- *   bar?: boolean }} p
+ * What a save came to that it asks of the person, above the buttons: its questions, listed
+ * together (S12.15.4), or the password again (S13.7.2), given which `again` saves again.
+ * @param {{ outcome: any, draft: Draft | null, again: () => void }} p
  */
-export function SaveOutcome({ outcome, draft, what, again, bar }) {
+function SaveOutcome({ outcome, draft, again }) {
   if (outcome?.status === 'refused' && draft?.reauth && again) {
     return html`<${Reauth} again=${again} />`;
   }
@@ -141,28 +137,49 @@ export function SaveOutcome({ outcome, draft, what, again, bar }) {
       </div>
     `;
   }
-  if (bar) return null;
-  if (outcome?.status === 'stale') {
-    return html`
-      <div class="notice warn" role="alert">
-        <${Icon} name="alert" />
-        <div>${what} changed since you opened it, so nothing was saved. <b>Reload</b> opens it
-          as it stands; what you changed here is lost.</div>
-      </div>
-    `;
-  }
-  // A refusal at a field the form doesn't draw is its, above the buttons, as one that belongs
-  // to no field is (S12.15.4).
-  const reasons = draft ? unshownOf(draft) : [];
-  if (reasons.length) {
-    return html`
-      <div class="notice warn" role="alert">
-        <${Icon} name="alert" />
-        <div>${reasons.map((m, i) => html`${i ? ' ' : ''}${said(m)}`)}</div>
-      </div>
-    `;
-  }
   return null;
+}
+
+/**
+ * The info bar of a form or dialog (S12.15.4, S12.15.5): what its last save came to that no
+ * field shows (a refusal of the whole save or record, one at a field it doesn't draw, one it
+ * couldn't send) or the record changed meanwhile. Read once the fields are drawn, as they say
+ * which refusals they show (a tab brought forward draws its own). It stays while fields are
+ * edited; its ✕ closes it until the next save.
+ * @param {Draft | null} draft @param {ReturnType<typeof useSave>} s @param {string} what
+ */
+function useBar(draft, { save, outcome, runs }, what) {
+  const [unshown, setUnshown] = useState(/** @type {any[]} */ ([]));
+  useLayoutEffect(() => {
+    const now = draft && !(outcome?.status === 'refused' && draft.reauth) ? unshownOf(draft) : [];
+    const key = (/** @type {any[]} */ ms) => ms.map((m) => plainSaid(m)).join('\n');
+    if (key(now) !== key(unshown)) setUnshown(now);
+  });
+  const [shutAt, setShutAt] = useState(-1);
+  const failed = save.error
+    ? [`${save.error.message}${save.error.errorId ? ` (${save.error.errorId})` : ''}`]
+    : [];
+  const stale = outcome?.status === 'stale';
+  if (shutAt === runs || !(stale || unshown.length || failed.length)) return null;
+  const words = stale
+    ? html`${what} changed since you opened it, so nothing was saved. <b>Reload</b> opens it as
+      it stands; what you changed here is lost.`
+    : [...unshown, ...failed].map((m, i) => html`${i ? ' ' : ''}${said(m)}`);
+  return html`<${InfoBar} kind="error" close=${() => setShutAt(runs)}>${words}</${InfoBar}>`;
+}
+
+/**
+ * A form's heading and the rest of it: the bar goes between them (S12.15.4). The heading is
+ * its first element when that is one (h2 to h4).
+ * @param {any} children @returns {[any, any[]]}
+ */
+function headed(children) {
+  const all = [children].flat(Infinity);
+  const at = all.findIndex((c) =>
+    c != null && c !== false && !(typeof c === 'string' && !c.trim())
+  );
+  const first = all[at];
+  return first && /^h[2-4]$/.test(first.type) ? [first, all.slice(at + 1)] : [null, all];
 }
 
 /**
@@ -264,32 +281,15 @@ export function DraftDialog(p) {
       'input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled)',
     ))?.focus();
   }, [draft]);
-  const { save, outcome, runs, clear } = useSave(draft, {
+  const saving = useSave(draft, {
     before: p.before,
     saved: p.saved || ((o) => {
       if (p.done) toast(doneText(p.done, draft));
       close(o.saved);
     }),
   });
-  // What no field shows, in the bar under the title (S12.15.4): read once the fields are
-  // drawn, as they say which refusals they show (a tab brought forward draws its own).
-  const [unshown, setUnshown] = useState(/** @type {any[]} */ ([]));
-  useLayoutEffect(() => {
-    const now = draft && !(outcome?.status === 'refused' && draft.reauth) ? unshownOf(draft) : [];
-    const key = (/** @type {any[]} */ ms) => ms.map((m) => plainSaid(m)).join('\n');
-    if (key(now) !== key(unshown)) setUnshown(now);
-  });
-  const [shutAt, setShutAt] = useState(-1);
-  const failed = save.error
-    ? [`${save.error.message}${save.error.errorId ? ` (${save.error.errorId})` : ''}`]
-    : [];
-  const words = outcome?.status === 'stale'
-    ? html`${p.what} changed since you opened it, so nothing was saved. <b>Reload</b> opens it as
-      it stands; what you changed here is lost.`
-    : [...unshown, ...failed].map((m, i) => html`${i ? ' ' : ''}${said(m)}`);
-  const bar = shutAt !== runs && (outcome?.status === 'stale' || unshown.length || failed.length)
-    ? html`<${InfoBar} kind="error" close=${() => setShutAt(runs)}>${words}</${InfoBar}>`
-    : null;
+  const { save, outcome, clear } = saving;
+  const bar = useBar(draft, saving, p.what);
   return html`
     <${Dialog} title=${p.title} wide=${p.wide} close=${close} note=${p.note} bar=${bar}
       changed=${p.changed || (() => !!draft?.changed)}
@@ -314,7 +314,7 @@ export function DraftDialog(p) {
         : !draft
         ? html`<${Loading} lines=${4} />`
         : html`<${Reads} why=${p.read} row=${p.row}>${p.children}</${Reads}>`}
-      <${SaveOutcome} outcome=${outcome} draft=${draft} what=${p.what} bar
+      <${SaveOutcome} outcome=${outcome} draft=${draft}
         again=${() => save.run().catch(() => {})} />
     </${Dialog}>
   `;
@@ -387,10 +387,13 @@ export function DraftForm(p) {
   const { f } = p;
   const draft = f.draft;
   const { route } = useLocation();
-  const { save, outcome, clear } = useSave(draft, {
+  const saving = useSave(draft, {
     before: p.before,
     saved: p.saved,
   });
+  const { save, outcome, clear } = saving;
+  const bar = useBar(draft, saving, p.what);
+  const [head, rest] = headed(p.children);
   const has = p.changed || (() => !!draft?.changed);
   const changedRef = useRef(/** @type {() => boolean} */ (() => false));
   changedRef.current = has;
@@ -417,10 +420,9 @@ export function DraftForm(p) {
         ? html`<${Failed} error=${f.error} />`
         : !draft
         ? html`<${Loading} lines=${4} />`
-        : html`<${Reads} why=${p.read}>${p.children}</${Reads}>`}
-      <${SaveOutcome} outcome=${outcome} draft=${draft} what=${p.what}
+        : html`${head}${bar}<${Reads} why=${p.read}>${rest}</${Reads}>`}
+      <${SaveOutcome} outcome=${outcome} draft=${draft}
         again=${() => save.run().catch(() => {})} />
-      <${FormError} error=${save.error} />
       <div class="toolbar mt">
         ${p.extra?.({ save, outcome }) || null}<span class="spacer"></span>
         ${p.read

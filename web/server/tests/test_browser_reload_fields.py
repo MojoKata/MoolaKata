@@ -41,7 +41,7 @@ def test_reload_after_a_stale_save_shows_the_stored_value_and_saves_what_is_type
     page.on("request", lambda r: r.url.endswith("/ui/api/save") and sent.append(r.post_data))
     page.fill(FIELD, "9.9")
     page.click(f"{FORM} button.primary")
-    notice = f'{FORM} .notice.warn:has-text("changed since you opened it")'
+    notice = f'{FORM} .info-bar:has-text("changed since you opened it")'
     wait(page, notice, problems)
     page.click(f'{FORM} button.primary:has-text("Reload")')
     wait(page, notice, problems, state="detached")

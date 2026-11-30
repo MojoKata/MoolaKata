@@ -575,6 +575,13 @@ export class Record {
       .map(([field, message]) => ({ field, message }));
   }
 
+  /** Let go of the last save's refusals nothing drew: the next save's answer replaces what
+   * the bar said (S12.15.4). One at a field stays there until the field changes. */
+  unrefuse() {
+    for (const k of [...this.#errors.keys()]) if (!this.#asked.has(k)) this.#errors.delete(k);
+    this.#tick.value++;
+  }
+
   /** @param {string | null} name @param {import('../kit/amount.js').Words} message */
   refuse(name, message) {
     this.#errors.set(name, message);
@@ -940,6 +947,7 @@ export class Draft {
     }
     this.formError = null;
     this.reauth = false;
+    for (const r of this.records) r.unrefuse();
     try {
       const answer = await this.post(body, this.#key);
       this.asks = [];

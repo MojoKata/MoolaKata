@@ -581,20 +581,24 @@
   .notice svg.i {
     margin-top: 1px;
   }
-  /* A dialog's info bar (S12.15.4): under its title, never over its body (the dialog grows by
-     it); its text at most 3 lines high, scrolling past them; ✕ at its top right, Copy at its
-     bottom right. Only the error is drawn yet. */
+  /* The info bar (S12.15.4): under a dialog's title or a form's heading, never over the fields
+     (a dialog grows by it); its text at most 3 lines high, scrolling past them; ✕ at its top
+     right, Copy at its bottom right. Only the error is drawn yet. */
   .info-bar {
     display: grid;
     grid-template-columns: auto 1fr auto;
     gap: 10px;
     align-items: start;
     flex: none;
-    margin: 0 22px 8px;
+    margin: 0 0 14px;
     padding: 8px 6px 8px 12px;
     border-radius: 8px;
     font-size: 13px;
     line-height: 20px;
+  }
+  /* In a dialog, between its title and its body, as wide as the body's fields. */
+  .dialog-form > .info-bar {
+    margin: 0 22px 8px;
   }
   .info-bar.error {
     border: 1px solid var(--deny);

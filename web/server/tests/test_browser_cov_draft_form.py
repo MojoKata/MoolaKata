@@ -67,7 +67,7 @@ def test_a_save_refused_as_stale_offers_reload(browser, household):
     )
     page.fill("#f-general-inflation", "9.9")
     page.click(f"{FORM} button.primary")
-    notice = f'{FORM} .notice.warn:has-text("changed since you opened it")'
+    notice = f'{FORM} .info-bar:has-text("changed since you opened it")'
     wait(page, notice, problems)
     page.click(f'{FORM} button.primary:has-text("Reload")')
     wait(page, notice, problems, state="detached")
@@ -112,8 +112,8 @@ def test_leaving_with_changes_asks_first_and_a_failed_save_there_stays(browser, 
 
 
 def test_refusals_at_fields_the_form_doesnt_draw_are_said_together(browser, household):
-    """S12.15.4: each refusal at a field the form doesn't draw is said above its buttons,
-    one after another."""
+    """S12.15.4: each refusal at a field the form doesn't draw is said in the bar under its
+    heading, one after another."""
     h = household
     join(h, "ivy", "Ivy Twice")
     page, problems = signed_in_as(browser, h, "ivy", "/ui/profile", "#f-general-inflation")
@@ -128,7 +128,7 @@ def test_refusals_at_fields_the_form_doesnt_draw_are_said_together(browser, hous
     page.route("**/ui/api/save", refused, times=1)
     page.fill("#f-general-inflation", "3.2")
     page.click(f"{FORM} button.primary")
-    wait(page, f"{FORM} .notice.warn", problems)
-    assert page.locator(f"{FORM} .notice.warn").inner_text() == "The first. The second."
+    wait(page, f"{FORM} .info-bar", problems)
+    assert page.locator(f"{FORM} .info-bar").inner_text() == "The first. The second."
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()

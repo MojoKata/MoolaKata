@@ -365,10 +365,11 @@ input.in.bad { border-color: var(--deny); }
 .notice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--info-bg); color: var(--fg-dim); font-size: 13px; }
 .notice.warn { background: var(--ask-bg); } .notice.bad { background: var(--deny-bg); }
 .notice svg.i { margin-top: 1px; }
-/* A dialog's info bar (S12.15.4): under its title, what a save was refused for that no field of
-   the dialog shows. At most 3 lines of text high, scrolling past them; ✕ at its top right, Copy
-   below it once the text takes two lines. */
-.info-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; flex: none; margin: 0 22px 8px; padding: 8px 6px 8px 12px; border-radius: 8px; font-size: 13px; line-height: 20px; }
+/* The info bar (S12.15.4): under a dialog's title or a form's heading, what a save was refused
+   for that no field shows. At most 3 lines of text high, scrolling past them; ✕ at its top
+   right, Copy below it once the text takes two lines. */
+.info-bar { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; flex: none; margin: 0 0 14px; padding: 8px 6px 8px 12px; border-radius: 8px; font-size: 13px; line-height: 20px; }
+.dialog > .info-bar { margin: 0 22px 8px; }
 .info-bar.error { border: 1px solid var(--deny); background: var(--deny-bg); color: var(--deny); }
 .info-bar > svg.i { margin-top: 1px; }
 .info-bar .info-text { max-height: 60px; overflow-y: auto; overflow-wrap: anywhere; }
@@ -2256,7 +2257,7 @@ SCREENS.settings = () => {
   else if (s === 'signup') body = `<div class="card"><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card"><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'network') body = `<div class="card"><h3>Network</h3>${field('Allowed to use the app', '<textarea class="in" rows="3" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${field('Allowed to link', '<textarea class="in" rows="2" placeholder="any">100.64.0.0/10</textarea>')}${field('Allowed to connect', '<textarea class="in" rows="2" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${state.tlsOwn ? `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>tls mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Certificate</span>its own, self-signed ${statePill('for testing', 'Browsers warn about it, and its key sits in the data directory unencrypted.', 'warn')}</div>` : `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>proxy mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Trusted proxies</span><code>172.20.0.2 (caddy)</code></div>`}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
-  else if (s === 'email') body = `<div class="card"><h3>Email (SMTP)</h3><div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Sign-in needs STARTTLS or TLS.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', inp('', '••••••••', 'secret'), 'Set Jan 4, 2026 by Jane Doe.')}</div>${field('From address', inp('MoolaKata <money@doe.example>'))}<div class="notice small bad" role="status">2 waiting to be sent. Last try 3 minutes ago: the SMTP server refused the username or password</div><div class="field"><label>Written to the mail folder</label>${[['You’re invited to John & Jane’s MoolaKata', 'dave@ortiz.example', '2 days ago'], ['Choose a new password', 'bart@doe.example', '35 minutes ago']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], 'data-act="toast" data-v="Opened after your password, and recorded in Activity for the person it is addressed to"', true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent to jane@doe.example">Send a Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div></div>`;
+  else if (s === 'email') body = `<div class="card"><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened it, so nothing was saved. <b>Reload</b> opens it as it stands; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Sign-in needs STARTTLS or TLS.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', inp('', '••••••••', 'secret'), 'Set Jan 4, 2026 by Jane Doe.')}</div>${field('From address', inp('MoolaKata <money@doe.example>'))}<div class="notice small bad" role="status">2 waiting to be sent. Last try 3 minutes ago: the SMTP server refused the username or password</div><div class="field"><label>Written to the mail folder</label>${[['You’re invited to John & Jane’s MoolaKata', 'dave@ortiz.example', '2 days ago'], ['Choose a new password', 'bart@doe.example', '35 minutes ago']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], 'data-act="toast" data-v="Opened after your password, and recorded in Activity for the person it is addressed to"', true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent to jane@doe.example">Send a Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>`;
   else if (s === 'receipts') body = `<div class="card"><h3>Receipts</h3>${field('Largest file', inp('25', '', 'spin', '1-100'))}<div class="notice">${icon('info')}<div>1,284 receipts · 1.2 GB on disk · 37 duplicate uploads stored once.</div></div></div>
     <div class="card mt"><h3>Reading Receipts</h3>${state.noLandlock ? `<div class="notice small" role="status" data-help="file-sandbox">${icon('info')}<div>Reading runs without its file sandbox on this host: the reader could open the data directory.</div></div>` : ''}<div class="list-item"><span class="grow">Read receipts</span>${sw(true)}</div>
     ${field('Jobs at a time', sel(['1', '2', '3', '4'], '1'))}
@@ -2784,7 +2785,7 @@ DIALOGS.assetItem = (d) => {
   const again = `data-act="dlg" data-v="assetItem" data-kind="${d.kind || ''}" data-name="${esc(d.name || '')}"`;
   const bar = `<div class="tabs" role="tablist">${['General', 'Valuation', 'Notes'].map((t) => (t === 'Valuation' && !added
     ? `<button class="tab" role="tab" aria-disabled="true" data-tip="Its value, valuations and sale follow once it is added.">${t}</button>`
-    : `<button class="tab ${t === tab ? 'on' : ''}" role="tab" ${again} data-tab="${t}"${(d.marks || []).includes(t) ? ' aria-description="Something here needs correcting"' : ''}>${t}${(d.marks || []).includes(t) ? '<span class="tab-mark" aria-hidden="true"></span>' : ''}</button>`)).join('')}</div>`;
+    : `<button class="tab ${t === tab ? 'on' : ''}" role="tab" ${again} data-tab="${t}"${(d.marks || []).includes(t) ? ' aria-description="needs correcting"' : ''}>${t}${(d.marks || []).includes(t) ? '<span class="tab-mark" aria-hidden="true"></span>' : ''}</button>`)).join('')}</div>`;
   const worth = home ? 640000 : m ? m.fine * SPOT[m.metal] : c ? c.val : 1000, cost = home ? 568400 : m ? m.basis : c ? c.basis : 1000;
   const livedIn = `<h4 style="margin:14px 0 8px">Residence Periods</h4>${[['You and John', 'Mar 20, 2023', 'the sale']].map((r) => `<div class="list-item"><div class="grow">${r[0]}, ${r[1]} to ${r[2]}</div><button class="icon-btn" aria-label="Change ${r[0]}, ${r[1]} to ${r[2]}" data-act="toast" data-v="Opened in Who, Main home from and Until to change (mock)">${icon('pencil')}</button><button class="icon-btn" aria-label="Remove ${r[0]}, ${r[1]} to ${r[2]}" data-act="toast" data-v="Removed when you save (mock)">${icon('x')}</button></div>`).join('')}
     ${field('Who', `<div class="chips" role="group" aria-label="Who">${['You', 'John', 'Lisa Doe', 'Bart Doe'].map((n, i) => `<button type="button" class="chip${i === 0 ? ' on' : ''}" aria-pressed="${i === 0}" data-act="seg">${n}</button>`).join('')}</div>`)}
@@ -2819,7 +2820,7 @@ DIALOGS.itemHome = () => DIALOGS.assetItem({ kind: 'home', name: '1428 Elm St' }
 // A save refused at the name (General) and the notes (Notes): the first refused tab comes
 // forward once, and each tab holding a refusal is marked until it is put right (S1.10.6).
 DIALOGS.assetItemTabsRefused = () => DIALOGS.assetItem({ kind: 'collectable', name: COLLECT[0].name, marks: ['General', 'Notes'] });
-DIALOGS.assetItemRefused = () => ({ ...DIALOGS.assetItem({ kind: 'collectable', name: COLLECT[0].name }), bar: 'Shared with you to read only' });
+DIALOGS.assetItemRefused = () => ({ ...DIALOGS.assetItem({ kind: 'collectable', name: COLLECT[0].name }), bar: 'You can read this account but not change it.' });
 DIALOGS.optionMark = () => ({ title: 'Mark MSFT 16 Oct 26 480 P', body: `<div class="row">${field('Marked on', inp('2026-10-10', '', 'date'))}${field('Mark', inp('0.22'))}</div>`, ok: 'Save' });
 DIALOGS.optionSettle = () => ({ title: 'MSFT 20 Nov 26 480 P: What Happened?', body: `<div class="field"><label>It was</label><div class="seg"><button data-act="seg">Expired worthless</button><button class="on" data-act="seg">Assigned</button></div></div>
   <div class="row">${field('Settled on', inp('2026-11-20', '', 'date'))}${field('Contracts settled', withWords(inp(''), [['all', '2', 'All: 2 contracts']]))}</div>
@@ -3068,13 +3069,12 @@ function showDialog(name, data = {}, over = false) {
   helpFor(name);
   if (d.after) d.after(s);
 }
-// A dialog's info bar (S12.15.4): under the title, a refusal no field of the dialog shows, the
-// stale-save notice among them; announced (role=alert); ✕ closes it, Copy (shown from two lines,
-// fitBar) copies its text.
+// The info bar (S12.15.4): under a dialog's title or a form's heading, a refusal no field
+// shows, the stale-save notice among them; announced (role=alert); ✕ closes it, Copy (shown
+// from two lines, fitBar) copies its text.
 const infoBar = (text) => `<div class="info-bar error" role="alert">${icon('error')}<div class="info-text">${text}</div><div class="info-tools"><button type="button" class="icon-btn" data-act="barclose" aria-label="Close the message">${icon('x')}</button><button type="button" class="icon-btn" data-act="barcopy" aria-label="Copy the message" data-tip="Copy the message" hidden>${icon('copy')}</button></div></div>`;
 function fitBar(s) {
-  const t = s.querySelector('.info-bar .info-text');
-  if (t) s.querySelector('.info-bar [data-act=barcopy]').hidden = Math.round(t.scrollHeight / parseFloat(getComputedStyle(t).lineHeight)) < 2;
+  for (const t of s.querySelectorAll('.info-bar .info-text')) t.closest('.info-bar').querySelector('[data-act=barcopy]').hidden = Math.round(t.scrollHeight / parseFloat(getComputedStyle(t).lineHeight)) < 2;
 }
 // Escape, ✕ or Cancel: closes, or asks first while the dialog holds changes.
 function leaveDialog() {
@@ -4018,6 +4018,7 @@ function render() {
   if (tourTop) $('.tour').scrollTop = tourTop;
   helpFor(openDialog ? null : null);
   maskContent();
+  fitBar(document);
 }
 
 /* ---------- linked household window ---------- */
@@ -4158,6 +4159,7 @@ const MOCK_STATES = [
   ['btc-unsaved', 'Bitcoin not saved yet (Settings › Bitcoin)', 'Settings', () => !!state.btcUnsaved, (v) => { state.btcUnsaved = v; }],
   ['tls-own', 'The listener on its own certificate (Settings › Network)', 'Settings', () => !!state.tlsOwn, (v) => { state.tlsOwn = v; }],
   ['smtp-plain', 'Security None with a sign-in, refused at Save (Settings › Email)', 'Settings', () => !!state.smtpPlain, (v) => { state.smtpPlain = v; }],
+  ['smtp-bar', 'A save changed meanwhile: the bar under the heading, Reload (Settings › Email)', 'Settings', () => !!state.smtpBar, (v) => { state.smtpBar = v; }],
   ['no-btc-price', 'No bitcoin price yet (no price source): models unused', 'Projections', () => !!state.noBtcPrice, (v) => { state.noBtcPrice = v; }],
   ['no-saving', 'A target no saving reaches (savings and education answers)', 'Projections', () => !!state.noSaving, (v) => { state.noSaving = v; }],
   ['shared-write', 'A projection shared with you to change, none of its accounts shared (John retires at 67)', 'Projections', () => !!state.sharedWrite, (v) => { state.sharedWrite = v; }],
