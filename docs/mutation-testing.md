@@ -24,17 +24,17 @@ The rules for each (REVIEW.md §11.8, *Each survivor* below):
 2. **A survivor that is a gap** gets a fast test, named for the rule it pins, with data that
    tells the change apart. A test that only catches the survivor, changing nothing the code
    does, is written without asking. One that shows the code is wrong is a bug: it gets an
-   issue and goes to the area's walk, as does a test that would be slow.
+   issue and is queued for the round's walk, as is a test that would be slow.
 3. **An equivalent** is marked `# pragma: no mutate` with its reason on the line above, only
    when every change on its statement is equivalent, since a mark silences them all.
    Otherwise it stays unmarked and is listed with the area's results (`record --equivalent`).
    Rewriting the code so the change can't exist is better than either. Equivalents left are
-   named at the area's walk.
+   named at the round's walk.
 4. **No tests** is a gap wider than a survivor: nothing reaches the code. Tests are written
    for it; but on the CI baseline, a route module's *no tests* may be the map missing a test
    that reaches it another way (from a process the test starts), so it is looked at first.
 
-Each sweep ends with no survivor unsettled in its area.
+Each round ends with no survivor unsettled in its areas.
 
 ### Example 1: killed and survived
 
@@ -136,10 +136,31 @@ test catches, so the line stays unmarked and change 3 is listed as an equivalent
 
 ## When
 
-At the end of each area's hardening (a review walk's fix cycle), over the modules the area
-owns, once its other tests are in; its first run is the CI baseline's (below), made before the
-sweeps. Not in `web/check`: every test that reaches a function
-runs once per change to it, so a run takes minutes to hours, not seconds.
+In bulk rounds, never at the end of each pull request. The `mutation` skill
+([`agents/skills/mutation/SKILL.md`](../agents/skills/mutation/SKILL.md)) holds the shared
+rules: the round's five parts, who decides, how a survivor is settled, the report and when an
+area is done. An area's sweep (REVIEW.md §11.6) fixes its findings and coverage; its mutation
+work joins the next round. The first round starts from the CI baseline (below). Not in
+`web/check`: every test that reaches a function runs once per change to it, so a run takes
+minutes to hours, not seconds.
+
+A round here:
+
+1. **The full run**: `web/dev.sh mutate baseline` (*The CI baseline*) over every area whose
+   record isn't current (the plan leaves out modules whose settled run is current), with its
+   `rest` rounds (`mutate plan --rest`) until nothing is unrun, then `gather`, which records
+   each area's run as `docs/hardening/mutation/baseline-<area>.json` and its survivors in
+   `docs/hardening/mutation/survivors/`. A fork's run (`--repo`, `--ref`) may take the fork's
+   20 jobs at once; on MojoKata/MoolaKata, 14.
+2. **The lanes**: each batch is proven by `web/dev.sh mutate run <its modules> --only-file
+   <the batch's names>`, a fresh map, and queues its questions in the relay's progress file.
+3. **The walk**: one, once every lane is done.
+4. **The final round's pull requests**: groups of the coverage site's areas, a large area
+   alone, each with its areas' lane tests, answers and round records. Each lists the modules it
+   makes stale (`web/dev.sh mutate stale`).
+5. **The closing run**: once they all merge, the same loop on `main` over the round's areas.
+   One closing pull request settles each area's record from it, with its own number (*The
+   record*), and the survivors it still finds.
 
 ## A run
 
@@ -255,8 +276,8 @@ reached its summary; for runs exported before that, `gather` makes the missing d
 from mutmut's own mutants of the checkout (no test runs: the same code and the same mutmut
 name the same changes), for each module whose code is still what the runs mutated. A line is
 where the change's unchanged and removed lines are found once in its function, else empty.
-The records and the survivors are committed; the area's sweep settles its record with `record baseline-<area> --pr N`
-after a full run of its modules. A job that ran out of time leaves changes not run, and the
+The records and the survivors are committed; the round's closing pull request settles each
+area's record with `record baseline-<area> --pr N` after the closing run (*When*). A job that ran out of time leaves changes not run, and the
 `rest` input runs them: given the runs (as `gather` takes them), `mutate plan --rest` splits
 each job's unrun changes into jobs (`auth-1.r1-1`, …, round 1) that run only those (`run
 --only-file`); with the `jobs` input too, only those jobs' (another's may be under way). mutmut runs the quickest changes first, so those left are the slowest, each at
@@ -270,13 +291,12 @@ takes each change's outcome from whichever job finished it; a round that leaves 
 is followed by another, numbered after it. A job stopped before its
 first change (the memory limit, or a test failing in the copy) is run again by name, with the
 `jobs` input, once the cause is fixed; `gather <first run> <rerun>` takes a later run's job over
-the earlier one's, and records no area with a job that ran nothing. A fix's run, or a sweep's
-once its fixes have changed code its run already settled, takes the `changed` input instead: a
+the earlier one's, and records no area with a job that ran nothing. A fix's run takes the `changed` input instead: a
 commit, and `mutate plan --changed` makes the changed modules' mutants and keeps those on the
 lines written since it (every line a change takes away among them), in jobs of about 100
 changes by area (`ledger.c-1`, …) that run only those. A module no test file
 reaches (one run only as a subprocess, where coverage doesn't follow) has nothing to run: its
-job says so, and `gather` names it for the area's sweep.
+job says so, and `gather` names it for the round.
 
 Each record keeps every module's content as the runs mutated it (`first_content`, git blob
 ids from each run's commit); `gather` records no area whose modules two runs saw differently,
@@ -306,31 +326,13 @@ whether it was caught. It copies the test file in first, so a test just written 
 
 ## Each survivor
 
-Read every survivor, by function and line, and settle it one of three ways:
+Each survivor is settled as the `mutation` skill says (*Settling a survivor*): a test, with
+data that tells the change apart (a return of 21% over two steps came out 21% with the first
+step skipped, too); a change to the code (#375: a lot without its transaction, made
+impossible); or a mark, `# pragma: no mutate`, with its reason on the line above.
 
-1. **A test.** Most survivors are a rule no test states, or test data that hides the change
-   (a return of 21% over two steps came out 21% with the first step skipped, too). Write a
-   fast test, plain values where the code allows, named for the rule it pins, with data that
-   tells the change apart: a value exactly on a bound, two parts of different sizes, a
-   rounding remainder.
-2. **A change to the code.** A survivor on code that can't matter (a line never reached, a
-   parameter never read, a guard that restates another) is a reason to remove the code, not
-   to mark it. A survivor in a data shape nothing makes is a reason to make the shape
-   impossible (#375: a lot without its transaction).
-3. **A mark**, only when no output can differ, said on the line above:
-
-   ```python
-   # Ids are unique, so the first four decide: no sort key changes the order.
-   events.sort(key=lambda e: e[:4])  # pragma: no mutate
-   ```
-
-   mutmut honours a mark only at the end of a statement's first line, never inside brackets,
-   and a statement spread over lines takes `# pragma: no mutate start` and `# pragma: no
-   mutate end` around it. A mark silences every change on its statement, the caught ones
-   too: where a statement's other changes are caught, leave it unmarked and list its
-   equivalents with the area's results instead.
-
-Three kinds of survivor are settled the same way every time:
+Three kinds of survivor are settled the same way every time, so the lanes apply them as written and
+queue no question for them:
 
 - **An access check that restates the session's scoping** (an `editable` that refuses another
   user's record or a deleted one, when the caller's access view already hides both) is kept
@@ -347,7 +349,7 @@ Three kinds of survivor are settled the same way every time:
   differ.
 
 A survivor that shows a wrong answer is a bug: it gets its issue, and a test that fails on the
-code as it was.
+code as it was, and is an item of its own in the round's walk.
 
 ## The record
 
@@ -355,21 +357,21 @@ Each area's runs are kept in `docs/hardening/mutation/<name>.json`, for the hard
 (requirements S17.5.8.6):
 
 ```sh
-web/dev.sh mutate record taxes --first                           # after the area's first run
-web/dev.sh mutate record taxes --pr 38 --found '#411' --equivalent 3   # after the settling run
+web/dev.sh mutate record taxes --first                           # after the round's full run
+web/dev.sh mutate record taxes --pr 38 --found '#411' --equivalent 3   # in the closing pull request, #38
 ```
 
 `--from <dir>...` reads the run from directories `export` wrote (a CI job's artifacts)
 instead of the last run here.
 
-`--first` keeps the first run's outcomes, in total and by file, and its modules. The second,
-after a full run once every survivor is settled (not an `--only` rerun, which holds only the
-changes it reran), keeps that run's outcomes and any module it ran that the first skipped as
-current, the pull request it is settled in, the review ids
-of the bugs it found, the equivalents left, and each module's content as git names it. A
-module whose content on `main` differs from it has changed since its run, and its area's
-mutation counts as needing another. The records are committed with the area's work.
+`--first` keeps the first run's outcomes, in total and by file, and its modules (`gather`
+writes it for every area of a CI run). The second, from the round's closing run (a full run on
+`main`, not an `--only` rerun, which holds only the changes it reran), keeps that run's
+outcomes and any module it ran that the first skipped as current, the closing pull request's
+number, the review ids of the bugs the round found, the equivalents left, and each module's
+content as git names it. A module whose content on `main` differs from it has changed since its
+run, and its area's mutation counts as needing another. The first records are committed with
+their areas' final-round pull request, the settled ones with the closing pull request.
 
-The area's pull request also carries the run: the outcomes by file, the survivors by function
-with what was done about each, a table of what is done and what is left (nothing, at the end),
-and the equivalents left unmarked. Each issue it closes names its commit.
+The final round's pull requests and the closing one carry the round's report, as the skill
+lists it (*The round's report, and done*). Each issue they close names its commit.
