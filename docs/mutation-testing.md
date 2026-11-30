@@ -160,7 +160,9 @@ the slow tests, the unfit list, the areas and the CI jobs' shape. It:
    the modules it tests or the test files it chooses: commit them first. On CI there is no
    worktree: the runner's checkout is a clean throwaway tree, and mutmut runs in it.
 2. **Installs the lock's `mutation` group** in the tree (mutmut, pinned and audited like any
-   tool in `uv.lock`; `setup` never installs it).
+   tool in `uv.lock`; `setup` never installs it), and unpacks the vendored browser libraries
+   from their committed tarballs, as `setup` does: git ignores the unpacked ones, which tests
+   read.
 3. **Chooses the tests**: every fast test file that imports one of the modules, plus any named
    with `--tests` (a test that reaches a module only through the API is named that way). The
    generated worlds, the browser's tests and the audit's are never chosen: run once per
