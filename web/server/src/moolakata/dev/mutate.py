@@ -14,7 +14,10 @@
 so never the checkout), links what the server reads from beside itself, installs the lock's
 `mutation` group there, writes mutmut's settings, and runs it over the modules named (paths
 under web/server/src, such as moolakata/valuation.py or moolakata/loans/), with the fast tests
-that import them plus any named, never the generated worlds or the browser's. Its test map is
+that import them plus any named, never the generated worlds or the browser's, nor those unfit
+for a run (`UNFIT`). It collects them in the copy first, as mutmut's stats do: a file that fails
+there and collects on the tree is dropped and named, with a guess for the unfit list; one that
+fails on the tree too stops the run. Its test map is
 built afresh every run: a rerun reusing the last one never tries tests added since. `--only`
 reruns chosen changes (names or globs, `moolakata.ledger.lots.x__consume__mutmut_*`). The run
 is stopped if its processes pass the memory limit, measured as PSS, since mutmut's workers
@@ -79,6 +82,7 @@ RECORDS = paths.ROOT / "docs" / "hardening" / "mutation"
 TESTMAP = paths.WEB / ".dev" / "testmap"
 BASELINE = paths.WEB / ".dev" / "mutate-results" / "baseline"
 UNREACHED = WORK / "unreached.txt"  # the last run's modules, when no test file reached them
+DROPPED = WORK / "dropped.txt"  # the last run's test files that failed to collect in the copy
 REPO = "MojoKata/MoolaKata"
 LIMIT_GB = 15.0  # stops the run; the project's budget is about 20 GB (6 workers: 7 to 11)
 # One change's worker may write this much of its own (beyond the pages it shares with the run
@@ -94,6 +98,9 @@ BESIDE = ["ui", "audit.json", "coverage-floor.json", "dev.sh", "install", "pins"
 ABOVE = ["connector", "docs", ".github", "publish", ".dockerignore", "README.md"]
 # Tests never run once per change: the generated worlds (hours each), the browser's, the audit's.
 SLOW = re.compile(r"(_world|_worlds|^test_browser|^test_app|^test_mockup|^test_no_network)")
+# Test files unfit for a mutation run, each with why: they fail in the copy alone (they read what
+# the copy holds differently from the checkout), so a run drops them anyway.
+UNFIT: dict[str, str] = {}
 OUTCOME = {1: "killed", 3: "killed", OUT_OF_MEMORY: "killed", 0: "survived", 5: "no tests",
            33: "no tests", 34: "skipped",
            36: "timeout", 24: "timeout", -24: "timeout", 152: "timeout", 255: "timeout",
@@ -112,8 +119,13 @@ def _module_names(module: str) -> list[str]:
 
 
 def fast_tests() -> list[Path]:
-    """The test files a mutation run may use: not the worlds, the browser's or the audit's."""
-    return [f for f in sorted((SERVER / "tests").glob("test_*.py")) if not SLOW.search(f.stem)]
+    """The test files a mutation run may use: not the worlds, the browser's or the audit's, nor
+    those unfit for it."""
+    return [
+        f
+        for f in sorted((SERVER / "tests").glob("test_*.py"))
+        if not SLOW.search(f.stem) and f"tests/{f.name}" not in UNFIT
+    ]
 
 
 def mapped(modules: list[str], testmap: dict[str, list[str]]) -> set[str]:
@@ -217,6 +229,109 @@ def configure(modules: list[str], tests: list[str]) -> None:
     (COPY / "pyproject.toml").write_text(text)
 
 
+# A test file that fails to collect stops mutmut's stats, which run every test file of the job in
+# one session stopped at its first error: a file reading what the copy lacks (web/pins) ran
+# nothing in 43 jobs, after each job's setup. So the files are collected in the copy first, as
+# the stats collect them, and one that fails there alone is dropped (docs/mutation-testing.md).
+COLLECT_ARGS = ["--collect-only", "-q", "--rootdir=.", "--tb=native"]
+
+
+def lay_out_mutants(modules: list[str]) -> None:
+    """The copy's mutants/ as mutmut lays it out: with modules, their changes made (mutmut's own
+    generation, no test run); without, the copy's code as it is, with the tests and settings
+    mutmut copies beside it."""
+    if modules:
+        shown({}, generate=True)
+        return
+    mutants = COPY / "mutants"
+    shutil.rmtree(mutants, ignore_errors=True)
+    for name in ("src", "tests"):
+        shutil.copytree(COPY / name, mutants / name, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("pyproject.toml", "uv.lock"):
+        if (COPY / name).exists():
+            shutil.copy2(COPY / name, mutants / name)
+
+
+def collect_failures(tests: list[str], cwd: Path, python: str, env: dict) -> dict[str, str]:
+    """The test files that fail to collect, each with its error: one pytest session over them
+    all, as mutmut's stats run them but going on past an error."""
+    if not tests:
+        return {}
+    WORK.mkdir(parents=True, exist_ok=True)
+    out = WORK / "collect-failed.json"
+    out.unlink(missing_ok=True)
+    cmd = [python, "-m", "pytest", *COLLECT_ARGS, *tests, *PYTEST_ARGS,
+           "-p", "moolakata.dev.mutate_collect"]  # fmt: skip
+    env = {**env, "MK_COLLECT_FAILED": str(out)}
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)  # noqa: S603
+    # 0: all collected; 2: some failed (named in `out`); 5: none to collect. Else pytest itself
+    # failed (a usage error, conftest not loading), which no file's drop answers.
+    if r.returncode not in (0, 2, 5) or not out.exists():
+        said = "\n".join((r.stdout + r.stderr).strip().splitlines()[-20:])
+        raise RuntimeError(f"pytest --collect-only in {cwd} exited {r.returncode}:\n{said}")
+    failed = json.loads(out.read_text())
+    out.unlink()
+    return failed
+
+
+def copy_env() -> dict[str, str]:
+    """The environment mutmut's stats run in: the copy's code ahead of the installed one, and
+    mutmut's stats mode, without the checkout's environment."""
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    return {**env, "MUTANT_UNDER_TEST": "stats", "PY_IGNORE_IMPORTMISMATCH": "1",
+            "PYTHONPATH": str(COPY / "mutants" / "src")}  # fmt: skip
+
+
+def uncollected(tests: list[str], modules: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """The test files that fail to collect in the copy, laid out as for a run of `modules`: those
+    that collect on the tree (the copy's doing, so dropped) and those that fail there too (a real
+    failure), each with its error."""
+    lay_out_mutants(modules)
+    python = str(COPY / ".venv" / "bin" / "python")
+    in_copy = collect_failures(tests, COPY / "mutants", python, copy_env())
+    on_tree = collect_failures(sorted(in_copy), SERVER, sys.executable, dict(os.environ))
+    dropped = {f: e for f, e in in_copy.items() if f not in on_tree}
+    return dropped, on_tree
+
+
+def short(error: str) -> str:
+    """An error in brief: the test file's own last line in its traceback, and the exception."""
+    lines = [x.strip() for x in error.strip().splitlines() if x.strip()]
+    own = [i for i, x in enumerate(lines) if x.startswith('File "') and "/tests/" in x]
+    kept = lines[own[-1] : own[-1] + 2] if own else []
+    kept += [x for x in lines[-1:] if x not in kept]
+    return "\n".join(f"    {x}" for x in kept)
+
+
+def kind_of(error: str) -> str:
+    """A guess at why a file fails in the copy alone, from its error, for the unfit list."""
+    if "CalledProcessError" in error and "git" in error:
+        return "asks git about a path the copy links"
+    if "getsource" in error or "mutmut" in error:
+        return "reads a module's source, which the copy holds as mutmut's rewrite"
+    if "FileNotFoundError" in error or "No such file or directory" in error:
+        return "reads a path the copy doesn't lay out"
+    if "ModuleNotFoundError" in error or "ImportError" in error:
+        return "imports what the copy doesn't hold"
+    return "fails to collect in the copy alone (see its error)"
+
+
+def said_dropped(dropped: dict[str, str]) -> str:
+    """Each dropped file with its error's last lines and the unfit list's entry it suggests: the
+    file itself is left as it is, for whoever runs it to settle (docs/mutation-testing.md)."""
+    out = []
+    for f, error in sorted(dropped.items()):
+        out.append(f"dropped {f}: it fails to collect in the copy and collects on the tree")
+        out.append(short(error))
+        out.append(f'  suggested for mutate.UNFIT: "{f}": "{kind_of(error)}"')
+    return "\n".join(out) + "\n"
+
+
+def said_failing(failing: dict[str, str]) -> str:
+    return "".join(f"{f} fails to collect on the tree too: a real failure\n{short(e)}\n"
+                   for f, e in sorted(failing.items()))  # fmt: skip
+
+
 def _mutmut_pids() -> list[int]:
     """This checkout's mutmut and its workers, still running: they rename themselves
     `mutmut: <change>`, and another worktree's run is in its own copy."""
@@ -291,6 +406,7 @@ def run(args) -> int:
     print(f"mutating {', '.join(args.modules)}")
     print(f"with {len(tests)} test files: {', '.join(t.removeprefix('tests/') for t in tests)}")
     UNREACHED.unlink(missing_ok=True)
+    DROPPED.unlink(missing_ok=True)
     if not tests:
         # mutmut can't run without tests; every change is untested. `export` says so.
         print("no test file reaches these modules (one run as a subprocess, say): nothing run")
@@ -302,6 +418,21 @@ def run(args) -> int:
         return 0
     make_copy()
     configure(args.modules, tests)
+    dropped, failing = uncollected(tests, [])
+    if failing:
+        print(said_failing(failing) + "stopped before mutmut: fix these first", end="")
+        return 1
+    if dropped:
+        said = said_dropped(dropped)
+        print(said, end="")
+        DROPPED.write_text(said)
+        tests = [t for t in tests if t not in dropped]
+        if not tests:
+            print("every test file was dropped: nothing run")
+            return 1
+        configure(args.modules, tests)
+    # mutmut makes its own mutants afresh, so its map is of the tests as they are.
+    shutil.rmtree(COPY / "mutants", ignore_errors=True)
     cmd = mutmut_command(args)
     log = (WORK / "mutmut.log").open("w")
     # The copy's own mutmut, with arguments from the command line it was run with.
@@ -826,8 +957,9 @@ def export(args) -> int:
             write_survivors(out / "survivors.txt", survivors, src_of(src))
         except OSError, subprocess.CalledProcessError, ValueError:
             (out / "survivors.txt").write_text("".join(f"# {n}\n" for n in survivors))
-    if (WORK / "mutmut.log").exists():
-        shutil.copy2(WORK / "mutmut.log", out / "mutmut.log")
+    for kept in (WORK / "mutmut.log", DROPPED):
+        if kept.exists():
+            shutil.copy2(kept, out / kept.name)
     job = {"name": args.name, "area": args.area, "modules": args.modules}
     if UNREACHED.exists():
         job["unreached"] = True

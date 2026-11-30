@@ -422,6 +422,7 @@ def test_modules_no_test_reaches_are_run_as_nothing_exported_as_unreached_and_na
     monkeypatch.setattr(mutate, "WORK", work)
     monkeypatch.setattr(mutate, "COPY", work / "web" / "server")
     monkeypatch.setattr(mutate, "UNREACHED", work / "unreached.txt")
+    monkeypatch.setattr(mutate, "DROPPED", work / "dropped.txt")
     monkeypatch.setattr(mutate, "RECORDS", tmp_path / "records")
     monkeypatch.setattr(mutate, "BASELINE", tmp_path / "baseline")
     monkeypatch.setattr(mutate.paths, "WEB", tmp_path)
@@ -747,6 +748,7 @@ def test_export_keeps_each_survivors_diff_from_the_mutants_when_the_run_was_stop
     monkeypatch.setattr(mutate, "WORK", work)
     monkeypatch.setattr(mutate, "COPY", work / "web")
     monkeypatch.setattr(mutate, "UNREACHED", work / "unreached.txt")
+    monkeypatch.setattr(mutate, "DROPPED", work / "dropped.txt")
     monkeypatch.setattr(mutate, "_mutmut_pids", lambda: [])
     meta(work / "web" / "mutants" / "src", "moolakata/money.py", [1, 0])
     asked = []
@@ -950,6 +952,7 @@ def copy(tmp_path, monkeypatch):
     monkeypatch.setattr(mutate, "WORK", work)
     monkeypatch.setattr(mutate, "COPY", work / "web")
     monkeypatch.setattr(mutate, "UNREACHED", work / "unreached.txt")
+    monkeypatch.setattr(mutate, "DROPPED", work / "dropped.txt")
     tool(work / "web" / ".venv" / "bin" / "python", FAKE_PYTHON)
     tool(work / "web" / ".venv" / "bin" / "mutmut", FAKE_MUTMUT)
     (work / "web" / "pyproject.toml").write_text('[project]\nname = "x"\n')
@@ -966,6 +969,7 @@ def test_a_run_stops_a_worker_past_its_memory_and_ends_with_the_outcomes_and_sur
     import threading
 
     monkeypatch.setattr(mutate, "make_copy", lambda: None)
+    monkeypatch.setattr(mutate, "uncollected", lambda tests, modules: ({}, {}))
     pause = threading.Event()
     monkeypatch.setattr(mutate, "time", argparse.Namespace(sleep=lambda _s: pause.wait(0.02)))
     monkeypatch.setenv("FAKE_DIFFS", json.dumps({"moolakata.money.x_total__mutmut_2": SHOWN}))
@@ -988,6 +992,7 @@ def test_a_run_past_the_memory_limit_is_stopped_and_fails(copy, monkeypatch, cap
     import threading
 
     monkeypatch.setattr(mutate, "make_copy", lambda: None)
+    monkeypatch.setattr(mutate, "uncollected", lambda tests, modules: ({}, {}))
     pause = threading.Event()
     monkeypatch.setattr(mutate, "time", argparse.Namespace(sleep=lambda _s: pause.wait(0.02)))
     monkeypatch.setenv("FAKE_HOLD", "1")
@@ -1224,3 +1229,107 @@ def test_a_rest_round_passes_over_unreached_jobs_and_holds_what_the_matrix_canno
     assert mutate.tests_for([users], ["tests/test_waits.py", "test_waits.py"])[-1] == (
         "tests/test_waits.py"
     )
+
+
+# --- Test files that fail to collect in the copy --------------------------------------------
+
+UNCOLLECTED = {
+    # Collects anywhere.
+    "test_fine.py": "def test_fine():\n    assert True\n",
+    # Reads, as pytest collects it, a file beside the tests that the copy doesn't lay out.
+    "test_beside.py": (
+        "from pathlib import Path\n\n"
+        "BESIDE = (Path(__file__).parents[1] / 'beside.txt').read_text()\n\n\n"
+        "def test_beside():\n    assert BESIDE\n"
+    ),
+    # Fails to collect anywhere.
+    "test_broken.py": "raise RuntimeError('broken everywhere')\n",
+}
+
+
+@pytest.fixture
+def tree(copy, tmp_path, monkeypatch):
+    """A server of the real code and three tiny test files (`UNCOLLECTED`), made into the copy
+    as a run makes it (a stand-in uv), with the tests' own Python as the copy's (mutmut's diffs
+    still the stand-in's)."""
+    server = tmp_path / "server"
+    (server / "tests").mkdir(parents=True)
+    (server / "src").symlink_to(Path(mutate.__file__).parents[2])
+    (server / "pyproject.toml").write_text('[project]\nname = "x"\n')
+    (server / "beside.txt").write_text("here\n")
+    for name, text in UNCOLLECTED.items():
+        (server / "tests" / name).write_text(text)
+    monkeypatch.setattr(mutate, "SERVER", server)
+    tool(tmp_path / "bin" / "uv", "")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    python = sys.executable
+    real = f"if sys.argv[1:3] != ['-m', 'moolakata.dev.mutant_diffs']:\n" \
+           f"    os.execv({python!r}, [{python!r}, *sys.argv[1:]])\n"  # fmt: skip
+    tool(copy / ".venv" / "bin" / "python", f"import os, sys\n{real}{FAKE_PYTHON}")
+    return server
+
+
+def test_a_file_that_fails_to_collect_in_the_copy_alone_is_dropped_and_the_run_goes_on(
+    tree, monkeypatch, capsys
+):  # fmt: skip
+    """A file that fails to collect in the copy is dropped as a failing test is, proven on the
+    tree (where it collects), reported with its error and a guessed kind for the unfit list,
+    and left as it is: mutmut's stats stop at a collection error, which stopped 43 jobs."""
+    import threading
+
+    pause = threading.Event()
+    monkeypatch.setattr(mutate, "time", argparse.Namespace(sleep=lambda _s: pause.wait(0.02)))
+    got = mutate.main(["run", "moolakata/money.py", "--worker-limit", "-1",
+                       "--tests", "tests/test_fine.py", "tests/test_beside.py"])  # fmt: skip
+    out = capsys.readouterr().out
+    assert got == 0, out
+    assert "dropped tests/test_beside.py: it fails to collect in the copy" in out
+    assert "FileNotFoundError" in out and "beside.txt" in out
+    assert '"tests/test_beside.py": "reads a path the copy doesn\'t lay out"' in out
+    settings = tomllib.loads((mutate.COPY / "pyproject.toml").read_text())["tool"]["mutmut"]
+    assert settings["pytest_add_cli_args_test_selection"] == ["tests/test_fine.py"]
+    assert "FileNotFoundError" in (mutate.WORK / "dropped.txt").read_text()
+    assert (tree / "tests" / "test_beside.py").read_text() == UNCOLLECTED["test_beside.py"]
+    by_file, _, _ = mutate.outcomes(mutate.COPY / "mutants" / "src")
+    assert by_file["moolakata/money.py"]["killed"] == 1, "mutmut ran, after the drop"
+    kept = tree.parent / "kept"
+    assert mutate.main(["export", str(kept), "--name", "core-1", "--area", "server/core",
+                        "--modules", "moolakata/money.py"]) == 0  # fmt: skip
+    assert "dropped tests/test_beside.py" in (kept / "dropped.txt").read_text(), "in the artifact"
+
+
+def test_a_file_that_fails_to_collect_on_the_tree_too_stops_the_run_before_mutmut(
+    tree, capsys
+):  # fmt: skip
+    got = mutate.main(["run", "moolakata/money.py", "--worker-limit", "-1",
+                       "--tests", "tests/test_fine.py", "tests/test_broken.py"])  # fmt: skip
+    out = capsys.readouterr().out
+    assert got == 1
+    assert "tests/test_broken.py fails to collect on the tree too" in out
+    assert "broken everywhere" in out
+    assert not (mutate.COPY / "mutants" / "src" / "moolakata" / "money.py.meta").exists()
+    assert not (mutate.WORK / "dropped.txt").exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "kind"),
+    [
+        ("FileNotFoundError: [Errno 2] No such file or directory: '/x/web/pins'",
+         "reads a path the copy doesn't lay out"),
+        ("subprocess.CalledProcessError: Command '['git', 'ls-files']' returned 128",
+         "asks git about a path the copy links"),
+        ('  File "inspect.py", in getsource\nOSError: could not get source code',
+         "reads a module's source, which the copy holds as mutmut's rewrite"),
+        ("ModuleNotFoundError: No module named 'moolakata.gone'",
+         "imports what the copy doesn't hold"),
+        ("RuntimeError: odd", "fails to collect in the copy alone (see its error)"),
+    ],
+)  # fmt: skip
+def test_a_dropped_files_kind_is_guessed_from_its_error(error, kind):
+    assert mutate.kind_of(error) == kind
+
+
+def test_the_unfit_files_are_never_a_runs_tests(monkeypatch):
+    monkeypatch.setattr(mutate, "UNFIT", {"tests/test_money.py": "reads its own source"})
+    names = [f.name for f in mutate.fast_tests()]
+    assert "test_money.py" not in names and "test_mutate.py" in names
