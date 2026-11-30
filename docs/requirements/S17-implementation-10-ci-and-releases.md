@@ -24,7 +24,7 @@
        request changes, and on every push to `main`; the `check` job takes its being skipped
        as passing. The mutation preflight's job (`web/dev.sh mutate preflight`, S17.5.12) runs
        the same way: on a pull request only when it changes the server's tests, the mutation
-       tools or what their copy of the server is made from, and on every push to `main`. Each job fetches the commit before as well, for the coverage of the changed
+       tools or what their tree is made from, and on every push to `main`. Each job fetches the commit before as well, for the coverage of the changed
        lines, and the coverage reports (S17.5.8) are kept as the
        run's artifact. A newer push to a pull request cancels its older run; on `main`,
        runs queue instead, and after a passing check the `coverage site` job publishes the
