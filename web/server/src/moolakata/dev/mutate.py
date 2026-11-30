@@ -90,8 +90,8 @@ OUT_OF_MEMORY = -signal.SIGUSR1  # mutmut records a worker stopped so with this 
 
 # What the server reads from beside itself (BESIDE) and from the root (ABOVE), at import and in
 # tests, linked into the copy and its parent.
-BESIDE = ["ui", "audit.json", "coverage-floor.json", "dev.sh", "install"]
-ABOVE = ["connector", "docs", ".github", "publish", ".dockerignore"]
+BESIDE = ["ui", "audit.json", "coverage-floor.json", "dev.sh", "install", "pins", "tag-guard.sh"]
+ABOVE = ["connector", "docs", ".github", "publish", ".dockerignore", "README.md"]
 # Tests never run once per change: the generated worlds (hours each), the browser's, the audit's.
 SLOW = re.compile(r"(_world|_worlds|^test_browser|^test_app|^test_mockup|^test_no_network)")
 OUTCOME = {1: "killed", 3: "killed", OUT_OF_MEMORY: "killed", 0: "survived", 5: "no tests",

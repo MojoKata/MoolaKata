@@ -6,9 +6,11 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -238,6 +240,22 @@ def test_the_copy_is_laid_out_as_the_repository_so_a_test_reads_by_either_path(
         assert (seen_root / "web" / "install" / "Dockerfile").read_text() == "FROM x\n"
         server = seen_web / "server" / "src"
         assert server.relative_to(seen_root).as_posix() == "web/server/src"
+
+
+def test_every_path_the_code_or_tests_read_beside_the_server_is_in_the_copy():
+    """A test reading a file of web/ or the root the copy doesn't lay out fails in the copy, and
+    one read as pytest collects stops the stats of every job whose tests include it: web/pins,
+    read by test_dev_sh.py, stopped 43 jobs of a run before any change ran."""
+    read = re.compile(r'\b(?:paths\.)?(WEB|ROOT) / "([^"/]+)')
+    made = {"WEB": {*mutate.BESIDE, "server", "VERSION", ".dev"}, "ROOT": {*mutate.ABOVE, "web"}}
+    server = Path(mutate.__file__).parents[3]
+    missing = sorted(
+        f"{where} / {name} ({f.relative_to(server)})"
+        for f in [*(server / "tests").glob("*.py"), *(server / "src").rglob("*.py")]
+        for where, name in read.findall(f.read_text())
+        if name not in made[where]
+    )
+    assert missing == []
 
 
 def test_gather_takes_a_later_runs_job_over_the_earlier_and_records_no_area_that_ran_nothing(
