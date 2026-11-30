@@ -284,6 +284,16 @@ def _a_signup_request(s):
     return req, "passwordHash", (None, "h2")
 
 
+def _a_receipt(s, owner: str | None = None):
+    from moolakata.store.entities.receipts import Receipt
+
+    row = Receipt(
+        id=ids.new_id("Rcpt"), ownerId=owner or new_user(s).id, fileName="till.jpg",
+        mediaType="image/jpeg", size=10, sha256="0" * 64, fileId="f",
+    )  # fmt: skip
+    return row, "readStatus", ("reading", "read")
+
+
 BACKGROUND = {
     "Lot": _a_lot,
     "Holding": _a_holding,
@@ -308,6 +318,8 @@ BACKGROUND = {
     "Setting": _a_setting,
     # The hourly prune clears a lapsed request's password hash (S10.1.4).
     "SignupRequest": _a_signup_request,
+    # The receipt reader's reading: its status, text and the fields nobody typed (S9.8.4).
+    "Receipt": _a_receipt,
 }
 
 
@@ -344,6 +356,8 @@ def _persons(s, owner: str, prefix: str):
         return PriceSource(id=ids.new_id("Src"), name="tiingo", enabled=True), "lastError"
     if prefix == "Setng":
         return Setting(id=ids.new_id("Setng"), key="householdName", value='"Home"'), "value"
+    if prefix == "Rcpt":
+        return _a_receipt(s, owner)[0], "payee"
     if prefix == "Conn":
         connector = Connector(id=ids.new_id("Cnctr"), state="paired")
         s.add(connector)
@@ -369,7 +383,7 @@ def _persons(s, owner: str, prefix: str):
     return row, "memo"
 
 
-@pytest.mark.parametrize("prefix", ["Txn", "Anchr", "Src", "Conn", "Setng"])
+@pytest.mark.parametrize("prefix", ["Txn", "Anchr", "Src", "Conn", "Setng", "Rcpt"])
 def test_a_persons_stale_save_of_a_counted_table_is_still_refused(server, admin_client, prefix):
     """schema.md §2: a counted table's version locks nothing in the store, but a person's save
     names the version its draft read (S13.8.6), and one older than a background write is

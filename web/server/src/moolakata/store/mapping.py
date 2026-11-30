@@ -175,7 +175,7 @@ def map_all() -> None:
     _versioned(bd.BudgetReviewViewer, budgets.BudgetReviewViewer)
     _versioned(bd.BudgetAccount, budgets.BudgetAccount)
     _map(bd.BudgetLeaveOut, budgets.BudgetLeaveOuts)
-    _versioned(rc.Receipt, receipts.Receipt)
+    _counted(rc.Receipt, receipts.Receipt)  # the receipt reader's readings (S9.8.4)
     _versioned(rc.ReceiptLink, receipts.ReceiptLink)
     _map(rc.ReceiptTag, receipts.ReceiptTags)
     _map(ed.GiftPerson, people.GiftPersons)
