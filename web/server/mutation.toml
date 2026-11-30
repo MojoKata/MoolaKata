@@ -1,0 +1,60 @@
+# MoolaKata's mutation runs (requirements S17.5.12, docs/mutation-testing.md): the config of the
+# mutation skill's script, agents/skills/mutation/mutate.py (its fields:
+# agents/skills/mutation/mutation-config.schema.json). `web/dev.sh mutate` runs the script with it.
+# Paths are from the repository's root.
+root = "../.."
+command = "web/dev.sh mutate"
+project = "web/server"
+package = "moolakata"
+scratch = "web/.dev"
+records = "docs/hardening/mutation"
+repo = "MojoKata/MoolaKata"
+workflow = "mutate.yml"
+# Never mutated: the dev tools and the migrations, which coverage leaves out too.
+exclude = ["moolakata/dev/*", "*/alembic/versions/*"]
+# Never a run's tests, run once per change: the generated worlds (hours each), the browser's,
+# the mockup's and the audit's.
+slow = "(_world|_worlds|^test_browser|^test_app|^test_mockup|^test_no_network)"
+# The test map's run (`testrun`): every CPU, and the fast tests alone.
+testrun = ["-n", "auto", "-m", "not browser and not audit"]
+# Stops a run past this; the project's budget is about 20 GB (6 workers peaked at 7 to 11).
+limit_gb = 15.0
+# One change's worker may write this much of its own (beyond the pages it shares with the run it
+# was forked from): past it, the change keeps allocating (one of assets' grew a worker to 9.3 GB
+# before mutmut's time limit) and the worker is stopped, the change counted killed, rather than
+# the whole run stopped at --limit. The others' PSS stayed under 2.3 GB.
+worker_gb = 3.0
+# The tree's environment: the lock's `mutation` group (mutmut, pinned and audited like any tool;
+# setup never installs it).
+install = [["uv", "sync", "--frozen", "--group", "mutation", "--quiet"]]
+
+[areas]
+# The coverage site's areas: a route module counts in the area it serves.
+of = "moolakata.dev.coverage:area_of"
+default = "server/core"
+prefix = "server/"
+globs = ["server/*"]
+
+[ci]
+# As .github/workflows/mutate.yml runs its jobs: code lines a job is packed to; `baseline`'s jobs
+# at once (the account's 20; the workflow's own default leaves 6 for pull requests).
+size = 1000
+parallel = 20
+# The fewest changes a full run splits a job into: about an hour of its 4 workers at the
+# baseline's pace (a change took 10 to 40 s of a worker, mostly its own test session rather than
+# its tests' time, which mutmut's estimates measure), beside the job's setup, mutmut's stats and
+# its clean run, which each job pays.
+least_per_job = 500
+# A job of changes on lines a pull request wrote: about an hour's worth at the jobs' pace.
+changed_per_job = 100
+# A job's run is stopped at 330 minutes (`timeout 330m`, before the runner's 6 hours); a rest
+# job's changes are given 240 of them, the rest for mutmut's stats and its clean run. Each job
+# runs 4 workers (`--workers 4`, a runner's 4 CPUs).
+job_minutes = 330
+rest_minutes = 240
+rest_workers = 4
+matrix = 256  # GitHub's most jobs in one run; more wait for the next round
+
+# Tests unfit for a mutation run, each with why (a test file, or one test by its node id): they
+# fail under mutmut alone, so a run would drop them anyway.
+[unfit]

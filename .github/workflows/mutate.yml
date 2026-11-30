@@ -11,8 +11,10 @@
 # jobs that run only those; `gather` takes the runs together, a later run's job over the earlier
 # one's, and each change's outcome from whichever job finished it. `changed` runs, instead, only
 # the changes on the lines written since a commit: a fix's run (docs/mutation-testing.md).
-# The plan's job first collects every test file a job may use in the copy (`mutate preflight`),
-# so a copy problem fails the run before any job starts.
+# The plan's job first collects every test file a job may use in mutants/ (`mutate preflight`),
+# so a test that can't collect there fails the run before any job starts. A runner's checkout is
+# a clean throwaway tree, so each job's mutmut runs in it (GitHub sets CI, the config's
+# in_place_env), with no worktree.
 # A pull request that changes this file or the tools runs a trial on two small modules. The
 # actions are pinned by commit and listed in the register (docs/dependencies.md).
 name: mutate
@@ -45,8 +47,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/mutate.yml
-      - web/server/src/moolakata/dev/mutate*.py
-      - web/server/src/moolakata/dev/testmap.py
+      - agents
+      - web/server/mutation.toml
+      - web/server/src/moolakata/dev/mutate.py
 
 permissions:
   contents: read
@@ -108,10 +111,10 @@ jobs:
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
-      # Every test file a job may use, collected in the copy as mutmut's stats collect them: a
+      # Every test file a job may use, collected in mutants/ as mutmut's stats collect them: a
       # file that fails there would stop every job that uses it, each after its setup, so it
       # fails the run here, before any job starts.
-      - name: the tests collect in the copy (web/dev.sh mutate preflight)
+      - name: the tests collect in mutants/ (web/dev.sh mutate preflight)
         run: web/dev.sh mutate preflight
       - name: the parts' measurements
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

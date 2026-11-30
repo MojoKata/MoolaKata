@@ -51,8 +51,9 @@ web/dev.sh <command>
   ci-durations [RUN...] [--pr N] [--last K]
                what each test took in CI runs (by default main's last 5), averaged into
                tests/durations.json (the parts' split)
-  mutate       a mutation run over modules, in web/.dev/mutate (run, preflight, summary,
-               check, record; the CI baseline: testrun, testmap, plan, export, gather)
+  mutate       a mutation run over modules, in a worktree of HEAD in web/.dev/mutate (run,
+               preflight, summary, check, record; the CI baseline: testrun, testmap, plan,
+               export, gather, baseline, stale)
   make-screenshots [--set guides|readme|truenas] [--out DIR] [--check] [key ...]
                the app's screenshots from the generated mockup (CI makes them on every run)
   download-screenshots
@@ -229,8 +230,10 @@ case "$cmd" in
     cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.citimes durations "$@"
     ;;
   mutate)
-    # A mutation run (S17.5.12, docs/mutation-testing.md): run <modules>, summary, check.
-    cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.mutate "$@"
+    # A mutation run (S17.5.12, docs/mutation-testing.md): the mutation skill's script with this
+    # project's config, under the server's environment (its area function imports from it).
+    cd "$SERVER" && exec uv run --frozen python "$ROOT/agents/skills/mutation/mutate.py" \
+      --config "$SERVER/mutation.toml" "$@"
     ;;
   mockup)
     cd "$SERVER" && exec uv run --frozen python "$WEB/ui/mockup/build.py"
