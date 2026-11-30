@@ -1,0 +1,195 @@
+"""What the server's background work writes (docs/schema.md §2): every write of a session that a
+background task, the receipt reader, the connector or a linked server opens, each field it
+changes named with the counter that governs it. A field governed by `version` on a Locked table
+is one a person's draft is saved against, written where no person saves: each test's teardown
+fails on one (conftest.py), so the tables §2 counts and the fields it leaves unwatched are
+checked by every test that runs the server's own work."""
+
+import re
+from pathlib import Path
+
+from sqlalchemy import event, inspect
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session
+
+# The labels of the write sessions the server's background work opens (`db.tx(unscoped=...)`):
+# the tasks of S13.4 (test_races.py's inventory), the receipt reader (S9.8.4), the connector's
+# calls (S18) and a linked server's (S11.4). Every other label is a person's action, an admin's,
+# or the server's start: OTHER names them, and a test fails on a label in neither.
+BACKGROUND = {
+    "alerts: daily summaries",
+    "alerts: evaluate",
+    "bitcoin.sync: sync account",
+    "bitcoin.sync: sync all",
+    "connector.files: keep",
+    "connector.files: post",
+    "connector.manage: answer pair",
+    "connector.manage: apply locked",
+    "connector.manage: apply report",
+    "connector.manage: credential taken",
+    "connector.manage: sign in address",
+    "connector.manage: unpair",  # an admin's, or the connector's own `unpaired` call
+    "links.changes: apply",
+    "links.changes: enqueue",
+    "links.copies: sweep",
+    "links.manage: announce certificate",
+    "links.manage: answer certificate",
+    "links.manage: answer end",
+    "links.manage: answer exchange",
+    "links.manage: answer join",
+    "links.manage: call",
+    "links.manage: ended by peer",
+    "links.manage: exchange",
+    "links.manage: refused",
+    "links.manage: served",
+    "links.manage: taken",
+    "links.receive: fetch missing",
+    "links.receive: forget",
+    "links.receive: place arrived",
+    "links.receive: take",
+    "links.receive: take removals",
+    "links.routes: ping",
+    "links.serve: change for",
+    "links.serve: removals for",
+    "mail: a recipient refused",
+    "mail: an email sent",
+    "mail: expired emails",
+    "mail: the outbox adopted",
+    "prices.quotes: refresh",
+    "prices.refresh: refresh",
+    "receipts.reading: read one",
+    "runtime: expire options",
+    "runtime: prune",
+    "runtime: record",
+    "runtime: take host events",
+}
+OTHER = {
+    "Activity: a budget's plan saved",
+    "a password reset",
+    "a password reset asked",
+    "a reactivation asked",
+    "a sign-up asked",
+    "a sign-up confirmed",
+    "an email change confirmed",
+    "an invitation accepted",
+    "connector.manage: accept address",
+    "connector.manage: confirm",
+    "connector.manage: pair code",
+    "dev mode: the seed",
+    "host: backup",
+    "host: break glass",
+    "links.copies: lock",
+    "links.copies: make key",
+    "links.copies: reset",
+    "links.copies: unlock",
+    "links.keys: signing key",
+    "links.manage: accept certificate",
+    "links.manage: approve",
+    "links.manage: invite",
+    "links.manage: join",
+    "links.manage: set state",
+    "mcp: call",
+    "re-encryption: the secrets",
+    "receipts: every one read again, for an admin",
+    "runtime: build",
+    "runtime: check restored",
+    "runtime: record reencryption",
+    "runtime: serve",
+    "sign-in",
+    "sign-in: a two-step code",
+    "sign-in: the session ended, rotated or touched",
+    "storage: files no record names, removed by an admin",
+    "storage: files pruned by an admin",
+    "telling a user of the token they made",
+    "the welcome: the first admin",
+    "the welcome: the key made",
+}
+SRC = Path(__file__).resolve().parents[1] / "src" / "moolakata"
+
+
+def write_labels() -> set[str]:
+    """Every label a write session of the server's own is opened with, in the source."""
+    found = set()
+    for path in SRC.rglob("*.py"):
+        found |= set(re.findall(r'\.tx\(unscoped="([^"]+)"\)', path.read_text()))
+    return found
+
+
+# What the background sessions wrote that a person's draft is saved against: (label, table,
+# field), filled while a test runs and emptied by its teardown.
+WRONG: list[tuple[str, str, str]] = []
+_outer: dict[int, str | None] = {}
+
+
+def _label(s: Session) -> str | None:
+    """The label of the session the write belongs to: the server's work inside another
+    session (`scoping.as_server`) is that session's."""
+    if isinstance(s.bind, Connection):
+        return _outer.get(id(s.bind))
+    for v in s.info.values():
+        if isinstance(v, dict) and "unscoped" in v:
+            return v["unscoped"]
+    return None
+
+
+def _begun(session, transaction, connection) -> None:
+    if not isinstance(session.bind, Connection):
+        _outer[id(connection)] = _label(session)
+
+
+def _locked(entity) -> bool:
+    from moolakata.store import mapping
+
+    table = inspect(entity).local_table
+    return "version" in table.c and entity not in mapping.COUNTED
+
+
+def _flushed(s: Session, ctx, instances) -> None:
+    from moolakata.store.mapping import changed_fields
+    from moolakata.store.tables._base import counter_of
+
+    label = _label(s)
+    if label not in BACKGROUND:
+        return
+    for o in [*s.new, *s.dirty, *s.deleted]:
+        if not _locked(type(o)):
+            continue
+        mapper = inspect(type(o))
+        table = mapper.local_table.name
+        if o in s.new or o in s.deleted:
+            WRONG.append((label, table, "the row"))
+            continue
+        for col in changed_fields(mapper, o):
+            if counter_of(col) == "version":
+                WRONG.append((label, table, col.name))
+
+
+def _executed(state) -> None:
+    from moolakata.store.tables._base import counter_of
+
+    label = _label(state.session)
+    if label not in BACKGROUND or not (state.is_update or state.is_insert or state.is_delete):
+        return
+    table = getattr(state.statement, "table", None)
+    if table is None or "version" not in table.c:
+        return
+    from moolakata.store import mapping
+
+    if table.name in {inspect(e).local_table.name for e in mapping.COUNTED}:
+        return
+    if not state.is_update:
+        WRONG.append((label, table.name, "the row"))
+        return
+    params = state.statement.compile().params
+    for col in table.c:
+        if col.key in params and counter_of(col) == "version":
+            WRONG.append((label, table.name, col.name))
+
+
+def install() -> None:
+    """Listen to every session, once."""
+    if event.contains(Session, "before_flush", _flushed):
+        return
+    event.listen(Session, "after_begin", _begun)
+    event.listen(Session, "before_flush", _flushed)
+    event.listen(Session, "do_orm_execute", _executed)

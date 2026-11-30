@@ -5,6 +5,7 @@ import shutil
 from decimal import Decimal
 from pathlib import Path
 
+import background
 import opened
 import parts  # CI's parts, split by measured time (S17.10.1)
 import pytest
@@ -41,6 +42,18 @@ def _mapped():
     every changed function raise, and one raising while conftest loads is pytest's usage error,
     which mutmut takes for a broken command, where here each test fails."""
     mapping.map_all()
+    background.install()
+
+
+@pytest.fixture(autouse=True)
+def _background_writes_checked():
+    """The server's background work writes no field a person's draft is saved against on a
+    Locked table (docs/schema.md §2): background.py records what it writes."""
+    background.WRONG.clear()
+    yield
+    wrong = sorted(set(background.WRONG))
+    background.WRONG.clear()
+    assert wrong == [], f"background writes of fields governed by `version`: {wrong}"
 
 
 @pytest.fixture(autouse=True)
