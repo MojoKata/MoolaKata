@@ -22,7 +22,7 @@ by what `timings` hands them.
 
     python -m moolakata.dev.citimes timings OUT
 
-is CI's first job (S17.10.1): main's last LAST completed runs' times, gathered the same way,
+is CI's first job (S17.10.1): main's last LAST passing runs' times, gathered the same way,
 written to OUT for every part of the run to split by, so each makes the same split; when they
 can't be had (no runs yet, their artifacts gone, the API refusing, a fork's token that can't
 read them), the committed durations.json instead. It never fails for want of them, and says in
@@ -131,32 +131,56 @@ def gathered(runs: list[dict[str, dict]]) -> dict:
             "tests": {t: mean(s) for t, s in sorted(tests.items())}}  # fmt: skip
 
 
-def last_runs(k: int, status: str = "success") -> list[str]:
-    """The last k runs of the check workflow on main of a status (passing by default)."""
+def last_runs(k: int) -> list[str]:
+    """The last k passing runs of the check workflow on main: a failed run's timed-out tests
+    would skew the mean."""
     out = gh("run", "list", "-R", REPO, "--workflow", f"{WORKFLOW}.yml", "--branch", "main",
-             "--event", "push", "--status", status, "-L", str(k), "--json", "databaseId",
+             "--event", "push", "--status", "success", "-L", str(k), "--json", "databaseId",
              "-q", ".[].databaseId")  # fmt: skip
     return out.split()
 
 
+# What gh says when a run keeps no artifact by the pattern: they're gone (after 30 days).
+GONE = ("no valid artifacts found", "no artifact matches")
+
+
+def said(e: subprocess.CalledProcessError) -> str:
+    """What a failed gh command said: its last line on stderr."""
+    lines = (e.stderr or "").strip().splitlines()
+    return lines[-1] if lines else str(e)
+
+
 def kept(run: str, into: Path) -> dict[str, dict]:
-    """A run's durations files by name; none once its artifacts are gone."""
+    """A run's durations files by name; none once its artifacts are gone. A download refused
+    otherwise (a token that can't read them, the API failing) raises."""
     try:
         gh("run", "download", run, "-R", REPO, "-p", "durations-*", "-D", str(into))
-    except subprocess.CalledProcessError:
-        return {}
+    except subprocess.CalledProcessError as e:
+        if any(g in said(e) for g in GONE):
+            return {}
+        raise
     return {f.name: json.loads(f.read_text()) for f in sorted(into.rglob("*.json"))}
 
 
 def fetched(runs: list[str]) -> dict[str, dict[str, dict]]:
-    """Each run's durations files, by run, those whose artifacts are gone passed over. The
-    runs are fetched side by side: CI's parts wait for them (`timings`)."""
+    """Each run's durations files, by run, those whose artifacts are gone or refused passed
+    over, the log saying which. The runs are fetched side by side: CI's parts wait for them
+    (`timings`)."""
     files: dict[str, dict[str, dict]] = {}
     runs = list(dict.fromkeys(runs))
+
+    def one(run: str, tmp: str) -> tuple[dict[str, dict], str | None]:
+        try:
+            return kept(run, Path(tmp) / run), None
+        except subprocess.CalledProcessError as e:
+            return {}, said(e)
+
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max(len(runs), 1)) as pool:
-        for run, got in zip(runs, pool.map(lambda r: kept(r, Path(tmp) / r), runs), strict=True):
+        for run, (got, refused) in zip(runs, pool.map(lambda r: one(r, tmp), runs), strict=True):
             if got:
                 files[run] = got
+            elif refused:
+                print(f"run {run}'s durations were refused ({refused}): passed over")
             else:
                 print(f"run {run} kept no durations (they go after 30 days): passed over")
     return files
@@ -168,16 +192,16 @@ def timings(argv: list[str] | None = None) -> int:
     p.add_argument("out", type=Path, help="where to write them")
     args = p.parse_args(argv)
     try:
-        runs = last_runs(LAST, "completed")
+        runs = last_runs(LAST)
         files = fetched(runs)
         new = gathered(list(files.values())) if files else None
-        why = f"runs {' '.join(runs)} kept no durations" if runs else "main has no completed runs"
+        why = f"runs {' '.join(runs)} gave no durations" if runs else "main has no passing runs"
     # Whatever stops the runs' times being had (gh refusing or missing, an artifact not what
     # parts.py writes), the split goes on by the committed times rather than fail (S17.10.1).
     except Exception as e:
         new, why = None, f"main's runs couldn't be read: {type(e).__name__}: {str(e).strip()}"
         if isinstance(e, subprocess.CalledProcessError) and e.stderr:
-            why += f" ({e.stderr.strip().splitlines()[-1]})"
+            why += f" ({said(e)})"
     if new is not None:
         new["from"] = f"the mean of main's check runs {' '.join(files)}"
     else:

@@ -13,8 +13,8 @@
        side by side (the server's tests in nine parts (`MK_TEST_PART`), the first with the
        static checks and the last with the connector's tests; the browser tests in eight parts
        the same way; the parts split by measured time, each test weighing the mean of what it
-       took in `main`'s last five completed runs (the times each part keeps as its run's
-       artifact), which a first job gathers and hands every part of the run alike, so each makes
+       took in `main`'s last five passing runs (the times each part keeps as its run's
+       artifact; a failed run's timed-out tests would skew the mean), which a first job gathers and hands every part of the run alike, so each makes
        the same split; when those can't be had (no runs yet, their artifacts gone, a token that
        can't read them), the committed `web/server/tests/durations.json` (which
        `web/dev.sh ci-durations` gathers the same way), and each part's log says which times it

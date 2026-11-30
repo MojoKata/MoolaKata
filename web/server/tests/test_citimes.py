@@ -17,8 +17,9 @@ from moolakata import paths
 from moolakata.dev import citimes
 
 # gh answering from FAKE_GH: `run list` and `pr view` from files, `api` from a file named by its
-# path, `run download` copying a run's artifacts (none kept: gh's own refusal); each call logged;
-# every call refused while a file `refuse` holds the reason.
+# path, `run download` copying a run's artifacts (none kept: gh's words for that, or refused while
+# a file `refuse-<run>` holds the reason); each call logged; every call refused while a file
+# `refuse` holds the reason.
 FAKE_GH = r"""
 import os, shutil, sys
 from pathlib import Path
@@ -36,6 +37,8 @@ elif args[0] == "api":
     print((state / "api" / args[1].replace("/", "_")).read_text(), end="")
 elif args[:2] == ["run", "download"]:
     kept = state / "artifacts" / args[2]
+    if (state / f"refuse-{args[2]}").exists():
+        sys.exit((state / f"refuse-{args[2]}").read_text())
     if not kept.exists():
         sys.exit("no valid artifacts found to download")
     shutil.copytree(kept, args[args.index("-D") + 1], dirs_exist_ok=True)
@@ -133,11 +136,14 @@ def committed(tmp_path, monkeypatch) -> Path:
     return tmp_path / "out" / "durations.json"
 
 
-def test_ci_hands_its_parts_the_mean_of_mains_last_completed_runs(gh, committed, capsys):
+def test_ci_hands_its_parts_the_mean_of_mains_last_passing_runs(gh, committed, capsys):
     """S17.10.1: CI's first job, the same averaging as ci-durations over main's last five
-    completed runs (a failed run's parts measured their tests too), a run whose artifacts are
-    gone passed over; the file and the log say from which runs."""
-    (gh.state / "runs").write_text("11\n12\n13\n")
+    passing runs (a failed run's timed-out tests would skew the mean), a run whose artifacts
+    are gone or refused passed over, the log saying which; the file and the log say from which
+    runs."""
+    (gh.state / "runs").write_text("11\n12\n13\n14\n")
+    (gh.state / "refuse-14").write_text("HTTP 403: Resource not accessible by integration\n")
+    gh.artifact("14", "durations-tests-1", "tests-1.json", part({"t::a": 90.0}))
     gh.artifact("11", "durations-tests-1", "tests-1.json", part({"t::a": 3.0}, 1.0, 4))
     gh.artifact("11", "durations-tests-1", "tests-1.checks.json", {"static": 50})
     gh.artifact("13", "durations-browser-2", "browser-2.json", part({"t::a": 5.0}, 3.0, 4))
@@ -150,10 +156,13 @@ def test_ci_hands_its_parts_the_mean_of_mains_last_completed_runs(gh, committed,
     }
     assert gh.calls()[0] == (
         f"run list -R {citimes.REPO} --workflow check.yml --branch main --event push "
-        "--status completed -L 5 --json databaseId -q .[].databaseId"
+        "--status success -L 5 --json databaseId -q .[].databaseId"
     )
     out = capsys.readouterr().out
-    assert "run 12 kept no durations" in out
+    assert "run 12 kept no durations (they go after 30 days): passed over" in out
+    assert ("run 14's durations were refused (HTTP 403: Resource not accessible by "
+            "integration): passed over") in out  # fmt: skip
+    assert "run 14 kept" not in out
     assert out.endswith("timings: 1 tests named, from the mean of main's check runs 11 13\n")
     assert json.loads(citimes.DURATIONS.read_text()) == COMMITTED, "the fallback left alone"
 
@@ -161,8 +170,9 @@ def test_ci_hands_its_parts_the_mean_of_mains_last_completed_runs(gh, committed,
 @pytest.mark.parametrize(
     ("given", "why"),
     [
-        ("runs", "as runs 21 22 kept no durations"),
-        ("no runs", "as main has no completed runs"),
+        ("runs", "as runs 21 22 gave no durations"),
+        ("downloads refused", "as runs 21 22 gave no durations"),
+        ("no runs", "as main has no passing runs"),
         ("refused", "as main's runs couldn't be read: CalledProcessError: "),
         ("no gh", "as main's runs couldn't be read: FileNotFoundError: "),
         ("malformed", "as main's runs couldn't be read: KeyError: 'tests'"),
@@ -174,7 +184,11 @@ def test_ci_hands_its_parts_the_committed_times_when_mains_cant_be_had(
     """The split never fails for want of timings (S17.10.1): artifacts expired, no runs yet,
     the API refusing (a fork's token), gh missing, an artifact not what the parts write. The
     committed durations.json goes to every part instead, and the file and log say why."""
-    (gh.state / "runs").write_text("21\n22\n" if given in ("runs", "malformed") else "")
+    listed = given in ("runs", "downloads refused", "malformed")
+    (gh.state / "runs").write_text("21\n22\n" if listed else "")
+    if given == "downloads refused":
+        for run in ("21", "22"):
+            (gh.state / f"refuse-{run}").write_text("HTTP 502: Bad Gateway")
     if given == "refused":
         (gh.state / "refuse").write_text("HTTP 403: Resource not accessible by integration")
     if given == "no gh":
@@ -189,7 +203,11 @@ def test_ci_hands_its_parts_the_committed_times_when_mains_cant_be_had(
     assert said.startswith(f"the committed tests/durations.json, {why}")
     if given == "refused":
         assert said.endswith("(HTTP 403: Resource not accessible by integration)")
-    assert capsys.readouterr().out.endswith(f"timings: 1 tests named, from {said}\n")
+    out = capsys.readouterr().out
+    assert out.endswith(f"timings: 1 tests named, from {said}\n")
+    if given == "downloads refused":
+        assert "run 22's durations were refused (HTTP 502: Bad Gateway): passed over" in out
+        assert "30 days" not in out
 
 
 def test_the_timings_command_runs_as_ci_runs_it(tmp_path):

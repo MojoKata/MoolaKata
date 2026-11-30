@@ -66,7 +66,7 @@ jobs:
 
   # The times the server's and the browser's parts split by (S17.10.1), one file for every part
   # of the run, so each makes the same split: the mean of what each test took in main's last
-  # five completed runs (their durations-* artifacts), or the committed tests/durations.json
+  # five passing runs (their durations-* artifacts), or the committed tests/durations.json
   # when those can't be had; the log says which. Python's own, no setup: it takes seconds.
   timings:
     name: timings
