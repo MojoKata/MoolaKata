@@ -228,8 +228,12 @@ def test_the_copy_is_laid_out_as_the_repository_so_a_test_reads_by_either_path(
     monkeypatch.setattr(mutate.paths, "ROOT", root)
     monkeypatch.setattr(mutate.paths, "WEB", web)
     monkeypatch.setattr(mutate, "COPY", copy)
+    (copy / "dropped-from-the-list").symlink_to(web)
+    (copy.parent / "dropped-too").symlink_to(root)
     for _ in range(2):  # and again, as each run makes the copy
         mutate.link_copy()
+        assert not (copy / "dropped-from-the-list").is_symlink(), "an earlier copy's link goes"
+        assert not (copy.parent / "dropped-too").is_symlink()
         seen_web, seen_root = copy, copy.parent
         for name in mutate.BESIDE:
             assert (seen_root / "web" / name).resolve() == (web / name).resolve()
@@ -1286,6 +1290,7 @@ def test_a_file_that_fails_to_collect_in_the_copy_alone_is_dropped_and_the_run_g
     assert "dropped tests/test_beside.py: it fails to collect in the copy" in out
     assert "FileNotFoundError" in out and "beside.txt" in out
     assert '"tests/test_beside.py": "reads a path the copy doesn\'t lay out"' in out
+    assert "laid out in the copy: mutate.BESIDE, ABOVE" in out
     settings = tomllib.loads((mutate.COPY / "pyproject.toml").read_text())["tool"]["mutmut"]
     assert settings["pytest_add_cli_args_test_selection"] == ["tests/test_fine.py"]
     assert "FileNotFoundError" in (mutate.WORK / "dropped.txt").read_text()
@@ -1333,3 +1338,54 @@ def test_the_unfit_files_are_never_a_runs_tests(monkeypatch):
     monkeypatch.setattr(mutate, "UNFIT", {"tests/test_money.py": "reads its own source"})
     names = [f.name for f in mutate.fast_tests()]
     assert "test_money.py" not in names and "test_mutate.py" in names
+
+
+# Collects only as mutmut's stats run: in its stats mode, the copy's code ahead of the installed.
+IN_STATS_MODE = """import os
+
+import moolakata
+
+assert os.environ["MUTANT_UNDER_TEST"] == "stats"
+assert "/mutants/src/moolakata" in moolakata.__file__
+"""
+
+
+def test_the_preflight_collects_every_fast_test_file_in_the_copy_as_the_stats_do(
+    tree, capsys
+):  # fmt: skip
+    """`mutate preflight`: the copy made as a run makes it, and every test file a job may use
+    collected in it in mutmut's stats mode, each that fails named with why: one a run drops
+    (it collects on the tree), one that fails on the tree too."""
+    (tree / "tests" / "test_stats_mode.py").write_text(IN_STATS_MODE)
+    (tree / "tests" / "test_browser_slow.py").write_text("raise RuntimeError('never collected')\n")
+    assert mutate.main(["preflight"]) == 1
+    out = capsys.readouterr().out
+    assert "a run drops tests/test_beside.py: it fails to collect in the copy" in out
+    assert '"tests/test_beside.py": "reads a path the copy doesn\'t lay out"' in out
+    assert "tests/test_broken.py fails to collect on the tree too" in out
+    assert "2 of 4 test files fail to collect in the copy" in out
+    assert "test_browser_slow" not in out, "a slow file is never a job's"
+    assert "test_stats_mode" not in out and "test_fine" not in out
+    for name in ("test_beside.py", "test_broken.py"):
+        (tree / "tests" / name).unlink()
+    assert mutate.main(["preflight"]) == 0
+    assert "every one of 2 test files collects in the copy" in capsys.readouterr().out
+
+
+def test_a_preflight_for_modules_collects_with_their_changes_made(tree, monkeypatch, capsys):
+    """Named modules' changes are made in the copy first (mutmut's generation), so the tests
+    collect against the code a run of them imports."""
+    asked = []
+
+    def made(names, generate=False):
+        asked.append(generate)
+        mutate.lay_out_mutants([])  # mutmut lays out mutants/ as the plain copy does
+        return {}
+
+    monkeypatch.setattr(mutate, "shown", made)
+    (tree / "tests" / "test_beside.py").unlink()
+    (tree / "tests" / "test_broken.py").unlink()
+    assert mutate.main(["preflight", "moolakata/money.py"]) == 0, capsys.readouterr().out
+    assert asked == [True]
+    settings = tomllib.loads((mutate.COPY / "pyproject.toml").read_text())["tool"]["mutmut"]
+    assert settings["only_mutate"] == ["src/moolakata/money.py"]

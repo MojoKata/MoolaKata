@@ -51,8 +51,8 @@ web/dev.sh <command>
   ci-durations [RUN...] [--pr N] [--last K]
                what each test took in CI runs (by default main's last 5), averaged into
                tests/durations.json (the parts' split)
-  mutate       a mutation run over modules, in web/.dev/mutate (run, summary, check, record;
-               the CI baseline: testrun, testmap, plan, export, gather)
+  mutate       a mutation run over modules, in web/.dev/mutate (run, preflight, summary,
+               check, record; the CI baseline: testrun, testmap, plan, export, gather)
   make-screenshots [--set guides|readme|truenas] [--out DIR] [--check] [key ...]
                the app's screenshots from the generated mockup (CI makes them on every run)
   download-screenshots

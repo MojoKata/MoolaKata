@@ -2,6 +2,7 @@
 
     web/dev.sh mutate run <module>... [--tests FILE...] [--workers N] [--only NAME...]
                                      [--only-file FILE]
+    web/dev.sh mutate preflight [<module>...]
     web/dev.sh mutate summary
     web/dev.sh mutate check <change> <test file>
     web/dev.sh mutate record <name> --first | --pr N [--found '#n'...] [--equivalent N]
@@ -23,6 +24,10 @@ reruns chosen changes (names or globs, `moolakata.ledger.lots.x__consume__mutmut
 is stopped if its processes pass the memory limit, measured as PSS, since mutmut's workers
 rename themselves `mutmut: <change>`. At the end, and with `summary`, it prints the outcomes by
 file and the survivors by function, and writes each survivor's change to survivors.txt.
+
+`preflight` makes the copy as a run does and collects every test file a job may use in it, as
+mutmut's stats collect them (with the modules named, their changes made first), naming each
+file that fails to collect and why: a run's copy problem found in a minute, before any job.
 
 `check` runs one change against one test file by hand, with the changed code ahead of the
 installed one: what `mutation-testing.md` calls checking one change.
@@ -179,7 +184,13 @@ def make_copy() -> None:
 
 def link_copy() -> None:
     """The copy's links: what web/ holds beside the server, the server's own folder (the copy
-    itself, so web/server/src is its code), and what the root holds, a level up."""
+    itself, so web/server/src is its code), and what the root holds, a level up. A link an
+    earlier copy made goes first, so the copy holds only what the lists name, as a fresh one (a
+    CI job's) does."""
+    for at in (COPY, COPY.parent):
+        for x in at.iterdir() if at.is_dir() else []:
+            if x.is_symlink():
+                x.unlink()
     for name in BESIDE:
         _link(COPY / name, paths.WEB / name)
     _link(COPY / "server", COPY)
@@ -303,6 +314,9 @@ def short(error: str) -> str:
     return "\n".join(f"    {x}" for x in kept)
 
 
+LAID_OUT = "reads a path the copy doesn't lay out"
+
+
 def kind_of(error: str) -> str:
     """A guess at why a file fails in the copy alone, from its error, for the unfit list."""
     if "CalledProcessError" in error and "git" in error:
@@ -310,26 +324,51 @@ def kind_of(error: str) -> str:
     if "getsource" in error or "mutmut" in error:
         return "reads a module's source, which the copy holds as mutmut's rewrite"
     if "FileNotFoundError" in error or "No such file or directory" in error:
-        return "reads a path the copy doesn't lay out"
+        return LAID_OUT
     if "ModuleNotFoundError" in error or "ImportError" in error:
         return "imports what the copy doesn't hold"
     return "fails to collect in the copy alone (see its error)"
 
 
-def said_dropped(dropped: dict[str, str]) -> str:
-    """Each dropped file with its error's last lines and the unfit list's entry it suggests: the
+def said_dropped(dropped: dict[str, str], lead: str = "dropped") -> str:
+    """Each dropped file with its error in brief and the unfit list's entry it suggests: the
     file itself is left as it is, for whoever runs it to settle (docs/mutation-testing.md)."""
     out = []
     for f, error in sorted(dropped.items()):
-        out.append(f"dropped {f}: it fails to collect in the copy and collects on the tree")
+        out.append(f"{lead} {f}: it fails to collect in the copy and collects on the tree")
         out.append(short(error))
-        out.append(f'  suggested for mutate.UNFIT: "{f}": "{kind_of(error)}"')
+        kind = kind_of(error)
+        out.append(f'  suggested for mutate.UNFIT: "{f}": "{kind}"')
+        if kind == LAID_OUT:  # a path the code or tests read that the copy should hold
+            out.append(
+                "  or, if every test reads it so, laid out in the copy: mutate.BESIDE, ABOVE"
+            )
     return "\n".join(out) + "\n"
 
 
 def said_failing(failing: dict[str, str]) -> str:
     return "".join(f"{f} fails to collect on the tree too: a real failure\n{short(e)}\n"
                    for f, e in sorted(failing.items()))  # fmt: skip
+
+
+def preflight(args) -> int:
+    """The copy made as a run makes it, and every test file a job may use collected there as
+    mutmut's stats collect them: each that fails named, with why, before any job runs."""
+    tests = [f"tests/{f.name}" for f in fast_tests()]
+    began = time.monotonic()
+    make_copy()
+    made = time.monotonic()
+    configure(args.modules, tests)
+    dropped, failing = uncollected(tests, args.modules)
+    took = f"{time.monotonic() - made:.0f} s, after the copy's {made - began:.0f} s"
+    print(said_dropped(dropped, "a run drops") if dropped else "", end="")
+    print(said_failing(failing), end="")
+    bad = len(dropped) + len(failing)
+    if bad:
+        print(f"{bad} of {len(tests)} test files fail to collect in the copy ({took})")
+        return 1
+    print(f"every one of {len(tests)} test files collects in the copy ({took})")
+    return 0
 
 
 def _mutmut_pids() -> list[int]:
@@ -1277,6 +1316,8 @@ def main(argv: list[str] | None = None) -> int:
         help="stop a change's worker past this many GB of its own; the change is killed",
     )
     r.add_argument("--map", help="a test map (testmap's map.json): its tests are added")
+    pf = sub.add_parser("preflight", help="collect every test file a job may use in the copy")
+    pf.add_argument("modules", nargs="*", help="with these modules' changes made (none by default)")
     sub.add_parser("summary", help="the last run's outcomes and survivors")
     c = sub.add_parser("check", help="one change against one test file")
     c.add_argument("change")
@@ -1326,9 +1367,9 @@ def main(argv: list[str] | None = None) -> int:
 
     baseline.add_parsers(sub)
     args = p.parse_args(argv)
-    commands = {"run": run, "summary": summary, "check": check, "record": record,
-                "testrun": testrun, "testmap": testmap, "plan": plan, "export": export,
-                "gather": gather, **baseline.COMMANDS}  # fmt: skip
+    commands = {"run": run, "preflight": preflight, "summary": summary, "check": check,
+                "record": record, "testrun": testrun, "testmap": testmap, "plan": plan,
+                "export": export, "gather": gather, **baseline.COMMANDS}  # fmt: skip
     return commands[args.what](args)
 
 
