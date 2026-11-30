@@ -59,12 +59,12 @@ answers keep the API's camelCase fields.
     (`If-Match`, requirements S13.8.6), and one made against an older version is refused as
     stale.
   - **Counted** are the tables the server writes in the background, outside a person's save
-    (a scheduled task, a sync, a worker, a refresh), whatever else writes them too: `Activity`,
-    `Alert`, `AlertState`, `Anchor`, `Connection`, `Connector`, `Holding`, `HoldingCheck`,
-    `Import`, `ImportLeftOut`, `Link`, `LinkFile`, `LinkSent`, `LinkedItem`, `Lot`,
-    `OneTimeToken`, `Price`, `PriceSource`, `QueuedEmail`, `Quote`, `Receipt`, `RecoveryCode`,
-    `Secret`, `Session`, `Setting`, `SignupRequest`, `Transaction`, `TransferMatch`,
-    `WalletAddress`, `WashSale`. The version
+    (a scheduled task, a sync, a worker, a refresh), whatever else writes them too:
+    `Activity`, `Alert`, `AlertState`, `Anchor`, `Connection`, `Connector`, `Holding`,
+    `HoldingCheck`, `Import`, `ImportLeftOut`, `Link`, `LinkFile`, `LinkSent`, `LinkedItem`,
+    `Lot`, `OneTimeToken`, `Person`, `Price`, `PriceSource`, `QueuedEmail`, `Quote`,
+    `Receipt`, `RecoveryCode`, `Secret`, `Session`, `Setting`, `SignupRequest`,
+    `Transaction`, `TransferMatch`, `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
     never refused for it.
 - **Made in the browser.** A record a browser dialog creates (requirements S12.15.3) takes

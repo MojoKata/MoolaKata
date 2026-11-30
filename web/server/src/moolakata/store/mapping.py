@@ -93,7 +93,8 @@ def map_all() -> None:
     if _done:
         return
     _done = True
-    _versioned(User, users.User)
+    # The daily alert summary (S12.11.5) and the hourly exchange's linked users (S11.4).
+    _counted(User, users.User)
     _versioned(UserTimeZone, users.UserTimeZone)
     _versioned(Group, users.Group)
     _versioned(AccessToken, users.AccessToken)
@@ -125,7 +126,6 @@ def map_all() -> None:
         (gv.GivingPlan, giving.GivingPlan),
         (gv.Organisation, giving.Organisation),
         (gv.Donation, giving.Donation),
-        (ed.Person, people.Person),
         (ed.Relationship, people.Relationship),
         (ed.GiftPlan, people.GiftPlan),
         (ed.Occasion, people.Occasion),
@@ -148,6 +148,7 @@ def map_all() -> None:
     # the sync's proposals.
     _counted(acc.Import, accounts.Import)
     _counted(acc.ImportLeftOut, accounts.ImportLeftOut)
+    _counted(ed.Person, people.Person)  # a linked user's own, kept by the exchange (S11.4)
     _counted(acc.Transaction, accounts.Transaction)
     _counted(acc.Anchor, accounts.Anchor)
     _counted(acc.HoldingCheck, accounts.HoldingCheck)

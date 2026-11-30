@@ -294,6 +294,17 @@ def _a_receipt(s, owner: str | None = None):
     return row, "readStatus", ("reading", "read")
 
 
+def _a_user(s):
+    then = dt.datetime(2026, 3, 2, 18, tzinfo=dt.UTC)
+    return new_user(s), "alertSummaryAt", (then, then + dt.timedelta(days=1))
+
+
+def _a_person(s):
+    from moolakata.store.entities.education import Person
+
+    return Person(id=ids.new_id("Persn"), name="Bart", sex="male"), "name", ("Bartholomew", "B")
+
+
 BACKGROUND = {
     "Lot": _a_lot,
     "Holding": _a_holding,
@@ -320,6 +331,10 @@ BACKGROUND = {
     "SignupRequest": _a_signup_request,
     # The receipt reader's reading: its status, text and the fields nobody typed (S9.8.4).
     "Receipt": _a_receipt,
+    # The daily alert summary (S12.11.5) and the hourly exchange's linked users (S11.4), with
+    # their persons.
+    "User": _a_user,
+    "Person": _a_person,
 }
 
 
