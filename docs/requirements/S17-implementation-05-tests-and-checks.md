@@ -250,7 +250,11 @@
       ([F#690](https://github.com/MojoKata/MoolaKata/issues/690)). It is not part of `web/check`, since every reaching test runs once per
       change: each area's hardening runs it over the area's modules with the fast tests that
       reach them (the generated worlds are left out: run once per change they take hours, and a
-      rule is pinned by a fast test, not by a world). The run ends with every surviving change
+      rule is pinned by a fast test, not by a world). The run first collects its test files in
+      its copy of the server as mutmut will: a file that fails to collect there and collects on
+      the tree is dropped from the run and named, with an entry suggested for the list of tests
+      unfit for a mutation run, and one that fails on the tree too stops the run; `web/dev.sh
+      mutate preflight` collects every test file a run may use so, before any run. The run ends with every surviving change
       either caught by a fast test that names the rule it pins, or marked `# pragma: no
       mutate` on its statement, with the reason no output can differ on the line above. A mark
       silences every change on its statement, so one whose other changes tests catch stays

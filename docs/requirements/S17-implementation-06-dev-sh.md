@@ -14,6 +14,7 @@
    it reads from beside itself linked, the lock's `mutation` group installed there, the fast
    tests that import the modules (never the generated worlds or the browser's), a test map
    built afresh every run, its memory watched and the run stopped past a limit; it ends with
-   the outcomes by file and the survivors by function. `mutate check` runs one change against
-   one test file. `web/pins` holds the versions and hashes of the dev-only downloads
+   the outcomes by file and the survivors by function. `mutate preflight` collects every test
+   file a run may use in the copy, naming each that fails to collect. `mutate check` runs one
+   change against one test file. `web/pins` holds the versions and hashes of the dev-only downloads
    (Deno, Playwright's Chromium).

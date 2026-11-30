@@ -154,15 +154,21 @@ Modules are paths under `web/server/src`; a folder means every module in it. The
    `mutants/`, where the code takes the copy for `web/` and its parent for the root, so a path
    a test takes relative to the root reads as in the checkout. What the server reads from
    beside itself is linked in (`ui`, `audit.json`, `coverage-floor.json`, `dev.sh`, `install`,
-   and `server` to the copy itself; `connector`, `docs`, `.github`, `publish`, `.dockerignore`
-   a level up; `VERSION` copied where the build and the code look for it).
+   `pins`, `tag-guard.sh`, and `server` to the copy itself; `connector`, `docs`, `.github`,
+   `publish`, `.dockerignore`, `README.md` a level up; `VERSION` copied where the build and the
+   code look for it). A link an earlier copy made that the lists no longer name goes, so the
+   copy here holds what a CI job's fresh one does.
 2. **Installs the lock's `mutation` group** in the copy (mutmut, pinned and audited like any
    tool in `uv.lock`; `setup` never installs it).
 3. **Chooses the tests**: every fast test file that imports one of the modules, plus any named
    with `--tests` (a test that reaches a module only through the API is named that way). The
    generated worlds, the browser's tests and the audit's are never chosen: run once per
-   change, a world takes hours, and a rule is pinned by a fast test.
-4. **Writes mutmut's settings** in the copy and **runs it** with `--workers` (6 by default)
+   change, a world takes hours, and a rule is pinned by a fast test. Nor are those on the
+   unfit list (*Tests a run can't use*, below).
+4. **Collects the tests in the copy**, as mutmut's stats will: a file that fails to collect
+   there and collects on the tree is dropped and named; one that fails on the tree too stops
+   the run (*Tests a run can't use*).
+5. **Writes mutmut's settings** in the copy and **runs it** with `--workers` (6 by default)
    from a fresh `mutants/` folder, so the map of which tests reach which function is built
    from the tests as they are (a rerun reusing the last map never tries tests added since).
    mutmut runs in its forkserver mode: its main process only imports and collects the tests,
@@ -177,13 +183,13 @@ Modules are paths under `web/server/src`; a folder means every module in it. The
    Each change's tests run in one process, and a test's temporary folder goes when it passes
    (pytest keeps them otherwise, and a session over a well-tested module, a copy of the store
    each test, reaches a gigabyte: enough sessions filled a CI runner's disk).
-5. **Watches its memory** as PSS (its workers rename themselves `mutmut: <change>`, and share
+6. **Watches its memory** as PSS (its workers rename themselves `mutmut: <change>`, and share
    pages) and stops the run past `--limit` (15 GB by default, inside the project's budget of
    about 20 GB; six workers peaked at 7 to 11 GB). A change's worker that writes more than `--worker-limit`
    of its own (3 GB by default, beyond the pages it shares with the process it was forked
    from) is stopped and the change counted killed: such a change keeps allocating, and before
    mutmut's time limit ended it, one grew a worker to 9.3 GB and stopped a whole run.
-6. **Prints** the outcomes by file and the survivors by function, and writes each survivor's
+7. **Prints** the outcomes by file and the survivors by function, and writes each survivor's
    change (its diff, with the unchanged lines around it) to `web/.dev/mutate/survivors.txt`.
    `web/dev.sh mutate summary` prints them again.
 
@@ -221,7 +227,8 @@ changes to run (`rest`).
    `web/dev.sh mutate testrun`); `mutate testmap` combines the parts into `map.json`, each
    module's reaching test files. A route module is reached through HTTP, not imported, so the
    files importing it are not enough; `run --map` takes both.
-2. **The plan**: `mutate plan` packs each area's modules into jobs of about the size, the
+2. **The plan**: first the preflight (below) collects every test file a job may use in the
+   copy, and a file that fails to collect fails the run there. Then `mutate plan` packs each area's modules into jobs of about the size, the
    largest first (a module larger than the size is a job of its own), as the coverage site
    draws its areas, leaving out the modules whose settled run is current. Then, so that one
    large module doesn't set the run's length, it makes the jobs' changes in a copy (mutmut's
@@ -293,6 +300,51 @@ A pull request that changes the workflow or these tools runs a trial on two smal
 `duration.py` and `ui/tokens.py` (which no test file imports), with a share small enough (2
 jobs at once, at least 20 changes a job) that one of them is split, so the whole chain is
 checked before it is merged.
+
+## Tests a run can't use
+
+Some test files fail only in the copy: they read a path the copy doesn't lay out, ask git about
+a path it links, or read a module's source, which the copy holds as mutmut's rewrite. mutmut's
+stats run every test file of a job in one session that stops at its first error, so a file that
+fails to collect there leaves the job nothing run: `test_dev_sh.py`, reading `web/pins` as it
+collected, stopped 43 jobs of a run, about 35 minutes each.
+
+1. Before mutmut starts, a run collects its test files in the copy as the stats do (mutmut's
+   stats mode, the copy's code ahead of the installed one, the copy's Python and the run's
+   pytest arguments, from its `mutants/`), going on past an error, so every such file is found.
+2. Each file that fails there is collected on the tree. If it collects, the copy is to blame:
+   the run drops the file and goes on with the rest. If it fails there too, it is a real
+   failure, and the run stops before mutmut.
+3. Each drop is printed with its error in brief (the test file's line and the exception) and
+   an entry suggested for the unfit list, `UNFIT` in `moolakata/dev/mutate.py`, with a guess at
+   its kind. A path missing from the copy may belong in its lists instead (`BESIDE`, `ABOVE`).
+   The drops are kept as `dropped.txt` in a job's artifact.
+4. Whoever ran the run settles each drop (for a CI run, whoever records it): the file goes on
+   the unfit list with its real reason, the copy lays out what it reads, or the test changes so
+   it no longer depends on the copy (reading a module's source from the tree, say). The test is
+   never deleted, nor what it checks weakened.
+
+A file on the unfit list is never a run's test.
+
+## The preflight
+
+```sh
+web/dev.sh mutate preflight [<module>...]
+```
+
+makes the copy as a run does and collects there, as above, every test file a job may use (the
+fast tests, not those on the unfit list), with the named modules' changes made first (none by
+default: the code as it is). It names each file that fails to collect, as one a run drops or
+one that fails on the tree too, with its error, and exits non-zero if there is any. It takes
+about 15 seconds once the copy's environment is installed. It runs:
+
+1. In the **mutate** workflow's plan job, before the jobs are planned, so a copy problem fails
+   the run before any job starts.
+2. In the checks (`check.yml`), as the **mutation preflight** job, on a pull request that
+   changes the server's tests, the mutation tools (`mutate*.py`, `testmap.py`,
+   `mutant_name.py`), the mutate or check workflow, or what the copy is made from (the server's
+   `pyproject.toml` and `uv.lock`, `paths.py`, `dev.sh`), and on every push to `main`.
+3. By hand, before starting the workflow.
 
 ## Checking one change by hand
 

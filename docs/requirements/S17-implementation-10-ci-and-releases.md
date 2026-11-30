@@ -22,7 +22,9 @@
        does. The ui-kit's job runs on a pull request only when it changes the kit (or the
        workflow or the vendored libraries), as a first job works out from the files the pull
        request changes, and on every push to `main`; the `check` job takes its being skipped
-       as passing. Each job fetches the commit before as well, for the coverage of the changed
+       as passing. The mutation preflight's job (`web/dev.sh mutate preflight`, S17.5.12) runs
+       the same way: on a pull request only when it changes the server's tests, the mutation
+       tools or what their copy of the server is made from, and on every push to `main`. Each job fetches the commit before as well, for the coverage of the changed
        lines, and the coverage reports (S17.5.8) are kept as the
        run's artifact. A newer push to a pull request cancels its older run; on `main`,
        runs queue instead, and after a passing check the `coverage site` job publishes the
@@ -65,7 +67,9 @@
     4. **The mutation baseline**: `.github/workflows/mutate.yml`, started by hand on `main`,
        runs every server module's mutation run (S17.5.12) on the standard runners side by
        side: the fast tests once in six parts under coverage, for the map of the test files
-       that reach each module; then one job per group of an area's modules, a group of more
+       that reach each module; the mutation preflight, which fails the run before any job
+       starts when a test file a job may use fails to collect in the copy; then one job per
+       group of an area's modules, a group of more
        changes than its share of the jobs at once split into jobs that each run some of them
        (so one large module doesn't set the run's length), each stopped
        before the runner's six hours with what it finished kept, and its outcomes and
