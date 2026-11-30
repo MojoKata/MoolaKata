@@ -13,8 +13,13 @@
        side by side (the server's tests in nine parts (`MK_TEST_PART`), the first with the
        static checks and the last with the connector's tests; the browser tests in eight parts
        the same way; the parts split by measured time, each test weighing the mean of what it
-       took in recent runs (`web/server/tests/durations.json`, which `web/dev.sh ci-durations`
-       gathers from the runs' artifacts, by default from `main`'s last five), the static checks
+       took in `main`'s last five completed runs (the times each part keeps as its run's
+       artifact), which a first job gathers and hands every part of the run alike, so each makes
+       the same split; when those can't be had (no runs yet, their artifacts gone, a token that
+       can't read them), the committed `web/server/tests/durations.json` (which
+       `web/dev.sh ci-durations` gathers the same way), and each part's log says which times it
+       split by and from which runs; the number of parts is set in the workflow, and
+       `web/dev.sh ci-times` flags a part past its budget or parts uneven; the static checks
        and the connector's tests counting in their parts' share, the longest first, each to
        the part with the least so far, a module whose tests run one after another kept whole; the generated mockup, crawled in two parts side by side and joined as one crawl keeps its answers, then opened and kept as the run's artifact; the hand-written mockup's screens, opened and kept as the run's artifact too; the ui-kit's pages and tests, S17.5.13, kept with their screenshots as the run's artifact),
        then the coverage of the test jobs together, from their measurements passed on as

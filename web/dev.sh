@@ -50,7 +50,7 @@ web/dev.sh <command>
                a CI run's job times against the budget, and how evenly its parts split
   ci-durations [RUN...] [--pr N] [--last K]
                what each test took in CI runs (by default main's last 5), averaged into
-               tests/durations.json (the parts' split)
+               tests/durations.json (the parts' split when main's runs' can't be had)
   mutate       a mutation run over modules, in a worktree of HEAD in web/.dev/mutate (run,
                preflight, summary, check, record; the CI baseline: testrun, testmap, plan,
                export, gather, baseline, stale)
@@ -226,7 +226,8 @@ case "$cmd" in
     cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.citimes "$@"
     ;;
   ci-durations)
-    # What each test took in a CI run, by which its parts are split (tests/parts.py).
+    # What each test took in CI runs, averaged into the times its parts split by when main's last
+    # runs' can't be had (tests/parts.py, S17.10.1).
     cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.citimes durations "$@"
     ;;
   mutate)
