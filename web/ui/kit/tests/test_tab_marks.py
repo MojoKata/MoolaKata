@@ -12,7 +12,7 @@ def test_a_marked_tab_has_a_red_dot_and_says_so(page, kit):
     dot = marked.locator(".tab-mark")
     expect(dot).to_have_count(1)
     expect(dot).to_have_attribute("aria-hidden", "true")
-    expect(marked).to_have_attribute("aria-description", "Something here needs correcting")
+    expect(marked).to_have_attribute("aria-description", "needs correcting")
     red = dot.evaluate(
         """el => { const probe = document.createElement('i'); el.append(probe);
           probe.style.color = 'var(--deny)'; const deny = getComputedStyle(probe).color;

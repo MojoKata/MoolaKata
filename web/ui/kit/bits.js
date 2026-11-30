@@ -4,8 +4,9 @@ import { html } from './html.js';
 import { initials } from './format.js';
 import { Icon } from './icon.js';
 
-/** What a screen reader hears of a tab marked as holding a refusal. */
-const MARKED = 'Something here needs correcting';
+/** What a screen reader hears of a tab marked as holding a refusal ("General, needs
+ * correcting"). */
+const MARKED = 'needs correcting';
 
 /**
  * Tabs: as links, so each tab has its own address (the base and its key, or one of its own);
