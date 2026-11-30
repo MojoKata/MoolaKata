@@ -39,6 +39,43 @@ def test_the_daily_summary_never_makes_an_open_profile_stale(server, frozen):
     assert c.get("/ui/api/profile").json()["displayName"] == "Jane Doe"
 
 
+def test_signing_in_elsewhere_never_makes_an_open_profile_stale(server, frozen):
+    """S10.1, S10.1.9: a sign-in keeps when it was and the address it came from, fields no
+    draft holds and nothing watches; a Profile read before it is saved as it was read."""
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    before = c.get("/ui/api/profile").json()["version"]
+    with server.db.read(unscoped="test") as s:
+        was = s.get(User, jane.id)
+        signed, seen = was.lastSignInAt, was.recentAddresses
+    clock.fix(T0 + dt.timedelta(minutes=5))
+    sign_in(server, "jane")  # on another of her devices
+    with server.db.read(unscoped="test") as s:
+        now = s.get(User, jane.id)
+        assert (now.lastSignInAt, now.recentAddresses) != (signed, seen)
+    op = {"op": "update", "entity": "User", "id": jane.id, "version": before,
+          "fields": {"displayName": "Jane Doe"}}  # fmt: skip
+    r = c.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 200, r.text
+
+
+def test_what_signing_in_keeps_on_a_user_moves_no_counter(db):
+    """schema.md §2: when they last signed in, the addresses they came from, the last code
+    step used and a password hash made again at a sign-in are watched by none."""
+    from test_store import new_user
+
+    with db.tx(unscoped="test") as s:
+        u = new_user(s)
+    with db.tx(unscoped="sign-in") as s:
+        row = s.get(User, u.id)
+        row.lastSignInAt = T0
+        row.recentAddresses = '{"192.0.2.7": "2026-10-13T12:00:00+00:00"}'
+        row.totpLastStep = 59_000_000
+        row.passwordHash = "rehashed"
+    with db.read(unscoped="test") as s:
+        assert s.get(User, u.id).version == 1
+
+
 def _uploaded(server):
     from test_receipts import png, upload
 

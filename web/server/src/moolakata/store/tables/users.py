@@ -22,8 +22,10 @@ User = record(
     Column("displayName", Text, nullable=False),
     Column("email", Text),
     Column("active", Boolean, nullable=False, server_default=text("1")),
-    # A password is set from an invitation or the welcome (S10.1.2); until then, none.
-    Column("passwordHash", Text),
+    # A password is set from an invitation or the welcome (S10.1.2); until then, none. The hash
+    # is made again at a sign-in, held by no draft and watched by none: a change of password
+    # moves the version with when it was changed (schema.md §2).
+    Column("passwordHash", Text, info=versioned(None)),
     Column("passwordChangedAt", UtcTimestamp),
     Column("avatar", Text),
     # The one in effect now, kept from the time zones' records (S14.9.2), which drafts hold:
@@ -39,15 +41,20 @@ User = record(
     Column("alertEmails", Text, nullable=False, server_default=text("'daily'")),
     # How bitcoin amounts are shown to them: BTC or sats (S1.6.4).
     Column("bitcoinUnit", Text, nullable=False, server_default=text("'btc'")),
-    Column("lastSignInAt", UtcTimestamp),
+    # What signing in keeps (S10.1): held by no draft and watched by none, so a sign-in on
+    # another device never makes an open Profile stale (schema.md §2).
+    Column("lastSignInAt", UtcTimestamp, info=versioned(None)),
     Column("reactivationAskedAt", UtcTimestamp),
     # Two-step sign-in (S10.1.6): on since this time. Its TOTP seed is a secret (S14.4); the
-    # last step a code was accepted for, so a code is never accepted twice.
+    # last step a code was accepted for, so a code is never accepted twice: kept by signing in,
+    # watched by none, as turning it on or off moves the version with `twoStepAt`.
     Column("twoStepAt", UtcTimestamp),
-    Column("totpLastStep", Integer),
+    Column("totpLastStep", Integer, info=versioned(None)),
     # The addresses this user signed in from in the last 30 days, JSON {address: when}, so a
-    # sign-in from a new one is noticed by email (S10.1.9).
-    Column("recentAddresses", Text, nullable=False, server_default=text("'{}'")),
+    # sign-in from a new one is noticed by email (S10.1.9): signing in's, watched by none.
+    Column(
+        "recentAddresses", Text, nullable=False, server_default=text("'{}'"), info=versioned(None)
+    ),
     # When the last daily summary of alerts was sent (S12.11.5): the summary's own, watched by
     # none, so an open Profile isn't made stale by it (schema.md §2).
     Column("alertSummaryAt", UtcTimestamp, info=versioned(None)),
