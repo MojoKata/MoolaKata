@@ -54,7 +54,11 @@ class Piped:
 
 @pytest.fixture
 def started(monkeypatch):
-    """`started(says)`: the next worker started is a Piped saying that."""
+    """`started(says)`: the next worker started is a Piped saying that. A Piped is no process of
+    its own: its memory reads as none, so the watch never measures the test run that holds it,
+    which in one long session (a mutation run's) grows past the cap; a test of the watch sets
+    the worker's memory itself."""
+    monkeypatch.setattr(reading, "resident", lambda pid: 0)
     made = []
 
     def start(says: bytes):

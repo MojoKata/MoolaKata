@@ -28,9 +28,12 @@ def test_a_package_in_no_repository_is_refused(tmp_path):
         paths.root_of(tmp_path / "src" / "moolakata")
 
 
-def test_the_checkouts_paths_read_as_they_did_from_fixed_levels():
-    assert paths.PACKAGE.parents[3] == paths.ROOT
-    assert paths.WEB == paths.PACKAGE.parents[2] == paths.ROOT / "web"
+def test_the_paths_read_from_the_root_the_package_sits_below():
+    """In a checkout the package is web/server/src/moolakata, the root three levels above it, as
+    fixed levels read it; in a mutation run's mutants/, a level deeper, the same root."""
+    below = paths.PACKAGE.relative_to(paths.ROOT).as_posix()
+    assert below in ("web/server/src/moolakata", "web/server/mutants/src/moolakata")
+    assert paths.WEB == paths.ROOT / "web" and paths.VERSION_FILE == paths.WEB / "VERSION"
     assert paths.VERSION_FILE.is_file() and (paths.ROOT / ".git").exists()
     assert paths.UI == paths.WEB / "ui" and paths.DEMO.is_file()
     assert Path(paths.__file__).parent == paths.PACKAGE

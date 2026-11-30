@@ -547,6 +547,11 @@ def test_a_worker_that_stops_reading_its_job_is_stopped_at_the_jobs_deadline(mon
     import os
     import threading
 
+    from moolakata.receipts import reading
+
+    # A Deaf is no process of its own: its memory reads as none, not the test run's, which in
+    # one long session (a mutation run's) grows past the cap and stops it first.
+    monkeypatch.setattr(reading, "resident", lambda pid: 0)
     pipes = []
 
     class Deaf:

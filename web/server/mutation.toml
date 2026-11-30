@@ -25,8 +25,12 @@ limit_gb = 15.0
 # the whole run stopped at --limit. The others' PSS stayed under 2.3 GB.
 worker_gb = 3.0
 # The tree's environment: the lock's `mutation` group (mutmut, pinned and audited like any tool;
-# setup never installs it).
-install = [["uv", "sync", "--frozen", "--group", "mutation", "--quiet"]]
+# setup never installs it); and the vendored browser libraries unpacked from their committed
+# tarballs, as setup does, since git ignores the unpacked ones the tests read.
+install = [
+    ["uv", "sync", "--frozen", "--group", "mutation", "--quiet"],
+    ["python3", "../ui/vendor/vendor.py", "extract"],
+]
 
 [areas]
 # The coverage site's areas: a route module counts in the area it serves.

@@ -19,13 +19,15 @@ TEST_DIRS = [ROOT / "web/server/tests", ROOT / "web/ui/kit/tests", ROOT / "conne
 RAW = {"sleep", "wait_for_timeout"}
 
 
+# This file, as it stands among the tests scanned: from a mutation run's copy of the tests
+# (mutants/tests), the scan still reads the repository's.
+THIS = ROOT / "web/server/tests" / Path(__file__).name
+
+
 def scanned() -> list[Path]:
     """Every test file but this one, whose own idles are refused on purpose."""
     files = sorted(
-        p
-        for d in TEST_DIRS
-        for p in d.rglob("*.py")
-        if "__pycache__" not in p.parts and p != Path(__file__).resolve()
+        p for d in TEST_DIRS for p in d.rglob("*.py") if "__pycache__" not in p.parts and p != THIS
     )
     assert len(files) > 100, "the tests are where this looks for them"
     return files
