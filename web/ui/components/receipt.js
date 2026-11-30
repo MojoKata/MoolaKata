@@ -1,6 +1,6 @@
 // A receipt (requirements S9): its card in a grid, uploading files, and the dialog that shows
 // one with its fields, what it is attached to, and the transactions it may belong to.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
@@ -165,6 +165,15 @@ export function ReceiptDialog({ close, id, account }) {
     }
   }, [id]);
   const rec = /** @type {ReceiptRec | undefined} */ (f.draft?.get(id) ?? undefined);
+  // The draft and its save as they stand now: one read again while Delete asks first (what
+  // reading filled in) is the one Yes deletes (S9.5, S12.16).
+  const live = useRef(
+    /** @type {{ draft: any, rec: any, save: any }} */ ({
+      draft: null,
+      rec: null,
+      save: null,
+    }),
+  );
   // What reading fills in comes into the draft while nothing in it has changed.
   useEffect(() => {
     if (r && rec && !f.draft?.changed && rec.version !== r.version) f.reload();
@@ -211,9 +220,11 @@ export function ReceiptDialog({ close, id, account }) {
   const file = `/ui/api/receipts/${id}/file`;
   return html`
     <${DraftDialog} f=${f} title=${r.fileName} wide close=${close} what="This receipt"
-      done=${rec.removed ? 'Receipt deleted' : 'Saved'} saveWhy=${whyRead(r)}
-      extra=${({ save }) =>
-        html`
+      done=${(/** @type {any} */ d) => (d.get(id)?.removed ? 'Receipt deleted' : 'Saved')}
+      saveWhy=${whyRead(r)}
+      extra=${({ save }) => {
+        live.current = { draft, rec, save };
+        return html`
           <${Action} class="btn danger" style=${{ marginRight: 'auto' }}
             disabled=${save.busy} why=${whyNot(r, 'deletable') ||
               (r.links.length || linkRecs.length
@@ -222,11 +233,13 @@ export function ReceiptDialog({ close, id, account }) {
                 ? 'It is kept with something not shared with you'
                 : null)} onClick=${async () => {
               if (!(await confirmAction({ title: 'Delete This Receipt?' }))) return;
-              draft.remove(rec);
-              const o = await save.run().catch(() => null);
-              if (o?.status !== 'asks' && o?.status !== 'saved') draft.unremove(rec);
+              const now = live.current;
+              now.draft.remove(now.rec);
+              const o = await now.save.run().catch(() => null);
+              if (o?.status !== 'asks' && o?.status !== 'saved') now.draft.unremove(now.rec);
             }}>Delete</${Action}>
-        `}>
+        `;
+      }}>
       <div class="split" style=${{ alignItems: 'flex-start' }}>
         <div class="receipt-view">
           ${r.filePrunedAt
