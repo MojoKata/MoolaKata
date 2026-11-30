@@ -324,11 +324,15 @@ its first failure, so one such test leaves the job nothing run: `test_dev_sh.py`
    mutmut again without it. If it fails there too, it is a real failure, and the run stops.
 4. Each drop is printed with its error in brief (the test file's line and the exception) and
    an entry suggested for the unfit list, `[unfit]` in `web/server/mutation.toml`, with a
-   guess at its kind. The drops are kept as `dropped.txt` in a job's artifact.
+   guess at its kind. The drops are kept as `dropped.txt` in a job's artifact, and `gather` and
+   `record` list them in the area's record as `dropped`: each test, its kind, and the job and
+   run that dropped it (a run here, `local`).
 5. Whoever ran the run settles each drop (for a CI run, whoever records it): the test goes on
    the unfit list with its real reason, or it changes so it no longer depends on mutmut
    (reading a module's source from the tree, say). The test is never deleted, nor what it
-   checks weakened.
+   checks weakened. A record is committed only with its `dropped` empty, which
+   `test_mutate.py` checks of every committed record (one written before drops were recorded
+   lists none).
 
 A file on the unfit list is never a run's test; a test listed by its id is deselected.
 
@@ -427,7 +431,9 @@ instead of the last run here.
 after a full run once every survivor is settled (not an `--only` rerun, which holds only the
 changes it reran), keeps that run's outcomes and any module it ran that the first skipped as
 current, the pull request it is settled in, the review ids
-of the bugs it found, the equivalents left, and each module's content as git names it. A
+of the bugs it found, the equivalents left, and each module's content as git names it. Both
+runs' records list the tests the run dropped (`dropped`), settled before the record is
+committed. A
 module whose content on `main` differs from it has changed since its run, and its area's
 mutation counts as needing another. The records are committed with the area's work.
 

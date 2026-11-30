@@ -37,6 +37,13 @@ def test_the_backfilled_records_name_files_that_exist():
         assert set(record.get("content", {})) <= set(record["modules"])
 
 
+def test_no_committed_record_lists_a_dropped_test():
+    """A test a run dropped is settled before its record is committed (docs/mutation-testing.md,
+    *Tests a run can't use*): on the unfit list, or changed so it no longer depends on mutmut. A
+    record from before drops were recorded lists none."""
+    assert core.records_with_drops() == []
+
+
 def test_every_server_module_has_a_job_and_none_of_the_dev_tools_or_migrations():
     modules = core.project_modules()
     assert "moolakata/money.py" in modules and "moolakata/ui/items.py" in modules
