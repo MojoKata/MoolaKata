@@ -167,8 +167,9 @@ def map_all() -> None:
     _counted(pr.Quote, prices.Quote)  # the quote task's (S4.4)
     _versioned(sh.Portfolio, sharing.Portfolio)
     _versioned(sh.AccessClass, shares.AccessClass)
+    # A linked server ending its link ends the shares naming its users (S11.6).
     for kind, entity in sh.SHARE_ENTITIES.items():
-        _versioned(entity, shares.SHARES[kind])
+        _counted(entity, shares.SHARES[kind])
     _map(sh.PortfolioAccount, sharing.PortfolioAccounts)
     _versioned(bd.Budget, budgets.Budget)
     _versioned(bd.BudgetLine, budgets.BudgetLine)

@@ -312,6 +312,18 @@ def _an_account(s):
     return s.get(Account, acct), "syncAccount", ("4471", "4472")
 
 
+def _a_share(s):
+    from moolakata.store.entities.sharing import SHARE_ENTITIES, AccessClass
+
+    acct, _ = _an_account_and_instrument(s)
+    read = s.scalar(select(AccessClass.id).where(AccessClass.name == "read"))
+    bart, lisa = new_user(s, "bart").id, new_user(s, "lisa").id
+    row = SHARE_ENTITIES["account"](
+        id=ids.new_id("AcShr"), targetId=acct, accessClassId=read, userId=bart
+    )
+    return row, "createdById", (bart, lisa)
+
+
 BACKGROUND = {
     "Lot": _a_lot,
     "Holding": _a_holding,
@@ -344,6 +356,9 @@ BACKGROUND = {
     "Person": _a_person,
     # The connector's unpairing or a new pairing turns its accounts' syncs off (S18.4.4).
     "Account": _an_account,
+    # A linked server ending its link ends the shares naming its users (S11.6): every share
+    # table is mapped alike.
+    "AccountShare": _a_share,
 }
 
 
