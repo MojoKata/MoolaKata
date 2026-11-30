@@ -24,7 +24,9 @@ import corpus
 import pytest
 from conftest import make_user, sign_in
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "connector"))
+from moolakata import paths
+
+sys.path.insert(0, str(paths.ROOT / "connector"))
 
 from moolakata_connector import client
 from moolakata_connector.drivers import Account as SyncAccount

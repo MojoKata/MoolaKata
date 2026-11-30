@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from moolakata import paths
 from moolakata.dev import waits
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = paths.ROOT
 # Every test the checks run: the server's, the ui-kit's pages and the connector's.
 TEST_DIRS = [ROOT / "web/server/tests", ROOT / "web/ui/kit/tests", ROOT / "connector/tests"]
 # Waits for a length of time, by the name they are called by.

@@ -11,7 +11,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Column, ForeignKey, MetaData, Table, Text, select, text
 
-from moolakata import ids, settings
+from moolakata import ids, paths, settings
 from moolakata import loans as L
 from moolakata.config import RefuseStart
 from moolakata.keys import master
@@ -647,13 +647,12 @@ def test_schema_names_each_share_as_a_grant_of_one_item_to_a_user_or_group():
     """R2.9: a share grants one item, of the eight kinds of S10.3, to a user or a group; a
     linked server's named users are `User` records (S10.3.3.1), never the server itself. Each
     share table's row in schema.md says so, one per kind."""
-    from pathlib import Path
 
     from moolakata.links.serve import KINDS
     from moolakata.store.tables.shares import SHARES
 
     assert sorted(SHARES) == sorted(KINDS)
-    doc = (Path(__file__).resolve().parents[3] / "docs" / "schema.md").read_text()
+    doc = (paths.ROOT / "docs" / "schema.md").read_text()
     for kind, table in SHARES.items():
         row = re.search(rf"^\| \w+ +\| {table.name} +\| (.*?) +\|$", doc, re.M)
         assert row, f"{table.name} has its row"

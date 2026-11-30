@@ -13,9 +13,10 @@ import os
 import uuid
 from pathlib import Path
 
+from moolakata import paths
 from moolakata.dev.settled import SETTLED
 
-UI = Path(__file__).resolve().parents[2] / "ui"
+UI = paths.UI
 
 _started: set = set()
 

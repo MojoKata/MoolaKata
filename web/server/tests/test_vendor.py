@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-VENDOR = Path(__file__).resolve().parents[2] / "ui" / "vendor"
+from moolakata import paths
+
+VENDOR = paths.UI / "vendor"
 
 
 def load(directory: Path):

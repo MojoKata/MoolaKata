@@ -5,17 +5,17 @@ servers live through, linking again among them."""
 
 import itertools
 import re
-from pathlib import Path
 
 import pytest
 from linkpair import linked
 from test_links import admins, links_of, pair  # noqa: F401
 
+from moolakata import paths
 from moolakata.links import keys, lifecycle, serve, signing
 from moolakata.links.client import LinkError
 from moolakata.store.entities.links import Link
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = paths.ROOT
 LIVE = ("pending", "active", "paused")
 
 # What the protocol says, written from link-protocol.md §4.6 by reading it: each event, the

@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from moolakata import exactjson
+from moolakata import exactjson, paths
 from moolakata.dev import seed
 from moolakata.settings import AVATAR_IMAGE, AVATAR_MAX
 
-BUILD = Path(__file__).resolve().parents[2] / "ui" / "mockup" / "build.py"
+BUILD = paths.UI / "mockup" / "build.py"
 spec = importlib.util.spec_from_file_location("mockup_build", BUILD)
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)

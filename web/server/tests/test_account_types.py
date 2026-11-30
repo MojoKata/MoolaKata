@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from moolakata import paths
 from moolakata.ledger import types as atypes
 from moolakata.loans import is_loan
 
-TYPES = Path(__file__).resolve().parents[2] / "ui" / "account-types"
+TYPES = paths.UI / "account-types"
 FIELD = re.compile(r"^  (\w+): (.+),$", re.M)
 
 

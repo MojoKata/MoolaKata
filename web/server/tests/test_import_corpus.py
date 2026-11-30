@@ -15,6 +15,8 @@ import pytest
 from conftest import make_user, sign_in
 from edits import remove
 
+from moolakata import paths
+
 ENTRIES = corpus.entries()
 SECTIONS = (
     "covered",
@@ -28,7 +30,7 @@ SECTIONS = (
 )
 # Invariants every file waits on, by the issue whose fix they wait on.
 KNOWN: dict[str, str] = {}
-UI = Path(__file__).parents[2] / "ui"
+UI = paths.UI
 
 
 def marked(e: corpus.Entry, part: str, known: dict | None = None):

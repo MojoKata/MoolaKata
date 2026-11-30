@@ -11,6 +11,7 @@ import pytest
 from conftest import LOOPBACK, ORIGIN, make_user, new_client, sign_in
 from fastapi.testclient import TestClient
 
+from moolakata import paths
 from moolakata.auth import passwords
 from moolakata.errors import Problem
 from moolakata.ratelimit import SignInGuard
@@ -520,12 +521,11 @@ def test_a_peers_names_are_kept_on_one_line():
 
 def test_the_share_levels_are_read_and_write_in_the_requirements_and_the_code():
     import typing
-    from pathlib import Path
 
     from moolakata.ui import sharing
 
     assert typing.get_args(sharing.Allow) == ("read", "write")
-    docs = Path(__file__).resolve().parents[3] / "docs" / "requirements"
+    docs = paths.ROOT / "docs" / "requirements"
     files = sorted(docs.glob("*.md"))
     assert len(files) > 20
     for f in files:
@@ -535,9 +535,8 @@ def test_the_share_levels_are_read_and_write_in_the_requirements_and_the_code():
 def test_the_account_lists_filters_are_the_same_in_the_requirements_and_the_app():
     """S10.6: nothing from a linked household among this one's lists (S12.10.5)."""
     import re as regex
-    from pathlib import Path
 
-    root = Path(__file__).resolve().parents[3]
+    root = paths.ROOT
     s10 = (root / "docs" / "requirements" / "S10-users-and-sharing.md").read_text()
     said = regex.search(r"Filters: ([^.]+)\.", s10).group(1)
     shown = regex.findall(

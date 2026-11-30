@@ -4,9 +4,10 @@ aside, and the screens the generated mockup doesn't draw yet; one of those that 
 picture is taken off that list."""
 
 import importlib.util
-from pathlib import Path
 
-SHOTS = Path(__file__).resolve().parents[2] / "ui" / "mockup" / "screenshots.py"
+from moolakata import paths
+
+SHOTS = paths.UI / "mockup" / "screenshots.py"
 spec = importlib.util.spec_from_file_location("mockup_screenshots", SHOTS)
 shots = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shots)
