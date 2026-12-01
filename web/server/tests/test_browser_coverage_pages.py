@@ -20,7 +20,8 @@ def area(lines, branches):
 
 @pytest.fixture
 def site(monkeypatch, tmp_path):
-    """The site built from areas in every band, a merge before them, and a sweep's issues."""
+    """The site built from areas in every band, a merge before them where the sweep began, and
+    a sweep's issues."""
     out = tmp_path / "coverage"
     (out / "html").mkdir(parents=True)
     totals = {"server/core": area(97.2, 91.0), "server/taxes": area(92.4, 83.2),
@@ -29,7 +30,8 @@ def site(monkeypatch, tmp_path):
     (out / "totals.json").write_text(json.dumps(totals))
     (out / "files.json").write_text("[]")
     before = {"commit": "0" * 40, "date": "2026-11-14T06:00:00-05:00", "pr": 553,
-              "subject": "before", "areas": {k: area(90.0, 85.0) for k in totals}}  # fmt: skip
+              "subject": "before", "areas": {k: area(90.0, 85.0) for k in totals},
+              "hardening": {}}  # fmt: skip
     monkeypatch.setattr(coverage, "OUT", out)
     monkeypatch.setattr(cs, "SITE", out / "site")
     monkeypatch.setattr(cs, "MOCKUPS", tmp_path / "no-mockups")
@@ -51,4 +53,32 @@ def test_a_coverage_page_opens_without_an_error_and_stars_its_top_figures(browse
     # Every row drawn, and the figures at 95% or more starred: server/core's lines, the kit's
     # lines and branches, and the Kit sum's on the coverage page.
     assert page.locator("td .star[title]").count() >= 3
+    page.close()
+
+
+def test_the_hardening_banner_shows_the_sweep_s_gains_in_the_key_s_colours(browser, site):
+    """The headline is the sweep's gains (S17.5.8.6): the server's coverage since the sweep's
+    first merge, each figure in its band's colour, and the mutation score; the findings closed
+    in the page's blue."""
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.goto((site / "hardening.html").as_uri())
+
+    def color(selector, var=None):
+        """An element's colour; with `var`, the colour that token gives it instead."""
+        return page.evaluate(
+            "([s, v]) => { const e = document.querySelector(s); if (v) e.style.color = `var(${v})`;"
+            " return getComputedStyle(e).color; }",
+            [selector, var],
+        )
+
+    cov = page.locator("#cov")
+    assert cov.locator(".big").inner_text() == "94.8% / 87.1%"
+    assert cov.locator(".sub").inner_text() == "+4.8 / +2.1 since the sweep began (Nov 14)"
+    assert cov.locator(".band.good").count() == 2
+    assert color("#cov .band.good") == color("#asof", "--good")
+    assert color("#banner .big.closed") == color("#asof", "--lines")
+    score = page.locator("#score")
+    assert score.locator(".big").inner_text().endswith("%")
+    assert "the baseline, before the sweep" in score.inner_text()
+    assert "Changes are since the sweep began" in page.locator("#asof").inner_text()
     page.close()

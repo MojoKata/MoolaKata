@@ -143,6 +143,85 @@ def test_a_step_is_done_when_its_issue_is_closed():
     assert hardening.result({"pr": 39, "areas": ["server/taxes"]}, history) is None
 
 
+def merge(pr, server, hardening_=True):
+    """A history entry: the server as two areas at these (lines, branches) counts of 1,000."""
+    areas = {"server/core": coverage.counted(1, 1000, server[0], 1000, server[1]),
+             "server/taxes": coverage.counted(1, 1000, 1000, 1000, 1000),
+             "browser/app": coverage.counted(1, 1000, 100, 1000, 100)}  # fmt: skip
+    return {"commit": f"{pr:040}", "pr": pr, "date": "2026-11-08T22:35:31-06:00", "areas": areas,
+            **({"hardening": {}} if hardening_ else {})}  # fmt: skip
+
+
+def test_the_server_s_gain_runs_from_the_sweep_s_first_merge():
+    """The sweep began at the first merge the history keeps hardening figures for: the gain is
+    since that one, whatever merged between, and each figure carries its band (S17.5.8)."""
+    history = [merge(30, (0, 0), hardening_=False), merge(39, (700, 500)), merge(50, (800, 700)),
+               merge(60, (900, 850))]  # fmt: skip
+    assert hardening.sweep_start(history) is history[1]
+    got = hardening.server_coverage(history)
+    assert got == {"lines": {"now": 95.0, "gain": 10.0, "band": "top"},
+                   "branches": {"now": 92.5, "gain": 17.5, "band": "good"}}  # fmt: skip
+    # The sweep's first merge itself has nothing to gain on.
+    first = hardening.server_coverage(history[:2])
+    assert first["lines"] == {"now": 85.0, "gain": None, "band": "good"}
+    assert first["branches"]["band"] == "fair"
+    assert hardening.server_coverage([merge(30, (650, 0), hardening_=False)])["lines"] == {
+        "now": 82.5, "gain": None, "band": "good"}  # fmt: skip
+    assert hardening.day(history[1]) == "Nov 8"
+
+
+def outcomes(killed, survived, no_tests=0, timeout=0, **more):
+    return {"killed": killed, "timeout": timeout, "survived": survived, "no tests": no_tests,
+            "not run": 0, **more}  # fmt: skip
+
+
+def test_the_mutation_score_is_the_baseline_until_an_area_is_settled():
+    """Each module's first run, summed: changes caught (timeouts too) of those a test reached
+    or should have; a crashed or unrun change is left out, and a record from before an outcome
+    was counted has none of that kind. A run recorded before the CI baseline (no content of its
+    first run) counts for the modules the baseline didn't run again."""
+    a, b, c = "moolakata/a.py", "moolakata/b.py", "moolakata/c.py"
+    crashed = outcomes(70, 20, no_tests=10, crashed=5)
+    old = {k: v for k, v in outcomes(50, 50).items() if k != "timeout"}
+    recs = [
+        {"name": "baseline-a", "modules": [a], "first": crashed | {"files": {a: crashed}},
+         "first_content": {a: "a0"}},
+        {"name": "baseline-b", "modules": [b], "first": old | {"files": {b: old}},
+         "first_content": {b: "b0"}},
+        {"name": "values", "pr": 32, "modules": [b, c], "content": {b: "b", c: "c0"},
+         "first": outcomes(41, 59) | {"files": {b: outcomes(1, 49), c: outcomes(40, 10)}}},
+    ]  # fmt: skip
+    got = hardening.mutation_score(recs, {a: "a0", b: "b0", c: "c0"})
+    assert got == {"now": [160, 250], "baseline": [160, 250], "settled": []}
+    assert hardening.catch(old) == (50, 100)
+
+
+def test_a_settled_area_counts_its_settled_run_where_its_code_is_as_that_run_left_it():
+    a, b, c = "moolakata/x/a.py", "moolakata/x/b.py", "moolakata/y.py"
+    rec = {
+        "name": "baseline-x", "pr": 599, "modules": [a, b],
+        "first": outcomes(60, 40) | {"files": {a: outcomes(30, 20), b: outcomes(30, 20)}},
+        "first_content": {a: "a0", b: "b0"},
+        "last": outcomes(99, 1) | {"files": {a: outcomes(50, 0), b: outcomes(49, 1)}},
+        "content": {a: "a1", b: "b1"},
+    }  # fmt: skip
+    other = {"name": "baseline-y", "modules": [c], "first": outcomes(10, 10),
+             "first_content": {c: "c0"}}  # fmt: skip
+    current = hardening.mutation_score([rec, other], {a: "a1", b: "b1", c: "c0"})
+    assert current == {"now": [109, 120], "baseline": [70, 120], "settled": [599]}
+    # b changed since it was settled: its first run's outcomes, a's settled ones.
+    one = hardening.mutation_score([rec, other], {a: "a1", b: "b2", c: "c0"})
+    assert one["now"] == [50 + 30 + 10, 50 + 50 + 20] and one["settled"] == [599]
+    # Both changed: the area's first run, as if never settled.
+    both = hardening.mutation_score([rec, other], {a: "a2", b: "b2", c: "c0"})
+    assert both["now"] == both["baseline"] and both["settled"] == []
+    # A settled record without outcomes by file counts whole: settled while all of it is current.
+    whole = {k: v for k, v in rec.items() if k not in ("first", "last")} | {
+        "first": outcomes(60, 40), "last": outcomes(99, 1)}  # fmt: skip
+    assert hardening.mutation_score([whole], {a: "a1", b: "b1"})["now"] == [99, 100]
+    assert hardening.mutation_score([whole], {a: "a1", b: "b2"})["now"] == [60, 100]
+
+
 def test_the_page_carries_its_figures():
     files = [file_row("web/server/src/moolakata/taxes/dates.py", 100)]
     areas = {"server/taxes": coverage.counted(1, 100, 100, 0, 0)}
@@ -158,6 +237,21 @@ def test_the_page_carries_its_figures():
     assert taxes["hardening"]["statements"] == 100 and taxes["hardening"]["open"] == 2
     assert [f["id"] for f in taxes["findings"]] == [5, 6, 7]
     assert mutate.COUNTED == ("killed", "timeout", "survived", "no tests", "crashed", "not run")
+    assert data["base"] is None and data["server"]["lines"]["gain"] is None
+    assert set(data["score"]) == {"now", "baseline", "settled"}
+
+
+def test_the_area_table_s_changes_are_since_the_sweep_began():
+    """Each area's change, and the server's gain, run from the sweep's first merge, never from
+    the step before."""
+    start, step, last = merge(39, (700, 500)), merge(50, (800, 700)), merge(60, (900, 850))
+    last["date"] = "2026-12-01T07:10:41-06:00"
+    data = hardening.data([start, step, last], [], "https://github.com/MojoKata/MoolaKata", [])
+    assert data["base"] == {"commit": start["commit"], "pr": 39, "date": start["date"],
+                            "day": "Nov 8"}  # fmt: skip
+    core = next(a for a in data["areas"] if a["area"] == "server/core")
+    assert core["was"] == start["areas"]["server/core"] and core["now"]["lines"] == 90.0
+    assert data["server"]["lines"]["gain"] == 10.0
 
 
 def test_a_run_s_times_flag_a_job_past_the_budget_and_uneven_parts():

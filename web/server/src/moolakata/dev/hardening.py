@@ -12,6 +12,7 @@ import os
 import re
 import urllib.request
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from . import coverage, mutate
@@ -132,9 +133,76 @@ def baseline_runs(recs: list[dict], blobs: dict[str, str]) -> dict[str, str]:
 
 
 def catch(c: dict) -> tuple[int, int]:
-    """Changes caught, of those a test reached or should have: timeouts count as caught."""
-    caught = c["killed"] + c["timeout"]
-    return caught, caught + c["survived"] + c["no tests"]
+    """Changes caught, of those a test reached or should have: timeouts count as caught; a
+    crashed or unrun change is left out. A record from before an outcome was counted has none
+    of that kind."""
+    caught = c.get("killed", 0) + c.get("timeout", 0)
+    return caught, caught + c.get("survived", 0) + c.get("no tests", 0)
+
+
+def _summed(outcomes: dict[str, dict]) -> list[int]:
+    caught = total = 0
+    for c in outcomes.values():
+        a, b = catch(c)
+        caught, total = caught + a, total + b
+    return [caught, total]
+
+
+def mutation_score(recs: list[dict], blobs: dict[str, str]) -> dict:
+    """The share of changes the tests catch, now and at the baseline before the sweep, as
+    [caught, of]: summed over each module's outcomes (a record's whole where it has none by
+    module). The baseline is each module's first run: the CI baseline's, which ran again what
+    a run recorded before it had (that one has no `first_content`), else that earlier run's.
+    Now is each module's settled outcomes while its code is as the settled run left it, else
+    its baseline. `settled` names the pull requests whose settled outcomes count: none while
+    the latest runs are the baseline."""
+    first: dict[str, dict] = {}
+    for r in sorted(recs, key=lambda r: "first_content" in r):  # the CI baseline's last
+        first.update(r["first"].get("files") or {r["name"]: r["first"]})
+    now, settled = dict(first), set()
+    for r in recs:
+        last, content = r.get("last"), r.get("content", {})
+        if not (r.get("pr") and last):
+            continue
+        current = {m for m, b in content.items() if b is not None and blobs.get(m) == b}
+        by_module = last.get("files")
+        if by_module is None:  # counts whole, while every module it ran is current
+            if not content or len(current) < len(content):
+                continue
+            for m in [*content, *(r["first"].get("files") or {})]:
+                now.pop(m, None)
+            by_module = {r["name"]: last}
+            current.add(r["name"])
+        for m, c in by_module.items():
+            if m in current:
+                now[m] = c
+                settled.add(r["pr"])
+    return {"now": _summed(now), "baseline": _summed(first), "settled": sorted(settled)}
+
+
+def sweep_start(history: list[dict]) -> dict:
+    """The merge the sweep began at: the first the history keeps hardening figures for (the
+    last entry, this commit's, while none before it has them)."""
+    return next((h for h in history if "hardening" in h), history[-1])
+
+
+def day(h: dict) -> str:
+    """An entry's day, as the page names it: "Nov 8"."""
+    d = datetime.fromisoformat(h["date"])
+    return f"{d:%b} {d.day}"
+
+
+def server_coverage(history: list[dict]) -> dict:
+    """The server's lines and branches now, each with its band (S17.5.8) and its gain since the
+    sweep began: none while this merge is the sweep's first."""
+    last, base = history[-1], sweep_start(history)
+    now = coverage.total(last["areas"], "server/")
+    was = coverage.total(base["areas"], "server/") if base is not last else None
+    return {
+        k: {"now": now[k], "gain": _change(now[k], was[k]) if was else None,
+            "band": None if now[k] is None else coverage.band(now[k])[0]}
+        for k in ("lines", "branches")
+    }  # fmt: skip
 
 
 def figures(
@@ -216,7 +284,7 @@ def data(history: list[dict], files: list[dict], repo: str, issues: list[dict]) 
     runs = module_runs(recs, blobs)
     baseline = baseline_runs(recs, blobs)
     last = history[-1]
-    base = next((h for h in history if "hardening" in h), last)
+    base = sweep_start(history)
     bugs = bug_ids(recs, found)
     by_area: dict[str, list] = {}
     for f in files:
@@ -269,7 +337,12 @@ def data(history: list[dict], files: list[dict], repo: str, issues: list[dict]) 
     return {
         "repo": repo,
         "head": {k: last.get(k) for k in ("commit", "pr", "date", "subject")},
-        "base": {k: base.get(k) for k in ("commit", "pr", "date")} if base is not last else None,
+        # The sweep's start: what the area table's changes and the server's gain are since.
+        "base": {k: base.get(k) for k in ("commit", "pr", "date")} | {"day": day(base)}
+        if base is not last
+        else None,
+        "server": server_coverage(history),
+        "score": mutation_score(recs, blobs),
         "issues": f"{repo}/issues?q=label%3A{LABEL}+no%3Aparent-issue",
         "areas": areas,
         "runs": [

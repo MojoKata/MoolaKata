@@ -191,10 +191,17 @@
          read, a preview goes on without them): each step an issue titled "H<n>.<step> …",
          each finding a sub-issue of its step, in the area its `area:` label names, its
          severity in its body, open (a question with the `question` label), fixed when closed
-         as completed, else closed.
+         as completed, else closed. The sweep began at the first merge the page measured.
+         Its headline is the sweep's gains: the findings closed; the server's line and branch
+         coverage, each figure in its band's colour (the top band's gold), with its gain since
+         the sweep began; the mutation score, the share of changes the tests catch (timeouts
+         caught, crashed and unrun changes left out) over each module's latest run (its
+         settled run's while the module is unchanged since, else its first run's), with its
+         gain on the baseline before the sweep (each module's first run: the CI baseline's, or
+         an earlier run's where the baseline didn't run it again); and the bugs mutation
+         testing found.
          1. **By area**, the coverage page's areas and one for the findings that name no
-            code: its line and branch coverage with their change since the first merge the
-            page measured; its findings (closed of all, open, and each open Med one by its
+            code: its line and branch coverage with their change since the sweep began; its findings (closed of all, open, and each open Med one by its
             issue's number); the share of its statements a settled mutation run covers, and the
             share whose module has changed since (S17.5.12's records), the first run's
             catch, the bugs its runs found and the pull requests that worked on it; and the

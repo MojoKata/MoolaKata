@@ -57,7 +57,10 @@ th.sep, td.sep { border-left: 1px solid var(--grid); }
 .banner .big { font-size: 38px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text); }
 .banner .big small { font-size: 17px; font-weight: 600; color: var(--text-2); }
 .banner .sub { font-size: 13px; }
-.big.find { color: var(--fair); } .big.mut { color: var(--mut); } .big.cov { color: var(--lines); }
+.big.find { color: var(--fair); } .big.mut { color: var(--mut); } .big.closed { color: var(--lines); }
+/* A coverage figure in its band's colour (S17.5.8): the star's gold from 95%, then green, amber, red. */
+.banner .band.top { color: var(--gold); } .banner .band.good { color: var(--good); }
+.banner .band.fair { color: var(--fair); } .banner .band.low { color: var(--bad); }
 .banner .meter { width: 100%; height: 10px; margin-top: 6px; }
 
 .tools { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 12px 0; color: var(--text-2); }
@@ -241,8 +244,8 @@ const isOpen = f => f.state === 'open' || f.state === 'question';
 const PATH = D.path;
 
 $('#asof').innerHTML = `As of ${commit(D.head.commit)}${D.head.pr ? ` (${prLink(D.head.pr)})` : ''}, ${esc((D.head.date || '').slice(0, 10))}: ${esc(D.head.subject || '')}. Findings from <a href="${esc(D.issues)}">the sweep's issues</a>.`
-  + (D.base ? ` Changes are since ${commit(D.base.commit)}${D.base.pr ? ` (#${D.base.pr})` : ''}, the first merge this page measured.` : '');
-$('#covhead').textContent = D.base ? 'Coverage, with its change' : 'Coverage';
+  + (D.base ? ` Changes are since the sweep began: ${commit(D.base.commit)}${D.base.pr ? ` (#${D.base.pr})` : ''}, ${esc(D.base.day)}.` : '');
+$('#covhead').textContent = D.base ? 'Coverage, change since the sweep began' : 'Coverage';
 
 const rows = D.areas.map(a => {
   const F = a.findings, h = a.hardening || {};
@@ -343,18 +346,23 @@ function footRow(label, t, mutOn) {
 }
 $('#foot').innerHTML = footRow('Server', srv, true) + footRow('Browser', brw, false) + footRow('Every area', all, true);
 
-const mutPct = py.st ? 100 * py.settled / py.st : 0, stalePct = py.st ? 100 * py.stale / py.st : 0;
+const signed = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+// The headline is the sweep's gains: coverage since its first merge, the mutation score since
+// the baseline that came before it.
+const S = D.server, SC = D.score;
+const covFig = k => `<span class="band ${S[k].band || ''}">${f1(S[k].now)}</span>`;
+const score = pct(...SC.now), scoreGain = SC.settled.length ? score - pct(...SC.baseline) : null;
 $('#banner').innerHTML = `
-  <div><div class="label">Findings closed</div><div class="big find">${all.fixed} <small>of ${all.total}</small></div>
+  <div><div class="label">Findings closed</div><div class="big closed">${all.fixed} <small>of ${all.total}</small></div>
     <span class="meter"><b class="fixed" style="width:${pct(all.fixed, all.total)}%"></b><b class="med" style="width:${pct(all.med, all.total)}%"></b><b class="lowsev" style="width:${pct(all.low, all.total)}%"></b><b class="q" style="width:${pct(all.q, all.total)}%"></b></span>
     <div class="sub">${all.open} open: ${all.med} Med, ${all.low} Low, ${all.q} Low questions</div></div>
-  <div><div class="label">Python code mutation-tested</div><div class="big mut">${mutPct.toFixed(0)}% <small>+ ${stalePct.toFixed(0)}% changed since</small></div>
-    <span class="meter"><b class="settled" style="width:${mutPct}%"></b><b class="stale" style="width:${stalePct}%"></b></span>
-    <div class="sub">${(py.settled + py.stale).toLocaleString()} of ${py.st.toLocaleString()} statements (server and connector), in ${D.runs.filter(r => r.pr).length} runs</div></div>
+  <div id="score"><div class="label">Mutation score, each module's latest run</div><div class="big mut">${f1(score)}</div>
+    <div class="sub">${scoreGain == null ? 'the baseline, before the sweep' : `${signed(scoreGain)} since the baseline, before the sweep`}</div>
+    <div class="sub">changes caught, of ${SC.now[1].toLocaleString()} (server and connector)${SC.settled.length ? `; settled in ${SC.settled.map(n => `#${n}`).join(', ')}` : ''}</div></div>
   <div><div class="label">Bugs mutation testing found</div><div class="big mut">${all.found}</div>
     <div class="sub">findings filed for survivors that showed a wrong answer</div></div>
-  <div><div class="label">Server coverage, lines / branches</div><div class="big cov">${f1(pct(srv.a[0], srv.a[1]))} <small>/ ${f1(pct(srv.a[2], srv.a[3]))}</small></div>
-    <div class="sub">${srv.hasB ? `was ${f1(pct(srv.b[0], srv.b[1]))} / ${f1(pct(srv.b[2], srv.b[3]))} at ${esc(D.base.commit.slice(0, 7))}` : 'the first merge this page measured'}</div></div>`;
+  <div id="cov"><div class="label">Server coverage, lines / branches</div><div class="big">${covFig('lines')} <small>/ ${covFig('branches')}</small></div>
+    <div class="sub">${D.base ? `${signed(S.lines.gain)} / ${signed(S.branches.gain)} since the sweep began (${esc(D.base.day)})` : "the sweep's first merge"}</div></div>`;
 
 let sortKey = 'step', dir = 1;
 const nextOf = r => Math.min(99, ...PATH.filter(p => p.areas.includes(r.name) && !p.done).map(p => p.n));
@@ -381,7 +389,6 @@ render();
 const rowOf = Object.fromEntries(rows.map(r => [r.name, r]));
 const allF = rows.flatMap(r => r.F);
 const nextStep = PATH.find(p => !p.done);
-const signed = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
 const pathRows = PATH.map(p => {
   const sc = p.areas.map(a => rowOf[a]).filter(Boolean);
   const open = p.findings.filter(id => allF.some(f => f.id === id && isOpen(f))).length;
