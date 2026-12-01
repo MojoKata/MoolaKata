@@ -29,7 +29,9 @@ web/dev.sh mutate baseline --repo you/MoolaKata --ref baseline-run    # on a for
 1. **Before**: `gh` signed in, as someone who can start workflows on the repository. On
    MojoKata/MoolaKata that takes an admin; on a fork it takes the fork's owner, with Actions
    turned on and the branch named by `--ref` pushed at the commit to measure (`git push origin
-   upstream/main:refs/heads/baseline-run`).
+   upstream/main:refs/heads/baseline-run`). Main's latest trial of the tooling at that commit
+   has passed (`mutation-testing.md`, *The tools' own trial*): without it each run is refused
+   in its first job, before any other starts.
 2. **The first run**: it starts the mutate workflow with every area (`--areas` narrows it) and
    `--parallel` jobs at once (20, the account's whole allowance: see the limits below; on
    MojoKata, where pull requests' checks need runners too, pass 14).
@@ -71,7 +73,8 @@ The same loop, step by step, as the first baseline was made:
    first>` writes the records.
 
 Two runs at once need two branches: the workflow's concurrency group is its ref, and a second
-dispatch on the same ref cancels the first.
+dispatch on the same ref cancels the first (a trial, and a push's run, have groups of their
+own).
 
 ## Limits
 

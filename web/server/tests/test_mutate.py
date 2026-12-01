@@ -9,6 +9,8 @@ import os
 import re
 import subprocess
 
+import pytest
+
 from moolakata import paths
 from moolakata.dev import coverage, mutate
 
@@ -132,8 +134,8 @@ def test_conftest_loads_while_the_mapping_raises_as_under_mutmuts_forced_failure
 
 def test_the_workflows_full_run_splits_its_jobs_by_its_parallel_and_the_trial_splits_too():
     """The plan of a full run is given the jobs the run may run at once, and the trial a share
-    small enough that one of its two modules is split, so the chain is checked before merging;
-    the jobs' changes go up for whichever plan wrote them."""
+    small enough that one of its two modules is split, so the whole chain is checked; the jobs'
+    changes go up for whichever plan wrote them."""
     import yaml
 
     flow = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text())
@@ -201,3 +203,238 @@ def test_the_workflows_collect_the_tests_in_mutants_before_any_mutation_job():
     assert not passes("success skipped skipped", pre="skipped", changed="false"), "one skip each"
     assert not passes("success skipped", pre="skipped", changed="true")
     assert not passes("success failure", pre="failure")
+
+
+# ---- the tools' own trial, after merge, and the gate on it --------------------------------------
+
+
+@pytest.fixture
+def tools(tmp_path, monkeypatch):
+    """A throwaway project laid out as this one, its `agents` a submodule cloned from a local
+    origin that takes a want by commit, as GitHub does."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for who in ("AUTHOR", "COMMITTER"):  # a throwaway repository's own identity
+        monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.invalid")
+    (tmp_path / "gitconfig").write_text("[init]\n\tdefaultBranch = main\n")
+    return Tools(tmp_path)
+
+
+class Tools:
+    def __init__(self, tmp):
+        self.origin, self.root = tmp / "agents-origin", tmp / "proj"
+        self.git(tmp, "init", "-q", str(self.origin))
+        self.git(self.origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+        self.write(self.origin, "skills/mutation/mutate.py", "one\n")
+        self.write(self.origin, "skills/review/SKILL.md", "one\n")
+        self.commit(self.origin)
+        self.git(tmp, "init", "-q", str(self.root))
+        for path in (*mutate.TRIAL_PATHS, "README.md"):
+            self.write(self.root, path, "one\n")
+        self.write(self.root, ".gitignore", "web/.dev/\n")
+        self.git(tmp, "clone", "-q", "--no-local", str(self.origin), str(self.root / "agents"))
+        self.pin(self.git(self.origin, "rev-parse", "HEAD"))
+        self.first = self.commit(self.root)
+
+    @staticmethod
+    def git(cwd, *args) -> str:
+        cmd = ["git", *args]
+        return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True,
+                              text=True).stdout.strip()  # fmt: skip
+
+    @staticmethod
+    def write(repo, path, text):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+
+    def commit(self, repo) -> str:
+        self.git(repo, "add", "-A", "--", ".", ":!agents")
+        self.git(repo, "commit", "-q", "-m", "more")
+        return self.git(repo, "rev-parse", "HEAD")
+
+    def pin(self, sha):
+        self.git(self.root / "agents", "fetch", "-q", "origin")
+        self.git(self.root / "agents", "checkout", "-q", sha)
+        self.git(self.root, "update-index", "--add", "--cacheinfo", f"160000,{sha},agents")
+
+    def repin(self, path) -> str:
+        """The agents' origin changes `path`, and the project pins it: the project's commit."""
+        self.write(self.origin, path, f"{self.git(self.origin, 'rev-parse', 'HEAD')}\n")
+        self.pin(self.commit(self.origin))
+        return self.commit(self.root)
+
+    def needed(self, after) -> tuple[bool, str]:
+        return mutate.trial_needed(self.first, after, root=self.root)
+
+
+def test_a_push_runs_the_trial_when_the_skills_mutation_tools_changed_between_its_pins(tools):
+    """An `agents` repin runs the trial only when skills/mutation differs between the old pin and
+    the new one; another skill's change leaves it."""
+    other = tools.repin("skills/review/SKILL.md")
+    assert tools.needed(other) == (False, "the mutation tooling is as before")
+    assert mutate.tooling(other, root=tools.root) == mutate.tooling(tools.first, root=tools.root)
+    skill = tools.repin("skills/mutation/mutate.py")
+    assert tools.needed(skill) == (True, "changed: agents/skills/mutation")
+    assert mutate.trial_needed(other, skill, root=tools.root)[0]
+
+
+def test_a_push_runs_the_trial_when_its_config_workflow_or_entry_changed_and_not_otherwise(tools):
+    tools.write(tools.root, "README.md", "two\n")
+    assert tools.needed(tools.commit(tools.root)) == (False, "the mutation tooling is as before")
+    for path in mutate.TRIAL_PATHS:
+        before = tools.git(tools.root, "rev-parse", "HEAD")
+        tools.write(tools.root, path, "three\n")
+        after = tools.commit(tools.root)
+        assert mutate.trial_needed(before, after, root=tools.root) == (True, f"changed: {path}")
+    assert len({mutate.tooling(c, root=tools.root) for c in (tools.first, "HEAD")}) == 2
+
+
+def test_a_push_fetches_an_old_pin_its_submodule_lacks_and_runs_the_trial_with_no_commit_before(
+    tools,
+):  # fmt: skip
+    """The runner's submodule may hold only the new pin (a shallow clone): the old one is fetched
+    by its commit. A push with no commit before it (a new branch) runs the trial."""
+    after = tools.repin("skills/mutation/mutate.py")
+    shallow = tools.root / "agents"
+    subprocess.run(["rm", "-rf", str(shallow)], check=True)
+    tools.git(tools.root, "clone", "-q", "--depth", "1", f"file://{tools.origin}", str(shallow))
+    pinned = tools.git(tools.root, "rev-parse", "HEAD:agents")
+    assert tools.git(shallow, "rev-parse", "HEAD") == pinned
+    assert tools.needed(after) == (True, "changed: agents/skills/mutation")
+    assert mutate.trial_needed("0" * 40, after, root=tools.root) == (
+        True, "no commit before this push to compare with",
+    )  # fmt: skip
+
+
+class FakeGh:
+    """gh as the gate reads it: the artifacts named for a tooling, and each run's state."""
+
+    def __init__(self, artifacts=(), runs=None):
+        self.artifacts, self.runs, self.calls = list(artifacts), runs or {}, []
+
+    def __call__(self, *args: str) -> str:
+        self.calls.append(args)
+        if args[0] == "api":
+            name = re.search(r"name=([^&]+)", args[1]).group(1)
+            listed = [a for a in self.artifacts if a["name"] == name]
+            return json.dumps({"total_count": len(listed), "artifacts": listed})
+        assert args[:2] == ("run", "view")
+        status, conclusion = self.runs[args[2]]
+        url = f"https://github.com/MojoKata/MoolaKata/actions/runs/{args[2]}"
+        return json.dumps({"status": status, "conclusion": conclusion, "url": url})
+
+
+def trial(run: int, tool="abc", branch="main") -> dict:
+    return {"name": f"{mutate.ARTIFACT}{tool}",
+            "workflow_run": {"id": run, "head_branch": branch}}  # fmt: skip
+
+
+def test_the_gate_goes_ahead_on_mains_latest_finished_trial_for_this_tooling_passed():
+    """Main's newest trial that finished decides: one running or cancelled says nothing yet, a
+    branch's never counts, nor another tooling's."""
+    gh = FakeGh([trial(10), trial(12), trial(13), trial(14, branch="try"), trial(15, "other")],
+                {"10": ("completed", "failure"), "12": ("completed", "success"),
+                 "13": ("in_progress", None)})  # fmt: skip
+    assert mutate.gate("MojoKata/MoolaKata", "abc", gh) is None
+    assert gh.calls[0] == ("api", f"repos/MojoKata/MoolaKata/actions/artifacts?name="
+                                  f"{mutate.ARTIFACT}abc&per_page=100")  # fmt: skip
+    assert [c[2] for c in gh.calls[1:]] == ["13", "12"]
+    gh.runs["13"] = ("completed", "cancelled")
+    assert mutate.gate("MojoKata/MoolaKata", "abc", gh) is None
+
+
+def test_the_gate_refuses_with_the_trial_to_run_when_mains_latest_failed_or_there_is_none():
+    gh = FakeGh([trial(12), trial(13)], {"12": ("completed", "success"),
+                                         "13": ("completed", "failure")})  # fmt: skip
+    said = mutate.gate("MojoKata/MoolaKata", "abc", gh)
+    assert "main's latest trial of this tooling (abc) failed" in said
+    assert "https://github.com/MojoKata/MoolaKata/actions/runs/13" in said
+    assert "gh workflow run mutate.yml -R MojoKata/MoolaKata --ref main -f trial=true" in said
+    said = mutate.gate("MojoKata/MoolaKata", "abc", FakeGh([trial(14, branch="try")]))
+    assert "no trial of this tooling (abc) has passed on main" in said
+    assert "-f trial=true" in said
+    gh = FakeGh([trial(13)], {"13": ("queued", None)})
+    said = mutate.gate("MojoKata/MoolaKata", "abc", gh)
+    assert "one is under way: https://github.com/MojoKata/MoolaKata/actions/runs/13" in said
+
+
+def test_a_full_rest_or_jobs_run_is_gated_and_a_trial_changed_or_push_run_is_not(
+    tools, tmp_path, monkeypatch, capsys
+):  # fmt: skip
+    """`start` says what the workflow's run does, in its outputs; a gated run refused exits 2,
+    saying why, and runs nothing."""
+    out = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    tool = mutate.tooling("HEAD", root=tools.root)
+    passed = FakeGh([trial(12, tool)], {"12": ("completed", "success")})
+    none = FakeGh()
+
+    def start(*args, gh=none) -> tuple[int, dict]:
+        out.write_text("")
+        code = mutate.start(list(args), root=tools.root, gh=gh)
+        return code, dict(line.split("=", 1) for line in out.read_text().splitlines())
+
+    run = {"run": "true", "trial": "false", "tooling": tool}
+    assert start("--event", "workflow_dispatch") == (2, {})
+    assert "refused: no trial of this tooling" in capsys.readouterr().err
+    assert start("--event", "workflow_dispatch", "--rest", "41") == (2, {})
+    assert start("--event", "workflow_dispatch", "--jobs", "core-1") == (2, {})
+    assert start("--event", "workflow_dispatch", gh=passed) == (0, run)
+    assert start("--event", "workflow_dispatch", "--rest", "41", gh=passed) == (0, run)
+    calls = len(none.calls)
+    assert start("--event", "workflow_dispatch", "--changed", "abc123") == (0, run)
+    assert start("--event", "workflow_dispatch", "--trial") == (0, run | {"trial": "true"})
+    kept = (tools.root / "web" / ".dev" / "trial" / "tooling.txt").read_text()
+    assert f"tooling {tool}\n" in kept and "agents/skills/mutation " in kept
+    capsys.readouterr()
+    assert start("--event", "workflow_dispatch", "--trial", "--changed", "abc") == (2, {})
+    assert "a trial runs alone" in capsys.readouterr().err
+    assert start("--event", "push", "--before", tools.first) == (
+        0, {"run": "false", "trial": "false", "tooling": tool},
+    )  # fmt: skip
+    tools.write(tools.root, "web/server/mutation.toml", "two\n")
+    tools.commit(tools.root)
+    tool = mutate.tooling("HEAD", root=tools.root)
+    assert start("--event", "push", "--before", tools.first) == (
+        0, {"run": "true", "trial": "true", "tooling": tool},
+    )  # fmt: skip
+    assert len(none.calls) == calls, "only a full, rest or jobs run reads main's trials"
+
+
+def test_the_trial_runs_on_a_push_to_main_that_changes_the_tooling_and_by_hand_never_on_a_pr():
+    """The trial's paths are the tooling `trial_needed` compares; the first job decides, gates,
+    and keeps the trial's tooling by name for the gate; nothing else runs without it."""
+    import yaml
+
+    flow = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text())
+    on = flow[True]  # YAML reads the bare key `on` as true
+    assert set(on) == {"workflow_dispatch", "push"}
+    assert on["push"]["branches"] == ["main"]
+    assert sorted(on["push"]["paths"]) == sorted([*mutate.TRIAL_PATHS, mutate.SKILL[0]])
+    assert on["workflow_dispatch"]["inputs"]["trial"]["type"] == "boolean"
+    tooling = flow["jobs"]["tooling"]
+    assert tooling["permissions"]["actions"] == "read"
+    (checkout,) = [s for s in tooling["steps"] if "actions/checkout" in s.get("uses", "")]
+    assert checkout["with"]["fetch-depth"] == 0 and checkout["with"]["submodules"] is True
+    (step,) = [s for s in tooling["steps"] if s.get("id") == "start"]
+    assert "python -m moolakata.dev.mutate start" in step["run"]
+    for flag, given in [("--event", "github.event_name"), ("--before", "github.event.before"),
+                        ("--trial", "inputs.trial"), ("--rest", "inputs.rest"),
+                        ("--jobs", "inputs.jobs"), ("--changed", "inputs.changed")]:  # fmt: skip
+        (env,) = [k for k, v in step["env"].items() if given in v]
+        given_as = f"'{flag}'" in step["env"][env] and f" ${env} " in step["run"]
+        assert f'{flag} "${env}"' in step["run"] or given_as, flag
+    (keep,) = [s for s in tooling["steps"] if "upload-artifact" in s.get("uses", "")]
+    assert keep["if"] == "steps.start.outputs.trial == 'true'"
+    assert keep["with"]["name"] == mutate.ARTIFACT + "${{ steps.start.outputs.tooling }}"
+    assert keep["with"]["retention-days"] == 90
+    assert set(tooling["outputs"]) == {"run", "trial", "tooling"}
+    assert flow["jobs"]["map"]["needs"] == "tooling"
+    assert flow["jobs"]["map"]["if"] == "needs.tooling.outputs.run == 'true'"
+    plan = flow["jobs"]["plan"]
+    assert set(plan["needs"]) == {"tooling", "map"}
+    (step,) = [s for s in plan["steps"] if s.get("id") == "plan"]
+    assert step["env"]["TRIAL"].startswith("${{ needs.tooling.outputs.trial == 'true' && '--mod")
+    # One push's run never cancels another's (its trial), nor a run started by hand.
+    assert "github.event_name == 'push' && github.sha" in flow["concurrency"]["group"]

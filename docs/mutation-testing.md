@@ -236,7 +236,8 @@ job (1000), whether to run modules whose settled run is current too (no), the jo
 (14 of the account's 20, leaving room for pull requests' checks), and the jobs to run, by name
 (every one; a name only runs an earlier run's job again, which the same tree's plan names the
 same, and a split job's part runs its whole job again), or instead the earlier runs whose unrun
-changes to run (`rest`).
+changes to run (`rest`). Such a run starts only on tooling whose latest trial on `main` passed
+(*The tools' own trial*, below).
 
 1. **The test map** (6 jobs): the fast tests run once under coverage, each test's setup, call
    and teardown measured in a context named by its file (the skill's `mutation_testmap`
@@ -313,10 +314,32 @@ nothing is left unrun, then `gather`), and picks up where it stopped. `mutation-
 the procedure step by step, what the first baseline ran into and how each was settled, and how
 to make it again, whole or in part.
 
-A pull request that changes the workflow or these tools runs a trial on two small modules,
-`duration.py` and `ui/tokens.py` (which no test file imports), with a share small enough (2
-jobs at once, at least 20 changes a job) that one of them is split, so the whole chain is
-checked before it is merged.
+## The tools' own trial
+
+The trial runs the workflow's whole chain (the test map, the plan with its preflight, the jobs
+and their artifacts) on two small modules, `duration.py` and `ui/tokens.py` (which no test file
+imports), with a share small enough (2 jobs at once, at least 20 changes a job) that one of them
+is split. It takes about 40 minutes, and its result matters only when a run starts, so it runs
+after merge, not on pull requests:
+
+1. **On a push to `main` that changes the tooling**: the workflow, `mutation.toml`, MoolaKata's
+   entry (`dev/mutate.py`), or the skill's folder (`skills/mutation`) between the `agents`
+   submodule's old pin and its new one. A repin that changes only other skills runs none.
+2. **By hand**: Run workflow with **trial** ticked, or `gh workflow run mutate.yml -R
+   MojoKata/MoolaKata --ref main -f trial=true`. A trial takes no other input.
+
+The workflow's first job, `tooling` (`python -m moolakata.dev.mutate start`), names the tooling
+by one hash of those four parts as the commit holds them (the skill's folder by its tree in the
+pinned commit, the rest by their blobs), decides whether a push runs the trial, and keeps a
+trial's parts as its artifact, `trial-tooling-<hash>` (90 days).
+
+**The gate**: a full run, a `rest` run or a `jobs` run goes ahead only when main's latest
+finished trial of its tooling (the newest run on `main` holding that artifact, a cancelled one
+passed over) passed. Otherwise the `tooling` job fails before any other job starts, saying
+which trial to run, or that one is under way. The run's ref doesn't matter, only its tooling: a
+run on a fork's branch goes ahead when main's latest trial of the same tooling passed. A trial,
+and a `changed` run (a fix's few changes), are not gated.
+Pull requests keep the **mutation preflight** (below) and the tools' own tests.
 
 ## Tests a run can't use
 

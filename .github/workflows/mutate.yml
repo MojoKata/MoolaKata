@@ -15,8 +15,12 @@
 # so a test that can't collect there fails the run before any job starts. A runner's checkout is
 # a clean throwaway tree, so each job's mutmut runs in it (GitHub sets CI, the config's
 # in_place_env), with no worktree.
-# A pull request that changes this file or the tools runs a trial on two small modules. The
-# actions are pinned by commit and listed in the register (docs/dependencies.md).
+# The tools' own trial runs the chain on two small modules: on a push to main that changes the
+# tooling (this file, the config, MoolaKata's entry, or the skill's folder between the agents
+# submodule's old and new pins), and by hand. A full, `rest` or `jobs` run starts only on tooling
+# whose latest trial on main passed: the first job, `tooling`, decides both
+# (`python -m moolakata.dev.mutate start`). The actions are pinned by commit and listed in the
+# register (docs/dependencies.md).
 name: mutate
 
 on:
@@ -44,7 +48,13 @@ on:
       changed:
         description: "Instead, the changes on the lines written since this commit (a fix's run)"
         default: ""
-  pull_request:
+      trial:
+        description: "Instead, the tools' own trial on two small modules (on main, what lets the other runs start)"
+        type: boolean
+        default: false
+  # The tooling's paths; whether an `agents` repin changed the skill's folder, the first job says.
+  push:
+    branches: [main]
     paths:
       - .github/workflows/mutate.yml
       - agents
@@ -54,14 +64,64 @@ on:
 permissions:
   contents: read
 
+# A push's run has a group of its own, so it never cancels another push's trial (a push that
+# needs none would cancel the one before it), nor a run started by hand; a trial by hand never
+# cancels another run on its branch.
 concurrency:
-  group: mutate-${{ github.event.pull_request.number || github.ref }}
+  group: mutate-${{ github.event_name == 'push' && github.sha || github.ref }}${{ inputs.trial && '-trial' || '' }}
   cancel-in-progress: true
 
 jobs:
+  # What the run does: a push runs the trial only when the tooling changed; a full, `rest` or
+  # `jobs` run is refused unless main's latest trial of this tooling (its hash) passed. A trial
+  # keeps its tooling as an artifact named by that hash, which is how the gate finds it.
+  tooling:
+    name: tooling
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # main's trials, for the gate
+    outputs:
+      run: ${{ steps.start.outputs.run }}
+      trial: ${{ steps.start.outputs.trial }}
+      tooling: ${{ steps.start.outputs.tooling }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0 # the push's commit before, and the agents pin it held
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+        run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
+      - name: what the run does, and for a full, rest or jobs run whether main's trial of its tooling passed
+        id: start
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          TRIAL: ${{ inputs.trial && '--trial' || '' }}
+          REST: ${{ inputs.rest }}
+          JOBS: ${{ inputs.jobs }}
+          CHANGED: ${{ inputs.changed }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # shellcheck disable=SC2086 # the trial's flag is a word or none
+          web/dev.sh uv run --frozen python -m moolakata.dev.mutate start --event "$EVENT" \
+            --before "$BEFORE" $TRIAL --rest "$REST" --jobs "$JOBS" --changed "$CHANGED"
+      - name: the trial's tooling, for the gate
+        if: steps.start.outputs.trial == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial-tooling-${{ steps.start.outputs.tooling }}
+          path: web/.dev/trial/
+          include-hidden-files: true
+          retention-days: 90
+
   # The fast tests under coverage in six parts (MK_TEST_PART: every sixth test).
   map:
     name: test map ${{ matrix.part }} of 6
+    needs: tooling
+    if: needs.tooling.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -92,7 +152,7 @@ jobs:
   # The map, and the jobs: each a group of one area's modules.
   plan:
     name: plan
-    needs: map
+    needs: [tooling, map]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -133,7 +193,7 @@ jobs:
           JOBS: ${{ inputs.jobs && format('--jobs {0}', inputs.jobs) || '' }}
           PARALLEL: ${{ inputs.parallel || '14' }}
           # The trial's share is small enough that one of its modules is split.
-          TRIAL: ${{ github.event_name == 'pull_request' && '--modules moolakata/duration.py moolakata/ui/tokens.py --parallel 2 --least 20' || '' }}
+          TRIAL: ${{ needs.tooling.outputs.trial == 'true' && '--modules moolakata/duration.py moolakata/ui/tokens.py --parallel 2 --least 20' || '' }}
           REST: ${{ inputs.rest }}
           CHANGED: ${{ inputs.changed }}
           GH_TOKEN: ${{ github.token }}

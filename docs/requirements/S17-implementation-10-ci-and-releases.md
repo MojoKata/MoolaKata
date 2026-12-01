@@ -87,5 +87,9 @@
        its survivors are committed beside it (each with its module, function, line and diff),
        and an area whose modules two runs saw differently is not recorded. `web/dev.sh mutate
        baseline` runs the loop to its end (the run, the rounds for what it left, the records)
-       and `mutate stale` names the modules changed since their latest run. A pull request that
-       changes it or its tools runs it on two small modules.
+       and `mutate stale` names the modules changed since their latest run. Its trial, the
+       whole chain on two small modules, runs on a push to `main` that changes the workflow or
+       its tools (an `agents` repin only when the mutation skill's folder changed), and by
+       hand, never on a pull request; a full run, or a run of named jobs or of what earlier
+       runs left, starts only when main's latest finished trial of the same tooling passed,
+       and otherwise is refused before any job, naming the trial to run.
