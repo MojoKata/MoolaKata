@@ -157,7 +157,7 @@ def test_the_page_carries_its_figures():
     taxes = next(a for a in data["areas"] if a["area"] == "server/taxes")
     assert taxes["hardening"]["statements"] == 100 and taxes["hardening"]["open"] == 2
     assert [f["id"] for f in taxes["findings"]] == [5, 6, 7]
-    assert len(mutate.COUNTED) == 5
+    assert mutate.COUNTED == ("killed", "timeout", "survived", "no tests", "crashed", "not run")
 
 
 def test_a_run_s_times_flag_a_job_past_the_budget_and_uneven_parts():

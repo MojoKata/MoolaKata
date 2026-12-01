@@ -280,7 +280,8 @@ def data(history: list[dict], files: list[dict], repo: str, issues: list[dict]) 
                 "note": r.get("note", ""),
                 "found": r.get("found", []),
                 "catch": catch(r["first"]),
-                "changes": sum(r["first"][k] for k in mutate.COUNTED),
+                # A record from before an outcome was counted lacks it: none of that kind.
+                "changes": sum(r["first"].get(k, 0) for k in mutate.COUNTED),
                 "stale": [m for m in r["modules"] if runs.get(m, {}).get("stale")]
                 if r.get("pr")
                 else [m for m, b in r.get("first_content", {}).items() if blobs.get(m) != b],

@@ -21,7 +21,7 @@ def test_the_config_names_the_servers_layout_and_the_records_the_hardening_page_
     assert core.PACKAGE == "moolakata" and core.SCRATCH == paths.WEB / ".dev"
     assert mutate.RECORDS == core.RECORDS == paths.ROOT / "docs" / "hardening" / "mutation"
     assert core.REPO == "MojoKata/MoolaKata" and core.COMMAND == "web/dev.sh mutate"
-    assert len(mutate.COUNTED) == 5
+    assert mutate.COUNTED == ("killed", "timeout", "survived", "no tests", "crashed", "not run")
     flow = (paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text()
     assert "timeout 330m" in flow and core.JOB_MINUTES == 330
     assert "--workers 4" in flow and core.REST_WORKERS == 4
