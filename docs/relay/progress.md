@@ -164,3 +164,79 @@ Doubts:
 - `_until`'s date and age past-or-reached rules are pinned by a direct test (the clock would
   have to move past a saved end date to reach them through the API); the age one is also
   pinned through the API (an age reached this year saves the same as saving nothing).
+
+## Batch 5
+
+Files: `web/server/tests/test_projection_edges.py`: direct calls of `prepare` on projections
+saved through the API (helpers `_prepared`, `_my_assumptions`; nothing stubbed):
+`test_a_couples_retirement_plan_is_read_from_its_people_and_inputs` (the whole `Plan` of a
+couple's retirement on the owner's own assumptions: an until age of the second person, two
+incomes, one not inflating and one with `inflates` left out, no withdrawal, runs 200, the seed),
+`test_a_retirement_saves_until_the_year_before_it_and_runs_two_years_at_least` (retired long
+since, retiring in two years, in fifteen), `test_a_retirement_saving_until_a_date_reads_no_ones_age`,
+`test_an_education_plan_pays_schools_costs_from_its_start`,
+`test_a_savings_target_a_day_away_counts_that_day_of_its_year`,
+`test_a_bitcoin_model_draws_a_path_only_for_bitcoin_held` (a dollar of bitcoin, half crypto,
+no crypto, your assumption), and the bug's
+`test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused` (xfail, strict).
+
+Counts (103): killed 82, standing 0, queued 12, bug 9, still left 0.
+
+Queued:
+
+- `moolakata.projections.x_prepare__mutmut_4`: remove: `p.inputs or "{}"` never reads its fallback: `inputs` is a non-null column a save always writes as a JSON object; `json.loads(p.inputs)` would say so (`compute` has the same).
+- `moolakata.projections.x_prepare__mutmut_133`: equivalent: the `0` default of an until's `person` is read only for an until date, and `_until` reads no birth year for a date.
+- `moolakata.projections.x_prepare__mutmut_134`: equivalent: with no until, `_until` returns the default and reads no birth year, so whose it is can't matter.
+- `moolakata.projections.x_prepare__mutmut_147`: remove: `if retire_index > 1 else 0` restates `max(1, ...)`: `retire_index` is 1 at least, and `1 - 1` is 0 already; `retire_index - 1` would say so.
+- `moolakata.projections.x_prepare__mutmut_150`: remove: the same, as mutmut_147.
+- `moolakata.projections.x_prepare__mutmut_182`: remove: `min(..., len(people) - 1)` on an income's person restates the save's check (`_check_inputs`: person 0 to the people listed less one, and `people_of` gives every one or raises Unready); `people[int(item["person"])]` would say so.
+- `moolakata.projections.x_prepare__mutmut_338`: remove: an education goal's `last_part = 1.0` in its branch restates the `if p.goal in ("retirement", "education")` after the branches; keep one.
+- `moolakata.projections.x_prepare__mutmut_339`: remove: the same, as mutmut_338.
+- `moolakata.projections.x_prepare__mutmut_398`: remove: the same: "education" in the later tuple restates its branch's own `last_part = 1.0`.
+- `moolakata.projections.x_prepare__mutmut_399`: remove: the same, as mutmut_398.
+- `moolakata.projections.x_prepare__mutmut_428`: remove: `taxtables.figures(s, year)` passes what `figures` takes for none, `clock.today().year`; `taxtables.figures(s)` would say so (or keep it, and mark).
+- `moolakata.projections.x_prepare__mutmut_430`: remove: the same, as mutmut_428.
+
+Bug (one, nine survivors): the save takes an income row with its `person`, `fromAge` or
+`monthly` left out (`_check_inputs` refuses each blank, `required=True`, but not missing:
+`asked` isn't set for them), and `prepare` reads the missing one as person 0, age 67 or $0 a
+month, against R3.11. Test: `test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused`
+(xfail strict, one case per key). Once refused, these defaults are never read: `remove:`.
+
+- `moolakata.projections.x_prepare__mutmut_176`: bug: an income's missing `person` read as 0 (here `None`, a TypeError).
+- `moolakata.projections.x_prepare__mutmut_178`: bug: the same, as mutmut_176.
+- `moolakata.projections.x_prepare__mutmut_181`: bug: the same, read as person 1.
+- `moolakata.projections.x_prepare__mutmut_197`: bug: an income's missing `fromAge` read as 67 (here `None`).
+- `moolakata.projections.x_prepare__mutmut_199`: bug: the same, as mutmut_197.
+- `moolakata.projections.x_prepare__mutmut_203`: bug: the same, read as 68.
+- `moolakata.projections.x_prepare__mutmut_208`: bug: an income's missing `monthly` read as $0 (here `None`).
+- `moolakata.projections.x_prepare__mutmut_210`: bug: the same, as mutmut_208.
+- `moolakata.projections.x_prepare__mutmut_213`: bug: the same, read as $1.
+
+Also for the owner (coordinator's note 3), killed by a direct test of `prepare`'s result:
+
+- `moolakata.projections.x_prepare__mutmut_53`, `_54`, `_55`: remove: through `compute`, its
+  only caller, the starting `start_part`, `contribute_part` and `people` are never read:
+  `contribute_part` is set in every branch, `start_part` is read only for education, which
+  sets its own, and `people` only for retirement, which sets its own. Killed by the savings
+  test asserting a savings target names no people and keeps a whole year's start part.
+- `moolakata.projections.x_prepare__mutmut_159`: shape: killed by an until date with a
+  `person` past the people (`{"date": ..., "person": 1}` for one person), which the save takes
+  unchecked and nothing reads; `min(..., len(people) - 1)` keeps it from an IndexError. Refusing
+  a `person` beside a date (the KEYS rule: no input kept unread) would make the clamp a
+  `remove:` and drop `test_a_retirement_saving_until_a_date_reads_no_ones_age`.
+
+Tried each change before the proof against the new tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 82 killed, the 21 others survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46845944906`: killed 82, survived 21 (the 12 queued and the 9 of the bug).
+
+Doubts:
+
+- The couple's test compares `Plan.__dict__` whole with literal figures (fees by
+  `pytest.approx`, `0.1 / 100` not being exactly `0.001`); the seed is checked as
+  `engine.seed_of(id, stored inputs, str(start))`, which restates the call but is what fixes
+  a projection's fan.
+- The bug's fix is in `ui/projections.py` (`asked=True` on the three income keys, or a
+  missing key refused as a blank one is), not in `prepare`.
