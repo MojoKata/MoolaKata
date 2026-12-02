@@ -1,13 +1,17 @@
 """A budget's method, options and plan (requirements S7.1.3–S7.1.6, S7.2.1, S7.3.6)."""
 
 import datetime as dt
+from collections import Counter
+from decimal import Decimal
 
 import pytest
 from edits import budget_accounts, edit, giving_plan, make, new_id, plain, saved
 from test_accounts import add, new_account
 from test_budgets import month, plan, row, save_plan, setup_budget
 
-from moolakata import clock
+from moolakata import clock, ids
+from moolakata.budgets import plan as money_plan
+from moolakata.store.entities.accounts import Account, Category, Transaction
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -283,3 +287,80 @@ def test_a_plan_estimated_from_history(server, frozen):
     r = c.get(f"/ui/api/budgets/{b['id']}/estimate", params={"months": 6})
     car = {x["label"]: x for x in r.json()["items"]}["Transportation › Car insurance"]
     assert (car["amount"], car["cadence"], car["target"]) == ("95.00", "month", "1140.00")
+
+
+# ---------- where money comes from (S7.1.6), worked out unscoped as the server reads it ----------
+
+TODAY = dt.date(2026, 10, 20)
+
+
+class _Money:
+    """Accounts, categories and transactions made row by row, in an unscoped session."""
+
+    def __init__(self, s, owner):
+        self.s, self.owner = s, owner
+
+    def account(self, name):
+        a = Account(id=ids.new_id("Acct"), ownerId=self.owner, name=name, type="checking")
+        self.s.add(a)
+        self.s.flush()
+        return a.id
+
+    def category(self, name, kind):
+        c = Category(id=ids.new_id("Cat"), name=name, kind=kind)
+        self.s.add(c)
+        self.s.flush()
+        return c.id
+
+    def txn(self, acct, day, amount, cat=None, frm=None, gone=False):
+        """A transaction in `acct`; `frm` makes it a matched transfer with that account."""
+        amount = Decimal(amount)
+        kind = "transfer" if frm else "withdrawal" if amount < 0 else "deposit"
+        t = Transaction(id=ids.new_id("Txn"), accountId=acct, date=day, kind=kind, amount=amount,
+                        categoryId=cat)  # fmt: skip
+        self.s.add(t)
+        if frm:
+            o = Transaction(id=ids.new_id("Txn"), accountId=frm, date=day, kind="transfer",
+                            amount=-amount)  # fmt: skip
+            self.s.add(o)
+            self.s.flush()
+            t.transferId, o.transferId = o.id, t.id
+            if gone:
+                o.mark_deleted(None)
+        if gone:
+            t.mark_deleted(None)
+        self.s.flush()
+        return t
+
+
+def test_where_an_accounts_money_came_from_counts_its_transfers_in_since_a_day(unscoped):
+    """S7.1.6: where money moved into an account comes from is learned from its matched
+    transfers in, counted by the account each came from, from the day given on; never money
+    out, a transfer of nothing, a deleted one, one from before, or a deposit."""
+    w = _Money(*unscoped)
+    chk, sav, brk = w.account("Checking"), w.account("Savings"), w.account("Brokerage")
+    since = TODAY - money_plan.YEAR
+    w.txn(sav, since, "100", frm=chk)  # on the day itself
+    w.txn(sav, dt.date(2026, 3, 1), "1", frm=chk)  # a dollar
+    w.txn(sav, dt.date(2026, 4, 1), "0", frm=brk)
+    w.txn(sav, dt.date(2026, 5, 1), "-50", frm=brk)  # money out to it
+    w.txn(sav, dt.date(2026, 6, 1), "30", frm=brk, gone=True)
+    w.txn(sav, since - dt.timedelta(days=1), "40", frm=brk)
+    w.txn(sav, dt.date(2026, 7, 1), "20")
+    assert money_plan._transfers_in(w.s, sav, since) == Counter({chk: 2})
+
+
+def test_the_main_account_received_the_most_income_over_the_last_year(unscoped):
+    """S7.1.6: the budget's main account, the default where money comes from, is the one of its
+    accounts that received the most income over the year to today; spending is no income, and
+    an account that received none is never it."""
+    w = _Money(*unscoped)
+    pay, food = w.category("Paycheck", "income"), w.category("Groceries", "expense")
+    spends, big, small = w.account("Spending"), w.account("Big"), w.account("Small")
+    w.txn(spends, dt.date(2026, 9, 1), "-500", food)
+    w.txn(big, dt.date(2026, 9, 1), "100", pay)
+    w.txn(big, dt.date(2026, 9, 2), "-30", food)
+    w.txn(small, dt.date(2026, 9, 1), "60", pay)
+    w.txn(small, TODAY - money_plan.YEAR - dt.timedelta(days=1), "1000", pay)  # over a year ago
+    assert money_plan.main_account(w.s, [spends, big, small], TODAY) == big
+    assert money_plan.main_account(w.s, [spends], TODAY) is None

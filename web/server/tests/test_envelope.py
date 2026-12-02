@@ -706,3 +706,29 @@ def test_a_day_other_than_a_months_first_has_nothing_to_budget(unscoped):
     e.line(e.category("Food"), SEP, "100")
     day = dt.date(2026, 10, 15)
     assert e.month(day) == EnvelopeMonth(day, Decimal(0), Decimal(0), Decimal(0))
+
+
+def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_month(unscoped):
+    """S7.13.2, S7.3.2: what a card was paid in a month is every transfer into it from the
+    budget's own accounts, from the month's first day to its last, added up; never one from
+    outside the budget, a deleted one, one in another month, or a transfer between accounts
+    that aren't cards."""
+    e = _Envelopes(*unscoped, start=OCT)
+    chk, sav = e.account("Checking"), e.account("Savings", "savings")
+    visa, amex = e.account("Visa", "credit-card"), e.account("Amex", "credit-card")
+    other = Account(id=ids.new_id("Acct"), ownerId=e.owner, name="Other bank", type="checking")
+    e.s.add(other)
+    e.s.flush()
+    day = dt.date(2026, 10, 10)
+    e.txn(visa, OCT, "100", to=chk)  # the month's first day
+    e.txn(visa, dt.date(2026, 10, 31), "1", to=sav)  # its last, a dollar
+    e.txn(visa, dt.date(2026, 9, 30), "50", to=chk)
+    e.txn(visa, NOV, "60", to=chk)
+    e.txn(visa, day, "70", to=other)  # from outside the budget
+    e.txn(visa, day, "80", to=chk).mark_deleted(None)  # deleted from the card
+    e.txn(chk, day, "90", to=sav)  # into an account that isn't a card
+    e.txn(amex, day, "20")  # a refund, no transfer
+    e.s.flush()
+    inside = {chk.id, sav.id, visa.id, amex.id}
+    assert envelope._payments(e.s, [visa.id, amex.id], inside, OCT) == {visa.id: 101}
+    assert envelope._payments(e.s, [], inside, OCT) == {}
