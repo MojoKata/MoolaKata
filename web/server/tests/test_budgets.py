@@ -18,10 +18,24 @@ from edits import (
     share,
     terms,
 )
+from sqlalchemy import select
 from test_accounts import add, new_account
 
-from moolakata import clock
-from moolakata.budgets import Members, Span, Tree, account_ids, active_id, members, recurring
+from moolakata import clock, ids
+from moolakata.budgets import (
+    Members,
+    Span,
+    Tree,
+    _counted,
+    _counts,
+    account_ids,
+    active_id,
+    amounts,
+    members,
+    recurring,
+    tree,
+)
+from moolakata.store.entities.accounts import Account, Category, Split, Transaction
 from moolakata.store.entities.budgets import Budget
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
@@ -699,3 +713,162 @@ def test_a_category_whose_parent_is_not_in_the_tree_stands_on_its_own():
     assert t.label("Cat-c") == "Groceries"
     assert t.key("cash") == "Cat-cash"
     assert t.key("loans") is None
+
+
+# ---------- a budget's figures over its accounts (S7.3) ----------
+# Worked out as the server reads them (unscoped), so each filter here is the only one applied.
+
+SEP1, SEP30 = dt.date(2026, 9, 1), dt.date(2026, 9, 30)
+
+
+def _figures_world(s, owner):
+    """Checking, the budget's account; outside it Savings, a mortgage (Home) and a Wallet of
+    cash. Their ids by name, and the shipped categories' ids by key."""
+    acct = {}
+    for name, kind in (("Checking", "checking"), ("Savings", "savings"), ("Home", "mortgage"),
+                       ("Wallet", "cash")):  # fmt: skip
+        a = Account(id=ids.new_id("Acct"), ownerId=owner, name=name, type=kind)
+        s.add(a)
+        acct[name] = a.id
+    s.flush()
+    cat = {
+        c.builtIn: c.id for c in s.scalars(select(Category).where(Category.builtIn.is_not(None)))
+    }
+    return SimpleNamespace(**acct, cat=cat)
+
+
+def _txn(s, w, amount, day=dt.date(2026, 9, 10), category=None, to=None, parts=(), gone=False):
+    """A transaction in Checking; `to` makes it a matched transfer with that account, `parts`
+    its splits (category key, amount, deleted), `gone` deletes it."""
+    amount = Decimal(amount)
+    kind = "transfer" if to else "withdrawal" if amount <= 0 else "deposit"
+    t = Transaction(id=ids.new_id("Txn"), accountId=w.Checking, date=day, kind=kind,
+                    amount=amount, categoryId=category and w.cat[category])  # fmt: skip
+    s.add(t)
+    if to:
+        o = Transaction(id=ids.new_id("Txn"), accountId=to, date=day, kind="transfer",
+                        amount=-amount)  # fmt: skip
+        s.add(o)
+        s.flush()
+        t.transferId, o.transferId = o.id, t.id
+    s.flush()  # the transaction before its parts, which name it
+    for key, part, deleted in parts:
+        sp = Split(id=ids.new_id("Split"), transactionId=t.id, categoryId=w.cat[key],
+                   amount=Decimal(part))  # fmt: skip
+        if deleted:
+            sp.mark_deleted(None)
+        s.add(sp)
+    if gone:
+        t.mark_deleted(None)
+    s.flush()
+    return t
+
+
+def _named(w, totals):
+    """Totals by category key, for reading."""
+    keys = {v: k for k, v in w.cat.items()}
+    return {keys[c]: v for c, v in totals.items()}
+
+
+def test_figures_count_both_end_dates_and_no_deleted_transaction_or_part(unscoped):
+    """S7.3, R3.10: between two dates inclusive; a deleted transaction, or a part of a split
+    since deleted, is a correction and counts nowhere."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    _txn(s, w, "-10", SEP1, "food.groceries")
+    _txn(s, w, "-20", SEP30, "food.groceries")
+    _txn(s, w, "-40", dt.date(2026, 10, 1), "food.groceries")
+    _txn(s, w, "-80", dt.date(2026, 8, 31), "food.groceries")
+    _txn(s, w, "-160", category="food.groceries", gone=True)
+    _txn(s, w, "-100", parts=[("food.groceries", "-100", False), ("food.groceries", "-50", True)])
+    got = amounts(s, [w.Checking], SEP1, SEP30, tr=tree(s))
+    assert _named(w, got) == {"food.groceries": Decimal("-130")}
+
+
+def test_a_month_of_more_than_500_transactions_counts_each_ones_parts_once(unscoped):
+    """S7.3: every transaction's splits are read, however many there are, each once; with no
+    categories given, every category is read."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    for _ in range(501):
+        _txn(s, w, "-1", parts=[("food.groceries", "-1", False)])
+    assert _named(w, amounts(s, [w.Checking], SEP1, SEP30)) == {"food.groceries": Decimal("-501")}
+
+
+def test_a_payment_to_a_loan_the_viewer_cant_see_counts_whole_by_its_category_else_in_loans(
+    unscoped,
+):
+    """S7.1.1, S7.3.3: a payment to a loan hidden from the viewer counts whole, never split, in
+    its own category if that counts, else in Loans; each payment added to the others."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    for amount, category in (("-100", "housing.mortgage"), ("-50", "housing.mortgage"),
+                             ("-30", "transfer.loan"), ("-20", None)):  # fmt: skip
+        _txn(s, w, amount, category=category, to=w.Home)
+    moved = []
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, Tree(tree(s).by_id, loans=frozenset()))
+    assert _named(w, got) == {"housing.mortgage": Decimal("-150"), "loans": Decimal("-50")}
+    assert moved == []
+
+
+def test_only_money_out_to_a_loan_is_a_payment(unscoped):
+    """S7.3.2, S7.3.3: a transfer of nothing to a loan, or a draw from it however small, is no
+    payment: with no category it is listed to sort."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    nothing = _txn(s, w, "0", to=w.Home)
+    draw = _txn(s, w, "0.50", to=w.Home)
+    moved = []
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, Tree(tree(s).by_id, loans=frozenset()))
+    assert got == {}
+    assert sorted((m.transactionId, m.amount) for m in moved) == sorted(
+        [(nothing.id, Decimal("0")), (draw.id, Decimal("0.50"))]
+    )
+
+
+def test_a_split_counts_by_its_parts_and_a_transfer_category_never_counts(unscoped):
+    """S7.3: a split counts through its parts, a part or transaction in a transfer category
+    nowhere; a transfer out counted by any part is not listed to sort, one counted by none is."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    _txn(s, w, "-50", to=w.Savings,
+         parts=[("food.groceries", "-30", False), ("transfer.savings", "-20", False)])  # fmt: skip
+    _txn(s, w, "-70", category="transfer.savings")
+    unsorted = _txn(s, w, "-15", to=w.Savings, parts=[("transfer.savings", "-15", False)])
+    moved = []
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tree(s))
+    assert _named(w, got) == {"food.groceries": Decimal("-30")}
+    assert [(m.transactionId, m.amount) for m in moved] == [(unsorted.id, Decimal("-15"))]
+
+
+def test_cash_taken_out_to_a_cash_account_outside_the_budget_adds_up_as_cash_spent(unscoped):
+    """S7.3.2: each withdrawal to a cash account the budget doesn't count is spent, in Cash."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    _txn(s, w, "-40", to=w.Wallet)
+    _txn(s, w, "-60", to=w.Wallet)
+    moved = []
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tree(s))
+    assert _named(w, got) == {"cash": Decimal("-100")}
+    assert moved == []
+
+
+def test_spending_counts_less_what_is_to_be_paid_back_and_money_in_never_does():
+    """S2.9: what is to be paid back lowers spending, never below nothing; money in is never
+    lowered by it."""
+    assert _counted(Decimal("-10"), Decimal("4")) == Decimal("-6")
+    assert _counted(Decimal("-10"), Decimal("15")) == 0
+    assert _counted(Decimal("-10"), None) == Decimal("-10")
+    assert _counted(Decimal("0.50"), Decimal("0.50")) == Decimal("0.50")
+
+
+def test_a_category_counts_unless_it_is_a_transfer_or_not_in_the_tree():
+    """S7.3: transfer categories never count, nor one the tree doesn't hold (deleted)."""
+
+    def cat(kind):
+        return SimpleNamespace(id=f"Cat-{kind}", name=kind, parentId=None, builtIn=None, kind=kind)
+
+    t = Tree({"Cat-transfer": cat("transfer"), "Cat-expense": cat("expense")})
+    assert _counts(t, "Cat-expense")
+    assert not _counts(t, "Cat-transfer")
+    assert not _counts(t, "Cat-gone")
