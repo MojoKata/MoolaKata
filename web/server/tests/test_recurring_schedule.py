@@ -1,5 +1,5 @@
-"""A recurring series' schedule on the calendar (requirements S7.5.1) and *Cash before payday*
-as a running balance (S7.6.1)."""
+"""A recurring series (requirements S7.5), its schedule on the calendar (S7.5.1) and *Cash before
+payday* as a running balance (S7.6.1)."""
 
 import calendar
 import datetime as dt
@@ -16,9 +16,10 @@ from moolakata.budgets.recurring import LAST, Schedule
 d = dt.date
 
 
-def _t(day, amount, payee):
-    return SimpleNamespace(date=day, amount=Decimal(amount), payee=payee, accountId="a",
-                           transferId=None, instrumentId=None, categoryId=None)  # fmt: skip
+def _t(day, amount, payee, **more):
+    return SimpleNamespace(**{"date": day, "amount": Decimal(amount), "payee": payee,
+                              "accountId": "a", "transferId": None, "instrumentId": None,
+                              "categoryId": None, **more})  # fmt: skip
 
 
 # ---------- the generator ----------
@@ -111,6 +112,106 @@ def test_a_schedule_found_from_its_history_never_drifts(seed):
     assert len(ahead) >= len(truth), (kind, found.schedule)
     for want, got in zip(truth, ahead, strict=False):
         assert abs((got - want).days) <= jitter, (kind, found.schedule, want, got)
+
+
+# ---------- the series and its schedule found ----------
+
+
+def test_payees_that_differ_only_in_reference_numbers_and_punctuation_are_one_series():
+    """S7.5.1: the same payee, its reference numbers aside, however they are set off."""
+    payees = ["NETFLIX.COM 8843", "NETFLIX.COM*9921", "Netflix.com #1207"]
+    txns = [_t(d(2026, m, 3), "-15.49", p) for m, p in zip((8, 9, 10), payees, strict=True)]
+    (found,) = recurring.detect(txns, d(2026, 10, 20))
+    assert (found.payee, found.count, found.next) == ("Netflix.com #1207", 3, d(2026, 11, 3))
+
+
+def test_a_weekly_series_keeps_the_weekday_of_its_latest_payment():
+    """Every other payment a day late (a Thursday for a Wednesday): the schedule steps from the
+    latest one, so the next is the Wednesday after it."""
+    paid = [d(2026, 9, 2), d(2026, 9, 10), d(2026, 9, 16), d(2026, 9, 24), d(2026, 9, 30)]
+    (found,) = recurring.detect([_t(x, "-40.00", "Lessons") for x in paid], d(2026, 10, 1))
+    assert found.every == "week" and found.next == d(2026, 10, 7)
+    assert found.schedule.between(d(2026, 10, 1), d(2026, 10, 31)) == [
+        d(2026, 10, 7), d(2026, 10, 14), d(2026, 10, 21), d(2026, 10, 28),
+    ]  # fmt: skip
+
+
+def test_a_bill_moved_to_another_day_is_expected_on_its_latest_day_from_its_last_six():
+    """The most recent six dates count, a tie going to the latest (S7.5.1): three on the 10th
+    and three since on the 20th, the 10th's older fourth left out, is the 20th."""
+    paid = [d(2026, m, 10) for m in (1, 2, 3, 4)] + [d(2026, m, 20) for m in (5, 6, 7)]
+    (found,) = recurring.detect([_t(x, "-85.00", "City Water") for x in paid], d(2026, 8, 1))
+    assert found.every == "month" and found.next == d(2026, 8, 20)
+    assert found.schedule.between(d(2026, 8, 1), d(2026, 10, 31)) == [
+        d(2026, 8, 20), d(2026, 9, 20), d(2026, 10, 20),
+    ]  # fmt: skip
+
+
+def test_twice_a_month_keeps_both_days_after_a_skipped_payment():
+    """The 1st and the 15th, the 1st of November skipped: the last two payments both on the
+    15th, it still comes on the 1st and the 15th."""
+    paid = [d(2026, m, day) for m in range(6, 11) for day in (1, 15)] + [d(2026, 11, 15)]
+    (found,) = recurring.detect([_t(x, "-300.00", "Loan") for x in paid], d(2026, 11, 16))
+    assert found.every == "twice a month" and found.next == d(2026, 12, 1)
+    assert found.schedule.between(d(2026, 12, 1), d(2027, 1, 31)) == [
+        d(2026, 12, 1), d(2026, 12, 15), d(2027, 1, 1), d(2027, 1, 15),
+    ]  # fmt: skip
+
+
+def test_twice_a_month_now_paid_on_one_day_a_month_is_expected_on_that_day_only():
+    """Every 15 days to June, then on the 1st each month: still twice a month by its gaps, but
+    its six latest all fall on the 1st, so it comes on the 1st alone (not the 31st an older
+    payment fell on)."""
+    paid = [d(2026, 1, 1) + dt.timedelta(days=15 * i) for i in range(10)]
+    paid += [d(2026, m, 1) for m in range(6, 12)]
+    (found,) = recurring.detect([_t(x, "-250.00", "Tutor") for x in paid], d(2026, 11, 2))
+    assert found.every == "twice a month" and found.next == d(2026, 12, 1)
+    assert found.schedule.between(d(2026, 11, 2), d(2027, 1, 31)) == [
+        d(2026, 12, 1), d(2027, 1, 1),
+    ]  # fmt: skip
+
+
+def test_quarterly_and_yearly_series_come_every_quarter_and_every_year():
+    quarterly = [d(2025, 5, 10), d(2025, 8, 10), d(2025, 11, 10), d(2026, 2, 10), d(2026, 5, 10)]
+    (q,) = recurring.detect([_t(x, "-210.00", "Insurance") for x in quarterly], d(2026, 6, 1))
+    assert q.every == "quarter" and q.next == d(2026, 8, 10)
+    assert q.schedule.between(d(2026, 6, 1), d(2027, 6, 1)) == [
+        d(2026, 8, 10), d(2026, 11, 10), d(2027, 2, 10), d(2027, 5, 10),
+    ]  # fmt: skip
+    yearly = [d(y, 3, 5) for y in (2023, 2024, 2025, 2026)]
+    (y,) = recurring.detect([_t(x, "-20.00", "Domain") for x in yearly], d(2026, 4, 1))
+    assert y.every == "year" and y.next == d(2027, 3, 5)
+    assert y.schedule.between(d(2026, 4, 1), d(2028, 12, 31)) == [d(2027, 3, 5), d(2028, 3, 5)]
+
+
+def test_a_late_payment_is_expected_today_until_the_day_it_is_missed():
+    """S7.6.1: rent due on the 1st with a monthly series' tolerance of 4 days: on the 7th, the
+    last day it is not yet missed, it is expected today; on the 8th it is missed and not
+    expected, only the next month's."""
+    txns = [_t(d(2026, m, 1), "-1200.00", "Rent") for m in range(4, 11)]
+    (late,) = recurring.detect(txns, d(2026, 11, 7))
+    assert (late.next, late.tolerance, late.missed) == (d(2026, 11, 1), 4, False)
+    assert late.due(d(2026, 11, 7), d(2026, 12, 1)) == [d(2026, 11, 7), d(2026, 12, 1)]
+    (missed,) = recurring.detect(txns, d(2026, 11, 8))
+    assert missed.missed
+    assert missed.due(d(2026, 11, 8), d(2026, 12, 1)) == [d(2026, 12, 1)]
+
+
+def test_with_transfers_counted_a_series_keeps_its_latest_category_and_a_trade_is_none():
+    """S7.6.1: a regular top-up is a series once transfers count; a trade never is, and a
+    series keeps its latest transaction's category."""
+    top_ups = [_t(d(2026, m, 2), "500.00", "From Joint", transferId=f"Txn_{m}") for m in (7, 8, 9)]
+    bills = [_t(d(2026, m, 9), "-60.00", "Phone", categoryId=c)
+             for m, c in ((7, "Cat_old"), (8, "Cat_old"), (9, "Cat_phone"))]  # fmt: skip
+    trades = [
+        _t(d(2026, m, 15), "-100.00", "Brokerage", instrumentId="Instr_vti") for m in (7, 8, 9)
+    ]
+    seen = [recurring.WithTransfers(t) for t in top_ups + bills + trades]
+    found = recurring.detect(seen, d(2026, 9, 20))
+    assert [(x.payee, x.categoryId) for x in found] == [
+        ("From Joint", None),
+        ("Phone", "Cat_phone"),
+    ]
 
 
 # ---------- cash before payday ----------
