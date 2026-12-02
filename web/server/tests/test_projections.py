@@ -9,7 +9,7 @@ from edits import change, make, new_id, remove, saved, share
 from test_accounts import add, new_account
 
 from moolakata import alerts, clock
-from moolakata.projections import engine
+from moolakata.projections import assumptions, engine
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
 
@@ -275,11 +275,13 @@ US = "classes.usStocks"
         (f"{US}.return", "7", "Between −50% and 100%."),
         (f"{US}.return", True, "Between −50% and 100%."),
         (f"{US}.return", -51, "Between −50% and 100%."),
+        (f"{US}.return", 100.5, "Between −50% and 100%."),
         (f"{US}.return", float("nan"), "Between −50% and 100%."),
         (f"{US}.volatility", 201, "Between 0% and 200%."),
         (f"{US}.volatility", False, "Between 0% and 200%."),
         ("inflation", -1, "Between 0% and 20%."),
         ("inflation", True, "Between 0% and 20%."),
+        ("inflation", 20.5, "Between 0% and 20%."),
         ("educationInflation", "5", "Between 0% and 20%."),
         ("bitcoinModel", "moon", "Choose a model."),
         ("classes.gold", {"return": 5, "volatility": 10}, "An asset class's figures."),
@@ -341,6 +343,120 @@ def test_assumptions_saved_in_part_keep_the_shipped_rest(server, jane):
     assert got["classes"]["bonds"] == {"return": 4.5, "volatility": 6.0}
     assert "gold" not in got["classes"]
     assert (got["inflation"], got["educationInflation"]) == (3.0, 5.0)
+
+
+def _my_assumptions(c, **figures) -> dict:
+    """The user's own assumptions made: the shipped figures with `figures` laid over them."""
+    import copy
+
+    mine = copy.deepcopy(c.get("/ui/api/assumptions").json()["figures"])
+    mine.update(figures)
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": mine}}
+    return saved(c.post("/ui/api/save", json={"ops": [op]}))
+
+
+def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
+    """S6.3: returns from −50% to 100%, volatility from 0% to 200% and inflation from 0% to
+    20%, each bound itself taken; and every figure saved is the one read back, education
+    inflation and the bitcoin model among them."""
+    classes = jane.get("/ui/api/assumptions").json()["figures"]["classes"]
+    classes["usStocks"] = {"return": -50, "volatility": 0}
+    classes["intlStocks"] = {"return": 100, "volatility": 200}
+    figures = {"classes": classes, "inflation": 0, "educationInflation": 20,
+               "bitcoinModel": "powerLaw"}  # fmt: skip
+    _my_assumptions(jane, **figures)
+    assert jane.get("/ui/api/assumptions").json()["figures"] == figures
+    # The other bound of each inflation, changed in place.
+    mine = jane.get("/ui/api/assumptions").json()
+    got = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 20,
+                                                      "educationInflation": 0}))  # fmt: skip
+    assert (got["figures"]["inflation"], got["figures"]["educationInflation"]) == (20, 0)
+
+
+@pytest.mark.parametrize(
+    ("leave", "fields"),
+    [
+        # Without its classes, every class's figures are refused at their fields.
+        (
+            "classes",
+            [f"classes.{k}.{f}" for k in assumptions.CLASS_KEYS for f in ("return", "volatility")],
+        ),
+        # A class left out is refused at its figures.
+        ("usStocks", [f"{US}.return", f"{US}.volatility"]),
+    ],
+)
+def test_assumptions_leaving_out_a_class_are_refused_at_its_figures(jane, leave, fields):
+    """S6.3, R3.11: a class left out is never read as the shipped one or as none."""
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    if leave == "classes":
+        del figures["classes"]
+    else:
+        del figures["classes"][leave]
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    r = jane.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 422, r.text
+    assert [e["field"] for e in r.json()["errors"]] == [f"figures.{f}" for f in fields]
+
+
+def test_a_class_that_isnt_figures_leaves_the_rest_checked(jane):
+    """S6.3: a class that isn't a group of figures is refused at it, and the classes after it
+    are still checked, each refused at its own field."""
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    figures["classes"]["usStocks"] = 5
+    figures["classes"]["bonds"]["return"] = -51
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    r = jane.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["message"]) for e in r.json()["errors"]] == [
+        (f"figures.{US}", "An asset class's figures."),
+        ("figures.classes.bonds.return", "Between −50% and 100%."),
+    ]
+
+
+def test_a_viewers_own_assumptions_never_work_out_anothers_projection(server, jane):
+    """S6.1, S6.3: one shared a projection sees it worked out on its owner's assumptions, never
+    on their own; its owner keeping the shipped ones, so does the viewer."""
+    p = retirement(jane)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    _my_assumptions(johns, inflation=1.0)
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert theirs["assumptions"] == mine["assumptions"]
+    assert theirs["assumptions"]["inflation"] == 2.5
+    assert theirs["percentiles"] == mine["percentiles"]
+
+
+@pytest.mark.xfail(strict=True, reason="mutation bug: a viewer sees a shared projection worked "
+                   "out on the shipped assumptions, not its owner's")  # fmt: skip
+def test_one_shared_a_projection_sees_it_worked_out_on_its_owners_assumptions(server, jane):
+    """S6.1: a viewer sees its results, which are its owner's: worked out on its owner's own
+    assumptions (S6.3), the live ones, not one they gave up, nor the viewer's own."""
+    gone = _my_assumptions(jane, inflation=3.0)
+    assert remove(jane, "Asmpt", gone).status_code == 200
+    _my_assumptions(jane, inflation=4.0)
+    p = retirement(jane)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    _my_assumptions(johns, inflation=1.0)
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert mine["assumptions"]["inflation"] == 4.0
+    assert theirs["assumptions"] == mine["assumptions"]
+    assert theirs["percentiles"] == mine["percentiles"]
+
+
+def test_projections_are_listed_by_name(jane):
+    """The projections a user reads are listed by name, whatever order they were made in."""
+    for name in ("Zeta", "Alpha", "Mid"):
+        typed = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+        goal = {"target": 5000, "date": "2030-01-01", "monthly": 50, "fees": 0.1}
+        r = make(jane, "Prjct", name=name, goal="savings", builtOn=typed, inputs=goal)
+        assert r.status_code == 200, r.text
+    items = jane.get("/ui/api/projections").json()["items"]
+    assert [i["name"] for i in items] == ["Alpha", "Mid", "Zeta"]
 
 
 def test_bitcoin_models_compare(server, jane):

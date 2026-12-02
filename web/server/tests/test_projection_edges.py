@@ -1728,6 +1728,19 @@ def test_your_assumption_is_no_published_model():
     assert bitcoin.scenarios("powerLaw", {}) is None
 
 
+def test_the_power_law_and_log_regression_price_a_year_at_its_middle():
+    """S6.3.1: the power law is A × (days since the genesis block)^n, the log regression
+    10^(a × ln(days) − b), a year's days counted to its July 1; at the shipped fits (S16.11)."""
+    from moolakata.projections import bitcoin
+
+    fits = {"btcPowerLaw": [1e-17, 5.8], "btcLogRegression": [2.66167155, 17.91837619]}
+    # Jan 3 to Jul 1, 2009: 28 + 28 + 31 + 30 + 31 + 30 + 1.
+    assert bitcoin.days_since_genesis(2009) == 179
+    assert bitcoin.days_since_genesis(2030) == 7849
+    assert bitcoin.power_law(2030, fits) == pytest.approx(388_976.27, rel=1e-8)
+    assert bitcoin.log_regression(2030, fits) == pytest.approx(895_098.17, rel=1e-8)
+
+
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
     """A savings target has no contribution, age or people to give: only what its model reads
     is asked for."""
