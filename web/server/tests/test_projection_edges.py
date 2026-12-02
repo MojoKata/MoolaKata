@@ -768,12 +768,22 @@ def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client
         ("etf", "BND", "Total Bond Market", "bonds"),
         ("etf", "VXUS", "Total International", "intlStocks"),
         ("stock", "AAPL", "Apple", "usStocks"),
+        # A bond is a bond by its class, though its name is its issuer's.
+        ("bond", "037833DX5", "Apple Inc 3.85% 05/04/2043", "bonds"),
+        # A fund's name alone says what it holds, its symbol on no list ...
+        ("etf", "XLRE", "Real Estate Select Sector SPDR", "realEstate"),
+        ("etf", "IUSB", "iShares Core Total USD Bond Market", "bonds"),
+        ("etf", "SCHF", "Schwab International Equity", "intlStocks"),
+        # ... and a symbol on a list alone, its name saying nothing.
+        ("etf", "VNQ", "Vanguard Index Funds", "realEstate"),
+        ("etf", "BND", "Vanguard Index Funds", "bonds"),
+        ("etf", "VXUS", "Vanguard Index Funds", "intlStocks"),
     ],
 )
 def test_a_holding_grows_by_its_class(cls, symbol, name, grows):
     """S6.4.2.2: cash and money-market funds are cash, bonds and bond funds bonds, crypto
     crypto, metals metals; an option isn't grown; other funds and shares are US stocks unless
-    their name says international or real estate."""
+    their name, or the symbol of a fund known by it, says international, bonds or real estate."""
     from moolakata.projections import asset_class
     from moolakata.store.entities.accounts import Instrument
 

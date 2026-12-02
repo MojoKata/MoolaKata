@@ -155,6 +155,43 @@ def test_built_on_accounts_starts_from_their_value(jane):
     assert r.json()["builtOnLabel"] == "Savings"
 
 
+SAVE = {"target": 20000, "date": "2028-01-01", "monthly": 250, "fees": 0.1}
+
+
+def test_built_on_a_portfolio_starts_from_its_accounts_only(jane):
+    """S6.1: a projection built on a portfolio starts from that portfolio's accounts, never
+    every account its owner holds, and is named by the portfolio."""
+    held = new_account(jane, name="Savings", type="savings")
+    add(jane, held["id"], "9000.00", "2026-10-01")
+    other = new_account(jane, name="Checking", type="checking")
+    add(jane, other["id"], "1000.00", "2026-10-01")
+    port = make(jane, "Portf", name="Nest egg", accountIds=[held["id"]])
+    assert port.status_code == 200, port.text
+    r = make(jane, "Prjct", name="Car", goal="savings",
+             builtOn={"kind": "portfolio", "id": port.json()["id"]}, inputs=SAVE)  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (r.json()["builtOnLabel"], r.json()["result"]["start"]) == (
+        "Portfolio: Nest egg",
+        Decimal("9000.00"),
+    )
+
+
+def test_built_on_several_accounts_is_named_by_their_count(jane):
+    """S6.1: one account names a projection by its name; two or more by how many."""
+    ids = []
+    for name, amount in (("Savings", "1000.00"), ("Checking", "2000.00")):
+        acct = new_account(jane, name=name, type="savings")
+        add(jane, acct["id"], amount, "2026-10-01")
+        ids.append(acct["id"])
+    r = make(jane, "Prjct", name="Car", goal="savings",
+             builtOn={"kind": "accounts", "ids": ids}, inputs=SAVE)  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (r.json()["builtOnLabel"], r.json()["result"]["start"]) == (
+        "2 accounts",
+        Decimal("3000.00"),
+    )
+
+
 def test_one_active_plan_per_subject_and_its_baseline(jane):
     a = retirement(jane)
     b = retirement(jane, contribution={"amount": 40000, "growth": 3})
