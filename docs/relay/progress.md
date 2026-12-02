@@ -953,3 +953,25 @@ Doubts:
 - An age reached in a savings target's date's own year is taken (`>` by year), as the code is;
   the test pins it. Say if "before the date" was meant strictly; then it is a bug.
 - The proof took about 65 minutes from the push (2:43 PM to 3:48 PM).
+
+## Batch 19
+
+Files: `web/server/tests/test_projection_edges.py`: new
+`test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds` (one overrides
+group, the whole error list: field, code and words for an inflation of 20.5, a key not
+overridden, a class MoolaKata has none of followed by two classes still checked, a return of
+−50.5 and of 100.5, a volatility of 200.5, a figure a class has none of) and
+`test_each_override_on_its_bounds_is_taken` (inflation 0 and 20, return −50 and 100, volatility
+0 and 200). Nothing stubbed.
+
+Counts (28): killed 28, standing 0, queued 0, bug 0, still left 0.
+
+Tried each change before the proof against the new tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): all 28
+killed. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46979443414`: killed 28.
+
+Doubts:
+
+- None on the outcomes. The proof took about 63 minutes from the push (3:54 PM to 4:57 PM).
