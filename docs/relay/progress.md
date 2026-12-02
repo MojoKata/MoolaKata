@@ -70,3 +70,31 @@ Doubts:
 - `_actual_6` (`sum(..., )` with no `ZERO` start) differs only when nothing counts against the line: `int` 0 for `Decimal("-0")`, equal everywhere, and the API's `Money` turns it into a Decimal; only a review's kept text (`_figures`, `str(r.actual)`, "0" for "-0") differs, compared only with text made the same way. Killed by asserting the result is a `Decimal`, as the function's `-> Decimal` and `Row.actual` say; if the owner would rather not pin a type, it is an `equivalent:` instead.
 - `other_halves`' test asks about 1000 ids, all but three of them ids no row has, so both chunk bounds (500 and 999) hold a real half; the `in_` filter (13) is killed by an unasked transaction staying out of the result, though through `amounts` (`others.get`) extra halves are never read; the filter keeps the read to the month's transfers, so no `remove:` is queued for it.
 - `test_each_payment_to_a_loan_counted_whole_adds_to_its_category` records a second, unscheduled payment (Oct 15) through `loan_payment`; its split is whatever the dialog's endpoint gives, unread while the loan counts whole.
+
+## Batch 4
+
+Files: `web/server/tests/test_budgets.py` (nine tests on `_month_view`: six through the API, a yearly line from January with its moves and never what is left out; a line that stops rolling over, its own overspending, unplanned spending of a dollar; a reserve at nothing is under and names where it is held; a line of its own on Gifts planned by it, not the gift plans, and Giving yearly, not rolled over; an envelope's overspending, projection and a reserve funded at exactly its target; the gift plans' envelope yearly, rolled over, with its move and card spending beyond what it held. Three called directly in an unscoped session on rows made there: every figure a Decimal when nothing counts; a line whose category was deleted shows no row and the lines after it still do; days left only while the month runs).
+
+Counts: killed 46, standing 0, queued 8, bug 0, still left 0 (54).
+
+- `moolakata.budgets.x__month_view__mutmut_34`: equivalent: `env = ""` is as falsy as None, and `env` is read only as `if env` / `… if env else …`.
+- `moolakata.budgets.x__month_view__mutmut_177`: equivalent: with no projection, `plan.monthly_contribution(s, None)` is `s.get(Projection, None)`, None (nothing loads for a null key), so the envelope row's projection is None either way.
+- `moolakata.budgets.x__month_view__mutmut_351`: equivalent: the same as 177, on a plain line's row.
+- `moolakata.budgets.x__month_view__mutmut_183`: equivalent: `or` asks `reserves.reserve` about a monthly line without a target too; `reserve` gives None for a month whose line has no target or isn't monthly, so the line falls through to the same row (only more queries). A yearly line with a target is refused at save (`target-invalid`).
+- `moolakata.budgets.x__month_view__mutmut_356`: remove: `planned_cats` is built and added to but never read in `_month_view`: a dead variable (`lines_now` is what the rows count against).
+- `moolakata.budgets.x__month_view__mutmut_593`: equivalent: `left`'s first sum without `ZERO`: with no monthly line its int 0 less `sum(..., ZERO)` is a Decimal 0 again; with lines the same sum.
+- `moolakata.budgets.x__month_view__mutmut_597`: equivalent: the unplanned sum without `ZERO` is subtracted from a Decimal, so `left` is the same Decimal.
+- `moolakata.budgets.x__month_view__mutmut_642`: equivalent: `max(1, …)` is reached only while today is in the month, when `(end − today).days + 1` is at least 1.
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.budgets.x__month_view__mutmut_106`: remove: `if cat_id not in tr.by_id: continue` restates the categories' own rule: the tree holds every category not deleted, and a category a plan line names can't be deleted (`categories.used`; a merge moves its lines), so no line names one missing from the tree. Killed by `test_a_line_whose_category_is_gone_shows_no_row_and_the_lines_after_it_still_do`, a line on a deleted category made directly.
+
+Proof: `donclaudio777/MoolaKata:46843914817`, killed 46, survived 8 (the eight queued above).
+
+Doubts:
+- Eight survivors (`_476`, `_489`, `_502`, `_535`, `_575`, `_587`, `_602`, and `_261`, a yearly line's moves) are `sum` without its `ZERO` start: an int 0 when nothing adds up, equal everywhere and turned into "0.00" by the API's `Money` and `_figures`' `:.2f`. Killed by `test_a_months_figures_are_money_even_when_nothing_counts` asserting each is a Decimal, as `Month` and `Row` declare, the same as batch 3's `_actual_6`; if the owner would rather not pin a type, these eight become `equivalent:`. `_593` and `_597`, on `left`, stay a Decimal either way, so they are queued above.
+- `_98` (`k not in now or k in tr.by_id`) is killed by a line on Gifts made before a gift plan: the save refuses a Gifts line while a plan sets that year (`planned-elsewhere`), not one made before the plan, so both can stand. The test states the line wins (one Gifts row, monthly, its own amount). If the owner wants the plan to win, or making a plan to ask about the line, that is a code change.
+- Days left has no wording in the requirements; the test names it as the Spent card's (S7.3.12).
+- The new API tests take 0.5 to 1.1 s each under two workers, like their neighbours (the gift envelope one 1.1 s).
+- Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): the 46 killed, the eight queued survived. The scratch copy is deleted. A first try ran the whole suite by mistake (an empty test list) for three minutes; I stopped it and its orphaned browser-test server by PID.
