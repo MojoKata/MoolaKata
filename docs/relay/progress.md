@@ -405,3 +405,23 @@ Doubts:
 - `_check_11`, `_19` to `_21` (the name refusal's words) survived though `test_a_copy_as_scenario_needs_a_method_and_a_name` asserts the same words: Copy as scenario checks the name itself (`copy_budget`), never through `_check`; only a budget's own save does. The new test asserts the words on a save.
 - The name's 80 characters have no requirement id (S7.1 names no length); the test cites none.
 - The tests stub nothing; each runs in about a second. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): six killed, `_add_accounts_9` survived. The scratch copy is deleted.
+
+## Batch 18
+
+Files: `web/server/tests/test_budgets.py` (two tests through the API: a user's first budget is the one they follow, and one made after it leaves that as it is (S7.12.1); making a budget is an Activity entry of kind `budget.created`, its maker as actor, about the budget, worded "Jane made the budget Household", beside the accounts' own `budget.updated` entry (S10.8)), `web/server/tests/test_budget_refusals.py` (one direct test of `_make_budget` on plain values: a method other than tracking or envelope is a 422 `method-invalid` "Tracking or envelope." with the one field error at `method`, raised before the session or caller is read).
+
+Counts: killed 37, standing 0, queued 2, bug 0, still left 0 (39).
+
+- `moolakata.ui.budgets.x__make_budget__mutmut_71`: equivalent: `owner=None` on the `budget.created` entry: its owner is its actor (`c.id` both), and Activity's access view lets a user read an entry as its actor or its owner alike (`u."userId" IN (e."actorId", e."ownerId")`, the same `mine`), others reading it by the budget it is about; nothing else reads `Activity.ownerId`. Same output.
+- `moolakata.ui.budgets.x__make_budget__mutmut_77`: equivalent: the same, `owner` left out (its default None).
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.ui.budgets.x__make_budget__mutmut_6` to `_32` (27 changes: the method guard's status, code, words and field error): remove: `_make_budget`'s method guard restates its one caller's record, `BudgetRecord.method: Literal["tracking", "envelope"]`, which the save refuses first (`test_a_budget_is_renamed_but_keeps_its_method` shows that refusal at `method`); Copy as scenario checks its method itself. Killed by `test_a_budget_is_made_only_as_tracking_or_envelope`; with the guard gone, that test goes.
+
+Proof: `donclaudio777/MoolaKata:46943806127`, killed 37, survived 2 (the two queued above).
+
+Doubts:
+- The record's own refusal of a method (the draft's `Literal`) may not carry the guard's code and words (`method-invalid`, "Tracking or envelope."); if the owner keeps the guard to give those words, the `remove:` line goes and the direct test stays as the rule's.
+- The Activity test pins the accounts' `budget.updated` entry too (it is in the same list); it changes if making a budget's accounts with it stops being an entry of its own.
+- The tests stub nothing; the API ones run in about a second each, the direct one in milliseconds. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 37 killed, `_71` and `_77` survived. The scratch copy is deleted.
