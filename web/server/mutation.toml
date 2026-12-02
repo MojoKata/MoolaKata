@@ -59,6 +59,9 @@ rest_minutes = 240
 rest_workers = 4
 matrix = 256  # GitHub's most jobs in one run; more wait for the next round
 
-# Tests unfit for a mutation run, each with why (a test file, or one test by its node id): they
-# fail under mutmut alone, so a run would drop them anyway.
+# Tests unfit for a mutation run, each with why (a test file, or one test by its node id, which
+# without its parameters names every one): they fail under mutmut alone, so a run would drop
+# them anyway.
 [unfit]
+"tests/test_import_corpus.py::test_sequences" = "unsteady in mutmut's CI stats session: the reader's worker fails to start now and then; not reproduced locally; see #703"
+"tests/test_import_corpus.py::test_the_file_makes_what_it_says" = "unsteady in mutmut's CI stats session: the reader's worker fails to start now and then; not reproduced locally; see #703"
