@@ -6,8 +6,9 @@ what reads the runs here (the hardening page, from the records) and for the conf
 It also says, as the mutate workflow's first job (`python -m moolakata.dev.mutate start`), what
 a run of that workflow does: a push to main runs the tools' own trial only when the tooling
 changed, and a full, `rest` or `jobs` run starts only on tooling whose latest trial on main
-passed (docs/mutation-testing.md, *The tools' own trial*). That belongs in the skill's script,
-from its config; it is here until the script takes it."""
+passed (docs/mutation-testing.md, *The tools' own trial*); and, as its plan
+(`python -m moolakata.dev.mutate changes`), the jobs of a `changes` run, the changes named.
+Both belong in the skill's script, from its config; they are here until the script takes them."""
 
 import argparse
 import hashlib
@@ -147,6 +148,7 @@ def start(argv: list[str], root: Path = paths.ROOT, gh: Gh | None = None) -> int
     p.add_argument("--rest", default="")
     p.add_argument("--jobs", default="")
     p.add_argument("--changed", default="")
+    p.add_argument("--changes", default="")
     p.add_argument("--repo", default=core.REPO)
     args = p.parse_args(argv)
     parts = tooling_parts("HEAD", root)
@@ -157,13 +159,20 @@ def start(argv: list[str], root: Path = paths.ROOT, gh: Gh | None = None) -> int
         trial, why = trial_needed(args.before, "HEAD", root)
         print(f"{'the trial runs' if trial else 'no trial'}: {why}")
     elif args.trial:
-        if args.rest or args.jobs or args.changed:
-            print("refused: a trial runs alone, without rest, jobs or changed", file=sys.stderr)
+        if args.rest or args.jobs or args.changed or args.changes:
+            print("refused: a trial runs alone, without rest, jobs, changed or changes",
+                  file=sys.stderr)  # fmt: skip
             return 2
         trial = True
+    elif args.changes and (args.rest or args.jobs or args.changed):
+        print("refused: changes runs alone, without rest, jobs or changed", file=sys.stderr)
+        return 2
     else:
         trial = False
-        if not args.changed:
+        # A `changed` or `changes` run is a few changes, a job or two: tooling that fails costs
+        # it little, and a branch changing the tooling can try it out only so (the gate reads
+        # main's trials alone).
+        if not (args.changed or args.changes):
             refused = gate(args.repo, tool, gh or core.gh_read)
             if refused:
                 print(f"refused: {refused}", file=sys.stderr)
@@ -185,10 +194,70 @@ def start(argv: list[str], root: Path = paths.ROOT, gh: Gh | None = None) -> int
     return 0
 
 
+def module_of(name: str, modules: dict[str, int]) -> str | None:
+    """The module a change's name is of (`moolakata.taxes.books.x_expected__mutmut_278`:
+    moolakata/taxes/books.py, a method's `xǁClassǁname__mutmut_3` too, a glob's alike), or
+    None when it names none."""
+    dotted, dot, _ = name.rpartition(".")
+    if not dot or "__mutmut_" not in name:
+        return None
+    path = dotted.replace(".", "/")
+    return next((m for m in (f"{path}.py", f"{path}/__init__.py") if m in modules), None)
+
+
+def changes_jobs(names: list[str]) -> tuple[list[dict], dict[str, list[str]], list[str]]:
+    """Jobs for the changes named, a module's at a time (its own tests alone, as a lane's
+    `run <module> --only-file` takes them), each of about the config's `changed_per_job`, dealt
+    out so one function's are spread; and the names of no module, which run nothing."""
+    modules = core.project_modules()
+    by_area: dict[str, dict[str, list[str]]] = {}
+    unknown = []
+    for name in dict.fromkeys(names):
+        m = module_of(name, modules)
+        if m is None:
+            unknown.append(name)
+            continue
+        by_area.setdefault(core.area_of(m), {}).setdefault(m, []).append(name)
+    jobs: list[dict] = []
+    named: dict[str, list[str]] = {}
+    for area, mods in sorted(by_area.items()):
+        k = 0
+        for m, these in sorted(mods.items()):
+            parts = max(1, -(-len(these) // core.CHANGED_PER_JOB))
+            for part in range(parts):
+                k += 1
+                job = f"{core.slug(area)}.n-{k}"
+                named[job] = sorted(these)[part::parts]
+                jobs.append({"name": job, "area": area, "lines": 0,
+                             "size": f"{len(named[job])} changes", "modules": m,
+                             "only": f"{job}.txt"})  # fmt: skip
+    return jobs, named, unknown
+
+
+def changes(argv: list[str]) -> int:
+    """The jobs of a `changes` run, as JSON, each one's changes written for `run --only-file`;
+    a name of no module refuses the run, so a slip in typing one doesn't pass for a run."""
+    p = argparse.ArgumentParser(prog="python -m moolakata.dev.mutate changes")
+    p.add_argument("names", nargs="+", help="mutmut's names of the changes, or globs")
+    p.add_argument("--rest-dir", default=str(core.SCRATCH / "rest"))
+    args = p.parse_args(argv)
+    names = [n for given in args.names for n in given.replace(",", " ").split()]
+    jobs, named, unknown = changes_jobs(names)
+    if unknown or not named:
+        print(f"refused: no module of {' '.join(unknown) or 'any name given'}", file=sys.stderr)
+        return 2
+    core.write_changes(Path(args.rest_dir), named)
+    print(json.dumps(jobs))
+    print(f"{len(jobs)} jobs, {sum(len(x) for x in named.values())} changes", file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["start"]:
         return start(argv[1:])
+    if argv[:1] == ["changes"]:
+        return changes(argv[1:])
     return core.main(argv)
 
 

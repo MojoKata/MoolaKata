@@ -145,6 +145,15 @@ def test_the_workflows_full_run_splits_its_jobs_by_its_parallel_and_the_trial_sp
     full = [x for x in step["run"].splitlines() if "--areas" in x]
     assert len(full) == 1 and '--parallel "$PARALLEL"' in full[0] and "--rest-dir" in full[0]
     assert full[0].index("--parallel") < full[0].index("$TRIAL"), "the trial's own share wins"
+    # A `changes` run's plan is MoolaKata's entry's, its names words (globs left to mutmut), and
+    # comes first: its jobs are the changes named, whatever else is given.
+    script = step["run"].replace("\\\n", " ")
+    assert step["env"]["CHANGES"] == "${{ inputs.changes }}" and "set -f" in script
+    (named,) = [x for x in script.splitlines() if "mutate changes" in x]
+    assert "python -m moolakata.dev.mutate changes $CHANGES " in named and "--rest-dir" in named
+    assert script.index('-n "$CHANGES"') < script.index('-n "$CHANGED"')
+    flow_on = flow[True]["workflow_dispatch"]["inputs"]
+    assert flow_on["changes"]["default"] == ""
     assert step["env"]["PARALLEL"] == "${{ inputs.parallel || '14' }}"
     assert "--parallel 2 --least" in step["env"]["TRIAL"]
     (upload,) = [s for s in plan["steps"] if s.get("with", {}).get("name") == "rest"]
@@ -360,7 +369,7 @@ def test_the_gate_refuses_with_the_trial_to_run_when_mains_latest_failed_or_ther
     assert "one is under way: https://github.com/MojoKata/MoolaKata/actions/runs/13" in said
 
 
-def test_a_full_rest_or_jobs_run_is_gated_and_a_trial_changed_or_push_run_is_not(
+def test_a_full_rest_or_jobs_run_is_gated_and_a_trial_changed_changes_or_push_run_is_not(
     tools, tmp_path, monkeypatch, capsys
 ):  # fmt: skip
     """`start` says what the workflow's run does, in its outputs; a gated run refused exits 2,
@@ -385,12 +394,18 @@ def test_a_full_rest_or_jobs_run_is_gated_and_a_trial_changed_or_push_run_is_not
     assert start("--event", "workflow_dispatch", "--rest", "41", gh=passed) == (0, run)
     calls = len(none.calls)
     assert start("--event", "workflow_dispatch", "--changed", "abc123") == (0, run)
+    assert start("--event", "workflow_dispatch", "--changes", "pkg.m.x_f__mutmut_1") == (0, run)
     assert start("--event", "workflow_dispatch", "--trial") == (0, run | {"trial": "true"})
     kept = (tools.root / "web" / ".dev" / "trial" / "tooling.txt").read_text()
     assert f"tooling {tool}\n" in kept and "agents/skills/mutation " in kept
     capsys.readouterr()
     assert start("--event", "workflow_dispatch", "--trial", "--changed", "abc") == (2, {})
     assert "a trial runs alone" in capsys.readouterr().err
+    assert start("--event", "workflow_dispatch", "--trial", "--changes", "a") == (2, {})
+    assert "a trial runs alone" in capsys.readouterr().err
+    for other in (["--rest", "41"], ["--jobs", "core-1"], ["--changed", "abc"]):
+        assert start("--event", "workflow_dispatch", "--changes", "a", *other) == (2, {})
+        assert "changes runs alone" in capsys.readouterr().err
     assert start("--event", "push", "--before", tools.first) == (
         0, {"run": "false", "trial": "false", "tooling": tool},
     )  # fmt: skip
@@ -401,6 +416,53 @@ def test_a_full_rest_or_jobs_run_is_gated_and_a_trial_changed_or_push_run_is_not
         0, {"run": "true", "trial": "true", "tooling": tool},
     )  # fmt: skip
     assert len(none.calls) == calls, "only a full, rest or jobs run reads main's trials"
+
+
+def test_a_changes_run_has_a_job_for_each_module_of_the_changes_it_names(tmp_path, capsys):
+    """mutmut's names say their module (a method's, and a package's own, too); each module's
+    changes are a job of their own, split past `changed_per_job` and dealt out, and written for
+    `run --only-file`; a name of no module refuses the run, which writes nothing."""
+    modules = {"moolakata/taxes/books.py": 9, "moolakata/auth/__init__.py": 9}
+    assert mutate.module_of("moolakata.taxes.books.x_expected__mutmut_278", modules) == (
+        "moolakata/taxes/books.py"
+    )  # fmt: skip
+    assert mutate.module_of("moolakata.taxes.books.xǁIssueǁ__init____mutmut_7", modules) == (
+        "moolakata/taxes/books.py"
+    )  # fmt: skip
+    assert mutate.module_of("moolakata.taxes.books.x_expected__mutmut_*", modules) == (
+        "moolakata/taxes/books.py"
+    )  # fmt: skip
+    assert mutate.module_of("moolakata.auth.x_logins__mutmut_1", modules) == (
+        "moolakata/auth/__init__.py"
+    )  # fmt: skip
+    assert mutate.module_of("moolakata.taxes.panels.x_f__mutmut_1", modules) is None
+    assert mutate.module_of("moolakata.taxes.books", modules) is None
+    assert mutate.module_of("books", modules) is None
+
+    books = [f"moolakata.taxes.books.x_expected__mutmut_{n}" for n in range(1, 151)]
+    users = ["moolakata.auth.users.x_by_login__mutmut_2", "moolakata.auth.users.x_take__mutmut_8"]
+    rest = tmp_path / "rest"
+    argv = ["changes", " ".join(books[:75]), ",".join(books[75:]), *users, users[0],
+            "--rest-dir", str(rest)]  # fmt: skip
+    assert mutate.main(argv) == 0
+    jobs = json.loads(capsys.readouterr().out)
+    assert [(j["name"], j["area"], j["modules"], j["size"]) for j in jobs] == [
+        ("auth.n-1", "server/auth", "moolakata/auth/users.py", "2 changes"),
+        ("taxes.n-1", "server/taxes", "moolakata/taxes/books.py", "75 changes"),
+        ("taxes.n-2", "server/taxes", "moolakata/taxes/books.py", "75 changes"),
+    ]
+    assert all(j["only"] == f"{j['name']}.txt" for j in jobs)
+    assert (rest / "auth.n-1.txt").read_text().split() == sorted(users)
+    one, two = ((rest / f"taxes.n-{k}.txt").read_text().split() for k in (1, 2))
+    assert sorted(one + two) == sorted(books) and one == sorted(books)[0::2]
+    assert core.source_of("taxes.n-2") == "taxes.n-2", "not taken for a rest round's job"
+
+    again = tmp_path / "again"
+    assert mutate.main(["changes", books[0], "moolakata.nowhere.x_f__mutmut_1", "--rest-dir",
+                        str(again)]) == 2  # fmt: skip
+    assert "no module of moolakata.nowhere.x_f__mutmut_1" in capsys.readouterr().err
+    assert mutate.main(["changes", " , ", "--rest-dir", str(again)]) == 2
+    assert not again.exists()
 
 
 def test_the_trial_runs_on_a_push_to_main_that_changes_the_tooling_and_by_hand_never_on_a_pr():
@@ -422,7 +484,8 @@ def test_the_trial_runs_on_a_push_to_main_that_changes_the_tooling_and_by_hand_n
     assert "python -m moolakata.dev.mutate start" in step["run"]
     for flag, given in [("--event", "github.event_name"), ("--before", "github.event.before"),
                         ("--trial", "inputs.trial"), ("--rest", "inputs.rest"),
-                        ("--jobs", "inputs.jobs"), ("--changed", "inputs.changed")]:  # fmt: skip
+                        ("--jobs", "inputs.jobs"), ("--changed", "inputs.changed"),
+                        ("--changes", "inputs.changes")]:  # fmt: skip
         (env,) = [k for k, v in step["env"].items() if given in v]
         given_as = f"'{flag}'" in step["env"][env] and f" ${env} " in step["run"]
         assert f'{flag} "${env}"' in step["run"] or given_as, flag
