@@ -1229,6 +1229,39 @@ def test_the_baselines_band_on_a_day_is_a_straight_line_between_its_yearly_point
     assert _on_baseline(base, start, dt.date(2030, 1, 1)) == (160, 1600, 16000)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a savings target's last baseline point is at its date, a part year "
+    "on, but the band places it a whole year on",
+)
+@pytest.mark.parametrize("day", [dt.date(2027, 6, 30), dt.date(2027, 7, 1)])
+def test_a_savings_targets_band_reaches_its_last_point_on_its_date(server, jane, day):
+    """S6.7.3, S6.4: a savings target's fan ends on its date, the last year counting only its
+    part up to it, so the band runs straight from the point before to that last point,
+    reaching it on the date. Made active on Oct 13, 2026 for Jul 1, 2027 (261 days), cash
+    growing 10% a year without spread: its median on Jul 1 is the last point, on Jun 30 260/261
+    of the way there, the band the 2% floor either side."""
+    from test_accounts import add, new_account
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    steady = {"overrides": {"classes": {"cash": {"return": 10, "volatility": 0}}}}
+    p = made(make(jane, "Prjct", name="Car", goal="savings",
+                  builtOn={"kind": "accounts", "ids": [cash["id"]]},
+                  inputs={"target": 50000, "date": "2027-07-01", "monthly": 0, "fees": 0,
+                          **steady}))  # fmt: skip
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    p50 = [Decimal(v) for v in _baseline(p)["p50"]]
+    assert len(p50) == 2 and p50[1] > p50[0]
+    clock.fix(dt.datetime(day.year, day.month, day.day, 12, tzinfo=dt.UTC))
+    t = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    mid = p50[0] + (p50[1] - p50[0]) * (day - T0.date()).days / 261
+    want = (mid * Decimal("0.98"), mid, mid * Decimal("1.02"))
+    got = t["band"][-1]
+    assert got[0] == day.isoformat()
+    assert all(abs(g - w) <= Decimal("0.01") for g, w in zip(got[1:], want, strict=True)), got
+
+
 @pytest.mark.parametrize(
     ("moves", "status", "alerted"),
     [
@@ -1739,6 +1772,101 @@ def test_the_power_law_and_log_regression_price_a_year_at_its_middle():
     assert bitcoin.days_since_genesis(2030) == 7849
     assert bitcoin.power_law(2030, fits) == pytest.approx(388_976.27, rel=1e-8)
     assert bitcoin.log_regression(2030, fits) == pytest.approx(895_098.17, rel=1e-8)
+
+
+def test_stock_to_flow_prices_a_year_by_its_supply_over_its_issuance():
+    """S6.3.1: stock-to-flow is e^a × (supply / new coins a year)^b, per coin: the supply
+    19.95M in 2026, 150,000 more a year, never past 21M; the new coins 3.125 a block, 52,560
+    blocks a year, halving every four years from 2024. At the shipped fit (S16.11)."""
+    import math
+
+    from moolakata.projections import bitcoin
+
+    fits = {"btcStockToFlow": [14.6, 3.3]}
+    a, b = math.exp(14.6), 3.3
+    # 2026: no halving since 2024's; 2030: one, the supply 600,000 more; 2040: four, and the
+    # supply at its cap, 21.15M short of it.
+    for year, supply, flow in ((2026, 19.95e6, 164_250.0), (2030, 20.55e6, 82_125.0),
+                               (2040, 21e6, 10_265.625)):  # fmt: skip
+        want = a * (supply / flow) ** b / supply
+        assert bitcoin.stock_to_flow(year, fits) == pytest.approx(want, rel=1e-12), year
+
+
+def test_a_targets_path_is_a_straight_line_on_a_log_scale_reaching_it_in_its_year():
+    """S6.3.1.6: a model with a target grows by the same factor each year from today's price
+    to reach it in its year, and has no price after; a target this year is today's price, and
+    one a year away is reached in that one year."""
+    from moolakata.projections import bitcoin
+
+    # 16 times over four years: twice each year.
+    path = [bitcoin.toward(100_000.0, 2026, 1_600_000.0, 2030, y) for y in range(2026, 2032)]
+    assert path == pytest.approx([100_000, 200_000, 400_000, 800_000, 1_600_000, None])
+    assert bitcoin.toward(100_000.0, 2029, 400_000.0, 2030, 2030) == pytest.approx(400_000)
+    assert bitcoin.toward(100_000.0, 2030, 400_000.0, 2030, 2030) == pytest.approx(100_000)
+
+
+def test_the_same_inputs_give_the_same_seed_in_every_process():
+    """S6.9: a scenario's figures are reproducible, so its seed is a fixed function of its
+    inputs (never of the process, as Python's own hash is): their keys in any order, a value
+    JSON can't write by its text, and other inputs another seed. The fixed values pin it."""
+    from moolakata.projections import engine
+
+    inputs = {"date": "2027-07-01", "target": 1000}
+    assert engine.seed_of("Prjct_1", inputs, "1000.00") == 395_111_422
+    assert engine.seed_of() == 1_330_892_193
+    backwards = {"target": 1000, "date": "2027-07-01"}
+    assert engine.seed_of("Prjct_1", backwards, "1000.00") == 395_111_422
+    assert engine.seed_of("Prjct_2", inputs, "1000.00") != 395_111_422
+    assert engine.seed_of(Decimal("1000.00"), dt.date(2027, 7, 1)) == engine.seed_of(
+        "1000.00", "2027-07-01"
+    )
+
+
+def test_a_models_growth_into_each_year_starts_from_today_not_grown():
+    """S6.4.2.3, S6.3.1.6: index 0 is 1, today's balance not grown; index t is year t's price
+    over year t − 1's; a year without a price, or after one without, has no growth."""
+    from moolakata.projections import engine
+
+    assert engine.growth_by_year([100.0]) == [1.0]
+    got = engine.growth_by_year([100.0, 150.0, 300.0, None, 600.0])
+    assert got == [1.0, 1.5, 2.0, None, None]
+
+
+def test_a_models_growth_followed_is_1_where_it_has_none():
+    """S6.3.1.6: of a model's growth, the years run are taken, a year it has none for is 1
+    and marked not followed."""
+    from moolakata.projections import engine
+
+    ratios, followed = engine._followed([1.0, 1.5, None, 2.0], 3)
+    assert ratios.tolist() == [1.0, 1.5, 1.0]
+    assert followed.tolist() == [True, True, False]
+
+
+def test_a_class_draws_its_mean_and_volatility_never_below_minus_100_percent():
+    """S6.4: a class's yearly returns are log-normal with its expected return as their mean
+    and its volatility as their spread, never a loss of more than all of it. A million draws
+    at the crypto assumption (8%, 65%) land within a fraction of a point of both."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    drawn = engine._lognormal(np.random.default_rng(7), 0.08, 0.65, (1_000_000,))
+    assert drawn.shape == (1_000_000,)
+    assert drawn.mean() == pytest.approx(0.08, abs=0.003)
+    assert drawn.std() == pytest.approx(0.65, abs=0.01)
+    assert drawn.min() > -1
+
+
+def test_a_class_with_no_volatility_returns_its_mean_exactly_and_draws_nothing():
+    """S6.4: with no volatility a class returns its expected return every year, exactly, and
+    takes nothing from the seeded draws, so the other classes draw as they would without it."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    rng = np.random.default_rng(7)
+    assert engine._lognormal(rng, 0.03, 0.0, (2, 3)).tolist() == [[0.03] * 3] * 2
+    assert rng.random() == np.random.default_rng(7).random()
 
 
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
