@@ -173,7 +173,7 @@ jobs:
     needs: tooling
     if: needs.tooling.outputs.run == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -188,7 +188,7 @@ jobs:
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
       - name: mutmut's stats, part ${{ matrix.part }} of 12
-        timeout-minutes: 40
+        timeout-minutes: 50
         continue-on-error: true
         env:
           PART: ${{ matrix.part }}

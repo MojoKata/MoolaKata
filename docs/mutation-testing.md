@@ -259,7 +259,7 @@ tooling whose latest trial on `main` passed (*The tools' own trial*, below).
    stats-merge`) for the jobs. A job lays them into its `mutants/`, where mutmut loads them and
    only lists its tests, and skips mutmut's clean run, which would rerun what the stats ran on
    the same commit (the skill's *Stats once per run*). A part takes 5 to 15 minutes; one that
-   fails or passes its 40 minutes (a test hung) leaves the run without the stage's stats, and
+   fails or passes its 50 minutes (a test hung) leaves the run without the stage's stats, and
    each job makes its own, with its clean run, as it would without the stage.
 3. **The plan**: first the preflight (below) collects every test file a job may use in
    `mutants/`, and a file that fails to collect fails the run there. Then `mutate plan` packs each area's modules into jobs of about the size, the
