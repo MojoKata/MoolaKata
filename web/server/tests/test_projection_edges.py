@@ -1799,3 +1799,104 @@ def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, ke
     default."""
     income = {k: v for k, v in RETIRE["income"][0].items() if k != key}
     refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
+
+
+# ---------- what `compute` sends (S6.2, S6.9)
+
+
+def test_an_unready_projection_is_still_named_by_what_it_is_built_on(jane):
+    """S6.1, S6.2.1: while it can't be worked out it still names what it is built on, as its
+    owner names it: their account's name."""
+    from test_accounts import add, new_account
+
+    acct = new_account(jane, name="Nest egg", type="savings")
+    add(jane, acct["id"], "1000.00", "2026-10-01")
+    p = made(_retire(jane, {"kind": "accounts", "ids": [acct["id"]]},
+                     people=[{"personId": "@jim", "retireAge": 62}]))  # fmt: skip
+    jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
+    saved(change(jane, "Persn", jim, birthYear=None))
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert got["result"]["answer"] is None and got["result"]["unready"]
+    assert got["builtOnLabel"] == got["result"]["builtOnLabel"] == "Nest egg"
+
+
+def test_one_shared_a_projection_is_named_only_the_left_out_accounts_shared_with_them(server, jane):
+    """S6.1, S6.4.2.2: what a projection leaves out is named, with its value, to its owner
+    whole, and to one it is shared with only where they can see the account."""
+    from edits import share, terms
+    from test_accounts import add, new_account
+    from test_assets import item
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    home = new_account(jane, name="Home", type="real-estate")
+    item(jane, home["id"], name="House", costBasis="300000")
+    loan = new_account(jane, name="Car loan", type="auto-loan")
+    saved(terms(jane, loan["id"], principal="20000", startDate="2026-01-01", termMonths=60,
+                rate="6"))  # fmt: skip
+    p = _saving(jane, "House", {"kind": "accounts", "ids": [cash["id"], home["id"], loan["id"]]})
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    assert share(jane, "account", home["id"], users={john.id: "read"}).status_code == 200
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]["leftOut"]
+    house = {"name": "House", "value": Decimal("300000.00")}
+    assert [x["name"] for x in mine] == ["House", "Car loan"] and mine[0] == house
+    johns = sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()
+    assert johns["result"]["leftOut"] == [house]
+
+
+def test_a_savings_answer_counts_a_target_met_exactly_as_reached(server, jane):
+    """S6.2.3, S6.9: a savings target's answer, whole: the chance of reaching it by the date,
+    a balance exactly at the target reaching it; the target, its date, the median by then, the
+    monthly saving and what would reach it. The fan goes out by percentile, nominal and real,
+    with the runs it drew and the seed that fixes it."""
+    still = {"overrides": {"classes": {"cash": {"return": 0, "volatility": 0}}}}
+    built = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    inputs = {"target": 1000, "date": "2029-06-30", "monthly": 0, "fees": 0, "runs": 100}
+    p = made(make(jane, "Prjct", name="Car", goal="savings", builtOn=built,
+                  inputs={**inputs, **still}))  # fmt: skip
+    res = p["result"]
+    k = Decimal("1000.00")
+    assert res["answer"] == {"kind": "savings", "chance": 1.0, "target": k,
+                             "date": "2029-06-30", "atTarget": k, "monthly": Decimal("0.00"),
+                             "neededMonthly": Decimal("0.00")}  # fmt: skip
+    assert list(res["real"]) == list(res["percentiles"]) == ["10", "25", "50", "75", "90"]
+    prep, _ = _prepared(server, p)
+    assert (res["runs"], res["seed"]) == (100, prep.plan.seed)
+
+
+def test_a_savings_target_of_nothing_is_certain(jane):
+    """S6.2.3: a target of nothing is reached whatever the runs, with nothing more to save."""
+    p = made(make(jane, "Prjct", name="Nothing", goal="savings", builtOn=TYPED,
+                  inputs={"target": 0, "date": "2029-06-30", **SPENT}))  # fmt: skip
+    a = p["result"]["answer"]
+    assert (a["chance"], a["neededMonthly"]) == (1.0, Decimal("0.00"))
+
+
+@pytest.mark.parametrize("model", ["saylor", "ark"])
+def test_a_model_with_cases_draws_its_bear_base_and_bull(server, jane, closes, model):
+    """S6.3.1.4: Saylor's and ARK's models give bear, base and bull cases: a projection
+    following one draws the three paths."""
+    _bitcoin(server)
+    assert set(_stack(jane, model)["result"]["scenarios"]) == {"bear", "base", "bull"}
+
+
+def test_a_retirement_past_its_horizon_gives_the_median_at_the_horizon(jane):
+    """S6.2.1: the answer's balance at retirement is the median the year the household
+    retires; a horizon age before that, the fan ends first, and it is the fan's last."""
+    res = made(_retire(jane, horizonAge=60))["result"]  # born 1979: 2039, retiring 2041
+    assert res["years"][-1] == 2039 and res["answer"]["retireYear"] == 2041
+    assert res["answer"]["atRetirement"] == res["percentiles"]["50"][-1]
+    assert res["percentiles"]["50"][-1] != res["percentiles"]["50"][-2]
+
+
+def test_a_figure_however_large_goes_out_to_the_cent():
+    """S6.9: a path may run past Decimal's usual 28 places: every whole dollar a float holds
+    is kept, to the cent."""
+    import sys
+
+    from moolakata.projections import _cents
+
+    big = sys.float_info.max
+    assert _cents(big) == Decimal(repr(big)) and _cents(1e30) == Decimal(10**30)
+    assert str(_cents(1e30)).endswith(".00")
