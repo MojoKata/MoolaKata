@@ -1869,6 +1869,93 @@ def test_a_class_with_no_volatility_returns_its_mean_exactly_and_draws_nothing()
     assert rng.random() == np.random.default_rng(7).random()
 
 
+def test_a_class_held_at_nothing_changes_nothing():
+    """S6.4.2.2: a typed mix may hold a class at 0%; it grows nothing and takes nothing from the
+    seeded draws, so the fan is the one without it, a class listed before the others too."""
+    from moolakata.projections import engine
+
+    def fan(weights):
+        plan = engine.Plan(start=1000.0, weights=weights,
+                           returns={"bonds": 0.04, "usStocks": 0.07},
+                           vols={"bonds": 0.06, "usStocks": 0.16}, inflation=0.0, fees=0.0,
+                           first_year=2026, years=4, runs=200, seed=7)  # fmt: skip
+        return engine.run(plan).percentiles
+
+    held = fan({"usStocks": 1.0})
+    assert fan({"bonds": 0.0, "usStocks": 1.0}) == held
+    assert held[50][-1] != 1000.0, "the stocks grow"
+
+
+def test_the_bitcoin_following_a_model_grows_by_it_on_average_spread_by_the_crypto_volatility():
+    """S6.3.1: each run's bitcoin grows each year by the model's growth on average, spread by
+    the crypto volatility in proportion, never losing more than all of it. A million runs at
+    the crypto assumption's 65%: a year the model doubles it, 100% on average, spread 130
+    points; a year it is flat, none on average, spread 65."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.08},
+                       vols={"crypto": 0.65}, inflation=0.0, fees=0.0, first_year=2026,
+                       years=3, crypto_path=[1.0, 2.0, 1.0])  # fmt: skip
+    drawn = engine._returns(plan, np.random.default_rng(7), 1_000_000)
+    assert drawn.shape == (1_000_000, 3)
+    doubled, flat = drawn[:, 1], drawn[:, 2]
+    assert doubled.mean() == pytest.approx(1.0, abs=0.006)
+    assert doubled.std() == pytest.approx(1.3, abs=0.02)
+    assert flat.mean() == pytest.approx(0.0, abs=0.003)
+    assert flat.std() == pytest.approx(0.65, abs=0.01)
+    assert drawn.min() > -1
+
+
+def test_a_models_path_is_followed_for_the_years_run_only():
+    """S6.3.1.6: a model's growth past the years a projection runs is not read, by its runs or
+    by its path at expected returns."""
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.1},
+                       vols={"crypto": 0.0}, inflation=0.0, fees=0.0, first_year=2026,
+                       years=2, crypto_path=[1.0, 2.0, 4.0])  # fmt: skip
+    r = engine.run(plan)
+    assert r.percentiles[50] == pytest.approx([100.0, 200.0])
+    assert r.expected == pytest.approx([100.0, 200.0])
+
+
+def test_the_expected_path_grows_each_class_by_its_expected_return():
+    """S6.4, S6.3.1.6: the path at expected returns grows each class by its share times its
+    expected return: the bitcoin following a model by the model's growth and the other coins by
+    the crypto assumption, then by the assumption alone after the model's last price."""
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"usStocks": 0.5, "crypto": 0.5},
+                       returns={"usStocks": 0.1, "crypto": 0.2},
+                       vols={"usStocks": 0.16, "crypto": 0.65}, inflation=0.0, fees=0.0,
+                       first_year=2026, years=3, crypto_path=[1.0, 2.0, None],
+                       bitcoin_share=0.5)  # fmt: skip
+    # The first year 0.5 × 10% + 0.5 × (half at the model's 100%, half at 20%): 35%; the second,
+    # past the model's last price, 0.5 × 10% + 0.5 × 20%: 15%.
+    assert engine.run(plan).expected == pytest.approx([100.0, 135.0, 155.25])
+
+
+def test_following_a_model_throughout_draws_from_the_seed_as_the_assumption_does():
+    """S6.9: with the bitcoin all of the crypto and the model priced every year, no other coin
+    is drawn by the crypto assumption, so the runs take as many draws as the assumption's would
+    and the classes after the crypto draw as they do under the assumption."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    def left(crypto_path):
+        plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.08},
+                           vols={"crypto": 0.65}, inflation=0.0, fees=0.0, first_year=2026,
+                           years=3, crypto_path=crypto_path)  # fmt: skip
+        rng = np.random.default_rng(7)
+        engine._returns(plan, rng, 10)
+        return rng.random()
+
+    assert left([1.0, 2.0, 2.0]) == left(None)
+
+
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
     """A savings target has no contribution, age or people to give: only what its model reads
     is asked for."""
