@@ -24,19 +24,25 @@ from test_accounts import add, new_account
 from moolakata import clock, ids
 from moolakata.budgets import (
     Members,
+    OtherHalf,
     Span,
     Tree,
+    _actual,
     _counted,
     _counts,
+    _state,
     account_ids,
     active_id,
     amounts,
+    lines,
     members,
+    other_halves,
     recurring,
     tree,
+    uncategorised,
 )
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
-from moolakata.store.entities.budgets import Budget
+from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLine
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -872,3 +878,151 @@ def test_a_category_counts_unless_it_is_a_transfer_or_not_in_the_tree():
     assert _counts(t, "Cat-expense")
     assert not _counts(t, "Cat-transfer")
     assert not _counts(t, "Cat-gone")
+
+
+def test_a_transfers_other_half_is_read_by_its_id_however_many_and_none_deleted(unscoped):
+    """S7.1.1, R3.10: each id asked about gives its half's account and type, and whether that
+    account was deleted since, past the first 500 ids too; a half deleted on its own is none,
+    and nothing not asked about is read."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    to_savings = _txn(s, w, "-10", to=w.Savings)
+    to_wallet = _txn(s, w, "-20", to=w.Wallet)
+    gone = _txn(s, w, "-30", to=w.Home)
+    s.get(Transaction, gone.transferId).mark_deleted(None)
+    s.get(Account, w.Wallet).mark_deleted(None)
+    _txn(s, w, "-40", category="food.groceries")
+    s.flush()
+    asked = [f"Txn_none{i}" for i in range(1000)]
+    asked[0], asked[500], asked[999] = gone.transferId, to_savings.transferId, to_wallet.transferId
+    assert other_halves(s, asked) == {
+        to_savings.transferId: OtherHalf(to_savings.transferId, w.Savings, "savings", False),
+        to_wallet.transferId: OtherHalf(to_wallet.transferId, w.Wallet, "cash", True),
+    }
+
+
+def test_each_payment_to_a_loan_counted_whole_adds_to_its_category(server, frozen):
+    """S1.9.7: a loan counted whole puts every payment in its category, each added to the
+    others."""
+    c, acct, cat, b = setup_budget(server)
+    loan = new_account(c, name="Car", type="auto-loan", institution="Ally")
+    whole = {"budgetCounting": "whole", "budgetCategoryId": cat["Transportation"]}
+    saved(terms(c, loan["id"], principal="20000", startDate="2026-09-01", termMonths=60,
+                rate="6", **whole))  # fmt: skip
+    saved(loan_payment(c, loan["id"], "2026-10-01", "386.66", from_account=acct["id"]))
+    saved(loan_payment(c, loan["id"], "2026-10-15", "100.00", from_account=acct["id"]))
+    v = month(c, b, "2026-10")
+    assert [(u["label"], u["spent"]) for u in v["unplanned"]] == [("Transportation", "486.66")]
+
+
+def test_a_split_loan_payment_counts_only_the_parts_it_has(server, frozen):
+    """S1.9.7.1: each part of a payment counts in the category the loan names for it; a part of
+    nothing (no PMI, no fees) counts in none."""
+    c, acct, cat, b = setup_budget(server)
+    loan = new_account(c, name="Home", type="mortgage", institution="Rocket")
+    saved(terms(c, loan["id"], principal="300000", startDate="2026-09-01", termMonths=360,
+                rate="6", escrowTax="300", escrowInsurance="100"))  # fmt: skip
+    saved(loan_payment(c, loan["id"], "2026-10-01", "2198.65", from_account=acct["id"]))
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        got = amounts(s, [acct["id"]], dt.date(2026, 10, 1), dt.date(2026, 10, 31),
+                      tr=tree(s, budget))  # fmt: skip
+    assert got == {
+        cat["Loan payments › Interest"]: Decimal("-1500.00"),
+        cat["Loan payments › Escrow"]: Decimal("-400.00"),
+        cat["Loan payments › Principal"]: Decimal("-298.65"),
+    }
+
+
+def test_a_month_counts_what_still_needs_a_category_in_its_accounts_and_dates(unscoped):
+    """S7.3.1, S7.4: between two dates inclusive, in the accounts asked about, never a deleted
+    transaction nor one the budget leaves out (S7.3.5); with no accounts, none."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    _txn(s, w, "-1", SEP1)
+    _txn(s, w, "-2", SEP30)
+    left_out = _txn(s, w, "-3")
+    _txn(s, w, "-4", dt.date(2026, 8, 31))
+    _txn(s, w, "-5", dt.date(2026, 10, 1))
+    _txn(s, w, "-6", gone=True)
+    _txn(s, w, "-7", category="food.groceries")
+    elsewhere = Transaction(id=ids.new_id("Txn"), accountId=w.Savings, date=SEP1,
+                            kind="withdrawal", amount=Decimal("-8"))  # fmt: skip
+    s.add(elsewhere)
+    s.flush()
+    assert uncategorised(s, [w.Checking], SEP1, SEP30, frozenset({left_out.id})) == 2
+    assert uncategorised(s, [w.Checking], SEP1, SEP30) == 3
+    assert uncategorised(s, [], SEP1, SEP30) == 0
+
+
+def _budget(s, owner):
+    b = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Household")
+    s.add(b)
+    s.flush()
+    return b
+
+
+def test_a_budgets_plan_lines_are_its_own_by_month_and_never_a_deleted_one(unscoped):
+    """S7.1.2, R3.10: a deleted plan line is a correction and holds in no month."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b, other = _budget(s, owner), _budget(s, owner)
+
+    def line(budget, month, gone=False):
+        ln = BudgetLine(id=ids.new_id("BdgLn"), budgetId=budget.id, fromMonth=month,
+                        categoryId=w.cat["food.groceries"], amount=Decimal(100))  # fmt: skip
+        if gone:
+            ln.mark_deleted(None)
+        s.add(ln)
+        return ln
+
+    oct_, sep = line(b, dt.date(2026, 10, 1)), line(b, SEP1)
+    line(b, dt.date(2026, 8, 1), gone=True)
+    line(other, SEP1)
+    s.flush()
+    assert [x.id for x in lines(s, b)] == [sep.id, oct_.id]
+
+
+def test_an_account_taken_out_by_a_deleted_row_counts_in_no_month(unscoped):
+    """S7.1.7, R3.10: a budget's account row deleted is a correction: the account counts in no
+    month. Worked out unscoped, so no access view hides the row."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=SEP1))
+    gone = BudgetAccount(budgetId=b.id, accountId=w.Savings, fromMonth=SEP1)
+    gone.mark_deleted(None)
+    s.add(gone)
+    s.flush()
+    assert members(s, b).ever() == [w.Checking]
+
+
+def test_a_line_is_compared_with_its_own_and_its_unplanned_childrens_money():
+    """S7.1.2: a line counts its category's money and its children's not planned on their own,
+    spending as positive, income as received; with none, a Decimal 0 like every figure."""
+
+    def cat(cid, kind, parent=None):
+        return SimpleNamespace(id=cid, name=cid, parentId=parent, builtIn=None, kind=kind)
+
+    t = Tree({c.id: c for c in (cat("Cat-food", "expense"), cat("Cat-groc", "expense", "Cat-food"),
+              cat("Cat-out", "expense", "Cat-food"), cat("Cat-pay", "income"))})  # fmt: skip
+    totals = {"Cat-food": Decimal(-10), "Cat-groc": Decimal(-30), "Cat-out": Decimal(-5),
+              "Cat-pay": Decimal(900)}  # fmt: skip
+    assert _actual(t, totals, "Cat-food", {"Cat-food", "Cat-out", "Cat-pay"}) == Decimal(40)
+    assert _actual(t, totals, "Cat-pay", {"Cat-food", "Cat-pay"}) == Decimal(900)
+    nothing = _actual(t, {}, "Cat-food", {"Cat-food"})
+    assert nothing == 0 and isinstance(nothing, Decimal)
+
+
+def test_a_lines_state_is_under_near_from_90_percent_or_over():
+    """S7.4: green under 90% of what is available, amber from 90%, red over; a line with
+    nothing available is over once anything is spent against it."""
+    assert _state(Decimal(0), Decimal(0)) == "under"
+    assert _state(Decimal(0), Decimal("0.01")) == "over"
+    assert _state(Decimal(-5), Decimal(0)) == "under"
+    assert _state(Decimal("0.50"), Decimal("0.45")) == "near"
+    assert _state(Decimal("0.50"), Decimal("0.44")) == "under"
+    assert _state(Decimal(100), Decimal(90)) == "near"
+    assert _state(Decimal(100), Decimal("89.99")) == "under"
+    assert _state(Decimal(100), Decimal(100)) == "near"
+    assert _state(Decimal(100), Decimal("100.01")) == "over"
