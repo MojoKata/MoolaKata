@@ -1,8 +1,12 @@
 # The mutation baseline (requirements S17.5.12, docs/mutation-testing.md): every server module's
 # mutation run on GitHub's standard runners, side by side, started by hand from the Actions tab.
-# First the fast tests run once in six parts under coverage, each test's file its context, and
-# the map of the test files that reach each module is made from them (a route module is reached
-# through HTTP, not imported); then the modules, area by area, are packed into jobs of about
+# First the fast tests run once in six parts under coverage, each test's setup, call and teardown
+# its context, and the map of the test files that reach each module is made from them (a route
+# module is reached through HTTP, not imported), with the tests that run each line, so a change
+# runs only the tests that run its lines. Beside them, mutmut's stats (each test's time and the
+# functions it reaches) are made once for the run, in twelve parts, every module mutated, and
+# merged for the jobs, which load them and skip mutmut's clean run instead of each making its
+# own. Then the modules, area by area, are packed into jobs of about
 # `size` code lines, a job of more changes than its share of the jobs at once (`parallel`) split
 # into jobs that each run some of them, and each job's run is kept as an artifact for
 # `web/dev.sh mutate gather`.
@@ -159,10 +163,42 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-  # The map, and the jobs: each a group of one area's modules.
+  # mutmut's stats, once for the run: every module mutated, the fast tests in twelve parts
+  # (MK_TEST_PART, the config's part_env), each part's kept for the plan to merge.
+  stats:
+    name: stats ${{ matrix.part }} of 12
+    needs: tooling
+    if: needs.tooling.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+        run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
+      - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
+        run: web/dev.sh setup
+      - name: mutmut's stats, part ${{ matrix.part }} of 12
+        env:
+          PART: ${{ matrix.part }}
+        run: web/dev.sh mutate stats --part "$PART/12" --out "$GITHUB_WORKSPACE/web/.dev/stats-parts" --workers 4 --limit 12
+      - name: the part's stats
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats-part-${{ matrix.part }}
+          path: web/.dev/stats-parts/
+          retention-days: 1
+
+  # The map, the stats merged, and the jobs: each a group of one area's modules.
   plan:
     name: plan
-    needs: [tooling, map]
+    needs: [tooling, map, stats]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -194,6 +230,14 @@ jobs:
           merge-multiple: true
       - name: the test map
         run: web/dev.sh mutate testmap
+      - name: the stats' parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: stats-part-*
+          path: web/.dev/stats-parts/
+          merge-multiple: true
+      - name: the stats, merged
+        run: web/dev.sh mutate stats-merge "$GITHUB_WORKSPACE/web/.dev/stats-parts" --out "$GITHUB_WORKSPACE/web/.dev/stats"
       - name: the jobs
         id: plan
         env:
@@ -224,11 +268,19 @@ jobs:
           echo "$jobs" | python3 -c 'import json,sys; [print(j["name"], j["size"], j["modules"]) for j in json.load(sys.stdin)]'
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
           echo "count=$(echo "$jobs" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" >> "$GITHUB_OUTPUT"
-      - name: the map, for the jobs
+      - name: the map and its lines, for the jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: testmap
-          path: web/.dev/testmap/map.json
+          path: |
+            web/.dev/testmap/map.json
+            web/.dev/testmap/lines/
+          retention-days: 7
+      - name: the stats, for the jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats
+          path: web/.dev/stats/
           retention-days: 7
       - name: each job's changes, for the jobs that run only some (split, rest, changed or changes)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -264,6 +316,11 @@ jobs:
         with:
           name: testmap
           path: web/.dev/testmap/
+      - name: the stats
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stats
+          path: web/.dev/stats/
       - name: the changes left unrun, this job's among them
         if: matrix.only
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -276,11 +333,12 @@ jobs:
           ONLY: ${{ matrix.only && format('--only-file {0}/web/.dev/rest/{1}', github.workspace, matrix.only) || '' }}
         run: |
           # Out of time (124) keeps what finished, for gather; any other failure fails the job,
-          # its artifact still kept. The map's path is whole: dev.sh runs from web/server.
+          # its artifact still kept. The map's and the stats' paths are whole: dev.sh runs from
+          # web/server.
           # shellcheck disable=SC2086 # the modules and the changes' file are words
           rc=0
           timeout 330m web/dev.sh mutate run $MODULES --map "$GITHUB_WORKSPACE/web/.dev/testmap/map.json" \
-            --workers 4 --limit 12 $ONLY || rc=$?
+            --stats "$GITHUB_WORKSPACE/web/.dev/stats" --workers 4 --limit 12 $ONLY || rc=$?
           if [ "$rc" = 124 ]; then echo "out of time: what finished is kept"; else exit "$rc"; fi
       - name: the run's outcomes, survivors and log
         if: always()
