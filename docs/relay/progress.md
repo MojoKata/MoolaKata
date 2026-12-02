@@ -98,3 +98,28 @@ Doubts:
 - Days left has no wording in the requirements; the test names it as the Spent card's (S7.3.12).
 - The new API tests take 0.5 to 1.1 s each under two workers, like their neighbours (the gift envelope one 1.1 s).
 - Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): the 46 killed, the eight queued survived. The scratch copy is deleted. A first try ran the whole suite by mistake (an empty test list) for three minutes; I stopped it and its orphaned browser-test server by PID.
+
+## Batch 5
+
+Files: `web/server/tests/test_budgets.py` (five tests: a line carries in only from the month its plan rolls over and never what is left out, `_month_view` called directly in an unscoped session; a month's cash flow from each income by name to each top category, largest first, only above nothing, and its income and spending money when nothing counts, both `cash_flow` called directly on rows made unscoped; a receiver's cash flow counts only the accounts and loans shared with them too and never what is left out, built through the API, then `cash_flow` called directly with each reader's id; a loan's whole-payment category deleted directly counts in no figure, cash flow and month, and the money around it still does).
+
+Counts: killed 26, standing 0, queued 5, bug 0, still left 0 (31).
+
+- `moolakata.budgets.x__carry__mutmut_8`: equivalent: `start > month` lets start == month through, but `_monthly` then reads no month (its first after its last) and the loop runs none, so ZERO either way.
+- `moolakata.budgets.x__carry__mutmut_24`: equivalent: totals read up to the month after; the loop reads only months before `month`, so the same carry (only more queries).
+- `moolakata.budgets.x__carry__mutmut_62`: equivalent: `_monthly` gives every month from the line's start to the month before, the only months the loop reads, so `totals.get`'s default is never used.
+- `moolakata.budgets.x__carry__mutmut_64`: equivalent: the same as 62, a `None` default never used.
+- `moolakata.budgets.x_cash_flow__mutmut_61`: equivalent: with income equal to spending, `Saved` is 0, and uses keep only what is above 0, so it never shows.
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.budgets.x__kind__mutmut_4`: remove: `if c` in `_kind` restates the categories' rule: every category a month's totals hold is in the tree (a transaction's or part's only when `_counts`, the shipped Loans and Cash keys, or one a loan names, which `categories.used` keeps from being deleted). Killed by `test_a_category_gone_since_counts_in_no_figure_and_every_other_still_does`, a loan's whole-payment category deleted directly.
+- `moolakata.budgets.x_cash_flow__mutmut_37`: remove: `if c is None: continue` in `cash_flow`, the same rule. Killed by the same test.
+
+Proof: `donclaudio777/MoolaKata:46853249658`, killed 26, survived 5 (the five queued above).
+
+Doubts:
+- `cash_flow_55` and `_60` (`sum` without `ZERO`) are killed by asserting income and spending are Decimals when nothing counts, as batches 3 and 4 did; if the owner would rather not pin a type, they become `equivalent:`.
+- `cash_flow_41`: sources are keyed by name, and names are unique only beside each other, so a top-level income category "Interest" and *Income › Interest* show as one source, their sum. The test pins that; if the owner wants them apart (by path), that is a code change.
+- The receiver test takes about 1.2 s run alone (2 s under two workers), like its loan neighbours (`test_a_matched_loan_payment_…` 1.2 s). John is made with `make_user` and never signed in; `cash_flow` is called with each reader's id rather than through the endpoint, which passes the caller's.
+- Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 26 killed, the five queued survived. The copy also needs `web/ui` linked at `<dir>/web/ui`: the app reads `web/ui/index.html` as it starts, so every API test fails on a copy without it. The scratch copy is deleted.
