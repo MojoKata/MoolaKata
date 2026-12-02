@@ -278,3 +278,54 @@ Doubts:
   2041. Whether a horizon before retirement should be refused instead is a `shape:` question
   for the owner; if refused, the clamp becomes a `remove:` and the test goes.
 - The left-out test takes about 1.5 s (five API saves and two shares), as its peers do.
+
+## Batch 7
+
+Files: `web/server/tests/test_projection_edges.py`, a new section "an education plan's
+school": `test_an_education_plan_pays_for_its_years_of_school_at_their_cost` (a direct call of
+`education_school` for a person made through the API, its whole result, every input given:
+a start age of 20 and one year of school at the public average; a first year given and the
+private average; a typed cost; nothing stubbed), and the bugs'
+`test_a_typed_cost_per_year_left_out_or_blank_is_refused` and
+`test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school` (xfail, strict).
+
+Counts (27): killed 16, standing 0, queued 8, bug 3, still left 0.
+
+Queued:
+
+- `moolakata.projections.x_education_school__mutmut_18`: equivalent: unread text: the `unscoped=` reason.
+- `moolakata.projections.x_education_school__mutmut_19`: equivalent: unread text: the same.
+- `moolakata.projections.x_education_school__mutmut_27`: shape: a start age left out or blank is saved and read as 18 (`_check_inputs` neither asks for it nor refuses a blank); keep 18 as the model's age school starts (S6.2.2 names none, the mockup has no field for it), or refuse it missing and blank as `test_a_blank_the_model_would_read_as_0_or_its_default_is_refused` does education's monthly and fees (R3.11), and then `remove:` the default.
+- `moolakata.projections.x_education_school__mutmut_47`: shape: a cost basis left out is saved and read as the public average, and a `cost` typed beside it is kept unread; keep the default, or refuse a missing basis (R3.11; KEYS: no input kept unread), and then `remove:` the default.
+- `moolakata.projections.x_education_school__mutmut_48`: shape: the same, as mutmut_47.
+- `moolakata.projections.x_education_school__mutmut_69`: remove: `taxtables.figures(s, year)` passes what `figures` takes for none: every caller's `year` is `clock.today().year`; as `prepare`'s mutmut_428 (batch 5).
+- `moolakata.projections.x_education_school__mutmut_71`: remove: the same, as mutmut_69.
+- `moolakata.projections.x_education_school__mutmut_100`: shape: years of school left out or blank are saved and read as 4 (S6.2.2: "the user sets the years of school"); keep the default, or refuse them missing and blank (R3.11), and then `remove:` the default.
+
+Bugs (two, three survivors):
+
+- `moolakata.projections.x_education_school__mutmut_39`: bug: an education plan for a beneficiary with no birth year and no first year of school is saved, and its school starts eight years on (`birth or year - 10`, plus 18), its figures shown as worked out, against R3.11 (the code's own "nothing stands in"); `_check_school_until` reads the same stand-in. Test: `test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school` (xfail strict: refused at Save naming them; a birth year cleared after a save would want the unready answer retirement gives). Once refused, the fallback is a `remove:`.
+- `moolakata.projections.x_education_school__mutmut_40`: bug: the same, as mutmut_39.
+- `moolakata.projections.x_education_school__mutmut_78`: bug: a typed cost basis with its cost left out or blank is saved (`_num(inputs, "cost", ...)`, neither required nor asked) and read as $0 a year, every year of school paid for already, against R3.11. Test: `test_a_typed_cost_per_year_left_out_or_blank_is_refused` (xfail strict, missing and null). The fix is in `ui/projections.py` (`cost` refused missing and blank when the basis is typed); then the `or 0` is a `remove:`.
+
+Also for the owner (coordinator's note 3), killed by the one-year case:
+
+- `moolakata.projections.x_education_school__mutmut_93`: remove: `max(1, ...)` on the years of
+  school restates the save's bound (`schoolYears` 1 to 12; a 0 or blank never reaches it, and
+  a missing one is read as 4); `int(inputs.get("schoolYears") or 4)` would say so.
+
+Tried each change before the proof against the new test and the education tests beside it,
+on a copy of `src/` in the scratchpad (the unchanged copy passing first): the 16 killed, the
+11 others survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46865719925`: killed 16, survived 11 (the 8 queued and the 3 of the bugs).
+
+Doubts:
+
+- The three defaults (start age 18, four years, the public average) are queued `shape:`
+  rather than pinned, as note 7 leans: `test_a_blank_the_model_would_read_as_0_or_its_default_is_refused`
+  states the rule they break, but lists only education's monthly and fees, so the code's
+  author may have meant them as defaults. The killing test gives every input, so it pins none
+  of them; only the first year's coming from the birth year (S6.2.2) is pinned.
+- The birth-year bug's test asserts only a 422 and the person named in an error, not its
+  field (`inputs.firstYear` or `inputs.beneficiary`): that's the fix's to choose.
