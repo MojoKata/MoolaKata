@@ -83,6 +83,30 @@ def test_a_change_to_an_unscoped_reads_reason_is_text_nothing_reads_and_its_othe
     assert not told("srv.db.tx(", "srv.db.tx(None, "), "a change to the read itself runs"
 
 
+def test_a_change_anywhere_in_a_log_calls_arguments_is_text_nothing_reads_and_the_call_runs():
+    """On the server's own code: alerts.py's log of a failed check, as mutmut changes it."""
+    unread = _unread()
+    source = (core.PROJECT / "src" / "moolakata" / "alerts.py").read_text()
+    call = 'log.exception("the alert check %s failed", fn.__name__)'
+    assert source.count(call) == 1
+
+    def told(new):
+        return unread.text_only(ast.parse(source), ast.parse(source.replace(call, new)),
+                                core.UNREAD)  # fmt: skip
+
+    changed = [
+        'log.exception("XXthe alert check %s failedXX", fn.__name__)',
+        'log.exception("the alert check %s failed", None)',
+        "log.exception(fn.__name__)",
+        'log.exception("the alert check %s failed", )',
+        'log.exception("the alert check %s failed", fn.__name__, exc_info=False)',
+    ]
+    for new in changed:
+        assert told(new), new
+    assert not told('log.debug("the alert check %s failed", fn.__name__)'), "another call"
+    assert not told("None"), "the call gone"
+
+
 def test_the_backfilled_records_name_files_that_exist():
     """Each record names modules of the server as it is."""
     for path in sorted(core.RECORDS.glob("*.json")):

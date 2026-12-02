@@ -217,11 +217,12 @@ the slow tests, the unfit list, the areas and the CI jobs' shape. It:
 (`moolakata.ledger.lots.x__consume__mutmut_*` for one function), still with a fresh map.
 
 A change to text nothing reads is not generated: one whose only difference is in the reason given
-to an unscoped read (`db.read(unscoped="...")`) or in the text of a log call (`log.info(...)`,
-and `logger.` and `logging.`'s `debug`, `info`, `warning`, `error` and `exception`), as
-`mutation.toml`'s `unread_text` names them. No test can tell such a change from the code, so it
-is dropped once mutmut has made the changes, before any runs: never run, never a survivor, and
-in no total (the skill's *Text nothing reads*).
+to an unscoped read (`db.read(unscoped="...")`), or anywhere in the arguments of a log call
+(`log.info(...)`, and `logger.` and `logging.`'s `debug`, `info`, `warning`, `error` and
+`exception`: its message, its values, `exc_info=`, `extra=`, any argument), as `mutation.toml`'s
+`unread_text` names them. Log calls are diagnostics, and no test is meant to tell such a change from
+the code, so it is dropped once mutmut has made the changes, before any runs: never run, never a
+survivor, and in no total (the skill's *Text nothing reads*).
 
 Each change ends in one of these:
 

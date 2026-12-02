@@ -33,8 +33,9 @@ install = [
     ["python3", "../ui/vendor/vendor.py", "extract"],
 ]
 
-# Text nothing reads, never mutated: an unscoped read's reason (`db.read(unscoped="...")`) and a
-# log's text. A change only to such a string is not generated, so it is neither run nor counted.
+# Text nothing reads, never mutated: an unscoped read's reason (`db.read(unscoped="...")`), and the
+# arguments of a logging call (diagnostics: its message, values and keywords alike). A change only
+# to these is not generated, so it is neither run nor counted.
 [unread_text]
 keywords = ["unscoped"]
 calls = [
