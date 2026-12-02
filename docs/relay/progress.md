@@ -343,3 +343,24 @@ Doubts:
 - `reserve_26` and `_27` can't be told apart by a yearly line with a target (the plan's save refuses a target on any line but a monthly one, `target-invalid`); they are killed instead by a month with a line without a target inside the run, which they read as a reserve's and fail on.
 - `reserve_82` (`heldInId` None) is killed by the direct test; month_view's row reads `r.heldInId`, so it is a real field, nothing queued.
 - `classify` is tested on plain values (a `Tree` and `Members` made directly, lines as `SimpleNamespace`): it is pure and reads nothing from the session, so no module internals are stubbed. `reserve` runs on real rows with `members` and `tree` read from them; its `moved` is passed as the dict `net_moves` would make. The new tests run in well under a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 29 killed, the four queued survived. The scratch copy is deleted.
+
+## Batch 15
+
+Files: `web/server/tests/test_reserves.py` (helpers `_in`, `_moved`, `_given`, `_reserves_world`, `_line`; two tests calling `held_in` directly in an unscoped session, every record a row: each account reserves are held in, never a deleted one nor a reserve held nowhere, counts its transactions to the month's last day (a dollar of interest on the 31st listed, a payment in January not), never a deleted one; a transfer in kept as the account's own in two parts takes both off moved in, a dollar kept counts as kept; a split deposit goes by its parts (a reserve's refund and landed money), what is given of it coming off its free; a transfer of nothing is listed nowhere and is no withdrawal; the balance is the account's at the month's end; an account with no transactions has Decimal sums (pinned by type); and a part kept off a transfer later changed to move money out, or nothing, is not taken off: moved in counts it whole).
+
+Counts: killed 25, standing 0, queued 6, bug 0, still left 0 (31).
+
+- `moolakata.budgets.reserves.x_held_in__mutmut_10`: equivalent: with `and`, a reserve held nowhere (a target, no `heldInId`) is grouped under None and `s.get(Account, None)` gives None (an SAWarning only), so it is skipped as now; a line with `heldInId` and no target makes no reserve (`reserve` gives None for a month without a target). Same output.
+- `moolakata.budgets.reserves.x_held_in__mutmut_97`: equivalent: `aid` is read in `classify` only by `other != aid`, and a transfer's other half is in another account (the save's `not-a-transfer`, `match_transfer`'s `accountId !=`); the only pairings within one account are a corporate action's and an option adjustment's legs, of 0, and a flow of 0 adds nothing, moved or own (a transfer is listed only above 0).
+- `moolakata.budgets.reserves.x_held_in__mutmut_109`: equivalent: `parts.get(t.id, None)`: a transaction without splits gets None in place of [], and `classify` reads `parts or [whole]`, so the same.
+- `moolakata.budgets.reserves.x_held_in__mutmut_111`: equivalent: the same, `parts.get(t.id, )`.
+- `moolakata.budgets.reserves.x_held_in__mutmut_114`: equivalent: `others` is keyed by transfer ids, so `""` and `"XXXX"` both miss for a transaction without a transfer.
+- `moolakata.budgets.reserves.x_held_in__mutmut_196`: equivalent: `rs` is never empty (`by_account` gets an account only by an append), so `total`'s sum never shows its start; it stays a Decimal.
+
+Proof: `donclaudio777/MoolaKata:46921735036`, killed 25, survived 6 (the six queued above).
+
+Doubts:
+- `_123` and `_128` (what is kept taken off money moved out, or off a transfer of nothing) are killed by a shape the giving save refuses at the time (`_give_landed`: `t.amount <= 0`), reached by keeping part of a transfer in and then changing its amount. The test pins today's answer (moved in counts it whole, nothing kept off); if the owner would rather call that shape impossible, both become `shape:` and the second test goes.
+- `_166`, `_218` (a transfer of nothing listed, counted a withdrawal) are pinned per the walk's decision that a zero-amount transfer counts nowhere; the code already does so.
+- `_120`, `_200`, `_207` are killed by asserting the sums' type for an account with no transactions (coordinator's note 9: Decimal results keep their type).
+- The tests stub nothing. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 25 killed, the six queued survived. The scratch copy is deleted.
