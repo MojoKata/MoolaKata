@@ -194,3 +194,23 @@ Doubts:
 - `_payments_11` is killed by a payment deleted from the card's half only, its checking half kept: `other_halves` drops a deleted half, so with both halves deleted the change can't show. `_transfers_in_11` is killed with both halves deleted (its second query reads the other half whatever its state).
 - `main_account`'s test avoids a tie between two accounts' income: which one wins a tie is the accounts' order as passed, which no requirement names; `_23` is killed by an account that received no income never being the main one.
 - The direct tests stub nothing; each takes well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 23 killed, the six queued survived. The scratch copy is deleted.
+
+## Batch 9
+
+Files: `web/server/tests/test_budget_plan.py` (three tests, and `_Money.account` takes an account type. `roles` called directly in an unscoped session on rows made there: each account's role is its budget's latest live record's choice, else learned from the budget's account that most often transfers into it, else the main account, never itself; another budget's choice and a deleted record count for nothing; a card's chosen paying account wins over its payments. Through the API: a percentage giving plan of a typed gross income plans Giving at that share of it, not of the income transactions. `monthly_contribution` called directly: a retirement plan's yearly contribution a twelfth a month and another goal's monthly, whole dollars rounded half up (S7.2.1), nothing put in is 0, a deleted projection (even active) or an inactive one none).
+
+Counts: killed 18, standing 0, queued 6, bug 0, still left 0 (24).
+
+- `moolakata.budgets.plan.x_planned_elsewhere__mutmut_24`: equivalent: the Gifts sum without `ZERO` runs only `if plans`, so it adds at least one `… or ZERO`, a Decimal; `0 + Decimal` is the same Decimal.
+- `moolakata.budgets.plan.x_planned_elsewhere__mutmut_56`: remove: `giving.givers` never reads its session (`s`): it gives `[user_id]` without a plan, else `[plan.ownerId]`; the parameter could go (giving module).
+- `moolakata.budgets.plan.x_planned_elsewhere__mutmut_57`: equivalent: `givers(s, None, b.ownerId)` gives `[b.ownerId]`, and the guard above (`plan.ownerId == b.ownerId`) makes the plan's `[plan.ownerId]` the same.
+- `moolakata.budgets.plan.x_planned_elsewhere__mutmut_58`: equivalent: `givers(s, plan, None)` reads only `plan.ownerId` for a plan; the same list.
+- `moolakata.budgets.plan.x_monthly_contribution__mutmut_13`: remove: `p.inputs or "{}"`: the column is NOT NULL with a server default `'{}'`, and every save writes a dict's JSON (`exactjson.dumps(body.inputs)`), so `inputs` is never empty (coordinator's note 7: not pinned).
+- `moolakata.budgets.plan.x_monthly_contribution__mutmut_28`: equivalent: a retirement contribution of 0 (or none) read as 1 a year is a twelfth a month, 0.08, which rounds to 0 either way.
+
+Proof: `donclaudio777/MoolaKata:46878089289`, killed 18, survived 6 (the six queued above).
+
+Doubts:
+- `monthly_contribution`'s `or 0` defaults (`contribution.amount`, `monthly`) serve only a missing or null figure, which the projection's save refuses (`READS`, R3.11); `_39` (`or 1`) is still killed by a real projection putting in 0 a month (`0 or 1` is 1). The `or 0` itself could go (`remove:`), not queued as no survivor stands on it.
+- `roles_4` (no `order_by`) is killed by Checking's two records kept later month first: SQLite reads them in the order kept (rowid), which the test makes by flushing each row alone. A database reading in another order would still kill it only by chance; the rule pinned (the latest record holds the roles) holds either way.
+- `planned_elsewhere_49` is killed through the API (one month view, about 0.5 s); the other two tests are direct and stub nothing. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 18 killed, the six queued survived. The scratch copy is deleted.
