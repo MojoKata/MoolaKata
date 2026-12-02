@@ -301,6 +301,27 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     assert reached == _median(jane, "savings", {**target, "monthly": 0}, cash)
 
 
+def test_a_savings_targets_persons_age_ends_its_saving_for_one_not_shown_them(server, jane):
+    """S6.1, S6.1.2: one shared a savings target whose saving stops at a household person's
+    age sees the results its owner does, the person's birth year read though they don't see
+    the person, never saving to the date as if no age were given."""
+    from edits import share
+
+    # Private: Jane's to see, never John's (S10.10.2).
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018, private=True))
+    lisa = lisa["id"]
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    target = {"target": 50000, "date": "2030-06-01", "monthly": 500, "fees": 0.1, **STILL}
+    p = made(make(jane, "Prjct", name="Car", goal="savings", builtOn=cash,
+                  inputs={**target, "until": {"age": 10, "personId": lisa}}))  # fmt: skip
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    assert johns.get(f"/ui/api/persons/{lisa}").status_code == 404
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    assert theirs["result"]["percentiles"] == p["result"]["percentiles"]
+
+
 def test_saving_to_a_date_already_reached_saves_nothing_more():
     """S6.1.2: an end of saving on a date reached since the projection was saved (a save
     refuses one not in the future) saves nothing more, the date's own day included; a date
