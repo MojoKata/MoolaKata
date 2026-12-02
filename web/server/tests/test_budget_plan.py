@@ -1,6 +1,7 @@
 """A budget's method, options and plan (requirements S7.1.3–S7.1.6, S7.2.1, S7.3.6)."""
 
 import datetime as dt
+import json
 from collections import Counter
 from decimal import Decimal
 
@@ -12,6 +13,8 @@ from test_budgets import month, plan, row, save_plan, setup_budget
 from moolakata import clock, ids
 from moolakata.budgets import plan as money_plan
 from moolakata.store.entities.accounts import Account, Category, Transaction
+from moolakata.store.entities.budgets import Budget, BudgetAccount
+from moolakata.store.entities.projections import Projection
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -300,8 +303,8 @@ class _Money:
     def __init__(self, s, owner):
         self.s, self.owner = s, owner
 
-    def account(self, name):
-        a = Account(id=ids.new_id("Acct"), ownerId=self.owner, name=name, type="checking")
+    def account(self, name, type="checking"):
+        a = Account(id=ids.new_id("Acct"), ownerId=self.owner, name=name, type=type)
         self.s.add(a)
         self.s.flush()
         return a.id
@@ -364,3 +367,88 @@ def test_the_main_account_received_the_most_income_over_the_last_year(unscoped):
     w.txn(small, TODAY - money_plan.YEAR - dt.timedelta(days=1), "1000", pay)  # over a year ago
     assert money_plan.main_account(w.s, [spends, big, small], TODAY) == big
     assert money_plan.main_account(w.s, [spends], TODAY) is None
+
+
+def test_each_accounts_role_is_its_budgets_latest_choice_else_learned_from_its_transfers_in(
+    unscoped,
+):
+    """S7.1.6: a card's paying account and where money moved into another account comes from
+    are what the budget's latest live record of it chose, else learned: from the budget's
+    account that most often transfers into it, else the main account, never the account
+    itself. Another budget's choices and a deleted record count for nothing."""
+    w = _Money(*unscoped)
+    pay = w.category("Paycheck", "income")
+    chk, sav = w.account("Checking"), w.account("Savings", "savings")
+    card, brk = w.account("Visa", "credit-card"), w.account("Brokerage", "brokerage")
+    ext = w.account("John's checking")  # in no budget
+    w.txn(chk, dt.date(2026, 9, 1), "3000", pay)
+    w.txn(sav, dt.date(2026, 6, 1), "100", frm=chk)
+    for day in (dt.date(2026, 7, 1), dt.date(2026, 8, 1)):
+        w.txn(sav, day, "50", frm=ext)  # most often, but from outside the budget
+    w.txn(card, dt.date(2026, 9, 3), "400", frm=chk)
+    b = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Household")
+    other = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Trip")
+    w.s.add_all([b, other])
+    w.s.flush()
+
+    def counted(budget, acct, since, gone=False, **chosen):
+        r = BudgetAccount(budgetId=budget.id, accountId=acct, fromMonth=since, **chosen)
+        w.s.add(r)
+        w.s.flush()  # one at a time, so the rows are kept in this order
+        if gone:
+            r.mark_deleted(None)
+            w.s.flush()
+
+    # Checking counted twice, its later record kept first: the later one holds its roles.
+    counted(b, chk, dt.date(2026, 7, 1))
+    counted(b, chk, dt.date(2026, 1, 1), movedFromId=sav, untilMonth=dt.date(2026, 3, 1))
+    counted(b, sav, dt.date(2026, 1, 1))
+    counted(other, sav, dt.date(2026, 6, 1), movedFromId=brk)
+    counted(b, card, dt.date(2026, 1, 1), paidFromId=brk)
+    counted(b, card, dt.date(2026, 8, 1), gone=True)
+    accounts = [w.s.get(Account, a) for a in (chk, sav, card, brk)]
+    Role = money_plan.Role
+    assert money_plan.roles(w.s, b, accounts, TODAY) == [
+        Role(chk, None, False, None, True),
+        Role(sav, None, False, chk, True),
+        Role(card, brk, False, None, False),
+        Role(brk, None, False, chk, True),
+    ]
+
+
+def test_a_percentage_giving_plan_of_a_typed_income_plans_giving_from_that_income(server, frozen):
+    """S7.3.6, S7.9.1: a giving plan's percentage of a typed gross income sets the Giving
+    line at that share of it, not of the income transactions."""
+    c, acct, cat, b = setup_budget(server)
+    add(c, acct["id"], "3000.00", "2026-09-01", payee="Payroll", categoryId=cat["Income › Salary"])
+    saved(giving_plan(c, 2026, percent="10", incomeBasis="gross", income="80000"))
+    giving = row(month(c, b, "2026-10"), "Giving")
+    assert (giving["planned"], giving["fromPlan"]) == ("8000.00", "giving")
+
+
+def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_dollars(unscoped):
+    """S7.2.1: an active projection shows what it assumes is put in a month, in whole dollars
+    rounded half up: a retirement plan's yearly contribution a twelfth a month, another goal's
+    monthly; nothing put in is 0. A projection deleted, even while active, or not active shows
+    none."""
+    s, owner = unscoped
+
+    def projection(goal, inputs, active=True, gone=False):
+        p = Projection(id=ids.new_id("Prjct"), ownerId=owner, name=goal.title(), goal=goal,
+                       inputs=json.dumps(inputs), active=active)  # fmt: skip
+        s.add(p)
+        s.flush()
+        if gone:
+            p.mark_deleted(None)
+            s.flush()
+        return p.id
+
+    def assumed(pid):
+        return money_plan.monthly_contribution(s, pid)
+
+    retire = projection("retirement", {"contribution": {"amount": 30}})
+    assert assumed(retire) == ("Retirement", Decimal(3)), "2.50 a month, rounded half up"
+    assert assumed(projection("savings", {"monthly": 250})) == ("Savings", Decimal(250))
+    assert assumed(projection("education", {"monthly": 0})) == ("Education", Decimal(0))
+    assert assumed(projection("savings", {"monthly": 250}, gone=True)) is None
+    assert assumed(projection("savings", {"monthly": 250}, active=False)) is None
