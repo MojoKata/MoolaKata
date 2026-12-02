@@ -123,3 +123,25 @@ Doubts:
 - `cash_flow_41`: sources are keyed by name, and names are unique only beside each other, so a top-level income category "Interest" and *Income › Interest* show as one source, their sum. The test pins that; if the owner wants them apart (by path), that is a code change.
 - The receiver test takes about 1.2 s run alone (2 s under two workers), like its loan neighbours (`test_a_matched_loan_payment_…` 1.2 s). John is made with `make_user` and never signed in; `cash_flow` is called with each reader's id rather than through the endpoint, which passes the caller's.
 - Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 26 killed, the five queued survived. The copy also needs `web/ui` linked at `<dir>/web/ui`: the app reads `web/ui/index.html` as it starts, so every API test fails on a copy without it. The scratch copy is deleted.
+
+## Batch 6
+
+Files: `web/server/tests/test_budgets.py` (four tests on `trends`, called directly: a receiver's trends count only what is shared with them too, built through the API on `_shared_household`, the world batch 5's receiver cash-flow test now shares; with no category, every monthly expense line against what the expense categories spent, money even in a month with neither; one category's monthly line against its own and its children's without a line, nothing for a yearly line or a category the tree doesn't hold; twelve months by default. The last three in an unscoped session on rows made there), `web/server/tests/test_budget_edges.py` (two cache tests: two databases at one version never share a kept month; Refresh forgets only its own budget's months), `web/server/tests/test_envelope.py` (To Budget's cash is each account's balance at the month's end, none after; with no account a Decimal 0).
+
+Counts: killed 33, standing 0, queued 2, bug 0, still left 0 (35).
+
+- `moolakata.budgets.cache.x_month__mutmut_11`: equivalent: unread text, `Stale`'s message: raised only with `CHECK` on (the tests), and still raised.
+- `moolakata.budgets.cache.x_month__mutmut_16`: equivalent: `popitem(last=None)`; None is as false as False, so the oldest is still dropped first.
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.budgets.x_trends__mutmut_1`: remove: `trends`' `months` default (12): every caller passes it (the endpoint's `Query(12, ge=3, le=36)`; links' `budget_trends(..., 12)`). Killed by `test_trends_run_twelve_months_to_the_last_by_default`, a direct call without it.
+
+Proof: `donclaudio777/MoolaKata:46860537675`, killed 33, survived 2 (the two queued above).
+
+Doubts:
+- `trends_80` and `_97` (`sum` without `ZERO`) and `_cash_4` (the same in `envelope._cash`) are killed by asserting a Decimal when nothing adds up, as batches 3 to 5 did; `_cash`'s int 0 can't matter through its one caller (`_cash(...) - held - ...`, `held` a Decimal). If the owner would rather not pin a type, these three become `equivalent:`.
+- `trends_66` (`if category in tr.by_id`) is killed by a category id the tree doesn't hold, which gives nothing each month: the endpoint passes `category` from the query unchecked, so the guard is what keeps an unknown or deleted id from a 500. No `remove:` queued.
+- The receiver trends test takes about 1.9 s under two workers (its world is built through the API, as batch 5's was); batch 5's receiver cash-flow test now builds the same world through `_shared_household`, its assertions unchanged.
+- The cache tests use two throwaway in-memory SQLite engines (never connected) for two databases, and monkeypatch `data_version` and `_database` as the existing `test_kept_months_are_dropped_oldest_first_past_the_limit` does: the cache's own boundary, not the module's figures.
+- Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 33 killed, the two queued survived. The scratch copy is deleted.
