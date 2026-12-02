@@ -817,3 +817,52 @@ Doubts:
   only thing keeping a deleted correction out: killed through the API, not the standing filter kind.
 - The helper said "the run didn't appear" though the dispatch had worked; the run was listed some
   minutes later and I waited on it with `--run`.
+
+## Batch 16
+
+Files: `web/server/tests/test_projection_edges.py`: `test_a_savings_target_names_every_account_it_shares`
+parametrized over two accounts ("A and B") and three; `test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off`
+asserts each refusal's words, and that one there but not shared with the caller is not found
+too; new: `test_a_projection_not_shared_is_not_found_whatever_the_session_shows` (`_get` direct,
+in an unscoped session), `test_a_projections_row_says_what_its_page_says_and_who_has_it` (the
+owner's list row against its page: label, headline, status, owner's name, shared with 2; a
+reader shared it at Read: 0), `test_a_projection_of_an_owner_made_inactive_stays_shared` and
+the bug's `test_a_projection_of_an_owner_made_inactive_is_still_named_as_theirs` (xfail,
+strict; helper `_owner_made_inactive`). Nothing stubbed.
+
+Counts (27): killed 23, standing 0, queued 3, bug 1, still left 0.
+
+Killed by the standing access-check kind (brief: counted killed): `moolakata.ui.projections.x__get__mutmut_14`
+(`perms is not None or True`): the scoped session hides a projection not shared, so only an
+unscoped session shows `_get`'s own check refusing it.
+
+Queued:
+
+- `moolakata.ui.projections.x_row__mutmut_11`: remove: `if p.active` restates `projections.tracking`'s own first line (`if not p.active ...: return None`); `track = projections.tracking(s, p, c_id)` would say so.
+- `moolakata.ui.projections.x_row__mutmut_14`: equivalent: a row reads only the tracking's `status`, which is worked out over the owner's accounts whoever the viewer is; the viewer shapes only the points and the band (S6.1), which a row doesn't send.
+- `moolakata.ui.projections.x_row__mutmut_62`: remove: `projections.headline` never reads its `p` parameter; drop it (`headline(result)`).
+
+Bug (one survivor):
+
+- `moolakata.ui.projections.x_row__mutmut_52`: bug: a projection whose owner is made inactive is listed and read by one it is shared with with `ownerName` "" (the scoped `s.get(User, p.ownerId)` is None: the household no longer reads an inactive user), against S10.1.7 ("named as theirs and marked *inactive*"), which accounts keep (`ownerName`, `ownerActive`, `test_an_account_of_an_owner_made_inactive_is_still_named_as_theirs`). Test: `test_a_projection_of_an_owner_made_inactive_is_still_named_as_theirs` (xfail strict). The fix reads the owner as accounts do (and likely sends `ownerActive` too, the owner's call); then `if owner else ""` is a `remove:`.
+
+Also for the owner (coordinator's note 3): `moolakata.ui.projections.x_row__mutmut_51`
+(`owner or True`) is killed by `test_a_projection_of_an_owner_made_inactive_stays_shared` (the
+reader's list a 500 with it), only while the bug stands; once the owner is always read, it is
+`remove:` with mutmut_52.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 23 killed, the 4 others survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46941083833`: killed 23, survived 4 (the 3 queued and the bug's).
+
+Doubts:
+
+- The bug goes past this batch's function: any other screen that names a projection's owner
+  by a scoped `s.get(User, ...)` would show the same "" for an owner made inactive; I didn't
+  look further (the Dashboard's Plans card reads rows of its own).
+- `x_row__mutmut_51` is counted killed, but only because an inactive owner's `s.get` is None
+  today; the bug's fix makes it unreachable again (`remove:` beside mutmut_52).
+- The proof took about 55 minutes from the push (12:30 PM to 1:25 PM), not the minutes note 8
+  expected.
