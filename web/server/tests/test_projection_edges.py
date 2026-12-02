@@ -1096,6 +1096,59 @@ def test_tracking_with_the_account_gone_has_nothing_to_draw(server, jane):
     assert (plan["status"], plan["actual"], plan["baseline"]) == ("untracked", [], [])
 
 
+def test_the_baselines_band_on_a_day_is_a_straight_line_between_its_yearly_points():
+    """S6.7.3: the baseline keeps a point a year (365.25 days); on a day between two, its
+    10th, median and 90th are each on the straight line between them, and four years on, its
+    last point. Points that double each year tell a line between the wrong two apart."""
+    from moolakata.projections import _on_baseline
+
+    base = {"p10": [10, 20, 40, 80, 160], "p50": [100, 200, 400, 800, 1600],
+            "p90": [1000, 2000, 4000, 8000, 16000]}  # fmt: skip
+    start = dt.date(2026, 1, 1)
+    assert _on_baseline(base, start, start) == (10, 100, 1000)
+    # 548 days: a year and 0.50034 of the second; 1,278 days: three and 0.49897 of the last.
+    f = 548 / 365.25 - 1
+    want = (20 + 20 * f, 200 + 200 * f, 2000 + 2000 * f)
+    assert _on_baseline(base, start, start + dt.timedelta(days=548)) == pytest.approx(want)
+    f = 1278 / 365.25 - 3
+    want = (80 + 80 * f, 800 + 800 * f, 8000 + 8000 * f)
+    assert _on_baseline(base, start, start + dt.timedelta(days=1278)) == pytest.approx(want)
+    # 1,461 days, a leap day among them, is four years to the day.
+    assert _on_baseline(base, start, dt.date(2030, 1, 1)) == (160, 1600, 16000)
+
+
+@pytest.mark.parametrize(
+    ("moves", "status", "alerted"),
+    [
+        ([("-60000.00", "2026-10-20"), ("60000.00", "2026-11-02")], "on track",
+         ["projection-behind"]),
+        ([("-60000.00", "2026-11-02")], "behind", []),
+    ],
+    ids=["behind-at-the-months-end", "behind-since"],
+)  # fmt: skip
+def test_falling_behind_is_checked_as_of_the_last_months_end(server, jane, moves, status, alerted):
+    """S6.7.5: the alert is checked monthly, as of the end of the last month: a plan behind on
+    Oct 31 alerts on Nov 3 though back inside its band since; one that fell behind on Nov 2
+    waits for November's end, though its tracking shows it behind today."""
+    from test_accounts import add, new_account
+
+    from moolakata import alerts
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "100000.00", "2026-10-01")
+    p = made(make(jane, "Prjct", name="Nest egg", goal="savings",
+                  builtOn={"kind": "accounts", "ids": [cash["id"]]},
+                  inputs={"target": 150000, "date": "2030-01-01", "monthly": 500,
+                          "fees": 0.1}))  # fmt: skip
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    for amount, day in moves:
+        add(jane, cash["id"], amount, day)
+    clock.fix(dt.datetime(2026, 11, 3, 12, tzinfo=dt.UTC))
+    track = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert track["status"] == status
+    assert [a.kind for a in alerts.evaluate(server)] == alerted
+
+
 def test_one_active_education_plan_per_beneficiary(jane):
     """S6.7.1: an education goal's subject is its beneficiary: making a second for the same
     person active turns off the first, and one for another person stays."""
