@@ -240,3 +240,41 @@ Doubts:
   a projection's fan.
 - The bug's fix is in `ui/projections.py` (`asked=True` on the three income keys, or a
   missing key refused as a blank one is), not in `prepare`.
+
+## Batch 6
+
+Files: `web/server/tests/test_projection_edges.py`, a new section "what `compute` sends":
+`test_an_unready_projection_is_still_named_by_what_it_is_built_on` (built on an account, its
+person's birth year cleared), `test_one_shared_a_projection_is_named_only_the_left_out_accounts_shared_with_them`
+(a house and a loan left out; the reader shared the house's account only),
+`test_a_savings_answer_counts_a_target_met_exactly_as_reached` (the savings answer whole, on
+cash overridden to 0% return and 0 volatility at no fees, so every run ends exactly at the
+target; the fan's percentile keys, its runs and its seed),
+`test_a_savings_target_of_nothing_is_certain`, `test_a_model_with_cases_draws_its_bear_base_and_bull`
+(Saylor and ARK), `test_a_retirement_past_its_horizon_gives_the_median_at_the_horizon`, and
+`test_a_figure_however_large_goes_out_to_the_cent` (a direct test of `_cents`). Nothing stubbed.
+
+Counts (32): killed 27, standing 0, queued 5, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x_compute__mutmut_27`: remove: `p.inputs or "{}"` never reads its fallback: `inputs` is a non-null column a save always writes as a JSON object (as `prepare`'s mutmut_4, batch 5); `json.loads(p.inputs)` would say so.
+- `moolakata.projections.x_compute__mutmut_104`: remove: `taxtables.figures(s, plan.first_year)` passes what `figures` takes for none: `first_year` is `clock.today().year` (`prepare`); as `prepare`'s mutmut_428 (batch 5).
+- `moolakata.projections.x_compute__mutmut_106`: remove: the same, as mutmut_104.
+- `moolakata.projections.x_compute__mutmut_165`: remove: `_education_answer` never reads its `p` parameter; drop it.
+- `moolakata.projections.x_compute__mutmut_181`: remove: `if target else 1.0` restates the comparison: a target is read at year 1 at least (`target_index = max(1, ...)`) and every balance from year 1 on is 0 or more (`engine._simulate`'s `np.maximum`), so with a target of 0 the share of runs at or above it is 1.0 already.
+
+Tried each change before the proof against the new tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 27 killed, the 5 queued survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46857565822`: killed 27, survived 5 (the 5 queued).
+
+Doubts:
+
+- `test_a_retirement_past_its_horizon_gives_the_median_at_the_horizon` pins the code's clamp
+  (kills mutmut_150, _151): a save takes a horizon age (60) before the retirement age (62),
+  and the answer's "at retirement" is then the median at the horizon, its retire year still
+  2041. Whether a horizon before retirement should be refused instead is a `shape:` question
+  for the owner; if refused, the clamp becomes a `remove:` and the test goes.
+- The left-out test takes about 1.5 s (five API saves and two shares), as its peers do.
