@@ -461,3 +461,34 @@ Doubts:
 - `_line_errors`' `at` prefix is passed by no caller (its one caller, `_line_checked`, leaves it ""); no survivor stands on it, so nothing is queued, but it could go (`remove:`).
 - `_83` (`and` for the second `or`) and `_89` (`< 0`) are killed by a yearly target and a target of 0 in a budget with reserves; `_90` (`<= 1`) by a target of exactly a dollar, made.
 - The tests stub nothing; the API ones run in about a second each, the direct one in milliseconds. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): all 47 killed. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
+
+## Batch 21
+
+Files: `web/server/tests/test_plan_save.py` (two tests through the API: a plan line is read with every field as stored, a savings line's projection, rollover and next-month overspending, and a reserve's target and the account it is held in, each line's whole record asserted (S7.1.2, S12.15.1); a line with no target sent with an account is held in none (S7.10.4)), `web/server/tests/test_budgets.py` (two tests through the API: John, writing Jane's budget and a second one, Holiday, with reserves, saves two lines of the one and a reserve's line of the other in one save: it saves, and it is one `budget.planned` entry per budget by John, worded "John changed the plan of the budget Household" (and Holiday), seen alike by John and Jane, who still sees both once she has deleted Household (S10.8); in `_members_world`, a rollover line taken out of the plan asks about the balance the one taking it out sees: John, never counting what Bob's savings (shared with Jane alone) spent, is asked about 300.00, Jane about 200.00 (S7.1.1, S7.10.3)), `web/server/tests/test_budget_refusals.py` (one direct test: `_line_checked` in John's read session, for a budget shared with him to read, refuses 403 `share-read-only` "You can read this budget but not change it.").
+
+Counts: killed 22, standing 0, queued 11, bug 0, still left 0 (33).
+
+- `moolakata.ui.budgets.x__budget_accounts__mutmut_3`: equivalent: `expire=None` for `False` in `as_server`: both falsy (`if expire:`), the user's session left as it is either way.
+- `moolakata.ui.budgets.x__budget_accounts__mutmut_7`: equivalent: unread text, the `as_server` reason.
+- `moolakata.ui.budgets.x__budget_accounts__mutmut_8`: equivalent: unread text, the `as_server` reason.
+- `moolakata.ui.budgets.x__line_checked__mutmut_20`: equivalent: unread text, the `as_server` reason (`why`).
+- `moolakata.ui.budgets.x__line_checked__mutmut_21`: equivalent: unread text, the `as_server` reason (`why`).
+- `moolakata.ui.budgets.x__line_checked__mutmut_24`: equivalent: `expire=None` for `False`, both falsy.
+- `moolakata.ui.budgets.x__planned__mutmut_1`: equivalent: `b.updatedAt = None`: the write hook (`mapping._touch`) stamps `updatedAt` with now whatever was set, and the budget is dirtied either way, so its version moves alike. Only under a stopped clock, in the very moment of the budget's last write, does None move the version where now leaves it (a same value set); a real clock never repeats an instant.
+- `moolakata.ui.budgets.x__planned__mutmut_4`: equivalent: unread text, `unscoped=None`: the unit of work only adds an Activity row and reads no table with an access view, so a session naming no reason runs the same.
+- `moolakata.ui.budgets.x__planned__mutmut_5`: equivalent: unread text, the `unscoped=` reason.
+- `moolakata.ui.budgets.x__planned__mutmut_6`: equivalent: unread text, the `unscoped=` reason.
+- `moolakata.ui.budgets.x__planned__mutmut_7`: equivalent: unread text, the `unscoped=` reason.
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.ui.budgets.x__line_checked__mutmut_5`, `_9` (the write check asked as read): remove: `_line_checked`'s `"write"` restates the save's own checks: `may_create` asks write of the budget a new line names (the table's `Seen.child("budgetId")`, refused at `budgetId` 403 before the kind's code runs) and `_line_editable` asks it for a change; `_line_checked` could read the budget without asking again. Killed by `test_a_plan_line_is_checked_only_for_one_who_writes_the_budget`; with the check gone, that test goes.
+
+Proof: `donclaudio777/MoolaKata:46979495736` (head 8dc4190b), killed 22, survived 11 (the eleven queued above).
+
+Doubts:
+- `_line_checked_27`, `_28` and `_budget_accounts_6`, `_9` (`expire=True`: the user's session expired after the server's work) are a real failure, not an equivalent: in a save whose later op checks a line of another budget, the budget an earlier op saved is left expired and is never read again before the commit, so the after-commit Activity entry (`_planned`'s `record`, reading `b.id`) raises `DetachedInstanceError` and the save answers 500. The test saves Household's lines, then Holiday's reserve line (which also reaches `_budget_accounts`), and asserts the save and both entries. `_3` and `_24` (`None`) are falsy like `False`, so queued as equivalent.
+- `_line_checked_5`, `_9` are queued `remove:` because the save already asks for write access first. The owner may rather keep the check as a second guard, like the standing kind for access checks; if so, the `remove:` line goes and the direct test stays.
+- `_planned_13`, `_19` (the entry's owner dropped) show only once the budget is deleted, as in batch 19; the same doubt applies (S10.8 says nothing of a deleted item).
+- `_planned_1`'s equivalence rests on a real clock; under the tests' stopped clock a plan saved in the very moment of the budget's last write leaves its version where it was (the code as it is), so a test can't tell the stamp from None without pinning that.
+- The tests stub nothing. The direct test of `_line_checked` passes a plain namespace as its `ctx` (session and caller only). The API tests run in about a second each, the direct one in well under a second. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 22 killed, 11 survived, matching the proof. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
