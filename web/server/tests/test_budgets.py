@@ -41,6 +41,7 @@ from moolakata.budgets import (
     other_halves,
     recurring,
     tree,
+    trends,
     uncategorised,
 )
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
@@ -1293,10 +1294,11 @@ def test_a_months_cash_flow_is_money_even_when_nothing_counts(unscoped):
     assert isinstance(f["income"], Decimal) and isinstance(f["spending"], Decimal)
 
 
-def test_a_receivers_cash_flow_counts_only_what_is_shared_with_them_too(server, frozen):
-    """S7.1.1, S7.3.3, S7.3.5: whoever reads a budget's cash flow, it counts the accounts shared
-    with them too, a payment to a loan hidden from them whole and one they can see by its
-    parts, and never what the budget leaves out."""
+def _shared_household(server):
+    """Jane's budget, read by John too (never signed in): her checking with October's salary,
+    a payment to her car loan (hidden from John) and $700 of Travel the budget leaves out; and
+    Bob's savings, shared with Jane only, with $100 of interest. The budget, the categories
+    and Jane's and John's ids."""
     c, acct, cat, b = setup_budget(server)
     jane = c.get("/ui/api/session").json()["user"]["id"]
     john = make_user(server, "john").id  # reads it here, never signed in
@@ -1315,6 +1317,14 @@ def test_a_receivers_cash_flow_counts_only_what_is_shared_with_them_too(server, 
     left_out = add(c, acct["id"], "-700.00", "2026-10-03", payee="Dealer", categoryId=cat["Travel"])
     saved(change(c, "Txn", c.get(f"/ui/api/transactions/{left_out['id']}").json(),
                  leftOutOf={"add": [b["id"]], "remove": []}))  # fmt: skip
+    return b, cat, jane, john
+
+
+def test_a_receivers_cash_flow_counts_only_what_is_shared_with_them_too(server, frozen):
+    """S7.1.1, S7.3.3, S7.3.5: whoever reads a budget's cash flow, it counts the accounts shared
+    with them too, a payment to a loan hidden from them whole and one they can see by its
+    parts, and never what the budget leaves out."""
+    b, _, jane, john = _shared_household(server)
     with server.db.read(unscoped="test") as s:
         budget = s.get(Budget, b["id"])
         hers, his = (cash_flow(s, budget, OCT1, who) for who in (jane, john))
@@ -1348,3 +1358,86 @@ def test_a_category_gone_since_counts_in_no_figure_and_every_other_still_does(se
         v = _month_view(s, budget, OCT1, OCT1)
     assert (f["sources"], f["uses"]) == ([("Salary", 4000)], [("Saved", 3950), ("Food", 50)])
     assert (v.income, v.spent) == (4000, 50)
+
+
+# ---------- the trends tab (S7.4) ----------
+
+
+def test_a_receivers_trends_count_only_what_is_shared_with_them_too(server, frozen):
+    """S7.1.1, S7.3.3, S7.3.5: whoever reads a budget's trends, they count the accounts shared
+    with them too, a payment to a loan hidden from them whole and one they can see by its
+    parts, and never what the budget leaves out."""
+    b, cat, jane, john = _shared_household(server)
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        got = {
+            who: [trends(s, budget, OCT1, c, 1, who) for c in (None, cat["Income"])]
+            for who in (jane, john)
+        }
+    # Spending: the loan's interest by its part for Jane, the payment whole for John.
+    assert got[jane] == [[(OCT1, 0, 100)], [(OCT1, 0, 4100)]]
+    assert got[john] == [[(OCT1, 0, Decimal("386.66"))], [(OCT1, 0, 4000)]]
+
+
+def _trends_world(s, owner):
+    """A budget over Checking from August. From September: Food monthly $400, Rent yearly
+    $1,200, the emergency fund monthly $200 and Salary monthly $3,000; from October Groceries
+    monthly $150 too. September's and October's spending in Food, Groceries and Rent, a saving
+    and a salary."""
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=dt.date(2026, 8, 1)))
+    for key, amount, cadence, start in (("food", 400, "month", SEP1),
+                                        ("housing.rent", 1200, "year", SEP1),
+                                        ("savings.emergency", 200, "month", SEP1),
+                                        ("income.salary", 3000, "month", SEP1),
+                                        ("food.groceries", 150, "month", OCT1)):  # fmt: skip
+        s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=w.cat[key],
+                         fromMonth=start, amount=Decimal(amount), cadence=cadence))  # fmt: skip
+    for day in (dt.date(2026, 9, 10), dt.date(2026, 10, 10)):
+        for amount, key in (("-1000", "housing.rent"), ("-200", "savings.emergency"),
+                            ("3000", "income.salary")):  # fmt: skip
+            _txn(s, w, amount, day, key)
+    for amount, day, key in (("-100", SEP30, "food.groceries"), ("-20", SEP30, "food"),
+                             ("-60", OCT1, "food.groceries"), ("-30", OCT1, "food")):  # fmt: skip
+        _txn(s, w, amount, day, key)
+    return w, b
+
+
+def test_trends_plan_every_monthly_expense_line_against_what_was_spent(unscoped):
+    """S7.4, S7.1.2: with no category, each month's planned spending is its monthly expense
+    lines (never a yearly line, a saving or income) and its actual what the expense categories
+    spent; both money, even in a month with no plan and no spending."""
+    s, owner = unscoped
+    _, b = _trends_world(s, owner)
+    got = trends(s, b, OCT1, None, 3)
+    assert got == [(dt.date(2026, 8, 1), 0, 0), (SEP1, 400, 1120), (OCT1, 550, 1090)]
+    assert all(isinstance(x, Decimal) for _, *figures in got for x in figures)
+
+
+def test_a_categorys_trends_plan_its_monthly_line_against_its_own_and_its_childrens(unscoped):
+    """S7.4, S7.1.2: one category's planned is its line's while monthly, nothing before it or
+    for a yearly line; its actual its own money and its children's without a line that month
+    (`line_of`). A category the budget's tree doesn't hold has neither."""
+    s, owner = unscoped
+    w, b = _trends_world(s, owner)
+    aug = dt.date(2026, 8, 1)
+
+    def of(key):
+        return trends(s, b, OCT1, w.cat[key] if key else "Cat-none", 3)
+
+    # October's Groceries has its own line, so only Food's own $30 counts against Food.
+    assert of("food") == [(aug, 0, 0), (SEP1, 400, 120), (OCT1, 400, 30)]
+    assert of("housing.rent") == [(aug, 0, 0), (SEP1, 0, 1000), (OCT1, 0, 1000)]
+    assert of(None) == [(aug, 0, 0), (SEP1, 0, 0), (OCT1, 0, 0)]
+
+
+def test_trends_run_twelve_months_to_the_last_by_default(unscoped):
+    """S7.4: trends of a category over 12 months."""
+    s, owner = unscoped
+    got = [m for m, _, _ in trends(s, _budget(s, owner), OCT1, None)]
+    assert got == [
+        dt.date(2025, 11, 1),
+        dt.date(2025, 12, 1),
+        *(dt.date(2026, n, 1) for n in range(1, 11)),
+    ]

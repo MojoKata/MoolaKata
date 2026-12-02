@@ -2,6 +2,7 @@
 what an overspent envelope does at the month's end."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
@@ -10,7 +11,9 @@ from test_accounts import add, new_account
 from test_budgets import cats, month, plan, row
 from test_reserves import landed, put_plan, reserves_on
 
-from moolakata import clock
+from moolakata import clock, ids
+from moolakata.budgets.envelope import _cash
+from moolakata.store.entities.accounts import Account, Transaction
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -458,3 +461,21 @@ def test_a_transfer_between_the_budgets_accounts_comes_out_of_no_envelope(server
     v = month(c, b, "2026-10")
     assert (v["spent"], row(v, "Food")["actual"]) == ("0.00", "0.00")
     assert [x["setAside"] for x in v["cards"]] == ["0.00"]
+
+
+def test_to_budget_starts_from_the_cash_at_the_days_end_and_none_after(unscoped):
+    """S7.13.1: the cash To Budget starts from is each account's balance as it stood at the
+    month's end, money after it not there yet; with no account it is none, still money."""
+    s, owner = unscoped
+    chk, sav = (Account(id=ids.new_id("Acct"), ownerId=owner, name=n, type=n.lower())
+                for n in ("Checking", "Savings"))  # fmt: skip
+    s.add_all([chk, sav])
+    s.flush()
+    for a, amount, day in ((chk, "100", dt.date(2026, 9, 10)), (chk, "50", dt.date(2026, 10, 1)),
+                           (sav, "30", dt.date(2026, 9, 30))):  # fmt: skip
+        s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind="deposit",
+                          amount=Decimal(amount)))  # fmt: skip
+    s.flush()
+    assert _cash(s, [chk, sav], dt.date(2026, 9, 30)) == 130
+    none = _cash(s, [], dt.date(2026, 9, 30))
+    assert none == 0 and isinstance(none, Decimal)
