@@ -188,7 +188,9 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
 
     p = made(_retire(jane, people=[{"personId": "@jim", "retireAge": 62}]))
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
-    assert p["result"]["answer"]["people"][0]["birthYear"] == 1980
+    assert p["result"]["answer"]["people"] == [
+        {"personId": jim["id"], "name": "Jim", "birthYear": 1980, "retireAge": 62}
+    ]
     assert p["result"]["answer"]["retireYear"] == 2042
     jim = saved(change(jane, "Persn", jim, birthYear=1983))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
@@ -202,6 +204,40 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
     refused(r, "inputs.people.0.birthYear")
+
+
+def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
+    """S6.2.1, R3.11: each person a retirement names is read live: one of a couple removed,
+    it is unready at that one, never worked out on the other alone; and one naming no one at
+    all asks for one person or a couple."""
+    from edits import remove
+
+    from moolakata.store.entities.projections import Projection
+
+    p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 62},
+                                   {"personId": "@jim", "retireAge": 62}]))  # fmt: skip
+    jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][1]['personId']}").json()
+    assert remove(jane, "Persn", jim).status_code == 200
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    gone = {"field": "inputs.people.1.personId", "message": "Choose who this is."}
+    assert got["unready"] == [gone]
+    assert got["answer"] is None
+    with server.db.tx(unscoped="test: a retirement naming no one") as s:
+        row = s.get(Projection, p["id"])
+        row.inputs = json.dumps({**json.loads(row.inputs), "people": []})
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert got["unready"] == [{"field": "inputs.people", "message": "One person, or a couple."}]
+
+
+def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
+    """S10.10, R3.11: a user's birth year is theirs to set, in their Profile; a person who
+    isn't a user has theirs set on Gifts › People."""
+    make_user(server, "john", sex="male")
+    r = _retire(sign_in(server, "john"))
+    refused(r, "inputs.people.0.birthYear")
+    assert r.json()["errors"][0]["message"] == (
+        "John's birth year isn't set: it is set in their Profile."
+    )
 
 
 @pytest.mark.parametrize(
@@ -445,7 +481,7 @@ def _in_cents(xs) -> bool:
     return all(Decimal(str(x)) == Decimal(str(x)).quantize(Decimal("0.01")) for x in xs)
 
 
-def _bitcoin(server, closes=(("2026-10-12", "100000"),)):
+def _bitcoin(server, closes=(("2026-10-12", "100000"),), symbol="BTC"):
     """Bitcoin, with its stored daily closes (S4.6)."""
     import datetime as dt
 
@@ -455,7 +491,7 @@ def _bitcoin(server, closes=(("2026-10-12", "100000"),)):
 
     iid = ids.new_id("Instr")
     with server.db.tx(unscoped="test") as s:
-        s.add(Instrument(id=iid, symbol="BTC", name="Bitcoin", instrumentClass="crypto"))
+        s.add(Instrument(id=iid, symbol=symbol, name="Bitcoin", instrumentClass="crypto"))
         for day, close in closes:
             s.add(Price(instrumentId=iid, date=dt.date.fromisoformat(day), close=Decimal(close),
                         source="test"))  # fmt: skip
@@ -571,6 +607,15 @@ def test_compare_models_draws_the_price_history_behind_the_paths(server, jane, c
     ark = next(r for r in v["rows"] if r["model"] == "ark")
     assert ark["path"][0] == [2026, 98000]
     assert not _stack(jane, "ark")["result"]["noBitcoinPrice"]
+
+
+def test_bitcoin_is_kept_as_btc_or_btc_usd(server, jane, closes):
+    """S6.3.1.1: bitcoin's closes are its own under either symbol a price source keeps it
+    by."""
+    _bitcoin(server, closes=(("2026-10-12", "98000.25"),), symbol="BTC-USD")
+    v = jane.get("/ui/api/bitcoin-models").json()
+    close = Decimal("98000.25")
+    assert (v["price"], v["history"]) == (close, [["2026-10-12", close]])
 
 
 @pytest.mark.parametrize(
@@ -898,9 +943,64 @@ def test_accounts_with_nothing_grown_start_from_nothing_held_as_cash(monkeypatch
     assert (on.value, on.weights, on.bitcoin) == (Decimal(0), {"cash": 1.0}, Decimal(0))
 
 
-def test_tracking_follows_only_what_a_projection_grows(server, jane):
-    """S6.4.2.2, S6.7.3: tracking counts what the start counted: cash, and a metal item at its
-    value; a loan isn't drawn on, so it is left out of both."""
+def _closed(server, account_id: str, closes: dict[str, str]) -> None:
+    """Closes on Oct 12 for the instruments an account trades, by their symbols."""
+    import datetime as dt
+
+    from moolakata.store.entities.accounts import Instrument, Transaction
+    from moolakata.store.entities.prices import Price
+
+    with server.db.tx(unscoped="test: closes for an account's instruments") as s:
+        rows = s.query(Instrument).join(Transaction, Transaction.instrumentId == Instrument.id)
+        by_symbol = {i.symbol: i for i in rows.filter(Transaction.accountId == account_id)}
+        for symbol, close in closes.items():
+            s.add(Price(id=new_id("Price"), instrumentId=by_symbol[symbol].id,
+                        date=dt.date(2026, 10, 12), close=Decimal(close), source="test",
+                        fetchedAt=clock.now()))  # fmt: skip
+
+
+def test_tracking_follows_only_what_a_projection_grows(server, jane, closes):
+    """S6.4.2.2, S6.7.3: tracking counts what the start counted: cash, a security at its
+    close, and a metal item at its value; an option, a home and a loan aren't drawn on, so
+    they are left out of both, though each has a value."""
+    from edits import option_trade, terms
+    from test_accounts import add, new_account
+    from test_assets import item
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    add(jane, brk["id"], "10000.00", "2026-10-01")
+    add(jane, brk["id"], "-1000.00", "2026-10-01", kind="buy", symbol="VTI", quantity="10",
+        price="100")  # fmt: skip
+    saved(option_trade(jane, brk["id"], "2026-10-01", "buy-to-open", "msft", "call", "480",
+                       "2026-11-20", "1", "5.00"))  # fmt: skip
+    _closed(server, brk["id"], {"VTI": "110", "MSFT 20NOV26 480 C": "7.00"})
+    metals = new_account(jane, name="Metals", type="precious-metals")
+    item(jane, metals["id"], name="Silver bar", valuation="spot", metal="silver",
+         unitWeight="100", weightUnit="ozt", purity=".999", costBasis="2800")  # fmt: skip
+    home = new_account(jane, name="Home", type="real-estate")
+    item(jane, home["id"], name="House", costBasis="300000")
+    loan = new_account(jane, name="Car loan", type="auto-loan")
+    saved(terms(jane, loan["id"], principal="20000", startDate="2026-01-01", termMonths=60,
+                rate="6"))  # fmt: skip
+    ids_ = [cash["id"], brk["id"], metals["id"], home["id"], loan["id"]]
+    p = made(make(jane, "Prjct", name="House", goal="savings",
+                  builtOn={"kind": "accounts", "ids": ids_},
+                  inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
+    # Cash 1000 and 8500, the shares 1100 at their close, the silver 2800.
+    assert p["result"]["start"] == Decimal("13400.00")
+    assert {x["name"] for x in p["result"]["leftOut"]} >= {"House", "Car loan"}
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert t["points"] == [["2026-10-13", Decimal("13400.00")]] and t["status"] == "on track"
+
+
+def test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day(server, jane):
+    """S6.7.3: tracking draws about 60 points however long it has run: one every step of days
+    from the day it was made active, of every account alike, and always its last day."""
+    import datetime as dt
+
     from test_accounts import add, new_account
     from test_assets import item
 
@@ -909,15 +1009,17 @@ def test_tracking_follows_only_what_a_projection_grows(server, jane):
     metals = new_account(jane, name="Metals", type="precious-metals")
     item(jane, metals["id"], name="Silver bar", valuation="spot", metal="silver",
          unitWeight="100", weightUnit="ozt", purity=".999", costBasis="2800")  # fmt: skip
-    loan = new_account(jane, name="Car loan", type="auto-loan")
-    ids_ = [cash["id"], metals["id"], loan["id"]]
     p = made(make(jane, "Prjct", name="House", goal="savings",
-                  builtOn={"kind": "accounts", "ids": ids_},
+                  builtOn={"kind": "accounts", "ids": [cash["id"], metals["id"]]},
                   inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
-    assert p["result"]["start"] == Decimal("3800.00")
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
-    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
-    assert t["points"][-1][1] == Decimal("3800.00") and t["status"] == "on track"
+    # 151 days on, a step of 151 // 60 = 2 days: every second day, then the last.
+    clock.fix(T0 + dt.timedelta(days=151))
+    t = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    first = T0.date()
+    want = [first + dt.timedelta(days=k) for k in (*range(0, 151, 2), 151)]
+    assert [d for d, _ in t["points"]] == [d.isoformat() for d in want]
+    assert {v for _, v in t["points"]} == {Decimal("3800.00")}
 
 
 def test_tracking_with_the_account_gone_has_nothing_to_draw(server, jane):
