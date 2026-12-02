@@ -276,7 +276,12 @@ web/dev.sh mutate gather <run id>...    # gh run download; one record per area (
 outcomes, records its first run as `docs/hardening/mutation/baseline-<area>.json` (as `record
 --first` does) and its survivors as `docs/hardening/mutation/survivors/<area>.json`: one
 change a line, with its module, function, line and the lines it removed and added, in the
-module's order (`--no-record` writes them to `web/.dev/mutate-results/baseline/` instead). A
+module's order (`--no-record` writes them to `web/.dev/mutate-results/baseline/` instead).
+With or without it, the jobs' catchers (each caught change's first failing test) go into
+`docs/hardening/mutation/catchers/<area>.json`, which a later run reads to put first, in each
+change's session, the tests that caught other changes of its function (the skill's *The
+order*); a change whose tests run past the skill's cap (its default of 20 minutes; `mutation.toml` sets none of its own) counts
+not run, and a `rest` round gives it a job of its own, uncapped. A
 job stopped by its time limit exports its survivors' diffs from its mutants, since it never
 reached its summary; for runs exported before that, `gather` makes the missing diffs again
 from mutmut's own mutants of the checkout (no test runs: the same code and the same mutmut
