@@ -912,3 +912,44 @@ Doubts:
   closed; then `kept_people` matters only to a writer, whom `_check` doesn't read (it checks as
   the owner), and it would be a `remove:`.
 - The proof took about 50 minutes from the push (1:38 PM to 2:31 PM).
+
+## Batch 18
+
+Files: `web/server/tests/test_projection_edges.py`: `test_each_refusal_says_why_at_its_field`
+gains five rows (a contribution that isn't a group and a person that isn't one: "A group of
+figures."; a person not there: "Choose who this is."; an end of saving at an age or on a date
+after Jane's retirement: "Before retirement."); `test_a_savings_target_saves_until_a_household_persons_age`
+takes an age reached in the target date's own year; `test_an_education_goal_is_for_a_person_never_a_user`
+refuses a beneficiary id given in a list, though it names her, with its words; new:
+`test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is` (Jane's private person named by
+John), `test_no_withdrawal_given_is_the_4_percent_rule_and_taken`,
+`test_a_typed_mix_is_shares_of_the_whole_so_any_share_held_is_all_of_it` (shares 1 and 0.5),
+`test_a_figures_path_reads_a_groups_key_and_a_lists_place_never_past_its_end` (`_num` direct),
+`test_an_education_plans_saving_stops_before_its_own_school_start` (start age 20: 19 taken, 20
+refused; 2027-08-31 taken, 2027-09-01 refused). Nothing stubbed.
+
+Counts (35): killed 35, standing 0, queued 0, bug 0, still left 0.
+
+Also for the owner (coordinator's note 3), killed by the direct test of `_num`:
+
+- `moolakata.ui.projections.x__num__mutmut_9`, `_11`: shape: no caller passes a path with a
+  digit part into a group, a word into a list, or a place past a list's end (each path is built
+  over the list itself, `_shape` having made every item a group), so through the API neither can
+  differ; the direct test states `_num`'s own rule.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): all 35
+killed. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46966508879`: killed 35.
+
+Doubts:
+
+- Found while probing `_num`, not a survivor of this batch: a retirement whose `people` is a
+  group, not a list (`"people": {"a": 1}`), is a server error (`KeyError: 0` at
+  `listed[i].get(...)` in `_check_inputs`, `ui/projections.py` line 510), never refused at
+  `inputs.people` with "One person, or a couple." (S13.8.3, R3.11). No test written (not this
+  batch's bug kind); likely an issue to file.
+- An age reached in a savings target's date's own year is taken (`>` by year), as the code is;
+  the test pins it. Say if "before the date" was meant strictly; then it is a bug.
+- The proof took about 65 minutes from the push (2:43 PM to 3:48 PM).
