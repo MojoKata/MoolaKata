@@ -145,3 +145,31 @@ Doubts:
 - The receiver trends test takes about 1.9 s under two workers (its world is built through the API, as batch 5's was); batch 5's receiver cash-flow test now builds the same world through `_shared_household`, its assertions unchanged.
 - The cache tests use two throwaway in-memory SQLite engines (never connected) for two databases, and monkeypatch `data_version` and `_database` as the existing `test_kept_months_are_dropped_oldest_first_past_the_limit` does: the cache's own boundary, not the module's figures.
 - Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 33 killed, the two queued survived. The scratch copy is deleted.
+
+## Batch 7
+
+Files: `web/server/tests/test_envelope.py` (eight tests on `envelope.month`. One through the API: a line of its own on Gifts, made before the gift plan, assigns its own amount while Giving takes a twelfth of its plan. Seven called directly in an unscoped session on rows made there by a small builder, `_Envelopes`: a budget counts from its first month, a line from before it assigning nothing earlier, and each account from its own, its cash at the month's end; one without a start month counts from its earliest line, else the month asked; a month's moves add up into a category, out of another and into a card's line; a reserve assigns no more than reaches its target; a card charge moves what its envelope still holds after its cash, moves and other cards, the rest owed, not backed, a refund back to the category, a payment to the card from the budget's cash spending from no envelope whatever its category, nothing left out counting, each card owing its balance at the month's end and paid what came in; at a month's end an envelope under "next" carries its cents, and a category out of the plan holds nothing; a day other than a month's first has nothing to budget).
+
+Counts: killed 40, standing 0, queued 5, bug 0, still left 0 (45).
+
+- `moolakata.budgets.envelope.x_month__mutmut_25`: equivalent: `out = ""` is as falsy as None, and `out` is read only as `out or EnvelopeMonth(...)`.
+- `moolakata.budgets.envelope.x_month__mutmut_175`: equivalent: `charge <= 0` takes a charge of 0 too, and then `covered = charge` is 0, as `min(max(0, ZERO), …)` is.
+- `moolakata.budgets.envelope.x_month__mutmut_211`: equivalent: `end <= 0` sets an end of exactly 0 to ZERO, the same.
+- `moolakata.budgets.envelope.x_month__mutmut_268`: equivalent: `held` summed without `ZERO` is an int 0 only when nothing holds a balance, and is only subtracted from `_cash(...)`, a Decimal (its own sum starts at `ZERO`), so To Budget is the same Decimal.
+- `moolakata.budgets.envelope.x_month__mutmut_282`: equivalent: the same for the cards' lines' sum.
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.budgets.envelope.x_month__mutmut_9`, `_10`, `_11`: shape: `b.startMonth or (every[0].fromMonth if every else target)`: every budget is made with a start month (`_make_budget` and `copy_budget` set `month_of(today)`, the seeds theirs), so no budget reaches the fallback; `Budget.startMonth` could be required, the fallback going with it (and `_month_view`'s `budget.startMonth or month`). Killed by `test_a_budget_without_a_start_month_starts_at_its_first_line_else_the_month_asked`, a budget made directly with none.
+- `moolakata.budgets.envelope.x_month__mutmut_304` to `_311`: remove: `out or EnvelopeMonth(target, ZERO, ZERO, ZERO)` (and `out = None`): every caller asks for a month by its first day (`month_of`, `_month`, `add_months`), and the loop steps whole months from a first no later than it, so it always reaches the month and sets `out`. Killed by `test_a_day_other_than_a_months_first_has_nothing_to_budget`.
+- `moolakata.budgets.envelope.x_month__mutmut_196`, `_244`, `_285`: remove: `Envelope.categoryId`, `Card.name` and `EnvelopeMonth.month` are read by no caller: `_month_view` finds an envelope by its key in `envelopes` and keeps the month it was asked; the API names a card from `_names` (`NOT_SHARED` for one not shared), never `Card.name`. Killed by the direct tests asserting whole envelopes, cards and months.
+
+Proof: `donclaudio777/MoolaKata:46867212676`, killed 40, survived 5 (the five queued above).
+
+Doubts:
+- Which card a category's money covers first follows the cards' order, `every_account`'s, a select with no `order_by` (by id under SQLite). When a category's charges on two cards pass what it holds, which card's line is backed depends on that order; the requirements don't say. The test asserts only the lines' total for that case; if the owner wants an order (the charges' dates, say), that is a code change.
+- `test_at_a_months_end_…` pins the code's "Categories that left the plan keep no balance": a category whose line is taken out holds nothing from that month, its money back in To Budget. S7.13.3 says "A category's balance always carries into the next month"; if the owner reads that as holding on after the line is out, it is a code change (a bug); pinned as the code does it.
+- A transaction the budget leaves out (S7.3.5) still lowers To Budget's cash, the account's balance, though no envelope spends it: the card test's To Budget (1643) counts the left-out −7, and the Visa's owed counts its left-out −9. As the code is; the owner may want a look.
+- `_8` (`and` for `or`) is killed by a line from before the budget's start month (S7.13.1, a real rule: To Budget starts in the budget's first month), not only by the start-month-less budget, so no line is queued for it.
+- The API test builds through `test_budgets._envelope_budget`; it takes under a second. The direct tests stub nothing.
+- Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 40 killed, the five queued survived. The scratch copy is deleted.
