@@ -742,9 +742,11 @@ def test_a_cases_path_grows_from_its_first_year():
 
 
 @pytest.mark.parametrize("value", [[4], [4, 31], [13, 1], [0, 15], [4.5, 15], [2, 29],
-                                   [4, 15, 1], [float("nan"), 15]])  # fmt: skip
+                                   [4, 15, 1], [float("nan"), 15], [float("inf"), 15],
+                                   [True, 15], 415])  # fmt: skip
 def test_a_federal_due_date_is_a_month_and_a_day(value):
-    """S16.11, S8.15.3: a corrected federal due date is a real month and day of any year."""
+    """S16.11, S8.15.3, R3.11: a corrected federal due date is a real month and day of any
+    year: a list of two numbers, never a yes or no or an infinity."""
     from moolakata.projections import taxtables
 
     with pytest.raises(taxtables.Invalid, match="a month and a day"):
@@ -761,8 +763,12 @@ def test_a_roth_phase_out_is_two_amounts_the_end_above_the_start(value):
     from moolakata.projections import taxtables
 
     for key in ("rothPhaseOutSingle", "rothPhaseOutJoint", "rothPhaseOutSeparate"):
-        with pytest.raises(taxtables.Invalid, match="two amounts, where it starts and where"):
+        with pytest.raises(taxtables.Invalid) as e:
             taxtables.check(key, value)
+        # The admin reads it at the field (S16.11).
+        assert str(e.value) == (
+            "two amounts, where it starts and where it ends, the end above the start"
+        )
         assert taxtables.check(key, [0, 10000]) == [0, 10000]
 
 
@@ -787,6 +793,29 @@ def test_every_year_ships_its_roth_phase_outs(year, single, joint):
     assert {"rothPhaseOutSingle", "rothPhaseOutJoint", "rothPhaseOutSeparate"} <= {
         x.key for x in taxtables.of_year(year)
     }
+
+
+def test_a_year_outside_the_tables_takes_the_nearest_shipped():
+    """S16.11: a year the tables don't reach yet takes the latest shipped; one before them
+    the earliest; a shipped year its own."""
+    from moolakata.projections import taxtables
+
+    first, last = taxtables.years()[0], taxtables.years()[-1]
+    assert (first, last) == (2016, 2026)
+    assert [taxtables._year(y) for y in (1990, 2015, 2016, 2020, 2026, 2027)] == [
+        2016, 2016, 2016, 2020, 2026, 2026,
+    ]  # fmt: skip
+
+
+def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(server):
+    """S16.11: a past year has its own tax figures; one only later years ship (the college
+    costs, the metal per share) is the earliest shipped, not the latest."""
+    from moolakata.projections import taxtables
+
+    with server.db.read(unscoped="test: a past year's figures") as s:
+        f = taxtables.figures(s, 2020)
+    assert f["iraLimit"] == taxtables.SHIPPED[2020]["iraLimit"] == 6000
+    assert (f["collegePublic"], f["slvOzPerShare"]) == (26000, 0.8634)  # 2025's, not 2026's
 
 
 @pytest.mark.parametrize("key", ["iraLimit", "collectablesRate", "rmdAge", "btcArk2030"])
@@ -820,6 +849,7 @@ def test_a_correction_is_of_its_figures_kind(key, value, words):
     with pytest.raises(taxtables.Invalid) as e:
         taxtables.check(key, value)
     assert str(e.value) == words
+    assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
     assert taxtables.check("collectablesRate", 100) == 100
     assert taxtables.check("btcArk2030", [1, 2.5, 3]) == [1, 2.5, 3]
 
@@ -1935,6 +1965,31 @@ def test_the_expected_path_grows_each_class_by_its_expected_return():
     # The first year 0.5 × 10% + 0.5 × (half at the model's 100%, half at 20%): 35%; the second,
     # past the model's last price, 0.5 × 10% + 0.5 × 20%: 15%.
     assert engine.run(plan).expected == pytest.approx([100.0, 135.0, 155.25])
+
+
+def test_a_runs_real_figures_are_its_nominal_ones_in_todays_dollars():
+    """S6.4: a run's fan is in the dollars of each year and, beside it, in today's: each year's
+    figure divided by the prices that year, inflation compounded from today. Its final
+    balances are each run's last year's."""
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"cash": 1.0}, returns={"cash": 0.1},
+                       vols={"cash": 0.0}, inflation=0.1, fees=0.0, first_year=2026, years=3,
+                       runs=3)  # fmt: skip
+    r = engine.run(plan)
+    nominal = [100.0, 110.0, 121.0]
+    assert r.years == [2026, 2027, 2028]
+    assert {p: r.percentiles[p] for p in engine.PERCENTILES} == {
+        p: pytest.approx(nominal) for p in engine.PERCENTILES
+    }
+    # Growing as fast as prices rise: today's dollars stay where they started.
+    assert {p: r.real[p] for p in engine.PERCENTILES} == {
+        p: pytest.approx([100.0, 100.0, 100.0]) for p in engine.PERCENTILES
+    }
+    assert r.lasted == 1.0
+    assert r.at.tolist() == [pytest.approx(nominal)] * 3
+    assert r.final.tolist() == pytest.approx([121.0] * 3)
+    assert r.expected == pytest.approx(nominal)
 
 
 def test_following_a_model_throughout_draws_from_the_seed_as_the_assumption_does():

@@ -482,6 +482,10 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     assert ira["corrected"] and ira["value"] == 8000
+    # A correction is of its year alone.
+    t = admin_client.get("/ui/api/settings/tax-tables", params={"year": 2025}).json()
+    was = next(x for x in t["rows"] if x["key"] == "iraLimit")
+    assert (t["year"], was["value"], was["corrected"]) == (2025, 7000, False)
     bad = {"year": 2026, "key": "btcArk2030", "value": [1, 2]}
     op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": bad}
     assert admin_client.post("/ui/api/save", json={"ops": [op]}).status_code == 422
@@ -491,7 +495,8 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     assert r.json()["errors"][0]["code"] == "figure-shipped"
     assert remove(admin_client, "TaxFg", correction).status_code == 200
     t = admin_client.get("/ui/api/settings/tax-tables").json()
-    assert not next(x for x in t["rows"] if x["key"] == "iraLimit")["corrected"]
+    ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
+    assert (ira["value"], ira["corrected"]) == (7500, False)
 
 
 def _figure(c, **fields):
