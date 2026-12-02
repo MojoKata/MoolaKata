@@ -585,6 +585,7 @@ def test_one_shared_a_projection_sees_its_results_over_what_it_is_built_on(serve
     assert share(jane, *item, users={john.id: "read"}).status_code == 200
     seen = johns.get(f"/ui/api/projections/{pid}").json()
     assert seen["builtOnLabel"] == mine["builtOnLabel"]
+    assert seen["builtOn"] == built, "and by its id"
 
 
 def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server, jane):

@@ -1,6 +1,7 @@
 """Projections at their edges (requirements S6): each input refused at its field (R3.11,
 S13.8.3), never an error out of the model."""
 
+import datetime as dt
 import itertools
 import json
 from decimal import Decimal
@@ -295,6 +296,23 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     # Lisa is 10 in 2028: nothing goes in from then.
     early = _median(jane, "savings", {**target, "until": {"age": 10, "personId": lisa}}, cash)
     assert early[2027 - 2026] == full[2027 - 2026] and early[-1] < full[-1]
+    # Lisa is 8 this year: an age already reached saves nothing more.
+    reached = _median(jane, "savings", {**target, "until": {"age": 8, "personId": lisa}}, cash)
+    assert reached == _median(jane, "savings", {**target, "monthly": 0}, cash)
+
+
+def test_saving_to_a_date_already_reached_saves_nothing_more():
+    """S6.1.2: an end of saving on a date reached since the projection was saved (a save
+    refuses one not in the future) saves nothing more, the date's own day included; a date
+    ahead saves up to it, the part of its last year counting, never past the default."""
+    from moolakata.projections import _until
+
+    today = dt.date(2026, 10, 13)
+    for when in ("2026-10-13", "2026-10-12", "2025-01-01"):
+        assert _until({"date": when}, 3, 1.0, today, None) == (0, 1.0), when
+    years, part = _until({"date": "2028-04-13"}, 3, 1.0, today, None)
+    assert years == 2 and part == pytest.approx(0.5, abs=0.01)
+    assert _until({"date": "2032-01-01"}, 3, 0.5, today, None) == (3, 0.5)
 
 
 def test_an_until_date_is_a_date_in_the_future(jane):
