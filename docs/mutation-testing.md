@@ -202,8 +202,11 @@ the slow tests, the unfit list, the areas and the CI jobs' shape. It:
    pages) and stops the run past `--limit` (15 GB by default, inside the project's budget of
    about 20 GB; six workers peaked at 7 to 11 GB). A change's worker that writes more than `--worker-limit`
    of its own (3 GB by default, beyond the pages it shares with the process it was forked
-   from) is stopped and the change counted killed: such a change keeps allocating, and before
-   mutmut's time limit ended it, one grew a worker to 9.3 GB and stopped a whole run.
+   from) is stopped, so it can't stop the whole run (one grew a worker to 9.3 GB before mutmut's
+   time limit ended it), and the change counts not run, never killed: its worker's growth stopped
+   it, not a test (a middleware change passed 3 GB after 36 minutes with every test passing). A
+   `rest` round gives it a job of its own, where a run of one change has no worker limit; the
+   run's own `--limit` still stands.
 7. **Prints** the outcomes by file and the survivors by function, and writes each survivor's
    change (its diff, with the unchanged lines around it) to `web/.dev/mutate/survivors.txt`.
    Should mutmut's stats or its clean run fail on a test, the run drops it and runs mutmut
@@ -212,6 +215,13 @@ the slow tests, the unfit list, the areas and the CI jobs' shape. It:
 
 `--only <names or globs>` reruns chosen changes
 (`moolakata.ledger.lots.x__consume__mutmut_*` for one function), still with a fresh map.
+
+A change to text nothing reads is not generated: one whose only difference is in the reason given
+to an unscoped read (`db.read(unscoped="...")`) or in the text of a log call (`log.info(...)`,
+and `logger.` and `logging.`'s `debug`, `info`, `warning`, `error` and `exception`), as
+`mutation.toml`'s `unread_text` names them. No test can tell such a change from the code, so it
+is dropped once mutmut has made the changes, before any runs: never run, never a survivor, and
+in no total (the skill's *Text nothing reads*).
 
 Each change ends in one of these:
 
@@ -309,7 +319,7 @@ from the closing run, with its own number. A job that ran out of time leaves cha
 each job's unrun changes into jobs (`auth-1.r1-1`, …, round 1) that run only those (`run
 --only-file`); with the `jobs` input too, only those jobs' (another's may be under way). mutmut runs the quickest changes first, so those left are the slowest, each at
 least the slowest one reached; its estimate is a change's worst case (every test run, as for a
-survivor), and a job is given twice what 240 minutes of 4 workers allows at that, since a killed
+survivor), and a job is given twice what 300 minutes of 4 workers allows at that, since a killed
 change stops at its first failing test; and, since an estimate is the tests' time alone, no
 more than half what the slowest job of the round that left them finished in its time (the first
 run's job, then each round's). More time per job isn't to be had (a runner stops at

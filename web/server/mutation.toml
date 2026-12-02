@@ -20,9 +20,10 @@ testrun = ["-n", "auto", "-m", "not browser and not audit"]
 # Stops a run past this; the project's budget is about 20 GB (6 workers peaked at 7 to 11).
 limit_gb = 15.0
 # One change's worker may write this much of its own (beyond the pages it shares with the run it
-# was forked from): past it, the change keeps allocating (one of assets' grew a worker to 9.3 GB
-# before mutmut's time limit) and the worker is stopped, the change counted killed, rather than
-# the whole run stopped at --limit. The others' PSS stayed under 2.3 GB.
+# was forked from): past it the worker is stopped, rather than the whole run at --limit (one of
+# assets' changes grew a worker to 9.3 GB before mutmut's time limit; the others' PSS stayed under
+# 2.3 GB), and the change counts not run: a later round runs it alone, without this limit, where
+# its own outcome shows (a middleware change passed 3 GB after 36 minutes, every test passing).
 worker_gb = 3.0
 # The tree's environment: the lock's `mutation` group (mutmut, pinned and audited like any tool;
 # setup never installs it); and the vendored browser libraries unpacked from their committed
@@ -30,6 +31,16 @@ worker_gb = 3.0
 install = [
     ["uv", "sync", "--frozen", "--group", "mutation", "--quiet"],
     ["python3", "../ui/vendor/vendor.py", "extract"],
+]
+
+# Text nothing reads, never mutated: an unscoped read's reason (`db.read(unscoped="...")`) and a
+# log's text. A change only to such a string is not generated, so it is neither run nor counted.
+[unread_text]
+keywords = ["unscoped"]
+calls = [
+    "log.debug", "log.info", "log.warning", "log.error", "log.exception",
+    "logger.debug", "logger.info", "logger.warning", "logger.error", "logger.exception",
+    "logging.debug", "logging.info", "logging.warning", "logging.error", "logging.exception",
 ]
 
 [areas]
@@ -52,11 +63,11 @@ least_per_job = 500
 # A job of changes on lines a pull request wrote: about an hour's worth at the jobs' pace.
 changed_per_job = 100
 # A job's run is stopped at 330 minutes (`timeout 330m`, before the runner's 6 hours); a rest
-# job's changes are given 240 of them, the rest for its setup: making its changes and listing its
-# tests (mutmut's stats come from the run's stats stage). Each job runs 4 workers (`--workers 4`,
-# a runner's 4 CPUs).
+# job's changes are given 300 of them, the rest for its setup: making its changes and listing its
+# tests (mutmut's stats come from the run's stats stage, and it runs no clean run). Each job runs
+# 4 workers (`--workers 4`, a runner's 4 CPUs).
 job_minutes = 330
-rest_minutes = 240
+rest_minutes = 300
 rest_workers = 4
 matrix = 256  # GitHub's most jobs in one run; more wait for the next round
 # The stats stage's parts (`stats --part k/n`) split the fast tests as CI's own parts do, by

@@ -3,6 +3,7 @@ skill's script (agents/skills/mutation/mutate.py, tested beside it) with this pr
 web/server/mutation.toml. These test the config, the records it names, the conftest a run's
 sessions load, and the workflows that run it."""
 
+import ast
 import importlib.util
 import json
 import os
@@ -27,6 +28,59 @@ def test_the_config_names_the_servers_layout_and_the_records_the_hardening_page_
     flow = (paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text()
     assert "timeout 330m" in flow and core.JOB_MINUTES == 330
     assert "--workers 4" in flow and core.REST_WORKERS == 4
+
+
+def test_a_rest_jobs_changes_are_given_300_of_its_minutes_the_rest_for_its_setup():
+    assert core.REST_MINUTES == 300 and core.JOB_MINUTES - core.REST_MINUTES == 30
+
+
+def _unread():
+    spec = importlib.util.spec_from_file_location(
+        "mutation_unread", core.PLUGINS / "mutation_unread.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+LEVELS = {"debug", "info", "warning", "error", "exception"}
+
+
+def test_the_text_nothing_reads_is_an_unscoped_reads_reason_and_every_log_call_of_the_server():
+    """The rule names the reason keyword and every logging call the server makes, however its
+    logger is reached (`log.info`, `self.log.info`), so none of their text is mutated."""
+    unread = _unread()
+    assert core.UNREAD["keywords"] == ["unscoped"]
+    calls, reasons = 0, 0
+    for path in sorted((core.PROJECT / "src" / "moolakata").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(node, ast.Call):
+                continue
+            reasons += any(k.arg == "unscoped" for k in node.keywords)
+            name = unread.called(node.func) or ""
+            if name.rpartition(".")[2] in LEVELS and re.search(r"\blog(ger|ging)?\.\w+$", name):
+                calls += 1
+                assert unread.is_unread_call(node.func, core.UNREAD["calls"]), (path, name)
+    assert calls > 50 and reasons > 100
+
+
+def test_a_change_to_an_unscoped_reads_reason_is_text_nothing_reads_and_its_other_changes_are_not():
+    """On the server's own code: the reasons in connector/manage.py, as mutmut changes them."""
+    unread = _unread()
+    source = (core.PROJECT / "src" / "moolakata" / "connector" / "manage.py").read_text()
+    reasons = re.findall(r'unscoped="([^"]+)"', source)
+    assert len(reasons) >= 5
+
+    def told(old, new):
+        assert source.count(old) >= 1
+        return unread.text_only(ast.parse(source), ast.parse(source.replace(old, new, 1)),
+                                core.UNREAD)  # fmt: skip
+
+    for reason in reasons:
+        assert told(f'unscoped="{reason}"', f'unscoped="XX{reason}XX"')
+        assert told(f'unscoped="{reason}"', f'unscoped="{reason.upper()}"')
+        assert not told(f'unscoped="{reason}"', "unscoped=None")
+    assert not told("srv.db.tx(", "srv.db.tx(None, "), "a change to the read itself runs"
 
 
 def test_the_backfilled_records_name_files_that_exist():
