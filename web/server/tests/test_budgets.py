@@ -46,6 +46,7 @@ from moolakata.budgets import (
 )
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
 from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLeaveOut, BudgetLine
+from moolakata.ui.budgets import _change_budget
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -325,6 +326,45 @@ def test_a_new_budget_is_in_activity_as_made_by_its_maker(server, frozen):
         ("budget.created", me["id"], "budget", f"{jane} made the budget Household"),
         ("budget.updated", me["id"], "budget", f"{jane} changed accounts of the budget Household"),
     ]
+
+
+def test_a_changed_budget_is_in_activity_naming_its_fields_to_its_owner_too(server, frozen):
+    """S10.8: changing a budget is an entry naming who changed it, the fields changed and the
+    budget, seen by its owner when a receiver with write made it, even once the owner has
+    deleted the budget. A name changed only by spaces around it is no change, and no entry."""
+    c, _, _, b = setup_budget(server)
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    me = john.get("/ui/api/profile").json()
+    assert share(c, "budget", b["id"], users={me["id"]: "write"}).status_code == 200
+    path = f"/ui/api/budgets/{b['id']}"
+    saved(change(john, "Bdgt", john.get(path).json(), name="Home", reserves=True, moves=True))
+    assert saved(change(john, "Bdgt", john.get(path).json(), name=" Home "))["name"] == "Home"
+
+    def changed(client):
+        return [
+            (x["actorId"], x["subjectKind"], x["text"])
+            for x in client.get("/ui/api/activity").json()["items"]
+            if x["kind"] == "budget.updated" and x["subjectId"] == b["id"]
+            and x["actorId"] == me["id"]
+        ]  # fmt: skip
+
+    text = f"{me['displayName']} changed the name, reserves and moves of the budget Home"
+    assert changed(john) == changed(c) == [(me["id"], "budget", text)]
+    assert drop(c, "Bdgt", path).status_code == 200
+    assert [x[0] for x in changed(c)] == [me["id"]]
+
+
+def test_a_budget_changes_only_the_fields_sent():
+    """A field not sent stays as it is though the body's value differs from the budget's."""
+    b = SimpleNamespace(
+        id="Bdgt-x", ownerId="User-x", name="Household", method="tracking", reserves=False,
+        moves=False,
+    )  # fmt: skip
+    _change_budget(
+        None, None, b, None, SimpleNamespace(name="Home", reserves=True, moves=True), set()
+    )
+    assert (b.name, b.reserves, b.moves) == ("Household", False, False)
 
 
 def test_a_household_budget_is_shared_with_a_group(server, frozen, admin_client):

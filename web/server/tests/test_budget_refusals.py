@@ -99,6 +99,15 @@ def test_a_budget_is_renamed_but_keeps_its_method(server, frozen):
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "method"
 
 
+def test_an_envelope_budgets_moves_stay_on(server, frozen):
+    """S7.1.4: an envelope budget always has moves; turning them off is refused at moves."""
+    c, acct, _, _ = setup_budget(server)
+    env = make(c, "Bdgt", name="Envelopes", method="envelope", accountIds=[acct["id"]])
+    assert env.status_code == 200 and env.json()["moves"] is True, env.text
+    words = "An envelope budget always has moves."
+    refused(change(c, "Bdgt", env.json(), moves=False), "moves", "moves-needed", words)
+
+
 def test_a_budget_is_made_only_as_tracking_or_envelope():
     """S7.1.3: a budget's method is tracking or envelope; any other is refused at the method,
     with its code and words, before anything is made. (The draft's record refuses it first;
