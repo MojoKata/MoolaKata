@@ -1,0 +1,18 @@
+{
+ "moolakata.taxes.panels.x__one_per_sale": {
+  "moolakata.taxes.panels.x__one_per_sale__mutmut_11": "tests/test_taxpanels.py::test_a_possible_wash_sale_is_an_issue_linking_to_the_wash_sales"
+ },
+ "moolakata.taxes.panels.x__option_reviews": {
+  "moolakata.taxes.panels.x__option_reviews__mutmut_190": "tests/test_taxpanels.py::test_a_possible_wash_sale_is_an_issue_linking_to_the_wash_sales"
+ },
+ "moolakata.taxes.panels.x__span": {
+  "moolakata.taxes.panels.x__span__mutmut_13": "tests/test_taxpanels_savings.py::test_a_year_runs_from_its_first_day_to_its_last"
+ },
+ "moolakata.taxes.panels.x_form_8949": {
+  "moolakata.taxes.panels.x_form_8949__mutmut_74": "tests/test_filed_years.py::test_a_difference_no_write_made_is_listed"
+ },
+ "moolakata.taxes.panels.x_retirement": {
+  "moolakata.taxes.panels.x_retirement__mutmut_154": "tests/test_taxpanels_savings.py::test_an_hsas_limit_is_its_coverages_with_1000_more_at_55[family-54-8750-family coverage]",
+  "moolakata.taxes.panels.x_retirement__mutmut_197": "tests/test_taxpanels_savings.py::test_a_limit_takes_the_catch_up_its_owners_age_reaches[roth-ira-49-7500-Roth eligibility waits: type the return's MAGI]"
+ }
+}
