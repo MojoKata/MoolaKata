@@ -35,6 +35,7 @@ from moolakata.budgets import (
     account_ids,
     active_id,
     amounts,
+    cash_flow,
     lines,
     members,
     other_halves,
@@ -43,7 +44,7 @@ from moolakata.budgets import (
     uncategorised,
 )
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
-from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLine
+from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLeaveOut, BudgetLine
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -726,6 +727,7 @@ def test_a_category_whose_parent_is_not_in_the_tree_stands_on_its_own():
 # Worked out as the server reads them (unscoped), so each filter here is the only one applied.
 
 SEP1, SEP30 = dt.date(2026, 9, 1), dt.date(2026, 9, 30)
+OCT1 = dt.date(2026, 10, 1)
 
 
 def _figures_world(s, owner):
@@ -1226,3 +1228,123 @@ def test_a_month_has_days_left_only_while_it_runs_its_last_day_counted(unscoped)
     b = _budget(s, owner)
     days = [dt.date(2026, 8, 31), SEP1, dt.date(2026, 9, 20), SEP30, dt.date(2026, 10, 1)]
     assert [_month_view(s, b, SEP1, d).daysLeft for d in days] == [0, 30, 11, 1, 0]
+
+
+def test_a_line_carries_only_from_the_month_it_rolls_over_and_never_what_is_left_out(unscoped):
+    """S7.3.7, S7.3.5: what a line carries in starts with the first month its plan rolls over,
+    not before, and never counts a transaction the budget leaves out."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    aug = dt.date(2026, 8, 1)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=aug))
+    for start, rollover in ((aug, False), (SEP1, True)):
+        s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=w.cat["food.groceries"],
+                         fromMonth=start, amount=Decimal(100), rollover=rollover))  # fmt: skip
+    _txn(s, w, "-30", dt.date(2026, 8, 10), "food.groceries")
+    _txn(s, w, "-40", category="food.groceries")
+    left_out = _txn(s, w, "-500", category="food.groceries")
+    s.add(BudgetLeaveOut(budgetId=b.id, transactionId=left_out.id, createdAt=T0))
+    s.flush()
+    (r,) = _month_view(s, b, OCT1, OCT1).rows
+    assert r.carried == 60  # September's 100 less its 40; August's 70 rolled nowhere
+
+
+# ---------- the cash flow tab (S7.4) ----------
+
+
+def test_a_months_cash_flow_runs_from_each_income_to_each_top_category_largest_first(unscoped):
+    """S7.4: the Sankey's sources are the income categories by name, two of one name as one;
+    its uses the top-level categories spent or saved in, and what was left as Saved; each side
+    largest first, and only what came to more than nothing."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=SEP1))
+    mine = Category(id=ids.new_id("Cat"), name="Interest", kind="income")  # as Income › Interest
+    s.add(mine)
+    s.flush()
+    w.cat["mine.interest"] = mine.id
+    for amount, key in (("3000", "income.salary"), ("0.50", "income.interest"),
+                        ("0.25", "mine.interest"), ("20", "income.dividends"),
+                        ("-20", "income.dividends"), ("-400", "food.groceries"),
+                        ("-500", "savings.emergency"), ("-100", "housing.rent"),
+                        ("100", "housing.rent"), ("-0.75", "transport.parking")):  # fmt: skip
+        _txn(s, w, amount, category=key)
+    assert cash_flow(s, b, SEP1) == {
+        "sources": [("Salary", Decimal(3000)), ("Interest", Decimal("0.75"))],
+        "uses": [
+            ("Saved", Decimal(2100)),
+            ("Savings", Decimal(500)),
+            ("Food", Decimal(400)),
+            ("Transportation", Decimal("0.75")),
+        ],
+        "income": Decimal("3000.75"),
+        "spending": Decimal("900.75"),
+    }
+
+
+def test_a_months_cash_flow_is_money_even_when_nothing_counts(unscoped):
+    """S7.4: the month's income and spending are amounts of money, Decimals, even when no
+    account counts and nothing adds up to them."""
+    s, owner = unscoped
+    f = cash_flow(s, _budget(s, owner), SEP1)
+    assert f == {"sources": [], "uses": [], "income": 0, "spending": 0}
+    assert isinstance(f["income"], Decimal) and isinstance(f["spending"], Decimal)
+
+
+def test_a_receivers_cash_flow_counts_only_what_is_shared_with_them_too(server, frozen):
+    """S7.1.1, S7.3.3, S7.3.5: whoever reads a budget's cash flow, it counts the accounts shared
+    with them too, a payment to a loan hidden from them whole and one they can see by its
+    parts, and never what the budget leaves out."""
+    c, acct, cat, b = setup_budget(server)
+    jane = c.get("/ui/api/session").json()["user"]["id"]
+    john = make_user(server, "john").id  # reads it here, never signed in
+    share(c, "budget", b["id"], users={john: "read"})
+    make_user(server, "bob")
+    bob = sign_in(server, "bob")
+    savings = new_account(bob, name="Bob savings", type="savings", mask="7001")
+    share(bob, "account", savings["id"], users={jane: "read"})
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
+    add(bob, savings["id"], "100.00", "2026-10-05", categoryId=cat["Income › Interest"])
+    add(c, acct["id"], "4000.00", "2026-10-01", categoryId=cat["Income › Salary"])
+    car = new_account(c, name="Car", type="auto-loan", institution="Ally")
+    saved(terms(c, car["id"], principal="20000", startDate="2026-09-01", termMonths=60, rate="6",
+                principalCategoryId=cat["Savings › Emergency fund"]))  # fmt: skip
+    saved(loan_payment(c, car["id"], "2026-10-01", "386.66", from_account=acct["id"]))
+    left_out = add(c, acct["id"], "-700.00", "2026-10-03", payee="Dealer", categoryId=cat["Travel"])
+    saved(change(c, "Txn", c.get(f"/ui/api/transactions/{left_out['id']}").json(),
+                 leftOutOf={"add": [b["id"]], "remove": []}))  # fmt: skip
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        hers, his = (cash_flow(s, budget, OCT1, who) for who in (jane, john))
+    assert (hers["sources"], hers["uses"]) == (
+        [("Salary", 4000), ("Interest", 100)],
+        [("Saved", Decimal("3713.34")), ("Savings", Decimal("286.66")), ("Loan payments", 100)],
+    )
+    assert (his["sources"], his["uses"]) == (
+        [("Salary", 4000)],
+        [("Saved", Decimal("3613.34")), ("Loan payments", Decimal("386.66"))],
+    )
+
+
+def test_a_category_gone_since_counts_in_no_figure_and_every_other_still_does(server, frozen):
+    """S7.3, S7.4: money counts in a category the tree holds. A loan's whole-payment category
+    can't be deleted while the loan names it (`categories.used`); deleted directly, its
+    payments count nowhere, and the money around them still does."""
+    c, acct, cat, b = setup_budget(server)
+    car = new_account(c, name="Car", type="auto-loan", institution="Ally")
+    parking = cat["Transportation › Parking"]
+    saved(terms(c, car["id"], principal="20000", startDate="2026-09-01", termMonths=60, rate="6",
+                budgetCounting="whole", budgetCategoryId=parking))  # fmt: skip
+    add(c, acct["id"], "4000.00", "2026-10-01", categoryId=cat["Income › Salary"])
+    saved(loan_payment(c, car["id"], "2026-10-02", "386.66", from_account=acct["id"]))
+    add(c, acct["id"], "-50.00", "2026-10-03", categoryId=cat["Food › Groceries"])
+    with server.db.tx(unscoped="test") as s:
+        s.get(Category, parking).mark_deleted(None)
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        f = cash_flow(s, budget, OCT1)
+        v = _month_view(s, budget, OCT1, OCT1)
+    assert (f["sources"], f["uses"]) == ([("Salary", 4000)], [("Saved", 3950), ("Food", 50)])
+    assert (v.income, v.spent) == (4000, 50)
