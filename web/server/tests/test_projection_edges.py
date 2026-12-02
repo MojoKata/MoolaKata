@@ -1353,18 +1353,22 @@ def test_a_savings_answer_gives_its_median_by_the_date(jane):
     assert r["answer"]["atTarget"] == r["percentiles"]["50"][-1] > 0
 
 
-def test_a_savings_target_names_every_account_it_shares(jane):
-    """S6.7.1: the question names each account the two share, as a list."""
+@pytest.mark.parametrize(
+    ("names", "listed"), [(("A", "B"), "A and B"), (("A", "B", "C"), "A, B, and C")]
+)
+def test_a_savings_target_names_every_account_it_shares(jane, names, listed):
+    """S6.7.1: the question names each account the two share, as a list: two joined by "and",
+    more with commas and a last "and" (as the dialog's English list)."""
     from test_accounts import add, new_account
 
-    accts = [new_account(jane, name=n, type="savings") for n in ("A", "B", "C")]
+    accts = [new_account(jane, name=n, type="savings") for n in names]
     for a in accts:
         add(jane, a["id"], "100.00", "2026-10-01")
     on = {"kind": "accounts", "ids": [a["id"] for a in accts]}
     first, second = _saving(jane, "First", on), _saving(jane, "Second", on)
     assert jane.post(f"/ui/api/projections/{first['id']}/activate").status_code == 200
     r = jane.post(f"/ui/api/projections/{second['id']}/activate")
-    assert r.json()["asks"][0]["message"] == "First is active on A, B, and C."
+    assert r.json()["asks"][0]["message"] == f"First is active on {listed}."
 
 
 def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
@@ -2158,17 +2162,98 @@ def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(ser
     owner's, and drops its baseline."""
     from edits import share
 
+    gone = (404, "not-found", "Not found")
     r = jane.get(f"/ui/api/projections/{new_id('Prjct')}")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     p = made(_retire(jane))
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
     john = make_user(server, "john")
+    johns = sign_in(server, "john")
+    # One there but not shared with them is not found either, never told apart (S13.8.4).
+    r = johns.get(f"/ui/api/projections/{p['id']}")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
-    r = sign_in(server, "john").post(f"/ui/api/projections/{p['id']}/deactivate")
-    assert (r.status_code, r.json()["code"]) == (403, "owner-only")
+    r = johns.post(f"/ui/api/projections/{p['id']}/deactivate")
+    owner_only = "Only the projection's owner can do this."
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (403, "owner-only", owner_only)
     assert jane.post(f"/ui/api/projections/{p['id']}/deactivate").status_code == 204
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert (got["active"], got["baselineAt"], got["tracking"]) == (False, None, None)
+
+
+def test_a_projection_not_shared_is_not_found_whatever_the_session_shows(server, jane):
+    """S13.8.4: reading a projection refuses one not shared with the caller by their own
+    permissions, a second guard behind the session's scoping: a session that sees every row
+    still answers not found."""
+    from moolakata.errors import Problem
+    from moolakata.ui.projections import _get
+
+    p = made(_retire(jane))
+    john = make_user(server, "john")
+    with server.db.read(unscoped="test") as s, pytest.raises(Problem) as e:
+        _get(s, john.id, p["id"])
+    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+
+
+def test_a_projections_row_says_what_its_page_says_and_who_has_it(server, jane):
+    """S6.8, S10.6: a projection's row in the list says what its own page says (what it is
+    built on as its owner names it, its headline, its status) and names its owner; its owner
+    is told how many people have it, one it is shared with who can't share it on, none."""
+    from edits import share
+    from test_accounts import add, new_account
+
+    acct = new_account(jane, name="Nest egg", type="savings")
+    add(jane, acct["id"], "1000.00", "2026-10-01")
+    p = _saving(jane, "House", {"kind": "accounts", "ids": [acct["id"]]})
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    john, mary = make_user(server, "john"), make_user(server, "mary")
+    users = {john.id: "read", mary.id: "read"}
+    assert share(jane, "projection", p["id"], users=users).status_code == 200
+    own = jane.get(f"/ui/api/projections/{p['id']}").json()
+    (row,) = jane.get("/ui/api/projections").json()["items"]
+    assert row["builtOnLabel"] == own["builtOnLabel"] == "Nest egg"
+    assert row["headline"] == own["headline"]
+    assert row["status"] == own["tracking"]["status"] == "on track"
+    assert (row["ownerName"], row["sharedWith"]) == ("Jane", 2)
+    (theirs,) = sign_in(server, "john").get("/ui/api/projections").json()["items"]
+    assert (theirs["ownerName"], theirs["sharedWith"]) == ("Jane", 0)
+
+
+def _owner_made_inactive(server, jane) -> tuple[dict, object]:
+    """Jane's retirement shared with John at Read, then Jane made inactive by an admin: the
+    projection and John signed in."""
+    from edits import share
+
+    p = made(_retire(jane))
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    make_user(server, "root", admin=True)
+    admin = sign_in(server, "root")
+    owner = next(u for u in admin.get("/ui/api/users").json()["items"] if u["username"] == "jane")
+    saved(change(admin, "User", owner, active=False))
+    return p, sign_in(server, "john")
+
+
+def test_a_projection_of_an_owner_made_inactive_stays_shared(server, jane):
+    """S10.1.7: what an owner made inactive shared stays shared: one it is shared with still
+    lists it and reads it, though the household no longer reads its owner."""
+    p, johns = _owner_made_inactive(server, jane)
+    r = johns.get("/ui/api/projections")
+    assert r.status_code == 200, r.text
+    assert [(x["id"], x["name"]) for x in r.json()["items"]] == [(p["id"], "Retire")]
+    assert johns.get(f"/ui/api/projections/{p['id']}").status_code == 200
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: an owner made inactive is named '' in a projection's row"
+)
+def test_a_projection_of_an_owner_made_inactive_is_still_named_as_theirs(server, jane):
+    """S10.1.7: one it is shared with reads it named as its owner's, by the owner's name, as an
+    account of an owner made inactive is."""
+    p, johns = _owner_made_inactive(server, jane)
+    (row,) = johns.get("/ui/api/projections").json()["items"]
+    assert row["ownerName"] == johns.get(f"/ui/api/projections/{p['id']}").json()["ownerName"]
+    assert row["ownerName"] == "Jane"
 
 
 def test_a_save_that_changes_nothing_records_nothing(server, jane):
