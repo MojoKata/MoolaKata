@@ -589,13 +589,14 @@ def test_a_baseline_is_kept_in_cents(server, jane):
 
 def test_a_baseline_is_its_fans_years_median_and_band_as_made_active(server, jane):
     """S6.7.2: making a projection active keeps its median path and its 10th-90th band, year
-    by year, as its fan stood that day; tracking sends it out whole."""
+    by year, as its fan stood that day; tracking sends it out whole, with that day, untracked
+    (a typed amount) as tracked."""
     p = made(_retire(jane))
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
-    base = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]["baseline"]
+    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
     fan = p["result"]["percentiles"]
-    assert base == {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"],
-                    "p90": fan["90"]}  # fmt: skip
+    base = {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"], "p90": fan["90"]}
+    assert t == {"status": "untracked", "points": [], "baseline": base, "since": "2026-10-13"}
 
 
 def test_the_bitcoin_grows_as_the_model_does_in_the_same_year(server, jane, closes):
@@ -1046,11 +1047,11 @@ def test_tracking_follows_only_what_a_projection_grows(server, jane, closes):
     assert t["points"] == [["2026-10-13", Decimal("13400.00")]] and t["status"] == "on track"
 
 
-def test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day(server, jane):
+@pytest.mark.parametrize(("span", "step"), [(3, 1), (120, 2), (151, 2)])
+def test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day(server, jane, span, step):
     """S6.7.3: tracking draws about 60 points however long it has run: one every step of days
-    from the day it was made active, of every account alike, and always its last day."""
-    import datetime as dt
-
+    from the day it was made active, a whole number of days a sixtieth of its span and a day at
+    least, of every account alike, and always its last day."""
     from test_accounts import add, new_account
     from test_assets import item
 
@@ -1063,11 +1064,12 @@ def test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day(server, 
                   builtOn={"kind": "accounts", "ids": [cash["id"], metals["id"]]},
                   inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
-    # 151 days on, a step of 151 // 60 = 2 days: every second day, then the last.
-    clock.fix(T0 + dt.timedelta(days=151))
+    # 3 days on, every day; 120 days on, every second, as 151 days on (151 // 60 = 2); then
+    # the last.
+    clock.fix(T0 + dt.timedelta(days=span))
     t = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
     first = T0.date()
-    want = [first + dt.timedelta(days=k) for k in (*range(0, 151, 2), 151)]
+    want = [first + dt.timedelta(days=k) for k in (*range(0, span, step), span)]
     assert [d for d, _ in t["points"]] == [d.isoformat() for d in want]
     assert {v for _, v in t["points"]} == {Decimal("3800.00")}
 
@@ -1094,6 +1096,116 @@ def test_tracking_with_the_account_gone_has_nothing_to_draw(server, jane):
     assert got["status"] == "untracked"
     (plan,) = jane.get("/ui/api/dashboard/plans").json()["items"]
     assert (plan["status"], plan["actual"], plan["baseline"]) == ("untracked", [], [])
+
+
+def _held_still(c, ids: list[str]) -> dict:
+    """A savings target made active on the accounts, their cash neither growing nor varying,
+    at no fees and nothing more saved: its baseline stays at its start, every year."""
+    still = {"overrides": {"classes": {"cash": {"return": 0, "volatility": 0}}}}
+    p = made(make(c, "Prjct", name="House", goal="savings",
+                  builtOn={"kind": "accounts", "ids": ids},
+                  inputs={"target": 50000, "date": "2030-01-01", "monthly": 0, "fees": 0,
+                          **still}))  # fmt: skip
+    assert c.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    return p
+
+
+def _baseline(p: dict) -> dict:
+    fan = p["result"]["percentiles"]
+    return {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"], "p90": fan["90"]}
+
+
+@pytest.mark.parametrize(
+    ("move", "status"),
+    [("-20.00", "on track"), ("20.00", "on track"), ("-20.01", "behind"), ("20.01", "ahead")],
+    ids=["on-its-10th", "on-its-90th", "below", "above"],
+)  # fmt: skip
+def test_tracking_is_on_track_inside_its_band_and_on_its_edges(server, jane, move, status):
+    """S6.7.3: the balance on its last day is behind below the band, ahead above it, and on
+    track inside it, on either edge too. A baseline held at $1,000 has the band's floor, 2% of
+    it either way: $980 to $1,020. Tracking sends its points, its band to the cent, its
+    baseline and the day it was made active, whole."""
+    from test_accounts import add, new_account
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    p = _held_still(jane, [cash["id"]])
+    clock.fix(T0 + dt.timedelta(days=1))
+    c = sign_in(server, "jane")
+    add(c, cash["id"], move, "2026-10-14")
+    band = [Decimal("980.00"), Decimal("1000.00"), Decimal("1020.00")]
+    days = ["2026-10-13", "2026-10-14"]
+    assert c.get(f"/ui/api/projections/{p['id']}").json()["tracking"] == {
+        "status": status,
+        "points": [[days[0], Decimal("1000.00")], [days[1], Decimal("1000.00") + Decimal(move)]],
+        "band": [[d, *band] for d in days],
+        "baseline": _baseline(p),
+        "since": "2026-10-13",
+    }
+
+
+@pytest.mark.parametrize(
+    ("start", "move", "band", "status"),
+    [
+        ("1.00", "-0.50", ("0.49", "0.50", "0.51"), "on track"),
+        ("1000.00", "-1000.00", ("980.00", "1000.00", "1020.00"), "behind"),
+        (None, "100.00", ("0.00", "0.00", "0.00"), "ahead"),
+    ],
+    ids=["halved", "spent", "from-nothing"],
+)
+def test_tracking_anchors_its_band_on_its_first_days_balance(jane, start, move, band, status):
+    """S6.7.3: money that moves later on the day a projection is made active moves its start,
+    so its band is the baseline scaled by that day's balance over the baseline's start: a
+    dollar halved that day halves it. With nothing at either end there is nothing to scale
+    by, and the band stays as made: all of it spent that day is behind it, and money in on a
+    projection made active on nothing is ahead of it."""
+    from test_accounts import add, new_account
+
+    cash = new_account(jane, name="Savings", type="savings")
+    if start:
+        add(jane, cash["id"], start, "2026-10-01")
+    p = _held_still(jane, [cash["id"]])
+    add(jane, cash["id"], move, "2026-10-13")
+    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    balance = Decimal(start or 0) + Decimal(move)
+    assert (t["status"], t["points"]) == (status, [["2026-10-13", balance]])
+    assert t["band"] == [["2026-10-13", *(Decimal(x) for x in band)]]
+
+
+def test_a_viewer_sees_the_sum_of_the_accounts_shared_with_them_and_shared_all_the_whole(
+    server, jane
+):
+    """S6.1: one shared an active projection and two of its three accounts sees its status
+    and the balance of those two together, with no band; shared the third too, its tracking
+    as its owner sees it."""
+    from edits import share
+    from test_accounts import add, new_account
+
+    accts = []
+    for name, amount in (("A", "1000.00"), ("B", "2000.00"), ("C", "4000.00")):
+        accts.append(new_account(jane, name=name, type="savings"))
+        add(jane, accts[-1]["id"], amount, "2026-10-01")
+    p = made(make(jane, "Prjct", name="House", goal="savings",
+                  builtOn={"kind": "accounts", "ids": [a["id"] for a in accts]},
+                  inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    john = make_user(server, "john")
+    for kind, item in (("projection", p["id"]), ("account", accts[0]["id"]),
+                       ("account", accts[1]["id"])):  # fmt: skip
+        assert share(jane, kind, item, users={john.id: "read"}).status_code == 200
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert mine["points"] == [["2026-10-13", Decimal("7000.00")]] and mine["band"]
+    theirs = sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert theirs == {
+        "status": mine["status"],
+        "points": [["2026-10-13", Decimal("3000.00")]],
+        "band": [],
+        "baseline": _baseline(p),
+        "since": "2026-10-13",
+        "partial": True,
+    }
+    assert share(jane, "account", accts[2]["id"], users={john.id: "read"}).status_code == 200
+    assert sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()["tracking"] == mine
 
 
 def test_the_baselines_band_on_a_day_is_a_straight_line_between_its_yearly_points():
