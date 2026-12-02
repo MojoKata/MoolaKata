@@ -163,6 +163,81 @@ def test_a_line_needs_a_category_it_can_count_and_a_projection_of_the_owners(ser
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "overspend"
 
 
+def test_a_line_plans_zero_or_more(server, frozen):
+    """S7.1.2: a line plans zero or more; a cent below is refused at its amount."""
+    c, _, cat, b = setup_budget(server)
+    refused(
+        save(c, _line(b, cat["Food"], amount="-0.01")),
+        "amount",
+        "amount-negative",
+        "Plan zero or more.",
+    )
+    assert save(c, _line(b, cat["Food"], amount="0")).status_code == 200
+
+
+def test_gifts_planned_by_a_gift_plan_are_refused_at_the_lines_category(server, frozen):
+    """S7.3.6: Gifts takes its plan from the gift plans, never typed: a line of its own is
+    refused at its category, with its words."""
+    c, _, cat, b = setup_budget(server)
+    assert make(c, "GfPln", name="Lisa Doe", sex="female", giftBudget="600").status_code == 200
+    refused(
+        save(c, _line(b, cat["Gifts"])),
+        "categoryId",
+        "planned-elsewhere",
+        "Planned by your gift or giving plans.",
+    )
+
+
+def test_a_target_is_a_monthly_lines_in_a_budget_with_reserves_aiming_above_zero(server, frozen):
+    """S7.10.1: a reserve is a monthly line with a target, in a budget with reserves (S7.1.4).
+    A target without reserves, on a yearly line or of nothing is refused at the target; a
+    dollar is a target."""
+    c, _, cat, b = setup_budget(server)
+    words = "A monthly line in a budget with reserves, aiming above zero."
+    roof = cat["Housing › Maintenance"]
+    refused(save(c, _line(b, roof, target="500")), "target", "target-invalid", words)
+    reserves_on(c, b)
+    refused(
+        save(c, _line(b, roof, target="500", cadence="year")), "target", "target-invalid", words
+    )
+    refused(save(c, _line(b, roof, target="0")), "target", "target-invalid", words)
+    assert save(c, _line(b, roof, target="1.00")).status_code == 200
+
+
+def test_a_reserve_is_held_in_one_of_the_budgets_accounts(server, frozen):
+    """S7.10.4: a reserve's money is held in one of the budget's accounts; another of the
+    owner's own is refused at the held-in account."""
+    c, _, cat, b = setup_budget(server)
+    ally = new_account(c, name="Ally", type="savings", mask="2222")
+    reserves_on(c, b)
+    refused(
+        save(c, _line(b, cat["Housing › Maintenance"], target="500", heldInId=ally["id"])),
+        "heldInId",
+        "account-unknown",
+        "One of the budget's accounts.",
+    )
+
+
+def test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next():
+    """S7.1.2, S7.13.3: a line comes monthly or yearly, and its overspending is carried
+    negative or taken from next month's To Budget; any other is refused at its field, with its
+    code and words. (The draft's record refuses both first; this states the line's own rule.)"""
+    from decimal import Decimal
+
+    from moolakata.ui.budgets import _line_errors
+
+    ln = SimpleNamespace(categoryId="Cat_food", amount=Decimal("100.00"), cadence="week",
+                         overspend="later", target=None, heldInId=None, projectionId=None,
+                         fromMonth=dt.date(2026, 10, 1))  # fmt: skip
+    cats = {"Cat_food": SimpleNamespace(kind="expense")}
+    assert _line_errors(None, SimpleNamespace(reserves=False), ln, cats, set()) == [
+        FieldError("cadence", "cadence-invalid", "Monthly or yearly."),
+        FieldError(
+            "overspend", "overspend-invalid", "Carried negative, or from next month's To Budget."
+        ),
+    ]
+
+
 def test_a_line_keeps_its_category_and_one_not_there_is_not_found(server, frozen):
     c, _, cat, b = setup_budget(server)
     plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "300.00"}])
