@@ -525,11 +525,14 @@ def test_the_stats_are_made_once_in_parts_merged_by_the_plan_and_laid_into_every
     assert stats["name"] == f"stats ${{{{ matrix.part }}}} of {n}"
     (make,) = [s for s in stats["steps"] if "mutate stats " in s.get("run", "")]
     assert f'--part "$PART/{n}"' in make["run"] and make["env"]["PART"] == "${{ matrix.part }}"
+    # A part that fails or hangs leaves the jobs to make their own stats, never fails the run.
+    assert make["continue-on-error"] is True and make["timeout-minutes"] < stats["timeout-minutes"]
     assert core.PART_ENV == "MK_TEST_PART", "split as CI's own parts are, by measured time"
     plan = flow["jobs"]["plan"]["steps"]
     (got,) = [s for s in plan if s.get("with", {}).get("pattern") == "stats-part-*"]
     assert got["with"]["merge-multiple"] is True
     (merge,) = [s for s in plan if "mutate stats-merge" in s.get("run", "")]
+    assert merge["continue-on-error"] is True
     assert got["with"]["path"].rstrip("/") in merge["run"]
     uploads = [s for s in plan if "upload-artifact" in s.get("uses", "")]
     kept = {s["with"]["name"]: s["with"]["path"] for s in uploads}
@@ -537,6 +540,7 @@ def test_the_stats_are_made_once_in_parts_merged_by_the_plan_and_laid_into_every
     assert kept["stats"].rstrip("/") in merge["run"]
     job = flow["jobs"]["mutate"]["steps"]
     (laid,) = [s for s in job if s.get("with", {}).get("name") == "stats"]
+    assert laid["continue-on-error"] is True
     (run,) = [s for s in job if "mutate run " in s.get("run", "")]
     assert f'--stats "$GITHUB_WORKSPACE/{laid["with"]["path"].rstrip("/")}"' in run["run"]
 
