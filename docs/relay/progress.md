@@ -329,3 +329,55 @@ Doubts:
   of them; only the first year's coming from the birth year (S6.2.2) is pinned.
 - The birth-year bug's test asserts only a 422 and the person named in an error, not its
   field (`inputs.firstYear` or `inputs.beneficiary`): that's the fix's to choose.
+
+## Batch 8
+
+Files: `web/server/tests/test_projection_edges.py`: `test_a_baseline_is_its_fans_years_median_and_band_as_made_active`
+(the tracking's baseline whole, against the result's years and fan, through the API),
+`test_a_savings_target_replaces_only_savings_targets_on_its_accounts` (an active retirement
+built on the account a savings target is built on is neither asked about nor turned off),
+`test_an_education_answer_weighs_schools_costs_against_the_balance_at_its_start` and
+`test_a_school_that_costs_nothing_is_funded_whole` (helper `_college`: $1,000 in cash at a sure
+5% with no volatility, 1% fees, the owner's education inflation 0, two years from 2028 at a
+typed cost; the answer whole but for `atStart`, `funded` checked against it, and
+`neededMonthly`, a search's answer, above nothing), and
+`test_a_headline_gives_its_answers_chance_or_funding_as_a_whole_percent` (a direct call of
+`headline` for each kind). Nothing stubbed.
+
+Counts (32): killed 22, standing 0, queued 10, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x__education_answer__mutmut_18`: remove: the `0.0` default of `plan.returns.get(c, 0.0)` is never read: every class a mix holds is one of `CLASS_KEYS` (a typed mix's are checked, `_mix`; `grows_as` gives no other) and the assumptions carry a return for each (`assumptions.py` fills every class); `plan.returns[c]` would say so.
+- `moolakata.projections.x__education_answer__mutmut_20`: remove: the same, as mutmut_18.
+- `moolakata.projections.x__education_answer__mutmut_21`: remove: the same, as mutmut_18.
+- `moolakata.projections.x_subject__mutmut_4`: remove: `p.inputs or "{}"` never reads its fallback: `inputs` is a non-null column a save always writes as a JSON object (as `prepare`'s mutmut_4, batch 5); `json.loads(p.inputs)` would say so.
+- `moolakata.projections.x_subject__mutmut_20`: equivalent: a subject is only ever compared with another's (`replaces`), and person ids hold no `|`, so "XX|XX" keeps different people apart and the same together exactly as "|" does.
+- `moolakata.projections.x_subject__mutmut_26`: remove: a beneficiary's `kind` is always "person" (a user is refused, `test_an_education_goal_is_for_a_person_never_a_user`), and its id carries its table's prefix anyway; `{who.get('id')}` alone would say so.
+- `moolakata.projections.x_subject__mutmut_27`: remove: the same, as mutmut_26.
+- `moolakata.projections.x_subject__mutmut_28`: remove: the same, as mutmut_26.
+- `moolakata.projections.x__backing__mutmut_4`: remove: `p.builtOn or "{}"` never reads its fallback: `builtOn` is a non-null column a save always writes as a JSON object; `json.loads(p.builtOn)` would say so.
+- `moolakata.projections.x_replaces__mutmut_4`: equivalent: `mine` is read only in the savings branch, so working it out for another goal changes no answer (only the work done).
+
+Also for the owner (coordinator's note 3), killed through the API:
+
+- `moolakata.projections.x_make_baseline__mutmut_1`, `_2`: remove: a baseline's `years` goes
+  out in the tracking's `baseline`, but nothing reads it: `_on_baseline` counts from the
+  baseline's day, and the UI draws the tracking's `band` and points, not `baseline.years`.
+  Killed by pinning the baseline the API sends whole (S6.7.2); dropping `years` would drop
+  that line of the test.
+
+Tried each change before the proof against the new tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 22 killed, the 10 queued survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46872491343`: killed 22, survived 10 (the 10 queued).
+
+Doubts:
+
+- The education answer test checks `funded` against the answer's own `atStart` (rounded to
+  cents, so `pytest.approx` at 1e-4) rather than a literal, the engine's growth over a part
+  year being its own rule; `needed` is a literal (10,000 / 1.04 + 10,000 / 1.04²).
+- The headline test calls `headline(None, ...)`: `headline` never reads its `p` parameter
+  (no survivor of this batch says so, but it is a `remove:` candidate beside `_education_answer`'s
+  `p`, batch 6).
