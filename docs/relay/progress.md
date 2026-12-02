@@ -258,3 +258,40 @@ Doubts:
 - `_taken_4` and `_taken_10` (`< 1` for `< 0`) show only for amounts under a dollar: an income bill of $0.60 a year (interest) and a $0.99 refund from the bill's payee. The test states the sign rule (a bill's payments are those of its own sign), not a dollar threshold.
 - `_round_2` and `_4` (`rounding=None`, the context's HALF_EVEN, S14.3) are killed through `estimate` by S7.1.5's "whole dollars, rounded half up".
 - The direct tests stub nothing; each runs well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 11 killed, the five queued survived. The scratch copy is deleted.
+
+## Batch 12
+
+Files: `web/server/tests/test_recurring_schedule.py` (`_t` takes more fields; eight tests through `recurring.detect`, transactions as plain values: payees differing only in reference numbers, however set off (`.COM 8843`, `.COM*9921`, `#1207`), are one series; a weekly series keeps the weekday of its latest payment, every other one a day late; a bill moved from the 10th to the 20th is expected on the 20th, its last six dates counting and a 3–3 tie going to the latest; twice a month keeps both days after a skipped payment; twice a month now paid on the 1st alone comes on the 1st only, not on an older payment's last day; quarterly and yearly series come every quarter and every year; a late payment is expected today through the day before it is missed, and on the day it is missed only the next month's is; with transfers counted (`WithTransfers`) a top-up is a series keeping none and a bill its latest category, and a trade is none).
+
+Counts: killed 20, standing 0, queued 17, bug 0, still left 0 (37).
+
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_4`: equivalent: `days` is one of `INTERVALS`' (7, 14, 15.22, 30.44, 91.3, 365.25), its one caller `_series`, so `days <= 15` reads as `< 15`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_29`: equivalent: the same, `days <= 20`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_30`: equivalent: the same, `days < 21`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_55`: equivalent: the same, `days <= 60`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_56`: equivalent: the same, `days < 61`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_60`: equivalent: the same, `days <= 200`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_61`: equivalent: the same, `days < 201`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_33`: remove: the twice-a-month `else` branch (`[ranked[0], _day_key(dates[-2])]`) restates `ranked[:2]`: `dates[-2]` is among the six recent dates (a series has three or more), so with one key ranked its key is that key, and the pair is `(ranked[0],)` either way. `pair = ranked[:2]` alone would do.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_35`: remove: the same branch, `>= 1`.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_40`: equivalent: `dates[-3]` is among the recent dates too, so its key is `ranked[0]` in that branch, as `dates[-2]`'s is.
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_42`: equivalent: a twice-a-month schedule with `months=None` comes every month, `between` reading `self.months or 1` (batch 11's `remove:` of that fallback would make these matter).
+- `moolakata.budgets.recurring.x_schedule_of__mutmut_45`: equivalent: the same, `months` left at its default None.
+- `moolakata.budgets.recurring.xǁSeriesǁdue__mutmut_7`: equivalent: a date due today (`d == today`) goes to the `elif`, where `today <= d + tolerance + 2` holds, and appends `today`, the same date.
+- `moolakata.budgets.recurring.xǁWithTransfersǁ__init____mutmut_2`: equivalent: `transferId = ""` is as falsy as None, read only by `detect`'s `t.transferId` test.
+- `moolakata.budgets.recurring.x_payee_key__mutmut_8`: remove: the first `re.sub` in `payee_key` restates the split after it: every character it takes out (`#`, `*`, digits, `-`, `/`) is outside `[a-z&]`, so the split drops it anyway (`ab12cd` is `ab cd` either way); with the sub never matching, the keys are the same.
+- `moolakata.budgets.recurring.x_payee_key__mutmut_9`: equivalent: `"XX XX"` in place of a space: after lowering, an upper-case X is outside `[a-z&]`, so the split drops it as it drops the space (the line `_8` would remove).
+- `moolakata.budgets.recurring.x_payee_key__mutmut_12`: equivalent: the key is read only for equality (`detect`'s groups, `plan._taken`'s keys), and joining the words (`[a-z&]+`, never an X or a space) with `"XX XX"` is as one-to-one as with a space, so the same payees share a key.
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.budgets.recurring.xǁWithTransfersǁ__init____mutmut_4`: remove: `WithTransfers.categoryId` is read by no caller: its only users (`alerts` Cash before payday, the dashboard's Upcoming) read a series' payee, dates, amount and schedule, never its category, and `detect` takes `getattr(last, "categoryId", None)` without it. Killed by `test_with_transfers_counted_a_series_keeps_its_latest_category_and_a_trade_is_none`.
+- `_37`, `_38`, `_39` (the twice-a-month `else` branch) are killed by `test_twice_a_month_now_paid_on_one_day_a_month_is_expected_on_that_day_only`, the only shape that reaches it; the branch itself is queued `remove:` above (`_33`).
+
+Proof: `donclaudio777/MoolaKata:46895905649`, killed 20, survived 17 (the seventeen queued above).
+
+Doubts:
+- `WithTransfers_3` (`instrumentId = None`) is killed by monthly trades with an instrument, wrapped, never being a series. Its callers pass only banking accounts' transactions, and the transaction save refuses a trade there (`kind-not-for-account`); I did not check every other path that sets `instrumentId` (corporate actions, bitcoin sync, options), so no `shape:` is queued for it.
+- The seven `days` bounds (`_4`, `_29`, `_30`, `_55`, `_56`, `_60`, `_61`) could instead be a `shape:` (`schedule_of` taking the interval's label, not a float); listed as equivalents.
+- The twice-a-month-to-monthly test is the one shape reaching the `else` branch (fifteen-day gaps to June, then the 1st each month: twice a month by its median gap, its six latest all on the 1st). It states the code's outcome, every month on the 1st; the requirements don't name this case.
+- The tests stub nothing; the file runs in well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 20 killed, the seventeen queued survived. The scratch copy is deleted.
