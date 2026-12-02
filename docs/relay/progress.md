@@ -118,3 +118,49 @@ Doubts:
   it kills seven of `_grown_series`'s changes at once, so I kept it whole rather than split.
 - The step test moves the clock 151 days and signs in again, as
   `test_tracking_against_the_band_and_the_alert_when_behind` does after its month.
+
+## Batch 4
+
+Files: `web/server/tests/test_projection_edges.py`: `test_saving_to_a_date_already_reached_saves_nothing_more`
+(new: a direct test of `_until`, an end date on or before today gives no years, a date ahead
+its years and the part of its last, never past the default),
+`test_a_savings_targets_persons_age_ends_its_saving_for_one_not_shown_them` (new: one shared a
+savings target that saves until a private person's age sees the owner's results), and
+`test_a_savings_target_saves_until_a_household_persons_age` gains an age already reached
+saving nothing more (equal to saving nothing a month); `web/server/tests/test_projections.py`:
+`test_one_shared_a_projection_sees_its_results_over_what_it_is_built_on` asserts that, once
+shared the portfolio or the account, the reader sees `builtOn` with its id(s).
+
+Counts (11): killed 6, standing 0, queued 5, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x__until__mutmut_41`: remove: `if years else 1.0` restates the formula: `years` is 0 only when `span` is 0, and then `span - (years - 1)` is 1.0 already; `mine = (years, span - (years - 1))` would say so.
+- `moolakata.projections.x__birth_year__mutmut_22`: equivalent: unread text: the `unscoped=` reason.
+- `moolakata.projections.x__birth_year__mutmut_23`: equivalent: unread text: the same.
+- `moolakata.projections.x_seen_spec__mutmut_19`: remove: the `[]` default for `ids` is never read: a save refuses an accounts `builtOn` without an id list (`ui/projections.py` `_check`); `spec["ids"]` would say so.
+- `moolakata.projections.x_seen_spec__mutmut_21`: remove: the same default, as mutmut_19.
+
+Also for the owner (coordinator's note 3), killed by the direct test of `_until`:
+
+- `moolakata.projections.x__until__mutmut_45`: equivalent through the callers: with no years
+  of saving the part of the last is never read (`engine._simulate` reads it only for
+  `t == contribute_years`, t from 1; a savings target's `contribute_years == target_index`
+  never holds at 0); the direct test pins `(0, 1.0)` as `_until`'s answer.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 6 killed, the 5 queued survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46838801502`: killed 6, survived 5 (the 5 queued).
+
+Doubts:
+
+- `_birth_year`'s `unscoped=` reason: mutmut_19 (reason `None`) is not unread text, since
+  `scoping._scope` takes a falsy reason as scoped and weaves the reader's access in. Killed by a
+  reader who doesn't see the person (a private person); 22 and 23 (the wording) are queued.
+- A first proof run (`46838460040`) on the first commit was cancelled once the second test
+  was added. The proof above ran on the head with both commits.
+- `_until`'s date and age past-or-reached rules are pinned by a direct test (the clock would
+  have to move past a saved end date to reach them through the API); the age one is also
+  pinned through the API (an age reached this year saves the same as saving nothing).
