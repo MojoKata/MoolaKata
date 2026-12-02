@@ -425,3 +425,20 @@ Doubts:
 - The record's own refusal of a method (the draft's `Literal`) may not carry the guard's code and words (`method-invalid`, "Tracking or envelope."); if the owner keeps the guard to give those words, the `remove:` line goes and the direct test stays as the rule's.
 - The Activity test pins the accounts' `budget.updated` entry too (it is in the same list); it changes if making a budget's accounts with it stops being an entry of its own.
 - The tests stub nothing; the API ones run in about a second each, the direct one in milliseconds. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 37 killed, `_71` and `_77` survived. The scratch copy is deleted.
+
+## Batch 19
+
+Files: `web/server/tests/test_budgets.py` (two tests: through the API, Jane's budget shared with John at write, John changing its name, reserves and moves is one `budget.updated` entry by John about the budget, worded "John changed the name, reserves and moves of the budget Home", seen alike by John and by Jane, its owner, who still sees it once she has deleted the budget (S10.8), and a name changed only by spaces around it (" Home ") is no change and no entry; `_change_budget` called directly on plain values with nothing sent changes no field though the body's differ), `web/server/tests/test_budget_refusals.py` (one test through the API: an envelope budget is made with moves on, and turning them off is refused at `moves`, `moves-needed`, "An envelope budget always has moves." (S7.1.4)).
+
+Counts: killed 31, standing 0, queued 0, bug 0, still left 0 (31).
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.ui.budgets.x__change_budget__mutmut_22`: remove: in `_change_budget`'s option loop, `option in sent` and `value != getattr(b, option)` each restate the other: its one caller, `_budget_update`, sends exactly the options whose value differs from the budget's (`_budget_current`). Killed by `test_a_budget_changes_only_the_fields_sent`; with one half gone, that test goes or stays as the other's rule.
+
+Proof: `donclaudio777/MoolaKata:46955394540` (head 40f56cd2), killed 31, survived 0.
+
+Doubts:
+- `_63` and `_70` (the entry's owner dropped) show only once the budget is deleted: before, the owner reads the entry through the budget it is about. The test pins that an owner keeps seeing a change made to their budget by a receiver after deleting it, which is what the Activity view's `ownerId` join gives; S10.8 names "the owner" among the people concerned but says nothing of a deleted item, so the owner may call this a side effect and have `_63`, `_70` queued as `equivalent:` instead.
+- `_4` (`or` in the name check) is killed through the API by a rename only by spaces (" Home " on "Home"), which the save sends as changed and `_change_budget` strips back to the same name; the direct test kills it too.
+- The tests stub nothing; the API ones run in about a second each, the direct one in milliseconds. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): all 31 killed. The scratch copy is deleted. The helper printed this batch's run and outcomes correctly this time.
