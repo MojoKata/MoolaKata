@@ -356,9 +356,10 @@ reading `web/pins` as it collected, stopped 43 jobs of a run, about 35 minutes e
    the job and run that dropped it (a run here, `local`).
 3. Whoever ran the run settles each drop (for a CI run, whoever records it), as the skill
    says: the test goes on the unfit list with its real reason, or changes so it no longer
-   depends on mutmut (reading a module's source from the tree, say). A record is committed
-   only with its `dropped` empty, which `test_mutate.py` checks of every committed record (one
-   written before drops were recorded lists none).
+   depends on mutmut (reading a module's source from the tree, say). A round's starting
+   records keep the drops their runs made, so a lane knows a survivor there may be a dropped
+   test's to catch; a settled record is committed only with its `dropped` empty, which
+   `test_mutate.py` checks of every committed settled record.
 
 ## The preflight
 
@@ -438,8 +439,8 @@ writes it for every area of a CI run). The second, from the round's closing run 
 `main`, not an `--only` rerun, which holds only the changes it reran), keeps that run's
 outcomes and any module it ran that the first skipped as current, the closing pull request's
 number, the review ids of the bugs the round found, the equivalents left, and each module's
-content as git names it. Both runs' records list the tests the run dropped (`dropped`),
-settled before the record is committed. A module whose content on `main` differs from it has
+content as git names it. Both runs' records list the tests the run dropped (`dropped`); the
+drops are settled before the next run, and a settled record lists none. A module whose content on `main` differs from it has
 changed since its run, and its area's mutation counts as needing another. The first records are
 committed in the round's starting pull request, the settled ones in the closing pull request,
 which names each module it changes after the closing run as stale on purpose, with why.
