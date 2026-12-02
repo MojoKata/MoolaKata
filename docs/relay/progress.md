@@ -32,3 +32,44 @@ Doubts:
   `git submodule update --init` in the worktree would bring it back for later batches.
 - The six `equivalent:` ones could all go at once with one decision on the `or ''` fallbacks
   (they're only there to keep "None" out of the f-string and the searches).
+
+## Batch 2
+
+Files: `web/server/tests/test_projection_edges.py`: `test_a_typed_amount_grows_by_its_own_mix_60_40_unless_set`,
+`test_accounts_grow_by_what_they_hold_and_name_what_they_leave_out` and
+`test_accounts_with_nothing_grown_start_from_nothing_held_as_cash` (direct calls of `built_on`,
+the accounts path over a stubbed `_accounts`, `repo.load` and `valuation.parts` with plain
+`Part`s and `Instrument`s; helper `_built_on_held`), and two lines added to
+`test_a_savings_target_on_a_loan_alone_has_nothing_to_track` (its start of nothing goes out as
+an exact `0.0`, S13.8.2).
+
+Counts (60): killed 50, standing 0, queued 10, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x_built_on__mutmut_3`: remove: the `"typed"` default for `kind` is never read: a save refuses a `builtOn` without one of its three kinds (`ui/projections.py` `_check`, built-on-invalid); `_tracking`'s `spec.get("kind", "typed")` is the same dead default.
+- `moolakata.projections.x_built_on__mutmut_5`: remove: the same default, as mutmut_3.
+- `moolakata.projections.x_built_on__mutmut_8`: remove: the same default, as mutmut_3.
+- `moolakata.projections.x_built_on__mutmut_9`: remove: the same default, as mutmut_3.
+- `moolakata.projections.x_built_on__mutmut_17`: remove: the `0` default for a typed `amount` is never read: a save refuses a typed amount that is missing (`_amount`, amount-invalid), and R3.11 says a blank is never read as 0, so no test should pin it; `spec["amount"]` would say so.
+- `moolakata.projections.x_built_on__mutmut_19`: remove: the same default, as mutmut_17.
+- `moolakata.projections.x_built_on__mutmut_22`: remove: the same default, as mutmut_17.
+- `moolakata.projections.x_built_on__mutmut_38`: remove: `or 1` on the typed mix's total is never read: `_mix` refuses a mix adding up to nothing and the default adds to 100 (and with every share 0 any divisor gives the same weights).
+- `moolakata.projections.x_built_on__mutmut_150`: equivalent: a crypto with no symbol searched as "XXXX" matches BTC no more than "" does.
+- `moolakata.projections.x_built_on__mutmut_167`: equivalent: `total` is read only by `if total` and as a divisor once something is positive; with nothing positive, int 0 and `Decimal(0)` are both false.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (laid out as the repository, `src/` imported ahead by `PYTHONPATH`): the 50 killed,
+the 10 queued survived.
+
+Proof: `donclaudio777/MoolaKata:46826534066`: killed 50, survived 10 (the 10 queued).
+
+Doubts:
+
+- The accounts-path test stubs `_accounts`, `repo.load` and `valuation.parts` on the
+  `projections` module (monkeypatch) rather than building accounts with options, unpriced
+  holdings, a zero-valued bond, coins and a fund listed BTC through the API: fast and exact, but
+  it trusts `valuation.Part`'s shape (an option's part has kind "option" and a value). Say if a
+  world-built version is wanted instead.
+- `mutmut_157` (`sum(by_class.values(), )`) is killed through the API only: with nothing grown
+  the start was an int 0, written `0` rather than the exact `0.0` (S13.8.2).
