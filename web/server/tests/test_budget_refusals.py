@@ -252,6 +252,27 @@ def test_a_line_keeps_its_category_and_one_not_there_is_not_found(server, frozen
     refused(save(c, update("BdgLn", gone, amount="1.00")), None, "not-found", "Not found", 404)
 
 
+def test_a_plan_line_is_checked_only_for_one_who_writes_the_budget(server, frozen):
+    """S7.1.1: one the budget is shared with to read sees its plan, never changes it. The
+    line's own check says so whatever reached it (the save asks first, for a new line)."""
+    from moolakata.ui.budgets import LineIn, _line_checked
+
+    c, _, cat, b = setup_budget(server)
+    make_user(server, "john")
+    john_id = sign_in(server, "john").get("/ui/api/session").json()["user"]["id"]
+    share(c, "budget", b["id"], users={john_id: "read"})
+    body = LineIn(budgetId=b["id"], categoryId=cat["Food"], fromMonth="2026-10-01", amount="100.00")
+    with server.db.read(user=john_id) as s:
+        ctx = SimpleNamespace(s=s, caller=SimpleNamespace(id=john_id))
+        with pytest.raises(Problem) as e:
+            _line_checked(ctx, body)
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        403,
+        "share-read-only",
+        "You can read this budget but not change it.",
+    )
+
+
 # ---------- a move (S7.11) ----------
 
 

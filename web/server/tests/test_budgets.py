@@ -355,6 +355,45 @@ def test_a_changed_budget_is_in_activity_naming_its_fields_to_its_owner_too(serv
     assert [x[0] for x in changed(c)] == [me["id"]]
 
 
+def test_a_saved_plan_is_one_activity_entry_for_each_budget_seen_by_its_owner_too(server, frozen):
+    """S10.8: a save of plan lines is one entry for each budget whose plan it changed, however
+    many lines, naming who changed it; its owner sees one a receiver with write made, even
+    once the owner has deleted the budget. A reserve's line checked last, against its own
+    budget's accounts, leaves the budget saved before it as it was read: the save saves."""
+    c, acct, cat, b = setup_budget(server)
+    holiday = make(c, "Bdgt", name="Holiday", accountIds=[acct["id"]], reserves=True).json()
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    me = john.get("/ui/api/profile").json()
+    for x in (b, holiday):
+        assert share(c, "budget", x["id"], users={me["id"]: "write"}).status_code == 200
+
+    def line(budget, category, **fields):
+        return {"op": "create", "entity": "BdgLn", "id": _made_now(),
+                "fields": {**LINE, "budgetId": budget["id"], "categoryId": cat[category],
+                           "fromMonth": "2026-10-01", "amount": "100.00", **fields}}  # fmt: skip
+
+    reserve = {"target": "500.00", "heldInId": acct["id"]}
+    ops = [line(b, "Food"), line(b, "Entertainment"), line(holiday, "Travel", **reserve)]
+    r = john.post("/ui/api/save", json={"ops": ops})
+    assert r.status_code == 200, r.text
+
+    def planned(client):
+        return sorted(
+            (x["actorId"], x["subjectKind"], x["subjectId"], x["text"])
+            for x in client.get("/ui/api/activity").json()["items"]
+            if x["kind"] == "budget.planned"
+        )
+
+    who = me["displayName"]
+    assert planned(john) == planned(c) == sorted([
+        (me["id"], "budget", b["id"], f"{who} changed the plan of the budget Household"),
+        (me["id"], "budget", holiday["id"], f"{who} changed the plan of the budget Holiday"),
+    ])  # fmt: skip
+    assert drop(c, "Bdgt", f"/ui/api/budgets/{b['id']}").status_code == 200
+    assert [x[2] for x in planned(c)] == sorted([b["id"], holiday["id"]])
+
+
 def test_a_budget_changes_only_the_fields_sent():
     """A field not sent stays as it is though the body's value differs from the budget's."""
     b = SimpleNamespace(
@@ -783,6 +822,36 @@ def test_a_budget_as_its_reader_sees_it_names_only_their_accounts_and_shares_to_
         w.card: w.savings,
         w.savings: None,
     }
+
+
+def test_a_line_taken_out_asks_about_the_balance_its_taker_sees(server, frozen):
+    """S7.1.1, S7.10.3: a rollover line taken out of the plan asks first about what it holds,
+    as the one taking it out has the figures: John, writing Jane's budget, never counts what
+    Bob's savings, shared with Jane alone, spent; Jane does."""
+    c, acct, cat, b = setup_budget(server)
+    w = _members_world(server, c, acct, b)
+    john = sign_in(server, "john")
+    assert share(c, "budget", b["id"], users={w.john: "write"}).status_code == 200
+    dining = cat["Food › Dining out"]
+    plan(c, b, "2026-09-01", [{"categoryId": dining, "amount": "300.00", "rollover": True}])
+    add(sign_in(server, "bob"), w.savings, "-100.00", "2026-09-10", categoryId=dining)
+
+    def asked(client):
+        (ln,) = [
+            x
+            for x in client.get(
+                f"/ui/api/budgets/{b['id']}/plan", params={"month": "2026-10"}
+            ).json()["lines"]
+            if x["categoryId"] == dining
+        ]
+        op = {"op": "update", "entity": "BdgLn", "id": ln["id"], "version": ln["version"],
+              "fields": {"out": True, "fromMonth": "2026-10-01"}}  # fmt: skip
+        r = client.post("/ui/api/save", json={"ops": [op]})
+        assert r.status_code == 409, r.text
+        return [a["message"] for a in r.json()["asks"]]
+
+    assert asked(john) == ["Food › Dining out holds 300.00: it stops being kept."]
+    assert asked(c) == ["Food › Dining out holds 200.00: it stops being kept."]
 
 
 def test_an_account_taken_out_and_closed_later_counts_to_the_month_it_was_taken_out(server, frozen):

@@ -162,3 +162,52 @@ def test_a_line_checked_as_the_plans_own_route_checks_it(server, frozen):
     assert (line["id"], "target", "target-invalid") in got
     r = save(c, [update(line, amount="1.00", fromMonth="2026-11-01")])
     assert r.json()["errors"][0]["code"] == "month-earlier"
+
+
+def test_a_plan_line_is_read_with_every_field_as_stored(server, frozen):
+    """S7.1.2, S12.15.1: a plan dialog's draft starts from each line as it was saved, its
+    projection and the account a reserve is held in among its fields."""
+    c, acct, cat, b = setup_budget(server)
+    reserves_on(c, b)
+    nest = make(
+        c,
+        "Prjct",
+        name="Nest egg",
+        goal="savings",
+        builtOn={"kind": "accounts", "ids": [acct["id"]]},
+        inputs={"target": 150000, "date": "2030-01-01", "monthly": 650, "fees": 0.1},
+    ).json()["id"]
+    invest, repair = cat["Savings › Investing"], cat["Transportation › Car maintenance"]
+    plan(c, b, "2026-12-01", [
+        {"categoryId": invest, "amount": "500.00", "rollover": True, "overspend": "next",
+         "projectionId": nest},
+        {"categoryId": repair, "amount": "100.00", "target": "600.00", "heldInId": acct["id"]},
+    ])  # fmt: skip
+    got = lines(c, b, "2026-12")
+    same = {"version": 1, "budgetId": b["id"], "fromMonth": "2026-12-01", "cadence": "month",
+            "rollover": True}  # fmt: skip
+    assert {k: v for k, v in got[invest].items() if k != "id"} == same | {
+        "categoryId": invest,
+        "amount": "500.00",
+        "overspend": "next",
+        "projectionId": nest,
+        "target": None,
+        "heldInId": None,
+    }
+    assert {k: v for k, v in got[repair].items() if k != "id"} == same | {
+        "categoryId": repair,
+        "amount": "100.00",
+        "overspend": "carry",
+        "projectionId": None,
+        "target": "600.00",
+        "heldInId": acct["id"],
+    }
+
+
+def test_only_a_reserve_is_held_in_an_account(server, frozen):
+    """S7.10.4: a line with no target is no reserve, so an account sent with it isn't kept."""
+    c, acct, cat, b = setup_budget(server)
+    reserves_on(c, b)
+    dining = cat["Food › Dining out"]
+    plan(c, b, "2026-12-01", [{"categoryId": dining, "amount": "300.00", "heldInId": acct["id"]}])
+    assert lines(c, b, "2026-12")[dining]["heldInId"] is None
