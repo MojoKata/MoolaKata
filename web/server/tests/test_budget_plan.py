@@ -586,6 +586,84 @@ def test_an_estimate_with_reserves_proposes_each_bills_category_as_one_line(unsc
     ]  # fmt: skip
 
 
+def test_an_estimate_takes_each_bill_payment_out_of_its_category_from_the_first_day_to_the_last(
+    unscoped,
+):
+    """S7.1.5: each bill payment in the months estimated is taken out of its category's rest,
+    one on the first day of the first month and one on the last day of the last as much as
+    any, and two in one month both, so the category has nothing besides its bills."""
+    w = _Money(*unscoped)
+    chk = w.account("Checking")
+    cover = w.category("Home cover", "expense")
+    for y in (2024, 2025, 2026):
+        w.txn(chk, dt.date(y, 4, 1), "-1200", cover, payee="Allstate")  # April 1: the first day
+        w.txn(chk, dt.date(y, 4, 15), "-300", cover, payee="Chubb")  # the same month
+        w.txn(chk, dt.date(y, 9, 30), "-600", cover, payee="Geico")  # September 30: the last
+    assert _estimate(w, [chk]) == [
+        ("Home cover", 2100, "year", "recurring",
+         "recurring: Allstate $1,200 a year, Chubb $300 a year, Geico $600 a year", None),
+    ]  # fmt: skip
+
+
+def test_an_estimate_takes_out_only_a_bills_own_payments(unscoped):
+    """S7.1.5: what is taken out of a category's rest is its bills' own payments: money out to
+    the bill's payee, or money in from an income bill's however little, each live part of a
+    split one in its own category. Money in from a bill's payee (a refund, even of cents), a
+    transaction of nothing from it, and a split's deleted part stay in, or out of, the rest as
+    the budget counted them."""
+    w = _Money(*unscoped)
+    chk = w.account("Checking")
+    interest = w.category("Interest", "income")
+    cover, repairs = w.category("Car cover", "expense"), w.category("Repairs", "expense")
+    for y in (2024, 2025, 2026):
+        w.txn(chk, dt.date(y, 8, 5), "0.60", interest, payee="Bank")
+    for m in range(4, 10):
+        w.txn(chk, dt.date(2026, m, 5), "-100", cover, payee="Acme Health")
+        w.txn(chk, dt.date(2026, m, 6), "-100", repairs, payee="Handyman")
+    for day in ("2025-11-20", "2026-02-20", "2026-08-20"):
+        w.txn(chk, dt.date.fromisoformat(day), "-300", cover, payee="Geico")
+    may = w.txn(chk, dt.date(2026, 5, 20), "-300", payee="Geico")  # split: one part was deleted
+    w.txn(chk, dt.date(2026, 6, 10), "0.99", cover, payee="Geico")  # a refund
+    nothing = w.txn(chk, dt.date(2026, 7, 10), "0", payee="Geico")  # $50 moved between parts
+    gone = Split(id=ids.new_id("Split"), transactionId=may.id, amount=Decimal("-300"),
+                 categoryId=repairs)  # fmt: skip
+    w.s.add_all([
+        Split(id=ids.new_id("Split"), transactionId=may.id, amount=Decimal("-300"),
+              categoryId=cover),
+        gone,
+        Split(id=ids.new_id("Split"), transactionId=nothing.id, amount=Decimal("-50"),
+              categoryId=cover),
+        Split(id=ids.new_id("Split"), transactionId=nothing.id, amount=Decimal("50"),
+              categoryId=repairs),
+    ])  # fmt: skip
+    w.s.flush()
+    gone.mark_deleted(None)
+    w.s.flush()
+    # Car cover's rest: $100 a month, $50 more in July, $0.99 back in June: $649.01 over six.
+    assert _estimate(w, [chk]) == [
+        ("Interest", 1, "year", "recurring", "recurring: Bank $1 a year", None),
+        ("Car cover", 2498, "year", "recurring",
+         "recurring: Geico $300 a quarter, and $108 a month besides", None),
+        ("Repairs", 92, "month", "history", "spent in 6 of 6 months", None),
+    ]  # fmt: skip
+
+
+def test_an_estimates_amounts_and_the_bills_it_names_are_whole_dollars_rounded_half_up(unscoped):
+    """S7.1.5: proposed amounts, and the bills a detail names, are whole dollars rounded half
+    up: $2.50 a month is $3, a $40.50 bill $41."""
+    w = _Money(*unscoped)
+    chk = w.account("Checking")
+    parking, licence = w.category("Parking", "expense"), w.category("Dog licence", "expense")
+    for m in range(4, 10):
+        w.txn(chk, dt.date(2026, m, 3), "-2.50", parking, payee="Meter")
+    for y in (2024, 2025, 2026):
+        w.txn(chk, dt.date(y, 5, 12), "-40.50", licence, payee="Town")
+    assert _estimate(w, [chk]) == [
+        ("Dog licence", 41, "year", "recurring", "recurring: Town $41 a year", None),
+        ("Parking", 3, "month", "history", "spent in 6 of 6 months", None),
+    ]
+
+
 @pytest.mark.xfail(
     strict=True,
     reason="mutation bug: a bill payment the budget leaves out still counts in its series, "

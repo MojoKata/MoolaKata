@@ -56,6 +56,20 @@ def test_weekly_steps_by_seven_days_either_side_of_its_anchor():
     ]  # fmt: skip
 
 
+def test_a_weekly_schedules_dates_run_to_the_last_day_asked_included():
+    s = Schedule(d(2026, 10, 7), step=7)
+    assert s.between(d(2026, 10, 7), d(2026, 10, 21)) == [
+        d(2026, 10, 7), d(2026, 10, 14), d(2026, 10, 21),
+    ]  # fmt: skip
+
+
+def test_days_of_the_month_with_no_months_given_come_every_month():
+    s = Schedule(d(2026, 1, 10), days=(10,))
+    assert s.between(d(2026, 1, 1), d(2026, 3, 31)) == [
+        d(2026, 1, 10), d(2026, 2, 10), d(2026, 3, 10),
+    ]  # fmt: skip
+
+
 @pytest.mark.parametrize("seed", range(20))
 def test_dates_are_in_order_within_the_range_and_on_the_days(seed):
     rnd = random.Random(seed)
