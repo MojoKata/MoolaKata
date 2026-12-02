@@ -381,3 +381,43 @@ Doubts:
 - The headline test calls `headline(None, ...)`: `headline` never reads its `p` parameter
   (no survivor of this batch says so, but it is a `remove:` candidate beside `_education_answer`'s
   `p`, batch 6).
+
+## Batch 9
+
+Files: `web/server/tests/test_projection_edges.py`, beside the tracking tests:
+`test_the_baselines_band_on_a_day_is_a_straight_line_between_its_yearly_points` (a direct
+call of `_on_baseline`, coordinator's note 2: points that double each year, on the baseline's
+day, 548 and 1,278 days on, and four years to the day, a leap day among them) and
+`test_falling_behind_is_checked_as_of_the_last_months_end` (through the API and
+`alerts.evaluate`: behind on Oct 31 and back inside since alerts on Nov 3; behind since Nov 2
+doesn't, though tracking shows it behind). Nothing stubbed.
+
+Counts (14): killed 10, standing 0, queued 4, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x_tracking__mutmut_1`: shape: `active`, `baseline` and `baselineAt` are only ever written together (activate sets all three; turning off and being replaced clear all three; `NewProjection` takes none), so an active projection missing just one of the two never exists and only there does `and` differ from `or` (it would then fail on `json.loads(None)` or `None.date()`); a check that the three are set or cleared together would make it impossible, and then the guard is `not p.active` alone (`remove:` the other two).
+- `moolakata.projections.x_tracking__mutmut_2`: shape: the same; this one differs only for an inactive projection keeping its baseline and day, which turning off and replacing never leave.
+- `moolakata.projections.x_tracking__mutmut_10`: equivalent: unread text: the `as_server` reason.
+- `moolakata.projections.x_tracking__mutmut_11`: equivalent: unread text: the same.
+
+Tried each change before the proof against the two new tests and
+`test_tracking_against_the_band_and_the_alert_when_behind`, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 10 killed, the 4 queued survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46878726616`: killed 10, survived 4 (the 4 queued).
+
+Doubts:
+
+- A possible bug beside this batch, not shown by any of its survivors, so not tested: a
+  savings target's last fan point is at its date, a part year after the one before
+  (`last_part`, engine: "the last counts only the part up to the target date"), but
+  `_on_baseline` places every point a whole year apart. Between the last whole year and the
+  date the band runs too slowly, and on the date itself its median is short of the baseline's
+  median there (made Oct 13, 2026 for Jul 1, 2027: on Jul 1 the band reads
+  `p50[0] + 0.71 × (p50[1] − p50[0])`, not `p50[1]`). Retirement and education run whole years
+  (`last_part` 1), so the test above pins the rule for whole years only. Whether to file it is
+  the coordinator's.
+- The straight-line test extrapolates nowhere: past the last point (a target date gone by) the
+  band runs on along the last segment; no survivor needed it pinned.
