@@ -1,13 +1,17 @@
 """Reserves and where their money is (requirements S7.10, S1.2)."""
 
 import datetime as dt
+from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from edits import budget_accounts, change, edit, new_id, saved
 from test_accounts import add, new_account
-from test_budgets import month, row, setup_budget
+from test_budgets import _budget, _figures_world, month, row, setup_budget
 
-from moolakata import clock
+from moolakata import clock, ids
+from moolakata.budgets.reserves import moves, net_moves
+from moolakata.store.entities.budgets import BudgetMove
 
 T0 = dt.datetime(2026, 12, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -240,3 +244,43 @@ def test_a_balance_is_never_carried_into_a_line_without_a_target(server, frozen)
     r = row(month(c, b, "2026-12"), "Transportation › Car maintenance")
     assert (r["carried"], r["planned"], r["target"]) == ("0.00", "100.00", None)
     assert row(month(c, b, "2027-01"), "Transportation › Car maintenance")["carried"] == "100.00"
+
+
+def test_a_budgets_moves_are_its_own_and_never_a_deleted_one(unscoped):
+    """S7.10, R3.10: a budget reads its own moves, never another budget's of the same owner,
+    and a deleted move is a correction that moves nothing."""
+    s, owner = unscoped
+    groceries = _figures_world(s, owner).cat["food.groceries"]
+    b, other = _budget(s, owner), _budget(s, owner)
+
+    def move(budget, gone=False):
+        m = BudgetMove(id=ids.new_id("BdgMv"), budgetId=budget.id, month=dt.date(2026, 10, 1),
+                       amount=Decimal(40), toCategoryId=groceries)  # fmt: skip
+        if gone:
+            m.mark_deleted(None)
+        s.add(m)
+        return m
+
+    kept = move(b)
+    move(b, gone=True)
+    move(other)
+    s.flush()
+    assert [m.id for m in moves(s, b)] == [kept.id]
+
+
+def test_moves_add_up_by_month_and_category_in_less_out():
+    """S7.10: what moves put into a category in a month, less what they took out of it; two moves
+    in to one category in one month both count."""
+    oct_, nov = dt.date(2026, 10, 1), dt.date(2026, 11, 1)
+
+    def mv(month_, amount, to=None, from_=None):
+        return SimpleNamespace(month=month_, amount=Decimal(amount), toCategoryId=to,
+                               fromCategoryId=from_)  # fmt: skip
+
+    rows = [mv(oct_, "50", to="Cat_a"), mv(oct_, "25", to="Cat_a"),
+            mv(oct_, "10", to="Cat_b", from_="Cat_a"), mv(nov, "5", to="Cat_a")]  # fmt: skip
+    assert net_moves(rows) == {
+        (oct_, "Cat_a"): Decimal(65),
+        (oct_, "Cat_b"): Decimal(10),
+        (nov, "Cat_a"): Decimal(5),
+    }
