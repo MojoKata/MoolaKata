@@ -320,3 +320,26 @@ Doubts:
 - `detect_9`, `_14`, `_15`, `_16` (the `instrumentId` check) and `_series_114`, `_116`, `_117`, `_119`, `_120` (tolerance, missed) were already caught by batch 12's tests (the trade under `WithTransfers`, the late payment); the new "in no series" test catches the first four too.
 - `moves_5` is counted killed, not "standing: filter": `moves` is read in the server's own session (`srv`) and by `month_view` unscoped, and an owner's two budgets are both visible to them anyway, so `budgetId` is the only filter that tells them apart.
 - The tests stub nothing; the recurring ones run in milliseconds, the two reserves ones well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 37 killed, the three queued survived. The scratch copy is deleted.
+
+## Batch 14
+
+Files: `web/server/tests/test_reserves.py` (three tests: `reserve` called directly in an unscoped session, the budget's account, lines, transactions and a left-out one made as rows, `members` and `tree` read from them: a month whose line has no target sets the reserve back to nothing and the run after it begins the month after, November putting in 100 with 40 moved in and 15 spent so December starts with 125, December's spending never counting a transaction the budget leaves out, and the month without a target no reserve's; `classify` on plain values: a transfer with one of the budget's accounts in a month it counts is moved, whole, naming the other end, one before the account counts going by its parts; each part goes by its category's line, its own or its parent's, a line with a target making it the reserve's either sign, otherwise money in (a dollar exactly) landed and the rest, a part of nothing included, the account's own, each flow carrying its transaction and date).
+
+Counts: killed 29, standing 0, queued 4, bug 0, still left 0 (33).
+
+- `moolakata.budgets.reserves.x_reserve__mutmut_67`: remove: the `{}` default of `totals.get(m, {})`: `totals` is `_monthly` from `first` to `month`, every month the loop visits, so `totals[m]` would do.
+- `moolakata.budgets.reserves.x_reserve__mutmut_69`: remove: the same default (`totals.get(m, )`).
+- `moolakata.budgets.reserves.x_classify__mutmut_28`: remove: the guard `if category else None` restates `line_of`, which gives None for a part without a category (None is in no plan, and `tr.by_id` has no None).
+- `moolakata.budgets.reserves.x_classify__mutmut_37`: remove: the guard `if line else None` restates `now.get`, the plan having no None key.
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.budgets.reserves.x_classify__mutmut_47`, `_48`, `_63`, `_73`, `_74`: remove: a reserve flow's transaction and date, a landed flow's date and an own flow's transaction and date are read by no caller (`held_in` reads a reserve flow's amount and `reserveIn`, lists a landed one by its transaction's own date, never reads an own one; `_pair` reads kind, `reserveIn`, amount and `otherId`). Killed by the direct test asserting each flow whole.
+
+Proof: `donclaudio777/MoolaKata:46912173973`, killed 29, survived 4 (the four queued above).
+
+Doubts:
+- `classify_59` (`amount >= 0`) is killed by the direct test (a part of nothing is the account's own, not landed money), but it can't show through `held_in`: a landed flow of 0 has nothing free and is never listed. Neither `remove:` nor `shape:` fits it cleanly, so nothing is queued for it; if the owner would rather not pin it, it is an `equivalent:`.
+- `reserve_26` and `_27` can't be told apart by a yearly line with a target (the plan's save refuses a target on any line but a monthly one, `target-invalid`); they are killed instead by a month with a line without a target inside the run, which they read as a reserve's and fail on.
+- `reserve_82` (`heldInId` None) is killed by the direct test; month_view's row reads `r.heldInId`, so it is a real field, nothing queued.
+- `classify` is tested on plain values (a `Tree` and `Members` made directly, lines as `SimpleNamespace`): it is pure and reads nothing from the session, so no module internals are stubbed. `reserve` runs on real rows with `members` and `tree` read from them; its `moved` is passed as the dict `net_moves` would make. The new tests run in well under a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 29 killed, the four queued survived. The scratch copy is deleted.
