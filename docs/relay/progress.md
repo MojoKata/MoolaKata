@@ -364,3 +364,24 @@ Doubts:
 - `_166`, `_218` (a transfer of nothing listed, counted a withdrawal) are pinned per the walk's decision that a zero-amount transfer counts nowhere; the code already does so.
 - `_120`, `_200`, `_207` are killed by asserting the sums' type for an account with no transactions (coordinator's note 9: Decimal results keep their type).
 - The tests stub nothing. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 25 killed, the six queued survived. The scratch copy is deleted.
+
+## Batch 16
+
+Files: `web/server/tests/test_reserves.py` (three tests: `_parts` called directly in an unscoped session, splits made as rows: 502 ids asked about, a split transaction first and another 501st, each part once whichever chunk of 500 holds it, never a deleted part, nothing for a transaction without parts; `_pair` on plain values (`HeldIn` and `Flow` made directly, it is pure): a cross payment given back by its holder net of what it moved back, never more than the payer is short nor the holder ahead, each of the three bounding once, a dollar due given, paid back in full nothing, a holder not listed (its account deleted) skipped and the payer's next still paid, a reserve held in the payer itself, held nowhere, and moved, landed and own flows no cross payment; and the bug test below, through the API), `web/server/tests/test_budgets.py` (one test: `shape` called in an unscoped session over `_members_world`, a card's paying account chosen as Bob's savings: John, the receiver, gets this month's accounts shared with him too, never Bob's savings, and the card's paying account none; Jane gets them all with it; `sharedWith` 1 for the owner, who may share, 0 for a reader).
+
+Counts: killed 33, standing 0, queued 3, bug 1, still left 0 (37).
+
+- `moolakata.budgets.reserves.x__pair__mutmut_5`: equivalent: only a reserve flow carries `reserveIn` (`classify`), so with `or` the other flows go under None, never a listed account, and skipped; a reserve held in the payer itself gives `min(x, short, -short)`, never above 0. Same output.
+- `moolakata.budgets.reserves.x__pair__mutmut_6`: equivalent: the same; a reserve flow held nowhere goes under None and is skipped, one held in the payer is never above 0.
+- `moolakata.budgets.reserves.x__pair__mutmut_19`: equivalent: `sum(...)` without its `ZERO` start gives int 0 with nothing moved back, and `amount - 0` is the same Decimal; `given_back` is read nowhere else.
+- `moolakata.ui.budgets.x__names__mutmut_8`: bug: Where the money is (`where`, ui/budgets.py) asks `_names` only for the budget's accounts that month and the roles' accounts, never the accounts reserves are held in nor a cross payment's ends (as the review's *to move* does: `{h.accountId for h in held} | ends`), so an account taken out of the budget (S7.1.7) while a reserve is still held there is shown to its own owner as *an account not shared*, with no id, its landed money withheld. Test: `test_where_the_money_is_names_the_owners_account_reserves_are_held_in_once_taken_out` (xfail strict). Dropping `_names`' id filter names every account the viewer reads, so the mutant passes it (XPASS) and shows killed in the proof.
+
+`_accounts_of_3`, `shape_15` and `_18` (the viewer dropped from `account_ids`) restate the session's scoping in John's own session; killed with an unscoped session, as the brief's first standing kind says.
+
+Proof: `donclaudio777/MoolaKata:46929253276`, killed 34 (the 33 counted killed and the bug's `_names_8`), survived 3 (the three queued above).
+
+Doubts:
+- The bug's right answer is taken as "the owner sees their account by name" (the review view already names held accounts). The owner may rather say a reserve held in an account the budget no longer counts is held nowhere (as Copy as scenario does, S7.12.4); then the xfail test's assertions change, not its shape.
+- `_parts_12` and `_14` (the id filter dropped) show only with more than 500 ids asked (every split read once per chunk, so twice); the test asks about 502, 499 of them made up.
+- `_pair` is tested on plain values, no session, nothing stubbed. The other tests stub nothing; all run in well under a second each but the API one (about a second). Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 33 killed and `_names_8` by the xfail test, the three queued survived. The scratch copy is deleted.
+- The proof helper said "the run didn't appear" though its dispatch had made run 46929253276 (queued for over five minutes behind lanes 1 and 6); I picked it up with the helper's `--run` and waited on that.
