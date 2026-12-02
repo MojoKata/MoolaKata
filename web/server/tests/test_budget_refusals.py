@@ -55,7 +55,30 @@ def test_a_month_that_isnt_one_is_refused(server, frozen):
         problem(r, 422, "month-invalid", "A month such as 2026-10.")
 
 
+def test_a_month_asked_by_a_day_in_it_is_that_month(server, frozen):
+    """A month is asked as 2026-10, or by a day in it, such as the first day a view answers
+    with: either way the view is that whole month."""
+    c, _, _, b = setup_budget(server)
+    for asked in ("2026-09", "2026-09-01", "2026-09-17"):
+        r = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": asked})
+        assert r.status_code == 200, (asked, r.text)
+        assert r.json()["month"] == "2026-09-01", asked
+
+
 # ---------- a budget: its name and method (S7.1.3, S7.12.4) ----------
+
+
+def test_a_budgets_name_is_up_to_80_characters_made_or_changed(server, frozen):
+    """Exactly 80 characters is a name; one more is refused at the name, with its words, on a
+    new budget and a changed one."""
+    c, acct, _, b = setup_budget(server)
+    words = "Enter a name of up to 80 characters."
+    refused(make(c, "Bdgt", name="x" * 81, accountIds=[acct["id"]]), "name", "name-invalid", words)
+    refused(change(c, "Bdgt", b, name="y" * 81), "name", "name-invalid", words)
+    made = make(c, "Bdgt", name="x" * 80, accountIds=[acct["id"]])
+    assert made.status_code == 200, made.text
+    assert made.json()["name"] == "x" * 80
+    assert saved(change(c, "Bdgt", b, name="y" * 80))["name"] == "y" * 80
 
 
 def test_a_budget_is_renamed_but_keeps_its_method(server, frozen):
