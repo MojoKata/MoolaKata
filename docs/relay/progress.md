@@ -541,3 +541,64 @@ Doubts:
   code changes to what mutmut_4 does, and that parametrized row with it.
 - `test_projections_are_listed_by_name` pins the `/ui/api/projections` order (`visible`'s
   docstring, "by name"); the requirements name no order for the Projections list.
+
+## Batch 12
+
+Files: `web/server/tests/test_projection_edges.py`, beside the bitcoin model tests (direct
+calls, coordinator's note 2, nothing stubbed):
+`test_stock_to_flow_prices_a_year_by_its_supply_over_its_issuance` (2026, 2030 and 2040 at the
+shipped fit: no halving, one, four with the supply at its cap);
+`test_a_targets_path_is_a_straight_line_on_a_log_scale_reaching_it_in_its_year` (four years,
+one year away, this year); `test_the_same_inputs_give_the_same_seed_in_every_process` (fixed
+values, S6.9; keys in any order; another projection another seed; a Decimal and a date by their
+text); `test_a_models_growth_into_each_year_starts_from_today_not_grown`;
+`test_a_models_growth_followed_is_1_where_it_has_none`;
+`test_a_class_draws_its_mean_and_volatility_never_below_minus_100_percent` (a million seeded
+draws at 8% and 65%); `test_a_class_with_no_volatility_returns_its_mean_exactly_and_draws_nothing`.
+Beside the tracking tests, the batch 9 follow-up's
+`test_a_savings_targets_band_reaches_its_last_point_on_its_date` (xfail, strict; through the
+API).
+
+Counts (31): killed 27, standing 0, queued 4, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.bitcoin.x_compare__mutmut_83`: equivalent: `strict=True` only checks the lengths, and `median_path` gives every model one price a year for the years it is given; no output can differ.
+- `moolakata.projections.bitcoin.x_compare__mutmut_86`: equivalent: the same, as mutmut_83.
+- `moolakata.projections.bitcoin.x_compare__mutmut_87`: equivalent: the same, as mutmut_83.
+- `moolakata.projections.engine.x_seed_of__mutmut_4`: equivalent: `int.from_bytes` reads big-endian by default since Python 3.11, and the server requires 3.14 (`requires-python`); dropping `"big"` changes nothing (or keep it as the explicit word and mark).
+
+Also for the owner (coordinator's note 3), killed by a direct test of the rule:
+
+- `moolakata.projections.engine.x_seed_of__mutmut_8`, `_11`: remove: `default=str` is never used through `prepare`, its only caller, which passes the projection's id, its inputs as `json.loads` read them and `str(base.value)`, all JSON already; it matters only to a direct caller with a Decimal or a date.
+- `moolakata.projections.engine.x_growth_by_year__mutmut_1`: remove: index 0's 1 is never read: `_simulate` grows from year 1 (`range(1, plan.years)`), so `_returns`' and `_expected_return`'s year 0 are never used.
+- `moolakata.projections.engine.x__followed__mutmut_7`: remove: the 1 filled in where a model has no growth is never read: `_returns` and `_expected_return` take the crypto assumption wherever `followed` is false (`np.where`).
+
+Tried each change before the proof against the new tests and the two bitcoin model tests
+through the API, on a copy of `src/` in the scratchpad (laid out as the repository, `docs` and
+`web/ui` linked, the unchanged copy passing first): the 27 killed, the 4 queued survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46900828222`: killed 27, survived 4 (the 4 queued).
+
+Batch 9 follow-up: a bug. A savings target's fan has its last point on its date, a part year
+after the one before (`prepare`: `years = target_index + 1`, the engine's last year counting
+`last_part` of one), but `_on_baseline` places every point a whole 365.25 days apart, so after
+the last whole year the band runs on the wrong line and on the date falls short of the last
+point. Made active Oct 13, 2026 for Jul 1, 2027 (261 days), cash at 10% without spread, $1,000:
+the last point is $1,071.46, yet on Jul 1 the band's median is $1,051.06 (0.715 of the way)
+and on Jun 30 $1,050.87, where the line to the date gives $1,071.46 and $1,071.18. Test:
+`test_a_savings_targets_band_reaches_its_last_point_on_its_date` (xfail strict, both days,
+through the API so a fix that changes `_on_baseline`'s arguments still runs it; the band to a
+cent). Retirement and education run whole years (`last_part` 1) and are right; a savings target
+with `last_part` 1 (its date a whole number of years on) too. For the coordinator to file.
+
+Doubts:
+
+- `test_the_same_inputs_give_the_same_seed_in_every_process` pins two seeds as fixed numbers
+  (what kills mutmut_13, `[:5]`): S6.9 asks reproducible figures, and only a fixed value tells
+  a stable hash from a process's own. A change to how seeds are made (a new hash, more bytes)
+  would then change this test, as it changes every projection's figures.
+- `_lognormal`'s vol-0 test also pins that a fixed class draws nothing from the seed (with
+  `vol < 0` it still draws, at a spread of 0, and its return is `exp(log(1.03)) - 1`, a hair off
+  3%); the exact mean alone would kill it too, the draw check states why it matters.
