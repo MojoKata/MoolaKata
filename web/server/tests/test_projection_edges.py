@@ -271,10 +271,34 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, wor
     assert r.json()["errors"][0]["message"] == words
 
 
+@pytest.mark.parametrize(
+    ("inputs", "field"),
+    [
+        ({"startAge": 20, "until": {"age": 19}}, None),
+        ({"startAge": 20, "until": {"age": 20}}, "inputs.until.age"),
+        ({"until": {"date": "2027-08-31"}}, None),
+        ({"until": {"date": "2027-09-01"}}, "inputs.until.date"),
+    ],
+)  # fmt: skip
+def test_an_education_plans_saving_stops_before_its_own_school_start(jane, inputs, field):
+    """S6.1.2: an education goal's saving stops before school starts: at an age below the
+    plan's own age school starts, or on a date before the Sep 1 its first year starts."""
+    # Lisa is 18 in 2027, her first year of school at 18; at 20 it is 2029.
+    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+    who = {"kind": "person", "id": gift["personId"]}
+    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+             inputs={"beneficiary": who, **SPENT, **inputs})  # fmt: skip
+    if field is None:
+        made(r)
+    else:
+        refused(r, field)
+        assert r.json()["errors"][0]["message"] == "Before school starts."
+
+
 def test_a_savings_target_saves_until_a_household_persons_age(jane):
     """S6.1.2: a savings target's saving stops by its date, or earlier at a household
-    person's age, the year they reach it; their birth year is needed, and the age must come
-    before the date."""
+    person's age, the year they reach it; their birth year is needed, and the age must be
+    reached by the date's year."""
     lisa = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))["personId"]
     sam = made(make(jane, "GfPln", name="Sam Roe", sex="male"))["personId"]
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
@@ -287,6 +311,8 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     r = car({"age": 13, "personId": lisa})
     refused(r, "inputs.until.age")
     assert r.json()["errors"][0]["message"] == "Before the target date."
+    # An age is placed by its year: one reached in the target date's own year is taken.
+    made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
     refused(r, "inputs.until.personId")
     assert r.json()["errors"][0]["message"] == (
@@ -557,6 +583,49 @@ def test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them(
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     after = saved(change(jane, "Prjct", got, name="Retire again"))
     assert after["inputs"]["people"] == [{"personId": jim["id"], "retireAge": 62}]
+
+
+def test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is(server, jane):
+    """S6.2.1, S10.10.2: a retirement names a household person its owner sees; one private to
+    whoever added them, not named in it already, is refused at who it is (R3.14 keeps only
+    one it named)."""
+    lisa = made(make(jane, "Persn", name="Lisa", sex="female", birthYear=1980, private=True))
+    make_user(server, "john")
+    r = _retire(sign_in(server, "john"), people=[{"personId": lisa["id"], "retireAge": 62}])
+    refused(r, "inputs.people.0.personId")
+    assert r.json()["errors"][0]["message"] == "Choose who this is."
+
+
+def test_no_withdrawal_given_is_the_4_percent_rule_and_taken(jane):
+    """S6.2.1: a retirement's withdrawal left blank is the 4% rule, the one group of figures
+    that may be; any other blank group is refused."""
+    assert made(_retire(jane, withdrawal=None))["inputs"]["withdrawal"] is None
+    refused(_retire(jane, contribution=None), "inputs.contribution")
+
+
+@pytest.mark.parametrize("share", [1, 0.5])
+def test_a_typed_mix_is_shares_of_the_whole_so_any_share_held_is_all_of_it(jane, share):
+    """S6.4.2.2: a typed amount's mix adds up to more than nothing and is read as shares of
+    its whole: one class held at any share is the whole of it."""
+    p = made(_retire(jane, {**TYPED, "allocation": {"cash": share}}))
+    assert p["result"]["weights"] == {"cash": Decimal(1)}
+
+
+def test_a_figures_path_reads_a_groups_key_and_a_lists_place_never_past_its_end():
+    """A figure's path names a key of a group, a digit one too, or a place in a list; a place
+    past a list's end, or a word in one, names nothing: missing, so refused when asked for."""
+    from moolakata.ui.projections import _num
+
+    e = []
+    _num({"a": {"0": 5}}, "a.0", 0, 10, e, "Ten or less.", asked=True)
+    _num({"a": [5]}, "a.0", 0, 10, e, "Ten or less.", asked=True)
+    assert e == []
+    for path in ("a.1", "a.x"):
+        _num({"a": [5]}, path, 0, 10, e, "Ten or less.", asked=True)
+    assert [(x.field, x.code, x.message) for x in e] == [
+        ("inputs.a.1", "input-invalid", "Ten or less."),
+        ("inputs.a.x", "input-invalid", "Ten or less."),
+    ]
 
 
 def test_the_inputs_the_form_sends_are_taken(jane):
@@ -1445,6 +1514,11 @@ def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
         who = {"kind": "user", "id": users[user].id}
         r = make(jane, "Prjct", **college, inputs={"beneficiary": who, **SPENT})
         refused(r, "inputs.beneficiary", "beneficiary-invalid")
+    # A person's id is text: one given in a list, though naming her, is refused too.
+    listed = {"kind": "person", "id": [users["jane"].personId]}
+    r = make(jane, "Prjct", **college, inputs={"beneficiary": listed, **SPENT})
+    refused(r, "inputs.beneficiary", "beneficiary-invalid")
+    assert r.json()["errors"][0]["message"] == "Choose who it is for."
     me = {"kind": "person", "id": users["jane"].personId}
     p = made(make(jane, "Prjct", **college, inputs={"beneficiary": me, **SPENT}))
     assert p["result"]["answer"]["name"] == users["jane"].displayName
@@ -2190,6 +2264,13 @@ BAD = "input-invalid"
     ("inputs", "field", "code", "words"),
     [
         ({"overrides": {"classes": 5}}, "overrides.classes", BAD, "A group of figures."),
+        ({"contribution": 3000}, "contribution", BAD, "A group of figures."),
+        ({"people": ["Jane"]}, "people.0", BAD, "A group of figures."),
+        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId", BAD,
+         "Choose who this is."),
+        # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
+        ({"until": {"age": 63, "person": 0}}, "until.age", BAD, "Before retirement."),
+        ({"until": {"date": "2041-01-01"}}, "until.date", BAD, "Before retirement."),
         ({"costBasis": "free"}, "costBasis", BAD, "Public, private or typed."),
         ({"income": "Pension"}, "income", BAD, "At most 10 sources of income."),
         ({"income": [PENSION] * 11}, "income", BAD, "At most 10 sources of income."),
