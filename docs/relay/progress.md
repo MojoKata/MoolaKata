@@ -662,3 +662,99 @@ Doubts:
 - The 12 queued defaults are one choice: `plan.returns[cls]` / `plan.vols[cls]` in `_returns`
   and `_expected_return` (a missing class then a KeyError, never a 0% class), in line with the
   walk's "any field a projection reads is refused when missing, never defaulted".
+
+## Batch 14
+
+Files: `web/server/tests/test_projection_edges.py`. Beside the batch 13 engine tests (direct
+calls to `engine.run` over sure cash through a new helper `_sure_cash`, coordinator's note 2,
+nothing stubbed): `test_fees_come_off_after_each_years_growth_and_a_part_year_pays_its_part`;
+`test_a_percentage_withdrawal_takes_that_share_of_each_years_balance` (10%: the existing 4%
+rule test gives `percent: 4`, the default's own figure);
+`test_a_fixed_withdrawal_rises_with_prices_less_other_income_from_the_year_it_starts` (two
+incomes, one inflating from the first year, one not from the second);
+`test_schools_costs_rise_by_their_inflation_from_today_until_school_ends`;
+`test_a_run_pays_every_year_of_school_in_full_or_has_run_out` (to the cent, a cent short, the
+second year short); `test_a_retirement_lasts_while_it_pays_each_years_spending_in_full` (50
+cents left, a cent short, and the bug's case to the cent, xfail strict). Through the API:
+`test_a_school_that_costs_nothing_is_funded_whole` parametrized (`_college` takes `held`):
+$1,000 held saving to school (as before), $1 held saving stopped, nothing held saving to next
+June, and the bug's case nothing held saving stopped (xfail strict); beside the income bug,
+`test_a_withdrawal_missing_its_rule_or_its_percent_is_refused` (xfail strict, both cases).
+
+Counts (41): killed 19, standing 0, queued 11, bug 11, still left 0.
+
+Queued:
+
+- `moolakata.projections.engine.x__simulate__mutmut_6`: equivalent: `dtype=float` restates the start's kind: `prepare` gives `float(base.value)`, and the plans made from it copy it; `np.full` of a float is float64 already.
+- `moolakata.projections.engine.x__simulate__mutmut_9`: equivalent: the same, as mutmut_6.
+- `moolakata.projections.engine.x__simulate__mutmut_93`: remove: the 4 years of school a `costs` withdrawal defaults to is never read: `prepare` always gives its `years` (`school["years"]`), and a save refuses a rule other than `fourPercent`, `fixed` or `percent`; `plan.withdrawal["years"]` would say so.
+- `moolakata.projections.engine.x__simulate__mutmut_95`: remove: the same, as mutmut_93.
+- `moolakata.projections.engine.x__simulate__mutmut_98`: remove: the same, as mutmut_93.
+- `moolakata.projections.engine.x__simulate__mutmut_112`: mark: `>= -0.005` is a tolerance for float noise around a cost paid to the cent; `>` differs only at exactly the float -0.005 (itself a hair over half a cent short, so a cents rounding would call it short), where no rule says which; mark it.
+- `moolakata.projections.engine.x__simulate__mutmut_154`: remove: a fixed withdrawal's `amount` default of 0 is never read: a save refuses a fixed withdrawal with its amount missing or blank (`_check_inputs`), and R3.11 says a blank is never 0 (note 7); `plan.withdrawal["amount"]` would say so.
+- `moolakata.projections.engine.x__simulate__mutmut_156`: remove: the same, as mutmut_154.
+- `moolakata.projections.engine.x__simulate__mutmut_159`: remove: the same, as mutmut_154.
+- `moolakata.projections.engine.x__simulate__mutmut_166`: equivalent: `sum`'s start 0.0 or 0 gives the same figures (an int 0 plus a float is the float; with no income, `need - 0` is `need`).
+- `moolakata.projections.engine.x__simulate__mutmut_181`: equivalent: `alive = bal > 0` in place of `&=`: once a run's balance is spent it stays 0 (nothing is saved after retirement, `contribute_years` ends before `withdraw_from`, and 0 grows to 0), so the last year's balance above 0 says every year's was; a run with nothing from the start has 0 throughout.
+
+Bugs (four, eleven survivors; the coordinator files them):
+
+1. A school that costs nothing, with nothing held and saving stopped (an until age passed),
+   has a chance of 0 beside 100% funded: `alive` starts false for a plan with no start and no
+   contributing year, and a cost of 0 never sets it. The existing test's own rule (S6.2.2)
+   says every run pays every year. Test: `test_a_school_that_costs_nothing_is_funded_whole[nothing-held-saving-stopped]`
+   (xfail strict). The start value of `alive` is read only here (a retirement with nothing has
+   0 throughout and `bal > 0` refuses it in its first withdrawal year), so the fix may be
+   `alive = np.ones(...)`; then mutmut_110 is an equivalent (as mutmut_181). The proof shows
+   these four killed: the change is the fix's own answer, so the strict xfail passes under it.
+   - `moolakata.projections.engine.x__simulate__mutmut_16`: bug: always alive gives the right chance, 1, where the code gives 0 (above).
+   - `moolakata.projections.engine.x__simulate__mutmut_21`: bug: the same, as mutmut_16 (`start >= 0`).
+   - `moolakata.projections.engine.x__simulate__mutmut_29`: bug: the same, as mutmut_16 (`contribute_years >= 0`).
+   - `moolakata.projections.engine.x__simulate__mutmut_110`: bug: the same, as mutmut_16 (`alive =` the last year's check, true with nothing to pay).
+2. A retirement that pays its last year's spending to the cent, leaving exactly $0, counts as
+   running out (`alive &= bal > 0`), where an education goal's last year paid to the cent
+   counts as paid (`bal >= -0.005`). Test: `test_a_retirement_lasts_while_it_pays_each_years_spending_in_full[to-the-cent]`
+   (xfail strict: $3,000 at 0%, $1,000 a year for three years). The proof shows it killed, as above.
+   - `moolakata.projections.engine.x__simulate__mutmut_183`: bug: `bal >= 0` gives the right answer, lasted (above).
+3. A withdrawal saved without its rule (`{"amount": 70000}`: `_check_inputs` checks the rule
+   only when given) is read as the 4% rule, its amount unread, against R3.11 and the walk's
+   "never defaulted". Test: `test_a_withdrawal_missing_its_rule_or_its_percent_is_refused[rule]`
+   (xfail strict, refused at `inputs.withdrawal.method`). Once refused, the default is a `remove:`.
+   No withdrawal at all stays the 4% rule (`_shape`, `prepare`).
+   - `moolakata.projections.engine.x__simulate__mutmut_78`: bug: a missing rule read as the 4% rule (here None: a fixed $0).
+   - `moolakata.projections.engine.x__simulate__mutmut_80`: bug: the same, as mutmut_78.
+   - `moolakata.projections.engine.x__simulate__mutmut_83`: bug: the same, read as another rule.
+   - `moolakata.projections.engine.x__simulate__mutmut_84`: bug: the same, as mutmut_83.
+   - `moolakata.projections.engine.x__simulate__mutmut_85`: bug: the same, as mutmut_83.
+4. A percentage withdrawal saved without its percent is read as 4% (`_num(..., required=True)`
+   refuses a blank but not a missing one, as batch 5's incomes). Test:
+   `test_a_withdrawal_missing_its_rule_or_its_percent_is_refused[percent]` (xfail strict).
+   The fix is `asked=True` (or a missing one refused) in `ui/projections.py`; then the default is a `remove:`.
+   - `moolakata.projections.engine.x__simulate__mutmut_135`: bug: a missing percent read as 4% (here 5%).
+
+Tried each change before the proof against the new tests and the 4% rule test, on a copy of
+`src/` in the scratchpad (laid out as the repository, `docs` and `web/ui` linked, the
+unchanged copy passing first): the 19 killed and the 5 bugs above killed, the 11 queued and
+the 6 bugs of 3 and 4 survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46922879402`: killed 24, survived 17. The killed are the 19
+killed and the 5 bugs of 1 and 2 (the change gives the right answer, so the strict xfail
+passes); the survived are the 11 queued and the 6 bugs of 3 and 4. (The helper first gave up
+on "the run didn't appear": the run was only queued late. It was read with `--run`.)
+
+Doubts:
+
+- Bugs 1 and 2 are a judgement on what "the chance the money lasts" means at its edge: I took
+  it as every year's need paid in full (so nothing to pay is paid, and $0 left after the last
+  year has lasted), as the education branch does with `>= -0.005`. If the owner holds that a
+  plan holding nothing has no chance, and that $0 left has run out, the two xfail cases flip
+  into ordinary tests and the 5 changes are killed as they are now, by the opposite assertion.
+  Retirement's degenerate case then reads the same way: nothing held, the 4% rule's 4% of
+  nothing.
+- Bug 3: `_check_inputs` lets a withdrawal without a rule through on purpose (`w is not
+  None`), and no withdrawal at all is the 4% rule (`_shape`'s comment). If a group without its
+  rule is meant to be the 4% rule too, the test turns into one that pins it, killing the 5
+  changes, and `amount` or `percent` beside it is kept unread (against KEYS' "no input kept
+  unread").
+- `_sure_cash` passes `return` through `**{"return": ...}` (a keyword). It reads oddly but
+  keeps one helper for every engine test here.
