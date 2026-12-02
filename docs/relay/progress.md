@@ -385,3 +385,23 @@ Doubts:
 - `_parts_12` and `_14` (the id filter dropped) show only with more than 500 ids asked (every split read once per chunk, so twice); the test asks about 502, 499 of them made up.
 - `_pair` is tested on plain values, no session, nothing stubbed. The other tests stub nothing; all run in well under a second each but the API one (about a second). Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 33 killed and `_names_8` by the xfail test, the three queued survived. The scratch copy is deleted.
 - The proof helper said "the run didn't appear" though its dispatch had made run 46929253276 (queued for over five minutes behind lanes 1 and 6); I picked it up with the helper's `--run` and waited on that.
+
+## Batch 17
+
+Files: `web/server/tests/test_budget_refusals.py` (two tests through the API: a budget's name is up to 80 characters, exactly 80 made and changed, 81 refused at the name with its code and words, made or changed; a month is asked as 2026-10 or by a day in it, 2026-09-01 and 2026-09-17 both the whole of September).
+
+Counts: killed 6, standing 0, queued 1, bug 0, still left 0 (7).
+
+- `moolakata.ui.budgets.x__add_accounts__mutmut_9`: remove: `createdAt=now` (and `now = clock.now()`) in `_add_accounts` restates the record's own default (`Kept.createdAt`, `clock.now()` when made); without it the copy's account rows differ only by microseconds, and nothing reads a budget account's `createdAt`. The same at the account record's save (`BudgetAccount(id=..., createdAt=clock.now(), ...)`).
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.ui.budgets.x__month__mutmut_6`: remove: `_month`'s day branch (`... if len(value) == 7 else value`): every caller sends `YYYY-MM` (the screens; S12.2's and S12.17's `?month=YYYY-MM`), and the refusal's words name only that form. Killed by `test_a_month_asked_by_a_day_in_it_is_that_month`; with the branch gone, a day would be refused as `month-invalid` and the test goes.
+
+Proof: `donclaudio777/MoolaKata:46934707038`, killed 6, survived 1 (the one queued above).
+
+Doubts:
+- The proof helper's first try printed batch 16's run (46929253276) as its own (the new run wasn't listed yet and the old one was missing from its "before" list), so every name read "not run". I found this batch's run (46934707038, head 07125d50) in the run list and waited on it with `--run`; the helper then printed every name "missing" (its artifact download, run with `check=False`, came back empty). The outcomes above are read by hand from that run's `mutation-budgets.n-1` artifact (`budgets.py.meta`: exit 1 for the six, 0 for `_add_accounts_9`). The helper may want a check on both.
+- `_check_11`, `_19` to `_21` (the name refusal's words) survived though `test_a_copy_as_scenario_needs_a_method_and_a_name` asserts the same words: Copy as scenario checks the name itself (`copy_budget`), never through `_check`; only a budget's own save does. The new test asserts the words on a save.
+- The name's 80 characters have no requirement id (S7.1 names no length); the test cites none.
+- The tests stub nothing; each runs in about a second. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): six killed, `_add_accounts_9` survived. The scratch copy is deleted.
