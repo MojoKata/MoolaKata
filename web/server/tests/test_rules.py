@@ -250,9 +250,8 @@ def test_user_text_reaches_a_regular_expression_only_through_a_rule():
     `re` is called only with patterns written in the code; the rest are named here with what they
     are built from, never a user's text. A user's pattern goes through `compile_pattern`."""
     import ast
-    from pathlib import Path
 
-    import moolakata
+    from moolakata import paths
 
     built = {
         "exactjson.py": "its own marker pattern, as bytes",
@@ -261,7 +260,9 @@ def test_user_text_reaches_a_regular_expression_only_through_a_rule():
     }
     calls = {"compile", "search", "match", "fullmatch", "sub", "subn", "split", "findall"}
     calls.add("finditer")
-    root = Path(moolakata.__file__).parent
+    # The repository's source, not the package imported: a mutation run imports its copy
+    # (web/server/mutants/src), whose changed versions pass other arguments.
+    root = paths.ROOT / "web/server/src/moolakata"
     found = set()
     for path in root.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):

@@ -156,9 +156,12 @@ def test_an_error_is_made_only_with_a_code_it_declares(cls, where, arg):
 
     from moolakata import paths
 
+    # The repository's source, not the package imported: a mutation run imports its copy
+    # (web/server/mutants/src), whose changed versions make errors with other codes.
+    root = paths.ROOT / "web/server/src/moolakata"
     declared, used = None, set()
-    for path in paths.PACKAGE.rglob("*.py"):
-        if not str(path.relative_to(paths.PACKAGE)).startswith(where):
+    for path in root.rglob("*.py"):
+        if not str(path.relative_to(root)).startswith(where):
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ClassDef) and node.name == cls:

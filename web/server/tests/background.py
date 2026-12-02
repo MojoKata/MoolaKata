@@ -7,11 +7,12 @@ and the fields it leaves unwatched are checked by every test that runs the serve
 row made there is held by no draft yet."""
 
 import re
-from pathlib import Path
 
 from sqlalchemy import event, inspect
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
+
+from moolakata import paths
 
 # The labels of the write sessions the server's background work opens (`db.tx(unscoped=...)`):
 # the tasks of S13.4 (test_races.py's inventory), the receipt reader (S9.8.4), the connector's
@@ -105,7 +106,9 @@ OTHER = {
     "the welcome: the first admin",
     "the welcome: the key made",
 }
-SRC = Path(__file__).resolve().parents[1] / "src" / "moolakata"
+# The repository's source, not the package imported: a mutation run imports its copy
+# (web/server/mutants/src), every function there beside its changed versions.
+SRC = paths.ROOT / "web/server/src/moolakata"
 
 
 def write_labels() -> set[str]:
