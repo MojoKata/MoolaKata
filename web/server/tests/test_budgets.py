@@ -300,6 +300,33 @@ def test_a_budgets_name_is_checked_made_or_changed(server, frozen):
         assert r.status_code == 422 and r.json()["errors"][0]["code"] == "name-invalid", bad
 
 
+def test_a_users_first_budget_is_the_one_they_follow_and_a_later_one_leaves_it(server, frozen):
+    """S7.12.1: a user's first budget is made active; one made after it changes nothing."""
+    c, acct, _, b = setup_budget(server)
+    assert c.get("/ui/api/profile").json()["activeBudgetId"] == b["id"]
+    later = make(c, "Bdgt", name="Holiday", accountIds=[acct["id"]])
+    assert later.status_code == 200, later.text
+    assert c.get("/ui/api/profile").json()["activeBudgetId"] == b["id"]
+
+
+def test_a_new_budget_is_in_activity_as_made_by_its_maker(server, frozen):
+    """S10.8: making a budget is an entry naming who made it and the budget it is about (its
+    accounts, saved with it, are an entry of their own)."""
+    c, _, _, b = setup_budget(server)
+    me = c.get("/ui/api/profile").json()
+    entries = c.get("/ui/api/activity").json()["items"]
+    about = sorted(
+        (x["kind"], x["actorId"], x["subjectKind"], x["text"])
+        for x in entries
+        if x["subjectId"] == b["id"]
+    )
+    jane = me["displayName"]
+    assert about == [
+        ("budget.created", me["id"], "budget", f"{jane} made the budget Household"),
+        ("budget.updated", me["id"], "budget", f"{jane} changed accounts of the budget Household"),
+    ]
+
+
 def test_a_household_budget_is_shared_with_a_group(server, frozen, admin_client):
     c, _, cat, b = setup_budget(server)
     make_user(server, "john")

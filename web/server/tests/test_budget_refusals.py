@@ -2,6 +2,7 @@
 what they find no record of (requirements S7.1, S7.10.5, S7.11, S13.8.11.4)."""
 
 import datetime as dt
+from types import SimpleNamespace
 
 import pytest
 from conftest import make_user, sign_in
@@ -12,6 +13,8 @@ from test_moves import move, moves_on
 from test_reserves import landed, put_plan, reserves_on
 
 from moolakata import clock
+from moolakata.errors import FieldError, Problem
+from moolakata.ui.budgets import _make_budget
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -94,6 +97,17 @@ def test_a_budget_is_renamed_but_keeps_its_method(server, frozen):
     # A method other than the two is the record's own refusal, before any rule of the budget's.
     r = change(c, "Bdgt", b, method="zero")
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "method"
+
+
+def test_a_budget_is_made_only_as_tracking_or_envelope():
+    """S7.1.3: a budget's method is tracking or envelope; any other is refused at the method,
+    with its code and words, before anything is made. (The draft's record refuses it first;
+    this states the maker's own rule.)"""
+    with pytest.raises(Problem) as refusal:
+        _make_budget(None, None, SimpleNamespace(method="zero", name="Try"), "Bdgt-try")
+    p = refusal.value
+    assert (p.status, p.code, p.detail) == (422, "method-invalid", "Tracking or envelope.")
+    assert p.errors == [FieldError("method", "method-invalid", "Tracking or envelope.")]
 
 
 @pytest.mark.parametrize(
