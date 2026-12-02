@@ -30,6 +30,7 @@ from moolakata.budgets import (
     _actual,
     _counted,
     _counts,
+    _month_view,
     _state,
     account_ids,
     active_id,
@@ -1026,3 +1027,202 @@ def test_a_lines_state_is_under_near_from_90_percent_or_over():
     assert _state(Decimal(100), Decimal("89.99")) == "under"
     assert _state(Decimal(100), Decimal(100)) == "near"
     assert _state(Decimal(100), Decimal("100.01")) == "over"
+
+
+# ---------- a month's view, line by line (S7.3) ----------
+
+
+def test_a_yearly_line_counts_from_january_its_moves_too_and_never_what_is_left_out(server, frozen):
+    """S7.1.2, S7.3.5, S7.11: a yearly line is compared with the year to date, January's
+    spending and moves in it, and never a transaction the budget leaves out."""
+    c, acct, cat, b = setup_budget(server)
+    food, travel = cat["Food"], cat["Travel"]
+    saved(save_plan(c, b, "2026-01-01", [{"categoryId": food, "amount": "500.00"},
+                    {"categoryId": travel, "amount": "3000.00", "cadence": "year"}]))  # fmt: skip
+    add(c, acct["id"], "-100.00", "2026-01-05", payee="Delta", categoryId=travel)
+    saved(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", moves=True))
+    left_out = add(c, acct["id"], "-700.00", "2026-03-05", payee="Hilton", categoryId=travel)
+    saved(change(c, "Txn", c.get(f"/ui/api/transactions/{left_out['id']}").json(),
+                 leftOutOf={"add": [b["id"]], "remove": []}))  # fmt: skip
+    mv = make(c, "BdgMv", budgetId=b["id"], month="2026-01-01", amount="50.00",
+              fromCategoryId=food, toCategoryId=travel)  # fmt: skip
+    assert mv.status_code == 200, mv.text
+    t = row(month(c, b, "2026-10"), "Travel")
+    assert (t["planned"], t["moved"], t["actual"], t["remaining"]) == (
+        "3050.00",
+        "50.00",
+        "100.00",
+        "2950.00",
+    )
+
+
+def test_a_line_that_stops_rolling_over_carries_nothing_in_and_keeps_its_overspending(
+    server, frozen
+):
+    """S7.1.2, S7.13.2: a line rolls over only while its own plan says so; what it does when
+    overspent is its own; spending outside the plan is listed down to a dollar."""
+    c, acct, cat, b = setup_budget(server)
+    food = cat["Food"]
+    plan(c, b, "2026-08-01", [{"categoryId": food, "amount": "500.00", "rollover": True}])
+    add(c, acct["id"], "-400.00", "2026-08-05", categoryId=food)  # 100 left in August
+    v = plan(c, b, "2026-09-01", [{"categoryId": food, "amount": "500.00", "overspend": "next"}])
+    f = row(v, "Food")
+    assert (f["rollover"], f["carried"], f["planned"], f["overspend"]) == (
+        False,
+        "0.00",
+        "500.00",
+        "next",
+    )
+    add(
+        c, acct["id"], "-1.00", "2026-09-07", payee="Shell", categoryId=cat["Transportation › Fuel"]
+    )
+    assert [(u["label"], u["spent"]) for u in month(c, b, "2026-09")["unplanned"]] == [
+        ("Transportation › Fuel", "1.00")
+    ]
+
+
+def test_a_reserve_with_nothing_left_is_under_and_names_where_it_is_held(server, frozen):
+    """S7.10: a reserve spent down to nothing is under, not over, until it has less than
+    nothing; it names the account its money is held in."""
+    c, acct, cat, b = setup_budget(server)
+    ally = new_account(c, name="Ally", type="savings", mask="2222")
+    assert budget_accounts(c, b, [acct["id"], ally["id"]]).status_code == 200
+    saved(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", reserves=True))
+    repair = cat["Transportation › Car maintenance"]
+    line = {"categoryId": repair, "amount": "100.00", "target": "300.00", "heldInId": ally["id"]}
+    saved(save_plan(c, b, "2026-10-01", [line]))
+    add(c, acct["id"], "-100.00", "2026-10-12", payee="Midas", categoryId=repair)
+    r = row(month(c, b, "2026-10"), "Transportation › Car maintenance")
+    assert (r["balance"], r["state"], r["heldInId"]) == ("0.00", "under", ally["id"])
+    add(c, acct["id"], "-0.01", "2026-10-13", payee="Midas", categoryId=repair)
+    r = row(month(c, b, "2026-10"), "Transportation › Car maintenance")
+    assert (r["balance"], r["state"]) == ("-0.01", "over")
+
+
+def test_a_category_with_a_line_of_its_own_is_planned_by_it_not_by_the_gift_plans(server, frozen):
+    """S7.3.6: Gifts and Giving are planned by the owner's gift and giving plans, a year at a
+    time, never rolled over; a line made for one before its plan keeps planning it."""
+    from edits import giving_plan
+
+    c, _, cat, b = setup_budget(server)
+    plan(c, b, "2026-10-01", [{"categoryId": cat["Gifts"], "amount": "80.00"}])
+    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    saved(giving_plan(c, 2026, targetKind="amount", amount="600"))
+    v = month(c, b, "2026-10")
+    got = [(r["label"], r["cadence"], r["rollover"], r["planned"], r["fromPlan"])
+           for r in v["rows"]]  # fmt: skip
+    assert got == [
+        ("Gifts", "month", False, "80.00", None),
+        ("Giving", "year", False, "600.00", "giving"),
+    ]
+
+
+def test_an_envelopes_line_keeps_its_own_overspending_projection_and_reserve_funded(server, frozen):
+    """S7.13, S7.2.1, S7.10: an envelope's row keeps its line's overspending and projection; a
+    reserve's envelope holding its target, exactly, is funded."""
+    c, acct, cat, b = _envelope_budget(server)
+    pid = make(c, "Prjct", name="Nest egg", goal="savings",
+               builtOn={"kind": "accounts", "ids": [acct["id"]]},
+               inputs={"target": 150000, "date": "2030-01-01", "monthly": 650,
+                       "fees": 0.1}).json()["id"]  # fmt: skip
+    assert c.post(f"/ui/api/projections/{pid}/activate").status_code == 200
+    repair, invest = cat["Transportation › Car maintenance"], cat["Savings › Investing"]
+    saved(save_plan(c, b, "2026-10-01", [
+        {"categoryId": repair, "amount": "100.00", "target": "100.00"},
+        {"categoryId": invest, "amount": "500.00", "overspend": "next", "projectionId": pid},
+    ]))  # fmt: skip
+    v = month(c, b, "2026-10")
+    r = row(v, "Transportation › Car maintenance")
+    assert (r["balance"], r["target"], r["state"]) == ("100.00", "100.00", "funded")
+    s = row(v, "Savings › Investing")
+    assert (s["overspend"], s["projectionId"], s["projectionName"], s["projectionMonthly"]) == (
+        "next",
+        pid,
+        "Nest egg",
+        "650.00",
+    )
+
+
+def test_a_gift_plans_envelope_is_yearly_rolls_over_and_counts_its_moves_and_card_spending(
+    server, frozen
+):
+    """S7.3.6, S7.13.1, S7.13.2: the gift plans' envelope is a yearly line that rolls over,
+    assigned a twelfth a month, with what was moved into it; spending on a card beyond what
+    it held is owed, not backed."""
+    c, _, cat, b = _envelope_budget(server)
+    gifts = cat["Gifts"]
+    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    mv = make(c, "BdgMv", budgetId=b["id"], month="2026-10-01", amount="30.00",
+              toCategoryId=gifts)  # fmt: skip
+    assert mv.status_code == 200, mv.text
+    add(c, b["card"], "-150.00", "2026-10-05", payee="Toy store", categoryId=gifts)
+    g = row(month(c, b, "2026-10"), "Gifts")
+    got = tuple(g[k] for k in ("cadence", "rollover", "planned", "putIn", "moved", "actual",
+                               "remaining", "unbacked", "fromPlan"))  # fmt: skip
+    assert got == ("year", True, "130.00", "100.00", "30.00", "130.00", "0.00", "20.00", "gifts")
+
+
+def _envelope_budget(server):
+    """Jane's envelope budget with reserves, counting her Checking, $3000 paid in on October
+    1st, and her Visa card (its id at `b["card"]`)."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    acct = new_account(c)
+    card = new_account(c, name="Visa", type="credit-card", mask="1111")
+    cat = cats(c)
+    b = make(c, "Bdgt", name="Envelopes", method="envelope",
+             accountIds=[acct["id"], card["id"]]).json()  # fmt: skip
+    saved(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", reserves=True, moves=True))
+    add(c, acct["id"], "3000.00", "2026-10-01", payee="Payroll", categoryId=cat["Income › Salary"])
+    return c, acct, cat, {**b, "card": card["id"]}
+
+
+def _yearly_savings_world(s, owner):
+    """A budget counting Checking from August, planning Rainy day, a savings category, a year at
+    a time from September, and nothing else that counts: no transaction, no move."""
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    rainy = Category(id=ids.new_id("Cat"), name="Rainy day", kind="savings")
+    s.add(rainy)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=dt.date(2026, 8, 1)))
+    s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=rainy.id, fromMonth=SEP1,
+                     amount=Decimal(1200), cadence="year"))  # fmt: skip
+    s.flush()
+    return b, rainy
+
+
+def test_a_months_figures_are_money_even_when_nothing_counts(unscoped):
+    """S7.3: every figure of a month is an amount of money, a Decimal as `Month` and `Row`
+    declare it, even when nothing adds up to it."""
+    s, owner = unscoped
+    b, _ = _yearly_savings_world(s, owner)
+    v = _month_view(s, b, SEP1, SEP30)
+    figures = ("income", "expectedIncome", "spent", "saved", "available", "left", "unbacked",
+               "yearlySpent")  # fmt: skip
+    assert {f: getattr(v, f) for f in figures} == dict.fromkeys(figures, 0)
+    assert [f for f in figures if not isinstance(getattr(v, f), Decimal)] == []
+    (r,) = v.rows
+    assert r.moved == 0 and isinstance(r.moved, Decimal)
+
+
+def test_a_line_whose_category_is_gone_shows_no_row_and_the_lines_after_it_still_do(unscoped):
+    """S7.1.2: a line counts against a category the tree holds; one whose category was deleted
+    since shows nothing, and every other line still shows."""
+    s, owner = unscoped
+    b, rainy = _yearly_savings_world(s, owner)
+    gone = Category(id=ids.new_id("Cat"), name="Old", kind="expense")
+    gone.mark_deleted(None)
+    s.add(gone)
+    s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=gone.id,
+                     fromMonth=dt.date(2026, 8, 1), amount=Decimal(100)))  # fmt: skip
+    s.flush()
+    assert [r.categoryId for r in _month_view(s, b, SEP1, SEP30).rows] == [rainy.id]
+
+
+def test_a_month_has_days_left_only_while_it_runs_its_last_day_counted(unscoped):
+    """The Spent card's days left (S7.3.12): from today to the month's end, both counted, while
+    the month runs; none before it starts or once it is over."""
+    s, owner = unscoped
+    b = _budget(s, owner)
+    days = [dt.date(2026, 8, 31), SEP1, dt.date(2026, 9, 20), SEP30, dt.date(2026, 10, 1)]
+    assert [_month_view(s, b, SEP1, d).daysLeft for d in days] == [0, 30, 11, 1, 0]
