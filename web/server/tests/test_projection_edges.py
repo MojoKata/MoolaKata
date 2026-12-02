@@ -587,6 +587,17 @@ def test_a_baseline_is_kept_in_cents(server, jane):
     assert all(_in_cents(base[k]) for k in ("p10", "p50", "p90"))
 
 
+def test_a_baseline_is_its_fans_years_median_and_band_as_made_active(server, jane):
+    """S6.7.2: making a projection active keeps its median path and its 10th-90th band, year
+    by year, as its fan stood that day; tracking sends it out whole."""
+    p = made(_retire(jane))
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    base = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]["baseline"]
+    fan = p["result"]["percentiles"]
+    assert base == {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"],
+                    "p90": fan["90"]}  # fmt: skip
+
+
 def test_the_bitcoin_grows_as_the_model_does_in_the_same_year(server, jane, closes):
     """S6.3.1, S6.4.2.3: a bitcoin model sets the bitcoin's growth each year; the projection's
     year grows by the model's growth into that year, its first year's included, so the
@@ -1441,6 +1452,22 @@ def test_an_account_backs_at_most_one_active_savings_target(jane):
     assert _replaces(jane, typed) == []
 
 
+def test_a_savings_target_replaces_only_savings_targets_on_its_accounts(jane):
+    """S6.7.1: one savings target per account; a retirement built on the same account is the
+    plan for its people, not a target over the account, and stays active beside it."""
+    from test_accounts import add, new_account
+
+    acct = new_account(jane, name="Joint Savings", type="savings")
+    add(jane, acct["id"], "9000.00", "2026-10-01")
+    on = {"kind": "accounts", "ids": [acct["id"]]}
+    retire = made(_retire(jane, on))
+    assert jane.post(f"/ui/api/projections/{retire['id']}/activate").status_code == 200
+    car = _saving(jane, "Car", on)
+    assert _replaces(jane, car) == []
+    assert jane.post(f"/ui/api/projections/{car['id']}/activate").json() == {"replaced": []}
+    assert _active(jane) == {"Retire", "Car"}
+
+
 def test_one_active_retirement_per_people_asked_the_same_way(jane):
     """S6.7.1: a retirement's subject is its people, whatever it is built on."""
     a = made(_retire(jane))
@@ -1961,3 +1988,70 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SPENT})  # fmt: skip
     assert r.status_code == 422, r.text
     assert any("Kid Doe's birth year isn't set" in e["message"] for e in r.json()["errors"])
+
+
+def _college(c, cost: float, **inputs) -> dict:
+    """An education plan for the signed-in user's own person, two years of school from 2028 at
+    a typed cost, over $1,000 in cash growing a sure 5% a year (no volatility), at 1% fees,
+    saving nothing more; the owner's education inflation 0, so each year costs the same."""
+    _my_assumptions(c, educationInflation=0)
+    who = {"kind": "person", "id": c.get("/ui/api/profile").json()["personId"]}
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    sure = {"overrides": {"classes": {"cash": {"return": 5, "volatility": 0}}}}
+    return made(make(c, "Prjct", name="College", goal="education", builtOn=cash,
+                     inputs={"beneficiary": who, "firstYear": 2028, "schoolYears": 2,
+                             "costBasis": "typed", "cost": cost, "monthly": 0, "fees": 1,
+                             "runs": 100, **sure, **inputs}))  # fmt: skip
+
+
+def test_an_education_answer_weighs_schools_costs_against_the_balance_at_its_start(jane):
+    """S6.2.2: the years of school are worth, when school starts, each year's cost discounted
+    a year at a time by the mix's expected return less its fees; the median balance that day
+    against it is the percentage funded; the chance is the share of runs that pay every year,
+    and the monthly saving that would fund it fully is above nothing."""
+    p = _college(jane, 10000)
+    a = p["result"]["answer"]
+    name = jane.get("/ui/api/profile").json()["displayName"]
+    # At 4% a year (5% less 1%): 10,000 / 1.04 + 10,000 / 1.04².
+    needed = Decimal("18860.95")
+    k = Decimal("10000.00")
+    assert {x: v for x, v in a.items() if x not in ("atStart", "funded", "neededMonthly")} == {
+        "kind": "education", "name": name, "firstYear": 2028, "years": 2, "costToday": k,
+        "costBasis": "typed", "costs": [k, k], "needed": needed, "chance": 0.0,
+        "monthly": Decimal("0.00"),
+    }  # fmt: skip
+    assert 1000 < a["atStart"] < needed
+    assert float(a["funded"]) == pytest.approx(float(a["atStart"] / needed) * 100, rel=1e-4)
+    assert a["neededMonthly"] > 0
+
+
+def test_a_school_that_costs_nothing_is_funded_whole(jane):
+    """S6.2.2: with nothing to pay, a plan is a hundred percent funded, every run pays every
+    year, and nothing more needs saving."""
+    a = _college(jane, 0)["result"]["answer"]
+    assert (a["needed"], a["funded"], a["chance"], a["neededMonthly"]) == (0, 100.0, 1.0, 0)
+
+
+# ---------- a projection's headline (S6.8.1)
+
+
+@pytest.mark.parametrize(
+    ("answer", "text", "amounts"),
+    [
+        ({"kind": "retirement", "chance": 0.73, "horizonAge": 95},
+         "73% chance the money lasts to 95", ()),
+        ({"kind": "savings", "chance": 0.73, "target": Decimal("50000.00"), "date": "2029-06-30"},
+         "73% chance of {0:0} by 2029-06-30", (Decimal("50000.00"),)),
+        ({"kind": "education", "funded": 62.4, "name": "Lisa Doe", "years": 4},
+         "62% funded for Lisa Doe's 4 years", ()),
+    ],
+    ids=["retirement", "savings", "education"],
+)  # fmt: skip
+def test_a_headline_gives_its_answers_chance_or_funding_as_a_whole_percent(answer, text, amounts):
+    """S6.8.1: a retirement's headline is the chance the money lasts, a savings target's the
+    chance of its target by its date, an education plan's the percentage funded, each a whole
+    percent of the share of runs or of the cost."""
+    from moolakata.projections import headline
+    from moolakata.said import Said
+
+    assert headline(None, {"answer": answer}) == Said(text, amounts)
