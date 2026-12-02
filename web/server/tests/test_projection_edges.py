@@ -1956,6 +1956,109 @@ def test_following_a_model_throughout_draws_from_the_seed_as_the_assumption_does
     assert left([1.0, 2.0, 2.0]) == left(None)
 
 
+def _sure_cash(start: float, years: int, **fields):
+    """A plan of `years` over cash that surely returns `return` (0% unless given) with no
+    volatility, no inflation or fees unless given, run ten times."""
+    from moolakata.projections import engine
+
+    fields = {"inflation": 0.0, "fees": 0.0, "runs": 10, **fields}
+    rate = fields.pop("return", 0.0)
+    return engine.Plan(start=start, weights={"cash": 1.0}, returns={"cash": rate},
+                       vols={"cash": 0.0}, first_year=2026, years=years, **fields)  # fmt: skip
+
+
+def test_fees_come_off_after_each_years_growth_and_a_part_year_pays_its_part():
+    """S6.4.2.1: each year the balance grows by its return, then the fees come off what it
+    has grown to; a target date part-way through the last year counts that part of both."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(1000.0, 3, **{"return": 0.05}, fees=0.01, last_part=0.5)
+    # 5% growth less 1%: 1,000 × 1.05 × 0.99; the last year half of each.
+    assert engine.run(plan).percentiles[50] == pytest.approx(
+        [1000.0, 1039.5, 1039.5 * 1.025 * 0.995]
+    )
+
+
+def test_a_percentage_withdrawal_takes_that_share_of_each_years_balance():
+    """S6.2.1: the percentage method takes the percentage given of each year's balance."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(1000.0, 3, withdraw_from=1, withdrawal={"method": "percent", "percent": 10})
+    assert engine.run(plan).percentiles[50] == pytest.approx([1000.0, 900.0, 810.0])
+
+
+def test_a_fixed_withdrawal_rises_with_prices_less_other_income_from_the_year_it_starts():
+    """S6.2.1: a fixed withdrawal is in today's dollars, rising with inflation; other income
+    pays part of it from the year it starts, rising with inflation too unless it doesn't. At
+    10% inflation: $10,000 a year, a pension of $1,000 from the first year that inflates and
+    one of $500 from the second that doesn't."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(100_000.0, 4, inflation=0.1, withdraw_from=1,
+                      withdrawal={"method": "fixed", "amount": 10_000},
+                      income=[(1, 1000.0, True), (2, 500.0, False)])  # fmt: skip
+    # Each year 10,000 × 1.1^t, less 1,000 × 1.1^t, less 500 from the second year.
+    want = [100_000.0, 100_000 - 9900, 100_000 - 9900 - 10_390, 100_000 - 9900 - 10_390 - 11_479]
+    assert engine.run(plan).percentiles[50] == pytest.approx(want)
+
+
+def _school(held: float, cost: float, years: int, growth: float = 0.0):
+    """Two years of school from next year at `cost` a year in today's dollars, rising by
+    `growth`, over `held` in sure cash run for `years`."""
+    return _sure_cash(held, years, withdraw_from=1,
+                      withdrawal={"method": "costs", "amount": cost, "growth": growth,
+                                  "years": 2})  # fmt: skip
+
+
+def test_schools_costs_rise_by_their_inflation_from_today_until_school_ends():
+    """S6.2.2: each year of school costs a year's cost in today's dollars risen by education
+    inflation since today; after its last year nothing more is paid, and what is left stays."""
+    from moolakata.projections import engine
+
+    r = engine.run(_school(10_000.0, 1000.0, 4, growth=0.1))
+    # 1,000 × 1.1 the first year, 1,000 × 1.1² the second, nothing after.
+    assert r.percentiles[50] == pytest.approx([10_000.0, 8900.0, 7690.0, 7690.0])
+    assert r.lasted == 1.0
+
+
+@pytest.mark.parametrize(
+    ("held", "cost", "lasted"),
+    [(1000.0, 500.0, 1.0), (999.99, 500.0, 0.0), (1000.0, 600.0, 0.0)],
+    ids=["to-the-cent", "a-cent-short", "the-second-year-short"],
+)
+def test_a_run_pays_every_year_of_school_in_full_or_has_run_out(held, cost, lasted):
+    """S6.2.2: the chance is the share of runs that pay every year of school: one that pays
+    the last year to the cent has, one a cent short or short of a later year after paying an
+    earlier one hasn't. Either way nothing is left, never less than nothing."""
+    from moolakata.projections import engine
+
+    r = engine.run(_school(held, cost, 3))
+    assert r.lasted == lasted
+    assert r.percentiles[50] == pytest.approx([held, held - cost, 0.0])
+
+
+@pytest.mark.parametrize(
+    ("held", "lasted"),
+    [
+        (3000.5, 1.0),
+        (2999.99, 0.0),
+        pytest.param(3000.0, 1.0, marks=pytest.mark.xfail(
+            strict=True, reason="mutation bug: a retirement that pays its last year's spending"
+            " to the cent, leaving nothing, counts as running out")),
+    ],
+    ids=["fifty-cents-left", "a-cent-short", "to-the-cent"],
+)  # fmt: skip
+def test_a_retirement_lasts_while_it_pays_each_years_spending_in_full(held, lasted):
+    """S6.2.1: the money lasts in a run that pays every year's withdrawal in full to the
+    horizon, however little is left at the end, and the last year paid to the cent as an
+    education goal's is (S6.2.2); a run a cent short has run out. $1,000 a year for three
+    years."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(held, 4, withdraw_from=1, withdrawal={"method": "fixed", "amount": 1000})
+    assert engine.run(plan).lasted == lasted
+
+
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
     """A savings target has no contribution, age or people to give: only what its model reads
     is asked for."""
@@ -2221,6 +2324,23 @@ def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, ke
     refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a withdrawal saved without its rule, or a percentage one without its"
+    " percent, is read as the 4% rule or as 4% (R3.11)",
+)
+@pytest.mark.parametrize(
+    ("withdrawal", "field"),
+    [({"amount": 70000}, "withdrawal.method"), ({"method": "percent"}, "withdrawal.percent")],
+    ids=["rule", "percent"],
+)
+def test_a_withdrawal_missing_its_rule_or_its_percent_is_refused(jane, withdrawal, field):
+    """S6.2.1, R3.11: a withdrawal given is its rule and, for a percentage, its percent: one
+    left out is refused at its field, as a blank one is, never read as the 4% rule or as 4%.
+    No withdrawal at all is the 4% rule."""
+    refused(_retire(jane, withdrawal=withdrawal), f"inputs.{field}")
+
+
 # ---------- what `compute` sends (S6.2, S6.9)
 
 
@@ -2383,13 +2503,13 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     assert any("Kid Doe's birth year isn't set" in e["message"] for e in r.json()["errors"])
 
 
-def _college(c, cost: float, **inputs) -> dict:
+def _college(c, cost: float, held: float = 1000, **inputs) -> dict:
     """An education plan for the signed-in user's own person, two years of school from 2028 at
-    a typed cost, over $1,000 in cash growing a sure 5% a year (no volatility), at 1% fees,
-    saving nothing more; the owner's education inflation 0, so each year costs the same."""
+    a typed cost, over `held` ($1,000) in cash growing a sure 5% a year (no volatility), at 1%
+    fees, saving nothing more; the owner's education inflation 0, so each year costs the same."""
     _my_assumptions(c, educationInflation=0)
     who = {"kind": "person", "id": c.get("/ui/api/profile").json()["personId"]}
-    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    cash = {"kind": "typed", "amount": held, "allocation": {"cash": 100}}
     sure = {"overrides": {"classes": {"cash": {"return": 5, "volatility": 0}}}}
     return made(make(c, "Prjct", name="College", goal="education", builtOn=cash,
                      inputs={"beneficiary": who, "firstYear": 2028, "schoolYears": 2,
@@ -2418,10 +2538,24 @@ def test_an_education_answer_weighs_schools_costs_against_the_balance_at_its_sta
     assert a["neededMonthly"] > 0
 
 
-def test_a_school_that_costs_nothing_is_funded_whole(jane):
+@pytest.mark.parametrize(
+    ("held", "until"),
+    [
+        (1000, None),
+        (1, {"age": 5}),
+        (0, {"date": "2027-06-01"}),
+        pytest.param(0, {"age": 5}, marks=pytest.mark.xfail(
+            strict=True, reason="mutation bug: a school that costs nothing, with nothing held"
+            " and nothing more saved, is paid in no run (a chance of 0, funded whole)")),
+    ],
+    ids=["held-saving-to-school", "a-dollar-held-saving-stopped", "nothing-held-saving-to-june",
+         "nothing-held-saving-stopped"],
+)  # fmt: skip
+def test_a_school_that_costs_nothing_is_funded_whole(jane, held, until):
     """S6.2.2: with nothing to pay, a plan is a hundred percent funded, every run pays every
-    year, and nothing more needs saving."""
-    a = _college(jane, 0)["result"]["answer"]
+    year, and nothing more needs saving, whatever it holds and however long it saves: to
+    school, to next June (a year of saving), or to an age passed long since (Jane's 5th)."""
+    a = _college(jane, 0, held, **({"until": until} if until else {}))["result"]["answer"]
     assert (a["needed"], a["funded"], a["chance"], a["neededMonthly"]) == (0, 100.0, 1.0, 0)
 
 
