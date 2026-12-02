@@ -502,9 +502,56 @@ def test_the_trial_runs_on_a_push_to_main_that_changes_the_tooling_and_by_hand_n
     assert set(tooling["outputs"]) == {"run", "trial", "tooling"}
     assert flow["jobs"]["map"]["needs"] == "tooling"
     assert flow["jobs"]["map"]["if"] == "needs.tooling.outputs.run == 'true'"
+    assert flow["jobs"]["stats"]["needs"] == "tooling"
+    assert flow["jobs"]["stats"]["if"] == "needs.tooling.outputs.run == 'true'"
     plan = flow["jobs"]["plan"]
-    assert set(plan["needs"]) == {"tooling", "map"}
+    assert set(plan["needs"]) == {"tooling", "map", "stats"}
     (step,) = [s for s in plan["steps"] if s.get("id") == "plan"]
     assert step["env"]["TRIAL"].startswith("${{ needs.tooling.outputs.trial == 'true' && '--mod")
     # One push's run never cancels another's (its trial), nor a run started by hand.
     assert "github.event_name == 'push' && github.sha" in flow["concurrency"]["group"]
+
+
+def test_the_stats_are_made_once_in_parts_merged_by_the_plan_and_laid_into_every_job():
+    """mutmut's stats once per run (docs/mutation-testing.md, *Stats once per run*): every part
+    of the split runs, the plan merges them all, and each job runs on them and the map's lines."""
+    import yaml
+
+    flow = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text())
+    stats = flow["jobs"]["stats"]
+    parts = stats["strategy"]["matrix"]["part"]
+    n = len(parts)
+    assert parts == list(range(1, n + 1))
+    assert stats["name"] == f"stats ${{{{ matrix.part }}}} of {n}"
+    (make,) = [s for s in stats["steps"] if "mutate stats " in s.get("run", "")]
+    assert f'--part "$PART/{n}"' in make["run"] and make["env"]["PART"] == "${{ matrix.part }}"
+    # A part that fails or hangs leaves the jobs to make their own stats, never fails the run.
+    assert make["continue-on-error"] is True and make["timeout-minutes"] < stats["timeout-minutes"]
+    assert core.PART_ENV == "MK_TEST_PART", "split as CI's own parts are, by measured time"
+    plan = flow["jobs"]["plan"]["steps"]
+    (got,) = [s for s in plan if s.get("with", {}).get("pattern") == "stats-part-*"]
+    assert got["with"]["merge-multiple"] is True
+    (merge,) = [s for s in plan if "mutate stats-merge" in s.get("run", "")]
+    assert merge["continue-on-error"] is True
+    assert got["with"]["path"].rstrip("/") in merge["run"]
+    uploads = [s for s in plan if "upload-artifact" in s.get("uses", "")]
+    kept = {s["with"]["name"]: s["with"]["path"] for s in uploads}
+    assert "web/.dev/testmap/lines/" in kept["testmap"].split(), "the map's lines, for the jobs"
+    assert kept["stats"].rstrip("/") in merge["run"]
+    job = flow["jobs"]["mutate"]["steps"]
+    (laid,) = [s for s in job if s.get("with", {}).get("name") == "stats"]
+    assert laid["continue-on-error"] is True
+    (run,) = [s for s in job if "mutate run " in s.get("run", "")]
+    assert f'--stats "$GITHUB_WORKSPACE/{laid["with"]["path"].rstrip("/")}"' in run["run"]
+
+
+def test_the_launchers_mutmut_is_the_one_the_lock_installs():
+    """The launcher skips mutmut's clean run and stops its stats-only run by patching mutmut's
+    `_run`, pinned to one version: a new mutmut in the lock fails here until the launcher is
+    checked against it and its pin moved."""
+    import tomllib
+
+    lock = tomllib.loads((paths.WEB / "server" / "uv.lock").read_text())
+    (locked,) = [p["version"] for p in lock["package"] if p["name"] == "mutmut"]
+    launcher = (core.LAUNCH).read_text()
+    assert f'PINNED = "{locked}"' in launcher

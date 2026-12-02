@@ -219,7 +219,7 @@ Each change ends in one of these:
 |---|---|---|
 | 🎉 | killed | a test failed: the change is noticed |
 | 🙁 | survived | every test passed with the change: a gap, or a change that alters nothing |
-| 🫥 | no tests | no selected test reaches the function |
+| 🫥 | no tests | no selected test reaches the function, or, on CI, none runs the lines the change makes |
 | ⏰ | timeout | far slower than the tests unchanged (usually a loop the change made endless); counts as caught |
 | 🤔 | suspicious | ended some other way |
 | 🔇 | skipped | mutmut was told not to run it |
@@ -242,11 +242,26 @@ changes to run, by mutmut's names (`changes`). A full, `rest` or `jobs` run star
 tooling whose latest trial on `main` passed (*The tools' own trial*, below).
 
 1. **The test map** (6 jobs): the fast tests run once under coverage, each test's setup, call
-   and teardown measured in a context named by its file (the skill's `mutation_testmap`
-   plugin, through `web/dev.sh mutate testrun`); `mutate testmap` combines the parts into `map.json`, each
-   module's reaching test files. A route module is reached through HTTP, not imported, so the
-   files importing it are not enough; `run --map` takes both.
-2. **The plan**: first the preflight (below) collects every test file a job may use in
+   and teardown measured in a context of its own, and a fixture shared between tests (a
+   session's, a module's) apart (the skill's `mutation_testmap` plugin, through `web/dev.sh
+   mutate testrun`); `mutate testmap` combines the parts into `map.json`, each module's
+   reaching test files, and `lines/`, the tests that ran each line. A route module is reached
+   through HTTP, not imported, so the files importing it are not enough; `run --map` takes
+   both. With the lines, each change's session runs only the tests that run the statements it
+   changes, and any test the map didn't measure or whose path varies (Hypothesis's); a change
+   on a line a shared fixture or the import ran, in its function's signature or decorators, or
+   in a cached function or one that keeps state between calls runs every test of its function,
+   and a change whose lines no test runs comes out "no tests" (the skill's *Tests by line*).
+2. **The stats** (12 jobs, beside the map): mutmut's own stats (each test's time and the
+   functions it reaches), made once for the run instead of by every job: `mutate stats --part
+   k/12`, every module mutated so every function is traced, each part the tests CI's own split
+   gives it (`MK_TEST_PART`, `part_env` in `mutation.toml`); the plan merges them (`mutate
+   stats-merge`) for the jobs. A job lays them into its `mutants/`, where mutmut loads them and
+   only lists its tests, and skips mutmut's clean run, which would rerun what the stats ran on
+   the same commit (the skill's *Stats once per run*). A part takes 5 to 15 minutes; one that
+   fails or passes its 50 minutes (a test hung) leaves the run without the stage's stats, and
+   each job makes its own, with its clean run, as it would without the stage.
+3. **The plan**: first the preflight (below) collects every test file a job may use in
    `mutants/`, and a file that fails to collect fails the run there. Then `mutate plan` packs each area's modules into jobs of about the size, the
    largest first (a module larger than the size is a job of its own), as the coverage site
    draws its areas, leaving out the modules whose settled run is current. Then, so that one
@@ -258,9 +273,9 @@ tooling whose latest trial on `main` passed (*The tools' own trial*, below).
    estimates: on the first baseline's runs a change took 10 to 40 seconds of a worker, mostly
    its own test session, so the share is counted in changes. A job no test file reaches is
    never split.
-3. **The jobs**: each runs `mutate run <modules> --map map.json --workers 4 --limit 12` (a
-   split job's with `--only-file`, its changes; a runner has 4 CPUs and 16 GB), in the
-   runner's own checkout, and stops it
+4. **The jobs**: each runs `mutate run <modules> --map map.json --stats <the stats> --workers 4
+   --limit 12` (a split job's with `--only-file`, its changes; a runner has 4 CPUs and 16 GB),
+   in the runner's own checkout, and stops it
    at 5½ hours, before the runner's 6; mutmut saves each outcome as it comes, so what it
    finished is kept, and the rest counts as not run.
    `mutate export` keeps the outcomes, the survivors and the log as the job's artifact
@@ -328,8 +343,8 @@ to make it again, whole or in part.
 
 ## The tools' own trial
 
-The trial runs the workflow's whole chain (the test map, the plan with its preflight, the jobs
-and their artifacts) on two small modules, `duration.py` and `ui/tokens.py` (which no test file
+The trial runs the workflow's whole chain (the test map, the stats, the plan with its preflight,
+the jobs and their artifacts) on two small modules, `duration.py` and `ui/tokens.py` (which no test file
 imports), with a share small enough (2 jobs at once, at least 20 changes a job) that one of them
 is split. It takes about 40 minutes, and its result matters only when a run starts, so it runs
 after merge, not on pull requests:
