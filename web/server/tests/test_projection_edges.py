@@ -172,8 +172,12 @@ def test_a_savings_target_on_a_loan_alone_has_nothing_to_track(jane):
     loan = new_account(jane, name="Mortgage", type="mortgage")
     p = _saving(jane, "Pay it down", {"kind": "accounts", "ids": [loan["id"]]})
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
-    track = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    track = got["tracking"]
     assert track["status"] == "untracked" and track["points"] == []
+    # S13.8.2: its start of nothing is still an exact figure, written with its point.
+    start = got["result"]["start"]
+    assert isinstance(start, Decimal) and start == 0
 
 
 def test_a_retirement_reads_its_peoples_birth_years_live(jane):
@@ -789,6 +793,109 @@ def test_a_holding_grows_by_its_class(cls, symbol, name, grows):
 
     inst = Instrument(id="Instr_test", symbol=symbol, name=name, instrumentClass=cls)
     assert asset_class(inst) == grows
+
+
+def test_a_typed_amount_grows_by_its_own_mix_60_40_unless_set():
+    """S6.4.2.2: a typed amount gives its own mix, 60/40 US stocks and bonds unless set, its
+    shares taken of their sum; it names no coins, so its crypto is taken as bitcoin (S6.3.1)."""
+    from moolakata.projections import built_on
+
+    unset = built_on(None, "Users_x", {"kind": "typed", "amount": "1000"})
+    assert (unset.value, unset.weights, unset.accounts, unset.label, unset.bitcoin) == (
+        Decimal("1000"),
+        {"usStocks": 0.6, "bonds": 0.4},
+        [],
+        "an amount typed",
+        Decimal("0.00"),
+    )
+    mix = {"usStocks": 3, "crypto": 1}
+    own = built_on(None, "Users_x", {"kind": "typed", "amount": "1000", "allocation": mix})
+    assert (own.weights, own.bitcoin) == ({"usStocks": 0.75, "crypto": 0.25}, Decimal("250.00"))
+
+
+def _built_on_held(monkeypatch, held: dict, instruments: list):
+    """What a projection is built on over accounts holding `held` (account id: its parts, in
+    the order valuation gives them), its securities' instruments looked up from
+    `instruments`."""
+    from types import SimpleNamespace
+
+    from moolakata import projections
+
+    accounts = [SimpleNamespace(id=aid, type="brokerage") for aid in held]
+    found = {i.id: i for i in instruments}
+    monkeypatch.setattr(projections, "_accounts", lambda s, u, spec: (accounts, "Mine"))
+    monkeypatch.setattr(projections, "repo", SimpleNamespace(load=lambda s, a: a))
+    parts = SimpleNamespace(parts=lambda s, ledger, investing: held[ledger.id])
+    monkeypatch.setattr(projections, "valuation", parts)
+    s = SimpleNamespace(get=lambda entity, ident: found.get(ident))
+    return projections.built_on(s, "Users_x", {"kind": "accounts", "ids": list(held)})
+
+
+def test_accounts_grow_by_what_they_hold_and_name_what_they_leave_out(monkeypatch):
+    """S6.4.2.2: the start is what is grown, the mix each class's share of the classes worth
+    more than nothing (a class worth a few cents counts); a loan and options are left out,
+    the loan named, each account's options counted as one line, its values summed; a holding
+    with no price counts nothing and the rest of its account still counts. S6.3.1: the
+    bitcoin is the coins held as crypto, in every account, never another coin or a fund
+    listed as BTC."""
+    from moolakata.store.entities.accounts import Instrument
+    from moolakata.valuation import Part, Position
+
+    def inst(ident, cls, symbol):
+        return Instrument(id=ident, symbol=symbol, name=symbol, instrumentClass=cls)
+
+    instruments = [
+        inst("Instr_btc", "crypto", "BTC"),
+        inst("Instr_eth", "crypto", "ETH"),
+        inst("Instr_fund", "etf", "BTC"),  # a bitcoin fund: grown as a fund, not as coins
+        inst("Instr_bond", "bond", "037833DX5"),
+        inst("Instr_aapl", "stock", "AAPL"),
+    ]
+
+    def held(name, value, ident=None):
+        pos = Position(ident, Decimal(1), None, None) if ident else None
+        return Part("security", name, None if value is None else Decimal(value), pos)
+
+    on = _built_on_held(
+        monkeypatch,
+        {
+            "Acct_a": [
+                Part("option", "AAPL call", Decimal("300")),
+                Part("cash", "Cash", Decimal("0.50")),
+                Part("option", "MSFT put", Decimal("200")),
+                held("Apple", None, "Instr_aapl"),  # no price
+                held("Bitcoin", "1000", "Instr_btc"),
+                held("Ether", "900", "Instr_eth"),
+                held("Bitcoin Mini Trust", "99.50", "Instr_fund"),
+                held("Defaulted bond", "0", "Instr_bond"),  # bonds worth nothing
+                Part("loan", "Margin loan", Decimal("-50")),
+            ],
+            "Acct_b": [
+                Part("option", "SPY call", Decimal("40")),
+                held("Bitcoin", "2000", "Instr_btc"),
+            ],
+        },
+        instruments,
+    )
+    assert (on.value, on.weights, on.bitcoin) == (
+        Decimal("4000.00"),
+        {"cash": 0.000125, "crypto": 0.975, "usStocks": 0.024875},
+        Decimal("3000"),
+    )
+    assert on.leftOut == [
+        ("Acct_a", "2 option positions", Decimal("500")),
+        ("Acct_a", "Margin loan", Decimal("-50")),
+        ("Acct_b", "1 option position", Decimal("40")),
+    ]
+
+
+def test_accounts_with_nothing_grown_start_from_nothing_held_as_cash(monkeypatch):
+    """S6.4.2.2: accounts holding only what a projection leaves out start from nothing, their
+    mix all cash, never no mix at all."""
+    from moolakata.valuation import Part
+
+    on = _built_on_held(monkeypatch, {"Acct_a": [Part("loan", "Mortgage", Decimal("-9000"))]}, [])
+    assert (on.value, on.weights, on.bitcoin) == (Decimal(0), {"cash": 1.0}, Decimal(0))
 
 
 def test_tracking_follows_only_what_a_projection_grows(server, jane):
