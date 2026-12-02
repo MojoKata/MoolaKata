@@ -478,3 +478,66 @@ Doubts:
   money in later that day stays above its band, "ahead", until re-baselined. That is the
   code's rule as it stands (the test pins it); whether the band should then shift by the
   first day's balance instead of scaling is the owner's.
+
+## Batch 11
+
+Files: `web/server/tests/test_projections.py`: two rows added to
+`test_each_assumption_is_refused_at_its_field` (a return of 100.5, an inflation of 20.5);
+`test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved` (every bound taken, the
+whole figures read back, education inflation and the bitcoin model among them; helper
+`_my_assumptions`); `test_assumptions_leaving_out_a_class_are_refused_at_its_figures` (no
+`classes`, a class left out); `test_a_class_that_isnt_figures_leaves_the_rest_checked`;
+`test_a_viewers_own_assumptions_never_work_out_anothers_projection`;
+`test_projections_are_listed_by_name`; and the bug's
+`test_one_shared_a_projection_sees_it_worked_out_on_its_owners_assumptions` (xfail, strict).
+`web/server/tests/test_projection_edges.py`:
+`test_the_power_law_and_log_regression_price_a_year_at_its_middle` (a direct test of
+`bitcoin.days_since_genesis`, `power_law` and `log_regression` at the shipped fits). Nothing
+stubbed.
+
+Counts (34): killed 26, standing 1, queued 7, bug 0, still left 0.
+
+Standing:
+
+- `moolakata.projections.assumptions.x_row_of__mutmut_5`: standing: filter: `AssumptionSet.deleted == false()`; every caller runs `row_of` in a user's session, whose per-user view hides a deleted set.
+
+Queued:
+
+- `moolakata.projections.assumptions.x_load__mutmut_11`: remove: the `{}` default of `saved.get("classes", {})` is never read: a save refuses figures without `classes` (`check`, each class refused at its figures) and the only other writer, `save`, is called by tests alone; `saved["classes"]` would say so.
+- `moolakata.projections.assumptions.x_load__mutmut_13`: remove: the same default, as mutmut_11.
+- `moolakata.projections.assumptions.x_save__mutmut_8`: remove: `assumptions.save` is called by no server code (the save route writes the row itself, `_assumptions_create` and `_assumptions_update` in `ui/projections.py`), only by tests, and the stored text's key order can't change what `load` reads; drop `save` (tests then write through the route).
+- `moolakata.projections.assumptions.x_save__mutmut_10`: remove: the same, as mutmut_8.
+- `moolakata.projections.assumptions.x_save__mutmut_11`: remove: the same, as mutmut_8.
+- `moolakata.projections.assumptions.x_check__mutmut_19`: equivalent: the stand-in classes for `classes` that isn't a group only keep the loop from a second error per class; any figures in range (a return or volatility of 1 as of 0) give the same answer.
+- `moolakata.projections.assumptions.x_check__mutmut_22`: equivalent: the same, as mutmut_19.
+
+Bug (found beside the batch, no survivor of its own; for the coordinator to file):
+
+- A viewer sees a shared projection worked out on the shipped assumptions, not its owner's
+  (S6.1: "a viewer sees its results"; `prepare`: "its owner's assumptions"). `prepare` calls
+  `assumptions.load(s, p.ownerId)` in the viewer's session, whose per-user view hides the
+  owner's AssumptionSet, so `row_of` finds none: the owner with inflation 4% sees 4%, the viewer
+  2.5%, and their fans differ. Test:
+  `test_one_shared_a_projection_sees_it_worked_out_on_its_owners_assumptions` (xfail strict;
+  the owner gave up one set before keeping this one, and the viewer has their own, so the fix
+  keeps both of `row_of`'s filters: read as the server, the owner filter and the deleted filter
+  are then what pick the row, and mutmut_5 above becomes killable).
+
+Tried each change before the proof against the new tests and the assumption tests beside them,
+on a copy of `src/` in the scratchpad (the unchanged copy passing first): the 26 killed, the 8
+others survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46893656582`: killed 26, survived 8 (the standing one and the 7 queued).
+
+Doubts:
+
+- `row_of`'s owner filter (mutmut_4) isn't the standing filter kind: in a viewer's session the
+  view's user is the viewer and the filter's is the owner, so dropping it gave the viewer their
+  own figures. Killed by a viewer with their own assumptions reading a projection whose owner
+  keeps the shipped ones (a right answer today and after the bug's fix).
+- `check` with `classes` left out refuses every class's return and volatility (14 errors), not
+  one at `classes`; the tests pin that, as each class left out is refused at its figures. If
+  the owner would rather a missing `classes` be refused once, "A group of figures.", the
+  code changes to what mutmut_4 does, and that parametrized row with it.
+- `test_projections_are_listed_by_name` pins the `/ui/api/projections` order (`visible`'s
+  docstring, "by name"); the requirements name no order for the Projections list.
