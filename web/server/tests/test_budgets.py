@@ -688,6 +688,36 @@ def test_a_budget_passes_on_only_the_accounts_shared_with_its_receiver_too(serve
         ]
 
 
+def test_a_budget_as_its_reader_sees_it_names_only_their_accounts_and_shares_to_one_who_may_share(
+    server, frozen
+):
+    """S7.1.1, S11.3.1: a budget's record, worked out where nothing else hides an account (an
+    unscoped session): John, its receiver, gets this month's accounts shared with him too,
+    never Bob's savings, and a card's paying account he can't see is none; Jane, its owner,
+    gets them all. How many it is shared with is told to one who may share it, its owner not
+    counted; to a reader, nothing."""
+    from moolakata import access
+    from moolakata.ui.budgets import shape
+
+    c, acct, _, b = setup_budget(server)
+    w = _members_world(server, c, acct, b)
+    paid = {w.card: {"paidFromId": w.savings}}
+    assert budget_accounts(c, b, [w.checking, w.savings, w.card], roles=paid).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        john = shape(s, budget, access.READ, w.john)
+        jane = shape(s, budget, access.OWNER, w.jane)
+    assert (john.accountIds, john.sharedWith) == ([w.checking, w.card], 0)
+    assert (jane.accountIds, jane.sharedWith) == ([w.checking, w.card, w.savings], 1)
+    # A role per account counted, in no order.
+    assert {r.accountId: r.paidFromId for r in john.roles} == {w.checking: None, w.card: None}
+    assert {r.accountId: r.paidFromId for r in jane.roles} == {
+        w.checking: None,
+        w.card: w.savings,
+        w.savings: None,
+    }
+
+
 def test_an_account_taken_out_and_closed_later_counts_to_the_month_it_was_taken_out(server, frozen):
     """S7.1.7, R3.10: its last month is the earlier of the two, taken out or closed."""
     c, acct, _, b = setup_budget(server)

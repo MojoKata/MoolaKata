@@ -12,10 +12,13 @@ from test_budgets import _budget, _figures_world, _txn, month, row, setup_budget
 from moolakata import clock, ids
 from moolakata.budgets import Members, Span, Tree, members, tree
 from moolakata.budgets.reserves import (
+    Between,
     Flow,
     HeldIn,
     Landed,
     Reserve,
+    _pair,
+    _parts,
     classify,
     held_in,
     moves,
@@ -513,3 +516,115 @@ def test_a_part_kept_as_the_accounts_own_comes_off_only_money_moved_in(unscoped)
     s.flush()
     (h,) = held_in(s, b, members(s, b), tree(s, b), every, rows, dec)
     assert (h.movedIn, h.transfers) == (Decimal(-100), [])
+
+
+def test_each_transactions_parts_are_read_once_however_many_are_asked_never_a_deleted_one(
+    unscoped,
+):
+    """S7.10.4, R3.10: the parts of each transaction asked about, each part once whichever chunk
+    of 500 ids (one query's) holds it, the first and the 501st included; never a deleted part,
+    a correction; nothing for a transaction without parts."""
+    s, owner = unscoped
+    w, _ = _reserves_world(s, owner)
+    repair, groceries = w.cat["transport.maintenance"], w.cat["food.groceries"]
+    day = dt.date(2026, 12, 6)
+    first = _in(s, w.Savings, "30.00", day, "Refund", "deposit",
+                parts=((repair, "10.00"), (groceries, "20.00")))  # fmt: skip
+    gone = Split(id=ids.new_id("Split"), transactionId=first.id, categoryId=repair,
+                 amount=Decimal(5))  # fmt: skip
+    gone.mark_deleted(None)
+    s.add(gone)
+    late = _in(s, w.Savings, "7.00", day, "Refund", "deposit", parts=((repair, "7.00"),))
+    whole = _in(s, w.Savings, "4.00", day, "Interest", "interest")
+    s.flush()
+    asked = [first.id, *(f"Txn_none{i}" for i in range(499)), late.id, whole.id]
+    assert asked.index(late.id) == 500
+    found = _parts(s, asked)
+    assert {k: sorted(v) for k, v in found.items()} == {
+        first.id: sorted([(repair, Decimal(10)), (groceries, Decimal(20))]),
+        late.id: [(repair, Decimal(7))],
+    }
+
+
+def _held(aid, short):
+    """An account reserves are held in, `short` what its reserves have that it doesn't hold."""
+    return HeldIn(aid, [], total=Decimal(1000), movedIn=Decimal(1000) - Decimal(short),
+                  reservesFlow=Decimal(0), given=Decimal(0), balance=Decimal(0), withdrawals=0,
+                  limit=None)  # fmt: skip
+
+
+def test_a_cross_payment_is_given_back_net_and_never_more_than_either_account_is_out():
+    """S7.10.4: one account reserves are held in paying for a reserve held in another is given
+    that much straight back by the one holding it, net of what it has given since, and never
+    more than the payer is short nor the holder ahead: a dollar due is given. A reserve held in
+    no account listed, held in the payer itself, held nowhere, or not one's reserve at all
+    (moved, landed, the account's own) is no cross payment; paid back in full, nothing is due."""
+    day = dt.date(2026, 12, 8)
+
+    def paid(reserve_in, amount=-200):
+        return Flow("Txn_r", day, "reserve", Decimal(amount), reserveIn=reserve_in)
+
+    def moved(other, amount):
+        return Flow("Txn_m", day, "moved", Decimal(amount), otherId=other)
+
+    held = [_held("Acct_p1", 500), _held("Acct_h1", -400), _held("Acct_p2", 1),
+            _held("Acct_h2", -400), _held("Acct_p3", 500), _held("Acct_h3", -60),
+            _held("Acct_p4", 500)]  # fmt: skip
+    flows_of = {
+        # A holder not listed (its account deleted) comes first: the payer's next is still paid.
+        "Acct_p1": [
+            paid("Acct_gone"),
+            paid("Acct_h1"),
+            moved("Acct_h1", 30),
+            paid("Acct_p1", -50),
+            paid(None, -40),
+            Flow("Txn_l", day, "landed", Decimal(5)),
+            Flow("Txn_o", day, "own", Decimal(-3)),
+        ],
+        "Acct_p2": [paid("Acct_h2")],
+        "Acct_p3": [paid("Acct_h3")],
+        "Acct_p4": [paid("Acct_h1", -100), moved("Acct_h1", 100)],
+        "Acct_h1": [],
+        "Acct_h2": [],
+        "Acct_h3": [],
+    }
+    _pair(held, flows_of)
+    # P1: 200 less 30 given back, under both. P2: short a dollar. P3: H3 only 60 ahead.
+    one, two, three = (Between("Acct_h1", "Acct_p1", Decimal(170)),
+                       Between("Acct_h2", "Acct_p2", Decimal(1)),
+                       Between("Acct_h3", "Acct_p3", Decimal(60)))  # fmt: skip
+    assert {h.accountId: h.between for h in held} == {
+        "Acct_p1": [one],
+        "Acct_h1": [one],
+        "Acct_p2": [two],
+        "Acct_h2": [two],
+        "Acct_p3": [three],
+        "Acct_h3": [three],
+        "Acct_p4": [],
+    }
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: Where the money is names an account taken out of the budget, "
+    "reserves still held there, as not shared to its owner",
+)
+def test_where_the_money_is_names_the_owners_account_reserves_are_held_in_once_taken_out(
+    server, frozen
+):
+    """S7.10.4, S7.1.1: a budget's owner sees every account of theirs by name, an account
+    reserves are held in too after it is taken out of the budget's accounts (S7.1.7): it is
+    theirs, never *an account not shared*."""
+    c, acct, cat, b = setup_budget(server)
+    ally = new_account(c, name="Ally", type="savings", mask="2222")
+    assert budget_accounts(c, b, [acct["id"], ally["id"]]).status_code == 200
+    reserves_on(c, b)
+    repair = cat["Transportation › Car maintenance"]
+    line = {"categoryId": repair, "amount": "100", "target": "5000", "heldInId": ally["id"]}
+    assert put_plan(c, b, "2026-11-01", [line]).status_code == 200
+    add(c, ally["id"], "4.20", "2026-12-01", payee="Interest", kind="interest")
+    assert budget_accounts(c, b, [acct["id"]], month="2026-12").status_code == 200
+    w = c.get(f"/ui/api/budgets/{b['id']}/where", params={"month": "2026-12"}).json()
+    (h,) = w["heldIn"]
+    assert (h["accountId"], h["accountName"]) == (ally["id"], "Ally")
+    assert [x["transactionId"] is not None for x in h["unassigned"]] == [True]
