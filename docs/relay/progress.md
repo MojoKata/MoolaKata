@@ -866,3 +866,49 @@ Doubts:
   today; the bug's fix makes it unreachable again (`remove:` beside mutmut_52).
 - The proof took about 55 minutes from the push (12:30 PM to 1:25 PM), not the minutes note 8
   expected.
+
+## Batch 17
+
+Files: `web/server/tests/test_projection_edges.py`: new
+`test_a_projections_name_goal_and_backing_are_refused_at_their_field_saying_what_to_give`
+(each of `_check`'s own refusals whole: field, code and words; a blank and an 81-character
+name, a goal, a kind, a typed amount, a mix, a portfolio id that isn't text and one not there,
+no accounts), `test_a_projections_name_is_up_to_80_characters`,
+`test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them` (John adds Jim,
+Jane names him, John makes him private, Jane renames it: R3.14's `kept_people`);
+`test_a_savings_target_is_an_amount_by_a_date_given` gains a case (a target date that isn't
+one beside an end at a person's age: refused at the date, never a 500) and names its people
+through `_named`. Nothing stubbed.
+
+Counts (56): killed 44, standing 0, queued 12, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.projections.x__check__mutmut_117`: equivalent: the `Problem` raised for a portfolio id that isn't text is caught on the spot by `except Problem`, which adds `portfolio-unknown`; its status, code and words are never read (a plain `if not isinstance(...)` beside the `try` would say so).
+- `moolakata.ui.projections.x__check__mutmut_118`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_119`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_123`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_124`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_125`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_126`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_127`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_128`: equivalent: the same, as mutmut_117.
+- `moolakata.ui.projections.x__check__mutmut_216`: equivalent: `errors = _check_people(...)` in place of `+=`: it runs only when `not errors`, so the list is empty and both give the people's errors alone.
+- `moolakata.ui.projections.x__check__mutmut_231`: equivalent: the same, for `_check_school_until`.
+- `moolakata.ui.projections.x__check__mutmut_242`: equivalent: the same, for `_check_saving_until`.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 44 killed, the 12 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46954313475`: killed 44, survived 12 (the 12 queued).
+
+Doubts:
+
+- The three `=`/`+=` equivalents (216, 231, 242) go with one choice: write the last three
+  steps as `+=` with the guard, or as `elif`s returning early; either way nothing can differ.
+- `test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them` reaches
+  `kept_people` by the only way I found for an owner to lose sight of a person they named:
+  whoever added the person makes them private (S10.10.2). Say if that path is meant to be
+  closed; then `kept_people` matters only to a writer, whom `_check` doesn't read (it checks as
+  the owner), and it would be a `remove:`.
+- The proof took about 50 minutes from the push (1:38 PM to 2:31 PM).
