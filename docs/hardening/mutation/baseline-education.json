@@ -1,24 +1,27 @@
 {
   "name": "baseline-education",
   "first": {
-    "killed": 833,
+    "killed": 1327,
     "timeout": 0,
-    "survived": 443,
-    "no tests": 133,
+    "survived": 161,
+    "no tests": 0,
+    "crashed": 0,
     "not run": 0,
     "files": {
       "moolakata/education/__init__.py": {
-        "killed": 247,
+        "killed": 404,
         "timeout": 0,
-        "survived": 94,
+        "survived": 66,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/education.py": {
-        "killed": 586,
+        "killed": 923,
         "timeout": 0,
-        "survived": 349,
-        "no tests": 133,
+        "survived": 95,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -28,7 +31,9 @@
     "moolakata/ui/education.py"
   ],
   "first_content": {
-    "moolakata/education/__init__.py": "c9aa6ced6da9a426c671215da6b66c2136d6a3fe",
-    "moolakata/ui/education.py": "5c28b46b582363550f37fe80fa4a70146900c368"
-  }
+    "moolakata/education/__init__.py": "8d61a845e7b0a7eac635f18df23232b21c0ef295",
+    "moolakata/ui/education.py": "3563914df1755756dc368cb07088d2cf36147bb6"
+  },
+  "dropped": [],
+  "crashed": []
 }

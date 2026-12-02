@@ -1,52 +1,59 @@
 {
   "name": "baseline-projections",
   "first": {
-    "killed": 2502,
-    "timeout": 0,
-    "survived": 1710,
-    "no tests": 56,
+    "killed": 4887,
+    "timeout": 4,
+    "survived": 1038,
+    "no tests": 0,
+    "crashed": 0,
     "not run": 0,
     "files": {
       "moolakata/projections/__init__.py": {
-        "killed": 1027,
-        "timeout": 0,
-        "survived": 715,
-        "no tests": 4,
+        "killed": 1779,
+        "timeout": 1,
+        "survived": 382,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/projections/assumptions.py": {
-        "killed": 78,
+        "killed": 176,
         "timeout": 0,
-        "survived": 51,
-        "no tests": 24,
+        "survived": 24,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/projections/bitcoin.py": {
-        "killed": 200,
+        "killed": 217,
         "timeout": 0,
-        "survived": 32,
+        "survived": 21,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/projections/engine.py": {
-        "killed": 315,
-        "timeout": 0,
-        "survived": 178,
+        "killed": 433,
+        "timeout": 3,
+        "survived": 101,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/projections/taxtables.py": {
-        "killed": 41,
+        "killed": 125,
         "timeout": 0,
-        "survived": 41,
+        "survived": 28,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/projections.py": {
-        "killed": 841,
+        "killed": 2157,
         "timeout": 0,
-        "survived": 693,
-        "no tests": 28,
+        "survived": 482,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -60,11 +67,13 @@
     "moolakata/ui/projections.py"
   ],
   "first_content": {
-    "moolakata/projections/__init__.py": "e92197cc3b4c252d99cd47891e5a5e29f0736deb",
-    "moolakata/projections/assumptions.py": "cdf4ea2907ab1d9ea6ca3a9cbfa862214ded85a3",
-    "moolakata/projections/bitcoin.py": "27adea3da05fceac9ddb1f8f4ee4e96df3ff1c0c",
-    "moolakata/projections/engine.py": "b9be70dfce738defd55937c1325b2e16dfa5948f",
-    "moolakata/projections/taxtables.py": "12c433dc4792cf172b0ea08ae3744f49b0d9bc9b",
-    "moolakata/ui/projections.py": "cef67b06e5a8e1d0112ab95c45be4a11cbf77135"
-  }
+    "moolakata/projections/__init__.py": "6cd0272f11bb574d86e4b0a02e280751aa737476",
+    "moolakata/projections/assumptions.py": "69f93a33851f6b8a1c15e318d7a6d4ab0b1b99cb",
+    "moolakata/projections/bitcoin.py": "ad0115b08720654676c10819d23ae18539c56263",
+    "moolakata/projections/engine.py": "d2c8dc67e62857797e28fc05380780cb628c5398",
+    "moolakata/projections/taxtables.py": "af44bfc26a1b3eabb1d5498ac97d75e4e48f4b61",
+    "moolakata/ui/projections.py": "4267f46b106451d9cfab932eb1133f2571198c18"
+  },
+  "dropped": [],
+  "crashed": []
 }

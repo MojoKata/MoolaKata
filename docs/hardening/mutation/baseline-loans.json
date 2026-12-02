@@ -1,34 +1,62 @@
 {
   "name": "baseline-loans",
   "first": {
-    "killed": 2815,
-    "timeout": 10,
-    "survived": 233,
-    "no tests": 31,
-    "not run": 0,
+    "killed": 3608,
+    "timeout": 8,
+    "survived": 65,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 64,
     "files": {
       "moolakata/loans/__init__.py": {
-        "killed": 1694,
-        "timeout": 10,
-        "survived": 9,
+        "killed": 1682,
+        "timeout": 7,
+        "survived": 49,
         "no tests": 0,
+        "crashed": 0,
+        "not run": 64
+      },
+      "moolakata/loans/payoff.py": {
+        "killed": 280,
+        "timeout": 1,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/loans.py": {
-        "killed": 1121,
+        "killed": 1646,
         "timeout": 0,
-        "survived": 224,
-        "no tests": 31,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
   },
   "modules": [
     "moolakata/loans/__init__.py",
+    "moolakata/loans/payoff.py",
     "moolakata/ui/loans.py"
   ],
   "first_content": {
-    "moolakata/loans/__init__.py": "fba51c4c7c22948d9553e55a7b1b16482f011988",
-    "moolakata/ui/loans.py": "dfcbf52542d339dda034caf1a8c93558245c3972"
-  }
+    "moolakata/loans/__init__.py": "9fc4cc54a32c9f014f67d67fc6a0fce63bd60245",
+    "moolakata/loans/payoff.py": "97d622738f83649ee9957697727b4b7cf71f4301",
+    "moolakata/ui/loans.py": "993077f7712a3327ecbf1e3b041bcbf2f6c89d41"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-CSV-s-mapping-is-asked-once-the-next-export-adds-only-its]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "loans-2.r0-1",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_import_corpus.py::test_the_file_makes_what_it_says[fidelity-trailer.csv-covered]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "loans-2.r0-2",
+      "run": "46519654062"
+    }
+  ],
+  "crashed": []
 }

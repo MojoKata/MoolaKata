@@ -1,24 +1,27 @@
 {
   "name": "baseline-connector",
   "first": {
-    "killed": 1385,
+    "killed": 1692,
     "timeout": 0,
-    "survived": 766,
+    "survived": 536,
     "no tests": 0,
+    "crashed": 0,
     "not run": 0,
     "files": {
       "moolakata/connector/files.py": {
-        "killed": 254,
+        "killed": 323,
         "timeout": 0,
-        "survived": 174,
+        "survived": 115,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/connector/manage.py": {
-        "killed": 704,
+        "killed": 779,
         "timeout": 0,
-        "survived": 261,
+        "survived": 207,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/connector/routes.py": {
@@ -26,27 +29,31 @@
         "timeout": 0,
         "survived": 35,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/connector/sealed.py": {
-        "killed": 50,
+        "killed": 57,
         "timeout": 0,
-        "survived": 18,
+        "survived": 11,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/connections.py": {
-        "killed": 200,
+        "killed": 338,
         "timeout": 0,
-        "survived": 217,
+        "survived": 125,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/connector.py": {
-        "killed": 177,
+        "killed": 195,
         "timeout": 0,
-        "survived": 61,
+        "survived": 43,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -61,11 +68,26 @@
   ],
   "first_content": {
     "moolakata/connector/__init__.py": "5bfeaa66190082629f948e6cb90bdbe18504c69f",
-    "moolakata/connector/files.py": "10a27413e7565a0410ee41ce331a1e335d69b4c9",
-    "moolakata/connector/manage.py": "107a43c9d51d8803bf9995f77d8e83e9fe3bc6ad",
-    "moolakata/connector/routes.py": "9e7152420f7d5baba0864cccc68d67c6c475052e",
+    "moolakata/connector/files.py": "257873d2ff4ad36353317569fbef0195cba68c0e",
+    "moolakata/connector/manage.py": "10b2f67696101bb86def917cf356adbeea7bff36",
+    "moolakata/connector/routes.py": "d5a2b2bc2ce9f68099522ea01f36ab932c0ce783",
     "moolakata/connector/sealed.py": "e66ba151da63d2bd7a6246cfc69dc706a46ac801",
-    "moolakata/ui/connections.py": "9252e5898c8dcc538a7d5f1ff2f677aa124e0770",
+    "moolakata/ui/connections.py": "a9dc379d4ce747b28f631703e19542dabe538e37",
     "moolakata/ui/connector.py": "c75fc6f5344a82194f64d0a0650cfa656fd7a676"
-  }
+  },
+  "dropped": [
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[ConnectorError-connector/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "connector-1",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[ConnectorError-connector/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "connector-1.r1-1",
+      "run": "46708498207"
+    }
+  ],
+  "crashed": []
 }

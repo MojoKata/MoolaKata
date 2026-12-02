@@ -1,59 +1,67 @@
 {
   "name": "baseline-budgets",
   "first": {
-    "killed": 3913,
-    "timeout": 3,
-    "survived": 1387,
-    "no tests": 11,
+    "killed": 4890,
+    "timeout": 2,
+    "survived": 978,
+    "no tests": 1,
+    "crashed": 0,
     "not run": 0,
     "files": {
       "moolakata/budgets/__init__.py": {
-        "killed": 1248,
-        "timeout": 2,
-        "survived": 229,
+        "killed": 1357,
+        "timeout": 1,
+        "survived": 199,
         "no tests": 1,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/budgets/cache.py": {
-        "killed": 17,
+        "killed": 19,
         "timeout": 0,
-        "survived": 8,
+        "survived": 6,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/budgets/envelope.py": {
-        "killed": 275,
+        "killed": 299,
         "timeout": 0,
-        "survived": 59,
+        "survived": 57,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/budgets/plan.py": {
-        "killed": 316,
+        "killed": 468,
         "timeout": 0,
-        "survived": 128,
+        "survived": 98,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/budgets/recurring.py": {
-        "killed": 304,
+        "killed": 312,
         "timeout": 1,
-        "survived": 84,
+        "survived": 80,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/budgets/reserves.py": {
-        "killed": 426,
+        "killed": 423,
         "timeout": 0,
         "survived": 93,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/budgets.py": {
-        "killed": 1327,
+        "killed": 2012,
         "timeout": 0,
-        "survived": 786,
-        "no tests": 10,
+        "survived": 445,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -68,12 +76,14 @@
     "moolakata/ui/budgets.py"
   ],
   "first_content": {
-    "moolakata/budgets/__init__.py": "38377d23b0d2d8cbd623c4920e50cadba2b65856",
+    "moolakata/budgets/__init__.py": "26bee67cc345c8d15874dc3663a59907e59d580c",
     "moolakata/budgets/cache.py": "bf9116fca9e6e3d9dda1c48b087c32cadae034f0",
-    "moolakata/budgets/envelope.py": "328d43c3e1d8a2c4c27feadd2cc5b04d97022ca1",
-    "moolakata/budgets/plan.py": "86ca9d898304290d67bd46df5178ad496f475f5a",
-    "moolakata/budgets/recurring.py": "26b2e2aeef17de22bc67091190cec1f08ce2a029",
-    "moolakata/budgets/reserves.py": "bb9fc587fda553edac52a53b7cbc0df0f7da8b06",
-    "moolakata/ui/budgets.py": "f34ec3260499deaf2aca29a969deace4bcab9046"
-  }
+    "moolakata/budgets/envelope.py": "f4f89d5a884923250ff5871740e66e1e72c926aa",
+    "moolakata/budgets/plan.py": "464030cbeae3e6dcdc7cfb14e3bec72cbf278d74",
+    "moolakata/budgets/recurring.py": "7f02fd7b7e89ec072e7219dcd2136ab3536a97e4",
+    "moolakata/budgets/reserves.py": "b08aebc1716663007a766e77b3fa5ec687b579e2",
+    "moolakata/ui/budgets.py": "cd0c3acee409982670a75d404cfd8127d232f241"
+  },
+  "dropped": [],
+  "crashed": []
 }

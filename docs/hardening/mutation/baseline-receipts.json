@@ -1,52 +1,67 @@
 {
   "name": "baseline-receipts",
   "first": {
-    "killed": 2655,
-    "timeout": 0,
-    "survived": 567,
-    "no tests": 169,
-    "not run": 0,
+    "killed": 3449,
+    "timeout": 3,
+    "survived": 737,
+    "no tests": 0,
+    "crashed": 4,
+    "not run": 47,
     "files": {
       "moolakata/receipts/__init__.py": {
-        "killed": 771,
+        "killed": 672,
         "timeout": 0,
-        "survived": 127,
-        "no tests": 158,
-        "not run": 0
+        "survived": 192,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 27
       },
       "moolakata/receipts/ocr.py": {
-        "killed": 156,
-        "timeout": 0,
-        "survived": 78,
+        "killed": 262,
+        "timeout": 1,
+        "survived": 54,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/receipts/parser.py": {
-        "killed": 176,
+        "killed": 222,
         "timeout": 0,
-        "survived": 66,
+        "survived": 57,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/receipts/reading.py": {
-        "killed": 433,
-        "timeout": 0,
-        "survived": 118,
-        "no tests": 1,
-        "not run": 0
+        "killed": 682,
+        "timeout": 2,
+        "survived": 165,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 20
       },
       "moolakata/receipts/retention.py": {
-        "killed": 420,
+        "killed": 556,
         "timeout": 0,
-        "survived": 111,
+        "survived": 124,
         "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/receipts/worker.py": {
+        "killed": 277,
+        "timeout": 0,
+        "survived": 41,
+        "no tests": 0,
+        "crashed": 4,
         "not run": 0
       },
       "moolakata/ui/receipts.py": {
-        "killed": 699,
+        "killed": 778,
         "timeout": 0,
-        "survived": 67,
-        "no tests": 10,
+        "survived": 104,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -57,14 +72,42 @@
     "moolakata/receipts/parser.py",
     "moolakata/receipts/reading.py",
     "moolakata/receipts/retention.py",
+    "moolakata/receipts/worker.py",
     "moolakata/ui/receipts.py"
   ],
   "first_content": {
-    "moolakata/receipts/__init__.py": "eab932ce107892fd1ecdfb405d729f70ea647fe9",
-    "moolakata/receipts/ocr.py": "b305f932a0afcba4275b80bcc119a5d1bdd382b6",
-    "moolakata/receipts/parser.py": "8f4683cf5df45cd1c3567ce6ef3d73ffc96310f7",
-    "moolakata/receipts/reading.py": "bd2818edb886af6b9207ef4560251cf15df24697",
-    "moolakata/receipts/retention.py": "de21471820808b05f836237c11a09f2d3a56463c",
-    "moolakata/ui/receipts.py": "6c1cd7ea874d0f7de401725e5b5fc4c2b5ba116a"
-  }
+    "moolakata/receipts/__init__.py": "111c6a20d3ed7a5c0b524b6dc96dffb124fb7d0d",
+    "moolakata/receipts/ocr.py": "ab029e70b4f60fa43bda39b20afc1d167373bcb3",
+    "moolakata/receipts/parser.py": "9745f9427169dc5b330e11691bbe24211bf05274",
+    "moolakata/receipts/reading.py": "5d074d23fcd23ee2c61e4ed81e50dcadb1e1d4d0",
+    "moolakata/receipts/retention.py": "0a7e2440cca3be5119e2871de0d92fd5d161b9e8",
+    "moolakata/receipts/worker.py": "1cda578f13de16b53bf8ba981a63988d451591bd",
+    "moolakata/ui/receipts.py": "a540b4729b75952a17620fe52d3d9270b1b7eeca"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "receipts-3",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "receipts-3.r0-1",
+      "run": "46653700825"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "receipts-3.r0-2",
+      "run": "46653700825"
+    }
+  ],
+  "crashed": [
+    "moolakata.receipts.worker.x_selftest__mutmut_25",
+    "moolakata.receipts.worker.x_selftest__mutmut_27",
+    "moolakata.receipts.worker.x_selftest__mutmut_29",
+    "moolakata.receipts.worker.x_selftest__mutmut_31"
+  ]
 }

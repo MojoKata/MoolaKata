@@ -1,130 +1,148 @@
 {
   "name": "baseline-links",
   "first": {
-    "killed": 5692,
-    "timeout": 0,
-    "survived": 1926,
-    "no tests": 193,
-    "not run": 0,
+    "killed": 3748,
+    "timeout": 7,
+    "survived": 1184,
+    "no tests": 7,
+    "crashed": 0,
+    "not run": 3565,
     "files": {
       "moolakata/links/changes.py": {
-        "killed": 831,
+        "killed": 358,
         "timeout": 0,
-        "survived": 282,
-        "no tests": 44,
-        "not run": 0
+        "survived": 87,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 781
       },
       "moolakata/links/client.py": {
-        "killed": 388,
+        "killed": 436,
         "timeout": 0,
-        "survived": 121,
+        "survived": 128,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/links/copies.py": {
-        "killed": 243,
+        "killed": 263,
         "timeout": 0,
-        "survived": 109,
-        "no tests": 13,
-        "not run": 0
+        "survived": 85,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 28
       },
       "moolakata/links/copy.py": {
-        "killed": 203,
+        "killed": 200,
         "timeout": 0,
-        "survived": 46,
+        "survived": 42,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 28
       },
       "moolakata/links/copydb.py": {
-        "killed": 21,
-        "timeout": 0,
-        "survived": 0,
-        "no tests": 0,
-        "not run": 0
-      },
-      "moolakata/links/gate.py": {
-        "killed": 262,
-        "timeout": 0,
-        "survived": 179,
-        "no tests": 0,
-        "not run": 0
-      },
-      "moolakata/links/keys.py": {
-        "killed": 68,
-        "timeout": 0,
-        "survived": 25,
-        "no tests": 0,
-        "not run": 0
-      },
-      "moolakata/links/lifecycle.py": {
-        "killed": 74,
-        "timeout": 0,
-        "survived": 10,
-        "no tests": 0,
-        "not run": 0
-      },
-      "moolakata/links/manage.py": {
-        "killed": 1211,
-        "timeout": 0,
-        "survived": 415,
-        "no tests": 88,
-        "not run": 0
-      },
-      "moolakata/links/peers.py": {
-        "killed": 18,
+        "killed": 17,
         "timeout": 0,
         "survived": 4,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
-      "moolakata/links/receive.py": {
-        "killed": 475,
-        "timeout": 0,
-        "survived": 130,
+      "moolakata/links/gate.py": {
+        "killed": 149,
+        "timeout": 5,
+        "survived": 90,
         "no tests": 0,
+        "crashed": 0,
+        "not run": 193
+      },
+      "moolakata/links/keys.py": {
+        "killed": 0,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 93
+      },
+      "moolakata/links/lifecycle.py": {
+        "killed": 13,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 70
+      },
+      "moolakata/links/manage.py": {
+        "killed": 720,
+        "timeout": 0,
+        "survived": 220,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1143
+      },
+      "moolakata/links/peers.py": {
+        "killed": 0,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 22
+      },
+      "moolakata/links/receive.py": {
+        "killed": 550,
+        "timeout": 0,
+        "survived": 178,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/links/routes.py": {
-        "killed": 16,
-        "timeout": 0,
-        "survived": 50,
+        "killed": 19,
+        "timeout": 2,
+        "survived": 35,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/links/sealed.py": {
-        "killed": 186,
+        "killed": 188,
         "timeout": 0,
         "survived": 28,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/links/serve.py": {
-        "killed": 960,
+        "killed": 283,
         "timeout": 0,
-        "survived": 191,
+        "survived": 119,
         "no tests": 7,
-        "not run": 0
+        "crashed": 0,
+        "not run": 809
       },
       "moolakata/links/signing.py": {
-        "killed": 255,
+        "killed": 28,
         "timeout": 0,
-        "survived": 90,
+        "survived": 3,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 314
       },
       "moolakata/ui/linked.py": {
-        "killed": 236,
+        "killed": 321,
         "timeout": 0,
-        "survived": 121,
-        "no tests": 41,
+        "survived": 77,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/links.py": {
-        "killed": 245,
+        "killed": 203,
         "timeout": 0,
-        "survived": 125,
+        "survived": 87,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 84
       }
     }
   },
@@ -149,22 +167,67 @@
   ],
   "first_content": {
     "moolakata/links/__init__.py": "0a390d44b54d45139959c18cbc854cc81da671bf",
-    "moolakata/links/changes.py": "792f2c2767cd3409789e3afee6fa8aeeaf8b5b8e",
-    "moolakata/links/client.py": "cae1426375b23690ee7e9487ead6c68e94f79ec6",
-    "moolakata/links/copies.py": "7105ba8282bb12585a22ab2a58176f4addeb604b",
-    "moolakata/links/copy.py": "27f5cdf88465509db3f8960dc1bfda2f12c4c851",
+    "moolakata/links/changes.py": "c77dd581e8585efd0c02ec2844e20a434f7cfb53",
+    "moolakata/links/client.py": "d923362cb947564488a547c488215fbd80374fcc",
+    "moolakata/links/copies.py": "16eec9bea4b3c6e3910b5328732166455820ac24",
+    "moolakata/links/copy.py": "2e3ec87e6531d3bde73d2b700011b68ab8e2405f",
     "moolakata/links/copydb.py": "b371714aec8cccdfdd76b9baa183e2fa5f3ec76e",
-    "moolakata/links/gate.py": "4712a57bd4b768622efd331aa5ec8f3ca44c487f",
+    "moolakata/links/gate.py": "58f28fbca85a655e05f6f8f5326f7f0b5591a724",
     "moolakata/links/keys.py": "cd249dbb4c3d98e612fa219c5f7eba4ce7a45a06",
-    "moolakata/links/lifecycle.py": "407c372b1504e2921f4ed8cb9c29f3e96b46f0bc",
-    "moolakata/links/manage.py": "f289cdb90bb3a19504721d4a63f15c09f923ad20",
+    "moolakata/links/lifecycle.py": "616930f498e5f844d30d25329fd6357821a56a37",
+    "moolakata/links/manage.py": "2b3c2d9a596b7962aed46ac0b320e2f3259d29ba",
     "moolakata/links/peers.py": "ede7246bd1578695b280055d327bf52055375cbd",
-    "moolakata/links/receive.py": "93d8f23c421506d77da0162108ff4bb0b57a0d2f",
-    "moolakata/links/routes.py": "92b850046971b87611a2e4a6dcf6564fbf075ba0",
-    "moolakata/links/sealed.py": "73bddf0797a895d5769cd7d0bbaf56037e73339f",
-    "moolakata/links/serve.py": "d55eb06ad7e49380d65c71c23849dcf98834d772",
+    "moolakata/links/receive.py": "e8e916f176ccdb65a10a6d1d462bbd9347dc8cd8",
+    "moolakata/links/routes.py": "a591cb1d8774c1e92b89909e9c6e15ab86798bd5",
+    "moolakata/links/sealed.py": "9373665794bcf5674762556d49f1b536e857b611",
+    "moolakata/links/serve.py": "7472930d27e99e0f002093be9f4fd7ede734714a",
     "moolakata/links/signing.py": "31420ab8e2dbc683c96fdbfcb88c356c08cedb9e",
-    "moolakata/ui/linked.py": "4c2036abc4190e77f02913d723da95603ac868f0",
-    "moolakata/ui/links.py": "fe466c75a574cdb82d5437e04b2d413e7234aa47"
-  }
+    "moolakata/ui/linked.py": "2483f80cf47dd42a2c44b6a0124a81a6100958ef",
+    "moolakata/ui/links.py": "c6bc903cb30a36792d350f5fb8c0bd87fd767d95"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[CopyError-links/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-5",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[LinkError-links/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-1.r0-1",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[LinkError-links/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-1.r0-2",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[LinkError-links/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-4",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[LinkError-links/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-4.r0-1",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[LinkError-links/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-4.r0-2",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-coin-and-a-listed-share-with-the-same-ticker-stay-two-inst]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "links-1.r0-2",
+      "run": "46519654062"
+    }
+  ],
+  "crashed": []
 }

@@ -1,31 +1,35 @@
 {
   "name": "baseline-bitcoin",
   "first": {
-    "killed": 2567,
-    "timeout": 14,
-    "survived": 1268,
-    "no tests": 27,
-    "not run": 0,
+    "killed": 3168,
+    "timeout": 27,
+    "survived": 682,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 11,
     "files": {
       "moolakata/bitcoin/descriptor.py": {
-        "killed": 341,
+        "killed": 440,
         "timeout": 0,
-        "survived": 161,
+        "survived": 62,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/bitcoin/keys.py": {
-        "killed": 628,
-        "timeout": 8,
-        "survived": 295,
+        "killed": 956,
+        "timeout": 20,
+        "survived": 121,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/bitcoin/sources.py": {
-        "killed": 561,
-        "timeout": 6,
-        "survived": 352,
+        "killed": 520,
+        "timeout": 5,
+        "survived": 123,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/bitcoin/stub.py": {
@@ -33,35 +37,40 @@
         "timeout": 0,
         "survived": 57,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/bitcoin/sync.py": {
-        "killed": 415,
+        "killed": 612,
         "timeout": 0,
-        "survived": 240,
+        "survived": 136,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/bitcoin/transfers.py": {
-        "killed": 235,
+        "killed": 237,
         "timeout": 0,
-        "survived": 21,
-        "no tests": 27,
+        "survived": 44,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/bitcoin/wallet.py": {
-        "killed": 153,
-        "timeout": 0,
-        "survived": 38,
+        "killed": 167,
+        "timeout": 2,
+        "survived": 29,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/wallets.py": {
-        "killed": 202,
+        "killed": 204,
         "timeout": 0,
-        "survived": 104,
+        "survived": 110,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 11
       }
     }
   },
@@ -78,12 +87,51 @@
   "first_content": {
     "moolakata/bitcoin/__init__.py": "351b64f4c7f16bae9dd2306e90c484c72c3da0f6",
     "moolakata/bitcoin/descriptor.py": "f6a8ba95786110714f46fd497008b49685541acb",
-    "moolakata/bitcoin/keys.py": "e272774568bd70e12b330853eb10a0e71692e8fc",
-    "moolakata/bitcoin/sources.py": "d2303693021c0c3dfae8839e6b8a5637e53abec6",
+    "moolakata/bitcoin/keys.py": "4e7abc67615e36c286b4eead87d22599e28817b1",
+    "moolakata/bitcoin/sources.py": "d6ae68b73727990f697df937a7ced6bc33e56d89",
     "moolakata/bitcoin/stub.py": "f858d4a7158fac0021ef7224ff20a3661b512f29",
-    "moolakata/bitcoin/sync.py": "0951287a2067f73d0fddbd324fe46a73f9498212",
-    "moolakata/bitcoin/transfers.py": "89b58ebc4596505b13375ac83f8c168c25d529b2",
-    "moolakata/bitcoin/wallet.py": "f38594fd9c59e89ac57124a73a4830184c62786d",
-    "moolakata/ui/wallets.py": "e8ccbdd32be12ba03ca61f82423358a96666d346"
-  }
+    "moolakata/bitcoin/sync.py": "510e4de7cd60635cb761260f35fbbf0b50cd4888",
+    "moolakata/bitcoin/transfers.py": "eadb714d8c8cff65cb5e7969079c864b219b793c",
+    "moolakata/bitcoin/wallet.py": "f66ce0bc9ac2b4912c720e6c312917286bc4a658",
+    "moolakata/ui/wallets.py": "c4d011a367fa28b062a4bf86e3d8a1a77c00ed28"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[Refused-bitcoin/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "bitcoin-1",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_conventions.py::test_an_error_is_made_only_with_a_code_it_declares[Refused-bitcoin/-0]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "bitcoin-1.r1-1",
+      "run": "46708498207"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "bitcoin-1",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "bitcoin-1.r1-1",
+      "run": "46708498207"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "bitcoin-2",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "bitcoin-2.r1-1",
+      "run": "46708498207"
+    }
+  ],
+  "crashed": []
 }

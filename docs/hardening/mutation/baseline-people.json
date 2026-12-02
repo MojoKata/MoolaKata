@@ -1,43 +1,76 @@
 {
   "name": "baseline-people",
   "first": {
-    "killed": 1568,
-    "timeout": 3,
-    "survived": 362,
+    "killed": 1648,
+    "timeout": 1,
+    "survived": 322,
     "no tests": 0,
-    "not run": 0,
+    "crashed": 0,
+    "not run": 64,
     "files": {
       "moolakata/people/__init__.py": {
-        "killed": 682,
+        "killed": 672,
         "timeout": 1,
-        "survived": 137,
+        "survived": 141,
         "no tests": 0,
+        "crashed": 0,
+        "not run": 28
+      },
+      "moolakata/people/order.py": {
+        "killed": 9,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
+      },
+      "moolakata/people/owners.py": {
+        "killed": 10,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 2
       },
       "moolakata/people/tree.py": {
-        "killed": 396,
-        "timeout": 2,
-        "survived": 132,
+        "killed": 437,
+        "timeout": 0,
+        "survived": 79,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 34
       },
       "moolakata/ui/people.py": {
-        "killed": 490,
+        "killed": 520,
         "timeout": 0,
-        "survived": 93,
+        "survived": 97,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
   },
   "modules": [
     "moolakata/people/__init__.py",
+    "moolakata/people/order.py",
+    "moolakata/people/owners.py",
     "moolakata/people/tree.py",
     "moolakata/ui/people.py"
   ],
   "first_content": {
-    "moolakata/people/__init__.py": "3d5104d627e07fe3d0c9d6633c2f29a8d0457992",
-    "moolakata/people/tree.py": "24aa66ea77274208166e43512b0d2e9373f1c715",
-    "moolakata/ui/people.py": "5f00b0d9f9380f6fd3436661065e3ba0090f99e2"
-  }
+    "moolakata/people/__init__.py": "3fcc8b17a80ed102c9f3d6eca8aee4800f3882fd",
+    "moolakata/people/order.py": "3e94de5a69b6eaaaaac8a37bdb001bc987aa6745",
+    "moolakata/people/owners.py": "4c44e9ece079c7bc5ef4d3eff2550fdce48e6296",
+    "moolakata/people/tree.py": "223e8f1f43d4808bc45f254838bcf09c8da6de67",
+    "moolakata/ui/people.py": "41191d0223c74794bfa379b3d22335bdd33c29ea"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_import_corpus.py::test_the_file_makes_what_it_says[fidelity-trailer.csv-covered]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "people-1",
+      "run": "46519654062"
+    }
+  ],
+  "crashed": []
 }

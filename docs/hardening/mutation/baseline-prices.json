@@ -1,27 +1,101 @@
 {
   "name": "baseline-prices",
   "first": {
-    "killed": 403,
-    "timeout": 0,
-    "survived": 336,
-    "no tests": 5,
+    "killed": 2358,
+    "timeout": 1,
+    "survived": 300,
+    "no tests": 0,
+    "crashed": 0,
     "not run": 0,
     "files": {
-      "moolakata/ui/prices.py": {
-        "killed": 403,
+      "moolakata/prices/base.py": {
+        "killed": 49,
         "timeout": 0,
-        "survived": 336,
-        "no tests": 5,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/prices/cboe.py": {
+        "killed": 235,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/prices/coinbase.py": {
+        "killed": 65,
+        "timeout": 1,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/prices/quotes.py": {
+        "killed": 420,
+        "timeout": 0,
+        "survived": 69,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/prices/refresh.py": {
+        "killed": 808,
+        "timeout": 0,
+        "survived": 28,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/prices/stub.py": {
+        "killed": 133,
+        "timeout": 0,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/prices/tiingo.py": {
+        "killed": 37,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/prices.py": {
+        "killed": 611,
+        "timeout": 0,
+        "survived": 177,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
   },
   "modules": [
+    "moolakata/prices/base.py",
+    "moolakata/prices/cboe.py",
+    "moolakata/prices/coinbase.py",
+    "moolakata/prices/quotes.py",
+    "moolakata/prices/refresh.py",
+    "moolakata/prices/stub.py",
+    "moolakata/prices/tiingo.py",
     "moolakata/ui/prices.py"
   ],
   "first_content": {
     "moolakata/prices/__init__.py": "5a6afd032567714f25f3f082d948f5160ebc024e",
+    "moolakata/prices/base.py": "c4b4070d04c80495286352f7877c6c529049633b",
+    "moolakata/prices/cboe.py": "9f11a6dabdc44d57f820cc4fe3d33a4a283bb92a",
+    "moolakata/prices/coinbase.py": "c2b58b8589d313a70e9c00c193cbb2d86578ccbf",
     "moolakata/prices/manual.py": "0ae2482879dcc637072348c964f6efbe2902b882",
-    "moolakata/ui/prices.py": "32f148c616bb05f9838004158f6cff1ea92a6931"
-  }
+    "moolakata/prices/quotes.py": "2cf1ad437fbbdd85dcbd0a2ebc0f8ef877bdbbe1",
+    "moolakata/prices/refresh.py": "ef5a0a2500ec3a471d1bf7a1945ace8ac6016b35",
+    "moolakata/prices/stub.py": "852bd440956aa25e5a22173ac308050e275fe459",
+    "moolakata/prices/tiingo.py": "ed02691026ae3021345e0e38ed8b3b275ca4c272",
+    "moolakata/ui/prices.py": "179a78212ab06ee3f59585233b3d90ec506ba35f"
+  },
+  "dropped": [],
+  "crashed": []
 }

@@ -1,52 +1,59 @@
 {
   "name": "baseline-importers",
   "first": {
-    "killed": 4213,
-    "timeout": 11,
-    "survived": 518,
-    "no tests": 32,
-    "not run": 0,
+    "killed": 3737,
+    "timeout": 0,
+    "survived": 1107,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 234,
     "files": {
       "moolakata/importers/brokerage.py": {
-        "killed": 490,
+        "killed": 434,
         "timeout": 0,
-        "survived": 0,
+        "survived": 75,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/importers/csvfile.py": {
-        "killed": 581,
+        "killed": 584,
         "timeout": 0,
-        "survived": 192,
+        "survived": 189,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/importers/ofx.py": {
-        "killed": 411,
+        "killed": 501,
         "timeout": 0,
-        "survived": 287,
+        "survived": 193,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/importers/parsed.py": {
-        "killed": 451,
+        "killed": 250,
         "timeout": 0,
-        "survived": 39,
-        "no tests": 32,
-        "not run": 0
+        "survived": 38,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 234
       },
       "moolakata/importers/statements.py": {
-        "killed": 580,
+        "killed": 490,
         "timeout": 0,
-        "survived": 0,
+        "survived": 97,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/imports.py": {
-        "killed": 1700,
-        "timeout": 11,
-        "survived": 0,
+        "killed": 1478,
+        "timeout": 0,
+        "survived": 515,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -61,11 +68,56 @@
   ],
   "first_content": {
     "moolakata/importers/__init__.py": "d35d0cbdce29dee7008a31d5811bf40e21980ad3",
-    "moolakata/importers/brokerage.py": "d280a5f7071b2fe6402e5651614e677a933c5cf8",
-    "moolakata/importers/csvfile.py": "0b56518c5a21c9dde7f9e4862913cb0c566b9529",
-    "moolakata/importers/ofx.py": "ee76552471cf8d28f8964d1eb003e1cf2630b2de",
+    "moolakata/importers/brokerage.py": "75a0b23c2053c889deac929fb5e35bb0a208a438",
+    "moolakata/importers/csvfile.py": "f6901682278e9cbe1d3264f4222215588da52555",
+    "moolakata/importers/ofx.py": "8975e61c57172ccea167d4c2407c359e574f9fdc",
     "moolakata/importers/parsed.py": "61128211511372001819e5d1bfe65aa7f5ea3d94",
-    "moolakata/importers/statements.py": "8f238815efcd1a48beb1c491e0c905ac0ff504e8",
-    "moolakata/ui/imports.py": "94f0c866f789f4ffb45e3c89dadef59e74356a81"
-  }
+    "moolakata/importers/statements.py": "6e43f80b357898363a87829ef86a4a68304b897d",
+    "moolakata/ui/imports.py": "65fbb151734cc20a237358ca7d0d5a9a3b4cd331"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-coin-and-a-listed-share-with-the-same-ticker-stay-two-inst]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-3",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-1.r0-1",
+      "run": "46653700825"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-1.r0-2",
+      "run": "46653700825"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-1.r0-3",
+      "run": "46653700825"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-1.r0-4",
+      "run": "46653700825"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-2",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_rules.py::test_user_text_reaches_a_regular_expression_only_through_a_rule",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "importers-3",
+      "run": "46500168337"
+    }
+  ],
+  "crashed": []
 }

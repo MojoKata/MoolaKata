@@ -1,0 +1,79 @@
+{
+  "name": "baseline-options",
+  "dropped": [],
+  "crashed": [],
+  "first": {
+    "killed": 3945,
+    "timeout": 0,
+    "survived": 53,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 158,
+    "files": {
+      "moolakata/options/__init__.py": {
+        "killed": 650,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/options/adjust.py": {
+        "killed": 366,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/options/strategies.py": {
+        "killed": 1096,
+        "timeout": 0,
+        "survived": 15,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 158
+      },
+      "moolakata/ui/options.py": {
+        "killed": 623,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/positions.py": {
+        "killed": 715,
+        "timeout": 0,
+        "survived": 20,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/strategies.py": {
+        "killed": 495,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/options/__init__.py",
+    "moolakata/options/adjust.py",
+    "moolakata/options/strategies.py",
+    "moolakata/ui/options.py",
+    "moolakata/ui/positions.py",
+    "moolakata/ui/strategies.py"
+  ],
+  "first_content": {
+    "moolakata/options/__init__.py": "51c66efa6aff7b8e883a50ab5bf579b7303d1272",
+    "moolakata/options/adjust.py": "48d14fda4054984ee95324b5b5b2b35e0560e78f",
+    "moolakata/options/strategies.py": "3bff6196c3da15416c8717bc52cf594537da33c1",
+    "moolakata/ui/options.py": "e5e01191405e402274f99cb4954301d6a9dc7d21",
+    "moolakata/ui/positions.py": "07d5169dc45f9b41edadfae915f051de1d3a63ba",
+    "moolakata/ui/strategies.py": "2d081b53aa6185e2f0036ca97bdc98b592a9bfc6"
+  }
+}

@@ -1,80 +1,91 @@
 {
   "name": "baseline-auth",
   "first": {
-    "killed": 2935,
-    "timeout": 6,
-    "survived": 1664,
-    "no tests": 117,
-    "not run": 0,
+    "killed": 3539,
+    "timeout": 5,
+    "survived": 971,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 255,
     "files": {
       "moolakata/auth/passwords.py": {
-        "killed": 23,
+        "killed": 48,
         "timeout": 4,
-        "survived": 20,
+        "survived": 7,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/auth/sessions.py": {
-        "killed": 87,
+        "killed": 33,
         "timeout": 0,
         "survived": 10,
-        "no tests": 20,
-        "not run": 0
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 66
       },
       "moolakata/auth/signup.py": {
-        "killed": 349,
+        "killed": 438,
         "timeout": 0,
-        "survived": 204,
+        "survived": 146,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/auth/tokens.py": {
-        "killed": 3,
+        "killed": 1,
         "timeout": 0,
-        "survived": 2,
+        "survived": 0,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 4
       },
       "moolakata/auth/twostep.py": {
-        "killed": 388,
-        "timeout": 2,
-        "survived": 174,
+        "killed": 437,
+        "timeout": 1,
+        "survived": 126,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/auth/users.py": {
-        "killed": 1002,
+        "killed": 1263,
         "timeout": 0,
-        "survived": 743,
-        "no tests": 67,
-        "not run": 0
+        "survived": 389,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 81
       },
       "moolakata/ui/profile.py": {
-        "killed": 329,
+        "killed": 569,
         "timeout": 0,
-        "survived": 280,
+        "survived": 149,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/session.py": {
-        "killed": 231,
+        "killed": 106,
         "timeout": 0,
-        "survived": 23,
+        "survived": 21,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 104
       },
       "moolakata/ui/tokens.py": {
-        "killed": 216,
+        "killed": 243,
         "timeout": 0,
-        "survived": 85,
-        "no tests": 10,
+        "survived": 68,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/users.py": {
-        "killed": 307,
+        "killed": 401,
         "timeout": 0,
-        "survived": 123,
-        "no tests": 20,
+        "survived": 55,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
@@ -93,15 +104,30 @@
   ],
   "first_content": {
     "moolakata/auth/__init__.py": "117ede919fd0d287997779f7422a3c5ca22ae825",
-    "moolakata/auth/passwords.py": "3b1fb5b379503db2bec9c5faa4af979514d1f931",
-    "moolakata/auth/sessions.py": "a729b7f9ad6b8afce43cf55ca158a6a2f5fb61c3",
-    "moolakata/auth/signup.py": "9a083181c14dfccdd07a1a8b2c5c6f9efc13c921",
+    "moolakata/auth/passwords.py": "041cd5ecffb1a25b190374c43e6c974b27025c8f",
+    "moolakata/auth/sessions.py": "e096e36a9fa93e0b64b6fde8c3ebec42178dd2e3",
+    "moolakata/auth/signup.py": "af34201586f78152f8242cd7d072f407dc123e4d",
     "moolakata/auth/tokens.py": "ef48f6a2563af284027239d2ca1a769e5a133076",
     "moolakata/auth/twostep.py": "6277f863247aefcc91ae0f42da80483e524ca951",
-    "moolakata/auth/users.py": "42ecfe918f192a8b9aabfc6546a5d0131ca4fe85",
-    "moolakata/ui/profile.py": "bf9f5d1bce4b6f5769bc6cb7360991f77a1dcb7a",
-    "moolakata/ui/session.py": "56b72f608caccae92b8bff895878d3d7f1b29f5f",
+    "moolakata/auth/users.py": "e05e4609502d15a711881c64742177d2d5e6568b",
+    "moolakata/ui/profile.py": "f8bda548b325ffee104828d751289cd694992913",
+    "moolakata/ui/session.py": "3c7190e3f864073ae117d1a88237669c4b9961b6",
     "moolakata/ui/tokens.py": "789127017ac51749fc9b9da3c086f9add87f17e0",
-    "moolakata/ui/users.py": "8e88c6117ad564b2c0c1f055f7a84b066ecbcfb1"
-  }
+    "moolakata/ui/users.py": "79e1a37593dcc4a06207a7502d8375c6e0de9cea"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-CSV-s-mapping-is-asked-once-the-next-export-adds-only-its]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "auth-2",
+      "run": "46500168337"
+    },
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-coin-and-a-listed-share-with-the-same-ticker-stay-two-inst]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "auth-1",
+      "run": "46500168337"
+    }
+  ],
+  "crashed": []
 }

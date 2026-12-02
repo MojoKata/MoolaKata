@@ -1,93 +1,122 @@
 {
   "name": "baseline-ui",
   "first": {
-    "killed": 2989,
-    "timeout": 2,
-    "survived": 1257,
-    "no tests": 282,
-    "not run": 0,
+    "killed": 3559,
+    "timeout": 4,
+    "survived": 1158,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1572,
     "files": {
       "moolakata/ui/activity.py": {
-        "killed": 383,
+        "killed": 92,
+        "timeout": 0,
+        "survived": 85,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 245
+      },
+      "moolakata/ui/categories.py": {
+        "killed": 786,
         "timeout": 0,
         "survived": 0,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/conventions.py": {
-        "killed": 184,
+        "killed": 92,
         "timeout": 0,
-        "survived": 126,
-        "no tests": 22,
-        "not run": 0
+        "survived": 77,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 157
       },
       "moolakata/ui/dashboard.py": {
-        "killed": 155,
+        "killed": 466,
         "timeout": 0,
-        "survived": 96,
+        "survived": 108,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/deps.py": {
-        "killed": 209,
+        "killed": 51,
         "timeout": 0,
-        "survived": 4,
+        "survived": 14,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 116
       },
       "moolakata/ui/portfolios.py": {
-        "killed": 239,
+        "killed": 381,
         "timeout": 0,
-        "survived": 103,
-        "no tests": 147,
+        "survived": 98,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/reimbursements.py": {
-        "killed": 138,
+        "killed": 200,
         "timeout": 0,
-        "survived": 130,
-        "no tests": 10,
+        "survived": 84,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/save.py": {
-        "killed": 677,
+        "killed": 18,
         "timeout": 0,
-        "survived": 10,
+        "survived": 6,
         "no tests": 0,
-        "not run": 0
+        "crashed": 0,
+        "not run": 705
       },
       "moolakata/ui/settings.py": {
-        "killed": 448,
+        "killed": 716,
         "timeout": 0,
-        "survived": 356,
-        "no tests": 2,
+        "survived": 228,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/sharing.py": {
-        "killed": 502,
-        "timeout": 0,
-        "survived": 403,
-        "no tests": 37,
-        "not run": 0
+        "killed": 260,
+        "timeout": 1,
+        "survived": 391,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 349
       },
       "moolakata/ui/stream.py": {
-        "killed": 33,
-        "timeout": 2,
-        "survived": 14,
+        "killed": 37,
+        "timeout": 3,
+        "survived": 9,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/tags.py": {
-        "killed": 21,
+        "killed": 129,
         "timeout": 0,
-        "survived": 15,
-        "no tests": 64,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/watchlist.py": {
+        "killed": 331,
+        "timeout": 0,
+        "survived": 48,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
   },
   "modules": [
     "moolakata/ui/activity.py",
+    "moolakata/ui/categories.py",
     "moolakata/ui/conventions.py",
     "moolakata/ui/dashboard.py",
     "moolakata/ui/deps.py",
@@ -97,21 +126,39 @@
     "moolakata/ui/settings.py",
     "moolakata/ui/sharing.py",
     "moolakata/ui/stream.py",
-    "moolakata/ui/tags.py"
+    "moolakata/ui/tags.py",
+    "moolakata/ui/watchlist.py"
   ],
   "first_content": {
     "moolakata/ui/__init__.py": "0de02e59fe5a165ae0d0fd86959ba4c140d1041c",
-    "moolakata/ui/activity.py": "b66fefae387431cf9d20addd558d8e36759b0126",
-    "moolakata/ui/alerts.py": "f171f899bae11808904f8a30d5c5d42f82791c3a",
-    "moolakata/ui/conventions.py": "69c4fd51cfd0d5109c39a8b16a2305eb01fb8137",
-    "moolakata/ui/dashboard.py": "ca8f8d67021f57046cd5543030e2e729563e1aeb",
-    "moolakata/ui/deps.py": "1c1c8c8513b2409bc1a39dff5bf4007bfe9316e1",
-    "moolakata/ui/portfolios.py": "97c012ae361810bdaab23db32efecc59eace0c1a",
-    "moolakata/ui/reimbursements.py": "3b90733bb38f9e83d78f9c98f83e1bcbbe4f3e6a",
-    "moolakata/ui/save.py": "0961b406319b84de684438f33b2f1a672a3660b1",
-    "moolakata/ui/settings.py": "2af90c2cbba31528ada983e529546169945ff0da",
-    "moolakata/ui/sharing.py": "547f58e7c0665494fa5dbfdba719c38ace4ba914",
+    "moolakata/ui/activity.py": "232157009d978f4f0d1c4ac250c1388e689f467e",
+    "moolakata/ui/alerts.py": "d50faab43f88c3ba0fcc14018ed61485fcbb96bf",
+    "moolakata/ui/categories.py": "713ab9831e11e4cbc2d8d8468db35e695ce69006",
+    "moolakata/ui/conventions.py": "ac03f3f5a0fa07d756a6889a88244981029f62dd",
+    "moolakata/ui/dashboard.py": "11df25501fe9ce78cfce0da22be3cd60ba61a55c",
+    "moolakata/ui/deps.py": "9409f47deb7b708c3086a939a118530f4c12cf15",
+    "moolakata/ui/portfolios.py": "f62f17cd042467de7035067621c6ff1bdc41e5d1",
+    "moolakata/ui/reimbursements.py": "5e86b3cf299a33c6871d42789ac4b28cafd4d1e5",
+    "moolakata/ui/save.py": "1363ce907442076abbeb7c4ecaf70ef8f7f5941d",
+    "moolakata/ui/settings.py": "4cc35a43bcd7820c614f96f2f611c87651092e0f",
+    "moolakata/ui/sharing.py": "8424505e5dc528286fb71329da8e84cd08d0f4b7",
     "moolakata/ui/stream.py": "5b441f07b651365d005211f6bbbe58e5b0100b2e",
-    "moolakata/ui/tags.py": "3d6ee69675521e1866d5075c80fc413332ae6722"
-  }
+    "moolakata/ui/tags.py": "f3b9a73e0bc62e5e01ddaa8b6f173e333782e091",
+    "moolakata/ui/watchlist.py": "402b172e72c634dc4588f21cbd0df2c4136450b6"
+  },
+  "dropped": [
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-CSV-s-mapping-is-asked-once-the-next-export-adds-only-its]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "ui-4",
+      "run": "46519654062"
+    },
+    {
+      "test": "tests/test_import_corpus.py::test_sequences[a-coin-and-a-listed-share-with-the-same-ticker-stay-two-inst]",
+      "kind": "fails in mutants/ alone (see its error)",
+      "job": "ui-5",
+      "run": "46519654062"
+    }
+  ],
+  "crashed": []
 }
