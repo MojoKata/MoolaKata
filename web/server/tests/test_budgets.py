@@ -6,11 +6,23 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import make_user, sign_in
-from edits import budget_accounts, change, drop, loan_payment, make, remove, saved, share, terms
+from edits import (
+    budget_accounts,
+    change,
+    drop,
+    edit,
+    loan_payment,
+    make,
+    remove,
+    saved,
+    share,
+    terms,
+)
 from test_accounts import add, new_account
 
 from moolakata import clock
-from moolakata.budgets import recurring
+from moolakata.budgets import Members, Span, Tree, account_ids, active_id, members, recurring
+from moolakata.store.entities.budgets import Budget
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -583,3 +595,107 @@ def test_cash_and_payment_apps(server, frozen):
         ("Food › Dining out", "45.00"),
     ]
     assert v["moved"] == []
+
+
+# ---------- the accounts a budget counts, month by month (S7.1.7, S7.1.1) ----------
+
+
+def test_a_span_holds_its_first_and_last_month_and_counts_a_day_by_its_month():
+    sep, oct_, nov = dt.date(2026, 9, 1), dt.date(2026, 10, 1), dt.date(2026, 11, 1)
+    assert Span("Acct-a", oct_, oct_).holds(oct_)
+    assert not Span("Acct-a", oct_, oct_).holds(sep)
+    assert not Span("Acct-a", oct_, oct_).holds(nov)
+    m = Members((Span("Acct-a", oct_, None), Span("Acct-b", None, sep)))
+    assert m.counts("Acct-a", dt.date(2026, 10, 31))
+    assert not m.counts("Acct-a", dt.date(2026, 9, 30))
+    assert m.counts("Acct-b", dt.date(2026, 9, 30))
+    assert not m.counts("Acct-b", dt.date(2026, 10, 1))
+    assert not m.counts("Acct-c", dt.date(2026, 10, 15))
+
+
+def _members_world(server, c, acct, b):
+    """Jane's budget counts her checking since it began, Bob's savings (shared with her only)
+    from September, and from August Bob's card (shared with her and John) and her mortgage.
+    John receives the budget. Their ids, by name."""
+    make_user(server, "bob")
+    make_user(server, "john")
+    bob = sign_in(server, "bob")
+    john = sign_in(server, "john")
+    jane_id, john_id = (x.get("/ui/api/session").json()["user"]["id"] for x in (c, john))
+    savings = new_account(bob, name="Bob savings", type="savings", mask="7001")
+    card = new_account(bob, name="Bob card", type="credit-card", mask="7002")
+    share(bob, "account", savings["id"], users={jane_id: "read"})
+    share(bob, "account", card["id"], users={jane_id: "read", john_id: "read"})
+    share(c, "budget", b["id"], users={john_id: "read"})
+    loan = new_account(c, name="Home", type="mortgage", institution="Rocket")
+    ids = [acct["id"], savings["id"]]
+    assert budget_accounts(c, b, ids, month="2026-09").status_code == 200
+    ids += [card["id"], loan["id"]]
+    assert budget_accounts(c, b, ids, month="2026-08").status_code == 200
+    return SimpleNamespace(
+        jane=jane_id, john=john_id, checking=acct["id"], savings=savings["id"], card=card["id"]
+    )
+
+
+def test_a_budget_counts_its_accounts_in_the_order_they_began_less_any_loan(server, frozen):
+    """S7.1.7, S7.3.3: a loan's payments count at the bank, so the loan itself is never one of
+    the budget's accounts; for its owner, viewer or not, the accounts shared with them count."""
+    c, acct, _, b = setup_budget(server)
+    w = _members_world(server, c, acct, b)
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        assert members(s, budget).ever() == [w.checking, w.card, w.savings]
+        assert members(s, budget, w.jane).ever() == [w.checking, w.card, w.savings]
+
+
+def test_a_budget_passes_on_only_the_accounts_shared_with_its_receiver_too(server, frozen):
+    """S7.1.1: John reads Jane's own accounts and Bob's card, shared with him too, never Bob's
+    savings, shared with Jane alone; in a month, only those counting then."""
+    c, acct, _, b = setup_budget(server)
+    w = _members_world(server, c, acct, b)
+    with server.db.read(unscoped="test") as s:
+        budget = s.get(Budget, b["id"])
+        assert members(s, budget, w.john).ever() == [w.checking, w.card]
+        assert account_ids(s, budget, w.john, dt.date(2026, 9, 15)) == [w.checking, w.card]
+        assert account_ids(s, budget, None, dt.date(2026, 8, 31)) == [w.checking, w.card]
+        assert account_ids(s, budget, w.jane, dt.date(2026, 9, 1)) == [
+            w.checking,
+            w.card,
+            w.savings,
+        ]
+
+
+def test_an_account_taken_out_and_closed_later_counts_to_the_month_it_was_taken_out(server, frozen):
+    """S7.1.7, R3.10: its last month is the earlier of the two, taken out or closed."""
+    c, acct, _, b = setup_budget(server)
+    card = new_account(c, name="Visa", type="credit-card", mask="1111")
+    assert budget_accounts(c, b, [acct["id"], card["id"]]).status_code == 200
+    assert budget_accounts(c, b, [acct["id"]], month="2026-09").status_code == 200
+    r = edit(c, "Acct", f"/ui/api/accounts/{card['id']}", closedOn="2026-10-15")
+    assert r.status_code == 200, r.text
+    r = edit(c, "Acct", f"/ui/api/accounts/{acct['id']}", closedOn="2026-10-15")
+    assert r.status_code == 200, r.text
+    with server.db.read(unscoped="test") as s:
+        spans = members(s, s.get(Budget, b["id"])).spans
+    assert sorted(spans, key=lambda x: x.accountId != card["id"]) == [
+        Span(card["id"], None, dt.date(2026, 8, 1)),
+        Span(acct["id"], None, dt.date(2026, 10, 1)),
+    ]
+
+
+def test_an_unknown_user_follows_no_budget(server):
+    """S7.12: a user id no one has (a session outliving its user) follows none."""
+    with server.db.read(unscoped="test") as s:
+        assert active_id(s, "Usr-none") is None
+
+
+def test_a_category_whose_parent_is_not_in_the_tree_stands_on_its_own():
+    """A category under one the tree doesn't hold (deleted) is its own top and is named alone;
+    a key no category has names none."""
+    child = SimpleNamespace(id="Cat-c", name="Groceries", parentId="Cat-gone", builtIn=None)
+    cash = SimpleNamespace(id="Cat-cash", name="Cash", parentId=None, builtIn="cash")
+    t = Tree({"Cat-c": child, "Cat-cash": cash})
+    assert t.top("Cat-c") is child
+    assert t.label("Cat-c") == "Groceries"
+    assert t.key("cash") == "Cat-cash"
+    assert t.key("loans") is None
