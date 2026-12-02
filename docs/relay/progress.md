@@ -421,3 +421,60 @@ Doubts:
   the coordinator's.
 - The straight-line test extrapolates nowhere: past the last point (a target date gone by) the
   band runs on along the last segment; no survivor needed it pinned.
+
+## Batch 10
+
+Files: `web/server/tests/test_projection_edges.py`, beside the tracking tests (nothing stubbed,
+all through the API): `test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day`
+parametrized over spans of 3, 120 and 151 days (a step of 1, 2 and 2: `// 60`, a day at least);
+`test_tracking_is_on_track_inside_its_band_and_on_its_edges` (helper `_held_still`: cash at 0%
+return and volatility, no fees, nothing saved, so the baseline stays at $1,000 and the band is
+its floor, $980 to $1,020; a day on, a balance exactly on either edge is on track, a cent past
+behind or ahead; the tracking whole); `test_tracking_anchors_its_band_on_its_first_days_balance`
+($1.00 halved the day it is made active halves the band; all of $1,000 spent that day leaves the
+band as made, behind; one made active on nothing, $100 in that day, band of nothing, ahead);
+`test_a_viewer_sees_the_sum_of_the_accounts_shared_with_them_and_shared_all_the_whole` (two of
+three accounts shared: their sum, partial, the tracking whole; the third shared: the owner's
+tracking); and `test_a_baseline_is_its_fans_years_median_and_band_as_made_active` (batch 8)
+asserts an untracked tracking whole, with its `since`.
+
+Counts (42): killed 31, standing 0, queued 11, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x__tracking__mutmut_20`: remove: the `"typed"` default for `kind` is never read: a save refuses a `builtOn` without one of its three kinds (as `built_on`'s mutmut_3, batch 2); `spec["kind"]` would say so.
+- `moolakata.projections.x__tracking__mutmut_22`: remove: the same default, as mutmut_20.
+- `moolakata.projections.x__tracking__mutmut_25`: remove: the same default, as mutmut_20.
+- `moolakata.projections.x__tracking__mutmut_26`: remove: the same default, as mutmut_20.
+- `moolakata.projections.x__tracking__mutmut_21`: remove: the typed check restates `if not on.accounts`: `built_on` gives a typed amount no accounts, so it is untracked by the next guard anyway (only the work of `built_on` differs); drop the typed check, or keep it as the shortcut and mark.
+- `moolakata.projections.x__tracking__mutmut_28`: remove: the same, as mutmut_21.
+- `moolakata.projections.x__tracking__mutmut_29`: remove: the same, as mutmut_21.
+- `moolakata.projections.x__tracking__mutmut_39`: equivalent: the owner's `seen` would be every account it is built on (`_accounts` and `seen_accounts` keep only those the owner sees, through the same `access.accounts`), so `len(seen) < len(on.accounts)` never holds for them; working it out changes no answer (only the work done).
+- `moolakata.projections.x__tracking__mutmut_92`: remove: `if base["p50"] else Decimal(0)` is never false: a baseline is made only from a worked-out fan (activation refuses an unready one) and every fan has two years at least (retirement `max(2, ...)`, a savings target `target_index + 1`, education `target_index` plus a year of school at least); `_on_baseline` needs two points too.
+- `moolakata.projections.x__tracking__mutmut_100`: remove: the same, the `Decimal(0)` of the branch never taken.
+- `moolakata.projections.x__tracking__mutmut_101`: remove: the same, as mutmut_100.
+
+Killed already by earlier batches' tests (kept in the count; the proof shows them):
+`mutmut_15`, `_16` (the untracked `baseline` key, batch 8's baseline test) and `mutmut_55`
+(`/ 60` gives a float step, which `valuation.series` can't slice by: batch 3's 151-day test).
+
+Tried each change before the proof against the tracking tests of `test_projection_edges.py` and
+`test_projections.py`, on a copy of `src/` in the scratchpad (the unchanged copy passing
+first): the 31 killed, the 11 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46885861782`: killed 31, survived 11 (the 11 queued).
+
+Doubts:
+
+- The tracking's `baseline` goes out in all three shapes and `since` in the untracked one,
+  but the UI reads neither there: the Tracking card shows `since` only when tracked
+  (`projections.js`, `linked.js`), and nothing reads a tracking's `baseline` (batch 8 pinned
+  it as S6.7.2 sends it, so these follow). Dropping them from the untracked answer, or
+  `baseline` from all, would be a `remove:` for the owner.
+- `mutmut_109` (`first >= 0`) is killed by a 500: a projection made active on nothing, money
+  in the same day, divides by a zero start. The test pins the answer (ahead of a band of
+  nothing), not the error.
+- A projection made active on nothing can't be anchored (no ratio to a start of nothing):
+  money in later that day stays above its band, "ahead", until re-baselined. That is the
+  code's rule as it stands (the test pins it); whether the band should then shift by the
+  first day's balance instead of scaling is the owner's.
