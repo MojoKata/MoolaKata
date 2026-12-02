@@ -52,12 +52,16 @@ least_per_job = 500
 # A job of changes on lines a pull request wrote: about an hour's worth at the jobs' pace.
 changed_per_job = 100
 # A job's run is stopped at 330 minutes (`timeout 330m`, before the runner's 6 hours); a rest
-# job's changes are given 240 of them, the rest for mutmut's stats and its clean run. Each job
-# runs 4 workers (`--workers 4`, a runner's 4 CPUs).
+# job's changes are given 240 of them, the rest for its setup: making its changes and listing its
+# tests (mutmut's stats come from the run's stats stage). Each job runs 4 workers (`--workers 4`,
+# a runner's 4 CPUs).
 job_minutes = 330
 rest_minutes = 240
 rest_workers = 4
 matrix = 256  # GitHub's most jobs in one run; more wait for the next round
+# The stats stage's parts (`stats --part k/n`) split the fast tests as CI's own parts do, by
+# measured time (tests/conftest.py), over every fast test file.
+part_env = "MK_TEST_PART"
 
 # Tests unfit for a mutation run, each with why (a test file, or one test by its node id, which
 # without its parameters names every one): they fail under mutmut alone, so a run would drop

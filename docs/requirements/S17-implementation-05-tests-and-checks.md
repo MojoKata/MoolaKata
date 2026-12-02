@@ -274,7 +274,9 @@
       page (S17.5.8.6). Every
       area's first run is made before the sweeps, on CI's runners side by side (the mutate
       workflow, started by hand): the fast tests run once under coverage to map the test files
-      that reach each module (a route module is reached through HTTP, not imported), the
+      that reach each module (a route module is reached through HTTP, not imported) and the
+      tests that run each line, so a change runs only the tests that run its lines, mutmut's
+      own stats of the tests are made once for the run and handed to every job, the
       modules are packed by area into jobs of about a thousand code lines (a job of more
       changes than its share of the jobs at once split into several), and each job's
       outcomes and survivors are kept for the round, and the next round runs again only the
