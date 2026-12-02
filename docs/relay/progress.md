@@ -173,3 +173,24 @@ Doubts:
 - `_8` (`and` for `or`) is killed by a line from before the budget's start month (S7.13.1, a real rule: To Budget starts in the budget's first month), not only by the start-month-less budget, so no line is queued for it.
 - The API test builds through `test_budgets._envelope_budget`; it takes under a second. The direct tests stub nothing.
 - Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 40 killed, the five queued survived. The scratch copy is deleted.
+
+## Batch 8
+
+Files: `web/server/tests/test_envelope.py` (one test on `envelope._payments`, called directly in an unscoped session on rows made by `_Envelopes`: a card's payments are every transfer into it from the budget's accounts from the month's first day to its last, a dollar included, added up; never one from outside the budget, one deleted from the card, one in the month before or after, a transfer between accounts that aren't cards, or a refund; no cards, nothing), `web/server/tests/test_budget_plan.py` (two tests called directly in an unscoped session on rows made by a small builder, `_Money`: where an account's money came from counts its transfers in by the account each came from, from the day given on, never money out, a transfer of nothing, a deleted one, one from before or a deposit; the main account received the most income over the year to today, spending no income, and an account that received none is never it).
+
+Counts: killed 23, standing 0, queued 6, bug 0, still left 0 (29).
+
+- `moolakata.budgets.envelope.x__payments__mutmut_12`: equivalent: without `transferId.is_not(None)` a card's plain deposits (refunds) are read too, but `other_halves` finds no half for a None id, so `others.get` is None, never in `inside` (only more rows read).
+- `moolakata.budgets.envelope.x__payments__mutmut_19`: equivalent: `amount >= 0` lets a transfer of 0 in, which adds a 0 entry to the dict; its one caller reads `payments.get(a.id, ZERO)`, so a 0 entry reads as none.
+- `moolakata.budgets.plan.x__transfers_in__mutmut_10`: equivalent: the same as `_payments_12`: a deposit's None `transferId` matches no row in the second query (`Transaction.id.in_`), so nothing is counted for it.
+- `moolakata.budgets.plan.x_main_account__mutmut_13`: equivalent: `amounts(..., tr=None)` builds `tree(s)`, the same tree `main_account` built and passed (only another read).
+- `moolakata.budgets.plan.x_main_account__mutmut_18`: equivalent: the same as 13, `tr` left out.
+- `moolakata.budgets.plan.x_main_account__mutmut_8`: equivalent: `sum` without `ZERO` is an int 0 only when nothing is income, compared `0 > most` the same; the function gives an account id, never the sum.
+
+Proof: `donclaudio777/MoolaKata:46870774718`, killed 23, survived 6 (the six queued above).
+
+Doubts:
+- `_transfers_in_15` (`amount >= 0`) is killed by a transfer of 0 into the account, which the code doesn't count as money moved in from its other account; matching never pairs a 0 but pairing by hand allows it (batch 2's doubt). The test states a transfer of nothing brings nothing in; if the owner would rather not pin a 0 transfer, it becomes `equivalent:`-like only in name, since it does change the count `roles` learns from.
+- `_payments_11` is killed by a payment deleted from the card's half only, its checking half kept: `other_halves` drops a deleted half, so with both halves deleted the change can't show. `_transfers_in_11` is killed with both halves deleted (its second query reads the other half whatever its state).
+- `main_account`'s test avoids a tie between two accounts' income: which one wins a tie is the accounts' order as passed, which no requirement names; `_23` is killed by an account that received no income never being the main one.
+- The direct tests stub nothing; each takes well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 23 killed, the six queued survived. The scratch copy is deleted.
