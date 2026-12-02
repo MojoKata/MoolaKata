@@ -442,3 +442,22 @@ Doubts:
 - `_63` and `_70` (the entry's owner dropped) show only once the budget is deleted: before, the owner reads the entry through the budget it is about. The test pins that an owner keeps seeing a change made to their budget by a receiver after deleting it, which is what the Activity view's `ownerId` join gives; S10.8 names "the owner" among the people concerned but says nothing of a deleted item, so the owner may call this a side effect and have `_63`, `_70` queued as `equivalent:` instead.
 - `_4` (`or` in the name check) is killed through the API by a rename only by spaces (" Home " on "Home"), which the save sends as changed and `_change_budget` strips back to the same name; the direct test kills it too.
 - The tests stub nothing; the API ones run in about a second each, the direct one in milliseconds. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): all 31 killed. The scratch copy is deleted. The helper printed this batch's run and outcomes correctly this time.
+
+## Batch 20
+
+Files: `web/server/tests/test_budget_refusals.py` (five tests on `_line_errors`. Four through the API, each a new line refused at its field with its code and words: a line plans zero or more, a cent below refused and 0 made (S7.1.2); Gifts under a gift plan refused at the category, `planned-elsewhere` (S7.3.6); a target refused without reserves, on a yearly line and at 0, a dollar made (S7.10.1); a reserve held in another of the owner's accounts, not the budget's, refused at `heldInId` (S7.10.4). One direct on plain values: a cadence other than monthly or yearly and an overspending other than carried or next, refused at each field, the whole list asserted).
+
+Counts: killed 47, standing 0, queued 0, bug 0, still left 0 (47).
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.ui.budgets.x__line_errors__mutmut_39` to `_50` (12 changes: the cadence guard's field, code and words): remove: `_line_errors`' cadence guard restates its one caller's record, `LineIn.cadence: Literal["month", "year"]`, which the save refuses first (`test_a_line_needs_a_category_it_can_count_and_a_projection_of_the_owners` shows that refusal at `cadence`). Killed by `test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next`; with the guard gone, its half of that test goes.
+- `moolakata.ui.budgets.x__line_errors__mutmut_69` to `_80` (12 changes: the overspending guard's): remove: the same for `LineIn.overspend: Literal["carry", "next"]`, refused first at `overspend`. Killed by the same direct test.
+
+Proof: `donclaudio777/MoolaKata:46966411670` (head 9bf71f86), killed 47, survived 0.
+
+Doubts:
+- As batch 18's, the record's own refusal (the draft's `Literal`) may not carry the guards' codes and words (`cadence-invalid`, `overspend-invalid`); if the owner keeps the guards for those words, the two `remove:` lines go and the direct test stays as the rule's.
+- `_line_errors`' `at` prefix is passed by no caller (its one caller, `_line_checked`, leaves it ""); no survivor stands on it, so nothing is queued, but it could go (`remove:`).
+- `_83` (`and` for the second `or`) and `_89` (`< 0`) are killed by a yearly target and a target of 0 in a budget with reserves; `_90` (`<= 1`) by a target of exactly a dollar, made.
+- The tests stub nothing; the API ones run in about a second each, the direct one in milliseconds. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): all 47 killed. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
