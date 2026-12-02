@@ -384,14 +384,16 @@ def test_a_retirement_age_is_whole_years(jane):
         ({"date": "2030-01-01"}, "inputs.target", "input-invalid", "Zero or more."),
         ({"target": 1000, "date": "someday", "until": {"date": "2029-01-01"}}, "inputs.date",
          "date-invalid", "A date."),
+        ({"target": 1000, "date": "someday", "until": {"age": 50, "personId": "@jim"}},
+         "inputs.date", "date-invalid", "A date."),
     ],
 )  # fmt: skip
 def test_a_savings_target_is_an_amount_by_a_date_given(jane, inputs, field, code, words):
     """S6.2.3, R3.11: a savings target's amount and date are each given, never read as 0 or
     three years on; a target date that isn't one is refused at it, and an end of saving
-    against it waits for it."""
+    against it waits for it, a person's age too."""
     r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
-             inputs={**SPENT, **inputs})  # fmt: skip
+             inputs=_named(jane, {**SPENT, **inputs}))  # fmt: skip
     refused(r, field, code)
     assert r.json()["errors"][0]["message"] == words
 
@@ -498,6 +500,63 @@ def test_what_it_is_built_on_names_ids(jane, built):
     r = _retire(jane, built)
     assert r.status_code == 422, r.text
     assert [e["field"] for e in r.json()["errors"]] == ["builtOn"]
+
+
+SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
+
+
+@pytest.mark.parametrize(
+    ("given", "field", "code", "words"),
+    [
+        ({"name": ""}, "name", "name-invalid", "Enter a name of up to 80 characters."),
+        ({"name": "x" * 81}, "name", "name-invalid", "Enter a name of up to 80 characters."),
+        ({"goal": "moon"}, "goal", "goal-invalid", "Retirement, education or a savings target."),
+        ({"builtOn": {"kind": "loan"}}, "builtOn", "built-on-invalid",
+         "Choose what it is built on."),
+        ({"builtOn": {**TYPED, "amount": "lots"}}, "builtOn.amount", "amount-invalid",
+         "An amount."),
+        ({"builtOn": {**TYPED, "allocation": {}}}, "builtOn.allocation", "allocation-invalid",
+         "Each class's share from 0 to 100, some of it held."),
+        ({"builtOn": {"kind": "portfolio", "id": 5}}, "builtOn", "portfolio-unknown",
+         "Choose a portfolio."),
+        ({"builtOn": {"kind": "portfolio", "id": "Prtfl_none"}}, "builtOn",
+         "portfolio-unknown", "Choose a portfolio."),
+        ({"builtOn": {"kind": "accounts", "ids": []}}, "builtOn", "accounts-unknown",
+         "Choose accounts."),
+    ],
+    ids=["blank-name", "long-name", "goal", "kind", "amount", "mix", "portfolio-id",
+         "portfolio-unknown", "accounts"],
+)  # fmt: skip
+def test_a_projections_name_goal_and_backing_are_refused_at_their_field_saying_what_to_give(
+    jane, given, field, code, words
+):
+    """R3.11, S13.8.3: a name, goal or what it is built on that isn't one is refused at its
+    field, its words saying what is wanted there."""
+    body = {"name": "Car", "goal": "savings", "builtOn": TYPED, "inputs": SAVING} | given
+    r = make(jane, "Prjct", **body)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (field, code, words)
+    ]
+
+
+def test_a_projections_name_is_up_to_80_characters(jane):
+    p = made(make(jane, "Prjct", name="x" * 80, goal="savings", builtOn=TYPED, inputs=SAVING))
+    assert p["name"] == "x" * 80
+
+
+def test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them(server, jane):
+    """R3.14: a person a retirement already names stays named when its owner can no longer
+    see them (made private by whoever added them); its other fields still change at Save."""
+    make_user(server, "john")
+    johns = sign_in(server, "john")
+    jim = made(make(johns, "Persn", name="Jim", sex="male", birthYear=1980))
+    p = made(_retire(jane, people=[{"personId": jim["id"], "retireAge": 62}]))
+    saved(change(johns, "Persn", jim, private=True))
+    assert jane.get(f"/ui/api/persons/{jim['id']}").status_code == 404
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    after = saved(change(jane, "Prjct", got, name="Retire again"))
+    assert after["inputs"]["people"] == [{"personId": jim["id"], "retireAge": 62}]
 
 
 def test_the_inputs_the_form_sends_are_taken(jane):
