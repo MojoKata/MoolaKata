@@ -97,7 +97,7 @@ class Worker:
             [sys.executable, "-I", "-m", "moolakata.receipts.worker", str(self.data_dir or "")],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=open("/tmp/claude-1000/-home-dev-kata-MoolaKata/0b56cdc9-27c1-47be-b3ed-eb9c4ac1977f/scratchpad/diag-stderr.log", "ab"),
+            stderr=subprocess.DEVNULL,
             env={},
             close_fds=True,
         )
@@ -169,13 +169,7 @@ class Worker:
         if self.proc is None or self.proc.poll() is not None:
             try:
                 self._start()
-            except (OSError, ValueError, EOFError, TimeoutError, MemoryError) as e:
-                import traceback
-
-                pid = self.proc.pid if self.proc else None
-                rss = resident(pid) if pid else None
-                with open("/tmp/claude-1000/-home-dev-kata-MoolaKata/0b56cdc9-27c1-47be-b3ed-eb9c4ac1977f/scratchpad/diag.log", "a") as f:
-                    f.write(f"{time.time()} pid={pid} rss={rss} poll={self.proc.poll() if self.proc else None} own={resident(os.getpid())} threads={__import__('threading').active_count()} {e!r}\n{traceback.format_exc()}\n")
+            except OSError, ValueError, EOFError, TimeoutError, MemoryError:
                 self.stop()
                 return {"error": "the reader couldn't start"}
         head = json.dumps({"op": op, **params, "length": len(data)}).encode()
