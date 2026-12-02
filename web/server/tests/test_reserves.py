@@ -7,11 +7,12 @@ from types import SimpleNamespace
 import pytest
 from edits import budget_accounts, change, edit, new_id, saved
 from test_accounts import add, new_account
-from test_budgets import _budget, _figures_world, month, row, setup_budget
+from test_budgets import _budget, _figures_world, _txn, month, row, setup_budget
 
 from moolakata import clock, ids
-from moolakata.budgets.reserves import moves, net_moves
-from moolakata.store.entities.budgets import BudgetMove
+from moolakata.budgets import Members, Span, Tree, members, tree
+from moolakata.budgets.reserves import Flow, Reserve, classify, moves, net_moves, reserve
+from moolakata.store.entities.budgets import BudgetAccount, BudgetLeaveOut, BudgetLine, BudgetMove
 
 T0 = dt.datetime(2026, 12, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -284,3 +285,78 @@ def test_moves_add_up_by_month_and_category_in_less_out():
         (oct_, "Cat_b"): Decimal(10),
         (nov, "Cat_a"): Decimal(5),
     }
+
+
+def test_a_reserve_starts_again_after_a_month_without_a_target(unscoped):
+    """S7.10.3: a month whose line has no target sets the reserve back to nothing, and the run
+    of lines with a target after it begins the month after; each month of the run puts in up to
+    its target, takes its spending (never a transaction the budget leaves out, S7.3.5) and adds
+    what was moved in. The month without a target is no reserve's."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    repair = w.cat["transport.maintenance"]
+    aug, oct_, nov, dec = (dt.date(2026, m, 1) for m in (8, 10, 11, 12))
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=aug))
+
+    def line(start, target):
+        return BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=repair,
+                          fromMonth=start, amount=Decimal(100), target=target,
+                          heldInId=w.Savings if target else None)  # fmt: skip
+
+    every = [line(aug, Decimal(300)), line(oct_, None), line(nov, Decimal(300))]
+    _txn(s, w, "-30", dt.date(2026, 9, 10), "transport.maintenance")
+    _txn(s, w, "-15", dt.date(2026, 11, 10), "transport.maintenance")
+    _txn(s, w, "-25", dt.date(2026, 12, 10), "transport.maintenance")
+    left_out = _txn(s, w, "-500", dt.date(2026, 12, 11), "transport.maintenance")
+    s.add(BudgetLeaveOut(budgetId=b.id, transactionId=left_out.id, createdAt=T0))
+    s.flush()
+    moved = {(nov, repair): Decimal(40), (dec, repair): Decimal(10)}
+    mem, tr = members(s, b), tree(s, b)
+    # November: 100 put in, 40 moved in, 15 spent: December starts with 125.
+    assert reserve(s, tr, mem, every, moved, repair, dec) == Reserve(
+        repair, Decimal(300), w.Savings, Decimal(125), Decimal(100), Decimal(25), Decimal(10), nov
+    )
+    assert reserve(s, tr, mem, every, moved, repair, oct_) is None
+
+
+def test_a_transfer_with_one_of_the_budgets_accounts_that_month_is_moved_whole():
+    """S7.10.4: a transfer with another of the budget's accounts, in a month it counts, is moved
+    money, whole and naming the other end; one with an account the budget doesn't count then
+    goes by its parts."""
+    day = dt.date(2026, 11, 28)
+    mem = Members((Span("Acct_c", dt.date(2026, 11, 1), None),))
+    tr = Tree({"Cat_r": SimpleNamespace(parentId=None)})
+    plan = {"Cat_r": SimpleNamespace(target=Decimal(500), cadence="month", heldInId="Acct_s")}
+    t = SimpleNamespace(id="Txn_1", date=day, amount=Decimal(250), categoryId=None)
+    parts = [("Cat_r", Decimal(250))]
+    assert classify(t, parts, "Acct_c", "Acct_s", mem, tr, lambda m: plan) == [
+        Flow("Txn_1", day, "moved", Decimal(250), otherId="Acct_c")
+    ]
+    early = SimpleNamespace(id="Txn_2", date=dt.date(2026, 10, 28), amount=Decimal(250),
+                            categoryId=None)  # fmt: skip
+    assert classify(early, [], "Acct_c", "Acct_s", mem, tr, lambda m: plan) == [
+        Flow("Txn_2", early.date, "landed", Decimal(250))
+    ]
+
+
+def test_each_part_is_a_reserves_by_its_line_else_landed_when_money_in_else_the_accounts_own():
+    """S7.10.4, S7.10.5: each part goes by its category's line that month, its own or its
+    parent's: a line with a target makes it the reserve's, either sign; otherwise money in (a
+    dollar is) has landed, and the rest, nothing included, is the account's own."""
+    day = dt.date(2026, 12, 3)
+    parents = {"Cat_r": None, "Cat_rc": "Cat_r", "Cat_p": None, "Cat_x": None}
+    tr = Tree({k: SimpleNamespace(parentId=v) for k, v in parents.items()})
+    plan = {"Cat_r": SimpleNamespace(target=Decimal(500), cadence="month", heldInId="Acct_s"),
+            "Cat_p": SimpleNamespace(target=None, cadence="month", heldInId=None)}  # fmt: skip
+    t = SimpleNamespace(id="Txn_1", date=day, amount=Decimal("-89.00"), categoryId=None)
+    parts = [("Cat_r", Decimal(-80)), ("Cat_rc", Decimal(12)), ("Cat_p", Decimal(-20)),
+             (None, Decimal("1.00")), ("Cat_x", Decimal("0.00")), (None, Decimal(-2))]  # fmt: skip
+    assert classify(t, parts, None, "Acct_s", Members(()), tr, lambda m: plan) == [
+        Flow("Txn_1", day, "reserve", Decimal(-80), reserveIn="Acct_s"),
+        Flow("Txn_1", day, "reserve", Decimal(12), reserveIn="Acct_s"),
+        Flow("Txn_1", day, "own", Decimal(-20)),
+        Flow("Txn_1", day, "landed", Decimal("1.00")),
+        Flow("Txn_1", day, "own", Decimal("0.00")),
+        Flow("Txn_1", day, "own", Decimal(-2)),
+    ]
