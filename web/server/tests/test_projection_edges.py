@@ -2297,6 +2297,42 @@ def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
     assert got == [(f"inputs.{field}", code, words)]
 
 
+def test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds(jane):
+    """S6.3, R3.11: a projection's own figures are checked as the assumptions' are, each one
+    refused at its field with its bounds' words, just past a bound too; a class MoolaKata has
+    none of is refused and the classes after it are still checked."""
+    overrides = {
+        "inflation": 20.5,
+        "taxes": 5,
+        "classes": {
+            "gold": {"return": 5},
+            "usStocks": {"return": -50.5, "volatility": 200.5, "growth": 1},
+            "bonds": {"return": 100.5},
+        },
+    }
+    r = _retire(jane, overrides=overrides)
+    assert r.status_code == 422, r.text
+    at = "inputs.overrides"
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (f"{at}.inflation", BAD, "Between 0% and 20%."),
+        (f"{at}.taxes", BAD, "Not a figure a projection overrides."),
+        (f"{at}.classes.gold", BAD, "An asset class's figures."),
+        (f"inputs.{US}.return", BAD, "Between −50% and 100%."),
+        (f"inputs.{US}.volatility", BAD, "Between 0% and 200%."),
+        (f"inputs.{US}.growth", BAD, "Not a figure."),
+        (f"{at}.classes.bonds.return", BAD, "Between −50% and 100%."),
+    ]  # fmt: skip
+
+
+def test_each_override_on_its_bounds_is_taken(jane):
+    """S6.3: an override's bounds are its own: no inflation, a return of −50% or 100%, a
+    volatility of none or 200%."""
+    low = {"inflation": 0, "classes": {"usStocks": {"return": -50, "volatility": 0}}}
+    high = {"inflation": 20, "classes": {"bonds": {"return": 100, "volatility": 200}}}
+    for overrides in (low, high):
+        made(_retire(jane, overrides=overrides))
+
+
 def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(server, jane):
     """S6.7: one not shared, or not there, is not found; making it a scenario again is its
     owner's, and drops its baseline."""
