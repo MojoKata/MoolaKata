@@ -3,11 +3,14 @@
 import datetime as dt
 
 import pytest
-from edits import change, edit, make, remove, saved
-from test_accounts import add
+from edits import budget_accounts, change, edit, make, remove, saved
+from test_accounts import add, new_account
 from test_budgets import month, plan, row, setup_budget
+from test_reserves import landed, reserves_on
+from test_save import made_at
 
 from moolakata import clock
+from moolakata.store.entities.accounts import Category
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -135,3 +138,83 @@ def test_a_transaction_left_out_of_one_budget(server, frozen):
     saved(change(c, "Txn", txn, leftOutOf={"add": [], "remove": [b["id"]]}))
     assert month(c, b, "2026-10")["spent"] == "18040.00"
     assert theirs["name"] == "Mine"
+
+
+def test_a_months_moves_are_listed_whole_in_the_order_made(server, frozen):
+    """S7.11, S7.10.5: a month lists its own moves, never another month's, each whole: where
+    it is from and to (no category for landed money), by whom, and whether it is landed money
+    given; in the order they were made, whatever a browser's clock put in their ids."""
+    c, acct, cat, b = setup_budget(server)
+    savings = new_account(c, name="Ally", type="savings", mask="2222")
+    reserves_on(c, b)
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
+    food, fun, roof = cat["Food"], cat["Entertainment"], cat["Housing › Maintenance"]
+    plan(c, b, "2026-09-01", [
+        {"categoryId": food, "amount": "300.00"},
+        {"categoryId": fun, "amount": "200.00"},
+        {"categoryId": roof, "amount": "100.00", "target": "900.00", "heldInId": savings["id"]},
+    ])  # fmt: skip
+    moves_on(c, b)
+    september = move(c, b, month="2026-09-01", fromCategoryId=food, toCategoryId=fun, amount="5")
+    assert september.status_code == 200, september.text
+    # Made first, from a browser whose clock runs an hour ahead: its id sorts after the next.
+    first = made_at("BdgMv", T0 + dt.timedelta(hours=1))
+    fields = {"budgetId": b["id"], "month": "2026-10-01", "fromCategoryId": fun,
+              "toCategoryId": food, "amount": "40.00", "note": "Lisa's dinner"}  # fmt: skip
+    r = c.post("/ui/api/save", json={"ops": [
+        {"op": "create", "entity": "BdgMv", "id": first, "fields": fields}
+    ]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    clock.fix(T0 + dt.timedelta(minutes=1))
+    interest = add(c, savings["id"], "4.00", "2026-10-02", payee="Interest", kind="interest")
+    r = landed(c, b, interest, {roof: "4.00"})
+    assert r.status_code == 200, r.text
+    given = r.json()["saved"][0]["id"]
+    assert given < first
+    moves = month(c, b, "2026-10")["moves"]
+    assert [m["id"] for m in moves] == [first, given]
+    assert [{k: v for k, v in m.items() if k != "id"} for m in moves] == [
+        {
+            "fromCategoryId": fun,
+            "fromLabel": "Entertainment",
+            "toCategoryId": food,
+            "toLabel": "Food",
+            "amount": "40.00",
+            "note": "Lisa's dinner",
+            "byName": "Jane",
+            "createdAt": "2026-10-20T15:00:00Z",
+            "landed": False,
+            "version": 1,
+        },
+        {
+            "fromCategoryId": None,
+            "fromLabel": "money landed",
+            "toCategoryId": roof,
+            "toLabel": "Housing › Maintenance",
+            "amount": "4.00",
+            "note": None,
+            "byName": "Jane",
+            "createdAt": "2026-10-20T15:01:00Z",
+            "landed": True,
+            "version": 1,
+        },
+    ]
+    assert [m["id"] for m in month(c, b, "2026-09")["moves"]] == [september.json()["id"]]
+
+
+def test_a_move_whose_category_is_gone_still_shows_in_its_month(server, frozen):
+    """A category a move names can't be deleted (a merge moves the move onto the other), so no
+    live move names one gone; made so directly, the month still answers and lists the move,
+    its other side named."""
+    c, _, cat, b = setup_budget(server)
+    food, fun = cat["Food"], cat["Entertainment"]
+    plan(c, b, "2026-10-01", [{"categoryId": food, "amount": "300.00"}])
+    moves_on(c, b)
+    r = move(c, b, month="2026-10-01", fromCategoryId=fun, toCategoryId=food, amount="40.00")
+    assert r.status_code == 200, r.text
+    with server.db.tx(unscoped="test: a category gone though a move names it") as s:
+        s.get(Category, fun).mark_deleted(None)
+    moves = month(c, b, "2026-10")["moves"]
+    assert [(m["id"], m["fromCategoryId"], m["toLabel"]) for m in moves] == [
+        (r.json()["id"], fun, "Food")
+    ]

@@ -5,12 +5,14 @@ import datetime as dt
 
 import pytest
 from edits import edit, make, saved
+from sqlalchemy import select
 from test_accounts import add
 from test_budgets import month, plan, row, setup_budget
 from test_reserves import reserves_on
 from test_save import made_at
 
 from moolakata import clock
+from moolakata.store.entities.budgets import BudgetLine
 
 T0 = dt.datetime(2026, 12, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -211,3 +213,57 @@ def test_only_a_reserve_is_held_in_an_account(server, frozen):
     dining = cat["Food › Dining out"]
     plan(c, b, "2026-12-01", [{"categoryId": dining, "amount": "300.00", "heldInId": acct["id"]}])
     assert lines(c, b, "2026-12")[dining]["heldInId"] is None
+
+
+def test_a_taking_out_gives_way_to_a_line_planned_from_its_month_deleted_by_its_saver(
+    server, frozen
+):
+    """S7.1.2: a category taken out from a month and planned again from that same month: the
+    new line holds then, and the taking out is deleted by the one who saved it (schema.md §4:
+    who deleted a record, none only when the server did)."""
+    c, _, cat, b = setup_budget(server)
+    jane = c.get("/ui/api/session").json()["user"]["id"]
+    dining = cat["Food › Dining out"]
+    plan(c, b, "2026-10-01", [{"categoryId": dining, "amount": "300.00"}])
+    r = save(c, [update(lines(c, b, "2026-12")[dining], out=True, fromMonth="2027-01-01")])
+    assert r.status_code == 200, r.text
+    assert dining not in lines(c, b, "2027-01")
+    new = made_at("BdgLn", clock.now())
+    fields = {"budgetId": b["id"], "categoryId": dining, "fromMonth": "2027-01-01",
+              "amount": "250.00"}  # fmt: skip
+    r = save(c, [{"op": "create", "entity": "BdgLn", "id": new, "fields": fields}])
+    assert r.status_code == 200, r.text
+    assert lines(c, b, "2027-01")[dining]["id"] == new
+    with server.db.read(unscoped="test: the lines from a month, deleted too") as s:
+        got = s.scalars(
+            select(BudgetLine).where(
+                BudgetLine.categoryId == dining, BudgetLine.fromMonth == dt.date(2027, 1, 1)
+            )
+        ).all()
+        assert sorted((x.id == new, x.out, x.deleted, x.deletedById) for x in got) == [
+            (False, True, True, jane),
+            (True, False, False, None),
+        ]
+
+
+def test_a_reserves_account_is_named_in_what_a_save_answers_and_a_stale_lines_current(
+    server, frozen
+):
+    """S7.10.4, S13.8.6: a reserve held in one of its budget's accounts names that account to
+    the one saving it: in the line the save answers with, and in the line a stale change is
+    shown as it now is."""
+    c, acct, cat, b = setup_budget(server)
+    reserves_on(c, b)
+    repair = cat["Transportation › Car maintenance"]
+    fields = {"budgetId": b["id"], "categoryId": repair, "fromMonth": "2026-10-01",
+              "amount": "100.00", "target": "600.00", "heldInId": acct["id"]}  # fmt: skip
+    r = save(c, [{"op": "create", "entity": "BdgLn", "id": made_at("BdgLn", clock.now()),
+                  "fields": fields}])  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert r.json()["saved"][0]["record"]["heldInId"] == acct["id"]
+    read = lines(c, b, "2026-12")[repair]
+    assert save(c, [update(read, amount="120.00", fromMonth="2026-12-01")]).status_code == 200
+    r = save(c, [update(read, amount="150.00", fromMonth="2026-12-01")])
+    assert r.status_code == 412, r.text
+    now = r.json()["current"][0]["current"]
+    assert (now["amount"], now["heldInId"]) == ("120.00", acct["id"])

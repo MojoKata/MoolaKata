@@ -273,6 +273,47 @@ def test_a_plan_line_is_checked_only_for_one_who_writes_the_budget(server, froze
     )
 
 
+def test_a_category_is_planned_once_a_line_changed_from_its_own_month_and_never_deleted(
+    server, frozen
+):
+    """S7.1.2: a category is planned once in a month; a line changes from its own month on;
+    it is taken out by setting it to nothing, never deleted. Each refused with its words."""
+    c, _, cat, b = setup_budget(server)
+    plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "300.00"}])
+    (ln,) = c.get(f"/ui/api/budgets/{b['id']}/plan", params={"month": "2026-10"}).json()["lines"]
+    refused(save(c, _line(b, cat["Food"])), "categoryId", "category-twice", "Each category once.")
+    refused(
+        save(c, update("BdgLn", ln, amount="1.00", fromMonth="2026-09-01")),
+        "fromMonth",
+        "month-earlier",
+        "A change holds from its own month on.",
+    )
+    refused(
+        remove(c, "BdgLn", ln),
+        None,
+        "plan-line-delete",
+        "A plan line is taken out by setting it to nothing from a month on.",
+    )
+
+
+def test_a_reader_of_a_budget_is_refused_a_change_to_its_lines_before_all_else(server, frozen):
+    """S7.1.1, S10.3: John reads Jane's budget. Deleting a line of it, changing its category,
+    or changing it from a version since gone by is refused him as a reader, never answered by
+    what the change would break."""
+    c, _, cat, b = setup_budget(server)
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    share(c, "budget", b["id"], users={john.get("/ui/api/session").json()["user"]["id"]: "read"})
+    plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "300.00"}])
+    (ln,) = c.get(f"/ui/api/budgets/{b['id']}/plan", params={"month": "2026-10"}).json()["lines"]
+    for r in (
+        remove(john, "BdgLn", ln),
+        save(john, update("BdgLn", ln, categoryId=cat["Travel"])),
+        save(john, update("BdgLn", {**ln, "version": ln["version"] + 1}, amount="1.00")),
+    ):
+        refused(r, None, "share-read-only", "You can read this budget but not change it.", 403)
+
+
 # ---------- a move (S7.11) ----------
 
 
