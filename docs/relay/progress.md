@@ -758,3 +758,62 @@ Doubts:
   unread").
 - `_sure_cash` passes `return` through `**{"return": ...}` (a keyword). It reads oddly but
   keeps one helper for every engine test here.
+
+## Batch 15
+
+Files: `web/server/tests/test_projection_edges.py`: `test_a_runs_real_figures_are_its_nominal_ones_in_todays_dollars`
+(new: `engine.run`'s whole result on a plan growing as fast as prices rise, 3 runs),
+`test_a_year_outside_the_tables_takes_the_nearest_shipped` (new: `_year` direct, a year before
+the tables the earliest), `test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it`
+(new: 2020's figures take 2025's college cost and silver per share, not 2026's),
+`test_a_federal_due_date_is_a_month_and_a_day` gains `[inf, 15]`, `[True, 15]` and `415`,
+`test_a_roth_phase_out_is_two_amounts_the_end_above_the_start` asserts its message whole (the
+admin reads it at the field), `test_a_correction_is_of_its_figures_kind` asserts an amount of 0 is
+taken; `web/server/tests/test_projections.py`: `test_tax_tables_ship_and_can_be_corrected` reads
+2025's table after a 2026 correction (not corrected, 7000) and the shipped value back after the
+correction is deleted; `web/server/src/moolakata/projections/taxtables.py`: `_roth` marked
+`# pragma: no mutate start`/`end` with its reason (import-time).
+
+Counts (39): killed 18, standing 12, queued 9, bug 0, still left 0.
+
+Standing (import-time, marked; its result tested by `test_every_year_ships_its_roth_phase_outs`):
+
+- `moolakata.projections.taxtables.x__roth__mutmut_1` to `_12`: `_roth` runs only while
+  `SHIPPED` is built at import; mutmut 3.8.0's own mutation of the marked file makes no `_roth`
+  change (141 changes, was 153), checked locally.
+
+Queued:
+
+- `moolakata.projections.engine.x_run__mutmut_25`: equivalent: the expected path is one row; `repeat(2)` doubles it and only `exp_path[0]` is read.
+- `moolakata.projections.engine.x_run__mutmut_26`: equivalent: `repeat(1, axis=1)` repeats each year once, as along axis 0.
+- `moolakata.projections.engine.x_scenario_paths__mutmut_14`: equivalent: `strict=True` only checks lengths, and a model's cases are always three: `check` refuses a correction of `btcArk2030` or `btcSaylor2045` that isn't (as `bitcoin.compare`'s, batch 12).
+- `moolakata.projections.engine.x_scenario_paths__mutmut_17`: equivalent: the same, as mutmut_14.
+- `moolakata.projections.engine.x_scenario_paths__mutmut_24`: equivalent: the same, as mutmut_14.
+- `moolakata.projections.taxtables.x__year__mutmut_9`: equivalent: a year equal to the latest shipped is in `SHIPPED`, so `>=` and `>` part the rest alike.
+- `moolakata.projections.taxtables.x__year__mutmut_10`: equivalent: the shipped years run unbroken (2016 to 2026), so a year not shipped is above 2017 exactly when above 2026.
+- `moolakata.projections.taxtables.x__year__mutmut_11`: equivalent: the same, above 2025.
+- `moolakata.projections.taxtables.x__month_day__mutmut_21`: equivalent: 2001 and 2002 are both common years, so the same month-days are dates in each.
+
+Also for the owner (coordinator's note 3), killed by the direct test of `engine.run`:
+
+- `moolakata.projections.engine.x_run__mutmut_51`, `_62`, `_63`: remove: `Result.final` is read by
+  no server code (`compute` reads `at`, `percentiles`, `real`, `expected`, `lasted`); drop the
+  field, or keep it as `at[:, -1]`'s name.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first): the 18 killed, the 9 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46932469277`: killed 18, survived 9 (the 9 queued). It ran the 27
+unmarked names only (a names file without `_roth`'s): the 12 marked changes no longer exist, and
+the helper fails on a name with no outcome.
+
+Doubts:
+
+- The proof ran a trimmed names file, not `batch-15.names` (above); `_roth`'s 12 were checked by
+  mutmut 3.8.0's own `mutate_file_contents` on the marked file, which makes none of them.
+- `figures` taking the earliest year's value for a figure a past year doesn't ship (2020's college
+  cost is 2025's) follows its docstring; say if the latest's was meant, then it's a bug, not a test.
+- `TaxFigure` is a household table with no access view, so `figures`' `deleted == false()` is the
+  only thing keeping a deleted correction out: killed through the API, not the standing filter kind.
+- The helper said "the run didn't appear" though the dispatch had worked; the run was listed some
+  minutes later and I waited on it with `--run`.
