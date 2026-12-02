@@ -1621,3 +1621,181 @@ def test_the_plans_card_shows_active_plans_and_those_shared_and_asked_for(server
     assert change(johns, "User", me, shownProjectionIds=[active["id"]]).status_code == 200
     (theirs,) = johns.get("/ui/api/dashboard/plans").json()["items"]
     assert theirs["sharedBy"] == jane.get("/ui/api/profile").json()["displayName"]
+
+
+def _prepared(server, p: dict):
+    """The model's plan `prepare` makes of a saved projection, as its owner reads it, and the
+    inputs it was made from as they are stored."""
+    from moolakata import projections
+    from moolakata.store.entities.projections import Projection
+
+    with server.db.read(unscoped="test") as s:
+        row = s.get(Projection, p["id"])
+        return projections.prepare(s, row, row.ownerId), json.loads(row.inputs)
+
+
+def _my_assumptions(c, **figures):
+    """The signed-in user's own assumptions: the shipped ones with `figures` in place (S6.3)."""
+    mine = {**c.get("/ui/api/assumptions").json()["figures"], **figures}
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": mine}}
+    saved(c.post("/ui/api/save", json={"ops": [op]}))
+
+
+def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, jane):
+    """S6.2.1, S6.4, S6.1.2, S6.3: a retirement runs to the youngest's horizon age; its
+    contributions, rising by their growth, stop the year before the last of a couple retires,
+    or earlier at the age of the one named; each income starts at its person's age (at once
+    when reached), twelve months a year, inflating unless said not to; no withdrawal given is
+    the 4% rule; the owner's assumptions, the fees and the runs as given, and a seed fixed by
+    the projection, its inputs and its start, so the same projection draws the same fan."""
+    from moolakata.projections import engine
+
+    classes = jane.get("/ui/api/assumptions").json()["figures"]["classes"]
+    classes["usStocks"] = {"return": 7.5, "volatility": 18}
+    _my_assumptions(jane, inflation=3, classes=classes)
+    p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 62},
+                                   {"personId": "@jim", "retireAge": 60}],
+                     until={"age": 55, "person": 1},
+                     income=[{"label": "Pension", "person": 1, "fromAge": 70, "monthly": 1000,
+                              "inflates": False},
+                             {"label": "Rent", "person": 0, "fromAge": 40, "monthly": 250.5}],
+                     runs=200))  # fmt: skip
+    prep, inputs = _prepared(server, p)
+    assert prep.plan.__dict__ == {
+        "start": 500000.0,
+        "weights": {"usStocks": 0.6, "bonds": 0.4},
+        "returns": {"usStocks": 0.075, "intlStocks": 0.065, "bonds": 0.04, "cash": 0.03,
+                    "crypto": 0.08, "realEstate": 0.05, "metals": 0.04},
+        "vols": {"usStocks": 0.18, "intlStocks": 0.17, "bonds": 0.06, "cash": 0.01,
+                 "crypto": 0.65, "realEstate": 0.12, "metals": 0.15},
+        "inflation": 0.03,
+        "fees": pytest.approx(0.001, abs=1e-15),
+        "first_year": 2026,
+        # Jim, born 1980, is the youngest: to 95 is 2075, 50 years from this one.
+        "years": 50,
+        "contribution": 30000.0,
+        "contribution_growth": 0.03,
+        # Jim is 55 in 2035: saving the 8 years before; Jane retires last, in 2041.
+        "contribute_years": 8,
+        "contribute_part": 1.0,
+        "last_part": 1.0,
+        "withdraw_from": 15,
+        "withdrawal": {"method": "fourPercent"},
+        # Jim's pension at 70 (2050), not inflating; Jane's rent, at 40 long since, at once.
+        "income": [(24, 12000.0, False), (1, 3006.0, True)],
+        "crypto_path": None,
+        "bitcoin_share": 0.0,  # no crypto: nothing for a model to drive
+        "runs": 200,
+        "seed": engine.seed_of(p["id"], inputs, str(prep.base.value)),
+    }  # fmt: skip
+    assert [x["birthYear"] for x in prep.people] == [1979, 1980]
+    assert (prep.retire_index, prep.target_index, prep.model) == (15, None, "assumption")
+    assert (prep.start_part, prep.btc_now) == (1.0, None)
+
+
+@pytest.mark.parametrize(
+    ("born", "horizon", "retire_index", "saving", "years"),
+    [
+        (1940, 60, 1, 0, 2),  # retired long since, past the horizon: this year and the next
+        (1966, 95, 2, 1, 36),  # retiring in 2028: saving this year only
+        (1979, 95, 15, 14, 49),
+    ],
+)
+def test_a_retirement_saves_until_the_year_before_it_and_runs_two_years_at_least(
+    server, jane, born, horizon, retire_index, saving, years
+):
+    """S6.2.1, S6.4: withdrawals start the year the household retires, next year at the
+    earliest, and contributions stop the year before, none once retired; a projection runs
+    at least this year and the next, however near its horizon."""
+    who = made(make(jane, "Persn", name="Ada", sex="female", birthYear=born))["id"]
+    p = made(_retire(jane, people=[{"personId": who, "retireAge": 62}], horizonAge=horizon,
+                     income=[], runs=100))  # fmt: skip
+    plan = _prepared(server, p)[0].plan
+    assert (plan.withdraw_from, plan.contribute_years, plan.years) == (retire_index, saving, years)
+
+
+def test_a_retirement_saving_until_a_date_reads_no_ones_age(server, jane):
+    """S6.1.2: an end of saving on a date is that date's, whoever else the end names: a
+    person beside it, which a save doesn't check, is passed over."""
+    p = made(_retire(jane, until={"date": "2030-01-01", "person": 1}, runs=100))
+    plan = _prepared(server, p)[0].plan
+    span = (dt.date(2030, 1, 1) - T0.date()).days / 365.25
+    assert plan.contribute_years == 4
+    assert plan.contribute_part == pytest.approx(span - 3, abs=1e-12)
+
+
+def test_an_education_plan_pays_schools_costs_from_its_start(server, jane):
+    """S6.2.2, S6.3: an education goal saves to school's start, then pays each year's cost,
+    rising by the owner's education inflation, for its years; it has no income, and nothing
+    else is withdrawn."""
+    _my_assumptions(jane, educationInflation=6)
+    who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
+    p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                  inputs={"beneficiary": who, "firstYear": 2031, "schoolYears": 4,
+                          "costBasis": "typed", "cost": 20000, "monthly": 100, "fees": 0.1,
+                          "runs": 100}))  # fmt: skip
+    prep, _ = _prepared(server, p)
+    plan = prep.plan
+    # Sep 1, 2031 is 4 years and a part from Oct 13, 2026: school starts in its fifth year.
+    assert (prep.target_index, prep.retire_index, plan.withdraw_from) == (5, 5, 5)
+    assert plan.withdrawal == {"method": "costs", "amount": 20000, "growth": 0.06, "years": 4}
+    assert (plan.income, plan.contribution, plan.last_part, plan.years) == ([], 1200.0, 1.0, 9)
+
+
+def test_a_savings_target_a_day_away_counts_that_day_of_its_year(server, jane):
+    """S6.4.2.1: a target date tomorrow is a day's part of the projection's first year, saved
+    at twelve months' saving a year; a savings target names no people, withdraws nothing and
+    has no income."""
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    p = made(make(jane, "Prjct", name="Car", goal="savings", builtOn=cash,
+                  inputs={"target": 2000, "date": "2026-10-14", "monthly": 100, "fees": 0.1,
+                          "runs": 100}))  # fmt: skip
+    prep, _ = _prepared(server, p)
+    plan = prep.plan
+    assert (prep.target_index, plan.years, plan.contribute_years) == (1, 2, 1)
+    assert plan.last_part == 1 / 365.25
+    assert plan.contribute_part == pytest.approx(1.0, abs=1e-12), "the whole of that day saved"
+    assert (plan.contribution, plan.withdraw_from, plan.withdrawal, plan.income) == (
+        1200.0, None, {}, []
+    )  # fmt: skip
+    assert (prep.people, prep.start_part, prep.retire_index) == ([], 1.0, None)
+
+
+@pytest.mark.parametrize(
+    ("model", "allocation", "amount", "follows"),
+    [
+        ("ark", {"crypto": 100}, 1, True),  # a dollar of bitcoin is bitcoin to follow
+        ("powerLaw", {"crypto": 50, "cash": 50}, 1000, True),
+        ("ark", {"cash": 100}, 1000, False),  # no bitcoin: nothing to follow
+        ("assumption", {"crypto": 100}, 1000, False),  # the crypto row grows it
+    ],
+)
+def test_a_bitcoin_model_draws_a_path_only_for_bitcoin_held(
+    server, jane, closes, model, allocation, amount, follows
+):
+    """S6.3.1, S6.3.1.5: a bitcoin model other than your assumption sets the bitcoin's growth
+    from today's price; with no bitcoin held there is nothing for it to drive."""
+    _bitcoin(server)
+    built = {"kind": "typed", "amount": amount, "allocation": allocation}
+    p = made(make(jane, "Prjct", name="Stack", goal="savings", builtOn=built,
+                  inputs={"target": 1, "date": "2028-12-31", "monthly": 0, "fees": 0.1,
+                          "bitcoinModel": model, "runs": 100}))  # fmt: skip
+    prep, _ = _prepared(server, p)
+    assert prep.btc_now == 100000.0
+    assert (prep.plan.crypto_path is not None) == follows
+    if follows:
+        assert prep.plan.crypto_path[0] == 1.0 and len(prep.plan.crypto_path) == prep.plan.years
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: an income missing whose it is, its age or its amount is saved, and"
+    " read as the first person's, age 67 or $0 a month (R3.11)",
+)
+@pytest.mark.parametrize("key", ["person", "fromAge", "monthly"])
+def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, key):
+    """S6.2.1, R3.11: each income is whose it is, the age it starts at and its amount a month,
+    each given: one left out is refused at its field, as a blank one is, never read as a
+    default."""
+    income = {k: v for k, v in RETIRE["income"][0].items() if k != key}
+    refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
