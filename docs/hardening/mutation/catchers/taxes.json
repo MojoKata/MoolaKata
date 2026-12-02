@@ -1,4 +1,22 @@
 {
+ "moolakata.taxes.books.x_carryover": {
+  "moolakata.taxes.books.x_carryover__mutmut_2": "tests/test_tax_exports_rules.py::test_a_joint_carryover_of_either_term_asks_for_the_filers_share[carried1]"
+ },
+ "moolakata.taxes.books.x_counted": {
+  "moolakata.taxes.books.x_counted__mutmut_48": "tests/test_tax_exports_rules.py::test_an_added_account_copied_without_its_adder_counts_while_an_accepted_filer_sees_it"
+ },
+ "moolakata.taxes.books.x_expected": {
+  "moolakata.taxes.books.x_expected__mutmut_278": "tests/test_tax_exports_rules.py::test_a_document_received_meets_the_one_expected_from_its_account_or_issuer"
+ },
+ "moolakata.taxes.books.x_filers": {
+  "moolakata.taxes.books.x_filers__mutmut_2": "tests/test_tax_exports_rules.py::test_each_kind_of_account_expects_its_forms[crypto-exchange-moves17-forms17]"
+ },
+ "moolakata.taxes.books.x_last_years": {
+  "moolakata.taxes.books.x_last_years__mutmut_11": "tests/test_tax_speed.py::test_a_tax_books_reads_take_the_same_queries_at_any_size"
+ },
+ "moolakata.taxes.books.x_names": {
+  "moolakata.taxes.books.x_names__mutmut_3": "tests/test_tax_exports_rules.py::test_names_are_the_users_display_names"
+ },
  "moolakata.taxes.panels.x__one_per_sale": {
   "moolakata.taxes.panels.x__one_per_sale__mutmut_11": "tests/test_taxpanels.py::test_a_possible_wash_sale_is_an_issue_linking_to_the_wash_sales"
  },
