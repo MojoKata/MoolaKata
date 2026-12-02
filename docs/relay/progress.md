@@ -73,3 +73,48 @@ Doubts:
   world-built version is wanted instead.
 - `mutmut_157` (`sum(by_class.values(), )`) is killed through the API only: with nothing grown
   the start was an int 0, written `0` rather than the exact `0.0` (S13.8.2).
+
+## Batch 3
+
+Files: `web/server/tests/test_projection_edges.py`: `test_tracking_follows_only_what_a_projection_grows`
+(widened: a brokerage with a priced security and a priced option, a home, a loan with terms;
+tracking's point equals the start; helper `_closed`),
+`test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day`,
+`test_a_couple_with_one_not_worked_out_is_unready_by_that_one`,
+`test_a_users_birth_year_not_set_is_set_in_their_profile`, `test_bitcoin_is_kept_as_btc_or_btc_usd`
+(`_bitcoin` takes a `symbol`), and `test_a_retirement_reads_its_peoples_birth_years_live` asserts
+its answer's people whole; `web/server/tests/test_dashboard.py`:
+`test_an_allocation_puts_each_part_in_its_class_and_shares_what_is_held` asserts each part's
+`allocation_class` and that a part worth exactly 1 takes its share.
+
+Counts (40): killed 32, standing 0, queued 8, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.projections.x_grows_as__mutmut_15`: remove: `if inst` is never false: a position's instrument is always there (every `instrumentId` it comes from is a non-null foreign key to Instrument); `asset_class(s.get(...))` would say so.
+- `moolakata.projections.x_grows_as__mutmut_28`: remove: the `None` default of `getattr(part.item, "metal", None)` is never read: an item's part always carries its Item, which has a `metal` column; `part.item.metal` would say so.
+- `moolakata.projections.x_allocation__mutmut_25`: equivalent: an int 0 start differs from `Decimal(0)` only when nothing is held, and then `total` is never read.
+- `moolakata.projections.x__grown_series__mutmut_23`: equivalent: `options=None` leaves options out as `False` does (`valuation.series` reads `not options`).
+- `moolakata.projections.xǁUnreadyǁ__init____mutmut_1`: equivalent: unread text: the exception's args; `compute` reads `u.errors` only.
+- `moolakata.projections.x_person_row__mutmut_27`: equivalent: unread text: the `unscoped=` reason.
+- `moolakata.projections.x_person_row__mutmut_30`: equivalent: unread text: the same.
+- `moolakata.projections.x_person_row__mutmut_31`: equivalent: unread text: the same.
+
+Also for the owner (coordinator's note 3), killed by a direct test of the rule:
+
+- `moolakata.projections.x_allocation_class__mutmut_2`, `_3`: remove: through `allocation`, its
+  only caller, a loan's part is minus what is owed, never more than nothing, so `value > 0`
+  already leaves it out; the loan check matters only to a direct caller of `allocation_class`.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (laid out as the repository, `web/ui` linked too, the unchanged copy passing first):
+the 32 killed, the 8 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46832835503`: killed 32, survived 8 (the 8 queued).
+
+Doubts:
+
+- `test_tracking_follows_only_what_a_projection_grows` takes about 1.1 s (eleven API saves);
+  it kills seven of `_grown_series`'s changes at once, so I kept it whole rather than split.
+- The step test moves the clock 151 days and signs in again, as
+  `test_tracking_against_the_band_and_the_alert_when_behind` does after its month.
