@@ -250,8 +250,8 @@ tooling whose latest trial on `main` passed (*The tools' own trial*, below).
    both. With the lines, each change's session runs only the tests that run the statements it
    changes, and any test the map didn't measure or whose path varies (Hypothesis's); a change
    on a line a shared fixture or the import ran, in its function's signature or decorators, or
-   in a cached function runs every test of its function, and a change whose lines no test runs
-   comes out "no tests" (the skill's *Tests by line*).
+   in a cached function or one that keeps state between calls runs every test of its function,
+   and a change whose lines no test runs comes out "no tests" (the skill's *Tests by line*).
 2. **The stats** (12 jobs, beside the map): mutmut's own stats (each test's time and the
    functions it reaches), made once for the run instead of by every job: `mutate stats --part
    k/12`, every module mutated so every function is traced, each part the tests CI's own split
