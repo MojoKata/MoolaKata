@@ -477,6 +477,12 @@ def test_the_trial_runs_on_a_push_to_main_that_changes_the_tooling_and_by_hand_n
     assert sorted(on["push"]["paths"]) == sorted([*mutate.TRIAL_PATHS, mutate.SKILL[0]])
     assert on["workflow_dispatch"]["inputs"]["trial"]["type"] == "boolean"
     tooling = flow["jobs"]["tooling"]
+    # A fork's synced main runs no trial (the gate reads the config's repository alone), and
+    # nothing after it runs once it is skipped; a trial by hand runs anywhere.
+    assert tooling["if"] == (
+        f"github.event_name != 'push' || github.repository == '{core.REPO}'"
+    )  # fmt: skip
+    assert not any("always()" in str(job.get("if", "")) for job in flow["jobs"].values())
     assert tooling["permissions"]["actions"] == "read"
     (checkout,) = [s for s in tooling["steps"] if "actions/checkout" in s.get("uses", "")]
     assert checkout["with"]["fetch-depth"] == 0 and checkout["with"]["submodules"] is True

@@ -336,7 +336,8 @@ after merge, not on pull requests:
 
 1. **On a push to `main` that changes the tooling**: the workflow, `mutation.toml`, MoolaKata's
    entry (`dev/mutate.py`), or the skill's folder (`skills/mutation`) between the `agents`
-   submodule's old pin and its new one. A repin that changes only other skills runs none.
+   submodule's old pin and its new one. A repin that changes only other skills runs none, and
+   a fork's `main`, synced, runs none: the gate reads MojoKata/MoolaKata's trials alone.
 2. **By hand**: Run workflow with **trial** ticked, or `gh workflow run mutate.yml -R
    MojoKata/MoolaKata --ref main -f trial=true`. A trial takes no other input.
 

@@ -79,9 +79,12 @@ concurrency:
 jobs:
   # What the run does: a push runs the trial only when the tooling changed; a full, `rest` or
   # `jobs` run is refused unless main's latest trial of this tooling (its hash) passed. A trial
-  # keeps its tooling as an artifact named by that hash, which is how the gate finds it.
+  # keeps its tooling as an artifact named by that hash, which is how the gate finds it. A push
+  # runs nothing on a fork (its main synced): the gate reads MoolaKata's own trials alone, and a
+  # fork's would only take its runners; a trial by hand runs anywhere.
   tooling:
     name: tooling
+    if: github.event_name != 'push' || github.repository == 'MojoKata/MoolaKata'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
