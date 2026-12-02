@@ -362,13 +362,39 @@ def test_saving_to_a_date_already_reached_saves_nothing_more():
     assert _until({"date": "2032-01-01"}, 3, 0.5, today, None) == (3, 0.5)
 
 
-def test_an_until_date_is_a_date_in_the_future(jane):
-    for until, code in (({"date": ""}, "date-invalid"), ({"date": 2030}, "date-invalid"),
-                        ({"date": "2026-10-13"}, "date-past")):  # fmt: skip
-        refused(_retire(jane, until=until), "inputs.until.date", code)
-    r = _retire(jane, until={"date": "2200-01-01"})
-    refused(r, "inputs.until.date", "date-invalid")
-    assert r.json()["errors"][0]["message"] == "A date within 100 years."
+@pytest.mark.parametrize(
+    ("date", "code", "words"),
+    [
+        ("", "date-invalid", "A date."),
+        (2030, "date-invalid", "A date."),
+        ("someday", "date-invalid", "A date."),
+        ("2026-10-13", "date-past", "A date in the future."),
+        ("2127-01-01", "date-invalid", "A date within 100 years."),
+        ("2200-01-01", "date-invalid", "A date within 100 years."),
+    ],
+)  # fmt: skip
+def test_an_until_date_is_a_date_in_the_future(jane, date, code, words):
+    """S6.1.2, S6.4, R3.11: an end of saving on a date is a date after today, in a year at
+    most 100 on (today is in 2026), each refusal saying which."""
+    r = _retire(jane, until={"date": date})
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert got == [("inputs.until.date", code, words)]
+
+
+def test_an_until_date_100_years_on_is_taken(jane):
+    """S6.4: a year 100 on from today's is within the 100 years, for an end of saving as for
+    its target's date."""
+    r = make(jane, "Prjct", name="Far", goal="savings", builtOn=TYPED,
+             inputs={"target": 1000, "date": "2126-12-31", **SPENT,
+                     "until": {"date": "2126-01-01"}})  # fmt: skip
+    assert made(r)["inputs"]["until"] == {"date": "2126-01-01"}
+
+
+def test_an_until_age_of_0_is_taken(jane):
+    """S6.1.2: an end of saving at an age is one from 0 to 120: at 0 its saving is over."""
+    p = made(_retire(jane, until={"age": 0, "person": 0}))
+    assert p["inputs"]["until"] == {"age": 0, "person": 0}
 
 
 @pytest.mark.parametrize(
@@ -412,6 +438,10 @@ def test_a_retirement_age_is_whole_years(jane):
          "date-invalid", "A date."),
         ({"target": 1000, "date": "someday", "until": {"age": 50, "personId": "@jim"}},
          "inputs.date", "date-invalid", "A date."),
+        ({"target": 1000, "until": {"date": "2029-01-01"}}, "inputs.date", "date-invalid",
+         "A date."),
+        ({"target": 1000, "date": 20300101, "until": {"date": "2029-01-01"}}, "inputs.date",
+         "date-invalid", "A date."),
     ],
 )  # fmt: skip
 def test_a_savings_target_is_an_amount_by_a_date_given(jane, inputs, field, code, words):
@@ -2271,6 +2301,11 @@ BAD = "input-invalid"
         # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
         ({"until": {"age": 63, "person": 0}}, "until.age", BAD, "Before retirement."),
         ({"until": {"date": "2041-01-01"}}, "until.date", BAD, "Before retirement."),
+        # An end of saving that isn't a group is refused whole, though it names a key.
+        ({"until": ["age"]}, "until", BAD, "An age or a date."),
+        ({"until": {"age": -1, "person": 0}}, "until.age", BAD, "Between 0 and 120."),
+        ({"until": {"age": 121, "person": 0}}, "until.age", BAD, "Between 0 and 120."),
+        ({"until": {"age": 55, "person": 1}}, "until.person", BAD, "One of the people."),
         ({"costBasis": "free"}, "costBasis", BAD, "Public, private or typed."),
         ({"income": "Pension"}, "income", BAD, "At most 10 sources of income."),
         ({"income": [PENSION] * 11}, "income", BAD, "At most 10 sources of income."),
