@@ -234,3 +234,27 @@ Doubts:
 - `_105`, `_107` (`got.get(cid, None)`) and `_117`, `_120`, `_121` (the transfer check in the history loop) are killed by a split bill's part in a transfer category: the only case where `_taken` holds a category `amounts` doesn't count without a leave-out. No save check refuses a split part in a transfer category.
 - `_124` and `_139` (`break` for `continue`) depend on `per`'s order, the order categories first appear month by month; each test makes its first month hold only the category skipped (Gifts; a refund in Clothes), so the order is fixed, not left to a set's.
 - The direct tests stub nothing; each runs well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 40 killed, the four above survived. The scratch copy is deleted.
+
+## Batch 11
+
+Files: `web/server/tests/test_budget_plan.py` (three tests calling `estimate` directly through `_estimate`, in an unscoped session on rows made by `_Money`: each bill payment in the months estimated is taken out of its category's rest, one on the first day of the first month and one on the last day of the last, two in one month both; only a bill's own payments are taken out, an income bill's of cents too, each live part of a split one, never a refund of cents from the bill's payee, a transaction of nothing from it split $50 between two categories, or a split's deleted part; proposed amounts and the bills named whole dollars rounded half up, $2.50 a month $3 and a $40.50 bill $41), `web/server/tests/test_recurring_schedule.py` (two tests on `Schedule.between`: a weekly schedule's dates run to the last day asked, included; days of the month with no months given come every month).
+
+Counts: killed 11, standing 0, queued 5, bug 0, still left 0 (16).
+
+- `moolakata.budgets.plan.x__taken__mutmut_3`: equivalent: `x.usual <= 0` differs only for a usual of 0, and no series has one: `detect` skips a transaction of 0, so its usual, the median of amounts above 0, is never 0.
+- `moolakata.budgets.plan.x__taken__mutmut_20`: equivalent: without `Split.transactionId.in_(...)` every live part is read, but `parts` is read only by the ids of `own` (`parts.get(t.id)`), so the same parts count (only more rows read).
+- `moolakata.budgets.recurring.xǁScheduleǁbetween__mutmut_22`: equivalent: `(y + anchor.year)` moves `offset` by 24 × the anchor's year, a multiple of every `months` a schedule is made with (`schedule_of`: 1, 3 or 12), so `offset % months` is the same.
+- `moolakata.budgets.recurring.xǁScheduleǁfollowing__mutmut_8`: equivalent: `following`'s one caller (`_series`) asks about the series' last payment, the schedule's anchor, and the schedule has a date in that month (or steps from it, weekly), so the date due is at most 30 days off; a date 41 days before is never the nearest nor after it.
+- `moolakata.budgets.recurring.xǁScheduleǁfollowing__mutmut_11`: equivalent: the same way the date due is at most 30 days after `day`, and the next one at most a year after that, within 396 days; a date on day 401 is never the first after.
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.budgets.recurring.xǁScheduleǁbetween__mutmut_26`: remove: `self.months or 1`: every schedule without a `step` is made with its `months` (`schedule_of`: 1, 3 or 12), so the fallback is never reached; `months` could default to 1 or be required (shape). Killed by `test_days_of_the_month_with_no_months_given_come_every_month`, a schedule made directly with none.
+
+Proof: `donclaudio777/MoolaKata:46890653198`, killed 11, survived 5 (the five queued above).
+
+Doubts:
+- `_taken_9` (`t.amount <= 0`) can show only through a transaction of 0 from a bill's payee whose parts move money between categories (−$50 Car cover, +$50 Repairs): the save allows it (`_parts_add_up` checks only that the parts add up to 0); without parts a $0 one adds only a 0 entry. The test pins that such a transaction is no bill payment. If the owner finds the shape too contrived to pin, it becomes an `equivalent:`-like queue item.
+- `_taken_4` and `_taken_10` (`< 1` for `< 0`) show only for amounts under a dollar: an income bill of $0.60 a year (interest) and a $0.99 refund from the bill's payee. The test states the sign rule (a bill's payments are those of its own sign), not a dollar threshold.
+- `_round_2` and `_4` (`rounding=None`, the context's HALF_EVEN, S14.3) are killed through `estimate` by S7.1.5's "whole dollars, rounded half up".
+- The direct tests stub nothing; each runs well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 11 killed, the five queued survived. The scratch copy is deleted.
