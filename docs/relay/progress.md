@@ -602,3 +602,63 @@ Doubts:
 - `_lognormal`'s vol-0 test also pins that a fixed class draws nothing from the seed (with
   `vol < 0` it still draws, at a spread of 0, and its return is `exp(log(1.03)) - 1`, a hair off
   3%); the exact mean alone would kill it too, the draw check states why it matters.
+
+## Batch 13
+
+Files: `web/server/tests/test_projection_edges.py`, beside the `_lognormal` tests (direct
+calls to `engine.run` and `_returns`, coordinator's note 2, nothing stubbed):
+`test_a_class_held_at_nothing_changes_nothing` (a typed mix's 0% class, S6.4.2.2, listed
+first: the fan is the one without it);
+`test_the_bitcoin_following_a_model_grows_by_it_on_average_spread_by_the_crypto_volatility`
+(a million runs at 65%: a doubling year 100% on average spread 130 points, a flat year 0 and
+65); `test_a_models_path_is_followed_for_the_years_run_only` (a path a year longer than the
+run, by its runs and its expected path);
+`test_the_expected_path_grows_each_class_by_its_expected_return` (stocks before the crypto,
+half the crypto bitcoin, the model's last price before the last year);
+`test_following_a_model_throughout_draws_from_the_seed_as_the_assumption_does`.
+
+Counts (31): killed 19, standing 0, queued 12, bug 0, still left 0.
+
+Queued (all one reason: `assumptions.load` starts from `defaults()`, which has every class's
+return and volatility, a saved set or an override only updates them and `check` refuses one
+that isn't a figure; every class a projection weighs is one of `CLASS_KEYS` (`_mix` refuses
+another in a typed mix, `asset_class` returns only them); so `.get(cls, <default>)` never
+reads its default, and `plan.returns[cls]` / `plan.vols[cls]` would say so):
+
+- `moolakata.projections.engine.x__returns__mutmut_8`: remove: the 0.0 a class's return defaults to is never read (above).
+- `moolakata.projections.engine.x__returns__mutmut_10`: remove: the same, as mutmut_8.
+- `moolakata.projections.engine.x__returns__mutmut_11`: remove: the same, as mutmut_8.
+- `moolakata.projections.engine.x__returns__mutmut_13`: remove: the 0.0 a class's volatility defaults to is never read (above).
+- `moolakata.projections.engine.x__returns__mutmut_15`: remove: the same, as mutmut_13.
+- `moolakata.projections.engine.x__returns__mutmut_16`: remove: the same, as mutmut_13.
+- `moolakata.projections.engine.x__expected_return__mutmut_10`: remove: the 0.0 the crypto's return defaults to is never read (above).
+- `moolakata.projections.engine.x__expected_return__mutmut_12`: remove: the same, as mutmut_10.
+- `moolakata.projections.engine.x__expected_return__mutmut_13`: remove: the same, as mutmut_10.
+- `moolakata.projections.engine.x__expected_return__mutmut_39`: remove: the 0.0 a class's return defaults to is never read (above).
+- `moolakata.projections.engine.x__expected_return__mutmut_41`: remove: the same, as mutmut_39.
+- `moolakata.projections.engine.x__expected_return__mutmut_42`: remove: the same, as mutmut_39.
+
+Also for the owner (coordinator's note 3), killed by a direct test of the rule:
+
+- `moolakata.projections.engine.x__returns__mutmut_24`, `x__expected_return__mutmut_16`: shape: a model's path is always exactly `years` long (`prepare` and `scenario_paths` price `range(year, year + years)`), so `_followed`'s `[:years]` cut never cuts; only a direct caller with a longer path tells it apart.
+
+Tried each change before the proof against the new tests and the engine tests beside them,
+on a copy of `src/` in the scratchpad (laid out as the repository, `docs` and `web/ui`
+linked, the unchanged copy passing first): the 19 killed, the 12 queued survived. Copy
+deleted.
+
+Proof: `donclaudio777/MoolaKata:46910048452`: killed 19, survived 12 (the 12 queued).
+
+Doubts:
+
+- `test_following_a_model_throughout_draws_from_the_seed_as_the_assumption_does` (what kills
+  mutmut_52 and _53, `share <= 1` / `share < 2`, which draw the other coins' assumption with
+  none to draw) pins how many seeded draws the crypto takes, as batch 12's `_lognormal` vol-0
+  test does: no figure is wrong under either change, only drawn from other seeded numbers.
+  It holds only for the bitcoin all of the crypto and the model priced every year: with
+  `share < 1` or past a target's year the assumption is drawn as well, and the classes after
+  the crypto draw other numbers than under the assumption. If the owner would rather not pin
+  draws, both become `equivalent:` and the test goes.
+- The 12 queued defaults are one choice: `plan.returns[cls]` / `plan.vols[cls]` in `_returns`
+  and `_expected_return` (a missing class then a KeyError, never a 0% class), in line with the
+  walk's "any field a projection reads is refused when missing, never defaulted".
