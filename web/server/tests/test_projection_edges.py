@@ -1900,3 +1900,64 @@ def test_a_figure_however_large_goes_out_to_the_cent():
     big = sys.float_info.max
     assert _cents(big) == Decimal(repr(big)) and _cents(1e30) == Decimal(10**30)
     assert str(_cents(1e30)).endswith(".00")
+
+
+# ---------- an education plan's school (S6.2.2)
+
+
+@pytest.mark.parametrize(
+    ("given", "school"),
+    [
+        # No first year given: the beneficiary's birth year and the age school starts give it.
+        ({"startAge": 20, "schoolYears": 1, "costBasis": "public"},
+         {"firstYear": 2038, "years": 1, "cost": 27100.0, "basis": "public"}),
+        ({"startAge": 18, "firstYear": 2031, "schoolYears": 4, "costBasis": "private"},
+         {"firstYear": 2031, "years": 4, "cost": 60300.0, "basis": "private"}),
+        ({"startAge": 18, "schoolYears": 6, "costBasis": "typed", "cost": 23456.5},
+         {"firstYear": 2036, "years": 6, "cost": 23456.5, "basis": "typed"}),
+    ],
+    ids=["public", "private", "typed"],
+)  # fmt: skip
+def test_an_education_plan_pays_for_its_years_of_school_at_their_cost(server, jane, given, school):
+    """S6.2.2: the beneficiary's birth year gives the first year of school, unless one is
+    given; the years of school are as set, one at least; a year's cost in today's dollars is
+    typed, or the shipped average for public or private colleges of the year asked."""
+    from moolakata.projections import education_school
+
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    inputs = {"beneficiary": {"kind": "person", "id": lisa["id"]}, **given}
+    with server.db.read(unscoped="test") as s:
+        got = education_school(s, inputs, 2026)
+    assert got == {"name": "Lisa Doe", "birthYear": 2018, **school}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a typed cost per year left out or blank is saved, and read as $0 a"
+    " year (R3.11)",
+)
+@pytest.mark.parametrize("cost", [BLANK, None], ids=["missing", "null"])
+def test_a_typed_cost_per_year_left_out_or_blank_is_refused(jane, cost):
+    """S6.2.2, R3.11: a cost per year typed is given: one left out or blank is refused at its
+    field, never read as nothing a year, every year of school paid for already."""
+    who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
+    inputs = {"beneficiary": who, "firstYear": 2031, "costBasis": "typed", **SPENT}
+    if cost is not BLANK:
+        inputs["cost"] = cost
+    refused(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                 inputs=inputs), "inputs.cost")  # fmt: skip
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: an education plan for a beneficiary with no birth year and no first"
+    " year of school is saved, school starting eight years on (R3.11)",
+)
+def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
+    """S6.2.2, R3.11: the first year of school is given, or the beneficiary's birth year gives
+    it: with neither it is refused, naming them, never read from a stand-in."""
+    kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
+    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+             inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SPENT})  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert any("Kid Doe's birth year isn't set" in e["message"] for e in r.json()["errors"])
