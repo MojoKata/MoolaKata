@@ -295,3 +295,28 @@ Doubts:
 - The seven `days` bounds (`_4`, `_29`, `_30`, `_55`, `_56`, `_60`, `_61`) could instead be a `shape:` (`schedule_of` taking the interval's label, not a float); listed as equivalents.
 - The twice-a-month-to-monthly test is the one shape reaching the `else` branch (fifteen-day gaps to June, then the 1st each month: twice a month by its median gap, its six latest all on the 1st). It states the code's outcome, every month on the 1st; the requirements don't name this case.
 - The tests stub nothing; the file runs in well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 20 killed, the seventeen queued survived. The scratch copy is deleted.
+
+## Batch 13
+
+Merged main's speed fix first (coordinator's note 8): `git merge --no-edit 53667d31`, a signed merge commit, then `git submodule update --init agents`.
+
+Files: `web/server/tests/test_recurring_schedule.py` (ten tests through `recurring.detect`, transactions as plain values, and one direct on `_fixed`: a transaction of nothing, a transfer, a trade or one without a payee is in no series, and neither they nor a payee seen only twice keep a series after them from being found; money in and money out from one payee are two series however small, a dollar a month of interest money in; every 15 days is twice a month, the interval nearest the gap; every 8 days is weekly, a day off within tolerance; a gap of exactly half again the middle one counts in the average (14, 14, 14, 21 days is twice a month); a monthly bill with a month skipped is still monthly; a weekly payment skipped three weeks in eight, each paid 15 days after the one before, is still weekly; payments averaging a month with two gaps in six near one are no series; amounts exactly half off the usual one are steady; only a fixed price moved 5% or more is changed, exactly 5% included, a varying bill never; a fixed price is amounts within 2%, exactly 2% included, and none without amounts or with a usual of nothing), `web/server/tests/test_reserves.py` (two tests: a budget's moves are its own, never another budget's of the same owner nor a deleted one, rows made in an unscoped session; `net_moves` on plain values, two moves into one category in one month both counting, less what moves out).
+
+Counts: killed 37, standing 0, queued 3, bug 0, still left 0 (40).
+
+- `moolakata.budgets.recurring.x_detect__mutmut_20`: equivalent: `t.amount >= 0` for the sign key differs only for an amount of 0, which the line before skips (`t.amount == 0`).
+- `moolakata.budgets.recurring.x__series__mutmut_83`: equivalent: `last.amount >= 0` differs only for an amount of 0, never in a series (`detect` skips it).
+- `moolakata.budgets.recurring.x__series__mutmut_115`: equivalent: `usual / sign` for `usual * sign`, `sign` being 1 or −1: the same Decimal, its exponent too.
+
+Also queued, for survivors counted killed (coordinator's note 3):
+
+- `moolakata.budgets.recurring.x__series__mutmut_90`: remove: `Series.days` is read by no caller (`alerts._dips`, the dashboard's Upcoming, the Recurring Payments rows, the plan's bills read payee, dates, every, usual, missed, changed, category, schedule, tolerance). Killed by asserting it beside `every` in the 15-day and 8-day tests.
+- `moolakata.budgets.recurring.x__fixed__mutmut_1`, `_4`, `_5`: remove: `_fixed`'s guard (`not amounts or usual == 0`): its one caller, `_series`, passes `amounts[:-1]` of three or more and a usual above 0 (`detect` skips an amount of 0, so the median of the amounts is above 0). Killed by the direct test on `_fixed`.
+
+Proof: `donclaudio777/MoolaKata:46902611287`, killed 37, survived 3 (the three queued above).
+
+Doubts:
+- `_series_8` (`g < middle * 1.5`) is pinned by gaps of 14, 14, 14 and 21 days reading as twice a month (not two weeks): the bound being inclusive. The outcome reads oddly for a fortnightly payment once a week late, as any case on this bound does; if the owner would rather not pin it, it is an `equivalent:`-like queue item (no requirement names the bound).
+- `detect_9`, `_14`, `_15`, `_16` (the `instrumentId` check) and `_series_114`, `_116`, `_117`, `_119`, `_120` (tolerance, missed) were already caught by batch 12's tests (the trade under `WithTransfers`, the late payment); the new "in no series" test catches the first four too.
+- `moves_5` is counted killed, not "standing: filter": `moves` is read in the server's own session (`srv`) and by `month_view` unscoped, and an owner's two budgets are both visible to them anyway, so `budgetId` is the only filter that tells them apart.
+- The tests stub nothing; the recurring ones run in milliseconds, the two reserves ones well under a second. Each change was tried before the proof against a scratch copy of the module (coordinator's note 1): 37 killed, the three queued survived. The scratch copy is deleted.
