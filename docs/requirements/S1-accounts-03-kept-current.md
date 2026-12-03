@@ -68,7 +68,8 @@
          words, and is then marked as guessed. Summary and daily-balance sections are left
          out. A card statement's figures are what is owed, and are turned to the account's
          side once; `CR` and `DR` already name the account's side (a payment is a credit),
-         and are not turned.
+         and are not turned. An amount written with both a minus (or brackets) and `CR` says
+         two signs: the statement is refused, naming its line.
       2. **Reading** uses the receipt reader's worker (S9.8.4), page by page as a receipt is
          read (S9.8.2.1): a page's text layer when it has one, else OCR of the page, one at a
          time, up to 30 scanned pages within five minutes (a receipt's three pages and one

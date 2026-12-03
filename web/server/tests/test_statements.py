@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 
 from moolakata.importers import statements
+from moolakata.importers.parsed import ReadError
 
 TODAY = dt.date(2026, 10, 13)
 
@@ -697,15 +698,38 @@ def test_an_amount_with_no_digits_is_none():
         ("1,234.50-", Decimal("-1234.50")),
         ("-12.00", Decimal("-12.00")),
         ("12.00", Decimal("12.00")),
-        ("-12.00 CR", Decimal("12.00")),
-        ("(12.00) cr", Decimal("12.00")),
+        ("12.00 cr", Decimal("12.00")),
         ("12.00 dr", Decimal("-12.00")),
     ],
 )
 def test_an_amounts_sign_is_read_from_brackets_a_minus_either_side_cr_or_dr(text, amount):
     """Brackets or a minus before or after make an amount negative, DR makes it a debit, and
-    CR makes it a credit however else it is signed; the letters in either case."""
+    CR makes it a credit; the letters in either case."""
     assert statements.parse_amount(text) == amount
+
+
+@pytest.mark.parametrize("text", ["-12.00 CR", "(12.00) cr"])
+def test_an_amount_signed_both_ways_is_refused(text):
+    """R3.11: an amount with both a minus (or brackets) and CR says two signs, and neither is
+    read over the other: it is refused."""
+    with pytest.raises(ReadError) as refused:
+        statements.parse_amount(text)
+    assert str(refused.value) == f"{text} has both a minus and CR."
+
+
+def test_a_statement_with_an_amount_signed_both_ways_is_refused_naming_its_line():
+    """R3.11: a line or a balance whose amount has both a minus and CR refuses the statement,
+    naming the line, for the person to correct the file or keep it as it is."""
+    with pytest.raises(ReadError) as refused:
+        parse("Deposits\n09/03 PAYROLL 50.00\n09/05 RETURN -2.00 CR")
+    assert str(refused.value) == (
+        "The line “09/05 RETURN -2.00 CR” can't be read: -2.00 CR has both a minus and CR."
+    )
+    with pytest.raises(ReadError) as refused:
+        parse("Beginning Balance -100.00 CR\n09/03 PAYROLL 50.00")
+    assert str(refused.value) == (
+        "The line “Beginning Balance -100.00 CR” can't be read: -100.00 CR has both a minus and CR."
+    )
 
 
 @pytest.mark.parametrize(

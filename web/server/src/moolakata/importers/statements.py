@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from ..receipts.parser import MONTHS
+from .parsed import ReadError
 
 # CR and DR in either case, as `parse_amount` and `_explicit` read them: a line's own sign comes
 # before its section's (S1.3.3.1), and a scan may give either case.
@@ -112,6 +113,9 @@ def parse_amount(text: str) -> Decimal | None:
     negative = t.startswith("(") or t.startswith("-") or t.endswith("-")
     credit = t.upper().endswith("CR")
     debit = t.upper().endswith("DR")
+    if negative and credit:
+        # Signed both ways, it is neither: refused, never one sign read over the other.
+        raise ReadError(f"{t} has both a minus and CR.")
     digits = re.sub(r"[^\d.]", "", t.replace(",", ""))
     try:
         value = Decimal(digits).quantize(CENT)
@@ -198,12 +202,20 @@ def _period(lines: list[str]) -> tuple[dt.date | None, dt.date | None]:
     return None, None
 
 
+def _amounts(texts: list[str], line: str) -> list[Decimal | None]:
+    """A line's amounts; one that can't be read refuses the statement, naming its line."""
+    try:
+        return [parse_amount(a) for a in texts]
+    except ReadError as e:
+        raise ReadError(f"The line “{line.strip()[:80]}” can't be read: {e}") from None
+
+
 def _balance(lines: list[str], label: re.Pattern) -> Decimal | None:
     for line in lines:
         if label.search(line):
             found = AMOUNT.findall(line)
             if found:
-                return parse_amount(found[-1])
+                return _amounts(found[-1:], line)[0]
     return None
 
 
@@ -258,7 +270,7 @@ def parse(
         description = rest[: first.start()].strip(" .*") if first else rest
         description = re.sub(r"\s{2,}", " ", description)
         ignored = next((x for x in skip if description.lower().startswith(x)), None)
-        values = [parse_amount(a) for a in amounts]
+        values = _amounts(amounts, line)
         # Each amount matched has digits: none reads as nothing.
         values = [v for v in values if v is not None]
         balance = None
