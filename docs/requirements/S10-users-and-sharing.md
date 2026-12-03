@@ -215,7 +215,8 @@
        choices of those it isn't shared with, never out of a record that names them, which
        shows their name and no more (R3.14). A person is changed by
        that person once they are a user here, by its creator until then (and for a linked
-       server's user, who never signs in here), and by an admin.
+       server's user, who never signs in here), and by an admin. A user's death is recorded
+       by an admin.
     3. **One person, once.** Adding a person whose name matches one already here, ignoring
        case, shows that person instead. A private one shows **Ask to share**, which asks its
        creator and the admins (an alert, S12.11). **A different person** adds the new one

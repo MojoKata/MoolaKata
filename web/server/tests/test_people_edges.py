@@ -167,6 +167,29 @@ def test_a_person_unseen_is_not_found_and_one_seen_but_not_theirs_is_read_only(s
     ]
 
 
+def test_a_users_death_is_recorded_by_an_admin_never_by_another_user(server, two, admin_client):
+    """S10.10.2: a user's death is recorded by an admin. Another user who isn't an admin is
+    refused, the one who added the person before they became a user too: Jane added Kim,
+    who then joined; Jane and John may not record Kim's death, nor Jane John's, and the
+    admin may."""
+    jane, john = two
+    kim = add(jane, "Kim Doe")
+    u = make_user(server, "kim")
+    with server.db.tx(unscoped="test") as s:
+        s.get(User, u.id).personId = kim["id"]
+    words = "Only the person, whoever added them, or an admin changes them."
+    for c, person in ((jane, kim["id"]), (john, kim["id"]), (jane, me(john))):
+        seen = c.get(f"/ui/api/persons/{person}").json()
+        r = change(c, "Persn", seen, diedOn="2026-10-01")
+        assert (r.status_code, r.json()["code"]) == (403, "save-refused"), r.text
+        assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+            (None, "person-read-only", words)
+        ]
+    seen = admin_client.get(f"/ui/api/persons/{kim['id']}").json()
+    assert saved(change(admin_client, "Persn", seen, diedOn="2026-10-01"))["diedOn"] == "2026-10-01"
+    assert jane.get(f"/ui/api/persons/{kim['id']}").json()["diedOn"] == "2026-10-01"
+
+
 def test_a_users_birth_year_is_their_persons_and_no_user_has_none(server):
     """S10.10.1: a user's birthday is their person's."""
     make_user(server, "jane", born=1979)
