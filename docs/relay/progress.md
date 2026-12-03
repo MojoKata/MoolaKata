@@ -73,3 +73,32 @@ Doubts:
 
 - An admin sending a user's name with another part of their profile is refused at `displayName`, the one profile field they may change: the field named is the first sent in alphabetical order (`sorted(sent & PROFILE_FIELDS)[0]`), not the first they may not change. The test sends no name, so it pins the rule as it reads either way; naming the first of `sent & (PROFILE_FIELDS - {"displayName"})` would point the refusal at the right field.
 - Switching the Admins off is refused at field `name` too (one refusal for both); pinned as is. If the dialog should show it at Active, the test changes with the code.
+
+## Batch 29
+
+Files: `web/server/tests/test_keys_edges.py` (new, this lane's own, eight tests; `test_keys.py` left as it is).
+
+- The break-glass code (S15.5.2), direct on `BreakGlass`: `test_a_break_glass_code_is_taken_with_or_without_its_bg_in_front` (typed without `BG-`, lower case, with and without dashes), `test_a_break_glass_code_is_told_to_expire_15_minutes_after_it_is_issued` (the clock frozen through `clock._fixed`, by monkeypatch), `test_a_break_glass_code_is_expired_from_its_15th_minute_on` (refused at exactly `LIFE`, taken just before: the walk's `<=` rule, which the code already keeps; `time.monotonic` stubbed).
+- `test_keys_break_glass_shows_the_code_and_the_minute_it_ends_in_utc`: the whole message, the minute from `expiresAt`, the path asked and a 30-second wait. The host socket (`host.client`) is the boundary stubbed, as in `test_keys.py`.
+- The phrase asked by name: `test_the_phrase_is_asked_for_by_name_with_echo_off` (`read_phrase()`'s default through `_hidden`, `getpass.getpass` stubbed as the terminal), `test_keys_verify_asks_for_the_phrase_by_name`.
+- `test_a_copys_choice_is_the_first_letter_of_the_answer` ("Delete", " leave ", "re-encrypt").
+- `test_keys_reencrypt_names_the_phrase_a_copy_is_under`: two real backups on the host, one under an earlier phrase (its fingerprint shown) and one with an unreadable keyring (listed, naming none); the phrase prompt. `reencrypt.at_once` is stubbed (the run itself takes over two seconds and is tested in `test_keys.py`; only what is asked and said before it is in question).
+
+Counts (33): killed 29, standing 0, queued 4, bug 0, still left 0. Seven of the 29 are proof pending (below).
+
+Killed by the proof: `_hidden` 1; `read_phrase` 1, 2, 4; `verify` 5-7; `ask_copies` 49; `reencrypt_offline` 3, 6, 7, 36-40; `break_glass` 2, 5, 24-27 (22).
+
+Proof pending (MojoKata/MoolaKata:47100874252, job "mutate keys.n-1 (9 changes)", still running at 7:30 AM): `_normal` 2, 4-7; `BreakGlass.issue` 13; `BreakGlass.use` 5. All seven killed on the scratch copy; the same job holds `_hash` 3, 4, expected to survive (queued).
+
+Queued:
+
+- `moolakata.keys.breakglass.x__hash__mutmut_3`, `_4`: equivalent: the hash's prefix text: the hash is held only in memory and compared only with another made by the same function, so no outcome can differ.
+- `moolakata.keys.cli.x_reencrypt_offline__mutmut_5`: remove: the prompt passed to `read_phrase` restates its default, word for word.
+- `moolakata.keys.cli.x_break_glass__mutmut_4`: remove: `timeout=30` restates `host.client`'s default.
+
+Proof: MojoKata/MoolaKata:47100874252, in progress at 7:30 AM (dispatched 5:57 AM; about an hour queued for runners): job "mutate keys.n-2 (24 changes)" done, killed 22, survived 2 (the two cli ones queued); job "mutate keys.n-1 (9 changes)" running since 6:59 AM. Every change was tried first against a scratch copy of the module (note 1; the unchanged copy passed): 29 killed, the 4 queued survived; the scratch copy is deleted.
+
+Doubts:
+
+- Pinning `break_glass`'s 30-second wait states a value no requirement names; it is there because `None` (wait forever) is a real difference. Drop it to a `mark:` if the owner would rather not pin it.
+- The breakglass job running 30 minutes for 9 changes is long for a module whose tests take under a second. A change may be making a test somewhere hang (e.g. `use` 5 or `_normal` 4 with a test that waits for a code); its outcome will say.
