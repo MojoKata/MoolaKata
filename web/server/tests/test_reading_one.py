@@ -1,9 +1,10 @@
 """One receipt through the reading queue (requirements S9.8.4, S12.6): the receipt picked up,
 its file read as its owner's, of its type, a receipt's or a statement's way, the picture the
 upload couldn't draw drawn, how it was read kept, and its owner's screens told as the reading
-starts and ends. The worker process and the quick worker's drawing are the outside boundary:
-each is replaced by a function that records what it is asked; the receipts, their files and
-their rows are real."""
+starts and ends; what was read saved on it (S9.8.1, S9.8.2.5.3), a statement's way or a
+receipt's. The worker process and the quick worker's drawing are the outside boundary: each is
+replaced by a function that records what it is asked; the receipts, their files and their rows
+are real."""
 
 import datetime as dt
 
@@ -201,3 +202,117 @@ def test_a_statement_is_read_as_its_owners_file_and_keeps_how_it_was_read(server
     ]
     r = row(server, rid)
     assert (r.readStatus, r.readMethod, r.readEngine) == ("read", "ocr", ENGINE)
+
+
+def read_as(server, rid, lines):
+    """The receipt's reading saved as the worker gave it: these lines, read from its text."""
+    with server.db.tx(unscoped="test") as s:
+        reading.save_reading(s, s.get(Receipt, rid), lines, "text", "test")
+    return row(server, rid)
+
+
+def test_a_receipts_date_is_none_before_its_owners_first_account_opened(server, jane):
+    """A date on a receipt before the first of its owner's accounts opened is not its date
+    (S9.8.1): the next date on it is, however early anyone else's accounts opened, and an
+    account with no opening date sets no bound."""
+    from test_accounts import new_account
+
+    from moolakata import clock
+
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    today = clock.today()
+    day = lambda n: (today - dt.timedelta(days=n)).isoformat()  # noqa: E731
+    on_receipt = lambda n: (today - dt.timedelta(days=n)).strftime("%m/%d/%Y")  # noqa: E731
+    new_account(john, openingBalance="0.00", openingDate=day(40))
+    new_account(jane, openingBalance="0.00", openingDate=day(10))
+    new_account(jane, openingBalance="0.00", openingDate=day(20))
+    new_account(jane, name="Savings")
+    rid = upload(jane, png((81, 82, 83))).json()["id"]
+    got = read_as(server, rid, ["CORNER STORE", on_receipt(30), on_receipt(15), "TOTAL 8.00"])
+    assert got.date == today - dt.timedelta(days=15)
+
+
+def test_a_merchant_takes_the_payee_its_owner_uses_most_the_first_by_name_among_equals(
+    server, jane
+):
+    """S9.8.2.5.3: of the owner's payees a merchant names equally, the one on the most of
+    their transactions; on as many, the first by name."""
+    from test_accounts import add, new_account
+
+    acct = new_account(jane)["id"]
+    for payee in ("WHOLE FOODS", "Whole Foods", "Whole Foods", "Blue Bottle", "BLUE BOTTLE"):
+        add(jane, acct, "-5.00", payee=payee)
+    most = upload(jane, png((91, 92, 93))).json()["id"]
+    tied = upload(jane, png((94, 95, 96))).json()["id"]
+    assert read_as(server, most, ["WHOLE FOODS MARKET", "TOTAL 5.00"]).payee == "Whole Foods"
+    assert read_as(server, tied, ["BLUE BOTTLE COFFEE", "TOTAL 5.00"]).payee == "BLUE BOTTLE"
+
+
+def test_a_merchant_never_takes_a_payee_only_deleted_records_have(server, jane):
+    """S9.8.2.5.3: the payees offered are the live transactions' of the owner's live
+    accounts; a deleted account's or a deleted transaction's names nothing."""
+    from edits import drop, saved
+    from test_accounts import add, new_account
+
+    gone = new_account(jane, name="Closed")["id"]
+    add(jane, gone, "-5.00", payee="Blue Bottle Coffee Oakland")
+    saved(drop(jane, "Acct", f"/ui/api/accounts/{gone}", confirm=True))
+    live = new_account(jane)["id"]
+    tid = add(jane, live, "-5.00", payee="Kroger Fuel Center")["id"]
+    saved(drop(jane, "Txn", f"/ui/api/transactions/{tid}"))
+    coffee = upload(jane, png((101, 102, 103))).json()["id"]
+    fuel = upload(jane, png((104, 105, 106))).json()["id"]
+    # Read in capitals, a merchant is named in title case (S9.8.1).
+    assert read_as(server, coffee, ["BLUE BOTTLE COFFEE", "TOTAL 5.00"]).payee == (
+        "Blue Bottle Coffee"
+    )
+    assert read_as(server, fuel, ["KROGER FUEL", "TOTAL 5.00"]).payee == "Kroger Fuel"
+
+
+def test_a_receipt_with_no_amount_on_it_is_read_with_none(server, jane):
+    """S9.8.1: a receipt whose text has no amount is read, its amount left empty."""
+    rid = upload(jane, png((111, 112, 113))).json()["id"]
+    got = read_as(server, rid, ["Thank you for shopping"])
+    assert (got.readStatus, got.amount, got.totalChecked) == ("read", None, None)
+
+
+def test_a_statement_is_a_receipt_kept_on_an_account_while_it_is_kept_there(server, jane):
+    """S1.3.3: a receipt is read as a statement while it is kept on an account: not another
+    receipt's being so, not its being attached to a transaction, not once taken off."""
+    from test_accounts import add, new_account
+
+    from moolakata import receipts
+    from moolakata.ids import new_id
+
+    acct = new_account(jane)["id"]
+    tid = add(jane, acct, "-5.00", payee="Corner Store")["id"]
+    kept, plain, on_txn, taken = (
+        upload(jane, png((121 + i, 122, 123))).json()["id"] for i in range(4)
+    )
+    with server.db.tx(unscoped="test") as s:
+        owner = s.get(Receipt, kept).ownerId
+        for rid in (kept, taken):
+            receipts.attach_account(s, owner, s.get(Receipt, rid), acct)
+        receipts.link(s, owner, s.get(Receipt, on_txn), "transaction", tid, new_id("RcLnk"))
+        (ln,) = receipts.links(s, taken)
+        receipts.unlink(s, owner, ln)
+    with server.db.read(unscoped="test") as s:
+        got = {
+            rid: reading.is_statement(s, s.get(Receipt, rid))
+            for rid in (kept, plain, on_txn, taken)
+        }
+    assert got == {kept: True, plain: False, on_txn: False, taken: False}
+
+
+def test_a_statement_kept_without_the_reader_keeps_how_its_text_was_had(server, jane):
+    """S1.3.3.6: a statement kept with its text layer's lines is read from them, its method
+    the one given, `text` when none is; with no lines it is not read and not queued."""
+    rids = [upload(jane, png((131 + i, 132, 133))).json()["id"] for i in range(3)]
+    with server.db.tx(unscoped="test") as s:
+        given, none, empty = (s.get(Receipt, rid) for rid in rids)
+        reading.kept_unread(s, given, ["UMB BANK", "ENDING BALANCE 14,210.55"], "ocr")
+        reading.kept_unread(s, none, ["UMB BANK"], None)
+        reading.kept_unread(s, empty, None, None)
+    got = [(r.readStatus, r.readMethod, r.readEngine) for r in map(lambda i: row(server, i), rids)]
+    assert got == [("read", "ocr", None), ("read", "text", None), ("off", None, None)]
