@@ -340,6 +340,9 @@ jobs:
         env:
           MODULES: ${{ matrix.modules }}
           ONLY: ${{ matrix.only && format('--only-file {0}/web/.dev/rest/{1}', github.workspace, matrix.only) || '' }}
+          # A rest job's workers, as many as its module's memory allows (the config's ci.limit_gb
+          # is this --limit); 4 otherwise, a runner's 4 CPUs.
+          WORKERS: ${{ matrix.workers || 4 }}
         run: |
           # Out of time (124) keeps what finished, for gather; any other failure fails the job,
           # its artifact still kept. The map's and the stats' paths are whole: dev.sh runs from
@@ -347,7 +350,7 @@ jobs:
           # shellcheck disable=SC2086 # the modules and the changes' file are words
           rc=0
           timeout 330m web/dev.sh mutate run $MODULES --map "$GITHUB_WORKSPACE/web/.dev/testmap/map.json" \
-            --stats "$GITHUB_WORKSPACE/web/.dev/stats" --workers 4 --limit 12 $ONLY || rc=$?
+            --stats "$GITHUB_WORKSPACE/web/.dev/stats" --workers "$WORKERS" --limit 12 $ONLY || rc=$?
           if [ "$rc" = 124 ]; then echo "out of time: what finished is kept"; else exit "$rc"; fi
       - name: the run's outcomes, survivors and log
         if: always()

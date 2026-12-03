@@ -27,7 +27,8 @@ def test_the_config_names_the_servers_layout_and_the_records_the_hardening_page_
     assert mutate.COUNTED == ("killed", "timeout", "survived", "no tests", "crashed", "not run")
     flow = (paths.ROOT / ".github" / "workflows" / "mutate.yml").read_text()
     assert "timeout 330m" in flow and core.JOB_MINUTES == 330
-    assert "--workers 4" in flow and core.REST_WORKERS == 4
+    assert "WORKERS: ${{ matrix.workers || 4 }}" in flow and core.REST_WORKERS == 4
+    assert '--workers "$WORKERS" --limit 12' in flow and core.CI_LIMIT_GB == 12
 
 
 def test_a_rest_jobs_changes_are_given_300_of_its_minutes_the_rest_for_its_setup():

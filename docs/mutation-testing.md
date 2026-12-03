@@ -200,13 +200,17 @@ the slow tests, the unfit list, the areas and the CI jobs' shape. It:
    each test, reaches a gigabyte: enough sessions filled a CI runner's disk).
 6. **Watches its memory** as PSS (its workers rename themselves `mutmut: <change>`, and share
    pages) and stops the run past `--limit` (15 GB by default, inside the project's budget of
-   about 20 GB; six workers peaked at 7 to 11 GB). A change's worker that writes more than `--worker-limit`
-   of its own (3 GB by default, beyond the pages it shares with the process it was forked
-   from) is stopped, so it can't stop the whole run (one grew a worker to 9.3 GB before mutmut's
-   time limit ended it), and the change counts not run, never killed: its worker's growth stopped
-   it, not a test (a middleware change passed 3 GB after 36 minutes with every test passing). A
-   `rest` round gives it a job of its own, where a run of one change has no worker limit; the
-   run's own `--limit` still stands.
+   about 20 GB; six workers peaked at 7 to 11 GB). A change's worker that writes more than its
+   own limit (beyond the pages it shares with the process it was forked from) is stopped, so it
+   can't stop the whole run (one grew a worker to 9.3 GB before mutmut's time limit ended it),
+   and the change counts not run, never killed: its worker's growth stopped it, not a test (a
+   middleware change passed 3 GB after 36 minutes with every test passing). The limit is the
+   worker's share of `--limit` less 2 GB, or `worker_gb` (3 GB) if more: 3 GB at 4 workers and
+   12 GB, 5 GB at 2, 10 GB for a change run alone; `--worker-limit` sets it outright. Each job
+   records its workers and the memory they used, and a `rest` round runs a module's changes left
+   unrun, those stopped for their memory among them, with as many workers as allow each more than
+   a worker of its jobs was seen to use, down to one, with more changes each; a change stopped
+   with a worker alone is left not run.
 7. **Prints** the outcomes by file and the survivors by function, and writes each survivor's
    change (its diff, with the unchanged lines around it) to `web/.dev/mutate/survivors.txt`.
    Should mutmut's stats or its clean run fail on a test, the run drops it and runs mutmut
@@ -285,7 +289,8 @@ tooling whose latest trial on `main` passed (*The tools' own trial*, below).
    its own test session, so the share is counted in changes. A job no test file reaches is
    never split.
 4. **The jobs**: each runs `mutate run <modules> --map map.json --stats <the stats> --workers 4
-   --limit 12` (a split job's with `--only-file`, its changes; a runner has 4 CPUs and 16 GB),
+   --limit 12` (a split job's with `--only-file`, its changes, a rest job's with the workers its
+   memory allows; a runner has 4 CPUs and 16 GB),
    in the runner's own checkout, and stops it
    at 5½ hours, before the runner's 6; mutmut saves each outcome as it comes, so what it
    finished is kept, and the rest counts as not run.
