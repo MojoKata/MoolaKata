@@ -1170,10 +1170,10 @@ def test_an_ofx_brokers_income_and_other_actions_name_their_security():
 
 
 def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo():
-    """S2.5: a reinvestment is a dividend plus a buy. The dividend row is on the buy's day, of
+    """S2.5: a reinvestment is its income plus a buy. The income row is on the buy's day, of
     its security, with its memo, under the buy's id marked `-in` (so the two stay apart), for
-    the amount the buy spends; its dividend type is the one its income type names, and
-    ordinary when the income type names none (interest or other income reinvested)."""
+    the amount the buy spends. Interest reinvested is interest; any other income a dividend,
+    of the type its income type names, and ordinary when it names none (other income)."""
     vti = b"922908769"
     rows = _broker(
         b"<REINVEST><INVTRAN><FITID>R1<DTTRADE>20260302<MEMO>Dividend reinvested</INVTRAN>"
@@ -1183,6 +1183,9 @@ def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo
         b"</INVTRAN>"
         + _sec(vti)
         + b"<INCOMETYPE>INTEREST<TOTAL>-4.00<SUBACCTSEC>CASH<UNITS>0.016<UNITPRICE>250.00"
+        b"</REINVEST>\n<REINVEST><INVTRAN><FITID>R3<DTTRADE>20260304</INVTRAN>"
+        + _sec(vti)
+        + b"<INCOMETYPE>MISC<TOTAL>-1.00<SUBACCTSEC>CASH<UNITS>0.004<UNITPRICE>250.00"
         b"</REINVEST>\n"
     )
     key = vti.decode()
@@ -1208,12 +1211,11 @@ def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo
         ),
         Row(
             dt.date(2026, 3, 3),
-            "dividend",
+            "interest",
             D("4.00"),
             "R2-in",
             memo="Sweep interest",
             security=key,
-            dividendType="ordinary",
         ),
         Row(
             dt.date(2026, 3, 3),
@@ -1223,6 +1225,23 @@ def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo
             memo="Sweep interest",
             security=key,
             quantity=D("0.016"),
+            price=D("250.00"),
+        ),
+        Row(
+            dt.date(2026, 3, 4),
+            "dividend",
+            D("1.00"),
+            "R3-in",
+            security=key,
+            dividendType="ordinary",
+        ),
+        Row(
+            dt.date(2026, 3, 4),
+            "reinvest",
+            D("-1.00"),
+            "R3",
+            security=key,
+            quantity=D("0.004"),
             price=D("250.00"),
         ),
     ]

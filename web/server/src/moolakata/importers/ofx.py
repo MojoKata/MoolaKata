@@ -258,16 +258,18 @@ def _inv_rows(t, dates: RawDates) -> list[Row]:
         return []
     if row.kind != "reinvest":
         return [row]
-    # A reinvestment is a dividend plus a buy (S2.5): the dividend row carries the income, and
-    # the buy carries none, so the income panel counts it once.
+    # A reinvestment is its income plus a buy (S2.5): the income row carries the income, and
+    # the buy carries none, so the income panel counts it once. Interest reinvested (a sweep's,
+    # a money market's) is interest; any other income, a dividend.
+    interest = t.incometype == "INTEREST"
     income = Row(
         date=row.date,
-        kind="dividend",
+        kind="interest" if interest else "dividend",
         amount=-row.amount,
         fitId=f"{row.fitId}-in",
         memo=row.memo,
         security=row.security,
-        dividendType=row.dividendType or "ordinary",
+        dividendType=None if interest else row.dividendType or "ordinary",
     )
     row.dividendType = None
     return [income, row]
