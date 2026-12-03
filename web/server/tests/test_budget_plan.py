@@ -664,15 +664,11 @@ def test_an_estimates_amounts_and_the_bills_it_names_are_whole_dollars_rounded_h
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a bill payment the budget leaves out still counts in its series, "
-    "and is taken out of its category's rest though never counted in it",
-)
 def test_a_bill_payment_left_out_of_the_budget_counts_nowhere_in_its_estimate(unscoped):
     """S7.3.5: a transaction left out of a budget counts nowhere in it, its estimate included:
     Geico's left-out payment neither makes a series of its two others nor is taken out of
-    what the category spent besides, so the category is proposed from its history alone."""
+    what the category spent besides, so the category is proposed from its history alone; and
+    a series made only of left-out payments is none (See GH #711)."""
     w = _Money(*unscoped)
     chk = w.account("Checking")
     cover = w.category("Car cover", "expense")
@@ -681,6 +677,6 @@ def test_a_bill_payment_left_out_of_the_budget_counts_nowhere_in_its_estimate(un
     ]
     for m in (4, 5, 6, 7, 9):
         w.txn(chk, dt.date(2026, m, 5), "-300", cover, payee="Acme Health")
-    assert _estimate(w, [chk], left_out=geico[-1:]) == [
-        ("Car cover", 250, "month", "history", "spent in 5 of 6 months", None)
-    ]
+    alone = [("Car cover", 250, "month", "history", "spent in 5 of 6 months", None)]
+    assert _estimate(w, [chk], left_out=geico[-1:]) == alone
+    assert _estimate(w, [chk], left_out=geico) == alone

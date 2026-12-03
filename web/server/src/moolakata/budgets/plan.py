@@ -171,14 +171,19 @@ def estimate(
     last = add_months(month_of(today), -1)
     first = add_months(last, -(months - 1))
     skip = {tr.key("gifts"), tr.key("giving")}
-    txns = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(accounts),
-            Transaction.deleted == false(),
-            # Three years back: a yearly bill needs three payments to be a series.
-            Transaction.date >= today - dt.timedelta(days=3 * 366 + 15),
+    txns = [
+        t
+        for t in s.scalars(
+            select(Transaction).where(
+                Transaction.accountId.in_(accounts),
+                Transaction.deleted == false(),
+                # Three years back: a yearly bill needs three payments to be a series.
+                Transaction.date >= today - dt.timedelta(days=3 * 366 + 15),
+            )
         )
-    ).all()
+        # One the budget leaves out counts nowhere in it, a bill's series included (S7.3.5).
+        if t.id not in tr.skip
+    ]
     bills: dict[str, list[recurring.Series]] = defaultdict(list)
     for x in recurring.detect(txns, today):
         cid = x.categoryId
