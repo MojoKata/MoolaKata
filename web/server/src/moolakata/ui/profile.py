@@ -416,7 +416,8 @@ def _zone_create(ctx, record_id: str, body: TimeZoneRecord) -> None:
 
     s = ctx.s
     u = s.get(User, ctx.caller.id)
-    name = body.timeZone or "auto"
+    # A blank is refused, never read as Auto: the browser sends "auto" for it (R3.11).
+    name = body.timeZone
     if name != "auto" and not timezones.valid(name):
         raise refuse("timeZone", "zone-invalid", "Choose a time zone from the list.")
     if body.since is None:

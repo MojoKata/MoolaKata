@@ -339,10 +339,6 @@ def test_since_when_takes_each_date_on_its_bounds(server, jane):
     assert (first["timeZone"], first["since"]) == ("UTC", "1900-01-01")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a blank time zone is read as Auto, not refused (R3.11) (See GH #752)",
-)
 def test_a_blank_time_zone_is_refused_at_its_field_never_read_as_auto(server, jane):
     """R3.11: a blank is refused, never taken as the default; Auto is a choice of the list, sent
     as `auto`, so a blank is no time zone of the list."""
