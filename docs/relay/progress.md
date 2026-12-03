@@ -492,3 +492,25 @@ Doubts:
 - `_planned_13`, `_19` (the entry's owner dropped) show only once the budget is deleted, as in batch 19; the same doubt applies (S10.8 says nothing of a deleted item).
 - `_planned_1`'s equivalence rests on a real clock; under the tests' stopped clock a plan saved in the very moment of the budget's last write leaves its version where it was (the code as it is), so a test can't tell the stamp from None without pinning that.
 - The tests stub nothing. The direct test of `_line_checked` passes a plain namespace as its `ctx` (session and caller only). The API tests run in about a second each, the direct one in well under a second. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 22 killed, 11 survived, matching the proof. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
+
+## Batch 22
+
+Files: `web/server/tests/test_moves.py` (two tests through the API: a month lists its own moves, never September's in October, each whole (from and to, their labels, amount, note, by whom, when, landed or not, version), a move between categories and landed money given to a reserve, in the order made though the first's id, from a browser an hour ahead, sorts after the second's (S7.11, S7.10.5); a move whose category is gone, deleted directly, still shows in its month with its other side named), `web/server/tests/test_budget_refusals.py` (two tests through the API: a category planned twice, a line changed from a month before its own and a line deleted, each refused at its field with its code and words (S7.1.2); John, reading Jane's budget, deleting a line, changing its category or changing it from a stale version, refused 403 `share-read-only` each time, before what the change would break (S7.1.1, S10.3)), `web/server/tests/test_plan_save.py` (two tests through the API: a category taken out from January and planned again from January, the new line holds and the taking out is deleted by Jane, its saver (schema.md §4); a reserve's account named in the record a save answers with and in a stale change's current line (S7.10.4, S13.8.6)).
+
+Counts: killed 36, standing 1, queued 0, bug 0, still left 0 (37).
+
+- `moolakata.ui.budgets.x__moves_out__mutmut_11`: standing: filter. `BudgetMove.deleted == false()`: both callers read in the user's session (the month view's `db.read(user=...)`, the save's `db.tx(user=...)` for `_move_read`), and BudgetMove's access view (`Seen.child("budgetId")`) reads its Effective view, so a deleted move has no row there.
+
+Also queued, for a survivor counted killed (coordinator's note 3):
+
+- `moolakata.ui.budgets.x__moves_out__mutmut_26`: remove: `cat_id in tr.by_id` in `_moves_out`' `label` restates the categories' own rule: a category a live move names can't be deleted (`categories.used` counts moves; a merge moves them onto the other), so no move names one missing from the tree. Killed by `test_a_move_whose_category_is_gone_still_shows_in_its_month`, a category deleted directly; with the check gone, that test goes.
+
+Proof: `donclaudio777/MoolaKata:46993662512` (head 1f53a298), killed 36, survived 1 (the standing filter above).
+
+Doubts:
+- `_line_update_56` and `_78` (the balance asked about as the taker sees it, and "it stops being kept") are killed by batch 21's `test_a_line_taken_out_asks_about_the_balance_its_taker_sees`, which saves through this very path; no new test for them.
+- `_moves_out_5` (no order) needs a move whose id sorts out of the order made: ids are the browser's (UUIDv7 from its clock) and the table is stored by id, so the test makes the first move with an id from a browser an hour ahead. Under the tests' stopped clock two moves made in one instant tie on `createdAt`; the test moves the clock a minute between them.
+- The gone-category test asserts only that the move is listed with its ids and its other side's label; it doesn't pin the gone side's label (today "To Budget"), which nothing should ever show.
+- `_line_editable_23`, `_27` (the write check asked as read): `_line_checked` asks write again in an update, so the reader's refusal is told apart only where something answers first: a delete (`plan-line-delete`), a changed category (`line-fixed`) or a stale version (412). Not an access check restating the session's scoping: the reader's session sees the line.
+- `_line_create_33` (`deletedById` None) is read by nothing but the row itself; the test reads it unscoped, stating schema.md §4's who-deleted rule.
+- The tests stub nothing; the API ones run in about a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 36 killed, `_moves_out_11` survived. The scratch copy is deleted.
