@@ -2588,7 +2588,8 @@ def test_a_retirement_lasts_while_it_pays_each_years_spending_in_full(held, last
 def test_a_retirement_needing_nothing_lasts_whatever_it_holds():
     """S6.4.2.1: a run lasts while it pays each year's need in full: nothing held and the 4%
     rule's 4% of nothing to pay, or income covering all of a fixed withdrawal, it lasts in
-    every run; nothing held and $1 a year to pay, in none."""
+    every run; nothing held and $1 a year to pay, in none, nor once short in its first year
+    though income covers the years after."""
     from moolakata.projections import engine
 
     def lasted(held: float, **withdrawal) -> float:
@@ -2598,6 +2599,8 @@ def test_a_retirement_needing_nothing_lasts_whatever_it_holds():
     covered = {"withdrawal": {"method": "fixed", "amount": 1000}, "income": [(1, 1000.0, False)]}
     assert lasted(0.0, **covered) == 1.0
     assert lasted(0.0, withdrawal={"method": "fixed", "amount": 1}) == 0.0
+    late = {"withdrawal": {"method": "fixed", "amount": 1000}, "income": [(2, 1000.0, False)]}
+    assert lasted(0.0, **late) == 0.0
 
 
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
