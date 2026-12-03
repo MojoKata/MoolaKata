@@ -92,6 +92,37 @@ def test_a_split_transactions_period_is_the_longest_of_its_live_splits(server, f
     )
 
 
+def test_splits_kept_as_long_name_the_largest_amounts_category_then_the_first_by_name(
+    server, jane
+):
+    """S14.10.2: among splits kept equally long, the one of the largest amount names the
+    period, its sign aside; among those of the same amount too, the first category by name.
+    Read with the store's rows turned round as well, so no order it gives them in decides."""
+    from test_receipts_retention import in_both_row_orders
+
+    a = new_account(jane)
+    ids = cats(jane)
+    dining, doctor, groceries = ids["Food › Dining out"], ids["Health › Doctor"], ids[
+        "Food › Groceries"
+    ]
+    keep(server, {dining: 3, doctor: 3, groceries: 3})
+    largest = add(jane, a["id"], "-100.00", "2030-05-01", payee="Costco",
+                  splits=[{"categoryId": dining, "amount": "-30.00"},
+                          {"categoryId": doctor, "amount": "-50.00"},
+                          {"categoryId": groceries, "amount": "-20.00"}])  # fmt: skip
+    tied = add(jane, a["id"], "-100.00", "2030-05-02", payee="Target",
+               splits=[{"categoryId": doctor, "amount": "-40.00"},
+                       {"categoryId": dining, "amount": "-40.00"},
+                       {"categoryId": groceries, "amount": "-20.00"}])  # fmt: skip
+    by_amount = receipt_on(jane, largest["id"], png((34, 35, 36)))
+    by_name = receipt_on(jane, tied["id"], png((37, 38, 39)))
+    for got in in_both_row_orders(server, lambda: (shown(jane, by_amount), shown(jane, by_name))):
+        assert got == (
+            ("until", "Kept until May 2033: Doctor keeps receipts 3 years"),
+            ("until", "Kept until May 2033: Dining out keeps receipts 3 years"),
+        )
+
+
 def test_a_transfer_of_shares_has_no_period_even_with_a_category(server, jane):
     """S14.10.2: a transfer, matched or not (shares moved in from outside), has no period, so
     its receipt is kept for ever whatever category it carries."""

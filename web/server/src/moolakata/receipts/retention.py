@@ -157,12 +157,14 @@ def _transaction(ctx: Context, t: Transaction | None) -> tuple[dt.date | None, i
     splits = list(
         ctx.s.scalars(select(Split).where(Split.transactionId == t.id, Split.deleted == false()))
     )
-    cats = [x.categoryId for x in splits] if splits else [t.categoryId]
-    found = [ctx.years(c) for c in cats]
-    if any(y is None for y, _ in found):
+    parts = [(x.categoryId, x.amount) for x in splits] if splits else [(t.categoryId, t.amount)]
+    found = [(ctx.years(c), abs(amount)) for c, amount in parts]
+    if any(y is None for (y, _), _ in found):
         return end, None, ""
-    years, name = max(found, key=lambda x: x[0])
-    return end, years, name or ""
+    # The longest period sets it, named by its part's category: among parts kept as long, the
+    # largest amount's, then the first by name (S14.10.2).
+    (years, name), _ = min(found, key=lambda f: (-f[0][0], -f[1], f[0][1]))
+    return end, years, name
 
 
 def _link(ctx: Context, link: ReceiptLink, r: Receipt) -> tuple[dt.date | None, int | None, str]:
