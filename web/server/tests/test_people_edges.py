@@ -783,6 +783,39 @@ def test_at_most_one_spouse_at_a_time_a_marriage_ending_the_day_the_other_begins
     assert e.value.errors == [FieldError("fromDate", "one-spouse", words)]
 
 
+def test_a_marriage_or_couple_a_death_ends_holds_through_that_day(db):
+    """S10.10.4.2: a death ends a marriage or a couple after its day, not on it: they are
+    each other's on the day, so the survivor may marry again from the next day, not that
+    one; an end date still ends one on its day."""
+    died = dt.date(2010, 3, 1)
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Cy", "male"), ("Di", "female"))
+        for name in ("Bo", "Di"):
+            s.get(Person, ids[name]).diedOn = died
+        wed = _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2000, 1, 1))
+        pair = _rel(s, ids["Cy"], ids["Di"], "couple", fromDate=dt.date(2000, 1, 1))
+        split = _rel(s, ids["Ann"], ids["Cy"], "friend", toDate=died)
+        for r in (wed, pair):
+            assert people.ended_on(s, r) == died
+            assert people.held_until(s, r) == died + dt.timedelta(days=1)
+            assert people.holds_on(s, r, died)
+            assert not people.holds_on(s, r, died + dt.timedelta(days=1))
+        assert people.held_until(s, split) == died
+        assert not people.holds_on(s, split, died)
+        assert people.spouse_on(s, ids["Ann"], died) == ids["Bo"]
+        assert people.spouse_on(s, ids["Ann"], died + dt.timedelta(days=1)) is None
+
+        def to_cy(start):
+            x, y = people.ordered("spouse", ids["Ann"], ids["Cy"])
+            people.check(s, Relationship(id=new_id("Rltn"), person1Id=x, person2Id=y,
+                                         relation="spouse", fromDate=start))  # fmt: skip
+
+        to_cy(died + dt.timedelta(days=1))
+        with pytest.raises(Problem) as e:
+            to_cy(died)
+    assert e.value.code == "one-spouse"
+
+
 # ---- The family tree (S10.10.5) ----
 
 
