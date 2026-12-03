@@ -81,3 +81,80 @@ def test_only_a_change_of_who_is_an_admin_asks_the_password_again(server, admin_
     assert sorted(amy["groupIds"]) == sorted([admins, household])
     r = change(admin_client, "User", amy, groupIds={"add": [], "remove": [admins]})
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "reauth-required", r.text
+
+
+def _group_row(c, name: str) -> dict:
+    return next(g for g in c.get("/ui/api/groups").json()["items"] if g["name"] == name)
+
+
+def _errors(r) -> list[tuple]:
+    return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+
+def test_only_an_admin_puts_a_user_in_a_group_their_own_profile_included(server, admin_client):
+    """S10.1.8: groups are an admin's to make up; a user's own record, saved from their
+    Profile, can't put them in one."""
+    make_user(server, "amy")
+    amy = sign_in(server, "amy")
+    with server.db.read(unscoped="test") as s:
+        admins = accounts.admins_group(s).id
+    p = amy.get("/ui/api/profile").json()
+    r = change(amy, "User", p, groupIds={"add": [admins], "remove": []})
+    assert r.status_code == 403, r.text
+    assert _errors(r) == [(None, "admins-only", "Only admins can do this.")]
+    assert _row(admin_client, "amy")["groupIds"] == []
+
+
+def test_an_admin_is_refused_another_users_profile_at_its_first_field_sent(server, admin_client):
+    """S10.1: a user's profile is theirs; an admin changing two parts of it is refused at the
+    first of those sent, in its words."""
+    make_user(server, "amy")
+    r = change(admin_client, "User", _row(admin_client, "amy"), birthYear=1980, sex="male")
+    assert r.status_code == 403, r.text
+    assert _errors(r) == [("birthYear", "own-profile", "A user's profile is theirs to change.")]
+
+
+def test_each_user_switched_off_in_one_save_has_their_pages_told(server, admin_client, monkeypatch):
+    """S10.1.7: switching a user off ends their sessions at once and their open pages are told
+    they were disabled, each of them when one save switches off two. The live stream is the
+    boundary recorded: what it would send, not a page reading it."""
+    told = []
+    monkeypatch.setattr(server.events, "publish",
+                        lambda kind, data=None, users=None, session_hash=None, spare=None:
+                        told.append((kind, data, sorted(users or []), spare)))  # fmt: skip
+    ids_ = {name: make_user(server, name).id for name in ("amy", "ben")}
+    for name in ids_:
+        sign_in(server, name)
+    ops = [{"op": "update", "entity": "User", "id": row["id"], "version": row["version"],
+            "fields": {"active": False}}
+           for row in (_row(admin_client, name) for name in ids_)]  # fmt: skip
+    r = admin_client.post("/ui/api/save", json={"ops": ops})
+    assert r.status_code == 200, r.text
+    ended = sorted(x for x in told if x[0] == "session")
+    want = [("session", {"state": "disabled"}, [ids_[name]], None) for name in ids_]
+    assert ended == sorted(want)
+
+
+def test_only_a_change_of_the_admins_members_asks_the_password_again(server, admin_client):
+    """S13.7.2: another group's members changed asks nothing; the Admins' asks the password
+    again."""
+    amy, ben = make_user(server, "amy"), make_user(server, "ben")
+    household = make(admin_client, "Group", name="Household", memberIds=[amy.id]).json()
+    stale(server)
+    out = saved(change(admin_client, "Group", household, memberIds={"add": [ben.id], "remove": []}))
+    assert sorted(out["memberIds"]) == sorted([amy.id, ben.id])
+    admins = _group_row(admin_client, "Admins")
+    r = change(admin_client, "Group", admins, memberIds={"add": [amy.id], "remove": []})
+    assert r.status_code == 403 and r.json()["errors"][0]["code"] == "reauth-required", r.text
+
+
+def test_the_admins_keep_their_name_and_stay_active_whatever_the_password(server, admin_client):
+    """S10.1.8: the built-in Admins keep their name and stay active. Neither makes or unmakes
+    an admin, so it is refused as such, not asked the password again (S13.7.2)."""
+    admins = _group_row(admin_client, "Admins")
+    stale(server)
+    words = "The admins keep their name and stay active."
+    for fields in ({"name": "Bosses"}, {"active": False}):
+        r = change(admin_client, "Group", admins, **fields)
+        assert r.status_code == 422, r.text
+        assert _errors(r) == [("name", "group-built-in", words)], fields

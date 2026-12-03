@@ -183,7 +183,7 @@ def test_a_token_read_carries_its_secret_only_on_the_save_that_made_it(server, j
 @pytest.mark.xfail(
     strict=True,
     reason="mutation bug: a stale revoke of a token answers 500, the token's dates not "
-    "written as JSON in the current record",
+    "written as JSON in the current record (See GH #746)",
 )
 def test_a_stale_revoke_answers_with_the_token_as_it_is_now(server, jane):
     """S13.8.6: a change made against an old version is answered 412 with the record as it is
