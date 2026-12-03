@@ -95,7 +95,8 @@
          with checking and savings): the statement is split where each account's part
          begins, at a header naming the account (*Account Number*, *Account ending*, an
          account's name followed by its number), and each part is read as a statement of its
-         own. A part goes to the account whose last four digits (S1.1) its header shows, and
+         own, from the institution the whole statement names (a page's header repeating it
+         near a part's top names none). A part goes to the account whose last four digits (S1.1) its header shows, and
          to one the person chooses when none or several match; a part for an account
          MoolaKata doesn't hold can be left out. The parts are checked one after another in
          the same dialog, each against its own opening and closing balances, and nothing is

@@ -1514,10 +1514,6 @@ def test_a_statement_of_several_accounts_offers_each_part_to_the_accounts_it_cou
     assert held.decisions == {}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a statement part is named by a page header near its top",
-)
 def test_a_part_of_a_statement_of_several_accounts_is_named_by_the_statements_institution(
     server, jane, statement
 ):
@@ -1525,7 +1521,7 @@ def test_a_part_of_a_statement_of_several_accounts_is_named_by_the_statements_in
     whole names, and what is learned of its layout is kept under that institution, to be found
     for the next statement from it. A page's header repeating the bank's name (*UMB Bank, n.a.
     Page 2 of 3*) near a part's top is no institution of its own: kept under it, a layout would
-    not be found again."""
+    not be found again (#730)."""
     checking = new_account(jane, name="Free Checking", institution=None, mask="4821")
     job, _ = statement(checking["ownerId"], checking["id"], COMBINED)
     assert job.state == "done"

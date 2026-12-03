@@ -393,17 +393,18 @@ def _read(srv, job: Job, data: bytes, media: str) -> tuple[list[str], str] | Non
     return outcome[1], outcome[2]
 
 
-def _parse(s, account: Account, lines: list[str], period=None):
-    """Parsed with what is known of its institution's layout; and whether that was known."""
-    card = account.type == "credit-card"
-    first = statements.parse(lines, clock.today(), None, card, account.institution, period)
-    saved = _layout(s, account.ownerId, _institution_key(account, first))
+def _parse(s, account: Account, lines: list[str], period=None, institution=None):
+    """Parsed with what is known of its institution's layout; and whether that was known. Its
+    institution is the account's, else the one given (a part's is the whole statement's: a
+    page's header near a part's top names no institution), else the one its lines name."""
+    known = account.institution or institution or statements._institution(lines)
+    saved = _layout(s, account.ownerId, (known or "").strip())
     st = statements.parse(
         lines,
         clock.today(),
         json.loads(saved.layout) if saved else None,
-        card,
-        account.institution or first.institution,
+        account.type == "credit-card",
+        known,
         period,
     )
     return st, saved is not None
@@ -535,9 +536,7 @@ def _hold_parts(srv, job, s, account, user_id, data, name, lines, method, pieces
     for i, piece in enumerate(pieces):
         matches = [a for a in writable if a.mask == piece.last4]
         chosen = matches[0] if len(matches) == 1 else None
-        st, _ = _parse(s, chosen or account, piece.lines, whole[:2])
-        if st.institution is None:
-            st.institution = whole[2]
+        st, _ = _parse(s, chosen or account, piece.lines, whole[:2], whole[2])
         parsed.append(st)
         out.append(
             {
