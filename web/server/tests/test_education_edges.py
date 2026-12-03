@@ -99,6 +99,11 @@ def test_a_529s_plan_is_changed_by_its_writers_only(server, jane):
     r = change(john, "EdPln", p, planName="his")
     assert r.status_code == 403, r.text
     assert r.json()["errors"][0]["code"] == "share-read-only"
+    # A reader is refused for their access before anything else is weighed: never told how a
+    # plan is deleted when it is not theirs to change.
+    r = remove(john, "EdPln", p)
+    assert r.status_code == 403, r.text
+    assert r.json()["errors"][0]["code"] == "share-read-only"
     share(jane, "account", acct["id"], users={john_id: "write"})
     assert saved(change(john, "EdPln", p, planName="theirs"))["planName"] == "theirs"
 
@@ -639,3 +644,65 @@ def test_nothing_rolled_over_is_a_decimal_zero(server, jane):
     acct, _, _ = plan(jane, opened="2008-01-01")
     used = _rollover_on(server, acct, dt.date(2026, 10, 13)).used
     assert (type(used), used) == (Decimal, Decimal(0))
+
+
+# ---- who changed a 529's plan, and a deposit tagged, untagged and tagged again (S1.8) ----
+
+
+def _account_activity(server, account_id: str) -> list[tuple]:
+    """Every activity entry about the account, as its fields (S11.8)."""
+    import json
+
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    with server.db.read(unscoped="test: a 529's activity") as s:
+        rows = s.scalars(select(Activity).where(Activity.subjectId == account_id)).all()
+        return sorted(
+            (x.kind, x.actorId, x.subjectKind, x.subjectId, x.ownerId, json.loads(x.detail))
+            for x in rows
+        )
+
+
+def test_a_plans_save_is_an_entry_on_its_account_by_whoever_saved_it(server, jane):
+    """S11.8: setting a 529's plan and changing it are each an entry on the account, its
+    owner's, by the user who saved it, naming the plan as what changed."""
+    acct, _, p = plan(jane)
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    john, john_id = _john(server)
+    share(jane, "account", acct["id"], users={john_id: "write"})
+    saved(change(john, "EdPln", p, planName="theirs"))
+    # The account's making and its sharing are entries of their own.
+    entries = [
+        e
+        for e in _account_activity(server, acct["id"])
+        if e[0] not in ("account.created", "share.given")
+    ]
+    said = ("account", acct["id"], jane_id, {"fields": ["plan"]})
+    assert entries == sorted(
+        [("account.updated", jane_id, *said), ("account.updated", john_id, *said)]
+    )
+
+
+def test_a_deposit_untagged_lists_as_the_owners_and_can_be_tagged_again(jane):
+    """S1.8.2: a deposit never tagged, or whose tag was deleted, lists as the owner's with no
+    tag (no id, version 0); a deleted tag is gone, so the deposit is tagged afresh."""
+    acct, lisa, _ = plan(jane)
+    dep = add(jane, acct["id"], "300.00", "2026-03-04")
+    url = f"/ui/api/accounts/{acct['id']}/contributions"
+
+    def row() -> tuple:
+        (r,) = jane.get(url).json()["rows"]
+        return (r["transactionId"], r["id"], r["version"], r["contributor"])
+
+    assert row() == (dep["id"], None, 0, "owner")
+    tag = made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"],
+                    contributor=f"person:{lisa['id']}"))  # fmt: skip
+    assert row() == (dep["id"], tag["id"], tag["version"], f"person:{lisa['id']}")
+    assert tag["version"] > 0
+    assert remove(jane, "Cntrb", tag).status_code == 200
+    assert row() == (dep["id"], None, 0, "owner")
+    again = made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]))
+    assert again["id"] != tag["id"]
+    assert row() == (dep["id"], again["id"], again["version"], "owner")
