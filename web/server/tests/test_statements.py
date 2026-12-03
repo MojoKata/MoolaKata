@@ -617,13 +617,11 @@ def test_dates_in_a_line_are_read_from_its_first_character_and_past_one_that_isn
 
 def test_a_lines_year_is_its_periods_up_to_a_month_past_its_end_else_the_year_before():
     """A December line on a January statement is the year before; a line a month past the
-    period's end (a statement printed late) is still the period's year; with no period, the
-    year is the fallback's."""
+    period's end (a statement printed late) is still the period's year."""
     end = dt.date(2026, 9, 30)
-    assert statements._year_for(9, end, 1999) == 2026
-    assert statements._year_for(10, end, 1999) == 2026
-    assert statements._year_for(11, end, 1999) == 2025
-    assert statements._year_for(11, None, 1999) == 1999
+    assert statements._year_for(9, end) == 2026
+    assert statements._year_for(10, end) == 2026
+    assert statements._year_for(11, end) == 2025
 
 
 def test_a_lines_date_takes_its_year_from_the_period_the_text_or_today():
@@ -649,18 +647,14 @@ def test_a_lines_date_takes_its_year_from_the_period_the_text_or_today():
     ]
     assert [r.date for r in parse("Deposits\nSep 3 PAYROLL 50.00").rows] == [dt.date(2026, 9, 3)]
     # The patterns leave a month's dot out, but the helper reads one written with it too.
-    assert statements._date_of((None, None, None, "Sep.", "3"), None, 2026) == dt.date(2026, 9, 3)
+    assert statements._date_of((None, None, None, "Sep.", "3"), TODAY) == dt.date(2026, 9, 3)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a statement naming no period dates a line in today's year, in the future",
-)
 def test_a_line_of_a_statement_naming_no_period_is_never_dated_in_the_future():
     """S1.3.3.1: a statement holds what has happened. With no period to take the year from, a
     line's month and day take it from today as they would from the period's end: a month past
     the next one is the year before (a December or an August line read in January is last
-    year's), as a receipt's date is read never in the future (S9.8.2.5.2)."""
+    year's), as a receipt's date is read never in the future (S9.8.2.5.2) (#727)."""
     st = statements.parse(
         ["Deposits", "08/15 PAYROLL 50.00", "Dec 20 REFUND 5.00", "01/05 BONUS 1.00"],
         dt.date(2027, 1, 13),

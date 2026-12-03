@@ -620,3 +620,18 @@ def test_a_position_is_matched_by_its_cusip_then_its_symbol_then_its_name_never_
     assert found("SOL", None, "Solana") is None, "never a coin"
     assert found("ZZZZ", None, "") is None, "no name is no match by name"
     assert found("OLD", None, "Old Fund") is None, "never a deleted one"
+
+
+def test_an_activity_line_of_a_statement_naming_no_period_is_never_dated_in_the_future():
+    """S1.3.3.8.3, as S1.3.3.1 for banks: with no period, a line's year is taken from today as
+    it would be from the period's end, so a line more than a month past today is last year's
+    (#727)."""
+    b = brokerage.parse(
+        ["Activity", "08/15 Deposit 50.00", "Dec 20 Bank Interest 1.00", "01/05 Deposit 2.00"],
+        dt.date(2027, 1, 13),
+    )
+    assert [a.date for a in b.activity] == [
+        dt.date(2026, 8, 15),
+        dt.date(2026, 12, 20),
+        dt.date(2027, 1, 5),
+    ]

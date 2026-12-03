@@ -125,27 +125,27 @@ def _explicit(text: str) -> bool:
     return t.startswith(("(", "-", "+")) or t.endswith(("-", "CR", "DR"))
 
 
-def _year_for(month: int, period_end: dt.date | None, fallback: int) -> int:
-    if period_end is None:
-        return fallback
-    # A December line on a January statement belongs to the year before.
-    return period_end.year - 1 if month > period_end.month + 1 else period_end.year
+def _year_for(month: int, anchor: dt.date) -> int:
+    """A line's year from its period's end, or today's date where the statement names no
+    period: a statement holds what has happened, so a line more than a month past it is the
+    year before (a December line on a January statement)."""
+    return anchor.year - 1 if month > anchor.month + 1 else anchor.year
 
 
-def _date_of(groups, period_end: dt.date | None, fallback_year: int) -> dt.date | None:
+def _date_of(groups, anchor: dt.date) -> dt.date | None:
     m1, d1, y1, mon, d2 = groups
     try:
         if mon:
             month = MONTHS.get(mon.lower().rstrip("."))
             if month is None:
                 return None
-            return dt.date(_year_for(month, period_end, fallback_year), month, int(d2))
+            return dt.date(_year_for(month, anchor), month, int(d2))
         month, day = int(m1), int(d1)
         if y1:
             year = int(y1)
             year = 2000 + year if year < 100 else year
         else:
-            year = _year_for(month, period_end, fallback_year)
+            year = _year_for(month, anchor)
         return dt.date(year, month, day)
     except ValueError:
         return None
@@ -225,7 +225,6 @@ def parse(
         st.periodStart, st.periodEnd = period
     st.opening = _balance(lines, OPENING)
     st.closing = _balance(lines, CLOSING)
-    fallback_year = (st.periodEnd or today).year
     section_sign = 0
     section = None
     skipping = False
@@ -251,7 +250,7 @@ def parse(
             continue
         if skipping or OPENING.search(line) or CLOSING.search(line):
             continue
-        day = _date_of(lead.groups(), st.periodEnd, fallback_year)
+        day = _date_of(lead.groups(), st.periodEnd or today)
         if day is None:
             continue
         rest = line[lead.end() :]

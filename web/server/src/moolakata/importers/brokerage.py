@@ -243,8 +243,8 @@ def _position(label: str, figures: list[Decimal], first: str, group: str = "") -
     return Position(label, symbol, cusip, qty, price, value, cost, cash)
 
 
-def _activity(line: str, lead, period_end, fallback_year) -> Activity | None:
-    day = _date_of(lead.groups(), period_end, fallback_year)
+def _activity(line: str, lead, anchor: dt.date) -> Activity | None:
+    day = _date_of(lead.groups(), anchor)
     if day is None:
         return None
     rest = line[lead.end() :]
@@ -289,7 +289,6 @@ def parse(lines: list[str], today: dt.date, layout: dict | None = None) -> Broke
     out.periodStart, out.periodEnd = _period(lines)
     out.institution = _institution(lines)
     out.summary = _summary(lines)
-    fallback_year = (out.periodEnd or today).year
     section = None
     pending: str | None = None  # a name whose figures are on the next line
     group = ""  # the heading over a run of positions: *Cash and Cash Investments*
@@ -325,7 +324,7 @@ def parse(lines: list[str], today: dt.date, layout: dict | None = None) -> Broke
             lead = LEAD_DATE.match(line)
             if not lead:
                 continue
-            a = _activity(line, lead, out.periodEnd, fallback_year)
+            a = _activity(line, lead, out.periodEnd or today)
             if a is None:
                 continue
             a.ignored = next((x for x in skip if a.description.lower().startswith(x)), None)

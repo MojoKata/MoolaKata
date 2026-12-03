@@ -58,7 +58,10 @@
          UMB, Schwab Bank and card issuers lay them out. The period comes from a *Statement
          Period* or *Opening/Closing Date* line (else the first and last transaction); the
          balances from *Beginning/Opening/Previous* and *Ending/Closing/New Balance*; a
-         transaction is a line that starts with a date and ends in amounts. Its sign comes
+         transaction is a line that starts with a date and ends in amounts. A date written
+         without its year takes the year of the period's end, or of today for a statement
+         that names no period, and the year before for a month more than one past it (a
+         December line on a January statement). A line's sign comes
          from the running balance where there is one, else from an explicit sign (`-`,
          `( )`, `CR`), else from the section it is in (*Deposits and Other Credits*,
          *Withdrawals*, *Checks Paid*, *Purchases*, *Payments and Credits*), else from its
