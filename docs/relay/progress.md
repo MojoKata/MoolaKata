@@ -60,3 +60,66 @@ Doubts:
 - `_52`–`_61`, `_153`–`_162`: the event's data, `{"id": rid}`, is read by no screen (the UI
   bumps on the kind alone), but it goes out on the stream, as other lanes' publish kills pin
   theirs; the owner may prefer the data queued as unread.
+
+## Batch 34
+
+Files: `web/server/tests/test_reading_one.py` (lane 13's own; its docstring widened to the
+saved reading; batch 33's pruned-while-read xfail now cites #745).
+
+Counts (36): killed 21, standing 0, queued 15, bug 0, still left 0.
+
+Killed: `x__not_before__mutmut_2`, `_3`, `_4`, `_6`, `_7`, `_8`, `x_save_reading__mutmut_4`,
+`_7` (S9.8.1: a date on a receipt before the first of its owner's accounts opened is not its
+date; another owner's earlier account, and an account with no opening date, set no bound);
+`x__payees__mutmut_5`, `_7`, `_8` (S9.8.2.5.3: of payees a merchant names equally, the most
+used, the first by name among as many); `x__payees__mutmut_16`, `_17` (a deleted account's or a
+deleted transaction's payee names nothing); `x_save_reading__mutmut_47` (a receipt with no
+amount on it is read, its amount none); `x_is_statement__mutmut_5`, `_6`, `_7` (S1.3.3: a
+statement is a receipt kept on an account, while kept there: not another receipt's link, not a
+transaction's, not one taken off); `x_kept_unread__mutmut_4`, `_10`, `_11`, `_12` (S1.3.3.6:
+kept without the reader, its method the one given, `text` when none is).
+
+Queued:
+
+- `moolakata.receipts.reading.x__not_before__mutmut_5`: equivalent: dropping `openingDate IS
+  NOT NULL` changes nothing, as `min` leaves nulls out.
+- `moolakata.receipts.reading.x__payees__mutmut_2`: equivalent: SQLAlchemy's `count(None)` is
+  `count(*)`, the same as `count(id)` (an id is never null).
+- `moolakata.receipts.reading.x__payees__mutmut_21`: equivalent: the join's condition left out
+  is inferred from Transaction's one foreign key to Account: the same SQL (compiled and seen).
+- `moolakata.receipts.reading.x__payees__mutmut_23`: equivalent: as `_21`.
+- `moolakata.receipts.reading.x__payees__mutmut_18`: remove: `payee IS NOT NULL` restates
+  `payee != ''`, which already leaves a null payee out.
+- `moolakata.receipts.reading.x__payees__mutmut_19`: equivalent: a `""` payee let into the list
+  is never matched (`known_payee` skips a name with no words); a blank payee is saved as none.
+- `moolakata.receipts.reading.x__payees__mutmut_30`: equivalent: as `_19`.
+- `moolakata.receipts.reading.x__payees__mutmut_6`: equivalent: `ORDER BY count DESC, NULL`:
+  SQLite's sorter keeps the GROUP BY's payee order among ties, which is the tiebreak's order
+  (tried in sqlite3 with ties inserted in every order); only an engine change could tell it.
+- `moolakata.receipts.reading.x_save_reading__mutmut_38`: remove: `r.filled or "[]"`'s
+  fallback is never taken: `filled` is NOT NULL, `'[]'` by default, always written as a list.
+- `moolakata.receipts.reading.x_save_reading__mutmut_86`: remove: `""` in `(None, "")` is never
+  met: a receipt's date, amount and payee are none when blank (the save strips a blank to none,
+  R3.11).
+- `moolakata.receipts.reading.x_save_reading__mutmut_98`: equivalent: `Decimal(v)` of an amount
+  the parser already gives as a `Decimal` (`parser.amounts`); the conversion could go.
+- `moolakata.receipts.reading.x_save_reading__mutmut_102`: equivalent: as `_98`.
+- `moolakata.receipts.reading.x_save_reading__mutmut_103`: equivalent: as `_98`.
+- `moolakata.receipts.reading.x_index__mutmut_7`: equivalent: SQLite's table and column names
+  are the same in any case, quoted or not (the search table is SQLite FTS5).
+- `moolakata.receipts.reading.x_index__mutmut_19`: equivalent: as `_7`.
+
+Proof: `donclaudio777/MoolaKata:47087536625`, run success, killed 21, survived 15 (the fifteen
+queued). Local tries (a scratch copy of the package, `web/VERSION`, `docs` and `web/ui` linked;
+the unchanged copy passed first; deleted after) gave the same.
+
+Stubbed at a boundary: nothing; accounts, transactions, receipts and links are real, through
+the API and `receipts.attach_account` / `link` / `unlink`; `save_reading`, `is_statement` and
+`kept_unread` are called directly.
+
+Doubts:
+
+- `x__payees__mutmut_6` is queued equivalent on SQLite's sorter behaviour rather than on the
+  query's meaning: without the name tiebreak, the order among ties is the engine's to choose.
+  The owner may prefer it marked or left as is.
+- The proof ran on efd5abef; the #745 citation (97d12e3c) changes only an xfail's reason text.
