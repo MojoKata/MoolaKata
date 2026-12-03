@@ -1045,16 +1045,17 @@ def test_an_entered_relationship_names_one_the_tree_doesnt_once_in_its_own_words
     """S10.10.4, S10.10.5: after the worked-out relations come those only entered, by name:
     a friend or colleague by its relation, a family by its label or, with none, "family".
     One the tree already names keeps the tree's word (Mum, entered as family too), and one
-    entered twice (Pal, a friend and a colleague) is named once, whichever way the database
-    hands the rows back, so the graph is given them in both orders."""
+    entered twice (Pal, a friend and then a colleague) is named once, by the one entered
+    first, whichever way the database hands the rows back, so the graph is given them in
+    both orders."""
     with db.tx(unscoped="test") as s:
         ids = _people(s, ("Ann", "female"), ("Mum", "female"), ("Pal", "female"),
                       ("Gm", "female"), ("Fam", "male"))  # fmt: skip
         rows = [
             _rel(s, ids["Mum"], ids["Ann"], "child"),
             _rel(s, ids["Ann"], ids["Mum"], "family", label="Mum"),
-            _rel(s, ids["Ann"], ids["Pal"], "friend"),
-            _rel(s, ids["Ann"], ids["Pal"], "colleague"),
+            _rel(s, ids["Ann"], ids["Pal"], "friend", createdAt=T0),
+            _rel(s, ids["Ann"], ids["Pal"], "colleague", createdAt=T0 + dt.timedelta(seconds=1)),
             _rel(s, ids["Ann"], ids["Gm"], "family", label="Godmother"),
             _rel(s, ids["Ann"], ids["Fam"], "family"),
         ]
@@ -1062,8 +1063,7 @@ def test_an_entered_relationship_names_one_the_tree_doesnt_once_in_its_own_words
         for given in (rows, rows[::-1]):
             named = _listed(tree.Graph(everyone, given, dt.date(2026, 1, 1)), ids["Ann"])
             pal = [x[1:] for x in named if x[0] == "Pal"]
-            assert pal in ([("friend", "friend", True, None)],
-                           [("colleague", "colleague", True, None)])  # fmt: skip
+            assert pal == [("friend", "friend", True, None)]
             assert [x for x in named if x[0] != "Pal"] == [
                 ("Mum", "parent", "mother", True, None),
                 ("Fam", "family", "family", True, None),
@@ -1086,20 +1086,15 @@ def test_each_persons_relation_to_the_viewer_is_as_of_the_day_asked_today_by_def
             }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug (#748): one entered both as a friend and as a colleague is named by "
-    "whichever row the database returns first",
-)
 def test_one_entered_twice_is_named_alike_whatever_order_the_database_returns_the_rows(db):
     """S10.10.5, S10.10.6: what a person is shown changes only with the data. Pal, entered as
     Ann's friend and as her colleague, is named alike however the database orders rows it
-    isn't asked to order (SQLite's reverse_unordered_selects off, then on). No requirement
-    says which of the two words, so only the sameness is asserted. (See GH #748)"""
+    isn't asked to order (SQLite's reverse_unordered_selects off, then on): by the one
+    entered first, her friend. (See GH #748)"""
     with db.tx(unscoped="test") as s:
         ids = _people(s, ("Ann", "female"), ("Pal", "female"))
-        _rel(s, ids["Ann"], ids["Pal"], "friend")
-        _rel(s, ids["Ann"], ids["Pal"], "colleague")
+        _rel(s, ids["Ann"], ids["Pal"], "friend", createdAt=T0)
+        _rel(s, ids["Ann"], ids["Pal"], "colleague", createdAt=T0 + dt.timedelta(seconds=1))
         named = []
         try:
             for on in ("OFF", "ON"):
@@ -1108,7 +1103,7 @@ def test_one_entered_twice_is_named_alike_whatever_order_the_database_returns_th
                 named.append([(r.personId, r.key, r.word, r.stored) for r in got])
         finally:
             s.execute(text("PRAGMA reverse_unordered_selects = OFF"))
-        assert named[0] == named[1]
+        assert named[0] == named[1] == [(ids["Pal"], "friend", "friend", True)]
 
 
 # ---- The people and relationships lists (S10.10.6) ----

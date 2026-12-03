@@ -223,7 +223,9 @@ class Graph:
             for pid, (_, key, depth) in found.items()
         ]
         known = set(found)
-        for r in self.stored:
+        # One entered twice (a friend and a colleague) is named by the relationship entered
+        # first, whatever order the rows came in (See GH #748).
+        for r in sorted(self.stored, key=lambda r: (r.createdAt, r.id)):
             if ego not in (r.person1Id, r.person2Id):
                 continue
             pid = r.person2Id if r.person1Id == ego else r.person1Id
