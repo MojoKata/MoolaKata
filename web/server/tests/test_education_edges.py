@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import make_user, sign_in
-from edits import _save, change, make, new_id, plan529, remove, saved, share
+from edits import _save, attach, change, edit, make, new_id, plan529, remove, saved, share, tag
 from test_accounts import add, new_account
 from test_education import T0, plan
 
@@ -835,3 +835,124 @@ def test_a_deleted_or_missing_deposit_is_no_contribution_read_as_the_server(serv
             "not-found",
             "No such contribution.",
         )
+
+
+# ---- a tag's deposit and contributor, an expense's documents and writers, the goal (S1.8) ----
+
+
+def test_a_tags_deposit_is_changed_on_the_transactions_tab_each_refused_at_its_field(jane):
+    """S1.8.2: a contribution's tag changes who made it and the election; the deposit it tags,
+    its day and amount are the transaction's, refused at the field sent."""
+    acct, _, _ = plan(jane)
+    tag_ = made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="100"))
+    other = add(jane, acct["id"], "80.00", "2026-03-02")
+    for field, value in (("transactionId", other["id"]), ("date", "2026-02-02"), ("amount", "5")):
+        refused(change(jane, "Cntrb", tag_, **{field: value}), field, "contribution-fixed",
+                "Change the deposit on the Transactions tab.")  # fmt: skip
+
+
+def test_an_owners_tag_is_changed_to_a_person_or_a_user_the_writer_sees(server, jane):
+    """S1.8.2: the owner's tag changed to a person of the household names them; to a user,
+    their own person."""
+    acct, lisa, _ = plan(jane)
+    john, _ = _john(server)
+    john_id = john.get("/ui/api/session").json()["user"]["id"]
+    tag_ = made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="100"))
+    tag_ = saved(change(jane, "Cntrb", tag_, contributor=f"person:{lisa['id']}"))
+    assert (tag_["contributor"], tag_["name"]) == (f"person:{lisa['id']}", "Lisa Doe")
+    tag_ = saved(change(jane, "Cntrb", tag_, contributor=f"user:{john_id}"))
+    assert (tag_["contributor"], tag_["name"]) == (f"person:{_me(john)}", "John")
+
+
+def test_a_qualified_expense_of_a_dollar_keeps_its_description_trimmed_or_none(jane):
+    """S1.8.3: an expense of a dollar, on the bound of more than zero, is kept; its
+    description is listed as typed, trimmed, and one left out is none."""
+    acct, _, _ = plan(jane)
+    made(make(jane, "QExpn", accountId=acct["id"], date="2026-08-15", kind="books", amount="1"))
+    made(make(jane, "QExpn", accountId=acct["id"], date="2026-08-16", kind="books",
+              description="  Calculus text ", amount="120"))  # fmt: skip
+    v = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"]
+    assert [(e["date"], e["amount"], e["description"]) for e in v] == [
+        ("2026-08-16", "120.00", "Calculus text"),
+        ("2026-08-15", "1.00", None),
+    ]
+
+
+def test_an_expense_is_changed_and_deleted_by_writers_of_its_529_only(server, jane):
+    """S10.3: shared to read, John sees the 529's expenses and neither changes nor deletes
+    one; shared to write, he changes it."""
+    acct, _, _ = plan(jane)
+    john, john_id = _john(server)
+    share(jane, "account", acct["id"], users={john_id: "read"})
+    e = made(make(jane, "QExpn", accountId=acct["id"], date="2026-08-15", kind="tuition",
+                  amount="4000"))  # fmt: skip
+    for r in (change(john, "QExpn", e, amount="1"), remove(john, "QExpn", e)):
+        assert r.status_code == 403, r.text
+        assert r.json()["errors"][0]["code"] == "share-read-only"
+    path = f"/ui/api/accounts/{acct['id']}/withdrawals"
+    assert [(x["id"], x["amount"]) for x in john.get(path).json()["expenses"]] == [
+        (e["id"], "4000.00")
+    ]
+    share(jane, "account", acct["id"], users={john_id: "write"})
+    assert saved(change(john, "QExpn", e, amount="4100"))["amount"] == "4100.00"
+
+
+def test_an_expenses_document_reads_as_it_does_among_the_readers_receipts(jane):
+    """S1.8.3, S9.3: a receipt kept with an expense is listed with it, and with the expense's
+    save, as the reader's receipts list it: what they may do with it and its link, and their
+    own tags on it."""
+    acct, _, _ = plan(jane)
+    e = made(make(jane, "QExpn", accountId=acct["id"], date="2026-08-15", kind="tuition",
+                  description="Fall tuition", amount="4000"))  # fmt: skip
+    rid = jane.post(
+        "/ui/api/receipts", files={"file": ("bill.pdf", b"%PDF-1.4 bill", "application/pdf")}
+    ).json()["id"]
+    saved(attach(jane, rid, e["id"], "expense"))
+    saved(edit(jane, "Rcpt", f"/ui/api/receipts/{rid}", tagIds=[tag(jane, "school")]))
+
+    def receipt() -> dict:
+        items = jane.get("/ui/api/receipts").json()["items"]
+        return next(r for r in items if r["id"] == rid)
+
+    [doc] = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"][0][
+        "documents"
+    ]
+    assert doc == receipt()
+    assert (doc["tags"], doc["access"]["writable"]) == (["school"], True)
+    assert [(x["kind"], x["itemId"], x["access"] is not None) for x in doc["links"]] == [
+        ("expense", e["id"], True)
+    ]
+    e = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"][0]
+    assert saved(change(jane, "QExpn", e, amount="4100"))["documents"] == [receipt()]
+
+
+def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_the_first(jane):
+    """S1.8.5: of the projections the reader sees, the Goal tab shows the beneficiary's
+    education one that is active, else the first made, past any other goal's; it counts the
+    others."""
+    acct, lisa, _ = plan(jane)
+    goal = f"/ui/api/accounts/{acct['id']}/goal"
+    sam = made(make(jane, "Persn", name="Sam", sex="male", birthYear=1980))
+    # Named to list ahead of the education ones: the reader's projections come by name.
+    made(make(jane, "Prjct", name="A retirement", goal="retirement",
+              builtOn={"kind": "typed", "amount": 1000},
+              inputs={"people": [{"personId": sam["id"], "retireAge": 65}],
+                      "contribution": {"amount": 0, "growth": 0}, "horizonAge": 95,
+                      "fees": 0.1}))  # fmt: skip
+    school = {
+        "goal": "education",
+        "builtOn": {"kind": "typed", "amount": 1000},
+        "inputs": {"beneficiary": {"kind": "person", "id": lisa["id"]}, "monthly": 0, "fees": 0.1},
+    }
+    ids = {}
+    # Made a minute apart, in the opposite order to their names.
+    for minutes, name in ((0, "Lisa's university"), (1, "Lisa's college")):
+        clock.fix(T0 + dt.timedelta(minutes=minutes))
+        ids[name] = made(make(jane, "Prjct", name=name, **school))["id"]
+    v = jane.get(goal).json()
+    assert (v["projection"]["name"], v["others"]) == ("Lisa's university", 1)
+    college = ids["Lisa's college"]
+    r = jane.post(f"/ui/api/projections/{college}/activate")
+    assert r.status_code == 200, r.text
+    v = jane.get(goal).json()
+    assert (v["projection"]["name"], v["others"]) == ("Lisa's college", 1)
