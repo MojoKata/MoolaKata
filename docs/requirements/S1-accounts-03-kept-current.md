@@ -15,8 +15,11 @@
       account that holds instruments the action, symbol, quantity, price and fees. A trade's
       cash takes the sign its action gives it (a buy's goes out, a sale's comes in) whatever
       sign the file writes, shares or coins moved in or out move no cash, and an asset in the
-      account's own currency is cash. A row of cash whose amount is blank (or whose debit and
-      credit both are) is refused, naming the row: a blank is never read as 0. The rows end at the first blank line below them: what
+      account's own currency is cash. A row is what its action says, else a deposit when its
+      amount is above 0 and a withdrawal otherwise; a written 0.00 is a $0 transaction, a
+      deposit when it is written in the credit column alone. A row of cash whose amount is
+      blank (or whose debit and credit both are) is refused, naming the row: a blank is never
+      read as 0. The rows end at the first blank line below them: what
       follows (a disclaimer, the time the file was downloaded) is left out, and the step says
       how many lines were. A security a CSV names by its symbol alone is a mutual fund when the
       symbol is five letters ending in X, a listed share when it is any other ticker, and in an

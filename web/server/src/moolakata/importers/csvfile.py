@@ -285,6 +285,8 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                 f"Row {n}: the date is not written as {mapping['dateFormat']}."
             ) from None
         try:
+            # Which side a $0 row's own column puts it on: money in for a credit alone.
+            side = 0
             if mapping.get("amount"):
                 written = amount(cell(r, "amount"))
                 value = written or Decimal(0)
@@ -292,8 +294,9 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                 credit, debit = amount(cell(r, "credit")), amount(cell(r, "debit"))
                 written = credit if debit is None else debit
                 value = (credit or Decimal(0)) - abs(debit or Decimal(0))
+                side = (credit is not None) - (debit is not None)
             if negate:
-                value = -value
+                value, side = -value, -side
             running = amount(cell(r, "balance"))
             quantity = amount(cell(r, "quantity"))
             price = amount(cell(r, "price"))
@@ -311,7 +314,7 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
         symbol = option or symbol
         # The action column, where the owner named one, says what a row is, with or without a
         # symbol column (S1.3.2); else its amount's sign does.
-        kind = _kind(cell(r, "action"), value)
+        kind = _kind(cell(r, "action"), value, side)
         if option:
             # An option is a contract (S3.2): its row says whether it opens or closes, or how
             # it ended; a plain buy or sell can't say which, so it is refused by name.
@@ -398,9 +401,11 @@ def _option_kind(action: str | None) -> str | None:
     return f"{side}-to-{end}" if side and end else None
 
 
-def _kind(action: str | None, value: Decimal) -> str:
+def _kind(action: str | None, value: Decimal, side: int = 0) -> str:
+    """The row's kind from its action's words, else its amount's sign; a $0 row is a deposit
+    when written in the credit column alone (`side` above 0), else a withdrawal."""
     a = (action or "").lower()
     for word, kind in ACTIONS:
         if word in a:
             return kind
-    return "deposit" if value > 0 else "withdrawal"
+    return "deposit" if value > 0 or (value == 0 and side > 0) else "withdrawal"

@@ -554,6 +554,27 @@ def test_a_bank_csvs_rows_are_read_whole():
     assert csvfile.read(data, m).rows == want
 
 
+def test_a_0_row_of_a_debit_and_credit_file_takes_its_columns_kind():
+    """S1.3.2: a written 0.00 is a $0 transaction; in a file of debit and credit columns its
+    column says which: a deposit when written as a credit alone, a withdrawal as a debit or as
+    both. A card's file read with its amounts turned turns the columns too."""
+    data = (
+        b"Date,Description,Debit,Credit\n"
+        b"2026-09-01,Rebate,,0.00\n"
+        b"2026-09-02,Fee waived,0.00,\n"
+        b"2026-09-03,Adjustment,0.00,0.00\n"
+    )
+    m = csvfile.propose(data)["mapping"]
+    assert (m["debit"], m["credit"]) == ("Debit", "Credit")
+    assert [(r.kind, r.amount) for r in csvfile.read(data, m).rows] == [
+        ("deposit", D(0)),
+        ("withdrawal", D(0)),
+        ("withdrawal", D(0)),
+    ]
+    turned = csvfile.read(data, {**m, "negateAmounts": True}).rows
+    assert [r.kind for r in turned] == ["withdrawal", "deposit", "withdrawal"]
+
+
 def test_a_trade_historys_rows_are_read_whole():
     """S1.3.2: a trade's cash takes its action's sign (a buy's and a fee's out), shares or
     coins moved in or out and coins received as income move no cash (S8.5), and the account's
