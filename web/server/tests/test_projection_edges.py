@@ -56,6 +56,8 @@ PENSION = {"person": 0, "fromAge": 67, "monthly": 1}
 US = "overrides.classes.usStocks"
 TYPED = {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
 SPENT = {"monthly": 0, "fees": 0.1}  # a goal saving nothing more, at the usual fees
+# An education goal's school as the form sends it: from 18, four years, at the public average.
+SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
 
 
 def _named(c, inputs: dict) -> dict:
@@ -266,7 +268,7 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, wor
         gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
         who = {"kind": "person", "id": gift["personId"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-                 inputs={"beneficiary": who, **SPENT, **inputs})  # fmt: skip
+                 inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
     refused(r, field)
     assert r.json()["errors"][0]["message"] == words
 
@@ -287,7 +289,7 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
     gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
     who = {"kind": "person", "id": gift["personId"]}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-             inputs={"beneficiary": who, **SPENT, **inputs})  # fmt: skip
+             inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
     if field is None:
         made(r)
     else:
@@ -409,7 +411,7 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     given = {
         "retirement": RETIRE,
         "savings": {"target": 1000, "date": "2030-01-01", **SPENT},
-        "education": SPENT,
+        "education": {**SCHOOLING, **SPENT},
     }[goal]
     inputs = _named(jane, {**given, key: "2030-01-01"})
     if goal == "education":
@@ -459,8 +461,8 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
     without one it is refused, naming them, never read from a stand-in."""
     kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-             inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SPENT,
-                     "until": {"age": 10}})  # fmt: skip
+             inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
+                     **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
     refused(r, "inputs.until.age")
     assert r.json()["errors"][0]["message"] == "Kid Doe's birth year isn't set: choose a date."
 
@@ -471,7 +473,7 @@ def test_an_education_goal_saves_until_a_date_before_school(jane):
     who = {"kind": "person", "id": gift["personId"]}
     until = {"date": "2030-01-01"}
     p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-                  inputs={"beneficiary": who, **SPENT, "until": until}))  # fmt: skip
+                  inputs={"beneficiary": who, **SCHOOLING, **SPENT, "until": until}))  # fmt: skip
     assert p["inputs"]["until"] == {"date": "2030-01-01"}
 
 
@@ -523,7 +525,7 @@ def test_an_education_goal_saves_until_the_age_given(jane):
     gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
     who = {"kind": "person", "id": gift["personId"]}
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
-    goal = {"beneficiary": who, "monthly": 300, "fees": 0.1}
+    goal = {"beneficiary": who, **SCHOOLING, "monthly": 300, "fees": 0.1}
     full = _median(jane, "education", goal, cash)
     early = _median(jane, "education", {**goal, "until": {"age": 12}}, cash)
     # Lisa is 12 in 2030: nothing goes in from then.
@@ -665,7 +667,8 @@ def test_the_inputs_the_form_sends_are_taken(jane):
     assert r.status_code == 200, r.text
     assert r.json()["result"]["assumptions"]["inflation"] == 3
     r = _retire(jane, {**TYPED, "allocation": {"usStocks": 100, "cash": 0}},
-                withdrawal={"method": "percent"}, bitcoinModel="stockToFlow")  # fmt: skip
+                withdrawal={"method": "percent", "percent": 4},
+                bitcoinModel="stockToFlow")  # fmt: skip
     assert r.status_code == 200, r.text
 
 
@@ -725,7 +728,7 @@ def test_its_figures_go_out_in_cents(server, jane, closes):
 def test_an_education_answer_goes_out_in_cents(jane):
     who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-             inputs={"beneficiary": who, "firstYear": 2031, "costBasis": "typed",
+             inputs={"beneficiary": who, **SCHOOLING, "firstYear": 2031, "costBasis": "typed",
                      "cost": 23456.789, "monthly": 100.5, "fees": 0.1})  # fmt: skip
     a = made(r)["result"]["answer"]
     money = [a["costToday"], *a["costs"], a["atStart"], a["needed"], a["monthly"]]
@@ -1505,9 +1508,9 @@ def test_one_active_education_plan_per_beneficiary(jane):
     gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
     lisa = {"kind": "person", "id": gift["personId"]}
     goal = {"name": "College", "goal": "education", "builtOn": TYPED}
-    a = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SPENT}))
-    b = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SPENT}))
-    other = made(make(jane, "Prjct", **goal, inputs={"beneficiary": lisa, **SPENT}))
+    a = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
+    b = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
+    other = made(make(jane, "Prjct", **goal, inputs={"beneficiary": lisa, **SCHOOLING, **SPENT}))
     for p in (a, other):
         assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
     assert _replaces(jane, b) == [{"id": a["id"], "name": "College", "accounts": []}]
@@ -1558,18 +1561,21 @@ def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
     college = {"name": "College", "goal": "education", "builtOn": TYPED}
     for user in ("jane", "john"):
         who = {"kind": "user", "id": users[user].id}
-        r = make(jane, "Prjct", **college, inputs={"beneficiary": who, **SPENT})
+        r = make(jane, "Prjct", **college, inputs={"beneficiary": who, **SCHOOLING, **SPENT})
         refused(r, "inputs.beneficiary", "beneficiary-invalid")
     # A person's id is text: one given in a list, though naming her, is refused too.
     listed = {"kind": "person", "id": [users["jane"].personId]}
-    r = make(jane, "Prjct", **college, inputs={"beneficiary": listed, **SPENT})
+    r = make(jane, "Prjct", **college, inputs={"beneficiary": listed, **SCHOOLING, **SPENT})
     refused(r, "inputs.beneficiary", "beneficiary-invalid")
     assert r.json()["errors"][0]["message"] == "Choose who it is for."
     me = {"kind": "person", "id": users["jane"].personId}
-    p = made(make(jane, "Prjct", **college, inputs={"beneficiary": me, **SPENT}))
+    p = made(make(jane, "Prjct", **college, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
     assert p["result"]["answer"]["name"] == users["jane"].displayName
     r = change(
-        jane, "Prjct", p, inputs={"beneficiary": {"kind": "user", "id": users["jane"].id}, **SPENT}
+        jane,
+        "Prjct",
+        p,
+        inputs={"beneficiary": {"kind": "user", "id": users["jane"].id}, **SCHOOLING, **SPENT},
     )
     refused(r, "inputs.beneficiary", "beneficiary-invalid")
 
@@ -1829,15 +1835,12 @@ def test_a_writer_choosing_without_a_kind_is_refused_though_its_accounts_are_the
 
 def test_only_accounts_it_was_built_on_stay_for_a_writer_who_moves_it_onto_accounts(server, jane):
     """S6.1: the accounts a writer doesn't see stay only when it was built on accounts; one
-    built on a typed amount and moved onto accounts is built on those they chose, whatever
-    else its amount was saved with."""
+    built on a typed amount and moved onto accounts is built on those they chose."""
     from edits import share
     from test_accounts import new_account
 
     joint = new_account(jane, name="Joint savings", type="savings")
-    own = new_account(jane, name="Jane's savings", type="savings")
-    typed = {"kind": "typed", "amount": "1000", "ids": [own["id"]]}
-    p = _saving(jane, "House", typed)
+    p = _saving(jane, "House", {"kind": "typed", "amount": "1000"})
     john = make_user(server, "john")
     assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
     assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
@@ -2188,7 +2191,7 @@ def test_only_its_owner_asks_what_making_it_active_replaces(server, jane):
 GIVEN = {
     "retirement": RETIRE,
     "savings": {"target": 1000, "date": "2028-01-01", "monthly": 100, "fees": 0.1},
-    "education": {"firstYear": 2031, "monthly": 100, "fees": 0.1},
+    "education": {"firstYear": 2031, **SCHOOLING, "monthly": 100, "fees": 0.1},
 }  # fmt: skip
 BLANK = object()  # the key left out
 
@@ -2199,12 +2202,14 @@ BLANK = object()  # the key left out
     [("retirement", "contribution.amount"), ("retirement", "contribution.growth"),
      ("retirement", "horizonAge"), ("retirement", "fees"), ("savings", "monthly"),
      ("savings", "fees"),
-     ("education", "monthly"), ("education", "fees")],
+     ("education", "monthly"), ("education", "fees"), ("education", "startAge"),
+     ("education", "schoolYears"), ("education", "costBasis")],
 )  # fmt: skip
 def test_a_blank_the_model_would_read_as_0_or_its_default_is_refused(jane, goal, path, blank):
-    """R3.11: a contribution and its growth, a monthly saving, the fees and the age a
-    retirement runs to are each refused blank at their field, never read as 0 or the default;
-    made or changed."""
+    """R3.11: a contribution and its growth, a monthly saving, the fees, the age a retirement
+    runs to, and an education goal's age school starts, years of school and cost basis are
+    each refused blank at their field, never read as 0 or the default (18, 4, the public
+    average); made or changed."""
     import copy
 
     inputs = _named(jane, copy.deepcopy(GIVEN[goal]))
@@ -2658,7 +2663,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"date": "2127-01-01"}, "date", "date-invalid", "A date within 100 years."),
         ({"startAge": 41}, "startAge", BAD, "Between 3 and 40."),
         ({"schoolYears": 13}, "schoolYears", BAD, "Between 1 and 12."),
-        ({"cost": 1_000_001}, "cost", BAD, "Zero or more."),
+        ({"costBasis": "typed", "cost": 1_000_001}, "cost", BAD, "Zero or more."),
         ({"firstYear": 2024}, "firstYear", BAD, "A year within the next 100."),
         ({"firstYear": 2127}, "firstYear", BAD, "A year within the next 100."),
     ],
@@ -2669,7 +2674,7 @@ def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
     if inputs.keys() & SCHOOL:
         me = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-                 inputs={"beneficiary": me, **SPENT, **inputs})  # fmt: skip
+                 inputs={"beneficiary": me, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
     elif inputs.keys() & {"date", "monthly"}:
         r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
                  inputs={**SAVING, **inputs})  # fmt: skip
@@ -2741,7 +2746,7 @@ def test_each_figure_on_its_bounds_is_taken(jane, goal, inputs):
     else:
         if goal == "education":
             me = jane.get("/ui/api/profile").json()["personId"]
-            inputs = {"beneficiary": {"kind": "person", "id": me}, **inputs}
+            inputs = {"beneficiary": {"kind": "person", "id": me}, **SCHOOLING, **inputs}
         r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs)
     made(r)
 
@@ -2755,11 +2760,6 @@ def test_people_that_arent_a_list_are_refused_at_people_never_a_server_error(jan
     assert ("inputs.people", BAD, "One person, or a couple.") in got
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: people that aren't a list are refused at a retirement age for each"
-    " of their characters too, and a group of them is a server error (GH #710)",
-)
 @pytest.mark.parametrize("people", ["Jo", {"a": 1}], ids=["text", "group"])
 def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     """S6.2.1, R3.11: people that aren't a list are refused whole at their field, once, as a
@@ -2768,6 +2768,52 @@ def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
     assert got == [("inputs.people", BAD, "One person, or a couple.")]
+
+
+EXTRA = ("invalid-extra-forbidden", "Extra inputs are not permitted")
+
+
+@pytest.mark.parametrize(
+    ("goal", "built", "inputs", "field"),
+    [
+        ("savings", {**TYPED, "ids": ["Acct_x"]}, {}, "builtOn.ids"),
+        ("savings", {**TYPED, "id": "Portf_x"}, {}, "builtOn.id"),
+        ("retirement", TYPED, {"until": {"date": "2030-01-01", "person": 0}},
+         "inputs.until.person"),
+        ("savings", TYPED, {"until": {"date": "2027-01-01", "personId": "@me"}},
+         "inputs.until.personId"),
+        ("retirement", TYPED, {"withdrawal": {"method": "fourPercent", "amount": 1}},
+         "inputs.withdrawal.amount"),
+        ("retirement", TYPED, {"withdrawal": {"method": "fixed", "amount": 1, "percent": 4}},
+         "inputs.withdrawal.percent"),
+        ("retirement", TYPED, {"withdrawal": {"method": "percent", "percent": 4, "amount": 1}},
+         "inputs.withdrawal.amount"),
+        ("education", TYPED, {"costBasis": "public", "cost": 100}, "inputs.cost"),
+        ("education", TYPED, {"costBasis": "private", "cost": 100}, "inputs.cost"),
+    ],
+    ids=["typed-ids", "typed-portfolio", "date-person", "date-personId", "4%-amount",
+         "fixed-percent", "percent-amount", "public-cost", "private-cost"],
+)  # fmt: skip
+def test_a_field_its_kind_doesnt_have_is_refused_at_it(jane, goal, built, inputs, field):
+    """R3.11 (GH #755): a save sending a field its chosen kind doesn't have is refused at that
+    field, never taken and kept unread: a typed amount names no accounts or portfolio, an end
+    of saving on a date names no one, a rule of withdrawal reads only its own figure, a
+    shipped average no typed cost. Once refused, nothing is saved."""
+    if goal == "retirement":
+        r = _retire(jane, built, **inputs)
+    else:
+        me = jane.get("/ui/api/profile").json()["personId"]
+        given = (
+            {"beneficiary": {"kind": "person", "id": me}, **SCHOOLING, **SPENT}
+            if goal == "education"
+            else SAVING
+        )
+        r = make(jane, "Prjct", name="Kind", goal=goal, builtOn=built,
+                 inputs=_named(jane, {**given, **inputs}))  # fmt: skip
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert got == [(field, *EXTRA)]
+    assert jane.get("/ui/api/projections").json()["items"] == []
 
 
 def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(server, jane):
@@ -2991,9 +3037,9 @@ def test_a_retirement_saves_until_the_year_before_it_and_runs_two_years_at_least
 
 
 def test_a_retirement_saving_until_a_date_reads_no_ones_age(server, jane):
-    """S6.1.2: an end of saving on a date is that date's, whoever else the end names: a
-    person beside it, which a save doesn't check, is passed over."""
-    p = made(_retire(jane, until={"date": "2030-01-01", "person": 1}, runs=100))
+    """S6.1.2: an end of saving on a date is that date's, part of its year counting; it names
+    no one (a person beside it is refused, `test_a_field_its_kind_doesnt_have_is_refused_at_it`)."""
+    p = made(_retire(jane, until={"date": "2030-01-01"}, runs=100))
     plan = _prepared(server, p)[0].plan
     span = (dt.date(2030, 1, 1) - T0.date()).days / 365.25
     assert plan.contribute_years == 4
@@ -3007,8 +3053,9 @@ def test_an_education_plan_pays_schools_costs_from_its_start(server, jane):
     _my_assumptions(jane, educationInflation=6)
     who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
     p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-                  inputs={"beneficiary": who, "firstYear": 2031, "schoolYears": 4,
-                          "costBasis": "typed", "cost": 20000, "monthly": 100, "fees": 0.1,
+                  inputs={"beneficiary": who, "firstYear": 2031, "startAge": 18,
+                          "schoolYears": 4, "costBasis": "typed", "cost": 20000,
+                          "monthly": 100, "fees": 0.1,
                           "runs": 100}))  # fmt: skip
     prep, _ = _prepared(server, p)
     plan = prep.plan
@@ -3063,11 +3110,6 @@ def test_a_bitcoin_model_draws_a_path_only_for_bitcoin_held(
         assert prep.plan.crypto_path[0] == 1.0 and len(prep.plan.crypto_path) == prep.plan.years
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an income missing whose it is, its age or its amount is saved, and"
-    " read as the first person's, age 67 or $0 a month (R3.11)",
-)
 @pytest.mark.parametrize("key", ["person", "fromAge", "monthly"])
 def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, key):
     """S6.2.1, R3.11: each income is whose it is, the age it starts at and its amount a month,
@@ -3077,11 +3119,6 @@ def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, ke
     refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a withdrawal saved without its rule, or a percentage one without its"
-    " percent, is read as the 4% rule or as 4% (R3.11)",
-)
 @pytest.mark.parametrize(
     ("withdrawal", "field"),
     [({"amount": 70000}, "withdrawal.method"), ({"method": "percent"}, "withdrawal.percent")],
@@ -3224,36 +3261,38 @@ def test_an_education_plan_pays_for_its_years_of_school_at_their_cost(server, ja
     assert got == {"name": "Lisa Doe", "birthYear": 2018, **school}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a typed cost per year left out or blank is saved, and read as $0 a"
-    " year (R3.11)",
-)
 @pytest.mark.parametrize("cost", [BLANK, None], ids=["missing", "null"])
 def test_a_typed_cost_per_year_left_out_or_blank_is_refused(jane, cost):
     """S6.2.2, R3.11: a cost per year typed is given: one left out or blank is refused at its
     field, never read as nothing a year, every year of school paid for already."""
     who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
-    inputs = {"beneficiary": who, "firstYear": 2031, "costBasis": "typed", **SPENT}
+    inputs = {"beneficiary": who, **SCHOOLING, "firstYear": 2031, "costBasis": "typed", **SPENT}
     if cost is not BLANK:
         inputs["cost"] = cost
     refused(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                  inputs=inputs), "inputs.cost")  # fmt: skip
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an education plan for a beneficiary with no birth year and no first"
-    " year of school is saved, school starting eight years on (R3.11)",
-)
 def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     """S6.2.2, R3.11: the first year of school is given, or the beneficiary's birth year gives
-    it: with neither it is refused, naming them, never read from a stand-in."""
+    it: with neither it is refused at who it is for, naming them, never read from a stand-in;
+    their birth year cleared once saved, it says so in place of its figures."""
     kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
-    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-             inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SPENT})  # fmt: skip
+    inputs = {"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING, **SPENT}
+    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED, inputs=inputs)
+    words = "Kid Doe's birth year isn't set: it is set on Gifts › People."
     assert r.status_code == 422, r.text
-    assert any("Kid Doe's birth year isn't set" in e["message"] for e in r.json()["errors"])
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert got == [("inputs.beneficiary", "input-invalid", words)]
+    made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+              inputs={**inputs, "firstYear": 2040}))  # fmt: skip
+    kid = saved(change(jane, "Persn", kid, birthYear=2020))
+    p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED, inputs=inputs))
+    assert p["result"]["answer"]["firstYear"] == 2038
+    saved(change(jane, "Persn", kid, birthYear=None))
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert got["result"]["unready"] == [{"field": "inputs.beneficiary", "message": words}]
+    assert (got["result"]["answer"], got["headline"]) == (None, words)
 
 
 def _college(c, cost: float, held: float = 1000, **inputs) -> dict:
@@ -3265,9 +3304,10 @@ def _college(c, cost: float, held: float = 1000, **inputs) -> dict:
     cash = {"kind": "typed", "amount": held, "allocation": {"cash": 100}}
     sure = {"overrides": {"classes": {"cash": {"return": 5, "volatility": 0}}}}
     return made(make(c, "Prjct", name="College", goal="education", builtOn=cash,
-                     inputs={"beneficiary": who, "firstYear": 2028, "schoolYears": 2,
-                             "costBasis": "typed", "cost": cost, "monthly": 0, "fees": 1,
-                             "runs": 100, **sure, **inputs}))  # fmt: skip
+                     inputs={"beneficiary": who, "firstYear": 2028, "startAge": 18,
+                             "schoolYears": 2, "costBasis": "typed", "cost": cost,
+                             "monthly": 0, "fees": 1, "runs": 100, **sure,
+                             **inputs}))  # fmt: skip
 
 
 def test_an_education_answer_weighs_schools_costs_against_the_balance_at_its_start(jane):

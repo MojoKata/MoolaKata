@@ -154,11 +154,11 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
             share = part * (plan.contribute_part if t == plan.contribute_years else 1.0)
             bal = bal + plan.contribution * (1 + plan.contribution_growth) ** (t - 1) * share
         if plan.withdraw_from is not None and t >= plan.withdraw_from:
-            method = plan.withdrawal.get("method", "fourPercent")
+            method = plan.withdrawal["method"]
             if method == "costs":
                 # An education goal: each year of school's cost, rising with its own
                 # inflation, until school ends; whatever is left over stays.
-                if t < plan.withdraw_from + int(plan.withdrawal.get("years", 4)):
+                if t < plan.withdraw_from + plan.withdrawal["years"]:
                     cost = plan.withdrawal["amount"] * (1 + plan.withdrawal["growth"]) ** t
                     bal = bal - cost
                     alive &= bal >= -0.005
@@ -166,14 +166,14 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
                 path[:, t] = bal
                 continue
             if method == "percent":
-                need = bal * plan.withdrawal.get("percent", 4.0) / 100
+                need = bal * plan.withdrawal["percent"] / 100
             else:
                 if first_withdrawal is None:
                     # The 4% rule: 4% of the balance at retirement, then rising with prices.
                     first_withdrawal = (
                         bal * 0.04 / prices
                         if method == "fourPercent"
-                        else np.full(runs, float(plan.withdrawal.get("amount", 0.0)))
+                        else np.full(runs, float(plan.withdrawal["amount"]))
                     )
                 need = first_withdrawal * prices
             income = sum(

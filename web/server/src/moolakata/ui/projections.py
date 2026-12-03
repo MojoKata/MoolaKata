@@ -154,6 +154,16 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
     return p, perms
 
 
+# What each kind of base reads (S6.1.1).
+BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "allocation"}}
+
+
+def _extra(field: str) -> FieldError:
+    """A field the input's kind doesn't read, refused as the API's models refuse one they
+    don't know, never kept unread (R3.11)."""
+    return FieldError(field, "invalid-extra-forbidden", "Extra inputs are not permitted")
+
+
 def _check(
     s, user_id: str, name, goal, built, inputs, kept=None, kept_people=()
 ) -> list[FieldError]:
@@ -168,7 +178,12 @@ def _check(
         )
     if built is not None:
         kind = built.get("kind")
-        if kind not in ("accounts", "portfolio", "typed"):
+        if kind in BUILT_ON:
+            # A field its kind doesn't have is refused at it, never kept unread (R3.11).
+            errors += [
+                _extra(f"builtOn.{k}") for k in sorted(built.keys() - {"kind"} - BUILT_ON[kind])
+            ]
+        if kind not in BUILT_ON:
             errors.append(FieldError("builtOn", "built-on-invalid", "Choose what it is built on."))
         elif kind == "typed":
             if not _amount(built.get("amount")):
@@ -203,6 +218,13 @@ def _check(
     # The one it already names stays, seen by the user or not (R3.14).
     if (goal == "education" or who is not None) and not (who and who == kept):
         errors += _check_beneficiary(s, user_id, who)
+    if goal == "education" and inputs.get("firstYear") is None and isinstance(who, dict):
+        # Without a first year of school given, their birth year gives it; one not set is
+        # refused by name, never stood in for (S6.2.2, R3.11).
+        row = projections.person_row(s, who.get("id"))
+        if row is not None and row.birthYear is None:
+            words = projections.no_birth_year(row)
+            errors.append(FieldError("inputs.beneficiary", "input-invalid", words))
     # What reads the people themselves, once the inputs are each of their kind.
     if goal == "retirement" and not errors:
         errors += _check_people(s, user_id, inputs, kept_people)
@@ -282,7 +304,7 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
             words = f"{school['name']}'s birth year isn't set: choose a date."
             return [FieldError("inputs.until.age", "input-invalid", words)]
-        if until["age"] >= int(inputs.get("startAge") or 18):
+        if until["age"] >= int(inputs["startAge"]):
             return [FieldError("inputs.until.age", "input-invalid", "Before school starts.")]
     elif dt.date.fromisoformat(until["date"]) >= dt.date(school["firstYear"], 9, 1):
         return [FieldError("inputs.until.date", "input-invalid", "Before school starts.")]
@@ -428,6 +450,9 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
     if len(keys) != 1 or set(until) - allowed:
         e.append(FieldError(at, "input-invalid", "An age or a date."))
         return
+    if "date" in until:
+        # A date names no one: whose age is read only beside an age (R3.11).
+        e += [_extra(f"{at}.{k}") for k in sorted(set(until) - {"date"})]
     year = clock.today().year
     if "age" in until:
         age = until["age"]
@@ -464,6 +489,9 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         e.append(FieldError(f"{at}.date", "date-invalid", "A date within 100 years."))
 
 
+# What each rule of withdrawal reads beside its name (S6.2.1).
+WITHDRAWALS = {"fourPercent": set(), "fixed": {"amount"}, "percent": {"percent"}}
+
 # What each goal type reads of its inputs (S6.1, S6.2, S6.3): any other key is refused, as the
 # API's models refuse a field they don't know, never kept unread.
 COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until"}
@@ -477,10 +505,7 @@ KEYS = {
 
 def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     unread = [k for k in inputs if goal in KEYS and k not in KEYS[goal]]
-    extra = [
-        FieldError(f"inputs.{k}", "invalid-extra-forbidden", "Extra inputs are not permitted")
-        for k in unread
-    ]
+    extra = [_extra(f"inputs.{k}") for k in unread]
     # Refused whole: what an unread key holds isn't judged too.
     inputs = {k: v for k, v in inputs.items() if k not in unread}
     e: list[FieldError] = []
@@ -496,18 +521,28 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     ):
         _num(inputs, path, lo, hi, e, words, asked=path in reads)
     _num(inputs, "target", 0, MOST, e, "Zero or more.", asked="target" in reads)
-    _num(inputs, "startAge", 3, 40, e, "Between 3 and 40.")
-    _num(inputs, "schoolYears", 1, 12, e, "Between 1 and 12.")
-    _num(inputs, "cost", 0, 1_000_000, e, "Zero or more.")
-    if inputs.get("costBasis") not in (None, "public", "private", "typed"):
+    # An education goal's school is the age it starts, its years and the cost of a year, each
+    # given (S6.2.2): one left out is refused, never read as 18, 4 or the public average.
+    school = goal == "education"
+    _num(inputs, "startAge", 3, 40, e, "Between 3 and 40.", asked=school)
+    _num(inputs, "schoolYears", 1, 12, e, "Between 1 and 12.", asked=school)
+    basis = inputs.get("costBasis")
+    if (basis is not None or school) and basis not in ("public", "private", "typed"):
         e.append(FieldError("inputs.costBasis", "input-invalid", "Public, private or typed."))
-    listed = inputs.get("people") or []
-    for i, _ in enumerate(listed):
+    if basis in ("public", "private") and "cost" in inputs:
+        # A shipped average reads no typed cost (R3.11).
+        e.append(_extra("inputs.cost"))
+    else:
+        _num(inputs, "cost", 0, 1_000_000, e, "Zero or more.", asked=basis == "typed")
+    # People that aren't a list are refused whole below, nothing in them read; each in a list
+    # is a group (`_shape`).
+    listed = inputs["people"] if isinstance(inputs.get("people"), list) else []
+    for i, person in enumerate(listed):
         # Each person's retirement age is read as given: a blank is refused, never read as 65
         # (R3.11); the field's default link fills that in. More than a couple is refused whole.
         _num(inputs, f"people.{i}.retireAge", 30, 90, e, "Between 30 and 90.",
              asked=goal == "retirement" and len(listed) <= 2)  # fmt: skip
-        age = listed[i].get("retireAge") if isinstance(listed[i], dict) else None
+        age = person.get("retireAge")
         if isinstance(age, float) and 30 <= age <= 90 and not age.is_integer():
             e.append(FieldError(f"inputs.people.{i}.retireAge", "input-invalid",
                                 "A whole number of years."))  # fmt: skip
@@ -556,24 +591,28 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
         whose = max(1, len(people))
         for i, item in enumerate(income):
             at = f"income.{i}"
-            _num(inputs, f"{at}.person", 0, whose - 1, e, "One of the people.", required=True)
-            _num(inputs, f"{at}.fromAge", 0, 120, e, "Between 0 and 120.", required=True)
-            _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "Zero or more.", required=True)
+            # Whose it is, the age it starts at and its amount a month are each given (S6.2.1).
+            _num(inputs, f"{at}.person", 0, whose - 1, e, "One of the people.", asked=True)
+            _num(inputs, f"{at}.fromAge", 0, 120, e, "Between 0 and 120.", asked=True)
+            _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "Zero or more.", asked=True)
             if not isinstance(item.get("inflates", True), bool):
                 e.append(FieldError(f"inputs.{at}.inflates", "input-invalid", "Yes or no."))
             if not isinstance(item.get("label", ""), str):
                 e.append(FieldError(f"inputs.{at}.label", "input-invalid", "A name."))
-    withdrawal = inputs.get("withdrawal") or {}
-    w = withdrawal.get("method")
-    if w is not None and w not in ("fourPercent", "fixed", "percent"):
-        e.append(FieldError("inputs.withdrawal.method", "input-invalid", "Choose a rule."))
-    if w == "fixed":
-        # A fixed withdrawal is the amount typed, never none for a blank (R3.11).
-        if withdrawal.get("amount") is None:
-            e.append(FieldError("inputs.withdrawal.amount", "input-invalid", "Zero or more."))
-        _num(inputs, "withdrawal.amount", 0, 10_000_000, e, "Zero or more.")
-    elif w == "percent":
-        _num(inputs, "withdrawal.percent", 0, 100, e, "Between 0% and 100%.", required=True)
+    # No withdrawal is the 4% rule (S6.2.1). One given is its rule and what that rule reads,
+    # each given, never read as the 4% rule or as 4%; any other figure is refused (R3.11).
+    withdrawal = inputs.get("withdrawal")
+    if withdrawal is not None:
+        w = withdrawal.get("method")
+        if w not in WITHDRAWALS:
+            e.append(FieldError("inputs.withdrawal.method", "input-invalid", "Choose a rule."))
+        else:
+            e += [_extra(f"inputs.withdrawal.{k}")
+                  for k in sorted(withdrawal.keys() - {"method"} - WITHDRAWALS[w])]  # fmt: skip
+        if w == "fixed":
+            _num(inputs, "withdrawal.amount", 0, 10_000_000, e, "Zero or more.", asked=True)
+        elif w == "percent":
+            _num(inputs, "withdrawal.percent", 0, 100, e, "Between 0% and 100%.", asked=True)
     _check_overrides(inputs.get("overrides") or {}, e)
     _check_until(inputs, goal, people, e)
     if inputs.get("bitcoinModel") not in (None, "", *(m for m, _ in assumptions.BITCOIN_MODELS)):

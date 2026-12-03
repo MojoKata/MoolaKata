@@ -126,8 +126,8 @@ def test_an_education_projection_keeps_its_beneficiary_made_or_changed(jane):
     me = jane.get("/ui/api/profile").json()["personId"]
     body = {"name": "College", "goal": "education",
             "builtOn": {"kind": "typed", "amount": 1000, "allocation": {"bonds": 100}},
-            "inputs": {"startAge": 18, "schoolYears": 4, "cost": 20000, "monthly": 0,
-                       "fees": 0.1}}  # fmt: skip
+            "inputs": {"startAge": 18, "schoolYears": 4, "costBasis": "typed", "cost": 20000,
+                       "monthly": 0, "fees": 0.1}}  # fmt: skip
     r = make(jane, "Prjct", **body)
     assert r.status_code == 422
     assert [e["field"] for e in r.json()["errors"]] == ["inputs.beneficiary"]

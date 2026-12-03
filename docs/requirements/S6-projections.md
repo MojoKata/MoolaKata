@@ -41,8 +41,10 @@
       inflation, added and removed as rows. The answer: the **chance the money lasts** to the
       horizon (age 95 by default), and the balance by age.
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
-      birth year gives the first year of school, which starts on Sep 1; contributions go on
-      until then. The user sets the years of school and the yearly cost in today's dollars:
+      birth year and the age school starts give the first year of school, which starts on
+      Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
+      and while it is unset the projection says so in place of its figures. The user sets the
+      age school starts, the years of school and the yearly cost in today's dollars:
       typed, or a shipped average of tuition, fees, room and board for public four-year
       (in-state) and private nonprofit four-year colleges, from the National Center for
       Education Statistics' *Digest of Education Statistics* (table 330.10, public domain,

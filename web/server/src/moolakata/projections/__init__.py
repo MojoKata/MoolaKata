@@ -437,21 +437,16 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         retire_year = max(x["birthYear"] + x["retireAge"] for x in people)
         retire_index = max(1, retire_year - year)
         until = inputs.get("until")
-        whose = until.get("person", 0) if isinstance(until, dict) else 0
-        contribute_years, contribute_part = _until(
-            until,
-            retire_index - 1 if retire_index > 1 else 0,
-            1.0,
-            today,
-            people[min(int(whose), len(people) - 1)]["birthYear"],
-        )
+        # An age is one of its people's, `person`; a date names no one (S6.1.2).
+        aged = isinstance(until, dict) and "age" in until
+        born = people[until["person"]]["birthYear"] if aged else None
+        contribute_years, contribute_part = _until(until, retire_index - 1, 1.0, today, born)
         income = []
+        # Whose each income is, the age it starts at and its amount are given (S6.2.1, R3.11).
         for item in inputs.get("income") or []:
-            who = people[min(int(item.get("person", 0)), len(people) - 1)]
-            start = max(1, who["birthYear"] + int(item.get("fromAge", 67)) - year)
-            income.append(
-                (start, float(item.get("monthly", 0)) * 12, bool(item.get("inflates", True)))
-            )
+            who = people[item["person"]]
+            start = max(1, who["birthYear"] + int(item["fromAge"]) - year)
+            income.append((start, float(item["monthly"]) * 12, bool(item.get("inflates", True))))
         withdrawal = inputs.get("withdrawal") or {"method": "fourPercent"}
     elif p.goal == "education":
         school = education_school(s, inputs, year)
@@ -629,24 +624,35 @@ def education_school(s: Session, inputs: dict, year: int) -> dict:
     starts, the years of it, and the cost of a year in today's dollars (typed, or a shipped
     average)."""
     from ..store.entities.education import Person
+    from ..store.entities.users import User
 
     # The person it names, a save checked, seen by the reader or not: their name shown, their
     # birth year used for when school starts (R3.14). A person is only ever soft-deleted.
-    q = select(Person.name, Person.birthYear).where(Person.id == inputs["beneficiary"]["id"])
-    name, birth = s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
-    start_age = int(inputs.get("startAge") or 18)
-    first = int(inputs.get("firstYear") or 0) or ((birth or year - 10) + start_age)
-    basis = inputs.get("costBasis") or "public"
+    q = (
+        select(Person.name, Person.birthYear, User.id.label("userId"))
+        .outerjoin(User, User.personId == Person.id)
+        .where(Person.id == inputs["beneficiary"]["id"])
+    )
+    row = s.execute(scoping.unscoped(q, "an education projection's beneficiary")).one()
+    # Each is given, a save refusing one left out (S6.2.2, R3.11); the first year of school
+    # is given, or their birth year gives it, never a stand-in for it.
+    if inputs.get("firstYear") is not None:
+        first = int(inputs["firstYear"])
+    elif row.birthYear is None:
+        raise Unready([{"field": "inputs.beneficiary", "message": no_birth_year(row)}])
+    else:
+        first = row.birthYear + int(inputs["startAge"])
+    basis = inputs["costBasis"]
     if basis in ("public", "private"):
         figure = "collegePublic" if basis == "public" else "collegePrivate"
         cost = float(taxtables.figures(s, year)[figure])
     else:
-        cost = float(inputs.get("cost") or 0)
+        cost = float(inputs["cost"])
     return {
-        "name": name,
-        "birthYear": birth,
+        "name": row.name,
+        "birthYear": row.birthYear,
         "firstYear": first,
-        "years": max(1, int(inputs.get("schoolYears") or 4)),
+        "years": int(inputs["schoolYears"]),
         "cost": cost,
         "basis": basis,
     }
