@@ -615,6 +615,36 @@ def test_a_brokerage_save_refuses_what_isnt_its_statement(server, jane):
     assert _refused(r)[0:3] == (404, None, "upload-gone")
 
 
+def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server, jane):
+    """S1.3.3.8.2, R3.11: a position is kept by its name, so one sent blank (only a crafted
+    request sends one) is refused at Save, named by the symbol it was sent with, else by the
+    symbol or CUSIP its statement line was read with, and nothing is saved."""
+    a = new_account(jane, name="Individual Brokerage", type="brokerage", institution="Schwab")
+    pdf = text_pdf(SCHWAB.replace("AAPL APPLE INC", "037833100 APPLE INC").splitlines())
+    review = _import(jane, a["id"], pdf)["result"]
+    url = f"/ui/api/imports/{review['uploadId']}/brokerage"
+    body = {"periodStart": "2026-09-01", "periodEnd": "2026-09-30"}
+    sent = [
+        {k: p[k] for k in ("label", "symbol", "quantity", "price", "marketValue", "cash")}
+        for p in review["positions"]
+    ]
+
+    def blank(i: int, **change) -> list[dict]:
+        return [{**p, "label": " ", **change} if n == i else p for n, p in enumerate(sent)]
+
+    for positions, named in [
+        (blank(1), "VTI"),
+        (blank(1, symbol=None), "VTI"),
+        (blank(0), "037833100"),
+        (sent + [{"label": "", "cash": False}], None),
+    ]:
+        r = jane.post(url, json={**body, "positions": positions})
+        message = f"A position needs its name ({named})." if named else "A position needs its name."
+        assert _refused(r) == (422, "positions", "position-unnamed", message)
+    r = jane.post(url, json={**body, "positions": sent})
+    assert r.status_code == 200, r.text
+
+
 def test_a_brokerage_statement_remembered_twice_keeps_both(server, jane):
     from moolakata.store.entities.accounts import StatementLayout
 

@@ -795,6 +795,17 @@ def save_brokerage(
     bad = next((r for r in body.rows if r.include and r.kind not in CASH_KINDS), None)
     if bad is not None:
         raise refuse("rows", "row-not-cash", "Trades aren't added here: enter them as trades.")
+    for i, p in enumerate(body.positions):
+        if not p.label.strip():
+            # Kept by its name (S1.3.3.8.2): a blank one is refused, never kept unnamed. The
+            # statement's own line names it, by its symbol or CUSIP.
+            read = b.positions[i] if i < len(b.positions) else None
+            who = p.symbol or (read and (read.symbol or read.cusip))
+            raise refuse(
+                "positions",
+                "position-unnamed",
+                f"A position needs its name ({who})." if who else "A position needs its name.",
+            )
     cash = next((p for p in body.positions if p.cash and p.marketValue is not None), None)
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
