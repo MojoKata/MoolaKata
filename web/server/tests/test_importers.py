@@ -398,6 +398,28 @@ def test_a_cash_foreign_tax_row_is_money_out():
     ]
 
 
+SCHWAB_HEAD = b'"Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount"\n'
+
+
+def test_a_schwab_csvs_capital_gain_distributions_are_typed_as_the_1099_div_reports_them():
+    """S2.5: a fund's *Long Term Cap Gain* is a capital-gain distribution (1099-DIV box 2a), and
+    its *Short Term Cap Gain* an ordinary dividend (box 1a), as the ledger records one; neither
+    is read as a deposit by its sign (#774)."""
+    data = SCHWAB_HEAD + (
+        b'"12/15/2026","Long Term Cap Gain","SWPPX","SCHWAB S&P 500 INDEX","","","","$41.20"\n'
+        b'"12/15/2026","Short Term Cap Gain","SWPPX","SCHWAB S&P 500 INDEX","","","","$3.05"\n'
+        b'"12/16/2026","Cash Dividend","SCHD","SCHWAB US DIVIDEND EQUITY ETF","","","","$9.10"\n'
+    )
+    m = csvfile.propose(data, trades=True)["mapping"]
+    assert (m["action"], m["symbol"], m["amount"]) == ("Action", "Symbol", "Amount")
+    p = csvfile.read(data, m)
+    assert [(r.kind, r.amount, r.security, r.dividendType) for r in p.rows] == [
+        ("capital-gain", D("41.20"), "SWPPX", "capital-gain"),
+        ("dividend", D("3.05"), "SWPPX", "ordinary"),
+        ("dividend", D("9.10"), "SCHD", None),
+    ]
+
+
 def test_a_reinvested_dividend_is_income_once_and_a_buy_with_none():
     # S2.5: a dividend row carries the income; the buy carries none, so the income panel
     # counts $100 as $100 of 1099-DIV, never $200.

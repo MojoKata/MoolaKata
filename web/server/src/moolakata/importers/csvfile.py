@@ -82,6 +82,11 @@ ACTIONS = [
     ("staking", "reward"),
     ("reward", "reward"),
     ("reinvest", "reinvest"),
+    # A fund's capital-gain distributions as Schwab names them, typed as the 1099-DIV reports
+    # them (S2.5): a long-term one a capital-gain distribution, a short-term one an ordinary
+    # dividend. Before "div", and after "reinvest", which says the gain bought shares.
+    ("long term cap gain", "capital-gain"),
+    ("short term cap gain", "dividend"),
     ("dividend", "dividend"),
     ("div", "dividend"),
     ("interest", "interest"),
@@ -96,6 +101,11 @@ ACTIONS = [
     ("receive", "transfer-in"),
     ("send", "transfer-out"),
     ("split", "split"),
+]
+# The dividend type a row's action gives its income, as the ledger records it (S2.5).
+DIVIDEND_TYPES = [
+    ("long term cap gain", "capital-gain"),
+    ("short term cap gain", "ordinary"),
 ]
 
 
@@ -370,6 +380,7 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                 quantity=abs(quantity) if quantity is not None else None,
                 price=price,
                 fees=abs(fees) if fees else None,
+                dividendType=_dividend_type(cell(r, "action"), kind),
                 runningBalance=running,
             )
         )
@@ -419,6 +430,14 @@ def _kind(action: str | None, value: Decimal, side: int = 0) -> str:
     if kind is not None:
         return kind
     return "deposit" if value > 0 or (value == 0 and side > 0) else "withdrawal"
+
+
+def _dividend_type(action: str | None, kind: str) -> str | None:
+    """The type of a distribution's income its action names; None for anything else."""
+    if kind not in ("dividend", "capital-gain"):
+        return None
+    a = (action or "").lower()
+    return next((t for word, t in DIVIDEND_TYPES if word in a), None)
 
 
 def _action_kind(action: str | None) -> str | None:
