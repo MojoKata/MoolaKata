@@ -164,7 +164,8 @@ def _hold(data: bytes, account_id: str, user_id: str, name: str, **extra) -> str
     key = "Upl_" + secrets.token_urlsafe(18)
     now = clock.now()
     with _held_lock:
-        for k in [k for k, h in _held.items() if h.until < now]:
+        # An expiry counts from its instant on.
+        for k in [k for k, h in _held.items() if h.until <= now]:
             del _held[k]
         mine = sorted((h.until, k) for k, h in _held.items() if h.userId == user_id)
         total = sum(len(_held[k].data) for _, k in mine) + len(data)
@@ -333,10 +334,7 @@ async def upload(
 @router.post("/imports/{upload_id}/mapping", response_model=JobOut, status_code=202)
 def apply_mapping(upload_id: str, body: MappingIn, request: Request, c: Caller = Depends(caller)):
     srv = server(request)
-    with _held_lock:
-        held = _held.get(upload_id)
-    if held is None or held.userId != c.id or held.until < clock.now():
-        raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
+    held = _held_for(upload_id, c)
     problems = csvfile.check_mapping(body.mapping)
     if problems:
         raise refuse(f"mapping.{problems[0][0]}", "mapping-incomplete", problems[0][1])
@@ -960,9 +958,10 @@ class KeepIn(Model):
 
 
 def _held_for(upload_id: str, c: Caller) -> Held:
+    """The caller's upload, gone from its expiry's instant on and to anyone else."""
     with _held_lock:
         held = _held.get(upload_id)
-    if held is None or held.userId != c.id or held.until < clock.now():
+    if held is None or held.userId != c.id or held.until <= clock.now():
         raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
     return held
 

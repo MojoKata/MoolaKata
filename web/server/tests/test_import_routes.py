@@ -138,7 +138,6 @@ def test_a_persons_oldest_uploads_give_way_until_what_they_hold_fits(monkeypatch
     assert other in imports._held
 
 
-@pytest.mark.xfail(strict=True, reason="walk: an expiry counts from its instant on")
 def test_an_upload_is_swept_from_the_instant_it_expires(monkeypatch):
     """S1.3.2: an upload waits 30 minutes. An expiry counts from its instant on, so the next
     upload sweeps one whose time has come, as the routes refuse it (`_held_for`,
@@ -157,7 +156,6 @@ def test_an_upload_is_swept_from_the_instant_it_expires(monkeypatch):
     assert first not in imports._held
 
 
-@pytest.mark.xfail(strict=True, reason="walk: an expiry counts from its instant on")
 def test_an_upload_is_gone_to_its_routes_from_the_instant_it_expires(monkeypatch):
     """S1.3.2: an upload waits 30 minutes for its check. An expiry counts from its instant on:
     a moment short of it the upload is still its person's, from it on it is gone, as it is to
