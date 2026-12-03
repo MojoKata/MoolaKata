@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, giving, ids, receipts
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..ledger.lots import long_term as held_long
 from ..store.entities.accounts import (
     Account,
@@ -152,7 +152,7 @@ def get_giving(
     plan_id = plan
     with server(request).db.read(user=c.id) as s:
         plan, held = _shown(s, c, year, plan_id)
-        who = giving.givers(s, plan, c.id)
+        who = giving.givers(plan, c.id)
         gifts = giving.donations(s, who, year)
         counted = [g for g in gifts if giving.counts(plan, g)]
         given = sum((g.amount for g in counted), Decimal(0))
@@ -230,8 +230,7 @@ def _plan_checked(body: PlanIn) -> dict:
         e.append(FieldError("income", "income-missing", "The income, typed."))
     if body.dafCounted not in ("funded", "granted"):
         e.append(FieldError("dafCounted", "daf-invalid", "When funded, or when it grants."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return PlanIn.model_validate(body.model_dump(include=set(PlanIn.model_fields))).model_dump()
 
 
@@ -283,7 +282,7 @@ def _org_out(s, c: Caller, o: Organisation, given: dict[str, Decimal]) -> Organi
 def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganisationOut]:
     """The organisations of the plan shown: one's own, or those of the plan chosen."""
     plan, _ = _shown(s, c, None if plan_id else clock.today().year, plan_id)
-    who = giving.givers(s, plan, c.id)
+    who = giving.givers(plan, c.id)
     given = _given_to(s, who)
     return [
         _org_out(s, c, o, given)
@@ -303,8 +302,7 @@ def _org_values(body: OrganisationIn) -> dict:
         e.append(FieldError("pledge", "amount-invalid", "Zero or more."))
     if body.pledge and body.pledgeEvery not in ("month", "year"):
         e.append(FieldError("pledgeEvery", "every-invalid", "A month or a year."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return {
         "name": body.name.strip(),
         "ein": (body.ein or "").strip() or None,
@@ -328,7 +326,7 @@ def list_organisations(
 
 def _writable_org(s, c: Caller, org_id: str) -> Organisation:
     """Its owner's to change, and a writer's of one of the owner's plans (S10.3.2)."""
-    return access.need(s, Organisation, org_id, c.id, "writable", "organisation")[0]
+    return access.need(s, Organisation, org_id, c.id, "writable")[0]
 
 
 # ---- Donations (S7.9.3, S8.9) ----
@@ -413,7 +411,7 @@ def _donation_out(s, c: Caller, plan, g: giving.Gift) -> DonationOut:
 
 def donations_view(s, c: Caller, year: int, plan_id: str | None = None) -> list[DonationOut]:
     plan, _ = _shown(s, c, year, plan_id)
-    who = giving.givers(s, plan, c.id)
+    who = giving.givers(plan, c.id)
     return [_donation_out(s, c, plan, g) for g in giving.donations(s, who, year)]
 
 
@@ -428,9 +426,9 @@ def list_donations(
         return donations_view(s, c, year or clock.today().year, plan)
 
 
-def _giving_category(s) -> str | None:
-    cat = s.scalars(select(Category).where(Category.builtIn == "giving")).first()
-    return cat.id if cat else None
+def _giving_category(s) -> str:
+    """The shipped Giving category: added at every start, and never deleted (S7.2)."""
+    return s.scalar(select(Category.id).where(Category.builtIn == "giving"))
 
 
 def _split(s, txn_id: str) -> bool:
@@ -478,11 +476,14 @@ def _paid_from(
     return a
 
 
-def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
-    """Shares from a lot: they leave the account without realizing a gain (S7.9.3); held over
-    a year, the deduction is their market value, else the lesser of that and their basis."""
+def _shares_given(
+    s, c: Caller, owner: str, body: DonationIn, to: str, fund: Account | None
+) -> dict:
+    """Shares from a lot: they leave the account without realizing a gain (S7.9.3), into the
+    donor-advised fund for a contribution; held over a year, the deduction is their market
+    value, else the lesser of that and their basis."""
     a = _paid_from(s, c, owner, body.fromAccountId or "")
-    lot = s.get(Lot, body.lotId or "")
+    lot = s.get(Lot, body.lotId)
     if lot is None or lot.accountId != a.id or lot.deleted:
         raise refuse("lotId", "lot-unknown", "Choose a lot in that account.")
     open_lot = next((x for x in repo.load(s, a).replay().open if x.lotId == lot.id), None)
@@ -518,12 +519,12 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
         quantity=-qty,
         lotMethod="specific",
     )
-    s.add(LotPick(saleId=out.id, lotId=lot.id, quantity=qty, createdAt=clock.now()))
-    if body.kind == "daf-contribution" and body.dafAccountId:
+    s.add(LotPick(saleId=out.id, lotId=lot.id, quantity=qty))
+    if fund is not None:
         into = _txn(
             s,
             c,
-            body.dafAccountId,
+            fund.id,
             body.date,
             "transfer-in",
             Decimal(0),
@@ -534,7 +535,7 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
         s.add(
             Lot(
                 id=ids.new_id("Lot"),
-                accountId=body.dafAccountId,
+                accountId=fund.id,
                 instrumentId=lot.instrumentId,
                 transactionId=into.id,
                 acquiredOn=lot.acquiredOn,
@@ -556,7 +557,34 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
     }
 
 
-def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> Donation:
+# The fields a kind of donation has beyond those every kind has (S7.9.3): a contribution goes
+# to no organisation yet; only it and a grant name a fund; goods are given, not paid for, and
+# a grant is paid by its fund; shares come from a lot, given or put into the fund; only goods
+# are described, and only a grant is paid later (S7.9.2).
+KIND_FIELDS = {
+    "organisationId": ("cash", "goods", "securities", "qcd", "daf-grant"),
+    "dafAccountId": ("daf-contribution", "daf-grant"),
+    "fromAccountId": ("cash", "securities", "qcd", "daf-contribution"),
+    "lotId": ("securities", "daf-contribution"),
+    "quantity": ("securities", "daf-contribution"),
+    "description": ("goods",),
+    "granted": ("daf-grant",),
+}
+
+
+def _not_of_kind(body: DonationIn, kind: str) -> list[FieldError]:
+    """Each field sent that the donation's kind doesn't have: refused at it, never taken and
+    dropped (R3.11), when recorded and when changed."""
+    if kind not in giving.KINDS:
+        return []
+    return [
+        FieldError(f, "not-of-kind", "This type of donation doesn't have it.")
+        for f, kinds in KIND_FIELDS.items()
+        if kind not in kinds and getattr(body, f) not in (None, "")
+    ]
+
+
+def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     e = []
     if body.kind not in giving.KINDS:
         e.append(FieldError("kind", "kind-invalid", "One of the kinds of donation."))
@@ -565,17 +593,17 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         e.append(FieldError("organisationId", "organisation-missing", "Who it was given to."))
     if body.kind in ("daf-contribution", "daf-grant") and not body.dafAccountId:
         e.append(FieldError("dafAccountId", "fund-missing", "The donor-advised fund."))
-    if (
-        body.kind != "securities"
-        and not body.lotId
-        and not body.transactionId
-        and (body.amount is None or body.amount <= 0)
-    ):
+    # Appreciated shares come from a lot (S7.9.3): without one no shares are given.
+    if body.kind == "securities" and not body.lotId:
+        e.append(FieldError("lotId", "lot-missing", "The lot the shares come from."))
+    # Shares and a transaction recorded give their own amount; anything else is typed, and a
+    # blank is never read as $0 (R3.11).
+    if not body.lotId and not body.transactionId and (body.amount is None or body.amount <= 0):
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
         e.append(FieldError("description", "description-missing", "What was given."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    e += _not_of_kind(body, body.kind)
+    refuse_all(e)
     org = None
     owner = _adding_to(s, c, body.planId, body.date.year)
     if body.organisationId:
@@ -599,13 +627,14 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         "description": (body.description or "").strip() or None,
         "dafAccountId": fund.id if fund else None,
         "acknowledged": body.acknowledged,
-        "granted": body.granted if body.kind == "daf-grant" else None,
+        "granted": body.granted,
         "notes": body.notes or None,
-        "amount": body.amount or Decimal(0),
+        "amount": body.amount,
     }
-    to = org.name if org else (fund.name if fund else "Donation")
+    # Every kind names its organisation but a contribution, which names its fund.
+    to = org.name if org else fund.name
     if body.lotId:
-        values.update(_shares_given(s, c, owner, body, to))
+        values.update(_shares_given(s, c, owner, body, to, fund))
     elif body.transactionId:
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
@@ -624,20 +653,21 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         if not t.categoryId and body.kind == "cash" and not _split(s, t.id):
             t.categoryId = _giving_category(s)
     elif body.fromAccountId:
+        # Cash, a QCD or a contribution: only these are paid from an account.
         a = _paid_from(s, c, owner, body.fromAccountId)
-        cat = _giving_category(s) if body.kind in ("cash", "qcd") else None
-        out = _txn(s, c, a.id, body.date, "withdrawal", -values["amount"], to, categoryId=cat)
+        if fund is None:  # cash or a QCD, filed under Giving
+            out = _txn(s, c, a.id, body.date, "withdrawal", -values["amount"], to,
+                       categoryId=_giving_category(s))  # fmt: skip
+        else:  # into the donor-advised fund: a transfer
+            out = _txn(s, c, a.id, body.date, "transfer", -values["amount"], to)
+            into = _txn(s, c, fund.id, body.date, "transfer", values["amount"], a.name)
+            out.transferId, into.transferId = into.id, out.id
         values["transactionId"] = out.id
         values["fromAccountId"] = a.id
-        if body.kind == "daf-contribution" and fund is not None:
-            into = _txn(s, c, fund.id, body.date, "transfer", values["amount"], a.name)
-            out.kind = "transfer"
-            out.categoryId = None
-            out.transferId, into.transferId = into.id, out.id
     elif body.kind == "daf-grant" and fund is not None:
         out = _txn(s, c, fund.id, body.date, "withdrawal", -values["amount"], to)
         values["transactionId"] = out.id
-    d = Donation(id=donation_id or ids.new_id("Dnatn"), ownerId=owner, **values)
+    d = Donation(id=donation_id, ownerId=owner, **values)
     s.add(d)
     s.flush()
     return d
@@ -654,7 +684,7 @@ def _out(s, c: Caller, d: Donation) -> DonationOut:
 
 def _writable(s, c: Caller, donation_id: str) -> Donation:
     """Its owner's to change, and a writer's of the owner's plan for its year (S10.3.2)."""
-    return access.need(s, Donation, donation_id, c.id, "writable", "donation")[0]
+    return access.need(s, Donation, donation_id, c.id, "writable")[0]
 
 
 def _org_of(s, owner: str, org_id: str) -> Organisation:
@@ -781,7 +811,6 @@ def _donation_create(ctx, record_id: str, body: DonationRecord) -> None:
 
 def _donation_current(ctx, d: Donation) -> dict:
     out = {f: getattr(d, f, None) for f in DonationIn.model_fields}
-    out["amount"] = d.amount
     out["receiptIds"] = [r.id for r in receipts.of_item(ctx.s, d.id, "donation")]
     out["planId"] = None  # where it was added: nothing to change once it is
     return out
@@ -799,11 +828,12 @@ def _donation_update(ctx, d: Donation, body: DonationRecord) -> None:
         raise refuse(
             fixed[0], "donation-fixed", "Recorded, a donation changes only after the fact."
         )
+    refuse_all(_not_of_kind(body, d.kind))
     d.acknowledged = body.acknowledged
-    if d.kind == "daf-grant" and body.granted is not None:
+    if body.granted is not None:
         d.granted = body.granted
     d.notes = body.notes or None
-    if body.organisationId != current["organisationId"] and d.kind != "daf-contribution":
+    if body.organisationId != current["organisationId"]:
         d.organisationId = _org_of(s, d.ownerId, body.organisationId).id
     if body.receiptIds != current["receiptIds"]:
         receipts.keep_set(s, c.id, "donation", d.id, current["receiptIds"], body.receiptIds)

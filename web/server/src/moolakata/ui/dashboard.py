@@ -431,7 +431,7 @@ def _giving(s, c: Caller, today: dt.date) -> list[Attention]:
     plan, _ = giving.plan_for(s, c.id, today.year)
     if plan is None:
         return []
-    who = giving.givers(s, plan, c.id)
+    who = giving.givers(plan, c.id)
     given = sum(
         (g.amount for g in giving.donations(s, who, today.year) if giving.counts(plan, g)),
         Decimal(0),
