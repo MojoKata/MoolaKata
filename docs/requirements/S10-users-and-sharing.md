@@ -277,5 +277,8 @@
        name. So are a tax book's dependents and the people it suggests as dependents (S8.14.5),
        children first, then anyone else by name; and Profile's relationships, nearest first,
        and as near the younger generation first (descendants before ancestors: a son before
-       a mother, a granddaughter before a grandfather), any other relative last. A
-       list of everyone, such as the Gifts screen's people, keeps its own order.
+       a mother, a granddaughter before a grandfather), within a generation blood relatives,
+       then step-family, then in-laws, then the rest (a stepson before a daughter-in-law, a
+       stepbrother before a sister-in-law), any other relative last. Two listed alike in all
+       of these (two cousins of one name) keep one order every time they are listed. A list
+       of everyone, such as the Gifts screen's people, keeps its own order.
