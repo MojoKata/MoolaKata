@@ -42,9 +42,10 @@ GENESIS = dt.date(2009, 1, 3)
 
 
 def asset_class(inst: Instrument) -> str | None:
-    """The assumption row a holding follows (S6.3), from its class and, for funds, its name."""
+    """The assumption row a holding follows (S6.3), from its class and, for funds, its name or
+    its symbol, each read on its own: a phrase split between the two says nothing (S6.4.2.2)."""
     c = inst.instrumentClass
-    name = f"{inst.symbol or ''} {inst.name or ''}"
+    name, symbol = inst.name or "", inst.symbol or ""
     if c in ("cash", "money-market"):
         return "cash"
     if c == "bond":
@@ -55,11 +56,11 @@ def asset_class(inst: Instrument) -> str | None:
         return "metals"
     if c == "option":
         return None
-    if REIT.search(name) or REIT.search(inst.symbol or ""):
+    if REIT.search(name) or REIT.search(symbol):
         return "realEstate"
-    if BOND.search(name) or BOND.search(inst.symbol or ""):
+    if BOND.search(name) or BOND.search(symbol):
         return "bonds"
-    if INTL.search(name) or INTL.search(inst.symbol or ""):
+    if INTL.search(name) or INTL.search(symbol):
         return "intlStocks"
     return "usStocks"
 
