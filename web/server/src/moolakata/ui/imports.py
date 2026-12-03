@@ -36,7 +36,6 @@ from ..store.entities.accounts import (
     ImportLeftOut,
     ImportMapping,
     Instrument,
-    Lot,
     StatementLayout,
     Transaction,
 )
@@ -598,8 +597,8 @@ def _find_instrument(s, symbol: str | None, cusip: str | None, label: str) -> In
 
 def snapshot_kept(s, account: Account) -> bool:
     """An account kept by snapshots (R3.2): one with no trades of its own (nothing that makes
-    or takes away a lot) and no lot typed on its own, however it is kept current; a
-    statement's positions are then its holdings on that date."""
+    or takes away a lot), however it is kept current; a statement's positions are then its
+    holdings on that date. Every lot is made by a transaction (S2.2)."""
     traded = s.scalar(
         select(Transaction.id).where(
             Transaction.accountId == account.id,
@@ -608,12 +607,7 @@ def snapshot_kept(s, account: Account) -> bool:
             Transaction.kind.in_(lots.TRADES),
         )
     )
-    typed = s.scalar(
-        select(Lot.id).where(
-            Lot.accountId == account.id, Lot.deleted == false(), Lot.transactionId.is_(None)
-        )
-    )
-    return traded is None and typed is None
+    return traded is None
 
 
 def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> bool:
@@ -1014,7 +1008,6 @@ def _apply(s, c: Caller, held: Held, account: Account, st, body: StatementIn, ke
         ],
         coveredFrom=body.periodStart,
         coveredTo=body.periodEnd,
-        institution=st.institution,
     )
     applied = repo.apply_import(
         s,
