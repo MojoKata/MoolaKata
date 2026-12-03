@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, new_id, remove, saved, share
+from edits import budget_accounts, change, make, new_id, remove, saved, share
 from test_accounts import add, new_account
-from test_budgets import plan, setup_budget
+from test_budgets import cats, plan, setup_budget
 from test_moves import move, moves_on
 from test_reserves import landed, put_plan, reserves_on
 
@@ -350,6 +350,65 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
     )
     saved(remove(c, "BdgMv", made))
     refused(remove(c, "BdgMv", made), None, "not-found", "No such move.", 404)
+
+
+def test_a_move_needs_moves_on_and_one_category_to_another_to_budget_an_envelopes_alone(
+    server, frozen
+):
+    """S7.1.4, S7.11: a move in a budget without moves is refused at moves; one from a category
+    to itself, or in a tracking budget from or to To Budget, at where it goes."""
+    c, _, cat, b = setup_budget(server)
+    base = {"month": "2026-10-01", "amount": "5"}
+    food, fun = cat["Food"], cat["Entertainment"]
+    refused(
+        move(c, b, **base, fromCategoryId=fun, toCategoryId=food),
+        "moves",
+        "moves-off",
+        "Turn on moves in the budget's settings.",
+    )
+    moves_on(c, b)
+    words = "From one category to another; To Budget only in an envelope budget."
+    for sides in (
+        {"fromCategoryId": food, "toCategoryId": food},
+        {"toCategoryId": food},
+        {"fromCategoryId": food},
+    ):
+        refused(move(c, b, **base, **sides), "toCategoryId", "move-invalid", words)
+
+
+def test_a_move_to_a_cards_line_is_an_envelope_budgets_to_a_card_it_counts_that_month(
+    server, frozen
+):
+    """S7.13.2: a move into a card's payment line is refused at the card unless the budget is
+    an envelope budget counting that card in the move's month, and the move names no category
+    to go to: a tracking budget's card, a card counted only from the month after, an account
+    other than a card, one not there, and a card with a category beside it are all refused."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    chk = new_account(c)
+    visa = new_account(c, name="Visa", type="credit-card", mask="1111")
+    amex = new_account(c, name="Amex", type="credit-card", mask="2222")
+    food = cats(c)["Food"]
+    tracking = make(c, "Bdgt", name="Household", accountIds=[chk["id"], visa["id"]]).json()
+    moves_on(c, tracking)
+    env = make(
+        c, "Bdgt", name="Envelopes", method="envelope", accountIds=[chk["id"], visa["id"]]
+    ).json()
+    assert (
+        budget_accounts(c, env, [chk["id"], visa["id"], amex["id"]], "2026-11").status_code == 200
+    )
+    base = {"month": "2026-10-01", "amount": "5"}
+    words = "One of an envelope budget's cards."
+    refused(move(c, tracking, **base, cardId=visa["id"]), "cardId", "card-unknown", words)
+    for wrong in (
+        {"cardId": amex["id"]},
+        {"cardId": chk["id"]},
+        {"cardId": new_id("Acct")},
+        {"cardId": visa["id"], "toCategoryId": food},
+    ):
+        refused(move(c, env, **base, **wrong), "cardId", "card-unknown", words)
+    assert move(c, env, **base, cardId=visa["id"]).status_code == 200
+    assert move(c, env, **{**base, "month": "2026-11-01"}, cardId=amex["id"]).status_code == 200
 
 
 # ---------- landed money given (S7.10.5) ----------

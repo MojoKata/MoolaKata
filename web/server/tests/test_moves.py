@@ -3,7 +3,8 @@
 import datetime as dt
 
 import pytest
-from edits import budget_accounts, change, edit, make, remove, saved
+from conftest import make_user, sign_in
+from edits import budget_accounts, change, drop, edit, make, remove, saved, share
 from test_accounts import add, new_account
 from test_budgets import month, plan, row, setup_budget
 from test_reserves import landed, reserves_on
@@ -218,3 +219,36 @@ def test_a_move_whose_category_is_gone_still_shows_in_its_month(server, frozen):
     assert [(m["id"], m["fromCategoryId"], m["toLabel"]) for m in moves] == [
         (r.json()["id"], fun, "Food")
     ]
+
+
+def test_a_move_is_its_makers_with_no_note_unless_given_and_in_activity_to_the_owner_too(
+    server, frozen
+):
+    """S7.11, S10.8: John, writing Jane's budget, moves money with no note: the month lists it
+    as his, with none, and it is an entry naming him and the budget, seen by Jane too, even once
+    she has deleted the budget."""
+    c, _, cat, b = setup_budget(server)
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    me = john.get("/ui/api/profile").json()
+    assert share(c, "budget", b["id"], users={me["id"]: "write"}).status_code == 200
+    moves_on(c, b)
+    r = move(
+        john, b, month="2026-10-01", fromCategoryId=cat["Entertainment"],
+        toCategoryId=cat["Food"], amount="40.00",
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    (listed,) = month(c, b, "2026-10")["moves"]
+    assert (listed["id"], listed["byName"], listed["note"]) == (r.json()["id"], "John", None)
+
+    def moved(client):
+        return [
+            (x["actorId"], x["subjectKind"], x["subjectId"], x["text"])
+            for x in client.get("/ui/api/activity").json()["items"]
+            if x["kind"] == "budget.moved"
+        ]
+
+    text = f"{me['displayName']} moved money between categories in the budget Household"
+    assert moved(john) == moved(c) == [(me["id"], "budget", b["id"], text)]
+    assert drop(c, "Bdgt", f"/ui/api/budgets/{b['id']}").status_code == 200
+    assert [x[2] for x in moved(c)] == [b["id"]]
