@@ -1002,3 +1002,51 @@ Doubts:
   of `and` for the savings goal) were server errors under the change (a `TypeError` indexing a
   list; a `KeyError`/`TypeError` parsing a target date missing or a number); the rows pin the
   refusal the code gives.
+
+## Batch 21
+
+Files: `web/server/tests/test_projection_edges.py`: `test_each_refusal_says_why_at_its_field`
+gains 30 rows, each figure just past a bound of its own (contribution amount 10,000,001, growth
+−21 and 51, horizon age 121, fees 6, runs 5,001, retirement age 91 and 90.5, 30.5 "A whole
+number of years.", a couple's second retirement age missing, a person with a birth year, a
+person id that isn't text, the same person twice, an income's person blank, from age 121, of
+1,000,001 a month, inflating "no", labelled 5, a fixed withdrawal blank and of 10,000,001, a
+percent of 101, a bitcoin model unknown, a monthly saving of 1,000,001, a target date in 2127,
+school from 41, for 13 years, at 1,000,001, a first year of 2024 and 2127), each asserting
+field, code and words; the table now picks the goal by the keys a row gives (`SCHOOL` for an
+education goal; `date` or `monthly` a savings target, on `SAVING`). New:
+`test_each_figure_on_its_bounds_is_taken` (retirement at 30 run to 60, 100 runs, ten incomes
+from age 0 of nothing, a 0% withdrawal; a target of 0; school from age 3 for a year,
+private; a typed cost of 0), `test_people_that_arent_a_list_are_refused_at_people_never_a_server_error`
+(people "Jo"), and the bug test below. Nothing stubbed.
+
+Counts (149): killed 147, standing 0, queued 2, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.projections.x__check_inputs__mutmut_232`: equivalent: `30 < age` for `30 <= age`
+  in the whole-years check differs only at an age of exactly 30, which is whole, so never refused there either way.
+- `moolakata.ui.projections.x__check_inputs__mutmut_233`: equivalent: `age < 90` for `age <= 90`,
+  the same at exactly 90.
+
+Also for the owner, found through mutmut_224 (killed by the people-"Jo" test):
+
+- bug: people that aren't a list are refused at `inputs.people` ("One person, or a couple.")
+  but also at `people.0.retireAge` and `people.1.retireAge` for text ("Jo", one per
+  character), and a group (`{"a": 1}`) is a server error (`KeyError: 0` at `listed[i]` in
+  `_check_inputs`, batch 18's doubt). Test:
+  `test_people_that_arent_a_list_are_refused_whole_at_people` (xfail strict, text and group).
+  Its fix also makes `isinstance(listed[i], dict)` (line 510) a guard restating `_shape`'s
+  (remove:), once the people are known to be a list before they are read.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): 147
+killed, 232 and 233 survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47004590574`: killed 147, survived 2 (the 2 queued).
+
+Doubts:
+
+- The bug test isn't a batch survivor's outcome, so it is outside the counts; it needs an issue.
+- The proof took about 85 minutes from the push (6:35 PM to 8:00 PM); the two mutate jobs ran
+  most of it.
