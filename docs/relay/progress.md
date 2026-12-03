@@ -1549,3 +1549,62 @@ Doubts:
   `_contribution_update` would make mutmut_26 matter no more; that is a code change for the
   owner.
 - The proof took about 57 minutes (5:19 AM to 6:16 AM).
+
+## Batch 30 follow-up
+
+The coordinator settled batch 30's still-left `moolakata.ui.education.x__contribution_current__mutmut_26`:
+
+- `moolakata.ui.education.x__contribution_current__mutmut_26`: equivalent: the current form's
+  "owner" read as the mutant's own text "XXownerXX" differs only for a change whose contributor
+  is that text, and no contributor key the app writes can equal it, as with the other "XXXX"
+  sentinels.
+
+Batch 30's counts, corrected (38): killed 36, standing 0, queued 2, bug 0, still left 0.
+
+## Batch 31
+
+Files: `web/server/tests/test_education_edges.py`, a new section "a tag's deposit and
+contributor, an expense's documents and writers, the goal":
+`test_a_tags_deposit_is_changed_on_the_transactions_tab_each_refused_at_its_field` (a tag sent
+with another transactionId, date or amount is refused at that field, "contribution-fixed",
+"Change the deposit on the Transactions tab."),
+`test_an_owners_tag_is_changed_to_a_person_or_a_user_the_writer_sees` (the owner's tag changed
+to Lisa, then to John's user, names Lisa Doe, then John's person),
+`test_a_qualified_expense_of_a_dollar_keeps_its_description_trimmed_or_none` (a $1 expense on
+the bound is kept, its description none; "  Calculus text " listed trimmed),
+`test_an_expense_is_changed_and_deleted_by_writers_of_its_529_only` (John, shared to read,
+refused "share-read-only" changing and deleting an expense; shared to write, changes it),
+`test_an_expenses_document_reads_as_it_does_among_the_readers_receipts` (a receipt attached to
+an expense and tagged "school" by Jane: the withdrawals list's document, and the expense save's
+record's, equal her `/ui/api/receipts` row, its access and its link's access included) and
+`test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_the_first` (a
+retirement projection named to list first, two education ones for Lisa made a minute apart in
+the opposite order to their names: the first made is shown with 1 other, and once the second
+is activated it is). Everything built through the API; nothing stubbed. The import
+`edit, attach, tag` from `edits` added.
+
+Counts (20): killed 18, standing 0, queued 2, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.education.x__contribution_update__mutmut_49`: remove: `_contributor`'s
+  `owner_id` parameter is never read (as batch 30's `_contribution_create__mutmut_17`);
+  `_contributor(s, c, key)` would say so.
+- `moolakata.ui.education.x__goals__mutmut_15`: remove: `p.inputs or "{}"` never reads its
+  fallback: `inputs` is a non-null column a save always writes as a JSON object (as
+  `prepare`'s mutmut_4, batch 5); `json.loads(p.inputs)` would say so.
+
+Tried each change before the proof against the six new tests, on a copy of `src/` in the
+scratchpad (laid out as the repository, `docs` and `web/ui` linked, the unchanged copy passing
+first, the copy confirmed as the one imported): 18 killed, the 2 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47105383711`: killed 18, survived 2 (the 2 queued).
+
+Doubts:
+
+- The document test compares the expense's document with the reader's own `/ui/api/receipts`
+  row as a whole, which pins that the two read alike (access, link access, tags); a later
+  field added to one row and not the other would fail it, which is the rule it states.
+- The goal test moves the clock a minute between the two education projections so "the first
+  made" is told apart from name order (`createdAt` from the clock); the `jane` fixture resets it.
+- The proof took about 39 minutes (6:24 AM to 7:03 AM).
