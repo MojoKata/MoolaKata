@@ -38,7 +38,7 @@ AMOUNT = re.compile(
     r"(?<![\w.,/])(\(?-?\+?\$?\s?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\)?(?:\s?(?i:CR|DR)\b)?-?)"
 )
 LEAD_DATE = re.compile(
-    r"^\s*(?:(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?|([A-Za-z]{3,9})\.?\s+(\d{1,2}))\b\s*"
+    r"^\s*(?:(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}|\d{2})(?!\d))?|([A-Za-z]{3,9})\.?\s+(\d{1,2}))\b\s*"
 )
 OPENING = re.compile(r"\b(beginning|opening|previous|starting|prior)\s+balance\b", re.I)
 CLOSING = re.compile(r"\b(ending|closing|new|statement)\s+balance\b", re.I)
@@ -68,7 +68,7 @@ IN_WORDS = re.compile(
     re.I,
 )
 DATE_IN_TEXT = re.compile(
-    r"(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})|([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s*(\d{4})?"
+    r"(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})(?!\d)|([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s*(\d{4})?"
 )
 CENT = Decimal("0.01")
 
@@ -97,7 +97,6 @@ class Statement:
     closing: Decimal | None = None
     rows: list[StatementRow] = field(default_factory=list)
     institution: str | None = None
-    card: bool = False
 
     @property
     def difference(self) -> Decimal | None:
@@ -116,7 +115,7 @@ def parse_amount(text: str) -> Decimal | None:
     if negative and credit:
         # Signed both ways, it is neither: refused, never one sign read over the other.
         raise ReadError(f"{t} has both a minus and CR.")
-    digits = re.sub(r"[^\d.]", "", t.replace(",", ""))
+    digits = re.sub(r"[^\d.]", "", t)
     try:
         value = Decimal(digits).quantize(CENT)
     except InvalidOperation:
@@ -140,17 +139,15 @@ def _date_of(groups, anchor: dt.date) -> dt.date | None:
     m1, d1, y1, mon, d2 = groups
     try:
         if mon:
-            month = MONTHS.get(mon.lower().rstrip("."))
+            month = MONTHS.get(mon.lower())
             if month is None:
                 return None
             return dt.date(_year_for(month, anchor), month, int(d2))
         month, day = int(m1), int(d1)
-        if y1:
-            year = int(y1)
-            year = 2000 + year if year < 100 else year
-        else:
-            year = _year_for(month, anchor)
-        return dt.date(year, month, day)
+        if not y1:
+            return dt.date(_year_for(month, anchor), month, day)
+        # A year is written in two figures (the 2000s) or four, never three.
+        return dt.date(2000 + int(y1) if len(y1) == 2 else int(y1), month, day)
     except ValueError:
         return None
 
@@ -162,10 +159,11 @@ def _dates_in(text: str) -> list[dt.date]:
         pos = m.end()
         try:
             if m.group(1):
-                y = int(m.group(3))
-                out.append(dt.date(2000 + y if y < 100 else y, int(m.group(1)), int(m.group(2))))
+                y = m.group(3)
+                year = 2000 + int(y) if len(y) == 2 else int(y)
+                out.append(dt.date(year, int(m.group(1)), int(m.group(2))))
             else:
-                month = MONTHS.get(m.group(4).lower().rstrip("."))
+                month = MONTHS.get(m.group(4).lower())
                 if month is None:
                     # A word that isn't a month (`period 09/01/26`): the date may start after it.
                     pos = m.end(4)
@@ -189,8 +187,8 @@ def _period(lines: list[str]) -> tuple[dt.date | None, dt.date | None]:
             line,
         )
         if m:
-            m1 = MONTHS.get(m.group(1).lower().rstrip("."))
-            m2 = MONTHS.get((m.group(3) or m.group(1)).lower().rstrip("."))
+            m1 = MONTHS.get(m.group(1).lower())
+            m2 = MONTHS.get((m.group(3) or m.group(1)).lower())
             if m1 and m2:
                 year = int(m.group(5))
                 try:
@@ -231,7 +229,7 @@ def parse(
     layout = layout or {}
     learned = {k.lower(): v for k, v in layout.get("signs", {}).items()}
     skip = [x.lower() for x in layout.get("skip", [])]
-    st = Statement(institution=institution, card=card)
+    st = Statement(institution=institution)
     st.periodStart, st.periodEnd = _period(lines)
     if st.periodStart is None and period is not None:
         st.periodStart, st.periodEnd = period

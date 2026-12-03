@@ -647,8 +647,21 @@ def test_a_lines_date_takes_its_year_from_the_period_the_text_or_today():
         dt.date(2026, 1, 4),
     ]
     assert [r.date for r in parse("Deposits\nSep 3 PAYROLL 50.00").rows] == [dt.date(2026, 9, 3)]
-    # The patterns leave a month's dot out, but the helper reads one written with it too.
-    assert statements._date_of((None, None, None, "Sep.", "3"), TODAY) == dt.date(2026, 9, 3)
+
+
+def test_a_year_is_written_in_two_figures_or_four_never_three():
+    """S1.3.3.1: a date's year is two figures (the 2000s) or four; three are no year, so a line
+    of `09/04/100` is dated by its month and day alone, and a period's `09/01/100` is no date."""
+    st = parse("Deposits\n09/04/100 PAYROLL 50.00\n09/05/0026 BONUS 1.00\n09/06/26 REBATE 2.00")
+    assert [r.date for r in st.rows] == [
+        dt.date(2026, 9, 4),
+        dt.date(26, 9, 5),
+        dt.date(2026, 9, 6),
+    ]
+    assert statements._dates_in("from 09/01/100 to 09/30/26 and 10/01/0026") == [
+        dt.date(2026, 9, 30),
+        dt.date(26, 10, 1),
+    ]
 
 
 def test_a_line_of_a_statement_naming_no_period_is_never_dated_in_the_future():
@@ -828,7 +841,6 @@ def test_a_lines_sign_and_how_sure_it_is_come_from_its_own_sign_else_its_words()
         (Decimal("2.00"), 92, None, False),
         (Decimal("-4.50"), 92, None, True),
     ]
-    assert st.card is False
 
 
 def test_a_cards_section_and_dr_are_the_accounts_side_and_no_balances_stay_none():
@@ -839,7 +851,7 @@ def test_a_cards_section_and_dr_are_the_accounts_side_and_no_balances_stay_none(
         (Decimal("-40.00"), 88, "purchases", False),
         (Decimal("-10.00"), 92, "purchases", False),
     ]
-    assert (st.card, st.opening, st.closing, st.difference) == (True, None, None, None)
+    assert (st.opening, st.closing, st.difference) == (None, None, None)
 
 
 def test_a_lines_cr_or_dr_signs_it_in_either_case():
