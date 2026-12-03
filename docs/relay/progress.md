@@ -1211,3 +1211,44 @@ Doubts:
 - The assumptions activity test finds its rows by a kind starting "profile." (they name no
   subject), so a renamed kind outside that prefix shows as a missing row rather than a wrong one.
 - The proof took about 51 minutes (11:16 PM to 12:07 AM).
+
+## Batch 25
+
+Files: `web/server/tests/test_projections.py`: new
+`test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value` (both refusals
+whole: field, code, words) and `test_a_years_tax_table_rows_are_its_shipped_figures_and_its_own_corrections`
+(every 2026 row's `shipped` is that year's shipped figure; the iraLimit row whole, `figureId`
+none and `version` 0 while it stands as shipped; a 2025 correction shows in 2025's row, value,
+shipped, corrected and its record, and in none of 2026's; deleted, 2025's row is as shipped
+again with no record), with the helper `_row`. Nothing stubbed. The five activity changes of
+`_assumptions_update` (10, 11, 15, 16, 17) are killed by batch 24's
+`test_ones_assumptions_made_and_changed_are_logged_as_theirs`.
+
+Counts (30): killed 25, standing 0, queued 5, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.projections.x__assumptions_update__mutmut_4`: equivalent: `sort_keys` changes
+  only the stored text's key order; every reader parses it, as batch 24's `_assumptions_create` mutmut_23.
+- `moolakata.ui.projections.x__assumptions_update__mutmut_6`: equivalent: the same, as mutmut_4.
+- `moolakata.ui.projections.x__assumptions_update__mutmut_7`: equivalent: the same, as mutmut_4.
+- `moolakata.ui.projections.x__tables__mutmut_13`: remove: the `{}` default of
+  `SHIPPED.get(year, {})` is never read: `_tables` is given only a shipped year (the GET falls
+  back to the latest; a correction's read uses its year, saved only when shipped, `_figure_check`).
+- `moolakata.ui.projections.x__tables__mutmut_15`: remove: the same, as mutmut_13.
+
+Tried each change before the proof against the new tests, batch 24's activity test and the
+two older tax and assumptions tests, on a copy of `src/` in the scratchpad (the unchanged copy
+passing first, the copy confirmed as the one imported): 25 killed, the 5 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47048372078`: killed 25, survived 5 (the 5 queued).
+
+Doubts:
+
+- `version` 0 on a row with no correction is pinned as an answer the API gives (the model's
+  default), as batch 24 pinned the assumptions view's; the client sends a create, not a change,
+  while `figureId` is none, so if the owner sees it as unread, mutmut_60 is `equivalent:` instead.
+- Should a later release drop a year that has a stored correction, its read (`_tables` of that
+  year) would list the nearest year's figures (`of_year`, `figures` fall back) beside a `shipped`
+  of none for every row; no release drops a year today, so mutmut_13/15 are queued `remove:`.
+- The proof took about 48 minutes (12:13 AM to 1:01 AM).
