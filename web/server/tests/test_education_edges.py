@@ -318,3 +318,136 @@ def test_a_plan_or_contribution_no_longer_there_is_not_found(jane):
             "No such contribution.", 404)  # fmt: skip
     ghost = {**p, "id": new_id("EdPln")}
     refused(change(jane, "EdPln", ghost, planName="x"), None, "not-found", "Not found", 404)
+
+
+# ---- what a 529's lists count, and in what order (S1.8.2, S1.8.3) ----
+
+
+def _me(c) -> str:
+    return c.get("/ui/api/profile").json()["personId"]
+
+
+def _relate(c, a, b, relation):
+    made(make(c, "Rltn", person1Id=a, person2Id=b, relation=relation))
+
+
+def test_a_529s_contributions_are_its_cash_deposits_by_day_with_who_and_their_relation(jane):
+    """S1.8.2: every deposit into the 529, oldest last on its list, names who made it (the
+    owner unless recorded) and their relation to the owner; money out, a line of nothing and
+    shares moved in are no contribution, and a deposit of exactly $1 is one."""
+    acct, _, _ = plan(jane)
+    me = _me(jane)
+    grace = made(make(jane, "Persn", name="Grace Doe", sex="female"))["id"]
+    _relate(jane, grace, me, "child")  # Grace is Jane's mother
+    candace = made(make(jane, "Persn", name="Candace Doe", sex="female"))["id"]
+    base = {"accountId": acct["id"]}
+    # Made out of their days' order, so the list's order is its own.
+    made(make(jane, "Cntrb", **base, date="2026-06-01", amount="1"))
+    made(make(jane, "Cntrb", **base, date="2026-02-01", amount="2500",
+              contributor=f"person:{grace}"))  # fmt: skip
+    made(make(jane, "Cntrb", **base, date="2025-11-05", amount="18500",
+              contributor=f"person:{candace}"))  # fmt: skip
+    made(make(jane, "Cntrb", **base, date="2025-03-01", amount="40"))
+    add(jane, acct["id"], "-50.00", "2026-03-01")
+    add(jane, acct["id"], "0.00", "2026-03-02")
+    add(jane, acct["id"], "500.00", "2026-03-03", kind="transfer-in", symbol="VTI",
+        quantity="2", fees="0")  # fmt: skip
+    v = jane.get(f"/ui/api/accounts/{acct['id']}/contributions").json()
+    rows = [(r["date"], r["amount"], r["contributor"], r["name"], r["relationship"])
+            for r in v["rows"]]  # fmt: skip
+    assert rows == [
+        ("2026-06-01", "1.00", "owner", "Jane", "owner"),
+        ("2026-02-01", "2500.00", f"person:{grace}", "Grace Doe", "mother"),
+        ("2025-11-05", "18500.00", f"person:{candace}", "Candace Doe", None),
+        ("2025-03-01", "40.00", "owner", "Jane", "owner"),
+    ]
+
+
+def test_gift_years_run_newest_first_each_against_its_own_years_exclusion(jane, admin_client):
+    """S1.8.2: what counts against the annual gift exclusion, per contributor per year: the
+    newest year first, the owner before the people in a year, each year against its own
+    exclusion (an admin's correction of 2025's included)."""
+    fig = {"year": 2025, "key": "giftExclusion", "value": 18000}
+    op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": fig}
+    saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
+    acct, _, _ = plan(jane)
+    grace = made(make(jane, "Persn", name="Grace Doe", sex="female"))["id"]
+    candace = made(make(jane, "Persn", name="Candace Doe", sex="female"))["id"]
+    base = {"accountId": acct["id"]}
+    made(make(jane, "Cntrb", **base, date="2025-03-01", amount="40"))
+    made(make(jane, "Cntrb", **base, date="2025-11-05", amount="18500",
+              contributor=f"person:{candace}"))  # fmt: skip
+    # Grace's before the owner's in 2026: the order is the contributors', not the days'.
+    made(make(jane, "Cntrb", **base, date="2026-02-01", amount="2500",
+              contributor=f"person:{grace}"))  # fmt: skip
+    made(make(jane, "Cntrb", **base, date="2026-06-01", amount="1"))
+    years = jane.get(f"/ui/api/accounts/{acct['id']}/contributions").json()["years"]
+    got = [(y["contributor"], y["year"], y["counted"], y["exclusion"], y["over"]) for y in years]
+    assert got == [
+        ("owner", 2026, "1.00", "19000.00", False),
+        (f"person:{grace}", 2026, "2500.00", "19000.00", False),
+        ("owner", 2025, "40.00", "18000.00", False),
+        (f"person:{candace}", 2025, "18500.00", "18000.00", True),
+    ]
+
+
+def test_withdrawals_are_the_529s_own_cash_outflows_newest_year_first(jane):
+    """S1.8.3: each year's distributions are the 529's own money taken out, against all that
+    year's qualified expenses; a fee, shares moved out, a line of nothing, a deposit under $1
+    and another account's withdrawal are no distribution."""
+    acct, _, _ = plan(jane)
+    add(jane, acct["id"], "50000.00", "2020-01-02")
+    add(jane, acct["id"], "-1000.00", "2025-08-20")
+    add(jane, acct["id"], "-2000.00", "2026-08-20")
+    for day, amount in (("2025-08-15", "600"), ("2025-09-15", "300"), ("2026-08-15", "1500")):
+        made(make(jane, "QExpn", accountId=acct["id"], date=day, kind="tuition", amount=amount))
+    add(jane, acct["id"], "-25.00", "2026-01-31", kind="fee")
+    add(jane, acct["id"], "0.00", "2024-03-02")
+    add(jane, acct["id"], "0.50", "2023-03-02")
+    add(jane, acct["id"], "500.00", "2022-03-03", kind="transfer-in", symbol="VTI",
+        quantity="2", fees="0")  # fmt: skip
+    add(jane, acct["id"], "-500.00", "2022-03-04", kind="transfer-out", symbol="VTI",
+        quantity="2", fees="0")  # fmt: skip
+    bank = new_account(jane, name="Checking")
+    add(jane, bank["id"], "-700.00", "2026-08-20")
+    years = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["years"]
+    got = [(y["year"], y["distributions"], y["expenses"], y["notCovered"]) for y in years]
+    assert got == [(2026, "2000.00", "1500.00", "500.00"), (2025, "1000.00", "900.00", "100.00")]
+
+
+def test_a_529_read_as_the_server_counts_nothing_deleted(server, jane):
+    """S8.14.2: a tax book reads its 529s as the server, where nothing hides what is deleted:
+    a deposit or withdrawal deleted counts nowhere, a deposit whose tag is deleted is the
+    owner's again, and a beneficiary deleted is named as deleted."""
+    from moolakata import education
+    from moolakata.store.entities.accounts import Account
+
+    acct, lisa, _ = plan(jane)
+    candace = made(make(jane, "Persn", name="Candace Doe", sex="female"))["id"]
+    kept = add(jane, acct["id"], "400.00", "2026-02-01")
+    tag = made(make(jane, "Cntrb", accountId=acct["id"], transactionId=kept["id"],
+                    contributor=f"person:{candace}"))  # fmt: skip
+    assert remove(jane, "Cntrb", tag).status_code == 200
+    gone = add(jane, acct["id"], "1000.00", "2026-03-01")
+    assert remove(jane, "Txn", gone).status_code == 200
+    add(jane, acct["id"], "-100.00", "2026-04-01")
+    out = add(jane, acct["id"], "-300.00", "2026-05-01")
+    assert remove(jane, "Txn", out).status_code == 200
+    assert remove(jane, "Persn", lisa).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        a = s.get(Account, acct["id"])
+        rows = [(r.transactionId, r.amount, r.contributor) for r in education.contributions(s, a)]
+        [w] = education.withdrawals(s, a)
+        b = education.beneficiary(s, education.plan_of(s, a))
+    assert rows == [(kept["id"], 400, "owner")]
+    assert (w.year, w.distributions) == (2026, 100)
+    assert (b.id, b.name, b.deleted) == (lisa["id"], "Lisa Doe", True)
+
+
+def test_a_deleted_beneficiary_is_named_as_deleted(jane):
+    """S1.8.1, schema.md §6.4: a 529 keeps its beneficiary by name once they are deleted."""
+    acct, lisa, _ = plan(jane)
+    assert remove(jane, "Persn", lisa).status_code == 200
+    b = jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()["beneficiary"]
+    assert b == {"kind": "person", "id": lisa["id"], "name": "Lisa Doe", "birthYear": None,
+                 "deleted": True}  # fmt: skip
