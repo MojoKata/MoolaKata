@@ -2570,9 +2570,7 @@ def test_a_run_pays_every_year_of_school_in_full_or_has_run_out(held, cost, last
     [
         (3000.5, 1.0),
         (2999.99, 0.0),
-        pytest.param(3000.0, 1.0, marks=pytest.mark.xfail(
-            strict=True, reason="mutation bug: a retirement that pays its last year's spending"
-            " to the cent, leaving nothing, counts as running out")),
+        (3000.0, 1.0),
     ],
     ids=["fifty-cents-left", "a-cent-short", "to-the-cent"],
 )  # fmt: skip
@@ -2585,6 +2583,21 @@ def test_a_retirement_lasts_while_it_pays_each_years_spending_in_full(held, last
 
     plan = _sure_cash(held, 4, withdraw_from=1, withdrawal={"method": "fixed", "amount": 1000})
     assert engine.run(plan).lasted == lasted
+
+
+def test_a_retirement_needing_nothing_lasts_whatever_it_holds():
+    """S6.4.2.1: a run lasts while it pays each year's need in full: nothing held and the 4%
+    rule's 4% of nothing to pay, or income covering all of a fixed withdrawal, it lasts in
+    every run; nothing held and $1 a year to pay, in none."""
+    from moolakata.projections import engine
+
+    def lasted(held: float, **withdrawal) -> float:
+        return engine.run(_sure_cash(held, 4, withdraw_from=1, **withdrawal)).lasted
+
+    assert lasted(0.0, withdrawal={"method": "fourPercent"}) == 1.0
+    covered = {"withdrawal": {"method": "fixed", "amount": 1000}, "income": [(1, 1000.0, False)]}
+    assert lasted(0.0, **covered) == 1.0
+    assert lasted(0.0, withdrawal={"method": "fixed", "amount": 1}) == 0.0
 
 
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
@@ -3355,9 +3368,7 @@ def test_an_education_answer_weighs_schools_costs_against_the_balance_at_its_sta
         (1000, None),
         (1, {"age": 5}),
         (0, {"date": "2027-06-01"}),
-        pytest.param(0, {"age": 5}, marks=pytest.mark.xfail(
-            strict=True, reason="mutation bug: a school that costs nothing, with nothing held"
-            " and nothing more saved, is paid in no run (a chance of 0, funded whole)")),
+        (0, {"age": 5}),
     ],
     ids=["held-saving-to-school", "a-dollar-held-saving-stopped", "nothing-held-saving-to-june",
          "nothing-held-saving-stopped"],

@@ -116,7 +116,10 @@
          ends them the year the person reaches it, a date part-way through its year; after
          retirement the withdrawal is taken, less what other income covers. A couple's
          household retires when the last of them does. A target date part-way
-         through a year counts that part of it.
+         through a year counts that part of it. A run's money **lasts** while it pays each
+         year's need in full (a withdrawal less other income, a year of school), to the cent,
+         whatever is left after: a plan with nothing to pay lasts in every run, and one ending
+         at exactly $0 has lasted.
       2. **The mix** comes from the holdings of what it is built on: cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
          metal items too, at spot); other funds and shares are US stocks unless their name says

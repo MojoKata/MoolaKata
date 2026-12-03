@@ -143,8 +143,9 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     bal = np.full(runs, plan.start, dtype=float)
     path = np.zeros((runs, plan.years))
     path[:, 0] = bal
-    alive = np.ones(runs, dtype=bool) if plan.start > 0 else np.zeros(runs, dtype=bool)
-    alive |= plan.contribute_years > 0
+    # A run lasts while it pays each year's need in full, to the cent, whatever is left after:
+    # one with nothing to pay lasts, whatever it holds (S6.4.2.1).
+    alive = np.ones(runs, dtype=bool)
     first_withdrawal = None
     for t in range(1, plan.years):
         prices = (1 + plan.inflation) ** t
@@ -185,7 +186,7 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
                 0.0,
             )
             bal = bal - np.maximum(0, need - income)
-            alive &= bal > 0
+            alive &= bal >= -0.005
         bal = np.maximum(bal, 0.0)
         path[:, t] = bal
     return path, alive
