@@ -975,3 +975,30 @@ Proof: `donclaudio777/MoolaKata:46979443414`: killed 28.
 Doubts:
 
 - None on the outcomes. The proof took about 63 minutes from the push (3:54 PM to 4:57 PM).
+
+## Batch 20
+
+Files: `web/server/tests/test_projection_edges.py`: `test_each_refusal_says_why_at_its_field`
+gains four rows (an end of saving that isn't a group, `["age"]`: "An age or a date."; an age
+of −1 and of 121: "Between 0 and 120."; a person past the people: "One of the people.");
+`test_an_until_date_is_a_date_in_the_future` is a table asserting each refusal whole (field,
+code, words: "A date.", "A date in the future.", "A date within 100 years." for 2127 and
+2200); `test_a_savings_target_is_an_amount_by_a_date_given` gains two rows (an end of saving
+on a date beside a target date missing, and one that is a number: refused at `inputs.date`
+alone); new `test_an_until_date_100_years_on_is_taken` (a savings target to 2126-12-31 saving
+until 2126-01-01) and `test_an_until_age_of_0_is_taken` (a retirement). Nothing stubbed.
+
+Counts (22): killed 22, standing 0, queued 0, bug 0, still left 0.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): all 22
+killed. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:46991712398`: killed 22.
+
+Doubts:
+
+- None on the outcomes; the proof took about 57 minutes from the push (5:07 PM to 6:04 PM). mutmut_11 (`or True` on the group test) and mutmut_169 (`or` in place
+  of `and` for the savings goal) were server errors under the change (a `TypeError` indexing a
+  list; a `KeyError`/`TypeError` parsing a target date missing or a number); the rows pin the
+  refusal the code gives.
