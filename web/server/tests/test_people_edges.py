@@ -7,12 +7,17 @@ import datetime as dt
 import pytest
 from conftest import make_user, sign_in
 from edits import change, make, new_id, remove, saved
+from sqlalchemy import select, text
 from test_people import T0, add, me, relate
 
-from moolakata import clock, people
-from moolakata.errors import Problem
+from moolakata import clock, people, settings
+from moolakata.errors import FieldError, Problem
 from moolakata.people import tree
-from moolakata.store.entities.education import Person, Relationship
+from moolakata.store.entities.education import Gift, GiftPerson, GiftPlan, Person, Relationship
+from moolakata.store.entities.links import Link
+from moolakata.store.entities.users import User
+from moolakata.ui.gifts import check_person_fields
+from moolakata.ui.people import PersonRecord
 
 
 @pytest.fixture
@@ -41,7 +46,9 @@ def problem(r, status, code, words):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
+        ({"name": ""}, "name", "name-invalid", "A name, up to 80 characters."),
         ({"name": " "}, "name", "name-invalid", "A name, up to 80 characters."),
+        ({"name": "Ruth\tDoe"}, "name", "name-invalid", people.ONE_LINE),
         ({"name": "A" * 81}, "name", "name-invalid", "A name, up to 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Female or male."),
         ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "month-invalid", "A month, 1 to 12."),
@@ -57,15 +64,41 @@ def problem(r, status, code, words):
     ],
 )  # fmt: skip
 def test_a_persons_fields_are_refused_at_their_field(two, fields, field, code, words):
+    """S10.10.1: each refusal at its field. A blank name, empty or spaces, is refused, never
+    read as another (R3.11)."""
     jane, _ = two
     body = {"name": "Ruth Doe", "sex": "female", **fields}
     refused(make(jane, "Persn", **body), field, code, words)
+
+
+def test_a_persons_fields_refused_together_lead_with_the_first():
+    """A person's fields are checked all at once, each refusal at its field, and the refusal's
+    own code and words are the first field's."""
+    body = PersonRecord(name="Ruth\nDoe", sex="other", birthMonth=1, birthDay=1)
+    clock.fix(T0)
+    try:
+        with pytest.raises(Problem) as e:
+            check_person_fields(body)
+    finally:
+        clock.fix(None)
+    p = e.value
+    assert (p.status, p.code, p.detail) == (422, "name-invalid", people.ONE_LINE)
+    assert [(x.field, x.code, x.message) for x in p.errors] == [
+        ("name", "name-invalid", people.ONE_LINE),
+        ("sex", "sex-invalid", "Female or male."),
+    ]
 
 
 def test_a_persons_fields_take_their_edges(two):
     jane, _ = two
     ruth = add(jane, "A" * 80, birthYear=1906, birthMonth=12, birthDay=31, diedOn="2026-10-13")
     assert (ruth["birthYear"], ruth["diedOn"]) == (1906, "2026-10-13")
+    # Born on the year's first day and died the same year: both bounds' other ends.
+    sam = add(jane, "Sam Doe", "male", birthYear=2026, birthMonth=1, birthDay=1,
+              diedOn="2026-01-02")  # fmt: skip
+    assert [sam[k] for k in ("birthYear", "birthMonth", "birthDay", "diedOn")] == [
+        2026, 1, 1, "2026-01-02"
+    ]  # fmt: skip
 
 
 def test_only_whoever_added_a_person_makes_them_private(two, admin_client):
@@ -88,6 +121,62 @@ def test_a_new_persons_sex_is_one_of_the_two(db):
     )
 
 
+# ---- Who reads and changes a person (S10.10.1, S10.10.2) ----
+
+
+def _ids(s, *usernames):
+    return [s.scalars(select(User.id).where(User.username == n)).one() for n in usernames]
+
+
+def test_a_user_reads_the_households_people_by_name_and_owns_those_they_may_change(server, two):
+    """S10.10.2: everyone but the people private to others, by name; *owner* of themself
+    and of those they added who aren't users, *read* of any other."""
+    with server.db.tx(unscoped="test") as s:
+        jane, john = _ids(s, "jane", "john")
+        for name, owner, private in (("Zed Doe", jane, False), ("Mia Doe", john, True),
+                                     ("Abe Doe", john, False)):  # fmt: skip
+            people.make(s, name, "female", owner).private = private
+        s.flush()
+        mine = {"Abe Doe", "Jane", "John", "Mia Doe", "Zed Doe"}
+        seen = [(p.name, how) for p, how in people.visible(s, jane) if p.name in mine]
+    assert seen == [("Abe Doe", "read"), ("Jane", "owner"), ("John", "read"), ("Zed Doe", "owner")]
+
+
+def test_a_person_unseen_is_not_found_and_one_seen_but_not_theirs_is_read_only(server, two):
+    """S10.10.2: whatever session asks, a person the user doesn't read is not found, and
+    one they read but may not change is refused with who changes them."""
+    with server.db.tx(unscoped="test") as s:
+        jane, john = _ids(s, "jane", "john")
+        zed, mia = (
+            people.make(s, "Zed Doe", "male", jane),
+            people.make(s, "Mia Doe", "female", jane),
+        )
+        mia.private = True
+        s.flush()
+        assert people.get(s, john, zed.id) is zed
+        assert people.get(s, jane, zed.id, "owner") is zed
+        refusals = []
+        for person, need in ((mia.id, "read"), (new_id("Persn"), "read"), (zed.id, "owner")):
+            with pytest.raises(Problem) as e:
+                people.get(s, john, person, need)
+            refusals.append((e.value.status, e.value.code, e.value.detail))
+    assert refusals == [
+        (404, "not-found", "Not found"),
+        (404, "not-found", "Not found"),
+        (403, "person-read-only", "Only the person, whoever added them, or an admin changes them."),
+    ]
+
+
+def test_a_users_birth_year_is_their_persons_and_no_user_has_none(server):
+    """S10.10.1: a user's birthday is their person's."""
+    make_user(server, "jane", born=1979)
+    make_user(server, "john", sex="male")
+    with server.db.read(unscoped="test") as s:
+        jane, john = _ids(s, "jane", "john")
+        years = [people.birth_year(s, u) for u in (jane, john, "Usr_nobody")]
+    assert years == [1979, None, None]
+
+
 # ---- Joining and asking to share (S10.10.1, S10.10.3) ----
 
 
@@ -106,7 +195,186 @@ def test_a_user_not_offered_is_never_joined(db):
         p = people.make(s, "Ruth", "female")
         with pytest.raises(Problem) as e:
             people.join(s, "Usr_nobody", p, object())
-    assert (e.value.status, e.value.code) == (409, "cannot-join")
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        409,
+        "cannot-join",
+        "That user can't be joined to this person.",
+    )
+
+
+def _user(s, name: str, username: str, person_id: str | None = None, remote: bool = True):
+    """A user by this name, of a linked server unless `remote` is false, with a person of
+    its own (no creator, as a linked server's user is given) unless one is named."""
+    link = None
+    if remote:
+        link = Link(id=new_id("Link"), state="active", role="inviter")
+        s.add(link)
+        s.flush()
+    u = User(id=new_id("User"), personId=person_id or people.make(s, name, "male").id,
+             username=username, displayName=name, linkId=link and link.id,
+             remoteId=link and username, alertEmails="none")  # fmt: skip
+    s.add(u)
+    s.flush()
+    return u
+
+
+def test_a_person_is_offered_the_remote_users_of_their_name_whose_own_person_is_bare(
+    server, two, admin_client
+):
+    """S10.10.1: someone who may change a person who isn't a user is offered the linked
+    servers' live users of that name whose person is still their own, added by no one and
+    named by nothing here; never a local user, a removed one, one already joined to another
+    person (seen or not) or one whose person a gift plan names. No one is offered for a
+    person who is a user, nor to someone who can't change the person."""
+    jane, john = two
+    bart = add(jane, "Bart Doe", "male", birthYear=1980)["id"]
+    with server.db.tx(unscoped="test") as s:
+        jane_id, john_id = (
+            s.scalars(select(User.id).where(User.username == n)).one() for n in ("jane", "john")
+        )
+        offered = _user(s, "Bart Doe", "bart1")
+        _user(s, "Bart Doe", "bart2").mark_deleted(None)
+        named = _user(s, "Bart Doe", "bart3")
+        s.add(GiftPlan(id=new_id("GfPln"), ownerId=jane_id, personId=named.personId))
+        for private in (False, True):
+            theirs = people.make(s, "Bart Doe", "male", john_id, 1970 + private)
+            theirs.private = private
+            _user(s, "Bart Doe", f"bart{4 + private}", theirs.id)
+        local = _user(s, "Bart Doe", "bartdoe", remote=False)
+        local_person, offered_id = local.personId, offered.id
+    assert [u["id"] for u in jane.get(f"/ui/api/persons/{bart}").json()["sameAs"]] == [offered_id]
+    assert john.get(f"/ui/api/persons/{bart}").json()["sameAs"] == [], "John can't change Bart"
+    assert admin_client.get(f"/ui/api/persons/{local_person}").json()["sameAs"] == []
+    # Whatever session asks, as the server does: a removed user is never offered.
+    with server.db.tx(unscoped="test") as s:
+        assert [u.id for u in people.may_join(s, jane_id, s.get(Person, bart))] == [offered_id]
+
+
+def test_a_joined_remote_users_own_person_is_removed_by_whoever_joined_them(server, two):
+    """S10.10.1: the remote user is the person here from then on, and their own person goes,
+    removed by the one who joined them."""
+    jane, _ = two
+    bart = add(jane, "Bart Doe", "male")["id"]
+    with server.db.tx(unscoped="test") as s:
+        jane_id = s.scalars(select(User.id).where(User.username == "jane")).one()
+        remote = _user(s, "Bart Doe", "bart1")
+        remote_id, own = remote.id, remote.personId
+    r = jane.post(f"/ui/api/persons/{bart}/join", json={"userId": remote_id})
+    assert r.status_code == 200, r.text
+    with server.db.read(unscoped="test") as s:
+        gone = s.get(Person, own)
+        assert (s.get(User, remote_id).personId, gone.deleted, gone.deletedById) == (
+            bart,
+            True,
+            jane_id,
+        )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: may_join asks _bare in the caller's session, so a remote user whose "
+    "person a gift plan the caller can't read names is offered, and joining removes that person "
+    "(See GH #737)",
+)
+def test_a_remote_user_whose_person_anything_here_names_is_offered_to_no_one(
+    server, two, admin_client
+):
+    """S10.10.1, S10.2: whether anything here names a remote user's own person is the
+    server's to say, not the asker's: an admin, who changes any person but reads only what
+    is shared with them, is never offered, nor can join, one whose person Jane's gift plan
+    names, so her plan never names a removed person."""
+    jane, _ = two
+    bart = add(jane, "Bart Doe", "male")["id"]
+    with server.db.tx(unscoped="test") as s:
+        jane_id = s.scalars(select(User.id).where(User.username == "jane")).one()
+        offered, named = _user(s, "Bart Doe", "bart1"), _user(s, "Bart Doe", "bart2")
+        s.add(GiftPlan(id=new_id("GfPln"), ownerId=jane_id, personId=named.personId))
+        offered_id, named_id, named_person = offered.id, named.id, named.personId
+    seen = admin_client.get(f"/ui/api/persons/{bart}").json()
+    assert [u["id"] for u in seen["sameAs"]] == [offered_id]
+    r = admin_client.post(f"/ui/api/persons/{bart}/join", json={"userId": named_id})
+    problem(r, 409, "cannot-join", "That user can't be joined to this person.")
+    with server.db.read(unscoped="test") as s:
+        assert not s.get(Person, named_person).deleted
+
+
+def test_a_person_is_bare_until_a_live_gift_plan_gift_or_relationship_names_them(server, two):
+    """S10.10.1: a remote user's own person is joined away only while nothing here names it:
+    a gift plan for them, a gift to or from them, or a relationship on either side. A removed
+    one, or one naming someone else, leaves them bare."""
+    with server.db.tx(unscoped="test") as s:
+        jane = s.scalars(select(User).where(User.username == "jane")).one()
+
+        def named_by(kind: str, person_id: str, removed: bool = False) -> None:
+            if kind == "plan":
+                row = GiftPlan(id=new_id("GfPln"), ownerId=jane.id, personId=person_id)
+            elif kind == "gift":
+                gift = Gift(id=new_id("Gift"), ownerId=jane.id, description="Scarf")
+                s.add(gift)
+                s.flush()
+                row = GiftPerson(giftId=gift.id, personId=person_id, createdAt=clock.now())
+            else:
+                # A child runs from the parent, so either side can be the person's.
+                ends = (person_id, people.make(s, "Pat Doe", "female").id)
+                first, second = ends if kind == "first" else ends[::-1]
+                row = Relationship(
+                    id=new_id("Rltn"), person1Id=first, person2Id=second, relation="child"
+                )
+            if removed:
+                row.mark_deleted(jane.id)
+            s.add(row)
+            s.flush()
+
+        kinds = ("plan", "gift", "first", "second")
+        sam, bare = (people.make(s, n, "male").id for n in ("Sam Doe", "Bart Doe"))
+        for kind in kinds:
+            named_by(kind, sam)
+            named_by(kind, bare, removed=True)
+        assert people._bare(s, bare)
+        for kind in kinds:
+            person = people.make(s, "Bart Doe", "male").id
+            named_by(kind, person)
+            assert not people._bare(s, person), kind
+
+
+def test_a_new_user_named_as_a_user_here_is_a_person_of_their_own_added_by_their_inviter(
+    server, two, admin_client
+):
+    """S10.10.1: a new local user becomes a person here of their name only if that person
+    isn't a user; named as a user here, they are a new person, whose creator (S10.10.2) is
+    whoever invited them."""
+    jane, _ = two
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "publicUrl", "https://money.home.lan", None)
+    jane2 = make(admin_client, "User", displayName="Jane", username="jane2",
+                 email="jane2@home.lan", sex="female")  # fmt: skip
+    assert jane2.status_code == 200, jane2.text
+    with server.db.read(unscoped="test") as s:
+        person = s.get(User, jane2.json()["id"]).personId
+    assert person != me(jane)
+    row = admin_client.get(f"/ui/api/persons/{person}").json()
+    admin = admin_client.get("/ui/api/session").json()["user"]["displayName"]
+    assert (row["name"], row["createdBy"]) == ("Jane", admin)
+
+
+def test_one_person_once_reads_everyone_of_the_name_but_the_removed_whoever_asks(server, two):
+    """S10.10.3: the check reads as the server, so it finds a person private to someone
+    else, ignoring case and the spaces around a name, with who added them; a removed one is
+    no longer here, and the person being changed is left out."""
+    with server.db.tx(unscoped="test") as s:
+        jane, _ = _ids(s, "jane", "john")
+        theirs = people.make(s, "Ruth Doe", "female", jane, 1950)
+        theirs.private = True
+        nobodys = people.make(s, "ruth doe", "female", None, 1960)
+        people.make(s, "RUTH DOE", "female", jane).mark_deleted(jane)
+        s.flush()
+        found = people.same_name(s, "  Ruth DOE ")
+        but = people.same_name(s, "Ruth Doe", exclude=nobodys.id)
+    assert sorted(found, key=lambda n: n.birthYear) == [
+        people.Named(theirs.id, "Ruth Doe", 1950, True, jane, "Jane"),
+        people.Named(nobodys.id, "ruth doe", 1960, False, None, None),
+    ]
+    assert [n.id for n in but] == [theirs.id]
 
 
 def test_asking_to_share_a_person_already_seen_or_not_there(two):
@@ -115,6 +383,43 @@ def test_asking_to_share_a_person_already_seen_or_not_there(two):
     assert jane.post(f"/ui/api/persons/{mine['id']}/ask-to-share").json() == {"asked": False}
     for pid in (new_id("Persn"), add(jane, "Sam Doe", "male")["id"]):
         problem(john.post(f"/ui/api/persons/{pid}/ask-to-share"), 404, "not-found", "Not found")
+
+
+def test_a_new_person_of_a_name_here_is_added_once_both_birth_years_tell_them_apart(two):
+    """S10.10.3: a name already here is a different person only once both have birth years
+    and they differ, then added as it is; *a different person* without them is refused at the
+    year with what tells them apart."""
+    jane, _ = two
+    add(jane, "Ruth Doe", birthYear=1950)
+    assert add(jane, "ruth doe", birthYear=1960)["birthYear"] == 1960
+    refused(make(jane, "Persn", name="Ruth Doe", sex="female", differentPerson=True),
+            "birthYear", "not-told-apart",
+            "Give both birth years, different ones, to tell them apart.")  # fmt: skip
+
+
+def test_a_person_renamed_to_a_name_here_is_refused_unless_both_birth_years_tell_them_apart(two):
+    """S10.10.3: renaming a person to the name of someone else here is refused at the name,
+    the same as adding them; a birth year differing from theirs tells the two apart."""
+    jane, _ = two
+    add(jane, "Ruth Doe", birthYear=1950)
+    lisa = add(jane, "Lisa Doe")
+    refused(change(jane, "Persn", lisa, name="Ruth Doe"), "name", "person-exists",
+            "Ruth Doe is already here.", 409)  # fmt: skip
+    ruth = saved(change(jane, "Persn", lisa, name="Ruth Doe", birthYear=1960))
+    assert (ruth["id"], ruth["name"], ruth["birthYear"]) == (lisa["id"], "Ruth Doe", 1960)
+
+
+def test_a_removed_person_or_relationship_names_who_removed_it(server, two):
+    """S10.8: what is removed keeps who removed it."""
+    jane, _ = two
+    uid = jane.get("/ui/api/session").json()["user"]["id"]
+    lisa = add(jane, "Lisa Doe")
+    pal = relate(jane, me(jane), add(jane, "Bart Doe", "male")["id"], "friend")
+    assert remove(jane, "Persn", lisa).status_code == 200
+    assert remove(jane, "Rltn", pal).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        gone = [s.get(Person, lisa["id"]), s.get(Relationship, pal["id"])]
+        assert [(x.deleted, x.deletedById) for x in gone] == [(True, uid), (True, uid)]
 
 
 # ---- Relationships (S10.10.4) ----
@@ -148,6 +453,88 @@ def test_a_relationship_is_changed_by_those_in_it_and_once_gone_is_not_found(two
     refused(change(jane, "Rltn", r, fromDate="2018-01-01"), None, "not-found", "Not found", 404)
 
 
+def test_a_relationship_is_added_by_one_in_it_or_an_admin_and_changed_by_either_side(two):
+    """S10.10.4: a user adds relationships they are in, never one between others, nor one
+    changed to leave them out; either side changes it, the child as well as the parent."""
+    jane, john = two
+    words = "You add relationships you are in; an admin adds any."
+    lisa, bart = add(jane, "Lisa Doe"), add(jane, "Bart Doe", "male")
+    others = make(john, "Rltn", person1Id=lisa["id"], person2Id=bart["id"], relation="friend")
+    refused(others, None, "not-in-it", words, 403)
+    mum = relate(jane, lisa["id"], me(jane), "child")
+    assert (mum["person1"]["id"], mum["person2"]["id"]) == (lisa["id"], me(jane))
+    mum = saved(change(jane, "Rltn", mum, fromDate="1980-04-02"))
+    assert mum["fromDate"] == "1980-04-02"
+    refused(change(jane, "Rltn", mum, person2Id=bart["id"]), None, "not-in-it", words, 403)
+
+
+def test_only_a_family_keeps_a_label_trimmed_and_a_blank_one_is_none(two):
+    """S10.10.4: a family relationship takes a label of its own (*Godmother*), kept without
+    the spaces around it, none when blank or not given; the other relations have none."""
+    jane, _ = two
+    a = me(jane)
+    ids = [add(jane, n)["id"] for n in ("Abe Doe", "Bea Doe", "Cy Doe", "Di Doe")]
+    made = [
+        relate(jane, a, ids[0], "family", label="  Godmother "),
+        relate(jane, a, ids[1], "family", label="   "),
+        relate(jane, a, ids[2], "family"),
+        relate(jane, a, ids[3], "friend", label="Pal"),
+    ]
+    assert [x["label"] for x in made] == ["Godmother", None, None, None]
+
+
+def test_a_relationship_is_entered_once_per_pair_relation_and_start(two):
+    """S10.10.4: the same relation between the same two from the same day (or with no start)
+    is entered once; two parents of one child, a friend who is a colleague too, a couple
+    married twice, and one removed and entered again are each their own."""
+    jane, john = two
+    a = me(jane)
+    zed, lisa, bart = (
+        add(jane, "Zed Doe", "male"),
+        add(jane, "Lisa Doe"),
+        add(jane, "Bart Doe", "male"),
+    )
+    relate(jane, a, zed["id"], "child")
+    relate(john, me(john), zed["id"], "child")
+    relate(jane, a, lisa["id"], "friend")
+    relate(jane, a, lisa["id"], "colleague")
+    refused(make(jane, "Rltn", person1Id=lisa["id"], person2Id=a, relation="friend"),
+            "relation", "relationship-exists", "That relationship is already here.",
+            409)  # fmt: skip
+    relate(jane, a, bart["id"], "spouse", fromDate="1990-01-01", toDate="1995-01-01")
+    relate(jane, a, bart["id"], "spouse", fromDate="2000-01-01", toDate="2005-01-01")
+    gone = relate(jane, a, bart["id"], "colleague")
+    assert remove(jane, "Rltn", gone).status_code == 200
+    relate(jane, a, bart["id"], "colleague")
+
+
+def test_saving_a_relationship_is_in_its_makers_activity(two):
+    """S10.8: a relationship saved is an entry naming who saved it, theirs to see."""
+    jane, _ = two
+    uid = jane.get("/ui/api/session").json()["user"]["id"]
+    relate(jane, me(jane), add(jane, "Lisa Doe")["id"], "friend")
+    got = [(x["kind"], x["actorId"], x["text"])
+           for x in jane.get("/ui/api/activity").json()["items"]]  # fmt: skip
+    assert ("relationship.saved", uid, "Jane saved a relationship") in got
+
+
+def test_a_marriage_changed_is_confirmed_again_and_one_saved_unchanged_stays_confirmed(
+    two, admin_client
+):
+    """S10.10.4: a marriage changed in its people, relation or dates waits again for either
+    spouse, unless whoever changed it confirms a side; an admin's save that changes none of
+    them keeps it confirmed."""
+    jane, john = two
+    wed = relate(jane, me(jane), me(john), "spouse", fromDate="2009-06-14")
+    kept = saved(change(admin_client, "Rltn", wed, fromDate="2009-06-14"))
+    assert (kept["confirmed"], kept["waitingFor"]) == (True, [])
+    moved = saved(change(admin_client, "Rltn", kept, fromDate="2009-06-15"))
+    assert (moved["confirmed"], sorted(w["name"] for w in moved["waitingFor"])) == (
+        False,
+        ["Jane", "John"],
+    )
+
+
 def test_only_a_marriage_is_confirmed_and_by_its_other_spouse(two):
     """S10.10.4: confirming a relationship that isn't a marriage, one already confirmed on
     the caller's side, or one no longer there is refused."""
@@ -163,6 +550,43 @@ def test_only_a_marriage_is_confirmed_and_by_its_other_spouse(two):
             "Not found")  # fmt: skip
 
 
+def test_an_admin_confirms_a_marriage_for_people_who_arent_users(two, admin_client):
+    """S10.10.4: a marriage an admin enters between two people who aren't users counts at
+    once; one between two other users waits for either of them."""
+    jane, john = two
+    lisa, bart = add(admin_client, "Lisa Doe"), add(admin_client, "Bart Doe", "male")
+    theirs = relate(admin_client, lisa["id"], bart["id"], "spouse", fromDate="2009-11-02")
+    users = relate(admin_client, me(jane), me(john), "spouse", fromDate="2010-11-02")
+    assert (theirs["confirmed"], theirs["waitingFor"]) == (True, [])
+    assert (users["confirmed"], len(users["waitingFor"]), users["canConfirm"]) == (False, 2, False)
+
+
+def test_a_marriage_or_couple_ends_at_its_end_or_either_ones_death_whichever_is_first(db):
+    """S10.10.4.2: a death ends a marriage, and a couple, on its date; a divorce before it
+    ends it then; a death ends no other relationship."""
+    died, divorced = dt.date(2020, 5, 1), dt.date(2019, 3, 1)
+    cases = [
+        ("spouse", 1, None, died),
+        ("spouse", 2, None, died),
+        ("couple", 1, None, died),
+        ("couple", 2, None, died),
+        ("spouse", 1, divorced, divorced),
+        ("couple", 2, dt.date(2021, 1, 1), died),
+        ("friend", 1, None, None),
+        ("spouse", None, None, None),
+    ]
+    with db.tx(unscoped="test") as s:
+        ends = []
+        for i, (relation, who, to, _) in enumerate(cases):
+            ids = _people(s, (f"Ann {i}", "female"), (f"Bo {i}", "male"))
+            r = _rel(s, ids[f"Ann {i}"], ids[f"Bo {i}"], relation, toDate=to)
+            if who is not None:
+                s.get(Person, (r.person1Id, r.person2Id)[who - 1]).diedOn = died
+            s.flush()
+            ends.append(people.ended_on(s, r))
+    assert ends == [end for *_, end in cases]
+
+
 # ---- What is worked out for no one (S10.10.4, S8.14.1) ----
 
 
@@ -172,6 +596,201 @@ def test_a_user_with_no_person_has_no_spouse_and_files_alone(db):
         assert people.spouse_user_on(s, "Usr_nobody", day) is None
         assert people.spouse_users_ever(s, "Usr_nobody") == set()
         assert people.joint_filers(s, "Usr_nobody", "Usr_noone", 2026) is False
+
+
+# ---- Marriages that count (S10.10.4, S8.14.1) ----
+
+
+def _couple(s, i: int, confirmed: bool = True, **kw) -> tuple[str, str, Relationship]:
+    """Two local users married to each other, the marriage confirmed by one side or not."""
+    a = _user(s, f"Ann {i}", f"ann{i}", remote=False)
+    b = _user(s, f"Bo {i}", f"bo{i}", remote=False)
+    if confirmed:
+        kw["confirmed1At"] = T0
+    return a.id, b.id, _rel(s, a.personId, b.personId, "spouse", **kw)
+
+
+def test_a_spouse_confirms_their_own_side_and_a_relationship_that_isnt_a_marriage_none(db):
+    """S10.10.4: each spouse confirms the side that is theirs, once; whether a side changed
+    is said, and a relationship that isn't a marriage has no sides to confirm."""
+    with db.tx(unscoped="test") as s:
+        a, b, r = _couple(s, 1, confirmed=False)
+        first, second = (a, b) if s.get(User, a).personId == r.person1Id else (b, a)
+        assert people.confirm(s, first, r) is True
+        assert (r.confirmed1At is not None, r.confirmed2At) == (True, None)
+        assert people.confirm(s, first, r) is False, "their side is already confirmed"
+        assert people.confirm(s, second, r) is True
+        assert r.confirmed2At is not None
+        r.relation = "couple"
+        assert people.confirm(s, first, r) is False
+        assert (r.confirmed1At, r.confirmed2At) == (None, None)
+
+
+def test_the_spouse_on_a_day_counts_an_unconfirmed_marriage_only_when_asked_to(db):
+    """S10.10.4: an unconfirmed marriage counts for gifts (Profile's partner) but not where
+    only a confirmed one does; someone unmarried has no spouse, whoever else is married."""
+    day = dt.date(2026, 6, 1)
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, *((n, "female") for n in ("Ann", "Bo", "Cy", "Di", "Eve")))
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2010, 1, 1))
+        _rel(s, ids["Cy"], ids["Di"], "spouse", confirmed2At=T0)
+        assert people.spouse_on(s, ids["Ann"], day) == ids["Bo"]
+        assert people.spouse_on(s, ids["Ann"], day, confirmed_only=True) is None
+        assert people.spouse_on(s, ids["Ann"], dt.date(2009, 12, 31)) is None, "not yet wed"
+        assert people.spouse_on(s, ids["Cy"], day, confirmed_only=True) == ids["Di"]
+        assert people.spouse_on(s, ids["Eve"], day) is None
+
+
+def test_a_users_spouse_on_a_day_is_a_local_user_by_a_confirmed_marriage(db):
+    """S10.10.4, S3.8: wash sales read only a confirmed marriage, to a user of this server."""
+    day = dt.date(2026, 6, 1)
+    with db.tx(unscoped="test") as s:
+        a, b, _ = _couple(s, 1)
+        c, d, _ = _couple(s, 2, confirmed=False)
+        e = _user(s, "Eve", "eve", remote=False)
+        f = _user(s, "Fay", "fay")
+        _rel(s, e.personId, f.personId, "spouse", confirmed1At=T0)
+        found = [people.spouse_user_on(s, u, day) for u in (a, b, c, d, e.id)]
+    assert found == [b, a, None, None, None]
+
+
+def test_spouses_file_jointly_married_at_the_years_end_or_until_one_died_in_it(db):
+    """S8.14.1, S10.10.4.2: two users file jointly when a confirmed marriage of theirs holds
+    on the last day of the year, or held until one of them died in it: one ending on the day
+    of the death, one with no start, one begun that very day; never one ended before the
+    death, a death in another year, an unconfirmed marriage, or someone else's marriage."""
+    died = dt.date(2025, 5, 1)
+    cases = [
+        ({"fromDate": dt.date(2010, 1, 1)}, None, True),
+        ({"fromDate": dt.date(2010, 1, 1), "toDate": dt.date(2025, 6, 1)}, None, False),
+        ({}, died, True),
+        ({"fromDate": dt.date(2010, 1, 1), "toDate": died}, died, True),
+        ({"fromDate": died}, died, True),
+        ({"fromDate": dt.date(2010, 1, 1), "toDate": dt.date(2025, 3, 1)}, died, False),
+        ({"fromDate": dt.date(2010, 1, 1)}, dt.date(2024, 5, 1), False),
+    ]
+    with db.tx(unscoped="test") as s:
+        got = []
+        for i, (kw, death, _) in enumerate(cases):
+            a, b, _ = _couple(s, i, **kw)
+            s.get(Person, s.get(User, b).personId).diedOn = death
+            s.flush()
+            got.append(people.joint_filers(s, a, b, 2025))
+        assert got == [joint for *_, joint in cases]
+        a, b, _ = _couple(s, 10, confirmed=False, fromDate=dt.date(2010, 1, 1))
+        assert people.joint_filers(s, a, b, 2025) is False, "unconfirmed"
+        a, b, _ = _couple(s, 11, fromDate=dt.date(2010, 1, 1))
+        assert people.joint_filers(s, a, "Usr_nobody", 2025) is False
+        assert people.joint_filers(s, "Usr_nobody", b, 2025) is False
+        # Bo is married to Cy, not to Ann, who is married to no one.
+        lo, hi = sorted(people.make(s, n, "male").id for n in ("Bo 12", "Cy 12"))
+        ann = _user(s, "Ann 12", "ann12", remote=False)
+        bo = _user(s, "Bo 12", "bo12", lo, remote=False)
+        _rel(s, lo, hi, "spouse", confirmed1At=T0)
+        assert people.joint_filers(s, ann.id, bo.id, 2025) is False
+
+
+def test_spouses_file_jointly_past_their_other_relationships_in_any_row_order(db):
+    """S8.14.1: Ann's child and her earlier marriage are passed over to find her marriage to
+    Bo, whichever order the database gives her relationships in (it promises none): SQLite's
+    `reverse_unordered_selects` turns that order round, so in one of the two reads another
+    relationship comes before the marriage asked of."""
+    with db.tx(unscoped="test") as s:
+        a, b = _user(s, "Ann", "ann", remote=False), _user(s, "Bo", "bo", remote=False)
+        kids = _people(s, ("Kid", "female"), ("Ex", "male"))
+        _rel(s, a.personId, kids["Kid"], "child")
+        _rel(s, a.personId, kids["Ex"], "spouse", confirmed1At=T0,
+             fromDate=dt.date(2001, 1, 1), toDate=dt.date(2005, 1, 1))  # fmt: skip
+        wed = _rel(s, a.personId, b.personId, "spouse", confirmed1At=T0,
+                   fromDate=dt.date(2010, 1, 1))  # fmt: skip
+        firsts, joint = set(), []
+        try:
+            for reverse in ("OFF", "ON"):
+                s.connection().exec_driver_sql(f"PRAGMA reverse_unordered_selects = {reverse}")
+                firsts.add(people.live_relationships(s, [a.personId])[0].id)
+                joint.append(people.joint_filers(s, a.id, b.id, 2025))
+        finally:
+            s.connection().exec_driver_sql("PRAGMA reverse_unordered_selects = OFF")
+    assert joint == [True, True]
+    assert firsts != {wed.id}, "in one of the two orders another relationship comes first"
+
+
+def test_no_one_is_their_own_ancestor_however_many_generations_back(db):
+    """S10.10.4.1: a parent may not be made the child of their own grandchild; a new child
+    who closes no loop is fine."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, *((n, "female") for n in ("Gran", "Mum", "Kid", "New")))
+        _rel(s, ids["Gran"], ids["Mum"], "child")
+        _rel(s, ids["Mum"], ids["Kid"], "child")
+        loop = Relationship(id=new_id("Rltn"), person1Id=ids["Kid"], person2Id=ids["Gran"],
+                            relation="child")  # fmt: skip
+        with pytest.raises(Problem) as e:
+            people.check(s, loop)
+        words = "No one is their own ancestor."
+        assert (e.value.status, e.value.code, e.value.detail) == (422, "ancestor-loop", words)
+        assert e.value.errors == [FieldError("person2Id", "ancestor-loop", words)]
+        fine = Relationship(id=new_id("Rltn"), person1Id=ids["Kid"], person2Id=ids["New"],
+                            relation="child")  # fmt: skip
+        people.check(s, fine)
+
+
+def test_a_relationships_refusals_are_all_given_the_first_its_problems_own(db):
+    """R3.7: every refusal of a relationship's fields comes at once, each at its field; the
+    problem's own code and words are the first's."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"))
+        bad = Relationship(id=new_id("Rltn"), person1Id=ids["Ann"], person2Id=ids["Ann"],
+                           relation="cousin")  # fmt: skip
+        with pytest.raises(Problem) as e:
+            people.check(s, bad)
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        422, "relation-invalid", "One of the relations.")  # fmt: skip
+    assert e.value.errors == [
+        FieldError("relation", "relation-invalid", "One of the relations."),
+        FieldError("person2Id", "same-person", "Two different people."),
+    ]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a relationship ending the day it begins is let through, though it "
+    "holds on no day and its refusal says it ends after it begins (See GH #744)",
+)
+def test_a_relationship_ends_after_the_day_it_begins(db):
+    """S10.10.4: a relationship holds from its start up to, not on, its end, so one ending
+    the day it begins never held: refused at its end, "It ends after it begins."."""
+    day = dt.date(2020, 1, 1)
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"))
+        same = Relationship(id=new_id("Rltn"), person1Id=ids["Ann"], person2Id=ids["Bo"],
+                            relation="friend", fromDate=day, toDate=day)  # fmt: skip
+        with pytest.raises(Problem) as e:
+            people.check(s, same)
+    assert e.value.errors == [FieldError("toDate", "dates-invalid", "It ends after it begins.")]
+
+
+def test_at_most_one_spouse_at_a_time_a_marriage_ending_the_day_the_other_begins(db):
+    """S10.10.4.1, S10.10.4.2: a marriage holds from its start up to, not on, its end, so
+    Ann may marry again on the day a divorce ends her marriage to Bo, or have had a marriage
+    end the day that one began; one overlapping it by any day is refused at its start."""
+    words = "At most one spouse at a time."
+    wed, split = dt.date(2000, 1, 1), dt.date(2005, 1, 1)
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Cy", "male"))
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=wed, toDate=split)
+
+        def to_cy(**dates):
+            x, y = people.ordered("spouse", ids["Ann"], ids["Cy"])
+            r = Relationship(id=new_id("Rltn"), person1Id=x, person2Id=y, relation="spouse",
+                             **dates)  # fmt: skip
+            people.check(s, r)
+
+        to_cy(fromDate=split)
+        to_cy(fromDate=dt.date(1990, 1, 1), toDate=wed)
+        with pytest.raises(Problem) as e:
+            to_cy(fromDate=dt.date(1990, 1, 1), toDate=dt.date(2000, 1, 2))
+    assert (e.value.status, e.value.code, e.value.detail) == (422, "one-spouse", words)
+    assert e.value.errors == [FieldError("fromDate", "one-spouse", words)]
 
 
 # ---- The family tree (S10.10.5) ----
@@ -242,3 +861,338 @@ def test_the_tree_never_names_a_deleted_person_or_ego_themself(db):
             "Mum": ("mother", True),
             "Pal": ("Godmother", True),
         }
+
+
+def test_the_tree_on_a_day_counts_what_begins_that_day_and_not_what_ends_that_day(db):
+    """S10.10.5 as of a day (R3.10), S10.10.4: a relationship holds from its start up to, not
+    on, its end. On the day Ann is adopted, marries Bo and befriends Pal, they are her mother,
+    husband and friend; her colleague Col, whose relationship ends that day, isn't, and Fut,
+    a friend from the day after, isn't yet. The day before, only Col is."""
+    day = dt.date(2020, 6, 1)
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Mum", "female"), ("Bo", "male"),
+                      ("Pal", "female"), ("Col", "male"), ("Fut", "female"))  # fmt: skip
+        _rel(s, ids["Mum"], ids["Ann"], "child", fromDate=day)
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=day)
+        _rel(s, ids["Ann"], ids["Pal"], "friend", fromDate=day)
+        _rel(s, ids["Ann"], ids["Col"], "colleague", fromDate=dt.date(2010, 1, 1), toDate=day)
+        _rel(s, ids["Ann"], ids["Fut"], "friend", fromDate=day + dt.timedelta(days=1))
+        assert _tree(s, ids["Ann"], day) == {"Mum": "mother", "Bo": "husband", "Pal": "friend"}
+        assert _tree(s, ids["Ann"], day - dt.timedelta(days=1)) == {"Col": "colleague"}
+
+
+def test_a_marriage_a_death_ended_first_leaves_a_widow_and_one_a_divorce_did_an_ex(db):
+    """S10.10.4.2, S10.10.5: a marriage ends on a spouse's death; from that very day the
+    survivor is the widow(er) and the one who died still the husband or wife. A marriage
+    whose end date is on or after the death was ended by the death, not a divorce (as
+    S8.14.1 files it jointly until the death); one ended before the death was a divorce: an
+    ex."""
+    died = dt.date(2010, 3, 1)
+    later = dt.date(2020, 1, 1)
+    with db.tx(unscoped="test") as s:
+        pairs = (("Ann", "female"), ("Bo", "male"), ("Cy", "male"), ("Di", "female"))
+        pairs += (("Ed", "male"), ("Fay", "female"), ("Gus", "male"), ("Hal", "male"))
+        ids = _people(s, *pairs)
+        for name, on in (("Bo", died), ("Di", died), ("Fay", died), ("Hal", died)):
+            s.get(Person, ids[name]).diedOn = on
+        start = dt.date(2000, 1, 1)
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=start)
+        _rel(s, ids["Cy"], ids["Di"], "spouse", fromDate=start, toDate=dt.date(2015, 1, 1))
+        _rel(s, ids["Ed"], ids["Fay"], "spouse", fromDate=start, toDate=died)
+        _rel(s, ids["Gus"], ids["Hal"], "spouse", fromDate=start, toDate=dt.date(2008, 1, 1))
+        s.flush()
+        assert _tree(s, ids["Ann"], died - dt.timedelta(days=1)) == {"Bo": "husband"}
+        assert _tree(s, ids["Ann"], died) == {"Bo": "husband"}
+        assert _tree(s, ids["Bo"], died) == {"Ann": "widow"}
+        assert _tree(s, ids["Cy"], later) == {"Di": "wife"}
+        assert _tree(s, ids["Di"], later) == {"Cy": "widower"}
+        assert _tree(s, ids["Ed"], later) == {"Fay": "wife"}
+        assert _tree(s, ids["Gus"], later) == {"Hal": "ex-husband"}
+
+
+def test_children_born_days_apart_in_one_month_are_listed_oldest_first(db):
+    """S10.10.7: a person's children are listed oldest first, by the day where the month is
+    the same: Zed, born two days before Ann, comes first, though Ann's name comes first; Mo,
+    whose day isn't known, comes after both."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Mum", "female"), ("Ann", "female"), ("Zed", "male"), ("Mo", "male"))
+        for name, d in (("Ann", 5), ("Zed", 3), ("Mo", None)):
+            p = s.get(Person, ids[name])
+            p.birthYear, p.birthMonth, p.birthDay = 2012, 3, d
+            _rel(s, ids["Mum"], ids[name], "child")
+        named = tree.relations(s, ids["Mum"], dt.date(2026, 1, 1))
+        assert [(s.get(Person, r.personId).name, r.word) for r in named] == [
+            ("Zed", "son"),
+            ("Ann", "daughter"),
+            ("Mo", "son"),
+        ]
+
+
+def test_a_relations_word_is_in_the_other_persons_sex_and_great_for_each_generation_past():
+    """S10.10.5: the word follows the person's sex, and an ancestor or descendant past the
+    grandparents takes a great- for each generation further; with no generations named, none."""
+    assert tree.word("parent", "female") == "mother"
+    assert tree.word("grandchild", "male") == "grandson"
+    assert tree.word("grandparent", "female", 2) == "great-great-grandmother"
+
+
+def _listed(g: tree.Graph, ego: str) -> list[tuple]:
+    """Ego's relations in the order they are listed: name, key, word, entered, label."""
+    return [(g.people[r.personId].name, r.key, r.word, r.stored, r.label) for r in g.relations(ego)]
+
+
+def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marked(db):
+    """S10.10.5, S10.10.7: Profile lists a person's relations nearest first: the spouse;
+    children, then parents; siblings, then half-siblings; grandchildren and grandparents, a
+    generation further one step further each, with a great- for each; step-family and in-laws
+    by the table; cousins; then anyone else joined through the tree, a relative. Each kind by
+    name (a person's children oldest first), not by age: Dad before Mum, though she's older.
+    A relation is marked entered when it is a stored child, spouse or couple, or when a
+    stored relationship joins the two (Aunt, entered as family); the rest are worked out."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Me", "female"), ("Ur", "male"), ("Old", "male"), ("Gpa", "male"),
+                      ("Dad", "male"), ("Mum", "female"), ("Kid", "male"), ("Gkid", "male"),
+                      ("GGkid", "female"), ("GGGkid", "male"), ("Sis", "female"),
+                      ("Half", "male"), ("Step", "female"), ("Stepkid", "male"),
+                      ("Aunt", "female"), ("Cousin", "male"), ("Cuzkid", "male"),
+                      ("Niece", "female"), ("Sisman", "male"), ("Hub", "male"),
+                      ("Hubmum", "female"), ("Hubsis", "female"), ("Hubkid", "male"),
+                      ("Kidwife", "female"))  # fmt: skip
+        s.get(Person, ids["Mum"]).birthYear = 1955
+        s.get(Person, ids["Dad"]).birthYear = 1958
+        for parent, child in (("Ur", "Old"), ("Old", "Gpa"), ("Gpa", "Dad"), ("Gpa", "Aunt"),
+                              ("Dad", "Me"), ("Mum", "Me"), ("Dad", "Sis"), ("Mum", "Sis"),
+                              ("Dad", "Half"), ("Step", "Half"), ("Step", "Stepkid"),
+                              ("Aunt", "Cousin"), ("Cousin", "Cuzkid"), ("Sis", "Niece"),
+                              ("Me", "Kid"), ("Kid", "Gkid"), ("Gkid", "GGkid"),
+                              ("GGkid", "GGGkid"), ("Hubmum", "Hub"), ("Hubmum", "Hubsis"),
+                              ("Hub", "Hubkid")):  # fmt: skip
+            _rel(s, ids[parent], ids[child], "child")
+        wed = dt.date(2000, 1, 1)
+        _rel(s, ids["Mum"], ids["Dad"], "spouse", fromDate=dt.date(1980, 1, 1), toDate=wed)
+        for a, b in (("Dad", "Step"), ("Me", "Hub"), ("Sis", "Sisman"), ("Kid", "Kidwife")):
+            _rel(s, ids[a], ids[b], "spouse", fromDate=dt.date(2005, 1, 1))
+        _rel(s, ids["Me"], ids["Aunt"], "family", label="Godmother")
+        assert _listed(tree.graph(s, dt.date(2026, 1, 1)), ids["Me"]) == [
+            ("Hub", "spouse", "husband", True, None),
+            ("Kid", "child", "son", True, None),
+            ("Dad", "parent", "father", True, None),
+            ("Mum", "parent", "mother", True, None),
+            ("Sis", "sibling", "sister", False, None),
+            ("Half", "half-sibling", "half-brother", False, None),
+            ("Gkid", "grandchild", "grandson", False, None),
+            ("Gpa", "grandparent", "grandfather", False, None),
+            ("Kidwife", "child-in-law", "daughter-in-law", False, None),
+            ("GGkid", "grandchild", "great-granddaughter", False, None),
+            ("Old", "grandparent", "great-grandfather", False, None),
+            ("Hubmum", "parent-in-law", "mother-in-law", False, None),
+            ("Hubkid", "step-child", "stepson", False, None),
+            ("Step", "step-parent", "stepmother", False, None),
+            ("Aunt", "aunt-uncle", "aunt", True, None),
+            ("GGGkid", "grandchild", "great-great-grandson", False, None),
+            ("Ur", "grandparent", "great-great-grandfather", False, None),
+            ("Niece", "niece-nephew", "niece", False, None),
+            ("Hubsis", "sibling-in-law", "sister-in-law", False, None),
+            ("Sisman", "sibling-in-law", "brother-in-law", False, None),
+            ("Stepkid", "step-sibling", "stepbrother", False, None),
+            ("Cousin", "cousin", "cousin", False, None),
+            ("Cuzkid", "relative", "relative", False, None),
+        ]
+
+
+def test_a_couple_comes_before_children_and_is_entered(db):
+    """S10.10.5: a couple is as near as a spouse, listed before the children, and entered."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Kid", "male"))
+        _rel(s, ids["Ann"], ids["Bo"], "couple")
+        _rel(s, ids["Ann"], ids["Kid"], "child")
+        assert _listed(tree.graph(s, dt.date(2026, 1, 1)), ids["Ann"]) == [
+            ("Bo", "couple", "couple", True, None),
+            ("Kid", "child", "son", True, None),
+        ]
+
+
+def test_a_widow_lists_her_late_husband_first_and_two_who_died_the_same_day_are_spouses(db):
+    """S10.10.4.2, S10.10.5: a survivor's late husband is still her husband and as near as
+    one, before her children; a husband and wife who died the same day left no survivor, so
+    each is still the other's wife or husband, neither a widow(er)."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Kid", "male"),
+                      ("Cy", "male"), ("Di", "female"))  # fmt: skip
+        s.get(Person, ids["Bo"]).diedOn = dt.date(2010, 3, 1)
+        for name in ("Cy", "Di"):
+            s.get(Person, ids[name]).diedOn = dt.date(2015, 5, 5)
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2000, 1, 1))
+        _rel(s, ids["Cy"], ids["Di"], "spouse", fromDate=dt.date(2000, 1, 1))
+        _rel(s, ids["Ann"], ids["Kid"], "child")
+        g = tree.graph(s, dt.date(2020, 1, 1))
+        assert _listed(g, ids["Ann"]) == [
+            ("Bo", "spouse", "husband", True, None),
+            ("Kid", "child", "son", True, None),
+        ]
+        assert _listed(g, ids["Cy"]) == [("Di", "spouse", "wife", True, None)]
+        assert _listed(g, ids["Di"]) == [("Cy", "spouse", "husband", True, None)]
+
+
+def test_one_both_step_parent_and_parent_in_law_is_named_step_parent(db):
+    """S10.10.5: where two relations are as near, the one the table names first stands. Mae,
+    who married Ann's father, is Ann's stepmother, though she is also the mother of Ann's
+    husband Bo: step-family comes before in-laws."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Dad", "male"), ("Mae", "female"), ("Bo", "male"))
+        _rel(s, ids["Dad"], ids["Ann"], "child")
+        _rel(s, ids["Mae"], ids["Bo"], "child")
+        _rel(s, ids["Dad"], ids["Mae"], "spouse", fromDate=dt.date(2000, 1, 1))
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2010, 1, 1))
+        assert _listed(tree.graph(s, dt.date(2026, 1, 1)), ids["Ann"]) == [
+            ("Bo", "spouse", "husband", True, None),
+            ("Dad", "parent", "father", True, None),
+            ("Mae", "step-parent", "stepmother", False, None),
+        ]
+
+
+def test_an_entered_relationship_names_one_the_tree_doesnt_once_in_its_own_words(db):
+    """S10.10.4, S10.10.5: after the worked-out relations come those only entered, by name:
+    a friend or colleague by its relation, a family by its label or, with none, "family".
+    One the tree already names keeps the tree's word (Mum, entered as family too), and one
+    entered twice (Pal, a friend and a colleague) is named once, whichever way the database
+    hands the rows back, so the graph is given them in both orders."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Mum", "female"), ("Pal", "female"),
+                      ("Gm", "female"), ("Fam", "male"))  # fmt: skip
+        rows = [
+            _rel(s, ids["Mum"], ids["Ann"], "child"),
+            _rel(s, ids["Ann"], ids["Mum"], "family", label="Mum"),
+            _rel(s, ids["Ann"], ids["Pal"], "friend"),
+            _rel(s, ids["Ann"], ids["Pal"], "colleague"),
+            _rel(s, ids["Ann"], ids["Gm"], "family", label="Godmother"),
+            _rel(s, ids["Ann"], ids["Fam"], "family"),
+        ]
+        everyone = {p.id: p for p in s.scalars(select(Person))}
+        for given in (rows, rows[::-1]):
+            named = _listed(tree.Graph(everyone, given, dt.date(2026, 1, 1)), ids["Ann"])
+            pal = [x[1:] for x in named if x[0] == "Pal"]
+            assert pal in ([("friend", "friend", True, None)],
+                           [("colleague", "colleague", True, None)])  # fmt: skip
+            assert [x for x in named if x[0] != "Pal"] == [
+                ("Mum", "parent", "mother", True, None),
+                ("Fam", "family", "family", True, None),
+                ("Gm", "family", "Godmother", True, "Godmother"),
+            ]
+
+
+def test_each_persons_relation_to_the_viewer_is_as_of_the_day_asked_today_by_default(db):
+    """S10.10.5, S10.10.6 (*Lisa, your granddaughter*): each person's relation to the viewer,
+    by their id, as of the day asked: Bo, married to Ann from 2000 to 2018, was her husband
+    in 2010 and is her ex-husband today; Pal, related to no one, has none."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Pal", "female"))
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2000, 1, 1),
+             toDate=dt.date(2018, 1, 1))  # fmt: skip
+        for day, word in ((dt.date(2010, 1, 1), "husband"), (None, "ex-husband")):
+            got = tree.relation_to(s, ids["Ann"], day) if day else tree.relation_to(s, ids["Ann"])
+            assert {k: (r.personId, r.word) for k, r in got.items()} == {
+                ids["Bo"]: (ids["Bo"], word)
+            }
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug (#748): one entered both as a friend and as a colleague is named by "
+    "whichever row the database returns first",
+)
+def test_one_entered_twice_is_named_alike_whatever_order_the_database_returns_the_rows(db):
+    """S10.10.5, S10.10.6: what a person is shown changes only with the data. Pal, entered as
+    Ann's friend and as her colleague, is named alike however the database orders rows it
+    isn't asked to order (SQLite's reverse_unordered_selects off, then on). No requirement
+    says which of the two words, so only the sameness is asserted. (See GH #748)"""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Pal", "female"))
+        _rel(s, ids["Ann"], ids["Pal"], "friend")
+        _rel(s, ids["Ann"], ids["Pal"], "colleague")
+        named = []
+        try:
+            for on in ("OFF", "ON"):
+                s.execute(text(f"PRAGMA reverse_unordered_selects = {on}"))
+                got = tree.relations(s, ids["Ann"], dt.date(2026, 1, 1))
+                named.append([(r.personId, r.key, r.word, r.stored) for r in got])
+        finally:
+            s.execute(text("PRAGMA reverse_unordered_selects = OFF"))
+        assert named[0] == named[1]
+
+
+# ---- The people and relationships lists (S10.10.6) ----
+
+
+def test_the_people_list_names_each_by_name_with_their_relation_wedding_and_who_added_them(two):
+    """S10.10.6, S10.10.7, S7.7.1: the household's people by name, each with their relation to
+    the caller (themself *you*, an entered family by its label), the start of the marriage
+    they are in, and who added them (a user's own person no one)."""
+    jane, john = two
+    zed = add(jane, "Zed Doe", "male")
+    abe = add(jane, "Abe Doe")
+    relate(jane, me(jane), zed["id"], "child")
+    relate(jane, me(jane), me(john), "spouse", fromDate="2009-11-02")
+    relate(jane, me(jane), abe["id"], "family", label="Godmother")
+    rows = jane.get("/ui/api/persons").json()["items"]
+    assert [(x["name"], x["relation"], x["wedding"], x["createdBy"]) for x in rows] == [
+        ("Abe Doe", "Godmother", None, "Jane"),
+        ("Ada Admin", None, None, None),
+        ("Jane", "you", "2009-11-02", None),
+        ("John", "husband", "2009-11-02", None),
+        ("Zed Doe", "son", None, "Jane"),
+    ]
+
+
+def test_a_relationship_reads_its_label_start_and_confirmation_and_is_changed_by_those_in_it(
+    two, admin_client
+):
+    """S10.10.4, S10.10.6: a person's relationships each with its label and start; only a
+    marriage has a confirmation; those in it may change it, anyone else only reads it."""
+    jane, _ = two
+    zed, abe = add(jane, "Zed Doe", "male"), add(jane, "Abe Doe")
+    relate(jane, me(jane), zed["id"], "child")
+    relate(jane, me(jane), abe["id"], "family", label="Godmother", fromDate="2015-06-01")
+    lisa, bart = add(admin_client, "Lisa Doe"), add(admin_client, "Bart Doe", "male")
+    relate(admin_client, lisa["id"], bart["id"], "friend")
+    keys = ("mine", "writable", "deletable", "shareable", "configurable")
+    theirs = dict(zip(keys, (True, True, True, False, False), strict=True))
+    others = dict.fromkeys(keys, False)
+
+    def listed(**params):
+        rows = jane.get("/ui/api/relationships", params=params).json()["items"]
+        return [(x["relation"], x["label"], x["fromDate"], x["confirmed"], x["access"])
+                for x in rows]  # fmt: skip
+
+    assert listed() == [
+        ("child", None, None, None, theirs),
+        ("family", "Godmother", "2015-06-01", None, theirs),
+    ]
+    assert listed(person=lisa["id"]) == [("friend", None, None, None, others)]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug (#749): Profile shows an ex-spouse, or the widower of a user who "
+    "died, twice: the marriage's row worded spouse, and again as worked out",
+)
+def test_profile_shows_an_ex_or_a_widower_once_worded_for_what_they_are_now(server, two):
+    """S10.10.5, S10.10.6: Profile lists the user's own relationships and then those worked
+    out from them; a marriage ended is one relation, worded for what it is now. Jane divorced
+    Bart and was married to John when she died: Bart is her ex-husband and John her widower,
+    each entered (the marriage's row names them), so neither is listed again as worked out.
+    (See GH #749)"""
+    jane, john = two
+    bart = add(jane, "Bart Doe", "male")
+    relate(jane, me(jane), bart["id"], "spouse", fromDate="1990-01-01", toDate="1995-01-01")
+    relate(jane, me(jane), me(john), "spouse", fromDate="2000-01-01")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Person, me(jane)).diedOn = dt.date(2015, 1, 1)
+    rows = jane.get("/ui/api/relationships").json()["items"]
+    other = [x["person2" if x["person1"]["name"] == "Jane" else "person1"]["name"] for x in rows]
+    assert sorted(other) == ["Bart Doe", "John"]
+    relations = jane.get("/ui/api/profile").json()["relations"]
+    assert [(x["name"], x["word"], x["stored"]) for x in relations] == [
+        ("John", "widower", True),
+        ("Bart Doe", "ex-husband", True),
+    ]
