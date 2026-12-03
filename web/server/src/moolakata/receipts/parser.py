@@ -173,7 +173,8 @@ def find_merchant(lines: list[str]) -> Field | None:
             continue
         if re.search(r"\b(st|street|ave|road|rd|blvd|suite|www|http|tel|phone)\b", text, re.I):
             continue
-        if amounts(text) or re.search(r"\d{3}[-. )]\d{3}[-. ]\d{4}", text):
+        # A US phone number, its area code in brackets or not: (510) 555-0142, 510-555-0142.
+        if amounts(text) or re.search(r"\d{3}(?:[-. ]|\) ?)\d{3}[-. ]\d{4}", text):
             continue
         name = re.sub(r"\s*(#\s*\d+|store\s*\d+)\s*$", "", text, flags=re.I).strip(" -*")
         return Field(name.title() if name.isupper() else name, 70)
