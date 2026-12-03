@@ -1158,3 +1158,56 @@ Doubts:
   accounts." S6.1's "those that aren't [shared] stay as they are" may be read as covering an
   owner too; not pinned here (no survivor needs it).
 - The proof took about 46 minutes (10:22 PM to 11:08 PM).
+
+## Batch 24
+
+Files: `web/server/tests/test_projection_edges.py`: new `test_a_writer_never_deletes_a_projection`
+(a writer's delete refused 403 at no field, "owner-only", its words; it stays) and
+`test_a_projection_deleted_is_marked_and_logged_as_its_owners` (`deletedById` read from its row;
+its activity whole, created then deleted); batch 23's bug test now cites its issue (GH #740).
+`web/server/tests/test_projections.py`: `test_assumptions_are_each_users_and_checked` pins the
+view's `(id, version)` as `(None, 0)` while the shipped figures stand, before and after, and a
+change once deleted is 404; `test_ones_own_assumptions_are_made_once_and_only_by_them` asserts
+the 409's and the 404's field, code and words; new
+`test_anothers_assumptions_are_not_found_whatever_the_session_shows` (`_assumptions_editable`
+direct, in an unscoped session: another user's and one's own deleted are 404 "not-found", "Not
+found"), `test_assumptions_refused_are_refused_whole_in_their_first_figures_words`
+(`_assumptions_check` direct: the Problem's status, code and words, and every field's error) and
+`test_ones_assumptions_made_and_changed_are_logged_as_theirs` (both activity rows: kind, actor,
+no subject, owner). Nothing stubbed.
+
+Counts (39): killed 36, standing 0, queued 3, bug 0, still left 0.
+
+Killed by the standing access-check kind (brief: counted killed):
+`moolakata.ui.projections.x__assumptions_editable__mutmut_6` (`row.deleted and row.ownerId != ...`):
+the scoped session hides another user's figures, so only an unscoped session shows the
+function's own check refusing them.
+
+Queued:
+
+- `moolakata.ui.projections.x__assumptions_create__mutmut_23`: equivalent: `sort_keys` changes
+  only the stored text's key order; every reader parses it (`assumptions.load` lays it over the
+  shipped figures in their own order; `current` gives a group to merge), so no answer differs.
+- `moolakata.ui.projections.x__assumptions_create__mutmut_25`: equivalent: the same, as mutmut_23.
+- `moolakata.ui.projections.x__assumptions_create__mutmut_26`: equivalent: the same, as mutmut_23.
+
+Also for the owner (note 3), killed by the direct test of `_assumptions_check` (mutmut_13, 14,
+21, 22): a save keeps only a refusal's field errors (`save._Outcome.attempt` reads `p.errors`
+when there are any), so the Problem's own code and words never reach an answer; the direct test
+pins them as the refusal's summary.
+
+Tried each change before the proof against the new and changed tests, on a copy of `src/` in
+the scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): 36
+killed, the 3 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47041377928`: killed 36, survived 3 (the 3 queued).
+
+Doubts:
+
+- The view's `version` of 0 while no figures of one's own exist is pinned as an answer the API
+  gives (the model's own default); no client reads it to tell anything apart, since the id is
+  None then and a save makes the record. If the owner sees it as unread, mutmut_24 would be
+  `equivalent:` instead.
+- The assumptions activity test finds its rows by a kind starting "profile." (they name no
+  subject), so a renamed kind outside that prefix shows as a missing row rather than a wrong one.
+- The proof took about 51 minutes (11:16 PM to 12:07 AM).
