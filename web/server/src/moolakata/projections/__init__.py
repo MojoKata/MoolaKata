@@ -103,7 +103,8 @@ def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str 
             return [], None
         return seen_accounts(s, user_id, p), f"Portfolio: {p.name}"
     visible = {a.id: a for a, _ in access.accounts(s, user_id)}
-    accounts = [visible[i] for i in spec.get("ids", []) if i in visible]
+    # Saved with its ids, never without (ui/projections `_check`).
+    accounts = [visible[i] for i in spec["ids"] if i in visible]
     label = (
         (accounts[0].name if len(accounts) == 1 else f"{len(accounts)} accounts")
         if accounts
@@ -114,12 +115,12 @@ def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str 
 
 def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
     """Its accounts' current values and their mix by asset class; or a typed amount with the
-    mix the projection gives it."""
-    kind = spec.get("kind", "typed")
-    if kind == "typed":
-        amount = Decimal(str(spec.get("amount", 0)))
+    mix the projection gives it. Saved with its kind and a typed amount with its amount, a mix
+    of more than nothing (ui/projections `_check`)."""
+    if spec["kind"] == "typed":
+        amount = Decimal(str(spec["amount"]))
         mix = spec.get("allocation") or {"usStocks": 60, "bonds": 40}
-        total = sum(mix.values()) or 1
+        total = sum(mix.values())
         # A what-if names no coins: its crypto is taken as bitcoin, for a bitcoin model.
         crypto = Decimal(str(mix.get("crypto", 0))) / Decimal(str(total))
         return BuiltOn(
@@ -178,10 +179,10 @@ def grows_as(s: Session, part) -> str | None:
     if part.kind == "cash":
         return "cash"
     if part.kind == "security":
-        inst = s.get(Instrument, part.position.instrumentId)
-        return asset_class(inst) if inst else None
+        # A position's instrument is always there (a key no position is without).
+        return asset_class(s.get(Instrument, part.position.instrumentId))
     if part.kind == "item":
-        return "metals" if getattr(part.item, "metal", None) else None
+        return "metals" if part.item.metal else None
     return None
 
 
@@ -318,7 +319,7 @@ def _until(until, default: int, part: float, today: dt.date, born: int | None) -
     elif isinstance(until, dict) and "date" in until:
         span = max((dt.date.fromisoformat(until["date"]) - today).days, 0) / 365.25
         years = math.ceil(span)
-        mine = (years, span - (years - 1) if years else 1.0)
+        mine = (years, span - (years - 1))
     else:
         return default, part
     # The earlier of the two: fewer years, or as many with less of the last one saved.
@@ -391,7 +392,7 @@ def seen_spec(s: Session, p: Projection, viewer: str) -> dict:
     kind = spec.get("kind")
     if kind == "accounts":
         seen = _seen(s, viewer)
-        return {**spec, "ids": [i for i in spec.get("ids", []) if i in seen]}
+        return {**spec, "ids": [i for i in spec["ids"] if i in seen]}
     if kind == "portfolio" and access.perms(s, Portfolio, spec["id"], viewer) is None:
         return {k: v for k, v in spec.items() if k != "id"}
     return spec
@@ -400,7 +401,7 @@ def seen_spec(s: Session, p: Projection, viewer: str) -> dict:
 def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     """The model's plan from the projection's inputs, its owner's assumptions and what it is
     built on today."""
-    inputs = json.loads(p.inputs or "{}")
+    inputs = json.loads(p.inputs)
     # Its owner's assumptions, which one it is shared with sees it worked out on (S6.1, S6.3):
     # read as the server, since a user's own view holds only their own.
     why = "a projection's owner's assumptions"  # pragma: no mutate
@@ -426,6 +427,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # each given: a blank is refused at its field, never read as 0 or a default (R3.11).
     growth = 0.0
     if p.goal == "retirement":
+        last_part = 1.0
         people = people_of(s, inputs)
         contribution = float(inputs["contribution"]["amount"])
         growth = float(inputs["contribution"]["growth"]) / 100
@@ -489,8 +491,6 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         if contribute_years == target_index:
             contribute_part /= last_part
         income, withdrawal = [], {}
-    if p.goal in ("retirement", "education"):
-        last_part = 1.0
     price = btc_price(s)
     btc_now = float(price) if price is not None else None
     crypto_path = None
@@ -538,7 +538,7 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
         return {"unready": u.errors, "answer": None, "builtOnLabel": base_of(s, p, viewer).label}
     plan = prep.plan
     result = engine.run(plan)
-    inputs = json.loads(p.inputs or "{}")
+    inputs = json.loads(p.inputs)
     out = {
         "years": result.years,
         "percentiles": {str(k): v for k, v in result.percentiles.items()},
@@ -585,11 +585,12 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
             "people": prep.people,
         }
     elif p.goal == "education":
-        out["answer"] = _education_answer(s, p, prep, result, inputs)
+        out["answer"] = _education_answer(s, prep, result, inputs)
     else:
         target = float(inputs["target"])  # given: a save refuses none (R3.11)
         idx = prep.target_index
-        chance = float((result.at[:, idx] >= target).mean()) if target else 1.0
+        # Every balance is $0 or more: a target of nothing is reached in every run.
+        chance = float((result.at[:, idx] >= target).mean())
         yearly = engine.needed_saving(plan, target, idx)  # no target: none needed, 0
         needed = None if yearly is None else yearly / 12
         out["answer"] = {
@@ -658,14 +659,14 @@ def education_school(s: Session, inputs: dict, year: int) -> dict:
     }
 
 
-def _education_answer(s: Session, p: Projection, prep: Prepared, result, inputs: dict) -> dict:
+def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
     """The projected balance when school starts against what its years will cost, the
     percentage funded, and the monthly contribution that would fund it fully (S6.2.2)."""
     plan = prep.plan
     school = education_school(s, inputs, plan.first_year)
     start = prep.target_index
     growth = plan.withdrawal["growth"]
-    rate = sum(w * plan.returns.get(c, 0.0) for c, w in plan.weights.items()) - plan.fees
+    rate = sum(w * plan.returns[c] for c, w in plan.weights.items()) - plan.fees
     costs = [school["cost"] * (1 + growth) ** t for t in range(start, start + school["years"])]
     # What the years of school are worth at the start, the balance going on growing.
     needed = sum(c / (1 + rate) ** (k + 1) for k, c in enumerate(costs))
@@ -700,7 +701,7 @@ def _education_answer(s: Session, p: Projection, prep: Prepared, result, inputs:
     }
 
 
-def headline(p: Projection, result: dict) -> Said:
+def headline(result: dict) -> Said:
     answer = result.get("answer")
     if answer is None:
         # Why it can't be worked out names no amount: its words as they are.
@@ -725,18 +726,19 @@ def headline(p: Projection, result: dict) -> Said:
 def subject(p: Projection) -> str:
     """A retirement's people, an education goal's beneficiary: at most one active projection
     each (S6.7.1). A savings target is the accounts it is built on, which `replaces` reads."""
-    inputs = json.loads(p.inputs or "{}")
+    inputs = json.loads(p.inputs)
     if p.goal == "retirement":
         # The household people it names (S6.2.1), whatever order they are listed in.
         people = sorted(str(x.get("personId")) for x in inputs.get("people") or [])
         return f"{p.ownerId}:retirement:{'|'.join(people)}"
+    # A beneficiary is always a person (ui/projections `_check_beneficiary`).
     who = inputs.get("beneficiary") or {}
-    return f"{p.ownerId}:education:{who.get('kind')}:{who.get('id')}"
+    return f"{p.ownerId}:education:{who.get('id')}"
 
 
 def _backing(s: Session, user_id: str, p: Projection) -> dict[str, str]:
     """A savings target's accounts, by id with their names; a typed amount's none."""
-    spec = json.loads(p.builtOn or "{}")
+    spec = json.loads(p.builtOn)
     if spec.get("kind") not in ("accounts", "portfolio"):
         return {}
     return {a.id: a.name for a in _accounts(s, user_id, spec)[0]}
@@ -814,12 +816,10 @@ def _tracking(s: Session, p: Projection, viewer: str, upto: dt.date | None) -> d
     start = p.baselineAt.date()
     today = upto or clock.today()
     untracked = {"status": "untracked", "points": [], "baseline": base, "since": start.isoformat()}
-    if spec.get("kind", "typed") == "typed":
-        return untracked
     on = built_on(s, p.ownerId, spec)
     if not on.accounts:
-        # None of its accounts left, there is no balance to compare: untracked, as a typed
-        # amount is, never on track with nothing to show it (S6.7.3).
+        # A typed amount, or none of its accounts left: there is no balance to compare,
+        # never on track with nothing to show it (S6.7.3).
         return untracked
     seen = (
         None
@@ -843,7 +843,8 @@ def _tracking(s: Session, p: Projection, viewer: str, upto: dt.date | None) -> d
         return untracked
     # The baseline grows from the balance the day it was set; prices that arrive later that
     # day move the start, so the band is anchored on the first actual balance.
-    first = Decimal(repr(base["p50"][0])) if base["p50"] else Decimal(0)
+    # A baseline is made of a fan worked out, two years at least.
+    first = Decimal(repr(base["p50"][0]))
     scale = points[0][1] / first if first > 0 and points[0][1] > 0 else Decimal(1)
     band = []
     for d, _ in points:

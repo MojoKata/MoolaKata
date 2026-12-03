@@ -110,7 +110,7 @@ def _shown(s, user_id: str, projection_id: str) -> bool:
 
 def row(s, c_id: str, p: Projection, held: Perms, result: dict | None = None) -> ProjectionRow:
     result = result or projections.compute(s, p, c_id)
-    track = projections.tracking(s, p, c_id) if p.active else None
+    track = projections.tracking(s, p, c_id)
     owner = s.get(User, p.ownerId)
     return ProjectionRow(
         id=p.id,
@@ -121,7 +121,7 @@ def row(s, c_id: str, p: Projection, held: Perms, result: dict | None = None) ->
         ownerName=owner.displayName if owner else "",
         builtOn=projections.seen_spec(s, p, c_id),
         builtOnLabel=result["builtOnLabel"],
-        headline=projections.headline(p, result),
+        headline=projections.headline(result),
         status=track["status"] if track else None,
         shown=held.mine or _shown(s, c_id, p.id),
         sharedWith=len(access.holders_of(s, Projection, p.id)) - 1 if held.shareable else 0,
@@ -730,14 +730,14 @@ def _projection_create(ctx, record_id: str, body: ProjectionRecord) -> None:
 
 
 def _projection_current(ctx, p: Projection) -> dict:
-    return {"name": p.name, "goal": p.goal, "builtOn": json.loads(p.builtOn or "null"),
-            "inputs": json.loads(p.inputs or "{}"), "rebaseline": False}  # fmt: skip
+    return {"name": p.name, "goal": p.goal, "builtOn": json.loads(p.builtOn),
+            "inputs": json.loads(p.inputs), "rebaseline": False}  # fmt: skip
 
 
 def _unseen(s, user_id: str, p: Projection, built) -> list[str]:
     """The accounts it is built on that one saving `built` isn't shared, its owner too: they
     neither see nor choose them, and they stay as they were (S6.1)."""
-    old = json.loads(p.builtOn or "{}")
+    old = json.loads(p.builtOn)
     if (
         old.get("kind") != "accounts"
         or not isinstance(built, dict)
@@ -746,14 +746,14 @@ def _unseen(s, user_id: str, p: Projection, built) -> list[str]:
     ):
         return []
     seen = {a.id for a, _ in access.accounts(s, user_id)}
-    return [i for i in old.get("ids", []) if i not in seen]
+    return [i for i in old["ids"] if i not in seen]
 
 
 def _projection_update(ctx, p: Projection, body: ProjectionRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.goal != p.goal:
         raise refuse("goal", "goal-fixed", "A projection keeps its goal; make another.")
-    before = json.loads(p.inputs or "{}")
+    before = json.loads(p.inputs)
     kept = before.get("beneficiary")
     kept_people = [x.get("personId") for x in before.get("people") or [] if isinstance(x, dict)]
     built, unseen = body.builtOn, _unseen(s, c.id, p, body.builtOn)
@@ -847,7 +847,7 @@ def plans(request: Request, c: Caller = Depends(caller)):
                     name=p.name,
                     goal=p.goal,
                     status=track.get("status"),
-                    headline=projections.headline(p, result),
+                    headline=projections.headline(result),
                     actual=track.get("points", []),
                     baseline=[(d, mid) for d, _, mid, _ in track.get("band", [])],
                     sharedBy=None if held.mine else owner.displayName,
@@ -997,7 +997,7 @@ class TaxTables(Model):
 def _tables(s, year: int) -> TaxTables:
     vals = taxtables.figures(s, year)
     changed = taxtables.corrected(s, year)
-    shipped = taxtables.SHIPPED.get(year, {})
+    shipped = taxtables.SHIPPED[year]  # a year read is one that ships
     rows = {
         r.key: r
         for r in s.scalars(

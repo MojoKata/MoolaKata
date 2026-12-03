@@ -105,7 +105,8 @@ def _returns(plan: Plan, rng, runs: int) -> np.ndarray:
     for cls, w in plan.weights.items():
         if w <= 0:
             continue
-        mean, vol = plan.returns.get(cls, 0.0), plan.vols.get(cls, 0.0)
+        # Every class is one the assumptions hold a return and a volatility for (S6.3).
+        mean, vol = plan.returns[cls], plan.vols[cls]
         if cls == "crypto" and plan.crypto_path is not None:
             # The bitcoin: the model's median growth each year, spread by the crypto
             # volatility; other coins keep the crypto assumption (S6.3.1).
@@ -128,11 +129,11 @@ def _expected_return(plan: Plan) -> np.ndarray:
     out = np.zeros(plan.years)
     for cls, w in plan.weights.items():
         if cls == "crypto" and plan.crypto_path is not None:
-            share, mean = plan.bitcoin_share, plan.returns.get(cls, 0.0)
+            share, mean = plan.bitcoin_share, plan.returns[cls]
             ratios, followed = _followed(plan.crypto_path, plan.years)
             out += w * np.where(followed, share * (ratios - 1) + (1 - share) * mean, mean)
         else:
-            out += w * plan.returns.get(cls, 0.0)
+            out += w * plan.returns[cls]
     return out
 
 

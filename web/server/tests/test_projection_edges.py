@@ -3403,4 +3403,4 @@ def test_a_headline_gives_its_answers_chance_or_funding_as_a_whole_percent(answe
     from moolakata.projections import headline
     from moolakata.said import Said
 
-    assert headline(None, {"answer": answer}) == Said(text, amounts)
+    assert headline({"answer": answer}) == Said(text, amounts)
