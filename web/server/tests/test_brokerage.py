@@ -4,6 +4,7 @@ cash activity, as Schwab, Fidelity and Empower lay them out; trades are not read
 import datetime as dt
 from decimal import Decimal
 
+import pytest
 from edits import make
 
 from moolakata.importers import brokerage
@@ -88,6 +89,7 @@ def test_a_schwab_statement_reads_its_three_parts():
         Decimal("3257.66"),
     )
     assert (b.periodStart, b.periodEnd) == (dt.date(2026, 9, 1), dt.date(2026, 9, 30))
+    assert b.institution == "Charles Schwab & Co., Inc."
     assert [(p.symbol, p.quantity, p.value, p.cash) for p in b.positions] == [
         ("AAPL", Decimal("150.0000"), Decimal("38210.50"), False),
         ("VTI", Decimal("412.0000"), Decimal("125140.88"), False),
@@ -362,3 +364,259 @@ def test_a_statement_read_without_its_period_takes_its_activitys_and_its_rows_ed
         "withdrawals": Decimal("-100.00"),
         "income": Decimal(0),
     }, "a fee is none of them"
+
+
+FIGURES = """Example Brokerage
+Holdings
+ABC ACME CORP 10 230.00 2,300.00
+DEF DEFINED CO 1,200 12.50 15,000.00 14,000.00
+922908769 VANGUARD FUND 10 25 250
+Target 2045 Fund 1,200
+"""
+
+
+def test_a_positions_figures_start_at_its_whole_shares_and_a_leading_cusip_is_its_name():
+    """S1.3.3.8: a row's figures start at its first number written with a point or a comma, with
+    the whole numbers just before it (whole shares); with none written so, at its first number
+    after a CUSIP that leads it. Three or more numbers are all figures; with fewer, a bare whole
+    number is none (a fund's *2045*), a figure with a comma is one."""
+    b = brokerage.parse(FIGURES.splitlines(), TODAY)
+    D = Decimal
+    assert b.positions == [
+        brokerage.Position("ABC ACME CORP", "ABC", None, D("10"), D("230.00"), D("2300.00")),
+        brokerage.Position(
+            "DEF DEFINED CO", "DEF", None, D("1200"), D("12.50"), D("15000.00"), D("14000.00")
+        ),
+        brokerage.Position(
+            "922908769 VANGUARD FUND", None, "922908769", D("10"), D("25"), D("250")
+        ),
+        brokerage.Position("Target 2045 Fund", None, None, None, None, D("1200")),
+    ]
+    # A CUSIP of digits right before its figures is still its name, never a figure.
+    assert brokerage._figures_start("922908769 10 2,500.00") == 10
+    assert brokerage._figures_start("922908769 10 25 250") == 10
+
+
+def test_a_summary_reads_a_labels_first_figure_signed_from_its_first_150_lines():
+    """S1.3.3.8: the summary is read from the labelled lines near the top, the first 150; a label
+    with no figure after it (a column heading) is passed over for the next; a minus is a loss."""
+    s = brokerage.parse(
+        [
+            "Account Summary",
+            "Starting Value Ending Value",
+            "Ending Value $10,000.00",
+            "Change in Value -1,210.55",
+        ],
+        TODAY,
+    ).summary
+    assert (s.starting, s.ending, s.change) == (None, Decimal("10000.00"), Decimal("-1210.55"))
+    filler, last = ["Page text"], ["Ending Value 1.00"]
+    assert brokerage.parse(filler * 149 + last, TODAY).summary.ending == Decimal("1.00")
+    assert brokerage.parse(filler * 150 + last, TODAY).summary.ending is None
+
+
+def test_a_heading_is_a_line_of_60_characters_at_most_with_no_figures():
+    """The section headings start a statement's positions, its activity or a part not read."""
+    assert [brokerage._heading(x) for x in ("Holdings", "Transaction Detail", "Disclosures")] == [
+        "positions",
+        "activity",
+        "other",
+    ]
+    assert brokerage._heading("Holdings".ljust(60, ".")) == "positions"
+    assert brokerage._heading("Holdings".ljust(61, ".")) is None
+    # A summary's line of the same word is no heading.
+    assert brokerage._heading("Investments $25,000.00") is None
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a row's whole-share quantity is dropped when it has fewer than three "
+    "numbers",
+)
+def test_a_rows_whole_shares_beside_its_value_alone_are_its_quantity():
+    """S1.3.3.8.2: a position's quantity. The whole numbers just before a row's first figure
+    written with a point or a comma are its whole shares, as they are on a row of three; a row of
+    quantity and value reads both, as `Bond Fund 12.000 1,200.00` does."""
+    b = brokerage.parse(["Holdings", "Bond Fund 12 1,200.00"], TODAY)
+    assert b.positions == [
+        brokerage.Position("Bond Fund", None, None, Decimal("12"), None, Decimal("1200.00"))
+    ]
+
+
+CROSSING = """Example Brokerage
+Statement Period: 12/15/2026 - 01/14/2027
+Activity
+12/20 *Dividend   Received FXAIX ..... 31.40
+01/05 Bank Interest SWVXX 6.18
+01/06 MISC ADJUSTMENT (5.00)
+01/07 MISC ADJUSTMENT 1.00
+01/08 MISC ADJUSTMENT 0.00
+01/09 sold shares 500.00
+01/10 sold {long} 10.00
+01/11 interest {long} 1.00
+""".format(long="x" * 250)
+
+
+def test_an_activity_line_is_its_words_before_its_figures_its_kind_its_sign_and_its_symbol():
+    """S1.3.3.8.3: a dated line of the cash activity. Its description is the words before its
+    first figure, trimmed of dots and stars, its spaces run together, 200 characters at most; its
+    amount the last figure. Its kind is by its words, else by its sign: more than 0 is a deposit,
+    else a withdrawal (as OFX and CSV lines read). A dividend names its symbol, no other kind
+    does. A line not read (a trade) of fewer than three figures has no quantity or price, and no
+    symbol where its words have none. A December line on a January statement is the year before
+    its period's end."""
+    b = brokerage.parse(CROSSING.splitlines(), TODAY)
+    A, D, day = brokerage.Activity, Decimal, dt.date
+    assert b.activity == [
+        A(day(2026, 12, 20), "Dividend Received FXAIX", D("31.40"), "dividend", False, "FXAIX"),
+        A(day(2027, 1, 5), "Bank Interest SWVXX", D("6.18"), "interest", False, None),
+        A(day(2027, 1, 6), "MISC ADJUSTMENT", D("-5.00"), "withdrawal", False, None),
+        A(day(2027, 1, 7), "MISC ADJUSTMENT", D("1.00"), "deposit", False, None),
+        A(day(2027, 1, 8), "MISC ADJUSTMENT", D("0.00"), "withdrawal", False, None),
+        A(day(2027, 1, 9), "sold shares", D("500.00"), "trade", True, None, None, None),
+        A(day(2027, 1, 10), "sold " + "x" * 195, D("10.00"), "trade", True, None, None, None),
+        A(day(2027, 1, 11), "interest " + "x" * 191, D("1.00"), "interest", False, None),
+    ]
+
+
+NAMES = """Example Brokerage
+Holdings
+922908769
+10.0000 2,500.00
+SCHD
+603.2140 28.72 17,322.11
+922908770
+VANGUARD TOTAL BOND MARKET 20.0000 1,600.00
+Fund {long} 12.000 1,200.00
+Cash and Cash Investments
+ABC ACME TREASURY TRUST 250.00
+DEF DEFINED TRUST 75.00
+{heading} Cash
+GHI GENERAL TRUST 40.00
+""".format(long="n" * 125, heading="x" * 116)
+
+
+def test_a_positions_name_its_line_above_and_the_heading_over_it_are_read_with_its_figures():
+    """S1.3.3.8: a row split over two lines is read as one: a CUSIP or a symbol alone on its line
+    names the figures below it, and a CUSIP above a name line leads that name. A name is its first
+    120 characters. A line over rows that each have their own symbol is their heading, and a cash
+    heading (*Cash and Cash Investments*) makes each row under it the cash; a heading is read by
+    its first 120 characters too, so a cash word past them is not read."""
+    b = brokerage.parse(NAMES.splitlines(), TODAY)
+    P, D = brokerage.Position, Decimal
+    assert b.positions == [
+        P("922908769", None, "922908769", D("10.0000"), None, D("2500.00")),
+        P("SCHD", "SCHD", None, D("603.2140"), D("28.72"), D("17322.11")),
+        P("922908770 VANGUARD TOTAL BOND MARKET", None, "922908770", D("20.0000"), None,
+          D("1600.00")),
+        P("Fund " + "n" * 115, None, None, D("12.000"), None, D("1200.00")),
+        P("ABC ACME TREASURY TRUST", "ABC", None, D("250.00"), D(1), D("250.00"), None, True),
+        P("DEF DEFINED TRUST", "DEF", None, D("75.00"), D(1), D("75.00"), None, True),
+        P("GHI GENERAL TRUST", "GHI", None, None, None, D("40.00")),
+    ]  # fmt: skip
+
+
+TOTALS = """Example Brokerage
+Activity
+09/02 Deposit 100.00
+09/03 Deposit 50.00
+09/04 Withdrawal 30.00
+09/05 Withdrawal 20.00
+09/06 Dividend ABC 5.00
+09/07 Interest 1.00
+09/08 Fee 2.00
+09/09 Bought ABC 1 10.00 10.00
+"""
+
+
+def test_the_cash_lines_totals_add_every_line_of_each_kind():
+    """S1.3.3.8: the deposits, withdrawals and income read are each the sum of their lines, to
+    check against the summary; a fee and a line not read (a trade) are none of them."""
+    t = brokerage.totals(brokerage.parse(TOTALS.splitlines(), TODAY))
+    assert t == {
+        "deposits": Decimal("150.00"),
+        "withdrawals": Decimal("-50.00"),
+        "income": Decimal("6.00"),
+    }
+
+
+# ---------- what a statement's positions are matched to ----------
+
+
+def test_an_account_is_kept_by_snapshots_until_a_trade_of_its_own_names_an_instrument(server):
+    """S1.3.3.8.1, R3.2: an account kept by snapshots is one with no trades of its own. A
+    dividend of a fund is no trade, nor is a buy naming no instrument (it makes no lot), nor a
+    deleted buy; a buy in another account is that account's, not this one's."""
+    from conftest import make_user, sign_in
+    from edits import remove
+    from test_accounts import new_account
+
+    from moolakata.importers.parsed import ParsedFile, Row
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.repos import ledger as repo
+    from moolakata.ui import imports
+
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    plan = new_account(c, name="Acme 401(k)", type="401k", institution="Empower")
+    other = new_account(c, name="Individual Brokerage", type="brokerage", institution="Schwab")
+
+    def kept() -> tuple[bool, bool]:
+        with server.db.read(user=jane.id) as s:
+            return tuple(imports.snapshot_kept(s, s.get(Account, a["id"])) for a in (plan, other))
+
+    def txn(account, **fields):
+        r = make(c, "Txn", accountId=account["id"], date="2026-09-15", **fields)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert kept() == (True, True)
+    txn(plan, kind="dividend", symbol="VTI", amount="31.40")
+    # A file's buy naming no security is kept as a buy of no instrument, and makes no lot.
+    with server.db.tx(user=jane.id) as s:
+        row = Row(date=dt.date(2026, 9, 16), kind="buy", amount=Decimal("-100.00"), fitId="B1")
+        file = ParsedFile(format="csv", rows=[row])
+        repo.apply_import(s, s.get(Account, plan["id"]), jane.id, file, "plan.csv", "0" * 64)
+    gone = txn(plan, kind="buy", symbol="VTI", quantity="1", price="300.00", amount="-300.00")
+    assert remove(c, "Txn", gone, confirm=True).status_code == 200
+    assert kept() == (True, True)
+    txn(plan, kind="buy", symbol="VTI", quantity="2", price="300.00", amount="-600.00")
+    assert kept() == (False, True)
+
+
+def test_a_position_is_matched_by_its_cusip_then_its_symbol_then_its_name_never_a_coin(server):
+    """S1.3.3.8.2: a position is named by its symbol, or CUSIP, or a fund's name, and matched
+    to an instrument MoolaKata knows, never one made here; a broker's or plan's statement names
+    no coins (S2.1), so a coin sharing a ticker or a name is never matched."""
+    from conftest import make_user
+
+    from moolakata.store.repos import ledger as repo
+    from moolakata.ui import imports
+
+    jane = make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        made = {
+            "VTI": repo.instrument(s, "VTI", "Vanguard Total Stock Market", "etf", "922908769"),
+            "SCHD": repo.instrument(s, "SCHD", "Schwab US Dividend Equity", "etf", "808524797"),
+            "Stable": repo.instrument(s, None, "Stable Value Fund", "mutual-fund"),
+            "SOL": repo.instrument(s, "SOL", "Solana", "crypto"),
+            # What a statement's position of no label saves for an account kept by snapshots
+            # (`save_brokerage`): an instrument named by nothing.
+            "XYZ": repo.instrument(s, "XYZ", "", "equity"),
+            "OLD": repo.instrument(s, "OLD", "Old Fund", "etf"),
+        }
+        made["OLD"].mark_deleted(jane.id)
+        ids = {k: v.id for k, v in made.items()}
+
+    def found(symbol, cusip, label):
+        with server.db.read(user=jane.id) as s:
+            inst = imports._find_instrument(s, symbol, cusip, label)
+            return inst and next(k for k, v in ids.items() if v == inst.id)
+
+    assert found(None, "922908769", "") == "VTI", "by its CUSIP alone"
+    assert found("SCHD", "922908769", "Schwab US Dividend Equity") == "VTI", "the CUSIP first"
+    assert found("schd", "000000000", "Solana") == "SCHD", "then its symbol, in any case"
+    assert found(None, None, "Stable Value Fund") == "Stable", "then a fund's name"
+    assert found("SOL", None, "Solana") is None, "never a coin"
+    assert found("ZZZZ", None, "") is None, "no name is no match by name"
+    assert found("OLD", None, "Old Fund") is None, "never a deleted one"

@@ -3,6 +3,8 @@
 import datetime as dt
 from decimal import Decimal
 
+import pytest
+
 from moolakata.importers import statements
 
 TODAY = dt.date(2026, 10, 13)
@@ -181,6 +183,53 @@ def test_a_line_left_out_teaches_no_skip():
     assert statements.learn(asked, kept, remember=["service charge waived"])["skip"] == [
         "service charge waived"
     ]
+
+
+def test_a_layout_keeps_what_it_learned_and_takes_each_kept_sections_sign():
+    """S1.3.3.4: what an institution's layout learned before is kept; each section a kept line
+    is in takes that line's sign (money in for any amount above nothing, a cent's worth too),
+    and a line in no section teaches none."""
+    row = statements.StatementRow
+    day = dt.date(2026, 9, 3)
+    layout = {"signs": {"fees": -1, "deposits": -1}, "skip": ["service charge"]}
+    kept = [
+        row(day, "PAYROLL", Decimal("2410.00"), section="deposits"),
+        row(day, "INTEREST", Decimal("0.50"), section="interest paid"),
+        row(day, "GROCER", Decimal("-40.00"), section="withdrawals"),
+        row(day, "TRANSFER", Decimal("5.00")),
+    ]
+    assert statements.learn(layout, kept) == {
+        "signs": {"fees": -1, "deposits": 1, "interest paid": 1, "withdrawals": -1},
+        "skip": ["service charge"],
+    }
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: a kept line of 0.00 teaches its section money out"
+)
+def test_a_kept_line_of_nothing_teaches_its_section_no_sign():
+    """S1.3.3.4: a section's sign is the sign its kept lines had; a line of 0.00 has none, so it
+    neither turns a section learned before nor teaches a new one."""
+    row = statements.StatementRow
+    day = dt.date(2026, 9, 3)
+    kept = [
+        row(day, "PAYROLL", Decimal("2410.00"), section="deposits"),
+        row(day, "ADJUSTMENT", Decimal("0.00"), section="deposits"),
+        row(day, "SERVICE CHARGE WAIVED", Decimal("0.00"), section="fees"),
+        row(day, "ROUNDING", Decimal("0.00"), section="adjustments"),
+    ]
+    assert statements.learn({"signs": {"fees": -1}}, kept)["signs"] == {
+        "fees": -1,
+        "deposits": 1,
+    }
+
+
+def test_at_most_the_fifty_newest_lines_to_ignore_are_kept():
+    """The lines to ignore (S1.3.3.4) are kept to the fifty asked for last; one more lets the
+    oldest go."""
+    skip = [f"line {i}" for i in range(50)]
+    assert statements.ignoring(skip, [], []) == skip
+    assert statements.ignoring(skip, ["Line 50"], []) == [*skip[1:], "line 50"]
 
 
 # ---------- through the server ----------
@@ -543,6 +592,90 @@ def test_a_period_written_with_months_names_and_one_that_isnt_a_period():
     assert statements._period(["Billing period: Foo 1 - Bar 9, 2026"]) == (None, None)
 
 
+def test_a_period_across_new_year_starts_in_the_year_before_and_needs_both_months():
+    """`Dec 1 - Jan 5, 2026` starts in 2025; a range with one month's name that isn't a month
+    is no period."""
+    assert statements._period(["Statement Period: Dec 1 - Jan 5, 2026"]) == (
+        dt.date(2025, 12, 1),
+        dt.date(2026, 1, 5),
+    )
+    assert statements._period(["Billing period: Sep 1 - Foo 30, 2026"]) == (None, None)
+    assert statements._period(["Billing period: Foo 1 - Sep 30, 2026"]) == (None, None)
+
+
+def test_a_period_is_read_from_the_first_forty_lines_only():
+    """The period is near the top: a label past the fortieth line is some other date."""
+    lines = ["x"] * 39 + ["Statement Period: 09/01/26 - 09/30/26"]
+    assert statements._period(lines) == (dt.date(2026, 9, 1), dt.date(2026, 9, 30))
+    assert statements._period(["x", *lines]) == (None, None)
+
+
+def test_dates_in_a_line_are_read_from_its_first_character_and_past_one_that_isnt_a_day():
+    assert statements._dates_in("12/01/25 through 01/05/26") == [
+        dt.date(2025, 12, 1),
+        dt.date(2026, 1, 5),
+    ]
+    assert statements._dates_in("13/45/26 - 09/30/26") == [dt.date(2026, 9, 30)]
+
+
+def test_a_lines_year_is_its_periods_up_to_a_month_past_its_end_else_the_year_before():
+    """A December line on a January statement is the year before; a line a month past the
+    period's end (a statement printed late) is still the period's year; with no period, the
+    year is the fallback's."""
+    end = dt.date(2026, 9, 30)
+    assert statements._year_for(9, end, 1999) == 2026
+    assert statements._year_for(10, end, 1999) == 2026
+    assert statements._year_for(11, end, 1999) == 2025
+    assert statements._year_for(11, None, 1999) == 1999
+
+
+def test_a_lines_date_takes_its_year_from_the_period_the_text_or_today():
+    """S1.3.3.1: a line's month's name or `mm/dd` takes the period's year (the year before
+    for December on a January statement); a two-digit year is the 2000s, a four-digit one as
+    written; with no period, today's year. A month's name may end in its dot."""
+    st = parse(
+        "Statement Period: Jan. 1 - Jan. 31, 2026\n"
+        "Deposits\n"
+        "Dec 30 PAYROLL 50.00\n"
+        "12/31 BONUS 1.00\n"
+        "Jan. 2 REFUND 5.00\n"
+        "01/03/26 REBATE 2.00\n"
+        "01/04/2026 INTEREST PAID 3.00"
+    )
+    assert (st.periodStart, st.periodEnd) == (dt.date(2026, 1, 1), dt.date(2026, 1, 31))
+    assert [r.date for r in st.rows] == [
+        dt.date(2025, 12, 30),
+        dt.date(2025, 12, 31),
+        dt.date(2026, 1, 2),
+        dt.date(2026, 1, 3),
+        dt.date(2026, 1, 4),
+    ]
+    assert [r.date for r in parse("Deposits\nSep 3 PAYROLL 50.00").rows] == [dt.date(2026, 9, 3)]
+    # The patterns leave a month's dot out, but the helper reads one written with it too.
+    assert statements._date_of((None, None, None, "Sep.", "3"), None, 2026) == dt.date(2026, 9, 3)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a statement naming no period dates a line in today's year, in the future",
+)
+def test_a_line_of_a_statement_naming_no_period_is_never_dated_in_the_future():
+    """S1.3.3.1: a statement holds what has happened. With no period to take the year from, a
+    line's month and day take it from today as they would from the period's end: a month past
+    the next one is the year before (a December or an August line read in January is last
+    year's), as a receipt's date is read never in the future (S9.8.2.5.2)."""
+    st = statements.parse(
+        ["Deposits", "08/15 PAYROLL 50.00", "Dec 20 REFUND 5.00", "01/05 BONUS 1.00"],
+        dt.date(2027, 1, 13),
+    )
+    assert [r.date for r in st.rows] == [
+        dt.date(2026, 8, 15),
+        dt.date(2026, 12, 20),
+        dt.date(2027, 1, 5),
+    ]
+    assert (st.periodStart, st.periodEnd) == (dt.date(2026, 8, 15), dt.date(2027, 1, 5))
+
+
 def test_a_card_statements_running_balance_is_turned_to_the_accounts_side():
     st = parse(
         "Previous Balance $100.00\n09/03 GROCER 40.00 140.00\nNew Balance $140.00", card=True
@@ -564,6 +697,181 @@ def test_an_amount_with_no_digits_is_none():
     assert statements.parse_amount("$.") is None
     assert statements.parse_amount("12.00 CR") == Decimal("12.00")
     assert statements.parse_amount("12.00 DR") == Decimal("-12.00")
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("(1,234.50)", Decimal("-1234.50")),
+        ("1,234.50-", Decimal("-1234.50")),
+        ("-12.00", Decimal("-12.00")),
+        ("12.00", Decimal("12.00")),
+        ("-12.00 CR", Decimal("12.00")),
+        ("(12.00) cr", Decimal("12.00")),
+        ("12.00 dr", Decimal("-12.00")),
+    ],
+)
+def test_an_amounts_sign_is_read_from_brackets_a_minus_either_side_cr_or_dr(text, amount):
+    """Brackets or a minus before or after make an amount negative, DR makes it a debit, and
+    CR makes it a credit however else it is signed; the letters in either case."""
+    assert statements.parse_amount(text) == amount
+
+
+@pytest.mark.parametrize(
+    ("text", "explicit"),
+    [
+        ("(12.00)", True),
+        ("-12.00", True),
+        ("+12.00", True),
+        ("12.00-", True),
+        ("12.00 cr", True),
+        ("12.00 DR", True),
+        (" 12.00 dr ", True),
+        ("12.00", False),
+        ("$1,234.50", False),
+    ],
+)
+def test_an_amount_says_its_own_sign_by_brackets_a_sign_either_side_cr_or_dr(text, explicit):
+    """An amount written with its sign is taken as the statement wrote it; one without is
+    signed by its section or its words instead."""
+    assert statements._explicit(text) is explicit
+
+
+def _rows(st):
+    return [(r.amount, r.confidence, r.section, r.owedSide) for r in st.rows]
+
+
+def test_a_heading_is_a_short_line_with_no_date_and_no_amount():
+    """A total with an amount (`Total checks 3.00`) changes no section, nor does a line of
+    sixty characters or more; one of fifty-nine is a heading."""
+    st = parse(
+        "Deposits\n"
+        "09/02 PAYROLL 5.00\n"
+        "Total checks 3.00\n"
+        "09/03 PAYROLL 5.00\n"
+        f"{'Withdrawals ' + 'x' * 48}\n"
+        "09/04 PAYROLL 5.00\n"
+        f"{'Withdrawals ' + 'x' * 47}\n"
+        "09/05 GROCER 5.00"
+    )
+    assert [r.amount for r in st.rows] == [Decimal("5.00")] * 3 + [Decimal("-5.00")]
+    assert [r.section for r in st.rows] == ["deposits"] * 3 + ["withdrawals " + "x" * 47]
+
+
+def test_dated_balance_lines_and_a_day_that_isnt_are_passed_and_the_lines_after_read():
+    """S1.3.3.1: a dated opening or closing balance is a balance, not a transaction; it and a
+    line whose day doesn't exist are passed, and the lines after them are still read."""
+    st = parse(
+        "Deposits\n"
+        "09/01 Beginning Balance 100.00\n"
+        "09/02 PAYROLL 50.00\n"
+        "02/30 NO SUCH DAY 9.00\n"
+        "09/03 REFUND 5.00\n"
+        "09/30 Ending Balance 155.00"
+    )
+    assert [(r.date.day, r.amount) for r in st.rows] == [
+        (2, Decimal("50.00")),
+        (3, Decimal("5.00")),
+    ]
+    assert (st.opening, st.closing, st.difference) == (Decimal("100.00"), Decimal("155.00"), 0)
+
+
+def test_a_lines_description_is_its_text_before_the_amount_trimmed_and_cut_at_200():
+    """Spaces, dots and stars around the description go, runs of spaces become one, and a
+    description is cut at 200 characters."""
+    st = parse(f"09/03 *XBOX   LIVE .. 4.50\n09/04 {'A' * 250} 4.50")
+    assert [r.description for r in st.rows] == ["XBOX LIVE", "A" * 200]
+
+
+def test_a_line_whose_only_amount_runs_into_its_date_is_still_read():
+    """An amount whose digits start inside the date (`09-03.50`, as a scan may read it) leaves
+    nothing after the date to stand before it: the text after the date is the description."""
+    [r] = parse("Withdrawals\n09-03.50").rows
+    assert (r.date, r.description, r.amount) == (dt.date(2026, 9, 3), ".50", Decimal("-3.50"))
+
+
+def test_a_line_of_three_amounts_is_signed_by_its_second_last_and_its_last_is_the_balance():
+    """Of a line's amounts the last is the running balance and the one before it the line's
+    amount: its own sign is read from that one, never from the first."""
+    st = parse("Withdrawals\n09/03 GROCER 3.00 (42.18) 957.82\n09/04 STORE (3.00) 42.18 900.00")
+    assert [(r.amount, r.balance, r.confidence) for r in st.rows] == [
+        (Decimal("-42.18"), Decimal("957.82"), 92),
+        (Decimal("-42.18"), Decimal("900.00"), 88),
+    ]
+
+
+def test_a_lines_sign_and_how_sure_it_is_come_from_its_own_sign_else_its_words():
+    """S1.3.3.1: with no running balance and no section, an amount written with its sign is
+    taken as written (92), else words like *Direct Dep* make it money in and anything else
+    money out (60). A line before any heading is in no section."""
+    st = parse(
+        "09/03 DIRECT DEP ACME 50.00\n09/04 GROCER 40.00\n09/05 RETURN 2.00 CR\n09/06 COFFEE 4.50-"
+    )
+    assert _rows(st) == [
+        (Decimal("50.00"), 60, None, False),
+        (Decimal("-40.00"), 60, None, False),
+        (Decimal("2.00"), 92, None, False),
+        (Decimal("-4.50"), 92, None, True),
+    ]
+    assert st.card is False
+
+
+def test_a_cards_section_and_dr_are_the_accounts_side_and_no_balances_stay_none():
+    """A card statement's line signed by its section (a purchase) or by DR is the account's
+    side already, never turned; a card statement without its balances has none."""
+    st = parse("Purchases\n09/03 GROCER 40.00\n09/04 STORE 10.00 DR", card=True)
+    assert _rows(st) == [
+        (Decimal("-40.00"), 88, "purchases", False),
+        (Decimal("-10.00"), 92, "purchases", False),
+    ]
+    assert (st.card, st.opening, st.closing, st.difference) == (True, None, None, None)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: a line's cr or dr in small letters isn't read as its sign"
+)
+def test_a_lines_cr_or_dr_signs_it_in_either_case():
+    """S1.3.3.1: a line's own sign comes before its section's, and CR or DR is read in either
+    case, as `parse_amount` and `_explicit` read it (a scan may give either)."""
+    st = parse(
+        "Deposits\n09/03 FEE 10.00 DR\n09/04 FEE 10.00 dr\n"
+        "Withdrawals\n09/05 RETURN 2.00 CR\n09/06 RETURN 2.00 cr"
+    )
+    assert _rows(st) == [
+        (Decimal("-10.00"), 92, "deposits", False),
+        (Decimal("-10.00"), 92, "deposits", False),
+        (Decimal("2.00"), 92, "withdrawals", False),
+        (Decimal("2.00"), 92, "withdrawals", False),
+    ]
+
+
+def test_an_institution_is_named_in_the_first_eight_lines_and_cut_at_80():
+    lines = ["x"] * 7 + ["  First Bank of Somewhere  "]
+    assert statements._institution(lines) == "First Bank of Somewhere"
+    assert statements._institution(["x", *lines]) is None
+    assert statements._institution([f"First Bank {'y' * 100}"]) == f"First Bank {'y' * 69}"
+
+
+def test_a_parts_header_is_the_line_naming_it_trimmed_and_cut_at_120():
+    long = f"Checking Account Number XXXX4821 {'z' * 120}"
+    parts = statements.split(["  Savings Account Number XXXX9030  ", "a", long, "b"])
+    assert [p.header for p in parts] == ["Savings Account Number XXXX9030", long[:120]]
+
+
+def test_a_statement_kept_unread_is_dated_from_its_first_sixty_lines():
+    """S1.3.3.6: without a labelled period, the dates in the first sixty lines name it."""
+    lines = ["Activity on 09/01/26", *["x"] * 58, "Activity on 09/30/26"]
+    assert statements.period_and_institution(lines)[:2] == (
+        dt.date(2026, 9, 1),
+        dt.date(2026, 9, 30),
+    )
+    assert statements.period_and_institution(["x", *lines])[:2] == (None, None)
+
+
+def test_a_statements_name_has_its_period_only_with_both_ends():
+    day = dt.date(2026, 9, 1)
+    assert statements.name("UMB", day, None) == "UMB statement"
+    assert statements.name("UMB", None, day) == "UMB statement"
 
 
 # ---------- a write sharer's import (S1.3.3, S9.6) ----------
