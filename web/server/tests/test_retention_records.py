@@ -92,9 +92,7 @@ def test_a_split_transactions_period_is_the_longest_of_its_live_splits(server, f
     )
 
 
-def test_splits_kept_as_long_name_the_largest_amounts_category_then_the_first_by_name(
-    server, jane
-):
+def test_splits_kept_as_long_name_the_largest_amounts_category_then_the_first_by_name(server, jane):
     """S14.10.2: among splits kept equally long, the one of the largest amount names the
     period, its sign aside; among those of the same amount too, the first category by name.
     Read with the store's rows turned round as well, so no order it gives them in decides."""
