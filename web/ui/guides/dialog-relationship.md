@@ -26,8 +26,9 @@ When it began. Optional.
 
 ## To {#to-date}
 
-When it ended; empty, it still holds. A divorce is the marriage's end date; a death ends a marriage
-on that day by itself. The same two people can marry again: a new relationship.
+When it ended, after it began; empty, it still holds. A divorce is the marriage's end date; a death
+ends a marriage or a couple by itself, after that day. The same two people can marry again: a new
+relationship.
 
 ## Label
 

@@ -1,4 +1,4 @@
-"""Importing files into an account (requirements S1.3.1–S1.3.3): OFX/QFX, CSV with a column
+"""Importing files into an account (requirements S1.3.2, S1.3.3): OFX/QFX, CSV with a column
 mapping saved per institution, and statements (a PDF or a photo of one) read on the server and
 checked before anything is saved. An import is long work: it answers 202 with a job, and the
 live stream announces its end (S13.8.7)."""
@@ -29,6 +29,7 @@ from ..jobs import Job
 from ..ledger import holdingcheck, lots
 from ..ledger import types as atypes
 from ..money import grouped
+from ..store import scoping
 from ..store.entities.accounts import (
     Account,
     HoldingCheck,
@@ -36,7 +37,6 @@ from ..store.entities.accounts import (
     ImportLeftOut,
     ImportMapping,
     Instrument,
-    Lot,
     StatementLayout,
     Transaction,
 )
@@ -164,7 +164,8 @@ def _hold(data: bytes, account_id: str, user_id: str, name: str, **extra) -> str
     key = "Upl_" + secrets.token_urlsafe(18)
     now = clock.now()
     with _held_lock:
-        for k in [k for k, h in _held.items() if h.until < now]:
+        # An expiry counts from its instant on.
+        for k in [k for k, h in _held.items() if h.until <= now]:
             del _held[k]
         mine = sorted((h.until, k) for k, h in _held.items() if h.userId == user_id)
         total = sum(len(_held[k].data) for _, k in mine) + len(data)
@@ -178,6 +179,29 @@ def _hold(data: bytes, account_id: str, user_id: str, name: str, **extra) -> str
     return key
 
 
+@contextlib.contextmanager
+def _ends(srv, job: Job):
+    """Long work's job ends however it stops, so the live stream hears it (S13.8.7): failed in
+    a refusal's own words, or, for anything else, in words that send an admin to the log."""
+    try:
+        yield
+    except (ReadError, Problem) as e:
+        message = str(e) if isinstance(e, ReadError) else e.detail
+        srv.jobs.update(job, state="failed", error={"code": "import-failed", "message": message})
+    except Exception:
+        import logging
+
+        logging.getLogger("moolakata.imports").exception("import %s failed", job.id)
+        srv.jobs.update(
+            job,
+            state="failed",
+            error={
+                "code": "import-failed",
+                "message": "The import failed; an admin can find it in the log.",
+            },
+        )
+
+
 def _run(
     srv,
     job: Job,
@@ -189,7 +213,7 @@ def _run(
     save_mapping: bool,
 ) -> None:
     srv.jobs.update(job, state="running", progress=0.1)
-    try:
+    with _ends(srv, job):
         if ofx.looks_like_ofx(data):
             parsed = parsing.read_ofx(data, user=user_id)
         else:
@@ -244,26 +268,11 @@ def _run(
                 "coveredFrom": applied.coveredFrom.isoformat() if applied.coveredFrom else None,
                 "coveredTo": applied.coveredTo.isoformat() if applied.coveredTo else None,
                 "warnings": applied.warnings,
-                "leftOut": applied.leftOut,
+                "leftOutLines": applied.leftOut,
                 "accountId": account_id,
             },
         )
         srv.events.publish("import", {"accountId": account_id}, users=[user_id])
-    except (ReadError, Problem) as e:
-        message = str(e) if isinstance(e, ReadError) else e.detail
-        srv.jobs.update(job, state="failed", error={"code": "import-failed", "message": message})
-    except Exception:
-        import logging
-
-        logging.getLogger("moolakata.imports").exception("import %s failed", job.id)
-        srv.jobs.update(
-            job,
-            state="failed",
-            error={
-                "code": "import-failed",
-                "message": "The import failed; an admin can find it in the log.",
-            },
-        )
 
 
 def _save_mapping(s, account: Account, mapping: dict) -> None:
@@ -325,10 +334,7 @@ async def upload(
 @router.post("/imports/{upload_id}/mapping", response_model=JobOut, status_code=202)
 def apply_mapping(upload_id: str, body: MappingIn, request: Request, c: Caller = Depends(caller)):
     srv = server(request)
-    with _held_lock:
-        held = _held.get(upload_id)
-    if held is None or held.userId != c.id or held.until < clock.now():
-        raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
+    held = _held_for(upload_id, c)
     problems = csvfile.check_mapping(body.mapping)
     if problems:
         raise refuse(f"mapping.{problems[0][0]}", "mapping-incomplete", problems[0][1])
@@ -385,17 +391,18 @@ def _read(srv, job: Job, data: bytes, media: str) -> tuple[list[str], str] | Non
     return outcome[1], outcome[2]
 
 
-def _parse(s, account: Account, lines: list[str], period=None):
-    """Parsed with what is known of its institution's layout; and whether that was known."""
-    card = account.type == "credit-card"
-    first = statements.parse(lines, clock.today(), None, card, account.institution, period)
-    saved = _layout(s, account.ownerId, _institution_key(account, first))
+def _parse(s, account: Account, lines: list[str], period=None, institution=None):
+    """Parsed with what is known of its institution's layout; and whether that was known. Its
+    institution is the account's, else the one given (a part's is the whole statement's: a
+    page's header near a part's top names no institution), else the one its lines name."""
+    known = account.institution or institution or statements._institution(lines)
+    saved = _layout(s, account.ownerId, (known or "").strip())
     st = statements.parse(
         lines,
         clock.today(),
         json.loads(saved.layout) if saved else None,
-        card,
-        account.institution or first.institution,
+        account.type == "credit-card",
+        known,
         period,
     )
     return st, saved is not None
@@ -458,6 +465,13 @@ def _run_statement(
     the person to check. A statement of several accounts is split where each part begins, and
     each part goes to the account whose last four digits it shows (S1.3.3.5)."""
     srv.jobs.update(job, state="running", progress=0.1)
+    with _ends(srv, job):
+        _statement(srv, job, account_id, user_id, data, name, media)
+
+
+def _statement(
+    srv, job: Job, account_id: str, user_id: str, data: bytes, name: str, media: str
+) -> None:
     got = _read(srv, job, data, media)
     if got is None:
         return
@@ -520,9 +534,7 @@ def _hold_parts(srv, job, s, account, user_id, data, name, lines, method, pieces
     for i, piece in enumerate(pieces):
         matches = [a for a in writable if a.mask == piece.last4]
         chosen = matches[0] if len(matches) == 1 else None
-        st, _ = _parse(s, chosen or account, piece.lines, whole[:2])
-        if st.institution is None:
-            st.institution = whole[2]
+        st, _ = _parse(s, chosen or account, piece.lines, whole[:2], whole[2])
         parsed.append(st)
         out.append(
             {
@@ -586,8 +598,8 @@ def _find_instrument(s, symbol: str | None, cusip: str | None, label: str) -> In
 
 def snapshot_kept(s, account: Account) -> bool:
     """An account kept by snapshots (R3.2): one with no trades of its own (nothing that makes
-    or takes away a lot) and no lot typed on its own, however it is kept current; a
-    statement's positions are then its holdings on that date."""
+    or takes away a lot), however it is kept current; a statement's positions are then its
+    holdings on that date. Every lot is made by a transaction (S2.2)."""
     traded = s.scalar(
         select(Transaction.id).where(
             Transaction.accountId == account.id,
@@ -596,12 +608,7 @@ def snapshot_kept(s, account: Account) -> bool:
             Transaction.kind.in_(lots.TRADES),
         )
     )
-    typed = s.scalar(
-        select(Lot.id).where(
-            Lot.accountId == account.id, Lot.deleted == false(), Lot.transactionId.is_(None)
-        )
-    )
-    return traded is None and typed is None
+    return traded is None
 
 
 def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> bool:
@@ -625,7 +632,10 @@ def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> 
             },
         )
         return True
-    saved = _layout(s, account.ownerId, (account.institution or "").strip())
+    # Learned per institution as for banks (S1.3.3.8): the account's, else the one the
+    # statement names, as its save keeps what it learns.
+    known = account.institution or statements._institution(lines)
+    saved = _layout(s, account.ownerId, (known or "").strip())
     b = brokerage.parse(lines, clock.today(), json.loads(saved.layout) if saved else None)
     if not b.read:
         return False
@@ -900,7 +910,7 @@ def save_brokerage(
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
             "warnings": applied.warnings,
-            "leftOut": applied.leftOut,
+            "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "receiptId": r.id,
             "snapshot": snapshot,
@@ -943,11 +953,24 @@ class KeepIn(Model):
 
 
 def _held_for(upload_id: str, c: Caller) -> Held:
+    """The caller's upload, gone from its expiry's instant on and to anyone else."""
     with _held_lock:
         held = _held.get(upload_id)
-    if held is None or held.userId != c.id or held.until < clock.now():
+    if held is None or held.userId != c.id or held.until <= clock.now():
         raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
     return held
+
+
+def _lines_read(body: StatementIn, st) -> None:
+    """A line sent as one the statement was read as names one it was read as: a place past
+    what was read is refused, never looked for by its words instead (R3.11)."""
+    for i, r in enumerate(body.rows):
+        if r.line is not None and not 0 <= r.line < len(st.rows):
+            raise refuse(
+                f"rows.{i}.line",
+                "line-unknown",
+                f"One of the {len(st.rows)} lines the statement was read as.",
+            )
 
 
 def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
@@ -986,7 +1009,6 @@ def _apply(s, c: Caller, held: Held, account: Account, st, body: StatementIn, ke
         ],
         coveredFrom=body.periodStart,
         coveredTo=body.periodEnd,
-        institution=st.institution,
     )
     applied = repo.apply_import(
         s,
@@ -1060,6 +1082,7 @@ def save_statement(
         raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
     if held.parts is not None:
         return _save_part(srv, c, upload_id, held, body)
+    _lines_read(body, held.statement)
     with srv.db.read(user=c.id) as s:
         present = _marked(body.rows, _present(s, held.accountId))
     kept = _checked(body, present)
@@ -1088,7 +1111,7 @@ def save_statement(
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
             "warnings": applied.warnings,
-            "leftOut": applied.leftOut,
+            "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "receiptId": r.id,
         },
@@ -1101,6 +1124,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
     if body.part is None or not 0 <= body.part < n:
         raise refuse("part", "part-unknown", f"One of the statement's {n} parts.")
     if not body.leftOut:
+        _lines_read(body, held.parts[body.part])
         if not body.accountId:
             raise refuse("accountId", "account-missing", "The account this part goes to.")
         with srv.db.read(user=c.id) as s:
@@ -1126,7 +1150,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
                     "part": i,
                     "accountId": account.id,
                     "added": applied.added,
-                    "leftOut": applied.leftOut,
+                    "leftOutLines": applied.leftOut,
                 }
             )
         r = None
@@ -1189,6 +1213,11 @@ async def keep_upload(
 
 def _run_keep(srv, job, account_id, user_id, data, name, media, reads: bool) -> None:
     srv.jobs.update(job, state="running", progress=0.1)
+    with _ends(srv, job):
+        _keep(srv, job, account_id, user_id, data, name, media, reads)
+
+
+def _keep(srv, job, account_id, user_id, data, name, media, reads: bool) -> None:
     lines: list[str] = []
     method = None
     if reads:
@@ -1278,7 +1307,8 @@ def _learn(s, account: Account, st, body: StatementIn) -> None:
     by_key = {(x.date, x.description): x for x in st.rows}
 
     def read_as(r: StatementRowIn):
-        if r.line is not None and 0 <= r.line < len(st.rows):
+        # A line past what was read was refused as the statement was saved.
+        if r.line is not None:
             return st.rows[r.line]
         return by_key.get((r.date, r.description))
 
@@ -1373,12 +1403,21 @@ def get_job(job_id: str, request: Request, c: Caller = Depends(caller)):
 def list_imports(account_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         a, _ = access.account(s, c.id, account_id)
-        names = {u.id: u.displayName for u in s.scalars(select(User))}
         rows = s.scalars(
             select(Import)
             .where(Import.accountId == a.id, Import.deleted == false())
             .order_by(Import.createdAt.desc())
         ).all()
+        # Each importer by name, read as the server: one made inactive since is out of the
+        # reader's view, never out of the record (R3.14).
+        names = dict(
+            s.execute(
+                scoping.unscoped(
+                    select(User.id, User.displayName).where(User.id.in_({i.userId for i in rows})),
+                    "the names of an account's importers",
+                )
+            ).all()
+        )
         kept = Counter(x.importId for x in repo.left_out_of(s, [i.id for i in rows]))
         return [_import_row(i, names, kept[i.id]) for i in rows]
 
@@ -1394,7 +1433,7 @@ def _import_row(i: Import, names: dict, kept: int) -> ImportRow:
         matched=i.matched,
         changed=i.changed,
         leftOut=kept,
-        userName=names.get(i.userId, ""),
+        userName=names[i.userId],
         createdAt=i.createdAt,
     )
 

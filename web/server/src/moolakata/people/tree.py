@@ -14,6 +14,18 @@ from . import holds_on, order
 # The relations that are a person's children, listed oldest first.
 CHILDREN = ("child", "grandchild", "step-child")
 
+# Relations as near as each other are listed the younger generation first (S10.10.7): those
+# below the person, then their own generation, then those above, then any other relative. This
+# list sets the order, never the keys' spelling.
+KIN_ORDER = (
+    *("child", "child-in-law", "grandchild", "niece-nephew", "step-child"),
+    *("couple", "cousin", "ex-spouse", "half-sibling", "sibling", "sibling-in-law", "spouse"),
+    *("step-sibling", "widowed"),
+    *("aunt-uncle", "grandparent", "parent", "parent-in-law", "step-parent"),
+    "relative",
+)
+PLACE = {key: i for i, key in enumerate(KIN_ORDER)}
+
 WORDS = {
     # key: (female, male)
     "parent": ("mother", "father"),
@@ -63,7 +75,6 @@ class Graph:
 
     def __init__(self, people: dict[str, Person], rels: list[Relationship], day: dt.date):
         self.people = people
-        self.day = day
         deaths = {p.id: p.diedOn for p in people.values() if p.diedOn}
         self.parents: dict[str, set[str]] = {}
         self.children: dict[str, set[str]] = {}
@@ -208,7 +219,8 @@ class Graph:
             put(x, 10, "relative")
 
         def in_order(r: Relation) -> tuple:
-            # Nearest first; a person's children oldest first, anyone else by name (S10.10.7).
+            # Nearest first, as near the younger generation first; a person's children oldest
+            # first, anyone else by name (S10.10.7).
             rank, key, _ = found.get(r.personId, (99, "", 0))
             p = self.people[r.personId]
             near = (
@@ -216,14 +228,16 @@ class Graph:
                 if key in CHILDREN
                 else (False, 0, 0, 0, p.name.casefold())
             )
-            return (rank, key, near)
+            return (rank, PLACE.get(key, len(PLACE)), near)
 
         out = [
             Relation(pid, key, word(key, self.people[pid].sex, depth), False)
             for pid, (_, key, depth) in found.items()
         ]
         known = set(found)
-        for r in self.stored:
+        # One entered twice (a friend and a colleague) is named by the relationship entered
+        # first, whatever order the rows came in (See GH #748).
+        for r in sorted(self.stored, key=lambda r: (r.createdAt, r.id)):
             if ego not in (r.person1Id, r.person2Id):
                 continue
             pid = r.person2Id if r.person1Id == ego else r.person1Id
@@ -233,9 +247,11 @@ class Graph:
             text = (r.label or "family") if r.relation == "family" else r.relation
             out.append(Relation(pid, r.relation, text, True, r.label))
         stored_pairs = {(r.person1Id, r.person2Id) for r in self.stored}
+        # A relation an entered row names is marked entered: a marriage ended by divorce or
+        # death too, so Profile words its row for what it is now and lists it once (See GH #749).
         for rel in out:
             if (
-                rel.key in ("parent", "child", "spouse", "couple")
+                rel.key in ("parent", "child", "spouse", "couple", "ex-spouse", "widowed")
                 or (ego, rel.personId) in stored_pairs
                 or (rel.personId, ego) in stored_pairs
             ):

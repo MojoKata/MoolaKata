@@ -219,11 +219,13 @@
     3. **One person, once.** Adding a person whose name matches one already here, ignoring
        case, shows that person instead. A private one shows **Ask to share**, which asks its
        creator and the admins (an alert, S12.11). **A different person** adds the new one
-       only once both have birth years and they differ, so the two can be told apart. A user
-       renamed, in Profile or Edit user, to the name of someone else here is refused at the
-       name.
-    4. **A relationship** joins two people from a date (optional) to a date (empty while it
-       holds): *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
+       only once both have birth years and they differ, so the two can be told apart. The
+       dialog asks on any match; Save refuses only a person, added or changed, who can't be
+       told apart from one here of that name (either birth year missing, or the same): at
+       the name, or at the birth year once marked a different person. A user renamed, in
+       Profile or Edit user, to the name of someone else here is refused at the name.
+    4. **A relationship** joins two people from a date (optional) to a later date (empty
+       while it holds), holding up to, not on, that end date: *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
        optional label (*godmother*). *Child* runs from the parent to the child; the rest run
        both ways. A user adds relationships they are in; an admin adds any. A spouse needs one
        of the two people's confirmation. A user who enters or changes a marriage they are in
@@ -234,8 +236,9 @@
        changes when a person becomes a user: a confirmed marriage stays confirmed, and either
        spouse may remove it from Profile.
        1. **At most one spouse at a time**, and no one is their own ancestor.
-       2. **A marriage ends** by divorce (its end date) or by death (a spouse's `diedOn`,
-          which ends it on that date). The same two people can marry again: a new row.
+       2. **A marriage or a couple ends** by its end date (a marriage's divorce) or by
+          death (either one's `diedOn`: it holds through that day and ends after it). The
+          same two people can marry again: a new row.
        3. **The spouse** is read for wash sales on the date of the sale (S3.8) and for a
           joint tax book on the last day of its year (S8.14.1). Couples, friends and
           colleagues are for gifts and sharing only.
@@ -255,7 +258,9 @@
        | ex-wife, ex-husband | a marriage ended by divorce; the in-laws through it end with it |
        | wife, husband, widow, widower | *spouse*, ended by death for the last two; the in-laws and step-family through a marriage a death ended stay |
 
-       The words follow each person's sex. Adoption and guardianship are *child*. A person
+       The words follow each person's sex. Someone related two ways as near is named by the
+       step-family before the in-laws: a stepmother who is also a mother-in-law is a
+       stepmother. Adoption and guardianship are *child*. A person
        related in a way the tree can't show is entered as *family* with a label. A relation
        worked out through someone the viewer can't see isn't shown to them, on this server as
        on a linked one (S11.3.1).
@@ -268,5 +273,7 @@
        A person's children (sons, daughters, grandchildren and stepchildren) are listed
        **oldest first**: one whose birth year isn't known after those whose is, and twins by
        name. So are a tax book's dependents and the people it suggests as dependents (S8.14.5),
-       children first, then anyone else by name; and Profile's relationships, nearest first. A
+       children first, then anyone else by name; and Profile's relationships, nearest first,
+       and as near the younger generation first (descendants before ancestors: a son before
+       a mother, a granddaughter before a grandfather), any other relative last. A
        list of everyone, such as the Gifts screen's people, keeps its own order.
