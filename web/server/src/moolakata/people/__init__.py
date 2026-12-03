@@ -68,11 +68,13 @@ def for_new_user(s: Session, name: str, sex: str, by: str | None = None) -> Pers
 
 
 def _bare(s: Session, person_id: str) -> bool:
-    """A person nothing here names yet: no gift plan, gift or relationship."""
+    """A person nothing here names yet: no gift plan, gift or relationship. Read as the server
+    (S10.10.1): a join removes the person, so whatever names them counts, read by the asker
+    or not, and the removed rows are left out here, not by the asker's view (See GH #737)."""
     from ..store.entities.education import GiftPerson, GiftPlan
 
     return not any(
-        s.scalars(q.limit(1)).first()
+        s.scalars(scoping.unscoped(q.limit(1), "whether anything here names a person")).first()
         for q in (
             select(GiftPlan.id).where(GiftPlan.personId == person_id, GiftPlan.deleted == false()),
             select(GiftPerson.giftId).where(

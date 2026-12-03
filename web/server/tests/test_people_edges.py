@@ -270,19 +270,13 @@ def test_a_joined_remote_users_own_person_is_removed_by_whoever_joined_them(serv
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: may_join asks _bare in the caller's session, so a remote user whose "
-    "person a gift plan the caller can't read names is offered, and joining removes that person "
-    "(See GH #737)",
-)
 def test_a_remote_user_whose_person_anything_here_names_is_offered_to_no_one(
     server, two, admin_client
 ):
     """S10.10.1, S10.2: whether anything here names a remote user's own person is the
     server's to say, not the asker's: an admin, who changes any person but reads only what
     is shared with them, is never offered, nor can join, one whose person Jane's gift plan
-    names, so her plan never names a removed person."""
+    names, so her plan never names a removed person (See GH #737)."""
     jane, _ = two
     bart = add(jane, "Bart Doe", "male")["id"]
     with server.db.tx(unscoped="test") as s:
