@@ -2,6 +2,10 @@
 refusal at its field with its code and words, the plan changed through its save, and who a
 contribution names."""
 
+import datetime as dt
+from decimal import Decimal
+from types import SimpleNamespace
+
 import pytest
 from conftest import make_user, sign_in
 from edits import _save, change, make, new_id, plan529, remove, saved, share
@@ -433,6 +437,11 @@ def test_a_529_read_as_the_server_counts_nothing_deleted(server, jane):
     add(jane, acct["id"], "-100.00", "2026-04-01")
     out = add(jane, acct["id"], "-300.00", "2026-05-01")
     assert remove(jane, "Txn", out).status_code == 200
+    made(make(jane, "QExpn", accountId=acct["id"], date="2026-04-01", kind="books",
+              amount="60"))  # fmt: skip
+    spent = made(make(jane, "QExpn", accountId=acct["id"], date="2026-04-02", kind="books",
+                      amount="40"))  # fmt: skip
+    assert remove(jane, "QExpn", spent).status_code == 200
     assert remove(jane, "Persn", lisa).status_code == 200
     with server.db.read(unscoped="test") as s:
         a = s.get(Account, acct["id"])
@@ -440,7 +449,7 @@ def test_a_529_read_as_the_server_counts_nothing_deleted(server, jane):
         [w] = education.withdrawals(s, a)
         b = education.beneficiary(s, education.plan_of(s, a))
     assert rows == [(kept["id"], 400, "owner")]
-    assert (w.year, w.distributions) == (2026, 100)
+    assert (w.year, w.distributions, w.expenses, w.notCovered) == (2026, 100, 60, 40)
     assert (b.id, b.name, b.deleted) == (lisa["id"], "Lisa Doe", True)
 
 
@@ -451,3 +460,182 @@ def test_a_deleted_beneficiary_is_named_as_deleted(jane):
     b = jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()["beneficiary"]
     assert b == {"kind": "person", "id": lisa["id"], "name": "Lisa Doe", "birthYear": None,
                  "deleted": True}  # fmt: skip
+
+
+# ---- a 529's plan view, its expenses and goal, and the Roth IRA rollover (S1.8) ----
+
+
+def test_a_529_without_its_plan_has_nothing_set_and_version_0(jane):
+    """S1.8.1, S13.8.6: a 529 made without its plan reads as one with nothing set, no id and
+    version 0, so its Settings make the plan rather than change one."""
+    acct = new_account(jane, name="Max's 529", type="529", institution="my529")
+    v = jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()
+    assert {k: v[k] for k in ("planState", "planName", "beneficiary", "openedOn",
+                              "stateDeduction", "id", "beneficiaryId", "version")} == {
+        "planState": None, "planName": None, "beneficiary": None, "openedOn": None,
+        "stateDeduction": None, "id": None, "beneficiaryId": None, "version": 0,
+    }  # fmt: skip
+    assert v["rollover"]["possibleFrom"] is None
+
+
+def test_a_plan_saved_without_its_state_or_name_has_none(jane):
+    """S1.8.1: a plan's state and name left out are none, as blank ones are."""
+    acct = new_account(jane, name="Max's 529", type="529", institution="my529")
+    p = saved(plan529(jane, acct["id"], openedOn="2020-01-02"))
+    assert (p["planState"], p["planName"], p["openedOn"]) == (None, None, "2020-01-02")
+    p = saved(change(jane, "EdPln", p, planState=" ", planName=""))
+    assert (p["planState"], p["planName"]) == (None, None)
+
+
+def test_contributed_this_year_counts_this_years_deposits_alone(jane):
+    """S1.8.2: the plan's contributed this year is the deposits of today's year alone (today
+    is Oct 13, 2026), from its first day."""
+    acct, _, _ = plan(jane)
+    assert jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()["contributedThisYear"] == (
+        "0.00"
+    )
+    for day, amount in (("2025-12-31", "300"), ("2026-01-01", "200"), ("2026-10-13", "50")):
+        made(make(jane, "Cntrb", accountId=acct["id"], date=day, amount=amount))
+    v = jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()
+    assert v["contributedThisYear"] == "250.00"
+
+
+def test_a_529s_qualified_expenses_are_its_own_newest_first(jane):
+    """S1.8.3: a 529's expenses list and count are its own, the newest first."""
+    acct, _, _ = plan(jane)
+    other = new_account(jane, name="Max's 529", type="529", institution="my529")
+    add(jane, acct["id"], "50000.00", "2025-01-02")
+    add(jane, acct["id"], "-5000.00", "2026-08-20")
+    # Made out of their days' order, so the list's order is its own.
+    for day, amount in (("2026-03-01", "100"), ("2025-09-01", "200"), ("2026-08-15", "400")):
+        made(make(jane, "QExpn", accountId=acct["id"], date=day, kind="tuition", amount=amount))
+    made(make(jane, "QExpn", accountId=other["id"], date="2026-08-16", kind="books", amount="9"))
+    v = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()
+    assert [(e["date"], e["amount"]) for e in v["expenses"]] == [
+        ("2026-08-15", "400.00"),
+        ("2026-03-01", "100.00"),
+        ("2025-09-01", "200.00"),
+    ]
+    got = [(y["year"], y["distributions"], y["expenses"]) for y in v["years"]]
+    assert got == [(2026, "5000.00", "500.00"), (2025, "0.00", "200.00")]
+
+
+def test_the_goal_projection_is_built_on_the_beneficiarys_529s(jane):
+    """S1.8.5: Start builds the beneficiary's projection on every 529 of theirs the caller
+    reads, and no one else's."""
+    acct, lisa, _ = plan(jane)
+    second = new_account(jane, name="Lisa's other 529", type="529", institution="my529")
+    saved(plan529(jane, second["id"], beneficiaryId=lisa["id"]))
+    max_ = made(make(jane, "Persn", name="Max Doe", sex="male", birthYear=2016))
+    third = new_account(jane, name="Max's 529", type="529", institution="my529")
+    saved(plan529(jane, third["id"], beneficiaryId=max_["id"]))
+    r = jane.post(f"/ui/api/accounts/{acct['id']}/goal")
+    assert r.status_code == 201, r.text
+    built = r.json()["projection"]["builtOn"]
+    assert (built["kind"], sorted(built["ids"])) == ("accounts", sorted([acct["id"], second["id"]]))
+
+
+def test_the_529s_for_a_beneficiary_are_among_the_accounts_given(server, jane):
+    """S1.8.5: the 529s a projection is built on are of the accounts its caller reads, given
+    to it; read as the server, which hides nothing, another of the beneficiary's isn't
+    among them."""
+    from moolakata import education
+
+    acct, lisa, _ = plan(jane)
+    second = new_account(jane, name="Lisa's other 529", type="529", institution="my529")
+    saved(plan529(jane, second["id"], beneficiaryId=lisa["id"]))
+    with server.db.read(unscoped="test") as s:
+        assert education.accounts_for(s, lisa["id"], [acct["id"]]) == [acct["id"]]
+
+
+def test_a_person_the_caller_cant_see_is_no_one_to_them_read_as_the_server(server, jane):
+    """S10.10.2, R3.14: who a 529 names is one the caller sees, a user standing for their own
+    person; read as the server, which hides no one, a private person of another's is still no
+    one to them."""
+    from moolakata.ui.education import _person_of
+
+    _, lisa, _ = plan(jane)
+    john, john_id = _john(server)
+    john_person = john.get("/ui/api/profile").json()["personId"]
+    hidden = _private_person(john)
+    me = SimpleNamespace(id=jane.get("/ui/api/session").json()["user"]["id"])
+    with server.db.read(unscoped="test") as s:
+        assert _person_of(s, me, "person", hidden["id"]) is None
+        assert _person_of(s, me, "person", lisa["id"]).id == lisa["id"]
+        assert _person_of(s, me, "user", john_id).id == john_person
+
+
+def _rollover(jane, moves):
+    """A 529 opened in 2008 with these moves: (amount, day, and the move's other fields)."""
+    acct, _, _ = plan(jane, opened="2008-01-01")
+    for amount, day, kw in moves:
+        add(jane, acct["id"], amount, day, **kw)
+    return jane.get(f"/ui/api/accounts/{acct['id']}/plan529").json()["rollover"]
+
+
+def test_a_contribution_made_five_years_ago_to_the_day_can_roll_over(jane):
+    """S1.8.4: only the contributions of the last five years stay out of a rollover; one made
+    five years ago to the day (Oct 13, 2021) is old enough."""
+    p = _rollover(jane, [("20000.00", "2012-01-02", {}), ("1000.00", "2021-10-13", {}),
+                         ("2000.00", "2021-10-14", {})])  # fmt: skip
+    assert (p["eligible"], p["available"]) == ("21000.00", "21000.00")
+
+
+def test_a_contribution_made_today_stays_out_as_it_went_in(jane):
+    """S1.8.4: a contribution whose return can't be told yet (made today) stays out of a
+    rollover as it went in."""
+    p = _rollover(jane, [("20000.00", "2012-01-02", {}), ("500.00", "2026-10-13", {})])
+    assert (p["eligible"], p["available"]) == ("20000.00", "20000.00")
+
+
+def test_each_recent_contribution_is_grown_from_its_own_day(jane):
+    """S1.8.4: each recent contribution grows by the account's return from its own day, and
+    all of them stay out: 9,000 grew 900/29,000 the day after it went in, and 2,000 made since
+    grew nothing, so 9,279.31 and 2,000 of the 31,900 can't roll over yet."""
+    p = _rollover(jane, [("20000.00", "2012-01-02", {}), ("9000.00", "2024-01-02", {}),
+                         ("900.00", "2024-01-03", {"kind": "interest"}),
+                         ("2000.00", "2026-01-02", {})])  # fmt: skip
+    assert (p["eligible"], p["available"]) == ("20620.69", "20620.69")
+
+
+def test_a_529s_holdings_count_at_their_price_in_what_can_roll_over(jane):
+    """S1.8.4: the 529's value and its return count its holdings at their price, and shares
+    moved in are money put in, not growth: 100 VTI bought at 100, 10 moved in, 1 more bought
+    at 150, so 18,850 cash and 111 shares at 150 are 35,500; the 9,000 grew 35,500/30,000 to
+    10,650."""
+    vti = {"symbol": "VTI", "fees": "0"}
+    p = _rollover(jane, [
+        ("20000.00", "2012-01-02", {}),
+        ("9000.00", "2024-01-02", {}),
+        ("-10000.00", "2024-06-03", {"kind": "buy", "quantity": "100", "price": "100", **vti}),
+        ("0.00", "2025-03-03", {"kind": "transfer-in", "quantity": "10", **vti}),
+        ("-150.00", "2026-06-01", {"kind": "buy", "quantity": "1", "price": "150", **vti}),
+    ])  # fmt: skip
+    assert (p["eligible"], p["available"]) == ("24850.00", "24850.00")
+
+
+def _rollover_on(server, acct, day: dt.date):
+    from moolakata import education
+    from moolakata.store.entities.accounts import Account
+
+    with server.db.read(unscoped="test") as s:
+        a = s.get(Account, acct["id"])
+        return education.rollover(s, a, education.plan_of(s, a), education.contributions(s, a), day)
+
+
+def test_the_rollover_limit_is_the_figure_of_the_year_asked(server, jane, admin_client):
+    """S1.8.4: the lifetime limit is the tax tables' figure of the day's year, an admin's
+    correction of it included."""
+    fig = {"year": 2025, "key": "rothFrom529", "value": 40000}
+    op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": fig}
+    saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
+    acct, _, _ = plan(jane, opened="2008-01-01")
+    assert _rollover_on(server, acct, dt.date(2025, 6, 1)).limit == Decimal(40000)
+    assert _rollover_on(server, acct, dt.date(2026, 10, 13)).limit == Decimal(35000)
+
+
+def test_nothing_rolled_over_is_a_decimal_zero(server, jane):
+    """What was rolled over is money, a Decimal, $0 when nothing was."""
+    acct, _, _ = plan(jane, opened="2008-01-01")
+    used = _rollover_on(server, acct, dt.date(2026, 10, 13)).used
+    assert (type(used), used) == (Decimal, Decimal(0))
