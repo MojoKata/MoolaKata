@@ -223,16 +223,17 @@ def amounts(
     start: dt.date,
     end: dt.date,
     moved: list[Moved] | None = None,
-    tr: Tree | None = None,
+    *,
+    tr: Tree,
     inside: set[str] | None = None,
 ) -> dict[str, Decimal]:
     """The signed total per category over the accounts, between two dates inclusive. Transfers
     that leave or enter the accounts with no category to count them by go to `moved`.
     `inside`: every account the budget counts then, when `accounts` are only some of them (an
-    envelope budget's cards, each on its own): a transfer to another moves no money (S7.3.2)."""
+    envelope budget's cards, each on its own): a transfer to another moves no money (S7.3.2).
+    `tr`: the budget's tree, with what it leaves out and the loans its viewer sees."""
     if not accounts:
         return {}
-    tr = tr or tree(s)
     inside = set(accounts) | (inside or set())
     out: dict[str, Decimal] = defaultdict(lambda: ZERO)
     txns = s.scalars(
@@ -261,7 +262,7 @@ def amounts(
     for t in txns:
         if t.id in tr.skip:
             continue  # left out of this budget (S7.3.5)
-        other = others.get(t.transferId) if t.transferId else None
+        other = others.get(t.transferId)
         if other is not None and other.accountId in inside:
             continue  # between two of the budget's accounts: no money moved in or out
         if other is not None and not t.amount:
@@ -547,11 +548,10 @@ def _month_view(
 
         env = envelope.month(s, budget, mem, tr, every, move_rows, month)
     moved: list[Moved] = []
-    totals = amounts(s, accts, month, month_end(month), moved, tr)
+    totals = amounts(s, accts, month, month_end(month), moved, tr=tr)
     year_start = month.replace(month=1)
     ytd = _summed(_monthly(s, mem, year_start, month, tr))
     rows: list[Row] = []
-    planned_cats = set(now)
     # Gifts and Giving are planned by the owner's gift and giving plans, a year at a time.
     elsewhere = {
         k: v
@@ -653,7 +653,6 @@ def _month_view(
             )
         )
     for cat_id, amount in elsewhere.items():
-        planned_cats.add(cat_id)
         e = env.envelopes.get(cat_id) if env else None
         if e is not None:  # an envelope, assigned a twelfth of the year a month (S7.13.1)
             available = e.start + e.assigned + e.moved
@@ -786,7 +785,7 @@ def _carry(
 
 
 def _monthly(
-    s: Session, mem: Members, first: dt.date, last: dt.date, tr: Tree | None = None
+    s: Session, mem: Members, first: dt.date, last: dt.date, tr: Tree
 ) -> dict[dt.date, dict[str, Decimal]]:
     """Each month's totals over the accounts the budget counted that month."""
     out: dict[dt.date, dict[str, Decimal]] = {}
@@ -848,7 +847,7 @@ def trends(
     budget: Budget,
     last_month: dt.date,
     category: str | None,
-    months: int = 12,
+    months: int,
     viewer: str | None = None,
 ) -> list[tuple[dt.date, Decimal, Decimal]]:
     """For each of the last months: planned and actual spending, for one category (with its

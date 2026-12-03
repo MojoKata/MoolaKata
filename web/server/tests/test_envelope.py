@@ -592,11 +592,10 @@ def test_an_envelope_budget_counts_from_its_first_month_and_each_account_from_it
     e.txn(chk, NOV, "50")
     assert e.month(SEP).toBudget == 900  # Checking's 1000 less September's 100
     assert e.month(OCT) == EnvelopeMonth(
-        OCT,
         Decimal(1300),
         Decimal(100),
         Decimal(0),
-        {food: Envelope(food, *map(Decimal, (100, 100, 0, 0, 0)))},
+        {food: Envelope(*map(Decimal, (100, 100, 0, 0, 0)))},
         [],
     )
 
@@ -608,7 +607,7 @@ def test_a_budget_without_a_start_month_starts_at_its_first_line_else_the_month_
     e = _Envelopes(s, owner, start=None)
     chk = e.account("Checking")
     e.txn(chk, AUG, "1000")
-    assert e.month(OCT) == EnvelopeMonth(OCT, Decimal(1000), Decimal(0), Decimal(0))
+    assert e.month(OCT) == EnvelopeMonth(Decimal(1000), Decimal(0), Decimal(0))
     food, fun = e.category("Food"), e.category("Fun")
     e.line(fun, SEP, "50")
     e.line(food, AUG, "100")
@@ -677,15 +676,15 @@ def test_a_card_charge_moves_what_its_envelope_still_holds_to_the_cards_line(uns
     got = e.month(OCT)
     d = Decimal
     assert got.envelopes == {
-        food: Envelope(food, d(0), d(100), d(0), d(100), d(40)),
-        fun: Envelope(fun, d(0), d(100), d(50), d(150), d(10)),
-        fees: Envelope(fees, d(0), d(0), d(0), d(0), d("0.75")),
-        books: Envelope(books, d(0), d(100), d(0), d(-20), d(0)),
+        food: Envelope(d(0), d(100), d(0), d(100), d(40)),
+        fun: Envelope(d(0), d(100), d(50), d(150), d(10)),
+        fees: Envelope(d(0), d(0), d(0), d(0), d("0.75")),
+        books: Envelope(d(0), d(100), d(0), d(-20), d(0)),
     }
     # Which card's charge to Fun its money covers first is the cards' order, so only their
     # payment lines' total is fixed: 40 + 150 − 20 charged less the 100 paid.
-    assert sorted((c.accountId, c.name, c.owed, c.paid) for c in got.cards) == sorted(
-        [(visa.id, "Visa", d("79.50"), d(100)), (amex.id, "Amex", d("50.25"), d(0))]
+    assert sorted((c.accountId, c.owed, c.paid) for c in got.cards) == sorted(
+        [(visa.id, d("79.50"), d(100)), (amex.id, d("50.25"), d(0))]
     )
     assert sum(c.setAside for c in got.cards) == 70
     # The cash, 2000 − 60 − 100 − 7, less Books' 120 and the lines' 70.
@@ -716,7 +715,7 @@ def test_a_day_other_than_a_months_first_has_nothing_to_budget(unscoped):
     e.txn(e.account("Checking"), SEP, "1000")
     e.line(e.category("Food"), SEP, "100")
     day = dt.date(2026, 10, 15)
-    assert e.month(day) == EnvelopeMonth(day, Decimal(0), Decimal(0), Decimal(0))
+    assert e.month(day) == EnvelopeMonth(Decimal(0), Decimal(0), Decimal(0))
 
 
 def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_month(unscoped):

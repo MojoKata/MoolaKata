@@ -139,7 +139,7 @@ def monthly_contribution(s: Session, projection_id: str) -> tuple[str, Decimal] 
     p = s.get(Projection, projection_id)
     if p is None or p.deleted or not p.active:
         return None
-    inputs = json.loads(p.inputs or "{}")
+    inputs = json.loads(p.inputs)
     if p.goal == "retirement":
         yearly = Decimal(str((inputs.get("contribution") or {}).get("amount") or 0))
         monthly = yearly / 12

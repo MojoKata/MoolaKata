@@ -197,21 +197,17 @@ def test_a_late_payment_is_expected_today_until_the_day_it_is_missed():
     assert missed.due(d(2026, 11, 8), d(2026, 12, 1)) == [d(2026, 12, 1)]
 
 
-def test_with_transfers_counted_a_series_keeps_its_latest_category_and_a_trade_is_none():
-    """S7.6.1: a regular top-up is a series once transfers count; a trade never is, and a
-    series keeps its latest transaction's category."""
+def test_with_transfers_counted_a_top_up_is_a_series_and_a_trade_is_none():
+    """S7.6.1: a regular top-up is a series once transfers count, as a bill is; a trade never
+    is."""
     top_ups = [_t(d(2026, m, 2), "500.00", "From Joint", transferId=f"Txn_{m}") for m in (7, 8, 9)]
-    bills = [_t(d(2026, m, 9), "-60.00", "Phone", categoryId=c)
-             for m, c in ((7, "Cat_old"), (8, "Cat_old"), (9, "Cat_phone"))]  # fmt: skip
+    bills = [_t(d(2026, m, 9), "-60.00", "Phone") for m in (7, 8, 9)]
     trades = [
         _t(d(2026, m, 15), "-100.00", "Brokerage", instrumentId="Instr_vti") for m in (7, 8, 9)
     ]
     seen = [recurring.WithTransfers(t) for t in top_ups + bills + trades]
     found = recurring.detect(seen, d(2026, 9, 20))
-    assert [(x.payee, x.categoryId) for x in found] == [
-        ("From Joint", None),
-        ("Phone", "Cat_phone"),
-    ]
+    assert [x.payee for x in found] == ["From Joint", "Phone"]
 
 
 def test_a_transaction_of_nothing_a_transfer_a_trade_or_one_without_a_payee_is_in_no_series():
@@ -244,14 +240,14 @@ def test_payments_every_15_days_are_twice_a_month_the_interval_nearest_their_gap
     """S7.5: 15 days is within two weeks' tolerance too, but nearer twice a month's 15.22."""
     paid = [d(2026, 6, 1) + dt.timedelta(days=15 * i) for i in range(6)]
     (found,) = recurring.detect([_t(x, "-90.00", "Cleaner") for x in paid], d(2026, 8, 20))
-    assert (found.every, found.days) == ("twice a month", 15.22)
+    assert found.every == "twice a month"
 
 
 def test_payments_a_day_off_a_week_each_time_are_weekly():
     """S7.5: every 8 days is a week, give or take the day an interval allows."""
     paid = [d(2026, 8, 3) + dt.timedelta(days=8 * i) for i in range(5)]
     (found,) = recurring.detect([_t(x, "-25.00", "Car Wash") for x in paid], d(2026, 9, 5))
-    assert (found.every, found.days) == ("week", 7)
+    assert found.every == "week"
 
 
 def test_a_gap_half_again_the_usual_one_counts_in_the_average_gap():

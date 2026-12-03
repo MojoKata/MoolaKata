@@ -448,9 +448,7 @@ def test_a_budget_changes_only_the_fields_sent():
         id="Bdgt-x", ownerId="User-x", name="Household", method="tracking", reserves=False,
         moves=False,
     )  # fmt: skip
-    _change_budget(
-        None, None, b, None, SimpleNamespace(name="Home", reserves=True, moves=True), set()
-    )
+    _change_budget(None, None, b, SimpleNamespace(name="Home", reserves=True, moves=True), set())
     assert (b.name, b.reserves, b.moves) == ("Household", False, False)
 
 
@@ -1094,13 +1092,13 @@ def test_figures_count_both_end_dates_and_no_deleted_transaction_or_part(unscope
 
 
 def test_a_month_of_more_than_500_transactions_counts_each_ones_parts_once(unscoped):
-    """S7.3: every transaction's splits are read, however many there are, each once; with no
-    categories given, every category is read."""
+    """S7.3: every transaction's splits are read, however many there are, each once."""
     s, owner = unscoped
     w = _figures_world(s, owner)
     for _ in range(501):
         _txn(s, w, "-1", parts=[("food.groceries", "-1", False)])
-    assert _named(w, amounts(s, [w.Checking], SEP1, SEP30)) == {"food.groceries": Decimal("-501")}
+    got = amounts(s, [w.Checking], SEP1, SEP30, tr=tree(s))
+    assert _named(w, got) == {"food.groceries": Decimal("-501")}
 
 
 def test_a_payment_to_a_loan_the_viewer_cant_see_counts_whole_by_its_category_else_in_loans(
@@ -1114,7 +1112,7 @@ def test_a_payment_to_a_loan_the_viewer_cant_see_counts_whole_by_its_category_el
                              ("-30", "transfer.loan"), ("-20", None)):  # fmt: skip
         _txn(s, w, amount, category=category, to=w.Home)
     moved = []
-    got = amounts(s, [w.Checking], SEP1, SEP30, moved, Tree(tree(s).by_id, loans=frozenset()))
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tr=Tree(tree(s).by_id, loans=frozenset()))
     assert _named(w, got) == {"housing.mortgage": Decimal("-150"), "loans": Decimal("-50")}
     assert moved == []
 
@@ -1128,7 +1126,7 @@ def test_only_money_out_to_a_loan_is_a_payment(unscoped):
     _txn(s, w, "0", to=w.Savings)
     draw = _txn(s, w, "0.50", to=w.Home)
     moved = []
-    got = amounts(s, [w.Checking], SEP1, SEP30, moved, Tree(tree(s).by_id, loans=frozenset()))
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tr=Tree(tree(s).by_id, loans=frozenset()))
     assert got == {}
     assert [(m.transactionId, m.amount) for m in moved] == [(draw.id, Decimal("0.50"))]
 
@@ -1143,7 +1141,7 @@ def test_a_split_counts_by_its_parts_and_a_transfer_category_never_counts(unscop
     _txn(s, w, "-70", category="transfer.savings")
     unsorted = _txn(s, w, "-15", to=w.Savings, parts=[("transfer.savings", "-15", False)])
     moved = []
-    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tree(s))
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tr=tree(s))
     assert _named(w, got) == {"food.groceries": Decimal("-30")}
     assert [(m.transactionId, m.amount) for m in moved] == [(unsorted.id, Decimal("-15"))]
 
@@ -1155,7 +1153,7 @@ def test_cash_taken_out_to_a_cash_account_outside_the_budget_adds_up_as_cash_spe
     _txn(s, w, "-40", to=w.Wallet)
     _txn(s, w, "-60", to=w.Wallet)
     moved = []
-    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tree(s))
+    got = amounts(s, [w.Checking], SEP1, SEP30, moved, tr=tree(s))
     assert _named(w, got) == {"cash": Decimal("-100")}
     assert moved == []
 
@@ -1587,6 +1585,17 @@ def test_a_months_cash_flow_runs_from_each_income_to_each_top_category_largest_f
     }
 
 
+def test_a_months_cash_flow_shows_nothing_saved_when_all_that_came_in_went_out(unscoped):
+    """S7.4: what was left shows as Saved only when it is more than nothing."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=SEP1))
+    _txn(s, w, "400", category="income.salary")
+    _txn(s, w, "-400", category="food.groceries")
+    assert cash_flow(s, b, SEP1)["uses"] == [("Food", Decimal(400))]
+
+
 def test_a_months_cash_flow_is_money_even_when_nothing_counts(unscoped):
     """S7.4: the month's income and spending are amounts of money, Decimals, even when no
     account counts and nothing adds up to them."""
@@ -1734,10 +1743,10 @@ def test_a_categorys_trends_plan_its_monthly_line_against_its_own_and_its_childr
     assert of(None) == [(aug, 0, 0), (SEP1, 0, 0), (OCT1, 0, 0)]
 
 
-def test_trends_run_twelve_months_to_the_last_by_default(unscoped):
-    """S7.4: trends of a category over 12 months."""
+def test_trends_run_the_months_asked_to_the_last(unscoped):
+    """S7.4: trends of a category over 12 months, the last one's included."""
     s, owner = unscoped
-    got = [m for m, _, _ in trends(s, _budget(s, owner), OCT1, None)]
+    got = [m for m, _, _ in trends(s, _budget(s, owner), OCT1, None, 12)]
     assert got == [
         dt.date(2025, 11, 1),
         dt.date(2025, 12, 1),

@@ -521,7 +521,7 @@ def test_each_account_reserves_are_held_in_counts_its_transactions_to_the_months
             _given(b, dec, dollar, "1.00"), _given(b, dec, split, "5.00", repair)]  # fmt: skip
     s.add_all(every + rows)
     s.flush()
-    found = held_in(s, b, members(s, b), tree(s, b), every, rows, dec)
+    found = held_in(s, members(s, b), tree(s, b), every, rows, dec)
     # Repair: 100 put in each of November and December, 5 given, 70 spent (80 less the 10
     # refunded): 135. The emergency fund: 20 a month, 40.
     assert found == [
@@ -574,7 +574,7 @@ def test_a_part_kept_as_the_accounts_own_comes_off_only_money_moved_in(unscoped)
     rows = [_given(b, dec, back, "7.00"), _given(b, dec, none, "3.00")]
     s.add_all(every + rows)
     s.flush()
-    (h,) = held_in(s, b, members(s, b), tree(s, b), every, rows, dec)
+    (h,) = held_in(s, members(s, b), tree(s, b), every, rows, dec)
     assert (h.movedIn, h.transfers) == (Decimal(-100), [])
 
 
