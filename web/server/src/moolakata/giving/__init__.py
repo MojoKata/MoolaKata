@@ -109,11 +109,31 @@ def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
     """A recorded donation as a gift, its organisation one of `orgs` (its owner's)."""
     org = orgs.get(d.organisationId or "")
     if d.kind == "daf-contribution":
-        fund = s.get(Account, d.dafAccountId)
-        name = fund.name if fund else "Donor-advised fund"
+        name = _fund_name(s, d.dafAccountId)
     else:
         name = org.name if org else "An organisation"
     return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d)
+
+
+def _fund_name(s: Session, account_id: str) -> str:
+    """The fund a contribution went into, by name: a deleted one keeps its name, marked
+    *(deleted)*, for its owner and the server (schema.md §6.4: keeps name); one the reader
+    isn't shown, generically (S7.9.1)."""
+    fund = s.get(Account, account_id)
+    if fund is not None:  # the reader's to see, or read as the server, deleted ones too
+        return f"{fund.name} (deleted)" if fund.deleted else fund.name
+    # Deleted, it is in no view of its owner's.
+    gone = s.execute(
+        scoping.unscoped(
+            select(Account.name).where(
+                Account.id == account_id,
+                Account.ownerId == scoping.user_of(s),
+                Account.deletedAt.is_not(None),
+            ),
+            "a deleted fund's name, for its owner",
+        )
+    ).scalar()
+    return f"{gone} (deleted)" if gone is not None else "Donor-advised fund"
 
 
 def donations(s: Session, owners: list[str], year: int) -> list[Gift]:

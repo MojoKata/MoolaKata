@@ -346,10 +346,12 @@ def test_a_years_giving_and_income_run_from_its_january_1_to_its_december_31(jan
     assert jane.get("/ui/api/giving", params={"year": 2025}).json()["income"] == "320.00"
 
 
-def test_a_gift_is_named_by_its_fund_or_organisation_and_generically_once_that_is_deleted(jane):
+def test_a_gift_is_named_by_its_fund_or_organisation_and_kept_once_that_is_deleted(server, jane):
     """A contribution is named by its donor-advised fund and any other gift by its
-    organisation; deleting either keeps the gift, named "Donor-advised fund" or "An
-    organisation"."""
+    organisation; deleting either keeps the gift. A deleted fund keeps its name, marked
+    deleted, for its owner and read as the server (schema.md §6.4, the walk of Dec 3); one who
+    reads the plan and was never shown the fund sees "Donor-advised fund" (S7.9.1). A deleted
+    organisation's gift is "An organisation"."""
     fund = new_account(jane, name="Giving fund", type="daf", institution="Fidelity Charitable")
     bank = new_account(jane, name="Checking")
     add(jane, bank["id"], "20000.00", "2026-01-02")
@@ -368,8 +370,19 @@ def test_a_gift_is_named_by_its_fund_or_organisation_and_generically_once_that_i
     saved(remove(jane, "Orgzn", red))
     assert names() == [
         ("cash", "An organisation", None),
-        ("daf-contribution", "Donor-advised fund", None),
+        ("daf-contribution", "Giving fund (deleted)", None),
     ]
+    uid = _uid(jane)
+    with server.db.read(unscoped="test") as s:
+        assert [g.name for g in giving.donations(s, [uid], 2026)] == [
+            "An organisation",
+            "Giving fund (deleted)",
+        ]
+    john, john_id = _john(server)
+    plan = saved(giving_plan(jane, 2026, percent="10"))
+    share(jane, "giving-plan", plan["id"], users={john_id: "read"})
+    rows = john.get("/ui/api/giving/donations", params={"plan": plan["id"]}).json()["items"]
+    assert [d["name"] for d in rows] == ["An organisation", "Donor-advised fund"]
 
 
 def test_charitable_spending_is_money_out_named_by_its_payee_or_giving(jane):
