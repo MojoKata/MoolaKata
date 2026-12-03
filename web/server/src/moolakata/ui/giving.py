@@ -565,12 +565,12 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         e.append(FieldError("organisationId", "organisation-missing", "Who it was given to."))
     if body.kind in ("daf-contribution", "daf-grant") and not body.dafAccountId:
         e.append(FieldError("dafAccountId", "fund-missing", "The donor-advised fund."))
-    if (
-        body.kind != "securities"
-        and not body.lotId
-        and not body.transactionId
-        and (body.amount is None or body.amount <= 0)
-    ):
+    # Appreciated shares come from a lot (S7.9.3): without one no shares are given.
+    if body.kind == "securities" and not body.lotId:
+        e.append(FieldError("lotId", "lot-missing", "The lot the shares come from."))
+    # Shares and a transaction recorded give their own amount; anything else is typed, and a
+    # blank is never read as $0 (R3.11).
+    if not body.lotId and not body.transactionId and (body.amount is None or body.amount <= 0):
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
         e.append(FieldError("description", "description-missing", "What was given."))
@@ -601,7 +601,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         "acknowledged": body.acknowledged,
         "granted": body.granted if body.kind == "daf-grant" else None,
         "notes": body.notes or None,
-        "amount": body.amount or Decimal(0),
+        "amount": body.amount,
     }
     to = org.name if org else (fund.name if fund else "Donation")
     if body.lotId:

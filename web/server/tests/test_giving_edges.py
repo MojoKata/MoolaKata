@@ -1181,20 +1181,14 @@ def test_a_donation_recorded_without_a_drafts_id_is_given_one_of_its_own(server,
         assert ids.is_id(d.id, "Dnatn")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a gift of shares without its lot is recorded, at $0 when no amount"
-    " is sent (S7.9.3, R3.11)",
-)
 def test_a_gift_of_shares_names_the_lot_they_come_from(jane):
     """S7.9.3: appreciated securities are shares from a lot; without one no shares are
-    given, and a blank amount is never read as $0 (R3.11)."""
+    given, and a blank amount is never read as $0 (R3.11) (GH #758)."""
     food = org(jane, "Food Bank")
     brk, _, _ = _bought(jane)
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organisationId=food["id"],
              fromAccountId=brk["id"])  # fmt: skip
-    assert r.status_code == 422, r.text
-    assert r.json()["errors"][0]["field"] == "lotId"
+    refused(r, "lotId", "lot-missing", "The lot the shares come from.")
 
 
 @pytest.mark.xfail(
