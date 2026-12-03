@@ -66,7 +66,10 @@ Optional: the institution's own id for each row, which makes re-imports exact.
 ## Action column {#map-action}
 
 For an investing or crypto account's trade history: what each row is, a buy, a sale, a dividend,
-a transfer. A buy's cash goes out and a sale's comes in, whatever sign the file writes.
+a transfer. A buy's cash goes out and a sale's comes in, whatever sign the file writes. A transfer
+that names a symbol and a quantity moves shares, in or out by the quantity's sign, with no cash.
+Schwab's *Long Term Cap Gain* is a capital-gain distribution, its *Short Term Cap Gain* an ordinary
+dividend, as the 1099-DIV reports them.
 
 ## Symbol column {#map-symbol}
 
