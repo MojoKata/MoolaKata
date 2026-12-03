@@ -1299,8 +1299,12 @@ def _held_still(c, ids: list[str]) -> dict:
 
 
 def _baseline(p: dict) -> dict:
+    """Its baseline as made active: the fan's years, median and band, and a savings target's
+    date, where its last point falls."""
     fan = p["result"]["percentiles"]
-    return {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"], "p90": fan["90"]}
+    base = {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"], "p90": fan["90"]}
+    answer = p["result"]["answer"]
+    return base | ({"lastOn": answer["date"]} if answer["kind"] == "savings" else {})
 
 
 @pytest.mark.parametrize(
@@ -1415,13 +1419,25 @@ def test_the_baselines_band_on_a_day_is_a_straight_line_between_its_yearly_point
     assert _on_baseline(base, start, start + dt.timedelta(days=1278)) == pytest.approx(want)
     # 1,461 days, a leap day among them, is four years to the day.
     assert _on_baseline(base, start, dt.date(2030, 1, 1)) == (160, 1600, 16000)
+    # A savings target's last point is on its date, 1,278 days on: the line from the point
+    # before reaches it there, and runs between them by the days.
+    dated = {**base, "lastOn": "2029-07-02"}
+    assert _on_baseline(dated, start, dt.date(2029, 7, 2)) == pytest.approx((160, 1600, 16000))
+    f = (1187 / 365.25 - 3) / (1278 / 365.25 - 3)
+    want = (80 + 80 * f, 800 + 800 * f, 8000 + 8000 * f)
+    assert _on_baseline(dated, start, start + dt.timedelta(days=1187)) == pytest.approx(want)
+    assert _on_baseline(dated, start, start + dt.timedelta(days=548)) == pytest.approx(
+        (
+            20 + 20 * (548 / 365.25 - 1),
+            200 + 200 * (548 / 365.25 - 1),
+            2000 + 2000 * (548 / 365.25 - 1),
+        )
+    )
+    # One made the day before its date has its last point a day on.
+    soon = {"p10": [10, 20], "p50": [100, 200], "p90": [1000, 2000], "lastOn": "2026-01-02"}
+    assert _on_baseline(soon, start, dt.date(2026, 1, 2)) == pytest.approx((20, 200, 2000))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a savings target's last baseline point is at its date, a part year "
-    "on, but the band places it a whole year on",
-)
 @pytest.mark.parametrize("day", [dt.date(2027, 6, 30), dt.date(2027, 7, 1)])
 def test_a_savings_targets_band_reaches_its_last_point_on_its_date(server, jane, day):
     """S6.7.3, S6.4: a savings target's fan ends on its date, the last year counting only its

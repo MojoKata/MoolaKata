@@ -740,20 +740,30 @@ def replaces(s: Session, user_id: str, p: Projection) -> list[tuple[Projection, 
 
 
 def make_baseline(result: dict) -> dict:
-    """Its median and band as of today, kept in cents as they went out (S6.7.2)."""
-    return {
+    """Its median and band as of today, kept in cents as they went out (S6.7.2); for a savings
+    target, the date its last point falls on."""
+    base = {
         "years": result["years"],
         "p10": result["percentiles"]["10"],
         "p50": result["percentiles"]["50"],
         "p90": result["percentiles"]["90"],
     }
+    if result["answer"]["kind"] == "savings":
+        base["lastOn"] = result["answer"]["date"]
+    return base
 
 
 def _on_baseline(base: dict, start: dt.date, day: dt.date) -> tuple[float, float, float]:
-    """The baseline's band on a day: between its yearly points, a straight line."""
+    """The baseline's band on a day: between its points, a straight line. Each point is a year
+    (365.25 days) after the one before; a savings target's last is on its date, the part of a
+    year before it (S6.4.2.1), as the model counted it from the baseline's day."""
     t = (day - start).days / 365.25
-    i = min(int(t), len(base["p50"]) - 2)
-    f = t - i
+    final = len(base["p50"]) - 2  # the last segment, which runs on past its end
+    i = min(int(t), final)
+    span = 1.0
+    if i == final and "lastOn" in base:
+        span = max((dt.date.fromisoformat(base["lastOn"]) - start).days, 1) / 365.25 - i
+    f = (t - i) / span
     at = lambda xs: xs[i] + (xs[i + 1] - xs[i]) * f  # noqa: E731
     return at(base["p10"]), at(base["p50"]), at(base["p90"])
 
