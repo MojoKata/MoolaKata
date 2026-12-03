@@ -102,9 +102,8 @@ def test_splits_kept_as_long_name_the_largest_amounts_category_then_the_first_by
 
     a = new_account(jane)
     ids = cats(jane)
-    dining, doctor, groceries = ids["Food › Dining out"], ids["Health › Doctor"], ids[
-        "Food › Groceries"
-    ]
+    dining, doctor = ids["Food › Dining out"], ids["Health › Doctor"]
+    groceries = ids["Food › Groceries"]
     keep(server, {dining: 3, doctor: 3, groceries: 3})
     largest = add(jane, a["id"], "-100.00", "2030-05-01", payee="Costco",
                   splits=[{"categoryId": dining, "amount": "-30.00"},
