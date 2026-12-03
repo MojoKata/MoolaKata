@@ -966,6 +966,18 @@ def _held_for(upload_id: str, c: Caller) -> Held:
     return held
 
 
+def _lines_read(body: StatementIn, st) -> None:
+    """A line sent as one the statement was read as names one it was read as: a place past
+    what was read is refused, never looked for by its words instead (R3.11)."""
+    for i, r in enumerate(body.rows):
+        if r.line is not None and not 0 <= r.line < len(st.rows):
+            raise refuse(
+                f"rows.{i}.line",
+                "line-unknown",
+                f"One of the {len(st.rows)} lines the statement was read as.",
+            )
+
+
 def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
     """The lines to add: those kept that aren't in the account yet. Every line the account will
     hold counts towards the closing balance, those already there too (S1.3.3.3)."""
@@ -1076,6 +1088,7 @@ def save_statement(
         raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
     if held.parts is not None:
         return _save_part(srv, c, upload_id, held, body)
+    _lines_read(body, held.statement)
     with srv.db.read(user=c.id) as s:
         present = _marked(body.rows, _present(s, held.accountId))
     kept = _checked(body, present)
@@ -1117,6 +1130,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
     if body.part is None or not 0 <= body.part < n:
         raise refuse("part", "part-unknown", f"One of the statement's {n} parts.")
     if not body.leftOut:
+        _lines_read(body, held.parts[body.part])
         if not body.accountId:
             raise refuse("accountId", "account-missing", "The account this part goes to.")
         with srv.db.read(user=c.id) as s:
@@ -1299,7 +1313,8 @@ def _learn(s, account: Account, st, body: StatementIn) -> None:
     by_key = {(x.date, x.description): x for x in st.rows}
 
     def read_as(r: StatementRowIn):
-        if r.line is not None and 0 <= r.line < len(st.rows):
+        # A line past what was read was refused as the statement was saved.
+        if r.line is not None:
             return st.rows[r.line]
         return by_key.get((r.date, r.description))
 

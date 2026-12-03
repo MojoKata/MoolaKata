@@ -500,21 +500,35 @@ def test_a_statement_teaches_each_kept_lines_section_as_it_was_read_by_its_line_
 ):
     """S1.3.3.4: a statement teaches its institution's layout the sign the person gave each line
     they kept, by the section it was read in. A line is found by its place in what was read
-    (its `line`), whatever the person changed of its words; sent with none, or with one past
-    what was read, by its date and words. A line left out teaches nothing, and one the person
-    typed in, read in no section, teaches nothing either."""
+    (its `line`), whatever the person changed of its words; sent with none, by its date and
+    words. A line left out teaches nothing, and one the person typed in, read in no section,
+    teaches nothing either. A place past what was read, or before it, is refused at the line,
+    never looked for by its words (R3.11)."""
     a = new_account(jane, institution="UMB Bank")
     review = _import(jane, a["id"], text_pdf(UMB.splitlines()))["result"]
     body = _body(review, acceptDifference=True)
     rows = body["rows"]
+    url = f"/ui/api/imports/{review['uploadId']}/statement"
+    read = len(rows)
+    for wrong in (read, -1):
+        rows[5]["line"] = wrong
+        r = jane.post(url, json=body)
+        assert r.status_code == 422, r.text
+        assert r.json()["errors"] == [
+            {
+                "field": "rows.5.line",
+                "code": "line-unknown",
+                "message": f"One of the {read} lines the statement was read as.",
+            }
+        ]
     # The first payroll's words changed, only its line finds it: the second, left out, is the
     # deposits' only other line.
     rows[0] |= {"description": "Acme payroll", "line": 0}
     rows[1] |= {"include": False, "line": 1}
-    rows[5]["line"] = len(rows)  # the check: past what was read, found by its date and words
+    del rows[5]["line"]  # the check: found by its date and words
     # A line the person typed in, found neither way.
     rows.append({"date": "2026-09-25", "description": "Cash deposit", "amount": "100.00"})
-    r = jane.post(f"/ui/api/imports/{review['uploadId']}/statement", json=body)
+    r = jane.post(url, json=body)
     assert r.status_code == 200, r.text
     assert _layout_of(server, a["ownerId"], "UMB Bank") == {
         "signs": {
@@ -796,6 +810,25 @@ def test_an_import_that_fails_unexpectedly_says_so_and_logs_it(server, jane, mon
         "message": "The import failed; an admin can find it in the log.",
     }
     assert any("failed" in r.getMessage() and r.exc_info for r in caplog.records)
+
+
+def test_a_parts_line_past_what_was_read_is_refused_and_a_part_left_out_isnt_looked_at(jane):
+    """S1.3.3.5, R3.11: a part's line is one of the lines its part was read as, refused at the
+    line as the part is decided; a part left out is saved with nothing of it read."""
+    checking = new_account(jane, name="Free Checking", institution="UMB Bank", mask="4821")
+    review = _import(jane, checking["id"], text_pdf(COMBINED.splitlines()))["result"]
+    url = f"/ui/api/imports/{review['uploadId']}/statement"
+    part = review["parts"][0]
+    body = _body(part, part=0, accountId=checking["id"])
+    body["rows"][0]["line"] = len(part["rows"])
+    r = jane.post(url, json=body)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("rows.0.line", "line-unknown")
+    ]
+    r = jane.post(url, json={**body, "accountId": None, "leftOut": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["result"] == {"part": 0, "remaining": [1]}
 
 
 def test_a_statement_of_several_accounts_saved_with_parts_left_out(server, jane):
