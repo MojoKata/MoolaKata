@@ -6,6 +6,7 @@ Mainnet only. Nothing here ever holds or logs a secret: a refusal names the kind
 import hashlib
 import hmac
 import re
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -280,7 +281,6 @@ def _sec(pt) -> bytes:
 @dataclass(frozen=True)
 class ExtendedKey:
     script: str  # p2pkh, p2sh-p2wpkh or p2wpkh
-    depth: int
     chain: bytes
     key: bytes  # compressed public key
 
@@ -294,7 +294,7 @@ class ExtendedKey:
         pt = _add(_mul(t), _point(self.key))
         if pt is None:
             raise ValueError("invalid child")
-        return ExtendedKey(self.script, self.depth + 1, h[32:], _sec(pt))
+        return ExtendedKey(self.script, h[32:], _sec(pt))
 
     def address(self, chain: int, index: int) -> str:
         return address_of(self.child(chain).child(index).key, self.script)
@@ -330,7 +330,7 @@ def extended(s: str) -> ExtendedKey:
         _point(key)
     except ValueError:
         raise Refused("key-invalid", "Not a valid extended public key.") from None
-    return ExtendedKey(PUBLIC[version], raw[4], raw[13:45], key)
+    return ExtendedKey(PUBLIC[version], raw[13:45], key)
 
 
 def address_script(s: str) -> str:
@@ -378,18 +378,15 @@ _WORD = re.compile(r"(?:\d+[.):]?)?([a-z]+)[.]?")
 def _seed_phrase(text: str) -> bool:
     """Twelve BIP-39 words in a row, one of them perhaps mistyped, however they are separated
     or numbered: by spaces, lines or commas, as `1. abandon` or `1) abandon` (S1.6.3)."""
-    run = misses = 0
+    # Each twelve in a row is judged whole, so the mistyped word may be any of them, the first
+    # too (S1.6.3).
+    last: deque[bool] = deque(maxlen=12)
     for tok in re.split(r"[\s,;]+", text.lower()):
         if not tok or _NUMBER.fullmatch(tok):
             continue
         m = _WORD.fullmatch(tok)
-        if m and m.group(1) in _bip39():
-            run += 1
-        elif run and not misses:
-            run, misses = run + 1, 1
-        else:
-            run = misses = 0
-        if run >= 12:
+        last.append(bool(m and m.group(1) in _bip39()))
+        if len(last) == 12 and sum(last) >= 11:
             return True
     return False
 

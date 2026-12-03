@@ -167,6 +167,29 @@ def test_a_person_unseen_is_not_found_and_one_seen_but_not_theirs_is_read_only(s
     ]
 
 
+def test_a_users_death_is_recorded_by_an_admin_never_by_another_user(server, two, admin_client):
+    """S10.10.2: a user's death is recorded by an admin. Another user who isn't an admin is
+    refused, the one who added the person before they became a user too: Jane added Kim,
+    who then joined; Jane and John may not record Kim's death, nor Jane John's, and the
+    admin may."""
+    jane, john = two
+    kim = add(jane, "Kim Doe")
+    u = make_user(server, "kim")
+    with server.db.tx(unscoped="test") as s:
+        s.get(User, u.id).personId = kim["id"]
+    words = "Only the person, whoever added them, or an admin changes them."
+    for c, person in ((jane, kim["id"]), (john, kim["id"]), (jane, me(john))):
+        seen = c.get(f"/ui/api/persons/{person}").json()
+        r = change(c, "Persn", seen, diedOn="2026-10-01")
+        assert (r.status_code, r.json()["code"]) == (403, "save-refused"), r.text
+        assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+            (None, "person-read-only", words)
+        ]
+    seen = admin_client.get(f"/ui/api/persons/{kim['id']}").json()
+    assert saved(change(admin_client, "Persn", seen, diedOn="2026-10-01"))["diedOn"] == "2026-10-01"
+    assert jane.get(f"/ui/api/persons/{kim['id']}").json()["diedOn"] == "2026-10-01"
+
+
 def test_a_users_birth_year_is_their_persons_and_no_user_has_none(server):
     """S10.10.1: a user's birthday is their person's."""
     make_user(server, "jane", born=1979)
@@ -973,10 +996,12 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
     children, then parents; siblings, then half-siblings; grandchildren and grandparents, a
     generation further one step further each, with a great- for each; step-family and in-laws
     by the table; cousins; then anyone else joined through the tree, a relative. As near,
-    the younger generation first: a daughter-in-law, a great-granddaughter and a stepson
-    before a great-grandfather, a mother-in-law and a stepmother; a great-great-grandson and
-    a niece before an aunt and a great-great-grandfather. Each kind by name (a person's
-    children oldest first), not by age: Dad before Mum, though she's older.
+    the younger generation first, and within a generation blood relatives, then step-family,
+    then in-laws: a great-granddaughter, a stepson and a daughter-in-law before a
+    great-grandfather, a stepmother and a mother-in-law; a great-great-grandson and a niece
+    before a great-great-grandfather and an aunt; a stepbrother before a sister-in-law. Each
+    kind by name (a person's children oldest first), not by age: Dad before Mum, though
+    she's older.
     A relation is marked entered when it is a stored child, spouse or couple, or when a
     stored relationship joins the two (Aunt, entered as family); the rest are worked out."""
     with db.tx(unscoped="test") as s:
@@ -1012,19 +1037,19 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
             ("Half", "half-sibling", "half-brother", False, None),
             ("Gkid", "grandchild", "grandson", False, None),
             ("Gpa", "grandparent", "grandfather", False, None),
-            ("Kidwife", "child-in-law", "daughter-in-law", False, None),
             ("GGkid", "grandchild", "great-granddaughter", False, None),
             ("Hubkid", "step-child", "stepson", False, None),
+            ("Kidwife", "child-in-law", "daughter-in-law", False, None),
             ("Old", "grandparent", "great-grandfather", False, None),
-            ("Hubmum", "parent-in-law", "mother-in-law", False, None),
             ("Step", "step-parent", "stepmother", False, None),
+            ("Hubmum", "parent-in-law", "mother-in-law", False, None),
             ("GGGkid", "grandchild", "great-great-grandson", False, None),
             ("Niece", "niece-nephew", "niece", False, None),
-            ("Aunt", "aunt-uncle", "aunt", True, None),
             ("Ur", "grandparent", "great-great-grandfather", False, None),
+            ("Aunt", "aunt-uncle", "aunt", True, None),
+            ("Stepkid", "step-sibling", "stepbrother", False, None),
             ("Hubsis", "sibling-in-law", "sister-in-law", False, None),
             ("Sisman", "sibling-in-law", "brother-in-law", False, None),
-            ("Stepkid", "step-sibling", "stepbrother", False, None),
             ("Cousin", "cousin", "cousin", False, None),
             ("Cuzkid", "relative", "relative", False, None),
         ]
@@ -1039,6 +1064,59 @@ def test_every_worked_out_relation_has_its_stated_place_in_the_order():
     below, above = ("child", "grandchild", "step-child"), ("parent", "grandparent")
     assert max(tree.PLACE[k] for k in below) < tree.PLACE["sibling"]
     assert tree.PLACE["sibling"] < min(tree.PLACE[k] for k in above)
+
+
+def test_within_a_generation_blood_comes_before_step_family_before_in_laws_before_the_rest():
+    """S10.10.7: among relations as near, each generation lists blood relatives, then
+    step-family, then in-laws, then the rest: the spouse and couple first, as their nearness
+    already puts them."""
+    groups = (
+        ("child", "grandchild", "niece-nephew", "step-child", "child-in-law"),
+        ("spouse", "couple", "sibling", "half-sibling", "cousin", "step-sibling",
+         "sibling-in-law", "ex-spouse", "widowed"),
+        ("parent", "grandparent", "aunt-uncle", "step-parent", "parent-in-law"),
+        ("relative",),
+    )  # fmt: skip
+    stated = tuple(k for g in groups for k in g)
+    assert stated == tree.KIN_ORDER
+
+
+def test_relations_alike_but_for_the_person_keep_one_order_whatever_order_the_rows_come_in(db):
+    """S10.10.7: two relations alike in nearness, kind and name (two cousins Sam, two
+    friends Pal, told apart by birth year) are listed by the person's id, so Profile lists
+    them in one order on every load, however the database orders the rows it isn't asked to
+    order (SQLite's reverse_unordered_selects off, then on). The later id's friend was entered
+    first, so the order they were entered in doesn't set it."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Dad", "male"), ("Aunt", "female"),
+                      ("Gpa", "male"))  # fmt: skip
+        sams = sorted(new_id("Persn") for _ in range(2))
+        pals = sorted(new_id("Persn") for _ in range(2))
+        for i, (sam, pal) in enumerate(zip(sams, pals, strict=True)):
+            s.add(Person(id=sam, name="Sam", sex="male", birthYear=1990 + i))
+            s.add(Person(id=pal, name="Pal", sex="female", birthYear=1980 + i))
+        s.flush()
+        for parent, child in (("Gpa", "Dad"), ("Gpa", "Aunt"), ("Dad", "Ann")):
+            _rel(s, ids[parent], ids[child], "child")
+        for sam in sams:
+            _rel(s, ids["Aunt"], sam, "child")
+        _rel(s, ids["Ann"], pals[1], "friend", createdAt=T0)
+        _rel(s, ids["Ann"], pals[0], "friend", createdAt=T0 + dt.timedelta(seconds=1))
+        listed = []
+        try:
+            for on in ("OFF", "ON"):
+                s.execute(text(f"PRAGMA reverse_unordered_selects = {on}"))
+                got = tree.relations(s, ids["Ann"], dt.date(2026, 1, 1))
+                listed.append([(r.personId, r.key) for r in got if r.key in ("cousin", "friend")])
+        finally:
+            s.execute(text("PRAGMA reverse_unordered_selects = OFF"))
+        assert listed[0] == listed[1]
+        assert listed[0] == [
+            (sams[0], "cousin"),
+            (sams[1], "cousin"),
+            (pals[0], "friend"),
+            (pals[1], "friend"),
+        ]
 
 
 def test_a_couple_comes_before_children_and_is_entered(db):

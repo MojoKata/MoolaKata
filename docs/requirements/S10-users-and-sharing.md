@@ -215,7 +215,8 @@
        choices of those it isn't shared with, never out of a record that names them, which
        shows their name and no more (R3.14). A person is changed by
        that person once they are a user here, by its creator until then (and for a linked
-       server's user, who never signs in here), and by an admin.
+       server's user, who never signs in here), and by an admin. A user's death is recorded
+       by an admin.
     3. **One person, once.** Adding a person whose name matches one already here, ignoring
        case, shows that person instead. A private one shows **Ask to share**, which asks its
        creator and the admins (an alert, S12.11). **A different person** adds the new one
@@ -261,7 +262,9 @@
        The words follow each person's sex. Someone related two ways as near is named by the
        step-family before the in-laws: a stepmother who is also a mother-in-law is a
        stepmother. Adoption and guardianship are *child*. A person
-       related in a way the tree can't show is entered as *family* with a label. A relation
+       related in a way the tree can't show is entered as *family* with a label. Someone
+       entered twice (as a friend and as a colleague) is named by the relationship entered
+       first. A relation
        worked out through someone the viewer can't see isn't shown to them, on this server as
        on a linked one (S11.3.1).
     6. **Shown** in the person's gift plan as their relationships, stored and worked out,
@@ -275,5 +278,8 @@
        name. So are a tax book's dependents and the people it suggests as dependents (S8.14.5),
        children first, then anyone else by name; and Profile's relationships, nearest first,
        and as near the younger generation first (descendants before ancestors: a son before
-       a mother, a granddaughter before a grandfather), any other relative last. A
-       list of everyone, such as the Gifts screen's people, keeps its own order.
+       a mother, a granddaughter before a grandfather), within a generation blood relatives,
+       then step-family, then in-laws, then the rest (a stepson before a daughter-in-law, a
+       stepbrother before a sister-in-law), any other relative last. Two listed alike in all
+       of these (two cousins of one name) keep one order every time they are listed. A list
+       of everyone, such as the Gifts screen's people, keeps its own order.

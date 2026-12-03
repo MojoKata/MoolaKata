@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from decimal import Context, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, valuation
@@ -42,9 +42,10 @@ GENESIS = dt.date(2009, 1, 3)
 
 
 def asset_class(inst: Instrument) -> str | None:
-    """The assumption row a holding follows (S6.3), from its class and, for funds, its name."""
+    """The assumption row a holding follows (S6.3), from its class and, for funds, its name or
+    its symbol, each read on its own: a phrase split between the two says nothing (S6.4.2.2)."""
     c = inst.instrumentClass
-    name = f"{inst.symbol or ''} {inst.name or ''}"
+    name, symbol = inst.name or "", inst.symbol or ""
     if c in ("cash", "money-market"):
         return "cash"
     if c == "bond":
@@ -55,11 +56,11 @@ def asset_class(inst: Instrument) -> str | None:
         return "metals"
     if c == "option":
         return None
-    if REIT.search(name) or REIT.search(inst.symbol or ""):
+    if REIT.search(name) or REIT.search(symbol):
         return "realEstate"
-    if BOND.search(name) or BOND.search(inst.symbol or ""):
+    if BOND.search(name) or BOND.search(symbol):
         return "bonds"
-    if INTL.search(name) or INTL.search(inst.symbol or ""):
+    if INTL.search(name) or INTL.search(symbol):
         return "intlStocks"
     return "usStocks"
 
@@ -89,6 +90,36 @@ class BuiltOn:
 
 
 NOT_SHARED = "a portfolio not shared with you"
+
+
+def _gone(s: Session, spec: dict, reader: str) -> str:
+    """A portfolio the reader doesn't read (S6.1.1): a deleted one by its name, marked
+    *(deleted)* (docs/schema.md §6.4: keeps name), only to one who read it until then, its
+    owner or one it was still shared with, directly or through a group they are in; to anyone
+    else unnamed. Deletion never widens who reads a name (R3.14)."""
+    from ..store.entities.sharing import SHARE_ENTITIES
+    from ..store.entities.users import Group, UserGroup
+
+    share = SHARE_ENTITIES["portfolio"]
+    groups = (
+        select(UserGroup.groupId)
+        .join(Group, Group.id == UserGroup.groupId)
+        .where(UserGroup.userId == reader, UserGroup.deletedAt.is_(None))
+        .where(Group.deletedAt.is_(None), Group.active)
+    )
+    # A share deleted only with the portfolio has no deletion of its own; one unshared has.
+    shared = select(share.id).where(
+        share.targetId == Portfolio.id,
+        share.deletedAt.is_(None),
+        or_(share.userId == reader, share.groupId.in_(groups)),
+    )
+    q = select(Portfolio.name).where(
+        Portfolio.id == spec["id"],
+        Portfolio.deletedAt.is_not(None),
+        or_(Portfolio.ownerId == reader, exists(shared)),
+    )
+    name = s.execute(scoping.unscoped(q, "a deleted portfolio's name, for its projection")).scalar()
+    return NOT_SHARED if name is None else f"Portfolio: {name} (deleted)"
 
 
 def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str | None]:
@@ -132,7 +163,9 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
         )
     accounts, label = _accounts(s, user_id, spec)
     if label is None:
-        return BuiltOn(Decimal(0), {"cash": 1.0}, [], NOT_SHARED, Decimal(0), unchosen=True)
+        return BuiltOn(
+            Decimal(0), {"cash": 1.0}, [], _gone(s, spec, user_id), Decimal(0), unchosen=True
+        )
     by_class: dict[str, Decimal] = {}
     btc = Decimal(0)
     left: dict[tuple[str, str], Decimal] = {}
@@ -376,8 +409,9 @@ def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     seen = _seen(s, viewer)
     # The mix is what the accounts hold: seen only by one shared them all (S5.1.1).
     base.whole = all(a.id in seen for a in base.accounts)
+    # One it is shared with sees a portfolio by name only as they read it, deleted or not.
     if kind == "portfolio" and access.perms(s, Portfolio, spec["id"], viewer) is None:
-        base.label = NOT_SHARED
+        base.label = _gone(s, spec, viewer)
     elif kind == "accounts" and len(base.accounts) == 1 and not base.whole:
         base.label = "an account not shared with you"
     return base
@@ -444,11 +478,12 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         born = people[until["person"]]["birthYear"] if aged else None
         contribute_years, contribute_part = _until(until, retire_index - 1, 1.0, today, born)
         income = []
-        # Whose each income is, the age it starts at and its amount are given (S6.2.1, R3.11).
+        # Whose each income is, the age it starts at, its amount and whether it rises with
+        # inflation are given (S6.2.1, R3.11).
         for item in inputs.get("income") or []:
             who = people[item["person"]]
             start = max(1, who["birthYear"] + int(item["fromAge"]) - year)
-            income.append((start, float(item["monthly"]) * 12, bool(item.get("inflates", True))))
+            income.append((start, float(item["monthly"]) * 12, item["inflates"]))
         withdrawal = inputs.get("withdrawal") or {"method": "fourPercent"}
     elif p.goal == "education":
         school = education_school(s, inputs, year)

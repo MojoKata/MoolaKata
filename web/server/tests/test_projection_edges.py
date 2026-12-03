@@ -49,10 +49,11 @@ def test_a_typed_amount_of_nothing_its_most_or_a_decimal_is_taken(jane):
 
 
 RETIRE = {"people": [{"personId": "@me", "retireAge": 62}],
-          "income": [{"label": "Pension", "person": 0, "fromAge": 67, "monthly": 900}],
+          "income": [{"label": "Pension", "person": 0, "fromAge": 67, "monthly": 900,
+                      "inflates": True}],
           "contribution": {"amount": 30000, "growth": 3}, "horizonAge": 95,
           "fees": 0.1}  # fmt: skip
-PENSION = {"person": 0, "fromAge": 67, "monthly": 1}
+PENSION = {"person": 0, "fromAge": 67, "monthly": 1, "inflates": True}
 US = "overrides.classes.usStocks"
 TYPED = {"kind": "typed", "amount": 500000, "allocation": {"usStocks": 60, "bonds": 40}}
 SPENT = {"monthly": 0, "fees": 0.1}  # a goal saving nothing more, at the usual fees
@@ -97,10 +98,11 @@ def _retire(c, built=TYPED, **inputs):
         ({"overrides": {"classes": {"gold": {"return": 5}}}}, "overrides.classes.gold"),
         ({"overrides": {"taxes": 5}}, "overrides.taxes"),
         ({"overrides": []}, "overrides"),
-        ({"income": [{"person": "x", "fromAge": 67, "monthly": 1}]}, "income.0.person"),
-        ({"income": [{"person": 1, "fromAge": 67, "monthly": 1}]}, "income.0.person"),
-        ({"income": [{"person": 0, "fromAge": None, "monthly": 1}]}, "income.0.fromAge"),
-        ({"income": [{"person": 0, "fromAge": 67, "monthly": None}]}, "income.0.monthly"),
+        ({"income": [{**PENSION, "person": "x"}]}, "income.0.person"),
+        ({"income": [{**PENSION, "person": 1}]}, "income.0.person"),
+        ({"income": [{**PENSION, "fromAge": None}]}, "income.0.fromAge"),
+        ({"income": [{**PENSION, "monthly": None}]}, "income.0.monthly"),
+        ({"income": [{**PENSION, "inflates": None}]}, "income.0.inflates"),
         ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates"),
         ({"income": [{**PENSION, "label": 5}]}, "income.0.label"),
         ({"income": ["pension"]}, "income.0"),
@@ -1030,6 +1032,18 @@ def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
     assert "oldFigure" not in got and got["iraLimit"] == 7600
 
 
+def test_a_years_figures_are_asked_for_by_their_year(server):
+    """A year's figures are read for the year their caller names: none named is refused,
+    never taken for this year."""
+    from moolakata.projections import taxtables
+
+    with server.db.read(unscoped="test") as s:
+        with pytest.raises(TypeError):
+            taxtables.figures(s)
+        with pytest.raises(TypeError):
+            taxtables.figures(s, None)
+
+
 def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client):
     """A due date no calendar has is refused at its field, so the year's books still find
     their due date."""
@@ -1069,12 +1083,17 @@ def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client
         ("etf", "VNQ", "Vanguard Index Funds", "realEstate"),
         ("etf", "BND", "Vanguard Index Funds", "bonds"),
         ("etf", "VXUS", "Vanguard Index Funds", "intlStocks"),
+        # A phrase split between the symbol and the name says nothing: each is read alone.
+        ("etf", "REAL", "Estate Partners", "usStocks"),
+        ("etf", "GLOBAL", "Ex-Tech Leaders", "usStocks"),
+        ("etf", "WORLD", "Ex Growth", "usStocks"),
     ],
 )
 def test_a_holding_grows_by_its_class(cls, symbol, name, grows):
     """S6.4.2.2: cash and money-market funds are cash, bonds and bond funds bonds, crypto
     crypto, metals metals; an option isn't grown; other funds and shares are US stocks unless
-    their name, or the symbol of a fund known by it, says international, bonds or real estate."""
+    their name, or the symbol of a fund known by it, says international, bonds or real estate,
+    each read on its own."""
     from moolakata.projections import asset_class
     from moolakata.store.entities.accounts import Instrument
 
@@ -2049,36 +2068,76 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     assert _stored_built_on(server, p["id"]) == TYPED
 
 
-@pytest.mark.parametrize("gone", ["deleted", "unshared"])
-def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone):
-    """S6.1, docs/schema.md (keeps name), R3.11: one built on a portfolio its owner no longer
-    reads waits for them to choose again; it is still theirs to read, in their list and
-    alone, saying so in place of its figures, never worked out on nothing."""
+NAMED = "Portfolio: Nest egg (deleted)"
+NOT_SHARED_PORTFOLIO = "a portfolio not shared with you"
+
+
+@pytest.mark.parametrize(
+    ("gone", "label"),
+    [
+        ("deleted", NAMED),
+        ("unshared", NOT_SHARED_PORTFOLIO),
+        # Deletion never widens who reads its name (R3.14): one unshared first isn't told it.
+        ("unshared, then deleted", NOT_SHARED_PORTFOLIO),
+        ("deleted while shared", NAMED),
+        ("deleted while shared with their group", NAMED),
+    ],
+)
+def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone, label):
+    """S6.1.1, docs/schema.md (keeps name), R3.11, R3.14: one built on a portfolio its owner no
+    longer reads waits for them to choose again; it is still theirs to read, in their list and
+    alone, saying so in place of its figures, never worked out on nothing. A deleted one is
+    named, marked deleted, to one who read it until then (its owner, or one it was still
+    shared with, directly or through their group); one no longer shared with them isn't,
+    deleted after or not."""
     from edits import remove, share
 
     p, port = _on_my_portfolio(jane)
     owner = jane
-    if gone == "unshared":
+    if gone != "deleted":
         john = make_user(server, "john")
-        assert share(jane, "portfolio", port["id"], users={john.id: "read"}).status_code == 200
+        if "group" in gone:
+            make_user(server, "root", admin=True)
+            g = made(make(sign_in(server, "root"), "Group", name="Family", memberIds=[john.id]))
+            shared = {"groups": {g["id"]: "read"}}
+        else:
+            shared = {"users": {john.id: "read"}}
+        assert share(jane, "portfolio", port["id"], **shared).status_code == 200
         owner = sign_in(server, "john")
         p = _saving(owner, "House", {"kind": "portfolio", "id": port["id"]})
-        assert share(jane, "portfolio", port["id"], users={john.id: "none"}).status_code == 200
-    else:
+        if gone.startswith("unshared"):
+            assert share(jane, "portfolio", port["id"], users={john.id: "none"}).status_code == 200
+    if "deleted" in gone:
         assert remove(jane, "Portf", port).status_code == 200
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text
     (row,) = [x for x in listed.json()["items"] if x["id"] == p["id"]]
-    assert (row["builtOnLabel"], row["headline"]) == (
-        "a portfolio not shared with you",
-        "Choose a portfolio.",
-    )
+    assert (row["builtOnLabel"], row["headline"]) == (label, "Choose a portfolio.")
     got = owner.get(f"/ui/api/projections/{p['id']}")
     assert got.status_code == 200, got.text
+    assert got.json()["builtOnLabel"] == label
     assert got.json()["result"]["unready"] == [
         {"field": "builtOn", "message": "Choose a portfolio."}
     ]
     assert got.json()["result"]["answer"] is None
+
+
+def test_one_shared_a_projection_on_a_deleted_portfolio_isnt_told_its_name(server, jane):
+    """S6.1: one shared a projection but not the portfolio it is built on never sees that
+    portfolio's name, its owner having deleted it or not."""
+    from edits import remove, share
+
+    p, port = _on_my_portfolio(jane)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    assert remove(jane, "Portf", port).status_code == 200
+    theirs = sign_in(server, "john")
+    (row,) = [x for x in theirs.get("/ui/api/projections").json()["items"] if x["id"] == p["id"]]
+    got = theirs.get(f"/ui/api/projections/{p['id']}").json()
+    assert row["builtOnLabel"] == got["builtOnLabel"] == "a portfolio not shared with you"
+    assert jane.get(f"/ui/api/projections/{p['id']}").json()["builtOnLabel"] == (
+        "Portfolio: Nest egg (deleted)"
+    )
 
 
 def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):
@@ -2986,7 +3045,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
     """S6.2.1, S6.4, S6.1.2, S6.3: a retirement runs to the youngest's horizon age; its
     contributions, rising by their growth, stop the year before the last of a couple retires,
     or earlier at the age of the one named; each income starts at its person's age (at once
-    when reached), twelve months a year, inflating unless said not to; no withdrawal given is
+    when reached), twelve months a year, inflating or not as said; no withdrawal given is
     the 4% rule; the owner's assumptions, the fees and the runs as given, and a seed fixed by
     the projection, its inputs and its start, so the same projection draws the same fan."""
     from moolakata.projections import engine
@@ -2999,7 +3058,8 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
                      until={"age": 55, "person": 1},
                      income=[{"label": "Pension", "person": 1, "fromAge": 70, "monthly": 1000,
                               "inflates": False},
-                             {"label": "Rent", "person": 0, "fromAge": 40, "monthly": 250.5}],
+                             {"label": "Rent", "person": 0, "fromAge": 40, "monthly": 250.5,
+                              "inflates": True}],
                      runs=200))  # fmt: skip
     prep, inputs = _prepared(server, p)
     assert prep.plan.__dict__ == {
@@ -3129,11 +3189,11 @@ def test_a_bitcoin_model_draws_a_path_only_for_bitcoin_held(
         assert prep.plan.crypto_path[0] == 1.0 and len(prep.plan.crypto_path) == prep.plan.years
 
 
-@pytest.mark.parametrize("key", ["person", "fromAge", "monthly"])
-def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, key):
-    """S6.2.1, R3.11: each income is whose it is, the age it starts at and its amount a month,
-    each given: one left out is refused at its field, as a blank one is, never read as a
-    default."""
+@pytest.mark.parametrize("key", ["person", "fromAge", "monthly", "inflates"])
+def test_an_income_missing_whose_it_is_its_age_its_amount_or_its_rise_is_refused(jane, key):
+    """S6.2.1, R3.11: each income is whose it is, the age it starts at, its amount a month and
+    whether it rises with inflation, each given: one left out is refused at its field, as a
+    blank one is, never read as a default (rising with inflation among them)."""
     income = {k: v for k, v in RETIRE["income"][0].items() if k != key}
     refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
 

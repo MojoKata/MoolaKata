@@ -15,13 +15,14 @@ from . import holds_on, order
 CHILDREN = ("child", "grandchild", "step-child")
 
 # Relations as near as each other are listed the younger generation first (S10.10.7): those
-# below the person, then their own generation, then those above, then any other relative. This
-# list sets the order, never the keys' spelling.
+# below the person, then their own generation, then those above, then any other relative; and
+# within a generation blood relatives, then step-family, then in-laws, then the rest. This list
+# sets the order, never the keys' spelling.
 KIN_ORDER = (
-    *("child", "child-in-law", "grandchild", "niece-nephew", "step-child"),
-    *("couple", "cousin", "ex-spouse", "half-sibling", "sibling", "sibling-in-law", "spouse"),
-    *("step-sibling", "widowed"),
-    *("aunt-uncle", "grandparent", "parent", "parent-in-law", "step-parent"),
+    *("child", "grandchild", "niece-nephew", "step-child", "child-in-law"),
+    *("spouse", "couple", "sibling", "half-sibling", "cousin", "step-sibling"),
+    *("sibling-in-law", "ex-spouse", "widowed"),
+    *("parent", "grandparent", "aunt-uncle", "step-parent", "parent-in-law"),
     "relative",
 )
 PLACE = {key: i for i, key in enumerate(KIN_ORDER)}
@@ -220,7 +221,8 @@ class Graph:
 
         def in_order(r: Relation) -> tuple:
             # Nearest first, as near the younger generation first; a person's children oldest
-            # first, anyone else by name (S10.10.7).
+            # first, anyone else by name; then by id, so two otherwise alike keep one order
+            # whatever order the rows came in (S10.10.7).
             rank, key, _ = found.get(r.personId, (99, "", 0))
             p = self.people[r.personId]
             near = (
@@ -228,7 +230,7 @@ class Graph:
                 if key in CHILDREN
                 else (False, 0, 0, 0, p.name.casefold())
             )
-            return (rank, PLACE.get(key, len(PLACE)), near)
+            return (rank, PLACE.get(key, len(PLACE)), near, p.id)
 
         out = [
             Relation(pid, key, word(key, self.people[pid].sex, depth), False)

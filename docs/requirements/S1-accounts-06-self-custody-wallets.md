@@ -89,8 +89,9 @@
          longer on the chain* and the owner alerted, to keep or delete it; a transaction kept
          stays kept.
    3. The form **refuses anything that looks like a private key or seed phrase** (WIF, 64
-      hex digits, 12 or 24 BIP-39 words, an extended private key such as an xprv), says why,
-      and never stores or logs it. The browser clears it from the form as it is typed, before
+      hex digits, 12 or 24 BIP-39 words in a row with any one of them mistyped or not, an
+      extended private key such as an xprv), says why, and never stores or logs it. A
+      transaction id is 64 hex digits too, and is refused as a private key would be. The browser clears it from the form as it is typed, before
       anything is sent; the server checks again and its refusal never repeats it.
    4. **Amounts in sats.** Bitcoin is counted in whole **sats** (100,000,000 to the bitcoin),
       as bitcoin itself counts: never a fraction of a sat. A wallet's balance is sent as an

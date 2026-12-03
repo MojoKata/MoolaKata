@@ -597,11 +597,13 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
         whose = max(1, len(people))
         for i, item in enumerate(income):
             at = f"income.{i}"
-            # Whose it is, the age it starts at and its amount a month are each given (S6.2.1).
+            # Whose it is, the age it starts at, its amount a month and whether it rises with
+            # inflation are each given (S6.2.1): one left out is refused, never read as a
+            # default (R3.11).
             _num(inputs, f"{at}.person", 0, whose - 1, e, "One of the people.", asked=True)
             _num(inputs, f"{at}.fromAge", 0, 120, e, "Between 0 and 120.", asked=True)
             _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "Zero or more.", asked=True)
-            if not isinstance(item.get("inflates", True), bool):
+            if not isinstance(item.get("inflates"), bool):
                 e.append(FieldError(f"inputs.{at}.inflates", "input-invalid", "Yes or no."))
             if not isinstance(item.get("label", ""), str):
                 e.append(FieldError(f"inputs.{at}.label", "input-invalid", "A name."))
