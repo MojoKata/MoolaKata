@@ -1608,3 +1608,97 @@ Doubts:
 - The goal test moves the clock a minute between the two education projections so "the first
   made" is told apart from name order (`createdAt` from the clock); the `jane` fixture resets it.
 - The proof took about 39 minutes (6:24 AM to 7:03 AM).
+
+## Batch 32
+
+Files: none. No test was written: every survivor of the batch is a filter the access view
+also applies or a change no output can tell apart (each shown below). Tried before the proof,
+on a copy of `src/` in the scratchpad (laid out as the repository, `docs` and `web/ui` linked,
+a deliberately breaking change killed and the unchanged copy passing first): `periods_of`
+mutmut_4, 6 and 10, `years_lived_in` mutmut_26, `basis` mutmut_7, `metals` mutmut_24,
+`_secured` mutmut_5, 9 and 11, `view` mutmut_15 and `_item_current` mutmut_7 all survive
+`test_assets_edges.py`, `test_items_rules.py` and the period-deleting
+`test_a_homes_dates_are_refused_where_a_period_falls_outside_them`, the existing tests that
+reach them. The joins' SQL was compared as text (identical). Copy deleted.
+
+Counts (25): killed 0, standing 2, queued 23, bug 0, still left 0.
+
+Standing:
+
+- `moolakata.assets.x_periods_of__mutmut_10`: standing: filter: `ResidencePeriod.deleted ==
+  false()`; every caller reads in a user's session (an item's page, a save's
+  `_periods_owned` and `_item_update`, a tax book's Residences panel), whose view hides a
+  deleted period (tried: a period deleted in the same save as the sale moved is neither checked
+  nor listed, without the filter too).
+- `moolakata.ui.items.x__secured__mutmut_9`: standing: filter: `Account.deleted == false()`;
+  `_secured`'s callers (the items list and an item's page) read in the user's session, which
+  hides a deleted loan account and its terms (tried:
+  `test_an_items_page_owes_its_loans_today_and_leaves_out_one_whose_account_is_gone` passes
+  without it).
+
+Queued:
+
+- `moolakata.assets.x_periods_of__mutmut_4`: equivalent: without the `ResidencePeriod.id`
+  tie-break SQLite reads a home's periods through `ix_ResidencePeriod_item` (itemId, fromDate)
+  of a WITHOUT ROWID table, whose entries hold the id last, so two periods starting on one day
+  come in id order anyway (tried: ids made opposite to the order added still list by id); the
+  order_by states the order whatever plan the database picks (as batch 27's
+  `x_contributions__mutmut_8`).
+- `moolakata.assets.x_periods_of__mutmut_6`: equivalent: the same (the tie-break left out).
+- `moolakata.assets.x_years_lived_in__mutmut_26`: equivalent: `hi >= lo` adds 0 days for an
+  empty span and moves `edge` to `lo`, which is the period's start or the edge already; later
+  periods start no earlier (sorted by start), so their `lo` is the same either way.
+- `moolakata.assets.x_basis__mutmut_7`: equivalent: with no improvements by the day the sum is
+  the int 0, and the cost (a `Decimal`) plus 0 is the same `Decimal`, its places kept.
+- `moolakata.assets.x_metals__mutmut_24`: equivalent: a metal is summed only when something of
+  it is held (`if not held: continue`), so the sum of `Decimal`s from the int 0 is the same
+  `Decimal`.
+- `moolakata.assets.x_metals__mutmut_30`: equivalent: the same, for the cost.
+- `moolakata.assets.x_metals__mutmut_41`: equivalent: the same, for the worth.
+- `moolakata.ui.items.x__secured__mutmut_11`: equivalent: `.join(Account, None)` infers the
+  join from `Loan`'s one key to `Account`; the SQL is the same text.
+- `moolakata.ui.items.x__secured__mutmut_13`: equivalent: the same (no onclause).
+- `moolakata.ui.items.x__secured__mutmut_5`: equivalent: without `.order_by(Loan.id)` SQLite
+  reads `Loan` (WITHOUT ROWID, no index on `securedById`) in id order anyway (tried: the
+  existing test makes the loans' ids opposite to their accounts' and passes); the order_by
+  states the order whatever plan the database picks.
+- `moolakata.ui.items.x_view__mutmut_15`: equivalent: `spots(..., None)` reaches
+  `valuation.prices`, which reads a day of None as `clock.today()`, the day `view` passes.
+- `moolakata.ui.items.x_detail__mutmut_11`: equivalent: the same, in an item's page.
+- `moolakata.ui.items.x__item_current__mutmut_7`: equivalent: the word "None" for an item with
+  no purity reaches only an update's merged record (`save._merged`; a stale answer is
+  `_item_read`'s); `_values` reads purity only at spot, and an item moved to spot without one
+  is refused "purity-invalid" for None and for "None" alike (`parse_purity`).
+- `moolakata.ui.items.x__touched__mutmut_1`: equivalent: the save's note is read and written
+  only through `_touched`, so any key it uses is the same set; no other note of an item save
+  shares a key (`ui/taxes.py` keys its notes by record id).
+- `moolakata.ui.items.x__touched__mutmut_5`: equivalent: the same ("XXperiods-touchedXX").
+- `moolakata.ui.items.x__touched__mutmut_6`: equivalent: the same ("PERIODS-TOUCHED").
+- `moolakata.ui.items.x__person_alone__mutmut_13`: equivalent: `.join(Item, None)` infers the
+  join from `ResidencePeriod.itemId`; the SQL is the same text.
+- `moolakata.ui.items.x__person_alone__mutmut_15`: equivalent: the same (no onclause).
+- `moolakata.ui.items.x__person_alone__mutmut_3`: equivalent: without the id tie-break SQLite
+  reads a person's periods through `ix_ResidencePeriod_person` (personId, fromDate), the id
+  last, so periods starting on one day come in id order anyway (as `periods_of` mutmut_4).
+- `moolakata.ui.items.x__person_alone__mutmut_5`: equivalent: the same (the tie-break left out).
+- `moolakata.ui.items.x__person_alone__mutmut_39`: equivalent: unread text: the `unscoped=`
+  reason.
+- `moolakata.ui.items.x__person_alone__mutmut_40`: equivalent: unread text: the same.
+- `moolakata.ui.items.x__person_alone__mutmut_41`: equivalent: unread text: the same.
+
+Proof: `MojoKata/MoolaKata:47113245901` (started 7:12 AM): job `mutate assets.n-2` (17
+changes, all of `ui/items.py`) finished: survived 17, as expected. Job `mutate assets.n-1` (the
+8 of `assets/__init__.py`) was still running at 8:50 AM (98 minutes in) and was left running:
+`periods_of` mutmut_10, 4 and 6, `years_lived_in` mutmut_26, `basis` mutmut_7 and `metals`
+mutmut_24, 30 and 41 are proof pending (MojoKata/MoolaKata:47113245901, mutate assets.n-1);
+expected to survive (the local tries above showed each but `metals` 30 and 41 surviving, and
+those two are the same change to the next two sums). No change is counted killed, so the
+counts don't wait on it.
+
+Doubts:
+
+- The four tie-break survivors (`periods_of` 4 and 6, `_person_alone` 3 and 5) and `_secured`
+  mutmut_5 rest on SQLite's plan reading in index then id order; a test can't tell them apart
+  while the indexes hold the id last. Only `_person_alone`'s order can show at all: two periods
+  of one person starting the same day on two homes, both made in one save, name the lower id's
+  home as "the other".
