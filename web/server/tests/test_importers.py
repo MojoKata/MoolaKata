@@ -1138,10 +1138,9 @@ def test_an_ofx_brokers_trades_are_read_whole():
 
 
 def test_an_ofx_brokers_income_and_other_actions_name_their_security():
-    """S1.3.2, S2.5: income, a reinvestment, shares moved in, splits, a return of capital and
+    """S1.3.2, S2.5: income, a reinvestment, shares moved in, a split, a return of capital and
     an expense each name the security they are on. A short-term gain is a capital gain; a
-    reinvested long-term gain is income of its own type; a 3-for-2 split's ratio is 1.5, and a
-    split whose denominator is 0 has none rather than refusing the file."""
+    reinvested long-term gain is income of its own type; a 3-for-2 split's ratio is 1.5."""
     tran = b"<INVTRAN><FITID>%s<DTTRADE>%s</INVTRAN>"
     vti = b"922908769"
     acct = b"<SUBACCTSEC>CASH<SUBACCTFUND>CASH"
@@ -1161,10 +1160,7 @@ def test_an_ofx_brokers_income_and_other_actions_name_their_security():
         + b"<SUBACCTSEC>CASH<UNITS>5<TFERACTION>IN<POSTYPE>LONG</TRANSFER>\n<SPLIT>"
         + tran % (b"P1", b"20260204")
         + _sec(vti)
-        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3<NUMERATOR>3<DENOMINATOR>2</SPLIT>\n<SPLIT>"
-        + tran % (b"P2", b"20260205")
-        + _sec(vti)
-        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3<NUMERATOR>3<DENOMINATOR>0</SPLIT>\n<RETOFCAP>"
+        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3<NUMERATOR>3<DENOMINATOR>2</SPLIT>\n<RETOFCAP>"
         + tran % (b"C1", b"20260206")
         + _sec(vti)
         + b"<TOTAL>12.00"
@@ -1206,10 +1202,71 @@ def test_an_ofx_brokers_income_and_other_actions_name_their_security():
         ),
         Row(dt.date(2026, 2, 3), "transfer-in", D(0), "T1", security=key, quantity=D(5)),
         Row(dt.date(2026, 2, 4), "split", D(0), "P1", security=key, splitRatio=D("1.5")),
-        Row(dt.date(2026, 2, 5), "split", D(0), "P2", security=key),
         Row(dt.date(2026, 2, 6), "return-of-capital", D("12.00"), "C1", security=key),
         Row(dt.date(2026, 2, 7), "fee", D("-3.00"), "E1", security=key),
     ]
+
+
+def _split(figures: bytes, key: bytes = b"922908769", ticker: bool = True) -> None:
+    """A broker's file of one split of the security `key` whose ratio is `figures`, read."""
+    data = (FIX / "brokerage.ofx").read_bytes()
+    if not ticker:
+        data = data.replace(b"<TICKER>VTI", b"")
+    start = data.index(b"<INVTRANLIST>")
+    end = data.index(b"</INVTRANLIST>")
+    rows = (
+        b"<INVTRANLIST><DTSTART>20260101<DTEND>20260930\n<SPLIT><INVTRAN><FITID>P1"
+        b"<DTTRADE>20260204</INVTRAN>"
+        + _sec(key)
+        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3"
+        + figures
+        + b"</SPLIT>\n"
+    )
+    ofx.read(data[:start] + rows + data[end:])
+
+
+@pytest.mark.parametrize(
+    "figures, ratio",
+    [
+        (b"<NUMERATOR>2<DENOMINATOR>0", "2:0"),
+        (b"<NUMERATOR>0<DENOMINATOR>1", "0:1"),
+        (b"<NUMERATOR>0.00<DENOMINATOR>0", "0.00:0"),
+        (b"<NUMERATOR>3<DENOMINATOR>", "3:blank"),
+        (b"<DENOMINATOR>2", "blank:2"),
+    ],
+)
+def test_an_ofx_split_whose_ratio_has_a_0_or_a_blank_is_refused_naming_its_security(figures, ratio):
+    """S2.4, R3.11: a split's ratio with a 0 or a blank in it is no split that can be, so the
+    file is refused at it, naming its security and the ratio as written, never kept without a
+    ratio, as an option of 0 shares a contract is (#736)."""
+    with pytest.raises(ReadError) as refused:
+        _split(figures)
+    assert str(refused.value) == (
+        f"VTI's split gives {ratio}. Record it on Positions, or fix the file."
+    )
+
+
+@pytest.mark.parametrize(
+    "key, ticker, named",
+    [
+        (b"922908769", True, "VTI"),
+        (b"922908769", False, "Vanguard Total Stock Market ETF"),
+        (b"000000000", True, "000000000"),
+    ],
+    ids=["ticker", "name", "id"],
+)
+def test_a_refused_splits_security_is_named_by_its_ticker_else_its_name_else_its_id(
+    key, ticker, named
+):
+    with pytest.raises(ReadError) as refused:
+        _split(b"<NUMERATOR>2<DENOMINATOR>0", key, ticker)
+    assert str(refused.value).startswith(f"{named}'s split gives 2:0.")
+
+
+def test_an_ofx_splits_ratio_that_isnt_a_number_is_refused_as_ofxtools_refuses_it():
+    with pytest.raises(ReadError) as refused:
+        _split(b"<NUMERATOR>two<DENOMINATOR>1")
+    assert "not an OFX or QFX file" in str(refused.value)
 
 
 def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo():
