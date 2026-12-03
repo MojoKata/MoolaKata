@@ -68,11 +68,13 @@ def for_new_user(s: Session, name: str, sex: str, by: str | None = None) -> Pers
 
 
 def _bare(s: Session, person_id: str) -> bool:
-    """A person nothing here names yet: no gift plan, gift or relationship."""
+    """A person nothing here names yet: no gift plan, gift or relationship. Read as the server
+    (S10.10.1): a join removes the person, so whatever names them counts, read by the asker
+    or not, and the removed rows are left out here, not by the asker's view (See GH #737)."""
     from ..store.entities.education import GiftPerson, GiftPlan
 
     return not any(
-        s.scalars(q.limit(1)).first()
+        s.scalars(scoping.unscoped(q.limit(1), "whether anything here names a person")).first()
         for q in (
             select(GiftPlan.id).where(GiftPlan.personId == person_id, GiftPlan.deleted == false()),
             select(GiftPerson.giftId).where(
@@ -177,12 +179,13 @@ def changeable(s: Session, user_id: str, person_id: str) -> bool:
     return p is not None and p.writable
 
 
-def get(s: Session, user_id: str, person_id: str, need: str = "read") -> Person:
+def get(s: Session, user_id: str, person_id: str, change: bool = False) -> Person:
+    """A person the user reads, or with `change` one they may change (S10.10.2)."""
     perms = access.perms(s, Person, person_id, user_id)
     p = s.get(Person, person_id) if perms is not None else None
     if p is None:
         raise Problem(404, "not-found", "Not found")
-    if need != "read" and not perms.writable:
+    if change and not perms.writable:
         raise Problem(
             403,
             "person-read-only",
@@ -255,25 +258,40 @@ def live_relationships(s: Session, person_ids: list[str] | None = None) -> list[
     return list(s.scalars(q))
 
 
+def _deaths(s: Session, r: Relationship, deaths: dict[str, dt.date] | None) -> list[dt.date]:
+    """The deaths that end a marriage or a couple (S10.10.4.2); the rest end only by date."""
+    if r.relation not in ("spouse", "couple"):
+        return []
+    if deaths is None:
+        deaths = {
+            p.id: p.diedOn
+            for p in (s.get(Person, r.person1Id), s.get(Person, r.person2Id))
+            if p is not None and p.diedOn
+        }
+    return [deaths[i] for i in (r.person1Id, r.person2Id) if i in deaths]
+
+
 def ended_on(s: Session, r: Relationship, deaths: dict[str, dt.date] | None = None):
-    """When a relationship ends: its own end date, or for a marriage the first death."""
-    ends = [r.toDate] if r.toDate else []
-    if r.relation in ("spouse", "couple"):
-        if deaths is None:
-            deaths = {
-                p.id: p.diedOn
-                for p in (s.get(Person, r.person1Id), s.get(Person, r.person2Id))
-                if p is not None and p.diedOn
-            }
-        ends += [deaths[i] for i in (r.person1Id, r.person2Id) if i in deaths]
+    """When a relationship ends, as shown: its own end date, or for a marriage or a couple
+    the first death."""
+    ends = ([r.toDate] if r.toDate else []) + _deaths(s, r, deaths)
+    return min(ends) if ends else None
+
+
+def held_until(s: Session, r: Relationship, deaths: dict[str, dt.date] | None = None):
+    """The first day a relationship no longer holds: its end date, or the day after the first
+    death, since a marriage or a couple holds through the day of a death (S10.10.4.2)."""
+    after = [d + dt.timedelta(days=1) for d in _deaths(s, r, deaths)]
+    ends = ([r.toDate] if r.toDate else []) + after
     return min(ends) if ends else None
 
 
 def holds_on(s: Session, r: Relationship, day: dt.date, deaths=None) -> bool:
-    """Whether a relationship holds on a day: from its start, up to (not on) its end."""
+    """Whether a relationship holds on a day: from its start, up to (not on) its end date, and
+    through the day of a death that ends it."""
     if r.fromDate and day < r.fromDate:
         return False
-    end = ended_on(s, r, deaths)
+    end = held_until(s, r, deaths)
     return end is None or day < end
 
 
@@ -297,8 +315,8 @@ def may_confirm(s: Session, user_id: str, person_id: str) -> bool:
 
 
 def confirm(s: Session, user_id: str, r: Relationship, fresh: bool = False) -> bool:
-    """The sides of a marriage this user may confirm, confirmed now; `fresh` (the marriage is new
-    or changed) clears the others first. Whether either side changed."""
+    """The sides of a marriage this user may confirm, confirmed now; `fresh` (the marriage
+    changed) clears the others first. Whether either side changed."""
     if r.relation != "spouse":
         r.confirmed1At = r.confirmed2At = None
         return False
@@ -389,7 +407,8 @@ def check(s: Session, r: Relationship) -> None:
         errors.append(FieldError("relation", "relation-invalid", "One of the relations."))
     if r.person1Id == r.person2Id:
         errors.append(FieldError("person2Id", "same-person", "Two different people."))
-    if r.fromDate and r.toDate and r.toDate < r.fromDate:
+    # One ending the day it begins held on no day: it holds up to, not on, its end (See GH #744).
+    if r.fromDate and r.toDate and r.toDate <= r.fromDate:
         errors.append(FieldError("toDate", "dates-invalid", "It ends after it begins."))
     if errors:
         raise Problem(422, errors[0].code, errors[0].message, errors)
@@ -403,13 +422,13 @@ def check(s: Session, r: Relationship) -> None:
         )
     if r.relation == "spouse":
         far = dt.date.max
-        start, end = r.fromDate or dt.date.min, ended_on(s, r) or far
+        start, end = r.fromDate or dt.date.min, held_until(s, r) or far
         for x in others:
             if x.relation != "spouse" or not (
                 {x.person1Id, x.person2Id} & {r.person1Id, r.person2Id}
             ):
                 continue
-            xs, xe = x.fromDate or dt.date.min, ended_on(s, x) or far
+            xs, xe = x.fromDate or dt.date.min, held_until(s, x) or far
             if start < xe and xs < end:
                 raise Problem(
                     422,
