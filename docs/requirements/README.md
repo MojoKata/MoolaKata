@@ -313,7 +313,9 @@ The rulings the rest of the requirements apply.
     they change is flagged. A record that only names a deleted one keeps it, marked
     *(deleted)*: a gift keeps a deleted person (`schema.md` §6).
 11. **Input means what it says.** A value that looks wrong (a blank, 0, one out of range) is
-    refused, never taken to mean all, none or the default. A field with such a value offers it
+    refused, never taken to mean all, none or the default. A save that sends a field its
+    chosen kind doesn't have is refused at that field, never taken and dropped, and a dialog
+    clears such a field when its kind is switched. A field with such a value offers it
     as a control that fills the field in, saved like anything typed: inside the field, at its
     end, **×** clears it (shown while it holds something) and leaves the focus in it, set after
     the value and any unit (*30 days ×*) and just left of the field's other controls (a
