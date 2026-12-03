@@ -699,17 +699,15 @@ def test_a_bank_row_without_an_amount_is_refused_naming_it(data):
     assert str(refused.value).startswith("Row 3: ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a comma that can't group thousands is dropped, not read as the "
-    "decimal point ('4,50' reads 450)",
-)
 def test_a_comma_that_cant_group_thousands_is_the_decimal_point():
     """A comma groups thousands only before three digits; one before any other count can only
     be the decimal point, as it is in `1.234,56`. A semicolon-split file writes its small
-    amounts so."""
+    amounts so (#722)."""
     assert csvfile.amount("4,50") == D("4.50")
     assert csvfile.amount("-1234,5") == D("-1234.5")
+    assert csvfile.amount("1,2345") == D("1.2345")
+    assert csvfile.amount("1,234") == D("1234")
+    assert csvfile.amount("12,345,678") == D("12345678")
 
 
 def test_an_ofx_date_not_written_as_a_date_falls_back_to_ofxtools():

@@ -213,7 +213,7 @@ def date_format(values: list[str]) -> str | None:
 
 
 def amount(text: str | None) -> Decimal | None:
-    """ "$1,234.56", "(12.00)", "-12.00", "12.00-" and "1.234,56" are all read."""
+    """ "$1,234.56", "(12.00)", "-12.00", "12.00-", "1.234,56" and "4,50" are all read."""
     if text is None:
         return None
     t = text.strip().replace("$", "").replace("USD", "").replace(" ", "").replace("−", "-")
@@ -223,6 +223,10 @@ def amount(text: str | None) -> Decimal | None:
     t = t.strip("()").rstrip("-")
     if re.fullmatch(r"-?\d{1,3}(\.\d{3})+,\d+", t):
         t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d+,(\d{1,2}|\d{4,})", t):
+        # A comma groups thousands only before three digits: before any other count it can
+        # only be the decimal point, as in `1.234,56` (a semicolon-split file writes `4,50`).
+        t = t.replace(",", ".")
     t = t.replace(",", "")
     try:
         d = Decimal(t)
