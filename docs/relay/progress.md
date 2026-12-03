@@ -1031,7 +1031,7 @@ Queued:
 
 Also for the owner, found through mutmut_224 (killed by the people-"Jo" test):
 
-- bug: people that aren't a list are refused at `inputs.people` ("One person, or a couple.")
+- bug (#710): people that aren't a list are refused at `inputs.people` ("One person, or a couple.")
   but also at `people.0.retireAge` and `people.1.retireAge` for text ("Jo", one per
   character), and a group (`{"a": 1}`) is a server error (`KeyError: 0` at `listed[i]` in
   `_check_inputs`, batch 18's doubt). Test:
@@ -1050,3 +1050,54 @@ Doubts:
 - The bug test isn't a batch survivor's outcome, so it is outside the counts; it needs an issue.
 - The proof took about 85 minutes from the push (6:35 PM to 8:00 PM); the two mutate jobs ran
   most of it.
+
+## Batch 22
+
+Files: `web/server/tests/test_projection_edges.py`. New tests:
+`test_a_projection_made_is_logged_as_its_makers_about_it_for_them` (its activity row: kind,
+actor, subject kind and id, owner, detail), `test_a_change_keeps_an_active_plans_baseline_unless_it_asks`
+(an active plan's inputs changed five minutes on keep its `baselineAt`, and the change logs
+`fields: ["inputs"]` only), `test_a_writer_choosing_without_a_kind_is_refused_though_its_accounts_are_theirs`,
+`test_only_accounts_it_was_built_on_stay_for_a_writer_who_moves_it_onto_accounts` and
+`test_its_owners_save_is_built_on_what_they_chose_never_an_account_kept_unseen` (what it is
+stored as built on, read from its row), with the helpers `_writer_of_jointly_built`,
+`_stored_built_on` and `_logged`. Nothing stubbed. Also batch 21's bug test now cites its
+issue in its reason (GH #710), and its bug line above says #710.
+
+Counts (20): killed 14, standing 0, queued 6, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.projections.x__projection_current__mutmut_10`: remove: the `or "null"` for
+  `builtOn` is never read: a projection's `builtOn` is always the stored text of a group (the
+  column's default "{}"; every save stores the group the model requires), never empty.
+- `moolakata.ui.projections.x__projection_current__mutmut_11`: remove: the same, as mutmut_10.
+- `moolakata.ui.projections.x__projection_current__mutmut_16`: remove: the same for `inputs`'s `or "{}"`.
+- `moolakata.ui.projections.x__unseen__mutmut_4`: remove: the same for `builtOn`'s `or "{}"` in `_unseen`.
+- `moolakata.ui.projections.x__unseen__mutmut_30`: remove: the `[]` default for the old `ids`
+  is never read: one built on accounts is saved only with a non-empty id list (`_check`), as
+  batch 1's `_accounts` mutmut_29.
+- `moolakata.ui.projections.x__unseen__mutmut_32`: remove: the same default, as mutmut_30.
+
+Also for the owner (note 3), from mutmut_7 (killed):
+
+- shape: a typed or portfolio spec is saved with keys not its kind's (`_check` reads only
+  its own); mutmut_7 differs only when an old typed spec carries a stray `ids`, which the test
+  sets up. Refusing keys not the kind's would make mutmut_7 equivalent and the test's setup impossible.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): 14
+killed, the 6 queued survived. Copy deleted.
+
+Proof: `MojoKata/MoolaKata:47026410984`: killed 14, survived 6 (the 6 queued). The first
+proof, `donclaudio777/MoolaKata:47017590922`, sat queued over an hour behind the rest round
+and was cancelled at the coordinator's word; the branch was pushed to MojoKata/MoolaKata as
+`h1-29-lane-1` and proved there.
+
+Doubts:
+
+- mutmut_6 (dropping `built.get("kind") != "accounts"` from the guard, in effect) was killed
+  by the kind-less writer test, as mutmut_5 was; its own clause, `not isinstance(built, dict)`,
+  restates the model (`builtOn` is `Loose`, always a group) and could go (remove:), though no
+  survivor of this batch is that clause alone.
+- The proof took about 53 minutes on MojoKata (9:16 PM to 10:09 PM).
