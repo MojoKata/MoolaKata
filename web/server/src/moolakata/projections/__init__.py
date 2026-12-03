@@ -389,7 +389,11 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     """The model's plan from the projection's inputs, its owner's assumptions and what it is
     built on today."""
     inputs = json.loads(p.inputs or "{}")
-    figures = assumptions.load(s, p.ownerId)
+    # Its owner's assumptions, which one it is shared with sees it worked out on (S6.1, S6.3):
+    # read as the server, since a user's own view holds only their own.
+    why = "a projection's owner's assumptions"  # pragma: no mutate
+    with scoping.as_server(s, why, expire=False) as srv:
+        figures = assumptions.load(srv, p.ownerId)
     # Only the classes the assumptions hold: a save refuses any other (S6.3).
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
         figures["classes"][k].update(v)

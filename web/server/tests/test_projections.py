@@ -504,8 +504,6 @@ def test_a_viewers_own_assumptions_never_work_out_anothers_projection(server, ja
     assert theirs["percentiles"] == mine["percentiles"]
 
 
-@pytest.mark.xfail(strict=True, reason="mutation bug: a viewer sees a shared projection worked "
-                   "out on the shipped assumptions, not its owner's")  # fmt: skip
 def test_one_shared_a_projection_sees_it_worked_out_on_its_owners_assumptions(server, jane):
     """S6.1: a viewer sees its results, which are its owner's: worked out on its owner's own
     assumptions (S6.3), the live ones, not one they gave up, nor the viewer's own."""
