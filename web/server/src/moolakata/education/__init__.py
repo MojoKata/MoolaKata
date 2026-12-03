@@ -134,9 +134,9 @@ def contributions(s: Session, account: Account) -> list[ContributionRow]:
                 words = tree.relation_to(s, owner.personId)
                 named = people.names(s, [x.fromPersonId for x in tags.values() if x.fromPersonId])
             # A contributor by name, whether or not the reader sees them; their relation only
-            # for one they do (R3.14).
+            # for one they do (R3.14): the relations are read in the reader's session.
             pid = c.fromPersonId
-            found = words.get(pid) if s.get(Person, pid) is not None else None
+            found = words.get(pid)
             key, name, rel = f"person:{pid}", named[pid], found.word if found else None
         out.append(ContributionRow(t.id, t.date, t.amount, key, name, rel, bool(c and c.fiveYear)))
     return out

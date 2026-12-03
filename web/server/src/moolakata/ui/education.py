@@ -179,7 +179,8 @@ PLAN_FIELDS = ("planState", "planName", "beneficiaryId", "openedOn", "stateDeduc
 def _plan_update(ctx, plan: EducationPlan, body: EducationPlanRecord) -> None:
     if body.accountId != plan.accountId:
         raise refuse("accountId", "plan-fixed", "A plan stays with its account.")
-    a, _ = _account(ctx.s, ctx.caller, plan.accountId, "write")
+    # The writer's access to it was checked by _plan_editable, which the save runs first.
+    a = ctx.s.get(Account, plan.accountId)
     for k, v in _plan_values(ctx, body, plan.beneficiaryId).items():
         setattr(plan, k, v)
     _plan_changed(ctx, a)
@@ -243,7 +244,7 @@ class ContributionsView(Model):
     years: list[GiftYearOut]
 
 
-def _contributor(s, c: Caller, key: str, owner_id: str) -> str | None:
+def _contributor(s, c: Caller, key: str) -> str | None:
     if key == "owner":
         return None
     kind, _, ident = key.partition(":")
@@ -346,7 +347,7 @@ class ContributionRecord(Model):
 def _contribution_create(ctx, record_id: str, body: ContributionRecord) -> None:
     s, c = ctx.s, ctx.caller
     a, _ = _account(s, c, body.accountId, "write")
-    from_person = _contributor(s, c, body.contributor, a.ownerId)
+    from_person = _contributor(s, c, body.contributor)
     if body.transactionId is None:
         txn = _new_deposit(s, c, a, body)
     else:
@@ -381,10 +382,9 @@ def _contribution_update(ctx, t: Contribution, body: ContributionRecord) -> None
              if getattr(body, f) != current[f]]  # fmt: skip
     if fixed:
         raise refuse(fixed[0], "contribution-fixed", "Change the deposit on the Transactions tab.")
-    a = ctx.s.get(Account, body.accountId)
     # One it already names stays, seen by the writer or not (R3.14); another is checked.
     if body.contributor != current["contributor"]:
-        t.fromPersonId = _contributor(ctx.s, ctx.caller, body.contributor, a.ownerId)
+        t.fromPersonId = _contributor(ctx.s, ctx.caller, body.contributor)
     t.fiveYear = body.fiveYear
 
 
@@ -554,7 +554,7 @@ def _goals(s, c: Caller, b: education.Beneficiary) -> list[Projection]:
     for p, _ in projections.visible(s, c.id):
         if p.goal != "education":
             continue
-        who = json.loads(p.inputs or "{}").get("beneficiary") or {}
+        who = json.loads(p.inputs).get("beneficiary") or {}
         if who.get("kind") == b.kind and who.get("id") == b.id:
             out.append(p)
     return sorted(out, key=lambda p: (not p.active, p.createdAt))
