@@ -2288,6 +2288,7 @@ def test_only_the_figures_its_goal_reads_are_asked_for(jane):
 
 
 BAD = "input-invalid"
+SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an education goal's own
 
 
 @pytest.mark.parametrize(
@@ -2313,18 +2314,64 @@ BAD = "input-invalid"
         ({"people": [{"name": "A"}] * 3}, "people", BAD, "One person, or a couple."),
         ({"date": "2026-10-13"}, "date", "date-past", "A date in the future."),
         ({"date": "3000-01-01"}, "date", "date-invalid", "A date within 100 years."),
+        # Each figure just past a bound of its own, low or high.
+        ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount", BAD,
+         "Zero or more."),
+        ({"contribution": {"amount": 30000, "growth": -21}}, "contribution.growth", BAD,
+         "Between −20% and 50%."),
+        ({"contribution": {"amount": 30000, "growth": 51}}, "contribution.growth", BAD,
+         "Between −20% and 50%."),
+        ({"horizonAge": 121}, "horizonAge", BAD, "Between 60 and 120."),
+        ({"fees": 6}, "fees", BAD, "Between 0% and 5%."),
+        ({"runs": 5001}, "runs", BAD, "Between 100 and 5,000."),
+        ({"people": [{"personId": "@me", "retireAge": 91}]}, "people.0.retireAge", BAD,
+         "Between 30 and 90."),
+        ({"people": [{"personId": "@me", "retireAge": 90.5}]}, "people.0.retireAge", BAD,
+         "Between 30 and 90."),
+        ({"people": [{"personId": "@me", "retireAge": 30.5}]}, "people.0.retireAge", BAD,
+         "A whole number of years."),
+        # A couple's second retirement age is asked for as the first's is.
+        ({"people": [{"personId": "@me", "retireAge": 62}, {"personId": "@jim"}]},
+         "people.1.retireAge", BAD, "Between 30 and 90."),
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0", BAD,
+         "A person and their retirement age."),
+        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", BAD,
+         "Choose who this is."),
+        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId", BAD,
+         "Someone else: a couple is two people."),
+        ({"income": [{**PENSION, "person": None}]}, "income.0.person", BAD, "One of the people."),
+        ({"income": [{**PENSION, "fromAge": 121}]}, "income.0.fromAge", BAD,
+         "Between 0 and 120."),
+        ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", BAD,
+         "Zero or more."),
+        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", BAD, "Yes or no."),
+        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", BAD, "A name."),
+        ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount", BAD,
+         "Zero or more."),
+        ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount", BAD,
+         "Zero or more."),
+        ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent", BAD,
+         "Between 0% and 100%."),
+        ({"bitcoinModel": "moon"}, "bitcoinModel", BAD, "Choose a model."),
+        ({"monthly": 1_000_001}, "monthly", BAD, "Zero or more."),
+        ({"date": "2127-01-01"}, "date", "date-invalid", "A date within 100 years."),
+        ({"startAge": 41}, "startAge", BAD, "Between 3 and 40."),
+        ({"schoolYears": 13}, "schoolYears", BAD, "Between 1 and 12."),
+        ({"cost": 1_000_001}, "cost", BAD, "Zero or more."),
+        ({"firstYear": 2024}, "firstYear", BAD, "A year within the next 100."),
+        ({"firstYear": 2127}, "firstYear", BAD, "A year within the next 100."),
     ],
 )  # fmt: skip
 def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
     """R3.11: each input refused at its field, with its code and words, sent with the goal
     type that reads it."""
-    if "costBasis" in inputs:
+    if inputs.keys() & SCHOOL:
         me = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                  inputs={"beneficiary": me, **SPENT, **inputs})  # fmt: skip
-    elif "date" in inputs:
+    elif inputs.keys() & {"date", "monthly"}:
         r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
-                 inputs={"target": 1000, **SPENT, **inputs})  # fmt: skip
+                 inputs={**SAVING, **inputs})  # fmt: skip
     else:
         r = _retire(jane, **inputs)
     assert r.status_code == 422, r.text
@@ -2366,6 +2413,60 @@ def test_each_override_on_its_bounds_is_taken(jane):
     high = {"inflation": 20, "classes": {"bonds": {"return": 100, "volatility": 200}}}
     for overrides in (low, high):
         made(_retire(jane, overrides=overrides))
+
+
+@pytest.mark.parametrize(
+    ("goal", "inputs"),
+    [
+        # Retiring at 30, run to 60, the fewest runs, ten incomes each from birth of nothing,
+        # and none of it withdrawn.
+        ("retirement", {"people": [{"personId": "@me", "retireAge": 30}], "horizonAge": 60,
+                        "runs": 100, "income": [{**PENSION, "fromAge": 0, "monthly": 0}] * 10,
+                        "withdrawal": {"method": "percent", "percent": 0}}),
+        ("savings", {**SAVING, "target": 0}),
+        ("education", {"firstYear": 2031, **SPENT, "startAge": 3, "schoolYears": 1,
+                       "costBasis": "private"}),
+        ("education", {"firstYear": 2031, **SPENT, "costBasis": "typed", "cost": 0}),
+    ],
+    ids=["retirement", "savings", "education-private", "education-typed"],
+)  # fmt: skip
+def test_each_figure_on_its_bounds_is_taken(jane, goal, inputs):
+    """S6.2, R3.11: a figure's bounds are its own and on them it is taken: a retirement age of
+    30, an age run to of 60, 100 runs, ten sources of income, an income from age 0 of nothing,
+    a withdrawal of 0%; a target of nothing; school from age 3, for a year, at no cost typed or
+    a private college's."""
+    if goal == "retirement":
+        r = _retire(jane, **inputs)
+    else:
+        if goal == "education":
+            me = jane.get("/ui/api/profile").json()["personId"]
+            inputs = {"beneficiary": {"kind": "person", "id": me}, **inputs}
+        r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs)
+    made(r)
+
+
+def test_people_that_arent_a_list_are_refused_at_people_never_a_server_error(jane):
+    """S6.2.1, R3.11: who retires is a list, of one person or a couple: text in its place is
+    refused at it, never read a character at a time into a server error."""
+    r = _retire(jane, people="Jo")
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert ("inputs.people", BAD, "One person, or a couple.") in got
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: people that aren't a list are refused at a retirement age for each"
+    " of their characters too, and a group of them is a server error",
+)
+@pytest.mark.parametrize("people", ["Jo", {"a": 1}], ids=["text", "group"])
+def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
+    """S6.2.1, R3.11: people that aren't a list are refused whole at their field, once, as a
+    contribution that isn't a group is: nothing in them is read."""
+    r = _retire(jane, people=people)
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert got == [("inputs.people", BAD, "One person, or a couple.")]
 
 
 def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(server, jane):
