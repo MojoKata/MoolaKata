@@ -322,7 +322,12 @@ def version_of(s, entity, *where) -> int:
     ones included, so it goes up with every change to any of them (S13.8.6)."""
     from sqlalchemy import func, select
 
-    return int(s.scalar(select(func.coalesce(func.sum(entity.version), 0)).where(*where)) or 0)
+    from ..store import scoping
+
+    # Read as the server: a reader's view hides the deleted ones, and without them a record
+    # taken out or replaced could leave the sum where it was. Only the sum is handed back.
+    q = select(func.coalesce(func.sum(entity.version), 0)).where(*where)
+    return int(s.scalar(scoping.unscoped(q, "a version counts deleted records too")) or 0)
 
 
 def stale(current: Any, version: int | None = None) -> Problem:

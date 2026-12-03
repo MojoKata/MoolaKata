@@ -222,9 +222,11 @@ def retention(ctx: Context, r: Receipt, ignore_keep: bool = False) -> Retention:
     if any(years is None for (_, years, _), _, _ in found):
         return Retention("forever")
     docs = {x.id: x for x in links if x.kind == "account" and not x.statement}
-    open_ = [(kind, by) for (end, _, _), kind, by in found if end is None]
+    # Among records still open, the first by name, then by the link's id, never the order the
+    # rows came in (S14.10.2).
+    open_ = [(name, by, kind) for (end, _, name), kind, by in found if end is None]
     if open_:
-        kind, by = open_[0]
+        _, by, kind = min(open_)
         if by not in docs:
             return Retention("open", openWhat=OPEN_WHAT.get(kind))
         a = ctx.s.get(Account, docs[by].itemId)
@@ -232,7 +234,11 @@ def retention(ctx: Context, r: Receipt, ignore_keep: bool = False) -> Retention:
         return Retention("open", openWhat=what, category="Statements", years=ctx.statements,
                          link=by, document=True)  # fmt: skip
     end = max(e for (e, _, _), _, _ in found)
-    (_, years, name), _, by = max(found, key=lambda f: f[0][1])
+    # The longest period sets it; among links kept as long, the one whose record ends latest,
+    # then the first category by name, then the link's id (S14.10.2).
+    (_, years, name), _, by = min(
+        found, key=lambda f: (-f[0][1], -f[0][0].toordinal(), f[0][2], f[2])
+    )
     if end == dt.date.min:
         end = r.createdAt.date()
     until = add_years(end, years)

@@ -73,15 +73,16 @@ def propose(s: Session, owner_id: str) -> int:
         )
     }
     made = 0
-    outs = [t for t in rows if t.kind == "transfer-out" and t.id not in taken]
-    ins = [t for t in rows if t.kind == "transfer-in" and t.id not in taken]
+    # A line of no quantity moved nothing to pair (S1.7.1).
+    outs = [t for t in rows if t.kind == "transfer-out" and t.quantity and t.id not in taken]
+    ins = [t for t in rows if t.kind == "transfer-in" and t.quantity and t.id not in taken]
     for o in sorted(outs, key=lambda t: t.date):
         for i in sorted(ins, key=lambda t: (_chain(t) != _chain(o), abs((t.date - o.date).days))):
             if (
                 i.id in taken
                 or i.accountId == o.accountId
                 or i.instrumentId != o.instrumentId
-                or abs(i.quantity or 0) != abs(o.quantity or 0)
+                or abs(i.quantity) != abs(o.quantity)
                 or not _alike(o, i)
                 or (o.id, i.id) in rejected
             ):
@@ -106,16 +107,16 @@ def pending(s: Session, owner_id: str) -> list[TransferMatch]:
     )
 
 
-def confirm(s: Session, user_id: str, m: TransferMatch) -> int:
+def confirm(s: Session, user_id: str, m: TransferMatch) -> None:
     """The pair linked, and the coins opened in the receiving account with the lots they left
-    with: acquired on the same days, with the same basis. Returns the lots opened."""
+    with: acquired on the same days, with the same basis, a day bought still missing where it
+    was (S2.2)."""
     out = s.get(Transaction, m.outId)
     into = s.get(Transaction, m.inId)
     src = s.get(Account, out.accountId)
     moved = repo.load(s, src).replay().moved.get(out.id, [])
     for lot in s.scalars(select(Lot).where(Lot.transactionId == into.id, Lot.deleted == false())):
         lot.mark_deleted(user_id)
-    n = 0
     for lot in moved:
         s.add(
             Lot(
@@ -127,13 +128,12 @@ def confirm(s: Session, user_id: str, m: TransferMatch) -> int:
                 quantity=lot.quantity,
                 costBasis=lot.basis,
                 basisMissing=lot.basis is None,
+                acquiredMissing=lot.acquiredMissing,
             )
         )
-        n += 1
     out.transferId, into.transferId = into.id, out.id
     m.state = "confirmed"
     s.flush()
-    return n
 
 
 def reject(s: Session, m: TransferMatch) -> None:

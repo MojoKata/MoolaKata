@@ -46,7 +46,7 @@ def config(s, secrets_key: bytes | None) -> Config:
     )
 
 
-def chosen(server, s) -> bool:
+def chosen(s) -> bool:
     """Whether wallets may be read: no wallet is read until an admin saves Settings › Bitcoin,
     so nothing is asked of a public explorer before then (S16.7, R3.5). Dev mode's stub
     source too waits for it; a seeded dev server saves the stub (S17.7)."""
@@ -93,7 +93,7 @@ def _scan(src, account_id: str, s) -> tuple[list[sources.Tx], set[str]]:
 def sync_account(server, account_id: str) -> int:
     """Read one wallet now; returns the transactions recorded. Raises SourceError."""
     with server.db.read(unscoped="bitcoin.sync: sync account") as s:
-        if not chosen(server, s):
+        if not chosen(s):
             raise SourceError("no wallet is read until an admin saves Settings › Bitcoin")
         src = source(server, s)
     txs: dict[str, sources.Tx] = {}
@@ -175,9 +175,8 @@ def _fee(s, a, btc, out: Transaction, fee_sats: int, txid: str) -> None:
         )
 
 
-def revalue_fees(s, account_id: str) -> int:
+def revalue_fees(s, account_id: str) -> None:
     """Fees recorded before bitcoin had a price, valued now that it has one."""
-    done = 0
     rows = s.scalars(
         select(Transaction).where(
             Transaction.accountId == account_id,
@@ -201,8 +200,6 @@ def revalue_fees(s, account_id: str) -> int:
             )
         ).one()
         cash.amount = -value
-        done += 1
-    return done
 
 
 def record(s, account_id: str, txs: list[sources.Tx]) -> int:
@@ -343,7 +340,7 @@ def sync_all(server, ctx=None) -> str | None:
     """Every wallet, for the hourly task; returns the first error, if any. Nothing until
     Settings › Bitcoin is saved."""
     with server.db.read(unscoped="bitcoin.sync: sync all") as s:
-        if not chosen(server, s):
+        if not chosen(s):
             return None
         wallets = list(
             s.scalars(

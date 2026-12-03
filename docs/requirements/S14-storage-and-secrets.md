@@ -132,7 +132,10 @@
     2. **When a file expires**: at the latest end of the records it is attached to, plus the
        longest of their periods. A split transaction's period is the longest of its splits',
        set by that split's category: among splits kept as long, the one of the largest amount,
-       then the first category by name. It never expires when Keep is on, when any of those
+       then the first category by name. Where several records share the longest period, the
+       one Keep's tooltip names as setting it (S14.10.3) is the one that ends latest, then the
+       first category by name; while records are still open, the first of them by category
+       name; so a file names the same record every time. It never expires when Keep is on, when any of those
        records has no period (a transfer, an uncategorised transaction, a category kept for ever, a
        physical-asset item, which has no category:
        [G#675](https://github.com/MojoKata/MoolaKata/issues/675)), or when it is attached to

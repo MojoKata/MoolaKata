@@ -35,7 +35,8 @@ without it: 10-20.
 ## Died on {#died-on}
 
 The day they died. A marriage or a couple holds through that day and ends after it, so a widow or
-widower shows in the family tree; their gifts stay in your history.
+widower shows in the family tree; their gifts stay in your history. An admin records the death of
+someone who uses this server.
 
 ## Private
 

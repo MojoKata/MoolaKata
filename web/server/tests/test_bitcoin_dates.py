@@ -140,6 +140,32 @@ def test_a_read_keeps_the_moment_of_one_recorded_without_it_and_leaves_its_date(
     assert (row.confirmedAt, row.date) == (AT, dt.date(2026, 12, 30))
 
 
+def test_a_recorded_moment_stays_when_a_later_read_has_another(server, jane):
+    """A transaction's moment, once recorded, stays with its date: a later read with another
+    (the transaction mined again in another block) changes neither."""
+    w = _wallet(jane)
+    _read(server, w, sources.Tx("b" * 64, AT, 5_000, 0))
+    _read(server, w, sources.Tx("b" * 64, AT + dt.timedelta(minutes=20), 5_000, 0))
+    row = _rows(server, w)["btc:" + "b" * 64]
+    assert (row.confirmedAt, row.date) == (AT, JAN1)
+
+
+def test_a_read_gives_moments_to_its_own_wallets_records_only(server, jane):
+    """Two users' wallets in one transaction, both recorded without its moment: a read of one
+    gives it to that wallet's record and leaves the other user's to their own read."""
+    make_user(server, "bob")
+    mine, theirs = _wallet(jane), _wallet(sign_in(server, "bob"))
+    got = sources.Tx("b" * 64, AT, 5_000, 0)
+    _read(server, mine, got)
+    _read(server, theirs, got)
+    with server.db.tx(unscoped="test: recorded before moments were kept") as s:
+        for row in s.scalars(select(Transaction)):
+            row.confirmedAt = None
+    _read(server, mine, got)
+    moments = {w: _rows(server, w)["btc:" + "b" * 64].confirmedAt for w in (mine, theirs)}
+    assert moments == {mine: AT, theirs: None}
+
+
 def test_another_users_time_zones_never_date_ones_bitcoin(server, jane):
     make_user(server, "john")
     john = sign_in(server, "john")

@@ -81,6 +81,93 @@ def test_secrets_are_recognised(text, what):
     assert keys.secret_kind(text) == what
 
 
+def test_a_bad_key_or_address_is_refused_at_the_field_in_its_own_words():
+    from moolakata.errors import Problem
+    from moolakata.ui import wallets
+
+    with pytest.raises(Problem) as e:
+        wallets.checked("hello", 20)
+    err = e.value.errors[0]
+    assert (err.field, err.code, err.message) == (
+        "walletKeys",
+        "address-invalid",
+        "Not a bitcoin address: check it was copied whole.",
+    )
+
+
+def _many_addresses(n: int) -> str:
+    """`n` distinct, valid addresses, one a line, made by encoding rather than derived: deriving
+    a thousand from a key takes seconds, and the cap counts entries whatever made them."""
+    return "\n".join(keys.segwit_encode(0, i.to_bytes(20, "big")) for i in range(n))
+
+
+@pytest.mark.parametrize(
+    ("text", "gap", "field", "code", "message"),
+    [
+        (
+            lambda: "x" * 200_001,
+            20,
+            "walletKeys",
+            "too-long",
+            "At most 200,000 characters of keys and addresses.",
+        ),
+        (
+            lambda: SEED,
+            20,
+            "walletKeys",
+            "secret-refused",
+            "That looks like a seed phrase. MoolaKata never accepts one, and nothing was saved: "
+            "enter an extended public key (xpub, ypub or zpub), a public descriptor or addresses "
+            "instead.",
+        ),
+        (
+            lambda: _many_addresses(1001),
+            20,
+            "walletKeys",
+            "too-many",
+            "At most 1,000 keys and addresses a wallet.",
+        ),
+        (
+            lambda: ZPUB,
+            0,
+            "gapLimit",
+            "gap-invalid",
+            "From 1 to 200 unused addresses: 20 is usual.",
+        ),
+        (
+            lambda: ZPUB,
+            201,
+            "gapLimit",
+            "gap-invalid",
+            "From 1 to 200 unused addresses: 20 is usual.",
+        ),
+    ],
+    ids=["too-long", "secret", "too-many", "gap-0", "gap-201"],
+)
+def test_a_wallets_form_is_refused_at_its_field_in_its_own_words(text, gap, field, code, message):
+    """S1.6.1, S1.6.3: each refusal is shown at the field that holds the problem (R3.7), in
+    words the user reads; a secret's names what it looked like, never the text itself."""
+    from moolakata.errors import Problem
+    from moolakata.ui import wallets
+
+    with pytest.raises(Problem) as e:
+        wallets.checked(text(), gap)
+    err = e.value.errors[0]
+    assert (err.field, err.code, err.message) == (field, code, message)
+
+
+def test_a_wallets_form_takes_each_bound_itself():
+    """S1.6.1: 200,000 characters, 1,000 keys and addresses, and a gap limit of 1 or 200 are
+    all taken; only past them is refused."""
+    from moolakata.ui import wallets
+
+    padded = ZPUB + " " * (wallets.MAX_TEXT - len(ZPUB))
+    assert len(padded) == wallets.MAX_TEXT
+    assert [e.value for e in wallets.checked(padded, 20)] == [ZPUB]
+    assert len(wallets.checked(_many_addresses(wallets.MAX_ENTRIES), 20)) == wallets.MAX_ENTRIES
+    assert len(wallets.checked(ZPUB, 1)) == len(wallets.checked(ZPUB, 200)) == 1
+
+
 def test_public_data_is_not_mistaken_for_a_secret():
     assert keys.secret_kind(ZPUB) is None
     assert (
@@ -159,12 +246,59 @@ def test_a_seed_phrase_or_private_key_is_refused_and_never_repeated(jane, caplog
 
 
 def test_only_a_wallet_holds_keys(jane):
+    """S1.6.1: keys sent for any other account are refused at its keys' field, in words the
+    user reads (R3.7)."""
     b = new_account(jane, name="Brokerage", type="brokerage")
     r = wallet(jane, b["id"], ZPUB)
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "not-a-wallet"
+    assert r.status_code == 422
+    err = r.json()["errors"][0]
+    assert (err["field"], err["code"], err["message"]) == (
+        "walletKeys",
+        "not-a-wallet",
+        "Only a self-custody wallet holds keys and addresses.",
+    )
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     r = wallet(jane, w["id"], ZPUB[:-1] + "a")
     assert r.json()["errors"][0]["code"] == "key-invalid"
+
+
+def test_a_wallets_keys_all_taken_out_leave_it_watching_nothing(jane):
+    """S1.6.1: the keys' field emptied is a wallet with no keys, never text to read as one."""
+    w = new_account(jane, name="Cold storage", type="crypto-wallet", walletKeys=ZPUB)
+    saved(wallet(jane, w["id"], ""))
+    assert jane.get(f"/ui/api/accounts/{w['id']}").json()["walletKeys"] is None
+    v = jane.get(f"/ui/api/accounts/{w['id']}/wallet").json()
+    assert (v["keys"], v["watched"]) == ([], 0)
+
+
+def test_a_wallets_keys_changed_are_an_activity_entry_naming_who_and_which_wallet(server, jane):
+    """S10.8: each save of a wallet's keys is one entry: who saved them, about the wallet's
+    account, seen by its owner."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], ZPUB))
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Activity).where(Activity.kind == "wallet.changed")).all()
+        got = [(x.actorId, x.subjectKind, x.subjectId, x.ownerId, x.forAdmins) for x in rows]
+    me = _me(jane)
+    assert got == [(me, "account", w["id"], me, False)]
+
+
+def test_a_wallets_first_keys_open_the_egress_guard_to_its_explorer(server, jane):
+    """S13.5: the save that gives a wallet its keys lets the explorer that reads them through
+    the egress guard, as it commits."""
+    from urllib.parse import urlsplit
+
+    from moolakata.bitcoin import sources
+
+    host = urlsplit(sources.DEFAULT_ESPLORA).hostname
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    assert host not in server.guard.snapshot()[0]
+    saved(wallet(jane, w["id"], ZPUB))
+    assert host in server.guard.snapshot()[0]
 
 
 # ---------- reading wallets from an explorer or node (S1.6.2)
@@ -316,6 +450,7 @@ def test_esplora_transactions_are_netted_over_the_wallets_addresses():
             ],
         },
         {FIRST, CHANGE},
+        900_009,
     )
     assert (t.net, t.fee, t.addresses) == (-20_001_000, 1_000, {FIRST, CHANGE})
     assert t.confirmedAt == dt.datetime.fromtimestamp(1_780_000_000, dt.UTC)
@@ -451,6 +586,12 @@ def test_a_header_notice_mid_read_is_never_taken_for_an_answer():
     [
         (lambda req, res: res | {"id": req["id"] + 7}, "answered another request"),
         (lambda req, res: res | {"id": None}, "answered another request"),
+        # Only a line without an id is a notice: one with an id answers a request, naming a
+        # method or not.
+        (
+            lambda req, res: res | {"id": req["id"] + 7, "method": "blockchain.headers.subscribe"},
+            "answered another request",
+        ),
         (lambda req, res: [res], "couldn't be read"),
         (lambda req, res: b"{not json", "couldn't be read"),
         (lambda req, res: res | {"result": None}, "isn't what was asked"),
@@ -618,7 +759,8 @@ def test_settings_bitcoin_keeps_the_password_secret_and_tests_the_source(server,
     assert stub.status_code == 422, "the stub is dev mode's"
     server.config = dataclasses.replace(server.config, stubs=True)
     r = c.post("/ui/api/settings/bitcoin/test")
-    assert r.status_code == 200 and "answered" in r.json()["answer"]
+    assert r.status_code == 200, r.text
+    assert r.json()["answer"] == "The stub source answered: block 919,402"
     # A new host clears the password, so it is never sent there (S16.7).
     assert save_settings(c, {"bitcoinNodeHost": "192.168.1.30"}).status_code == 200
     assert c.get("/ui/api/settings/bitcoin").json()["password"] is None
@@ -857,7 +999,7 @@ def test_no_wallet_is_read_until_settings_bitcoin_is_saved(server, jane):
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "bitcoinSource", "esplora", None)
     with server.db.read(unscoped="test") as s:
-        assert sync.chosen(server, s)
+        assert sync.chosen(s)
 
 
 def test_saving_the_suggested_source_turns_reading_on(server, admin_client):
@@ -872,7 +1014,7 @@ def test_saving_the_suggested_source_turns_reading_on(server, admin_client):
     assert settings.DEFINITIONS["bitcoinSource"].default == "esplora"
     assert save_settings(admin_client, {"bitcoinSource": "esplora"}).status_code == 200
     with server.db.read(unscoped="test") as s:
-        assert sync.chosen(server, s)
+        assert sync.chosen(s)
 
 
 def test_a_wallets_keys_are_bounded(jane):
@@ -1139,3 +1281,260 @@ def test_a_kept_transaction_leaves_the_others_judged(server, jane, monkeypatch):
     sync.sync_account(server, w["id"])
     got = _off_chain(server, w["id"])
     assert (got["1" * 64][0], got["2" * 64][0]) == (False, True)
+
+
+# ---------- a wallet's keys, their addresses and who may read them (S1.6.1)
+
+BIP49_FIRST = "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf"  # YPUB's receive 0
+BIP44_FIRST = "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA"  # XPUB's receive 0
+
+
+def _me(c) -> str:
+    return c.get("/ui/api/session").json()["user"]["id"]
+
+
+def test_each_key_of_a_wallet_watches_its_own_addresses_in_its_own_script(jane):
+    """S1.6.1: a zpub, a ypub and an xpub in one wallet each watch their own 20 receive and 20
+    change addresses, written in the key's own script (native segwit, wrapped segwit, legacy)."""
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], f"{ZPUB}\n{YPUB}\n{XPUB}"))
+    v = jane.get(f"/ui/api/accounts/{w['id']}/wallet").json()
+    assert v["watched"] == 120
+    assert [(k["kind"], k["addresses"]) for k in v["keys"]] == [("xpub", 40)] * 3
+    first = {a["keyId"]: a["address"] for a in v["addresses"] if (a["chain"], a["index"]) == (0, 0)}
+    assert [first[k["id"]] for k in v["keys"]] == [FIRST, BIP49_FIRST, BIP44_FIRST]
+
+
+def test_an_address_typed_after_the_key_that_derives_it_is_watched_once(jane):
+    """S1.6.1: an address the wallet's key already watches, typed in a later save, adds no
+    second row: the key's row holds it."""
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], ZPUB))
+    saved(wallet(jane, w["id"], f"{ZPUB}\n{FIRST}"))
+    v = jane.get(f"/ui/api/accounts/{w['id']}/wallet").json()
+    assert [k["kind"] for k in v["keys"]] == ["xpub", "address"]
+    assert v["watched"] == 40
+    assert [a["address"] for a in v["addresses"]].count(FIRST) == 1
+
+
+def test_an_address_used_in_another_wallet_never_moves_this_ones_gap(server, jane, monkeypatch):
+    """S1.6.1: the gap runs from the last address used in this wallet; the same address used in
+    another of the owner's wallets doesn't count."""
+    far = keys.extended(ZPUB).address(0, 19)
+
+    class Used:
+        def history(self, addresses):
+            return [sources.Tx("a" * 64, T1, 50_000, 0, {far})] if far in addresses else []
+
+    hot = new_account(jane, name="Hot", type="crypto-wallet")
+    saved(wallet(jane, hot["id"], far))
+    monkeypatch.setattr(sync, "source", lambda srv, s: Used())
+    assert jane.post(f"/ui/api/accounts/{hot['id']}/wallet/sync").json()["wallet"]["used"] == 1
+    cold = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, cold["id"], ZPUB))
+    v = jane.get(f"/ui/api/accounts/{cold['id']}/wallet").json()
+    assert (v["watched"], v["used"]) == (40, 0)
+
+
+def test_keys_taken_out_in_one_save_are_deleted_at_its_one_moment_by_its_saver(server, jane):
+    """S1.6.1.3, schema.md §4.1: each key taken out is deleted, not erased, by the one who saved,
+    and every key one save takes out shares that save's moment."""
+    from sqlalchemy import select
+
+    from moolakata import clock
+    from moolakata.store.entities.accounts import WalletKey
+
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], f"{ZPUB}\n{YPUB}"))
+    start = clock.now()
+    saved(wallet(jane, w["id"], XPUB))
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(WalletKey).where(WalletKey.accountId == w["id"])).all()
+        gone = {k.value: (k.deletedById, k.deletedAt) for k in rows if k.deleted}
+    assert set(gone) == {ZPUB, YPUB}
+    assert {by for by, _ in gone.values()} == {_me(jane)}
+    [at] = {when for _, when in gone.values()}
+    assert at.replace(tzinfo=dt.UTC) >= start
+
+
+def test_extend_returns_how_many_addresses_it_added(server, jane):
+    """A key's addresses extended: the count added, 0 when none is (`sync_account` reads it to
+    stop once a round adds nothing). A typed address is added once; an xpub past a used address
+    adds the gap's worth beyond it."""
+    from sqlalchemy import select
+
+    from moolakata import ids
+    from moolakata.bitcoin import wallet as bw
+    from moolakata.store.entities.accounts import WalletAddress, WalletKey
+
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], ZPUB))
+    with server.db.tx(unscoped="test") as s:
+        [z] = bw.keys_of(s, w["id"])
+        assert bw.extend(s, z) == 0, "nothing used: the 20 a chain are there"
+        second = s.scalars(
+            select(WalletAddress).where(
+                WalletAddress.keyId == z.id, WalletAddress.chain == 0, WalletAddress.idx == 1
+            )
+        ).one()
+        second.used = True
+        assert bw.extend(s, z) == 2, "receive 1 used: receive 20 and 21; change none"
+        assert bw.extend(s, z) == 0
+        [e] = keys.parse(TYPED)
+        k = WalletKey(id=ids.new_id("WKey"), accountId=w["id"], kind=e.kind, value=e.value,
+                      script=e.script, gapLimit=20)  # fmt: skip
+        s.add(k)
+        s.flush()
+        assert bw.extend(s, k) == 1
+        assert bw.extend(s, k) == 0, "watched once"
+
+
+@pytest.mark.parametrize("gap, kept", [(0, False), (1, True), (200, True), (201, False)])
+def test_the_table_holds_a_gap_limit_from_1_to_200_as_the_form_does(server, jane, gap, kept):
+    """S1.6.1.2: from 1 to 200, in the table as at the form's field."""
+    import sqlalchemy.exc
+
+    from moolakata import ids
+    from moolakata.store.entities.accounts import WalletKey
+
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    [e] = keys.parse(TYPED)
+    with server.db.tx(unscoped="test: a key written as it is stored") as s:
+        s.add(WalletKey(id=ids.new_id("WKey"), accountId=w["id"], kind=e.kind, value=e.value,
+                        script=e.script, gapLimit=gap))  # fmt: skip
+        if kept:
+            s.flush()
+        else:
+            with pytest.raises(sqlalchemy.exc.IntegrityError, match="ck_WalletKey_gapLimit"):
+                s.flush()
+            s.rollback()
+
+
+def test_only_a_wallet_is_read_or_synced_and_the_refusal_says_so(server, jane):
+    """S1.6.1: a wallet's keys and addresses are a self-custody wallet's alone."""
+    b = new_account(jane, name="Brokerage", type="brokerage")
+    words = "Only a self-custody wallet holds keys and addresses."
+    for r in (
+        jane.get(f"/ui/api/accounts/{b['id']}/wallet"),
+        jane.post(f"/ui/api/accounts/{b['id']}/wallet/sync"),
+    ):
+        assert r.status_code == 422
+        assert (r.json()["code"], r.json()["errors"]) == (
+            "not-a-wallet",
+            [{"field": None, "code": "not-a-wallet", "message": words}],
+        ), r.text
+
+
+def test_a_wallet_shared_to_read_is_read_but_never_synced_by_its_reader(server, jane):
+    """S10.4: one the wallet is shared with at Read sees it, but reading it from the chain
+    changes it, so only one who writes it may."""
+    from edits import share
+
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], ZPUB))
+    john_id = make_user(server, "john").id
+    john = sign_in(server, "john")
+    assert share(jane, "account", w["id"], users={john_id: "read"}).status_code == 200
+    assert john.get(f"/ui/api/accounts/{w['id']}/wallet").json()["watched"] == 40
+    r = john.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
+    assert r.status_code == 403
+    assert (r.json()["code"], r.json()["detail"]) == (
+        "share-read-only",
+        "You can read this account but not change it.",
+    ), r.text
+
+
+# ---------- the wallet as Settings shows it (S1.6.1, S1.6.4)
+
+FOURTH = keys.extended(ZPUB).address(0, 3)  # receive 3
+
+
+class Paid:
+    """An explorer where 1.5 BTC came in at receive 0 and 1 BTC at receive 3, and nothing else."""
+
+    def history(self, addresses):
+        paid = ((FIRST, "a", 150_000_000), (FOURTH, "b", 100_000_000))
+        return [sources.Tx(t * 64, T1, sats, 0, {a}) for a, t, sats in paid if a in addresses]
+
+
+def _synced(jane, monkeypatch, text: str) -> tuple[str, dict]:
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], text))
+    monkeypatch.setattr(sync, "source", lambda srv, s: Paid())
+    r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
+    assert r.status_code == 200, r.text
+    return w["id"], r.json()["wallet"]
+
+
+def test_a_wallet_holds_its_bitcoin_in_whole_sats_never_another_coin_or_a_share_named_btc(
+    server, jane, monkeypatch
+):
+    """S1.6.4: what a wallet holds is its ledger's bitcoin, in whole sats: never another coin,
+    nor a listed share whose ticker is BTC too (S2.1); none while no bitcoin is known at all."""
+    from moolakata.store.repos import ledger as repo
+
+    with server.db.tx(unscoped="test") as s:
+        repo.instrument(s, "ADA", "Cardano", "crypto")
+        repo.instrument(s, "BTC", "Grayscale Bitcoin Mini Trust", "etf")
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], ZPUB))
+    assert jane.get(f"/ui/api/accounts/{w['id']}/wallet").json()["balanceSats"] == 0
+    monkeypatch.setattr(sync, "source", lambda srv, s: Paid())
+    v = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync").json()["wallet"]
+    assert v["balanceSats"] == 250_000_000, "2.5 BTC"
+
+
+def test_each_key_lists_its_own_addresses_and_used_ones_and_a_descriptor_its_k_of_n(
+    server, jane, monkeypatch
+):
+    """S1.6.1, S1.6.1.4: each key is listed with the addresses it watches and the used ones
+    among them, its own alone; a descriptor with its signatures needed and its keys, an
+    extended key or an address with neither."""
+    from test_descriptors import TR_XPUB, as_xpub
+
+    multi = (
+        f"wsh(sortedmulti(2,[aaaaaaaa/48'/0'/0'/2']{as_xpub(ZPUB)}/<0;1>/*,"
+        f"{TR_XPUB}/<0;1>/*,{XPUB}/<0;1>/*))"
+    )
+    _, v = _synced(jane, monkeypatch, f"{ZPUB}\n{multi}\n{TYPED}")
+    got = {k["kind"]: (k["threshold"], k["keyCount"], k["addresses"], k["used"]) for k in v["keys"]}
+    assert got == {
+        "xpub": (None, None, 24 + 20, 2),  # receive 3 used: receive 0 to 23
+        "descriptor": (2, 3, 20 + 20, 0),
+        "address": (None, None, 1, 0),
+    }
+
+
+def test_a_chain_shows_its_used_addresses_and_the_ten_past_its_last_used_each_as_last_read(
+    server, jane, monkeypatch
+):
+    """S1.6.1: of a key's chain, the addresses up to ten past its last used one are shown, and
+    a typed address always; each with when it was last read."""
+    _, v = _synced(jane, monkeypatch, f"{ZPUB}\n{TYPED}")
+    shown = {}
+    for a in v["addresses"]:
+        shown.setdefault(a["chain"], []).append(a["index"])
+    assert shown == {0: list(range(14)), 1: list(range(10)), None: [None]}
+    assert v["checkedAt"] is not None
+    assert {a["checkedAt"] for a in v["addresses"]} == {v["checkedAt"]}, "one read read them all"
+
+
+def test_a_wallets_version_is_its_own_keys_alone(server, jane):
+    """S13.8.6: a wallet's keys carry one version, their own: it goes up with every change to
+    them, a key added, taken out or replaced by another, and never with another wallet's
+    keys."""
+    one = new_account(jane, name="Cold storage", type="crypto-wallet")
+    two = new_account(jane, name="Hot", type="crypto-wallet")
+    saved(wallet(jane, one["id"], ZPUB))
+
+    def version() -> int:
+        return jane.get(f"/ui/api/accounts/{one['id']}/wallet").json()["version"]
+
+    before = version()
+    saved(wallet(jane, two["id"], YPUB))
+    assert version() == before
+    seen = [before]
+    for text in (f"{ZPUB}\n{XPUB}", ZPUB, XPUB, YPUB):  # added, taken out, replaced twice
+        saved(wallet(jane, one["id"], text))
+        seen.append(version())
+    assert seen == sorted(set(seen)), f"it went up with each change: {seen}"

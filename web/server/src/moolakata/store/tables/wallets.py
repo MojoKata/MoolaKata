@@ -27,7 +27,7 @@ WalletKey = record(
     Column("script", Text, nullable=False),  # p2pkh, p2sh-p2wpkh, p2wpkh, p2sh, p2wsh, p2tr
     Column("gapLimit", Integer, nullable=False, server_default=text("20")),
     CheckConstraint("kind IN ('xpub', 'descriptor', 'address')", name="kind"),
-    CheckConstraint('"gapLimit" BETWEEN 1 AND 1000', name="gapLimit"),
+    CheckConstraint('"gapLimit" BETWEEN 1 AND 200', name="gapLimit"),  # S1.6.1.2
     seen=Seen.child("accountId"),
 )
 unique_live(WalletKey, "accountId", "value")

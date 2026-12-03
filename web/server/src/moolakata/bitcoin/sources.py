@@ -52,7 +52,9 @@ class Tx:
     txid: str
     confirmedAt: dt.datetime | None  # None while unconfirmed
     net: int = 0  # sats, + into the addresses, − out of them
-    fee: int = 0  # sats, when the addresses paid it
+    # Sats, the whole transaction's, when the wallet's net is below 0: one rule for every
+    # source, so a coinjoin it put in no more than it took back has none (S1.6.2.6).
+    fee: int = 0
     addresses: set[str] = field(default_factory=set)  # ours it touched
     confirmations: int | None = None  # None: not known, so taken as deep enough
 
@@ -146,7 +148,7 @@ class Esplora:
         return list(seen.values())
 
 
-def _esplora_tx(t: dict, mine: set[str], tip: int = 0) -> Tx:
+def _esplora_tx(t: dict, mine: set[str], tip: int) -> Tx:
     st = t.get("status") or {}
     when = (
         dt.datetime.fromtimestamp(st["block_time"], dt.UTC)
@@ -156,18 +158,16 @@ def _esplora_tx(t: dict, mine: set[str], tip: int = 0) -> Tx:
     out = Tx(t["txid"], when)
     if st.get("block_height") and tip:
         out.confirmations = tip - int(st["block_height"]) + 1
-    paid = False
     for i in t.get("vin", []):
         p = i.get("prevout") or {}
         if p.get("scriptpubkey_address") in mine:
             out.net -= int(p["value"])
             out.addresses.add(p["scriptpubkey_address"])
-            paid = True
     for o in t.get("vout", []):
         if o.get("scriptpubkey_address") in mine:
             out.net += int(o["value"])
             out.addresses.add(o["scriptpubkey_address"])
-    if paid:
+    if out.net < 0:
         out.fee = int(t.get("fee") or 0)
     return out
 
@@ -462,6 +462,8 @@ class BitcoinNode:
             skip += 500
         for t in txs.values():
             t.net -= t.fee
+            if t.net >= 0:
+                t.fee = 0
         used = {
             r["address"]
             for r in self.call("listreceivedbyaddress", 0, False, True, "", True, wallet=name)
