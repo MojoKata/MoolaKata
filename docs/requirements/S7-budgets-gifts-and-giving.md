@@ -36,8 +36,9 @@
       (S7.13). A budget keeps its method; **Copy as scenario** (S7.12.4) makes one with the
       other.
    4. **Options**, chosen when the budget is made and turned on or off later in its settings,
-      so a budget shows only what it uses: **reserves** (S7.10) and **moves** (S7.11). An
-      envelope budget always has moves. Turning reserves off takes every target off from that
+      so a budget shows only what it uses: **reserves** (S7.10) and **moves** (S7.11). Its
+      owner, or anyone it is shared with at `write`, turns them on or off. An envelope budget
+      always has moves. Turning reserves off takes every target off from that
       month on, as if taken off line by line, after the same question naming each reserve's
       balance (S7.10.3); earlier months keep their plan (S7.1.2), and turned on again the
       budget starts with none.
