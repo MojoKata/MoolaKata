@@ -1947,8 +1947,12 @@ def _targets_off(ctx, b: Budget) -> None:
 def _budget_delete(ctx, b: Budget) -> None:
     access.budget(ctx.s, ctx.caller.id, b.id, "deletable")
     b.mark_deleted(ctx.caller.id)
-    for u in ctx.s.scalars(select(User).where(User.activeBudgetId == b.id)):
-        u.activeBudgetId = None
+    # Whoever follows it then follows none (S7.12): each one's own record, which the owner
+    # deleting the budget may not write, so it is the server's work.
+    why = "a deleted budget's followers follow none (S7.12)"
+    with scoping.as_server(ctx.s, why, False) as srv:
+        for u in srv.scalars(select(User).where(User.activeBudgetId == b.id)):
+            u.activeBudgetId = None
     activity.record(ctx.s, "budget.deleted", actor=ctx.caller.id, subject_kind="budget",
                     subject_id=b.id, owner=ctx.caller.id)  # fmt: skip
 

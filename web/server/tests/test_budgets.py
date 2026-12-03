@@ -362,10 +362,6 @@ def test_only_its_owner_deletes_a_budget_which_she_then_no_longer_follows_and_ac
     ] == [(me["id"], "budget", b["id"], f"{me['displayName']} deleted the budget Household")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an owner can't delete a budget someone it is shared with follows",
-)
 def test_an_owner_deletes_a_budget_another_follows_who_then_follows_none(server, frozen):
     """S7.1.1, S7.12: Bob reads Jane's budget and follows it. Its owner deletes it all the
     same, and Bob then follows none: the delete clears his choice, which is his own record,
