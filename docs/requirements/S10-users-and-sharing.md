@@ -219,9 +219,11 @@
     3. **One person, once.** Adding a person whose name matches one already here, ignoring
        case, shows that person instead. A private one shows **Ask to share**, which asks its
        creator and the admins (an alert, S12.11). **A different person** adds the new one
-       only once both have birth years and they differ, so the two can be told apart. A user
-       renamed, in Profile or Edit user, to the name of someone else here is refused at the
-       name.
+       only once both have birth years and they differ, so the two can be told apart. The
+       dialog asks on any match; Save refuses only a person, added or changed, who can't be
+       told apart from one here of that name (either birth year missing, or the same): at
+       the name, or at the birth year once marked a different person. A user renamed, in
+       Profile or Edit user, to the name of someone else here is refused at the name.
     4. **A relationship** joins two people from a date (optional) to a later date (empty
        while it holds), holding up to, not on, that end date: *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
        optional label (*godmother*). *Child* runs from the parent to the child; the rest run
