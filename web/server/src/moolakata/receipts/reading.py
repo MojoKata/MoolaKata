@@ -373,7 +373,8 @@ class Reader:
         self.last_run = clock.now()
         with srv.db.tx(unscoped="receipts.reading: read one") as s:
             r = s.get(Receipt, rid)  # a receipt row is never removed
-            if thumb is not None and r.thumbnail is None:
+            # A picture its file pruned meanwhile took away stays away (S14.10.5).
+            if thumb is not None and r.thumbnail is None and r.filePrunedAt is None:
                 r.thumbnail = thumb
             if outcome[0] == "ok" and statement:
                 save_text(s, r, outcome[1], outcome[2], outcome[3])
