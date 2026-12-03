@@ -54,9 +54,10 @@ A model, not a forecast. Under the chart, what it is worked out from: the value 
 its mix of asset classes; each class's return and volatility, from its owner's assumptions in
 Profile, drawn log-normal, each class on its own; inflation; and the fees taken from the balance
 each year. Where a bitcoin model is chosen, bitcoin follows it, a model others publish; other coins
-keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. Shared
-a projection but not every account it is built on, you see the value it starts from, but not their
-mix: *its mix: not shared with you*.
+keep the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The
+money lasts in a run that pays each year's need in full, to the cent, however little is left: with
+nothing to pay, in every run. Shared a projection but not every account it is built on, you see
+the value it starts from, but not their mix: *its mix: not shared with you*.
 
 ## Left Out {#left-out}
 
@@ -67,10 +68,12 @@ money that can be drawn on; a home isn't sold to pay for retirement, and a car l
 ## Built on
 
 A portfolio, chosen accounts, or a typed amount for a what-if. Built on accounts, it starts from their
-value today and their mix of asset classes; each class follows your assumptions in Profile. In a
-projection shared with you to change, you choose among the accounts shared with you, and the
-others stay; shared none of them, or built on a portfolio not shared with you, it reads **Not
-shared with you**, and it stays built on them.
+value today and their mix of asset classes; each class follows your assumptions in Profile. You
+choose among the accounts shared with you, in your own projection too, and the others it is built
+on stay. In a projection shared with you to change, shared none of them, or built on a portfolio
+not shared with you, it reads **Not shared with you**, and it stays built on them. Your own, built
+on a portfolio you no longer see (deleted, or no longer shared with you), says *Choose a
+portfolio.* in place of its figures until you choose again.
 
 ## Accounts {#built-on-accounts}
 
@@ -96,7 +99,8 @@ Your partner's, for a couple, as yours: **default** fills in 65; left blank, it 
 ## Runs to age {#horizon-age}
 
 The age it runs to, of the youngest of the people in it: the answer is the chance the money lasts
-until then. From 60 to 120: **default** fills in 95. Left blank, it is refused.
+until then. From 60 to 120, and at the household's retirement or later: **default** fills in 95.
+Left blank, it is refused.
 
 ## Contribution per year {#contribution}
 
@@ -165,7 +169,8 @@ Social Security does; many pensions don't.
 ## For {#beneficiary}
 
 An education goal is for one person, one of the household's people. Their year of birth gives the
-first year of school.
+first year of school: one not set is refused, by name, and is set on Gifts › People or in their
+Profile.
 
 ## Age school starts {#start-age}
 

@@ -8,13 +8,16 @@
    *an account not shared with you*. The value it starts from is one of its results; the mix
    of asset classes it starts from is what the accounts hold, shown only to one shared every
    account it is built on (S5.1.1): to another, *its mix: not shared with you*. One who may
-   change it chooses among the accounts shared with them, and those that aren't stay as they
-   are; shared none of them, or built on a portfolio not shared with them, they see what it
+   change it, its owner too, chooses among the accounts shared with them, and those that
+   aren't stay as they are; shared none of them, or built on a portfolio not shared with them, they see what it
    is built on as *not shared with you*, shown off, and change the rest, and it stays built on
    them.
    1. **Built on** chosen accounts, one or several, a portfolio, or a typed amount for a
       what-if. Built on accounts or a portfolio, it starts from their **current values** each
-      time it opens, with their *as of*, and from their allocation by asset class.
+      time it opens, with their *as of*, and from their allocation by asset class. Built on a
+      portfolio its owner no longer reads (deleted, or no longer shared with them), it waits
+      for them to choose again: it says *Choose a portfolio.* in place of its figures, and a
+      save asks for that choice.
    2. **Contributions**: an amount, a year for retirement and a month for education and a
       savings target, as their answers are worded; its growth per year (0% by default); and
       **until** when. By default they go on until retirement (the year the last of its people
@@ -36,10 +39,13 @@
       balance) set against **other income**: Social Security, a pension, each with its name,
       whose it is, the age it starts at, its amount a month, and whether it rises with
       inflation, added and removed as rows. The answer: the **chance the money lasts** to the
-      horizon (age 95 by default), and the balance by age.
+      horizon (the youngest's age, 95 by default, at the household's retirement or later),
+      and the balance by age.
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
-      birth year gives the first year of school, which starts on Sep 1; contributions go on
-      until then. The user sets the years of school and the yearly cost in today's dollars:
+      birth year and the age school starts give the first year of school, which starts on
+      Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
+      and while it is unset the projection says so in place of its figures. The user sets the
+      age school starts, the years of school and the yearly cost in today's dollars:
       typed, or a shipped average of tuition, fees, room and board for public four-year
       (in-state) and private nonprofit four-year colleges, from the National Center for
       Education Statistics' *Digest of Education Statistics* (table 330.10, public domain,
@@ -110,7 +116,10 @@
          ends them the year the person reaches it, a date part-way through its year; after
          retirement the withdrawal is taken, less what other income covers. A couple's
          household retires when the last of them does. A target date part-way
-         through a year counts that part of it.
+         through a year counts that part of it. A run's money **lasts** while it pays each
+         year's need in full (a withdrawal less other income, a year of school), to the cent,
+         whatever is left after: a plan with nothing to pay lasts in every run, and one ending
+         at exactly $0 has lasted.
       2. **The mix** comes from the holdings of what it is built on: cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
          metal items too, at spot); other funds and shares are US stocks unless their name says

@@ -656,7 +656,13 @@ function Inputs({ x, reload }) {
                     'inputs.withdrawal.method',
                   )}>
             <${Select} value=${f.withdrawal?.method || 'fourPercent'}
-              onChange=${set('withdrawal.method', false)} options=${[
+              onChange=${(/** @type {string} */ method) =>
+                // A rule's group holds only its own figure (R3.11): a percentage starts at 4%.
+                setF({
+                  ...f,
+                  withdrawal: method === 'percent' ? { method, percent: 4 } : { method },
+                })}
+              options=${[
                 // Each defined in the field's guide (S6.2.1).
                 ['fourPercent', 'The 4% rule'],
                 ['fixed', 'A fixed amount, rising with inflation'],
@@ -675,7 +681,7 @@ function Inputs({ x, reload }) {
             ? html`
               <${Field} label="Percentage of the balance" id="withdrawal-percent"
                 error=${errAt(e, 'inputs.withdrawal.percent')}>
-                <${TypedInput} kind="quantity" value=${f.withdrawal?.percent ?? 4}
+                <${TypedInput} kind="quantity" value=${f.withdrawal?.percent ?? ''}
                   onInput=${set('withdrawal.percent')} />
                 </${Field}>
             `
@@ -757,8 +763,11 @@ function EducationInputs({ f, set, setF, e }) {
             </${Field}>
             </div>
             <${Field} label="Cost per year" id="cost-basis" error=${errAt(e, 'inputs.costBasis')}>
-      <${Select} value=${f.costBasis || 'public'} onChange=${set('costBasis', false)}
-        options=${COST_BASIS} />
+      <${Select} value=${f.costBasis || 'public'} onChange=${(/** @type {string} */ v) => {
+        // A shipped average reads no typed cost (R3.11): one typed goes with its basis.
+        const { cost: _, ...rest } = f;
+        setF(v === 'typed' ? { ...f, costBasis: v } : { ...rest, costBasis: v });
+      }} options=${COST_BASIS} />
     </${Field}>
     ${f.costBasis === 'typed'
       ? html`

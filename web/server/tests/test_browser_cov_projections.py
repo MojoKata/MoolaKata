@@ -1,6 +1,7 @@
 """Projections driven in headless Chromium (requirements S6): an active plan's Share and Stop
 Following, its re-baseline question closed unanswered, an education scenario's typed cost and
-what it is built on, and a projection shared with a user shown on their Dashboard or not. What
+what it is built on, a rule of withdrawal's own figure, and a projection shared with a user
+shown on their Dashboard or not. What
 a test changes in the household's retirement plan is put back after it."""
 
 import re
@@ -122,6 +123,47 @@ def test_an_education_scenarios_cost_typed_and_what_it_is_built_on(browser, hous
         assert saved["inputs"]["costBasis"] == "typed"
         assert str(saved["inputs"]["cost"]) in ("31000", "31000.0", "31000.00")
         assert saved["builtOn"]["kind"] == "typed"
+        page.locator(SAVED_TOAST).first.wait_for(state="detached", timeout=30_000)
+        # A shipped average reads no typed cost: chosen, the cost goes with the typed one (R3.11).
+        page.locator("#f-cost-basis").select_option("private")
+        page.locator("#f-cost").wait_for(state="detached")
+        page.get_by_role("button", name="Run", exact=True).click()
+        page.locator(SAVED_TOAST).first.wait_for()
+        saved = projection(h, plan["id"])["inputs"]
+        assert saved["costBasis"] == "private" and "cost" not in saved
+        assert problems == []
+        page.close()
+    finally:
+        made(remove(h.c, "Prjct", projection(h, plan["id"]), confirm=True))
+
+
+def test_a_withdrawal_rule_chosen_keeps_only_its_own_figure(browser, household):
+    """S6.2.1, R3.11: a rule of withdrawal holds only its own figure: a percentage chosen starts
+    at 4%, and a fixed amount chosen in its place asks for the amount, never keeping the
+    percentage beside it."""
+    h = household
+    inputs = {**projection(h, h.extra["retire"]["id"])["inputs"]}
+    plan = made(make(h.c, "Prjct", name="Cov withdrawal", goal="retirement",
+                     builtOn={"kind": "typed", "amount": 5000}, inputs=inputs))  # fmt: skip
+    try:
+        page, problems = signed_in(browser, h, f"/ui/projections/{plan['id']}", "#f-withdrawal")
+        page.locator("#f-withdrawal").select_option("percent")
+        expect(page.locator("#f-withdrawal-percent")).to_have_value(re.compile(r"^4(\.0+)?$"))
+        page.get_by_role("button", name="Run", exact=True).click()
+        page.locator(SAVED_TOAST).first.wait_for()
+        page.locator(SAVED_TOAST).first.wait_for(state="detached", timeout=30_000)
+        assert projection(h, plan["id"])["inputs"]["withdrawal"] == {
+            "method": "percent",
+            "percent": 4,
+        }
+        page.locator("#f-withdrawal").select_option("fixed")
+        expect(page.locator("#f-withdrawal-amount")).to_have_value("")
+        page.locator("#f-withdrawal-amount").fill("55000")
+        page.get_by_role("button", name="Run", exact=True).click()
+        page.locator(SAVED_TOAST).first.wait_for()
+        got = projection(h, plan["id"])["inputs"]["withdrawal"]
+        assert got["method"] == "fixed" and "percent" not in got
+        assert str(got["amount"]) in ("55000", "55000.0", "55000.00")
         assert problems == []
         page.close()
     finally:

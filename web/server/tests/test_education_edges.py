@@ -14,6 +14,9 @@ from test_education import T0, plan
 
 from moolakata import clock
 
+# An education goal's school as the form sends it: from 18, four years, at the public average.
+SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
+
 
 @pytest.fixture
 def jane(server):
@@ -260,7 +263,7 @@ def test_a_writer_who_cant_see_the_beneficiary_starts_their_projection_from_the_
             "inputs.beneficiary", "beneficiary-invalid", "Choose who it is for.")  # fmt: skip
     typed = {"kind": "typed", "amount": 1000}
     refused(make(jane, "Prjct", name="Zoe's", goal="education", builtOn=typed,
-                 inputs={"beneficiary": zoe, "monthly": 0, "fees": 0.1}),
+                 inputs={"beneficiary": zoe, **SCHOOLING, "monthly": 0, "fees": 0.1}),
             "inputs.beneficiary", "beneficiary-invalid", "Choose who it is for.")  # fmt: skip
 
 
@@ -297,7 +300,8 @@ def test_the_goal_tab_finds_the_projection_for_its_beneficiary(server, jane):
         ("John's school", "education", {"kind": "person", "id": john_person}),
     ):
         inputs = (
-            {"beneficiary": who, "monthly": 0, "fees": 0.1}
+            # John's person has no birth year: the first year of school is given.
+            {"beneficiary": who, **SCHOOLING, "firstYear": 2040, "monthly": 0, "fees": 0.1}
             if who
             else {
                 "people": [
@@ -942,7 +946,12 @@ def test_the_goal_is_the_active_education_projection_for_the_beneficiary_else_th
     school = {
         "goal": "education",
         "builtOn": {"kind": "typed", "amount": 1000},
-        "inputs": {"beneficiary": {"kind": "person", "id": lisa["id"]}, "monthly": 0, "fees": 0.1},
+        "inputs": {
+            "beneficiary": {"kind": "person", "id": lisa["id"]},
+            **SCHOOLING,
+            "monthly": 0,
+            "fees": 0.1,
+        },
     }
     ids = {}
     # Made a minute apart, in the opposite order to their names.

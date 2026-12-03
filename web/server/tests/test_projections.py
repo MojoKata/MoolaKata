@@ -10,7 +10,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import alerts, clock
-from moolakata.projections import engine
+from moolakata.projections import assumptions, engine
 from moolakata.store.entities.projections import ShownProjection
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
@@ -128,8 +128,8 @@ def test_an_education_projection_keeps_its_beneficiary_made_or_changed(jane):
     me = jane.get("/ui/api/profile").json()["personId"]
     body = {"name": "College", "goal": "education",
             "builtOn": {"kind": "typed", "amount": 1000, "allocation": {"bonds": 100}},
-            "inputs": {"startAge": 18, "schoolYears": 4, "cost": 20000, "monthly": 0,
-                       "fees": 0.1}}  # fmt: skip
+            "inputs": {"startAge": 18, "schoolYears": 4, "costBasis": "typed", "cost": 20000,
+                       "monthly": 0, "fees": 0.1}}  # fmt: skip
     r = make(jane, "Prjct", **body)
     assert r.status_code == 422
     assert [e["field"] for e in r.json()["errors"]] == ["inputs.beneficiary"]
@@ -155,6 +155,43 @@ def test_built_on_accounts_starts_from_their_value(jane):
     res = r.json()["result"]
     assert res["start"] == 12000.0 and res["weights"] == {"cash": 1.0}
     assert r.json()["builtOnLabel"] == "Savings"
+
+
+SAVE = {"target": 20000, "date": "2028-01-01", "monthly": 250, "fees": 0.1}
+
+
+def test_built_on_a_portfolio_starts_from_its_accounts_only(jane):
+    """S6.1: a projection built on a portfolio starts from that portfolio's accounts, never
+    every account its owner holds, and is named by the portfolio."""
+    held = new_account(jane, name="Savings", type="savings")
+    add(jane, held["id"], "9000.00", "2026-10-01")
+    other = new_account(jane, name="Checking", type="checking")
+    add(jane, other["id"], "1000.00", "2026-10-01")
+    port = make(jane, "Portf", name="Nest egg", accountIds=[held["id"]])
+    assert port.status_code == 200, port.text
+    r = make(jane, "Prjct", name="Car", goal="savings",
+             builtOn={"kind": "portfolio", "id": port.json()["id"]}, inputs=SAVE)  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (r.json()["builtOnLabel"], r.json()["result"]["start"]) == (
+        "Portfolio: Nest egg",
+        Decimal("9000.00"),
+    )
+
+
+def test_built_on_several_accounts_is_named_by_their_count(jane):
+    """S6.1: one account names a projection by its name; two or more by how many."""
+    ids = []
+    for name, amount in (("Savings", "1000.00"), ("Checking", "2000.00")):
+        acct = new_account(jane, name=name, type="savings")
+        add(jane, acct["id"], amount, "2026-10-01")
+        ids.append(acct["id"])
+    r = make(jane, "Prjct", name="Car", goal="savings",
+             builtOn={"kind": "accounts", "ids": ids}, inputs=SAVE)  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (r.json()["builtOnLabel"], r.json()["result"]["start"]) == (
+        "2 accounts",
+        Decimal("3000.00"),
+    )
 
 
 def test_one_active_plan_per_subject_and_its_baseline(jane):
@@ -216,6 +253,8 @@ def test_tracking_against_the_band_and_the_alert_when_behind(server, jane):
 
 def test_assumptions_are_each_users_and_checked(jane):
     got = jane.get("/ui/api/assumptions").json()
+    # Keeping the shipped figures, none are the user's own: no record, nothing saved yet.
+    assert (got["id"], got["version"]) == (None, 0)
     figures = got["figures"]
     assert figures["inflation"] == 2.5 and figures["classes"]["usStocks"]["return"] == 7.0
     figures["classes"]["usStocks"]["return"] = 6.0
@@ -227,7 +266,11 @@ def test_assumptions_are_each_users_and_checked(jane):
     # Deleted, the shipped figures stand again.
     assert remove(jane, "Asmpt", mine).status_code == 200
     got = jane.get("/ui/api/assumptions").json()
-    assert got["id"] is None and got["figures"]["classes"]["usStocks"]["return"] == 7.0
+    assert (got["id"], got["version"]) == (None, 0)
+    assert got["figures"]["classes"]["usStocks"]["return"] == 7.0
+    # Once deleted, they are not found to change.
+    r = change(jane, "Asmpt", mine, figures=figures)
+    assert r.status_code == 404, r.text
 
 
 US = "classes.usStocks"
@@ -240,11 +283,13 @@ US = "classes.usStocks"
         (f"{US}.return", "7", "Between −50% and 100%."),
         (f"{US}.return", True, "Between −50% and 100%."),
         (f"{US}.return", -51, "Between −50% and 100%."),
+        (f"{US}.return", 100.5, "Between −50% and 100%."),
         (f"{US}.return", float("nan"), "Between −50% and 100%."),
         (f"{US}.volatility", 201, "Between 0% and 200%."),
         (f"{US}.volatility", False, "Between 0% and 200%."),
         ("inflation", -1, "Between 0% and 20%."),
         ("inflation", True, "Between 0% and 20%."),
+        ("inflation", 20.5, "Between 0% and 20%."),
         ("educationInflation", "5", "Between 0% and 20%."),
         ("bitcoinModel", "moon", "Choose a model."),
         ("classes.gold", {"return": 5, "volatility": 10}, "An asset class's figures."),
@@ -281,15 +326,85 @@ def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
     again = {**op, "id": new_id("Asmpt")}
     r = jane.post("/ui/api/save", json={"ops": [again]})
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "assumptions-exist"
+    assert r.status_code == 409, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "assumptions-exist", "Your assumptions are here: change them.")
+    ]
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Asmpt", mine, figures=figures)
-    assert r.status_code == 404
+    assert r.status_code == 404, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "not-found", "Not found")
+    ]
     r = change(jane, "Asmpt", {**mine, "id": new_id("Asmpt")}, figures=figures)
     assert r.status_code == 404
     changed = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 3.5}))
     assert changed["figures"]["inflation"] == 3.5
     assert jane.get("/ui/api/assumptions").json()["figures"]["inflation"] == 3.5
+
+
+def test_anothers_assumptions_are_not_found_whatever_the_session_shows(server, jane):
+    """S6.3, S13.8.4: a user's own figures are theirs alone to change, by their own check
+    behind the session's scoping: a session that sees every row still answers not found to
+    another user, and to their owner once they are deleted."""
+    from types import SimpleNamespace
+
+    from moolakata.errors import Problem
+    from moolakata.store.entities.projections import AssumptionSet
+    from moolakata.ui.projections import _assumptions_editable
+
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    john = make_user(server, "john")
+    with server.db.tx(unscoped="test: another's and a deleted assumptions") as s:
+        as_me, as_john = (SimpleNamespace(s=s, caller=SimpleNamespace(id=u)) for u in (me, john.id))
+        assert _assumptions_editable(as_me, mine["id"]).id == mine["id"]
+        with pytest.raises(Problem) as e:
+            _assumptions_editable(as_john, mine["id"])
+        assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+        s.get(AssumptionSet, mine["id"]).mark_deleted(me)
+        with pytest.raises(Problem) as e:
+            _assumptions_editable(as_me, mine["id"])
+        assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+
+
+def test_assumptions_refused_are_refused_whole_in_their_first_figures_words():
+    """S6.3, R3.7: figures refused are one refusal, every figure at its own field, the whole
+    named by its code and the first figure's words."""
+    from moolakata.errors import Problem
+    from moolakata.ui.projections import AssumptionsRecord, _assumptions_check
+
+    figures = {**assumptions.defaults(), "inflation": 21, "bitcoinModel": "moon"}
+    with pytest.raises(Problem) as e:
+        _assumptions_check(AssumptionsRecord(figures=figures))
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        422,
+        "assumption-invalid",
+        "Between 0% and 20%.",
+    )
+    assert [(x.field, x.code, x.message) for x in e.value.errors] == [
+        ("figures.inflation", "assumption-invalid", "Between 0% and 20%."),
+        ("figures.bitcoinModel", "assumption-invalid", "Choose a model."),
+    ]
+
+
+def test_ones_assumptions_made_and_changed_are_logged_as_theirs(server, jane):
+    """S10.8: making and changing one's own figures is in the activity, by them, for them."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 3.5}))
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Activity).where(Activity.kind.startswith("profile."))).all()
+        got = [(x.kind, x.actorId, x.subjectKind, x.subjectId, x.ownerId) for x in rows]
+    assert got == [("profile.assumptions", me, None, None, me)] * 2
 
 
 def test_assumptions_saved_in_part_keep_the_shipped_rest(server, jane):
@@ -306,6 +421,118 @@ def test_assumptions_saved_in_part_keep_the_shipped_rest(server, jane):
     assert got["classes"]["bonds"] == {"return": 4.5, "volatility": 6.0}
     assert "gold" not in got["classes"]
     assert (got["inflation"], got["educationInflation"]) == (3.0, 5.0)
+
+
+def _my_assumptions(c, **figures) -> dict:
+    """The user's own assumptions made: the shipped figures with `figures` laid over them."""
+    import copy
+
+    mine = copy.deepcopy(c.get("/ui/api/assumptions").json()["figures"])
+    mine.update(figures)
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": mine}}
+    return saved(c.post("/ui/api/save", json={"ops": [op]}))
+
+
+def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
+    """S6.3: returns from −50% to 100%, volatility from 0% to 200% and inflation from 0% to
+    20%, each bound itself taken; and every figure saved is the one read back, education
+    inflation and the bitcoin model among them."""
+    classes = jane.get("/ui/api/assumptions").json()["figures"]["classes"]
+    classes["usStocks"] = {"return": -50, "volatility": 0}
+    classes["intlStocks"] = {"return": 100, "volatility": 200}
+    figures = {"classes": classes, "inflation": 0, "educationInflation": 20,
+               "bitcoinModel": "powerLaw"}  # fmt: skip
+    _my_assumptions(jane, **figures)
+    assert jane.get("/ui/api/assumptions").json()["figures"] == figures
+    # The other bound of each inflation, changed in place.
+    mine = jane.get("/ui/api/assumptions").json()
+    got = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 20,
+                                                      "educationInflation": 0}))  # fmt: skip
+    assert (got["figures"]["inflation"], got["figures"]["educationInflation"]) == (20, 0)
+
+
+@pytest.mark.parametrize(
+    ("leave", "fields"),
+    [
+        # Without its classes, every class's figures are refused at their fields.
+        (
+            "classes",
+            [f"classes.{k}.{f}" for k in assumptions.CLASS_KEYS for f in ("return", "volatility")],
+        ),
+        # A class left out is refused at its figures.
+        ("usStocks", [f"{US}.return", f"{US}.volatility"]),
+    ],
+)
+def test_assumptions_leaving_out_a_class_are_refused_at_its_figures(jane, leave, fields):
+    """S6.3, R3.11: a class left out is never read as the shipped one or as none."""
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    if leave == "classes":
+        del figures["classes"]
+    else:
+        del figures["classes"][leave]
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    r = jane.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 422, r.text
+    assert [e["field"] for e in r.json()["errors"]] == [f"figures.{f}" for f in fields]
+
+
+def test_a_class_that_isnt_figures_leaves_the_rest_checked(jane):
+    """S6.3: a class that isn't a group of figures is refused at it, and the classes after it
+    are still checked, each refused at its own field."""
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    figures["classes"]["usStocks"] = 5
+    figures["classes"]["bonds"]["return"] = -51
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    r = jane.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["message"]) for e in r.json()["errors"]] == [
+        (f"figures.{US}", "An asset class's figures."),
+        ("figures.classes.bonds.return", "Between −50% and 100%."),
+    ]
+
+
+def test_a_viewers_own_assumptions_never_work_out_anothers_projection(server, jane):
+    """S6.1, S6.3: one shared a projection sees it worked out on its owner's assumptions, never
+    on their own; its owner keeping the shipped ones, so does the viewer."""
+    p = retirement(jane)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    _my_assumptions(johns, inflation=1.0)
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert theirs["assumptions"] == mine["assumptions"]
+    assert theirs["assumptions"]["inflation"] == 2.5
+    assert theirs["percentiles"] == mine["percentiles"]
+
+
+def test_one_shared_a_projection_sees_it_worked_out_on_its_owners_assumptions(server, jane):
+    """S6.1: a viewer sees its results, which are its owner's: worked out on its owner's own
+    assumptions (S6.3), the live ones, not one they gave up, nor the viewer's own."""
+    gone = _my_assumptions(jane, inflation=3.0)
+    assert remove(jane, "Asmpt", gone).status_code == 200
+    _my_assumptions(jane, inflation=4.0)
+    p = retirement(jane)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    _my_assumptions(johns, inflation=1.0)
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert mine["assumptions"]["inflation"] == 4.0
+    assert theirs["assumptions"] == mine["assumptions"]
+    assert theirs["percentiles"] == mine["percentiles"]
+
+
+def test_projections_are_listed_by_name(jane):
+    """The projections a user reads are listed by name, whatever order they were made in."""
+    for name in ("Zeta", "Alpha", "Mid"):
+        typed = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+        goal = {"target": 5000, "date": "2030-01-01", "monthly": 50, "fees": 0.1}
+        r = make(jane, "Prjct", name=name, goal="savings", builtOn=typed, inputs=goal)
+        assert r.status_code == 200, r.text
+    items = jane.get("/ui/api/projections").json()["items"]
+    assert [i["name"] for i in items] == ["Alpha", "Mid", "Zeta"]
 
 
 def test_bitcoin_models_compare(server, jane):
@@ -331,6 +558,10 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     assert ira["corrected"] and ira["value"] == 8000
+    # A correction is of its year alone.
+    t = admin_client.get("/ui/api/settings/tax-tables", params={"year": 2025}).json()
+    was = next(x for x in t["rows"] if x["key"] == "iraLimit")
+    assert (t["year"], was["value"], was["corrected"]) == (2025, 7000, False)
     bad = {"year": 2026, "key": "btcArk2030", "value": [1, 2]}
     op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": bad}
     assert admin_client.post("/ui/api/save", json={"ops": [op]}).status_code == 422
@@ -340,7 +571,8 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     assert r.json()["errors"][0]["code"] == "figure-shipped"
     assert remove(admin_client, "TaxFg", correction).status_code == 200
     t = admin_client.get("/ui/api/settings/tax-tables").json()
-    assert not next(x for x in t["rows"] if x["key"] == "iraLimit")["corrected"]
+    ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
+    assert (ira["value"], ira["corrected"]) == (7500, False)
 
 
 def _figure(c, **fields):
@@ -383,6 +615,130 @@ def test_only_an_admin_corrects_a_tax_figure(server, frozen, admin_client):
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     r = change(jane, "TaxFg", {"id": ira["figureId"], "version": ira["version"]}, value=1)
     _refused(r, 403, None, "admins-only", "Only admins can do this.")
+
+
+def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(admin_client):
+    """S16.11: a correction names a figure its year ships, refused at the figure, and a value
+    other than the shipped one, refused at the value, each in its own words."""
+    _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
+             "figure-not-of-year", "That year doesn't ship it.")  # fmt: skip
+    _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "value",
+             "figure-shipped", "That is the figure as shipped: nothing to correct.")  # fmt: skip
+
+
+def _row(c, year, key) -> dict:
+    t = c.get("/ui/api/settings/tax-tables", params={"year": year}).json()
+    assert t["year"] == year
+    return next(x for x in t["rows"] if x["key"] == key)
+
+
+def test_a_years_tax_table_rows_are_its_shipped_figures_and_its_own_corrections(
+    server, frozen, admin_client
+):
+    """S16.11: each row of a year's tables is its figure as that year ships it, and, while
+    one stands, that year's correction: its value and its record. A correction of another
+    year, or one deleted, is no record of the row's."""
+    import json
+
+    from moolakata.projections import taxtables
+
+    t = admin_client.get("/ui/api/settings/tax-tables", params={"year": 2026}).json()
+    shipped = taxtables.SHIPPED[2026]
+    assert {x["key"]: x["shipped"] for x in t["rows"]} == {
+        f.key: json.loads(json.dumps(shipped[f.key])) for f in taxtables.of_year(2026)
+    }
+    ira = {
+        "key": "iraLimit",
+        "label": "IRA contribution limit",
+        "kind": "money",
+        "group": "Retirement",
+        "source": "IRS",
+        "value": 7500,
+        "shipped": 7500,
+        "corrected": False,
+        "figureId": None,
+        "version": 0,
+    }
+    assert _row(admin_client, 2026, "iraLimit") == ira
+    saved(_figure(admin_client, year=2025, key="iraLimit", value=7100))
+    was = _row(admin_client, 2025, "iraLimit")
+    assert (was["value"], was["shipped"], was["corrected"]) == (7100, 7000, True)
+    assert was["figureId"] and was["version"] >= 1
+    # 2025's correction is none of 2026's.
+    assert _row(admin_client, 2026, "iraLimit") == ira
+    gone = remove(admin_client, "TaxFg", {"id": was["figureId"], "version": was["version"]})
+    assert gone.status_code == 200, gone.text
+    assert _row(admin_client, 2025, "iraLimit") == {**ira, "value": 7000, "shipped": 7000}
+
+
+def _tax_activity(server) -> list[tuple]:
+    import json
+
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    with server.db.read(unscoped="test: the tax tables' activity") as s:
+        rows = s.scalars(select(Activity).where(Activity.kind == "settings.tax-tables")).all()
+        return sorted(
+            ((x.actorId, x.forAdmins, x.subjectId, x.ownerId, json.loads(x.detail)) for x in rows),
+            key=lambda x: x[4]["year"],
+        )
+
+
+def test_a_save_of_tax_corrections_is_one_admins_entry_a_year_naming_its_figures(
+    server, frozen, admin_client
+):
+    """S16.11, S10.8: a save's corrections are in the admins' activity by the admin who made
+    them, one entry a year, naming the year and its figures; a deletion is an entry too."""
+    me = admin_client.get("/ui/api/session").json()["user"]["id"]
+    figures = [(2026, "iraLimit", 8000), (2025, "iraLimit", 7100), (2026, "iraCatchUp", 1200)]
+    ops = [
+        {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"),
+         "fields": {"year": y, "key": k, "value": v}}
+        for y, k, v in figures
+    ]  # fmt: skip
+    t = saved(admin_client.post("/ui/api/save", json={"ops": ops}))
+    assert _tax_activity(server) == [
+        (me, True, None, None, {"fields": ["iraLimit"], "year": 2025}),
+        (me, True, None, None, {"fields": ["iraCatchUp", "iraLimit"], "year": 2026}),
+    ]
+    ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
+    saved(remove(admin_client, "TaxFg", {"id": ira["figureId"], "version": ira["version"]}))
+    assert _tax_activity(server)[2:] == [
+        (me, True, None, None, {"fields": ["iraLimit"], "year": 2026}),
+    ]
+
+
+def test_a_tax_correction_keeps_the_admin_who_made_it_and_who_deleted_it(
+    server, frozen, admin_client
+):
+    """S16.11, schema.md: a correction's row names the admin who saved it, and once deleted,
+    the admin who deleted it."""
+    from moolakata.store.entities.projections import TaxFigure
+
+    me = admin_client.get("/ui/api/session").json()["user"]["id"]
+    saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
+    ira = _row(admin_client, 2026, "iraLimit")
+    with server.db.read(unscoped="test: a correction's row") as s:
+        assert s.get(TaxFigure, ira["figureId"]).changedById == me
+    saved(remove(admin_client, "TaxFg", {"id": ira["figureId"], "version": ira["version"]}))
+    with server.db.read(unscoped="test: a correction's row") as s:
+        row = s.get(TaxFigure, ira["figureId"])
+        assert (row.deleted, row.deletedById) == (True, me)
+
+
+def test_a_tax_correction_never_made_or_deleted_is_not_found(server, frozen, admin_client):
+    """S16.11: a correction that doesn't stand, never made or deleted, is not found to change
+    or delete, in those words."""
+    r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
+    _refused(r, 404, None, "not-found", "Not found")
+    saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
+    ira = _row(admin_client, 2026, "iraLimit")
+    gone = {"id": ira["figureId"], "version": ira["version"]}
+    saved(remove(admin_client, "TaxFg", gone))
+    _refused(change(admin_client, "TaxFg", gone, value=8100), 404, None, "not-found", "Not found")
+    _refused(remove(admin_client, "TaxFg", gone), 404, None, "not-found", "Not found")
 
 
 def test_a_bitcoin_model_with_cases_gives_three_paths(server, jane):
@@ -550,6 +906,7 @@ def test_one_shared_a_projection_sees_its_results_over_what_it_is_built_on(serve
     assert share(jane, *item, users={john.id: "read"}).status_code == 200
     seen = johns.get(f"/ui/api/projections/{pid}").json()
     assert seen["builtOnLabel"] == mine["builtOnLabel"]
+    assert seen["builtOn"] == built, "and by its id"
 
 
 def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server, jane):

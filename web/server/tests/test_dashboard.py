@@ -94,6 +94,16 @@ def test_an_allocation_puts_each_part_in_its_class_and_shares_what_is_held():
         ("other", D(70), D("5.1")),
     ]
     assert projections.allocation(s, [part("cash", "-5"), part("loan", "-9")]) == []
+    # A dollar held is held: anything worth more than nothing takes its share.
+    assert projections.allocation(s, [part("cash", "1"), part("cash", "0")]) == [
+        ("cash", D(1), D("100.0"))
+    ]
+    # Each part's class, a loan none whatever its account (S5.2.4).
+    assert [projections.allocation_class(s, p) for p in parts] == [
+        "usStocks", "intlStocks", "bonds", "usStocks", "cash", "cash", "other", "realEstate",
+        "metals", "other", "other", None,
+    ]  # fmt: skip
+    assert projections.allocation_class(s, part("loan", "5", type="real-estate")) is None
 
 
 def test_the_dashboard_and_a_portfolio_show_the_allocation_of_what_they_hold(server, jane):
