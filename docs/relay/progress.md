@@ -1252,3 +1252,7 @@ Doubts:
   year) would list the nearest year's figures (`of_year`, `figures` fall back) beside a `shipped`
   of none for every row; no release drops a year today, so mutmut_13/15 are queued `remove:`.
 - The proof took about 48 minutes (12:13 AM to 1:01 AM).
+
+## Split
+
+On Dec 3 the coordinator split this lane: batches 33 to 43 (giving, loans) moved to lane 9 (branch `h1-29-lane-9`, proofs on EpiphanySoft). This lane does 25 to 32, then 44 and 45 (options), skipping 33 to 43.
