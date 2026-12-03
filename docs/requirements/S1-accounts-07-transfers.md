@@ -14,7 +14,8 @@
       wallet and an exchange, two wallets): a transfer out and a transfer in of the same
       instrument and quantity (bitcoin's less the network fee), within days, are
       **proposed** as a pair, on each account's Overview, and the owner confirms or rejects
-      it; a rejected pair isn't proposed again. Between two of the owner's wallets both sides
+      it; a rejected pair isn't proposed again, and a line of no quantity, or a quantity of 0,
+      never is. Between two of the owner's wallets both sides
       are one transaction on the chain: they pair by its transaction id, whatever their dates,
       and two different transaction ids never pair; the days apply where a side has no
       transaction on the chain (an exchange's or a brokerage's line). A change of date, such
