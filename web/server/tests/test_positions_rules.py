@@ -143,6 +143,34 @@ def test_contracts_bought_or_sold_again_add_to_the_trade_and_its_premium(jane):
     ]  # fmt: skip
 
 
+def test_a_buy_to_close_adds_to_the_trade_and_a_sale_to_close_takes_from_it_either_way_held(
+    jane,
+):
+    """S3.9.1: a buy, to open or to close, adds a contract to the trade and a sale takes one,
+    whichever way the trade is held: with a trade recorded late, before them, the account holds
+    a contract both ways, and a close takes the lot on its own side, leaving the trade open on
+    the late one's side as Positions holds it."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    _option(jane, brk, "buy-to-open", "2026-09-05", "1.00")
+    _option(jane, brk, "sell-to-close", "2026-09-06", "2.00")
+    _option(jane, brk, "sell-to-open", "2026-09-05", "1.00", right="call", strike="500")
+    _option(jane, brk, "buy-to-close", "2026-09-06", "2.00", right="call", strike="500")
+    _option(jane, brk, "sell-to-open", "2026-09-01", "3.00", contracts="2")
+    _option(jane, brk, "buy-to-open", "2026-09-01", "3.00", right="call", strike="500",
+            contracts="2")  # fmt: skip
+    assert _trades(jane) == [
+        ("MSFT 20NOV26 480 P", "short", "2.0", "2026-09-01", None, None, "798.70", "100.65",
+         None, "96000.00", None, None),
+        ("MSFT 20NOV26 500 C", "long", "2.0", "2026-09-01", None, None, "99.35", "801.30",
+         None, "801.30", None, None),
+    ]  # fmt: skip
+    held = jane.get("/ui/api/positions", params={"kind": "options"}).json()["open"]
+    assert sorted((r["symbol"], r["side"], r["quantity"]) for r in held) == [
+        ("MSFT 20NOV26 480 P", "short", "-2.0"),
+        ("MSFT 20NOV26 500 C", "long", "2.0"),
+    ]
+
+
 # ---- Through an adjustment (S3.10.4) ----
 
 
