@@ -556,6 +556,25 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
     }
 
 
+# The fields a kind of donation has beyond those every kind has (S7.9.3): goods are given,
+# not paid for, and a grant is paid by its fund.
+KIND_FIELDS = {
+    "fromAccountId": ("cash", "securities", "qcd", "daf-contribution"),
+}
+
+
+def _not_of_kind(body: DonationIn) -> list[FieldError]:
+    """Each field sent that the donation's kind doesn't have: refused at it, never taken and
+    dropped (R3.11)."""
+    if body.kind not in giving.KINDS:
+        return []
+    return [
+        FieldError(f, "not-of-kind", "This type of donation doesn't have it.")
+        for f, kinds in KIND_FIELDS.items()
+        if body.kind not in kinds and getattr(body, f) not in (None, "")
+    ]
+
+
 def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> Donation:
     e = []
     if body.kind not in giving.KINDS:
@@ -574,6 +593,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
         e.append(FieldError("description", "description-missing", "What was given."))
+    e += _not_of_kind(body)
     if e:
         raise Problem(422, e[0].code, e[0].message, e)
     org = None
@@ -624,16 +644,17 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         if not t.categoryId and body.kind == "cash" and not _split(s, t.id):
             t.categoryId = _giving_category(s)
     elif body.fromAccountId:
+        # Cash, a QCD or a contribution: only these are paid from an account.
         a = _paid_from(s, c, owner, body.fromAccountId)
-        cat = _giving_category(s) if body.kind in ("cash", "qcd") else None
-        out = _txn(s, c, a.id, body.date, "withdrawal", -values["amount"], to, categoryId=cat)
+        if fund is None:  # cash or a QCD, filed under Giving
+            out = _txn(s, c, a.id, body.date, "withdrawal", -values["amount"], to,
+                       categoryId=_giving_category(s))  # fmt: skip
+        else:  # into the donor-advised fund: a transfer
+            out = _txn(s, c, a.id, body.date, "transfer", -values["amount"], to)
+            into = _txn(s, c, fund.id, body.date, "transfer", values["amount"], a.name)
+            out.transferId, into.transferId = into.id, out.id
         values["transactionId"] = out.id
         values["fromAccountId"] = a.id
-        if body.kind == "daf-contribution" and fund is not None:
-            into = _txn(s, c, fund.id, body.date, "transfer", values["amount"], a.name)
-            out.kind = "transfer"
-            out.categoryId = None
-            out.transferId, into.transferId = into.id, out.id
     elif body.kind == "daf-grant" and fund is not None:
         out = _txn(s, c, fund.id, body.date, "withdrawal", -values["amount"], to)
         values["transactionId"] = out.id

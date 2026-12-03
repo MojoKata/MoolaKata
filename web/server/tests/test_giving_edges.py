@@ -1207,19 +1207,15 @@ def test_only_a_grant_says_whether_it_was_paid(jane):
 
 
 @pytest.mark.parametrize("kind", ["goods", "daf-grant"])
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: goods and a grant take an account they were paid from, a field their"
-    " kind doesn't have, and draw money from it (R3.11, GH #755)",
-)
 def test_goods_and_a_grant_name_no_account_they_were_paid_from(jane, kind):
-    """R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field;
-    goods are given, not paid for (S7.9.3), and a grant is paid by its fund."""
+    """R3.11 (GH #755, #759): a save sending a field its kind doesn't have is refused at that
+    field; goods are given, not paid for (S7.9.3), and a grant is paid by its fund. Nothing is
+    drawn from the account."""
     food = org(jane, "Food Bank")
     bank = new_account(jane, name="Checking")
     fund = new_account(jane, name="Giving fund", type="daf")
     own = {"description": "A sofa"} if kind == "goods" else {"dafAccountId": fund["id"]}
     r = make(jane, "Dnatn", date="2026-04-01", kind=kind, organisationId=food["id"],
              fromAccountId=bank["id"], amount="300", **own)  # fmt: skip
-    assert r.status_code == 422, r.text
-    assert r.json()["errors"][0]["field"] == "fromAccountId"
+    refused(r, "fromAccountId", "not-of-kind", "This type of donation doesn't have it.")
+    assert jane.get(f"/ui/api/transactions?account={bank['id']}").json()["items"] == []
