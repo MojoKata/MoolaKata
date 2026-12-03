@@ -237,8 +237,9 @@ def _check(
 
 def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldError]:
     """Retirement's people (S6.2.1, S10.10): each a household person the user sees, or one it
-    named already; each birth year set, never stood in for (R3.11). Then its end of saving,
-    which their birth years place, before retirement (S6.1.2)."""
+    named already; each birth year set, never stood in for (R3.11). Then its horizon and its
+    end of saving, which their birth years place: the horizon at or after retirement, the end
+    of saving before it (S6.2.1, S6.1.2)."""
     from .. import people
 
     errors, rows = [], []
@@ -254,12 +255,17 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
                                      projections.no_birth_year(row)))  # fmt: skip
         else:
             rows.append({"birthYear": row.birthYear, "retireAge": p.get("retireAge")})
-    until = inputs.get("until")
-    if errors or not isinstance(until, dict):
+    if errors:
         return errors
     # The household retires when the last of them does (S6.4.2.1); the inputs' check has
     # made each age a whole number, an until's person one of them, its date a date.
     retire = max(r["birthYear"] + int(r["retireAge"]) for r in rows)
+    # Its horizon is the youngest's age (S6.2.1), never before the household retires.
+    if max(r["birthYear"] for r in rows) + int(inputs["horizonAge"]) < retire:
+        errors.append(FieldError("inputs.horizonAge", "input-invalid", "At retirement or later."))
+    until = inputs.get("until")
+    if not isinstance(until, dict):
+        return errors
     if "age" in until:
         if rows[until["person"]]["birthYear"] + until["age"] > retire:
             errors.append(FieldError("inputs.until.age", "input-invalid", "Before retirement."))

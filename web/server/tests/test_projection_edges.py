@@ -2608,6 +2608,8 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
         ({"until": {"age": 63, "person": 0}}, "until.age", BAD, "Before retirement."),
         ({"until": {"date": "2041-01-01"}}, "until.date", BAD, "Before retirement."),
+        # Her horizon is an age at her retirement or later: 61 is 2040.
+        ({"horizonAge": 61}, "horizonAge", BAD, "At retirement or later."),
         # An end of saving that isn't a group is refused whole, though it names a key.
         ({"until": ["age"]}, "until", BAD, "An age or a date."),
         ({"until": {"age": -1, "person": 0}}, "until.age", BAD, "Between 0 and 120."),
@@ -3018,7 +3020,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
 @pytest.mark.parametrize(
     ("born", "horizon", "retire_index", "saving", "years"),
     [
-        (1940, 60, 1, 0, 2),  # retired long since, past the horizon: this year and the next
+        (1940, 62, 1, 0, 2),  # retired long since, past the horizon: this year and the next
         (1966, 95, 2, 1, 36),  # retiring in 2028: saving this year only
         (1979, 95, 15, 14, 49),
     ],
@@ -3211,11 +3213,27 @@ def test_a_model_with_cases_draws_its_bear_base_and_bull(server, jane, closes, m
     assert set(_stack(jane, model)["result"]["scenarios"]) == {"bear", "base", "bull"}
 
 
+def test_a_horizon_at_retirement_is_taken(jane):
+    """S6.2.1: a horizon is an age at the household's retirement or later: at it, the fan
+    ends the year it retires, and the balance at retirement is its last median."""
+    res = made(_retire(jane, horizonAge=62))["result"]  # born 1979: 2041, retiring 2041
+    assert res["years"][-1] == 2041 and res["answer"]["retireYear"] == 2041
+    assert res["answer"]["atRetirement"] == res["percentiles"]["50"][-1]
+
+
 def test_a_retirement_past_its_horizon_gives_the_median_at_the_horizon(jane):
-    """S6.2.1: the answer's balance at retirement is the median the year the household
-    retires; a horizon age before that, the fan ends first, and it is the fan's last."""
-    res = made(_retire(jane, horizonAge=60))["result"]  # born 1979: 2039, retiring 2041
-    assert res["years"][-1] == 2039 and res["answer"]["retireYear"] == 2041
+    """S6.2.1, S10.10: the answer's balance at retirement is the median the year the household
+    retires. Its people's birth years are read live, so a horizon at retirement when saved may
+    fall before it once one changes: the fan then ends first, and that is its last median."""
+    kid = made(make(jane, "Persn", name="Kid Doe", sex="female", birthYear=2009))
+    # Jane, born 1979, retires at 90 in 2069; the youngest, born 2009, is 60 in 2069.
+    p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 90},
+                                   {"personId": kid["id"], "retireAge": 60}],
+                     horizonAge=60))  # fmt: skip
+    assert p["result"]["years"][-1] == 2069
+    saved(change(jane, "Persn", kid, birthYear=1989))  # 60 in 2049
+    res = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert res["years"][-1] == 2049 and res["answer"]["retireYear"] == 2069
     assert res["answer"]["atRetirement"] == res["percentiles"]["50"][-1]
     assert res["percentiles"]["50"][-1] != res["percentiles"]["50"][-2]
 

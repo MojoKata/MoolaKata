@@ -96,7 +96,8 @@ Your partner's, for a couple, as yours: **default** fills in 65; left blank, it 
 ## Runs to age {#horizon-age}
 
 The age it runs to, of the youngest of the people in it: the answer is the chance the money lasts
-until then. From 60 to 120: **default** fills in 95. Left blank, it is refused.
+until then. From 60 to 120, and at the household's retirement or later: **default** fills in 95.
+Left blank, it is refused.
 
 ## Contribution per year {#contribution}
 

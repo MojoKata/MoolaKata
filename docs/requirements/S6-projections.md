@@ -39,7 +39,8 @@
       balance) set against **other income**: Social Security, a pension, each with its name,
       whose it is, the age it starts at, its amount a month, and whether it rises with
       inflation, added and removed as rows. The answer: the **chance the money lasts** to the
-      horizon (age 95 by default), and the balance by age.
+      horizon (the youngest's age, 95 by default, at the household's retirement or later),
+      and the balance by age.
    2. **Education**, for one beneficiary, built on their 529 accounts (S1.8). The beneficiary's
       birth year and the age school starts give the first year of school, which starts on
       Sep 1; contributions go on until then. A birth year not set is refused at Save, by name,
