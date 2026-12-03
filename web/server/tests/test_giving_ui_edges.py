@@ -241,12 +241,14 @@ def test_a_donations_notes_change_after_the_fact_and_blank_ones_are_none(jane):
 
 
 def test_only_a_grant_from_a_fund_is_paid_or_not(jane):
-    """S7.9.2: a grant's paid tick changes after the fact; a cash gift has none to change, and
-    a grant's change that leaves the tick unsaid keeps it."""
+    """S7.9.2: a grant's paid tick changes after the fact; a cash gift has none, refused at it
+    when a change sends one (R3.11, GH #755), and a grant's change that leaves the tick unsaid
+    keeps it."""
     food = org(jane, "Food Bank")
     d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
                   amount="30"))  # fmt: skip
-    assert saved(change(jane, "Dnatn", d, granted=True))["granted"] is None
+    refused(change(jane, "Dnatn", d, granted=True), "granted", "not-of-kind",
+            "This type of donation doesn't have it.")  # fmt: skip
     fund = new_account(jane, name="Giving fund", type="daf")
     g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organisationId=food["id"],
                   dafAccountId=fund["id"], amount="300", granted=True))  # fmt: skip
@@ -265,12 +267,17 @@ def test_a_donation_to_an_organisation_since_deleted_still_changes_after_the_fac
 
 
 def test_a_contribution_into_a_fund_is_given_to_no_organisation(jane):
-    """S7.9.3: money put into one's donor-advised fund goes to no organisation yet; a change
-    naming one leaves it with none."""
+    """S7.9.3: money put into one's donor-advised fund goes to no organisation yet: one named
+    is refused at it, when recorded and when changed (the walk of Dec 3, R3.11)."""
     food = org(jane, "Food Bank")
     fund = new_account(jane, name="Giving fund", type="daf")
     bank = new_account(jane, name="Checking")
-    d = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-contribution",
-                  dafAccountId=fund["id"], fromAccountId=bank["id"], amount="400"))  # fmt: skip
-    d = saved(change(jane, "Dnatn", d, organisationId=food["id"]))
-    assert d["organisationId"] is None
+    into = {"kind": "daf-contribution", "dafAccountId": fund["id"], "amount": "400"}
+    words = "This type of donation doesn't have it."
+    r = make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"],
+             organisationId=food["id"], **into)  # fmt: skip
+    refused(r, "organisationId", "not-of-kind", words)
+    d = made(make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"], **into))
+    refused(change(jane, "Dnatn", d, organisationId=food["id"]), "organisationId",
+            "not-of-kind", words)  # fmt: skip
+    assert saved(change(jane, "Dnatn", d, notes="Thanked"))["organisationId"] is None

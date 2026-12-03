@@ -1048,11 +1048,6 @@ def test_shares_into_a_fund_arrive_as_shares_in_from_their_account_with_the_lots
     assert _basis_missing(jane) == [("2 lots without a cost basis", 2)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a gift of shares to an organisation takes and keeps a donor-advised"
-    " fund, a field its kind doesn't have (R3.11, GH #755)",
-)
 def test_a_gift_of_shares_to_an_organisation_names_no_fund(jane):
     """R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field;
     shares given to an organisation (S7.9.3) go to it, not into a donor-advised fund."""
@@ -1062,8 +1057,7 @@ def test_a_gift_of_shares_to_an_organisation_names_no_fund(jane):
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organisationId=food["id"],
              dafAccountId=fund["id"], fromAccountId=brk["id"], lotId=lot["lotId"],
              quantity="2", amount="600")  # fmt: skip
-    assert r.status_code == 422, r.text
-    assert r.json()["errors"][0]["field"] == "dafAccountId"
+    refused(r, "dafAccountId", "not-of-kind", "This type of donation doesn't have it.")
 
 
 # ---- What recording a donation takes and makes (S7.9.1, S7.9.2, S7.9.3, R3.11) ----
@@ -1191,19 +1185,42 @@ def test_a_gift_of_shares_names_the_lot_they_come_from(jane):
     refused(r, "lotId", "lot-missing", "The lot the shares come from.")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a donation other than a grant takes and drops `granted`, a field its"
-    " kind doesn't have (R3.11, GH #755)",
-)
 def test_only_a_grant_says_whether_it_was_paid(jane):
     """R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field;
     only a grant is paid by its fund later (S7.9.2)."""
     food = org(jane, "Food Bank")
     r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
              amount="50", granted=True)  # fmt: skip
-    assert r.status_code == 422, r.text
-    assert r.json()["errors"][0]["field"] == "granted"
+    refused(r, "granted", "not-of-kind", "This type of donation doesn't have it.")
+
+
+@pytest.mark.parametrize(
+    "kind,field",
+    [
+        ("daf-contribution", "organisationId"),
+        ("cash", "dafAccountId"),
+        ("daf-grant", "lotId"),
+        ("qcd", "quantity"),
+        ("cash", "description"),
+    ],
+)
+def test_a_field_a_donations_type_doesnt_have_is_refused_at_it(jane, kind, field):
+    """R3.11 (GH #755): a contribution goes to no organisation yet (the walk of Dec 3), only a
+    contribution and a grant name a fund, shares come only from a lot given or put into a
+    fund, and only goods are described (S7.9.3): each sent with another type is refused at it,
+    with every other refusal found."""
+    food = org(jane, "Food Bank")
+    fund = new_account(jane, name="Giving fund", type="daf")
+    brk, _, lot = _bought(jane)
+    own = {"organisationId": food["id"]} if kind != "daf-contribution" else {}
+    if kind.startswith("daf-"):
+        own["dafAccountId"] = fund["id"]
+    sent = {"organisationId": food["id"], "dafAccountId": fund["id"], "lotId": lot["lotId"],
+            "quantity": "2", "description": "A sofa"}[field]  # fmt: skip
+    r = make(jane, "Dnatn", date="2026-04-01", kind=kind, amount="50",
+             **{**own, field: sent})  # fmt: skip
+    refused(r, field, "not-of-kind", "This type of donation doesn't have it.")
+    assert [e["field"] for e in r.json()["errors"]] == [field]
 
 
 @pytest.mark.parametrize("kind", ["goods", "daf-grant"])

@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, giving, ids, receipts
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..ledger.lots import long_term as held_long
 from ..store.entities.accounts import (
     Account,
@@ -478,9 +478,12 @@ def _paid_from(
     return a
 
 
-def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
-    """Shares from a lot: they leave the account without realizing a gain (S7.9.3); held over
-    a year, the deduction is their market value, else the lesser of that and their basis."""
+def _shares_given(
+    s, c: Caller, owner: str, body: DonationIn, to: str, fund: Account | None
+) -> dict:
+    """Shares from a lot: they leave the account without realizing a gain (S7.9.3), into the
+    donor-advised fund for a contribution; held over a year, the deduction is their market
+    value, else the lesser of that and their basis."""
     a = _paid_from(s, c, owner, body.fromAccountId or "")
     lot = s.get(Lot, body.lotId or "")
     if lot is None or lot.accountId != a.id or lot.deleted:
@@ -519,11 +522,11 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
         lotMethod="specific",
     )
     s.add(LotPick(saleId=out.id, lotId=lot.id, quantity=qty, createdAt=clock.now()))
-    if body.kind == "daf-contribution" and body.dafAccountId:
+    if fund is not None:
         into = _txn(
             s,
             c,
-            body.dafAccountId,
+            fund.id,
             body.date,
             "transfer-in",
             Decimal(0),
@@ -534,7 +537,7 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
         s.add(
             Lot(
                 id=ids.new_id("Lot"),
-                accountId=body.dafAccountId,
+                accountId=fund.id,
                 instrumentId=lot.instrumentId,
                 transactionId=into.id,
                 acquiredOn=lot.acquiredOn,
@@ -556,22 +559,30 @@ def _shares_given(s, c: Caller, owner: str, body: DonationIn, to: str) -> dict:
     }
 
 
-# The fields a kind of donation has beyond those every kind has (S7.9.3): goods are given,
-# not paid for, and a grant is paid by its fund.
+# The fields a kind of donation has beyond those every kind has (S7.9.3): a contribution goes
+# to no organisation yet; only it and a grant name a fund; goods are given, not paid for, and
+# a grant is paid by its fund; shares come from a lot, given or put into the fund; only goods
+# are described, and only a grant is paid later (S7.9.2).
 KIND_FIELDS = {
+    "organisationId": ("cash", "goods", "securities", "qcd", "daf-grant"),
+    "dafAccountId": ("daf-contribution", "daf-grant"),
     "fromAccountId": ("cash", "securities", "qcd", "daf-contribution"),
+    "lotId": ("securities", "daf-contribution"),
+    "quantity": ("securities", "daf-contribution"),
+    "description": ("goods",),
+    "granted": ("daf-grant",),
 }
 
 
-def _not_of_kind(body: DonationIn) -> list[FieldError]:
+def _not_of_kind(body: DonationIn, kind: str) -> list[FieldError]:
     """Each field sent that the donation's kind doesn't have: refused at it, never taken and
-    dropped (R3.11)."""
-    if body.kind not in giving.KINDS:
+    dropped (R3.11), when recorded and when changed."""
+    if kind not in giving.KINDS:
         return []
     return [
         FieldError(f, "not-of-kind", "This type of donation doesn't have it.")
         for f, kinds in KIND_FIELDS.items()
-        if body.kind not in kinds and getattr(body, f) not in (None, "")
+        if kind not in kinds and getattr(body, f) not in (None, "")
     ]
 
 
@@ -593,7 +604,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
         e.append(FieldError("description", "description-missing", "What was given."))
-    e += _not_of_kind(body)
+    e += _not_of_kind(body, body.kind)
     if e:
         raise Problem(422, e[0].code, e[0].message, e)
     org = None
@@ -619,13 +630,13 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str | None = None) -> D
         "description": (body.description or "").strip() or None,
         "dafAccountId": fund.id if fund else None,
         "acknowledged": body.acknowledged,
-        "granted": body.granted if body.kind == "daf-grant" else None,
+        "granted": body.granted,
         "notes": body.notes or None,
         "amount": body.amount,
     }
     to = org.name if org else (fund.name if fund else "Donation")
     if body.lotId:
-        values.update(_shares_given(s, c, owner, body, to))
+        values.update(_shares_given(s, c, owner, body, to, fund))
     elif body.transactionId:
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
@@ -820,11 +831,12 @@ def _donation_update(ctx, d: Donation, body: DonationRecord) -> None:
         raise refuse(
             fixed[0], "donation-fixed", "Recorded, a donation changes only after the fact."
         )
+    refuse_all(_not_of_kind(body, d.kind))
     d.acknowledged = body.acknowledged
-    if d.kind == "daf-grant" and body.granted is not None:
+    if body.granted is not None:
         d.granted = body.granted
     d.notes = body.notes or None
-    if body.organisationId != current["organisationId"] and d.kind != "daf-contribution":
+    if body.organisationId != current["organisationId"]:
         d.organisationId = _org_of(s, d.ownerId, body.organisationId).id
     if body.receiptIds != current["receiptIds"]:
         receipts.keep_set(s, c.id, "donation", d.id, current["receiptIds"], body.receiptIds)
