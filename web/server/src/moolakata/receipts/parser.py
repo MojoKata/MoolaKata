@@ -181,10 +181,13 @@ def find_merchant(lines: list[str]) -> Field | None:
 
 
 def _words(name: str) -> frozenset[str]:
-    """A name's words as payees are compared: lower case, leaving out store numbers and words
-    of one or two letters (`#042`, `SF`)."""
+    """A name's words as payees are compared: case-folded, so a name printed in capitals is
+    the same words (*Straße*, *STRASSE*), leaving out store numbers and words of one or two
+    letters (`#042`, `SF`)."""
     return frozenset(
-        w for w in re.findall(r"[\w']+", name.lower()) if len(w) > 2 and not re.search(r"\d", w)
+        w
+        for w in re.findall(r"[\w']+", name.casefold())
+        if len(w) > 2 and not re.search(r"\d", w)
     )
 
 

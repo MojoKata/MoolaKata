@@ -230,6 +230,8 @@ def test_a_link_to_what_the_reader_cant_see_is_not_found_to_them(server, jane):
         # A word of two letters is passed over on either side, one of three counts.
         ("Mr Pho", "Pho Noodle House", 1.0),
         ("Pho Noodle House", "Mr Pho", 1.0),
+        # Case-folded: a name printed in capitals is the same words (See GH #747).
+        ("Straße Market", "STRASSE MARKET", 1.0),
     ],
 )
 def test_how_alike_two_payees_are_counts_the_shorters_words(a, b, alike):

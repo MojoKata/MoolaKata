@@ -594,8 +594,9 @@ def _alike(a: str | None, b: str | None) -> float:
     """0 to 1: how many of the shorter name's words the other has."""
     if not a or not b:
         return 0.0
-    wa = {w for w in a.lower().split() if len(w) > 2}
-    wb = {w for w in b.lower().split() if len(w) > 2}
+    # Case-folded, as a merchant's words are matched to a payee's (S9.8.2.5.3).
+    wa = {w for w in a.casefold().split() if len(w) > 2}
+    wb = {w for w in b.casefold().split() if len(w) > 2}
     if not wa or not wb:
         return 0.0
     return len(wa & wb) / min(len(wa), len(wb))

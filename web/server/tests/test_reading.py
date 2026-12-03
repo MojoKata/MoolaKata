@@ -226,9 +226,6 @@ def test_a_merchant_is_matched_to_a_payee_its_owner_has(read, payees, known):
     assert parser.known_payee(read, payees) == known
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: words are lower-cased, so ß is not SS in capitals"
-)
 def test_a_word_is_the_same_word_in_capitals_whatever_its_letters():
     """S9.8.2.5.3: the same words whatever the case; a receipt printed in capitals spells
     Straße STRASSE (See GH #747)."""
