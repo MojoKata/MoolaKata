@@ -1101,3 +1101,60 @@ Doubts:
   restates the model (`builtOn` is `Loose`, always a group) and could go (remove:), though no
   survivor of this batch is that clause alone.
 - The proof took about 53 minutes on MojoKata (9:16 PM to 10:09 PM).
+
+## Batch 23
+
+Files: `web/server/tests/test_projection_edges.py`. New tests:
+`test_a_rebaseline_keeps_the_fan_as_saved_and_is_logged_as_its_changers` (an active plan saved
+with new inputs and `rebaseline`: tracking's baseline is the saved fan, `baselineAt` the save's
+instant, and its activity row whole: kind, actor, subject kind and id, owner,
+`{"fields": ["inputs", "baseline"]}`), `test_a_projection_keeps_its_goal_refused_at_its_goal_saying_so`
+(field, code and words), `test_a_writer_chooses_only_among_the_accounts_shared_with_them`
+(naming only an account they aren't shared is refused, "Choose accounts."; naming one beside
+an account shared with them saves theirs and keeps the unshared one),
+`test_its_owner_sending_a_portfolio_without_its_id_is_refused`,
+`test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chosen` (saved as made,
+refused "Choose a portfolio."; moved onto a typed amount, built on it), with the helper
+`_on_my_portfolio`, and the bug test below. Nothing stubbed. The kept-people changes (25-32,
+97) are killed by `test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them`,
+added earlier in this relay; 121 by batch 22's baseline test.
+
+Counts (46): killed 43, standing 0, queued 3, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.projections.x__projection_update__mutmut_19`: remove: the `or "{}"` for
+  `inputs` is never read: a projection's inputs are always the stored text of a group, as
+  batch 22's `_projection_current` mutmut_16.
+- `moolakata.ui.projections.x__projection_update__mutmut_99`: remove: `_projection_current`
+  never reads its `ctx` (a parameter never read).
+- `moolakata.ui.projections.x__projection_update__mutmut_127`: equivalent: `compute`'s viewer
+  reaches only `base_of`, whose values are worked out over the owner's accounts whoever views;
+  a viewer other than the owner changes only what of the base is shown (`whole`, the label),
+  never the fan a re-baseline keeps.
+
+Also for the owner, found through mutmut_50/58/59 (killed):
+
+- bug: a projection built on a portfolio its owner no longer reads (deleted, or no longer
+  shared with them) is a 404 to its owner, and so is their whole projections list
+  (`GET /ui/api/projections`), though docs/schema.md says what it is built on "waits for its
+  owner to choose again". A save of it as made is still refused at `builtOn` ("Choose a
+  portfolio.", pinned). Test: `test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read`
+  (xfail strict, deleted and unshared). Needs an issue.
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): 43
+killed, the 3 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47034748424`: killed 43, survived 3 (the 3 queued).
+
+Doubts:
+
+- The writer test names an account they aren't shared (sent in a crafted save: they are never
+  sent its id); that's the only data telling mutmut_76/77 apart, since the writer's scoped
+  session hides that account from `_check` either way.
+- An owner whose own accounts-built projection names an account since taken back from them
+  reads it (built on "no accounts", start 0), and saving it unchanged is refused "Choose
+  accounts." S6.1's "those that aren't [shared] stay as they are" may be read as covering an
+  owner too; not pinned here (no survivor needs it).
+- The proof took about 46 minutes (10:22 PM to 11:08 PM).
