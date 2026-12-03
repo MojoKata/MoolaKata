@@ -1498,8 +1498,9 @@ def test_a_chain_shows_its_used_addresses_and_the_ten_past_its_last_used_each_as
 
 
 def test_a_wallets_version_is_its_own_keys_alone(server, jane):
-    """S13.8.6: a wallet's keys carry one version, their own: it goes up with a key added, and
-    never with another wallet's keys."""
+    """S13.8.6: a wallet's keys carry one version, their own: it goes up with every change to
+    them, a key added, taken out or replaced by another, and never with another wallet's
+    keys."""
     one = new_account(jane, name="Cold storage", type="crypto-wallet")
     two = new_account(jane, name="Hot", type="crypto-wallet")
     saved(wallet(jane, one["id"], ZPUB))
@@ -1510,5 +1511,8 @@ def test_a_wallets_version_is_its_own_keys_alone(server, jane):
     before = version()
     saved(wallet(jane, two["id"], YPUB))
     assert version() == before
-    saved(wallet(jane, one["id"], f"{ZPUB}\n{XPUB}"))
-    assert version() > before
+    seen = [before]
+    for text in (f"{ZPUB}\n{XPUB}", ZPUB, XPUB, YPUB):  # added, taken out, replaced twice
+        saved(wallet(jane, one["id"], text))
+        seen.append(version())
+    assert seen == sorted(set(seen)), f"it went up with each change: {seen}"
