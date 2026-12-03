@@ -664,17 +664,12 @@ def test_a_cross_payment_is_given_back_net_and_never_more_than_either_account_is
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: Where the money is names an account taken out of the budget, "
-    "reserves still held there, as not shared to its owner",
-)
 def test_where_the_money_is_names_the_owners_account_reserves_are_held_in_once_taken_out(
     server, frozen
 ):
     """S7.10.4, S7.1.1: a budget's owner sees every account of theirs by name, an account
     reserves are held in too after it is taken out of the budget's accounts (S7.1.7): it is
-    theirs, never *an account not shared*."""
+    theirs, never *an account not shared* (See GH #719)."""
     c, acct, cat, b = setup_budget(server)
     ally = new_account(c, name="Ally", type="savings", mask="2222")
     assert budget_accounts(c, b, [acct["id"], ally["id"]]).status_code == 200

@@ -1165,11 +1165,15 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
                 srv, sb, mem, tr, budgets.lines(srv, sb), reserves.moves(srv, sb), m
             )
             owed = {a.id: _card_month(srv, a, m) for a in rows if a.type == "credit-card"}
+        # Every account the view names: one reserves are still held in after it left the
+        # budget's accounts (S7.1.7) is named to whoever may see it, as any other (S7.1.1).
         names = _names(
             s,
             c.id,
             {a.id for a in rows}
-            | {x for r in roles.values() for x in (r.paidFromId, r.movedFromId)},
+            | {x for r in roles.values() for x in (r.paidFromId, r.movedFromId)}
+            | {h.accountId for h in held}
+            | {y for h in held for x in h.between for y in (x.fromId, x.toId)},
         )
 
         def named(account_id: str | None) -> str | None:
