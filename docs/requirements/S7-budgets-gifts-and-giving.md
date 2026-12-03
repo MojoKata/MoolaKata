@@ -375,8 +375,11 @@
        MoolaKata moves no money: the transfer made at the bank arrives with an import and
        pairs by S1.7, and the account reads backed. A savings account with sub-accounts can
        give each reserve its own, exact. A reserve held nowhere reads *in the budget's
-       accounts*. Only the active budget says what to move (S7.12.2); a scenario shows its
-       own figures.
+       accounts*. Each of the budget's cards shows there what it owes at the month's end, what
+       was paid into it that month, and its interest and fees, net of what of them is given
+       back in the month it is given back, so below nothing when more is given back than
+       charged. Only the active budget says what to move (S7.12.2); a scenario shows its own
+       figures.
     5. **Landed money**: money that arrives in an account reserves are held in other than by
        a transfer from the budget's accounts, and not in a reserve's category (its interest, a
        paycheck split into it, a transfer from an account the budget doesn't count; a refund in

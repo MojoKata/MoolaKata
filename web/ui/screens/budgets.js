@@ -1165,7 +1165,7 @@ function WhereMoneyIs({ b, month }) {
           )}</span></div>
           <div class="list-item"><span class="grow dim">Paid this month</span><span
             class="amt">${money(c.paid)}</span></div>
-          ${dec(c.charges).gt(0)
+          ${!dec(c.charges).isZero()
             ? html`<div class="list-item"><span class="grow dim">Interest and fees</span><span
               class="amt">${money(c.charges)}</span></div>`
             : null}

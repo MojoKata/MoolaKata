@@ -1270,7 +1270,8 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
 
 def _card_month(s, a: Account, month: dt.date) -> dict:
     """What a card owes at the month's end, what was paid in the month, and its interest and
-    fees."""
+    fees, net of any given back in the month it is given back, so below nothing when more is
+    given back than charged (S7.10.4)."""
     from ..store.repos import ledger
 
     end = budgets.month_end(month)
@@ -1290,7 +1291,7 @@ def _card_month(s, a: Account, month: dt.date) -> dict:
             (
                 t.amount
                 for t in txns
-                if t.amount < 0 and (t.kind in ("interest", "fee") or t.categoryId in fees)
+                if t.kind in ("interest", "fee") or t.categoryId in fees
             ),
             Decimal(0),
         ),

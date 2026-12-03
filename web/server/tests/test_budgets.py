@@ -1744,16 +1744,18 @@ def test_trends_run_twelve_months_to_the_last_by_default(unscoped):
 def test_a_cards_month_is_what_it_owes_at_the_end_its_payments_and_its_interest_and_fees(unscoped):
     """S7.10.4, S7.1.6: Where the money is shows each card's balance owed at the month's end;
     what was paid into it that month, its payments (money in by transfer, a refund none); and
-    its charges that month, money out as interest, a fee or in *Fees and charges*, never a
-    purchase. Only the card's own transactions from the month's first day to its last, none
-    deleted, count. Worked out unscoped, as the view reads it, so no access view hides a row.
-    Every figure is money, a Decimal, even when nothing counts."""
+    its charges that month, interest, a fee or in *Fees and charges*, never a purchase, net of
+    what of them is given back that month, below nothing when more is given back than charged.
+    Only the card's own transactions from the month's first day to its last, none deleted,
+    count. Worked out unscoped, as the view reads it, so no access view hides a row. Every
+    figure is money, a Decimal, even when nothing counts."""
     s, owner = unscoped
     fees = s.scalars(select(Category.id).where(Category.builtIn == "fees")).one()
     dining = Category(id=ids.new_id("Cat"), name="Dining", kind="expense")
     s.add(dining)
     acct = {}
-    for name, kind in (("Checking", "checking"), ("Visa", "credit-card"), ("Amex", "credit-card")):
+    for name in ("Checking", "Visa", "Amex", "Discover"):
+        kind = "checking" if name == "Checking" else "credit-card"
         acct[name] = Account(id=ids.new_id("Acct"), ownerId=owner, name=name, type=kind)
         s.add(acct[name])
     s.flush()
@@ -1783,7 +1785,7 @@ def test_a_cards_month_is_what_it_owes_at_the_end_its_payments_and_its_interest_
     txn(visa, oct_(12), "10.00", category=dining.id)  # a refund: owed less, never a payment
     txn(visa, oct_(15), "-25.00", kind="fee")  # a fee, in no category
     txn(visa, oct_(18), "-7.00", category=fees)  # a charge in Fees and charges
-    txn(visa, oct_(19), "0.50", category=fees)  # a fee given back: owed less, no charge less
+    txn(visa, oct_(19), "0.50", category=fees)  # a fee given back: owed less, charges less
     txn(visa, oct_(25), "1.00", paid=True)  # a payment of exactly a dollar
     txn(visa, oct_(26), "60.00", paid=True, gone=True)  # deleted: nothing
     txn(visa, oct_(27), "-9.00", kind="fee", gone=True)  # deleted: nothing
@@ -1793,11 +1795,15 @@ def test_a_cards_month_is_what_it_owes_at_the_end_its_payments_and_its_interest_
     txn(chk, oct_(5), "-5.00", kind="fee")  # Checking's own fee: not the card's
 
     got = _card_month(s, visa, OCT1)
-    # 300 + 100 - 10 + 25 + 7 - 0.50 + 3.10 owed, less 41 paid.
+    # 300 + 100 - 10 + 25 + 7 - 0.50 + 3.10 owed, less 41 paid; 25 + 7 - 0.50 + 3.10 charged.
     assert got == {"owed": Decimal("383.60"), "paid": Decimal("41.00"),
-                   "charges": Decimal("35.10")}  # fmt: skip
+                   "charges": Decimal("34.60")}  # fmt: skip
     # A card with nothing that month: what it owed before, nothing paid, no charges.
     txn(acct["Amex"], dt.date(2026, 9, 3), "-12.00", category=dining.id)
     got = _card_month(s, acct["Amex"], OCT1)
     assert got == {"owed": 12, "paid": 0, "charges": 0}
     assert all(type(v) is Decimal for v in got.values()), got
+    # September's interest given back in October: October's charges are below nothing.
+    txn(acct["Discover"], dt.date(2026, 9, 30), "-2.00", kind="interest")
+    txn(acct["Discover"], oct_(4), "2.00", kind="interest")
+    assert _card_month(s, acct["Discover"], OCT1)["charges"] == Decimal("-2.00")
