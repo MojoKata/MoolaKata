@@ -407,6 +407,7 @@ def learn(
         "skip": ignoring(list((layout or {}).get("skip", [])), list(remember), list(forget)),
     }
     for r in kept:
-        if r.section:
+        # A line of 0.00 has no sign to teach: it neither turns a section nor teaches one.
+        if r.section and r.amount:
             out["signs"][r.section] = 1 if r.amount > 0 else -1
     return out

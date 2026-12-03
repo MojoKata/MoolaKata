@@ -204,12 +204,9 @@ def test_a_layout_keeps_what_it_learned_and_takes_each_kept_sections_sign():
     }
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: a kept line of 0.00 teaches its section money out"
-)
 def test_a_kept_line_of_nothing_teaches_its_section_no_sign():
     """S1.3.3.4: a section's sign is the sign its kept lines had; a line of 0.00 has none, so it
-    neither turns a section learned before nor teaches a new one."""
+    neither turns a section learned before nor teaches a new one (#718)."""
     row = statements.StatementRow
     day = dt.date(2026, 9, 3)
     kept = [
