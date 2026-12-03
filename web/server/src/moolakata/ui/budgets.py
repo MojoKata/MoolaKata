@@ -1320,11 +1320,13 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
         raise refuse("fromCategoryId", "move-invalid", "Landed money comes from where it landed.")
     if m < budgets.month_of(t.date):
         raise refuse("month", "month-invalid", "The month it landed, or one after.")
-    held = {h.accountId: h for h in found}
-    h = held.get(t.accountId)
+    h = {x.accountId: x for x in found}.get(t.accountId)
+    if h is None:
+        # Money is landed only where reserves are held (S7.10.5).
+        raise refuse("transactionId", "no-reserve-held", "No reserve is held where it landed.")
     own = body.toCategoryId is None
-    free = next((x.free for x in h.unassigned if x.transactionId == t.id), None) if h else None
-    if free is None and h and own:
+    free = next((x.free for x in h.unassigned if x.transactionId == t.id), None)
+    if free is None and own:
         # A transfer in from the budget's accounts, kept as the account's own (S7.10.4).
         free = next(
             (x.free for x, kept in h.transfers if x.transactionId == t.id and not kept), None

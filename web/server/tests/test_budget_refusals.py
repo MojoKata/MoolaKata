@@ -500,6 +500,7 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
 
 NO_MONEY_LANDED = ("transactionId", "not-found", "No such money landed.")
 NOT_UNASSIGNED = ("amount", "amount-invalid", "No more than is unassigned of it.")
+NO_RESERVE_HELD = ("transactionId", "no-reserve-held", "No reserve is held where it landed.")
 
 
 def _held_in_ally(c, acct, cat, b):
@@ -515,8 +516,8 @@ def _held_in_ally(c, acct, cat, b):
 
 def test_landed_money_is_money_in_where_the_budget_counts_it_and_a_reserve_is_held(server, frozen):
     """S7.10.5, S7.3.5: landed money is money in, of a cent or more, in an account the budget
-    counts; landed where no reserve is held, or left out of the budget, none of it is
-    unassigned. Money landed of exactly a dollar is given whole."""
+    counts and a reserve is held in, refused at the transaction where none is; left out of the
+    budget, none of it is unassigned. Money landed of exactly a dollar is given whole."""
     c, acct, cat, b = setup_budget(server)
     ally, roof = _held_in_ally(c, acct, cat, b)
     other = new_account(c, name="Other", mask="3333")
@@ -526,7 +527,7 @@ def test_landed_money_is_money_in_where_the_budget_counts_it_and_a_reserve_is_he
 
     refused(landed(c, b, interest(other, "4.00"), {roof: "4.00"}), *NO_MONEY_LANDED)
     refused(landed(c, b, interest(ally, "0.00"), {roof: "1.00"}), *NO_MONEY_LANDED)
-    refused(landed(c, b, interest(acct, "4.00"), {roof: "4.00"}), *NOT_UNASSIGNED)
+    refused(landed(c, b, interest(acct, "4.00"), {roof: "4.00"}), *NO_RESERVE_HELD)
     left = c.get(f"/ui/api/transactions/{interest(ally, '4.00')['id']}").json()
     left = saved(change(c, "Txn", left, leftOutOf={"add": [b["id"]], "remove": []}))
     refused(landed(c, b, left, {roof: "4.00"}), *NOT_UNASSIGNED)
