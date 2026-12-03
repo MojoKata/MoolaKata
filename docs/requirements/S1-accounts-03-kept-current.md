@@ -15,7 +15,13 @@
       account that holds instruments the action, symbol, quantity, price and fees. A trade's
       cash takes the sign its action gives it (a buy's goes out, a sale's comes in) whatever
       sign the file writes, shares or coins moved in or out move no cash, and an asset in the
-      account's own currency is cash. The rows end at the first blank line below them: what
+      account's own currency is cash. A row is what its action says, else a deposit when its
+      amount is above 0 and a withdrawal otherwise; a written 0.00 is a $0 transaction, a
+      deposit when it is written in the credit column alone. A row of cash whose amount is
+      blank (or whose debit and credit both are) is refused, naming the row: a blank is never
+      read as 0. So is a row naming an instrument and a quantity whose action is blank or says
+      none of what a row can do (a buy, a sale, a reinvestment, shares moved in or out, a
+      split), since only its action says how it moves the shares. The rows end at the first blank line below them: what
       follows (a disclaimer, the time the file was downloaded) is left out, and the step says
       how many lines were. A security a CSV names by its symbol alone is a mutual fund when the
       symbol is five letters ending in X, a listed share when it is any other ticker, and in an
@@ -52,14 +58,18 @@
          UMB, Schwab Bank and card issuers lay them out. The period comes from a *Statement
          Period* or *Opening/Closing Date* line (else the first and last transaction); the
          balances from *Beginning/Opening/Previous* and *Ending/Closing/New Balance*; a
-         transaction is a line that starts with a date and ends in amounts. Its sign comes
+         transaction is a line that starts with a date and ends in amounts. A date written
+         without its year takes the year of the period's end, or of today for a statement
+         that names no period, and the year before for a month more than one past it (a
+         December line on a January statement). A line's sign comes
          from the running balance where there is one, else from an explicit sign (`-`,
          `( )`, `CR`), else from the section it is in (*Deposits and Other Credits*,
          *Withdrawals*, *Checks Paid*, *Purchases*, *Payments and Credits*), else from its
          words, and is then marked as guessed. Summary and daily-balance sections are left
          out. A card statement's figures are what is owed, and are turned to the account's
          side once; `CR` and `DR` already name the account's side (a payment is a credit),
-         and are not turned.
+         and are not turned. An amount written with both a minus (or brackets) and `CR` says
+         two signs: the statement is refused, naming its line.
       2. **Reading** uses the receipt reader's worker (S9.8.4), page by page as a receipt is
          read (S9.8.2.1): a page's text layer when it has one, else OCR of the page, one at a
          time, up to 30 scanned pages within five minutes (a receipt's three pages and one
@@ -86,7 +96,8 @@
          with checking and savings): the statement is split where each account's part
          begins, at a header naming the account (*Account Number*, *Account ending*, an
          account's name followed by its number), and each part is read as a statement of its
-         own. A part goes to the account whose last four digits (S1.1) its header shows, and
+         own, from the institution the whole statement names (a page's header repeating it
+         near a part's top names none). A part goes to the account whose last four digits (S1.1) its header shows, and
          to one the person chooses when none or several match; a part for an account
          MoolaKata doesn't hold can be left out. The parts are checked one after another in
          the same dialog, each against its own opening and closing balances, and nothing is

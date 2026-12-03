@@ -71,8 +71,9 @@
    8. **The action is kept** as typed, its transactions made from it: deleting the action, or
       one of its transactions, undoes it whole. One read from a broker's file is its
       transaction alone.
-5. **Dividends and interest**: qualified and ordinary dividends, reinvestment (a dividend plus
-   a buy), and capital-gain distributions, with the classification the 1099 will use. A
+5. **Dividends and interest**: qualified and ordinary dividends, reinvestment (the income
+   plus a buy: interest reinvested, a sweep's or a money market's, is interest, and any other
+   income a dividend), and capital-gain distributions, with the classification the 1099 will use. A
    capital-gain distribution is an investing account's alone: only a fund pays one, into the
    account that holds it.
 6. **Bank transactions** have a payee (normalised by **payee rules**), a category (S7.2), an

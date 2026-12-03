@@ -140,11 +140,13 @@ class Brokerage:
 
 
 def _figures(text: str) -> list[Decimal]:
-    """A position's figures: a bare whole number in a fund's name (*2045*) is not one, unless
-    the line has three or more numbers."""
+    """A position's figures, from where `_figures_start` puts them. A line of fewer than three
+    numbers none of which is written with a point or a comma has none: its numbers are a
+    fund's name's (*Target Retirement 2045 Trust*, its figures on the next line). Beside one
+    that is, the whole numbers are its whole shares (`Bond Fund 12 1,200.00`)."""
     raws = NUMBER.findall(text)
-    if len(raws) < 3:
-        raws = [r for r in raws if "." in r or "," in r]
+    if len(raws) < 3 and not any("." in r or "," in r for r in raws):
+        return []
     return _numbers(" ".join(raws))
 
 
@@ -172,7 +174,7 @@ def _numbers(text: str) -> list[Decimal]:
     for raw in NUMBER.findall(text):
         neg = raw.startswith("(") or raw.startswith("-")
         # NUMBER matched digits, so what is left is always a number.
-        v = Decimal(raw.strip("()$-").replace("$", "").replace(",", ""))
+        v = Decimal(raw.strip("()$-").replace(",", ""))
         out.append(-v if neg else v)
     return out
 
@@ -241,16 +243,17 @@ def _position(label: str, figures: list[Decimal], first: str, group: str = "") -
     return Position(label, symbol, cusip, qty, price, value, cost, cash)
 
 
-def _activity(line: str, lead, period_end, fallback_year) -> Activity | None:
-    day = _date_of(lead.groups(), period_end, fallback_year)
+def _activity(line: str, lead, anchor: dt.date) -> Activity | None:
+    day = _date_of(lead.groups(), anchor)
     if day is None:
         return None
     rest = line[lead.end() :]
     figures = _numbers(rest)
     if not figures:
         return None
+    # The figures are found in `rest`, so its first number is always there.
     first = NUMBER.search(rest)
-    description = re.sub(r"\s{2,}", " ", rest[: first.start()].strip(" .*")) if first else rest
+    description = re.sub(r"\s{2,}", " ", rest[: first.start()].strip(" .*"))
     amount = figures[-1]
     for kind, words in NOT_READ:
         if words.search(description):
@@ -287,7 +290,6 @@ def parse(lines: list[str], today: dt.date, layout: dict | None = None) -> Broke
     out.periodStart, out.periodEnd = _period(lines)
     out.institution = _institution(lines)
     out.summary = _summary(lines)
-    fallback_year = (out.periodEnd or today).year
     section = None
     pending: str | None = None  # a name whose figures are on the next line
     group = ""  # the heading over a run of positions: *Cash and Cash Investments*
@@ -305,10 +307,10 @@ def parse(lines: list[str], today: dt.date, layout: dict | None = None) -> Broke
                 continue
             start = _figures_start(line)
             figures = _figures(line[start:])
-            label = line[:start].strip() if figures else line
             if not figures:
                 pending = line[:120]
                 continue
+            label = line[:start].strip()
             if not label and pending:
                 label, line = pending, pending + " " + line
             elif pending and not SYMBOL.match(line) and not CUSIP.match(line):
@@ -323,7 +325,7 @@ def parse(lines: list[str], today: dt.date, layout: dict | None = None) -> Broke
             lead = LEAD_DATE.match(line)
             if not lead:
                 continue
-            a = _activity(line, lead, out.periodEnd, fallback_year)
+            a = _activity(line, lead, out.periodEnd or today)
             if a is None:
                 continue
             a.ignored = next((x for x in skip if a.description.lower().startswith(x)), None)

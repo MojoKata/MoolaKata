@@ -4,6 +4,7 @@ statements, with brokers' trades, positions and securities."""
 import datetime as dt
 import io
 from decimal import Decimal
+from xml.sax import saxutils
 
 from ofxtools.Parser import OFXTree
 
@@ -63,37 +64,50 @@ def _raw(text: str | None) -> dt.date | None:
     return dt.date(int(r[:4]), int(r[4:6]), int(r[6:8]))
 
 
+def _text(raw: str) -> str:
+    """A text as ofxtools gives it: with its entities unescaped (OFX 2.3), so a FITID written
+    `C&amp;1` is found as the row's `C&1`."""
+    return saxutils.unescape(raw, {"&nbsp;": " ", "&apos;": "'", "&quot;": '"'})
+
+
 class RawDates:
     """Every date in the file as the institution wrote it: ofxtools converts them to UTC,
     which moves an evening's date to the next day (S14.9.3). A transaction's is found
     by its FITID and its place among the rows with that FITID, since a file may repeat one;
-    the statement's own (its period, its balance's day) by where it sits."""
+    an option's expiry by its security's id; the statement's own (its period, its balance's
+    day) by where it sits."""
 
     def __init__(self, root) -> None:
         self.root = root
         self.rows: dict[tuple[str, int], dt.date] = {}
+        self.expiries: dict[str, dt.date] = {}
         seen: dict[str, int] = {}
         for el in root.iter():
+            if el.tag == "OPTINFO":
+                key = _text(el.findtext("SECINFO/SECID/UNIQUEID"))
+                self.expiries[key] = _raw(el.findtext("DTEXPIRE"))
             if el.tag not in ("STMTTRN", "INVTRAN"):
                 continue
             # ofxtools has checked each has its FITID and its date: a file without them is
             # refused before this reads it.
-            fitid = el.findtext("FITID")
+            fitid = _text(el.findtext("FITID"))
             n = seen[fitid] = seen.get(fitid, 0) + 1
             self.rows[(fitid, n)] = _raw(el.findtext("DTPOSTED") or el.findtext("DTTRADE"))
         self.taken: dict[str, int] = {}
 
-    def row(self, fitid: str, converted) -> dt.date | None:
-        """The next row's with this FITID, in the file's order."""
+    def row(self, fitid: str) -> dt.date:
+        """The next row's with this FITID, in the file's order: every row's is read above."""
         n = self.taken[fitid] = self.taken.get(fitid, 0) + 1
-        return self.rows.get((fitid, n)) or _day(converted)
+        return self.rows[(fitid, n)]
 
-    def at(self, path: str, converted) -> dt.date | None:
-        return _raw(self.root.findtext(path)) or _day(converted)
+    def expiry(self, key: str) -> dt.date:
+        """An option's expiry, by its security's id: ofxtools requires OPTINFO's DTEXPIRE."""
+        return self.expiries[key]
 
-
-def _day(value) -> dt.date | None:
-    return value.date() if isinstance(value, dt.datetime) else value
+    def at(self, path: str) -> dt.date | None:
+        """The statement's own date at `path`: ofxtools requires each one read here and refuses
+        one that doesn't start with its day (YYYYMMDD)."""
+        return _raw(self.root.findtext(path))
 
 
 def read(data: bytes) -> ParsedFile:
@@ -119,11 +133,12 @@ def read(data: bytes) -> ParsedFile:
         out.institution = ofx.signonmsgsrsv1.sonrs.fi.org
     except AttributeError:
         out.institution = None
-    out.accountNumber = getattr(st.account, "acctid", None)
+    # Every statement's account aggregate has its ACCTID: ofxtools requires it.
+    out.accountNumber = st.account.acctid
     name = type(st).__name__
     if name == "INVSTMTRS":
         out.accountKind = "investment"
-        _securities(ofx, out)
+        _securities(ofx, out, dates)
         _investment(st, out, dates)
     else:
         out.accountKind = "card" if name == "CCSTMTRS" else "bank"
@@ -135,24 +150,32 @@ def read(data: bytes) -> ParsedFile:
 def _bank(st, out: ParsedFile, dates: RawDates) -> None:
     tl = st.banktranlist
     if tl is not None:
-        out.coveredFrom = dates.at(".//BANKTRANLIST/DTSTART", tl.dtstart)
-        out.coveredTo = dates.at(".//BANKTRANLIST/DTEND", tl.dtend)
+        out.coveredFrom = dates.at(".//BANKTRANLIST/DTSTART")
+        out.coveredTo = dates.at(".//BANKTRANLIST/DTEND")
         for t in tl:
             out.rows.append(
                 Row(
-                    date=dates.row(t.fitid, t.dtposted),
+                    date=dates.row(t.fitid),
                     kind=BANK_KINDS.get(t.trntype, "deposit" if t.trnamt > 0 else "withdrawal"),
                     amount=t.trnamt,
                     fitId=t.fitid,
-                    payee=(t.name or (t.payee and t.payee.name) or None),
+                    payee=_payee(t),
                     memo=t.memo,
                 )
             )
     # ofxtools refuses a bank or card statement without its ledger balance.
-    out.balances.append((dates.at(".//LEDGERBAL/DTASOF", st.ledgerbal.dtasof), st.ledgerbal.balamt))
+    out.balances.append((dates.at(".//LEDGERBAL/DTASOF"), st.ledgerbal.balamt))
 
 
-def _securities(ofx, out: ParsedFile) -> None:
+def _payee(t) -> str | None:
+    """A row's payee: its NAME, or in its place its PAYEE aggregate's NAME (OFX 11.4.3). To
+    ofxtools an aggregate is a list, empty for PAYEE, so it is tested against None."""
+    if t.name:
+        return t.name
+    return t.payee.name if t.payee is not None else None
+
+
+def _securities(ofx, out: ParsedFile, dates: RawDates) -> None:
     # None when the file has no securities list; empty when it has one with nothing in it.
     seclist = ofx.seclistmsgsrsv1
     if not seclist:
@@ -162,7 +185,8 @@ def _securities(ofx, out: ParsedFile) -> None:
     }
     for s in ofx.securities:
         info = s.secinfo
-        cls = SEC_CLASSES.get(type(s).__name__, "other")
+        # ofxtools' securities list holds only these five aggregates.
+        cls = SEC_CLASSES[type(s).__name__]
         if cls == "mutual-fund" and info.secname and "money market" in info.secname.lower():
             cls = "money-market"
         cusip = info.secid.uniqueid if info.secid.uniqueidtype == "CUSIP" else None
@@ -171,8 +195,20 @@ def _securities(ofx, out: ParsedFile) -> None:
         if cls == "option":
             # A contract by its OCC ticker, or, when the file's ticker isn't one, by the terms
             # OPTINFO gives: the underlying it names, the right, the strike and the expiry.
-            symbol = occ_symbol(symbol) or occ_symbol(info.secname) or _occ_of(s, tickers) or symbol
-            multiplier = int(s.shperctrct) if getattr(s, "shperctrct", None) else None
+            symbol = (
+                occ_symbol(symbol)
+                or occ_symbol(info.secname)
+                or _occ_of(s, tickers, dates)
+                or symbol
+            )
+            # ofxtools requires SHPERCTRCT; a 0 is no count of shares and is refused, never
+            # read as the usual 100 (R3.11).
+            if not s.shperctrct:
+                raise ReadError(
+                    f"The option {symbol or info.secname} holds 0 shares a contract (its "
+                    "SHPERCTRCT). Fix the file, or record it on Positions."
+                )
+            multiplier = int(s.shperctrct)
         out.securities[info.secid.uniqueid] = Security(
             key=info.secid.uniqueid,
             symbol=symbol,
@@ -183,20 +219,22 @@ def _securities(ofx, out: ParsedFile) -> None:
         )
 
 
-def _occ_of(s, tickers: dict[str, str]) -> str | None:
-    under = getattr(s, "secid", None)
+def _occ_of(s, tickers: dict[str, str], dates: RawDates) -> str | None:
+    # ofxtools gives OPTINFO its underlying's SECID, None when the file names none.
+    under = s.secid
     root = tickers.get(under.uniqueid) if under is not None else None
     if not root or s.opttype not in ("CALL", "PUT") or not s.strikeprice or not s.dtexpire:
         return None
-    return occ(root, _day(s.dtexpire), s.opttype[0], s.strikeprice)
+    # The expiry as the file wrote it, never moved by a time zone (S14.9.3).
+    return occ(root, dates.expiry(s.secinfo.secid.uniqueid), s.opttype[0], s.strikeprice)
 
 
 def _investment(st, out: ParsedFile, dates: RawDates) -> None:
     tl = st.invtranlist
-    asof = dates.at(".//INVSTMTRS/DTASOF", st.dtasof)
+    asof = dates.at(".//INVSTMTRS/DTASOF")
     if tl is not None:
-        out.coveredFrom = dates.at(".//INVTRANLIST/DTSTART", tl.dtstart)
-        out.coveredTo = dates.at(".//INVTRANLIST/DTEND", tl.dtend)
+        out.coveredFrom = dates.at(".//INVTRANLIST/DTSTART")
+        out.coveredTo = dates.at(".//INVTRANLIST/DTEND")
         for t in tl:
             out.rows += _inv_rows(t, dates)
     if st.invposlist is not None:
@@ -206,7 +244,7 @@ def _investment(st, out: ParsedFile, dates: RawDates) -> None:
                 Position(
                     security=pos.secid.uniqueid,
                     # The units are the statement's, whatever day the price is from.
-                    asOf=asof or _day(pos.dtpriceasof),
+                    asOf=asof,
                     quantity=pos.units,
                     marketValue=pos.mktval,
                 )
@@ -221,16 +259,18 @@ def _inv_rows(t, dates: RawDates) -> list[Row]:
         return []
     if row.kind != "reinvest":
         return [row]
-    # A reinvestment is a dividend plus a buy (S2.5): the dividend row carries the income, and
-    # the buy carries none, so the income panel counts it once.
+    # A reinvestment is its income plus a buy (S2.5): the income row carries the income, and
+    # the buy carries none, so the income panel counts it once. Interest reinvested (a sweep's,
+    # a money market's) is interest; any other income, a dividend.
+    interest = t.incometype == "INTEREST"
     income = Row(
         date=row.date,
-        kind="dividend",
+        kind="interest" if interest else "dividend",
         amount=-row.amount,
         fitId=f"{row.fitId}-in",
         memo=row.memo,
         security=row.security,
-        dividendType=row.dividendType or "ordinary",
+        dividendType=None if interest else row.dividendType or "ordinary",
     )
     row.dividendType = None
     return [income, row]
@@ -241,15 +281,15 @@ def _inv_row(t, dates: RawDates) -> Row | None:
     if name == "INVBANKTRAN":
         s = t.stmttrn
         return Row(
-            date=dates.row(s.fitid, s.dtposted),
+            date=dates.row(s.fitid),
             kind=BANK_KINDS.get(s.trntype, "deposit" if s.trnamt > 0 else "withdrawal"),
             amount=s.trnamt,
             fitId=s.fitid,
-            payee=s.name,
+            payee=_payee(s),
             memo=s.memo,
         )
     tran = t.invtran
-    date = dates.row(tran.fitid, tran.dttrade)
+    date = dates.row(tran.fitid)
     base = {"date": date, "fitId": tran.fitid, "memo": tran.memo}
     sec = getattr(t, "secid", None)
     key = sec.uniqueid if sec is not None else None

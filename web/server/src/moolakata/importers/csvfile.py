@@ -213,16 +213,23 @@ def date_format(values: list[str]) -> str | None:
 
 
 def amount(text: str | None) -> Decimal | None:
-    """ "$1,234.56", "(12.00)", "-12.00", "12.00-" and "1.234,56" are all read."""
+    """ "$1,234.56", "(12.00)", "-12.00", "12.00-", "1.234,56" and "4,50" are all read."""
     if text is None:
         return None
     t = text.strip().replace("$", "").replace("USD", "").replace(" ", "").replace("−", "-")
     if not t or t in ("-", "--"):
         return None
-    negative = (t.startswith("(") and t.endswith(")")) or t.endswith("-")
+    if t.startswith("(") != t.endswith(")"):
+        # A bracket without its pair says no sign: not an amount, never read as one.
+        raise ReadError(f"{text!r} is not an amount")
+    negative = t.startswith("(") or t.endswith("-")
     t = t.strip("()").rstrip("-")
     if re.fullmatch(r"-?\d{1,3}(\.\d{3})+,\d+", t):
         t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d+,(\d{1,2}|\d{4,})", t):
+        # A comma groups thousands only before three digits: before any other count it can
+        # only be the decimal point, as in `1.234,56` (a semicolon-split file writes `4,50`).
+        t = t.replace(",", ".")
     t = t.replace(",", "")
     try:
         d = Decimal(t)
@@ -281,14 +288,18 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                 f"Row {n}: the date is not written as {mapping['dateFormat']}."
             ) from None
         try:
+            # Which side a $0 row's own column puts it on: money in for a credit alone.
+            side = 0
             if mapping.get("amount"):
-                value = amount(cell(r, "amount")) or Decimal(0)
+                written = amount(cell(r, "amount"))
+                value = written or Decimal(0)
             else:
-                value = (amount(cell(r, "credit")) or Decimal(0)) - abs(
-                    amount(cell(r, "debit")) or Decimal(0)
-                )
+                credit, debit = amount(cell(r, "credit")), amount(cell(r, "debit"))
+                written = credit if debit is None else debit
+                value = (credit or Decimal(0)) - abs(debit or Decimal(0))
+                side = (credit is not None) - (debit is not None)
             if negate:
-                value = -value
+                value, side = -value, -side
             running = amount(cell(r, "balance"))
             quantity = amount(cell(r, "quantity"))
             price = amount(cell(r, "price"))
@@ -298,13 +309,15 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
         symbol = (cell(r, "symbol") or "").upper() or None
         if symbol == "USD":
             symbol = None  # the account's own currency: cash, not an instrument
-        option = occ_symbol(symbol) if mapping.get("symbol") else None
+        if written is None and not symbol:
+            # A cash row's kind is its amount's sign, and a blank has none: never read as 0
+            # (R3.11). An instrument's row may move shares alone, with no cash.
+            raise ReadError(f"Row {n}: the amount is blank.")
+        option = occ_symbol(symbol)
         symbol = option or symbol
-        kind = (
-            _kind(cell(r, "action"), value)
-            if mapping.get("symbol")
-            else ("deposit" if value > 0 else "withdrawal")
-        )
+        # The action column, where the owner named one, says what a row is, with or without a
+        # symbol column (S1.3.2); else its amount's sign does.
+        kind = _kind(cell(r, "action"), value, side)
         if option:
             # An option is a contract (S3.2): its row says whether it opens or closes, or how
             # it ended; a plain buy or sell can't say which, so it is refused by name.
@@ -315,6 +328,14 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                     "opens or closes (Buy to Open, Sell to Close, Expired, Assigned). Record "
                     "it on Positions, or fix the file's action."
                 )
+        elif symbol and quantity and _action_kind(cell(r, "action")) is None:
+            # Only its action says how a row moves shares or coins (S1.3.2): one naming none of
+            # the known words isn't read as cash with the shares left out (R3.11).
+            raise ReadError(
+                f"Row {n}: {symbol} moves {abs(quantity)}, and its action "
+                f"({cell(r, 'action') or 'blank'}) doesn't say how (Buy, Sell, Reinvest, "
+                "Transfer, Split). Record it on Positions, or fix the file's action."
+            )
         # A trade's cash follows its action, whatever sign the file wrote: an exchange writes
         # a buy's total as a positive number. Shares or coins moved in or out move no cash.
         if symbol and kind in ("buy", "fee"):
@@ -391,9 +412,19 @@ def _option_kind(action: str | None) -> str | None:
     return f"{side}-to-{end}" if side and end else None
 
 
-def _kind(action: str | None, value: Decimal) -> str:
+def _kind(action: str | None, value: Decimal, side: int = 0) -> str:
+    """The row's kind from its action's words, else its amount's sign; a $0 row is a deposit
+    when written in the credit column alone (`side` above 0), else a withdrawal."""
+    kind = _action_kind(action)
+    if kind is not None:
+        return kind
+    return "deposit" if value > 0 or (value == 0 and side > 0) else "withdrawal"
+
+
+def _action_kind(action: str | None) -> str | None:
+    """The kind the first of `ACTIONS`' words in the action names, or None."""
     a = (action or "").lower()
     for word, kind in ACTIONS:
         if word in a:
             return kind
-    return "deposit" if value > 0 else "withdrawal"
+    return None
