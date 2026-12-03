@@ -257,25 +257,40 @@ def live_relationships(s: Session, person_ids: list[str] | None = None) -> list[
     return list(s.scalars(q))
 
 
+def _deaths(s: Session, r: Relationship, deaths: dict[str, dt.date] | None) -> list[dt.date]:
+    """The deaths that end a marriage or a couple (S10.10.4.2); the rest end only by date."""
+    if r.relation not in ("spouse", "couple"):
+        return []
+    if deaths is None:
+        deaths = {
+            p.id: p.diedOn
+            for p in (s.get(Person, r.person1Id), s.get(Person, r.person2Id))
+            if p is not None and p.diedOn
+        }
+    return [deaths[i] for i in (r.person1Id, r.person2Id) if i in deaths]
+
+
 def ended_on(s: Session, r: Relationship, deaths: dict[str, dt.date] | None = None):
-    """When a relationship ends: its own end date, or for a marriage the first death."""
-    ends = [r.toDate] if r.toDate else []
-    if r.relation in ("spouse", "couple"):
-        if deaths is None:
-            deaths = {
-                p.id: p.diedOn
-                for p in (s.get(Person, r.person1Id), s.get(Person, r.person2Id))
-                if p is not None and p.diedOn
-            }
-        ends += [deaths[i] for i in (r.person1Id, r.person2Id) if i in deaths]
+    """When a relationship ends, as shown: its own end date, or for a marriage or a couple
+    the first death."""
+    ends = ([r.toDate] if r.toDate else []) + _deaths(s, r, deaths)
+    return min(ends) if ends else None
+
+
+def held_until(s: Session, r: Relationship, deaths: dict[str, dt.date] | None = None):
+    """The first day a relationship no longer holds: its end date, or the day after the first
+    death, since a marriage or a couple holds through the day of a death (S10.10.4.2)."""
+    after = [d + dt.timedelta(days=1) for d in _deaths(s, r, deaths)]
+    ends = ([r.toDate] if r.toDate else []) + after
     return min(ends) if ends else None
 
 
 def holds_on(s: Session, r: Relationship, day: dt.date, deaths=None) -> bool:
-    """Whether a relationship holds on a day: from its start, up to (not on) its end."""
+    """Whether a relationship holds on a day: from its start, up to (not on) its end date, and
+    through the day of a death that ends it."""
     if r.fromDate and day < r.fromDate:
         return False
-    end = ended_on(s, r, deaths)
+    end = held_until(s, r, deaths)
     return end is None or day < end
 
 
@@ -406,13 +421,13 @@ def check(s: Session, r: Relationship) -> None:
         )
     if r.relation == "spouse":
         far = dt.date.max
-        start, end = r.fromDate or dt.date.min, ended_on(s, r) or far
+        start, end = r.fromDate or dt.date.min, held_until(s, r) or far
         for x in others:
             if x.relation != "spouse" or not (
                 {x.person1Id, x.person2Id} & {r.person1Id, r.person2Id}
             ):
                 continue
-            xs, xe = x.fromDate or dt.date.min, ended_on(s, x) or far
+            xs, xe = x.fromDate or dt.date.min, held_until(s, x) or far
             if start < xe and xs < end:
                 raise Problem(
                     422,

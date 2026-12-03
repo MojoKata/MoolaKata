@@ -234,8 +234,9 @@
        changes when a person becomes a user: a confirmed marriage stays confirmed, and either
        spouse may remove it from Profile.
        1. **At most one spouse at a time**, and no one is their own ancestor.
-       2. **A marriage ends** by divorce (its end date) or by death (a spouse's `diedOn`,
-          which ends it on that date). The same two people can marry again: a new row.
+       2. **A marriage or a couple ends** by its end date (a marriage's divorce) or by
+          death (either one's `diedOn`: it holds through that day and ends after it). The
+          same two people can marry again: a new row.
        3. **The spouse** is read for wash sales on the date of the sale (S3.8) and for a
           joint tax book on the last day of its year (S8.14.1). Couples, friends and
           colleagues are for gifts and sharing only.

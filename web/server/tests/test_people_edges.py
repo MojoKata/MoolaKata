@@ -872,8 +872,9 @@ def test_the_tree_on_a_day_counts_what_begins_that_day_and_not_what_ends_that_da
 
 
 def test_a_marriage_a_death_ended_first_leaves_a_widow_and_one_a_divorce_did_an_ex(db):
-    """S10.10.4.2, S10.10.5: a marriage ends on a spouse's death; from that very day the
-    survivor is the widow(er) and the one who died still the husband or wife. A marriage
+    """S10.10.4.2, S10.10.5: a marriage holds through the day of a spouse's death and ends
+    after it; from the next day the survivor is the widow(er) and the one who died still the
+    husband or wife. A marriage
     whose end date is on or after the death was ended by the death, not a divorce (as
     S8.14.1 files it jointly until the death); one ended before the death was a divorce: an
     ex."""
@@ -893,7 +894,10 @@ def test_a_marriage_a_death_ended_first_leaves_a_widow_and_one_a_divorce_did_an_
         s.flush()
         assert _tree(s, ids["Ann"], died - dt.timedelta(days=1)) == {"Bo": "husband"}
         assert _tree(s, ids["Ann"], died) == {"Bo": "husband"}
-        assert _tree(s, ids["Bo"], died) == {"Ann": "widow"}
+        assert _tree(s, ids["Bo"], died) == {"Ann": "wife"}
+        after = died + dt.timedelta(days=1)
+        assert _tree(s, ids["Ann"], after) == {"Bo": "husband"}
+        assert _tree(s, ids["Bo"], after) == {"Ann": "widow"}
         assert _tree(s, ids["Cy"], later) == {"Di": "wife"}
         assert _tree(s, ids["Di"], later) == {"Cy": "widower"}
         assert _tree(s, ids["Ed"], later) == {"Fay": "wife"}
