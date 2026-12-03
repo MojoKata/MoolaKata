@@ -1702,3 +1702,108 @@ Doubts:
   while the indexes hold the id last. Only `_person_alone`'s order can show at all: two periods
   of one person starting the same day on two homes, both made in one save, name the lower id's
   home as "the other".
+
+## Batch 44
+
+Files: `web/server/tests/test_options.py`:
+`test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else` (a trade naming a stock
+held, and an id never made, by `instrumentId`: refused there, "not-an-option", "That isn't an
+option.") and `test_a_count_of_contracts_takes_a_quantitys_places_and_no_more` (settling with a
+count of one more place than `money.QUANTITY_PLACES` is refused "contracts-invalid", on the
+bound it settles); `web/server/tests/test_positions.py`:
+`test_a_lot_without_a_basis_leaves_the_lots_after_it_counted` (AAPL moved in without a basis,
+then bought at $80 and $100: the Gains tab counts the $20, the first lot left out);
+`web/server/tests/test_strategies.py`, in its plain-values sections (the file's own stand-in
+`Book` and `world` fixture, which stub `contract_of`, `of_account` and `legs_of`):
+`test_a_contract_delivering_none_of_its_underlying_delivers_a_decimal_zero_of_it`,
+`test_nothing_open_pays_nothing_at_expiry`,
+`test_a_leg_not_closed_since_its_strategy_opened_has_realized_nothing`,
+`test_other_companies_shares_are_worth_each_at_its_own_price_together`,
+`test_a_strategy_with_every_leg_closed_has_no_credit_or_unrealized_pl_left` (each zero pinned
+as a `Decimal`, R1.9), `test_a_short_call_delivering_one_share_is_proposed_covered_by_one` and
+`test_a_call_delivering_cash_alone_is_never_proposed_covered`. The API tests build everything
+through the API; nothing stubbed there.
+
+Counts (38): killed 17, standing 0, queued 21, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.options.x_contract_of__mutmut_3`: equivalent: `read_once`'s key names only this
+  store of contracts; no other read uses "contracts" (prices, positions, points, ledgers), so
+  any key (None here) keeps the same set.
+- `moolakata.options.x_contract_of__mutmut_6`: equivalent: the same ("XXcontractsXX").
+- `moolakata.options.x_contract_of__mutmut_7`: equivalent: the same ("CONTRACTS").
+- `moolakata.options.x_settle__mutmut_72`: equivalent: `held` is never 0 here (refused
+  "nothing-open" just before), so `held >= 0` is `held > 0`.
+- `moolakata.options.x_deliverable__mutmut_42`: equivalent: the parts' worth adds to 0 only
+  when every part is 0 (a part's shares are refused at 0 or less, `check_deliverable`; prices
+  are never below 0), and 0 over any divisor is 0.
+- `moolakata.options.x_expire_due__mutmut_9`: equivalent: only investing accounts hold
+  instruments (a trade elsewhere is refused "kind-not-for-account", and an account keeps its
+  type, "type-fixed"), so the other accounts' replays have no contract to expire; the filter
+  spares reading them.
+- `moolakata.options.strategies.x_shape__mutmut_243`: equivalent: equal strikes have returned
+  "Iron butterfly" on the line before, so `<=` is `<` here.
+- `moolakata.options.strategies.x_figures__mutmut_46`: equivalent: the slope is only compared
+  with 0 and divides only when it isn't 0; int 0 and `Decimal(0)` compare alike, so with no call
+  or stock nothing output differs.
+- `moolakata.options.strategies.x_capital_at_risk__mutmut_10`: equivalent: the debit is
+  returned only when above 0, so from something open; with nothing open `figures` has a max
+  loss of 0 and it returns before.
+- `moolakata.options.strategies.x_view__mutmut_91`: equivalent: a strategy has at least one
+  leg (and `view` of one without would fail at `max` first), each leg's realized a `Decimal`,
+  so the sum from int 0 is the same `Decimal`.
+- `moolakata.options.strategies.x_proposal_key__mutmut_3`: equivalent: the key is compared only
+  with keys made the same way, in the same read (turned-down proposals are keyed afresh from
+  their legs, not stored), and ids hold no "|"; the screen doesn't read `key`.
+- `moolakata.options.strategies.x_proposal_key__mutmut_5`: equivalent: the same; 17 characters
+  for 16 changes no comparison.
+- `moolakata.options.strategies.x_proposals__mutmut_160`: equivalent: a group's shape reads no
+  leg's `addedOn` (`shape` reads open, kind, side, size, strike and expiry), and its legs are
+  all options, whose `addedOn` only goes into the leg.
+- `moolakata.ui.options.x__made_from__mutmut_3`: equivalent: without `.order_by(Transaction.id)`
+  SQLite reads the action's transactions through `ix_Transaction_corporateActionId` of a WITHOUT
+  ROWID table, the id last, so they come in id order anyway (as batch 32's tie-breaks).
+- `moolakata.ui.positions.x_gather__mutmut_93`: equivalent: `per_share(..., None, ...)` reaches
+  `valuation.prices`, which reads a day of None as `clock.today()`, the day `gather` passes.
+- `moolakata.ui.positions.x_gather__mutmut_175`: equivalent: a quantity of 0 has been passed
+  over (`if not qty: continue`), so `qty <= 0` is `qty < 0`.
+- `moolakata.ui.positions.x_gather__mutmut_229`: equivalent: a sale's group has at least one
+  disposal and `known` is used only when it holds all of them, so the sum of `Decimal`s from
+  int 0 is the same `Decimal`.
+- `moolakata.ui.positions.x_gather__mutmut_235`: equivalent: the same, for the proceeds.
+- `moolakata.ui.positions.x_gather__mutmut_285`: equivalent: the same, for the quantity.
+- `moolakata.ui.positions.x_gather__mutmut_296`: equivalent: the same, for the realized gain.
+- `moolakata.ui.positions.x_gather__mutmut_301`: equivalent: the same, for the wash sale's
+  disallowed loss.
+
+Also for the owner (coordinator's note 3), killed by a direct test of the rule:
+
+- `moolakata.options.strategies.x_payoff__mutmut_4`: shape: `payoff` is asked only with an open
+  leg (`figures` returns before with none), so its sum of nothing never shows through it; the
+  direct test pins that nothing open pays an exact 0.
+- `moolakata.options.strategies.x_proposals__mutmut_190`: shape: a call delivering none of its
+  underlying's shares and nothing else (cash alone) is made by no adjustment: a memo's
+  deliverable needs a part with shares above 0 (`check_deliverable`, "deliverable-missing"),
+  and one with none of the underlying's has another company's, passed over by `others` first.
+  The direct test (a contract delivering `[]` and cash) pins the code's own comment.
+
+Tried each change before the proof against the ten new tests and the two expiry tests, on a
+copy of `src/` in the scratchpad (laid out as the repository, `docs` and `web/ui` linked, the
+unchanged copy passing first, the copy confirmed as the one imported): the 17 killed, the 21
+queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47136450419`: killed 17, survived 21 (the 21 queued). It took
+about 75 minutes (9:15 AM to 10:30 AM).
+
+Doubts:
+
+- `make_trade` mutmut_17 (`inst is not None or not inst.deleted`) is killed by the id never
+  made (None has no `deleted`), not by a deleted instrument: no code deletes an `Instrument`,
+  so the `not inst.deleted` half guards a state nothing makes (a `remove:` for the owner if
+  wanted).
+- `ProposalOut.key` is read by no screen (`components/strategies.js` never reads it); if the
+  owner sees it as unread, the key could leave the API.
+- The `Decimal` pins in `test_strategies.py` use the file's stand-in `Book` and stubs of
+  `contract_of`, `of_account` and `legs_of`, as its neighbouring tests do; the API rounds an int
+  0 to the same "0.00", so only a direct read can tell these sums apart.
