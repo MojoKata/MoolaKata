@@ -929,20 +929,27 @@ def test_an_ofx_bank_statements_rows_are_read_whole():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a row's PAYEE aggregate is never read (ofxtools' aggregate is a list, "
-    "empty and so false)",
+PAYEE = (
+    b"<PAYEE><NAME>City Water<ADDR1>1 Main St<CITY>Kansas City<STATE>MO"
+    b"<POSTALCODE>64106<PHONE>555-0100</PAYEE>"
 )
+
+
 def test_a_bank_rows_payee_is_its_payees_name_when_it_has_no_name():
     """S1.3.2: a bank's row names its payee by its NAME or, in its place, its PAYEE aggregate's
-    name; either is the row's payee."""
-    payee = (
-        b"<PAYEE><NAME>City Water<ADDR1>1 Main St<CITY>Kansas City<STATE>MO"
-        b"<POSTALCODE>64106<PHONE>555-0100</PAYEE>"
-    )
-    p = _bank(_stmttrn(b"PAYMENT", b"20260903", b"-40.00", b"R1", payee))
+    name; either is the row's payee (#735)."""
+    p = _bank(_stmttrn(b"PAYMENT", b"20260903", b"-40.00", b"R1", PAYEE))
     assert [r.payee for r in p.rows] == ["City Water"]
+
+
+def test_a_brokers_cash_rows_payee_is_its_payees_name_when_it_has_no_name():
+    """S1.3.2: a broker's cash row names its payee as a bank's row does (#735)."""
+    rows = _broker(
+        b"<INVBANKTRAN><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260103<TRNAMT>-40.00<FITID>C1"
+        + PAYEE
+        + b"</STMTTRN><SUBACCTFUND>CASH</INVBANKTRAN>\n"
+    )
+    assert [r.payee for r in rows] == ["City Water"]
 
 
 def test_a_bank_rows_date_is_the_one_written_whatever_its_fitid_holds():

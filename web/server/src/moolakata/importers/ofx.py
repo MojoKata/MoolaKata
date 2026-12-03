@@ -160,12 +160,20 @@ def _bank(st, out: ParsedFile, dates: RawDates) -> None:
                     kind=BANK_KINDS.get(t.trntype, "deposit" if t.trnamt > 0 else "withdrawal"),
                     amount=t.trnamt,
                     fitId=t.fitid,
-                    payee=(t.name or (t.payee and t.payee.name) or None),
+                    payee=_payee(t),
                     memo=t.memo,
                 )
             )
     # ofxtools refuses a bank or card statement without its ledger balance.
     out.balances.append((dates.at(".//LEDGERBAL/DTASOF", st.ledgerbal.dtasof), st.ledgerbal.balamt))
+
+
+def _payee(t) -> str | None:
+    """A row's payee: its NAME, or in its place its PAYEE aggregate's NAME (OFX 11.4.3). To
+    ofxtools an aggregate is a list, empty for PAYEE, so it is tested against None."""
+    if t.name:
+        return t.name
+    return t.payee.name if t.payee is not None else None
 
 
 def _securities(ofx, out: ParsedFile, dates: RawDates) -> None:
@@ -267,7 +275,7 @@ def _inv_row(t, dates: RawDates) -> Row | None:
             kind=BANK_KINDS.get(s.trntype, "deposit" if s.trnamt > 0 else "withdrawal"),
             amount=s.trnamt,
             fitId=s.fitid,
-            payee=s.name,
+            payee=_payee(s),
             memo=s.memo,
         )
     tran = t.invtran
