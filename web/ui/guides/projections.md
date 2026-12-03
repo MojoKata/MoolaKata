@@ -68,10 +68,12 @@ money that can be drawn on; a home isn't sold to pay for retirement, and a car l
 ## Built on
 
 A portfolio, chosen accounts, or a typed amount for a what-if. Built on accounts, it starts from their
-value today and their mix of asset classes; each class follows your assumptions in Profile. In a
-projection shared with you to change, you choose among the accounts shared with you, and the
-others stay; shared none of them, or built on a portfolio not shared with you, it reads **Not
-shared with you**, and it stays built on them.
+value today and their mix of asset classes; each class follows your assumptions in Profile. You
+choose among the accounts shared with you, in your own projection too, and the others it is built
+on stay. In a projection shared with you to change, shared none of them, or built on a portfolio
+not shared with you, it reads **Not shared with you**, and it stays built on them. Your own, built
+on a portfolio you no longer see (deleted, or no longer shared with you), says *Choose a
+portfolio.* in place of its figures until you choose again.
 
 ## Accounts {#built-on-accounts}
 
@@ -167,7 +169,8 @@ Social Security does; many pensions don't.
 ## For {#beneficiary}
 
 An education goal is for one person, one of the household's people. Their year of birth gives the
-first year of school.
+first year of school: one not set is refused, by name, and is set on Gifts › People or in their
+Profile.
 
 ## Age school starts {#start-age}
 
