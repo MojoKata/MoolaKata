@@ -151,7 +151,8 @@ def test_a_picture_drawn_while_it_was_read_is_kept(server, jane, drawing):
 
 @pytest.mark.xfail(
     strict=True,
-    reason="mutation bug: a receipt pruned while it is read gets a picture of its pruned file",
+    reason="mutation bug: a receipt pruned while it is read gets a picture of its pruned file"
+    " (See GH #745)",
 )
 def test_a_receipt_pruned_while_it_was_read_is_not_drawn(server, jane, drawing):
     """S14.10.5: a pruned receipt keeps its row, amounts and links, and shows *File pruned*:
