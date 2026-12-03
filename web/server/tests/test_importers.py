@@ -945,13 +945,9 @@ def test_a_bank_rows_payee_is_its_payees_name_when_it_has_no_name():
     assert [r.payee for r in p.rows] == ["City Water"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a FITID written with an entity misses its raw date, read shifted to UTC",
-)
 def test_a_bank_rows_date_is_the_one_written_whatever_its_fitid_holds():
     """S14.9.3: a bank's row is on the day the bank wrote, never moved by a time zone, for a
-    FITID written with an entity (`&amp;`) as for any other."""
+    FITID written with an entity (`&amp;`) as for any other (#728)."""
     p = _bank(
         b"<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260902230000[-5:EST]<TRNAMT>5.00"
         b"<FITID>R&amp;1</STMTTRN>\n"
@@ -998,13 +994,9 @@ def test_an_ofx_brokers_cash_rows_are_read_whole():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a FITID written with an entity misses its raw date, read shifted to UTC",
-)
 def test_a_rows_date_is_the_one_written_whatever_its_fitid_holds():
     """S14.9.3: a row's date is the day the institution wrote, never moved by a time zone,
-    for a FITID written with an entity (`&amp;`) as for any other."""
+    for a FITID written with an entity (`&amp;`) as for any other (#728)."""
     rows = _broker(
         b"<INVBANKTRAN><STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260102230000[-5:EST]<TRNAMT>5.00"
         b"<FITID>C&amp;1</STMTTRN><SUBACCTFUND>CASH</INVBANKTRAN>\n"
@@ -1335,6 +1327,25 @@ def test_an_ofx_option_is_named_by_its_occ_ticker_its_name_or_its_terms_in_that_
         "O4": ("NTC DEC 26 CALL", "option", 100),
         "O5": ("XYZ ZERO CALL", "option", 100),
     }
+
+
+def test_an_ofx_options_terms_name_it_by_the_expiry_written():
+    """S14.9.3: an option named by its terms takes its expiry as the file wrote it, an evening
+    time west of UTC never moving it to the next day; an id written with an entity is found as
+    the security's (#728)."""
+    got = _seclist(
+        b"<STOCKINFO>"
+        + _secinfo(b"111111111", b"CUSIP", b"Example Co", b"XYZ")
+        + b"</STOCKINFO>\n"
+        + _optinfo(
+            b"O&amp;1",
+            b"PUT EXAMPLE $10",
+            b"XYZ SEP 26 PUT",
+            b"<OPTTYPE>PUT<STRIKEPRICE>10.00<DTEXPIRE>20260918230000[-5:EST]",
+            b"111111111",
+        )
+    )
+    assert got["O&1"].symbol == "XYZ260918P00010000"
 
 
 @pytest.mark.xfail(

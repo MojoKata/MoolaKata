@@ -4,6 +4,7 @@ statements, with brokers' trades, positions and securities."""
 import datetime as dt
 import io
 from decimal import Decimal
+from xml.sax import saxutils
 
 from ofxtools.Parser import OFXTree
 
@@ -63,22 +64,33 @@ def _raw(text: str | None) -> dt.date | None:
     return dt.date(int(r[:4]), int(r[4:6]), int(r[6:8]))
 
 
+def _text(raw: str) -> str:
+    """A text as ofxtools gives it: with its entities unescaped (OFX 2.3), so a FITID written
+    `C&amp;1` is found as the row's `C&1`."""
+    return saxutils.unescape(raw, {"&nbsp;": " ", "&apos;": "'", "&quot;": '"'})
+
+
 class RawDates:
     """Every date in the file as the institution wrote it: ofxtools converts them to UTC,
     which moves an evening's date to the next day (S14.9.3). A transaction's is found
     by its FITID and its place among the rows with that FITID, since a file may repeat one;
-    the statement's own (its period, its balance's day) by where it sits."""
+    an option's expiry by its security's id; the statement's own (its period, its balance's
+    day) by where it sits."""
 
     def __init__(self, root) -> None:
         self.root = root
         self.rows: dict[tuple[str, int], dt.date] = {}
+        self.expiries: dict[str, dt.date] = {}
         seen: dict[str, int] = {}
         for el in root.iter():
+            if el.tag == "OPTINFO":
+                key = _text(el.findtext("SECINFO/SECID/UNIQUEID"))
+                self.expiries[key] = _raw(el.findtext("DTEXPIRE"))
             if el.tag not in ("STMTTRN", "INVTRAN"):
                 continue
             # ofxtools has checked each has its FITID and its date: a file without them is
             # refused before this reads it.
-            fitid = el.findtext("FITID")
+            fitid = _text(el.findtext("FITID"))
             n = seen[fitid] = seen.get(fitid, 0) + 1
             self.rows[(fitid, n)] = _raw(el.findtext("DTPOSTED") or el.findtext("DTTRADE"))
         self.taken: dict[str, int] = {}
@@ -87,6 +99,10 @@ class RawDates:
         """The next row's with this FITID, in the file's order."""
         n = self.taken[fitid] = self.taken.get(fitid, 0) + 1
         return self.rows.get((fitid, n)) or _day(converted)
+
+    def expiry(self, key: str) -> dt.date:
+        """An option's expiry, by its security's id: ofxtools requires OPTINFO's DTEXPIRE."""
+        return self.expiries[key]
 
     def at(self, path: str, converted) -> dt.date | None:
         return _raw(self.root.findtext(path)) or _day(converted)
@@ -123,7 +139,7 @@ def read(data: bytes) -> ParsedFile:
     name = type(st).__name__
     if name == "INVSTMTRS":
         out.accountKind = "investment"
-        _securities(ofx, out)
+        _securities(ofx, out, dates)
         _investment(st, out, dates)
     else:
         out.accountKind = "card" if name == "CCSTMTRS" else "bank"
@@ -152,7 +168,7 @@ def _bank(st, out: ParsedFile, dates: RawDates) -> None:
     out.balances.append((dates.at(".//LEDGERBAL/DTASOF", st.ledgerbal.dtasof), st.ledgerbal.balamt))
 
 
-def _securities(ofx, out: ParsedFile) -> None:
+def _securities(ofx, out: ParsedFile, dates: RawDates) -> None:
     # None when the file has no securities list; empty when it has one with nothing in it.
     seclist = ofx.seclistmsgsrsv1
     if not seclist:
@@ -171,7 +187,12 @@ def _securities(ofx, out: ParsedFile) -> None:
         if cls == "option":
             # A contract by its OCC ticker, or, when the file's ticker isn't one, by the terms
             # OPTINFO gives: the underlying it names, the right, the strike and the expiry.
-            symbol = occ_symbol(symbol) or occ_symbol(info.secname) or _occ_of(s, tickers) or symbol
+            symbol = (
+                occ_symbol(symbol)
+                or occ_symbol(info.secname)
+                or _occ_of(s, tickers, dates)
+                or symbol
+            )
             multiplier = int(s.shperctrct) if getattr(s, "shperctrct", None) else None
         out.securities[info.secid.uniqueid] = Security(
             key=info.secid.uniqueid,
@@ -183,12 +204,13 @@ def _securities(ofx, out: ParsedFile) -> None:
         )
 
 
-def _occ_of(s, tickers: dict[str, str]) -> str | None:
+def _occ_of(s, tickers: dict[str, str], dates: RawDates) -> str | None:
     under = getattr(s, "secid", None)
     root = tickers.get(under.uniqueid) if under is not None else None
     if not root or s.opttype not in ("CALL", "PUT") or not s.strikeprice or not s.dtexpire:
         return None
-    return occ(root, _day(s.dtexpire), s.opttype[0], s.strikeprice)
+    # The expiry as the file wrote it, never moved by a time zone (S14.9.3).
+    return occ(root, dates.expiry(s.secinfo.secid.uniqueid), s.opttype[0], s.strikeprice)
 
 
 def _investment(st, out: ParsedFile, dates: RawDates) -> None:
