@@ -655,14 +655,10 @@ def test_a_row_moving_shares_whose_action_names_no_kind_is_refused_naming_it(row
     assert row.split(b",")[1].decode() in str(refused.value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a mapped action column is read only when a symbol column is mapped",
-)
 def test_an_action_column_names_a_rows_kind_without_a_symbol_column():
     """S1.3.2: for an account that holds instruments the action column is one the owner names;
     a cash row's kind follows it whether or not the file has a symbol column, as it does for a
-    row whose symbol cell is blank."""
+    row whose symbol cell is blank (#721)."""
     data = (
         b"Date,Type,Description,Amount\n"
         b"2026-09-01,Interest,Cash interest,0.40\n"

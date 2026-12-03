@@ -304,11 +304,9 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             symbol = None  # the account's own currency: cash, not an instrument
         option = occ_symbol(symbol) if mapping.get("symbol") else None
         symbol = option or symbol
-        kind = (
-            _kind(cell(r, "action"), value)
-            if mapping.get("symbol")
-            else ("deposit" if value > 0 else "withdrawal")
-        )
+        # The action column, where the owner named one, says what a row is, with or without a
+        # symbol column (S1.3.2); else its amount's sign does.
+        kind = _kind(cell(r, "action"), value)
         if option:
             # An option is a contract (S3.2): its row says whether it opens or closes, or how
             # it ended; a plain buy or sell can't say which, so it is refused by name.
