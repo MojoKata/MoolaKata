@@ -21,8 +21,9 @@ def projection(h, pid: str) -> dict:
 
 
 def test_a_new_projection_opens_within_the_app(browser, household):
-    """S12.2: New Projection, created, opens the projection made, in the page it was made
-    from, as every screen's new record opens."""
+    """S12.2, S6.2.1: New Projection, created, opens the projection made, in the page it was
+    made from, as every screen's new record opens; a retirement's Social Security row rises
+    with inflation, said so, since a save refuses an income that doesn't say (R3.11)."""
     h = household
     page, problems = signed_in(browser, h, "/ui/projections", "text=Retire at 62")
     page.evaluate("() => { window.cov_stayed = true; }")
@@ -36,6 +37,10 @@ def test_a_new_projection_opens_within_the_app(browser, household):
     try:
         page.locator(".toolbar b", has_text="Cov new plan").wait_for()
         assert page.evaluate("() => window.cov_stayed === true"), "the page was loaded afresh"
+        assert projection(h, pid)["inputs"]["income"] == [
+            {"label": "Social Security", "person": 0, "fromAge": 67, "monthly": 2500,
+             "inflates": True}
+        ]  # fmt: skip
     finally:
         made(remove(h.c, "Prjct", projection(h, pid), confirm=True))
     assert problems == []

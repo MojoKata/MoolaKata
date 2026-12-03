@@ -1208,7 +1208,15 @@ function NewProjection({ close }) {
         people,
         contribution: { amount: 20000, growth: 3 },
         withdrawal: { method: 'fourPercent' },
-        income: [{ label: 'Social Security', person: 0, fromAge: 67, monthly: 2500 }],
+        // Its benefits rise with the cost of living, said so: a save refuses an income that
+        // doesn't say (S6.2.1, R3.11).
+        income: [{
+          label: 'Social Security',
+          person: 0,
+          fromAge: 67,
+          monthly: 2500,
+          inflates: true,
+        }],
         horizonAge: 95,
         fees: 0.1,
       }

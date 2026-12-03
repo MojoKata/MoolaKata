@@ -444,11 +444,12 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
         born = people[until["person"]]["birthYear"] if aged else None
         contribute_years, contribute_part = _until(until, retire_index - 1, 1.0, today, born)
         income = []
-        # Whose each income is, the age it starts at and its amount are given (S6.2.1, R3.11).
+        # Whose each income is, the age it starts at, its amount and whether it rises with
+        # inflation are given (S6.2.1, R3.11).
         for item in inputs.get("income") or []:
             who = people[item["person"]]
             start = max(1, who["birthYear"] + int(item["fromAge"]) - year)
-            income.append((start, float(item["monthly"]) * 12, bool(item.get("inflates", True))))
+            income.append((start, float(item["monthly"]) * 12, item["inflates"]))
         withdrawal = inputs.get("withdrawal") or {"method": "fourPercent"}
     elif p.goal == "education":
         school = education_school(s, inputs, year)
