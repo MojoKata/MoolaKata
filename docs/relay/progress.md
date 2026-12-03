@@ -1299,3 +1299,65 @@ Doubts:
 - The six equivalents could go at once with one decision: the notes and verify keys are both
   the literal "tax-tables"; a shared constant wouldn't kill them either (any unique key works).
 - The proof took about 37 minutes (1:05 AM to 1:42 AM).
+
+## Batch 27
+
+Files: `web/server/tests/test_education_edges.py`, a new section "what a 529's lists count, and
+in what order": `test_a_529s_contributions_are_its_cash_deposits_by_day_with_who_and_their_relation`
+(the whole list: the owner's with relationship "owner", Jane's mother by her word, an unrelated
+person with none; money out, a $0 line and shares moved in with an amount are left out, a $1.00
+deposit is in), `test_gift_years_run_newest_first_each_against_its_own_years_exclusion` (an
+admin's correction of 2025's exclusion to 18,000; the whole list of years in order, each with
+its exclusion and flag), `test_withdrawals_are_the_529s_own_cash_outflows_newest_year_first`
+(two years, two expenses in one; a fee, shares moved out, a $0 line, a $0.50 deposit and a
+checking account's withdrawal are no distribution), `test_a_529_read_as_the_server_counts_nothing_deleted`
+(direct calls of `contributions`, `withdrawals`, `beneficiary` and `plan_of` in an unscoped
+session, as the tax book's panels read them, S8.14.2: a deleted deposit, withdrawal and tag, a
+deleted beneficiary) and `test_a_deleted_beneficiary_is_named_as_deleted` (the API, Jane's
+session, which reaches the beneficiary by the unscoped name read); helpers `_me`, `_relate`.
+Everything built through the API; nothing stubbed.
+
+Counts (40): killed 33, standing 1, queued 6, bug 0, still left 0.
+
+Standing:
+
+- `moolakata.education.x_plan_of__mutmut_5`: standing: filter: `EducationPlan.deleted == false()`;
+  a user's session hides a deleted plan, and no plan is ever deleted (its delete is refused,
+  `plan-delete`; the account is deleted instead, and no tax book counts a deleted account).
+
+Queued:
+
+- `moolakata.education.x_beneficiary__mutmut_35`: equivalent: unread text: the `unscoped=` reason.
+- `moolakata.education.x_beneficiary__mutmut_36`: equivalent: unread text: the same.
+- `moolakata.education.x_beneficiary__mutmut_37`: equivalent: unread text: the same.
+- `moolakata.education.x_contributions__mutmut_8`: equivalent: without `.order_by(Transaction.date)`
+  SQLite reads the deposits through `ix_Transaction_account_date` (accountId, date) and returns
+  them in day order anyway (tried: deposits made out of their days' order still list in order);
+  the order_by states what the list needs whatever plan the database picks.
+- `moolakata.education.x_contributions__mutmut_29`: equivalent: without
+  `Contribution.transactionId.in_(...)` the tags read are every tag the session sees, but each
+  deposit looks up only its own (`tags.get(t.id)`), and the extra people's names `people.names`
+  reads are never looked up; the filter only keeps the read small.
+- `moolakata.education.x_contributions__mutmut_59`: remove: the `s.get(Person, pid) is not None`
+  guard restates the graph: `tree.relation_to` reads people in the same session (live ones
+  only), so one the session can't see is never in `words`; `words.get(pid)` alone would say so.
+
+Tried each change before the proof against the five new tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): 33
+killed, the 7 listed above survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47061558369`: killed 33, survived 7 (the standing one and the 6 queued).
+
+Doubts:
+
+- `contributions` mutmut_8 rests on SQLite's plan, not on the code: should the planner ever
+  read another index (or none) the order would differ, and the order_by is what holds it. No
+  test can force another plan in reason; if the owner wants it pinned anyway, it would take
+  dropping the index in a test, which I didn't do.
+- The transfer-in and transfer-out "shares moved" lines carry an amount of $500 (the API
+  accepts it on those kinds; an imported one has $0), so the instrument filters are told apart;
+  with $0 they'd be left out by the amount filters already.
+- `test_a_529_read_as_the_server_counts_nothing_deleted` calls the module directly in an
+  unscoped session rather than through a tax book's Education panel (which reads as the
+  server, `ui/taxpanels.build`); the panel would need a filed-for book around the 529.
+- The proof took about 41 minutes (1:52 AM to 2:33 AM).
