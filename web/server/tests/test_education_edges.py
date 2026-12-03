@@ -706,3 +706,132 @@ def test_a_deposit_untagged_lists_as_the_owners_and_can_be_tagged_again(jane):
     again = made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dep["id"]))
     assert again["id"] != tag["id"]
     assert row() == (dep["id"], again["id"], again["version"], "owner")
+
+
+# ---- a deposit paid into a 529: its two halves, its entry, and who may tag it (S1.8.2) ----
+
+
+def _txns(server, *account_ids: str) -> list[tuple]:
+    """Every transaction of the accounts, as its fields, each half of a transfer naming the
+    other's account."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.accounts import Transaction
+
+    with server.db.read(unscoped="test: a 529's deposits") as s:
+        rows = s.scalars(select(Transaction).where(Transaction.accountId.in_(account_ids))).all()
+        other = {x.id: x.accountId for x in rows}
+        return sorted(
+            (
+                x.accountId,
+                str(x.date),
+                x.kind,
+                x.amount,
+                x.payee,
+                x.createdById,
+                other.get(x.transferId),
+            )
+            for x in rows
+        )
+
+
+def test_a_new_deposit_is_paid_in_by_whoever_saved_it_with_an_entry_on_the_529(server, jane):
+    """S1.8.2, S11.8: a deposit made with its tag is the 529's, paid in by the user who saved
+    it; from a bank account it is a transfer, the bank's half paid to the 529 by name; each is
+    an entry on the 529, its owner's, by that user. A dollar is more than zero."""
+    acct, _, _ = plan(jane)
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    john, john_id = _john(server)
+    share(jane, "account", acct["id"], users={john_id: "write"})
+    bank = new_account(john, name="John's checking")
+    made(make(john, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="1.00"))
+    made(make(john, "Cntrb", accountId=acct["id"], date="2026-02-02", amount="250.00",
+              fromAccountId=bank["id"]))  # fmt: skip
+    paid = (acct["id"], "2026-02-02", "transfer", Decimal("250.00"), "Contribution", john_id)
+    sent = (bank["id"], "2026-02-02", "transfer", Decimal("-250.00"), "Lisa's 529", john_id)
+    assert _txns(server, acct["id"], bank["id"]) == sorted(
+        [
+            (acct["id"], "2026-02-01", "deposit", Decimal("1.00"), "Contribution", john_id, None),
+            (*paid, bank["id"]),
+            (*sent, acct["id"]),
+        ]
+    )
+    entries = [
+        e
+        for e in _account_activity(server, acct["id"])
+        if e[0] not in ("account.created", "account.updated", "share.given")
+    ]
+    entry = ("529.contribution", john_id, "account", acct["id"], jane_id, {})
+    assert entries == [entry, entry]
+
+
+def test_a_deposit_is_paid_and_tagged_by_writers_of_its_accounts_only(server, jane):
+    """S10.3: shared to read, John sees the 529 and neither pays into it nor changes or
+    deletes a deposit's tag; shared to write, he pays in only from an account he may change."""
+    acct, lisa, _ = plan(jane)
+    john, john_id = _john(server)
+    share(jane, "account", acct["id"], users={john_id: "read"})
+    tag = made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="100",
+                    contributor=f"person:{lisa['id']}"))  # fmt: skip
+
+    def read_only(r):
+        assert r.status_code == 403, r.text
+        assert r.json()["errors"][0]["code"] == "share-read-only"
+
+    read_only(make(john, "Cntrb", accountId=acct["id"], date="2026-02-02", amount="5"))
+    read_only(change(john, "Cntrb", tag, fiveYear=True))
+    read_only(remove(john, "Cntrb", tag))
+    share(jane, "account", acct["id"], users={john_id: "write"})
+    checking = new_account(jane, name="Checking")
+    share(jane, "account", checking["id"], users={john_id: "read"})
+    read_only(make(john, "Cntrb", accountId=acct["id"], date="2026-02-03", amount="5",
+                   fromAccountId=checking["id"]))  # fmt: skip
+    rows = jane.get(f"/ui/api/accounts/{acct['id']}/contributions").json()["rows"]
+    assert [(r["id"], r["fiveYear"]) for r in rows] == [(tag["id"], False)]
+
+
+def test_a_deposit_of_a_dollar_is_tagged_and_one_of_nothing_is_not(jane):
+    """S1.8.2: a deposit already there is tagged when it is more than zero, a dollar on the
+    bound; a $0 line is no contribution."""
+    acct, _, _ = plan(jane)
+    dollar = add(jane, acct["id"], "1.00", "2026-03-01")
+    assert made(make(jane, "Cntrb", accountId=acct["id"], transactionId=dollar["id"]))["id"]
+    nothing = add(jane, acct["id"], "0.00", "2026-03-02")
+    refused(make(jane, "Cntrb", accountId=acct["id"], transactionId=nothing["id"]),
+            "transactionId", "not-found", "No such contribution.")  # fmt: skip
+
+
+def test_an_owners_tag_changed_to_no_one_is_refused(jane):
+    """S1.8.2, R3.11: a tag naming the owner, changed to a contributor that is no one (a
+    person key with no person, the owner's word in another case), is refused; the owner
+    named again is no change."""
+    acct, _, _ = plan(jane)
+    tag = made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="100"))
+    assert tag["contributor"] == "owner"
+    for who in ("person:None", "OWNER"):
+        refused(change(jane, "Cntrb", tag, contributor=who), "contributor",
+                "contributor-invalid", "The owner or a person.")  # fmt: skip
+    again = saved(change(jane, "Cntrb", tag, contributor="owner", fiveYear=True))
+    assert (again["contributor"], again["fiveYear"]) == ("owner", True)
+
+
+def test_a_deleted_or_missing_deposit_is_no_contribution_read_as_the_server(server, jane):
+    """S1.8.2: a deposit deleted, or never made, is tagged by no one; read as the server,
+    which hides nothing deleted, it is still refused."""
+    from moolakata.errors import Problem
+    from moolakata.ui.education import ContributionRecord, _contribution_create
+
+    acct, _, _ = plan(jane)
+    gone = add(jane, acct["id"], "70.00", "2026-03-01")
+    assert remove(jane, "Txn", gone).status_code == 200
+    me = SimpleNamespace(id=jane.get("/ui/api/session").json()["user"]["id"])
+    for txn_id in (gone["id"], new_id("Txn")):
+        body = ContributionRecord(accountId=acct["id"], transactionId=txn_id)
+        with server.db.read(unscoped="test") as s, pytest.raises(Problem) as e:
+            _contribution_create(SimpleNamespace(s=s, caller=me), new_id("Cntrb"), body)
+        (err,) = e.value.errors
+        assert (err.field, err.code, err.message) == (
+            "transactionId",
+            "not-found",
+            "No such contribution.",
+        )
