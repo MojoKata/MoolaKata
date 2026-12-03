@@ -157,7 +157,9 @@ def _token_read(ctx, record_id: str) -> dict:
     """The token as read; on the save that made it, with its secret, shown once."""
     out = _out(ctx.s.get(AccessToken, record_id), _names(ctx.s, ctx.caller.id))
     secret = ctx.notes.get(record_id)
-    return {**out.model_dump(), "secret": secret} if secret else out.model_dump()
+    # In JSON mode: a stale save sends it back inside its refusal (S13.8.6).
+    data = out.model_dump(mode="json")
+    return {**data, "secret": secret} if secret else data
 
 
 save.register(
