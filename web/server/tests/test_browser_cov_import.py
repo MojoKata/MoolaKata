@@ -274,6 +274,29 @@ def test_a_statement_with_no_lines_is_offered_to_be_kept(browser, household):
     page.close()
 
 
+def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(browser, household):
+    """S1.3.3.6: a statement refused for what a line says shows the refusal and offers to keep
+    it as it is, its period read from it."""
+    h = household
+    acct = account(h, "Cov refused", institution="Prairie Trust")
+    page, problems = opened(browser, h, acct)
+    bad = PRAIRIE.replace("09/22 DUKE ENERGY 188.40", "09/22 DUKE ENERGY -188.40 CR")
+    choose(page, "refused.pdf", text_pdf(bad.splitlines()), PDF)
+    page.locator(".dialog footer button.primary").click()
+    wait(page, ".dialog .notice.warn", problems, timeout=60_000)
+    assert page.locator(".dialog .notice.warn").inner_text().startswith(
+        "The line “09/22 DUKE ENERGY -188.40 CR” can't be read: -188.40 CR has both a minus and "
+        "CR. It can be kept as it is."
+    )
+    page.get_by_role("button", name="Keep It without Reading").click()
+    to_title(page, problems, "Keep the Statement")
+    assert page.locator(".dialog #f-period-start").input_value() == "Sep 1, 2026"
+    page.get_by_role("button", name="Keep It").click()
+    page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
+    assert problems == []
+    page.close()
+
+
 def test_a_file_the_reader_cant_open_says_why(browser, household):
     h = household
     acct = account(h, "Cov broken", institution="Prairie Trust")

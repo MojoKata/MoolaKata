@@ -477,34 +477,40 @@ def _statement(
         return
     lines, method = got
     pieces = statements.split(lines)
-    with srv.db.read(user=user_id) as s:
-        account, _ = access.account(s, user_id, account_id, "write")
-        if atypes.investing(account.type) and _run_brokerage(
-            srv, job, s, account, user_id, data, name, lines, method
-        ):
-            return
-        if len(pieces) >= 2:
-            _hold_parts(srv, job, s, account, user_id, data, name, lines, method, pieces)
-            return
-        st, learned = _parse(s, account, lines)
-        have = _present(s, account_id)
-        # A loan's: its rows dated before it are shown as left out and kept (S1.9.3).
-        loan_start = repo.loan_start(s, account)
+    try:
+        with srv.db.read(user=user_id) as s:
+            account, _ = access.account(s, user_id, account_id, "write")
+            if atypes.investing(account.type) and _run_brokerage(
+                srv, job, s, account, user_id, data, name, lines, method
+            ):
+                return
+            if len(pieces) >= 2:
+                _hold_parts(srv, job, s, account, user_id, data, name, lines, method, pieces)
+                return
+            st, learned = _parse(s, account, lines)
+            have = _present(s, account_id)
+            # A loan's: its rows dated before it are shown as left out and kept (S1.9.3).
+            loan_start = repo.loan_start(s, account)
+    except ReadError as e:
+        # A statement refused for what a line says can't be read; kept as it is instead, if
+        # the person likes, the refusal saying why (S1.3.3.6).
+        _offer_keep(
+            srv,
+            job,
+            account_id,
+            user_id,
+            data,
+            name,
+            lines,
+            method,
+            "statement-refused",
+            f"{e} It can be kept as it is.",
+        )
+        return
     if not st.rows:
         # Kept as it is instead, if the person likes (S1.3.3.6).
-        upload_id = _hold(data, account_id, user_id, name, lines=lines, method=method)
-        start, end, _ = statements.period_and_institution(lines)
-        srv.jobs.update(
-            job,
-            state="failed",
-            error={
-                "code": "statement-empty",
-                "message": EMPTY,
-                "uploadId": upload_id,
-                "fileName": name,
-                "periodStart": start.isoformat() if start else None,
-                "periodEnd": end.isoformat() if end else None,
-            },
+        _offer_keep(
+            srv, job, account_id, user_id, data, name, lines, method, "statement-empty", EMPTY
         )
         return
     upload_id = _hold(data, account_id, user_id, name, lines=lines, statement=st, method=method)
@@ -521,6 +527,26 @@ def _statement(
             "accountId": account_id,
             "loanStart": loan_start.isoformat() if loan_start else None,
             **_figures(st, have),
+        },
+    )
+
+
+def _offer_keep(srv, job, account_id, user_id, data, name, lines, method, code, message) -> None:
+    """A statement whose lines can't be read, held to be kept as it is if the person likes
+    (S1.3.3.6), its period and institution read where they can be: the job ends failed in
+    words that say why, with what keeping it needs."""
+    upload_id = _hold(data, account_id, user_id, name, lines=lines, method=method)
+    start, end, _ = statements.period_and_institution(lines)
+    srv.jobs.update(
+        job,
+        state="failed",
+        error={
+            "code": code,
+            "message": message,
+            "uploadId": upload_id,
+            "fileName": name,
+            "periodStart": start.isoformat() if start else None,
+            "periodEnd": end.isoformat() if end else None,
         },
     )
 
@@ -616,20 +642,18 @@ def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> 
     person to check. A photo of one isn't read: it is offered to be kept. False when it isn't
     one, for the bank reader to try."""
     if method != "text":
-        upload_id = _hold(data, account.id, user_id, name, lines=lines, method=method)
-        start, end, _ = statements.period_and_institution(lines)
-        srv.jobs.update(
+        _offer_keep(
+            srv,
             job,
-            state="failed",
-            error={
-                "code": "brokerage-photo",
-                "message": "A photo of a brokerage statement isn't read: its tables don't "
-                "survive OCR reliably. Upload the PDF to have it read, or keep this one.",
-                "uploadId": upload_id,
-                "fileName": name,
-                "periodStart": start.isoformat() if start else None,
-                "periodEnd": end.isoformat() if end else None,
-            },
+            account.id,
+            user_id,
+            data,
+            name,
+            lines,
+            method,
+            "brokerage-photo",
+            "A photo of a brokerage statement isn't read: its tables don't survive OCR "
+            "reliably. Upload the PDF to have it read, or keep this one.",
         )
         return True
     # Learned per institution as for banks (S1.3.3.8): the account's, else the one the

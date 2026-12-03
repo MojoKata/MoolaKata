@@ -117,8 +117,8 @@
          as a receipt (S9) named by its period (*UMB statement, Sep 1 – Sep 30, 2026*), as a
          read statement is kept. Its period is recorded as an import that adds nothing: it
          counts as the statement expected (S1.11.7) but not as coverage (S1.11.1), since its
-         lines were never added. A statement whose lines can't be read is offered to be kept
-         this way, and the same file isn't kept twice on an account. An account kept current
+         lines were never added. A statement whose lines can't be read (none are found, or it
+         is refused for what one says, the refusal shown) is offered to be kept this way, and the same file isn't kept twice on an account. An account kept current
          from OFX or CSV is archived this way, its statements kept beside the imports that
          carry its activity.
       7. **Learned column positions** *(after the first release: [F#565](https://github.com/MojoKata/MoolaKata/issues/565))*, for layouts with no section headings and no running balance, where the sign

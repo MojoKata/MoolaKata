@@ -1613,6 +1613,44 @@ def test_a_statement_with_no_lines_is_held_to_be_kept_naming_its_period_or_none(
     assert held.statement is None
 
 
+@pytest.mark.parametrize(
+    "text, line",
+    [
+        (UMB.replace("09/22 DUKE ENERGY 188.40", "09/22 DUKE ENERGY -188.40 CR"),
+         "09/22 DUKE ENERGY -188.40 CR"),
+        (COMBINED.replace("09/30 INTEREST PAID 2.10", "09/30 INTEREST PAID (2.10) CR"),
+         "09/30 INTEREST PAID (2.10) CR"),
+    ],
+    ids=["one-account", "several-accounts"],
+)  # fmt: skip
+def test_a_statement_the_reader_refuses_is_offered_to_be_kept_saying_why(
+    server, jane, statement, text, line
+):
+    """S1.3.3.6: a statement refused for what one of its lines says (a minus and CR both,
+    S1.3.3.1) can't be read, so it is offered to be kept as it is, as one with no lines is: the
+    job fails in the refusal's words, and the statement is held, with its period, to be kept."""
+    a = new_account(jane, institution="UMB Bank", mask="4821")
+    job, _ = statement(a["ownerId"], a["id"], text)
+    amount = line.split(" ", 3)[3]
+    assert job.state == "failed"
+    assert job.error == {
+        "code": "statement-refused",
+        "message": f"The line “{line}” can't be read: {amount} has both a minus and CR. It can "
+        "be kept as it is.",
+        "uploadId": job.error["uploadId"],
+        "fileName": "s.pdf",
+        "periodStart": "2026-09-01",
+        "periodEnd": "2026-09-30",
+    }
+    held = imports._held[job.error["uploadId"]]
+    assert _held_as(held)[:3] + _held_as(held)[4:] == (a["id"], a["ownerId"], "s.pdf", "text")
+    assert line in held.lines and held.statement is None
+    period = {"periodStart": "2026-09-01", "periodEnd": "2026-09-30"}
+    r = jane.post(f"/ui/api/imports/{job.error['uploadId']}/keep", json=period)
+    assert r.status_code == 200, r.text
+    assert wait_job(jane, r.json())["state"] == "done"
+
+
 def test_a_brokerage_statement_is_held_under_its_name_for_its_check(server, jane, statement):
     """S1.3.3.8: a brokerage statement read from its text is held, by its name, for the person
     to check its positions and cash."""

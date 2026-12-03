@@ -22,7 +22,9 @@ The file you downloaded from your bank or broker, or a statement's PDF or photo.
 ## Keep a Statement without Reading It {#keep-without-reading}
 
 Keeps a statement on its account as it is, for the record: one from an account kept current from
-OFX, a brokerage statement, or one whose lines can't be read. Only its period is asked for.
+OFX, a brokerage statement, or one whose lines can't be read. Only its period is asked for. A
+statement in which no lines are found, or that is refused for what one of them says, says why and
+offers **Keep It without Reading**.
 
 ## Which Columns Are Which?
 
