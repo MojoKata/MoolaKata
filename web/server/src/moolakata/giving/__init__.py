@@ -7,7 +7,7 @@ import calendar
 import datetime as dt
 import json
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import false, select
@@ -36,9 +36,8 @@ APPRAISAL_AT = Decimal(5000)  # an item over this needs an appraisal
 
 
 def plans(s: Session, user_id: str) -> list[tuple[GivingPlan, access.Perms]]:
-    """The giving plans the user reads (GivingPlanAccess), newest first, with what they
-    hold."""
-    return access.listing(s, GivingPlan, user_id, order_by=GivingPlan.year.desc())
+    """The giving plans the user reads (GivingPlanAccess), with what they hold."""
+    return access.listing(s, GivingPlan, user_id)
 
 
 def plan_for(
@@ -60,7 +59,7 @@ def shared(s: Session, user_id: str, year: int) -> list[tuple[GivingPlan, access
     return [(p, held) for p, held in plans(s, user_id) if p.year == year and not held.mine]
 
 
-def givers(s: Session, plan: GivingPlan | None, user_id: str) -> list[str]:
+def givers(plan: GivingPlan | None, user_id: str) -> list[str]:
     """Whose giving a plan counts: its owner's alone. Sharing a plan shows it, and never reads
     the accounts of those it is shared with (S7.9.1)."""
     if plan is None:
@@ -110,7 +109,7 @@ def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
     """A recorded donation as a gift, its organisation one of `orgs` (its owner's)."""
     org = orgs.get(d.organisationId or "")
     if d.kind == "daf-contribution":
-        fund = s.get(Account, d.dafAccountId) if d.dafAccountId else None
+        fund = s.get(Account, d.dafAccountId)
         name = fund.name if fund else "Donor-advised fund"
     else:
         name = org.name if org else "An organisation"
@@ -188,7 +187,6 @@ class Part:
     transaction counts through its splits (S7.3.1), each part in its own category."""
 
     transaction: Transaction
-    categoryId: str
     amount: Decimal
 
 
@@ -206,7 +204,7 @@ def parts(
         Transaction.date <= last,
     )
     out = [
-        Part(t, t.categoryId, t.amount)
+        Part(t, t.amount)
         for t in s.scalars(select(Transaction).where(*within, Transaction.categoryId.in_(cats)))
     ]
     for sp, t in s.execute(
@@ -214,7 +212,7 @@ def parts(
         .join(Transaction, Transaction.id == Split.transactionId)
         .where(*within, Split.deleted == false(), Split.categoryId.in_(cats))
     ):
-        out.append(Part(t, sp.categoryId, sp.amount))
+        out.append(Part(t, sp.amount))
     return out
 
 
@@ -223,7 +221,8 @@ def target(plan: GivingPlan | None, earned: Decimal) -> Decimal:
         return ZERO
     if plan.targetKind == "amount":
         return plan.amount or ZERO
-    return (earned * (plan.percent or Decimal(10)) / 100).quantize(Decimal("1"))
+    # A percentage plan always has its percentage: a save refuses one without (R3.11).
+    return (earned * plan.percent / 100).quantize(Decimal("1"))
 
 
 def given_to(gifts: list[Gift], first: dt.date, last: dt.date) -> dict[str, Decimal]:
@@ -288,7 +287,6 @@ class Fund:
     balance: Decimal
     contributed: Decimal
     granted: Decimal
-    grants: list[Gift] = field(default_factory=list)
 
 
 def funds(s: Session, owners: list[str], year: int, gifts: list[Gift]) -> list[Fund]:
@@ -307,7 +305,6 @@ def funds(s: Session, owners: list[str], year: int, gifts: list[Gift]) -> list[F
                 bal,
                 sum((g.amount for g in mine if g.kind == "daf-contribution"), ZERO),
                 sum((g.amount for g in mine if g.kind == "daf-grant"), ZERO),
-                [g for g in mine if g.kind == "daf-grant"],
             )
         )
     return out
@@ -351,7 +348,7 @@ def tax_notes(gifts: list[Gift]) -> list[Said]:
         )  # fmt: skip
     for g in goods:
         if g.amount > APPRAISAL_AT:
-            what = esc(f"{g.record.description or 'An item'} to {g.name}")
+            what = esc(f"{g.record.description} to {g.name}")
             out.append(said(f"{what} is over {{0:0}}: it needs a qualified appraisal.",
                             APPRAISAL_AT))  # fmt: skip
     return out

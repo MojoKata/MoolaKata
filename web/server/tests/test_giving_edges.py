@@ -24,7 +24,7 @@ from edits import (
 from test_accounts import add, new_account
 from test_giving import T0, _cat, org
 
-from moolakata import clock, giving, ids
+from moolakata import clock, giving
 from moolakata.errors import Problem
 from moolakata.store.entities.accounts import Transaction
 from moolakata.store.entities.giving import Donation, GivingPlan, Organisation
@@ -454,18 +454,7 @@ def test_no_income_is_a_decimal_nothing(server, jane):
     assert earned == 0 and type(earned) is Decimal
 
 
-def test_a_users_giving_plans_come_newest_first(server, jane):
-    """The plans a user reads are listed newest year first, whatever order they were made in."""
-    for i, year in enumerate((2024, 2025, 2026)):
-        # Made a second apart, so the order they were made in is their ids' order too.
-        clock.fix(T0 + dt.timedelta(seconds=i))
-        saved(giving_plan(jane, year, percent="10"))
-    uid = _uid(jane)
-    with server.db.read(user=uid) as s:
-        assert [p.year for p, _ in giving.plans(s, uid)] == [2026, 2025, 2024]
-
-
-def test_a_split_transaction_is_its_parts_each_in_its_own_category(server, jane):
+def test_a_split_transaction_counts_through_its_parts_in_the_categories_asked_for(server, jane):
     """S7.3.1: a transaction counts in its category, and a split one through its parts, each
     in its own (it has none of its own)."""
     bank = new_account(jane, name="Checking")
@@ -478,12 +467,11 @@ def test_a_split_transaction_is_its_parts_each_in_its_own_category(server, jane)
     year = (dt.date(2026, 1, 1), dt.date(2026, 12, 31))
     with server.db.read(unscoped="test") as s:
         got = giving.parts(s, [bank["id"]], *year, {salary, interest})
-        rows = sorted((p.transaction.id, p.categoryId, p.amount) for p in got)
-    assert rows == sorted([
-        (whole["id"], salary, 70),
-        (split["id"], salary, 60),
-        (split["id"], interest, 40),
-    ])  # fmt: skip
+        rows = sorted((p.transaction.id, p.amount) for p in got)
+        only = sorted((p.transaction.id, p.amount) for p in giving.parts(s, [bank["id"]], *year,
+                                                                          {interest}))  # fmt: skip
+    assert rows == sorted([(whole["id"], 70), (split["id"], 60), (split["id"], 40)])
+    assert only == [(split["id"], 40)]
 
 
 def test_a_years_income_counts_a_split_by_its_live_parts_within_the_year(jane):
@@ -638,20 +626,17 @@ def test_a_donor_advised_fund_is_its_owners_worth_its_cash_and_shares_with_its_g
     made(make(jane, "Dnatn", date="2026-10-01", kind="daf-contribution", dafAccountId=fund["id"],
               fromAccountId=brk["id"], lotId=lot["lotId"], quantity="4",
               amount="1320"))  # fmt: skip
-    grant = made(make(jane, "Dnatn", date="2026-06-01", kind="daf-grant",
+    made(make(jane, "Dnatn", date="2026-06-01", kind="daf-grant",
                       dafAccountId=fund["id"], organisationId=library["id"], amount="300",
                       granted=True))  # fmt: skip
     with server.db.read(user=uid) as s:
         got = giving.funds(s, [uid], 2026, giving.donations(s, [uid], 2026))
-        rows = {
-            f.account.name: (f.balance, f.contributed, f.granted, [g.id for g in f.grants])
-            for f in got
-        }
+        rows = {f.account.name: (f.balance, f.contributed, f.granted) for f in got}
         kinds = {type(x) for f in got for x in (f.contributed, f.granted)}
     # $700 of cash (1,000 in, 300 granted) and 4 shares at $331.50.
     assert rows == {
-        "Giving fund": (Decimal("2026.00"), 2320, 300, [grant["id"]]),
-        "Idle fund": (0, 0, 0, []),
+        "Giving fund": (Decimal("2026.00"), 2320, 300),
+        "Idle fund": (0, 0, 0),
     }
     assert kinds == {Decimal}
 
@@ -1078,7 +1063,7 @@ def test_a_refused_donation_is_its_first_refusals_code_and_words():
     neither a session nor a caller is given."""
     body = giving_ui.DonationRecord(date=dt.date(2026, 4, 1), kind="barter", amount=Decimal(0))
     with pytest.raises(Problem) as e:
-        giving_ui._record(None, None, body)
+        giving_ui._record(None, None, body, "Dnatn_x")
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "kind-invalid",
@@ -1162,19 +1147,6 @@ def test_a_donation_keeps_the_account_it_was_paid_from(jane):
             "donation-fixed", "Recorded, a donation changes only after the fact.")  # fmt: skip
 
 
-def test_a_donation_recorded_without_a_drafts_id_is_given_one_of_its_own(server, jane):
-    """Every record's id carries its table's prefix (docs/schema.md): a donation's is Dnatn.
-    The save always passes the draft's id; this is the one made without it."""
-    food = org(jane, "Food Bank")
-    uid = _uid(jane)
-    body = giving_ui.DonationRecord(
-        date=dt.date(2026, 4, 1), kind="cash", organisationId=food["id"], amount=Decimal(25)
-    )
-    with server.db.tx(user=uid) as s:
-        d = giving_ui._record(s, Caller(s.get(User, uid), None, False), body)
-        assert ids.is_id(d.id, "Dnatn")
-
-
 def test_a_gift_of_shares_names_the_lot_they_come_from(jane):
     """S7.9.3: appreciated securities are shares from a lot; without one no shares are
     given, and a blank amount is never read as $0 (R3.11) (GH #758)."""
@@ -1211,7 +1183,7 @@ def test_a_field_a_donations_type_doesnt_have_is_refused_at_it(jane, kind, field
     with every other refusal found."""
     food = org(jane, "Food Bank")
     fund = new_account(jane, name="Giving fund", type="daf")
-    brk, _, lot = _bought(jane)
+    _, _, lot = _bought(jane)
     own = {"organisationId": food["id"]} if kind != "daf-contribution" else {}
     if kind.startswith("daf-"):
         own["dafAccountId"] = fund["id"]
