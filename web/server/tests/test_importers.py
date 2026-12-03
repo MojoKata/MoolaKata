@@ -648,10 +648,6 @@ def test_a_trade_rows_action_that_names_no_kind_reads_as_cash_by_its_amounts_sig
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: shares moved by a row whose action names no kind are dropped as cash",
-)
 @pytest.mark.parametrize(
     "row",
     [
@@ -664,14 +660,18 @@ def test_a_row_moving_shares_whose_action_names_no_kind_is_refused_naming_it(row
     """S1.3.2, R3.11: a row that names an instrument and a quantity moves shares, and only its
     action says how; one whose action names none of the known words (or none at all) can't be
     read as cash with the shares left out, so the file is refused, naming the row and its
-    action, as an option's row that doesn't say whether it opens or closes is."""
+    action, as an option's row that doesn't say whether it opens or closes is (#729)."""
     data = b"Date,Action,Symbol,Quantity,Amount\n" + row
     m = csvfile.propose(data, trades=True)["mapping"]
     assert (m["action"], m["symbol"], m["quantity"]) == ("Action", "Symbol", "Quantity")
     with pytest.raises(ReadError) as refused:
         csvfile.read(data, m)
-    assert str(refused.value).startswith("Row 2: ")
-    assert row.split(b",")[1].decode() in str(refused.value)
+    _, action, symbol, quantity, _ = row.decode().split(",")
+    assert str(refused.value) == (
+        f"Row 2: {symbol} moves {quantity}, and its action ({action or 'blank'}) doesn't say "
+        "how (Buy, Sell, Reinvest, Transfer, Split). Record it on Positions, or fix the file's "
+        "action."
+    )
 
 
 def test_an_action_column_names_a_rows_kind_without_a_symbol_column():

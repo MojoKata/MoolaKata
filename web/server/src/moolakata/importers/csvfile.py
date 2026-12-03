@@ -325,6 +325,14 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                     "opens or closes (Buy to Open, Sell to Close, Expired, Assigned). Record "
                     "it on Positions, or fix the file's action."
                 )
+        elif symbol and quantity and _action_kind(cell(r, "action")) is None:
+            # Only its action says how a row moves shares or coins (S1.3.2): one naming none of
+            # the known words isn't read as cash with the shares left out (R3.11).
+            raise ReadError(
+                f"Row {n}: {symbol} moves {abs(quantity)}, and its action "
+                f"({cell(r, 'action') or 'blank'}) doesn't say how (Buy, Sell, Reinvest, "
+                "Transfer, Split). Record it on Positions, or fix the file's action."
+            )
         # A trade's cash follows its action, whatever sign the file wrote: an exchange writes
         # a buy's total as a positive number. Shares or coins moved in or out move no cash.
         if symbol and kind in ("buy", "fee"):
@@ -404,8 +412,16 @@ def _option_kind(action: str | None) -> str | None:
 def _kind(action: str | None, value: Decimal, side: int = 0) -> str:
     """The row's kind from its action's words, else its amount's sign; a $0 row is a deposit
     when written in the credit column alone (`side` above 0), else a withdrawal."""
+    kind = _action_kind(action)
+    if kind is not None:
+        return kind
+    return "deposit" if value > 0 or (value == 0 and side > 0) else "withdrawal"
+
+
+def _action_kind(action: str | None) -> str | None:
+    """The kind the first of `ACTIONS`' words in the action names, or None."""
     a = (action or "").lower()
     for word, kind in ACTIONS:
         if word in a:
             return kind
-    return "deposit" if value > 0 or (value == 0 and side > 0) else "withdrawal"
+    return None
