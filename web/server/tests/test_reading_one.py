@@ -2,7 +2,8 @@
 its file read as its owner's, of its type, a receipt's or a statement's way, the picture the
 upload couldn't draw drawn, how it was read kept, and its owner's screens told as the reading
 starts and ends; what was read saved on it (S9.8.1, S9.8.2.5.3), a statement's way or a
-receipt's. The worker process and the quick worker's drawing are the outside boundary: each is
+receipt's; its text found by a search; and what came in while reading was off queued once it
+is on. The worker process and the quick worker's drawing are the outside boundary: each is
 replaced by a function that records what it is asked; the receipts, their files and their rows
 are real."""
 
@@ -317,3 +318,35 @@ def test_a_statement_kept_without_the_reader_keeps_how_its_text_was_had(server, 
         reading.kept_unread(s, empty, None, None)
     got = [(r.readStatus, r.readMethod, r.readEngine) for r in map(lambda i: row(server, i), rids)]
     assert got == [("read", "ocr", None), ("read", "text", None), ("off", None, None)]
+
+
+def test_a_search_finds_every_word_of_its_query_quotes_or_not(server, jane):
+    """A search of receipts' text finds those with every word of the query, as typed with
+    quotes or without (`"blue bottle"`, `142.18`), a quote left open too; a word is left out
+    only when it is quotes alone (`XX` is a word), and a query of quotes alone finds none."""
+    blue, shirt = (upload(jane, png((141 + i, 142, 143))).json()["id"] for i in range(2))
+    read_as(server, blue, ["BLUE BOTTLE COFFEE", "TOTAL 142.18"])
+    read_as(server, shirt, ["T-SHIRT SIZE XX", "TOTAL 12.00"])
+    queries = ('"blue bottle"', '"bottle', "142.18", "XX", '" ""')
+    with server.db.read(unscoped="test") as s:
+        got = {q: reading.search(s, q) for q in queries}
+    assert got == dict(zip(queries, [{blue}, {blue}, {blue}, {shirt}, set()], strict=True))
+
+
+def test_reading_turned_on_queues_what_came_in_while_off_in_the_order_it_came(server, jane):
+    """S9.8.4.1, S9.8.7: reading turned on queues every receipt uploaded while it was off, in
+    the order they came, whatever their ids' order."""
+    from moolakata import settings
+
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "readReceipts", False, None)
+    rids = sorted(upload(jane, png((151 + i, 152, 153))).json()["id"] for i in range(3))
+    start = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
+    with server.db.tx(unscoped="test") as s:
+        for n, rid in enumerate(rids):
+            r = s.get(Receipt, rid)
+            assert r.readStatus == "off"
+            r.createdAt = start - dt.timedelta(minutes=n)  # the last id came first
+    with server.db.tx(unscoped="test") as s:
+        assert reading.turned_on(s) == rids[::-1]
+    assert [row(server, rid).readStatus for rid in rids] == ["waiting"] * 3
