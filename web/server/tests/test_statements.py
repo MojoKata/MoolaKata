@@ -996,7 +996,7 @@ def test_a_loans_statement_names_its_start_and_keeps_the_lines_before_it(server)
     )
     assert r.status_code == 200, r.text
     done = r.json()["result"]
-    assert done["added"] == 1 and [x["date"] for x in done["leftOut"]] == ["2025-12-15"]
+    assert done["added"] == 1 and [x["date"] for x in done["leftOutLines"]] == ["2025-12-15"]
     acct = new_account(c, name="Checking", institution="UMB Bank")
     plain = _import(c, acct["id"], text_pdf(UMB.splitlines()))["result"]
     assert plain["loanStart"] is None, "no loan, no start"

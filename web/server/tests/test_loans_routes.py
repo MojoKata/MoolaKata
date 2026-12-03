@@ -1326,7 +1326,7 @@ def test_a_loan_import_leaves_out_and_keeps_rows_dated_before_the_start(server, 
     done = upload(c, loan["id"], "home.ofx", data)["result"]
     words = "A loan's {} can't be dated before it starts (Jan 1, 2026)."
     assert done["added"] == 2
-    assert [(x["date"], x["amount"], x["reason"]) for x in done["leftOut"]] == [
+    assert [(x["date"], x["amount"], x["reason"]) for x in done["leftOutLines"]] == [
         ("2025-12-15", "500.00", words.format("payment")),
         ("2025-12-20", "-25.00", words.format("draw")),
     ]
@@ -1339,10 +1339,10 @@ def test_a_loan_import_leaves_out_and_keeps_rows_dated_before_the_start(server, 
         ("2025-12-15", "SERVICER", False, row["id"]),
         ("2025-12-20", "SERVICER", False, row["id"]),
     ]
-    assert [x["id"] for x in kept] == [x["id"] for x in done["leftOut"]]
+    assert [x["id"] for x in kept] == [x["id"] for x in done["leftOutLines"]]
     assert kept[0]["access"]["writable"] and kept[0]["access"]["deletable"]
     again = upload(c, loan["id"], "home.ofx", data)["result"]
-    assert (again["added"], again["matched"], again["leftOut"]) == (0, 4, []), "kept once"
+    assert (again["added"], again["matched"], again["leftOutLines"]) == (0, 4, []), "kept once"
 
 
 def _left_out_alert(server, c) -> dict | None:

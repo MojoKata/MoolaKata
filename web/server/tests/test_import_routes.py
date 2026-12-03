@@ -883,8 +883,8 @@ def test_a_statements_parts_are_saved_with_the_last_counting_each_line_already_t
     receipt = job["result"]["receiptId"]
     assert receipt and job["result"] == {
         "parts": [
-            {"part": 0, "accountId": checking["id"], "added": 1, "leftOut": []},
-            {"part": 1, "accountId": savings["id"], "added": 2, "leftOut": []},
+            {"part": 0, "accountId": checking["id"], "added": 1, "leftOutLines": []},
+            {"part": 1, "accountId": savings["id"], "added": 2, "leftOutLines": []},
         ],
         "leftOut": [],
         "receiptId": receipt,
@@ -1063,7 +1063,7 @@ def test_an_import_reads_its_file_as_its_person_once_running_and_says_what_it_di
         "coveredFrom": "2026-09-01",
         "coveredTo": "2026-09-30",
         "warnings": [],
-        "leftOut": [],
+        "leftOutLines": [],
         "accountId": a["id"],
     }
     assert job.result["importId"].startswith("Imprt_")

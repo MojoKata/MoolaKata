@@ -244,7 +244,7 @@ def _run(
                 "coveredFrom": applied.coveredFrom.isoformat() if applied.coveredFrom else None,
                 "coveredTo": applied.coveredTo.isoformat() if applied.coveredTo else None,
                 "warnings": applied.warnings,
-                "leftOut": applied.leftOut,
+                "leftOutLines": applied.leftOut,
                 "accountId": account_id,
             },
         )
@@ -900,7 +900,7 @@ def save_brokerage(
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
             "warnings": applied.warnings,
-            "leftOut": applied.leftOut,
+            "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "receiptId": r.id,
             "snapshot": snapshot,
@@ -1088,7 +1088,7 @@ def save_statement(
             "coveredFrom": body.periodStart.isoformat(),
             "coveredTo": body.periodEnd.isoformat(),
             "warnings": applied.warnings,
-            "leftOut": applied.leftOut,
+            "leftOutLines": applied.leftOut,
             "accountId": held.accountId,
             "receiptId": r.id,
         },
@@ -1126,7 +1126,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
                     "part": i,
                     "accountId": account.id,
                     "added": applied.added,
-                    "leftOut": applied.leftOut,
+                    "leftOutLines": applied.leftOut,
                 }
             )
         r = None
