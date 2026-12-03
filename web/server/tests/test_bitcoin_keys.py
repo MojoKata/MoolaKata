@@ -160,12 +160,13 @@ def test_secrets_are_recognised_at_their_edges(text, kind):
     assert bk.secret_kind(text) == kind
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: a seed phrase whose first word is mistyped isn't seen"
-)
 def test_a_seed_phrase_whose_first_word_is_mistyped_is_one():
-    """Twelve words in a row, one of them perhaps mistyped (S1.6.3): the first as any other."""
+    """Twelve words in a row, one of them perhaps mistyped (S1.6.3): the first as any other,
+    and twelve that start right after a second mistyped word (#709)."""
     assert bk.secret_kind(" ".join(["abandonn"] + ["abandon"] * 10 + ["about"])) == "seed phrase"
+    after_two = ["abandon"] * 3 + ["abandonn", "abandon", "abandonx"] + ["abandon"] * 10 + ["about"]
+    assert bk.secret_kind(" ".join(after_two)) == "seed phrase"
+    assert bk.secret_kind(" ".join(["abandonn", "abandonx"] + ["abandon"] * 10)) is None
 
 
 _KEY = bytes(range(1, 33))

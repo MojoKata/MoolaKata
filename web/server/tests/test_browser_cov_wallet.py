@@ -49,7 +49,7 @@ def test_each_key_is_listed_as_its_kind_a_descriptor_with_its_signers(browser, h
 
 
 def test_the_keys_box_clears_each_kind_of_secret_before_anything_is_sent(browser, household):
-    """S1.6.3: twelve words (one mistyped among them, numbered or not), 64 hex digits, an
+    """S1.6.3: twelve words (any one mistyped, the first too, numbered or not), 64 hex digits, an
     extended private key or a WIF key is cleared from the box at once with its refusal at the
     field; public text clears the refusal. Nothing is sent."""
     h = household
@@ -61,9 +61,11 @@ def test_the_keys_box_clears_each_kind_of_secret_before_anything_is_sent(browser
     err = page.locator("#f-wallet-keys-err")
     words = ("abandon " * 5) + "abandxn9 " + ("abandon " * 5) + "about"
     numbered = " ".join(f"{i}. abandon" for i in range(1, 12)) + " 12. about"
+    first_mistyped = "abandxn9 " + ("abandon " * 10) + "about"
     cases = [
         (words, "seed phrase"),
         (numbered, "seed phrase"),
+        (first_mistyped, "seed phrase"),
         (HEX, "private key (64 hex digits)"),
         (f"wpkh({XPRV}/0/*)", "extended private key"),
         (WIF, "private key (WIF)"),

@@ -45,14 +45,15 @@ function keyLabel(k) {
  * @param {string} text
  */
 export function looksSecret(text) {
-  // Twelve words in a row, one perhaps mistyped, however separated or numbered (1. or 1)).
-  let run = 0, misses = 0;
+  // Twelve words in a row, any one of them perhaps mistyped, however separated or numbered
+  // (1. or 1)): each twelve in a row is judged whole, so the first may be the mistyped one.
+  /** @type {boolean[]} */
+  const last = [];
   for (const tok of text.toLowerCase().split(/[\s,;]+/)) {
     if (!tok || /^\d+[.):]?$/.test(tok)) continue;
-    if (/^(?:\d+[.):]?)?[a-z]{3,8}\.?$/.test(tok)) run += 1;
-    else if (run && !misses) [run, misses] = [run + 1, 1];
-    else [run, misses] = [0, 0];
-    if (run >= 12) return 'seed phrase';
+    last.push(/^(?:\d+[.):]?)?[a-z]{3,8}\.?$/.test(tok));
+    if (last.length > 12) last.shift();
+    if (last.length === 12 && last.filter(Boolean).length >= 11) return 'seed phrase';
   }
   // A key alone or inside a descriptor: wpkh(…), [origin]xprv…/0/*.
   for (const tok of text.split(/[^0-9A-Za-z]+/)) {

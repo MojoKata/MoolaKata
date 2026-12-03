@@ -6,6 +6,7 @@ Mainnet only. Nothing here ever holds or logs a secret: a refusal names the kind
 import hashlib
 import hmac
 import re
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -378,18 +379,15 @@ _WORD = re.compile(r"(?:\d+[.):]?)?([a-z]+)[.]?")
 def _seed_phrase(text: str) -> bool:
     """Twelve BIP-39 words in a row, one of them perhaps mistyped, however they are separated
     or numbered: by spaces, lines or commas, as `1. abandon` or `1) abandon` (S1.6.3)."""
-    run = misses = 0
+    # Each twelve in a row is judged whole, so the mistyped word may be any of them, the first
+    # too (S1.6.3).
+    last: deque[bool] = deque(maxlen=12)
     for tok in re.split(r"[\s,;]+", text.lower()):
         if not tok or _NUMBER.fullmatch(tok):
             continue
         m = _WORD.fullmatch(tok)
-        if m and m.group(1) in _bip39():
-            run += 1
-        elif run and not misses:
-            run, misses = run + 1, 1
-        else:
-            run = misses = 0
-        if run >= 12:
+        last.append(bool(m and m.group(1) in _bip39()))
+        if len(last) == 12 and sum(last) >= 11:
             return True
     return False
 
