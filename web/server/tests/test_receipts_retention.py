@@ -132,6 +132,72 @@ def test_the_latest_end_and_the_longest_period_may_be_two_records(server, frozen
     )
 
 
+def test_links_kept_as_long_are_named_by_a_stated_order_whatever_order_the_rows_come_in(
+    server, frozen, admin_client
+):
+    """S14.10.2, S14.10.3: among links that keep the file for the same longest period, the
+    tooltip names the one whose record ends latest, then the first category by name, then the
+    link's id; among records still open, the first by name (Groceries before Statements),
+    then the link's id. Never the order the database returns the links in: each receipt is
+    read with its links turned round (`reverse_unordered_selects`) and as they come, and the
+    later link is given the earlier id, so neither order matches the ids'."""
+    from moolakata.ids import new_id
+    from moolakata.receipts import retention
+    from moolakata.store.entities.receipts import ReceiptLink
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    assert save_settings(admin_client, {"keepStatementsYears": 3}).status_code == 200
+    fuel, _ = cat(server, "Fuel", 3)
+    groceries, _ = cat(server, "Groceries", 3)
+    acct = new_account(c, name="Checking")
+    loan = new_account(c, name="Mortgage", type="mortgage")
+    brokerage = new_account(c, name="Brokerage", type="brokerage")
+
+    def txn(day, cid):
+        return add(c, acct["id"], "-10.00", day, categoryId=cid)["id"]
+
+    buy = make(c, "Txn", accountId=brokerage["id"], date="2030-01-02", kind="buy", symbol="VTI",
+               quantity="10", price="100", amount="-1000.00", categoryId=groceries)  # fmt: skip
+    assert buy.status_code == 200, buy.text
+
+    def receipt(color, *links):
+        """A receipt on `links` (kind, record), the later link with the earlier id."""
+        rid = upload(c, png(color)).json()["id"]
+        ids = sorted((new_id("RcLnk") for _ in links), reverse=True)
+        with server.db.tx(unscoped="test") as s:
+            for link_id, (kind, item) in zip(ids, links, strict=True):
+                s.add(ReceiptLink(id=link_id, receiptId=rid, kind=kind, itemId=item))
+        return rid, ids
+
+    later = receipt((9, 1, 1), ("transaction", txn("2029-01-10", fuel)),
+                    ("transaction", txn("2031-06-01", groceries)))  # fmt: skip
+    by_name = receipt((9, 1, 2), ("transaction", txn("2031-06-01", groceries)),
+                      ("transaction", txn("2031-06-01", fuel)))  # fmt: skip
+    by_id = receipt((9, 1, 3), ("transaction", txn("2031-06-01", groceries)),
+                    ("transaction", txn("2031-06-01", groceries)))  # fmt: skip
+    open_by_name = receipt((9, 1, 4), ("transaction", buy.json()["id"]),
+                           ("account", loan["id"]))  # fmt: skip
+    open_by_id = receipt((9, 1, 5), ("account", acct["id"]), ("account", loan["id"]))
+    receipts = (later, by_name, by_id, open_by_name, open_by_id)
+
+    def read():
+        with server.db.read(unscoped="test: the order the links are read in") as s:
+            ctx = retention.Context(s)
+            return [retention.retention(ctx, s.get(Receipt, rid)) for rid, _ in receipts]
+
+    back, ahead = in_both_row_orders(server, read)
+    until = dt.date(2034, 6, 1)
+    assert back == ahead == [
+        retention.Retention("until", until, category="Groceries", years=3, link=later[1][1]),
+        retention.Retention("until", until, category="Fuel", years=3, link=by_name[1][1]),
+        retention.Retention("until", until, category="Groceries", years=3, link=by_id[1][1]),
+        retention.Retention("open", openWhat="the lot"),
+        retention.Retention("open", openWhat="the loan", category="Statements", years=3,
+                            link=open_by_id[1][1], document=True),  # fmt: skip
+    ]
+
+
 @pytest.mark.parametrize(
     ("day", "state", "label", "soon"),
     [
