@@ -46,7 +46,7 @@ from moolakata.budgets import (
 )
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
 from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLeaveOut, BudgetLine
-from moolakata.ui.budgets import _change_budget
+from moolakata.ui.budgets import _card_month, _change_budget
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -1607,3 +1607,65 @@ def test_trends_run_twelve_months_to_the_last_by_default(unscoped):
         dt.date(2025, 12, 1),
         *(dt.date(2026, n, 1) for n in range(1, 11)),
     ]
+
+
+def test_a_cards_month_is_what_it_owes_at_the_end_its_payments_and_its_interest_and_fees(unscoped):
+    """S7.10.4, S7.1.6: Where the money is shows each card's balance owed at the month's end;
+    what was paid into it that month, its payments (money in by transfer, a refund none); and
+    its charges that month, money out as interest, a fee or in *Fees and charges*, never a
+    purchase. Only the card's own transactions from the month's first day to its last, none
+    deleted, count. Worked out unscoped, as the view reads it, so no access view hides a row.
+    Every figure is money, a Decimal, even when nothing counts."""
+    s, owner = unscoped
+    fees = s.scalars(select(Category.id).where(Category.builtIn == "fees")).one()
+    dining = Category(id=ids.new_id("Cat"), name="Dining", kind="expense")
+    s.add(dining)
+    acct = {}
+    for name, kind in (("Checking", "checking"), ("Visa", "credit-card"), ("Amex", "credit-card")):
+        acct[name] = Account(id=ids.new_id("Acct"), ownerId=owner, name=name, type=kind)
+        s.add(acct[name])
+    s.flush()
+    visa, chk = acct["Visa"], acct["Checking"]
+
+    def txn(a, day, amount, kind=None, category=None, paid=False, gone=False):
+        """A transaction; `paid` makes it a transfer from Checking, its other half there."""
+        amount = Decimal(amount)
+        kind = kind or ("transfer" if paid else "withdrawal" if amount < 0 else "deposit")
+        t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind,
+                        amount=amount, categoryId=category)  # fmt: skip
+        s.add(t)
+        if paid:
+            o = Transaction(id=ids.new_id("Txn"), accountId=chk.id, date=day, kind="transfer",
+                            amount=-amount)  # fmt: skip
+            s.add(o)
+            s.flush()
+            t.transferId, o.transferId = o.id, t.id
+        if gone:
+            t.mark_deleted(None)
+        s.flush()
+
+    oct_ = lambda d: dt.date(2026, 10, d)  # noqa: E731
+    txn(visa, dt.date(2026, 9, 20), "-300.00", category=dining.id)  # owed from September
+    txn(visa, oct_(1), "40.00", paid=True)  # a payment on the month's first day
+    txn(visa, oct_(10), "-100.00", category=dining.id)  # a purchase: owed, never a charge
+    txn(visa, oct_(12), "10.00", category=dining.id)  # a refund: owed less, never a payment
+    txn(visa, oct_(15), "-25.00", kind="fee")  # a fee, in no category
+    txn(visa, oct_(18), "-7.00", category=fees)  # a charge in Fees and charges
+    txn(visa, oct_(19), "0.50", category=fees)  # a fee given back: owed less, no charge less
+    txn(visa, oct_(25), "1.00", paid=True)  # a payment of exactly a dollar
+    txn(visa, oct_(26), "60.00", paid=True, gone=True)  # deleted: nothing
+    txn(visa, oct_(27), "-9.00", kind="fee", gone=True)  # deleted: nothing
+    txn(visa, oct_(31), "-3.10", kind="interest")  # interest on the month's last day
+    txn(visa, dt.date(2026, 11, 1), "200.00", paid=True)  # November's
+    txn(visa, dt.date(2026, 11, 1), "-4.00", kind="interest")  # November's
+    txn(chk, oct_(5), "-5.00", kind="fee")  # Checking's own fee: not the card's
+
+    got = _card_month(s, visa, OCT1)
+    # 300 + 100 - 10 + 25 + 7 - 0.50 + 3.10 owed, less 41 paid.
+    assert got == {"owed": Decimal("383.60"), "paid": Decimal("41.00"),
+                   "charges": Decimal("35.10")}  # fmt: skip
+    # A card with nothing that month: what it owed before, nothing paid, no charges.
+    txn(acct["Amex"], dt.date(2026, 9, 3), "-12.00", category=dining.id)
+    got = _card_month(s, acct["Amex"], OCT1)
+    assert got == {"owed": 12, "paid": 0, "charges": 0}
+    assert all(type(v) is Decimal for v in got.values()), got
