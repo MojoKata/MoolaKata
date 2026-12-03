@@ -328,6 +328,10 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
         # The action column, where the owner named one, says what a row is, with or without a
         # symbol column (S1.3.2); else its amount's sign does.
         kind = _kind(cell(r, "action"), value, side)
+        if kind == "transfer" and symbol and quantity:
+            # A transfer naming an instrument and a quantity moves shares, in or out by the
+            # quantity's sign, with no cash (S1.3.2); one without names cash.
+            kind = "transfer-in" if quantity > 0 else "transfer-out"
         if option:
             # An option is a contract (S3.2): its row says whether it opens or closes, or how
             # it ended; a plain buy or sell can't say which, so it is refused by name.

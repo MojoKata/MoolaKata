@@ -420,6 +420,29 @@ def test_a_schwab_csvs_capital_gain_distributions_are_typed_as_the_1099_div_repo
     ]
 
 
+def test_a_transfer_naming_an_instrument_and_a_quantity_moves_shares_by_its_sign():
+    """S1.3.2: a transfer row that names an instrument and a quantity moves shares, in for a
+    positive quantity and out for a negative one, with no cash whatever amount it writes; one
+    naming no instrument, or no quantity, is a transfer of cash."""
+    data = SCHWAB_HEAD + (
+        b'"10/01/2026","Security Transfer","VTI","VANGUARD TOTAL STOCK MKT ETF","10","","",""\n'
+        b'"10/02/2026","Security Transfer","SCHD","SCHWAB US DIVIDEND EQUITY ETF","-4","","",'
+        b'"$0.00"\n'
+        b'"10/03/2026","MoneyLink Transfer","","Tfr JOINT HOUSEHOLD","","","","$1,500.00"\n'
+        b'"10/04/2026","Internal Transfer","XYZ","Tfr IRA","","","","-$20.00"\n'
+    )
+    m = csvfile.propose(data, trades=True)["mapping"]
+    assert (m["action"], m["symbol"], m["quantity"]) == ("Action", "Symbol", "Quantity")
+    p = csvfile.read(data, m)
+    assert [(r.kind, r.amount, r.security, r.quantity) for r in p.rows] == [
+        ("transfer-in", D(0), "VTI", D(10)),
+        ("transfer-out", D(0), "SCHD", D(4)),
+        ("transfer", D("1500.00"), None, None),
+        ("transfer", D("-20.00"), None, None),
+    ]
+    assert set(p.securities) == {"VTI", "SCHD"}
+
+
 def test_a_reinvested_dividend_is_income_once_and_a_buy_with_none():
     # S2.5: a dividend row carries the income; the buy carries none, so the income panel
     # counts $100 as $100 of 1099-DIV, never $200.
@@ -640,7 +663,7 @@ def test_a_trade_historys_rows_are_read_whole():
         Row(dt.date(2026, 9, 4), "fee", D("-2.00"), payee="Advisory fee"),
         Row(dt.date(2026, 9, 5), "deposit", D("100.00"), payee="In"),
         Row(dt.date(2026, 9, 6), "withdrawal", D("-50.00"), payee="Out"),
-        Row(dt.date(2026, 9, 7), "transfer", D(0), payee="Moved", quantity=D(5)),
+        Row(dt.date(2026, 9, 7), "transfer-in", D(0), payee="Moved", security="XYZ", quantity=D(5)),
         Row(
             dt.date(2026, 9, 8),
             "transfer-out",
@@ -653,7 +676,7 @@ def test_a_trade_historys_rows_are_read_whole():
     ]
     assert p.securities == {
         s: Security(key=s, symbol=s, name=None, instrumentClass="other")
-        for s in ("VTI", "BTC", "ETH")
+        for s in ("VTI", "XYZ", "BTC", "ETH")
     }
 
 

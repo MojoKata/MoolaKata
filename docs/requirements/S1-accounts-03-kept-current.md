@@ -15,7 +15,9 @@
       account that holds instruments the action, symbol, quantity, price and fees. A trade's
       cash takes the sign its action gives it (a buy's goes out, a sale's comes in) whatever
       sign the file writes, shares or coins moved in or out move no cash, and an asset in the
-      account's own currency is cash. A row is what its action says, else a deposit when its
+      account's own currency is cash. A transfer that names an instrument and a quantity moves
+      shares, in for a positive quantity and out for a negative one, those moved in a lot
+      without its day bought or basis (S2.2); one naming no instrument moves cash. A row is what its action says, else a deposit when its
       amount is above 0 and a withdrawal otherwise; a written 0.00 is a $0 transaction, a
       deposit when it is written in the credit column alone. A fund's capital-gain
       distribution is typed as the 1099-DIV reports it (S2.5): Schwab's *Long Term Cap Gain* is
