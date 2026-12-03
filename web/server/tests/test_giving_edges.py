@@ -178,6 +178,16 @@ def test_an_organisation_keeps_its_ein_causes_and_pledge_tidy(jane):
 # ---- Donations (S7.9.3) ----
 
 
+def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
+    """R3.7: a type that isn't one is refused at it; what the other fields are for can't be
+    told without one, so none is refused as not of its type."""
+    food = org(jane, "Food Bank")
+    r = make(jane, "Dnatn", date="2026-04-01", kind="barter", organisationId=food["id"],
+             amount="50", description="A sofa", granted=True)  # fmt: skip
+    refused(r, "kind", "kind-invalid", "One of the kinds of donation.")
+    assert [e["field"] for e in r.json()["errors"]] == ["kind"]
+
+
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
@@ -586,6 +596,16 @@ def test_a_yearly_pledge_falls_due_each_december_1():
     assert giving.pledge_unmet(library, [], dt.date(2026, 12, 1)) == years
 
 
+def test_a_pledge_without_its_period_is_neither_short_nor_due():
+    """S7.9.5: a pledge is an amount a month or a year; the save keeps the two together, and
+    the pledge's own reading asks for both again (a second guard, kept): an amount with no
+    period counts for nothing."""
+    food = _pledge("month", dt.date(2024, 1, 1))
+    food.pledgeEvery = None
+    assert giving.pledge_short(food, [], dt.date(2026, 12, 20)) == 0
+    assert giving.pledge_unmet(food, [], dt.date(2026, 12, 20)) == []
+
+
 # ---- The year's figures (S7.9.4, S7.9.6, S8.9) ----
 
 
@@ -801,6 +821,24 @@ def test_an_organisation_of_a_plan_shared_to_read_is_not_changed_even_read_as_th
     with server.db.read(unscoped="test: only the check") as s:
         him = Caller(s.get(User, john_id), None, False)
         assert giving_ui._writable_org(s, him, parish["id"]).id == parish["id"]
+
+
+def test_a_contribution_into_a_fund_is_given_to_no_organisation_even_naming_one(server, jane):
+    """S7.9.4: money put into one's donor-advised fund is given to no organisation yet. The
+    save refuses an organisation on a contribution (the walk of Dec 3); what was given to each
+    organisation asks the kind again (a second guard, kept), so a row naming one counts for
+    nothing there."""
+    uid = _uid(jane)
+    parish = org(jane, "Parish")
+    fund = new_account(jane, name="Giving fund", type="daf")
+    made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=parish["id"],
+              amount="30"))  # fmt: skip
+    with server.db.tx(unscoped="test: a row no save makes") as s:
+        s.add(Donation(id=new_id("Dnatn"), ownerId=uid, date=dt.date(2026, 4, 2),
+                       kind="daf-contribution", amount=Decimal(500), dafAccountId=fund["id"],
+                       organisationId=parish["id"]))  # fmt: skip
+    with server.db.read(user=uid) as s:
+        assert giving_ui._given_to(s, [uid]) == {parish["id"]: 30}
 
 
 # ---- A donation as listed, and what recording one makes (S7.9.1, S7.9.3, S7.9.4) ----
