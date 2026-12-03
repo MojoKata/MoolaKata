@@ -745,14 +745,10 @@ def test_a_relationships_refusals_are_all_given_the_first_its_problems_own(db):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a relationship ending the day it begins is let through, though it "
-    "holds on no day and its refusal says it ends after it begins (See GH #744)",
-)
 def test_a_relationship_ends_after_the_day_it_begins(db):
     """S10.10.4: a relationship holds from its start up to, not on, its end, so one ending
-    the day it begins never held: refused at its end, "It ends after it begins."."""
+    the day it begins never held: refused at its end, "It ends after it begins." (See GH
+    #744)."""
     day = dt.date(2020, 1, 1)
     with db.tx(unscoped="test") as s:
         ids = _people(s, ("Ann", "female"), ("Bo", "male"))

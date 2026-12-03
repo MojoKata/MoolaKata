@@ -391,7 +391,8 @@ def check(s: Session, r: Relationship) -> None:
         errors.append(FieldError("relation", "relation-invalid", "One of the relations."))
     if r.person1Id == r.person2Id:
         errors.append(FieldError("person2Id", "same-person", "Two different people."))
-    if r.fromDate and r.toDate and r.toDate < r.fromDate:
+    # One ending the day it begins held on no day: it holds up to, not on, its end (See GH #744).
+    if r.fromDate and r.toDate and r.toDate <= r.fromDate:
         errors.append(FieldError("toDate", "dates-invalid", "It ends after it begins."))
     if errors:
         raise Problem(422, errors[0].code, errors[0].message, errors)

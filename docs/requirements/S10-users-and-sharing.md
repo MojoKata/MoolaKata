@@ -222,8 +222,8 @@
        only once both have birth years and they differ, so the two can be told apart. A user
        renamed, in Profile or Edit user, to the name of someone else here is refused at the
        name.
-    4. **A relationship** joins two people from a date (optional) to a date (empty while it
-       holds): *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
+    4. **A relationship** joins two people from a date (optional) to a later date (empty
+       while it holds), holding up to, not on, that end date: *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
        optional label (*godmother*). *Child* runs from the parent to the child; the rest run
        both ways. A user adds relationships they are in; an admin adds any. A spouse needs one
        of the two people's confirmation. A user who enters or changes a marriage they are in
