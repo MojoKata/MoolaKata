@@ -461,6 +461,83 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
     assert landed(c, b, interest, {roof: "4.00"}).status_code == 200
 
 
+NO_MONEY_LANDED = ("transactionId", "not-found", "No such money landed.")
+NOT_UNASSIGNED = ("amount", "amount-invalid", "No more than is unassigned of it.")
+
+
+def _held_in_ally(c, acct, cat, b):
+    """Jane's budget counts her checking and Ally, a reserve for the roof held in Ally."""
+    ally = new_account(c, name="Ally", type="savings", mask="2222")
+    reserves_on(c, b)
+    assert budget_accounts(c, b, [acct["id"], ally["id"]]).status_code == 200
+    roof = cat["Housing › Maintenance"]
+    line = {"categoryId": roof, "amount": "100", "target": "900", "heldInId": ally["id"]}
+    assert put_plan(c, b, "2026-10-01", [line]).status_code == 200
+    return ally, roof
+
+
+def test_landed_money_is_money_in_where_the_budget_counts_it_and_a_reserve_is_held(server, frozen):
+    """S7.10.5, S7.3.5: landed money is money in, of a cent or more, in an account the budget
+    counts; landed where no reserve is held, or left out of the budget, none of it is
+    unassigned. Money landed of exactly a dollar is given whole."""
+    c, acct, cat, b = setup_budget(server)
+    ally, roof = _held_in_ally(c, acct, cat, b)
+    other = new_account(c, name="Other", mask="3333")
+
+    def interest(account, amount):
+        return add(c, account["id"], amount, "2026-10-02", payee="Interest", kind="interest")
+
+    refused(landed(c, b, interest(other, "4.00"), {roof: "4.00"}), *NO_MONEY_LANDED)
+    refused(landed(c, b, interest(ally, "0.00"), {roof: "1.00"}), *NO_MONEY_LANDED)
+    refused(landed(c, b, interest(acct, "4.00"), {roof: "4.00"}), *NOT_UNASSIGNED)
+    left = c.get(f"/ui/api/transactions/{interest(ally, '4.00')['id']}").json()
+    left = saved(change(c, "Txn", left, leftOutOf={"add": [b["id"]], "remove": []}))
+    refused(landed(c, b, left, {roof: "4.00"}), *NOT_UNASSIGNED)
+    assert landed(c, b, interest(ally, "1.00"), {roof: "1.00"}).status_code == 200
+
+
+def test_landed_money_is_kept_as_the_accounts_own_only_from_itself_or_money_moved_in_once(
+    server, frozen
+):
+    """S7.10.4, S7.10.5: what is kept as the account's own is of money landed not yet given, or
+    of a transfer in from the budget's accounts that month, kept once; never of other money
+    because another transfer in is not kept."""
+    c, acct, cat, b = setup_budget(server)
+    ally, roof = _held_in_ally(c, acct, cat, b)
+    interest = add(c, ally["id"], "4.00", "2026-10-02", payee="Interest", kind="interest")
+    add(c, acct["id"], "-100.00", "2026-10-05", payee="To Ally")
+    moved = add(c, ally["id"], "100.00", "2026-10-05", payee="From checking", kind="deposit")
+    assert moved["transferId"]
+    assert landed(c, b, interest, {roof: "4.00"}).status_code == 200
+    refused(landed(c, b, interest, {None: "1.00"}), *NOT_UNASSIGNED)
+    assert landed(c, b, moved, {None: "60.00"}).status_code == 200
+    refused(landed(c, b, moved, {None: "10.00"}), *NOT_UNASSIGNED)
+
+
+def test_landed_money_is_what_the_giver_counts_as_landed(server, frozen):
+    """S7.1.1, S7.10.5: what is unassigned is what Where the money is shows the giver. Money
+    moved into Ally from Bob's savings, which Jane's budget counts and which is shared with Jane
+    alone (to write, so she matches the transfer), is moved in from the budget's accounts to Jane,
+    landed money to John."""
+    c, acct, cat, b = setup_budget(server)
+    ally, roof = _held_in_ally(c, acct, cat, b)
+    make_user(server, "bob")
+    make_user(server, "john")
+    bob, john = sign_in(server, "bob"), sign_in(server, "john")
+    jane_id, john_id = (x.get("/ui/api/session").json()["user"]["id"] for x in (c, john))
+    bobs = new_account(bob, name="Bob savings", type="savings", mask="7001")
+    assert share(bob, "account", bobs["id"], users={jane_id: "write"}).status_code == 200
+    assert share(c, "account", ally["id"], users={john_id: "read"}).status_code == 200
+    assert share(c, "budget", b["id"], users={john_id: "write"}).status_code == 200
+    ids = [acct["id"], ally["id"], bobs["id"]]
+    assert budget_accounts(c, b, ids).status_code == 200
+    out = add(bob, bobs["id"], "-100.00", "2026-10-05", payee="To Ally")
+    into = add(c, ally["id"], "100.00", "2026-10-05", payee="From Bob", transferWithId=out["id"])
+    assert into["transferId"] == out["id"]
+    refused(landed(c, b, into, {roof: "100.00"}), *NOT_UNASSIGNED)
+    assert landed(john, b, into, {roof: "100.00"}).status_code == 200
+
+
 # ---------- a transaction's budgets (S7.3.5) ----------
 
 

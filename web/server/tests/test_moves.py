@@ -252,3 +252,43 @@ def test_a_move_is_its_makers_with_no_note_unless_given_and_in_activity_to_the_o
     assert moved(john) == moved(c) == [(me["id"], "budget", b["id"], text)]
     assert drop(c, "Bdgt", f"/ui/api/budgets/{b['id']}").status_code == 200
     assert [x[2] for x in moved(c)] == [b["id"]]
+
+
+def test_landed_money_given_is_its_givers_and_in_activity_to_the_owner_too(server, frozen):
+    """S7.10.5, S10.8: John, writing Jane's budget and reading the savings its reserve is held
+    in, gives what landed there: the month lists the move as his, and it is an entry naming
+    him and the budget, seen by Jane too, even once she has deleted the budget."""
+    c, acct, cat, b = setup_budget(server)
+    savings = new_account(c, name="Ally", type="savings", mask="2222")
+    reserves_on(c, b)
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
+    roof = cat["Housing › Maintenance"]
+    plan(c, b, "2026-10-01", [
+        {"categoryId": roof, "amount": "100.00", "target": "900.00", "heldInId": savings["id"]},
+    ])  # fmt: skip
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    me = john.get("/ui/api/profile").json()
+    assert share(c, "budget", b["id"], users={me["id"]: "write"}).status_code == 200
+    assert share(c, "account", savings["id"], users={me["id"]: "read"}).status_code == 200
+    interest = add(c, savings["id"], "4.00", "2026-10-02", payee="Interest", kind="interest")
+    r = landed(john, b, interest, {roof: "4.00"})
+    assert r.status_code == 200, r.text
+    (listed,) = month(c, b, "2026-10")["moves"]
+    assert (listed["id"], listed["byName"], listed["landed"]) == (
+        r.json()["saved"][0]["id"],
+        "John",
+        True,
+    )
+
+    def given(client):
+        return [
+            (x["actorId"], x["subjectKind"], x["subjectId"], x["text"])
+            for x in client.get("/ui/api/activity").json()["items"]
+            if x["kind"] == "budget.landed"
+        ]
+
+    text = f"{me['displayName']} said where money landed in the budget Household's savings goes"
+    assert given(john) == given(c) == [(me["id"], "budget", b["id"], text)]
+    assert drop(c, "Bdgt", f"/ui/api/budgets/{b['id']}").status_code == 200
+    assert [x[2] for x in given(c)] == [b["id"]]

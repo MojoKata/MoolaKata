@@ -5,9 +5,9 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import budget_accounts, change, saved, share
+from edits import budget_accounts, change, make, saved, share
 from test_accounts import add, new_account
-from test_budgets import plan, setup_budget
+from test_budgets import cats, plan, setup_budget
 
 from moolakata import alerts, clock
 
@@ -65,6 +65,26 @@ def test_a_changed_review_names_every_total_that_changed(server, frozen):
         "Food: spent 100.00 then, 120.00 now",
         "Spent: 100.00 then, 120.00 now",
         "Income: 0.00 then, 3000.00 now",
+    ]
+
+
+def test_a_changed_review_names_what_was_saved_and_to_budget(server, frozen):
+    """S7.14, S7.13.1: an envelope budget's review keeps what was saved and its To Budget too,
+    and names each once it changes."""
+    c, _ = _user(server, "jane")
+    acct = new_account(c)
+    cat = cats(c)
+    b = make(c, "Bdgt", name="Envelopes", method="envelope", accountIds=[acct["id"]]).json()
+    add(c, acct["id"], "3000.00", "2026-10-01", payee="Payroll", categoryId=cat["Income › Salary"])
+    plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "500.00"}])
+    assert c.post(f"/ui/api/budgets/{b['id']}/review", json={"month": "2026-10-01"}).is_success
+    add(c, acct["id"], "-100.00", "2026-10-05", categoryId=cat["Savings › Emergency fund"])
+    add(c, acct["id"], "200.00", "2026-10-06", payee="Bonus", categoryId=cat["Income › Salary"])
+    v = c.get(f"/ui/api/budgets/{b['id']}/review", params={"month": "2026-10"}).json()
+    assert v["reviewed"]["changes"] == [
+        "Income: 3000.00 then, 3200.00 now",
+        "Saved: 0.00 then, 100.00 now",
+        "To Budget: 2500.00 then, 2600.00 now",
     ]
 
 
