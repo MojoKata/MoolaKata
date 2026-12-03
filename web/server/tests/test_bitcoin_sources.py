@@ -841,3 +841,66 @@ def test_the_stubs_history_of_a_thousand_addresses_is_the_same_every_time(monkey
     assert sum(t.net for t in txs) == 3_303_756_020 and sum(t.fee for t in txs) == 34 * 1_420
     assert sum((STUB_NOW - t.confirmedAt).days for t in txs) == 115_827
     assert all(type(t.net) is int for t in txs), "whole sats"
+
+
+# One fee rule for every source (S1.6.2.6): a transaction has its fee only when the wallet's
+# net is below 0. A coinjoin the wallet put an input into but took back as much or more from
+# has none, whichever source read it. Each row: the wallet's net, and the fee read.
+ONE_FEE_RULE = [(-1, 1_000), (0, 0), (1, 0)]
+
+
+@pytest.mark.parametrize("net, fee", ONE_FEE_RULE)
+def test_an_explorer_gives_a_fee_only_where_the_wallets_net_is_below_0(net, fee):
+    t = {
+        "txid": "ab" * 32,
+        "status": {"confirmed": False},
+        "vin": [
+            {"prevout": {"scriptpubkey_address": FIRST, "value": 30_000}},
+            {"prevout": {"scriptpubkey_address": "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy",
+                         "value": 5_000}},
+        ],
+        "vout": [
+            {"scriptpubkey_address": FIRST, "value": 30_000 + net},
+            {"scriptpubkey_address": "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", "value": 4_000 - net},
+        ],
+        "fee": 1_000,
+    }  # fmt: skip
+    got = _read(t)
+    assert (got.net, got.fee) == (net, fee)
+
+
+@pytest.mark.parametrize("net, fee", ONE_FEE_RULE)
+def test_an_electrum_server_gives_a_fee_only_where_the_wallets_net_is_below_0(
+    monkeypatch, net, fee
+):
+    first, change = keys.script_of(FIRST), keys.script_of(CHANGE)
+    raws = {
+        "11" * 32: _raw([("22" * 32, 0)], [(OTHER, 5_000)]),
+        "a1" * 32: _raw([("11" * 32, 0)], [(first, 30_000)]),
+        "12" * 32: _raw([("22" * 32, 0)], [(OTHER, 5_000)]),
+        "b1" * 32: _raw(
+            [("a1" * 32, 0), ("12" * 32, 0)], [(change, 30_000 + net), (OTHER, 4_000 - net)]
+        ),
+    }
+    hist = {FIRST: [("a1" * 32, 0), ("b1" * 32, 0)], CHANGE: [("b1" * 32, 0)]}
+    e, _ = _connected(monkeypatch, _server(hist, raws, []))
+    got = {t.txid: (t.net, t.fee) for t in e.history([FIRST, CHANGE])}
+    assert got["b1" * 32] == (net, fee)
+
+
+@pytest.mark.parametrize("net, fee", ONE_FEE_RULE)
+def test_a_node_gives_a_fee_only_where_the_wallets_net_is_below_0(net, fee):
+    # The node lists what was sent less its fee, and what came back, in BTC.
+    came_back = f"{(30_000_000 + 1_000 + net) / 100_000_000:.8f}"
+    page = [
+        {"txid": "ab" * 32, "category": "send", "amount": -0.3, "fee": -0.00001,
+         "address": "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", "confirmations": 0},
+        {"txid": "ab" * 32, "category": "receive", "amount": float(came_back),
+         "address": CHANGE, "confirmations": 0},
+    ]  # fmt: skip
+
+    def answer(method, params):
+        return _rpc(page if method == "listtransactions" else [])
+
+    [t], _ = _node(answer).history_of("moolakata-0a1b")
+    assert (t.net, t.fee) == (net, fee)
