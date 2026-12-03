@@ -16,8 +16,8 @@ backups of the data directory.
 ## Files no record names {#files-no-record-names}
 
 Files in the receipts directory that no receipt, deleted or not, refers to: left behind when an
-older database was restored under files written after it. **Remove** deletes them, after your
-password.
+older database was restored under files written after it, or half written when the server
+stopped. **Remove** deletes them, after your password.
 
 ## Keep statements for {#keep-statements-years}
 

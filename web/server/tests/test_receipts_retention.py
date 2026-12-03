@@ -343,6 +343,37 @@ def test_removing_orphans_keeps_every_file_a_receipt_names_however_old(
     assert not stray.exists() and all(p.exists() for p in named)
 
 
+def test_a_file_a_write_left_under_its_temporary_name_is_one_no_record_names(
+    server, frozen, admin_client
+):
+    """S14.10.4, S14.10.5: a file written under its temporary name and never renamed (the
+    server stopped mid-write) is counted among the files no record names, and *Remove* takes
+    it once it is older than the grace, as it does any other; a younger one stays, as a write
+    under way may still be making it."""
+    import os
+    import time
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    upload(c, png((7, 3, 7)))
+    folder = server.config.receipts_dir
+    left = folder / ("4" * 32 + ".tmp")
+    left.write_bytes(b"half a file")
+    writing = folder / ("5" * 32 + ".tmp")
+    writing.write_bytes(b"half")
+    day_ago = time.time() - 86400
+    os.utime(left, (day_ago, day_ago))
+    assert admin_client.get("/ui/api/settings/storage").json()["orphans"] == {
+        "files": 2,
+        "bytes": 15,
+    }
+    _reauth(server)
+    r = admin_client.post("/ui/api/settings/storage/orphans/remove")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"files": 1, "bytes": 11}
+    assert not left.exists() and writing.exists()
+
+
 def test_a_prune_takes_only_the_expired_files_of_the_categories_ticked(
     server, frozen, admin_client
 ):

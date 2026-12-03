@@ -165,8 +165,9 @@
        runs. Every receipt naming a file the prune removes, deleted ones included, is marked
        pruned with it, so none is left counted among the deleted receipts' files. The same file
        uploaded again after it is a new receipt with its file. Removing
-       the files no record names (S16.17) goes by the linked copies' rule (S11.9.6.6): never a
-       file an upload is still writing, and only one half an hour old. Each record keeps its row, amounts and links, and shows *File pruned Jan
+       the files no record names (S16.17), a file half written under its temporary name when the
+       server stopped among them, goes by the linked copies' rule (S11.9.6.6): never a file an
+       upload is still writing, and only one half an hour old. Each record keeps its row, amounts and links, and shows *File pruned Jan
        3, 2034* once its file is gone. A pruned file survives only in the host's own backups of
        the data directory, for as long as the host keeps them.
     6. **Linked copies follow their source.** File pruning never touches a linked copy

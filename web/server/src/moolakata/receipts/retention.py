@@ -274,7 +274,8 @@ class Storage:
     byYear: dict[int, dict[str, Group]] = field(default_factory=dict)  # coming years
     expiredBy: dict[str, Group] = field(default_factory=dict)  # by category, to prune
     # Files in the receipts directory that no receipt row names, deleted rows included: left
-    # behind when an older database was restored under files written later (S14.6).
+    # behind when an older database was restored under files written later (S14.6), or half
+    # written under a temporary name when the server stopped (S14.10.5).
     orphans: Group = field(default_factory=Group)
     # Files only deleted receipts name, which keep no file (S9.7): prunable on their own.
     deleted: Group = field(default_factory=Group)
@@ -316,23 +317,28 @@ def storage(s: Session, receipts_dir: Path, today: dt.date | None = None) -> Sto
     return out
 
 
+# A receipt's file, and one a write left under its temporary name (`keys.files.write`) when the
+# server stopped before renaming it (S14.10.5).
+SWEPT = (".mkr", ".tmp")
+
+
+def _named(s: Session) -> set[str]:
+    """The files' names receipt rows give, deleted rows included (S9.7)."""
+    return {f"{fid}.mkr" for (fid,) in s.execute(select(Receipt.fileId))}
+
+
 def orphan_files(s: Session, receipts_dir: Path) -> list[Path]:
-    """The files no receipt row names, deleted rows included (S9.7)."""
+    """The files no receipt row names, a temporary one a write left among them."""
     if not receipts_dir.is_dir():
         return []
-    named = {fid for (fid,) in s.execute(select(Receipt.fileId)) if fid}
-    return sorted(p for p in receipts_dir.glob("*.mkr") if p.stem not in named)
+    named = _named(s)
+    return sorted(p for p in receipts_dir.iterdir() if p.suffix in SWEPT and p.name not in named)
 
 
 def remove_orphans(srv, s: Session) -> tuple[int, int]:
     """Remove the orphan files, by the receipts folder's one sweep rule (filestore.py): never
     one an upload is still writing, nor one younger than the grace. The count and bytes freed."""
-    receipts_dir = srv.config.receipts_dir
-
-    def named() -> set[str]:
-        return {f"{fid}.mkr" for (fid,) in s.execute(select(Receipt.fileId)) if fid}
-
-    gone = srv.files.of(receipts_dir).sweep(named, (".mkr",))
+    gone = srv.files.of(srv.config.receipts_dir).sweep(lambda: _named(s), SWEPT)
     return len(gone), sum(size for _, size in gone)
 
 
