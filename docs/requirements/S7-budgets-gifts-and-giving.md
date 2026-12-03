@@ -147,8 +147,10 @@
    4. **Reimbursable** spending (S2.9) counts only the part neither awaited nor paid back;
       a payback paired with it doesn't count as income.
    5. **Left out**: a transaction left out of a budget (a car bought outright) counts nowhere
-      in it. The switch is the budget's own, in the transaction's *In budgets* line
-      (S12.2.3), and Activity records it.
+      in it, save in its account's balance: an envelope budget's cash for *To Budget*, and
+      what a card owes, are the accounts' balances, which it still moves (S7.13). The switch
+      is the budget's own, in the transaction's *In budgets* line (S12.2.3), and Activity
+      records it.
    6. **Gifts and Giving** take their plans from the gift and giving plans, never typed
       twice: *Gifts* is a yearly line of the budgets in the owner's gift plans for the year
       (S7.7.1), and *Giving* a yearly line of the owner's giving plan's target (S7.9.1), each
