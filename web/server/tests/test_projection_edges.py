@@ -2919,7 +2919,8 @@ def test_a_projection_of_an_owner_made_inactive_stays_shared(server, jane):
 
 
 @pytest.mark.xfail(
-    strict=True, reason="mutation bug: an owner made inactive is named '' in a projection's row"
+    strict=True,
+    reason="mutation bug: an owner made inactive is named '' in a projection's row (GH #624)",
 )
 def test_a_projection_of_an_owner_made_inactive_is_still_named_as_theirs(server, jane):
     """S10.1.7: one it is shared with reads it named as its owner's, by the owner's name, as an
