@@ -6,10 +6,12 @@ from decimal import Decimal
 import pytest
 from conftest import make_user, sign_in
 from edits import change, make, new_id, remove, saved, share
+from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import alerts, clock
 from moolakata.projections import engine
+from moolakata.store.entities.projections import ShownProjection
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
 
@@ -564,11 +566,21 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     assert john.get("/ui/api/profile").json()["shownProjectionIds"] == [p["id"]]
     me = jane.get("/ui/api/profile").json()
     r = change(jane, "User", me, shownProjectionIds=[p["id"]])
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "owner-sees-it"
-    # Hidden again, then shown again: the one row, taken up again.
+    assert r.status_code == 422
+    (e,) = r.json()["errors"]
+    assert (e["field"], e["code"], e["message"]) == (
+        "shownProjectionIds",
+        "owner-sees-it",
+        "Your own active projections always show.",
+    )
+    # Hidden again, then shown again: the one row, taken up again; hidden, it is marked
+    # deleted as its receiver's doing.
     me = saved(change(john, "User", john.get("/ui/api/profile").json(), shownProjectionIds=[]))
     assert me["shownProjectionIds"] == []
     assert john.get(f"/ui/api/projections/{p['id']}").json()["shown"] is False
+    with server.db.read(unscoped="test") as s:
+        (row,) = s.scalars(select(ShownProjection).where(ShownProjection.userId == john_user.id))
+        assert row.deletedById == john_user.id
     me = saved(change(john, "User", me, shownProjectionIds=[p["id"]]))
     assert me["shownProjectionIds"] == [p["id"]]
     # One not shared with them is refused at its field.
