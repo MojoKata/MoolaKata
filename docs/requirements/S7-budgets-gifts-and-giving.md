@@ -307,8 +307,13 @@
       market value when held over a year, otherwise the lesser of the market value and the
       basis), a **qualified charitable distribution** from an IRA (from age 70½, up to the
       year's limit in the tax tables; checking the age, the limit and that it came from an IRA
-      comes later, [F#563](https://github.com/MojoKata/MoolaKata/issues/563)), a **contribution to a donor-advised fund**, or
-      a **grant** from one.
+      comes later, [F#563](https://github.com/MojoKata/MoolaKata/issues/563)), a **contribution to a donor-advised fund**
+      (to no organisation yet, and named by its fund: a deleted one keeps its name, marked
+      *(deleted)*), or a **grant** from one. Each type takes its own details alone (R3.11):
+      shares name the lot they come from; cash, a QCD, shares and a contribution may name the
+      account they were paid from, while goods are given and a grant is paid by its fund; only
+      a contribution and a grant name a fund, only goods are described, and only a grant is
+      marked paid later.
    4. **What counts toward the target**: everything that left the user's hands, with a DAF
       counted when it is funded (the default) or when it grants, as the plan chooses. A DAF
       contribution is never counted twice.
