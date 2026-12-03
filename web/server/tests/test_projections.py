@@ -617,6 +617,60 @@ def test_only_an_admin_corrects_a_tax_figure(server, frozen, admin_client):
     _refused(r, 403, None, "admins-only", "Only admins can do this.")
 
 
+def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(admin_client):
+    """S16.11: a correction names a figure its year ships, refused at the figure, and a value
+    other than the shipped one, refused at the value, each in its own words."""
+    _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
+             "figure-not-of-year", "That year doesn't ship it.")  # fmt: skip
+    _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "value",
+             "figure-shipped", "That is the figure as shipped: nothing to correct.")  # fmt: skip
+
+
+def _row(c, year, key) -> dict:
+    t = c.get("/ui/api/settings/tax-tables", params={"year": year}).json()
+    assert t["year"] == year
+    return next(x for x in t["rows"] if x["key"] == key)
+
+
+def test_a_years_tax_table_rows_are_its_shipped_figures_and_its_own_corrections(
+    server, frozen, admin_client
+):
+    """S16.11: each row of a year's tables is its figure as that year ships it, and, while
+    one stands, that year's correction: its value and its record. A correction of another
+    year, or one deleted, is no record of the row's."""
+    import json
+
+    from moolakata.projections import taxtables
+
+    t = admin_client.get("/ui/api/settings/tax-tables", params={"year": 2026}).json()
+    shipped = taxtables.SHIPPED[2026]
+    assert {x["key"]: x["shipped"] for x in t["rows"]} == {
+        f.key: json.loads(json.dumps(shipped[f.key])) for f in taxtables.of_year(2026)
+    }
+    ira = {
+        "key": "iraLimit",
+        "label": "IRA contribution limit",
+        "kind": "money",
+        "group": "Retirement",
+        "source": "IRS",
+        "value": 7500,
+        "shipped": 7500,
+        "corrected": False,
+        "figureId": None,
+        "version": 0,
+    }
+    assert _row(admin_client, 2026, "iraLimit") == ira
+    saved(_figure(admin_client, year=2025, key="iraLimit", value=7100))
+    was = _row(admin_client, 2025, "iraLimit")
+    assert (was["value"], was["shipped"], was["corrected"]) == (7100, 7000, True)
+    assert was["figureId"] and was["version"] >= 1
+    # 2025's correction is none of 2026's.
+    assert _row(admin_client, 2026, "iraLimit") == ira
+    gone = remove(admin_client, "TaxFg", {"id": was["figureId"], "version": was["version"]})
+    assert gone.status_code == 200, gone.text
+    assert _row(admin_client, 2025, "iraLimit") == {**ira, "value": 7000, "shipped": 7000}
+
+
 def test_a_bitcoin_model_with_cases_gives_three_paths(server, jane):
     from test_account_world import _closes_installed
     from test_projection_edges import _bitcoin
