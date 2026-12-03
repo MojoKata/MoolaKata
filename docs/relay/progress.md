@@ -1256,3 +1256,46 @@ Doubts:
 ## Split
 
 On Dec 3 the coordinator split this lane: batches 33 to 43 (giving, loans) moved to lane 9 (branch `h1-29-lane-9`, proofs on EpiphanySoft). This lane does 25 to 32, then 44 and 45 (options), skipping 33 to 43.
+
+## Batch 26
+
+Files: `web/server/tests/test_projections.py`: new
+`test_a_save_of_tax_corrections_is_one_admins_entry_a_year_naming_its_figures` (one save of
+three corrections over 2025 and 2026: one entry a year, kind, actor, for admins, no subject or
+owner, detail `{"fields": sorted keys, "year"}`; a deletion is an entry of its own),
+`test_a_tax_correction_keeps_the_admin_who_made_it_and_who_deleted_it` (`changedById` and
+`deletedById` read from the row) and `test_a_tax_correction_never_made_or_deleted_is_not_found`
+(change of an id never made, change and delete of a deleted one: 404 at no field, "not-found",
+"Not found"), with the helper `_tax_activity`. Nothing stubbed.
+
+Counts (30): killed 24, standing 0, queued 6, bug 0, still left 0.
+
+Queued:
+
+- `moolakata.ui.projections.x__figure_noted__mutmut_2`: equivalent: the key of the save's notes
+  under which the corrected figures gather is private to `_figure_noted`; no other kind uses
+  None, "XXtax-tablesXX" or "TAX-TABLES" (the others use their own names or record ids), so every
+  figure op of a save still gathers in one place.
+- `moolakata.ui.projections.x__figure_noted__mutmut_6`: equivalent: the same, as mutmut_2.
+- `moolakata.ui.projections.x__figure_noted__mutmut_7`: equivalent: the same, as mutmut_2.
+- `moolakata.ui.projections.x__figure_noted__mutmut_31`: equivalent: the `ctx.verify` key only
+  makes the save run the entries once whatever the number of figure ops; no other kind uses
+  None or either other spelling, and the checks run in the order asked whatever their keys.
+- `moolakata.ui.projections.x__figure_noted__mutmut_35`: equivalent: the same, as mutmut_31.
+- `moolakata.ui.projections.x__figure_noted__mutmut_36`: equivalent: the same, as mutmut_31.
+
+Tried each change before the proof against the three new tests, on a copy of `src/` in the
+scratchpad (the unchanged copy passing first, the copy confirmed as the one imported): 24
+killed, the 6 queued survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47055118429`: killed 24, survived 6 (the 6 queued).
+
+Doubts:
+
+- `changedById` is read by nothing but the row (no API or screen shows who corrected a
+  figure); it is pinned as the record the schema keeps of who saved it (schema.md's rulings
+  keep such who-keys), as batch 24 pinned `deletedById`. If the owner sees it as unread,
+  `_figure_create` mutmut_30 and 35 are `remove:` (or the column is) instead.
+- The six equivalents could go at once with one decision: the notes and verify keys are both
+  the literal "tax-tables"; a shared constant wouldn't kill them either (any unique key works).
+- The proof took about 37 minutes (1:05 AM to 1:42 AM).
