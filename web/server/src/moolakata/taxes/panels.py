@@ -659,6 +659,7 @@ def income(s: Session, book: TaxBook) -> Income:
                 ),
                 Transaction.date >= first,
                 Transaction.date <= last,
+                books.income_once(),
             )
         ):
             if t.kind == "foreign-tax":
@@ -675,7 +676,7 @@ def income(s: Session, book: TaxBook) -> Income:
                 # 1099-DIV box 3: off the basis, not a dividend on Schedule B.
                 divs["return-of-capital"] += abs(t.amount)
             else:
-                # A dividend, the query's last kinds: a reinvested one is a dividend too,
+                # A dividend, the query's last kinds: a reinvestment typed is a dividend too,
                 # ordinary unless typed.
                 amount = t.amount if t.kind == "dividend" else -t.amount
                 divs[t.dividendType or "ordinary"] += amount

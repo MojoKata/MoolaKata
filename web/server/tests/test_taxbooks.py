@@ -3,14 +3,17 @@ their due dates, results and carried figures, documents against those expected, 
 year's book from this one."""
 
 import datetime as dt
+from pathlib import Path
 
 import pytest
 from conftest import make_user, sign_in
 from edits import asked, change, create, make, plain, remove, saved, share
-from test_accounts import add, new_account
+from test_accounts import add, new_account, upload
 from test_save import made_at
 
 from moolakata import clock
+
+FIX = Path(__file__).parent / "fixtures"
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -599,6 +602,23 @@ def test_a_childs_reinvested_dividends_and_gains_count_toward_form_8615(server, 
     d = saved(change(jane, "TxDep", d, accountIds=[utma["id"], other["id"]]))
     got = jane.get(f"/ui/api/tax-books/{b['id']}").json()["dependents"][0]
     assert sorted(got["accountIds"]) == sorted([utma["id"], other["id"]])
+
+
+def test_a_childs_reinvestment_read_from_a_file_counts_its_income_once_toward_form_8615(
+    server, couple
+):
+    # S2.5, S8.14.5.3: the OFX file's reinvestment is its income row plus a buy; the buy
+    # carries none (#787).
+    jane, _, a_id, _ = couple
+    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    utma = new_account(jane, name="Bart's UTMA", type="brokerage")
+    data = (FIX / "reinvest.ofx").read_bytes()
+    data = data.replace(b"<TOTAL>-100.00", b"<TOTAL>-3000.00").replace(b"<UNITS>0.4", b"<UNITS>12")
+    assert upload(jane, utma["id"], "reinvest.ofx", data)["state"] == "done"
+    b = book(jane, 2026, [a_id])
+    assert dependent(jane, b["id"], kid, accountIds=[utma["id"]]).status_code == 200
+    (f,) = jane.get(f"/ui/api/tax-books/{b['id']}").json()["form8615"]
+    assert f["unearned"] == 3000 and f["accounts"] == ["Bart's UTMA"]
 
 
 def test_childcare_paid_in_a_split_expects_the_providers_statement(server, couple):

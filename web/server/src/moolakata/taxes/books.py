@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import false, func, select
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access
@@ -193,6 +193,13 @@ def _moved(s: Session, a: Account, year: int, which) -> bool:
         )
     )
     return bool(s.scalar(q))
+
+
+def income_once():
+    """The rows a sum of income reads, so a reinvestment's income counts once (S2.5, S8.5): one
+    read from a broker's file is the buy alone, its income a row of its own (an OFX file's income
+    half, a CSV's own dividend row); one typed is its whole record, income and buy."""
+    return or_(Transaction.kind != "reinvest", Transaction.importId.is_(None))
 
 
 def _interest(s: Session, a: Account, year: int) -> Decimal:
