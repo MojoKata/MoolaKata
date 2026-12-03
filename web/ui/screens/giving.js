@@ -573,6 +573,10 @@ class DonationRec extends Rec {
         ['daf-contribution', 'daf-grant'].includes(r.get('kind')),
     },
     description: { when: (/** @type {DonationRec} */ r) => r.get('kind') === 'goods' },
+    // Goods are given, not paid for, and a grant is paid by its fund (S7.9.3).
+    fromAccountId: {
+      when: (/** @type {DonationRec} */ r) => !['goods', 'daf-grant'].includes(r.get('kind')),
+    },
     // A grant recorded is a grant made.
     granted: {
       when: (/** @type {DonationRec} */ r) => r.get('kind') === 'daf-grant',

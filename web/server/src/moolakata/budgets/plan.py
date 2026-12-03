@@ -124,7 +124,7 @@ def planned_elsewhere(s: Session, b: Budget, tr: Tree, year: int) -> dict[str, D
     if giving_cat:
         plan, _ = giving.plan_for(s, b.ownerId, year)
         if plan is not None and plan.ownerId == b.ownerId:
-            earned = giving.income(s, plan, giving.givers(s, plan, b.ownerId), year)
+            earned = giving.income(s, plan, giving.givers(plan, b.ownerId), year)
             out[giving_cat] = giving.target(plan, earned)
     return out
 
