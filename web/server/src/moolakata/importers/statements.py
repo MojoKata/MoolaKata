@@ -31,8 +31,10 @@ from decimal import Decimal, InvalidOperation
 
 from ..receipts.parser import MONTHS
 
+# CR and DR in either case, as `parse_amount` and `_explicit` read them: a line's own sign comes
+# before its section's (S1.3.3.1), and a scan may give either case.
 AMOUNT = re.compile(
-    r"(?<![\w.,/])(\(?-?\+?\$?\s?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\)?(?:\s?(?:CR|DR)\b)?-?)"
+    r"(?<![\w.,/])(\(?-?\+?\$?\s?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\)?(?:\s?(?i:CR|DR)\b)?-?)"
 )
 LEAD_DATE = re.compile(
     r"^\s*(?:(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?|([A-Za-z]{3,9})\.?\s+(\d{1,2}))\b\s*"

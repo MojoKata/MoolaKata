@@ -827,12 +827,9 @@ def test_a_cards_section_and_dr_are_the_accounts_side_and_no_balances_stay_none(
     assert (st.card, st.opening, st.closing, st.difference) == (True, None, None, None)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: a line's cr or dr in small letters isn't read as its sign"
-)
 def test_a_lines_cr_or_dr_signs_it_in_either_case():
     """S1.3.3.1: a line's own sign comes before its section's, and CR or DR is read in either
-    case, as `parse_amount` and `_explicit` read it (a scan may give either)."""
+    case, as `parse_amount` and `_explicit` read it (a scan may give either) (#717)."""
     st = parse(
         "Deposits\n09/03 FEE 10.00 DR\n09/04 FEE 10.00 dr\n"
         "Withdrawals\n09/05 RETURN 2.00 CR\n09/06 RETURN 2.00 cr"
