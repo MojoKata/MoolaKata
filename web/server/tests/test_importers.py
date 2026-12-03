@@ -284,6 +284,14 @@ def test_an_amount_with_anything_but_its_figure_left_is_refused():
         csvfile.amount("4.50X")
 
 
+@pytest.mark.parametrize("text", ["(12.00", "12.00)", " (12.00 "])
+def test_an_amounts_bracket_without_its_pair_is_refused(text):
+    """A bracket says a negative amount only with its pair: one alone is not an amount."""
+    with pytest.raises(ReadError) as refused:
+        csvfile.amount(text)
+    assert str(refused.value) == f"{text!r} is not an amount"
+
+
 def test_card_exports_with_positive_spending():
     data = b"Date,Description,Amount\n2026-09-02,Coffee,4.50\n2026-09-03,Refund,-10.00\n"
     m = csvfile.propose(data)["mapping"]

@@ -219,7 +219,10 @@ def amount(text: str | None) -> Decimal | None:
     t = text.strip().replace("$", "").replace("USD", "").replace(" ", "").replace("−", "-")
     if not t or t in ("-", "--"):
         return None
-    negative = (t.startswith("(") and t.endswith(")")) or t.endswith("-")
+    if t.startswith("(") != t.endswith(")"):
+        # A bracket without its pair says no sign: not an amount, never read as one.
+        raise ReadError(f"{text!r} is not an amount")
+    negative = t.startswith("(") or t.endswith("-")
     t = t.strip("()").rstrip("-")
     if re.fullmatch(r"-?\d{1,3}(\.\d{3})+,\d+", t):
         t = t.replace(".", "").replace(",", ".")
@@ -310,7 +313,7 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             # A cash row's kind is its amount's sign, and a blank has none: never read as 0
             # (R3.11). An instrument's row may move shares alone, with no cash.
             raise ReadError(f"Row {n}: the amount is blank.")
-        option = occ_symbol(symbol) if mapping.get("symbol") else None
+        option = occ_symbol(symbol)
         symbol = option or symbol
         # The action column, where the owner named one, says what a row is, with or without a
         # symbol column (S1.3.2); else its amount's sign does.

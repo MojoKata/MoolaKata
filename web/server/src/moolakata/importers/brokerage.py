@@ -174,7 +174,7 @@ def _numbers(text: str) -> list[Decimal]:
     for raw in NUMBER.findall(text):
         neg = raw.startswith("(") or raw.startswith("-")
         # NUMBER matched digits, so what is left is always a number.
-        v = Decimal(raw.strip("()$-").replace("$", "").replace(",", ""))
+        v = Decimal(raw.strip("()$-").replace(",", ""))
         out.append(-v if neg else v)
     return out
 
@@ -251,8 +251,9 @@ def _activity(line: str, lead, anchor: dt.date) -> Activity | None:
     figures = _numbers(rest)
     if not figures:
         return None
+    # The figures are found in `rest`, so its first number is always there.
     first = NUMBER.search(rest)
-    description = re.sub(r"\s{2,}", " ", rest[: first.start()].strip(" .*")) if first else rest
+    description = re.sub(r"\s{2,}", " ", rest[: first.start()].strip(" .*"))
     amount = figures[-1]
     for kind, words in NOT_READ:
         if words.search(description):
@@ -306,10 +307,10 @@ def parse(lines: list[str], today: dt.date, layout: dict | None = None) -> Broke
                 continue
             start = _figures_start(line)
             figures = _figures(line[start:])
-            label = line[:start].strip() if figures else line
             if not figures:
                 pending = line[:120]
                 continue
+            label = line[:start].strip()
             if not label and pending:
                 label, line = pending, pending + " " + line
             elif pending and not SYMBOL.match(line) and not CUSIP.match(line):
