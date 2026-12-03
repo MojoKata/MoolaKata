@@ -1032,6 +1032,18 @@ def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
     assert "oldFigure" not in got and got["iraLimit"] == 7600
 
 
+def test_a_years_figures_are_asked_for_by_their_year(server):
+    """A year's figures are read for the year their caller names: none named is refused,
+    never taken for this year."""
+    from moolakata.projections import taxtables
+
+    with server.db.read(unscoped="test") as s:
+        with pytest.raises(TypeError):
+            taxtables.figures(s)
+        with pytest.raises(TypeError):
+            taxtables.figures(s, None)
+
+
 def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client):
     """A due date no calendar has is refused at its field, so the year's books still find
     their due date."""

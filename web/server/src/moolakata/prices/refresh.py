@@ -416,7 +416,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
             if figure:
                 # Tax figures have no access view: named or not, the reason changes nothing read.
                 with server.db.read(unscoped="prices.refresh: refresh") as s:  # pragma: no mutate
-                    per_share = Decimal(str(taxtables.figures(s)[figure]))
+                    per_share = Decimal(str(taxtables.figures(s, today.year)[figure]))
         if not candidates:
             missing += 1
             continue
