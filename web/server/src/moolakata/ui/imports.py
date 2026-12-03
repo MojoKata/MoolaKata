@@ -1,4 +1,4 @@
-"""Importing files into an account (requirements S1.3.1–S1.3.3): OFX/QFX, CSV with a column
+"""Importing files into an account (requirements S1.3.2, S1.3.3): OFX/QFX, CSV with a column
 mapping saved per institution, and statements (a PDF or a photo of one) read on the server and
 checked before anything is saved. An import is long work: it answers 202 with a job, and the
 live stream announces its end (S13.8.7)."""

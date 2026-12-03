@@ -737,7 +737,7 @@ def test_an_ofx_date_not_written_as_a_date_is_none():
 
 
 def test_an_ofx_brokers_other_actions_and_securities():
-    """S1.3.1: shares moved in and out, a return of capital, an expense and margin interest as
+    """S1.3.2: shares moved in and out, a return of capital, an expense and margin interest as
     fees, a long-term gain, interest and a 2-for-1 split; a journal between sub-accounts is no
     row. A fund named a money market is one, an option without an OCC ticker keeps the file's,
     and a file without its institution's name has none."""
@@ -762,7 +762,7 @@ def test_an_ofx_brokers_other_actions_and_securities():
 
 
 def test_an_ofx_file_without_its_lists_reads_as_empty():
-    """S1.3.1: a bank statement with no transaction list is its balance alone; a broker's with
+    """S1.3.2: a bank statement with no transaction list is its balance alone; a broker's with
     no transaction list, or no securities list, or an empty one, has none of them."""
     bank = (FIX / "bank.ofx").read_bytes()
     start, end = bank.index(b"<BANKTRANLIST>"), bank.index(b"</BANKTRANLIST>")
@@ -780,7 +780,7 @@ def test_an_ofx_file_without_its_lists_reads_as_empty():
 
 
 def test_an_ofx_file_of_no_statement_or_of_several_is_refused():
-    """S1.3.1: one account's statement at a time."""
+    """S1.3.2: one account's statement at a time."""
     bank = (FIX / "bank.ofx").read_bytes()
     start, end = bank.index(b"<BANKMSGSRSV1>"), bank.index(b"</OFX>")
     with pytest.raises(ReadError) as refused:
