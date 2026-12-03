@@ -39,19 +39,22 @@ def test_total(lines, total):
 
 
 @pytest.mark.parametrize(
-    ("line", "day"),
+    ("line", "day", "confidence"),
     [
-        ("10/09/2026", dt.date(2026, 10, 9)),
-        ("2026-10-09", dt.date(2026, 10, 9)),
-        ("09 OCT 26", dt.date(2026, 10, 9)),
-        ("Oct 9, 2026", dt.date(2026, 10, 9)),
-        ("OCT 9,2026", dt.date(2026, 10, 9)),
-        ("DATE: 10-09-26 14:02", dt.date(2026, 10, 9)),
-        ("09/25/202614:32", dt.date(2026, 9, 25)),  # the time run into the date
+        ("10/09/2026", dt.date(2026, 10, 9), 90),
+        ("2026-10-09", dt.date(2026, 10, 9), 90),
+        ("09 OCT 26", dt.date(2026, 10, 9), 90),  # a month named, its year in two digits
+        ("Oct 9, 2026", dt.date(2026, 10, 9), 90),
+        ("OCT 9,2026", dt.date(2026, 10, 9), 90),
+        ("DATE: 10-09-26 14:02", dt.date(2026, 10, 9), 75),  # all numbers, two for the year
+        ("09/25/202614:32", dt.date(2026, 9, 25), 90),  # the time run into the date
     ],
 )
-def test_date_formats(line, day):
-    assert fields([line]).date.value == day
+def test_date_formats_and_how_sure_each_is(line, day, confidence):
+    """A date with its month named or its year in four digits is surer than one all in
+    numbers with a two-digit year, which could be read another way."""
+    got = fields([line]).date
+    assert (got.value, got.confidence) == (day, confidence)
 
 
 @pytest.mark.parametrize(
@@ -60,11 +63,23 @@ def test_date_formats(line, day):
         (["TOTAL", "THANK YOU", "LATTE 5.75"], "5.75", 55),  # a label with no amount near it
         (["TOTAL", "THANK YOU"], None, None),
         (["TOTAL:", "$19.92"], "19.92", 92),  # its amount on the next line
+        (["LATTE 5.75", "TOTAL"], "5.75", 55),  # a label on the last line, nothing after it
     ],
 )
 def test_a_total_label_with_no_amount_falls_back_to_the_largest(lines, total, confidence):
     got = fields(lines).total
     assert (got and (str(got.value), got.confidence)) == (total and (total, confidence))
+
+
+def test_an_amount_the_recognizer_split_is_joined_and_the_rest_of_the_line_kept():
+    """S9.8.2.4: `14 2.18` is 142.18."""
+    assert parser.join_split_amounts("TOTAL 14 2.18") == "TOTAL 142.18"
+    assert parser.join_split_amounts("LATTE 5.75") == "LATTE 5.75"
+
+
+def test_a_line_naming_a_total_or_pre_tax_is_never_the_tax_whatever_its_case():
+    f = fields(["TOTAL INCL TAX 19.92", "PRE-TAX 18.40", "Sales Tax 1.52"])
+    assert (f.tax.value, f.tax.confidence) == (Decimal("1.52"), 85)
 
 
 def test_a_tax_line_with_no_amount_is_passed_over():
@@ -86,9 +101,75 @@ def test_a_date_that_cant_be_is_passed_over(line):
     assert fields([line, "10/09/2026"]).date.value == dt.date(2026, 10, 9), "the next one"
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "12 FOO 26 09 OCT 26",  # no month by that name
+        "02/30/2026 10/09/2026",  # no such day
+        "12/31/2026 10/09/2026",  # in the future
+        "01/05/2022 10/09/2026",  # over three years before today
+    ],
+)
+def test_a_date_passed_over_leaves_the_next_one_on_its_line(line):
+    """Each date a line holds is tried in turn, the second in the same format as the first."""
+    assert fields([line]).date.value == dt.date(2026, 10, 9)
+
+
+def test_a_date_of_today_or_of_the_accounts_opening_is_read():
+    """S9.8.2.5.2: not in the future and not before the account's opening, so either day
+    itself is read."""
+    assert fields(["10/13/2026"]).date.value == TODAY
+    opened = dt.date(2026, 10, 1)
+    assert parser.parse(["10/01/2026"], TODAY, not_before=opened).date.value == opened
+
+
+def test_a_date_up_to_3_times_366_days_old_is_read_and_a_day_older_is_not():
+    assert fields(["10/11/2023"]).date.value == dt.date(2023, 10, 11)  # 1,098 days before
+    assert fields(["10/10/2023"]).date is None  # 1,099
+
+
 def test_an_address_line_is_never_the_merchant():
     assert fields(["Market Street Suite", "CORNER STORE #12"]).merchant.value == "Corner Store"
     assert fields(["www dot example", "1440 N STATE ST"]).merchant is None
+
+
+def test_the_merchant_is_the_first_of_the_top_six_lines_that_is_a_name():
+    """S9.8.2.5.3: lines that aren't a name are passed over; a seventh line is too far down."""
+    assert fields(["#1"] * 5 + ["ACME"]).merchant.value == "Acme"
+    assert fields(["#1"] * 6 + ["ACME"]).merchant is None
+
+
+def test_a_name_has_three_letters_or_more_and_at_least_half_its_characters():
+    assert fields(["AB", "ABC"]).merchant.value == "Abc"
+    assert fields(["ACME 1234", "ACME 123"]).merchant.value == "Acme 123", "4 of 9, then 4 of 8"
+
+
+def test_a_line_with_an_amount_or_a_phone_number_is_never_the_merchant():
+    lines = ["CAFE LATTE 5.75", "Reservations call 510-555-0142", "Acme Market"]
+    assert fields(lines).merchant.value == "Acme Market"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a phone number with its area code in brackets isn't seen as one",
+)
+def test_a_us_phone_number_with_its_area_code_in_brackets_is_never_the_merchant():
+    """As the same number written with dashes: US receipts print both (See GH #750)."""
+    lines = ["Reservations call (510) 555-0142", "Acme Market"]
+    assert fields(lines).merchant.value == "Acme Market"
+
+
+@pytest.mark.parametrize(
+    ("line", "name"),
+    [
+        ("* ACME MARKET -", "Acme Market"),  # the marks around it go
+        ("TARGET STORE 1234", "Target"),  # a store number goes, whatever its case
+        ("XEROX", "Xerox"),  # a name's own letters stay
+        ("McDonald's", "McDonald's"),  # a name in mixed case is kept as written
+    ],
+)
+def test_a_merchant_is_the_name_less_its_store_number_in_title_case_if_all_capitals(line, name):
+    assert fields([line]).merchant == parser.Field(name, 70)
 
 
 def test_dates_in_the_future_or_before_the_account_are_passed_over():
@@ -96,6 +177,9 @@ def test_dates_in_the_future_or_before_the_account_are_passed_over():
     assert found.date.value == dt.date(2026, 10, 1)
     found = parser.parse(["01/05/2019", "10/01/2026"], TODAY, not_before=dt.date(2020, 1, 1))
     assert found.date.value == dt.date(2026, 10, 1)
+    # A day this year before the account opened, within the three years read otherwise.
+    found = parser.parse(["09/30/2026", "10/02/2026"], TODAY, not_before=dt.date(2026, 10, 1))
+    assert found.date.value == dt.date(2026, 10, 2)
 
 
 def test_merchant_card_and_tax():
@@ -111,7 +195,8 @@ def test_merchant_card_and_tax():
         ]
     )
     assert f.merchant.value == "Blue Bottle Coffee"
-    assert f.card.value == "1123" and f.tax.value == Decimal("0.52")
+    assert (f.card.value, f.card.confidence) == ("1123", 88)
+    assert (f.tax.value, f.tax.confidence) == (Decimal("0.52"), 85)
     assert fields(["Paid with card ending in 4821"]).card.value == "4821"
 
 
@@ -121,6 +206,7 @@ def test_merchant_card_and_tax():
         # The same words, whatever the case, store number or state.
         ("Blue Bottle Coffee", ["Blue Apron", "BLUE BOTTLE COFFEE SF"], "BLUE BOTTLE COFFEE SF"),
         ("Kroger", ["KROGER #123"], "KROGER #123"),
+        ("Kroger", ["KROGER TX"], "KROGER TX"),  # a word of two letters is left out
         ("trader joe's", ["Trader Joe's"], "Trader Joe's"),
         # All of the shorter name's words, when it has two or more.
         ("Whole Foods Market", ["WHOLE FOODS"], "WHOLE FOODS"),
@@ -138,6 +224,15 @@ def test_merchant_card_and_tax():
 def test_a_merchant_is_matched_to_a_payee_its_owner_has(read, payees, known):
     """S9.8.2.5.3: the payee the merchant names, else none."""
     assert parser.known_payee(read, payees) == known
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: words are lower-cased, so ß is not SS in capitals"
+)
+def test_a_word_is_the_same_word_in_capitals_whatever_its_letters():
+    """S9.8.2.5.3: the same words whatever the case; a receipt printed in capitals spells
+    Straße STRASSE (See GH #747)."""
+    assert parser.known_payee("Straße Café", ["STRASSE CAFÉ"]) == "STRASSE CAFÉ"
 
 
 def test_a_receipts_merchant_takes_the_payee_its_owner_already_has(server):
@@ -212,9 +307,24 @@ def test_what_the_reader_cant_open_is_refused_in_words_safe_to_show():
 
 
 def test_a_blank_image_reads_no_lines():
-    """An image with nothing written on it: the engine finds no box, and no line is read."""
+    """An image with nothing written on it: the engine finds no box, and no line is read. The
+    read names its engine (S9.8.5)."""
     r = ocr.read(_png(Image.new("RGB", (120, 160), (255, 255, 255))), "image/png")
-    assert (r.lines, r.method) == ([], "ocr")
+    assert (r.lines, r.method, r.engine) == ([], "ocr", ocr.engine_name())
+
+
+def test_an_image_of_40_million_pixels_is_opened_and_one_more_is_refused():
+    """S9.8.4.3: the cap refuses what is larger than 40 million pixels. Heads with no pixels
+    behind them: one at the cap is opened (and then found broken), never refused for its
+    size."""
+    from test_reader_worker import huge_png
+
+    with pytest.raises(ocr.ReadError) as e:
+        ocr.read(huge_png(8_000, 5_000), "image/png")
+    assert str(e.value) == "the image can't be opened (OSError)"
+    with pytest.warns(Image.DecompressionBombWarning), pytest.raises(ocr.ReadError) as e:
+        ocr.read(huge_png(40_000_001, 1), "image/png")
+    assert str(e.value) == "the image is larger than 40 million pixels"
 
 
 def test_the_engine_switches_onnxruntime_telemetry_off(monkeypatch):
@@ -227,6 +337,80 @@ def test_the_engine_switches_onnxruntime_telemetry_off(monkeypatch):
     monkeypatch.setattr(ocr, "_engine", None)
     assert ocr.engine() is not None
     assert calls == [True]
+
+
+def test_the_engine_loads_the_checked_models_from_their_paths_on_2_threads(monkeypatch):
+    """S9.8.3, S9.8.4.2: RapidOCR is given the local path of each model checked against its
+    SHA-256, so it never looks for one of its own, and ONNX Runtime 2 threads."""
+    monkeypatch.setattr(ocr, "_engine", None)
+    cfg = ocr.engine().cfg
+    paths = ocr.check_models()
+    assert {k: cfg[k.capitalize()]["model_path"] for k in paths} == {
+        k: str(p) for k, p in paths.items()
+    }
+    assert cfg.EngineConfig.onnxruntime.intra_op_num_threads == 2
+
+
+def test_an_image_is_read_grey_its_long_side_drawn_down_to_2000_never_up():
+    """S9.8.2: greyscale, and a long side past 2,000 pixels drawn down to it, the other side in
+    proportion; a smaller image is read at its own size. One colour throughout, so the picture
+    drawn down is that colour's grey whichever way it is resampled (no rule names a filter)."""
+    red = (200, 30, 30)
+    grey = Image.new("RGB", (1, 1), red).convert("L").getpixel((0, 0))
+    got = ocr._prepare(Image.new("RGB", (4000, 1000), red))
+    assert (got.mode, got.size, got.getextrema()) == ("L", (2000, 500), (grey, grey))
+    for size in ((2000, 1200), (1000, 1500)):
+        assert ocr._prepare(Image.new("RGB", size, red)).size == size
+
+
+def _word(x: int, top: int, bottom: int) -> list[list[int]]:
+    """A word's box as the engine gives it: four corners, from its top left, clockwise."""
+    return [[x, top], [x + 60, top], [x + 60, bottom], [x, bottom]]
+
+
+@pytest.mark.parametrize(
+    ("words", "lines"),
+    [
+        (
+            # The engine's own order is not the reading order; a line's words sit a little
+            # higher or lower than each other, the left one here the lower.
+            [
+                ("TOTAL", _word(10, 100, 120)),
+                ("KROGER", _word(10, 20, 60)),
+                ("12.34", _word(200, 95, 115)),
+                ("#0421", _word(150, 22, 56)),
+            ],
+            ["KROGER #0421", "TOTAL 12.34"],
+        ),
+        (
+            # Middles at 110, 120 and 121, each word 20 high: the second, half that from the
+            # line's first, is on its line; the third, a pixel further, starts the next.
+            [
+                ("ON", _word(10, 100, 120)),
+                ("EDGE", _word(100, 110, 130)),
+                ("BELOW", _word(200, 111, 131)),
+            ],
+            ["ON EDGE", "BELOW"],
+        ),
+    ],
+    ids=["two lines", "half a line's height"],
+)
+def test_words_whose_middles_are_within_half_a_lines_height_make_a_line_read_left_to_right(
+    words, lines
+):
+    """S9.8.2: words into lines, top to bottom: a word whose middle is within half the height
+    of the taller of it and its line's first word is on that line; a line's words are read
+    left to right and joined by a space."""
+    assert ocr.in_order([b for _, b in words], [t for t, _ in words]) == lines
+
+
+def test_images_are_read_in_turn_one_with_nothing_on_it_passed_over():
+    """Each image's lines follow the one before's; a blank one adds none and ends nothing."""
+    blank = Image.new("RGB", (200, 100), "white")
+    assert ocr._ocr([blank, draw(["TOTAL 12.34"]), draw(["VISA 1123"])]) == [
+        "TOTAL 12.34",
+        "VISA 1123",
+    ]
 
 
 def _png(img: Image.Image) -> bytes:
@@ -401,6 +585,53 @@ def test_the_total_is_checked_against_the_scan_of_its_page(ocr_calls):
     ocr_calls.clear()
     assert ocr.read(pdf(LETTER), "application/pdf", check=True).check is None
     assert ocr_calls == []
+
+
+# Exactly 20 characters, and 19: a text layer's least (S9.8.2.1).
+TWENTY, NINETEEN = "AMOUNT DUE $1,153.58", "AMOUNT DUE 1,153.58"
+
+
+def test_a_text_layer_of_20_characters_is_read_and_one_of_19_is_not(ocr_calls):
+    """S9.8.2.1, S1.3.3.6: a page with at least 20 characters in its text layer is read from
+    it, with no OCR; fewer, it is read by OCR, and a PDF with no such page has no text layer.
+    The text is drawn invisible, so OCR finds nothing on the page."""
+    assert ocr.text_layer(text_pdf([TWENTY])) == [TWENTY]
+    assert ocr.text_layer(text_pdf([NINETEEN])) is None
+    r = ocr.read(pdf({"text": [TWENTY], "hidden": True}), "application/pdf")
+    assert (r.lines, r.method, ocr_calls) == ([TWENTY], "text", [])
+    r = ocr.read(pdf({"text": [NINETEEN], "hidden": True}), "application/pdf")
+    assert (r.lines, r.method, ocr_calls) == ([], "ocr", [1])
+
+
+def test_the_scanned_page_cap_counts_each_page_read_by_ocr_and_names_the_engine(ocr_calls):
+    """S9.8.2.2: of three scanned pages and a cap of 2, the first two are read; a PDF read by
+    OCR alone names the engine that read it."""
+    r = ocr.read(pdf({}, {}, {}), "application/pdf", 2)
+    assert (r.lines, r.method, r.engine, len(ocr_calls)) == ([], "ocr", ocr.engine_name(), 2)
+
+
+def test_the_total_is_checked_on_the_page_whose_own_total_it_is(ocr_calls):
+    """S9.8.2.1.1: an earlier page naming the same amount, not as its total, is not the one
+    read by OCR again. The earlier page's text is drawn invisible: read by OCR, it gives
+    nothing."""
+    summary = {"text": ["Previous 153.58", "Payments 900.00"], "hidden": True}
+    r = ocr.read(
+        pdf(summary, {**INVOICE, "scan": INVOICE["text"], "hidden": True}),
+        "application/pdf",
+        check=True,
+    )
+    assert r.check == {"text": "153.58", "scan": "153.58", "agrees": True}
+
+
+def test_a_total_whose_amount_starts_the_next_page_is_checked_on_that_page(ocr_calls):
+    """S9.8.2.1.1: no page's own total is the one read, so the page with its amount is read by
+    OCR; drawn invisible, that finds no total there. The total is still checked when another
+    page was read by OCR (the method both)."""
+    label = {"text": ["THE CORNER STORE", "TOTAL"], "hidden": True}
+    amount = {"text": ["153.58", "Points 900.00"], "hidden": True}
+    r = ocr.read(pdf(label, amount, {}), "application/pdf", check=True)
+    assert r.method == "both" and len(ocr_calls) == 2, "the blank page, then the amount's"
+    assert r.check == {"text": "153.58", "scan": None, "agrees": False}
 
 
 class _Process:
@@ -965,13 +1196,16 @@ def test_the_server_can_be_made_non_dumpable():
     assert out.stdout.strip() == "0"
 
 
-def test_a_pdf_page_is_drawn_within_the_pixel_cap():
-    # S9.8.4.3: a page of any size is never drawn bigger than an image may be.
-    from moolakata.receipts import ocr
+@pytest.mark.parametrize("side", [2000.0, 14400.0], ids=["2000 points", "14400, the largest"])
+def test_a_pdf_page_past_the_cap_is_drawn_at_40_million_pixels(side):
+    """S9.8.4.3: a page of any size is never drawn bigger than an image may be: a square page
+    that 300 DPI would draw past 40 million pixels is drawn at 40 million, 6,325 a side. The
+    page stands in for pdfium's, keeping the scale it is drawn at: a scale past the cap would
+    otherwise ask for gigabytes."""
 
     class Page:
         def get_size(self):
-            return (14400.0, 14400.0)  # the largest page PDF allows, in points
+            return (side, side)  # in points
 
         def render(self, scale):
             self.scale = scale
@@ -981,7 +1215,23 @@ def test_a_pdf_page_is_drawn_within_the_pixel_cap():
             return self
 
     page = ocr._rendered(Page())
-    assert (14400 * page.scale) ** 2 <= ocr.MAX_PIXELS * 1.0001
+    assert round(side * page.scale) == 6325
+    assert (side * page.scale) ** 2 <= ocr.MAX_PIXELS * 1.0001
+
+
+def test_a_letter_page_is_drawn_at_300_dpi():
+    """S9.8.2: a page is drawn at 300 DPI (a point is 1/72 inch): a letter page, 612 × 792
+    points, is 2,550 × 3,300 pixels. pdfium rounds a part pixel up, so a side may be one
+    more."""
+    import pypdfium2 as pdfium
+
+    doc = pdfium.PdfDocument.new()
+    try:
+        doc.new_page(612, 792)
+        drawn = ocr._rendered(doc[0]).size
+    finally:
+        doc.close()
+    assert all(0 <= got - want <= 1 for got, want in zip(drawn, (2550, 3300), strict=True)), drawn
 
 
 def test_an_upload_is_held_in_memory(bare_client):
