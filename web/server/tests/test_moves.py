@@ -289,9 +289,6 @@ def test_a_move_undone_is_its_undoers_and_in_activity_to_the_owner_too(server, f
     assert [x[2] for x in undone(c)] == [b["id"]]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: a move hides who made it once they are inactive"
-)
 def test_a_move_names_its_maker_once_they_are_inactive(server, frozen):
     """R3.14, S7.11: John, writing Jane's budget, moves money, then is made inactive: the month
     still lists the move as his, as a record keeps the people it refers to (See GH #741)."""

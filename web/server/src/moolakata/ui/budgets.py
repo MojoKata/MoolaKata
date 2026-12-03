@@ -393,6 +393,17 @@ def _names(s, viewer: str, account_ids) -> dict[str, str]:
     return {a.id: a.name for a, _ in access.accounts(s, viewer, Account.id.in_(wanted))}
 
 
+def _user_names(s, user_ids) -> dict[str, str]:
+    """The names of the users a record names, made inactive since or not: a record the viewer
+    sees keeps naming whoever it refers to (R3.14), and only the name is read."""
+    wanted = {x for x in user_ids if x}
+    if not wanted:
+        return {}
+    stmt = select(User.id, User.displayName).where(User.id.in_(wanted))
+    why = "the users a budget's record names (R3.14)"
+    return dict(s.execute(scoping.unscoped(stmt, why)).all())
+
+
 def _withheld(rows, amounts: tuple[str, ...]) -> list:
     """A list's rows as `(key, row)`: one keyed None is the viewer's to see whole; those of an
     account not shared with them keep their amounts and lose their transaction id, date and
@@ -1019,7 +1030,7 @@ def _moves_out(s, b: Budget, month: dt.date, viewer: str) -> list[MoveOut]:
         )
         .order_by(BudgetMove.createdAt)
     ).all()
-    users = {u.id: u.displayName for u in s.scalars(select(User))}
+    users = _user_names(s, {m.createdById for m in rows})
     cards = _names(s, viewer, {m.cardId for m in rows})
 
     def label(cat_id: str | None, landed: bool, side: str, card: str | None = None) -> str:
@@ -1584,11 +1595,10 @@ def _reviewed(
             with _as_server(s, b) as (srv, sb):
                 figures = _figures(budgets.month_view(srv, sb, month, clock.today(), viewer))
         changes = _changes(json.loads(kept), figures)
-    who = s.get(User, r.reviewedById) if r.reviewedById else None
     return ReviewedOut(
         month=month,
         at=r.updatedAt,
-        byName=who.displayName if who else None,
+        byName=_user_names(s, [r.reviewedById]).get(r.reviewedById),
         changes=changes,
     )
 
