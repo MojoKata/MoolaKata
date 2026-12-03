@@ -1777,6 +1777,117 @@ def test_a_writer_not_shared_its_portfolio_changes_the_rest_and_it_stays(server,
         assert mine["result"]["start"] == Decimal("9000.00")
 
 
+def _writer_of_jointly_built(server, jane):
+    """Jane's savings target built on two of her accounts, John its writer shared only the
+    joint one: her ids for the joint and her own, and his client."""
+    from edits import share
+    from test_accounts import new_account
+
+    joint = new_account(jane, name="Joint savings", type="savings")
+    own = new_account(jane, name="Jane's savings", type="savings")
+    built = {"kind": "accounts", "ids": [joint["id"], own["id"]]}
+    p = _saving(jane, "House", built)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
+    assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
+    return p, joint["id"], own["id"], sign_in(server, "john")
+
+
+def _stored_built_on(server, projection_id: str) -> dict:
+    from moolakata.store.entities.projections import Projection
+
+    with server.db.read(unscoped="test") as s:
+        return json.loads(s.get(Projection, projection_id).builtOn)
+
+
+def test_a_writer_choosing_without_a_kind_is_refused_though_its_accounts_are_theirs(server, jane):
+    """S6.1, R3.11: what a writer chooses it to be built on names its kind; without one it is
+    refused at its field, though the accounts it names are the ones they see, never read as
+    the accounts it is built on."""
+    p, joint, _own, johns = _writer_of_jointly_built(server, jane)
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    r = change(johns, "Prjct", theirs, builtOn={"ids": [joint]})
+    refused(r, "builtOn", "built-on-invalid")
+    assert r.json()["errors"][0]["message"] == "Choose what it is built on."
+
+
+def test_only_accounts_it_was_built_on_stay_for_a_writer_who_moves_it_onto_accounts(server, jane):
+    """S6.1: the accounts a writer doesn't see stay only when it was built on accounts; one
+    built on a typed amount and moved onto accounts is built on those they chose, whatever
+    else its amount was saved with."""
+    from edits import share
+    from test_accounts import new_account
+
+    joint = new_account(jane, name="Joint savings", type="savings")
+    own = new_account(jane, name="Jane's savings", type="savings")
+    typed = {"kind": "typed", "amount": "1000", "ids": [own["id"]]}
+    p = _saving(jane, "House", typed)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
+    assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    chosen = {"kind": "accounts", "ids": [joint["id"]]}
+    saved(change(johns, "Prjct", theirs, builtOn=chosen))
+    assert _stored_built_on(server, p["id"]) == chosen
+
+
+def test_its_owners_save_is_built_on_what_they_chose_never_an_account_kept_unseen(server, jane):
+    """S6.1: only a writer's save keeps the accounts they don't see; its owner's is built on
+    what they choose: an account shared with them and since taken back, left out, is gone."""
+    from edits import share
+    from test_accounts import new_account
+
+    john = make_user(server, "john")
+    joint = new_account(jane, name="Joint savings", type="savings")
+    assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    own = new_account(johns, name="John's savings", type="savings")
+    p = _saving(johns, "House", {"kind": "accounts", "ids": [own["id"], joint["id"]]})
+    assert share(jane, "account", joint["id"], users={john.id: "none"}).status_code == 200
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    chosen = {"kind": "accounts", "ids": [own["id"]]}
+    saved(change(johns, "Prjct", theirs, builtOn=chosen))
+    assert _stored_built_on(server, p["id"]) == chosen
+
+
+def _logged(server, projection_id: str) -> list[tuple]:
+    """The activity about a projection: kind, actor, subject, owner and detail of each."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Activity).where(Activity.subjectId == projection_id)).all()
+        return [(x.kind, x.actorId, x.subjectKind, x.subjectId, x.ownerId, json.loads(x.detail))
+                for x in rows]  # fmt: skip
+
+
+def test_a_projection_made_is_logged_as_its_makers_about_it_for_them(server, jane):
+    """S10.8: its making is in the activity, by its maker, about the projection, for its
+    owner."""
+    from moolakata.store.entities.users import User
+
+    p = made(_retire(jane))
+    with server.db.read(unscoped="test") as s:
+        (me,) = [u.id for u in s.query(User).filter(User.username == "jane")]
+    assert _logged(server, p["id"]) == [("projection.created", me, "projection", p["id"], me, {})]
+
+
+def test_a_change_keeps_an_active_plans_baseline_unless_it_asks(server, jane):
+    """S6.7.4: an active plan's new inputs become its baseline only when the save asks;
+    saved later without asking, the baseline is the one it had, and no change of it is
+    logged."""
+    p = made(_retire(jane))
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    before = jane.get(f"/ui/api/projections/{p['id']}").json()
+    clock.fix(T0 + dt.timedelta(minutes=5))
+    after = saved(change(jane, "Prjct", before, inputs={**before["inputs"], "fees": 1.0}))
+    assert after["baselineAt"] == before["baselineAt"]
+    changed = [x[-1] for x in _logged(server, p["id"]) if x[0] == "projection.updated"]
+    assert changed == [{"fields": ["inputs"]}]
+
+
 def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):
     from edits import share
 
@@ -2457,7 +2568,7 @@ def test_people_that_arent_a_list_are_refused_at_people_never_a_server_error(jan
 @pytest.mark.xfail(
     strict=True,
     reason="mutation bug: people that aren't a list are refused at a retirement age for each"
-    " of their characters too, and a group of them is a server error",
+    " of their characters too, and a group of them is a server error (GH #710)",
 )
 @pytest.mark.parametrize("people", ["Jo", {"a": 1}], ids=["text", "group"])
 def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
