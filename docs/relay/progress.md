@@ -44,3 +44,32 @@ Doubts:
 
 - `_token_read`'s survivor shows only on the stale path, which is the bug above; through the API it can't be told apart today, so the direct test is what kills it. Once the bug is fixed, the xfail test kills it through the API too and the direct test could go.
 - `_user`'s `u.deleted` restates the admins' access view (they read no deleted user, and local users are never deleted); its `linkId` half doesn't (admins read linked users), and that half is what the linked-user test pins.
+
+## Batch 28
+
+Files: `web/server/tests/test_users_edges.py` (five tests added) and `web/server/tests/test_tokens_edges.py` (the stale-revoke xfail's reason now cites its issue, "(See GH #746)").
+
+- `test_only_an_admin_puts_a_user_in_a_group_their_own_profile_included`: a user's own record (from their Profile) with `groupIds` changed is refused 403 `(None, "admins-only", "Only admins can do this.")`, their groups unchanged (`_admin_ctx`'s refusal; `_user_update`'s own-Profile branch knowing `groupIds`).
+- `test_an_admin_is_refused_another_users_profile_at_its_first_field_sent`: an admin sending `birthYear` and `sex` for another user is refused 403 `("birthYear", "own-profile", "A user's profile is theirs to change.")`.
+- `test_each_user_switched_off_in_one_save_has_their_pages_told`: two signed-in users switched off in one save each get a `session` event `{"state": "disabled"}` addressed to them alone. The live stream's `server.events.publish` is the boundary recorded (monkeypatched to a list); `events.end_user` is the real one.
+- `test_only_a_change_of_the_admins_members_asks_the_password_again`: a stale admin changes Household's members (saved), then the Admins' (reauth-required).
+- `test_the_admins_keep_their_name_and_stay_active_whatever_the_password`: a stale admin renaming the Admins or switching them off is refused 422 `("name", "group-built-in", "The admins keep their name and stay active.")`, not asked the password.
+
+Counts (43): killed 38, standing 0, queued 5, bug 0, still left 0.
+
+Killed by the proof: `_admin_ctx` 3, 4, 9-13; `_user_update` 36-38, 55, 57, 60, 62, 70-72, 90, 94 (by batch 27's `test_only_a_change_of_who_is_an_admin_asks_the_password_again`), 144, 148-150, 153, 154; `_group_update` 10, 14-18, 24, 26, 30, 31, 34-36.
+
+Queued:
+
+- `moolakata.ui.users.x__user_update__mutmut_80`: remove: `groups = ... if set(...) != set(current["groupIds"]) else None` restates its callees: with the same groups, `_admin_change` finds no change of admin and `set_user_groups` changes only the symmetric difference (none), and every group a user is in exists (groups are never deleted).
+- `moolakata.ui.users.x__user_update__mutmut_97`: remove: the email guard restates `accounts.update_user`'s own `email.strip().lower() != user.email`; every stored address is already trimmed and lowercased (invite, sign-up, first admin, email change).
+- `moolakata.ui.users.x__user_update__mutmut_103`: remove: the name guard restates `update_user`'s own `display_name.strip() != user.displayName`; every stored name is already trimmed.
+- `moolakata.ui.users.x__group_update__mutmut_39`: remove: the name guard restates `accounts.update_group`'s own `name.strip() != g.name` (stored names trimmed).
+- `moolakata.ui.users.x__group_update__mutmut_43`: remove: the active guard restates `update_group`'s own `active != g.active`.
+
+Proof: donclaudio777/MoolaKata:47091766759, success: killed 38, survived 5 (the five queued) (started 5:00 AM, read 5:51 AM). Every change was tried first against a scratch copy of the module (note 1; the unchanged copy passed): the same 38 killed there; the scratch copy is deleted.
+
+Doubts:
+
+- An admin sending a user's name with another part of their profile is refused at `displayName`, the one profile field they may change: the field named is the first sent in alphabetical order (`sorted(sent & PROFILE_FIELDS)[0]`), not the first they may not change. The test sends no name, so it pins the rule as it reads either way; naming the first of `sent & (PROFILE_FIELDS - {"displayName"})` would point the refusal at the right field.
+- Switching the Admins off is refused at field `name` too (one refusal for both); pinned as is. If the dialog should show it at Active, the test changes with the code.
