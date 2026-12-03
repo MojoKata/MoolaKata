@@ -2086,3 +2086,21 @@ def test_each_transaction_there_answers_for_one_line_of_the_same_date_and_amount
     rows.insert(1, StatementRow(day, "Tea", Decimal("-4.00")))
     assert imports._marked(rows, Counter({(day, amount): 2})) == [True, False, True, False]
     assert imports._marked(rows, Counter()) == [False] * 4
+
+
+def test_an_import_by_one_made_inactive_since_still_names_them(server, admin_client):
+    """R3.14, S1.3: an account's imports list names who made each; an importer made inactive
+    since is out of new choices, never out of the record, so the owner still reads their name
+    (#766)."""
+    from edits import change
+    from test_accounts import upload
+    from test_statements import _shared
+
+    jane_c, john_c, acct, ids = _shared(server, allow="write", institution="UMB Bank")
+    ofx_file = (Path(__file__).parent / "fixtures" / "bank.ofx").read_bytes()
+    assert upload(john_c, acct["id"], "bank.ofx", ofx_file)["state"] == "done"
+    users = admin_client.get("/ui/api/users").json()["items"]
+    john = next(u for u in users if u["id"] == ids["john"])
+    assert change(admin_client, "User", john, active=False).status_code == 200
+    items = jane_c.get(f"/ui/api/accounts/{acct['id']}/imports").json()["items"]
+    assert [(x["fileName"], x["userName"]) for x in items] == [("bank.ofx", "John")]

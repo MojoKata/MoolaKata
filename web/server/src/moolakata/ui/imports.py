@@ -29,6 +29,7 @@ from ..jobs import Job
 from ..ledger import holdingcheck, lots
 from ..ledger import types as atypes
 from ..money import grouped
+from ..store import scoping
 from ..store.entities.accounts import (
     Account,
     HoldingCheck,
@@ -1402,12 +1403,21 @@ def get_job(job_id: str, request: Request, c: Caller = Depends(caller)):
 def list_imports(account_id: str, request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         a, _ = access.account(s, c.id, account_id)
-        names = {u.id: u.displayName for u in s.scalars(select(User))}
         rows = s.scalars(
             select(Import)
             .where(Import.accountId == a.id, Import.deleted == false())
             .order_by(Import.createdAt.desc())
         ).all()
+        # Each importer by name, read as the server: one made inactive since is out of the
+        # reader's view, never out of the record (R3.14).
+        names = dict(
+            s.execute(
+                scoping.unscoped(
+                    select(User.id, User.displayName).where(User.id.in_({i.userId for i in rows})),
+                    "the names of an account's importers",
+                )
+            ).all()
+        )
         kept = Counter(x.importId for x in repo.left_out_of(s, [i.id for i in rows]))
         return [_import_row(i, names, kept[i.id]) for i in rows]
 
@@ -1423,7 +1433,7 @@ def _import_row(i: Import, names: dict, kept: int) -> ImportRow:
         matched=i.matched,
         changed=i.changed,
         leftOut=kept,
-        userName=names.get(i.userId, ""),
+        userName=names[i.userId],
         createdAt=i.createdAt,
     )
 
