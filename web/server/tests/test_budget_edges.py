@@ -320,3 +320,42 @@ def test_kept_months_are_dropped_oldest_first_past_the_limit(monkeypatch):
     for k in ("a", "b", "c"):
         assert cache.month(None, (k,), lambda k=k: k.upper()) == k.upper()
     assert list(cache._months.values()) == ["B", "C"]
+
+
+def _kept_by_one_version(monkeypatch, cache):
+    """An empty cache whose sessions are all reads at one data version."""
+    monkeypatch.setattr(cache, "_months", type(cache._months)())
+    monkeypatch.setattr(cache.data_version, "read", lambda s: 1)
+    monkeypatch.setattr(cache.data_version, "read_only", lambda s: True)
+
+
+def test_two_databases_at_one_version_never_share_a_kept_month(monkeypatch):
+    """S7.3.10: a month is kept under its database, each numbered once as first seen, so
+    another database's month is never handed out for it even when their versions agree."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from moolakata.budgets import cache
+
+    _kept_by_one_version(monkeypatch, cache)
+    monkeypatch.setattr(cache, "CHECK", False)  # the cache's own answer, not CHECK's
+    one, two = create_engine("sqlite://"), create_engine("sqlite://")
+    with Session(one) as a, Session(one) as a2, Session(two) as b:
+        assert cache.month(a, ("m",), lambda: "one") == "one"
+        assert cache.month(a2, ("m",), lambda: "again") == "one"
+        assert cache.month(b, ("m",), lambda: "two") == "two"
+    assert len(cache._months) == 2
+
+
+def test_refresh_forgets_only_its_own_budgets_months(monkeypatch):
+    """S7.3.10: Refresh works a budget's months out again on their next read; another budget's
+    stay kept."""
+    from moolakata.budgets import cache
+
+    _kept_by_one_version(monkeypatch, cache)
+    monkeypatch.setattr(cache, "_database", lambda s: 1)
+    for b in ("B1", "B2"):
+        for m in ("2026-09", "2026-10"):
+            cache.month(None, (b, m, "2026-10-20", None), lambda b=b, m=m: f"{b} {m}")
+    cache.forget("B1")
+    assert list(cache._months.values()) == ["B2 2026-09", "B2 2026-10"]
