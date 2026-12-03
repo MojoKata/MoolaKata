@@ -1807,3 +1807,67 @@ Doubts:
 - The `Decimal` pins in `test_strategies.py` use the file's stand-in `Book` and stubs of
   `contract_of`, `of_account` and `legs_of`, as its neighbouring tests do; the API rounds an int
   0 to the same "0.00", so only a direct read can tell these sums apart.
+
+## Batch 45
+
+Files: `web/server/tests/test_positions_rules.py` (one test,
+`test_a_buy_to_close_adds_to_the_trade_and_a_sale_to_close_takes_from_it_either_way_held`).
+
+Counts: killed 4, standing 0, queued 11, bug 0, still left 0 (15).
+
+Killed: `moolakata.ui.positions.x__account_trades__mutmut_65`, `_66`, `_73`, `_74` (a buy to
+close or a sale to close falling through to "toward none"): a trade recorded late, before the
+closes, leaves each contract held both ways, so the close's own side and "toward none" differ;
+the test pins both trades open on the late one's side, as Positions holds them.
+
+Queued:
+
+- `moolakata.ui.positions.x__account_trades__mutmut_13`: equivalent: each half of an
+  adjustment names the other (`options/adjust.py` `carry`), and no other option row names a
+  transaction of the account (a cash transfer is linked only without an instrument:
+  `match_transfer`, `_transfer_with` "not-a-transfer"), so joining through any row naming one
+  in `by_id` joins the same pairs.
+- `moolakata.ui.positions.x__account_trades__mutmut_14`: equivalent: the same; the old half's
+  `transferId` is its new half, so it joins the same two contracts.
+- `moolakata.ui.positions.x__account_trades__mutmut_18`: equivalent: the same, joining through
+  the old halves only; the joins are a union, in any order.
+- `moolakata.ui.positions.x__account_trades__mutmut_94`: shape: an end or contracts moved out
+  meet a net of 0 in the trade only on data the forms don't make in order (an end refuses
+  "nothing-open", a close "nothing-to-close"): an imported end or move of a contract not held,
+  or contracts moved out with nothing held or held both ways (a move isn't checked against what
+  is held). Then "toward none" has no side; the owner may refuse such rows instead.
+- `moolakata.ui.positions.x__account_trades__mutmut_106`: shape: a trade's first row of 0
+  contracts: the forms refuse 0 (`contracts-invalid` for a trade or an end, `trade-incomplete`
+  for a move) and an adjustment carries what is held, so only an import of 0 units can make
+  one (OFX `abs(t.units)` unchecked); the owner may refuse it at import.
+- `moolakata.ui.positions.x__account_trades__mutmut_107`: shape: a trade opened by a fraction
+  of a contract (`step < 1`): a trade is refused unless whole ("A whole number of contracts",
+  `ui/options.py`), but a move of contracts in and an import take any quantity above 0; the
+  owner may refuse fractions there rather than pin the side half a contract opens.
+- `moolakata.ui.positions.x__account_trades__mutmut_120`: equivalent: a row of $0 (an
+  adjustment's half, an end, a move) adds 0 to the premium in or out alike; both stay
+  `Decimal`, and the P/L is their difference.
+- `moolakata.ui.positions.x__account_trades__mutmut_176`: equivalent: an open trade holds at
+  least one contract (`held[-1]` is read next), each value a `Decimal`, so the sum from int 0
+  is the same `Decimal`.
+- `moolakata.ui.strategies.x_account_view__mutmut_65`: equivalent: a proposal's symbols are
+  made from its legs one for one (`options/strategies.py` `proposals`, its last loop), so the
+  two lists are always as long and `strict` never fires.
+- `moolakata.ui.strategies.x_account_view__mutmut_68`: equivalent: the same.
+- `moolakata.ui.strategies.x_account_view__mutmut_69`: equivalent: the same.
+
+Tried before the proof on a copy of `src/` in the scratchpad (laid out as the repository,
+`docs` and `web/ui` linked, the unchanged copy passing first and confirmed as the one
+imported): `_65` and `_73` fail the new test. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47152829891`: killed 4, survived 11 (the 11 queued). It took
+about 59 minutes (10:37 AM to 11:36 AM).
+
+Doubts:
+
+- The kill needs a trade recorded late, before the closes (as the "held both ways" test does
+  for Positions): in order, a close's own check keeps it on the trade's side, where the fall
+  through gives the same step. If the owner sees holding a contract both ways as a shape to
+  refuse, these four become `shape:` and the test goes with it.
+- Moves of contracts take fractions and aren't checked against what is held (`_check` refuses
+  only none or below 0); `_94` and `_107` hang on that, and an import's 0 units on `_106`.
