@@ -105,10 +105,8 @@ def list_users(request: Request, c: Caller = Depends(admin)):
         return [user_row(s, u) for u in users]
 
 
-def _admin_change(s, c: Caller, wanted: list[str] | None, user_id: str | None = None) -> None:
+def _admin_change(s, c: Caller, wanted: list[str], user_id: str | None = None) -> None:
     """Making someone an admin, or no longer one, needs the password again (S13.7.2)."""
-    if wanted is None:
-        return
     admins = accounts.admins_group(s).id
     now = bool(user_id) and admins in accounts.group_ids(s, user_id)
     if (admins in wanted) != now:

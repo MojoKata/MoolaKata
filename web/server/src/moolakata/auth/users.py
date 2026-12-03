@@ -541,7 +541,7 @@ def request_email_change(s: Db, svc: Services, user: User, email: str) -> None:
     )
 
 
-def confirm_email_change(s: Db, token: str, svc: Services | None = None) -> User:
+def confirm_email_change(s: Db, token: str, svc: Services) -> User:
     row = _take(s, token, "email-change")
     user = s.get(User, row.userId)
     if user is None or user.deleted or not user.active:
@@ -553,20 +553,20 @@ def confirm_email_change(s: Db, token: str, svc: Services | None = None) -> User
         # A link to the address held changes nothing: no one is told, nothing is logged.
         return user
     _set_email(s, user, row.data)
-    if svc is not None and old:
-        # The old address is told (S10.1.9), so a change the person didn't make is noticed.
-        svc.mailer.send(
-            s,
-            Email(
-                old,
-                "Your MoolaKata email address was changed",
-                (
-                    f"Hello {user.displayName},\n\nThe email address for {user.username} on "
-                    f"MoolaKata is now {user.email}. This address no longer receives its "
-                    "emails.\n\nIf you did not make this change, tell an admin at once.\n"
-                ),
+    # The old address is told (S10.1.9), so a change the person didn't make is noticed. A
+    # user with no address (a linked server's) never signs in here to ask for a change.
+    svc.mailer.send(
+        s,
+        Email(
+            old,
+            "Your MoolaKata email address was changed",
+            (
+                f"Hello {user.displayName},\n\nThe email address for {user.username} on "
+                f"MoolaKata is now {user.email}. This address no longer receives its "
+                "emails.\n\nIf you did not make this change, tell an admin at once.\n"
             ),
-        )
+        ),
+    )
     activity.record(
         s,
         "user.email-changed",
