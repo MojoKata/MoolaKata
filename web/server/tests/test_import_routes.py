@@ -1939,27 +1939,49 @@ def test_a_brokerage_statement_into_an_account_naming_no_institution_is_read_wit
 def test_a_statement_read_by_one_who_only_reads_the_account_holds_nothing(server, statement):
     """S9.6: write access is checked again as a statement is read, as it may have been taken
     away since the upload: nothing is held for one who only reads the account."""
-    import contextlib
-
     from test_statements import _shared
-
-    from moolakata.errors import Problem
 
     _, _, acct, ids = _shared(server, allow="read", institution="UMB Bank")
     before = set(imports._held)
-    with contextlib.suppress(Problem):
-        statement(ids["john"], acct["id"], UMB)
+    job, _ = statement(ids["john"], acct["id"], UMB)
+    assert job.state == "failed"
     assert set(imports._held) == before
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a statement read refused write access leaves its job running",
-)
+@pytest.mark.parametrize("keep", [False, True], ids=["read", "keep"])
+def test_a_statement_whose_read_breaks_ends_its_job_failed_for_an_admin(
+    server, jane, monkeypatch, caplog, keep
+):
+    """S13.8.7: a statement's job, read to import or to keep, ends however its read stops: one
+    that breaks ends failed, in words that send an admin to the log, where it is (#726). The
+    reader's worker is the boundary made to break."""
+    from moolakata.receipts import reading
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("the worker broke")
+
+    monkeypatch.setattr(reading.Worker, "read", broken)
+    a = new_account(jane, institution="UMB Bank")
+    job = server.jobs.create("import", a["ownerId"])
+    data = text_pdf(UMB.splitlines())
+    if keep:
+        imports._run_keep(
+            server, job, a["id"], a["ownerId"], data, "s.pdf", "application/pdf", True
+        )
+    else:
+        imports._run_statement(server, job, a["id"], a["ownerId"], data, "s.pdf", "application/pdf")
+    assert (job.state, job.result, job.error) == (
+        "failed",
+        None,
+        {"code": "import-failed", "message": "The import failed; an admin can find it in the log."},
+    )
+    assert any(job.id in r.getMessage() and r.exc_info for r in caplog.records)
+
+
 def test_a_statement_read_refused_write_access_ends_its_job_in_the_refusals_words(server):
     """S13.8.7: long work's job ends and the live stream announces it; a statement read by one
     who can no longer write the account ends failed, in the refusal's words, as an import's
-    run does."""
+    run does (#726)."""
     from test_statements import _shared
 
     _, _, acct, ids = _shared(server, allow="read", institution="UMB Bank")

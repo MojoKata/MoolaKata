@@ -178,6 +178,29 @@ def _hold(data: bytes, account_id: str, user_id: str, name: str, **extra) -> str
     return key
 
 
+@contextlib.contextmanager
+def _ends(srv, job: Job):
+    """Long work's job ends however it stops, so the live stream hears it (S13.8.7): failed in
+    a refusal's own words, or, for anything else, in words that send an admin to the log."""
+    try:
+        yield
+    except (ReadError, Problem) as e:
+        message = str(e) if isinstance(e, ReadError) else e.detail
+        srv.jobs.update(job, state="failed", error={"code": "import-failed", "message": message})
+    except Exception:
+        import logging
+
+        logging.getLogger("moolakata.imports").exception("import %s failed", job.id)
+        srv.jobs.update(
+            job,
+            state="failed",
+            error={
+                "code": "import-failed",
+                "message": "The import failed; an admin can find it in the log.",
+            },
+        )
+
+
 def _run(
     srv,
     job: Job,
@@ -189,7 +212,7 @@ def _run(
     save_mapping: bool,
 ) -> None:
     srv.jobs.update(job, state="running", progress=0.1)
-    try:
+    with _ends(srv, job):
         if ofx.looks_like_ofx(data):
             parsed = parsing.read_ofx(data, user=user_id)
         else:
@@ -249,21 +272,6 @@ def _run(
             },
         )
         srv.events.publish("import", {"accountId": account_id}, users=[user_id])
-    except (ReadError, Problem) as e:
-        message = str(e) if isinstance(e, ReadError) else e.detail
-        srv.jobs.update(job, state="failed", error={"code": "import-failed", "message": message})
-    except Exception:
-        import logging
-
-        logging.getLogger("moolakata.imports").exception("import %s failed", job.id)
-        srv.jobs.update(
-            job,
-            state="failed",
-            error={
-                "code": "import-failed",
-                "message": "The import failed; an admin can find it in the log.",
-            },
-        )
 
 
 def _save_mapping(s, account: Account, mapping: dict) -> None:
@@ -458,6 +466,13 @@ def _run_statement(
     the person to check. A statement of several accounts is split where each part begins, and
     each part goes to the account whose last four digits it shows (S1.3.3.5)."""
     srv.jobs.update(job, state="running", progress=0.1)
+    with _ends(srv, job):
+        _statement(srv, job, account_id, user_id, data, name, media)
+
+
+def _statement(
+    srv, job: Job, account_id: str, user_id: str, data: bytes, name: str, media: str
+) -> None:
     got = _read(srv, job, data, media)
     if got is None:
         return
@@ -1189,6 +1204,11 @@ async def keep_upload(
 
 def _run_keep(srv, job, account_id, user_id, data, name, media, reads: bool) -> None:
     srv.jobs.update(job, state="running", progress=0.1)
+    with _ends(srv, job):
+        _keep(srv, job, account_id, user_id, data, name, media, reads)
+
+
+def _keep(srv, job, account_id, user_id, data, name, media, reads: bool) -> None:
     lines: list[str] = []
     method = None
     if reads:
