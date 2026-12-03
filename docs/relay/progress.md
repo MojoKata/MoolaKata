@@ -1487,3 +1487,65 @@ Doubts:
 - The reader's delete test pins which refusal comes first (access before "plan-delete"); that is
   what kills `_plan_editable`'s two changes, since `_plan_update` checks write again on a change.
 - The proof took about 70 minutes (4:00 AM to 5:10 AM).
+
+## Batch 30
+
+Files: `web/server/tests/test_education_edges.py`, a new section "a deposit paid into a 529:
+its two halves, its entry, and who may tag it":
+`test_a_new_deposit_is_paid_in_by_whoever_saved_it_with_an_entry_on_the_529` (John, shared to
+write, pays in $1.00 and $250.00 from his own checking: every transaction of both accounts as
+its fields, kind, amount, payee "Contribution" or the 529's name, `createdById`, the other half's
+account; and the two "529.contribution" entries on the 529, by John, Jane's, detail `{}`; rows
+read unscoped, helper `_txns`, plus batch 29's `_account_activity`),
+`test_a_deposit_is_paid_and_tagged_by_writers_of_its_accounts_only` (John, shared to read,
+refused "share-read-only" paying in, changing a tag and deleting it; shared to write, refused
+paying in from Jane's checking that he only reads; the tag unchanged),
+`test_a_deposit_of_a_dollar_is_tagged_and_one_of_nothing_is_not` (a $1.00 line on the bound is
+tagged; a $0.00 line refused "not-found", "No such contribution."),
+`test_an_owners_tag_changed_to_no_one_is_refused` ("person:None" and "OWNER" refused
+"contributor-invalid"; "owner" sent again with fiveYear is saved) and
+`test_a_deleted_or_missing_deposit_is_no_contribution_read_as_the_server` (direct
+`_contribution_create` in an unscoped session, the caller a `SimpleNamespace`: a deleted
+deposit and an id never made are refused at transactionId). Everything built through the API;
+nothing stubbed.
+
+Counts (38): killed 36, standing 0, queued 1, bug 0, still left 1.
+
+Queued:
+
+- `moolakata.ui.education.x__contribution_create__mutmut_17`: remove: `_contributor`'s
+  `owner_id` parameter is never read (both callers pass `a.ownerId`); `_contributor(s, c, key)`
+  would say so.
+
+Still left:
+
+- `moolakata.ui.education.x__contribution_current__mutmut_26`: the current form's "owner" is
+  read only to compare with a change's contributor; any other spelling sent ("OWNER", killing
+  mutmut_27) is checked as a key and refused, so only a change sending the mutant's own text
+  "XXownerXX" tells it apart: no test in reason.
+
+Also for the owner (coordinator's note 3), killed by a direct test of the rule:
+
+- `moolakata.ui.education.x__contribution_create__mutmut_39`: remove: the `txn is None or
+  txn.deleted` part restates the save's own check: `may_create` refuses a transaction the
+  caller doesn't read (one never made or deleted) with 404 "Not found" before the create runs,
+  so through the API it is never reached. The direct test reads as the server.
+
+Tried each change before the proof against the five new tests, on a copy of `src/` in the
+scratchpad (laid out as the repository, `docs` and `web/ui` linked, the unchanged copy passing
+first, the copy confirmed as the one imported): 36 killed, the 2 listed above survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47094839898`: killed 36, survived 2 (the queued one and the still-left one).
+
+Doubts:
+
+- `Transaction.createdById` is read by no API or screen; it is pinned from the row as the
+  record the schema keeps of who made it (as batches 24 and 26 pinned `deletedById` and
+  `changedById`). If the owner sees it as unread, `_new_deposit` mutmut_50, 57, 73 and 80 are
+  `remove:` (or the column is) instead.
+- mutmut_25 ("person:None" for the owner's tag) and 27 are killed by changes sending
+  contributors that name no one; they pin that a change's contributor is checked whenever it
+  differs from the current one as text. Comparing what the keys mean (owner vs a person) in
+  `_contribution_update` would make mutmut_26 matter no more; that is a code change for the
+  owner.
+- The proof took about 57 minutes (5:19 AM to 6:16 AM).
