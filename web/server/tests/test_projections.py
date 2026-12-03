@@ -251,6 +251,8 @@ def test_tracking_against_the_band_and_the_alert_when_behind(server, jane):
 
 def test_assumptions_are_each_users_and_checked(jane):
     got = jane.get("/ui/api/assumptions").json()
+    # Keeping the shipped figures, none are the user's own: no record, nothing saved yet.
+    assert (got["id"], got["version"]) == (None, 0)
     figures = got["figures"]
     assert figures["inflation"] == 2.5 and figures["classes"]["usStocks"]["return"] == 7.0
     figures["classes"]["usStocks"]["return"] = 6.0
@@ -262,7 +264,11 @@ def test_assumptions_are_each_users_and_checked(jane):
     # Deleted, the shipped figures stand again.
     assert remove(jane, "Asmpt", mine).status_code == 200
     got = jane.get("/ui/api/assumptions").json()
-    assert got["id"] is None and got["figures"]["classes"]["usStocks"]["return"] == 7.0
+    assert (got["id"], got["version"]) == (None, 0)
+    assert got["figures"]["classes"]["usStocks"]["return"] == 7.0
+    # Once deleted, they are not found to change.
+    r = change(jane, "Asmpt", mine, figures=figures)
+    assert r.status_code == 404, r.text
 
 
 US = "classes.usStocks"
@@ -318,15 +324,85 @@ def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
     again = {**op, "id": new_id("Asmpt")}
     r = jane.post("/ui/api/save", json={"ops": [again]})
-    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "assumptions-exist"
+    assert r.status_code == 409, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "assumptions-exist", "Your assumptions are here: change them.")
+    ]
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Asmpt", mine, figures=figures)
-    assert r.status_code == 404
+    assert r.status_code == 404, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "not-found", "Not found")
+    ]
     r = change(jane, "Asmpt", {**mine, "id": new_id("Asmpt")}, figures=figures)
     assert r.status_code == 404
     changed = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 3.5}))
     assert changed["figures"]["inflation"] == 3.5
     assert jane.get("/ui/api/assumptions").json()["figures"]["inflation"] == 3.5
+
+
+def test_anothers_assumptions_are_not_found_whatever_the_session_shows(server, jane):
+    """S6.3, S13.8.4: a user's own figures are theirs alone to change, by their own check
+    behind the session's scoping: a session that sees every row still answers not found to
+    another user, and to their owner once they are deleted."""
+    from types import SimpleNamespace
+
+    from moolakata.errors import Problem
+    from moolakata.store.entities.projections import AssumptionSet
+    from moolakata.ui.projections import _assumptions_editable
+
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    john = make_user(server, "john")
+    with server.db.tx(unscoped="test: another's and a deleted assumptions") as s:
+        as_me, as_john = (SimpleNamespace(s=s, caller=SimpleNamespace(id=u)) for u in (me, john.id))
+        assert _assumptions_editable(as_me, mine["id"]).id == mine["id"]
+        with pytest.raises(Problem) as e:
+            _assumptions_editable(as_john, mine["id"])
+        assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+        s.get(AssumptionSet, mine["id"]).mark_deleted(me)
+        with pytest.raises(Problem) as e:
+            _assumptions_editable(as_me, mine["id"])
+        assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+
+
+def test_assumptions_refused_are_refused_whole_in_their_first_figures_words():
+    """S6.3, R3.7: figures refused are one refusal, every figure at its own field, the whole
+    named by its code and the first figure's words."""
+    from moolakata.errors import Problem
+    from moolakata.ui.projections import AssumptionsRecord, _assumptions_check
+
+    figures = {**assumptions.defaults(), "inflation": 21, "bitcoinModel": "moon"}
+    with pytest.raises(Problem) as e:
+        _assumptions_check(AssumptionsRecord(figures=figures))
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        422,
+        "assumption-invalid",
+        "Between 0% and 20%.",
+    )
+    assert [(x.field, x.code, x.message) for x in e.value.errors] == [
+        ("figures.inflation", "assumption-invalid", "Between 0% and 20%."),
+        ("figures.bitcoinModel", "assumption-invalid", "Choose a model."),
+    ]
+
+
+def test_ones_assumptions_made_and_changed_are_logged_as_theirs(server, jane):
+    """S10.8: making and changing one's own figures is in the activity, by them, for them."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 3.5}))
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Activity).where(Activity.kind.startswith("profile."))).all()
+        got = [(x.kind, x.actorId, x.subjectKind, x.subjectId, x.ownerId) for x in rows]
+    assert got == [("profile.assumptions", me, None, None, me)] * 2
 
 
 def test_assumptions_saved_in_part_keep_the_shipped_rest(server, jane):

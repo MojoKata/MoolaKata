@@ -1874,6 +1874,41 @@ def test_a_projection_made_is_logged_as_its_makers_about_it_for_them(server, jan
     assert _logged(server, p["id"]) == [("projection.created", me, "projection", p["id"], me, {})]
 
 
+def test_a_writer_never_deletes_a_projection(server, jane):
+    """S6.1, S13.8.4: one shared a projection to change may change it but never delete it:
+    refused as its owner's alone to do, and it stays."""
+    from edits import remove, share
+
+    p = made(_retire(jane))
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
+    johns = sign_in(server, "john")
+    r = remove(johns, "Prjct", johns.get(f"/ui/api/projections/{p['id']}").json())
+    assert r.status_code == 403, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "owner-only", "Only the projection's owner can do this.")
+    ]
+    assert johns.get(f"/ui/api/projections/{p['id']}").status_code == 200
+
+
+def test_a_projection_deleted_is_marked_and_logged_as_its_owners(server, jane):
+    """S10.8: its owner deleting a projection marks it deleted by them, and the activity says
+    so: by them, about the projection, for them."""
+    from edits import remove
+
+    from moolakata.store.entities.projections import Projection
+
+    p = made(_retire(jane))
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    assert remove(jane, "Prjct", p).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Projection, p["id"]).deletedById == me
+    assert _logged(server, p["id"]) == [
+        ("projection.created", me, "projection", p["id"], me, {}),
+        ("projection.deleted", me, "projection", p["id"], me, {}),
+    ]
+
+
 def test_a_change_keeps_an_active_plans_baseline_unless_it_asks(server, jane):
     """S6.7.4: an active plan's new inputs become its baseline only when the save asks;
     saved later without asking, the baseline is the one it had, and no change of it is
@@ -1988,7 +2023,8 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
 @pytest.mark.xfail(
     strict=True,
     reason="mutation bug: a projection built on a portfolio its owner no longer reads "
-    "(deleted, or no longer shared with them) is not found by them, and nor is their list",
+    "(deleted, or no longer shared with them) is not found by them, and nor is their list "
+    "(GH #740)",
 )
 @pytest.mark.parametrize("gone", ["deleted", "unshared"])
 def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone):
