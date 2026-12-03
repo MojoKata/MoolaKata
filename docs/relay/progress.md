@@ -548,3 +548,24 @@ Doubts:
 - `_38` and `_50` (`sum` without its `Decimal(0)` start) are killed by asserting a Decimal when nothing was paid or charged (coordinator's note 9).
 - `_9` (no account filter) is killed by Checking's own fee; Checking's halves of the card's payments are money out and never counted as paid either way.
 - The test stubs nothing and runs in well under a second. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 25 killed, `_40` and `_52` survived, matching the proof. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
+
+## Batch 25
+
+Files: `web/server/tests/test_budget_refusals.py` (three tests through the API on giving landed money: money in an account the budget doesn't count and a $0 transaction refused at `transactionId`, `not-found`; money landed in Checking, which holds no reserve, and interest left out of the budget refused at `amount`, `amount-invalid`; interest of exactly a dollar given whole (S7.10.5, S7.3.5); what is kept as the account's own is of money landed not yet given or of a transfer in from the budget's accounts that month, kept once, never of interest given in full because another transfer in isn't kept (S7.10.4, S7.10.5); money moved into Ally from Bob's savings, which the budget counts and which is shared with Jane alone, refused to Jane (moved in) and given by John, writing the budget (landed to him) (S7.1.1)), `web/server/tests/test_moves.py` (one test through the API: John, writing Jane's budget and reading Ally, gives landed interest: the month lists the move as his, and it is one `budget.landed` entry by John about the budget, worded "John said where money landed in the budget Household's savings goes", seen alike by John and Jane, who still sees it once she has deleted the budget (S7.10.5, S10.8)), `web/server/tests/test_review.py` (one test through the API: an envelope budget's reviewed October, then a savings transfer and a bonus, names "Income", "Saved" and "To Budget", each then and now (S7.14, S7.13.1)).
+
+Counts: killed 28, standing 0, queued 4, bug 0, still left 0 (32).
+
+- `moolakata.ui.budgets.x__give_landed__mutmut_26`: remove: `reserves.held_in`' `b` is never read (it works from the lines, moves and members it is given), so `held_in(srv, None, ...)` answers alike; the parameter could go.
+- `moolakata.ui.budgets.x__give_landed__mutmut_41`: equivalent: the tree's viewer (`None` for `c.id`) sets only `Tree.loans`, which only the reserves' balances read (`amounts`' loan payments); giving landed money reads the unassigned, this month's transfers and the reserves' categories, never a balance. (Or `remove:` the viewer from this call.)
+- `moolakata.ui.budgets.x__give_landed__mutmut_44`: equivalent: the same, the viewer left out (its default None).
+- `moolakata.ui.budgets.x__figures__mutmut_27`: equivalent: `sum` without its `Decimal(0)` start gives int 0 for no moves, and `f"{0:.2f}"` is "0.00" like `Decimal(0)`'s; with moves the sum is a Decimal either way. The figure is kept as text, so no type shows.
+
+Proof: `MojoKata/MoolaKata:47026422437` (head 92c008b6; moved there from `donclaudio777/MoolaKata:47022768583`, cancelled while queued, at the coordinator's word), killed 28, survived 4 (the four queued above).
+
+Doubts:
+- `_171`, `_178` (the move's maker dropped) were already killed by batch 22's `test_a_months_moves_are_listed_whole_in_the_order_made` (`byName` "Jane", landed money given by Jane); the new Activity test names John's too.
+- `_185`, `_191` (the entry's owner dropped) show only once the budget is deleted, as in batches 19, 21 and 23; the same doubt applies (S10.8 says nothing of a deleted item).
+- `_15`, `_18` (members as the owner counts them): Jane matches the transfer by hand (`transferWithId`), as transfers between two people's accounts are not matched by themselves; Bob shares his savings with her to write so she may. The test pins that a transfer from an account the budget counts but the giver can't see is landed money to the giver (S7.1.1: what Where the money is shows them); the owner may see giving money another person moved in as odd, but it is what the code's comment states.
+- `_113` (`if (h) or True`): money landed in an account holding no reserve is refused at `amount` ("No more than is unassigned of it."), not at `transactionId`: the test pins today's field; the owner may prefer `not-found` there.
+- `_125` is killed twice: interest given in full then kept (another transfer in not kept) and a transfer in kept twice.
+- The tests stub nothing; the API ones run in about a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 28 killed, `_26`, `_41`, `_44` and `_figures_27` survived. The scratch copy is deleted.
