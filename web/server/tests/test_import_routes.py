@@ -636,7 +636,7 @@ def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server
         (blank(1), "VTI"),
         (blank(1, symbol=None), "VTI"),
         (blank(0), "037833100"),
-        (sent + [{"label": "", "cash": False}], None),
+        ([*sent, {"label": "", "cash": False}], None),
     ]:
         r = jane.post(url, json={**body, "positions": positions})
         message = f"A position needs its name ({named})." if named else "A position needs its name."
