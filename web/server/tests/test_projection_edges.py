@@ -2068,26 +2068,46 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     assert _stored_built_on(server, p["id"]) == TYPED
 
 
+NAMED = "Portfolio: Nest egg (deleted)"
+NOT_SHARED_PORTFOLIO = "a portfolio not shared with you"
+
+
 @pytest.mark.parametrize(
     ("gone", "label"),
-    [("deleted", "Portfolio: Nest egg (deleted)"), ("unshared", "a portfolio not shared with you")],
+    [
+        ("deleted", NAMED),
+        ("unshared", NOT_SHARED_PORTFOLIO),
+        # Deletion never widens who reads its name (R3.14): one unshared first isn't told it.
+        ("unshared, then deleted", NOT_SHARED_PORTFOLIO),
+        ("deleted while shared", NAMED),
+        ("deleted while shared with their group", NAMED),
+    ],
 )
 def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone, label):
-    """S6.1.1, docs/schema.md (keeps name), R3.11: one built on a portfolio its owner no longer
-    reads waits for them to choose again; it is still theirs to read, in their list and
+    """S6.1.1, docs/schema.md (keeps name), R3.11, R3.14: one built on a portfolio its owner no
+    longer reads waits for them to choose again; it is still theirs to read, in their list and
     alone, saying so in place of its figures, never worked out on nothing. A deleted one is
-    named, marked deleted; one no longer shared with them isn't."""
+    named, marked deleted, to one who read it until then (its owner, or one it was still
+    shared with, directly or through their group); one no longer shared with them isn't,
+    deleted after or not."""
     from edits import remove, share
 
     p, port = _on_my_portfolio(jane)
     owner = jane
-    if gone == "unshared":
+    if gone != "deleted":
         john = make_user(server, "john")
-        assert share(jane, "portfolio", port["id"], users={john.id: "read"}).status_code == 200
+        if "group" in gone:
+            make_user(server, "root", admin=True)
+            g = made(make(sign_in(server, "root"), "Group", name="Family", memberIds=[john.id]))
+            shared = {"groups": {g["id"]: "read"}}
+        else:
+            shared = {"users": {john.id: "read"}}
+        assert share(jane, "portfolio", port["id"], **shared).status_code == 200
         owner = sign_in(server, "john")
         p = _saving(owner, "House", {"kind": "portfolio", "id": port["id"]})
-        assert share(jane, "portfolio", port["id"], users={john.id: "none"}).status_code == 200
-    else:
+        if gone.startswith("unshared"):
+            assert share(jane, "portfolio", port["id"], users={john.id: "none"}).status_code == 200
+    if "deleted" in gone:
         assert remove(jane, "Portf", port).status_code == 200
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text

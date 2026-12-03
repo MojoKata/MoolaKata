@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from decimal import Context, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, valuation
@@ -92,10 +92,32 @@ class BuiltOn:
 NOT_SHARED = "a portfolio not shared with you"
 
 
-def _gone(s: Session, spec: dict) -> str:
-    """A portfolio its owner no longer reads (S6.1.1): a deleted one by its name, marked
-    *(deleted)* (docs/schema.md §6.4: keeps name), one no longer shared with them unnamed."""
-    q = select(Portfolio.name).where(Portfolio.id == spec["id"], Portfolio.deletedAt.is_not(None))
+def _gone(s: Session, spec: dict, reader: str) -> str:
+    """A portfolio the reader doesn't read (S6.1.1): a deleted one by its name, marked
+    *(deleted)* (docs/schema.md §6.4: keeps name), only to one who read it until then, its
+    owner or one it was still shared with, directly or through a group they are in; to anyone
+    else unnamed. Deletion never widens who reads a name (R3.14)."""
+    from ..store.entities.sharing import SHARE_ENTITIES
+    from ..store.entities.users import Group, UserGroup
+
+    share = SHARE_ENTITIES["portfolio"]
+    groups = (
+        select(UserGroup.groupId)
+        .join(Group, Group.id == UserGroup.groupId)
+        .where(UserGroup.userId == reader, UserGroup.deletedAt.is_(None))
+        .where(Group.deletedAt.is_(None), Group.active)
+    )
+    # A share deleted only with the portfolio has no deletion of its own; one unshared has.
+    shared = select(share.id).where(
+        share.targetId == Portfolio.id,
+        share.deletedAt.is_(None),
+        or_(share.userId == reader, share.groupId.in_(groups)),
+    )
+    q = select(Portfolio.name).where(
+        Portfolio.id == spec["id"],
+        Portfolio.deletedAt.is_not(None),
+        or_(Portfolio.ownerId == reader, exists(shared)),
+    )
     name = s.execute(scoping.unscoped(q, "a deleted portfolio's name, for its projection")).scalar()
     return NOT_SHARED if name is None else f"Portfolio: {name} (deleted)"
 
@@ -141,7 +163,9 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
         )
     accounts, label = _accounts(s, user_id, spec)
     if label is None:
-        return BuiltOn(Decimal(0), {"cash": 1.0}, [], _gone(s, spec), Decimal(0), unchosen=True)
+        return BuiltOn(
+            Decimal(0), {"cash": 1.0}, [], _gone(s, spec, user_id), Decimal(0), unchosen=True
+        )
     by_class: dict[str, Decimal] = {}
     btc = Decimal(0)
     left: dict[tuple[str, str], Decimal] = {}
@@ -385,9 +409,9 @@ def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     seen = _seen(s, viewer)
     # The mix is what the accounts hold: seen only by one shared them all (S5.1.1).
     base.whole = all(a.id in seen for a in base.accounts)
-    # One it is shared with never sees a portfolio they aren't shared by name, deleted or not.
+    # One it is shared with sees a portfolio by name only as they read it, deleted or not.
     if kind == "portfolio" and access.perms(s, Portfolio, spec["id"], viewer) is None:
-        base.label = NOT_SHARED
+        base.label = _gone(s, spec, viewer)
     elif kind == "accounts" and len(base.accounts) == 1 and not base.whole:
         base.label = "an account not shared with you"
     return base
