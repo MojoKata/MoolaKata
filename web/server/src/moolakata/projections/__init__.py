@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, valuation
+from ..errors import Problem
 from ..ledger import types as atypes
 from ..said import Said, said
 from ..store import scoping
@@ -75,6 +76,9 @@ class BuiltOn:
     leftOut: list[tuple[str, str, Decimal]] = field(default_factory=list)
     # Whether the reader is shared every account it is built on, and so sees their mix (S6.1).
     whole: bool = True
+    # Built on a portfolio its owner no longer reads (deleted, or no longer shared with them):
+    # it waits for them to choose again, never worked out on what is left (docs/schema.md).
+    unchosen: bool = False
 
     @property
     def bitcoin_share(self) -> float:
@@ -84,13 +88,19 @@ class BuiltOn:
         return min(1.0, float(self.bitcoin) / crypto) if crypto else 0.0
 
 
-def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str]:
+NOT_SHARED = "a portfolio not shared with you"
+
+
+def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str | None]:
     """The accounts a projection built on accounts or a portfolio is built on, those the user
-    sees, and its label."""
+    sees, and its label; a portfolio they don't read, none and no label."""
     if spec.get("kind") == "portfolio":
         from ..ui.portfolios import seen_accounts
 
-        p, _ = access.portfolio(s, user_id, spec["id"])
+        try:
+            p, _ = access.portfolio(s, user_id, spec["id"])
+        except Problem:
+            return [], None
         return seen_accounts(s, user_id, p), f"Portfolio: {p.name}"
     visible = {a.id: a for a, _ in access.accounts(s, user_id)}
     accounts = [visible[i] for i in spec.get("ids", []) if i in visible]
@@ -120,6 +130,8 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
             (amount * crypto).quantize(Decimal("0.01")),
         )
     accounts, label = _accounts(s, user_id, spec)
+    if label is None:
+        return BuiltOn(Decimal(0), {"cash": 1.0}, [], NOT_SHARED, Decimal(0), unchosen=True)
     by_class: dict[str, Decimal] = {}
     btc = Decimal(0)
     left: dict[tuple[str, str], Decimal] = {}
@@ -364,7 +376,7 @@ def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     # The mix is what the accounts hold: seen only by one shared them all (S5.1.1).
     base.whole = all(a.id in seen for a in base.accounts)
     if kind == "portfolio" and access.perms(s, Portfolio, spec["id"], viewer) is None:
-        base.label = "a portfolio not shared with you"
+        base.label = NOT_SHARED
     elif kind == "accounts" and len(base.accounts) == 1 and not base.whole:
         base.label = "an account not shared with you"
     return base
@@ -402,6 +414,9 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
             figures[k] = inputs["overrides"][k]
     model = inputs.get("bitcoinModel") or figures["bitcoinModel"]
     base = base_of(s, p, viewer)
+    if base.unchosen:
+        # Its owner chooses again what it is built on, as a save of it asks (R3.11).
+        raise Unready([{"field": "builtOn", "message": "Choose a portfolio."}])
     today = clock.today()
     year = today.year
     retire_index = target_index = None

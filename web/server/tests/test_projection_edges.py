@@ -1848,9 +1848,10 @@ def test_only_accounts_it_was_built_on_stay_for_a_writer_who_moves_it_onto_accou
     assert _stored_built_on(server, p["id"]) == chosen
 
 
-def test_its_owners_save_is_built_on_what_they_chose_never_an_account_kept_unseen(server, jane):
-    """S6.1: only a writer's save keeps the accounts they don't see; its owner's is built on
-    what they choose: an account shared with them and since taken back, left out, is gone."""
+def test_its_owners_save_keeps_an_account_no_longer_shared_with_them(server, jane):
+    """S6.1: its owner, as a writer, chooses among the accounts shared with them, and those
+    that aren't stay as they are: an account shared with them and since taken back stays,
+    beside what they chose."""
     from edits import share
     from test_accounts import new_account
 
@@ -1862,9 +1863,18 @@ def test_its_owners_save_is_built_on_what_they_chose_never_an_account_kept_unsee
     p = _saving(johns, "House", {"kind": "accounts", "ids": [own["id"], joint["id"]]})
     assert share(jane, "account", joint["id"], users={john.id: "none"}).status_code == 200
     theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
-    chosen = {"kind": "accounts", "ids": [own["id"]]}
-    saved(change(johns, "Prjct", theirs, builtOn=chosen))
-    assert _stored_built_on(server, p["id"]) == chosen
+    saved(change(johns, "Prjct", theirs, name="House deposit"))
+    assert _stored_built_on(server, p["id"]) == {
+        "kind": "accounts",
+        "ids": [own["id"], joint["id"]],
+    }
+    other = new_account(johns, name="John's checking", type="checking")
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    saved(change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [other["id"]]}))
+    assert _stored_built_on(server, p["id"]) == {
+        "kind": "accounts",
+        "ids": [other["id"], joint["id"]],
+    }
 
 
 def _logged(server, projection_id: str) -> list[tuple]:
@@ -2036,16 +2046,11 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     assert _stored_built_on(server, p["id"]) == TYPED
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a projection built on a portfolio its owner no longer reads "
-    "(deleted, or no longer shared with them) is not found by them, and nor is their list "
-    "(GH #740)",
-)
 @pytest.mark.parametrize("gone", ["deleted", "unshared"])
 def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone):
-    """S6.1, docs/schema.md (keeps name): one built on a portfolio its owner no longer reads
-    waits for them to choose again; it is still theirs to read, in their list and alone."""
+    """S6.1, docs/schema.md (keeps name), R3.11: one built on a portfolio its owner no longer
+    reads waits for them to choose again; it is still theirs to read, in their list and
+    alone, saying so in place of its figures, never worked out on nothing."""
     from edits import remove, share
 
     p, port = _on_my_portfolio(jane)
@@ -2060,8 +2065,17 @@ def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, ja
         assert remove(jane, "Portf", port).status_code == 200
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text
-    assert p["id"] in [x["id"] for x in listed.json()["items"]]
-    assert owner.get(f"/ui/api/projections/{p['id']}").status_code == 200
+    (row,) = [x for x in listed.json()["items"] if x["id"] == p["id"]]
+    assert (row["builtOnLabel"], row["headline"]) == (
+        "a portfolio not shared with you",
+        "Choose a portfolio.",
+    )
+    got = owner.get(f"/ui/api/projections/{p['id']}")
+    assert got.status_code == 200, got.text
+    assert got.json()["result"]["unready"] == [
+        {"field": "builtOn", "message": "Choose a portfolio."}
+    ]
+    assert got.json()["result"]["answer"] is None
 
 
 def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):

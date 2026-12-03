@@ -690,12 +690,11 @@ def _projection_current(ctx, p: Projection) -> dict:
 
 
 def _unseen(s, user_id: str, p: Projection, built) -> list[str]:
-    """The accounts it is built on that a writer saving `built` isn't shared: they neither see
-    nor choose them, and they stay as they were (S6.1)."""
+    """The accounts it is built on that one saving `built` isn't shared, its owner too: they
+    neither see nor choose them, and they stay as they were (S6.1)."""
     old = json.loads(p.builtOn or "{}")
     if (
-        user_id == p.ownerId
-        or old.get("kind") != "accounts"
+        old.get("kind") != "accounts"
         or not isinstance(built, dict)
         or built.get("kind") != "accounts"
         or not isinstance(built.get("ids"), list)
