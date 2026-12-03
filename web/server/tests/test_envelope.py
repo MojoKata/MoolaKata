@@ -2,15 +2,26 @@
 what an overspent envelope does at the month's end."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
 from edits import budget_accounts, make
 from test_accounts import add, new_account
-from test_budgets import cats, month, plan, row
+from test_budgets import _envelope_budget, cats, month, plan, row
 from test_reserves import landed, put_plan, reserves_on
 
-from moolakata import clock
+from moolakata import clock, ids
+from moolakata.budgets import envelope, lines, members, reserves, tree
+from moolakata.budgets.envelope import Envelope, EnvelopeMonth, _cash
+from moolakata.store.entities.accounts import Account, Category, Transaction
+from moolakata.store.entities.budgets import (
+    Budget,
+    BudgetAccount,
+    BudgetLeaveOut,
+    BudgetLine,
+    BudgetMove,
+)
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -92,6 +103,17 @@ def test_to_budget_card_lines_and_owed_not_backed(server, frozen):
     assert (v["toBudget"], v["assignedByMoves"], line["notBacked"]) == ("2180.00", "120.00", "0.00")
     assert row(v, "Food")["remaining"] == "310.00"
     assert {m["toLabel"] for m in v["moves"]} == {"Food", "Visa's payment"}
+
+
+def test_a_moves_save_answers_it_as_its_month_lists_it_naming_the_card_to_its_maker(server, frozen):
+    """S7.11, S7.13.2: a move into a card's payment line is answered by its save as the month
+    lists it, the line named by the card its maker reads."""
+    c, _, _, b = _envelope_budget(server)
+    r = make(c, "BdgMv", budgetId=b["id"], month="2026-10-01", cardId=b["card"], amount="60.00")
+    assert r.status_code == 200, r.text
+    answered = r.json()
+    assert answered["toLabel"] == "Visa's payment"
+    assert month(c, b, "2026-10")["moves"] == [answered]
 
 
 def test_an_overspent_envelope_carried_or_taken_from_next_month(server, frozen):
@@ -458,3 +480,265 @@ def test_a_transfer_between_the_budgets_accounts_comes_out_of_no_envelope(server
     v = month(c, b, "2026-10")
     assert (v["spent"], row(v, "Food")["actual"]) == ("0.00", "0.00")
     assert [x["setAside"] for x in v["cards"]] == ["0.00"]
+
+
+def test_to_budget_starts_from_the_cash_at_the_days_end_and_none_after(unscoped):
+    """S7.13.1: the cash To Budget starts from is each account's balance as it stood at the
+    month's end, money after it not there yet; with no account it is none, still money."""
+    s, owner = unscoped
+    chk, sav = (Account(id=ids.new_id("Acct"), ownerId=owner, name=n, type=n.lower())
+                for n in ("Checking", "Savings"))  # fmt: skip
+    s.add_all([chk, sav])
+    s.flush()
+    for a, amount, day in ((chk, "100", dt.date(2026, 9, 10)), (chk, "50", dt.date(2026, 10, 1)),
+                           (sav, "30", dt.date(2026, 9, 30))):  # fmt: skip
+        s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind="deposit",
+                          amount=Decimal(amount)))  # fmt: skip
+    s.flush()
+    assert _cash(s, [chk, sav], dt.date(2026, 9, 30)) == 130
+    none = _cash(s, [], dt.date(2026, 9, 30))
+    assert none == 0 and isinstance(none, Decimal)
+
+
+def test_an_envelope_with_a_line_of_its_own_is_assigned_by_it_not_by_the_gift_plans(server, frozen):
+    """S7.3.6, S7.13.1: Gifts and Giving are assigned a twelfth of their plans' year, but a
+    line made for one before its plan keeps assigning it, its own amount a month."""
+    from edits import giving_plan, saved
+
+    c, _, cat, b = _envelope_budget(server)
+    plan(c, b, "2026-10-01", [{"categoryId": cat["Gifts"], "amount": "80.00"}])
+    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    saved(giving_plan(c, 2026, targetKind="amount", amount="600"))
+    v = month(c, b, "2026-10")
+    assert [(r["label"], r["cadence"], r["putIn"]) for r in v["rows"]] == [
+        ("Gifts", "month", "80.00"),
+        ("Giving", "year", "50.00"),
+    ]
+    assert v["assigned"] == "130.00"
+
+
+# ---------- an envelope month worked out directly (S7.13), unscoped as the server works ----------
+
+AUG, SEP, OCT, NOV = (dt.date(2026, m, 1) for m in (8, 9, 10, 11))
+
+
+class _Envelopes:
+    """An envelope budget made row by row, starting in `start`: its accounts, categories,
+    plan lines, moves and transactions, and its month as `envelope.month` works it out."""
+
+    def __init__(self, s, owner, start):
+        self.s, self.owner = s, owner
+        self.b = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Envelopes", method="envelope",
+                        startMonth=start)  # fmt: skip
+        s.add(self.b)
+        s.flush()
+
+    def account(self, name, kind="checking", since=AUG):
+        a = Account(id=ids.new_id("Acct"), ownerId=self.owner, name=name, type=kind)
+        self.s.add(a)
+        self.s.flush()
+        self.s.add(BudgetAccount(budgetId=self.b.id, accountId=a.id, fromMonth=since))
+        return a
+
+    def category(self, name):
+        c = Category(id=ids.new_id("Cat"), name=name, kind="expense")
+        self.s.add(c)
+        return c.id
+
+    def line(self, cat, month, amount, **kw):
+        self.s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=self.b.id, categoryId=cat,
+                              fromMonth=month, amount=Decimal(amount), **kw))  # fmt: skip
+
+    def move(self, month, amount, **kw):
+        self.s.add(BudgetMove(id=ids.new_id("BdgMv"), budgetId=self.b.id, month=month,
+                              amount=Decimal(amount), **kw))  # fmt: skip
+
+    def txn(self, a, day, amount, cat=None, to=None, left_out=False):
+        """A transaction in `a`; `to` makes it a matched transfer with that account."""
+        amount = Decimal(amount)
+        kind = "transfer" if to else "withdrawal" if amount < 0 else "deposit"
+        t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=amount,
+                        categoryId=cat)  # fmt: skip
+        self.s.add(t)
+        if to:
+            o = Transaction(id=ids.new_id("Txn"), accountId=to.id, date=day, kind="transfer",
+                            amount=-amount)  # fmt: skip
+            self.s.add(o)
+            self.s.flush()
+            t.transferId, o.transferId = o.id, t.id
+        if left_out:
+            self.s.flush()
+            self.s.add(BudgetLeaveOut(budgetId=self.b.id, transactionId=t.id, createdAt=T0))
+        return t
+
+    def month(self, target):
+        s, b = self.s, self.b
+        s.flush()
+        return envelope.month(s, b, members(s, b), tree(s, b), lines(s, b),
+                              reserves.moves(s, b), target)  # fmt: skip
+
+
+def test_an_envelope_budget_counts_from_its_first_month_and_each_account_from_its_own(unscoped):
+    """S7.13.1, S7.1.7: To Budget starts in the budget's first month, a line from before it
+    assigning nothing earlier; each month counts the accounts the budget counted then, and
+    their cash at the month's end, none after."""
+    e = _Envelopes(*unscoped, start=SEP)
+    chk = e.account("Checking", since=AUG)
+    sav = e.account("Savings", "savings", since=OCT)
+    food = e.category("Food")
+    e.line(food, AUG, "100")
+    e.txn(chk, AUG, "1000")
+    e.txn(sav, dt.date(2026, 9, 15), "500")
+    e.txn(chk, NOV, "50")
+    assert e.month(SEP).toBudget == 900  # Checking's 1000 less September's 100
+    assert e.month(OCT) == EnvelopeMonth(
+        Decimal(1300),
+        Decimal(100),
+        Decimal(0),
+        {food: Envelope(*map(Decimal, (100, 100, 0, 0, 0)))},
+        [],
+    )
+
+
+def test_a_budget_without_a_start_month_starts_at_its_first_line_else_the_month_asked(unscoped):
+    """With no start month of its own, an envelope budget counts from its earliest line's
+    month, and with no line from the month asked."""
+    s, owner = unscoped
+    e = _Envelopes(s, owner, start=None)
+    chk = e.account("Checking")
+    e.txn(chk, AUG, "1000")
+    assert e.month(OCT) == EnvelopeMonth(Decimal(1000), Decimal(0), Decimal(0))
+    food, fun = e.category("Food"), e.category("Fun")
+    e.line(fun, SEP, "50")
+    e.line(food, AUG, "100")
+    got = e.month(OCT)
+    assert {k: v.start for k, v in got.envelopes.items()} == {food: 200, fun: 50}
+
+
+def test_a_months_moves_add_up_into_a_category_out_of_another_and_into_a_cards_line(unscoped):
+    """S7.11, S7.13.1, S7.13.2: each of a month's moves adds to where it goes and takes from
+    where it comes from, a category, To Budget, or into a card's payment line."""
+    e = _Envelopes(*unscoped, start=OCT)
+    chk, visa = e.account("Checking"), e.account("Visa", "credit-card")
+    e.txn(chk, OCT, "1000")
+    food, fun = e.category("Food"), e.category("Fun")
+    e.line(food, OCT, "100")
+    e.line(fun, OCT, "100")
+    for amount, where in (("10", {"toCategoryId": food}), ("20", {"toCategoryId": food}),
+                          ("5", {"fromCategoryId": fun, "toCategoryId": food}),
+                          ("15", {"cardId": visa.id}), ("25", {"cardId": visa.id})):  # fmt: skip
+        e.move(OCT, amount, **where)
+    e.move(SEP, "1", toCategoryId=food)  # another month's moves nothing in October
+    got = e.month(OCT)
+    assert {k: v.moved for k, v in got.envelopes.items()} == {food: 35, fun: -5}
+    assert (got.movedIn, [c.setAside for c in got.cards]) == (70, [40])
+    assert got.toBudget == 1000 - 200 - 70
+
+
+def test_a_reserve_assigns_no_more_than_reaches_its_target(unscoped):
+    """S7.10, S7.13.1: a reserve's envelope is assigned its amount each month until what it
+    holds reaches the target, then only what is still short."""
+    e = _Envelopes(*unscoped, start=AUG)
+    e.txn(e.account("Checking"), AUG, "1000")
+    rainy = e.category("Rainy day")
+    e.line(rainy, AUG, "100", target=Decimal(250))
+    got = e.month(OCT).envelopes[rainy]
+    assert (got.start, got.assigned, got.balance) == (200, 50, 250)
+
+
+def test_a_card_charge_moves_what_its_envelope_still_holds_to_the_cards_line(unscoped):
+    """S7.13.2: a charge moves to the card's line what its category holds after its cash
+    spending and moves, and after its charges on the budget's other cards; the rest is owed,
+    not backed, the envelope stopping at nothing. A refund comes back to the category, a
+    payment to the card from the budget's cash spends from no envelope whatever its category
+    (S7.3.2), and nothing left out counts (S7.3.5). Each card owes its balance at the month's
+    end and was paid what came in from the budget's accounts."""
+    e = _Envelopes(*unscoped, start=OCT)
+    chk = e.account("Checking")
+    visa, amex = e.account("Visa", "credit-card"), e.account("Amex", "credit-card")
+    food, fun, fees, books = (e.category(n) for n in ("Food", "Fun", "Fees", "Books"))
+    for cat, amount in ((food, "100"), (fun, "100"), (fees, "0"), (books, "100")):
+        e.line(cat, OCT, amount)
+    e.move(OCT, "50", toCategoryId=fun)
+    day = dt.date(2026, 10, 5)
+    e.txn(chk, OCT, "2000")
+    e.txn(chk, day, "-60", food)  # cash: Food holds 40 for its charge
+    e.txn(visa, day, "-80", food)
+    e.txn(visa, day, "-90", fun)  # 150 between the two cards
+    e.txn(amex, day, "-70", fun)
+    e.txn(visa, day, "-0.50", fees)  # under a dollar each, with nothing held
+    e.txn(amex, day, "-0.25", fees)
+    e.txn(amex, day, "20", books)  # a refund
+    e.txn(chk, dt.date(2026, 10, 20), "-100", food, to=visa)  # the payment
+    e.txn(chk, day, "-7", fun, left_out=True)
+    e.txn(visa, day, "-9", food, left_out=True)
+    e.txn(visa, NOV, "-40", food)
+    got = e.month(OCT)
+    d = Decimal
+    assert got.envelopes == {
+        food: Envelope(d(0), d(100), d(0), d(100), d(40)),
+        fun: Envelope(d(0), d(100), d(50), d(150), d(10)),
+        fees: Envelope(d(0), d(0), d(0), d(0), d("0.75")),
+        books: Envelope(d(0), d(100), d(0), d(-20), d(0)),
+    }
+    # Which card's charge to Fun its money covers first is the cards' order, so only their
+    # payment lines' total is fixed: 40 + 150 − 20 charged less the 100 paid.
+    assert sorted((c.accountId, c.owed, c.paid) for c in got.cards) == sorted(
+        [(visa.id, d("79.50"), d(100)), (amex.id, d("50.25"), d(0))]
+    )
+    assert sum(c.setAside for c in got.cards) == 70
+    # The cash, 2000 − 60 − 100 − 7, less Books' 120 and the lines' 70.
+    assert (got.toBudget, got.assigned, got.movedIn) == (1643, 300, 50)
+
+
+def test_at_a_months_end_an_envelope_keeps_cents_and_one_out_of_the_plan_holds_nothing(unscoped):
+    """S7.13.3, S7.1.2: an envelope left with less than a dollar carries it, even when its
+    line takes a shortfall from the next month's To Budget; a category taken out of the plan
+    keeps no balance, its money back in To Budget."""
+    e = _Envelopes(*unscoped, start=SEP)
+    chk = e.account("Checking")
+    e.txn(chk, SEP, "1000")
+    food, fun = e.category("Food"), e.category("Fun")
+    e.line(food, SEP, "100", overspend="next")
+    e.line(fun, SEP, "100")
+    e.line(fun, OCT, "0", out=True)
+    e.txn(chk, dt.date(2026, 9, 5), "-99.50", food)
+    got = e.month(OCT)
+    assert {k: v.start for k, v in got.envelopes.items()} == {food: Decimal("0.50")}
+    assert got.toBudget == Decimal("900.50") - Decimal("100.50")
+
+
+def test_a_day_other_than_a_months_first_has_nothing_to_budget(unscoped):
+    """A month is asked for by its first day; any other day reaches no month, so it has
+    nothing assigned, moved or to budget."""
+    e = _Envelopes(*unscoped, start=SEP)
+    e.txn(e.account("Checking"), SEP, "1000")
+    e.line(e.category("Food"), SEP, "100")
+    day = dt.date(2026, 10, 15)
+    assert e.month(day) == EnvelopeMonth(Decimal(0), Decimal(0), Decimal(0))
+
+
+def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_month(unscoped):
+    """S7.13.2, S7.3.2: what a card was paid in a month is every transfer into it from the
+    budget's own accounts, from the month's first day to its last, added up; never one from
+    outside the budget, a deleted one, one in another month, or a transfer between accounts
+    that aren't cards."""
+    e = _Envelopes(*unscoped, start=OCT)
+    chk, sav = e.account("Checking"), e.account("Savings", "savings")
+    visa, amex = e.account("Visa", "credit-card"), e.account("Amex", "credit-card")
+    other = Account(id=ids.new_id("Acct"), ownerId=e.owner, name="Other bank", type="checking")
+    e.s.add(other)
+    e.s.flush()
+    day = dt.date(2026, 10, 10)
+    e.txn(visa, OCT, "100", to=chk)  # the month's first day
+    e.txn(visa, dt.date(2026, 10, 31), "1", to=sav)  # its last, a dollar
+    e.txn(visa, dt.date(2026, 9, 30), "50", to=chk)
+    e.txn(visa, NOV, "60", to=chk)
+    e.txn(visa, day, "70", to=other)  # from outside the budget
+    e.txn(visa, day, "80", to=chk).mark_deleted(None)  # deleted from the card
+    e.txn(chk, day, "90", to=sav)  # into an account that isn't a card
+    e.txn(amex, day, "20")  # a refund, no transfer
+    e.s.flush()
+    inside = {chk.id, sav.id, visa.id, amex.id}
+    assert envelope._payments(e.s, [visa.id, amex.id], inside, OCT) == {visa.id: 101}
+    assert envelope._payments(e.s, [], inside, OCT) == {}

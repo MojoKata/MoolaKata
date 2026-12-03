@@ -36,8 +36,9 @@
       (S7.13). A budget keeps its method; **Copy as scenario** (S7.12.4) makes one with the
       other.
    4. **Options**, chosen when the budget is made and turned on or off later in its settings,
-      so a budget shows only what it uses: **reserves** (S7.10) and **moves** (S7.11). An
-      envelope budget always has moves. Turning reserves off takes every target off from that
+      so a budget shows only what it uses: **reserves** (S7.10) and **moves** (S7.11). Its
+      owner, or anyone it is shared with at `write`, turns them on or off. An envelope budget
+      always has moves. Turning reserves off takes every target off from that
       month on, as if taken off line by line, after the same question naming each reserve's
       balance (S7.10.3); earlier months keep their plan (S7.1.2), and turned on again the
       budget starts with none.
@@ -129,6 +130,8 @@
       as *Cash* unless given another category, so cash spent counts whether or not the cash
       account is in the budget. One with no category, or a transfer category, is listed under
       **Left the budget** or **Entered the budget** to sort, and counts nowhere until it is.
+      A transfer of nothing moves no money: it counts nowhere, is never listed to sort, and is
+      never money moved in (S7.1.6, S7.10.4).
       Whether the other side is one of the budget's accounts is judged by the accounts the
       budget counted that month (S7.1.7), whether or not the viewer can see that account: one
       they can't is named *an account not shared*, a payment to a loan they can't see counts
@@ -144,8 +147,10 @@
    4. **Reimbursable** spending (S2.9) counts only the part neither awaited nor paid back;
       a payback paired with it doesn't count as income.
    5. **Left out**: a transaction left out of a budget (a car bought outright) counts nowhere
-      in it. The switch is the budget's own, in the transaction's *In budgets* line
-      (S12.2.3), and Activity records it.
+      in it, save in its account's balance: an envelope budget's cash for *To Budget*, and
+      what a card owes, are the accounts' balances, which it still moves (S7.13). The switch
+      is the budget's own, in the transaction's *In budgets* line (S12.2.3), and Activity
+      records it.
    6. **Gifts and Giving** take their plans from the gift and giving plans, never typed
       twice: *Gifts* is a yearly line of the budgets in the owner's gift plans for the year
       (S7.7.1), and *Giving* a yearly line of the owner's giving plan's target (S7.9.1), each
@@ -188,7 +193,9 @@
    scenarios, each with its method, accounts and owner. For one budget: the month's
    categories as progress bars (green, then amber at 90%, red over; a reserve as its
    balance against its target, S7.10), income against spending and saving, cash flow (a
-   Sankey from income to categories), trends of a category over 12 months, what is
+   Sankey from each income category to the top-level categories spent or saved in, and what
+   was left; one named like another is shown by its place in the tree, *Income › Interest*),
+   trends of a category over 12 months, what is
    uncategorised and what left or entered the budget, to sort, **Awaiting reimbursement**
    (S2.9), the month's moves, **Where the money is** (S7.10.4), the month's review (S7.14),
    and **Compare** (S7.12.3). Reports and charts are on these screens; budgets have no
@@ -375,8 +382,11 @@
        MoolaKata moves no money: the transfer made at the bank arrives with an import and
        pairs by S1.7, and the account reads backed. A savings account with sub-accounts can
        give each reserve its own, exact. A reserve held nowhere reads *in the budget's
-       accounts*. Only the active budget says what to move (S7.12.2); a scenario shows its
-       own figures.
+       accounts*. Each of the budget's cards shows there what it owes at the month's end, what
+       was paid into it that month, and its interest and fees, net of what of them is given
+       back in the month it is given back, so below nothing when more is given back than
+       charged. Only the active budget says what to move (S7.12.2); a scenario shows its own
+       figures.
     5. **Landed money**: money that arrives in an account reserves are held in other than by
        a transfer from the budget's accounts, and not in a reserve's category (its interest, a
        paycheck split into it, a transfer from an account the budget doesn't count; a refund in

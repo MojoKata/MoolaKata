@@ -130,8 +130,10 @@
           the statements' period from then.
        3. **A file** (a receipt or a statement) has a **Keep** toggle that keeps it for ever.
     2. **When a file expires**: at the latest end of the records it is attached to, plus the
-       longest of their periods. It never expires when Keep is on, when any of those records
-       has no period (a transfer, an uncategorised transaction, a category kept for ever, a
+       longest of their periods. A split transaction's period is the longest of its splits',
+       set by that split's category: among splits kept as long, the one of the largest amount,
+       then the first category by name. It never expires when Keep is on, when any of those
+       records has no period (a transfer, an uncategorised transaction, a category kept for ever, a
        physical-asset item, which has no category:
        [G#675](https://github.com/MojoKata/MoolaKata/issues/675)), or when it is attached to
        nothing. Expiry is worked out, never stored, so a changed
@@ -165,8 +167,9 @@
        runs. Every receipt naming a file the prune removes, deleted ones included, is marked
        pruned with it, so none is left counted among the deleted receipts' files. The same file
        uploaded again after it is a new receipt with its file. Removing
-       the files no record names (S16.17) goes by the linked copies' rule (S11.9.6.6): never a
-       file an upload is still writing, and only one half an hour old. Each record keeps its row, amounts and links, and shows *File pruned Jan
+       the files no record names (S16.17), a file half written under its temporary name when the
+       server stopped among them, goes by the linked copies' rule (S11.9.6.6): never a file an
+       upload is still writing, and only one half an hour old. Each record keeps its row, amounts and links, and shows *File pruned Jan
        3, 2034* once its file is gone. A pruned file survives only in the host's own backups of
        the data directory, for as long as the host keeps them.
     6. **Linked copies follow their source.** File pruning never touches a linked copy

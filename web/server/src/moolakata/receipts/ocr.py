@@ -174,7 +174,7 @@ def _rendered(page):
     w, h = page.get_size()  # in points
     scale = DPI / 72
     if w * h * scale * scale > MAX_PIXELS:
-        scale = (MAX_PIXELS / max(w * h, 1)) ** 0.5
+        scale = (MAX_PIXELS / (w * h)) ** 0.5
     return page.render(scale=max(scale, 0.01)).to_pil()
 
 

@@ -43,7 +43,6 @@ CARD = "credit-card"
 @dataclass
 class Card:
     accountId: str
-    name: str
     setAside: Decimal  # the payment line
     owed: Decimal  # what the card owes at the month's end
     paid: Decimal  # payments to it this month
@@ -55,7 +54,6 @@ class Card:
 
 @dataclass
 class Envelope:
-    categoryId: str
     start: Decimal  # the balance the month began with
     assigned: Decimal  # by the plan
     moved: Decimal  # by moves, To Budget's among them
@@ -71,7 +69,6 @@ class Envelope:
 
 @dataclass
 class EnvelopeMonth:
-    month: dt.date
     toBudget: Decimal
     assigned: Decimal  # by the plan, this month
     movedIn: Decimal  # from To Budget by moves, this month
@@ -169,7 +166,7 @@ def month(
                 charged += covered
                 unbacked += charge - covered
             spent = _actual(tr, cash_spend, cat_id, plan) + charged
-            env = Envelope(cat_id, start, assigned, mv[cat_id], spent, unbacked)
+            env = Envelope(start, assigned, mv[cat_id], spent, unbacked)
             envs[cat_id] = env
             end = env.balance
             if end < 0 and ln.overspend == "next":
@@ -188,7 +185,6 @@ def month(
             card_rows.append(
                 Card(
                     accountId=a.id,
-                    name=a.name,
                     setAside=line[a.id],
                     owed=-ledger.load(s, a).balance(month_end(m)),
                     paid=payments.get(a.id, ZERO),
@@ -197,9 +193,9 @@ def month(
         held = sum(bal.values(), ZERO)
         to_budget = _cash(s, cash_accts, month_end(m)) - held - sum(line.values(), ZERO)
         if m == target:
-            out = EnvelopeMonth(m, to_budget, assigned_total, from_tb, envs, card_rows)
+            out = EnvelopeMonth(to_budget, assigned_total, from_tb, envs, card_rows)
         m = add_months(m, 1)
-    return out or EnvelopeMonth(target, ZERO, ZERO, ZERO)
+    return out or EnvelopeMonth(ZERO, ZERO, ZERO)
 
 
 def _payments(s: Session, card_ids: list[str], inside: set[str], m: dt.date) -> dict[str, Decimal]:

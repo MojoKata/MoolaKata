@@ -5,9 +5,9 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import budget_accounts, change, saved, share
+from edits import budget_accounts, change, make, saved, share
 from test_accounts import add, new_account
-from test_budgets import plan, setup_budget
+from test_budgets import cats, plan, setup_budget
 
 from moolakata import alerts, clock
 
@@ -68,6 +68,95 @@ def test_a_changed_review_names_every_total_that_changed(server, frozen):
     ]
 
 
+def test_a_changed_review_names_what_was_saved_and_to_budget(server, frozen):
+    """S7.14, S7.13.1: an envelope budget's review keeps what was saved and its To Budget too,
+    and names each once it changes."""
+    c, _ = _user(server, "jane")
+    acct = new_account(c)
+    cat = cats(c)
+    b = make(c, "Bdgt", name="Envelopes", method="envelope", accountIds=[acct["id"]]).json()
+    add(c, acct["id"], "3000.00", "2026-10-01", payee="Payroll", categoryId=cat["Income › Salary"])
+    plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "500.00"}])
+    assert c.post(f"/ui/api/budgets/{b['id']}/review", json={"month": "2026-10-01"}).is_success
+    add(c, acct["id"], "-100.00", "2026-10-05", categoryId=cat["Savings › Emergency fund"])
+    add(c, acct["id"], "200.00", "2026-10-06", payee="Bonus", categoryId=cat["Income › Salary"])
+    v = c.get(f"/ui/api/budgets/{b['id']}/review", params={"month": "2026-10"}).json()
+    assert v["reviewed"]["changes"] == [
+        "Income: 3000.00 then, 3200.00 now",
+        "Saved: 0.00 then, 100.00 now",
+        "To Budget: 2500.00 then, 2600.00 now",
+    ]
+
+
+def test_a_changed_review_names_spending_outside_the_plan_and_money_moved(server, frozen):
+    """S7.14: what changed names each category whose spending outside the plan changed, then
+    and now (one planned since spent nothing outside it now), never one unchanged, and what
+    left or entered the budget to sort, by count and total, then and now."""
+    c, acct, cat, b = setup_budget(server)
+    brokerage = new_account(c, name="Brokerage", type="brokerage", mask="3333")
+    plan(c, b, "2026-09-01", [{"categoryId": cat["Food"], "amount": "300.00"}])
+    add(c, acct["id"], "-50.00", "2026-09-05", payee="Cinema", categoryId=cat["Entertainment"])
+    add(c, acct["id"], "-30.00", "2026-09-06", payee="Airline", categoryId=cat["Travel"])
+    add(c, acct["id"], "-40.00", "2026-09-07", payee="Florist", categoryId=cat["Gifts"])
+    add(c, acct["id"], "-500.00", "2026-09-08", payee="To Fidelity")
+    add(c, brokerage["id"], "500.00", "2026-09-08", payee="From checking", kind="deposit")
+    assert c.post(f"/ui/api/budgets/{b['id']}/review", json={"month": "2026-09-01"}).is_success
+    add(c, acct["id"], "-20.00", "2026-09-15", payee="Cinema", categoryId=cat["Entertainment"])
+    add(c, acct["id"], "-75.00", "2026-09-16", payee="To Fidelity")
+    add(c, brokerage["id"], "75.00", "2026-09-16", payee="From checking", kind="deposit")
+    plan(
+        c,
+        b,
+        "2026-09-01",
+        [
+            {"categoryId": cat["Food"], "amount": "300.00"},
+            {"categoryId": cat["Gifts"], "amount": "100.00"},
+        ],
+    )
+    v = c.get(f"/ui/api/budgets/{b['id']}/review", params={"month": "2026-09"}).json()
+    # Rows and categories outside the plan are listed in their ids' order, which no one sees.
+    assert sorted(v["reviewed"]["changes"]) == [
+        "Entertainment: spent 50.00 then, 70.00 now, outside the plan",
+        "Gifts: planned since",
+        "Gifts: spent 40.00 then, 0.00 now, outside the plan",
+        "Left or entered the budget: 1 (-500.00) then, 2 (-575.00) now",
+        "Spent: 120.00 then, 140.00 now",
+    ]
+
+
+def test_a_review_is_of_its_own_budget_and_month(server, frozen):
+    """S7.14: each reviewed month is compared with the figures kept for it, and a month marked
+    reviewed in one budget isn't in another that counts the same account."""
+    c, acct, cat, b = setup_budget(server)
+    other = make(c, "Bdgt", name="Holiday", accountIds=[acct["id"]]).json()
+    add(c, acct["id"], "-100.00", "2026-08-10", payee="Kroger", categoryId=cat["Food"])
+    add(c, acct["id"], "-40.00", "2026-09-10", payee="Kroger", categoryId=cat["Food"])
+    for m in ("2026-08-01", "2026-09-01"):
+        assert c.post(f"/ui/api/budgets/{b['id']}/review", json={"month": m}).is_success
+
+    def reviewed(budget, m):
+        v = c.get(f"/ui/api/budgets/{budget['id']}/review", params={"month": m}).json()
+        return v["reviewed"]
+
+    assert reviewed(b, "2026-08")["changes"] == [] and reviewed(b, "2026-09")["changes"] == []
+    assert reviewed(other, "2026-09") is None
+
+
+def test_a_review_names_its_reviewer_once_they_are_inactive(server, frozen):
+    """R3.14, S7.14: John marks Jane's September reviewed, then is made inactive: the review
+    still names him, as a record keeps the people it refers to (See GH #741)."""
+    from moolakata.store.entities.users import User
+
+    c, _, _, b = setup_budget(server)
+    john, john_id = _user(server, "john")
+    share(c, "budget", b["id"], users={john_id: "write"})
+    assert john.post(f"/ui/api/budgets/{b['id']}/review", json={"month": "2026-09-01"}).is_success
+    with server.db.tx(unscoped="test") as s:
+        s.get(User, john_id).active = False
+    v = c.get(f"/ui/api/budgets/{b['id']}/review", params={"month": "2026-09"}).json()
+    assert v["reviewed"]["byName"] == "John"
+
+
 def _user(server, name):
     make_user(server, name)
     c = sign_in(server, name)
@@ -103,6 +192,15 @@ def test_a_review_compares_each_viewer_with_their_own_figures(server, frozen):
     add(carol, card["id"], "-20.00", "2026-09-28", payee="Bistro", categoryId=cat["Food"])
     assert changes(c)[0] == "Food: spent 557.30 then, 577.30 now"
     assert changes(john) == []
+
+    # October's review lists September among the months before, each in its reader's own
+    # figures too.
+    def history(who):
+        v = who.get(f"/ui/api/budgets/{b['id']}/review", params={"month": "2026-10"}).json()
+        return [(h["month"], h["changes"][:1]) for h in v["history"]]
+
+    assert history(c) == [("2026-09-01", ["Food: spent 557.30 then, 577.30 now"])]
+    assert history(john) == [("2026-09-01", [])]
     # One at Checking changes both, each read in their own figures.
     add(c, acct["id"], "-5.00", "2026-09-29", payee="Kroger", categoryId=cat["Food"])
     assert changes(c)[0] == "Food: spent 557.30 then, 582.30 now"

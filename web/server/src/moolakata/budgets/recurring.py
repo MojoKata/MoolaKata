@@ -55,7 +55,7 @@ class Schedule:
 
     anchor: dt.date
     step: int | None = None
-    months: int | None = None
+    months: int = 1
     days: tuple[int, ...] = ()
 
     def between(self, first: dt.date, last: dt.date) -> list[dt.date]:
@@ -72,7 +72,7 @@ class Schedule:
         y, m = first.year, first.month
         while (y, m) <= (last.year, last.month):
             offset = (y - self.anchor.year) * 12 + m - self.anchor.month
-            if offset % (self.months or 1) == 0:
+            if offset % self.months == 0:
                 out += [d for d in sorted({_on(y, m, k) for k in self.days}) if first <= d <= last]
             m += 1
             if m > 12:
@@ -97,9 +97,8 @@ def schedule_of(dates: list[dt.date], days: float) -> Schedule:
     common = Counter(_day_key(d) for d in recent)
     ranked = sorted(common, key=lambda k: (-common[k], -max(i for i, d in enumerate(recent)
                                                              if _day_key(d) == k)))  # fmt: skip
-    if days < 20:  # twice a month
-        pair = ranked[:2] if len(ranked) > 1 else [ranked[0], _day_key(dates[-2])]
-        return Schedule(last, months=1, days=tuple(sorted(set(pair))))
+    if days < 20:  # twice a month: its two days, or one where its latest dates all fall on it
+        return Schedule(last, months=1, days=tuple(sorted(ranked[:2])))
     months = 1 if days < 60 else 3 if days < 200 else 12
     return Schedule(last, months=months, days=(ranked[0],))
 
@@ -109,7 +108,6 @@ class Series:
     payee: str
     accountId: str
     every: str
-    days: float
     last: dt.date
     next: dt.date
     usual: Decimal
@@ -143,13 +141,11 @@ class WithTransfers:
         self.payee, self.amount, self.accountId, self.date = t.payee, t.amount, t.accountId, t.date
         self.transferId = None
         self.instrumentId = t.instrumentId
-        self.categoryId = t.categoryId
 
 
 def payee_key(payee: str) -> str:
     """Payees that differ only in reference numbers are one: `NETFLIX.COM 8843` is Netflix."""
-    text = re.sub(r"[#*]?\d[\d\-/]*", " ", payee.lower())
-    return " ".join(w for w in re.split(r"[^a-z&]+", text) if w)
+    return " ".join(w for w in re.split(r"[^a-z&]+", payee.lower()) if w)
 
 
 def detect(transactions, today: dt.date) -> list[Series]:
@@ -197,7 +193,6 @@ def _series(txns, today: dt.date) -> Series | None:
         payee=last.payee,
         accountId=last.accountId,
         every=label,
-        days=days,
         last=last.date,
         next=nxt,
         usual=usual * sign,

@@ -139,7 +139,7 @@ def find_date(lines: list[str], today: dt.date, not_before: dt.date | None = Non
                 parts = dict(zip(order, m.groups(), strict=True))
                 try:
                     if "mon" in parts:
-                        month = MONTHS.get(parts["mon"].lower().rstrip("."))
+                        month = MONTHS.get(parts["mon"].lower())
                         if month is None:
                             continue
                     else:
@@ -173,7 +173,8 @@ def find_merchant(lines: list[str]) -> Field | None:
             continue
         if re.search(r"\b(st|street|ave|road|rd|blvd|suite|www|http|tel|phone)\b", text, re.I):
             continue
-        if amounts(text) or re.search(r"\d{3}[-. )]\d{3}[-. ]\d{4}", text):
+        # A US phone number, its area code in brackets or not: (510) 555-0142, 510-555-0142.
+        if amounts(text) or re.search(r"\d{3}(?:[-. ]|\) ?)\d{3}[-. ]\d{4}", text):
             continue
         name = re.sub(r"\s*(#\s*\d+|store\s*\d+)\s*$", "", text, flags=re.I).strip(" -*")
         return Field(name.title() if name.isupper() else name, 70)
@@ -181,10 +182,11 @@ def find_merchant(lines: list[str]) -> Field | None:
 
 
 def _words(name: str) -> frozenset[str]:
-    """A name's words as payees are compared: lower case, leaving out store numbers and words
-    of one or two letters (`#042`, `SF`)."""
+    """A name's words as payees are compared: case-folded, so a name printed in capitals is
+    the same words (*Straße*, *STRASSE*), leaving out store numbers and words of one or two
+    letters (`#042`, `SF`)."""
     return frozenset(
-        w for w in re.findall(r"[\w']+", name.lower()) if len(w) > 2 and not re.search(r"\d", w)
+        w for w in re.findall(r"[\w']+", name.casefold()) if len(w) > 2 and not re.search(r"\d", w)
     )
 
 

@@ -1,13 +1,32 @@
 """Reserves and where their money is (requirements S7.10, S1.2)."""
 
 import datetime as dt
+from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from edits import budget_accounts, change, edit, new_id, saved
 from test_accounts import add, new_account
-from test_budgets import month, row, setup_budget
+from test_budgets import _budget, _figures_world, _txn, month, row, setup_budget
 
-from moolakata import clock
+from moolakata import clock, ids
+from moolakata.budgets import Members, Span, Tree, members, tree
+from moolakata.budgets.reserves import (
+    Between,
+    Flow,
+    HeldIn,
+    Landed,
+    Reserve,
+    _pair,
+    _parts,
+    classify,
+    held_in,
+    moves,
+    net_moves,
+    reserve,
+)
+from moolakata.store.entities.accounts import Account, Split, Transaction
+from moolakata.store.entities.budgets import BudgetAccount, BudgetLeaveOut, BudgetLine, BudgetMove
 
 T0 = dt.datetime(2026, 12, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -224,6 +243,66 @@ def test_turning_reserves_off_takes_every_target_off_from_this_month(server, fro
     assert row(month(c, b, "2027-02"), "Housing › Maintenance")["target"] is None
 
 
+def test_reserves_turned_off_by_a_writer_ask_in_their_figures_and_change_this_months_line(
+    server, frozen
+):
+    """S7.1.4, S7.10.3, S7.1.1: John writes Jane's budget, which counts Bob's card, shared with
+    her and not with him. Turning reserves off asks him `balance-dropped`, naming the balance
+    in his own figures: Car maintenance's 200.00 put in, never the 30.00 spent on Bob's card he
+    can't see. Then Car maintenance's target comes off from December in a line of its own, its
+    October line kept (S7.1.2), and Roof's, which starts this month, comes off that very line,
+    no second one beside it; and Activity says the plan changed, by John."""
+    from conftest import make_user, sign_in
+    from edits import share
+
+    from moolakata import budgets
+    from moolakata.store.entities.budgets import Budget
+
+    c, acct, cat, b = setup_budget(server)
+    jane_id = c.get("/ui/api/session").json()["user"]["id"]
+    make_user(server, "bob")
+    bob = sign_in(server, "bob")
+    card = new_account(bob, name="Bob Visa", type="credit-card", mask="7777")
+    share(bob, "account", card["id"], users={jane_id: "read"})
+    assert budget_accounts(c, b, [acct["id"], card["id"]]).status_code == 200
+    reserves_on(c, b)
+    repair, roof = cat["Transportation › Car maintenance"], cat["Housing › Maintenance"]
+    line = {"categoryId": repair, "amount": "100", "target": "500"}
+    assert put_plan(c, b, "2026-10-01", [line]).status_code == 200
+    now = [line, {"categoryId": roof, "amount": "150", "target": "5000"}]
+    assert put_plan(c, b, "2026-12-01", now).status_code == 200
+    add(bob, card["id"], "-30.00", "2026-11-10", payee="Jiffy Lube", categoryId=repair)
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    john_id = john.get("/ui/api/session").json()["user"]["id"]
+    share(c, "budget", b["id"], users={john_id: "write"})
+    path = f"/ui/api/budgets/{b['id']}"
+    r = edit(john, "Bdgt", path, reserves=False)
+    assert r.status_code == 409, r.text
+    assert [(a["code"], a["message"]) for a in r.json()["asks"]] == [
+        (
+            "balance-dropped",
+            "Every target comes off from December 2026: Transportation › Car maintenance holds"
+            " 200.00; the balances stop being kept.",
+        )
+    ]
+    assert edit(john, "Bdgt", path, True, reserves=False).status_code == 200
+    with server.db.read(user=jane_id) as s:
+        every = budgets.lines(s, s.get(Budget, b["id"]))
+        got = sorted((ln.categoryId == roof, ln.fromMonth, ln.target) for ln in every)
+    assert got == [
+        (False, dt.date(2026, 10, 1), Decimal("500.00")),
+        (False, dt.date(2026, 12, 1), None),
+        (True, dt.date(2026, 12, 1), None),
+    ]
+    planned = [
+        x["actorId"]
+        for x in c.get("/ui/api/activity").json()["items"]
+        if x["kind"] == "budget.planned" and x["subjectId"] == b["id"]
+    ]
+    assert planned[0] == john_id
+
+
 def test_a_balance_is_never_carried_into_a_line_without_a_target(server, frozen):
     """Taking a reserve's target off asks, naming the balance that stops being kept; the line
     then carries only its own months, never the reserve's (S7.10.3)."""
@@ -240,3 +319,367 @@ def test_a_balance_is_never_carried_into_a_line_without_a_target(server, frozen)
     r = row(month(c, b, "2026-12"), "Transportation › Car maintenance")
     assert (r["carried"], r["planned"], r["target"]) == ("0.00", "100.00", None)
     assert row(month(c, b, "2027-01"), "Transportation › Car maintenance")["carried"] == "100.00"
+
+
+def test_a_budgets_moves_are_its_own_and_never_a_deleted_one(unscoped):
+    """S7.10, R3.10: a budget reads its own moves, never another budget's of the same owner,
+    and a deleted move is a correction that moves nothing."""
+    s, owner = unscoped
+    groceries = _figures_world(s, owner).cat["food.groceries"]
+    b, other = _budget(s, owner), _budget(s, owner)
+
+    def move(budget, gone=False):
+        m = BudgetMove(id=ids.new_id("BdgMv"), budgetId=budget.id, month=dt.date(2026, 10, 1),
+                       amount=Decimal(40), toCategoryId=groceries)  # fmt: skip
+        if gone:
+            m.mark_deleted(None)
+        s.add(m)
+        return m
+
+    kept = move(b)
+    move(b, gone=True)
+    move(other)
+    s.flush()
+    assert [m.id for m in moves(s, b)] == [kept.id]
+
+
+def test_moves_add_up_by_month_and_category_in_less_out():
+    """S7.10: what moves put into a category in a month, less what they took out of it; two moves
+    in to one category in one month both count."""
+    oct_, nov = dt.date(2026, 10, 1), dt.date(2026, 11, 1)
+
+    def mv(month_, amount, to=None, from_=None):
+        return SimpleNamespace(month=month_, amount=Decimal(amount), toCategoryId=to,
+                               fromCategoryId=from_)  # fmt: skip
+
+    rows = [mv(oct_, "50", to="Cat_a"), mv(oct_, "25", to="Cat_a"),
+            mv(oct_, "10", to="Cat_b", from_="Cat_a"), mv(nov, "5", to="Cat_a")]  # fmt: skip
+    assert net_moves(rows) == {
+        (oct_, "Cat_a"): Decimal(65),
+        (oct_, "Cat_b"): Decimal(10),
+        (nov, "Cat_a"): Decimal(5),
+    }
+
+
+def test_a_reserve_starts_again_after_a_month_without_a_target(unscoped):
+    """S7.10.3: a month whose line has no target sets the reserve back to nothing, and the run
+    of lines with a target after it begins the month after; each month of the run puts in up to
+    its target, takes its spending (never a transaction the budget leaves out, S7.3.5) and adds
+    what was moved in. The month without a target is no reserve's."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    repair = w.cat["transport.maintenance"]
+    aug, oct_, nov, dec = (dt.date(2026, m, 1) for m in (8, 10, 11, 12))
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=aug))
+
+    def line(start, target):
+        return BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=repair,
+                          fromMonth=start, amount=Decimal(100), target=target,
+                          heldInId=w.Savings if target else None)  # fmt: skip
+
+    every = [line(aug, Decimal(300)), line(oct_, None), line(nov, Decimal(300))]
+    _txn(s, w, "-30", dt.date(2026, 9, 10), "transport.maintenance")
+    _txn(s, w, "-15", dt.date(2026, 11, 10), "transport.maintenance")
+    _txn(s, w, "-25", dt.date(2026, 12, 10), "transport.maintenance")
+    left_out = _txn(s, w, "-500", dt.date(2026, 12, 11), "transport.maintenance")
+    s.add(BudgetLeaveOut(budgetId=b.id, transactionId=left_out.id, createdAt=T0))
+    s.flush()
+    moved = {(nov, repair): Decimal(40), (dec, repair): Decimal(10)}
+    mem, tr = members(s, b), tree(s, b)
+    # November: 100 put in, 40 moved in, 15 spent: December starts with 125.
+    assert reserve(s, tr, mem, every, moved, repair, dec) == Reserve(
+        repair, Decimal(300), w.Savings, Decimal(125), Decimal(100), Decimal(25), Decimal(10), nov
+    )
+    assert reserve(s, tr, mem, every, moved, repair, oct_) is None
+
+
+def test_a_transfer_with_one_of_the_budgets_accounts_that_month_is_moved_whole():
+    """S7.10.4: a transfer with another of the budget's accounts, in a month it counts, is moved
+    money, whole and naming the other end; one with an account the budget doesn't count then
+    goes by its parts."""
+    day = dt.date(2026, 11, 28)
+    mem = Members((Span("Acct_c", dt.date(2026, 11, 1), None),))
+    tr = Tree({"Cat_r": SimpleNamespace(parentId=None)})
+    plan = {"Cat_r": SimpleNamespace(target=Decimal(500), cadence="month", heldInId="Acct_s")}
+    t = SimpleNamespace(id="Txn_1", date=day, amount=Decimal(250), categoryId=None)
+    parts = [("Cat_r", Decimal(250))]
+    assert classify(t, parts, "Acct_c", "Acct_s", mem, tr, lambda m: plan) == [
+        Flow("Txn_1", day, "moved", Decimal(250), otherId="Acct_c")
+    ]
+    early = SimpleNamespace(id="Txn_2", date=dt.date(2026, 10, 28), amount=Decimal(250),
+                            categoryId=None)  # fmt: skip
+    assert classify(early, [], "Acct_c", "Acct_s", mem, tr, lambda m: plan) == [
+        Flow("Txn_2", early.date, "landed", Decimal(250))
+    ]
+
+
+def test_each_part_is_a_reserves_by_its_line_else_landed_when_money_in_else_the_accounts_own():
+    """S7.10.4, S7.10.5: each part goes by its category's line that month, its own or its
+    parent's: a line with a target makes it the reserve's, either sign; otherwise money in (a
+    dollar is) has landed, and the rest, nothing included, is the account's own."""
+    day = dt.date(2026, 12, 3)
+    parents = {"Cat_r": None, "Cat_rc": "Cat_r", "Cat_p": None, "Cat_x": None}
+    tr = Tree({k: SimpleNamespace(parentId=v) for k, v in parents.items()})
+    plan = {"Cat_r": SimpleNamespace(target=Decimal(500), cadence="month", heldInId="Acct_s"),
+            "Cat_p": SimpleNamespace(target=None, cadence="month", heldInId=None)}  # fmt: skip
+    t = SimpleNamespace(id="Txn_1", date=day, amount=Decimal("-89.00"), categoryId=None)
+    parts = [("Cat_r", Decimal(-80)), ("Cat_rc", Decimal(12)), ("Cat_p", Decimal(-20)),
+             (None, Decimal("1.00")), ("Cat_x", Decimal("0.00")), (None, Decimal(-2))]  # fmt: skip
+    assert classify(t, parts, None, "Acct_s", Members(()), tr, lambda m: plan) == [
+        Flow("Txn_1", day, "reserve", Decimal(-80), reserveIn="Acct_s"),
+        Flow("Txn_1", day, "reserve", Decimal(12), reserveIn="Acct_s"),
+        Flow("Txn_1", day, "own", Decimal(-20)),
+        Flow("Txn_1", day, "landed", Decimal("1.00")),
+        Flow("Txn_1", day, "own", Decimal("0.00")),
+        Flow("Txn_1", day, "own", Decimal(-2)),
+    ]
+
+
+def _in(s, account, amount, day, payee, kind, category=None, parts=(), gone=False):
+    """A transaction in `account`, `parts` its splits (category id, amount); `gone` deletes it."""
+    t = Transaction(id=ids.new_id("Txn"), accountId=account, date=day, kind=kind,
+                    amount=Decimal(amount), payee=payee, categoryId=category)  # fmt: skip
+    if gone:
+        t.mark_deleted(None)
+    s.add(t)
+    s.flush()  # the transaction before its parts, which name it
+    for cat, part in parts:
+        s.add(Split(id=ids.new_id("Split"), transactionId=t.id, categoryId=cat,
+                    amount=Decimal(part)))  # fmt: skip
+    s.flush()
+    return t
+
+
+def _moved(s, frm, to, amount, day):
+    """A matched transfer of `amount` from `frm` to `to`: the half in `to`."""
+    out = _in(s, frm, f"-{amount}", day, "To savings", "transfer")
+    into = _in(s, to, amount, day, "From checking", "transfer")
+    out.transferId, into.transferId = into.id, out.id
+    s.flush()
+    return into
+
+
+def _given(b, month_, txn, amount, to=None):
+    """Landed money given to a reserve's category (`to`), or kept as the account's own."""
+    return BudgetMove(id=ids.new_id("BdgMv"), budgetId=b.id, month=month_, amount=Decimal(amount),
+                      toCategoryId=to, transactionId=txn.id)  # fmt: skip
+
+
+def _reserves_world(s, owner):
+    """Checking, Savings and Ally counted by a budget from August 2026."""
+    w = _figures_world(s, owner)
+    ally = Account(id=ids.new_id("Acct"), ownerId=owner, name="Ally", type="savings")
+    s.add(ally)
+    s.flush()
+    w.Ally = ally.id
+    b = _budget(s, owner)
+    for a in (w.Checking, w.Savings, w.Ally):
+        s.add(BudgetAccount(budgetId=b.id, accountId=a, fromMonth=dt.date(2026, 8, 1)))
+    s.flush()
+    return w, b
+
+
+def _line(b, category, amount, target=None, held=None, start=dt.date(2026, 11, 1)):
+    return BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=category, fromMonth=start,
+                      amount=Decimal(amount), target=target and Decimal(target),
+                      heldInId=held)  # fmt: skip
+
+
+def test_each_account_reserves_are_held_in_counts_its_transactions_to_the_months_end(unscoped):
+    """S7.10.4, S7.10.5: for each account reserves are held in (never one deleted, nor a reserve
+    held nowhere), its transactions to the month's last day, never a deleted one (R3.10), each
+    counted once: transfers in from the budget's accounts are moved in, less what is kept as the
+    account's own, however many parts it was kept in; each split part by its own category;
+    landed money is listed, a dollar too, until given; a transfer of nothing is listed nowhere
+    and is no withdrawal. The balance is the account's at the month's end. Every sum is a
+    Decimal, none of an account without transactions included."""
+    s, owner = unscoped
+    w, b = _reserves_world(s, owner)
+    repair, ef = w.cat["transport.maintenance"], w.cat["savings.emergency"]
+    s.get(Account, w.Savings).withdrawalsAMonth = 6
+    s.get(Account, w.Wallet).mark_deleted(None)
+    dec = dt.date(2026, 12, 1)
+    every = [
+        _line(b, w.cat["housing.rent"], 50, 1000, w.Wallet),  # held in a deleted account
+        _line(b, repair, 100, 5000, w.Savings),
+        _line(b, ef, 20, 1000, w.Ally),
+        _line(b, w.cat["transport.parking"], 30, 300),  # held nowhere
+        _line(b, w.cat["food.groceries"], 400),
+    ]
+    kept = _moved(s, w.Checking, w.Savings, "500.00", dt.date(2026, 12, 2))
+    dollar = _moved(s, w.Checking, w.Savings, "1.00", dt.date(2026, 12, 3))
+    plain = _moved(s, w.Checking, w.Savings, "250.00", dt.date(2026, 12, 4))
+    _moved(s, w.Checking, w.Savings, "0.00", dt.date(2026, 12, 5))
+    split = _in(s, w.Savings, "30.00", dt.date(2026, 12, 6), "Refund", "deposit",
+                parts=((repair, "10.00"), (w.cat["food.groceries"], "20.00")))  # fmt: skip
+    _in(s, w.Savings, "-80.00", dt.date(2026, 12, 8), "Midas", "withdrawal", repair)
+    _in(s, w.Savings, "-60.00", dt.date(2026, 12, 10), "Midas", "withdrawal", repair, gone=True)
+    interest = _in(s, w.Savings, "1.00", dt.date(2026, 12, 31), "Interest", "interest")
+    _in(s, w.Savings, "-40.00", dt.date(2027, 1, 3), "Midas", "withdrawal", repair)
+    rows = [_given(b, dec, kept, "200.00"), _given(b, dec, kept, "300.00"),
+            _given(b, dec, dollar, "1.00"), _given(b, dec, split, "5.00", repair)]  # fmt: skip
+    s.add_all(every + rows)
+    s.flush()
+    found = held_in(s, members(s, b), tree(s, b), every, rows, dec)
+    # Repair: 100 put in each of November and December, 5 given, 70 spent (80 less the 10
+    # refunded): 135. The emergency fund: 20 a month, 40.
+    assert found == [
+        HeldIn(
+            accountId=w.Savings,
+            reserves=[(repair, Decimal(135))],
+            total=Decimal(135),
+            movedIn=Decimal(250),
+            reservesFlow=Decimal(-70),
+            given=Decimal(5),
+            balance=Decimal(702),
+            withdrawals=1,
+            limit=6,
+            unassigned=[
+                Landed(split.id, split.date, "Refund", Decimal(20), Decimal(15)),
+                Landed(interest.id, interest.date, "Interest", Decimal(1), Decimal(1)),
+            ],
+            transfers=[
+                (Landed(kept.id, kept.date, "From checking", Decimal(500), Decimal(0)), True),
+                (Landed(dollar.id, dollar.date, "From checking", Decimal(1), Decimal(0)), True),
+                (Landed(plain.id, plain.date, "From checking", Decimal(250), Decimal(250)), False),
+            ],
+        ),
+        HeldIn(
+            accountId=w.Ally,
+            reserves=[(ef, Decimal(40))],
+            total=Decimal(40),
+            movedIn=Decimal(0),
+            reservesFlow=Decimal(0),
+            given=Decimal(0),
+            balance=Decimal(0),
+            withdrawals=0,
+            limit=None,
+        ),
+    ]
+    ally = found[1]
+    assert [type(x) for x in (ally.movedIn, ally.reservesFlow, ally.given)] == [Decimal] * 3
+
+
+def test_a_part_kept_as_the_accounts_own_comes_off_only_money_moved_in(unscoped):
+    """S7.10.4: what is kept as the account's own comes off a transfer in; a transfer kept, then
+    changed to move money out or nothing, counts whole, nothing kept off it."""
+    s, owner = unscoped
+    w, b = _reserves_world(s, owner)
+    repair, dec = w.cat["transport.maintenance"], dt.date(2026, 12, 1)
+    every = [_line(b, repair, 100, 5000, w.Savings)]
+    checking = _moved(s, w.Savings, w.Checking, "100.00", dt.date(2026, 12, 9))
+    back = s.get(Transaction, checking.transferId)  # the half in Savings, money out
+    none = _moved(s, w.Checking, w.Savings, "0.00", dt.date(2026, 12, 5))
+    rows = [_given(b, dec, back, "7.00"), _given(b, dec, none, "3.00")]
+    s.add_all(every + rows)
+    s.flush()
+    (h,) = held_in(s, members(s, b), tree(s, b), every, rows, dec)
+    assert (h.movedIn, h.transfers) == (Decimal(-100), [])
+
+
+def test_each_transactions_parts_are_read_once_however_many_are_asked_never_a_deleted_one(
+    unscoped,
+):
+    """S7.10.4, R3.10: the parts of each transaction asked about, each part once whichever chunk
+    of 500 ids (one query's) holds it, the first and the 501st included; never a deleted part,
+    a correction; nothing for a transaction without parts."""
+    s, owner = unscoped
+    w, _ = _reserves_world(s, owner)
+    repair, groceries = w.cat["transport.maintenance"], w.cat["food.groceries"]
+    day = dt.date(2026, 12, 6)
+    first = _in(s, w.Savings, "30.00", day, "Refund", "deposit",
+                parts=((repair, "10.00"), (groceries, "20.00")))  # fmt: skip
+    gone = Split(id=ids.new_id("Split"), transactionId=first.id, categoryId=repair,
+                 amount=Decimal(5))  # fmt: skip
+    gone.mark_deleted(None)
+    s.add(gone)
+    late = _in(s, w.Savings, "7.00", day, "Refund", "deposit", parts=((repair, "7.00"),))
+    whole = _in(s, w.Savings, "4.00", day, "Interest", "interest")
+    s.flush()
+    asked = [first.id, *(f"Txn_none{i}" for i in range(499)), late.id, whole.id]
+    assert asked.index(late.id) == 500
+    found = _parts(s, asked)
+    assert {k: sorted(v) for k, v in found.items()} == {
+        first.id: sorted([(repair, Decimal(10)), (groceries, Decimal(20))]),
+        late.id: [(repair, Decimal(7))],
+    }
+
+
+def _held(aid, short):
+    """An account reserves are held in, `short` what its reserves have that it doesn't hold."""
+    return HeldIn(aid, [], total=Decimal(1000), movedIn=Decimal(1000) - Decimal(short),
+                  reservesFlow=Decimal(0), given=Decimal(0), balance=Decimal(0), withdrawals=0,
+                  limit=None)  # fmt: skip
+
+
+def test_a_cross_payment_is_given_back_net_and_never_more_than_either_account_is_out():
+    """S7.10.4: one account reserves are held in paying for a reserve held in another is given
+    that much straight back by the one holding it, net of what it has given since, and never
+    more than the payer is short nor the holder ahead: a dollar due is given. A reserve held in
+    no account listed, held in the payer itself, held nowhere, or not one's reserve at all
+    (moved, landed, the account's own) is no cross payment; paid back in full, nothing is due."""
+    day = dt.date(2026, 12, 8)
+
+    def paid(reserve_in, amount=-200):
+        return Flow("Txn_r", day, "reserve", Decimal(amount), reserveIn=reserve_in)
+
+    def moved(other, amount):
+        return Flow("Txn_m", day, "moved", Decimal(amount), otherId=other)
+
+    held = [_held("Acct_p1", 500), _held("Acct_h1", -400), _held("Acct_p2", 1),
+            _held("Acct_h2", -400), _held("Acct_p3", 500), _held("Acct_h3", -60),
+            _held("Acct_p4", 500)]  # fmt: skip
+    flows_of = {
+        # A holder not listed (its account deleted) comes first: the payer's next is still paid.
+        "Acct_p1": [
+            paid("Acct_gone"),
+            paid("Acct_h1"),
+            moved("Acct_h1", 30),
+            paid("Acct_p1", -50),
+            paid(None, -40),
+            Flow("Txn_l", day, "landed", Decimal(5)),
+            Flow("Txn_o", day, "own", Decimal(-3)),
+        ],
+        "Acct_p2": [paid("Acct_h2")],
+        "Acct_p3": [paid("Acct_h3")],
+        "Acct_p4": [paid("Acct_h1", -100), moved("Acct_h1", 100)],
+        "Acct_h1": [],
+        "Acct_h2": [],
+        "Acct_h3": [],
+    }
+    _pair(held, flows_of)
+    # P1: 200 less 30 given back, under both. P2: short a dollar. P3: H3 only 60 ahead.
+    one, two, three = (Between("Acct_h1", "Acct_p1", Decimal(170)),
+                       Between("Acct_h2", "Acct_p2", Decimal(1)),
+                       Between("Acct_h3", "Acct_p3", Decimal(60)))  # fmt: skip
+    assert {h.accountId: h.between for h in held} == {
+        "Acct_p1": [one],
+        "Acct_h1": [one],
+        "Acct_p2": [two],
+        "Acct_h2": [two],
+        "Acct_p3": [three],
+        "Acct_h3": [three],
+        "Acct_p4": [],
+    }
+
+
+def test_where_the_money_is_names_the_owners_account_reserves_are_held_in_once_taken_out(
+    server, frozen
+):
+    """S7.10.4, S7.1.1: a budget's owner sees every account of theirs by name, an account
+    reserves are held in too after it is taken out of the budget's accounts (S7.1.7): it is
+    theirs, never *an account not shared* (See GH #719)."""
+    c, acct, cat, b = setup_budget(server)
+    ally = new_account(c, name="Ally", type="savings", mask="2222")
+    assert budget_accounts(c, b, [acct["id"], ally["id"]]).status_code == 200
+    reserves_on(c, b)
+    repair = cat["Transportation › Car maintenance"]
+    line = {"categoryId": repair, "amount": "100", "target": "5000", "heldInId": ally["id"]}
+    assert put_plan(c, b, "2026-11-01", [line]).status_code == 200
+    add(c, ally["id"], "4.20", "2026-12-01", payee="Interest", kind="interest")
+    assert budget_accounts(c, b, [acct["id"]], month="2026-12").status_code == 200
+    w = c.get(f"/ui/api/budgets/{b['id']}/where", params={"month": "2026-12"}).json()
+    (h,) = w["heldIn"]
+    assert (h["accountId"], h["accountName"]) == (ally["id"], "Ally")
+    assert [x["transactionId"] is not None for x in h["unassigned"]] == [True]

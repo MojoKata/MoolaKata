@@ -393,6 +393,17 @@ def _names(s, viewer: str, account_ids) -> dict[str, str]:
     return {a.id: a.name for a, _ in access.accounts(s, viewer, Account.id.in_(wanted))}
 
 
+def _user_names(s, user_ids) -> dict[str, str]:
+    """The names of the users a record names, made inactive since or not: a record the viewer
+    sees keeps naming whoever it refers to (R3.14), and only the name is read."""
+    wanted = {x for x in user_ids if x}
+    if not wanted:
+        return {}
+    stmt = select(User.id, User.displayName).where(User.id.in_(wanted))
+    why = "the users a budget's record names (R3.14)"
+    return dict(s.execute(scoping.unscoped(stmt, why)).all())
+
+
 def _withheld(rows, amounts: tuple[str, ...]) -> list:
     """A list's rows as `(key, row)`: one keyed None is the viewer's to see whole; those of an
     account not shared with them keep their amounts and lose their transaction id, date and
@@ -461,9 +472,8 @@ def _check(body) -> list[FieldError]:
 
 def _add_accounts(s, b: Budget, wanted: list[str]) -> None:
     """Accounts counted from the budget's start: a scenario's copy of another's."""
-    now = clock.now()
     for aid in dict.fromkeys(wanted):
-        s.add(BudgetAccount(budgetId=b.id, accountId=aid, createdAt=now))
+        s.add(BudgetAccount(budgetId=b.id, accountId=aid))
 
 
 def _month(value: str | None) -> dt.date:
@@ -565,7 +575,7 @@ def _make_budget(s, c: Caller, body, budget_id: str) -> Budget:
     return b
 
 
-def _change_budget(s, c: Caller, b: Budget, held: Perms, body, sent: set[str]) -> None:
+def _change_budget(s, c: Caller, b: Budget, body, sent: set[str]) -> None:
     """The fields `sent`: its name and options. Its accounts are records of their own."""
     refuse_all(_check(body))
     fields = []
@@ -1019,7 +1029,7 @@ def _moves_out(s, b: Budget, month: dt.date, viewer: str) -> list[MoveOut]:
         )
         .order_by(BudgetMove.createdAt)
     ).all()
-    users = {u.id: u.displayName for u in s.scalars(select(User))}
+    users = _user_names(s, {m.createdById for m in rows})
     cards = _names(s, viewer, {m.cardId for m in rows})
 
     def label(cat_id: str | None, landed: bool, side: str, card: str | None = None) -> str:
@@ -1162,14 +1172,18 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
             rows = list(srv.scalars(select(Account).where(Account.id.in_(mem.at(m)))))
             roles = {r.accountId: r for r in plan.roles(srv, sb, rows, today)}
             held = reserves.held_in(
-                srv, sb, mem, tr, budgets.lines(srv, sb), reserves.moves(srv, sb), m
+                srv, mem, tr, budgets.lines(srv, sb), reserves.moves(srv, sb), m
             )
             owed = {a.id: _card_month(srv, a, m) for a in rows if a.type == "credit-card"}
+        # Every account the view names: one reserves are still held in after it left the
+        # budget's accounts (S7.1.7) is named to whoever may see it, as any other (S7.1.1).
         names = _names(
             s,
             c.id,
             {a.id for a in rows}
-            | {x for r in roles.values() for x in (r.paidFromId, r.movedFromId)},
+            | {x for r in roles.values() for x in (r.paidFromId, r.movedFromId)}
+            | {h.accountId for h in held}
+            | {y for h in held for x in h.between for y in (x.fromId, x.toId)},
         )
 
         def named(account_id: str | None) -> str | None:
@@ -1255,7 +1269,8 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
 
 def _card_month(s, a: Account, month: dt.date) -> dict:
     """What a card owes at the month's end, what was paid in the month, and its interest and
-    fees."""
+    fees, net of any given back in the month it is given back, so below nothing when more is
+    given back than charged (S7.10.4)."""
     from ..store.repos import ledger
 
     end = budgets.month_end(month)
@@ -1272,11 +1287,7 @@ def _card_month(s, a: Account, month: dt.date) -> dict:
         "owed": -ledger.load(s, a).balance(end),
         "paid": sum((t.amount for t in txns if t.amount > 0 and t.transferId), Decimal(0)),
         "charges": -sum(
-            (
-                t.amount
-                for t in txns
-                if t.amount < 0 and (t.kind in ("interest", "fee") or t.categoryId in fees)
-            ),
+            (t.amount for t in txns if t.kind in ("interest", "fee") or t.categoryId in fees),
             Decimal(0),
         ),
     }
@@ -1296,7 +1307,7 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
         mem = budgets.members(srv, sb, c.id)
         lines = budgets.lines(srv, sb)
         found = reserves.held_in(
-            srv, sb, mem, budgets.tree(srv, sb, c.id), lines, reserves.moves(srv, sb), m
+            srv, mem, budgets.tree(srv, sb, c.id), lines, reserves.moves(srv, sb), m
         )
     if t is None or t.deleted or not mem.counts(t.accountId, t.date) or t.amount <= 0:
         raise refuse("transactionId", "not-found", "No such money landed.")
@@ -1304,11 +1315,13 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
         raise refuse("fromCategoryId", "move-invalid", "Landed money comes from where it landed.")
     if m < budgets.month_of(t.date):
         raise refuse("month", "month-invalid", "The month it landed, or one after.")
-    held = {h.accountId: h for h in found}
-    h = held.get(t.accountId)
+    h = {x.accountId: x for x in found}.get(t.accountId)
+    if h is None:
+        # Money is landed only where reserves are held (S7.10.5).
+        raise refuse("transactionId", "no-reserve-held", "No reserve is held where it landed.")
     own = body.toCategoryId is None
-    free = next((x.free for x in h.unassigned if x.transactionId == t.id), None) if h else None
-    if free is None and h and own:
+    free = next((x.free for x in h.unassigned if x.transactionId == t.id), None)
+    if free is None and own:
         # A transfer in from the budget's accounts, kept as the account's own (S7.10.4).
         free = next(
             (x.free for x, kept in h.transfers if x.transactionId == t.id and not kept), None
@@ -1525,7 +1538,7 @@ def _changes(then: dict, now: dict) -> list[str]:
             out.append(f"{label}: spent {a[1]} then, {b[1]} now")
         elif a[0] != b[0]:
             out.append(f"{label}: planned {a[0]} then, {b[0]} now")
-    was, got = then.get("unplanned", {}), now["unplanned"]
+    was, got = then["unplanned"], now["unplanned"]
     for cat_id in sorted(set(was) | set(got)):
         a, b = was.get(cat_id), got.get(cat_id)
         if a is None or b is None or a[0] != b[0]:
@@ -1534,7 +1547,7 @@ def _changes(then: dict, now: dict) -> list[str]:
     if then.get("uncategorised") != now["uncategorised"]:
         out.append(f"Uncategorised: {then.get('uncategorised')} then, {now['uncategorised']} now")
     if then.get("moved") != now["moved"]:
-        (n, total), (n2, total2) = then.get("moved") or [0, "0.00"], now["moved"]
+        (n, total), (n2, total2) = then["moved"], now["moved"]
         out.append(f"Left or entered the budget: {n} ({total}) then, {n2} ({total2}) now")
     # Each total that changed is named, even beside a row that explains part of it (S7.14).
     totals = (
@@ -1580,11 +1593,10 @@ def _reviewed(
             with _as_server(s, b) as (srv, sb):
                 figures = _figures(budgets.month_view(srv, sb, month, clock.today(), viewer))
         changes = _changes(json.loads(kept), figures)
-    who = s.get(User, r.reviewedById) if r.reviewedById else None
     return ReviewedOut(
         month=month,
         at=r.updatedAt,
-        byName=who.displayName if who else None,
+        byName=_user_names(s, [r.reviewedById]).get(r.reviewedById),
         changes=changes,
     )
 
@@ -1606,7 +1618,6 @@ def review(budget_id: str, request: Request, c: Caller = Depends(caller), month:
                 mem = budgets.members(srv, sb, c.id)
                 held = reserves.held_in(
                     srv,
-                    sb,
                     mem,
                     budgets.tree(srv, sb, c.id),
                     budgets.lines(srv, sb),
@@ -1806,11 +1817,7 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
     ).all()
     # An entry names its account only to someone the account is shared with too; the owner's
     # other accounts are *an account not shared* (S7.1.1, S11.3.1).
-    names = (
-        {a.id: a.name for a in s.scalars(select(Account).where(Account.id.in_(accts)))}
-        if c.id == b.ownerId
-        else {a.id: a.name for a, _ in access.accounts(s, c.id, Account.id.in_(accts))}
-    )
+    names = _names(s, c.id, accts)
     return [
         RecurringRow(
             payee=x.payee,
@@ -1884,8 +1891,8 @@ def _budget_update(ctx, b: Budget, body: BudgetRecord) -> None:
     if body.method != current["method"]:
         raise refuse("method", "method-fixed", "A budget keeps its method; copy it as a scenario.")
     sent = {f for f in ("name", "reserves", "moves") if getattr(body, f) != current[f]}
-    _, held = access.budget(ctx.s, ctx.caller.id, b.id, "write")
-    _change_budget(ctx.s, ctx.caller, b, held, body, sent)
+    access.budget(ctx.s, ctx.caller.id, b.id, "write")
+    _change_budget(ctx.s, ctx.caller, b, body, sent)
     if "reserves" in sent and not body.reserves:
         _targets_off(ctx, b)
 
@@ -1933,8 +1940,12 @@ def _targets_off(ctx, b: Budget) -> None:
 def _budget_delete(ctx, b: Budget) -> None:
     access.budget(ctx.s, ctx.caller.id, b.id, "deletable")
     b.mark_deleted(ctx.caller.id)
-    for u in ctx.s.scalars(select(User).where(User.activeBudgetId == b.id)):
-        u.activeBudgetId = None
+    # Whoever follows it then follows none (S7.12): each one's own record, which the owner
+    # deleting the budget may not write, so it is the server's work.
+    why = "a deleted budget's followers follow none (S7.12)"
+    with scoping.as_server(ctx.s, why, False) as srv:
+        for u in srv.scalars(select(User).where(User.activeBudgetId == b.id)):
+            u.activeBudgetId = None
     activity.record(ctx.s, "budget.deleted", actor=ctx.caller.id, subject_kind="budget",
                     subject_id=b.id, owner=ctx.caller.id)  # fmt: skip
 
@@ -2067,7 +2078,7 @@ def _ba_changed(ctx, b: Budget) -> None:
 
 def _ba_create(ctx, record_id: str, body: BudgetAccountRecord) -> None:
     b = _ba_checked(ctx, body, record_id)
-    ctx.s.add(BudgetAccount(id=record_id, createdAt=clock.now(), **body.model_dump()))
+    ctx.s.add(BudgetAccount(id=record_id, **body.model_dump()))
     _ba_changed(ctx, b)
 
 

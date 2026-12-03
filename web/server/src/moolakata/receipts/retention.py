@@ -101,11 +101,11 @@ class Context:
 
     def years(self, category_id: str | None) -> tuple[int | None, str | None]:
         """A category's period and the category that sets it; a subcategory without its own
-        takes its parent's."""
-        c = self.cats.get(category_id) if category_id else None
-        seen = 0
-        while c is not None and c.keepReceiptsYears is None and c.parentId and seen < 5:
-            c, seen = self.cats.get(c.parentId), seen + 1
+        takes its parent's. Categories have two levels (the category save refuses a third), so
+        a parent is a top-level one."""
+        c = self.cats.get(category_id)
+        if c is not None and c.keepReceiptsYears is None and c.parentId:
+            c = self.cats.get(c.parentId)
         if c is None or c.keepReceiptsYears is None:
             return None, None
         return c.keepReceiptsYears, c.name
@@ -157,12 +157,14 @@ def _transaction(ctx: Context, t: Transaction | None) -> tuple[dt.date | None, i
     splits = list(
         ctx.s.scalars(select(Split).where(Split.transactionId == t.id, Split.deleted == false()))
     )
-    cats = [x.categoryId for x in splits] if splits else [t.categoryId]
-    found = [ctx.years(c) for c in cats]
-    if any(y is None for y, _ in found):
+    parts = [(x.categoryId, x.amount) for x in splits] if splits else [(t.categoryId, t.amount)]
+    found = [(ctx.years(c), abs(amount)) for c, amount in parts]
+    if any(y is None for (y, _), _ in found):
         return end, None, ""
-    years, name = max(found, key=lambda x: x[0])
-    return end, years, name or ""
+    # The longest period sets it, named by its part's category: among parts kept as long, the
+    # largest amount's, then the first by name (S14.10.2).
+    (years, name), _ = min(found, key=lambda f: (-f[0][0], -f[1], f[0][1]))
+    return end, years, name
 
 
 def _link(ctx: Context, link: ReceiptLink, r: Receipt) -> tuple[dt.date | None, int | None, str]:
@@ -190,7 +192,7 @@ def _link(ctx: Context, link: ReceiptLink, r: Receipt) -> tuple[dt.date | None, 
         # No category, so no period: kept for ever, sold or not (S14.10.2, G#675).
         return _deleted(s, x, x.soldOn), None, ""
     txn = s.get(Transaction, x.transactionId) if x.transactionId else None
-    _, years, name = _transaction(ctx, txn) if txn is not None else (None, None, "")
+    _, years, name = _transaction(ctx, txn)
     if link.kind == "gift":
         if x.status in ("given", "received"):
             day = dt.date(x.occasionYear, 12, 31) if x.occasionYear else x.updatedAt.date()
@@ -274,7 +276,8 @@ class Storage:
     byYear: dict[int, dict[str, Group]] = field(default_factory=dict)  # coming years
     expiredBy: dict[str, Group] = field(default_factory=dict)  # by category, to prune
     # Files in the receipts directory that no receipt row names, deleted rows included: left
-    # behind when an older database was restored under files written later (S14.6).
+    # behind when an older database was restored under files written later (S14.6), or half
+    # written under a temporary name when the server stopped (S14.10.5).
     orphans: Group = field(default_factory=Group)
     # Files only deleted receipts name, which keep no file (S9.7): prunable on their own.
     deleted: Group = field(default_factory=Group)
@@ -298,11 +301,11 @@ def storage(s: Session, receipts_dir: Path, today: dt.date | None = None) -> Sto
         g.files += 1
         g.bytes += size
         if rt.state == "expired":
-            e = out.expiredBy.setdefault(rt.category or "Other", Group())
+            e = out.expiredBy.setdefault(rt.category, Group())
             e.files += 1
             e.bytes += size
         elif rt.state == "until":
-            y = years[rt.until.year][rt.category or "Other"]
+            y = years[rt.until.year][rt.category]
             y.files += 1
             y.bytes += size
     out.byYear = {k: dict(v) for k, v in sorted(years.items())}
@@ -316,30 +319,35 @@ def storage(s: Session, receipts_dir: Path, today: dt.date | None = None) -> Sto
     return out
 
 
+# A receipt's file, and one a write left under its temporary name (`keys.files.write`) when the
+# server stopped before renaming it (S14.10.5).
+SWEPT = (".mkr", ".tmp")
+
+
+def _named(s: Session) -> set[str]:
+    """The files' names receipt rows give, deleted rows included (S9.7)."""
+    return {f"{fid}.mkr" for (fid,) in s.execute(select(Receipt.fileId))}
+
+
 def orphan_files(s: Session, receipts_dir: Path) -> list[Path]:
-    """The files no receipt row names, deleted rows included (S9.7)."""
+    """The files no receipt row names, a temporary one a write left among them."""
     if not receipts_dir.is_dir():
         return []
-    named = {fid for (fid,) in s.execute(select(Receipt.fileId)) if fid}
-    return sorted(p for p in receipts_dir.glob("*.mkr") if p.stem not in named)
+    named = _named(s)
+    return sorted(p for p in receipts_dir.iterdir() if p.suffix in SWEPT and p.name not in named)
 
 
 def remove_orphans(srv, s: Session) -> tuple[int, int]:
     """Remove the orphan files, by the receipts folder's one sweep rule (filestore.py): never
     one an upload is still writing, nor one younger than the grace. The count and bytes freed."""
-    receipts_dir = srv.config.receipts_dir
-
-    def named() -> set[str]:
-        return {f"{fid}.mkr" for (fid,) in s.execute(select(Receipt.fileId)) if fid}
-
-    gone = srv.files.of(receipts_dir).sweep(named, (".mkr",))
+    gone = srv.files.of(srv.config.receipts_dir).sweep(lambda: _named(s), SWEPT)
     return len(gone), sum(size for _, size in gone)
 
 
 def deleted_only(s: Session) -> list[Receipt]:
     """The deleted receipts with a file no live receipt needs (S9.7, S14.10.5)."""
     needed = select(Receipt.fileId).where(
-        Receipt.deleted == false(), Receipt.filePrunedAt.is_(None), Receipt.fileId.is_not(None)
+        Receipt.deleted == false(), Receipt.filePrunedAt.is_(None)
     )
     return list(
         s.scalars(
@@ -347,7 +355,6 @@ def deleted_only(s: Session) -> list[Receipt]:
             .where(
                 Receipt.deleted == true(),
                 Receipt.filePrunedAt.is_(None),
-                Receipt.fileId.is_not(None),
                 Receipt.fileId.not_in(needed),
             )
             .order_by(Receipt.id)
@@ -364,7 +371,7 @@ def prunable(
     out = []
     for r in s.scalars(select(Receipt).where(Receipt.deleted == false())):
         rt = retention(ctx, r)
-        if rt.state == "expired" and (categories is None or (rt.category or "Other") in categories):
+        if rt.state == "expired" and (categories is None or rt.category in categories):
             out.append(r)
     return out + (deleted_only(s) if deleted else [])
 

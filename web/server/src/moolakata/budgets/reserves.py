@@ -97,7 +97,7 @@ def reserve(
             m = add_months(m, 1)
             continue
         put = min(ln.amount, max(ln.target - bal, ZERO))
-        spent = _actual(tr, totals.get(m, {}), cat_id, in_force(every, m))
+        spent = _actual(tr, totals[m], cat_id, in_force(every, m))
         mv = moved.get((m, cat_id), ZERO)
         if m == month:
             return Reserve(cat_id, ln.target, ln.heldInId, bal, put, spent, mv, began)
@@ -151,8 +151,7 @@ def classify(
     now = plan_at(month_of(t.date))
     out = []
     for category, amount in parts or [(t.categoryId, t.amount)]:
-        line = line_of(tr, now, category) if category else None
-        ln = now.get(line) if line else None
+        ln = now.get(line_of(tr, now, category))
         if ln is not None and ln.target is not None and ln.cadence == "month":
             out.append(Flow(t.id, t.date, "reserve", amount, reserveIn=ln.heldInId))
         elif amount > 0:
@@ -211,7 +210,6 @@ class HeldIn:
 
 def held_in(
     s: Session,
-    b: Budget,
     mem: Members,
     tr: Tree,
     every: list[BudgetLine],
