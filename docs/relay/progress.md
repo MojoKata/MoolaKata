@@ -1361,3 +1361,73 @@ Doubts:
   unscoped session rather than through a tax book's Education panel (which reads as the
   server, `ui/taxpanels.build`); the panel would need a filed-for book around the 529.
 - The proof took about 41 minutes (1:52 AM to 2:33 AM).
+
+## Batch 28
+
+Files: `web/server/tests/test_education_edges.py`. Batch 27's `test_a_529_read_as_the_server_counts_nothing_deleted`
+now also has a kept and a deleted qualified expense: the year's expenses and what they leave
+uncovered count the kept one alone. A new section, "a 529's plan view, its expenses and goal, and the Roth IRA
+rollover": `test_a_529_without_its_plan_has_nothing_set_and_version_0`,
+`test_a_plan_saved_without_its_state_or_name_has_none`,
+`test_contributed_this_year_counts_this_years_deposits_alone` (Dec 31 and Jan 1 on either
+side of the bound), `test_a_529s_qualified_expenses_are_its_own_newest_first` (made out of
+order; another 529's expense neither listed nor counted),
+`test_the_goal_projection_is_built_on_the_beneficiarys_529s` (two 529s for Lisa, one for Max:
+`builtOn` ids), `test_the_529s_for_a_beneficiary_are_among_the_accounts_given` (direct
+`accounts_for`, unscoped session), `test_a_person_the_caller_cant_see_is_no_one_to_them_read_as_the_server`
+(direct `_person_of`, unscoped session, the caller as a `SimpleNamespace` with its id),
+`test_a_contribution_made_five_years_ago_to_the_day_can_roll_over`,
+`test_a_contribution_made_today_stays_out_as_it_went_in`,
+`test_each_recent_contribution_is_grown_from_its_own_day` (interest the day after),
+`test_a_529s_holdings_count_at_their_price_in_what_can_roll_over` (buys at 100 and 150 and
+10 shares moved in), `test_the_rollover_limit_is_the_figure_of_the_year_asked` (direct
+`rollover`, an admin's correction of 2025's `rothFrom529`) and
+`test_nothing_rolled_over_is_a_decimal_zero` (direct `rollover`, the `Decimal` type pinned per
+note 9); helpers `_rollover`, `_rollover_on`. Everything built through the API; nothing stubbed.
+`_beneficiary_out` mutmut_11 was already killed by batch 27's `test_a_deleted_beneficiary_is_named_as_deleted`.
+
+Counts (35): killed 32, standing 1, queued 2, bug 0, still left 0.
+
+Standing:
+
+- `moolakata.education.x_accounts_for__mutmut_7`: standing: filter: `EducationPlan.deleted == false()`;
+  `accounts_for`'s only caller (the Goal tab's Start) reads in the user's session, which hides a
+  deleted plan; a plan is deleted only with its account (schema.md, deleted with), and
+  the caller's accounts given to it are live ones.
+
+Queued:
+
+- `moolakata.ui.education.x_plan_view__mutmut_61`: equivalent: an int 0 start, when nothing
+  was paid in this year, becomes `Decimal("0")` in `PlanOut.contributedThisYear` (a `Money`
+  field parses it), so the view and its JSON are the same.
+- `moolakata.ui.education.x__person_of__mutmut_13`: equivalent: a user who isn't there stands for
+  the person id "" or "XXXX"; no person has either (ids are prefixed, `Persn_…`), so
+  `s.get(Person, …)` is None both ways and the contributor is refused.
+
+Also for the owner (coordinator's note 3), killed by a direct test of the rule:
+
+- `moolakata.education.x_rollover__mutmut_5`, `_7`: remove: `rollover`'s only caller,
+  `plan_view`, passes `clock.today()`, and `taxtables.figures` defaults to that year, so
+  through the API `today.year` only restates the default. The direct test asks for another day.
+- `moolakata.education.x_rollover__mutmut_15`: the int start matters only to a direct caller:
+  the API's `Money` field parses it (as `plan_view` mutmut_61). Killed by pinning `Decimal`, per note 9.
+- `moolakata.education.x_accounts_for__mutmut_5`, `_8`: the `accountId.in_` filter restates the
+  session's scoping (a plan is seen as its account is, and the ids given are the accounts the
+  caller reads); killed in an unscoped session, as the brief's access-check kind.
+- `moolakata.ui.education.x__person_of__mutmut_25`: `people.readable` restates the session's
+  scoping for `Person`; killed in an unscoped session, as the same kind.
+
+Tried each change before the proof against the edges file, on a copy of `src/` in the
+scratchpad (laid out as the repository, `docs` and `web/ui` linked, the unchanged copy passing
+first, the copy confirmed as the one imported): 32 killed, the 3 listed above survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47070737315`: killed 32, survived 3 (the standing one and the 2 queued).
+
+Doubts:
+
+- `accounts_for` mutmut_4 (`None` in place of the deleted filter) was killed, not standing like
+  mutmut_7: SQLAlchemy refuses a `None` criterion, so the Goal tab's Start fails.
+- The holdings test relies on trade prices (no stored closes in the test server). Should a
+  close source ever be set in the test server, its 24,850 would follow that source's VTI
+  prices instead.
+- The proof took about 59 minutes (2:53 AM to 3:52 AM).
