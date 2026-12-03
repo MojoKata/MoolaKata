@@ -235,9 +235,11 @@ class Graph:
             text = (r.label or "family") if r.relation == "family" else r.relation
             out.append(Relation(pid, r.relation, text, True, r.label))
         stored_pairs = {(r.person1Id, r.person2Id) for r in self.stored}
+        # A relation an entered row names is marked entered: a marriage ended by divorce or
+        # death too, so Profile words its row for what it is now and lists it once (See GH #749).
         for rel in out:
             if (
-                rel.key in ("parent", "child", "spouse", "couple")
+                rel.key in ("parent", "child", "spouse", "couple", "ex-spouse", "widowed")
                 or (ego, rel.personId) in stored_pairs
                 or (rel.personId, ego) in stored_pairs
             ):

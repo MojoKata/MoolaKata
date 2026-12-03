@@ -1156,11 +1156,6 @@ def test_a_relationship_reads_its_label_start_and_confirmation_and_is_changed_by
     assert listed(person=lisa["id"]) == [("friend", None, None, None, others)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug (#749): Profile shows an ex-spouse, or the widower of a user who "
-    "died, twice: the marriage's row worded spouse, and again as worked out",
-)
 def test_profile_shows_an_ex_or_a_widower_once_worded_for_what_they_are_now(server, two):
     """S10.10.5, S10.10.6: Profile lists the user's own relationships and then those worked
     out from them; a marriage ended is one relation, worded for what it is now. Jane divorced
