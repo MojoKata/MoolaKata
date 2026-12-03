@@ -1888,6 +1888,130 @@ def test_a_change_keeps_an_active_plans_baseline_unless_it_asks(server, jane):
     assert changed == [{"fields": ["inputs"]}]
 
 
+def test_a_rebaseline_keeps_the_fan_as_saved_and_is_logged_as_its_changers(server, jane):
+    """S6.7.4, S10.8: an active plan saved with new inputs and asked to re-baseline keeps
+    the fan of the inputs saved, as of that save; its change is in the activity, by whoever
+    saved it, about the projection, for its owner, naming its inputs and its baseline."""
+    from moolakata.store.entities.users import User
+
+    p = made(_retire(jane))
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    before = jane.get(f"/ui/api/projections/{p['id']}").json()
+    clock.fix(T0 + dt.timedelta(minutes=5))
+    inputs = {**before["inputs"], "fees": 1.0}
+    after = saved(change(jane, "Prjct", before, inputs=inputs, rebaseline=True))
+    assert _baseline(after) != _baseline(before), "its new inputs make another fan"
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert got["tracking"]["baseline"] == _baseline(after)
+    assert got["baselineAt"] == "2026-10-13T12:05:00Z"
+    with server.db.read(unscoped="test") as s:
+        (me,) = [u.id for u in s.query(User).filter(User.username == "jane")]
+    changed = [x for x in _logged(server, p["id"]) if x[0] == "projection.updated"]
+    want = ("projection.updated", me, "projection", p["id"], me, {"fields": ["inputs", "baseline"]})
+    assert changed == [want]
+
+
+def test_a_projection_keeps_its_goal_refused_at_its_goal_saying_so(jane):
+    """S6.2: a projection's goal is fixed once made: a save changing it is refused at its
+    goal, saying to make another, and nothing of it changes."""
+    p = made(_retire(jane))
+    r = change(jane, "Prjct", p, goal="education", name="Schooling")
+    assert r.status_code == 422, r.text
+    words = "A projection keeps its goal; make another."
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("goal", "goal-fixed", words)
+    ]
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert (got["goal"], got["name"]) == ("retirement", "Retire")
+
+
+def test_a_writer_chooses_only_among_the_accounts_shared_with_them(server, jane):
+    """S6.1, R3.11: a writer chooses among the accounts shared with them, and those they
+    aren't shared stay as they are: naming one of those beside one of theirs, their choice is
+    theirs alone and the one not shared stays; naming only one of those, they have chosen
+    nothing and it is refused, built on what it was."""
+    from edits import share
+    from test_accounts import new_account
+
+    from moolakata.store.entities.users import User
+
+    p, joint, own, johns = _writer_of_jointly_built(server, jane)
+    other = new_account(jane, name="Holiday savings", type="savings")
+    with server.db.read(unscoped="test") as s:
+        (john,) = [u.id for u in s.query(User).filter(User.username == "john")]
+    assert share(jane, "account", other["id"], users={john: "read"}).status_code == 200
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    r = change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [own]})
+    refused(r, "builtOn", "accounts-unknown")
+    assert r.json()["errors"][0]["message"] == "Choose accounts."
+    assert _stored_built_on(server, p["id"]) == {"kind": "accounts", "ids": [joint, own]}
+    saved(change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [own, other["id"]]}))
+    assert _stored_built_on(server, p["id"]) == {"kind": "accounts", "ids": [other["id"], own]}
+
+
+def _on_my_portfolio(jane) -> tuple[dict, dict]:
+    """Jane's savings target built on her portfolio of one account: it and the portfolio."""
+    from test_accounts import add, new_account
+
+    own = new_account(jane, name="Jane's savings", type="savings")
+    add(jane, own["id"], "9000.00", "2026-10-01")
+    port = made(make(jane, "Portf", name="Nest egg", accountIds=[own["id"]]))
+    return _saving(jane, "House", {"kind": "portfolio", "id": port["id"]}), port
+
+
+def test_its_owner_sending_a_portfolio_without_its_id_is_refused(server, jane):
+    """S6.1, R3.11: only one not shared the portfolio is sent it without its id; its owner
+    sending one so has chosen none, refused at what it is built on, never kept as it was."""
+    p, port = _on_my_portfolio(jane)
+    r = change(jane, "Prjct", p, builtOn={"kind": "portfolio"})
+    refused(r, "builtOn", "portfolio-unknown")
+    assert r.json()["errors"][0]["message"] == "Choose a portfolio."
+    assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
+
+
+def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chosen(server, jane):
+    """S6.1, R3.11: what it is built on waits for its owner to choose again: saved as it
+    was, on a portfolio deleted since, it is refused at what it is built on, never saved on
+    a portfolio no longer there; moved onto a typed amount, it is built on that."""
+    from edits import remove
+
+    p, port = _on_my_portfolio(jane)
+    assert remove(jane, "Portf", port).status_code == 200
+    r = change(jane, "Prjct", p, name="House deposit")
+    refused(r, "builtOn", "portfolio-unknown")
+    assert r.json()["errors"][0]["message"] == "Choose a portfolio."
+    assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
+    saved(change(jane, "Prjct", p, name="House deposit", builtOn=TYPED))
+    assert _stored_built_on(server, p["id"]) == TYPED
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a projection built on a portfolio its owner no longer reads "
+    "(deleted, or no longer shared with them) is not found by them, and nor is their list",
+)
+@pytest.mark.parametrize("gone", ["deleted", "unshared"])
+def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone):
+    """S6.1, docs/schema.md (keeps name): one built on a portfolio its owner no longer reads
+    waits for them to choose again; it is still theirs to read, in their list and alone."""
+    from edits import remove, share
+
+    p, port = _on_my_portfolio(jane)
+    owner = jane
+    if gone == "unshared":
+        john = make_user(server, "john")
+        assert share(jane, "portfolio", port["id"], users={john.id: "read"}).status_code == 200
+        owner = sign_in(server, "john")
+        p = _saving(owner, "House", {"kind": "portfolio", "id": port["id"]})
+        assert share(jane, "portfolio", port["id"], users={john.id: "none"}).status_code == 200
+    else:
+        assert remove(jane, "Portf", port).status_code == 200
+    listed = owner.get("/ui/api/projections")
+    assert listed.status_code == 200, listed.text
+    assert p["id"] in [x["id"] for x in listed.json()["items"]]
+    assert owner.get(f"/ui/api/projections/{p['id']}").status_code == 200
+
+
 def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):
     from edits import share
 
