@@ -201,7 +201,14 @@ def _securities(ofx, out: ParsedFile, dates: RawDates) -> None:
                 or _occ_of(s, tickers, dates)
                 or symbol
             )
-            multiplier = int(s.shperctrct) if getattr(s, "shperctrct", None) else None
+            # ofxtools requires SHPERCTRCT; a 0 is no count of shares and is refused, never
+            # read as the usual 100 (R3.11).
+            if not s.shperctrct:
+                raise ReadError(
+                    f"The option {symbol or info.secname} holds 0 shares a contract (its "
+                    "SHPERCTRCT). Fix the file, or record it on Positions."
+                )
+            multiplier = int(s.shperctrct)
         out.securities[info.secid.uniqueid] = Security(
             key=info.secid.uniqueid,
             symbol=symbol,

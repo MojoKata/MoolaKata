@@ -1355,22 +1355,20 @@ def test_an_ofx_options_terms_name_it_by_the_expiry_written():
     assert got["O&1"].symbol == "XYZ260918P00010000"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an option's SHPERCTRCT of 0 is read as no multiplier (100 shares a "
-    "contract), not refused (#736)",
-)
 def test_an_ofx_contract_of_0_shares_is_refused_naming_its_security():
     """S3.2.1, R3.11: a 0 is refused, never read as a default. An option whose SHPERCTRCT is 0
     holds no shares a contract that can be, so the file is refused, naming the security, rather
-    than the contract being given 100. (See GH #736)"""
+    than the contract being given 100 (#736)."""
     with pytest.raises(ReadError) as refused:
         _seclist(
             b"<OPTINFO>"
             + _secinfo(b"O1", b"OTHER", b"A contract", b"AAPL260918P00150000")
             + b"<OPTTYPE>PUT<STRIKEPRICE>150<DTEXPIRE>20260918<SHPERCTRCT>0</OPTINFO>\n"
         )
-    assert "AAPL260918P00150000" in str(refused.value) or "A contract" in str(refused.value)
+    assert str(refused.value) == (
+        "The option AAPL260918P00150000 holds 0 shares a contract (its SHPERCTRCT). Fix the "
+        "file, or record it on Positions."
+    )
 
 
 def test_an_ofx_brokers_period_balance_and_positions_are_on_the_days_written():
