@@ -1120,18 +1120,17 @@ def test_a_payment_to_a_loan_the_viewer_cant_see_counts_whole_by_its_category_el
 
 
 def test_only_money_out_to_a_loan_is_a_payment(unscoped):
-    """S7.3.2, S7.3.3: a transfer of nothing to a loan, or a draw from it however small, is no
-    payment: with no category it is listed to sort."""
+    """S7.3.2, S7.3.3: a draw from a loan however small is no payment: with no category it is
+    listed to sort. A transfer of nothing counts nowhere, neither a payment nor listed."""
     s, owner = unscoped
     w = _figures_world(s, owner)
-    nothing = _txn(s, w, "0", to=w.Home)
+    _txn(s, w, "0", to=w.Home)
+    _txn(s, w, "0", to=w.Savings)
     draw = _txn(s, w, "0.50", to=w.Home)
     moved = []
     got = amounts(s, [w.Checking], SEP1, SEP30, moved, Tree(tree(s).by_id, loans=frozenset()))
     assert got == {}
-    assert sorted((m.transactionId, m.amount) for m in moved) == sorted(
-        [(nothing.id, Decimal("0")), (draw.id, Decimal("0.50"))]
-    )
+    assert [(m.transactionId, m.amount) for m in moved] == [(draw.id, Decimal("0.50"))]
 
 
 def test_a_split_counts_by_its_parts_and_a_transfer_category_never_counts(unscoped):

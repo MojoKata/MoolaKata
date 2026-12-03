@@ -130,6 +130,8 @@
       as *Cash* unless given another category, so cash spent counts whether or not the cash
       account is in the budget. One with no category, or a transfer category, is listed under
       **Left the budget** or **Entered the budget** to sort, and counts nowhere until it is.
+      A transfer of nothing moves no money: it counts nowhere, is never listed to sort, and is
+      never money moved in (S7.1.6, S7.10.4).
       Whether the other side is one of the budget's accounts is judged by the accounts the
       budget counted that month (S7.1.7), whether or not the viewer can see that account: one
       they can't is named *an account not shared*, a payment to a loan they can't see counts

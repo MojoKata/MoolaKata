@@ -264,6 +264,8 @@ def amounts(
         other = others.get(t.transferId) if t.transferId else None
         if other is not None and other.accountId in inside:
             continue  # between two of the budget's accounts: no money moved in or out
+        if other is not None and not t.amount:
+            continue  # a transfer of nothing moves no money: never a payment, nor to sort
         # Only money out to a loan is a payment (S7.3.3); a draw or an escrow refund in from
         # one is money entering the budget (S7.3.2).
         if other is not None and other.type in _loan_types() and not other.deleted and t.amount < 0:
