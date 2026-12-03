@@ -382,11 +382,6 @@ def test_a_pair_confirmed_opens_the_lots_the_shares_left_with_in_place_of_the_re
         assert len(theirs) == 2 and not any(x.deleted for x in theirs), "no other lot changes"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a confirmed pair's lots drop `acquiredMissing`, so a lot whose day "
-    "bought was missing arrives with its stand-in day as if known (S2.2, S1.7.1)",
-)
 def test_a_lot_moved_on_whose_day_bought_is_missing_arrives_still_missing_it(server):
     """S2.2: what is known of a lot goes with it wherever it goes; S1.7.1: a pair confirmed
     arrives with the lots it left with. Shares moved in without their lots, then moved on, arrive
@@ -417,3 +412,43 @@ def test_a_lot_moved_on_whose_day_bought_is_missing_arrives_still_missing_it(ser
         ]
         # As an edit of the transfer reads its lots: none typed while a day bought is missing.
         assert _lots_of(s, s.get(Transaction, into["id"])) is None
+
+
+def test_an_edit_of_a_confirmed_receipt_keeps_the_lots_it_carried_in(server):
+    """S1.7.1, S2.2: the receipt of a pair confirmed holds the lots its shares left with; an edit
+    of something else (its memo) as a dialog sends it leaves them as they are."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    schwab = new_account(jane, name="Schwab", type="brokerage")["id"]
+    fid = new_account(jane, name="Fidelity", type="brokerage", mask="2222")["id"]
+    add(jane, schwab, "15000.00", "2019-01-02", kind="deposit")
+    add(jane, schwab, "-10000.00", "2019-03-04", kind="buy", symbol="VTI", quantity="100",
+        price="100", fees="0")  # fmt: skip
+    add(jane, schwab, "-4000.00", "2020-03-04", kind="buy", symbol="VTI", quantity="20",
+        price="200", fees="0")  # fmt: skip
+    add(jane, schwab, "0.00", "2026-01-09", kind="transfer-out", symbol="VTI", quantity="120",
+        fees="0")  # fmt: skip
+    into = add(jane, fid, "0.00", "2026-01-10", kind="transfer-in", symbol="VTI",
+               quantity="120", fees="0")  # fmt: skip
+    with server.db.tx(unscoped="test: the pair confirmed") as s:
+        [pair] = btcmatch.pending(s, me)
+        assert btcmatch.confirm(s, me, pair) == 2
+
+    def lots():
+        with server.db.read(unscoped="test: the lots read") as s:
+            return sorted(
+                (x.acquiredOn, x.quantity, x.costBasis, x.acquiredMissing)
+                for x in s.scalars(
+                    select(Lot).where(Lot.transactionId == into["id"], Lot.deleted.is_(False))
+                )
+            )
+
+    carried = [
+        (dt.date(2019, 3, 4), D("100"), D("10000.00"), False),
+        (dt.date(2020, 3, 4), D("20"), D("4000.00"), False),
+    ]
+    assert lots() == carried
+    read = jane.get(f"/ui/api/transactions/{into['id']}").json()
+    saved(change(jane, "Txn", read, memo="Moved to Fidelity"))
+    assert lots() == carried

@@ -108,7 +108,8 @@ def pending(s: Session, owner_id: str) -> list[TransferMatch]:
 
 def confirm(s: Session, user_id: str, m: TransferMatch) -> int:
     """The pair linked, and the coins opened in the receiving account with the lots they left
-    with: acquired on the same days, with the same basis. Returns the lots opened."""
+    with: acquired on the same days, with the same basis, a day bought still missing where it
+    was (S2.2). Returns the lots opened."""
     out = s.get(Transaction, m.outId)
     into = s.get(Transaction, m.inId)
     src = s.get(Account, out.accountId)
@@ -127,6 +128,7 @@ def confirm(s: Session, user_id: str, m: TransferMatch) -> int:
                 quantity=lot.quantity,
                 costBasis=lot.basis,
                 basisMissing=lot.basis is None,
+                acquiredMissing=lot.acquiredMissing,
             )
         )
         n += 1
