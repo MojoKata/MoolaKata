@@ -16,6 +16,8 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.browser
 
 SPENT = {"monthly": 0, "fees": 0.1}
+# An education goal's school as the form sends it: from 18, four years, at the public average.
+SCHOOLING = {"startAge": 18, "schoolYears": 4, "costBasis": "public"}
 
 
 def _drop(h, *ps) -> None:
@@ -35,9 +37,9 @@ def test_making_an_education_plan_active_names_the_one_it_replaces(browser, hous
     me = {"kind": "person", "id": h.c.get("/ui/api/profile").json()["personId"]}
     goal = {"goal": "education", "builtOn": {"kind": "typed", "amount": 1000}}
     public = made(make(h.c, "Prjct", name="College public", **goal,
-                       inputs={"beneficiary": me, **SPENT}))  # fmt: skip
+                       inputs={"beneficiary": me, **SCHOOLING, **SPENT}))  # fmt: skip
     private = made(make(h.c, "Prjct", name="College private", **goal,
-                        inputs={"beneficiary": me, **SPENT}))  # fmt: skip
+                        inputs={"beneficiary": me, **SCHOOLING, **SPENT}))  # fmt: skip
     try:
         made(h.c.post(f"/ui/api/projections/{public['id']}/activate"))
         page, problems = signed_in(browser, h, f"/ui/projections/{private['id']}", "#f-fees")
@@ -236,7 +238,7 @@ def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, hous
     me = {"kind": "person", "id": h.c.get("/ui/api/profile").json()["personId"]}
     goal = {"goal": "education", "builtOn": {"kind": "typed", "amount": 1000}}
     a, b = (
-        made(make(h.c, "Prjct", name=n, **goal, inputs={"beneficiary": me, **SPENT}))
+        made(make(h.c, "Prjct", name=n, **goal, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
         for n in ("Compare school A", "Compare school B")
     )
 
@@ -445,7 +447,7 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
     school = made(make(h.c, "Prjct", name="School until", goal="education",
                        builtOn={"kind": "typed", "amount": 1000},
                        inputs={"beneficiary": {"kind": "person", "id": kid["id"]},
-                               **SPENT}))  # fmt: skip
+                               **SCHOOLING, "firstYear": 2040, **SPENT}))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
         expect(page.locator("#f-saving-until option", has_text="At Admin's age")).to_have_count(

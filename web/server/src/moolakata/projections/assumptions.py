@@ -55,7 +55,8 @@ def load(s: Session, user_id: str) -> dict:
     out = defaults()
     if row is not None:
         saved = json.loads(row.figures)
-        for k, v in saved.get("classes", {}).items():
+        # Saved with every class's figures (`check`).
+        for k, v in saved["classes"].items():
             if k in out["classes"]:
                 out["classes"][k].update(v)
         for k in ("inflation", "educationInflation", "bitcoinModel"):

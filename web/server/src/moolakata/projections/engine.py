@@ -105,7 +105,8 @@ def _returns(plan: Plan, rng, runs: int) -> np.ndarray:
     for cls, w in plan.weights.items():
         if w <= 0:
             continue
-        mean, vol = plan.returns.get(cls, 0.0), plan.vols.get(cls, 0.0)
+        # Every class is one the assumptions hold a return and a volatility for (S6.3).
+        mean, vol = plan.returns[cls], plan.vols[cls]
         if cls == "crypto" and plan.crypto_path is not None:
             # The bitcoin: the model's median growth each year, spread by the crypto
             # volatility; other coins keep the crypto assumption (S6.3.1).
@@ -128,11 +129,11 @@ def _expected_return(plan: Plan) -> np.ndarray:
     out = np.zeros(plan.years)
     for cls, w in plan.weights.items():
         if cls == "crypto" and plan.crypto_path is not None:
-            share, mean = plan.bitcoin_share, plan.returns.get(cls, 0.0)
+            share, mean = plan.bitcoin_share, plan.returns[cls]
             ratios, followed = _followed(plan.crypto_path, plan.years)
             out += w * np.where(followed, share * (ratios - 1) + (1 - share) * mean, mean)
         else:
-            out += w * plan.returns.get(cls, 0.0)
+            out += w * plan.returns[cls]
     return out
 
 
@@ -143,8 +144,9 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     bal = np.full(runs, plan.start, dtype=float)
     path = np.zeros((runs, plan.years))
     path[:, 0] = bal
-    alive = np.ones(runs, dtype=bool) if plan.start > 0 else np.zeros(runs, dtype=bool)
-    alive |= plan.contribute_years > 0
+    # A run lasts while it pays each year's need in full, to the cent, whatever is left after:
+    # one with nothing to pay lasts, whatever it holds (S6.4.2.1).
+    alive = np.ones(runs, dtype=bool)
     first_withdrawal = None
     for t in range(1, plan.years):
         prices = (1 + plan.inflation) ** t
@@ -154,11 +156,11 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
             share = part * (plan.contribute_part if t == plan.contribute_years else 1.0)
             bal = bal + plan.contribution * (1 + plan.contribution_growth) ** (t - 1) * share
         if plan.withdraw_from is not None and t >= plan.withdraw_from:
-            method = plan.withdrawal.get("method", "fourPercent")
+            method = plan.withdrawal["method"]
             if method == "costs":
                 # An education goal: each year of school's cost, rising with its own
                 # inflation, until school ends; whatever is left over stays.
-                if t < plan.withdraw_from + int(plan.withdrawal.get("years", 4)):
+                if t < plan.withdraw_from + plan.withdrawal["years"]:
                     cost = plan.withdrawal["amount"] * (1 + plan.withdrawal["growth"]) ** t
                     bal = bal - cost
                     alive &= bal >= -0.005
@@ -166,14 +168,14 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
                 path[:, t] = bal
                 continue
             if method == "percent":
-                need = bal * plan.withdrawal.get("percent", 4.0) / 100
+                need = bal * plan.withdrawal["percent"] / 100
             else:
                 if first_withdrawal is None:
                     # The 4% rule: 4% of the balance at retirement, then rising with prices.
                     first_withdrawal = (
                         bal * 0.04 / prices
                         if method == "fourPercent"
-                        else np.full(runs, float(plan.withdrawal.get("amount", 0.0)))
+                        else np.full(runs, float(plan.withdrawal["amount"]))
                     )
                 need = first_withdrawal * prices
             income = sum(
@@ -185,7 +187,7 @@ def _simulate(plan: Plan, rets: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
                 0.0,
             )
             bal = bal - np.maximum(0, need - income)
-            alive &= bal > 0
+            alive &= bal >= -0.005
         bal = np.maximum(bal, 0.0)
         path[:, t] = bal
     return path, alive
