@@ -171,12 +171,16 @@ _ROTH = {
 
 
 def _roth(year: int) -> dict:
+    # Run only at import, building SHIPPED, so a mutation can't change it in force; its
+    # result is tested (test_every_year_ships_its_roth_phase_outs).
+    # pragma: no mutate start
     single, joint = _ROTH[year]
     return {
         "rothPhaseOutSingle": single,
         "rothPhaseOutJoint": joint,
         "rothPhaseOutSeparate": [0, 10000],
     }
+    # pragma: no mutate end
 
 
 _KEYS = (
