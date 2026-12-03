@@ -140,11 +140,13 @@ class Brokerage:
 
 
 def _figures(text: str) -> list[Decimal]:
-    """A position's figures: a bare whole number in a fund's name (*2045*) is not one, unless
-    the line has three or more numbers."""
+    """A position's figures, from where `_figures_start` puts them. A line of fewer than three
+    numbers none of which is written with a point or a comma has none: its numbers are a
+    fund's name's (*Target Retirement 2045 Trust*, its figures on the next line). Beside one
+    that is, the whole numbers are its whole shares (`Bond Fund 12 1,200.00`)."""
     raws = NUMBER.findall(text)
-    if len(raws) < 3:
-        raws = [r for r in raws if "." in r or "," in r]
+    if len(raws) < 3 and not any("." in r or "," in r for r in raws):
+        return []
     return _numbers(" ".join(raws))
 
 

@@ -428,18 +428,18 @@ def test_a_heading_is_a_line_of_60_characters_at_most_with_no_figures():
     assert brokerage._heading("Investments $25,000.00") is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a row's whole-share quantity is dropped when it has fewer than three "
-    "numbers",
-)
 def test_a_rows_whole_shares_beside_its_value_alone_are_its_quantity():
     """S1.3.3.8.2: a position's quantity. The whole numbers just before a row's first figure
     written with a point or a comma are its whole shares, as they are on a row of three; a row of
-    quantity and value reads both, as `Bond Fund 12.000 1,200.00` does."""
-    b = brokerage.parse(["Holdings", "Bond Fund 12 1,200.00"], TODAY)
+    quantity and value reads both, as `Bond Fund 12.000 1,200.00` does (#720). A fund's name's
+    own number still isn't one."""
+    b = brokerage.parse(
+        ["Holdings", "Bond Fund 12 1,200.00", "Target 2045 Fund 1,200.00", "Retirement 2045 Trust"],
+        TODAY,
+    )
     assert b.positions == [
-        brokerage.Position("Bond Fund", None, None, Decimal("12"), None, Decimal("1200.00"))
+        brokerage.Position("Bond Fund", None, None, Decimal("12"), None, Decimal("1200.00")),
+        brokerage.Position("Target 2045 Fund", None, None, None, None, Decimal("1200.00")),
     ]
 
 
