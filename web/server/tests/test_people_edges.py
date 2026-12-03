@@ -1077,7 +1077,8 @@ def test_within_a_generation_blood_comes_before_step_family_before_in_laws_befor
         ("parent", "grandparent", "aunt-uncle", "step-parent", "parent-in-law"),
         ("relative",),
     )  # fmt: skip
-    assert tree.KIN_ORDER == tuple(k for g in groups for k in g)
+    stated = tuple(k for g in groups for k in g)
+    assert stated == tree.KIN_ORDER
 
 
 def test_relations_alike_but_for_the_person_keep_one_order_whatever_order_the_rows_come_in(db):
@@ -1109,7 +1110,8 @@ def test_relations_alike_but_for_the_person_keep_one_order_whatever_order_the_ro
                 listed.append([(r.personId, r.key) for r in got if r.key in ("cousin", "friend")])
         finally:
             s.execute(text("PRAGMA reverse_unordered_selects = OFF"))
-        assert listed[0] == listed[1] == [
+        assert listed[0] == listed[1]
+        assert listed[0] == [
             (sams[0], "cousin"),
             (sams[1], "cousin"),
             (pals[0], "friend"),

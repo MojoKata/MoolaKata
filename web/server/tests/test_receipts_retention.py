@@ -3,6 +3,7 @@ sets the date and which the period, a gift's end, a document's account, a link t
 the days exactly on the bounds."""
 
 import datetime as dt
+from functools import partial
 
 import pytest
 from conftest import make_user, sign_in
@@ -188,13 +189,21 @@ def test_links_kept_as_long_are_named_by_a_stated_order_whatever_order_the_rows_
 
     back, ahead = in_both_row_orders(server, read)
     until = dt.date(2034, 6, 1)
-    assert back == ahead == [
-        retention.Retention("until", until, category="Groceries", years=3, link=later[1][1]),
-        retention.Retention("until", until, category="Fuel", years=3, link=by_name[1][1]),
-        retention.Retention("until", until, category="Groceries", years=3, link=by_id[1][1]),
+    assert back == ahead
+    kept_until = partial(retention.Retention, "until", until, years=3)
+    assert back == [
+        kept_until(category="Groceries", link=later[1][1]),
+        kept_until(category="Fuel", link=by_name[1][1]),
+        kept_until(category="Groceries", link=by_id[1][1]),
         retention.Retention("open", openWhat="the lot"),
-        retention.Retention("open", openWhat="the loan", category="Statements", years=3,
-                            link=open_by_id[1][1], document=True),  # fmt: skip
+        retention.Retention(
+            "open",
+            openWhat="the loan",
+            category="Statements",
+            years=3,
+            link=open_by_id[1][1],
+            document=True,
+        ),
     ]
 
 
