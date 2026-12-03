@@ -1,6 +1,7 @@
 """Projections at their edges (requirements S6): each input refused at its field (R3.11,
 S13.8.3), never an error out of the model."""
 
+import datetime as dt
 import itertools
 import json
 from decimal import Decimal
@@ -172,8 +173,12 @@ def test_a_savings_target_on_a_loan_alone_has_nothing_to_track(jane):
     loan = new_account(jane, name="Mortgage", type="mortgage")
     p = _saving(jane, "Pay it down", {"kind": "accounts", "ids": [loan["id"]]})
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
-    track = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    track = got["tracking"]
     assert track["status"] == "untracked" and track["points"] == []
+    # S13.8.2: its start of nothing is still an exact figure, written with its point.
+    start = got["result"]["start"]
+    assert isinstance(start, Decimal) and start == 0
 
 
 def test_a_retirement_reads_its_peoples_birth_years_live(jane):
@@ -184,7 +189,9 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
 
     p = made(_retire(jane, people=[{"personId": "@jim", "retireAge": 62}]))
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
-    assert p["result"]["answer"]["people"][0]["birthYear"] == 1980
+    assert p["result"]["answer"]["people"] == [
+        {"personId": jim["id"], "name": "Jim", "birthYear": 1980, "retireAge": 62}
+    ]
     assert p["result"]["answer"]["retireYear"] == 2042
     jim = saved(change(jane, "Persn", jim, birthYear=1983))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
@@ -198,6 +205,40 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
     refused(r, "inputs.people.0.birthYear")
+
+
+def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
+    """S6.2.1, R3.11: each person a retirement names is read live: one of a couple removed,
+    it is unready at that one, never worked out on the other alone; and one naming no one at
+    all asks for one person or a couple."""
+    from edits import remove
+
+    from moolakata.store.entities.projections import Projection
+
+    p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 62},
+                                   {"personId": "@jim", "retireAge": 62}]))  # fmt: skip
+    jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][1]['personId']}").json()
+    assert remove(jane, "Persn", jim).status_code == 200
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    gone = {"field": "inputs.people.1.personId", "message": "Choose who this is."}
+    assert got["unready"] == [gone]
+    assert got["answer"] is None
+    with server.db.tx(unscoped="test: a retirement naming no one") as s:
+        row = s.get(Projection, p["id"])
+        row.inputs = json.dumps({**json.loads(row.inputs), "people": []})
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
+    assert got["unready"] == [{"field": "inputs.people", "message": "One person, or a couple."}]
+
+
+def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
+    """S10.10, R3.11: a user's birth year is theirs to set, in their Profile; a person who
+    isn't a user has theirs set on Gifts › People."""
+    make_user(server, "john", sex="male")
+    r = _retire(sign_in(server, "john"))
+    refused(r, "inputs.people.0.birthYear")
+    assert r.json()["errors"][0]["message"] == (
+        "John's birth year isn't set: it is set in their Profile."
+    )
 
 
 @pytest.mark.parametrize(
@@ -230,10 +271,34 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, wor
     assert r.json()["errors"][0]["message"] == words
 
 
+@pytest.mark.parametrize(
+    ("inputs", "field"),
+    [
+        ({"startAge": 20, "until": {"age": 19}}, None),
+        ({"startAge": 20, "until": {"age": 20}}, "inputs.until.age"),
+        ({"until": {"date": "2027-08-31"}}, None),
+        ({"until": {"date": "2027-09-01"}}, "inputs.until.date"),
+    ],
+)  # fmt: skip
+def test_an_education_plans_saving_stops_before_its_own_school_start(jane, inputs, field):
+    """S6.1.2: an education goal's saving stops before school starts: at an age below the
+    plan's own age school starts, or on a date before the Sep 1 its first year starts."""
+    # Lisa is 18 in 2027, her first year of school at 18; at 20 it is 2029.
+    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+    who = {"kind": "person", "id": gift["personId"]}
+    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+             inputs={"beneficiary": who, **SPENT, **inputs})  # fmt: skip
+    if field is None:
+        made(r)
+    else:
+        refused(r, field)
+        assert r.json()["errors"][0]["message"] == "Before school starts."
+
+
 def test_a_savings_target_saves_until_a_household_persons_age(jane):
     """S6.1.2: a savings target's saving stops by its date, or earlier at a household
-    person's age, the year they reach it; their birth year is needed, and the age must come
-    before the date."""
+    person's age, the year they reach it; their birth year is needed, and the age must be
+    reached by the date's year."""
     lisa = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))["personId"]
     sam = made(make(jane, "GfPln", name="Sam Roe", sex="male"))["personId"]
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
@@ -246,6 +311,8 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     r = car({"age": 13, "personId": lisa})
     refused(r, "inputs.until.age")
     assert r.json()["errors"][0]["message"] == "Before the target date."
+    # An age is placed by its year: one reached in the target date's own year is taken.
+    made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
     refused(r, "inputs.until.personId")
     assert r.json()["errors"][0]["message"] == (
@@ -255,15 +322,79 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     # Lisa is 10 in 2028: nothing goes in from then.
     early = _median(jane, "savings", {**target, "until": {"age": 10, "personId": lisa}}, cash)
     assert early[2027 - 2026] == full[2027 - 2026] and early[-1] < full[-1]
+    # Lisa is 8 this year: an age already reached saves nothing more.
+    reached = _median(jane, "savings", {**target, "until": {"age": 8, "personId": lisa}}, cash)
+    assert reached == _median(jane, "savings", {**target, "monthly": 0}, cash)
 
 
-def test_an_until_date_is_a_date_in_the_future(jane):
-    for until, code in (({"date": ""}, "date-invalid"), ({"date": 2030}, "date-invalid"),
-                        ({"date": "2026-10-13"}, "date-past")):  # fmt: skip
-        refused(_retire(jane, until=until), "inputs.until.date", code)
-    r = _retire(jane, until={"date": "2200-01-01"})
-    refused(r, "inputs.until.date", "date-invalid")
-    assert r.json()["errors"][0]["message"] == "A date within 100 years."
+def test_a_savings_targets_persons_age_ends_its_saving_for_one_not_shown_them(server, jane):
+    """S6.1, S6.1.2: one shared a savings target whose saving stops at a household person's
+    age sees the results its owner does, the person's birth year read though they don't see
+    the person, never saving to the date as if no age were given."""
+    from edits import share
+
+    # Private: Jane's to see, never John's (S10.10.2).
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018, private=True))
+    lisa = lisa["id"]
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    target = {"target": 50000, "date": "2030-06-01", "monthly": 500, "fees": 0.1, **STILL}
+    p = made(make(jane, "Prjct", name="Car", goal="savings", builtOn=cash,
+                  inputs={**target, "until": {"age": 10, "personId": lisa}}))  # fmt: skip
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    assert johns.get(f"/ui/api/persons/{lisa}").status_code == 404
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    assert theirs["result"]["percentiles"] == p["result"]["percentiles"]
+
+
+def test_saving_to_a_date_already_reached_saves_nothing_more():
+    """S6.1.2: an end of saving on a date reached since the projection was saved (a save
+    refuses one not in the future) saves nothing more, the date's own day included; a date
+    ahead saves up to it, the part of its last year counting, never past the default."""
+    from moolakata.projections import _until
+
+    today = dt.date(2026, 10, 13)
+    for when in ("2026-10-13", "2026-10-12", "2025-01-01"):
+        assert _until({"date": when}, 3, 1.0, today, None) == (0, 1.0), when
+    years, part = _until({"date": "2028-04-13"}, 3, 1.0, today, None)
+    assert years == 2 and part == pytest.approx(0.5, abs=0.01)
+    assert _until({"date": "2032-01-01"}, 3, 0.5, today, None) == (3, 0.5)
+
+
+@pytest.mark.parametrize(
+    ("date", "code", "words"),
+    [
+        ("", "date-invalid", "A date."),
+        (2030, "date-invalid", "A date."),
+        ("someday", "date-invalid", "A date."),
+        ("2026-10-13", "date-past", "A date in the future."),
+        ("2127-01-01", "date-invalid", "A date within 100 years."),
+        ("2200-01-01", "date-invalid", "A date within 100 years."),
+    ],
+)  # fmt: skip
+def test_an_until_date_is_a_date_in_the_future(jane, date, code, words):
+    """S6.1.2, S6.4, R3.11: an end of saving on a date is a date after today, in a year at
+    most 100 on (today is in 2026), each refusal saying which."""
+    r = _retire(jane, until={"date": date})
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert got == [("inputs.until.date", code, words)]
+
+
+def test_an_until_date_100_years_on_is_taken(jane):
+    """S6.4: a year 100 on from today's is within the 100 years, for an end of saving as for
+    its target's date."""
+    r = make(jane, "Prjct", name="Far", goal="savings", builtOn=TYPED,
+             inputs={"target": 1000, "date": "2126-12-31", **SPENT,
+                     "until": {"date": "2126-01-01"}})  # fmt: skip
+    assert made(r)["inputs"]["until"] == {"date": "2126-01-01"}
+
+
+def test_an_until_age_of_0_is_taken(jane):
+    """S6.1.2: an end of saving at an age is one from 0 to 120: at 0 its saving is over."""
+    p = made(_retire(jane, until={"age": 0, "person": 0}))
+    assert p["inputs"]["until"] == {"age": 0, "person": 0}
 
 
 @pytest.mark.parametrize(
@@ -305,14 +436,20 @@ def test_a_retirement_age_is_whole_years(jane):
         ({"date": "2030-01-01"}, "inputs.target", "input-invalid", "Zero or more."),
         ({"target": 1000, "date": "someday", "until": {"date": "2029-01-01"}}, "inputs.date",
          "date-invalid", "A date."),
+        ({"target": 1000, "date": "someday", "until": {"age": 50, "personId": "@jim"}},
+         "inputs.date", "date-invalid", "A date."),
+        ({"target": 1000, "until": {"date": "2029-01-01"}}, "inputs.date", "date-invalid",
+         "A date."),
+        ({"target": 1000, "date": 20300101, "until": {"date": "2029-01-01"}}, "inputs.date",
+         "date-invalid", "A date."),
     ],
 )  # fmt: skip
 def test_a_savings_target_is_an_amount_by_a_date_given(jane, inputs, field, code, words):
     """S6.2.3, R3.11: a savings target's amount and date are each given, never read as 0 or
     three years on; a target date that isn't one is refused at it, and an end of saving
-    against it waits for it."""
+    against it waits for it, a person's age too."""
     r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
-             inputs={**SPENT, **inputs})  # fmt: skip
+             inputs=_named(jane, {**SPENT, **inputs}))  # fmt: skip
     refused(r, field, code)
     assert r.json()["errors"][0]["message"] == words
 
@@ -421,6 +558,106 @@ def test_what_it_is_built_on_names_ids(jane, built):
     assert [e["field"] for e in r.json()["errors"]] == ["builtOn"]
 
 
+SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
+
+
+@pytest.mark.parametrize(
+    ("given", "field", "code", "words"),
+    [
+        ({"name": ""}, "name", "name-invalid", "Enter a name of up to 80 characters."),
+        ({"name": "x" * 81}, "name", "name-invalid", "Enter a name of up to 80 characters."),
+        ({"goal": "moon"}, "goal", "goal-invalid", "Retirement, education or a savings target."),
+        ({"builtOn": {"kind": "loan"}}, "builtOn", "built-on-invalid",
+         "Choose what it is built on."),
+        ({"builtOn": {**TYPED, "amount": "lots"}}, "builtOn.amount", "amount-invalid",
+         "An amount."),
+        ({"builtOn": {**TYPED, "allocation": {}}}, "builtOn.allocation", "allocation-invalid",
+         "Each class's share from 0 to 100, some of it held."),
+        ({"builtOn": {"kind": "portfolio", "id": 5}}, "builtOn", "portfolio-unknown",
+         "Choose a portfolio."),
+        ({"builtOn": {"kind": "portfolio", "id": "Prtfl_none"}}, "builtOn",
+         "portfolio-unknown", "Choose a portfolio."),
+        ({"builtOn": {"kind": "accounts", "ids": []}}, "builtOn", "accounts-unknown",
+         "Choose accounts."),
+    ],
+    ids=["blank-name", "long-name", "goal", "kind", "amount", "mix", "portfolio-id",
+         "portfolio-unknown", "accounts"],
+)  # fmt: skip
+def test_a_projections_name_goal_and_backing_are_refused_at_their_field_saying_what_to_give(
+    jane, given, field, code, words
+):
+    """R3.11, S13.8.3: a name, goal or what it is built on that isn't one is refused at its
+    field, its words saying what is wanted there."""
+    body = {"name": "Car", "goal": "savings", "builtOn": TYPED, "inputs": SAVING} | given
+    r = make(jane, "Prjct", **body)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (field, code, words)
+    ]
+
+
+def test_a_projections_name_is_up_to_80_characters(jane):
+    p = made(make(jane, "Prjct", name="x" * 80, goal="savings", builtOn=TYPED, inputs=SAVING))
+    assert p["name"] == "x" * 80
+
+
+def test_a_person_a_retirement_names_stays_though_its_owner_no_longer_sees_them(server, jane):
+    """R3.14: a person a retirement already names stays named when its owner can no longer
+    see them (made private by whoever added them); its other fields still change at Save."""
+    make_user(server, "john")
+    johns = sign_in(server, "john")
+    jim = made(make(johns, "Persn", name="Jim", sex="male", birthYear=1980))
+    p = made(_retire(jane, people=[{"personId": jim["id"], "retireAge": 62}]))
+    saved(change(johns, "Persn", jim, private=True))
+    assert jane.get(f"/ui/api/persons/{jim['id']}").status_code == 404
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    after = saved(change(jane, "Prjct", got, name="Retire again"))
+    assert after["inputs"]["people"] == [{"personId": jim["id"], "retireAge": 62}]
+
+
+def test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is(server, jane):
+    """S6.2.1, S10.10.2: a retirement names a household person its owner sees; one private to
+    whoever added them, not named in it already, is refused at who it is (R3.14 keeps only
+    one it named)."""
+    lisa = made(make(jane, "Persn", name="Lisa", sex="female", birthYear=1980, private=True))
+    make_user(server, "john")
+    r = _retire(sign_in(server, "john"), people=[{"personId": lisa["id"], "retireAge": 62}])
+    refused(r, "inputs.people.0.personId")
+    assert r.json()["errors"][0]["message"] == "Choose who this is."
+
+
+def test_no_withdrawal_given_is_the_4_percent_rule_and_taken(jane):
+    """S6.2.1: a retirement's withdrawal left blank is the 4% rule, the one group of figures
+    that may be; any other blank group is refused."""
+    assert made(_retire(jane, withdrawal=None))["inputs"]["withdrawal"] is None
+    refused(_retire(jane, contribution=None), "inputs.contribution")
+
+
+@pytest.mark.parametrize("share", [1, 0.5])
+def test_a_typed_mix_is_shares_of_the_whole_so_any_share_held_is_all_of_it(jane, share):
+    """S6.4.2.2: a typed amount's mix adds up to more than nothing and is read as shares of
+    its whole: one class held at any share is the whole of it."""
+    p = made(_retire(jane, {**TYPED, "allocation": {"cash": share}}))
+    assert p["result"]["weights"] == {"cash": Decimal(1)}
+
+
+def test_a_figures_path_reads_a_groups_key_and_a_lists_place_never_past_its_end():
+    """A figure's path names a key of a group, a digit one too, or a place in a list; a place
+    past a list's end, or a word in one, names nothing: missing, so refused when asked for."""
+    from moolakata.ui.projections import _num
+
+    e = []
+    _num({"a": {"0": 5}}, "a.0", 0, 10, e, "Ten or less.", asked=True)
+    _num({"a": [5]}, "a.0", 0, 10, e, "Ten or less.", asked=True)
+    assert e == []
+    for path in ("a.1", "a.x"):
+        _num({"a": [5]}, path, 0, 10, e, "Ten or less.", asked=True)
+    assert [(x.field, x.code, x.message) for x in e] == [
+        ("inputs.a.1", "input-invalid", "Ten or less."),
+        ("inputs.a.x", "input-invalid", "Ten or less."),
+    ]
+
+
 def test_the_inputs_the_form_sends_are_taken(jane):
     r = _retire(jane, withdrawal={"method": "fixed", "amount": 60000},
                 overrides={"inflation": 3, "classes": {"bonds": {"return": 3.5}}},
@@ -441,7 +678,7 @@ def _in_cents(xs) -> bool:
     return all(Decimal(str(x)) == Decimal(str(x)).quantize(Decimal("0.01")) for x in xs)
 
 
-def _bitcoin(server, closes=(("2026-10-12", "100000"),)):
+def _bitcoin(server, closes=(("2026-10-12", "100000"),), symbol="BTC"):
     """Bitcoin, with its stored daily closes (S4.6)."""
     import datetime as dt
 
@@ -451,7 +688,7 @@ def _bitcoin(server, closes=(("2026-10-12", "100000"),)):
 
     iid = ids.new_id("Instr")
     with server.db.tx(unscoped="test") as s:
-        s.add(Instrument(id=iid, symbol="BTC", name="Bitcoin", instrumentClass="crypto"))
+        s.add(Instrument(id=iid, symbol=symbol, name="Bitcoin", instrumentClass="crypto"))
         for day, close in closes:
             s.add(Price(instrumentId=iid, date=dt.date.fromisoformat(day), close=Decimal(close),
                         source="test"))  # fmt: skip
@@ -506,6 +743,18 @@ def test_a_baseline_is_kept_in_cents(server, jane):
     with server.db.read(unscoped="test") as s:
         base = json.loads(s.get(Projection, p["id"]).baseline)
     assert all(_in_cents(base[k]) for k in ("p10", "p50", "p90"))
+
+
+def test_a_baseline_is_its_fans_years_median_and_band_as_made_active(server, jane):
+    """S6.7.2: making a projection active keeps its median path and its 10th-90th band, year
+    by year, as its fan stood that day; tracking sends it out whole, with that day, untracked
+    (a typed amount) as tracked."""
+    p = made(_retire(jane))
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    fan = p["result"]["percentiles"]
+    base = {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"], "p90": fan["90"]}
+    assert t == {"status": "untracked", "points": [], "baseline": base, "since": "2026-10-13"}
 
 
 def test_the_bitcoin_grows_as_the_model_does_in_the_same_year(server, jane, closes):
@@ -567,6 +816,15 @@ def test_compare_models_draws_the_price_history_behind_the_paths(server, jane, c
     ark = next(r for r in v["rows"] if r["model"] == "ark")
     assert ark["path"][0] == [2026, 98000]
     assert not _stack(jane, "ark")["result"]["noBitcoinPrice"]
+
+
+def test_bitcoin_is_kept_as_btc_or_btc_usd(server, jane, closes):
+    """S6.3.1.1: bitcoin's closes are its own under either symbol a price source keeps it
+    by."""
+    _bitcoin(server, closes=(("2026-10-12", "98000.25"),), symbol="BTC-USD")
+    v = jane.get("/ui/api/bitcoin-models").json()
+    close = Decimal("98000.25")
+    assert (v["price"], v["history"]) == (close, [["2026-10-12", close]])
 
 
 @pytest.mark.parametrize(
@@ -642,9 +900,11 @@ def test_a_cases_path_grows_from_its_first_year():
 
 
 @pytest.mark.parametrize("value", [[4], [4, 31], [13, 1], [0, 15], [4.5, 15], [2, 29],
-                                   [4, 15, 1], [float("nan"), 15]])  # fmt: skip
+                                   [4, 15, 1], [float("nan"), 15], [float("inf"), 15],
+                                   [True, 15], 415])  # fmt: skip
 def test_a_federal_due_date_is_a_month_and_a_day(value):
-    """S16.11, S8.15.3: a corrected federal due date is a real month and day of any year."""
+    """S16.11, S8.15.3, R3.11: a corrected federal due date is a real month and day of any
+    year: a list of two numbers, never a yes or no or an infinity."""
     from moolakata.projections import taxtables
 
     with pytest.raises(taxtables.Invalid, match="a month and a day"):
@@ -661,8 +921,12 @@ def test_a_roth_phase_out_is_two_amounts_the_end_above_the_start(value):
     from moolakata.projections import taxtables
 
     for key in ("rothPhaseOutSingle", "rothPhaseOutJoint", "rothPhaseOutSeparate"):
-        with pytest.raises(taxtables.Invalid, match="two amounts, where it starts and where"):
+        with pytest.raises(taxtables.Invalid) as e:
             taxtables.check(key, value)
+        # The admin reads it at the field (S16.11).
+        assert str(e.value) == (
+            "two amounts, where it starts and where it ends, the end above the start"
+        )
         assert taxtables.check(key, [0, 10000]) == [0, 10000]
 
 
@@ -687,6 +951,29 @@ def test_every_year_ships_its_roth_phase_outs(year, single, joint):
     assert {"rothPhaseOutSingle", "rothPhaseOutJoint", "rothPhaseOutSeparate"} <= {
         x.key for x in taxtables.of_year(year)
     }
+
+
+def test_a_year_outside_the_tables_takes_the_nearest_shipped():
+    """S16.11: a year the tables don't reach yet takes the latest shipped; one before them
+    the earliest; a shipped year its own."""
+    from moolakata.projections import taxtables
+
+    first, last = taxtables.years()[0], taxtables.years()[-1]
+    assert (first, last) == (2016, 2026)
+    assert [taxtables._year(y) for y in (1990, 2015, 2016, 2020, 2026, 2027)] == [
+        2016, 2016, 2016, 2020, 2026, 2026,
+    ]  # fmt: skip
+
+
+def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(server):
+    """S16.11: a past year has its own tax figures; one only later years ship (the college
+    costs, the metal per share) is the earliest shipped, not the latest."""
+    from moolakata.projections import taxtables
+
+    with server.db.read(unscoped="test: a past year's figures") as s:
+        f = taxtables.figures(s, 2020)
+    assert f["iraLimit"] == taxtables.SHIPPED[2020]["iraLimit"] == 6000
+    assert (f["collegePublic"], f["slvOzPerShare"]) == (26000, 0.8634)  # 2025's, not 2026's
 
 
 @pytest.mark.parametrize("key", ["iraLimit", "collectablesRate", "rmdAge", "btcArk2030"])
@@ -720,6 +1007,7 @@ def test_a_correction_is_of_its_figures_kind(key, value, words):
     with pytest.raises(taxtables.Invalid) as e:
         taxtables.check(key, value)
     assert str(e.value) == words
+    assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
     assert taxtables.check("collectablesRate", 100) == 100
     assert taxtables.check("btcArk2030", [1, 2.5, 3]) == [1, 2.5, 3]
 
@@ -768,12 +1056,22 @@ def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client
         ("etf", "BND", "Total Bond Market", "bonds"),
         ("etf", "VXUS", "Total International", "intlStocks"),
         ("stock", "AAPL", "Apple", "usStocks"),
+        # A bond is a bond by its class, though its name is its issuer's.
+        ("bond", "037833DX5", "Apple Inc 3.85% 05/04/2043", "bonds"),
+        # A fund's name alone says what it holds, its symbol on no list ...
+        ("etf", "XLRE", "Real Estate Select Sector SPDR", "realEstate"),
+        ("etf", "IUSB", "iShares Core Total USD Bond Market", "bonds"),
+        ("etf", "SCHF", "Schwab International Equity", "intlStocks"),
+        # ... and a symbol on a list alone, its name saying nothing.
+        ("etf", "VNQ", "Vanguard Index Funds", "realEstate"),
+        ("etf", "BND", "Vanguard Index Funds", "bonds"),
+        ("etf", "VXUS", "Vanguard Index Funds", "intlStocks"),
     ],
 )
 def test_a_holding_grows_by_its_class(cls, symbol, name, grows):
     """S6.4.2.2: cash and money-market funds are cash, bonds and bond funds bonds, crypto
     crypto, metals metals; an option isn't grown; other funds and shares are US stocks unless
-    their name says international or real estate."""
+    their name, or the symbol of a fund known by it, says international, bonds or real estate."""
     from moolakata.projections import asset_class
     from moolakata.store.entities.accounts import Instrument
 
@@ -781,9 +1079,167 @@ def test_a_holding_grows_by_its_class(cls, symbol, name, grows):
     assert asset_class(inst) == grows
 
 
-def test_tracking_follows_only_what_a_projection_grows(server, jane):
-    """S6.4.2.2, S6.7.3: tracking counts what the start counted: cash, and a metal item at its
-    value; a loan isn't drawn on, so it is left out of both."""
+def test_a_typed_amount_grows_by_its_own_mix_60_40_unless_set():
+    """S6.4.2.2: a typed amount gives its own mix, 60/40 US stocks and bonds unless set, its
+    shares taken of their sum; it names no coins, so its crypto is taken as bitcoin (S6.3.1)."""
+    from moolakata.projections import built_on
+
+    unset = built_on(None, "Users_x", {"kind": "typed", "amount": "1000"})
+    assert (unset.value, unset.weights, unset.accounts, unset.label, unset.bitcoin) == (
+        Decimal("1000"),
+        {"usStocks": 0.6, "bonds": 0.4},
+        [],
+        "an amount typed",
+        Decimal("0.00"),
+    )
+    mix = {"usStocks": 3, "crypto": 1}
+    own = built_on(None, "Users_x", {"kind": "typed", "amount": "1000", "allocation": mix})
+    assert (own.weights, own.bitcoin) == ({"usStocks": 0.75, "crypto": 0.25}, Decimal("250.00"))
+
+
+def _built_on_held(monkeypatch, held: dict, instruments: list):
+    """What a projection is built on over accounts holding `held` (account id: its parts, in
+    the order valuation gives them), its securities' instruments looked up from
+    `instruments`."""
+    from types import SimpleNamespace
+
+    from moolakata import projections
+
+    accounts = [SimpleNamespace(id=aid, type="brokerage") for aid in held]
+    found = {i.id: i for i in instruments}
+    monkeypatch.setattr(projections, "_accounts", lambda s, u, spec: (accounts, "Mine"))
+    monkeypatch.setattr(projections, "repo", SimpleNamespace(load=lambda s, a: a))
+    parts = SimpleNamespace(parts=lambda s, ledger, investing: held[ledger.id])
+    monkeypatch.setattr(projections, "valuation", parts)
+    s = SimpleNamespace(get=lambda entity, ident: found.get(ident))
+    return projections.built_on(s, "Users_x", {"kind": "accounts", "ids": list(held)})
+
+
+def test_accounts_grow_by_what_they_hold_and_name_what_they_leave_out(monkeypatch):
+    """S6.4.2.2: the start is what is grown, the mix each class's share of the classes worth
+    more than nothing (a class worth a few cents counts); a loan and options are left out,
+    the loan named, each account's options counted as one line, its values summed; a holding
+    with no price counts nothing and the rest of its account still counts. S6.3.1: the
+    bitcoin is the coins held as crypto, in every account, never another coin or a fund
+    listed as BTC."""
+    from moolakata.store.entities.accounts import Instrument
+    from moolakata.valuation import Part, Position
+
+    def inst(ident, cls, symbol):
+        return Instrument(id=ident, symbol=symbol, name=symbol, instrumentClass=cls)
+
+    instruments = [
+        inst("Instr_btc", "crypto", "BTC"),
+        inst("Instr_eth", "crypto", "ETH"),
+        inst("Instr_fund", "etf", "BTC"),  # a bitcoin fund: grown as a fund, not as coins
+        inst("Instr_bond", "bond", "037833DX5"),
+        inst("Instr_aapl", "stock", "AAPL"),
+    ]
+
+    def held(name, value, ident=None):
+        pos = Position(ident, Decimal(1), None, None) if ident else None
+        return Part("security", name, None if value is None else Decimal(value), pos)
+
+    on = _built_on_held(
+        monkeypatch,
+        {
+            "Acct_a": [
+                Part("option", "AAPL call", Decimal("300")),
+                Part("cash", "Cash", Decimal("0.50")),
+                Part("option", "MSFT put", Decimal("200")),
+                held("Apple", None, "Instr_aapl"),  # no price
+                held("Bitcoin", "1000", "Instr_btc"),
+                held("Ether", "900", "Instr_eth"),
+                held("Bitcoin Mini Trust", "99.50", "Instr_fund"),
+                held("Defaulted bond", "0", "Instr_bond"),  # bonds worth nothing
+                Part("loan", "Margin loan", Decimal("-50")),
+            ],
+            "Acct_b": [
+                Part("option", "SPY call", Decimal("40")),
+                held("Bitcoin", "2000", "Instr_btc"),
+            ],
+        },
+        instruments,
+    )
+    assert (on.value, on.weights, on.bitcoin) == (
+        Decimal("4000.00"),
+        {"cash": 0.000125, "crypto": 0.975, "usStocks": 0.024875},
+        Decimal("3000"),
+    )
+    assert on.leftOut == [
+        ("Acct_a", "2 option positions", Decimal("500")),
+        ("Acct_a", "Margin loan", Decimal("-50")),
+        ("Acct_b", "1 option position", Decimal("40")),
+    ]
+
+
+def test_accounts_with_nothing_grown_start_from_nothing_held_as_cash(monkeypatch):
+    """S6.4.2.2: accounts holding only what a projection leaves out start from nothing, their
+    mix all cash, never no mix at all."""
+    from moolakata.valuation import Part
+
+    on = _built_on_held(monkeypatch, {"Acct_a": [Part("loan", "Mortgage", Decimal("-9000"))]}, [])
+    assert (on.value, on.weights, on.bitcoin) == (Decimal(0), {"cash": 1.0}, Decimal(0))
+
+
+def _closed(server, account_id: str, closes: dict[str, str]) -> None:
+    """Closes on Oct 12 for the instruments an account trades, by their symbols."""
+    import datetime as dt
+
+    from moolakata.store.entities.accounts import Instrument, Transaction
+    from moolakata.store.entities.prices import Price
+
+    with server.db.tx(unscoped="test: closes for an account's instruments") as s:
+        rows = s.query(Instrument).join(Transaction, Transaction.instrumentId == Instrument.id)
+        by_symbol = {i.symbol: i for i in rows.filter(Transaction.accountId == account_id)}
+        for symbol, close in closes.items():
+            s.add(Price(id=new_id("Price"), instrumentId=by_symbol[symbol].id,
+                        date=dt.date(2026, 10, 12), close=Decimal(close), source="test",
+                        fetchedAt=clock.now()))  # fmt: skip
+
+
+def test_tracking_follows_only_what_a_projection_grows(server, jane, closes):
+    """S6.4.2.2, S6.7.3: tracking counts what the start counted: cash, a security at its
+    close, and a metal item at its value; an option, a home and a loan aren't drawn on, so
+    they are left out of both, though each has a value."""
+    from edits import option_trade, terms
+    from test_accounts import add, new_account
+    from test_assets import item
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    add(jane, brk["id"], "10000.00", "2026-10-01")
+    add(jane, brk["id"], "-1000.00", "2026-10-01", kind="buy", symbol="VTI", quantity="10",
+        price="100")  # fmt: skip
+    saved(option_trade(jane, brk["id"], "2026-10-01", "buy-to-open", "msft", "call", "480",
+                       "2026-11-20", "1", "5.00"))  # fmt: skip
+    _closed(server, brk["id"], {"VTI": "110", "MSFT 20NOV26 480 C": "7.00"})
+    metals = new_account(jane, name="Metals", type="precious-metals")
+    item(jane, metals["id"], name="Silver bar", valuation="spot", metal="silver",
+         unitWeight="100", weightUnit="ozt", purity=".999", costBasis="2800")  # fmt: skip
+    home = new_account(jane, name="Home", type="real-estate")
+    item(jane, home["id"], name="House", costBasis="300000")
+    loan = new_account(jane, name="Car loan", type="auto-loan")
+    saved(terms(jane, loan["id"], principal="20000", startDate="2026-01-01", termMonths=60,
+                rate="6"))  # fmt: skip
+    ids_ = [cash["id"], brk["id"], metals["id"], home["id"], loan["id"]]
+    p = made(make(jane, "Prjct", name="House", goal="savings",
+                  builtOn={"kind": "accounts", "ids": ids_},
+                  inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
+    # Cash 1000 and 8500, the shares 1100 at their close, the silver 2800.
+    assert p["result"]["start"] == Decimal("13400.00")
+    assert {x["name"] for x in p["result"]["leftOut"]} >= {"House", "Car loan"}
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert t["points"] == [["2026-10-13", Decimal("13400.00")]] and t["status"] == "on track"
+
+
+@pytest.mark.parametrize(("span", "step"), [(3, 1), (120, 2), (151, 2)])
+def test_tracking_draws_a_point_every_step_of_its_span_and_its_last_day(server, jane, span, step):
+    """S6.7.3: tracking draws about 60 points however long it has run: one every step of days
+    from the day it was made active, a whole number of days a sixtieth of its span and a day at
+    least, of every account alike, and always its last day."""
     from test_accounts import add, new_account
     from test_assets import item
 
@@ -792,15 +1248,18 @@ def test_tracking_follows_only_what_a_projection_grows(server, jane):
     metals = new_account(jane, name="Metals", type="precious-metals")
     item(jane, metals["id"], name="Silver bar", valuation="spot", metal="silver",
          unitWeight="100", weightUnit="ozt", purity=".999", costBasis="2800")  # fmt: skip
-    loan = new_account(jane, name="Car loan", type="auto-loan")
-    ids_ = [cash["id"], metals["id"], loan["id"]]
     p = made(make(jane, "Prjct", name="House", goal="savings",
-                  builtOn={"kind": "accounts", "ids": ids_},
+                  builtOn={"kind": "accounts", "ids": [cash["id"], metals["id"]]},
                   inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
-    assert p["result"]["start"] == Decimal("3800.00")
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
-    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
-    assert t["points"][-1][1] == Decimal("3800.00") and t["status"] == "on track"
+    # 3 days on, every day; 120 days on, every second, as 151 days on (151 // 60 = 2); then
+    # the last.
+    clock.fix(T0 + dt.timedelta(days=span))
+    t = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    first = T0.date()
+    want = [first + dt.timedelta(days=k) for k in (*range(0, span, step), span)]
+    assert [d for d, _ in t["points"]] == [d.isoformat() for d in want]
+    assert {v for _, v in t["points"]} == {Decimal("3800.00")}
 
 
 def test_tracking_with_the_account_gone_has_nothing_to_draw(server, jane):
@@ -825,6 +1284,202 @@ def test_tracking_with_the_account_gone_has_nothing_to_draw(server, jane):
     assert got["status"] == "untracked"
     (plan,) = jane.get("/ui/api/dashboard/plans").json()["items"]
     assert (plan["status"], plan["actual"], plan["baseline"]) == ("untracked", [], [])
+
+
+def _held_still(c, ids: list[str]) -> dict:
+    """A savings target made active on the accounts, their cash neither growing nor varying,
+    at no fees and nothing more saved: its baseline stays at its start, every year."""
+    still = {"overrides": {"classes": {"cash": {"return": 0, "volatility": 0}}}}
+    p = made(make(c, "Prjct", name="House", goal="savings",
+                  builtOn={"kind": "accounts", "ids": ids},
+                  inputs={"target": 50000, "date": "2030-01-01", "monthly": 0, "fees": 0,
+                          **still}))  # fmt: skip
+    assert c.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    return p
+
+
+def _baseline(p: dict) -> dict:
+    fan = p["result"]["percentiles"]
+    return {"years": p["result"]["years"], "p10": fan["10"], "p50": fan["50"], "p90": fan["90"]}
+
+
+@pytest.mark.parametrize(
+    ("move", "status"),
+    [("-20.00", "on track"), ("20.00", "on track"), ("-20.01", "behind"), ("20.01", "ahead")],
+    ids=["on-its-10th", "on-its-90th", "below", "above"],
+)  # fmt: skip
+def test_tracking_is_on_track_inside_its_band_and_on_its_edges(server, jane, move, status):
+    """S6.7.3: the balance on its last day is behind below the band, ahead above it, and on
+    track inside it, on either edge too. A baseline held at $1,000 has the band's floor, 2% of
+    it either way: $980 to $1,020. Tracking sends its points, its band to the cent, its
+    baseline and the day it was made active, whole."""
+    from test_accounts import add, new_account
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    p = _held_still(jane, [cash["id"]])
+    clock.fix(T0 + dt.timedelta(days=1))
+    c = sign_in(server, "jane")
+    add(c, cash["id"], move, "2026-10-14")
+    band = [Decimal("980.00"), Decimal("1000.00"), Decimal("1020.00")]
+    days = ["2026-10-13", "2026-10-14"]
+    assert c.get(f"/ui/api/projections/{p['id']}").json()["tracking"] == {
+        "status": status,
+        "points": [[days[0], Decimal("1000.00")], [days[1], Decimal("1000.00") + Decimal(move)]],
+        "band": [[d, *band] for d in days],
+        "baseline": _baseline(p),
+        "since": "2026-10-13",
+    }
+
+
+@pytest.mark.parametrize(
+    ("start", "move", "band", "status"),
+    [
+        ("1.00", "-0.50", ("0.49", "0.50", "0.51"), "on track"),
+        ("1000.00", "-1000.00", ("980.00", "1000.00", "1020.00"), "behind"),
+        (None, "100.00", ("0.00", "0.00", "0.00"), "ahead"),
+    ],
+    ids=["halved", "spent", "from-nothing"],
+)
+def test_tracking_anchors_its_band_on_its_first_days_balance(jane, start, move, band, status):
+    """S6.7.3: money that moves later on the day a projection is made active moves its start,
+    so its band is the baseline scaled by that day's balance over the baseline's start: a
+    dollar halved that day halves it. With nothing at either end there is nothing to scale
+    by, and the band stays as made: all of it spent that day is behind it, and money in on a
+    projection made active on nothing is ahead of it."""
+    from test_accounts import add, new_account
+
+    cash = new_account(jane, name="Savings", type="savings")
+    if start:
+        add(jane, cash["id"], start, "2026-10-01")
+    p = _held_still(jane, [cash["id"]])
+    add(jane, cash["id"], move, "2026-10-13")
+    t = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    balance = Decimal(start or 0) + Decimal(move)
+    assert (t["status"], t["points"]) == (status, [["2026-10-13", balance]])
+    assert t["band"] == [["2026-10-13", *(Decimal(x) for x in band)]]
+
+
+def test_a_viewer_sees_the_sum_of_the_accounts_shared_with_them_and_shared_all_the_whole(
+    server, jane
+):
+    """S6.1: one shared an active projection and two of its three accounts sees its status
+    and the balance of those two together, with no band; shared the third too, its tracking
+    as its owner sees it."""
+    from edits import share
+    from test_accounts import add, new_account
+
+    accts = []
+    for name, amount in (("A", "1000.00"), ("B", "2000.00"), ("C", "4000.00")):
+        accts.append(new_account(jane, name=name, type="savings"))
+        add(jane, accts[-1]["id"], amount, "2026-10-01")
+    p = made(make(jane, "Prjct", name="House", goal="savings",
+                  builtOn={"kind": "accounts", "ids": [a["id"] for a in accts]},
+                  inputs={"target": 50000, "date": "2030-01-01", **SPENT}))  # fmt: skip
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    john = make_user(server, "john")
+    for kind, item in (("projection", p["id"]), ("account", accts[0]["id"]),
+                       ("account", accts[1]["id"])):  # fmt: skip
+        assert share(jane, kind, item, users={john.id: "read"}).status_code == 200
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert mine["points"] == [["2026-10-13", Decimal("7000.00")]] and mine["band"]
+    theirs = sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert theirs == {
+        "status": mine["status"],
+        "points": [["2026-10-13", Decimal("3000.00")]],
+        "band": [],
+        "baseline": _baseline(p),
+        "since": "2026-10-13",
+        "partial": True,
+    }
+    assert share(jane, "account", accts[2]["id"], users={john.id: "read"}).status_code == 200
+    assert sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()["tracking"] == mine
+
+
+def test_the_baselines_band_on_a_day_is_a_straight_line_between_its_yearly_points():
+    """S6.7.3: the baseline keeps a point a year (365.25 days); on a day between two, its
+    10th, median and 90th are each on the straight line between them, and four years on, its
+    last point. Points that double each year tell a line between the wrong two apart."""
+    from moolakata.projections import _on_baseline
+
+    base = {"p10": [10, 20, 40, 80, 160], "p50": [100, 200, 400, 800, 1600],
+            "p90": [1000, 2000, 4000, 8000, 16000]}  # fmt: skip
+    start = dt.date(2026, 1, 1)
+    assert _on_baseline(base, start, start) == (10, 100, 1000)
+    # 548 days: a year and 0.50034 of the second; 1,278 days: three and 0.49897 of the last.
+    f = 548 / 365.25 - 1
+    want = (20 + 20 * f, 200 + 200 * f, 2000 + 2000 * f)
+    assert _on_baseline(base, start, start + dt.timedelta(days=548)) == pytest.approx(want)
+    f = 1278 / 365.25 - 3
+    want = (80 + 80 * f, 800 + 800 * f, 8000 + 8000 * f)
+    assert _on_baseline(base, start, start + dt.timedelta(days=1278)) == pytest.approx(want)
+    # 1,461 days, a leap day among them, is four years to the day.
+    assert _on_baseline(base, start, dt.date(2030, 1, 1)) == (160, 1600, 16000)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a savings target's last baseline point is at its date, a part year "
+    "on, but the band places it a whole year on",
+)
+@pytest.mark.parametrize("day", [dt.date(2027, 6, 30), dt.date(2027, 7, 1)])
+def test_a_savings_targets_band_reaches_its_last_point_on_its_date(server, jane, day):
+    """S6.7.3, S6.4: a savings target's fan ends on its date, the last year counting only its
+    part up to it, so the band runs straight from the point before to that last point,
+    reaching it on the date. Made active on Oct 13, 2026 for Jul 1, 2027 (261 days), cash
+    growing 10% a year without spread: its median on Jul 1 is the last point, on Jun 30 260/261
+    of the way there, the band the 2% floor either side."""
+    from test_accounts import add, new_account
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    steady = {"overrides": {"classes": {"cash": {"return": 10, "volatility": 0}}}}
+    p = made(make(jane, "Prjct", name="Car", goal="savings",
+                  builtOn={"kind": "accounts", "ids": [cash["id"]]},
+                  inputs={"target": 50000, "date": "2027-07-01", "monthly": 0, "fees": 0,
+                          **steady}))  # fmt: skip
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    p50 = [Decimal(v) for v in _baseline(p)["p50"]]
+    assert len(p50) == 2 and p50[1] > p50[0]
+    clock.fix(dt.datetime(day.year, day.month, day.day, 12, tzinfo=dt.UTC))
+    t = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    mid = p50[0] + (p50[1] - p50[0]) * (day - T0.date()).days / 261
+    want = (mid * Decimal("0.98"), mid, mid * Decimal("1.02"))
+    got = t["band"][-1]
+    assert got[0] == day.isoformat()
+    assert all(abs(g - w) <= Decimal("0.01") for g, w in zip(got[1:], want, strict=True)), got
+
+
+@pytest.mark.parametrize(
+    ("moves", "status", "alerted"),
+    [
+        ([("-60000.00", "2026-10-20"), ("60000.00", "2026-11-02")], "on track",
+         ["projection-behind"]),
+        ([("-60000.00", "2026-11-02")], "behind", []),
+    ],
+    ids=["behind-at-the-months-end", "behind-since"],
+)  # fmt: skip
+def test_falling_behind_is_checked_as_of_the_last_months_end(server, jane, moves, status, alerted):
+    """S6.7.5: the alert is checked monthly, as of the end of the last month: a plan behind on
+    Oct 31 alerts on Nov 3 though back inside its band since; one that fell behind on Nov 2
+    waits for November's end, though its tracking shows it behind today."""
+    from test_accounts import add, new_account
+
+    from moolakata import alerts
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "100000.00", "2026-10-01")
+    p = made(make(jane, "Prjct", name="Nest egg", goal="savings",
+                  builtOn={"kind": "accounts", "ids": [cash["id"]]},
+                  inputs={"target": 150000, "date": "2030-01-01", "monthly": 500,
+                          "fees": 0.1}))  # fmt: skip
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    for amount, day in moves:
+        add(jane, cash["id"], amount, day)
+    clock.fix(dt.datetime(2026, 11, 3, 12, tzinfo=dt.UTC))
+    track = sign_in(server, "jane").get(f"/ui/api/projections/{p['id']}").json()["tracking"]
+    assert track["status"] == status
+    assert [a.kind for a in alerts.evaluate(server)] == alerted
 
 
 def test_one_active_education_plan_per_beneficiary(jane):
@@ -856,18 +1511,22 @@ def test_a_savings_answer_gives_its_median_by_the_date(jane):
     assert r["answer"]["atTarget"] == r["percentiles"]["50"][-1] > 0
 
 
-def test_a_savings_target_names_every_account_it_shares(jane):
-    """S6.7.1: the question names each account the two share, as a list."""
+@pytest.mark.parametrize(
+    ("names", "listed"), [(("A", "B"), "A and B"), (("A", "B", "C"), "A, B, and C")]
+)
+def test_a_savings_target_names_every_account_it_shares(jane, names, listed):
+    """S6.7.1: the question names each account the two share, as a list: two joined by "and",
+    more with commas and a last "and" (as the dialog's English list)."""
     from test_accounts import add, new_account
 
-    accts = [new_account(jane, name=n, type="savings") for n in ("A", "B", "C")]
+    accts = [new_account(jane, name=n, type="savings") for n in names]
     for a in accts:
         add(jane, a["id"], "100.00", "2026-10-01")
     on = {"kind": "accounts", "ids": [a["id"] for a in accts]}
     first, second = _saving(jane, "First", on), _saving(jane, "Second", on)
     assert jane.post(f"/ui/api/projections/{first['id']}/activate").status_code == 200
     r = jane.post(f"/ui/api/projections/{second['id']}/activate")
-    assert r.json()["asks"][0]["message"] == "First is active on A, B, and C."
+    assert r.json()["asks"][0]["message"] == f"First is active on {listed}."
 
 
 def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
@@ -885,6 +1544,11 @@ def test_an_education_goal_is_for_a_person_never_a_user(server, jane):
         who = {"kind": "user", "id": users[user].id}
         r = make(jane, "Prjct", **college, inputs={"beneficiary": who, **SPENT})
         refused(r, "inputs.beneficiary", "beneficiary-invalid")
+    # A person's id is text: one given in a list, though naming her, is refused too.
+    listed = {"kind": "person", "id": [users["jane"].personId]}
+    r = make(jane, "Prjct", **college, inputs={"beneficiary": listed, **SPENT})
+    refused(r, "inputs.beneficiary", "beneficiary-invalid")
+    assert r.json()["errors"][0]["message"] == "Choose who it is for."
     me = {"kind": "person", "id": users["jane"].personId}
     p = made(make(jane, "Prjct", **college, inputs={"beneficiary": me, **SPENT}))
     assert p["result"]["answer"]["name"] == users["jane"].displayName
@@ -1113,6 +1777,277 @@ def test_a_writer_not_shared_its_portfolio_changes_the_rest_and_it_stays(server,
         assert mine["result"]["start"] == Decimal("9000.00")
 
 
+def _writer_of_jointly_built(server, jane):
+    """Jane's savings target built on two of her accounts, John its writer shared only the
+    joint one: her ids for the joint and her own, and his client."""
+    from edits import share
+    from test_accounts import new_account
+
+    joint = new_account(jane, name="Joint savings", type="savings")
+    own = new_account(jane, name="Jane's savings", type="savings")
+    built = {"kind": "accounts", "ids": [joint["id"], own["id"]]}
+    p = _saving(jane, "House", built)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
+    assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
+    return p, joint["id"], own["id"], sign_in(server, "john")
+
+
+def _stored_built_on(server, projection_id: str) -> dict:
+    from moolakata.store.entities.projections import Projection
+
+    with server.db.read(unscoped="test") as s:
+        return json.loads(s.get(Projection, projection_id).builtOn)
+
+
+def test_a_writer_choosing_without_a_kind_is_refused_though_its_accounts_are_theirs(server, jane):
+    """S6.1, R3.11: what a writer chooses it to be built on names its kind; without one it is
+    refused at its field, though the accounts it names are the ones they see, never read as
+    the accounts it is built on."""
+    p, joint, _own, johns = _writer_of_jointly_built(server, jane)
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    r = change(johns, "Prjct", theirs, builtOn={"ids": [joint]})
+    refused(r, "builtOn", "built-on-invalid")
+    assert r.json()["errors"][0]["message"] == "Choose what it is built on."
+
+
+def test_only_accounts_it_was_built_on_stay_for_a_writer_who_moves_it_onto_accounts(server, jane):
+    """S6.1: the accounts a writer doesn't see stay only when it was built on accounts; one
+    built on a typed amount and moved onto accounts is built on those they chose, whatever
+    else its amount was saved with."""
+    from edits import share
+    from test_accounts import new_account
+
+    joint = new_account(jane, name="Joint savings", type="savings")
+    own = new_account(jane, name="Jane's savings", type="savings")
+    typed = {"kind": "typed", "amount": "1000", "ids": [own["id"]]}
+    p = _saving(jane, "House", typed)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
+    assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    chosen = {"kind": "accounts", "ids": [joint["id"]]}
+    saved(change(johns, "Prjct", theirs, builtOn=chosen))
+    assert _stored_built_on(server, p["id"]) == chosen
+
+
+def test_its_owners_save_is_built_on_what_they_chose_never_an_account_kept_unseen(server, jane):
+    """S6.1: only a writer's save keeps the accounts they don't see; its owner's is built on
+    what they choose: an account shared with them and since taken back, left out, is gone."""
+    from edits import share
+    from test_accounts import new_account
+
+    john = make_user(server, "john")
+    joint = new_account(jane, name="Joint savings", type="savings")
+    assert share(jane, "account", joint["id"], users={john.id: "read"}).status_code == 200
+    johns = sign_in(server, "john")
+    own = new_account(johns, name="John's savings", type="savings")
+    p = _saving(johns, "House", {"kind": "accounts", "ids": [own["id"], joint["id"]]})
+    assert share(jane, "account", joint["id"], users={john.id: "none"}).status_code == 200
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    chosen = {"kind": "accounts", "ids": [own["id"]]}
+    saved(change(johns, "Prjct", theirs, builtOn=chosen))
+    assert _stored_built_on(server, p["id"]) == chosen
+
+
+def _logged(server, projection_id: str) -> list[tuple]:
+    """The activity about a projection: kind, actor, subject, owner and detail of each."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Activity).where(Activity.subjectId == projection_id)).all()
+        return [(x.kind, x.actorId, x.subjectKind, x.subjectId, x.ownerId, json.loads(x.detail))
+                for x in rows]  # fmt: skip
+
+
+def test_a_projection_made_is_logged_as_its_makers_about_it_for_them(server, jane):
+    """S10.8: its making is in the activity, by its maker, about the projection, for its
+    owner."""
+    from moolakata.store.entities.users import User
+
+    p = made(_retire(jane))
+    with server.db.read(unscoped="test") as s:
+        (me,) = [u.id for u in s.query(User).filter(User.username == "jane")]
+    assert _logged(server, p["id"]) == [("projection.created", me, "projection", p["id"], me, {})]
+
+
+def test_a_writer_never_deletes_a_projection(server, jane):
+    """S6.1, S13.8.4: one shared a projection to change may change it but never delete it:
+    refused as its owner's alone to do, and it stays."""
+    from edits import remove, share
+
+    p = made(_retire(jane))
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
+    johns = sign_in(server, "john")
+    r = remove(johns, "Prjct", johns.get(f"/ui/api/projections/{p['id']}").json())
+    assert r.status_code == 403, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "owner-only", "Only the projection's owner can do this.")
+    ]
+    assert johns.get(f"/ui/api/projections/{p['id']}").status_code == 200
+
+
+def test_a_projection_deleted_is_marked_and_logged_as_its_owners(server, jane):
+    """S10.8: its owner deleting a projection marks it deleted by them, and the activity says
+    so: by them, about the projection, for them."""
+    from edits import remove
+
+    from moolakata.store.entities.projections import Projection
+
+    p = made(_retire(jane))
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    assert remove(jane, "Prjct", p).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Projection, p["id"]).deletedById == me
+    assert _logged(server, p["id"]) == [
+        ("projection.created", me, "projection", p["id"], me, {}),
+        ("projection.deleted", me, "projection", p["id"], me, {}),
+    ]
+
+
+def test_a_change_keeps_an_active_plans_baseline_unless_it_asks(server, jane):
+    """S6.7.4: an active plan's new inputs become its baseline only when the save asks;
+    saved later without asking, the baseline is the one it had, and no change of it is
+    logged."""
+    p = made(_retire(jane))
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    before = jane.get(f"/ui/api/projections/{p['id']}").json()
+    clock.fix(T0 + dt.timedelta(minutes=5))
+    after = saved(change(jane, "Prjct", before, inputs={**before["inputs"], "fees": 1.0}))
+    assert after["baselineAt"] == before["baselineAt"]
+    changed = [x[-1] for x in _logged(server, p["id"]) if x[0] == "projection.updated"]
+    assert changed == [{"fields": ["inputs"]}]
+
+
+def test_a_rebaseline_keeps_the_fan_as_saved_and_is_logged_as_its_changers(server, jane):
+    """S6.7.4, S10.8: an active plan saved with new inputs and asked to re-baseline keeps
+    the fan of the inputs saved, as of that save; its change is in the activity, by whoever
+    saved it, about the projection, for its owner, naming its inputs and its baseline."""
+    from moolakata.store.entities.users import User
+
+    p = made(_retire(jane))
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    before = jane.get(f"/ui/api/projections/{p['id']}").json()
+    clock.fix(T0 + dt.timedelta(minutes=5))
+    inputs = {**before["inputs"], "fees": 1.0}
+    after = saved(change(jane, "Prjct", before, inputs=inputs, rebaseline=True))
+    assert _baseline(after) != _baseline(before), "its new inputs make another fan"
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert got["tracking"]["baseline"] == _baseline(after)
+    assert got["baselineAt"] == "2026-10-13T12:05:00Z"
+    with server.db.read(unscoped="test") as s:
+        (me,) = [u.id for u in s.query(User).filter(User.username == "jane")]
+    changed = [x for x in _logged(server, p["id"]) if x[0] == "projection.updated"]
+    want = ("projection.updated", me, "projection", p["id"], me, {"fields": ["inputs", "baseline"]})
+    assert changed == [want]
+
+
+def test_a_projection_keeps_its_goal_refused_at_its_goal_saying_so(jane):
+    """S6.2: a projection's goal is fixed once made: a save changing it is refused at its
+    goal, saying to make another, and nothing of it changes."""
+    p = made(_retire(jane))
+    r = change(jane, "Prjct", p, goal="education", name="Schooling")
+    assert r.status_code == 422, r.text
+    words = "A projection keeps its goal; make another."
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("goal", "goal-fixed", words)
+    ]
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert (got["goal"], got["name"]) == ("retirement", "Retire")
+
+
+def test_a_writer_chooses_only_among_the_accounts_shared_with_them(server, jane):
+    """S6.1, R3.11: a writer chooses among the accounts shared with them, and those they
+    aren't shared stay as they are: naming one of those beside one of theirs, their choice is
+    theirs alone and the one not shared stays; naming only one of those, they have chosen
+    nothing and it is refused, built on what it was."""
+    from edits import share
+    from test_accounts import new_account
+
+    from moolakata.store.entities.users import User
+
+    p, joint, own, johns = _writer_of_jointly_built(server, jane)
+    other = new_account(jane, name="Holiday savings", type="savings")
+    with server.db.read(unscoped="test") as s:
+        (john,) = [u.id for u in s.query(User).filter(User.username == "john")]
+    assert share(jane, "account", other["id"], users={john: "read"}).status_code == 200
+    theirs = johns.get(f"/ui/api/projections/{p['id']}").json()
+    r = change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [own]})
+    refused(r, "builtOn", "accounts-unknown")
+    assert r.json()["errors"][0]["message"] == "Choose accounts."
+    assert _stored_built_on(server, p["id"]) == {"kind": "accounts", "ids": [joint, own]}
+    saved(change(johns, "Prjct", theirs, builtOn={"kind": "accounts", "ids": [own, other["id"]]}))
+    assert _stored_built_on(server, p["id"]) == {"kind": "accounts", "ids": [other["id"], own]}
+
+
+def _on_my_portfolio(jane) -> tuple[dict, dict]:
+    """Jane's savings target built on her portfolio of one account: it and the portfolio."""
+    from test_accounts import add, new_account
+
+    own = new_account(jane, name="Jane's savings", type="savings")
+    add(jane, own["id"], "9000.00", "2026-10-01")
+    port = made(make(jane, "Portf", name="Nest egg", accountIds=[own["id"]]))
+    return _saving(jane, "House", {"kind": "portfolio", "id": port["id"]}), port
+
+
+def test_its_owner_sending_a_portfolio_without_its_id_is_refused(server, jane):
+    """S6.1, R3.11: only one not shared the portfolio is sent it without its id; its owner
+    sending one so has chosen none, refused at what it is built on, never kept as it was."""
+    p, port = _on_my_portfolio(jane)
+    r = change(jane, "Prjct", p, builtOn={"kind": "portfolio"})
+    refused(r, "builtOn", "portfolio-unknown")
+    assert r.json()["errors"][0]["message"] == "Choose a portfolio."
+    assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
+
+
+def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chosen(server, jane):
+    """S6.1, R3.11: what it is built on waits for its owner to choose again: saved as it
+    was, on a portfolio deleted since, it is refused at what it is built on, never saved on
+    a portfolio no longer there; moved onto a typed amount, it is built on that."""
+    from edits import remove
+
+    p, port = _on_my_portfolio(jane)
+    assert remove(jane, "Portf", port).status_code == 200
+    r = change(jane, "Prjct", p, name="House deposit")
+    refused(r, "builtOn", "portfolio-unknown")
+    assert r.json()["errors"][0]["message"] == "Choose a portfolio."
+    assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
+    saved(change(jane, "Prjct", p, name="House deposit", builtOn=TYPED))
+    assert _stored_built_on(server, p["id"]) == TYPED
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a projection built on a portfolio its owner no longer reads "
+    "(deleted, or no longer shared with them) is not found by them, and nor is their list "
+    "(GH #740)",
+)
+@pytest.mark.parametrize("gone", ["deleted", "unshared"])
+def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone):
+    """S6.1, docs/schema.md (keeps name): one built on a portfolio its owner no longer reads
+    waits for them to choose again; it is still theirs to read, in their list and alone."""
+    from edits import remove, share
+
+    p, port = _on_my_portfolio(jane)
+    owner = jane
+    if gone == "unshared":
+        john = make_user(server, "john")
+        assert share(jane, "portfolio", port["id"], users={john.id: "read"}).status_code == 200
+        owner = sign_in(server, "john")
+        p = _saving(owner, "House", {"kind": "portfolio", "id": port["id"]})
+        assert share(jane, "portfolio", port["id"], users={john.id: "none"}).status_code == 200
+    else:
+        assert remove(jane, "Portf", port).status_code == 200
+    listed = owner.get("/ui/api/projections")
+    assert listed.status_code == 200, listed.text
+    assert p["id"] in [x["id"] for x in listed.json()["items"]]
+    assert owner.get(f"/ui/api/projections/{p['id']}").status_code == 200
+
+
 def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):
     from edits import share
 
@@ -1181,6 +2116,22 @@ def test_an_account_backs_at_most_one_active_savings_target(jane):
     again = _saving(jane, "Car again", {"kind": "accounts", "ids": [joint["id"]]})
     assert [x["name"] for x in _replaces(jane, again)] == ["House"]
     assert _replaces(jane, typed) == []
+
+
+def test_a_savings_target_replaces_only_savings_targets_on_its_accounts(jane):
+    """S6.7.1: one savings target per account; a retirement built on the same account is the
+    plan for its people, not a target over the account, and stays active beside it."""
+    from test_accounts import add, new_account
+
+    acct = new_account(jane, name="Joint Savings", type="savings")
+    add(jane, acct["id"], "9000.00", "2026-10-01")
+    on = {"kind": "accounts", "ids": [acct["id"]]}
+    retire = made(_retire(jane, on))
+    assert jane.post(f"/ui/api/projections/{retire['id']}/activate").status_code == 200
+    car = _saving(jane, "Car", on)
+    assert _replaces(jane, car) == []
+    assert jane.post(f"/ui/api/projections/{car['id']}/activate").json() == {"replaced": []}
+    assert _active(jane) == {"Retire", "Car"}
 
 
 def test_one_active_retirement_per_people_asked_the_same_way(jane):
@@ -1278,6 +2229,329 @@ def test_your_assumption_is_no_published_model():
     assert bitcoin.scenarios("powerLaw", {}) is None
 
 
+def test_the_power_law_and_log_regression_price_a_year_at_its_middle():
+    """S6.3.1: the power law is A × (days since the genesis block)^n, the log regression
+    10^(a × ln(days) − b), a year's days counted to its July 1; at the shipped fits (S16.11)."""
+    from moolakata.projections import bitcoin
+
+    fits = {"btcPowerLaw": [1e-17, 5.8], "btcLogRegression": [2.66167155, 17.91837619]}
+    # Jan 3 to Jul 1, 2009: 28 + 28 + 31 + 30 + 31 + 30 + 1.
+    assert bitcoin.days_since_genesis(2009) == 179
+    assert bitcoin.days_since_genesis(2030) == 7849
+    assert bitcoin.power_law(2030, fits) == pytest.approx(388_976.27, rel=1e-8)
+    assert bitcoin.log_regression(2030, fits) == pytest.approx(895_098.17, rel=1e-8)
+
+
+def test_stock_to_flow_prices_a_year_by_its_supply_over_its_issuance():
+    """S6.3.1: stock-to-flow is e^a × (supply / new coins a year)^b, per coin: the supply
+    19.95M in 2026, 150,000 more a year, never past 21M; the new coins 3.125 a block, 52,560
+    blocks a year, halving every four years from 2024. At the shipped fit (S16.11)."""
+    import math
+
+    from moolakata.projections import bitcoin
+
+    fits = {"btcStockToFlow": [14.6, 3.3]}
+    a, b = math.exp(14.6), 3.3
+    # 2026: no halving since 2024's; 2030: one, the supply 600,000 more; 2040: four, and the
+    # supply at its cap, 21.15M short of it.
+    for year, supply, flow in ((2026, 19.95e6, 164_250.0), (2030, 20.55e6, 82_125.0),
+                               (2040, 21e6, 10_265.625)):  # fmt: skip
+        want = a * (supply / flow) ** b / supply
+        assert bitcoin.stock_to_flow(year, fits) == pytest.approx(want, rel=1e-12), year
+
+
+def test_a_targets_path_is_a_straight_line_on_a_log_scale_reaching_it_in_its_year():
+    """S6.3.1.6: a model with a target grows by the same factor each year from today's price
+    to reach it in its year, and has no price after; a target this year is today's price, and
+    one a year away is reached in that one year."""
+    from moolakata.projections import bitcoin
+
+    # 16 times over four years: twice each year.
+    path = [bitcoin.toward(100_000.0, 2026, 1_600_000.0, 2030, y) for y in range(2026, 2032)]
+    assert path == pytest.approx([100_000, 200_000, 400_000, 800_000, 1_600_000, None])
+    assert bitcoin.toward(100_000.0, 2029, 400_000.0, 2030, 2030) == pytest.approx(400_000)
+    assert bitcoin.toward(100_000.0, 2030, 400_000.0, 2030, 2030) == pytest.approx(100_000)
+
+
+def test_the_same_inputs_give_the_same_seed_in_every_process():
+    """S6.9: a scenario's figures are reproducible, so its seed is a fixed function of its
+    inputs (never of the process, as Python's own hash is): their keys in any order, a value
+    JSON can't write by its text, and other inputs another seed. The fixed values pin it."""
+    from moolakata.projections import engine
+
+    inputs = {"date": "2027-07-01", "target": 1000}
+    assert engine.seed_of("Prjct_1", inputs, "1000.00") == 395_111_422
+    assert engine.seed_of() == 1_330_892_193
+    backwards = {"target": 1000, "date": "2027-07-01"}
+    assert engine.seed_of("Prjct_1", backwards, "1000.00") == 395_111_422
+    assert engine.seed_of("Prjct_2", inputs, "1000.00") != 395_111_422
+    assert engine.seed_of(Decimal("1000.00"), dt.date(2027, 7, 1)) == engine.seed_of(
+        "1000.00", "2027-07-01"
+    )
+
+
+def test_a_models_growth_into_each_year_starts_from_today_not_grown():
+    """S6.4.2.3, S6.3.1.6: index 0 is 1, today's balance not grown; index t is year t's price
+    over year t − 1's; a year without a price, or after one without, has no growth."""
+    from moolakata.projections import engine
+
+    assert engine.growth_by_year([100.0]) == [1.0]
+    got = engine.growth_by_year([100.0, 150.0, 300.0, None, 600.0])
+    assert got == [1.0, 1.5, 2.0, None, None]
+
+
+def test_a_models_growth_followed_is_1_where_it_has_none():
+    """S6.3.1.6: of a model's growth, the years run are taken, a year it has none for is 1
+    and marked not followed."""
+    from moolakata.projections import engine
+
+    ratios, followed = engine._followed([1.0, 1.5, None, 2.0], 3)
+    assert ratios.tolist() == [1.0, 1.5, 1.0]
+    assert followed.tolist() == [True, True, False]
+
+
+def test_a_class_draws_its_mean_and_volatility_never_below_minus_100_percent():
+    """S6.4: a class's yearly returns are log-normal with its expected return as their mean
+    and its volatility as their spread, never a loss of more than all of it. A million draws
+    at the crypto assumption (8%, 65%) land within a fraction of a point of both."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    drawn = engine._lognormal(np.random.default_rng(7), 0.08, 0.65, (1_000_000,))
+    assert drawn.shape == (1_000_000,)
+    assert drawn.mean() == pytest.approx(0.08, abs=0.003)
+    assert drawn.std() == pytest.approx(0.65, abs=0.01)
+    assert drawn.min() > -1
+
+
+def test_a_class_with_no_volatility_returns_its_mean_exactly_and_draws_nothing():
+    """S6.4: with no volatility a class returns its expected return every year, exactly, and
+    takes nothing from the seeded draws, so the other classes draw as they would without it."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    rng = np.random.default_rng(7)
+    assert engine._lognormal(rng, 0.03, 0.0, (2, 3)).tolist() == [[0.03] * 3] * 2
+    assert rng.random() == np.random.default_rng(7).random()
+
+
+def test_a_class_held_at_nothing_changes_nothing():
+    """S6.4.2.2: a typed mix may hold a class at 0%; it grows nothing and takes nothing from the
+    seeded draws, so the fan is the one without it, a class listed before the others too."""
+    from moolakata.projections import engine
+
+    def fan(weights):
+        plan = engine.Plan(start=1000.0, weights=weights,
+                           returns={"bonds": 0.04, "usStocks": 0.07},
+                           vols={"bonds": 0.06, "usStocks": 0.16}, inflation=0.0, fees=0.0,
+                           first_year=2026, years=4, runs=200, seed=7)  # fmt: skip
+        return engine.run(plan).percentiles
+
+    held = fan({"usStocks": 1.0})
+    assert fan({"bonds": 0.0, "usStocks": 1.0}) == held
+    assert held[50][-1] != 1000.0, "the stocks grow"
+
+
+def test_the_bitcoin_following_a_model_grows_by_it_on_average_spread_by_the_crypto_volatility():
+    """S6.3.1: each run's bitcoin grows each year by the model's growth on average, spread by
+    the crypto volatility in proportion, never losing more than all of it. A million runs at
+    the crypto assumption's 65%: a year the model doubles it, 100% on average, spread 130
+    points; a year it is flat, none on average, spread 65."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.08},
+                       vols={"crypto": 0.65}, inflation=0.0, fees=0.0, first_year=2026,
+                       years=3, crypto_path=[1.0, 2.0, 1.0])  # fmt: skip
+    drawn = engine._returns(plan, np.random.default_rng(7), 1_000_000)
+    assert drawn.shape == (1_000_000, 3)
+    doubled, flat = drawn[:, 1], drawn[:, 2]
+    assert doubled.mean() == pytest.approx(1.0, abs=0.006)
+    assert doubled.std() == pytest.approx(1.3, abs=0.02)
+    assert flat.mean() == pytest.approx(0.0, abs=0.003)
+    assert flat.std() == pytest.approx(0.65, abs=0.01)
+    assert drawn.min() > -1
+
+
+def test_a_models_path_is_followed_for_the_years_run_only():
+    """S6.3.1.6: a model's growth past the years a projection runs is not read, by its runs or
+    by its path at expected returns."""
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.1},
+                       vols={"crypto": 0.0}, inflation=0.0, fees=0.0, first_year=2026,
+                       years=2, crypto_path=[1.0, 2.0, 4.0])  # fmt: skip
+    r = engine.run(plan)
+    assert r.percentiles[50] == pytest.approx([100.0, 200.0])
+    assert r.expected == pytest.approx([100.0, 200.0])
+
+
+def test_the_expected_path_grows_each_class_by_its_expected_return():
+    """S6.4, S6.3.1.6: the path at expected returns grows each class by its share times its
+    expected return: the bitcoin following a model by the model's growth and the other coins by
+    the crypto assumption, then by the assumption alone after the model's last price."""
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"usStocks": 0.5, "crypto": 0.5},
+                       returns={"usStocks": 0.1, "crypto": 0.2},
+                       vols={"usStocks": 0.16, "crypto": 0.65}, inflation=0.0, fees=0.0,
+                       first_year=2026, years=3, crypto_path=[1.0, 2.0, None],
+                       bitcoin_share=0.5)  # fmt: skip
+    # The first year 0.5 × 10% + 0.5 × (half at the model's 100%, half at 20%): 35%; the second,
+    # past the model's last price, 0.5 × 10% + 0.5 × 20%: 15%.
+    assert engine.run(plan).expected == pytest.approx([100.0, 135.0, 155.25])
+
+
+def test_a_runs_real_figures_are_its_nominal_ones_in_todays_dollars():
+    """S6.4: a run's fan is in the dollars of each year and, beside it, in today's: each year's
+    figure divided by the prices that year, inflation compounded from today. Its final
+    balances are each run's last year's."""
+    from moolakata.projections import engine
+
+    plan = engine.Plan(start=100.0, weights={"cash": 1.0}, returns={"cash": 0.1},
+                       vols={"cash": 0.0}, inflation=0.1, fees=0.0, first_year=2026, years=3,
+                       runs=3)  # fmt: skip
+    r = engine.run(plan)
+    nominal = [100.0, 110.0, 121.0]
+    assert r.years == [2026, 2027, 2028]
+    assert {p: r.percentiles[p] for p in engine.PERCENTILES} == {
+        p: pytest.approx(nominal) for p in engine.PERCENTILES
+    }
+    # Growing as fast as prices rise: today's dollars stay where they started.
+    assert {p: r.real[p] for p in engine.PERCENTILES} == {
+        p: pytest.approx([100.0, 100.0, 100.0]) for p in engine.PERCENTILES
+    }
+    assert r.lasted == 1.0
+    assert r.at.tolist() == [pytest.approx(nominal)] * 3
+    assert r.final.tolist() == pytest.approx([121.0] * 3)
+    assert r.expected == pytest.approx(nominal)
+
+
+def test_following_a_model_throughout_draws_from_the_seed_as_the_assumption_does():
+    """S6.9: with the bitcoin all of the crypto and the model priced every year, no other coin
+    is drawn by the crypto assumption, so the runs take as many draws as the assumption's would
+    and the classes after the crypto draw as they do under the assumption."""
+    import numpy as np
+
+    from moolakata.projections import engine
+
+    def left(crypto_path):
+        plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.08},
+                           vols={"crypto": 0.65}, inflation=0.0, fees=0.0, first_year=2026,
+                           years=3, crypto_path=crypto_path)  # fmt: skip
+        rng = np.random.default_rng(7)
+        engine._returns(plan, rng, 10)
+        return rng.random()
+
+    assert left([1.0, 2.0, 2.0]) == left(None)
+
+
+def _sure_cash(start: float, years: int, **fields):
+    """A plan of `years` over cash that surely returns `return` (0% unless given) with no
+    volatility, no inflation or fees unless given, run ten times."""
+    from moolakata.projections import engine
+
+    fields = {"inflation": 0.0, "fees": 0.0, "runs": 10, **fields}
+    rate = fields.pop("return", 0.0)
+    return engine.Plan(start=start, weights={"cash": 1.0}, returns={"cash": rate},
+                       vols={"cash": 0.0}, first_year=2026, years=years, **fields)  # fmt: skip
+
+
+def test_fees_come_off_after_each_years_growth_and_a_part_year_pays_its_part():
+    """S6.4.2.1: each year the balance grows by its return, then the fees come off what it
+    has grown to; a target date part-way through the last year counts that part of both."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(1000.0, 3, **{"return": 0.05}, fees=0.01, last_part=0.5)
+    # 5% growth less 1%: 1,000 × 1.05 × 0.99; the last year half of each.
+    assert engine.run(plan).percentiles[50] == pytest.approx(
+        [1000.0, 1039.5, 1039.5 * 1.025 * 0.995]
+    )
+
+
+def test_a_percentage_withdrawal_takes_that_share_of_each_years_balance():
+    """S6.2.1: the percentage method takes the percentage given of each year's balance."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(1000.0, 3, withdraw_from=1, withdrawal={"method": "percent", "percent": 10})
+    assert engine.run(plan).percentiles[50] == pytest.approx([1000.0, 900.0, 810.0])
+
+
+def test_a_fixed_withdrawal_rises_with_prices_less_other_income_from_the_year_it_starts():
+    """S6.2.1: a fixed withdrawal is in today's dollars, rising with inflation; other income
+    pays part of it from the year it starts, rising with inflation too unless it doesn't. At
+    10% inflation: $10,000 a year, a pension of $1,000 from the first year that inflates and
+    one of $500 from the second that doesn't."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(100_000.0, 4, inflation=0.1, withdraw_from=1,
+                      withdrawal={"method": "fixed", "amount": 10_000},
+                      income=[(1, 1000.0, True), (2, 500.0, False)])  # fmt: skip
+    # Each year 10,000 × 1.1^t, less 1,000 × 1.1^t, less 500 from the second year.
+    want = [100_000.0, 100_000 - 9900, 100_000 - 9900 - 10_390, 100_000 - 9900 - 10_390 - 11_479]
+    assert engine.run(plan).percentiles[50] == pytest.approx(want)
+
+
+def _school(held: float, cost: float, years: int, growth: float = 0.0):
+    """Two years of school from next year at `cost` a year in today's dollars, rising by
+    `growth`, over `held` in sure cash run for `years`."""
+    return _sure_cash(held, years, withdraw_from=1,
+                      withdrawal={"method": "costs", "amount": cost, "growth": growth,
+                                  "years": 2})  # fmt: skip
+
+
+def test_schools_costs_rise_by_their_inflation_from_today_until_school_ends():
+    """S6.2.2: each year of school costs a year's cost in today's dollars risen by education
+    inflation since today; after its last year nothing more is paid, and what is left stays."""
+    from moolakata.projections import engine
+
+    r = engine.run(_school(10_000.0, 1000.0, 4, growth=0.1))
+    # 1,000 × 1.1 the first year, 1,000 × 1.1² the second, nothing after.
+    assert r.percentiles[50] == pytest.approx([10_000.0, 8900.0, 7690.0, 7690.0])
+    assert r.lasted == 1.0
+
+
+@pytest.mark.parametrize(
+    ("held", "cost", "lasted"),
+    [(1000.0, 500.0, 1.0), (999.99, 500.0, 0.0), (1000.0, 600.0, 0.0)],
+    ids=["to-the-cent", "a-cent-short", "the-second-year-short"],
+)
+def test_a_run_pays_every_year_of_school_in_full_or_has_run_out(held, cost, lasted):
+    """S6.2.2: the chance is the share of runs that pay every year of school: one that pays
+    the last year to the cent has, one a cent short or short of a later year after paying an
+    earlier one hasn't. Either way nothing is left, never less than nothing."""
+    from moolakata.projections import engine
+
+    r = engine.run(_school(held, cost, 3))
+    assert r.lasted == lasted
+    assert r.percentiles[50] == pytest.approx([held, held - cost, 0.0])
+
+
+@pytest.mark.parametrize(
+    ("held", "lasted"),
+    [
+        (3000.5, 1.0),
+        (2999.99, 0.0),
+        pytest.param(3000.0, 1.0, marks=pytest.mark.xfail(
+            strict=True, reason="mutation bug: a retirement that pays its last year's spending"
+            " to the cent, leaving nothing, counts as running out")),
+    ],
+    ids=["fifty-cents-left", "a-cent-short", "to-the-cent"],
+)  # fmt: skip
+def test_a_retirement_lasts_while_it_pays_each_years_spending_in_full(held, lasted):
+    """S6.2.1: the money lasts in a run that pays every year's withdrawal in full to the
+    horizon, however little is left at the end, and the last year paid to the cent as an
+    education goal's is (S6.2.2); a run a cent short has run out. $1,000 a year for three
+    years."""
+    from moolakata.projections import engine
+
+    plan = _sure_cash(held, 4, withdraw_from=1, withdrawal={"method": "fixed", "amount": 1000})
+    assert engine.run(plan).lasted == lasted
+
+
 def test_only_the_figures_its_goal_reads_are_asked_for(jane):
     """A savings target has no contribution, age or people to give: only what its model reads
     is asked for."""
@@ -1285,12 +2559,25 @@ def test_only_the_figures_its_goal_reads_are_asked_for(jane):
 
 
 BAD = "input-invalid"
+SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an education goal's own
 
 
 @pytest.mark.parametrize(
     ("inputs", "field", "code", "words"),
     [
         ({"overrides": {"classes": 5}}, "overrides.classes", BAD, "A group of figures."),
+        ({"contribution": 3000}, "contribution", BAD, "A group of figures."),
+        ({"people": ["Jane"]}, "people.0", BAD, "A group of figures."),
+        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId", BAD,
+         "Choose who this is."),
+        # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
+        ({"until": {"age": 63, "person": 0}}, "until.age", BAD, "Before retirement."),
+        ({"until": {"date": "2041-01-01"}}, "until.date", BAD, "Before retirement."),
+        # An end of saving that isn't a group is refused whole, though it names a key.
+        ({"until": ["age"]}, "until", BAD, "An age or a date."),
+        ({"until": {"age": -1, "person": 0}}, "until.age", BAD, "Between 0 and 120."),
+        ({"until": {"age": 121, "person": 0}}, "until.age", BAD, "Between 0 and 120."),
+        ({"until": {"age": 55, "person": 1}}, "until.person", BAD, "One of the people."),
         ({"costBasis": "free"}, "costBasis", BAD, "Public, private or typed."),
         ({"income": "Pension"}, "income", BAD, "At most 10 sources of income."),
         ({"income": [PENSION] * 11}, "income", BAD, "At most 10 sources of income."),
@@ -1298,18 +2585,64 @@ BAD = "input-invalid"
         ({"people": [{"name": "A"}] * 3}, "people", BAD, "One person, or a couple."),
         ({"date": "2026-10-13"}, "date", "date-past", "A date in the future."),
         ({"date": "3000-01-01"}, "date", "date-invalid", "A date within 100 years."),
+        # Each figure just past a bound of its own, low or high.
+        ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount", BAD,
+         "Zero or more."),
+        ({"contribution": {"amount": 30000, "growth": -21}}, "contribution.growth", BAD,
+         "Between −20% and 50%."),
+        ({"contribution": {"amount": 30000, "growth": 51}}, "contribution.growth", BAD,
+         "Between −20% and 50%."),
+        ({"horizonAge": 121}, "horizonAge", BAD, "Between 60 and 120."),
+        ({"fees": 6}, "fees", BAD, "Between 0% and 5%."),
+        ({"runs": 5001}, "runs", BAD, "Between 100 and 5,000."),
+        ({"people": [{"personId": "@me", "retireAge": 91}]}, "people.0.retireAge", BAD,
+         "Between 30 and 90."),
+        ({"people": [{"personId": "@me", "retireAge": 90.5}]}, "people.0.retireAge", BAD,
+         "Between 30 and 90."),
+        ({"people": [{"personId": "@me", "retireAge": 30.5}]}, "people.0.retireAge", BAD,
+         "A whole number of years."),
+        # A couple's second retirement age is asked for as the first's is.
+        ({"people": [{"personId": "@me", "retireAge": 62}, {"personId": "@jim"}]},
+         "people.1.retireAge", BAD, "Between 30 and 90."),
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0", BAD,
+         "A person and their retirement age."),
+        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", BAD,
+         "Choose who this is."),
+        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId", BAD,
+         "Someone else: a couple is two people."),
+        ({"income": [{**PENSION, "person": None}]}, "income.0.person", BAD, "One of the people."),
+        ({"income": [{**PENSION, "fromAge": 121}]}, "income.0.fromAge", BAD,
+         "Between 0 and 120."),
+        ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", BAD,
+         "Zero or more."),
+        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", BAD, "Yes or no."),
+        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", BAD, "A name."),
+        ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount", BAD,
+         "Zero or more."),
+        ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount", BAD,
+         "Zero or more."),
+        ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent", BAD,
+         "Between 0% and 100%."),
+        ({"bitcoinModel": "moon"}, "bitcoinModel", BAD, "Choose a model."),
+        ({"monthly": 1_000_001}, "monthly", BAD, "Zero or more."),
+        ({"date": "2127-01-01"}, "date", "date-invalid", "A date within 100 years."),
+        ({"startAge": 41}, "startAge", BAD, "Between 3 and 40."),
+        ({"schoolYears": 13}, "schoolYears", BAD, "Between 1 and 12."),
+        ({"cost": 1_000_001}, "cost", BAD, "Zero or more."),
+        ({"firstYear": 2024}, "firstYear", BAD, "A year within the next 100."),
+        ({"firstYear": 2127}, "firstYear", BAD, "A year within the next 100."),
     ],
 )  # fmt: skip
 def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
     """R3.11: each input refused at its field, with its code and words, sent with the goal
     type that reads it."""
-    if "costBasis" in inputs:
+    if inputs.keys() & SCHOOL:
         me = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                  inputs={"beneficiary": me, **SPENT, **inputs})  # fmt: skip
-    elif "date" in inputs:
+    elif inputs.keys() & {"date", "monthly"}:
         r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
-                 inputs={"target": 1000, **SPENT, **inputs})  # fmt: skip
+                 inputs={**SAVING, **inputs})  # fmt: skip
     else:
         r = _retire(jane, **inputs)
     assert r.status_code == 422, r.text
@@ -1317,22 +2650,193 @@ def test_each_refusal_says_why_at_its_field(jane, inputs, field, code, words):
     assert got == [(f"inputs.{field}", code, words)]
 
 
+def test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds(jane):
+    """S6.3, R3.11: a projection's own figures are checked as the assumptions' are, each one
+    refused at its field with its bounds' words, just past a bound too; a class MoolaKata has
+    none of is refused and the classes after it are still checked."""
+    overrides = {
+        "inflation": 20.5,
+        "taxes": 5,
+        "classes": {
+            "gold": {"return": 5},
+            "usStocks": {"return": -50.5, "volatility": 200.5, "growth": 1},
+            "bonds": {"return": 100.5},
+        },
+    }
+    r = _retire(jane, overrides=overrides)
+    assert r.status_code == 422, r.text
+    at = "inputs.overrides"
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (f"{at}.inflation", BAD, "Between 0% and 20%."),
+        (f"{at}.taxes", BAD, "Not a figure a projection overrides."),
+        (f"{at}.classes.gold", BAD, "An asset class's figures."),
+        (f"inputs.{US}.return", BAD, "Between −50% and 100%."),
+        (f"inputs.{US}.volatility", BAD, "Between 0% and 200%."),
+        (f"inputs.{US}.growth", BAD, "Not a figure."),
+        (f"{at}.classes.bonds.return", BAD, "Between −50% and 100%."),
+    ]  # fmt: skip
+
+
+def test_each_override_on_its_bounds_is_taken(jane):
+    """S6.3: an override's bounds are its own: no inflation, a return of −50% or 100%, a
+    volatility of none or 200%."""
+    low = {"inflation": 0, "classes": {"usStocks": {"return": -50, "volatility": 0}}}
+    high = {"inflation": 20, "classes": {"bonds": {"return": 100, "volatility": 200}}}
+    for overrides in (low, high):
+        made(_retire(jane, overrides=overrides))
+
+
+@pytest.mark.parametrize(
+    ("goal", "inputs"),
+    [
+        # Retiring at 30, run to 60, the fewest runs, ten incomes each from birth of nothing,
+        # and none of it withdrawn.
+        ("retirement", {"people": [{"personId": "@me", "retireAge": 30}], "horizonAge": 60,
+                        "runs": 100, "income": [{**PENSION, "fromAge": 0, "monthly": 0}] * 10,
+                        "withdrawal": {"method": "percent", "percent": 0}}),
+        ("savings", {**SAVING, "target": 0}),
+        ("education", {"firstYear": 2031, **SPENT, "startAge": 3, "schoolYears": 1,
+                       "costBasis": "private"}),
+        ("education", {"firstYear": 2031, **SPENT, "costBasis": "typed", "cost": 0}),
+    ],
+    ids=["retirement", "savings", "education-private", "education-typed"],
+)  # fmt: skip
+def test_each_figure_on_its_bounds_is_taken(jane, goal, inputs):
+    """S6.2, R3.11: a figure's bounds are its own and on them it is taken: a retirement age of
+    30, an age run to of 60, 100 runs, ten sources of income, an income from age 0 of nothing,
+    a withdrawal of 0%; a target of nothing; school from age 3, for a year, at no cost typed or
+    a private college's."""
+    if goal == "retirement":
+        r = _retire(jane, **inputs)
+    else:
+        if goal == "education":
+            me = jane.get("/ui/api/profile").json()["personId"]
+            inputs = {"beneficiary": {"kind": "person", "id": me}, **inputs}
+        r = make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs)
+    made(r)
+
+
+def test_people_that_arent_a_list_are_refused_at_people_never_a_server_error(jane):
+    """S6.2.1, R3.11: who retires is a list, of one person or a couple: text in its place is
+    refused at it, never read a character at a time into a server error."""
+    r = _retire(jane, people="Jo")
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert ("inputs.people", BAD, "One person, or a couple.") in got
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: people that aren't a list are refused at a retirement age for each"
+    " of their characters too, and a group of them is a server error (GH #710)",
+)
+@pytest.mark.parametrize("people", ["Jo", {"a": 1}], ids=["text", "group"])
+def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
+    """S6.2.1, R3.11: people that aren't a list are refused whole at their field, once, as a
+    contribution that isn't a group is: nothing in them is read."""
+    r = _retire(jane, people=people)
+    assert r.status_code == 422, r.text
+    got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+    assert got == [("inputs.people", BAD, "One person, or a couple.")]
+
+
 def test_a_projection_not_there_is_not_found_and_only_its_owner_turns_it_off(server, jane):
     """S6.7: one not shared, or not there, is not found; making it a scenario again is its
     owner's, and drops its baseline."""
     from edits import share
 
+    gone = (404, "not-found", "Not found")
     r = jane.get(f"/ui/api/projections/{new_id('Prjct')}")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     p = made(_retire(jane))
     assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
     john = make_user(server, "john")
+    johns = sign_in(server, "john")
+    # One there but not shared with them is not found either, never told apart (S13.8.4).
+    r = johns.get(f"/ui/api/projections/{p['id']}")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == gone
     assert share(jane, "projection", p["id"], users={john.id: "write"}).status_code == 200
-    r = sign_in(server, "john").post(f"/ui/api/projections/{p['id']}/deactivate")
-    assert (r.status_code, r.json()["code"]) == (403, "owner-only")
+    r = johns.post(f"/ui/api/projections/{p['id']}/deactivate")
+    owner_only = "Only the projection's owner can do this."
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (403, "owner-only", owner_only)
     assert jane.post(f"/ui/api/projections/{p['id']}/deactivate").status_code == 204
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert (got["active"], got["baselineAt"], got["tracking"]) == (False, None, None)
+
+
+def test_a_projection_not_shared_is_not_found_whatever_the_session_shows(server, jane):
+    """S13.8.4: reading a projection refuses one not shared with the caller by their own
+    permissions, a second guard behind the session's scoping: a session that sees every row
+    still answers not found."""
+    from moolakata.errors import Problem
+    from moolakata.ui.projections import _get
+
+    p = made(_retire(jane))
+    john = make_user(server, "john")
+    with server.db.read(unscoped="test") as s, pytest.raises(Problem) as e:
+        _get(s, john.id, p["id"])
+    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+
+
+def test_a_projections_row_says_what_its_page_says_and_who_has_it(server, jane):
+    """S6.8, S10.6: a projection's row in the list says what its own page says (what it is
+    built on as its owner names it, its headline, its status) and names its owner; its owner
+    is told how many people have it, one it is shared with who can't share it on, none."""
+    from edits import share
+    from test_accounts import add, new_account
+
+    acct = new_account(jane, name="Nest egg", type="savings")
+    add(jane, acct["id"], "1000.00", "2026-10-01")
+    p = _saving(jane, "House", {"kind": "accounts", "ids": [acct["id"]]})
+    assert jane.post(f"/ui/api/projections/{p['id']}/activate").status_code == 200
+    john, mary = make_user(server, "john"), make_user(server, "mary")
+    users = {john.id: "read", mary.id: "read"}
+    assert share(jane, "projection", p["id"], users=users).status_code == 200
+    own = jane.get(f"/ui/api/projections/{p['id']}").json()
+    (row,) = jane.get("/ui/api/projections").json()["items"]
+    assert row["builtOnLabel"] == own["builtOnLabel"] == "Nest egg"
+    assert row["headline"] == own["headline"]
+    assert row["status"] == own["tracking"]["status"] == "on track"
+    assert (row["ownerName"], row["sharedWith"]) == ("Jane", 2)
+    (theirs,) = sign_in(server, "john").get("/ui/api/projections").json()["items"]
+    assert (theirs["ownerName"], theirs["sharedWith"]) == ("Jane", 0)
+
+
+def _owner_made_inactive(server, jane) -> tuple[dict, object]:
+    """Jane's retirement shared with John at Read, then Jane made inactive by an admin: the
+    projection and John signed in."""
+    from edits import share
+
+    p = made(_retire(jane))
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    make_user(server, "root", admin=True)
+    admin = sign_in(server, "root")
+    owner = next(u for u in admin.get("/ui/api/users").json()["items"] if u["username"] == "jane")
+    saved(change(admin, "User", owner, active=False))
+    return p, sign_in(server, "john")
+
+
+def test_a_projection_of_an_owner_made_inactive_stays_shared(server, jane):
+    """S10.1.7: what an owner made inactive shared stays shared: one it is shared with still
+    lists it and reads it, though the household no longer reads its owner."""
+    p, johns = _owner_made_inactive(server, jane)
+    r = johns.get("/ui/api/projections")
+    assert r.status_code == 200, r.text
+    assert [(x["id"], x["name"]) for x in r.json()["items"]] == [(p["id"], "Retire")]
+    assert johns.get(f"/ui/api/projections/{p['id']}").status_code == 200
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: an owner made inactive is named '' in a projection's row"
+)
+def test_a_projection_of_an_owner_made_inactive_is_still_named_as_theirs(server, jane):
+    """S10.1.7: one it is shared with reads it named as its owner's, by the owner's name, as an
+    account of an owner made inactive is."""
+    p, johns = _owner_made_inactive(server, jane)
+    (row,) = johns.get("/ui/api/projections").json()["items"]
+    assert row["ownerName"] == johns.get(f"/ui/api/projections/{p['id']}").json()["ownerName"]
+    assert row["ownerName"] == "Jane"
 
 
 def test_a_save_that_changes_nothing_records_nothing(server, jane):
@@ -1363,3 +2867,441 @@ def test_the_plans_card_shows_active_plans_and_those_shared_and_asked_for(server
     assert change(johns, "User", me, shownProjectionIds=[active["id"]]).status_code == 200
     (theirs,) = johns.get("/ui/api/dashboard/plans").json()["items"]
     assert theirs["sharedBy"] == jane.get("/ui/api/profile").json()["displayName"]
+
+
+def _prepared(server, p: dict):
+    """The model's plan `prepare` makes of a saved projection, as its owner reads it, and the
+    inputs it was made from as they are stored."""
+    from moolakata import projections
+    from moolakata.store.entities.projections import Projection
+
+    with server.db.read(unscoped="test") as s:
+        row = s.get(Projection, p["id"])
+        return projections.prepare(s, row, row.ownerId), json.loads(row.inputs)
+
+
+def _my_assumptions(c, **figures):
+    """The signed-in user's own assumptions: the shipped ones with `figures` in place (S6.3)."""
+    mine = {**c.get("/ui/api/assumptions").json()["figures"], **figures}
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": mine}}
+    saved(c.post("/ui/api/save", json={"ops": [op]}))
+
+
+def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, jane):
+    """S6.2.1, S6.4, S6.1.2, S6.3: a retirement runs to the youngest's horizon age; its
+    contributions, rising by their growth, stop the year before the last of a couple retires,
+    or earlier at the age of the one named; each income starts at its person's age (at once
+    when reached), twelve months a year, inflating unless said not to; no withdrawal given is
+    the 4% rule; the owner's assumptions, the fees and the runs as given, and a seed fixed by
+    the projection, its inputs and its start, so the same projection draws the same fan."""
+    from moolakata.projections import engine
+
+    classes = jane.get("/ui/api/assumptions").json()["figures"]["classes"]
+    classes["usStocks"] = {"return": 7.5, "volatility": 18}
+    _my_assumptions(jane, inflation=3, classes=classes)
+    p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 62},
+                                   {"personId": "@jim", "retireAge": 60}],
+                     until={"age": 55, "person": 1},
+                     income=[{"label": "Pension", "person": 1, "fromAge": 70, "monthly": 1000,
+                              "inflates": False},
+                             {"label": "Rent", "person": 0, "fromAge": 40, "monthly": 250.5}],
+                     runs=200))  # fmt: skip
+    prep, inputs = _prepared(server, p)
+    assert prep.plan.__dict__ == {
+        "start": 500000.0,
+        "weights": {"usStocks": 0.6, "bonds": 0.4},
+        "returns": {"usStocks": 0.075, "intlStocks": 0.065, "bonds": 0.04, "cash": 0.03,
+                    "crypto": 0.08, "realEstate": 0.05, "metals": 0.04},
+        "vols": {"usStocks": 0.18, "intlStocks": 0.17, "bonds": 0.06, "cash": 0.01,
+                 "crypto": 0.65, "realEstate": 0.12, "metals": 0.15},
+        "inflation": 0.03,
+        "fees": pytest.approx(0.001, abs=1e-15),
+        "first_year": 2026,
+        # Jim, born 1980, is the youngest: to 95 is 2075, 50 years from this one.
+        "years": 50,
+        "contribution": 30000.0,
+        "contribution_growth": 0.03,
+        # Jim is 55 in 2035: saving the 8 years before; Jane retires last, in 2041.
+        "contribute_years": 8,
+        "contribute_part": 1.0,
+        "last_part": 1.0,
+        "withdraw_from": 15,
+        "withdrawal": {"method": "fourPercent"},
+        # Jim's pension at 70 (2050), not inflating; Jane's rent, at 40 long since, at once.
+        "income": [(24, 12000.0, False), (1, 3006.0, True)],
+        "crypto_path": None,
+        "bitcoin_share": 0.0,  # no crypto: nothing for a model to drive
+        "runs": 200,
+        "seed": engine.seed_of(p["id"], inputs, str(prep.base.value)),
+    }  # fmt: skip
+    assert [x["birthYear"] for x in prep.people] == [1979, 1980]
+    assert (prep.retire_index, prep.target_index, prep.model) == (15, None, "assumption")
+    assert (prep.start_part, prep.btc_now) == (1.0, None)
+
+
+@pytest.mark.parametrize(
+    ("born", "horizon", "retire_index", "saving", "years"),
+    [
+        (1940, 60, 1, 0, 2),  # retired long since, past the horizon: this year and the next
+        (1966, 95, 2, 1, 36),  # retiring in 2028: saving this year only
+        (1979, 95, 15, 14, 49),
+    ],
+)
+def test_a_retirement_saves_until_the_year_before_it_and_runs_two_years_at_least(
+    server, jane, born, horizon, retire_index, saving, years
+):
+    """S6.2.1, S6.4: withdrawals start the year the household retires, next year at the
+    earliest, and contributions stop the year before, none once retired; a projection runs
+    at least this year and the next, however near its horizon."""
+    who = made(make(jane, "Persn", name="Ada", sex="female", birthYear=born))["id"]
+    p = made(_retire(jane, people=[{"personId": who, "retireAge": 62}], horizonAge=horizon,
+                     income=[], runs=100))  # fmt: skip
+    plan = _prepared(server, p)[0].plan
+    assert (plan.withdraw_from, plan.contribute_years, plan.years) == (retire_index, saving, years)
+
+
+def test_a_retirement_saving_until_a_date_reads_no_ones_age(server, jane):
+    """S6.1.2: an end of saving on a date is that date's, whoever else the end names: a
+    person beside it, which a save doesn't check, is passed over."""
+    p = made(_retire(jane, until={"date": "2030-01-01", "person": 1}, runs=100))
+    plan = _prepared(server, p)[0].plan
+    span = (dt.date(2030, 1, 1) - T0.date()).days / 365.25
+    assert plan.contribute_years == 4
+    assert plan.contribute_part == pytest.approx(span - 3, abs=1e-12)
+
+
+def test_an_education_plan_pays_schools_costs_from_its_start(server, jane):
+    """S6.2.2, S6.3: an education goal saves to school's start, then pays each year's cost,
+    rising by the owner's education inflation, for its years; it has no income, and nothing
+    else is withdrawn."""
+    _my_assumptions(jane, educationInflation=6)
+    who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
+    p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                  inputs={"beneficiary": who, "firstYear": 2031, "schoolYears": 4,
+                          "costBasis": "typed", "cost": 20000, "monthly": 100, "fees": 0.1,
+                          "runs": 100}))  # fmt: skip
+    prep, _ = _prepared(server, p)
+    plan = prep.plan
+    # Sep 1, 2031 is 4 years and a part from Oct 13, 2026: school starts in its fifth year.
+    assert (prep.target_index, prep.retire_index, plan.withdraw_from) == (5, 5, 5)
+    assert plan.withdrawal == {"method": "costs", "amount": 20000, "growth": 0.06, "years": 4}
+    assert (plan.income, plan.contribution, plan.last_part, plan.years) == ([], 1200.0, 1.0, 9)
+
+
+def test_a_savings_target_a_day_away_counts_that_day_of_its_year(server, jane):
+    """S6.4.2.1: a target date tomorrow is a day's part of the projection's first year, saved
+    at twelve months' saving a year; a savings target names no people, withdraws nothing and
+    has no income."""
+    cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    p = made(make(jane, "Prjct", name="Car", goal="savings", builtOn=cash,
+                  inputs={"target": 2000, "date": "2026-10-14", "monthly": 100, "fees": 0.1,
+                          "runs": 100}))  # fmt: skip
+    prep, _ = _prepared(server, p)
+    plan = prep.plan
+    assert (prep.target_index, plan.years, plan.contribute_years) == (1, 2, 1)
+    assert plan.last_part == 1 / 365.25
+    assert plan.contribute_part == pytest.approx(1.0, abs=1e-12), "the whole of that day saved"
+    assert (plan.contribution, plan.withdraw_from, plan.withdrawal, plan.income) == (
+        1200.0, None, {}, []
+    )  # fmt: skip
+    assert (prep.people, prep.start_part, prep.retire_index) == ([], 1.0, None)
+
+
+@pytest.mark.parametrize(
+    ("model", "allocation", "amount", "follows"),
+    [
+        ("ark", {"crypto": 100}, 1, True),  # a dollar of bitcoin is bitcoin to follow
+        ("powerLaw", {"crypto": 50, "cash": 50}, 1000, True),
+        ("ark", {"cash": 100}, 1000, False),  # no bitcoin: nothing to follow
+        ("assumption", {"crypto": 100}, 1000, False),  # the crypto row grows it
+    ],
+)
+def test_a_bitcoin_model_draws_a_path_only_for_bitcoin_held(
+    server, jane, closes, model, allocation, amount, follows
+):
+    """S6.3.1, S6.3.1.5: a bitcoin model other than your assumption sets the bitcoin's growth
+    from today's price; with no bitcoin held there is nothing for it to drive."""
+    _bitcoin(server)
+    built = {"kind": "typed", "amount": amount, "allocation": allocation}
+    p = made(make(jane, "Prjct", name="Stack", goal="savings", builtOn=built,
+                  inputs={"target": 1, "date": "2028-12-31", "monthly": 0, "fees": 0.1,
+                          "bitcoinModel": model, "runs": 100}))  # fmt: skip
+    prep, _ = _prepared(server, p)
+    assert prep.btc_now == 100000.0
+    assert (prep.plan.crypto_path is not None) == follows
+    if follows:
+        assert prep.plan.crypto_path[0] == 1.0 and len(prep.plan.crypto_path) == prep.plan.years
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: an income missing whose it is, its age or its amount is saved, and"
+    " read as the first person's, age 67 or $0 a month (R3.11)",
+)
+@pytest.mark.parametrize("key", ["person", "fromAge", "monthly"])
+def test_an_income_missing_whose_it_is_its_age_or_its_amount_is_refused(jane, key):
+    """S6.2.1, R3.11: each income is whose it is, the age it starts at and its amount a month,
+    each given: one left out is refused at its field, as a blank one is, never read as a
+    default."""
+    income = {k: v for k, v in RETIRE["income"][0].items() if k != key}
+    refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a withdrawal saved without its rule, or a percentage one without its"
+    " percent, is read as the 4% rule or as 4% (R3.11)",
+)
+@pytest.mark.parametrize(
+    ("withdrawal", "field"),
+    [({"amount": 70000}, "withdrawal.method"), ({"method": "percent"}, "withdrawal.percent")],
+    ids=["rule", "percent"],
+)
+def test_a_withdrawal_missing_its_rule_or_its_percent_is_refused(jane, withdrawal, field):
+    """S6.2.1, R3.11: a withdrawal given is its rule and, for a percentage, its percent: one
+    left out is refused at its field, as a blank one is, never read as the 4% rule or as 4%.
+    No withdrawal at all is the 4% rule."""
+    refused(_retire(jane, withdrawal=withdrawal), f"inputs.{field}")
+
+
+# ---------- what `compute` sends (S6.2, S6.9)
+
+
+def test_an_unready_projection_is_still_named_by_what_it_is_built_on(jane):
+    """S6.1, S6.2.1: while it can't be worked out it still names what it is built on, as its
+    owner names it: their account's name."""
+    from test_accounts import add, new_account
+
+    acct = new_account(jane, name="Nest egg", type="savings")
+    add(jane, acct["id"], "1000.00", "2026-10-01")
+    p = made(_retire(jane, {"kind": "accounts", "ids": [acct["id"]]},
+                     people=[{"personId": "@jim", "retireAge": 62}]))  # fmt: skip
+    jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][0]['personId']}").json()
+    saved(change(jane, "Persn", jim, birthYear=None))
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert got["result"]["answer"] is None and got["result"]["unready"]
+    assert got["builtOnLabel"] == got["result"]["builtOnLabel"] == "Nest egg"
+
+
+def test_one_shared_a_projection_is_named_only_the_left_out_accounts_shared_with_them(server, jane):
+    """S6.1, S6.4.2.2: what a projection leaves out is named, with its value, to its owner
+    whole, and to one it is shared with only where they can see the account."""
+    from edits import share, terms
+    from test_accounts import add, new_account
+    from test_assets import item
+
+    cash = new_account(jane, name="Savings", type="savings")
+    add(jane, cash["id"], "1000.00", "2026-10-01")
+    home = new_account(jane, name="Home", type="real-estate")
+    item(jane, home["id"], name="House", costBasis="300000")
+    loan = new_account(jane, name="Car loan", type="auto-loan")
+    saved(terms(jane, loan["id"], principal="20000", startDate="2026-01-01", termMonths=60,
+                rate="6"))  # fmt: skip
+    p = _saving(jane, "House", {"kind": "accounts", "ids": [cash["id"], home["id"], loan["id"]]})
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    assert share(jane, "account", home["id"], users={john.id: "read"}).status_code == 200
+    mine = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]["leftOut"]
+    house = {"name": "House", "value": Decimal("300000.00")}
+    assert [x["name"] for x in mine] == ["House", "Car loan"] and mine[0] == house
+    johns = sign_in(server, "john").get(f"/ui/api/projections/{p['id']}").json()
+    assert johns["result"]["leftOut"] == [house]
+
+
+def test_a_savings_answer_counts_a_target_met_exactly_as_reached(server, jane):
+    """S6.2.3, S6.9: a savings target's answer, whole: the chance of reaching it by the date,
+    a balance exactly at the target reaching it; the target, its date, the median by then, the
+    monthly saving and what would reach it. The fan goes out by percentile, nominal and real,
+    with the runs it drew and the seed that fixes it."""
+    still = {"overrides": {"classes": {"cash": {"return": 0, "volatility": 0}}}}
+    built = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
+    inputs = {"target": 1000, "date": "2029-06-30", "monthly": 0, "fees": 0, "runs": 100}
+    p = made(make(jane, "Prjct", name="Car", goal="savings", builtOn=built,
+                  inputs={**inputs, **still}))  # fmt: skip
+    res = p["result"]
+    k = Decimal("1000.00")
+    assert res["answer"] == {"kind": "savings", "chance": 1.0, "target": k,
+                             "date": "2029-06-30", "atTarget": k, "monthly": Decimal("0.00"),
+                             "neededMonthly": Decimal("0.00")}  # fmt: skip
+    assert list(res["real"]) == list(res["percentiles"]) == ["10", "25", "50", "75", "90"]
+    prep, _ = _prepared(server, p)
+    assert (res["runs"], res["seed"]) == (100, prep.plan.seed)
+
+
+def test_a_savings_target_of_nothing_is_certain(jane):
+    """S6.2.3: a target of nothing is reached whatever the runs, with nothing more to save."""
+    p = made(make(jane, "Prjct", name="Nothing", goal="savings", builtOn=TYPED,
+                  inputs={"target": 0, "date": "2029-06-30", **SPENT}))  # fmt: skip
+    a = p["result"]["answer"]
+    assert (a["chance"], a["neededMonthly"]) == (1.0, Decimal("0.00"))
+
+
+@pytest.mark.parametrize("model", ["saylor", "ark"])
+def test_a_model_with_cases_draws_its_bear_base_and_bull(server, jane, closes, model):
+    """S6.3.1.4: Saylor's and ARK's models give bear, base and bull cases: a projection
+    following one draws the three paths."""
+    _bitcoin(server)
+    assert set(_stack(jane, model)["result"]["scenarios"]) == {"bear", "base", "bull"}
+
+
+def test_a_retirement_past_its_horizon_gives_the_median_at_the_horizon(jane):
+    """S6.2.1: the answer's balance at retirement is the median the year the household
+    retires; a horizon age before that, the fan ends first, and it is the fan's last."""
+    res = made(_retire(jane, horizonAge=60))["result"]  # born 1979: 2039, retiring 2041
+    assert res["years"][-1] == 2039 and res["answer"]["retireYear"] == 2041
+    assert res["answer"]["atRetirement"] == res["percentiles"]["50"][-1]
+    assert res["percentiles"]["50"][-1] != res["percentiles"]["50"][-2]
+
+
+def test_a_figure_however_large_goes_out_to_the_cent():
+    """S6.9: a path may run past Decimal's usual 28 places: every whole dollar a float holds
+    is kept, to the cent."""
+    import sys
+
+    from moolakata.projections import _cents
+
+    big = sys.float_info.max
+    assert _cents(big) == Decimal(repr(big)) and _cents(1e30) == Decimal(10**30)
+    assert str(_cents(1e30)).endswith(".00")
+
+
+# ---------- an education plan's school (S6.2.2)
+
+
+@pytest.mark.parametrize(
+    ("given", "school"),
+    [
+        # No first year given: the beneficiary's birth year and the age school starts give it.
+        ({"startAge": 20, "schoolYears": 1, "costBasis": "public"},
+         {"firstYear": 2038, "years": 1, "cost": 27100.0, "basis": "public"}),
+        ({"startAge": 18, "firstYear": 2031, "schoolYears": 4, "costBasis": "private"},
+         {"firstYear": 2031, "years": 4, "cost": 60300.0, "basis": "private"}),
+        ({"startAge": 18, "schoolYears": 6, "costBasis": "typed", "cost": 23456.5},
+         {"firstYear": 2036, "years": 6, "cost": 23456.5, "basis": "typed"}),
+    ],
+    ids=["public", "private", "typed"],
+)  # fmt: skip
+def test_an_education_plan_pays_for_its_years_of_school_at_their_cost(server, jane, given, school):
+    """S6.2.2: the beneficiary's birth year gives the first year of school, unless one is
+    given; the years of school are as set, one at least; a year's cost in today's dollars is
+    typed, or the shipped average for public or private colleges of the year asked."""
+    from moolakata.projections import education_school
+
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    inputs = {"beneficiary": {"kind": "person", "id": lisa["id"]}, **given}
+    with server.db.read(unscoped="test") as s:
+        got = education_school(s, inputs, 2026)
+    assert got == {"name": "Lisa Doe", "birthYear": 2018, **school}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a typed cost per year left out or blank is saved, and read as $0 a"
+    " year (R3.11)",
+)
+@pytest.mark.parametrize("cost", [BLANK, None], ids=["missing", "null"])
+def test_a_typed_cost_per_year_left_out_or_blank_is_refused(jane, cost):
+    """S6.2.2, R3.11: a cost per year typed is given: one left out or blank is refused at its
+    field, never read as nothing a year, every year of school paid for already."""
+    who = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
+    inputs = {"beneficiary": who, "firstYear": 2031, "costBasis": "typed", **SPENT}
+    if cost is not BLANK:
+        inputs["cost"] = cost
+    refused(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+                 inputs=inputs), "inputs.cost")  # fmt: skip
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: an education plan for a beneficiary with no birth year and no first"
+    " year of school is saved, school starting eight years on (R3.11)",
+)
+def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
+    """S6.2.2, R3.11: the first year of school is given, or the beneficiary's birth year gives
+    it: with neither it is refused, naming them, never read from a stand-in."""
+    kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
+    r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
+             inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SPENT})  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert any("Kid Doe's birth year isn't set" in e["message"] for e in r.json()["errors"])
+
+
+def _college(c, cost: float, held: float = 1000, **inputs) -> dict:
+    """An education plan for the signed-in user's own person, two years of school from 2028 at
+    a typed cost, over `held` ($1,000) in cash growing a sure 5% a year (no volatility), at 1%
+    fees, saving nothing more; the owner's education inflation 0, so each year costs the same."""
+    _my_assumptions(c, educationInflation=0)
+    who = {"kind": "person", "id": c.get("/ui/api/profile").json()["personId"]}
+    cash = {"kind": "typed", "amount": held, "allocation": {"cash": 100}}
+    sure = {"overrides": {"classes": {"cash": {"return": 5, "volatility": 0}}}}
+    return made(make(c, "Prjct", name="College", goal="education", builtOn=cash,
+                     inputs={"beneficiary": who, "firstYear": 2028, "schoolYears": 2,
+                             "costBasis": "typed", "cost": cost, "monthly": 0, "fees": 1,
+                             "runs": 100, **sure, **inputs}))  # fmt: skip
+
+
+def test_an_education_answer_weighs_schools_costs_against_the_balance_at_its_start(jane):
+    """S6.2.2: the years of school are worth, when school starts, each year's cost discounted
+    a year at a time by the mix's expected return less its fees; the median balance that day
+    against it is the percentage funded; the chance is the share of runs that pay every year,
+    and the monthly saving that would fund it fully is above nothing."""
+    p = _college(jane, 10000)
+    a = p["result"]["answer"]
+    name = jane.get("/ui/api/profile").json()["displayName"]
+    # At 4% a year (5% less 1%): 10,000 / 1.04 + 10,000 / 1.04².
+    needed = Decimal("18860.95")
+    k = Decimal("10000.00")
+    assert {x: v for x, v in a.items() if x not in ("atStart", "funded", "neededMonthly")} == {
+        "kind": "education", "name": name, "firstYear": 2028, "years": 2, "costToday": k,
+        "costBasis": "typed", "costs": [k, k], "needed": needed, "chance": 0.0,
+        "monthly": Decimal("0.00"),
+    }  # fmt: skip
+    assert 1000 < a["atStart"] < needed
+    assert float(a["funded"]) == pytest.approx(float(a["atStart"] / needed) * 100, rel=1e-4)
+    assert a["neededMonthly"] > 0
+
+
+@pytest.mark.parametrize(
+    ("held", "until"),
+    [
+        (1000, None),
+        (1, {"age": 5}),
+        (0, {"date": "2027-06-01"}),
+        pytest.param(0, {"age": 5}, marks=pytest.mark.xfail(
+            strict=True, reason="mutation bug: a school that costs nothing, with nothing held"
+            " and nothing more saved, is paid in no run (a chance of 0, funded whole)")),
+    ],
+    ids=["held-saving-to-school", "a-dollar-held-saving-stopped", "nothing-held-saving-to-june",
+         "nothing-held-saving-stopped"],
+)  # fmt: skip
+def test_a_school_that_costs_nothing_is_funded_whole(jane, held, until):
+    """S6.2.2: with nothing to pay, a plan is a hundred percent funded, every run pays every
+    year, and nothing more needs saving, whatever it holds and however long it saves: to
+    school, to next June (a year of saving), or to an age passed long since (Jane's 5th)."""
+    a = _college(jane, 0, held, **({"until": until} if until else {}))["result"]["answer"]
+    assert (a["needed"], a["funded"], a["chance"], a["neededMonthly"]) == (0, 100.0, 1.0, 0)
+
+
+# ---------- a projection's headline (S6.8.1)
+
+
+@pytest.mark.parametrize(
+    ("answer", "text", "amounts"),
+    [
+        ({"kind": "retirement", "chance": 0.73, "horizonAge": 95},
+         "73% chance the money lasts to 95", ()),
+        ({"kind": "savings", "chance": 0.73, "target": Decimal("50000.00"), "date": "2029-06-30"},
+         "73% chance of {0:0} by 2029-06-30", (Decimal("50000.00"),)),
+        ({"kind": "education", "funded": 62.4, "name": "Lisa Doe", "years": 4},
+         "62% funded for Lisa Doe's 4 years", ()),
+    ],
+    ids=["retirement", "savings", "education"],
+)  # fmt: skip
+def test_a_headline_gives_its_answers_chance_or_funding_as_a_whole_percent(answer, text, amounts):
+    """S6.8.1: a retirement's headline is the chance the money lasts, a savings target's the
+    chance of its target by its date, an education plan's the percentage funded, each a whole
+    percent of the share of runs or of the cost."""
+    from moolakata.projections import headline
+    from moolakata.said import Said
+
+    assert headline(None, {"answer": answer}) == Said(text, amounts)
