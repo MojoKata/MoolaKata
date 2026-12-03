@@ -73,7 +73,8 @@ choose among the accounts shared with you, in your own projection too, and the o
 on stay. In a projection shared with you to change, shared none of them, or built on a portfolio
 not shared with you, it reads **Not shared with you**, and it stays built on them. Your own, built
 on a portfolio you no longer see (deleted, or no longer shared with you), says *Choose a
-portfolio.* in place of its figures until you choose again.
+portfolio.* in place of its figures until you choose again. It names a deleted one, *Portfolio:
+Nest egg (deleted)*, and one no longer shared with you *a portfolio not shared with you*.
 
 ## Accounts {#built-on-accounts}
 

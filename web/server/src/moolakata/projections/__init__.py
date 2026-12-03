@@ -91,6 +91,14 @@ class BuiltOn:
 NOT_SHARED = "a portfolio not shared with you"
 
 
+def _gone(s: Session, spec: dict) -> str:
+    """A portfolio its owner no longer reads (S6.1.1): a deleted one by its name, marked
+    *(deleted)* (docs/schema.md §6.4: keeps name), one no longer shared with them unnamed."""
+    q = select(Portfolio.name).where(Portfolio.id == spec["id"], Portfolio.deletedAt.is_not(None))
+    name = s.execute(scoping.unscoped(q, "a deleted portfolio's name, for its projection")).scalar()
+    return NOT_SHARED if name is None else f"Portfolio: {name} (deleted)"
+
+
 def _accounts(s: Session, user_id: str, spec: dict) -> tuple[list[Account], str | None]:
     """The accounts a projection built on accounts or a portfolio is built on, those the user
     sees, and its label; a portfolio they don't read, none and no label."""
@@ -132,7 +140,7 @@ def built_on(s: Session, user_id: str, spec: dict) -> BuiltOn:
         )
     accounts, label = _accounts(s, user_id, spec)
     if label is None:
-        return BuiltOn(Decimal(0), {"cash": 1.0}, [], NOT_SHARED, Decimal(0), unchosen=True)
+        return BuiltOn(Decimal(0), {"cash": 1.0}, [], _gone(s, spec), Decimal(0), unchosen=True)
     by_class: dict[str, Decimal] = {}
     btc = Decimal(0)
     left: dict[tuple[str, str], Decimal] = {}
@@ -376,6 +384,7 @@ def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     seen = _seen(s, viewer)
     # The mix is what the accounts hold: seen only by one shared them all (S5.1.1).
     base.whole = all(a.id in seen for a in base.accounts)
+    # One it is shared with never sees a portfolio they aren't shared by name, deleted or not.
     if kind == "portfolio" and access.perms(s, Portfolio, spec["id"], viewer) is None:
         base.label = NOT_SHARED
     elif kind == "accounts" and len(base.accounts) == 1 and not base.whole:

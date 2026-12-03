@@ -2051,11 +2051,15 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     assert _stored_built_on(server, p["id"]) == TYPED
 
 
-@pytest.mark.parametrize("gone", ["deleted", "unshared"])
-def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone):
-    """S6.1, docs/schema.md (keeps name), R3.11: one built on a portfolio its owner no longer
+@pytest.mark.parametrize(
+    ("gone", "label"),
+    [("deleted", "Portfolio: Nest egg (deleted)"), ("unshared", "a portfolio not shared with you")],
+)
+def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, jane, gone, label):
+    """S6.1.1, docs/schema.md (keeps name), R3.11: one built on a portfolio its owner no longer
     reads waits for them to choose again; it is still theirs to read, in their list and
-    alone, saying so in place of its figures, never worked out on nothing."""
+    alone, saying so in place of its figures, never worked out on nothing. A deleted one is
+    named, marked deleted; one no longer shared with them isn't."""
     from edits import remove, share
 
     p, port = _on_my_portfolio(jane)
@@ -2071,16 +2075,32 @@ def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, ja
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text
     (row,) = [x for x in listed.json()["items"] if x["id"] == p["id"]]
-    assert (row["builtOnLabel"], row["headline"]) == (
-        "a portfolio not shared with you",
-        "Choose a portfolio.",
-    )
+    assert (row["builtOnLabel"], row["headline"]) == (label, "Choose a portfolio.")
     got = owner.get(f"/ui/api/projections/{p['id']}")
     assert got.status_code == 200, got.text
+    assert got.json()["builtOnLabel"] == label
     assert got.json()["result"]["unready"] == [
         {"field": "builtOn", "message": "Choose a portfolio."}
     ]
     assert got.json()["result"]["answer"] is None
+
+
+def test_one_shared_a_projection_on_a_deleted_portfolio_isnt_told_its_name(server, jane):
+    """S6.1: one shared a projection but not the portfolio it is built on never sees that
+    portfolio's name, its owner having deleted it or not."""
+    from edits import remove, share
+
+    p, port = _on_my_portfolio(jane)
+    john = make_user(server, "john")
+    assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
+    assert remove(jane, "Portf", port).status_code == 200
+    theirs = sign_in(server, "john")
+    (row,) = [x for x in theirs.get("/ui/api/projections").json()["items"] if x["id"] == p["id"]]
+    got = theirs.get(f"/ui/api/projections/{p['id']}").json()
+    assert row["builtOnLabel"] == got["builtOnLabel"] == "a portfolio not shared with you"
+    assert jane.get(f"/ui/api/projections/{p['id']}").json()["builtOnLabel"] == (
+        "Portfolio: Nest egg (deleted)"
+    )
 
 
 def test_a_typed_mix_is_the_projections_own_and_shown_to_a_viewer(server, jane):

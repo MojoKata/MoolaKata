@@ -17,7 +17,9 @@
       time it opens, with their *as of*, and from their allocation by asset class. Built on a
       portfolio its owner no longer reads (deleted, or no longer shared with them), it waits
       for them to choose again: it says *Choose a portfolio.* in place of its figures, and a
-      save asks for that choice.
+      save asks for that choice. To its owner it names a deleted portfolio, marked deleted
+      (*Portfolio: Nest egg (deleted)*), and one no longer shared with them *a portfolio not
+      shared with you*.
    2. **Contributions**: an amount, a year for retirement and a month for education and a
       savings target, as their answers are worded; its growth per year (0% by default); and
       **until** when. By default they go on until retirement (the year the last of its people
