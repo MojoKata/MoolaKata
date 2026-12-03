@@ -241,7 +241,11 @@ def _links(s, r: Receipt, user_id: str | None = None) -> list[LinkOut]:
 
 
 def row(s, r: Receipt, held: Perms, user_id: str | None = None) -> ReceiptRow:
-    owner = s.get(User, r.ownerId)
+    # Its owner's name whether or not the reader still reads that user: a receipt read through
+    # a share keeps naming an owner since made inactive (R3.14).
+    owner = s.scalar(
+        scoping.unscoped(select(User.displayName).where(User.id == r.ownerId), "a receipt's owner")
+    )
     tagged = tags.of(s, "receipt", user_id, [r.id]).get(r.id, []) if user_id else []
     links = _links(s, r, user_id)
     return ReceiptRow(
@@ -251,7 +255,7 @@ def row(s, r: Receipt, held: Perms, user_id: str | None = None) -> ReceiptRow:
         size=r.size,
         uploadedAt=r.createdAt,
         ownerId=r.ownerId,
-        ownerName=owner.displayName if owner else "",
+        ownerName=owner,
         access=Access.of(held),
         date=r.date,
         amount=r.amount,

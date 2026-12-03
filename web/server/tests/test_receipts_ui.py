@@ -190,8 +190,8 @@ def test_a_reader_of_its_tax_document_alone_is_told_what_else_it_is_kept_with_an
     server,
 ):
     """S9.3, S9.6: John, reading Jane's tax book, reads the receipt its document names: its
-    document is listed, the transaction he doesn't read is counted, never named. Once Jane is
-    deactivated (S10.1.7) he no longer reads her, so its owner is named as no one."""
+    document is listed, the transaction he doesn't read is counted, never named; its owner is
+    named (once she is made inactive too: the next test)."""
     from edits import share
     from test_receipts import png, upload
 
@@ -216,21 +216,12 @@ def test_a_reader_of_its_tax_document_alone_is_told_what_else_it_is_kept_with_an
         1,
         "Jane",
     )
-    with server.db.tx(unscoped="test") as s:
-        s.get(User, jane.id).active = False
-    seen = j.get(f"/ui/api/receipts/{rid}").json()
-    # As the code is: R3.14 keeps her named (#741), and this "" goes with its fix.
-    assert (seen["ownerId"], seen["ownerName"], seen["alsoKeptWith"]) == (jane.id, "", 1)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a receipt's owner made inactive is named as no one (#741)",
-)
 def test_a_receipts_owner_made_inactive_is_still_named_where_it_is_read(server):
     """R3.14, S10.1.7: an inactive user stays named where a record already names them. John,
     reading Jane's receipt through the tax book she shared, sees her named as its owner after
-    she is made inactive."""
+    she is made inactive (See GH #741)."""
     from edits import share
     from test_receipts import png, upload
 
