@@ -45,7 +45,9 @@ descriptor** (`wpkh`, `tr`, a `wsh` multisig…), or bitcoin addresses, one a li
 MoolaKata derives the wallet's receive and change addresses itself.
 
 > Never enter a seed phrase or a private key. The form clears anything that looks like one (12 or 24
-> words, a WIF or 64-hex private key, an xprv) at once, and MoolaKata never stores or logs it.
+> words, any one of them mistyped or not; a WIF or 64-hex private key; an xprv) at once, and
+> MoolaKata never stores or logs it. A transaction id is 64 hex digits too, so it is cleared as a
+> private key would be.
 
 ## Gap limit
 
