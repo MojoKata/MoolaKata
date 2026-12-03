@@ -68,8 +68,9 @@ Optional: the institution's own id for each row, which makes re-imports exact.
 For an investing or crypto account's trade history: what each row is, a buy, a sale, a dividend,
 a transfer. A buy's cash goes out and a sale's comes in, whatever sign the file writes. A transfer
 that names a symbol and a quantity moves shares, in or out by the quantity's sign, with no cash.
-Schwab's *Long Term Cap Gain* is a capital-gain distribution, its *Short Term Cap Gain* an ordinary
-dividend, as the 1099-DIV reports them.
+Dividends are typed as the 1099-DIV reports them: Schwab's *Qualified Dividend* and *Qual Div
+Reinvest* qualified, *Non-Qualified Div* ordinary, *Long Term Cap Gain* a capital-gain distribution
+and *Short Term Cap Gain* an ordinary dividend, reinvested or not.
 
 ## Symbol column {#map-symbol}
 

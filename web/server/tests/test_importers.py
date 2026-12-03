@@ -420,6 +420,72 @@ def test_a_schwab_csvs_capital_gain_distributions_are_typed_as_the_1099_div_repo
     ]
 
 
+def test_a_schwab_csvs_dividends_and_reinvested_distributions_keep_their_1099_div_types():
+    """S2.5: a dividend is typed as the 1099-DIV reports it: *Qualified Dividend* and *Qual Div
+    Reinvest* qualified, *Non-Qualified Div* ordinary, and a reinvested *Long Term Cap Gain* a
+    capital-gain distribution, a *Short Term Cap Gain* an ordinary dividend; a plain *Cash
+    Dividend* and *Reinvest Dividend* have no type. Schwab writes a reinvestment's shares as a
+    *Reinvest Shares* row of its own, so a reinvested distribution's row is its income, and the
+    shares row the buy, carrying none (#786)."""
+    name = "SCHWAB US DIVIDEND EQUITY ETF"
+    data = (
+        SCHWAB_HEAD
+        + "".join(
+            f'"12/{day}/2026","{action}","{symbol}","{name}","{qty}","{price}","","{amount}"\n'
+            for day, action, symbol, qty, price, amount in [
+                (10, "Qualified Dividend", "SCHD", "", "", "$20.00"),
+                (10, "Non-Qualified Div", "SCHD", "", "", "$1.10"),
+                (11, "Cash Dividend", "SCHD", "", "", "$9.10"),
+                (12, "Qual Div Reinvest", "SCHD", "", "", "$87.42"),
+                (12, "Reinvest Shares", "SCHD", "3.0442", "$28.72", "-$87.42"),
+                (13, "Reinvest Dividend", "SCHD", "", "", "$5.00"),
+                (15, "Long Term Cap Gain Reinvest", "SWPPX", "", "", "$41.20"),
+                (15, "Short Term Cap Gain Reinvest", "SWPPX", "", "", "$3.05"),
+                (15, "Reinvest Shares", "SWPPX", "0.3222", "$137.33", "-$44.25"),
+            ]
+        ).encode()
+    )
+    p = csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
+    got = [(r.kind, r.amount, r.security, r.quantity, r.dividendType) for r in p.rows]
+    assert got == [
+        ("dividend", D("20.00"), "SCHD", None, "qualified"),
+        ("dividend", D("1.10"), "SCHD", None, "ordinary"),
+        ("dividend", D("9.10"), "SCHD", None, None),
+        ("dividend", D("87.42"), "SCHD", None, "qualified"),
+        ("reinvest", D("-87.42"), "SCHD", D("3.0442"), None),
+        ("dividend", D("5.00"), "SCHD", None, None),
+        ("dividend", D("41.20"), "SWPPX", None, "capital-gain"),
+        ("dividend", D("3.05"), "SWPPX", None, "ordinary"),
+        ("reinvest", D("-44.25"), "SWPPX", D("0.3222"), None),
+    ]
+
+
+def test_a_reinvested_distribution_written_with_its_shares_is_its_income_and_the_buy():
+    """S2.5: a reinvested distribution written as one row with the shares it bought is read as
+    an OFX file's is: its income, typed, under the row's id with `-in`, then the buy, carrying
+    none, with the row's id, shares, price and running balance."""
+    data = (
+        b"Date,Id,Action,Symbol,Quantity,Price,Amount,Balance\n"
+        b"2026-12-15,R1,Long Term Cap Gain Reinvest,SWPPX,0.3,137.33,41.20,0.00\n"
+    )
+    m = csvfile.propose(data, trades=True)["mapping"]
+    assert (m["id"], m["balance"]) == ("Id", "Balance")
+    day = dt.date(2026, 12, 15)
+    assert csvfile.read(data, m).rows == [
+        Row(day, "dividend", D("41.20"), "R1-in", security="SWPPX", dividendType="capital-gain"),
+        Row(
+            day,
+            "reinvest",
+            D("-41.20"),
+            "R1",
+            security="SWPPX",
+            quantity=D("0.3"),
+            price=D("137.33"),
+            runningBalance=D("0.00"),
+        ),
+    ]
+
+
 def test_a_transfer_naming_an_instrument_and_a_quantity_moves_shares_by_its_sign():
     """S1.3.2: a transfer row that names an instrument and a quantity moves shares, in for a
     positive quantity and out for a negative one, with no cash whatever amount it writes; one

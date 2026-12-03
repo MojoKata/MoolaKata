@@ -19,9 +19,13 @@
       shares, in for a positive quantity and out for a negative one, those moved in a lot
       without its day bought or basis (S2.2); one naming no instrument moves cash. A row is what its action says, else a deposit when its
       amount is above 0 and a withdrawal otherwise; a written 0.00 is a $0 transaction, a
-      deposit when it is written in the credit column alone. A fund's capital-gain
-      distribution is typed as the 1099-DIV reports it (S2.5): Schwab's *Long Term Cap Gain* is
-      a capital-gain distribution, its *Short Term Cap Gain* an ordinary dividend. A row of cash whose amount is
+      deposit when it is written in the credit column alone. A dividend or a fund's
+      capital-gain distribution is typed as the 1099-DIV reports it (S2.5): Schwab's *Qualified
+      Dividend* and *Qual Div Reinvest* are qualified, its *Non-Qualified Div* ordinary, its *Long
+      Term Cap Gain* a capital-gain distribution and its *Short Term Cap Gain* an ordinary
+      dividend, reinvested or not; a plain *Cash Dividend* has no type. A reinvested
+      distribution is its income plus the buy, which carries none; Schwab writes the buy as a
+      *Reinvest Shares* row of its own. A row of cash whose amount is
       blank (or whose debit and credit both are) is refused, naming the row: a blank is never
       read as 0. So is a row naming an instrument and a quantity whose action is blank or says
       none of what a row can do (a buy, a sale, a reinvestment, shares moved in or out, a
