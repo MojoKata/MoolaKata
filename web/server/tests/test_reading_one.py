@@ -190,7 +190,7 @@ def test_a_statement_is_read_as_its_owners_file_and_keeps_how_it_was_read(server
         r = s.get(Receipt, rid)
         receipts.attach_account(s, r.ownerId, r, acct["id"])
         r.date, r.filled, owner = dt.date(2026, 9, 30), "[]", r.ownerId
-        reading.read_again(s, r)
+        reading.read_again(r)
     asked = []
     w = Worker()
     w.read = asking(asked, ["UMB BANK", "ENDING BALANCE 14,210.55"], method="ocr")

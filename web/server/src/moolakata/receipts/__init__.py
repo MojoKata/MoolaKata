@@ -367,8 +367,8 @@ def to_attach(s: Session, user_id: str, receipt_id: str, field: str = "receiptId
 
 def visible(s: Session, user_id: str) -> list[tuple[Receipt, access.Perms]]:
     """The receipts the user reads (ReceiptAccess): their own, and those kept with what they
-    read."""
-    return access.listing(s, Receipt, user_id, order_by=Receipt.createdAt)
+    read, in no order (the Receipts list sorts them)."""
+    return access.listing(s, Receipt, user_id)
 
 
 # What a link of each kind names, by the prefix of its id (schema.md §3).

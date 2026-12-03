@@ -101,11 +101,11 @@ class Context:
 
     def years(self, category_id: str | None) -> tuple[int | None, str | None]:
         """A category's period and the category that sets it; a subcategory without its own
-        takes its parent's."""
-        c = self.cats.get(category_id) if category_id else None
-        seen = 0
-        while c is not None and c.keepReceiptsYears is None and c.parentId and seen < 5:
-            c, seen = self.cats.get(c.parentId), seen + 1
+        takes its parent's. Categories have two levels (the category save refuses a third), so
+        a parent is a top-level one."""
+        c = self.cats.get(category_id)
+        if c is not None and c.keepReceiptsYears is None and c.parentId:
+            c = self.cats.get(c.parentId)
         if c is None or c.keepReceiptsYears is None:
             return None, None
         return c.keepReceiptsYears, c.name
@@ -190,7 +190,7 @@ def _link(ctx: Context, link: ReceiptLink, r: Receipt) -> tuple[dt.date | None, 
         # No category, so no period: kept for ever, sold or not (S14.10.2, G#675).
         return _deleted(s, x, x.soldOn), None, ""
     txn = s.get(Transaction, x.transactionId) if x.transactionId else None
-    _, years, name = _transaction(ctx, txn) if txn is not None else (None, None, "")
+    _, years, name = _transaction(ctx, txn)
     if link.kind == "gift":
         if x.status in ("given", "received"):
             day = dt.date(x.occasionYear, 12, 31) if x.occasionYear else x.updatedAt.date()
@@ -299,11 +299,11 @@ def storage(s: Session, receipts_dir: Path, today: dt.date | None = None) -> Sto
         g.files += 1
         g.bytes += size
         if rt.state == "expired":
-            e = out.expiredBy.setdefault(rt.category or "Other", Group())
+            e = out.expiredBy.setdefault(rt.category, Group())
             e.files += 1
             e.bytes += size
         elif rt.state == "until":
-            y = years[rt.until.year][rt.category or "Other"]
+            y = years[rt.until.year][rt.category]
             y.files += 1
             y.bytes += size
     out.byYear = {k: dict(v) for k, v in sorted(years.items())}
@@ -345,7 +345,7 @@ def remove_orphans(srv, s: Session) -> tuple[int, int]:
 def deleted_only(s: Session) -> list[Receipt]:
     """The deleted receipts with a file no live receipt needs (S9.7, S14.10.5)."""
     needed = select(Receipt.fileId).where(
-        Receipt.deleted == false(), Receipt.filePrunedAt.is_(None), Receipt.fileId.is_not(None)
+        Receipt.deleted == false(), Receipt.filePrunedAt.is_(None)
     )
     return list(
         s.scalars(
@@ -353,7 +353,6 @@ def deleted_only(s: Session) -> list[Receipt]:
             .where(
                 Receipt.deleted == true(),
                 Receipt.filePrunedAt.is_(None),
-                Receipt.fileId.is_not(None),
                 Receipt.fileId.not_in(needed),
             )
             .order_by(Receipt.id)
@@ -370,7 +369,7 @@ def prunable(
     out = []
     for r in s.scalars(select(Receipt).where(Receipt.deleted == false())):
         rt = retention(ctx, r)
-        if rt.state == "expired" and (categories is None or (rt.category or "Other") in categories):
+        if rt.state == "expired" and (categories is None or rt.category in categories):
             out.append(r)
     return out + (deleted_only(s) if deleted else [])
 

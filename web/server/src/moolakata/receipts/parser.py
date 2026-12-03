@@ -139,7 +139,7 @@ def find_date(lines: list[str], today: dt.date, not_before: dt.date | None = Non
                 parts = dict(zip(order, m.groups(), strict=True))
                 try:
                     if "mon" in parts:
-                        month = MONTHS.get(parts["mon"].lower().rstrip("."))
+                        month = MONTHS.get(parts["mon"].lower())
                         if month is None:
                             continue
                     else:
@@ -186,9 +186,7 @@ def _words(name: str) -> frozenset[str]:
     the same words (*Straße*, *STRASSE*), leaving out store numbers and words of one or two
     letters (`#042`, `SF`)."""
     return frozenset(
-        w
-        for w in re.findall(r"[\w']+", name.casefold())
-        if len(w) > 2 and not re.search(r"\d", w)
+        w for w in re.findall(r"[\w']+", name.casefold()) if len(w) > 2 and not re.search(r"\d", w)
     )
 
 

@@ -122,13 +122,13 @@ class ReceiptDetail(ReceiptRow):
     keptWarn: str | None
 
 
-def _own(s, ln, user_id: str | None) -> dict:
+def _own(s, ln, user_id: str) -> dict:
     """A link's id and version, and what this user may do with it (S9.3)."""
-    held = access.perms(s, ReceiptLink, ln.id, user_id) if user_id is not None else None
+    held = access.perms(s, ReceiptLink, ln.id, user_id)
     return {"id": ln.id, "version": ln.version, "access": Access.of(held) if held else None}
 
 
-def _links(s, r: Receipt, user_id: str | None = None) -> list[LinkOut]:
+def _links(s, r: Receipt, user_id: str) -> list[LinkOut]:
     from ..store.entities.education import Gift
     from ..store.entities.giving import Donation, Organisation
     from ..store.entities.taxes import TaxBook
@@ -240,13 +240,13 @@ def _links(s, r: Receipt, user_id: str | None = None) -> list[LinkOut]:
     return out
 
 
-def row(s, r: Receipt, held: Perms, user_id: str | None = None) -> ReceiptRow:
+def row(s, r: Receipt, held: Perms, user_id: str) -> ReceiptRow:
     # Its owner's name whether or not the reader still reads that user: a receipt read through
     # a share keeps naming an owner since made inactive (R3.14).
     owner = s.scalar(
         scoping.unscoped(select(User.displayName).where(User.id == r.ownerId), "a receipt's owner")
     )
-    tagged = tags.of(s, "receipt", user_id, [r.id]).get(r.id, []) if user_id else []
+    tagged = tags.of(s, "receipt", user_id, [r.id]).get(r.id, [])
     links = _links(s, r, user_id)
     return ReceiptRow(
         id=r.id,
@@ -270,7 +270,7 @@ def row(s, r: Receipt, held: Perms, user_id: str | None = None) -> ReceiptRow:
         hasThumbnail=r.thumbnail is not None,
         readStatus=r.readStatus,
         readError=r.readError,
-        filled=json.loads(r.filled or "[]"),
+        filled=json.loads(r.filled),
         keep=r.keep,
         filePrunedAt=r.filePrunedAt,
         version=r.version,
@@ -302,7 +302,7 @@ def detail(s, user_id: str, r: Receipt, held: Perms) -> ReceiptDetail:
         text=r.text,
         suggested={
             k: Suggested(value=v["value"], confidence=v["confidence"])
-            for k, v in json.loads(r.suggested or "{}").items()
+            for k, v in json.loads(r.suggested).items()
         },
         scanTotal=r.scanTotal,
         totalChecked=r.totalChecked,
@@ -337,7 +337,7 @@ def kept_why(rt: retention.Retention, named: bool) -> str | None:
         return "Kept for something not shared with you"
     if rt.state == "open" and rt.document and rt.years:
         return f"{rt.label}, then Statements' {_years(rt.years)}"
-    if rt.state not in ("until", "expired") or not rt.years:
+    if rt.state not in ("until", "expired"):
         return rt.label
     head = f"Kept until {rt.until:%b %Y}" if rt.state == "until" else f"Expired {rt.until:%b %Y}"
     if rt.document:
@@ -436,7 +436,7 @@ def read_again(receipt_id: str, request: Request, c: Caller = Depends(caller)):
             )
         if not settings.get(s, "readReceipts"):
             raise Problem(409, "reading-off", "Reading receipts is off in Settings › Receipts.")
-        reading.read_again(s, r)
+        reading.read_again(r)
         s.flush()
         out = detail(s, c.id, r, held)
     if srv.reader is not None:
@@ -493,7 +493,7 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
             "total-check-fixed",
             "Only a total waiting to be checked is confirmed.",
         )
-    filled = set(json.loads(r.filled or "[]"))
+    filled = set(json.loads(r.filled))
     for f in RECEIPT_FIELDS:
         value = getattr(body, f)
         if isinstance(value, str):

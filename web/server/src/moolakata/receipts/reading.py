@@ -13,7 +13,6 @@ request, by a separate worker process, so a hostile or broken file can't take th
 """
 
 import contextlib
-import datetime as dt
 import itertools
 import json
 import logging
@@ -263,7 +262,6 @@ class Reader:
         self.count = workers
         self.size = 0  # the threads asked for: those running, less those told to go
         self.stopping = threading.Event()
-        self.last_run: dt.datetime | None = None
 
     def _jobs_at_a_time(self) -> int:
         if self.count:
@@ -370,7 +368,6 @@ class Reader:
                 thumb = parsing.thumbnail(data, media, user=owner)
         except Exception as e:
             outcome = ("error", f"its file can't be opened ({type(e).__name__})")
-        self.last_run = clock.now()
         with srv.db.tx(unscoped="receipts.reading: read one") as s:
             r = s.get(Receipt, rid)  # a receipt row is never removed
             # A picture its file pruned meanwhile took away stays away (S14.10.5).
@@ -410,7 +407,7 @@ def _payees(s, owner_id: str) -> list[str]:
                 Account.ownerId == owner_id,
                 Account.deleted == sa.false(),
                 Transaction.deleted == sa.false(),
-                Transaction.payee.is_not(None),
+                # A null payee is left out too: NULL != '' is never true.
                 Transaction.payee != "",
             )
             .group_by(Transaction.payee)
@@ -436,7 +433,7 @@ def save_reading(
         and found.total is not None
         and Decimal(check["text"]) == found.total.value
     )
-    filled = set(json.loads(r.filled or "[]"))
+    filled = set(json.loads(r.filled))
     values = {
         "date": found.date.value if found.date else None,
         "amount": found.total.value if found.total else None,
@@ -452,7 +449,7 @@ def save_reading(
         if values["payee"] == read:
             values["payee"] = parser.known_payee(read, _payees(s, r.ownerId)) or read
     for f in FIELDS:
-        empty = getattr(r, f) in (None, "")
+        empty = getattr(r, f) is None
         if (empty or f in filled) and values[f] is not None:
             v = values[f]
             _given(r, f, Decimal(v) if f == "amount" else v)
@@ -547,11 +544,11 @@ def turned_on(s) -> list[str]:
         )
         .order_by(Receipt.createdAt)
     ):
-        read_again(s, r)
+        read_again(r)
         ids.append(r.id)
     return ids
 
 
-def read_again(s, r: Receipt) -> None:
+def read_again(r: Receipt) -> None:
     """Queue it again: only empty or suggested fields will be replaced (S9.8.6)."""
     r.readStatus, r.readError = "waiting", None

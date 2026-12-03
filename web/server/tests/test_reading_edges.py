@@ -615,7 +615,7 @@ def test_a_statement_is_read_again_as_a_statement_and_given_no_amount(server, ja
         r = s.get(Receipt, rid)
         receipts.attach_account(s, r.ownerId, r, acct["id"])
         r.date, r.payee, r.amount, r.filled = dt.date(2026, 9, 30), name, None, "[]"
-        reading.read_again(s, r)
+        reading.read_again(r)
     asked = []
 
     def read(data, media, limit=reading.TIME_LIMIT, pages=None, *, user, check=False):
