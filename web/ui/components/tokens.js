@@ -119,8 +119,11 @@ function NewToken({ close }) {
         ? html`
           <${RecField} rec=${rec} name="name" label="Token name" />
           <${Field} label="Can read" error=${rec.error('scope') || rec.error('items')}>
-            <${Select} value=${rec.get('scope')} onChange=${(/** @type {string} */ v) =>
-              rec.set('scope', v)} options=${[
+            <${Select} value=${rec.get('scope')} onChange=${(/** @type {string} */ v) => {
+              rec.set('scope', v);
+              // A token for everything has no chosen items: none are sent with it (R3.11).
+              if (v === 'all') rec.set('items', []);
+            }} options=${[
               ['all', 'Everything I can see'],
               ['chosen', 'Chosen items…'],
             ]} />

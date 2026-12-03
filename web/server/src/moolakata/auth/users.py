@@ -373,7 +373,7 @@ def _send_invitation(s: Db, svc: Services, by: User, u: User) -> None:
     svc.mailer.send(
         s,
         Email(
-            u.email or "",
+            u.email,
             f"{by.displayName} invited you to MoolaKata",
             (
                 f"Hello {u.displayName},\n\n"
@@ -521,6 +521,9 @@ def request_email_change(s: Db, svc: Services, user: User, email: str) -> None:
     """A new address takes effect only when a link sent to it is opened."""
     refuse_all(_email_problems(s, email, user.id))
     email = email.strip().lower()
+    if email == user.email:
+        # The address held asked for again is no change: nothing mailed or logged (S10.1.5).
+        return
     token = _issue(s, user, "email-change", dt.timedelta(hours=EMAIL_CHANGE_HOURS), email)
     url = link(s, svc.config, "/ui/confirm-email", token)
     svc.mailer.send(
@@ -546,8 +549,11 @@ def confirm_email_change(s: Db, token: str, svc: Services | None = None) -> User
     refuse_all(_email_problems(s, row.data, user.id))
     s.delete(row)
     old = user.email
+    if row.data == old:
+        # A link to the address held changes nothing: no one is told, nothing is logged.
+        return user
     _set_email(s, user, row.data)
-    if svc is not None and old and old != user.email:
+    if svc is not None and old:
         # The old address is told (S10.1.9), so a change the person didn't make is noticed.
         svc.mailer.send(
             s,
@@ -683,7 +689,7 @@ def update_user(
         refuse_all(_name_problems(display_name))
         rename(s, user, display_name.strip())
         fields.append("displayName")
-    if email is not None and email.strip().lower() != (user.email or ""):
+    if email is not None and email.strip().lower() != user.email:
         if user.passwordHash is not None:
             raise refuse(
                 "email",
@@ -729,12 +735,10 @@ def members(s: Db, group_id: str) -> list[str]:
     )
 
 
-def create_group(
-    s: Db, by: User, name: str, member_ids: list[str], group_id: str | None = None
-) -> Group:
+def create_group(s: Db, by: User, name: str, member_ids: list[str], *, group_id: str) -> Group:
     name = (name or "").strip()
     refuse_all(_name_problems(name, "name") + _group_name_taken(s, name, None))
-    g = Group(id=group_id or ids.new_id("Group"), name=name)
+    g = Group(id=group_id, name=name)
     s.add(g)
     s.flush()
     set_members(s, by, g, member_ids, record=False)

@@ -1,6 +1,7 @@
 """Users and Groups' edges (requirements S10.1, S10.2): what the Users and Groups screens show
 of each, what is refused as not found, and when a change of groups asks the password again."""
 
+import pytest
 from conftest import make_user, sign_in, stale
 from edits import change, edit, make, new_id, saved
 from sqlalchemy import select
@@ -105,13 +106,24 @@ def test_only_an_admin_puts_a_user_in_a_group_their_own_profile_included(server,
     assert _row(admin_client, "amy")["groupIds"] == []
 
 
-def test_an_admin_is_refused_another_users_profile_at_its_first_field_sent(server, admin_client):
-    """S10.1: a user's profile is theirs; an admin changing two parts of it is refused at the
-    first of those sent, in its words."""
+@pytest.mark.parametrize(
+    ("fields", "at"),
+    [
+        ({"birthYear": 1980, "sex": "male"}, "birthYear"),
+        # The name, which an admin may change, sorts first: the refusal is at the part they
+        # may not.
+        ({"displayName": "Amy Ray", "sex": "male"}, "sex"),
+    ],
+)
+def test_an_admin_is_refused_another_users_profile_at_the_first_field_they_may_not_change(
+    server, admin_client, fields, at
+):
+    """S10.1: a user's profile is theirs, but for the name an admin corrects; an admin sending
+    parts of it is refused at the first of those sent that they may not change, in its words."""
     make_user(server, "amy")
-    r = change(admin_client, "User", _row(admin_client, "amy"), birthYear=1980, sex="male")
+    r = change(admin_client, "User", _row(admin_client, "amy"), **fields)
     assert r.status_code == 403, r.text
-    assert _errors(r) == [("birthYear", "own-profile", "A user's profile is theirs to change.")]
+    assert _errors(r) == [(at, "own-profile", "A user's profile is theirs to change.")]
 
 
 def test_each_user_switched_off_in_one_save_has_their_pages_told(server, admin_client, monkeypatch):
@@ -154,7 +166,7 @@ def test_the_admins_keep_their_name_and_stay_active_whatever_the_password(server
     admins = _group_row(admin_client, "Admins")
     stale(server)
     words = "The admins keep their name and stay active."
-    for fields in ({"name": "Bosses"}, {"active": False}):
+    for fields, at in (({"name": "Bosses"}, "name"), ({"active": False}, "active")):
         r = change(admin_client, "Group", admins, **fields)
         assert r.status_code == 422, r.text
-        assert _errors(r) == [("name", "group-built-in", words)], fields
+        assert _errors(r) == [(at, "group-built-in", words)], fields

@@ -254,7 +254,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
     if "shownProjectionIds" in sent:
         _show(s, u, body.shownProjectionIds)
     if "displayName" in sent:
-        name = (body.displayName or "").strip()
+        name = body.displayName.strip()
         if not name or len(name) > 80:
             raise refuse("displayName", "name-invalid", "Enter a name of up to 80 characters.")
         if people.CONTROL.search(name):

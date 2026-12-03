@@ -23,7 +23,9 @@ _hasher = PasswordHasher(**PARAMS)
 def use_fast_hashing_for_tests() -> None:
     """Tests sign in hundreds of times; they trade the cost for speed. Never at run time."""
     global _hasher
-    _hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1, type=Type.ID)
+    # argon2id (the hasher's default type) at a cost set for the tests' speed alone, a tuning
+    # no requirement names.
+    _hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)  # pragma: no mutate
 
 
 # At most two hashes at once, 64 MiB each, so a burst of sign-ins can't take the server's

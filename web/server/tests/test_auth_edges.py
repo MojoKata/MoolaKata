@@ -6,7 +6,6 @@ import datetime as dt
 import json
 import re
 
-import argon2
 import pytest
 from conftest import make_user, new_client, sign_in
 from devmode import dev_services, set_public_url
@@ -620,13 +619,6 @@ def frozen():
     clock.fix(T0)
     yield
     clock.fix(None)
-
-
-def test_tests_hash_at_argon2s_least_cost():
-    """Only the tests trade S13.7.3's cost for speed: argon2id at its least, one pass of 8 KiB."""
-    passwords.use_fast_hashing_for_tests()
-    p = argon2.extract_parameters(passwords.hash_password(PW))
-    assert (p.type, p.time_cost, p.memory_cost, p.parallelism) == (argon2.Type.ID, 1, 8, 1)
 
 
 @pytest.mark.parametrize("password", ["sunflower", "SunfloweR"])

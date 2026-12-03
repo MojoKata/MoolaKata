@@ -8,13 +8,14 @@ from edits import change, make, save_settings, saved
 from sqlalchemy import select
 from told import kinds, last_link, mails
 
-from moolakata import settings
+from moolakata import ids, settings
 from moolakata.auth import passwords
 from moolakata.auth import users as accounts
+from moolakata.auth.tokens import digest
 from moolakata.errors import FieldError, Problem
 from moolakata.people import ONE_LINE
 from moolakata.store.entities.core import Activity
-from moolakata.store.entities.users import Session, User
+from moolakata.store.entities.users import OneTimeToken, Session, User
 
 PW = "a long user passphrase"
 
@@ -525,7 +526,7 @@ def test_email_change_needs_recent_password_and_a_confirmed_link(server):
 
 def test_an_address_asked_for_is_checked_and_ones_own_is_not_taken(server):
     """A new address is refused at its field when it isn't one or another user has it; the
-    user's own, typed again in another case, is theirs and goes through (S10.1.5)."""
+    user's own, typed again in another case, is theirs, not refused, and no change (S10.1.5)."""
     set_public_url(server)
     make_user(server, "hal")
     make_user(server, "ivy")
@@ -537,8 +538,7 @@ def test_an_address_asked_for_is_checked_and_ones_own_is_not_taken(server):
         # Outside a save, the problem itself is its first refusal's, for a client reading it.
         assert (r.json()["code"], r.json()["detail"]) == (code, r.json()["errors"][0]["message"])
     assert c.post("/ui/api/profile/email", json={"email": "HAL@home.lan"}).status_code == 204
-    _, token = last_link(server)
-    assert c.post("/ui/api/email-change/confirm", json={"token": token}).status_code == 204
+    assert mails(server) == []
     assert c.get("/ui/api/profile").json()["email"] == "hal@home.lan"
 
 
@@ -1386,16 +1386,34 @@ def test_a_confirmed_email_change_takes_effect_tells_the_old_address_and_is_the_
     )
 
 
-def test_an_email_change_confirming_the_address_held_tells_no_one(server, frozen):
-    # S10.1.9: the old address is told only once a change took effect; a link to the address
-    # the user already holds (their own is never taken, S10.1.1) changes nothing to tell.
+def test_an_email_change_confirming_the_address_held_tells_no_one_and_logs_nothing(server, frozen):
+    # S10.1.5: the address held is no change, so a link to it (one mailed before the address
+    # came to be held) tells no one (S10.1.9) and is logged nowhere; the link is used up.
     hal = make_user(server, "hal")
     token = _email_link(server, hal, "hal@home.lan")
+    before = _activity_ids(server)
     with server.db.tx(unscoped="test") as s:
         accounts.confirm_email_change(s, token, server.services)
     with server.db.read(unscoped="test") as s:
         assert s.get(User, hal.id).email == "hal@home.lan"
+        assert accounts.token_by_hash(s, digest(token)) is None
     assert mails(server) == []
+    assert _new_activity(server, before) == []
+
+
+def test_asking_for_the_address_held_is_no_change(server, frozen):
+    # S10.1.5: the address a user holds, asked for again in any case, mails no link, keeps
+    # none and is logged nowhere.
+    hal = make_user(server, "hal")
+    before = _activity_ids(server)
+    with server.db.tx(user=hal.id) as s:
+        accounts.request_email_change(
+            s, dev_services(server), s.get(User, hal.id), " HAL@home.lan "
+        )
+    assert mails(server) == []
+    assert _new_activity(server, before) == []
+    with server.db.read(unscoped="test") as s:
+        assert s.scalars(select(OneTimeToken).where(OneTimeToken.userId == hal.id)).all() == []
 
 
 def test_an_email_change_link_of_a_user_removed_or_switched_off_changes_nothing(server, frozen):
@@ -1627,20 +1645,18 @@ def _activity_ids(server) -> set[str]:
 def test_a_new_group_takes_its_trimmed_name_its_members_once_and_is_logged_once_as_the_admins(
     server,
 ):
-    # S10.1.8: a group made by an admin, with an id of its own kind when none is given
-    # (schema.md §2: `Group`); a member named twice is one member. S10.8: one entry, the
-    # admin's doing, about the group, for the admins, counting its members; its members
+    # S10.1.8: a group made by an admin; a member named twice is one member. S10.8: one entry,
+    # the admin's doing, about the group, for the admins, counting its members; its members
     # aren't logged a second time as a change.
-    from moolakata import ids
-
     amy, ben = make_user(server, "amy"), make_user(server, "ben")
     before = _activity_ids(server)
     with server.db.tx(unscoped="test") as s:
         by = accounts.by_login(s, "admin")
         admin_id = by.id
-        g = accounts.create_group(s, by, "  Family  ", [amy.id, ben.id, amy.id])
+        g = accounts.create_group(
+            s, by, "  Family  ", [amy.id, ben.id, amy.id], group_id=ids.new_id("Group")
+        )
         group_id = g.id
-    assert ids.prefix_of(group_id) == "Group" and ids.is_id(group_id, "Group")
     with server.db.read(unscoped="test") as s:
         from moolakata.store.entities.users import Group
 
@@ -1655,7 +1671,9 @@ def test_a_group_named_blank_is_refused_at_its_name_and_made_nowhere(server):
     # S10.1.1, R3.11: a blank name is never read as some name; refused at the group's field.
     before = _activity_ids(server)
     with pytest.raises(Problem) as e, server.db.tx(unscoped="test") as s:
-        accounts.create_group(s, accounts.by_login(s, "admin"), "", [])
+        accounts.create_group(
+            s, accounts.by_login(s, "admin"), "", [], group_id=ids.new_id("Group")
+        )
     assert e.value.errors == [
         FieldError("name", "name-invalid", "Enter a name of up to 80 characters.")
     ]
@@ -1666,9 +1684,13 @@ def test_a_group_name_another_group_holds_in_any_case_is_refused_at_its_name_say
     # S10.1.8: a group's name is its own; one another group holds, whatever its case, is
     # refused at the group's name, saying so (R3.7).
     with server.db.tx(unscoped="test") as s:
-        accounts.create_group(s, accounts.by_login(s, "admin"), "Family", [])
+        accounts.create_group(
+            s, accounts.by_login(s, "admin"), "Family", [], group_id=ids.new_id("Group")
+        )
     with pytest.raises(Problem) as e, server.db.tx(unscoped="test") as s:
-        accounts.create_group(s, accounts.by_login(s, "admin"), "FAMILY", [])
+        accounts.create_group(
+            s, accounts.by_login(s, "admin"), "FAMILY", [], group_id=ids.new_id("Group")
+        )
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         422,
         "name-taken",
@@ -1682,9 +1704,11 @@ def test_a_deleted_groups_name_is_free_for_a_new_group(server):
     # with nothing.
     with server.db.tx(unscoped="test") as s:
         by = accounts.by_login(s, "admin")
-        accounts.create_group(s, by, "Family", []).mark_deleted(by.id)
+        accounts.create_group(s, by, "Family", [], group_id=ids.new_id("Group")).mark_deleted(by.id)
     with server.db.tx(unscoped="test") as s:
-        g = accounts.create_group(s, accounts.by_login(s, "admin"), "family", [])
+        g = accounts.create_group(
+            s, accounts.by_login(s, "admin"), "family", [], group_id=ids.new_id("Group")
+        )
         assert g.name == "family" and not g.deleted
 
 
@@ -1711,7 +1735,7 @@ def test_a_group_edit_logs_the_fields_it_changed_once_as_the_admins_doing(
     with server.db.tx(unscoped="test") as s:
         by = accounts.by_login(s, "admin")
         admin_id = by.id
-        group_id = accounts.create_group(s, by, "Family", []).id
+        group_id = accounts.create_group(s, by, "Family", [], group_id=ids.new_id("Group")).id
     before = _activity_ids(server)
     with server.db.tx(unscoped="test") as s:
         from moolakata.store.entities.users import Group
@@ -1735,7 +1759,9 @@ def test_a_group_edit_logs_the_fields_it_changed_once_as_the_admins_doing(
 
 def _group(server, name: str, member_ids: list[str]) -> str:
     with server.db.tx(unscoped="test") as s:
-        return accounts.create_group(s, accounts.by_login(s, "admin"), name, member_ids).id
+        return accounts.create_group(
+            s, accounts.by_login(s, "admin"), name, member_ids, group_id=ids.new_id("Group")
+        ).id
 
 
 def _set_members(server, group_id: str, member_ids: list[str]) -> None:

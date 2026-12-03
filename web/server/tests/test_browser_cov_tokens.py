@@ -36,6 +36,11 @@ def test_a_token_for_chosen_items_is_shown_once_copied_and_listed(page):
     portfolio = next(n for n in names if n.endswith("(portfolio)"))
     account = next(n for n in names if not n.endswith("(portfolio)"))
     other = next(n for n in names if n not in (portfolio, account))
+    # Back to Everything I can see, the items picked go: none are sent with it (R3.11).
+    dialog.get_by_role("checkbox", name=account, exact=True).check()
+    dialog.get_by_label("Can read").select_option("all")
+    dialog.get_by_label("Can read").select_option("chosen")
+    expect(dialog.get_by_role("checkbox", name=account, exact=True)).not_to_be_checked()
     for name in (account, portfolio, other):
         dialog.get_by_role("checkbox", name=name, exact=True).check()
     dialog.get_by_role("checkbox", name=other, exact=True).uncheck()

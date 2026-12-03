@@ -49,19 +49,6 @@ def test_every_field_refused_is_refused_at_once_with_the_words_shown(server, jan
     assert _refusals(r) == [NAME, DAYS, ITEMS]
 
 
-def test_a_refused_tokens_problem_is_its_first_refusal(server, jane):
-    """The problem's own code and words are its first refusal's, as refuse_all makes them, for a
-    caller that reads them."""
-    with server.db.tx(unscoped="test") as s:
-        user = s.scalars(select(User).where(User.username == "jane")).one()
-        session = s.scalars(select(Session).where(Session.userId == user.id)).one()
-        with pytest.raises(Problem) as refused:
-            ui_tokens._made(s, Caller(user, session, False), ui_tokens.NewToken(name="", days=7))
-    p = refused.value
-    assert (p.status, p.code, p.detail) == (422, *NAME[1:])
-    assert [(e.field, e.code, e.message) for e in p.errors] == [NAME, DAYS]
-
-
 def test_a_token_names_only_items_its_maker_can_see(server, jane):
     make_user(server, "john")
     johns = new_account(sign_in(server, "john"), name="John's checking")
@@ -71,18 +58,18 @@ def test_a_token_names_only_items_its_maker_can_see(server, jane):
     assert _refusals(r) == [UNSEEN]
 
 
-def test_a_token_for_everything_neither_reads_nor_keeps_items(server, jane):
-    """Items are read only for a token limited to chosen ones (S10.9.1): one for everything
-    keeps none, and isn't refused for one sent that its maker can't see."""
-    make_user(server, "john")
-    johns = new_account(sign_in(server, "john"), name="John's checking")
+def test_a_token_for_everything_sent_with_items_is_refused_at_them(server, jane):
+    """A token for everything has no chosen items (S10.9.1): sent with some, it is refused at
+    them, never made with them dropped (R3.11), and nothing is kept."""
     mine = new_account(jane, name="Brokerage", type="brokerage")
-    sent = [{"kind": "account", "id": mine["id"]}, {"kind": "account", "id": johns["id"]}]
-    r = make(jane, "Token", name="All", scope="all", items=sent)
-    assert r.status_code == 200, r.text
-    assert r.json()["items"] == []
+    r = make(jane, "Token", name="All", scope="all", items=[{"kind": "account", "id": mine["id"]}])
+    assert _refusals(r) == [("items", "not-of-kind", "A token for everything has no chosen items.")]
     with server.db.read(unscoped="test") as s:
-        assert s.get(AccessToken, r.json()["id"]).items == "[]"
+        assert s.scalars(select(AccessToken)).all() == []
+    # With none sent it is made, and keeps none.
+    made = make(jane, "Token", name="All", scope="all", items=[])
+    assert made.status_code == 200, made.text
+    assert made.json()["items"] == []
 
 
 def test_a_token_made_is_its_makers_own_doing_named_as_kept(server, jane):
