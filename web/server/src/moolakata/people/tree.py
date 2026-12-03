@@ -75,7 +75,6 @@ class Graph:
 
     def __init__(self, people: dict[str, Person], rels: list[Relationship], day: dt.date):
         self.people = people
-        self.day = day
         deaths = {p.id: p.diedOn for p in people.values() if p.diedOn}
         self.parents: dict[str, set[str]] = {}
         self.children: dict[str, set[str]] = {}

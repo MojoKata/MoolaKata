@@ -154,11 +154,11 @@ def test_a_person_unseen_is_not_found_and_one_seen_but_not_theirs_is_read_only(s
         mia.private = True
         s.flush()
         assert people.get(s, john, zed.id) is zed
-        assert people.get(s, jane, zed.id, "owner") is zed
+        assert people.get(s, jane, zed.id, change=True) is zed
         refusals = []
-        for person, need in ((mia.id, "read"), (new_id("Persn"), "read"), (zed.id, "owner")):
+        for person, change in ((mia.id, False), (new_id("Persn"), False), (zed.id, True)):
             with pytest.raises(Problem) as e:
-                people.get(s, john, person, need)
+                people.get(s, john, person, change)
             refusals.append((e.value.status, e.value.code, e.value.detail))
     assert refusals == [
         (404, "not-found", "Not found"),

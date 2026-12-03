@@ -146,7 +146,7 @@ class JoinIn(Model):
 def join_person(person_id: str, body: JoinIn, request: Request, c: Caller = Depends(caller)):
     """A remote user is this person (S10.10.1): confirmed by someone who may change it."""
     with server(request).db.tx(user=c.id) as s:
-        p = people.get(s, c.id, person_id, "owner")
+        p = people.get(s, c.id, person_id, change=True)
         remote = s.get(User, body.userId)
         if remote is None or remote.linkId is None:
             raise Problem(404, "not-found", "Not found")
@@ -350,7 +350,7 @@ def _relate(s, c: Caller, body, rel_id: str) -> Relationship:
         id=rel_id, person1Id=body.person1Id, person2Id=body.person2Id, relation=body.relation
     )
     _apply(s, c, r, body)
-    people.confirm(s, c.id, r, fresh=True)
+    people.confirm(s, c.id, r)
     s.add(r)
     s.flush()
     _rewash(s, (r.relation, r.person1Id, r.person2Id))
@@ -462,7 +462,7 @@ def _person_create(ctx, record_id: str, body: PersonRecord) -> None:
 
 def _person_editable(ctx, record_id: str) -> Person:
     """Only the person, whoever added them, or an admin changes them (S10.10.2)."""
-    return people.get(ctx.s, ctx.caller.id, record_id, "owner")
+    return people.get(ctx.s, ctx.caller.id, record_id, change=True)
 
 
 def _person_current(ctx, p: Person) -> dict:
@@ -470,7 +470,6 @@ def _person_current(ctx, p: Person) -> dict:
         **{f: getattr(p, f) for f in ("name", "sex", "birthMonth", "birthDay", "birthYear")},
         "diedOn": p.diedOn,
         "private": p.private,
-        "differentPerson": False,
     }
 
 

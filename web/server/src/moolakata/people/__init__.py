@@ -179,12 +179,13 @@ def changeable(s: Session, user_id: str, person_id: str) -> bool:
     return p is not None and p.writable
 
 
-def get(s: Session, user_id: str, person_id: str, need: str = "read") -> Person:
+def get(s: Session, user_id: str, person_id: str, change: bool = False) -> Person:
+    """A person the user reads, or with `change` one they may change (S10.10.2)."""
     perms = access.perms(s, Person, person_id, user_id)
     p = s.get(Person, person_id) if perms is not None else None
     if p is None:
         raise Problem(404, "not-found", "Not found")
-    if need != "read" and not perms.writable:
+    if change and not perms.writable:
         raise Problem(
             403,
             "person-read-only",
@@ -314,8 +315,8 @@ def may_confirm(s: Session, user_id: str, person_id: str) -> bool:
 
 
 def confirm(s: Session, user_id: str, r: Relationship, fresh: bool = False) -> bool:
-    """The sides of a marriage this user may confirm, confirmed now; `fresh` (the marriage is new
-    or changed) clears the others first. Whether either side changed."""
+    """The sides of a marriage this user may confirm, confirmed now; `fresh` (the marriage
+    changed) clears the others first. Whether either side changed."""
     if r.relation != "spouse":
         r.confirmed1At = r.confirmed2At = None
         return False
