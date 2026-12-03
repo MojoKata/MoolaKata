@@ -639,7 +639,10 @@ def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> 
             },
         )
         return True
-    saved = _layout(s, account.ownerId, (account.institution or "").strip())
+    # Learned per institution as for banks (S1.3.3.8): the account's, else the one the
+    # statement names, as its save keeps what it learns.
+    known = account.institution or statements._institution(lines)
+    saved = _layout(s, account.ownerId, (known or "").strip())
     b = brokerage.parse(lines, clock.today(), json.loads(saved.layout) if saved else None)
     if not b.read:
         return False

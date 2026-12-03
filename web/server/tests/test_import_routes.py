@@ -1900,17 +1900,12 @@ def test_a_plan_statement_naming_no_period_and_no_activity_has_none(
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a brokerage account naming no institution never reads with what was "
-    "learned",
-)
 def test_a_brokerage_statement_into_an_account_naming_no_institution_is_read_with_its_layout(
     server, jane
 ):
     """S1.3.3.8, S1.3.3.4: what a person corrects on a brokerage statement is learned per
     institution, as for banks: into an account naming none, it is kept under the institution
-    the statement names, and the next statement from it is read with it."""
+    the statement names, and the next statement from it is read with it (#732)."""
     from test_brokerage import SCHWAB
     from test_statements import _layouts
 
