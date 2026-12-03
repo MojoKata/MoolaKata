@@ -1552,9 +1552,10 @@ def test_a_line_carries_only_from_the_month_it_rolls_over_and_never_what_is_left
 
 
 def test_a_months_cash_flow_runs_from_each_income_to_each_top_category_largest_first(unscoped):
-    """S7.4: the Sankey's sources are the income categories by name, two of one name as one;
-    its uses the top-level categories spent or saved in, and what was left as Saved; each side
-    largest first, and only what came to more than nothing."""
+    """S7.4: the Sankey's sources are the income categories, each on its own: two of one name
+    are two, each named by its place in the tree; its uses the top-level categories spent or
+    saved in, and what was left as Saved; each side largest first, and only what came to more
+    than nothing."""
     s, owner = unscoped
     w = _figures_world(s, owner)
     b = _budget(s, owner)
@@ -1570,7 +1571,11 @@ def test_a_months_cash_flow_runs_from_each_income_to_each_top_category_largest_f
                         ("100", "housing.rent"), ("-0.75", "transport.parking")):  # fmt: skip
         _txn(s, w, amount, category=key)
     assert cash_flow(s, b, SEP1) == {
-        "sources": [("Salary", Decimal(3000)), ("Interest", Decimal("0.75"))],
+        "sources": [
+            ("Salary", Decimal(3000)),
+            ("Income › Interest", Decimal("0.50")),
+            ("Interest", Decimal("0.25")),
+        ],
         "uses": [
             ("Saved", Decimal(2100)),
             ("Savings", Decimal(500)),

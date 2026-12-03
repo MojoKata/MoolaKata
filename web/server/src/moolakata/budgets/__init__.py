@@ -810,26 +810,34 @@ def _summed(by_month: dict[dt.date, dict[str, Decimal]]) -> dict[str, Decimal]:
 
 def cash_flow(s: Session, budget: Budget, month: dt.date, viewer: str | None = None) -> dict:
     """Income by category into spending by top-level category, and what was left: the
-    month's Sankey."""
+    month's Sankey. Each is a category, never a name: one named like another is shown by its
+    place in the tree (*Income › Interest* beside a top-level *Interest*)."""
     tr = tree(s, budget, viewer)
     totals = amounts(s, account_ids(s, budget, viewer, month), month, month_end(month), tr=tr)
-    sources: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    sources: dict[str, Decimal] = {}
     uses: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for cid, amt in totals.items():
         c = tr.by_id.get(cid)
         if c is None:
             continue
         if c.kind == "income":
-            sources[c.name] += amt
+            sources[cid] = amt
         elif c.kind in ("expense", "savings"):
-            uses[tr.top(cid).name] -= amt
+            uses[tr.top(cid).id] -= amt
     income = sum(sources.values(), ZERO)
     spending = sum(uses.values(), ZERO)
+    names = [tr.by_id[k].name for k, v in sources.items() if v > 0]
+    flows = [
+        (tr.label(k) if names.count(tr.by_id[k].name) > 1 else tr.by_id[k].name, v)
+        for k, v in sources.items()
+        if v > 0
+    ]
+    spent = [(tr.by_id[k].name, v) for k, v in uses.items() if v > 0]
     if income > spending:
-        uses["Saved"] = income - spending
+        spent.append(("Saved", income - spending))
     return {
-        "sources": sorted(((k, v) for k, v in sources.items() if v > 0), key=lambda x: -x[1]),
-        "uses": sorted(((k, v) for k, v in uses.items() if v > 0), key=lambda x: -x[1]),
+        "sources": sorted(flows, key=lambda x: -x[1]),
+        "uses": sorted(spent, key=lambda x: -x[1]),
         "income": income,
         "spending": spending,
     }
