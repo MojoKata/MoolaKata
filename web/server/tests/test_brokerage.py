@@ -4,7 +4,6 @@ cash activity, as Schwab, Fidelity and Empower lay them out; trades are not read
 import datetime as dt
 from decimal import Decimal
 
-import pytest
 from edits import make
 
 from moolakata.importers import brokerage
