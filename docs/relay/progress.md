@@ -123,3 +123,88 @@ Doubts:
   query's meaning: without the name tiebreak, the order among ties is the engine's to choose.
   The owner may prefer it marked or left as is.
 - The proof ran on efd5abef; the #745 citation (97d12e3c) changes only an xfail's reason text.
+
+## Batch 35
+
+Files: `web/server/tests/test_retention_records.py` (new: lane 13's own, beside
+`test_retention.py`, which was left alone so no other lane's batch meets this one in it), and
+`web/server/tests/test_reading_one.py` (lane 13's own; its docstring widened to search and
+reading turned on).
+
+Counts (38): killed 21, standing 0, queued 15, bug 0, still left 2.
+
+Killed: `x_search__mutmut_6`, `_7`, `_9` (a search finds every word of its query, quoted or
+not, a quote left open too; a word is left out only when it is quotes alone: `XX` is a word);
+`x_turned_on__mutmut_3` (S9.8.4.1, S9.8.7: reading turned on queues what came in while off in
+the order it came, not its ids'); `x__deleted__mutmut_12`, `_16` (schema.md §6.2, S14.10.2: a
+deleted account's statement ends at its deletion when the account was open, at its close when
+that came first); `x__transaction__mutmut_10`, `_12` (a deleted buy, its lot gone with it,
+ended on its date, not at its deletion nor left open); `_34`, `_35` (a transfer of shares in,
+with no transfer pair and a category, has no period: kept for ever); `_37`, `_40`–`_46`, `_48`,
+`_60`, `_61` (S14.10.2: a split transaction's period is the longest of its live splits',
+named by that split's category; a split taken off and another transaction's splits count for
+nothing).
+
+Queued:
+
+- `moolakata.receipts.reading.x_search__mutmut_8`: equivalent: a word of quotes alone let in
+  becomes an empty phrase `""`, which SQLite FTS5 matches as nothing alone and ignores beside
+  other words (tried): the same ids either way.
+- `moolakata.receipts.reading.x_search__mutmut_20`: equivalent: SQLite's table and column
+  names are the same in any case (as batch 34's `x_index__mutmut_7`).
+- `moolakata.receipts.reading.x_turned_on__mutmut_14`: remove: `read_again`'s `s` is never
+  read; the parameter could go.
+- `moolakata.receipts.retention.xǁContextǁyears__mutmut_3`: remove: `if category_id else None`
+  restates `dict.get(None)`, which is None (no category's id is None).
+- `moolakata.receipts.retention.xǁContextǁyears__mutmut_6`: shape: categories have two levels
+  (the category save refuses a third, `parent-invalid`), so the walk up takes at most one step
+  and the `seen < 5` bound is never met; the loop could be an `if`.
+- `moolakata.receipts.retention.xǁContextǁyears__mutmut_12`: shape: as `_6`.
+- `moolakata.receipts.retention.xǁContextǁyears__mutmut_13`: shape: as `_6`.
+- `moolakata.receipts.retention.xǁContextǁyears__mutmut_16`: shape: as `_6` (endless only on a
+  cycle of parents, which two levels rule out).
+- `moolakata.receipts.retention.xǁContextǁyears__mutmut_17`: shape: as `_6`.
+- `moolakata.receipts.retention.xǁContextǁlot_ends__mutmut_15`: equivalent: an open lot's
+  entry is overwritten with None just after, and a disposal with no lot writes a `None` key no
+  caller asks for (a Lot's id is never None).
+- `moolakata.receipts.retention.xǁContextǁlot_ends__mutmut_23`: equivalent: the replay sorts
+  its events by date, so a lot's disposals come in sale order and the last is the latest: the
+  running `max` and the last sale agree.
+- `moolakata.receipts.retention.x__transaction__mutmut_2`: equivalent: unread text: a missing
+  transaction's category name; its period none makes every caller keep the file for ever
+  before a name is read.
+- `moolakata.receipts.retention.x__transaction__mutmut_36`: equivalent: unread text, as `_2`
+  (a transfer's).
+- `moolakata.receipts.retention.x__transaction__mutmut_54`: equivalent: unread text, as `_2`
+  (an uncategorised split or transaction's).
+- `moolakata.receipts.retention.x__transaction__mutmut_63`: remove: `name or ""` is never
+  taken: a period comes only with its category's name, which the save refuses blank.
+
+Still left:
+
+- `moolakata.receipts.retention.x__transaction__mutmut_57`: among splits kept equally long,
+  the category named is the first split by id (random); the change names the last by name. No
+  rule says which a tie names (S14.10.2), so a test would pin an order nothing states: the
+  owner's to name a tie's rule (the first by name, say), then a test.
+- `moolakata.receipts.retention.x__transaction__mutmut_59`: as `_57`.
+
+Proof: `MojoKata/MoolaKata:47099901116` (commit 3cd54d9c), run success, killed 21, survived 17
+(the fifteen queued and the two still left). Local tries (a scratch copy of the package,
+`web/VERSION`, `docs` and `web/ui` linked; the unchanged copy passed first; deleted after) gave
+the same.
+
+Stubbed at a boundary: nothing. Accounts, transactions, splits, receipts and links are real,
+through the API; set directly in the database: categories' periods, a split taken off
+(`mark_deleted`), receipts' `createdAt` (to order them against their ids), `readReceipts` off,
+a statement's account link (`receipts.attach_account`) and accounts deleted (`mark_deleted`,
+as `test_retention.py` does); `search`, `turned_on` and `retention` are called directly.
+
+Doubts:
+
+- `_57`/`_59` are counted still left rather than queued: no queue kind fits a rule the
+  requirements don't state. `retention()`'s own `max(found, key=…)` over links has the same
+  tie.
+- The split test sets the longest period after reading the splits' order (ids are random), so
+  it kills `_60` and `_61` on every run rather than half of them.
+- The proof ran on MojoKata/MoolaKata (the coordinator's instruction); the branch is also on
+  donclaudio777.
