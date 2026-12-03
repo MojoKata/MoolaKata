@@ -197,7 +197,7 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
     srv = server(request)
     with srv.db.read(user=c.id) as s:
         a, _ = _wallet_account(s, c, account_id, "write")
-        if not sync.chosen(srv, s):
+        if not sync.chosen(s):
             raise refuse(
                 None,
                 "bitcoin-not-set",

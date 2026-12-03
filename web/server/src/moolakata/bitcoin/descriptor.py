@@ -160,11 +160,11 @@ def _key(text: str) -> tuple[Key, str]:
         if xpub.startswith("tpub"):
             raise bk.Refused("testnet", "A testnet key: MoolaKata follows mainnet bitcoin only.")
         raise bk.Refused("descriptor-invalid", "Each descriptor key is an xpub.")
-    ending = (rest or "").replace("h", "'").replace("H", "'")
-    if ending not in ENDINGS:
+    # An ending is one of these as written: none is hardened, so none is read in h or H.
+    if rest not in ENDINGS:
         raise bk.Refused("descriptor-ending", "A descriptor's keys end /0/*, /1/* or /<0;1>/*.")
     origin = f"[{fp}{path}]" if fp else ""
-    return Key(origin, xpub, bk.extended(xpub)), ending
+    return Key(origin, xpub, bk.extended(xpub)), rest
 
 
 def parse(text: str) -> Descriptor:

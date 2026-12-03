@@ -450,6 +450,7 @@ def test_esplora_transactions_are_netted_over_the_wallets_addresses():
             ],
         },
         {FIRST, CHANGE},
+        900_009,
     )
     assert (t.net, t.fee, t.addresses) == (-20_001_000, 1_000, {FIRST, CHANGE})
     assert t.confirmedAt == dt.datetime.fromtimestamp(1_780_000_000, dt.UTC)
@@ -998,7 +999,7 @@ def test_no_wallet_is_read_until_settings_bitcoin_is_saved(server, jane):
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "bitcoinSource", "esplora", None)
     with server.db.read(unscoped="test") as s:
-        assert sync.chosen(server, s)
+        assert sync.chosen(s)
 
 
 def test_saving_the_suggested_source_turns_reading_on(server, admin_client):
@@ -1013,7 +1014,7 @@ def test_saving_the_suggested_source_turns_reading_on(server, admin_client):
     assert settings.DEFINITIONS["bitcoinSource"].default == "esplora"
     assert save_settings(admin_client, {"bitcoinSource": "esplora"}).status_code == 200
     with server.db.read(unscoped="test") as s:
-        assert sync.chosen(server, s)
+        assert sync.chosen(s)
 
 
 def test_a_wallets_keys_are_bounded(jane):
@@ -1386,6 +1387,27 @@ def test_extend_returns_how_many_addresses_it_added(server, jane):
         s.flush()
         assert bw.extend(s, k) == 1
         assert bw.extend(s, k) == 0, "watched once"
+
+
+@pytest.mark.parametrize("gap, kept", [(0, False), (1, True), (200, True), (201, False)])
+def test_the_table_holds_a_gap_limit_from_1_to_200_as_the_form_does(server, jane, gap, kept):
+    """S1.6.1.2: from 1 to 200, in the table as at the form's field."""
+    import sqlalchemy.exc
+
+    from moolakata import ids
+    from moolakata.store.entities.accounts import WalletKey
+
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    [e] = keys.parse(TYPED)
+    with server.db.tx(unscoped="test: a key written as it is stored") as s:
+        s.add(WalletKey(id=ids.new_id("WKey"), accountId=w["id"], kind=e.kind, value=e.value,
+                        script=e.script, gapLimit=gap))  # fmt: skip
+        if kept:
+            s.flush()
+        else:
+            with pytest.raises(sqlalchemy.exc.IntegrityError, match="ck_WalletKey_gapLimit"):
+                s.flush()
+            s.rollback()
 
 
 def test_only_a_wallet_is_read_or_synced_and_the_refusal_says_so(server, jane):

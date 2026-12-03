@@ -4,7 +4,7 @@ in a row are unused."""
 
 import secrets
 
-from sqlalchemy import delete, false, func, select, true
+from sqlalchemy import delete, false, select, true
 from sqlalchemy.orm import Session
 
 from .. import clock, ids
@@ -75,10 +75,8 @@ def extend(s: Session, k: WalletKey) -> int:
         s.scalars(select(WalletAddress.address).where(WalletAddress.accountId == k.accountId))
     )
     if k.kind == "address":
-        have = s.scalar(
-            select(func.count()).select_from(WalletAddress).where(WalletAddress.keyId == k.id)
-        )
-        if not have and k.value not in taken:
+        # Its one row holds its own value in this account, so one it has is among `taken`.
+        if k.value not in taken:
             s.add(
                 WalletAddress(
                     id=ids.new_id("WAddr"),

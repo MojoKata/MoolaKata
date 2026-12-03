@@ -164,9 +164,8 @@ def test_a_transaction_is_dated_only_when_confirmed_with_its_blocks_time(status)
     assert _read(t).confirmedAt is None
 
 
-def test_a_transaction_read_without_the_tip_has_no_known_depth():
+def test_a_transactions_depth_counts_its_own_block_up_to_the_tip():
     t = {"txid": "ab" * 32, "status": {"confirmed": True, "block_height": 900_000}}
-    assert sources._esplora_tx(t, {FIRST}).confirmations is None
     assert sources._esplora_tx(t, {FIRST}, 900_009).confirmations == 10
 
 

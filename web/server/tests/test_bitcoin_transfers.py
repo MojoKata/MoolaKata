@@ -301,6 +301,23 @@ def test_a_line_with_no_transaction_pairs_only_the_same_amount_in_another_accoun
         assert btcmatch.propose(s, bob) == 0, "a line sent of no quantity"
 
 
+@pytest.mark.parametrize("quantity", [None, D(0)], ids=["none", "0"])
+def test_lines_that_moved_no_quantity_are_never_proposed_as_a_pair(server, quantity):
+    """S1.7.1: a line sent and a line received of the same coin, in two accounts on the same
+    day, moved nothing when neither has a quantity, or both have 0: never a pair."""
+    who, me, _, _ = _two_wallets(server)
+    one = new_account(who, name="Exchange", type="crypto-exchange")["id"]
+    two = new_account(who, name="Another exchange", type="crypto-exchange")["id"]
+    with server.db.tx(unscoped="test: two exchanges' lines") as s:
+        sent = _exchange_line(s, one, sources.Tx("a" * 64, T1, -(100_000_000 + 1_000), 1_000))
+        got = _exchange_line(s, two, sources.Tx("b" * 64, T1, 100_000_000, 0))
+        assert btcmatch.propose(s, me) == 1, "with their quantities, they pair"
+        s.delete(s.scalars(select(TransferMatch)).one())
+        s.flush()
+        sent.quantity = got.quantity = quantity
+        assert btcmatch.propose(s, me) == 0
+
+
 def test_each_side_pairs_once_however_many_match_it(server):
     """Three sends of an amount and two receipts of it, none of the sends with a transaction on
     the chain: two pairs, each receipt in one, and the third send waits."""
@@ -362,7 +379,7 @@ def test_a_pair_confirmed_opens_the_lots_the_shares_left_with_in_place_of_the_re
     at(then)
     with server.db.tx(unscoped="test: the pair confirmed") as s:
         [pair] = btcmatch.pending(s, me)
-        assert btcmatch.confirm(s, me, pair) == 2
+        btcmatch.confirm(s, me, pair)
     with server.db.read(unscoped="test: the lots read") as s:
         lots = s.scalars(select(Lot).where(Lot.transactionId == into["id"])).all()
         live = sorted((x for x in lots if not x.deleted), key=lambda x: x.acquiredOn)
@@ -402,7 +419,7 @@ def test_a_lot_moved_on_whose_day_bought_is_missing_arrives_still_missing_it(ser
                fees="0")  # fmt: skip
     with server.db.tx(unscoped="test: the pair confirmed") as s:
         [pair] = btcmatch.pending(s, me)
-        assert btcmatch.confirm(s, me, pair) == 1
+        btcmatch.confirm(s, me, pair)
     with server.db.read(unscoped="test: the lots read") as s:
         live = s.scalars(
             select(Lot).where(Lot.transactionId == into["id"], Lot.deleted.is_(False))
@@ -433,7 +450,7 @@ def test_an_edit_of_a_confirmed_receipt_keeps_the_lots_it_carried_in(server):
                quantity="120", fees="0")  # fmt: skip
     with server.db.tx(unscoped="test: the pair confirmed") as s:
         [pair] = btcmatch.pending(s, me)
-        assert btcmatch.confirm(s, me, pair) == 2
+        btcmatch.confirm(s, me, pair)
 
     def lots():
         with server.db.read(unscoped="test: the lots read") as s:

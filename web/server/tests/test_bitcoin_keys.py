@@ -407,9 +407,9 @@ def test_a_bech32_string_splits_at_its_last_1_and_holds_at_most_90_characters():
     assert bk.segwit_decode(past, "a" * 51) is None
 
 
-def test_a_child_key_is_one_deeper_and_writes_its_parents_script():
-    """BIP 32: a child's depth is its parent's and one; its addresses are its parent's kind."""
+def test_a_child_key_writes_its_parents_script():
+    """BIP 32: a child's addresses are its parent's kind."""
     key = bk.extended(ZPUB)
     child = key.child(0)
-    assert (child.script, child.depth) == ("p2wpkh", 4) == (key.script, key.depth + 1)
+    assert child.script == "p2wpkh" == key.script
     assert bk.address_of(child.child(0).key, child.script) == FIRST

@@ -148,7 +148,7 @@ class Esplora:
         return list(seen.values())
 
 
-def _esplora_tx(t: dict, mine: set[str], tip: int = 0) -> Tx:
+def _esplora_tx(t: dict, mine: set[str], tip: int) -> Tx:
     st = t.get("status") or {}
     when = (
         dt.datetime.fromtimestamp(st["block_time"], dt.UTC)

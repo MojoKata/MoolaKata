@@ -281,7 +281,6 @@ def _sec(pt) -> bytes:
 @dataclass(frozen=True)
 class ExtendedKey:
     script: str  # p2pkh, p2sh-p2wpkh or p2wpkh
-    depth: int
     chain: bytes
     key: bytes  # compressed public key
 
@@ -295,7 +294,7 @@ class ExtendedKey:
         pt = _add(_mul(t), _point(self.key))
         if pt is None:
             raise ValueError("invalid child")
-        return ExtendedKey(self.script, self.depth + 1, h[32:], _sec(pt))
+        return ExtendedKey(self.script, h[32:], _sec(pt))
 
     def address(self, chain: int, index: int) -> str:
         return address_of(self.child(chain).child(index).key, self.script)
@@ -331,7 +330,7 @@ def extended(s: str) -> ExtendedKey:
         _point(key)
     except ValueError:
         raise Refused("key-invalid", "Not a valid extended public key.") from None
-    return ExtendedKey(PUBLIC[version], raw[4], raw[13:45], key)
+    return ExtendedKey(PUBLIC[version], raw[13:45], key)
 
 
 def address_script(s: str) -> str:

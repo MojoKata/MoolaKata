@@ -279,8 +279,8 @@ def test_a_fee_valued_later_moves_its_own_wallets_cash_only(server, jane):
         btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
         s.add(Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test"))
         s.flush()
-        assert sync.revalue_fees(s, two) == 1
-        assert sync.revalue_fees(s, one) == 1
+        sync.revalue_fees(s, two)
+        sync.revalue_fees(s, one)
     with server.db.read(unscoped="test") as s:
         cash = {t.accountId: t.amount for t in s.scalars(
             select(Transaction).where(Transaction.kind == "fee"))}  # fmt: skip
@@ -463,7 +463,7 @@ def test_fees_waiting_are_valued_once_at_their_own_days_price(server, jane):
         for d, close in ((d2, "100000"), (later, "120000")):
             s.add(Price(instrumentId=btc.id, date=d, close=D(close), source="test"))
         s.flush()
-        assert sync.revalue_fees(s, w) == 2
+        sync.revalue_fees(s, w)
     valued = (D("1.00"), D("100000"), D("-1.00"))
     assert _fees(server, w) == {d1: waiting, d2: valued, d3: valued}
     with server.db.tx(
@@ -472,7 +472,7 @@ def test_fees_waiting_are_valued_once_at_their_own_days_price(server, jane):
         s.add(TypedPrice(instrumentId=btc.id, userId=me, date=d1, close=D("90000")))
         s.add(Price(instrumentId=btc.id, date=d3, close=D("110000"), source="test"))
         s.flush()
-        assert sync.revalue_fees(s, w) == 1
+        sync.revalue_fees(s, w)
     assert _fees(server, w) == {d1: (D("0.90"), D("90000"), D("-0.90")), d2: valued, d3: valued}
 
 
@@ -489,7 +489,7 @@ def test_a_waiting_fee_deleted_is_left_as_it_is(server, jane):
         btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
         s.add(Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test"))
         s.flush()
-        assert sync.revalue_fees(s, w) == 0
+        sync.revalue_fees(s, w)
     assert _fees(server, w) == {T1.date(): (D(0), None, D(0))}
 
 
