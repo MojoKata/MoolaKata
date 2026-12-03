@@ -514,3 +514,20 @@ Doubts:
 - `_line_editable_23`, `_27` (the write check asked as read): `_line_checked` asks write again in an update, so the reader's refusal is told apart only where something answers first: a delete (`plan-line-delete`), a changed category (`line-fixed`) or a stale version (412). Not an access check restating the session's scoping: the reader's session sees the line.
 - `_line_create_33` (`deletedById` None) is read by nothing but the row itself; the test reads it unscoped, stating schema.md §4's who-deleted rule.
 - The tests stub nothing; the API ones run in about a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 36 killed, `_moves_out_11` survived. The scratch copy is deleted.
+
+## Batch 23
+
+Files: `web/server/tests/test_budget_refusals.py` (two tests through the API: a move in a budget without moves refused at `moves`, `moves-off` "Turn on moves in the budget's settings."; a move from a category to itself, and in a tracking budget from or to To Budget, refused at `toCategoryId`, `move-invalid`, with its words (S7.1.4, S7.11); a move into a card's line refused at `cardId`, `card-unknown` "One of an envelope budget's cards.", for a tracking budget's card, a card the envelope budget counts only from the month after, a checking account, an account not there, and a card with a category beside it, and made for the card counted that month (S7.13.2)), `web/server/tests/test_moves.py` (one test through the API: John, writing Jane's budget, moves money with no note: the month lists it as his with no note, and it is one `budget.moved` entry by John about the budget, worded "John moved money between categories in the budget Household", seen alike by John and Jane, who still sees it once she has deleted the budget (S7.11, S10.8)).
+
+Counts: killed 42, standing 0, queued 1, bug 0, still left 0 (43).
+
+- `moolakata.ui.budgets.x__move__mutmut_169`: equivalent: `b.updatedAt = None`, as batch 21's `_planned_1`: the write hook (`mapping._touch`) stamps `updatedAt` with now whatever was set, and the budget is dirtied either way, so its version moves alike. Only under a stopped clock, in the very moment of the budget's last write, does None move the version where now leaves it; a real clock never repeats an instant.
+
+Proof: `donclaudio777/MoolaKata:47004241721` (head 30df3f65), killed 42, survived 1 (the equivalent queued above).
+
+Doubts:
+- `_155`, `_164` (the move's maker dropped) were already killed by batch 22's `test_a_months_moves_are_listed_whole_in_the_order_made` (`byName` "Jane"); the new Activity test names John's too.
+- `_175`, `_181` (the entry's owner dropped) show only once the budget is deleted, as in batches 19 and 21; the same doubt applies (S10.8 says nothing of a deleted item).
+- `_60` (`and` for the first `or`) is killed both by a tracking budget's card it counts and by an envelope budget naming an account not there (the change reads `card.type` of None: a 500); `_57` by a card counted only from the month after and by a card with a category beside it.
+- `_167` (`"XXXX"` for a missing note) is killed by a move sent with no note; a note of only spaces is None either way.
+- The tests stub nothing; the API ones run in about a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 42 killed, `_169` survived, matching the proof. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
