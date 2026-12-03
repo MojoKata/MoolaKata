@@ -874,7 +874,7 @@ def test_a_statement_of_several_accounts_saved_with_parts_left_out(server, jane)
             r = jane.post(url, json=_body(part, part=i, **extra))
             assert r.status_code == 200, r.text
         done = r.json()["result"]
-        assert done["leftOut"] == list(leave)
+        assert done["leftOutParts"] == list(leave)
         assert [p["part"] for p in done["parts"]] == [i for i in (0, 1) if i not in leave]
         if len(leave) == 2:
             assert done["receiptId"] is None, "nothing saved, nothing kept"
@@ -947,7 +947,7 @@ def test_a_statements_parts_are_saved_with_the_last_counting_each_line_already_t
             {"part": 0, "accountId": checking["id"], "added": 1, "leftOutLines": []},
             {"part": 1, "accountId": savings["id"], "added": 2, "leftOutLines": []},
         ],
-        "leftOut": [],
+        "leftOutParts": [],
         "receiptId": receipt,
         "accountId": checking["id"],
     }

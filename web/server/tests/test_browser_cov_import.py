@@ -284,9 +284,10 @@ def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(brows
     choose(page, "refused.pdf", text_pdf(bad.splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.warn", problems, timeout=60_000)
-    assert page.locator(".dialog .notice.warn").inner_text().startswith(
-        "The line “09/22 DUKE ENERGY -188.40 CR” can't be read: -188.40 CR has both a minus and "
-        "CR. It can be kept as it is."
+    said = page.locator(".dialog .notice.warn").inner_text()
+    assert said.startswith(
+        "The line “09/22 DUKE ENERGY -188.40 CR” can't be read: -188.40 CR has both a minus "
+        "and CR. It can be kept as it is."
     )
     page.get_by_role("button", name="Keep It without Reading").click()
     to_title(page, problems, "Keep the Statement")

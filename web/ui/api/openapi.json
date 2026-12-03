@@ -10007,8 +10007,8 @@
             "title": "Id",
             "type": "string"
           },
-          "leftOut": {
-            "title": "Leftout",
+          "leftOutRows": {
+            "title": "Leftoutrows",
             "type": "integer"
           },
           "matched": {
@@ -10029,7 +10029,7 @@
           "added",
           "matched",
           "changed",
-          "leftOut",
+          "leftOutRows",
           "userName",
           "createdAt"
         ],
@@ -20235,6 +20235,7 @@
               "points-not-for-loan",
               "points-purpose-invalid",
               "portfolio-unknown",
+              "position-unnamed",
               "premium-invalid",
               "price-fixed",
               "price-missing",
@@ -20797,6 +20798,7 @@
                   "points-not-for-loan",
                   "points-purpose-invalid",
                   "portfolio-unknown",
+                  "position-unnamed",
                   "premium-invalid",
                   "price-fixed",
                   "price-missing",

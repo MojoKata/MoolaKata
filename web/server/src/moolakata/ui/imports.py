@@ -124,7 +124,7 @@ class ImportRow(Model):
     matched: int
     changed: int
     # How many of a loan's rows it left out are kept (S1.9.3): `/imports/{id}/left-out`.
-    leftOut: int
+    leftOutRows: int
     userName: str
     createdAt: dt.datetime
 
@@ -1210,7 +1210,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
         c,
         {
             "parts": results,
-            "leftOut": [i for i, d in sorted(held.decisions.items()) if d.leftOut],
+            "leftOutParts": [i for i, d in sorted(held.decisions.items()) if d.leftOut],
             "receiptId": r.id if r else None,
             "accountId": held.accountId,
         },
@@ -1467,7 +1467,7 @@ def _import_row(i: Import, names: dict, kept: int) -> ImportRow:
         added=i.added,
         matched=i.matched,
         changed=i.changed,
-        leftOut=kept,
+        leftOutRows=kept,
         userName=names[i.userId],
         createdAt=i.createdAt,
     )
