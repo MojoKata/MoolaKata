@@ -261,7 +261,9 @@
        The words follow each person's sex. Someone related two ways as near is named by the
        step-family before the in-laws: a stepmother who is also a mother-in-law is a
        stepmother. Adoption and guardianship are *child*. A person
-       related in a way the tree can't show is entered as *family* with a label. A relation
+       related in a way the tree can't show is entered as *family* with a label. Someone
+       entered twice (as a friend and as a colleague) is named by the relationship entered
+       first. A relation
        worked out through someone the viewer can't see isn't shown to them, on this server as
        on a linked one (S11.3.1).
     6. **Shown** in the person's gift plan as their relationships, stored and worked out,
