@@ -531,3 +531,20 @@ Doubts:
 - `_60` (`and` for the first `or`) is killed both by a tracking budget's card it counts and by an envelope budget naming an account not there (the change reads `card.type` of None: a 500); `_57` by a card counted only from the month after and by a card with a category beside it.
 - `_167` (`"XXXX"` for a missing note) is killed by a move sent with no note; a note of only spaces is None either way.
 - The tests stub nothing; the API ones run in about a second each. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 42 killed, `_169` survived, matching the proof. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
+
+## Batch 24
+
+Files: `web/server/tests/test_budgets.py` (one test, `_card_month` called directly in an unscoped session on rows made there, as the Where the money is view reads it: a card's month is what it owes at the month's end (none of November's), what was paid into it by transfer that month, a payment on the first day and one of exactly a dollar, never a refund, and its charges that month, interest on the last day, a fee in no category and a charge in *Fees and charges*, never a purchase or a fee given back; never a deleted transaction or another account's (Checking's own fee); a card with nothing that month owes what it did, paid and charged a Decimal 0 (S7.10.4, S7.1.6)).
+
+Counts: killed 25, standing 0, queued 2, bug 0, still left 0 (27).
+
+- `moolakata.ui.budgets.x__card_month__mutmut_40`: equivalent: `amount >= 0` lets a transfer of 0 into the sum of payments, which adds nothing.
+- `moolakata.ui.budgets.x__card_month__mutmut_52`: equivalent: `amount <= 0` lets an interest or fee of 0 into the charges' sum, which adds nothing (and `-Decimal(0)` is `Decimal('0')`).
+
+Proof: `donclaudio777/MoolaKata:47012149898` (head 22e37781), killed 25, survived 2 (the two queued above).
+
+Doubts:
+- `_53` (`amount < 1`) is killed by a fee given back (+0.50 in *Fees and charges*): the code counts only money out as charges, so a fee refunded lowers what is owed but not the month's charges. The test pins that; if the owner wants charges net of fees given back, it is a code change.
+- `_38` and `_50` (`sum` without its `Decimal(0)` start) are killed by asserting a Decimal when nothing was paid or charged (coordinator's note 9).
+- `_9` (no account filter) is killed by Checking's own fee; Checking's halves of the card's payments are money out and never counted as paid either way.
+- The test stubs nothing and runs in well under a second. Each change was tried before the proof against a scratch copy of the package (coordinator's note 1): 25 killed, `_40` and `_52` survived, matching the proof. The scratch copy is deleted. The helper picked this batch's run and printed its outcomes correctly.
