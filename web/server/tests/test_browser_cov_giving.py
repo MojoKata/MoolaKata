@@ -182,7 +182,12 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     wait(page, "main table", problems)
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
+    # An account picked for cash goes with it when the type becomes a grant, which has none
+    # (S7.9.3, R3.11): the save would refuse it.
+    wait(page, f'{DIALOG} #f-from-account option:text-is("Brokerage")', problems, state="attached")
+    page.select_option(f"{DIALOG} #f-from-account", label="Brokerage")
     page.select_option(f"{DIALOG} #f-kind", "daf-grant")
+    expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
     page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
     page.select_option(f"{DIALOG} #f-fund", label="Giving fund")
     page.fill(f"{DIALOG} #f-amount", "250")
