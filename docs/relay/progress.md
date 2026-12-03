@@ -1431,3 +1431,59 @@ Doubts:
   close source ever be set in the test server, its 24,850 would follow that source's VTI
   prices instead.
 - The proof took about 59 minutes (2:53 AM to 3:52 AM).
+
+## Batch 29
+
+Files: `web/server/tests/test_education_edges.py`. `test_a_529s_plan_is_changed_by_its_writers_only`
+now also has John, shared to read, refused his delete of the plan for his access (403,
+"share-read-only"), not told "plan-delete". A new section, "who changed a 529's plan, and a
+deposit tagged, untagged and tagged again": `test_a_plans_save_is_an_entry_on_its_account_by_whoever_saved_it`
+(Jane sets the plan, John, shared to write, changes it: two "account.updated" entries on the
+account, each by its saver, the owner Jane's, detail `{"fields": ["plan"]}`; read from the
+Activity rows unscoped, helper `_account_activity`) and
+`test_a_deposit_untagged_lists_as_the_owners_and_can_be_tagged_again` (a deposit never
+tagged lists with no id, version 0, as the owner's; tagged, its tag's id and version; its tag
+deleted, untagged again; then tagged afresh). Everything built through the API; nothing stubbed.
+
+Counts (28): killed 22, standing 2, queued 4, bug 0, still left 0.
+
+Standing:
+
+- `moolakata.ui.education.x__tag_of__mutmut_5`: standing: filter: `Contribution.deleted == false()`;
+  `_tag_of`'s only caller, a contribution's create, reads in the saver's session, whose
+  access view (Contribution is seen as its parent's) holds live tags only, so a deleted tag
+  never refuses a deposit's new one (the test tags afresh after deleting).
+- `moolakata.ui.education.x_contributions_view__mutmut_11`: standing: filter: the same,
+  in the view's tags; its callers (the Contributions list and a tag's read after a save) read
+  in the user's session.
+
+Queued:
+
+- `moolakata.ui.education.x__plan_update__mutmut_20`: remove: the `"write"` of `_account` in
+  `_plan_update` restates `_plan_editable`'s, which the save runs first for the same account
+  (a changed `accountId` is refused before it); `_account(ctx.s, ctx.caller, plan.accountId)`
+  would say so (the account is still needed for the activity entry).
+- `moolakata.ui.education.x__plan_update__mutmut_24`: remove: the same, as mutmut_20.
+- `moolakata.ui.education.x__contributor__mutmut_6`: equivalent: `partition` and
+  `rpartition` split a key with one colon alike; with more, neither gives a person or user
+  that exists (`rpartition`'s kind is then neither "person" nor "user", `partition`'s id has
+  a colon, which no id has), and both refuse "contributor-invalid".
+- `moolakata.ui.education.x_contributions_view__mutmut_10`: equivalent: without
+  `Contribution.transactionId.in_(...)` the tags read are every tag the session sees, but each
+  row looks up its own transaction's only (a deposit has one live tag at most: a second is
+  refused "tagged"); the filter only keeps the read small (as batch 27's `contributions` mutmut_29).
+
+Tried each change before the proof against the touched tests, on a copy of `src/` in the
+scratchpad (laid out as the repository, `docs` and `web/ui` linked, the unchanged copy passing
+first, the copy confirmed as the one imported): 22 killed, the 6 listed above survived. Copy deleted.
+
+Proof: `donclaudio777/MoolaKata:47081641478`: killed 22, survived 6 (the 2 standing and the 4 queued).
+
+Doubts:
+
+- The plan's activity entries are read from the Activity rows in an unscoped session, as
+  batch 26's tax-table entries were; the account's own "account.created" and "share.given"
+  entries are left out of the comparison by kind.
+- The reader's delete test pins which refusal comes first (access before "plan-delete"); that is
+  what kills `_plan_editable`'s two changes, since `_plan_update` checks write again on a change.
+- The proof took about 70 minutes (4:00 AM to 5:10 AM).
