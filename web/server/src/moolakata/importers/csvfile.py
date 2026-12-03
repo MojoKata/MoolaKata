@@ -286,11 +286,12 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             ) from None
         try:
             if mapping.get("amount"):
-                value = amount(cell(r, "amount")) or Decimal(0)
+                written = amount(cell(r, "amount"))
+                value = written or Decimal(0)
             else:
-                value = (amount(cell(r, "credit")) or Decimal(0)) - abs(
-                    amount(cell(r, "debit")) or Decimal(0)
-                )
+                credit, debit = amount(cell(r, "credit")), amount(cell(r, "debit"))
+                written = credit if debit is None else debit
+                value = (credit or Decimal(0)) - abs(debit or Decimal(0))
             if negate:
                 value = -value
             running = amount(cell(r, "balance"))
@@ -302,6 +303,10 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
         symbol = (cell(r, "symbol") or "").upper() or None
         if symbol == "USD":
             symbol = None  # the account's own currency: cash, not an instrument
+        if written is None and not symbol:
+            # A cash row's kind is its amount's sign, and a blank has none: never read as 0
+            # (R3.11). An instrument's row may move shares alone, with no cash.
+            raise ReadError(f"Row {n}: the amount is blank.")
         option = occ_symbol(symbol) if mapping.get("symbol") else None
         symbol = option or symbol
         # The action column, where the owner named one, says what a row is, with or without a

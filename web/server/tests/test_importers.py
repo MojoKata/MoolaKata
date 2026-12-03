@@ -527,9 +527,9 @@ def test_only_neighbouring_rows_that_both_have_a_balance_chain():
 
 def test_a_bank_csvs_rows_are_read_whole():
     """S1.3.2: each row's date, amount, description, memo and id; a row's kind is a deposit
-    when its amount is above 0 and a withdrawal otherwise, a 0.00 line or a blank amount
-    staying a $0 transaction; a row without a date is passed over wherever it is, and cells
-    past a short row's end are blank. A mapping without a delimiter reads by commas."""
+    when its amount is above 0 and a withdrawal otherwise, a written 0.00 staying a $0
+    transaction; a row without a date is passed over wherever it is, and cells past a short
+    row's end are blank. A mapping without a delimiter reads by commas."""
     data = (
         b"Date,Description,Amount,Memo,Transaction ID\n"
         b"2026-09-01,Payroll,1.00,September,T1\n"
@@ -537,8 +537,7 @@ def test_a_bank_csvs_rows_are_read_whole():
         b",Subtotal,-141.18,,\n"
         b"2026-09-03,Interest,0.50,,\n"
         b"2026-09-04,Adjustment,0.00,,T4\n"
-        b"2026-09-05,Pending,,,T5\n"
-        b"2026-09-06,Short\n"
+        b"2026-09-06,Short,-2.00\n"
     )
     m = csvfile.propose(data)["mapping"]
     assert (m["delimiter"], m["memo"], m["id"]) == (",", "Memo", "Transaction ID")
@@ -547,8 +546,7 @@ def test_a_bank_csvs_rows_are_read_whole():
         Row(dt.date(2026, 9, 2), "withdrawal", D("-142.18"), "T2", "Kroger", ""),
         Row(dt.date(2026, 9, 3), "deposit", D("0.50"), None, "Interest", ""),
         Row(dt.date(2026, 9, 4), "withdrawal", D("0.00"), "T4", "Adjustment", ""),
-        Row(dt.date(2026, 9, 5), "withdrawal", D(0), "T5", "Pending", ""),
-        Row(dt.date(2026, 9, 6), "withdrawal", D(0), None, "Short", None),
+        Row(dt.date(2026, 9, 6), "withdrawal", D("-2.00"), None, "Short", None),
     ]
     assert csvfile.read(data, m).rows == want
     assert csvfile.read(data, {**m, "delimiter": None}).rows == want
@@ -672,10 +670,6 @@ def test_an_action_column_names_a_rows_kind_without_a_symbol_column():
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a bank row with a blank amount reads as a $0 withdrawal",
-)
 @pytest.mark.parametrize(
     "data",
     [
@@ -689,10 +683,10 @@ def test_a_bank_row_without_an_amount_is_refused_naming_it(data):
     """R3.11: a blank is never read as 0. A bank row's kind is its amount's sign (S1.3.2), and
     a blank has none: a row with no amount (its cell blank, past a short row's end, or both its
     debit and credit blank) refuses the file, naming the row, as an amount that doesn't read
-    does. A written 0.00 stays a $0 transaction."""
+    does. A written 0.00 stays a $0 transaction (#725)."""
     with pytest.raises(ReadError) as refused:
         csvfile.read(data, csvfile.propose(data)["mapping"])
-    assert str(refused.value).startswith("Row 3: ")
+    assert str(refused.value) == "Row 3: the amount is blank."
 
 
 def test_a_comma_that_cant_group_thousands_is_the_decimal_point():
