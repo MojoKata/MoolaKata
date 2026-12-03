@@ -729,7 +729,7 @@ def test_a_comma_that_cant_group_thousands_is_the_decimal_point():
     assert csvfile.amount("12,345,678") == D("12345678")
 
 
-def test_an_ofx_date_not_written_as_a_date_falls_back_to_ofxtools():
+def test_an_ofx_date_not_written_as_a_date_is_none():
     from moolakata.importers.ofx import _raw
 
     assert _raw("20260930200000[-5:EST]") == dt.date(2026, 9, 30)
@@ -814,16 +814,6 @@ def test_an_ofx_dates_day_is_its_first_eight_digits_as_written():
     assert _raw("20261130") == dt.date(2026, 11, 30)
     assert _raw(" 20261130[-5:EST] ") == dt.date(2026, 11, 30)
     assert _raw("2026113") is None
-
-
-def test_an_ofxtools_time_is_read_as_its_day():
-    """ofxtools gives a date as a time in UTC: its day is the date; a day or none is kept."""
-    from moolakata.importers.ofx import _day
-
-    day = _day(dt.datetime(2026, 9, 30, 23, 0, tzinfo=dt.UTC))
-    assert (day, type(day)) == (dt.date(2026, 9, 30), dt.date)
-    assert _day(dt.date(2026, 9, 30)) == dt.date(2026, 9, 30)
-    assert _day(None) is None
 
 
 def test_an_ofx_statements_period_and_balance_are_on_the_days_written():
