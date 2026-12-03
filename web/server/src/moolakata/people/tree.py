@@ -14,6 +14,18 @@ from . import holds_on, order
 # The relations that are a person's children, listed oldest first.
 CHILDREN = ("child", "grandchild", "step-child")
 
+# Relations as near as each other are listed the younger generation first (S10.10.7): those
+# below the person, then their own generation, then those above, then any other relative. This
+# list sets the order, never the keys' spelling.
+KIN_ORDER = (
+    *("child", "child-in-law", "grandchild", "niece-nephew", "step-child"),
+    *("couple", "cousin", "ex-spouse", "half-sibling", "sibling", "sibling-in-law", "spouse"),
+    *("step-sibling", "widowed"),
+    *("aunt-uncle", "grandparent", "parent", "parent-in-law", "step-parent"),
+    "relative",
+)
+PLACE = {key: i for i, key in enumerate(KIN_ORDER)}
+
 WORDS = {
     # key: (female, male)
     "parent": ("mother", "father"),
@@ -208,7 +220,8 @@ class Graph:
             put(x, 10, "relative")
 
         def in_order(r: Relation) -> tuple:
-            # Nearest first; a person's children oldest first, anyone else by name (S10.10.7).
+            # Nearest first, as near the younger generation first; a person's children oldest
+            # first, anyone else by name (S10.10.7).
             rank, key, _ = found.get(r.personId, (99, "", 0))
             p = self.people[r.personId]
             near = (
@@ -216,7 +229,7 @@ class Graph:
                 if key in CHILDREN
                 else (False, 0, 0, 0, p.name.casefold())
             )
-            return (rank, key, near)
+            return (rank, PLACE.get(key, len(PLACE)), near)
 
         out = [
             Relation(pid, key, word(key, self.people[pid].sex, depth), False)

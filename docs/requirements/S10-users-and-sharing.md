@@ -258,7 +258,9 @@
        | ex-wife, ex-husband | a marriage ended by divorce; the in-laws through it end with it |
        | wife, husband, widow, widower | *spouse*, ended by death for the last two; the in-laws and step-family through a marriage a death ended stay |
 
-       The words follow each person's sex. Adoption and guardianship are *child*. A person
+       The words follow each person's sex. Someone related two ways as near is named by the
+       step-family before the in-laws: a stepmother who is also a mother-in-law is a
+       stepmother. Adoption and guardianship are *child*. A person
        related in a way the tree can't show is entered as *family* with a label. A relation
        worked out through someone the viewer can't see isn't shown to them, on this server as
        on a linked one (S11.3.1).
@@ -271,5 +273,7 @@
        A person's children (sons, daughters, grandchildren and stepchildren) are listed
        **oldest first**: one whose birth year isn't known after those whose is, and twins by
        name. So are a tax book's dependents and the people it suggests as dependents (S8.14.5),
-       children first, then anyone else by name; and Profile's relationships, nearest first. A
+       children first, then anyone else by name; and Profile's relationships, nearest first,
+       and as near the younger generation first (descendants before ancestors: a son before
+       a mother, a granddaughter before a grandfather), any other relative last. A
        list of everyone, such as the Gifts screen's people, keeps its own order.

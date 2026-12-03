@@ -972,8 +972,11 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
     """S10.10.5, S10.10.7: Profile lists a person's relations nearest first: the spouse;
     children, then parents; siblings, then half-siblings; grandchildren and grandparents, a
     generation further one step further each, with a great- for each; step-family and in-laws
-    by the table; cousins; then anyone else joined through the tree, a relative. Each kind by
-    name (a person's children oldest first), not by age: Dad before Mum, though she's older.
+    by the table; cousins; then anyone else joined through the tree, a relative. As near,
+    the younger generation first: a daughter-in-law, a great-granddaughter and a stepson
+    before a great-grandfather, a mother-in-law and a stepmother; a great-great-grandson and
+    a niece before an aunt and a great-great-grandfather. Each kind by name (a person's
+    children oldest first), not by age: Dad before Mum, though she's older.
     A relation is marked entered when it is a stored child, spouse or couple, or when a
     stored relationship joins the two (Aunt, entered as family); the rest are worked out."""
     with db.tx(unscoped="test") as s:
@@ -1011,20 +1014,31 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
             ("Gpa", "grandparent", "grandfather", False, None),
             ("Kidwife", "child-in-law", "daughter-in-law", False, None),
             ("GGkid", "grandchild", "great-granddaughter", False, None),
+            ("Hubkid", "step-child", "stepson", False, None),
             ("Old", "grandparent", "great-grandfather", False, None),
             ("Hubmum", "parent-in-law", "mother-in-law", False, None),
-            ("Hubkid", "step-child", "stepson", False, None),
             ("Step", "step-parent", "stepmother", False, None),
-            ("Aunt", "aunt-uncle", "aunt", True, None),
             ("GGGkid", "grandchild", "great-great-grandson", False, None),
-            ("Ur", "grandparent", "great-great-grandfather", False, None),
             ("Niece", "niece-nephew", "niece", False, None),
+            ("Aunt", "aunt-uncle", "aunt", True, None),
+            ("Ur", "grandparent", "great-great-grandfather", False, None),
             ("Hubsis", "sibling-in-law", "sister-in-law", False, None),
             ("Sisman", "sibling-in-law", "brother-in-law", False, None),
             ("Stepkid", "step-sibling", "stepbrother", False, None),
             ("Cousin", "cousin", "cousin", False, None),
             ("Cuzkid", "relative", "relative", False, None),
         ]
+
+
+def test_every_worked_out_relation_has_its_stated_place_in_the_order():
+    """S10.10.7: relations as near as each other follow one stated order, the younger
+    generation first, which places every relation the tree works out once; only the entered
+    friend, colleague and family come after them all, by name."""
+    assert len(tree.KIN_ORDER) == len(set(tree.KIN_ORDER))
+    assert set(tree.KIN_ORDER) == set(tree.WORDS) - {"friend", "colleague", "family"}
+    below, above = ("child", "grandchild", "step-child"), ("parent", "grandparent")
+    assert max(tree.PLACE[k] for k in below) < tree.PLACE["sibling"]
+    assert tree.PLACE["sibling"] < min(tree.PLACE[k] for k in above)
 
 
 def test_a_couple_comes_before_children_and_is_entered(db):
