@@ -671,6 +671,76 @@ def test_a_years_tax_table_rows_are_its_shipped_figures_and_its_own_corrections(
     assert _row(admin_client, 2025, "iraLimit") == {**ira, "value": 7000, "shipped": 7000}
 
 
+def _tax_activity(server) -> list[tuple]:
+    import json
+
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    with server.db.read(unscoped="test: the tax tables' activity") as s:
+        rows = s.scalars(select(Activity).where(Activity.kind == "settings.tax-tables")).all()
+        return sorted(
+            ((x.actorId, x.forAdmins, x.subjectId, x.ownerId, json.loads(x.detail)) for x in rows),
+            key=lambda x: x[4]["year"],
+        )
+
+
+def test_a_save_of_tax_corrections_is_one_admins_entry_a_year_naming_its_figures(
+    server, frozen, admin_client
+):
+    """S16.11, S10.8: a save's corrections are in the admins' activity by the admin who made
+    them, one entry a year, naming the year and its figures; a deletion is an entry too."""
+    me = admin_client.get("/ui/api/session").json()["user"]["id"]
+    figures = [(2026, "iraLimit", 8000), (2025, "iraLimit", 7100), (2026, "iraCatchUp", 1200)]
+    ops = [
+        {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"),
+         "fields": {"year": y, "key": k, "value": v}}
+        for y, k, v in figures
+    ]  # fmt: skip
+    t = saved(admin_client.post("/ui/api/save", json={"ops": ops}))
+    assert _tax_activity(server) == [
+        (me, True, None, None, {"fields": ["iraLimit"], "year": 2025}),
+        (me, True, None, None, {"fields": ["iraCatchUp", "iraLimit"], "year": 2026}),
+    ]
+    ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
+    saved(remove(admin_client, "TaxFg", {"id": ira["figureId"], "version": ira["version"]}))
+    assert _tax_activity(server)[2:] == [
+        (me, True, None, None, {"fields": ["iraLimit"], "year": 2026}),
+    ]
+
+
+def test_a_tax_correction_keeps_the_admin_who_made_it_and_who_deleted_it(
+    server, frozen, admin_client
+):
+    """S16.11, schema.md: a correction's row names the admin who saved it, and once deleted,
+    the admin who deleted it."""
+    from moolakata.store.entities.projections import TaxFigure
+
+    me = admin_client.get("/ui/api/session").json()["user"]["id"]
+    saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
+    ira = _row(admin_client, 2026, "iraLimit")
+    with server.db.read(unscoped="test: a correction's row") as s:
+        assert s.get(TaxFigure, ira["figureId"]).changedById == me
+    saved(remove(admin_client, "TaxFg", {"id": ira["figureId"], "version": ira["version"]}))
+    with server.db.read(unscoped="test: a correction's row") as s:
+        row = s.get(TaxFigure, ira["figureId"])
+        assert (row.deleted, row.deletedById) == (True, me)
+
+
+def test_a_tax_correction_never_made_or_deleted_is_not_found(server, frozen, admin_client):
+    """S16.11: a correction that doesn't stand, never made or deleted, is not found to change
+    or delete, in those words."""
+    r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
+    _refused(r, 404, None, "not-found", "Not found")
+    saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
+    ira = _row(admin_client, 2026, "iraLimit")
+    gone = {"id": ira["figureId"], "version": ira["version"]}
+    saved(remove(admin_client, "TaxFg", gone))
+    _refused(change(admin_client, "TaxFg", gone, value=8100), 404, None, "not-found", "Not found")
+    _refused(remove(admin_client, "TaxFg", gone), 404, None, "not-found", "Not found")
+
+
 def test_a_bitcoin_model_with_cases_gives_three_paths(server, jane):
     from test_account_world import _closes_installed
     from test_projection_edges import _bitcoin
