@@ -72,7 +72,8 @@
          its own day's price: until that day has one (an older price is not it), its sale and
          fee wait at $0, and the first check once it has one values them. A transfer out
          that was a sale or a payment is changed to one by its owner. The first coins held
-         start a price refresh, so the wallet is valued at once.
+         start a price refresh, so the wallet is valued at once, even when their owner has
+         typed a bitcoin price (S4.4).
          1. **Its date**: a transaction is a moment, its confirmation, and its date in the
             ledger (its lots, holding periods, fee's sale, transfer pairing and budgets) is that
             moment's day in the time zone in effect for the account's owner at that moment

@@ -365,6 +365,40 @@ def test_the_first_coins_recorded_ask_for_bitcoins_price_history(
     assert ran == asked
 
 
+def test_the_first_coins_ask_for_a_refresh_though_a_price_was_typed_and_it_stays(
+    server, jane, monkeypatch
+):
+    """S4.4, S4.10: a price the owner typed is no stored close, so the first coins still start
+    the price task; the close it stores for the typed price's day leaves the typed one as that
+    day's price for its owner."""
+    from moolakata import valuation
+
+    refresh.install()  # stored closes are read, as the running server reads them
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    w = _wallet(jane)
+    with server.db.tx(unscoped="test: a typed price") as s:
+        btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
+        s.add(TypedPrice(instrumentId=btc.id, userId=me, date=T1.date(), close=D("90000")))
+
+    def prices(name, *a):
+        # The task's run: the day's close stored, as the refresh stores it.
+        with server.db.tx(unscoped="test: the refresh") as s:
+            s.add(Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test"))
+        ran.append(name)
+        return True
+
+    ran: list[str] = []
+    monkeypatch.setattr(server.tasks, "run_now", prices)
+    monkeypatch.setattr(
+        sync, "source", lambda srv, s: Explorer(sources.Tx("a" * 64, T1, 50_000, 0, {FIRST}))
+    )
+    assert sync.sync_account(server, w) == 1
+    assert ran == ["prices"]
+    with server.db.read(unscoped="test") as s:
+        p = valuation.prices(s, [btc.id], T1.date(), owner=me)[btc.id]
+    assert (p.price, p.asOf, p.source) == (D("90000"), T1.date(), "manual")
+
+
 def test_a_fee_is_valued_at_the_price_its_owner_typed(server, jane):
     """A network fee's sats are sold at the day's price for the wallet's owner (S8.19), a
     price they typed among them (S4.10)."""

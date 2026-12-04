@@ -61,7 +61,9 @@
    not the account holds it, from the option's first trade, so its expiry has a close to decide
    it, S3.6; and an instrument on a user's Watchlist, from a year back, for its year's change,
    S12.2.12), and backfills history when an instrument is first held, from a week before its first
-   transaction and at most five years back. SPY, VT and BND are loaded as the benchmarks
+   transaction and at most five years back. A self-custody wallet's first coins start a refresh
+   at once (S1.6.2.6), even when their owner has typed a bitcoin price, which stays the price
+   of its day for them (S4.10). SPY, VT and BND are loaded as the benchmarks
    (S5.2.1), held or not, once a source that serves them is enabled. **Refresh prices** does the same on demand. Requests are spread to
    stay inside each source's limits (Tiingo's 50 an hour means a few hours for a large
    household): a refresh that would wait more than five minutes on a source's limits sets that
