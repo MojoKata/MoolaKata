@@ -82,6 +82,11 @@ ACTIONS = [
     ("staking", "reward"),
     ("reward", "reward"),
     ("reinvest", "reinvest"),
+    # A fund's capital-gain distributions as Schwab names them, typed as the 1099-DIV reports
+    # them (S2.5): a long-term one a capital-gain distribution, a short-term one an ordinary
+    # dividend. Before "div", and after "reinvest", which says the gain bought shares.
+    ("long term cap gain", "capital-gain"),
+    ("short term cap gain", "dividend"),
     ("dividend", "dividend"),
     ("div", "dividend"),
     ("interest", "interest"),
@@ -97,6 +102,19 @@ ACTIONS = [
     ("send", "transfer-out"),
     ("split", "split"),
 ]
+# The dividend type a row's action gives its income, as the 1099-DIV reports it and the ledger
+# records it (S2.5), Schwab's words; "non-qualified" before the "qualified" it holds. A plain
+# dividend (Schwab's Cash Dividend, before a year's reclassification) has none.
+DIVIDEND_TYPES = [
+    ("long term cap gain", "capital-gain"),
+    ("short term cap gain", "ordinary"),
+    ("non-qualified", "ordinary"),
+    ("qualified", "qualified"),
+    ("qual div", "qualified"),
+]
+# An action that names a distribution reinvested (Qual Div Reinvest, Long Term Cap Gain
+# Reinvest) rather than the shares it bought (Reinvest Shares).
+DISTRIBUTIONS = ("div", "cap gain")
 
 
 def decode(data: bytes) -> str:
@@ -318,6 +336,10 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
         # The action column, where the owner named one, says what a row is, with or without a
         # symbol column (S1.3.2); else its amount's sign does.
         kind = _kind(cell(r, "action"), value, side)
+        if kind == "transfer" and symbol and quantity:
+            # A transfer naming an instrument and a quantity moves shares, in or out by the
+            # quantity's sign, with no cash (S1.3.2); one without names cash.
+            kind = "transfer-in" if quantity > 0 else "transfer-out"
         if option:
             # An option is a contract (S3.2): its row says whether it opens or closes, or how
             # it ended; a plain buy or sell can't say which, so it is refused by name.
@@ -358,21 +380,21 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                 name=None,
                 instrumentClass="option" if option else "other",
             )
-        out.rows.append(
-            Row(
-                date=day,
-                kind=kind,
-                amount=value,
-                fitId=cell(r, "id") or None,
-                payee=cell(r, "payee"),
-                memo=cell(r, "memo"),
-                security=symbol if symbol in out.securities else None,
-                quantity=abs(quantity) if quantity is not None else None,
-                price=price,
-                fees=abs(fees) if fees else None,
-                runningBalance=running,
-            )
+        row = Row(
+            date=day,
+            kind=kind,
+            amount=value,
+            fitId=cell(r, "id") or None,
+            payee=cell(r, "payee"),
+            memo=cell(r, "memo"),
+            security=symbol if symbol in out.securities else None,
+            quantity=abs(quantity) if quantity is not None else None,
+            price=price,
+            fees=abs(fees) if fees else None,
+            dividendType=_dividend_type(cell(r, "action"), kind),
+            runningBalance=running,
         )
+        out.rows += _reinvested(row, cell(r, "action"))
     # A newest-first export (most banks') is read oldest first, so each day's last running
     # balance is its last row's (S1.11.2), and rows go in in the order they happened. When the
     # dates can't tell (a single day's), the running balances do.
@@ -419,6 +441,39 @@ def _kind(action: str | None, value: Decimal, side: int = 0) -> str:
     if kind is not None:
         return kind
     return "deposit" if value > 0 or (value == 0 and side > 0) else "withdrawal"
+
+
+def _reinvested(row: Row, action: str | None) -> list[Row]:
+    """A reinvested distribution is its income, typed as its action names it, plus the buy, as
+    an OFX file's reinvestment is read (S2.5): the income row carries the income and the buy
+    none. A broker that writes the buy as a row of its own (Schwab's Reinvest Shares) writes
+    the distribution's row with no shares: that row is then the income alone."""
+    a = (action or "").lower()
+    if row.kind != "reinvest" or not any(w in a for w in DISTRIBUTIONS):
+        return [row]
+    income = Row(
+        date=row.date,
+        kind="dividend",
+        amount=abs(row.amount),
+        fitId=f"{row.fitId}-in" if row.fitId and row.quantity else row.fitId,
+        payee=row.payee,
+        memo=row.memo,
+        security=row.security,
+        dividendType=_dividend_type(action, "dividend"),
+        runningBalance=None if row.quantity else row.runningBalance,
+    )
+    if not row.quantity:
+        return [income]
+    row.amount = -abs(row.amount)
+    return [income, row]
+
+
+def _dividend_type(action: str | None, kind: str) -> str | None:
+    """The type of a distribution's income its action names; None for anything else."""
+    if kind not in ("dividend", "capital-gain"):
+        return None
+    a = (action or "").lower()
+    return next((t for word, t in DIVIDEND_TYPES if word in a), None)
 
 
 def _action_kind(action: str | None) -> str | None:

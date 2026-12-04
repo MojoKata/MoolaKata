@@ -985,7 +985,7 @@ def test_rows_an_import_left_out_are_shown_and_let_go(browser, household, new_lo
     page.locator(card).get_by_role("button", name="Leave Them Out").click()
     wait(page, card, problems, state="detached")
     [imp] = h.c.get(f"/ui/api/accounts/{a['id']}/imports").json()["items"]
-    assert imp["leftOut"] == 0
+    assert imp["leftOutRows"] == 0
     assert problems == []
     page.close()
 

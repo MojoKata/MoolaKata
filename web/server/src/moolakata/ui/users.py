@@ -105,10 +105,8 @@ def list_users(request: Request, c: Caller = Depends(admin)):
         return [user_row(s, u) for u in users]
 
 
-def _admin_change(s, c: Caller, wanted: list[str] | None, user_id: str | None = None) -> None:
+def _admin_change(s, c: Caller, wanted: list[str], user_id: str | None = None) -> None:
     """Making someone an admin, or no longer one, needs the password again (S13.7.2)."""
-    if wanted is None:
-        return
     admins = accounts.admins_group(s).id
     now = bool(user_id) and admins in accounts.group_ids(s, user_id)
     if (admins in wanted) != now:
@@ -273,18 +271,16 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
         # Their own Profile: their name among it.
         profile.change(ctx.s, u, body, sent & set(profile.PROFILE_FIELDS))
         return
-    if sent & (set(profile.PROFILE_FIELDS) - {"displayName"}):
-        field = sorted(sent & set(profile.PROFILE_FIELDS))[0]
-        raise refuse(field, "own-profile", "A user's profile is theirs to change.", 403)
+    theirs = sent & (set(profile.PROFILE_FIELDS) - {"displayName"})
+    if theirs:
+        # Refused at the first field sent that only its user changes (their name an admin may).
+        raise refuse(min(theirs), "own-profile", "A user's profile is theirs to change.", 403)
     c, s = _admin_ctx(ctx), ctx.s
     srv = server(ctx.request)
-    groups = body.groupIds if set(body.groupIds) != set(current["groupIds"]) else None
-    _admin_change(s, c, groups, u.id)
-    email = body.email if body.email != current["email"] else None
-    name = body.displayName if body.displayName != current["displayName"] else None
-    accounts.update_user(s, srv.services, c.user, u, name, email)
-    if groups is not None:
-        accounts.set_user_groups(s, c.user, u, groups)
+    # Each callee finds what changed itself: the same name, address or groups change nothing.
+    _admin_change(s, c, body.groupIds, u.id)
+    accounts.update_user(s, srv.services, c.user, u, body.displayName, body.email)
+    accounts.set_user_groups(s, c.user, u, body.groupIds)
     ended = body.active != current["active"] and accounts.set_active(
         s, srv.services, c.user, u, body.active
     )
@@ -325,10 +321,11 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
         # Making or unmaking an admin: the password again (S13.7.2).
         recent_auth(c)
     if g.builtIn and (body.name != g.name or body.active != g.active):
-        raise refuse("name", "group-built-in", "The admins keep their name and stay active.")
-    name = body.name if body.name != g.name else None
-    active = body.active if body.active != g.active else None
-    accounts.update_group(ctx.s, c.user, g, name, active, members)
+        # Refused at the field sent: the name, else Active.
+        field = "name" if body.name != g.name else "active"
+        raise refuse(field, "group-built-in", "The admins keep their name and stay active.")
+    # update_group finds what changed itself: the same name or flag changes nothing.
+    accounts.update_group(ctx.s, c.user, g, body.name, body.active, members)
 
 
 def _group_delete(ctx, g: Group) -> None:

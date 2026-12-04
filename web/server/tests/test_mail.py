@@ -6,8 +6,9 @@ from typing import ClassVar
 
 import pytest
 from conftest import make_user, new_client
+from devmode import set_public_url
 from edits import make, save_settings
-from test_users import kinds, mails, set_public_url
+from told import kinds, mails
 
 from moolakata import settings
 from moolakata.mail import smtp_settings, written

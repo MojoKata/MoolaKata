@@ -9,7 +9,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, tokens
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..store.entities.sharing import Portfolio
 from ..store.entities.users import AccessToken, User
 from . import save
@@ -61,7 +61,7 @@ def _names(s, user_id: str) -> dict[tuple[str, str], str]:
 def _out(t: AccessToken, names: dict) -> TokenOut:
     items = [
         TokenItemOut(kind=i["kind"], id=i["id"], name=names.get((i["kind"], i["id"]), "—"))
-        for i in json.loads(t.items or "[]")
+        for i in json.loads(t.items)
     ]
     return TokenOut(
         id=t.id,
@@ -101,11 +101,13 @@ def _made(s, c: Caller, body: NewToken, token_id: str | None = None) -> TokenMad
         e.append(FieldError("days", "days-invalid", "30 days, 90 days or a year."))
     if body.scope == "chosen" and not body.items:
         e.append(FieldError("items", "items-missing", "Choose at least one account or portfolio."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    if body.scope == "all" and body.items:
+        # A token for everything has no items: sent with some, refused at them (R3.11).
+        e.append(FieldError("items", "not-of-kind", "A token for everything has no chosen items."))
+    refuse_all(e)
     names = _names(s, c.id)
     items = []
-    for i in body.items if body.scope == "chosen" else []:
+    for i in body.items:
         if (i.kind, i.id) not in names:
             raise refuse("items", "not-found", "Only accounts and portfolios you can see.")
         items.append({"kind": i.kind, "id": i.id})
@@ -155,7 +157,9 @@ def _token_read(ctx, record_id: str) -> dict:
     """The token as read; on the save that made it, with its secret, shown once."""
     out = _out(ctx.s.get(AccessToken, record_id), _names(ctx.s, ctx.caller.id))
     secret = ctx.notes.get(record_id)
-    return {**out.model_dump(), "secret": secret} if secret else out.model_dump()
+    # In JSON mode: a stale save sends it back inside its refusal (S13.8.6).
+    data = out.model_dump(mode="json")
+    return {**data, "secret": secret} if secret else data
 
 
 save.register(
@@ -168,7 +172,7 @@ save.register(
         current=lambda ctx, t: {
             "name": t.name,
             "scope": t.scope,
-            "items": json.loads(t.items or "[]"),
+            "items": json.loads(t.items),
             "days": 90,
         },
         update=_token_update,

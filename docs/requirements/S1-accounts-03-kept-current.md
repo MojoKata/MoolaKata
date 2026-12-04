@@ -15,9 +15,17 @@
       account that holds instruments the action, symbol, quantity, price and fees. A trade's
       cash takes the sign its action gives it (a buy's goes out, a sale's comes in) whatever
       sign the file writes, shares or coins moved in or out move no cash, and an asset in the
-      account's own currency is cash. A row is what its action says, else a deposit when its
+      account's own currency is cash. A transfer that names an instrument and a quantity moves
+      shares, in for a positive quantity and out for a negative one, those moved in a lot
+      without its day bought or basis (S2.2); one naming no instrument moves cash. A row is what its action says, else a deposit when its
       amount is above 0 and a withdrawal otherwise; a written 0.00 is a $0 transaction, a
-      deposit when it is written in the credit column alone. A row of cash whose amount is
+      deposit when it is written in the credit column alone. A dividend or a fund's
+      capital-gain distribution is typed as the 1099-DIV reports it (S2.5): Schwab's *Qualified
+      Dividend* and *Qual Div Reinvest* are qualified, its *Non-Qualified Div* ordinary, its *Long
+      Term Cap Gain* a capital-gain distribution and its *Short Term Cap Gain* an ordinary
+      dividend, reinvested or not; a plain *Cash Dividend* has no type. A reinvested
+      distribution is its income plus the buy, which carries none; Schwab writes the buy as a
+      *Reinvest Shares* row of its own. A row of cash whose amount is
       blank (or whose debit and credit both are) is refused, naming the row: a blank is never
       read as 0. So is a row naming an instrument and a quantity whose action is blank or says
       none of what a row can do (a buy, a sale, a reinvestment, shares moved in or out, a
@@ -36,7 +44,9 @@
       one back. An id a file repeats is another row, kept beside the first and flagged with it
       as a duplicate suspect (S1.11.5). A loan's payment or draw dated before the loan starts
       is left out and kept on the import, as S1.9.3 says. An OFX file holds one account's statement: one with
-      several is refused, asking for one account at a time. A broker's file's positions are a
+      several is refused, asking for one account at a time. A split in a broker's file whose
+      ratio has a 0 or a blank in it refuses the file, naming its security and the ratio as
+      written (*XYZ's split gives 2:0*), to be recorded on Positions or the file fixed. A broker's file's positions are a
       **holdings check** on the statement's day (its as-of, whatever day their prices are from),
       as a statement's are (S1.3.3.8.2): the lots change only through transactions. Every file's
       positions are kept, dated, once per day: the same file again adds nothing, and figures
@@ -111,8 +121,8 @@
          as a receipt (S9) named by its period (*UMB statement, Sep 1 – Sep 30, 2026*), as a
          read statement is kept. Its period is recorded as an import that adds nothing: it
          counts as the statement expected (S1.11.7) but not as coverage (S1.11.1), since its
-         lines were never added. A statement whose lines can't be read is offered to be kept
-         this way, and the same file isn't kept twice on an account. An account kept current
+         lines were never added. A statement whose lines can't be read (none are found, or it
+         is refused for what one says, the refusal shown) is offered to be kept this way, and the same file isn't kept twice on an account. An account kept current
          from OFX or CSV is archived this way, its statements kept beside the imports that
          carry its activity.
       7. **Learned column positions** *(after the first release: [F#565](https://github.com/MojoKata/MoolaKata/issues/565))*, for layouts with no section headings and no running balance, where the sign
@@ -156,7 +166,9 @@
             shows a cash difference (a missed split, a dropped reinvestment). For an account
             kept by snapshots, they are its holdings on that date; for any account they are
             kept, as a file's are (S1.3.2), once per day: the same statement again adds
-            nothing, and a figure corrected replaces the one kept. A cost basis on the
+            nothing, and a figure corrected replaces the one kept. A position is kept by its
+            name: one saved without it is refused, naming the position by its symbol or CUSIP
+            (*A position needs its name (VTI).*). A cost basis on the
             statement is shown beside the lots' and never written over them. A difference
             that the statement's own trade lines account for is pointed at (*the Sep 24
             reinvestment of 5.1120 isn't entered yet*). The cash or sweep line is checked

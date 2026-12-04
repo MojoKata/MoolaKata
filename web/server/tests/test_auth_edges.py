@@ -3,16 +3,24 @@ S13.7): each refusal at its field (or status), with its code and words, and the 
 requests take."""
 
 import datetime as dt
+import json
+import re
 
 import pytest
 from conftest import make_user, new_client, sign_in
+from devmode import dev_services, set_public_url
 from edits import change, make, remove, saved
 from sqlalchemy import select
-from test_users import kinds, mails, set_public_url
+from told import kinds, mails
 
-from moolakata.auth import passwords
+from moolakata import clock, ids, settings, timezones
+from moolakata.auth import passwords, sessions, signup
 from moolakata.auth import users as accounts
-from moolakata.store.entities.users import User, UserGroup
+from moolakata.auth.tokens import digest, new_token
+from moolakata.errors import Problem
+from moolakata.store.entities.core import Activity
+from moolakata.store.entities.education import Person
+from moolakata.store.entities.users import SignupRequest, User, UserGroup
 
 PW = "a long user passphrase"
 NEW_PW = "another long passphrase"
@@ -165,6 +173,21 @@ def test_too_many_password_asks_from_an_address_are_slowed_to_a_stop(client, ser
     server.password_asks.hit = lambda key: 7.0
     r = client.post("/ui/api/password-reset/confirm", json={"token": "x", "password": NEW_PW})
     assert r.status_code == 429 and r.headers["retry-after"] == "7"
+
+
+def test_password_asks_count_against_the_address_they_come_from_with_the_words_shown(
+    client, server
+):
+    """S13.7.5: the asks are counted by the client's address (the test client calls from
+    127.0.0.1); once its window is full, the next ask is refused with the words the person sees
+    and when to try again."""
+    asks = server.password_asks
+    for _ in range(asks.limit):
+        asks.hit("127.0.0.1")
+    r = client.post("/ui/api/password-reset/confirm", json={"token": "x", "password": NEW_PW})
+    problem(r, 429, "rate-limited", "Too many attempts. Try again in a moment.")
+    assert asks.seconds - 10 < int(r.headers["retry-after"]) <= asks.seconds
+    assert asks.count("127.0.0.1") == asks.limit, "a refused ask isn't counted"
 
 
 def test_an_address_that_isnt_one_is_not_remembered(server):
@@ -584,3 +607,671 @@ def test_a_session_that_outlives_its_users_access_is_refused_and_ended(server):
     problem(c.get("/ui/api/profile"), 401, "account-disabled", "This account is disabled.")
     for x in (c, other):
         problem(x.get("/ui/api/profile"), 401, "not-signed-in", "Sign in to continue.")
+
+
+# ---------- passwords, sessions and sign-up's own rules, called directly ----------
+
+T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
+
+
+@pytest.fixture
+def frozen():
+    clock.fix(T0)
+    yield
+    clock.fix(None)
+
+
+@pytest.mark.parametrize("password", ["sunflower", "SunfloweR"])
+def test_a_common_password_is_refused_in_any_case(password):
+    """S13.7.3: the list's passwords are refused; it holds "sunflower" but neither
+    "SunfloweR" nor "SUNFLOWER"."""
+    assert passwords.problem(password, 1) == (
+        "password-too-common",
+        "This password is on the list of the most common ones. Choose another.",
+    )
+
+
+def test_a_new_token_for_a_change_of_privilege_keeps_when_the_password_was_given(server):
+    """S13.7.1, S13.7.2: the new token is not a new giving of the password, so the next
+    re-authentication still counts from the old one's."""
+    dan = make_user(server, "dan")
+    given = clock.now() - dt.timedelta(minutes=30)
+    with server.db.tx(unscoped="test") as s:
+        old_token = sessions.create(s, dan.id, False, auth_at=given)
+        token = sessions.rotate(s, sessions.by_hash(s, digest(old_token)), True)
+        row = sessions.by_hash(s, digest(token))
+        assert (row.userId, row.admin, row.authAt) == (dan.id, True, given)
+        assert sessions.by_hash(s, digest(old_token)) is None
+
+
+def test_ending_a_users_sessions_ends_theirs_alone_and_names_each(server):
+    """S13.7.1: signing out ends every session of that user, and no one else's."""
+    dan, eve = make_user(server, "dan"), make_user(server, "eve")
+    with server.db.tx(unscoped="test") as s:
+        dans = sorted(digest(sessions.create(s, dan.id, False)) for _ in range(2))
+        eves = digest(sessions.create(s, eve.id, False))
+        assert sorted(sessions.end_all(s, dan.id)) == dans
+        assert [sessions.by_hash(s, h) for h in dans] == [None, None]
+        assert sessions.by_hash(s, eves) is not None
+
+
+def test_the_prune_removes_the_sessions_sign_in_calls_expired_and_counts_them(server, frozen):
+    """A session is expired from the very end of either lifetime (S13.7.1, `sessions.find`),
+    and the prune removes it from then (schema.md §4.4.1)."""
+    dan = make_user(server, "dan")
+    with server.db.tx(unscoped="test") as s:
+        idle = settings.span(s, "sessionIdleMinutes")
+        tokens = [sessions.create(s, dan.id, False) for _ in range(3)]
+        rows = [sessions.by_hash(s, digest(t)) for t in tokens]
+        rows[0].expiresAt = T0
+        rows[1].lastSeenAt = T0 - idle
+        assert [sessions.find(s, t).ended for t in tokens] == ["expired", "expired", None]
+        assert sessions.prune(s) == 2
+        assert sessions.by_hash(s, digest(tokens[2])) is rows[2]
+        assert sessions.prune(s) == 0
+
+
+def test_sign_up_is_open_only_on_and_ready_and_names_its_domains_only_then(server):
+    """S10.1.4: on, with SMTP and the public URL its links are built from, or in dev mode,
+    which writes its emails to the folder; its domains only while it is open."""
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "signupDomains", ["shaw.family"], None)
+        assert signup.open_to(s, dev=True) == (False, []), "off"
+        settings.put(s, "signupEnabled", True, None)
+        assert signup.open_to(s, dev=True) == (True, ["shaw.family"])
+        settings.put(s, "smtpHost", "mail.home.lan", None)
+        assert signup.open_to(s, dev=False) == (False, []), "no public URL"
+        settings.put(s, "publicUrl", "https://mk.home.lan", None)
+        assert signup.open_to(s, dev=False) == (True, ["shaw.family"])
+
+
+def test_a_sign_up_while_it_is_closed_is_refused_and_dev_mode_needs_no_mail(server):
+    """S10.1.4: a request while sign-up is closed is refused with the words the person sees;
+    in dev mode it is open without SMTP, so the request gets its domains."""
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "signupDomains", ["shaw.family"], None)
+        with pytest.raises(Problem) as closed:
+            signup.must_be_open(s, dev=True)
+        assert (closed.value.status, closed.value.code, closed.value.detail) == (
+            403,
+            "signup-off",
+            "Sign-up is not open on this server.",
+        )
+        settings.put(s, "signupEnabled", True, None)
+        assert signup.must_be_open(s, dev=True) == ["shaw.family"]
+
+
+def _request(s, email: str, status: str, confirm_by: dt.datetime, deleted=False):
+    req = SignupRequest(
+        id=ids.new_id("Sgnup"),
+        displayName="Erin Shaw",
+        username="erin",
+        email=email,
+        passwordHash="a hash",
+        sex="female",
+        status=status,
+        confirmBy=confirm_by,
+        deletedAt=T0 if deleted else None,
+    )
+    s.add(req)
+    s.flush()
+    return req
+
+
+@pytest.mark.parametrize(
+    ("email", "status", "confirm_by", "deleted", "waits"),
+    [
+        ("erin@shaw.family", "waiting", T0 - dt.timedelta(hours=1), False, True),
+        ("erin@shaw.family", "confirming", T0 + dt.timedelta(seconds=1), False, True),
+        ("erin@shaw.family", "confirming", T0, False, False),
+        ("erin@shaw.family", "rejected", T0 + dt.timedelta(hours=1), False, False),
+        ("erin@shaw.family", "waiting", T0 - dt.timedelta(hours=1), True, False),
+        ("fay@shaw.family", "waiting", T0 - dt.timedelta(hours=1), False, False),
+    ],
+)
+def test_an_address_has_a_sign_up_waiting_while_admins_or_its_live_link_wait(
+    server, frozen, email, status, confirm_by, deleted, waits
+):
+    """S10.1.4.1: a second sign-up for an address is answered the same and sent nothing while
+    its request waits for the admins or its link still works (to its very end, as
+    `signup.confirm` reads it); a request decided, lapsed, deleted or another address's
+    doesn't hold it."""
+    with server.db.tx(unscoped="test") as s:
+        _request(s, email, status, confirm_by, deleted)
+        assert signup._waiting_for(s, SignupRequest.email, "erin@shaw.family") is waits
+
+
+def test_a_lapsed_sign_up_link_keeps_no_password_hash_from_its_very_end(server, frozen):
+    """The hourly prune (schema.md §4.4.1) counts a request once, when it drops its hash."""
+    with server.db.tx(unscoped="test") as s:
+        ended = _request(s, "erin@shaw.family", "confirming", T0)
+        live = _request(s, "fay@shaw.family", "confirming", T0 + dt.timedelta(seconds=1))
+        assert signup.prune(s) == 1
+        assert (ended.passwordHash, live.passwordHash) == (None, "a hash")
+        assert signup.prune(s) == 0
+
+
+def _sign_up(s, svc, **fields) -> None:
+    form = {
+        "display_name": "Erin Shaw",
+        "username": "erin",
+        "email": "erin@shaw.family",
+        "password": passwords.Chosen(None, "a hash"),
+        "sex": "female",
+    } | fields
+    signup.request(s, svc, **form)
+
+
+USERNAME_SHAPE = (
+    "2 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a letter "
+    "or digit."
+)
+
+
+@pytest.mark.parametrize(
+    ("fields", "errors"),
+    [
+        (
+            {"email": "erin.shaw.family"},
+            [("email", "email-invalid", "Enter an email address.")],
+        ),
+        (
+            {"username": "", "email": "erin@elsewhere.lan", "sex": "other"},
+            [
+                ("username", "username-invalid", USERNAME_SHAPE),
+                (
+                    "email",
+                    "email-domain",
+                    "Sign-up is open to addresses at shaw.family, home.lan.",
+                ),
+                ("sex", "sex-invalid", "Female or male."),
+            ],
+        ),
+    ],
+)
+def test_a_sign_up_refuses_each_field_at_its_own_with_the_words_shown(server, fields, errors):
+    """S10.1.4, R3.7: every refusal at once, each at its field; a blank username is refused,
+    never read as another, and the domains are named as Settings has them."""
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "signupEnabled", True, None)
+        settings.put(s, "signupDomains", ["shaw.family", "home.lan"], None)
+        with pytest.raises(Problem) as refused:
+            _sign_up(s, dev_services(server), **fields)
+    assert refused.value.status == 422
+    assert [(e.field, e.code, e.message) for e in refused.value.errors] == errors
+
+
+def test_a_sign_up_mails_its_link_once_while_its_request_waits(server, frozen):
+    """S10.1.4.1: a new address gets a link to confirm it, good for a day, in the household's
+    name; asking again while that request waits is answered the same and sends nothing."""
+    svc = dev_services(server)
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "signupEnabled", True, None)
+        settings.put(s, "householdName", "Shaw", None)
+        _sign_up(s, svc)
+    with server.db.tx(unscoped="test") as s:
+        _sign_up(s, svc, email=" Erin@Shaw.Family ")
+        (req,) = s.scalars(select(SignupRequest)).all()
+        assert (req.email, req.status, req.confirmBy) == (
+            "erin@shaw.family",
+            "confirming",
+            T0 + dt.timedelta(hours=24),
+        )
+        token_hash = req.confirmTokenHash
+    (msg,) = mails(server)
+    body = msg.get_content()
+    url = re.search(r"https://\S+", body).group(0)
+    token = url.partition("#")[2]
+    assert digest(token) == token_hash
+    assert url == f"https://localhost:{server.config.port}/ui/signup/confirm#{token}"
+    assert (msg["To"], msg["Subject"], msg["X-MoolaKata-Expires"]) == (
+        "erin@shaw.family",
+        "Confirm your email for MoolaKata",
+        (T0 + dt.timedelta(hours=24)).isoformat(),
+    )
+    assert body == (
+        "Hello Erin Shaw,\n\nYou asked for an account on Shaw's MoolaKata. Confirm this "
+        f"address here:\n\n{url}\n\nThe link works once, for 24 hours. An admin then approves "
+        "or rejects the request, and you'll get an email either way. If you didn't ask, ignore "
+        "this email.\n"
+    )
+
+
+def _link(s, req: SignupRequest) -> str:
+    """A live link for `req`: its token, the request keeping only the token's hash."""
+    token, req.confirmTokenHash = new_token()
+    s.flush()
+    return token
+
+
+@pytest.mark.parametrize(
+    ("other", "taken"),
+    [
+        ({}, True),
+        ({"itself": True}, False),
+        ({"deleted": True}, False),
+        ({"status": "confirming"}, False),
+    ],
+    ids=["another-waiting", "the-request-itself", "deleted", "unconfirmed"],
+)
+def test_a_username_is_taken_by_another_request_waiting_for_the_admins(
+    server, frozen, other, taken
+):
+    """S10.1.4.1: once the address is confirmed, a username another request already put before
+    the admins is refused; a deleted request, one whose address is unconfirmed, or the request
+    itself doesn't hold it. Called directly: the link's confirmation reads unscoped, so this
+    query is all that tells them apart."""
+    with server.db.tx(unscoped="test") as s:
+        held = _request(
+            s,
+            "fay@shaw.family",
+            other.get("status", "waiting"),
+            T0 + dt.timedelta(hours=1),
+            other.get("deleted", False),
+        )
+        asking = held if other.get("itself") else _request(s, "erin@shaw.family", "confirming", T0)
+        assert signup._username_taken(s, "erin", asking) is taken
+
+
+def test_a_sign_up_link_confirms_its_address_once_and_tells_the_admins(server, frozen):
+    """S10.1.4.1: the link puts the request before the admins, confirmed now, and keeps no
+    hash of its token, so it works once; the activity tells the admins alone who asked."""
+    with server.db.tx(unscoped="test") as s:
+        req = _request(s, "erin@shaw.family", "confirming", T0 + dt.timedelta(seconds=1))
+        assert signup.confirm(s, _link(s, req)) is req
+        assert (req.status, req.confirmedAt, req.confirmTokenHash) == ("waiting", T0, None)
+        s.flush()
+        (a,) = s.scalars(select(Activity).where(Activity.kind == "signup.requested")).all()
+        assert (a.kind, a.actorId, a.forAdmins, json.loads(a.detail)) == (
+            "signup.requested",
+            None,
+            True,
+            {"name": "Erin Shaw"},
+        )
+
+
+@pytest.mark.parametrize(
+    ("confirm_by", "deleted", "token"),
+    [
+        (T0, False, None),
+        (T0 + dt.timedelta(hours=1), True, None),
+        (T0 + dt.timedelta(hours=1), False, "not-a-token"),
+    ],
+    ids=["lapsed-at-its-very-end", "deleted", "unknown"],
+)
+def test_a_sign_up_link_lapsed_deleted_or_unknown_is_refused_with_the_words_shown(
+    server, frozen, confirm_by, deleted, token
+):
+    """S10.1.4.1: a link works until its very end (as the prune and `_waiting_for` read it),
+    never for a deleted request; the refusal is the one the person sees, and the request is
+    left as it was."""
+    with server.db.tx(unscoped="test") as s:
+        req = _request(s, "erin@shaw.family", "confirming", confirm_by, deleted)
+        live = _link(s, req)
+        with pytest.raises(Problem) as gone:
+            signup.confirm(s, token or live)
+        assert (gone.value.status, gone.value.code, gone.value.detail) == (
+            404,
+            "link-not-valid",
+            LINK_GONE,
+        )
+        assert (req.status, req.confirmTokenHash) == ("confirming", digest(live))
+
+
+def test_a_taken_username_is_refused_at_its_field_with_the_words_shown(server, frozen):
+    """S10.1.4.1: the person is asked for another username, and the link stays good."""
+    make_user(server, "erin")
+    with server.db.tx(unscoped="test") as s:
+        req = _request(s, "erin@shaw.family", "confirming", T0 + dt.timedelta(hours=1))
+        token = _link(s, req)
+        with pytest.raises(Problem) as taken:
+            signup.confirm(s, token)
+        assert taken.value.status == 422
+        assert [(e.field, e.code, e.message) for e in taken.value.errors] == [
+            ("username", "username-taken", "That username is taken: choose another.")
+        ]
+        assert (req.status, req.confirmTokenHash) == ("confirming", digest(token))
+
+
+def test_the_requests_waiting_for_the_admins_come_in_the_order_confirmed(server, frozen):
+    """S10.1.4: the admins' list and the navigation's count, which reads unscoped, hold the
+    requests waiting, the first confirmed first; not a deleted or unconfirmed one. Made last
+    confirmed first, so neither the order made nor the ids' order is the order confirmed."""
+    with server.db.tx(unscoped="test") as s:
+        made = {}
+        for email, status, deleted, hours in (
+            ("fay@shaw.family", "waiting", False, 1),
+            ("erin@shaw.family", "waiting", False, 2),
+            ("gus@shaw.family", "waiting", True, 3),
+            ("hal@shaw.family", "confirming", False, 4),
+        ):
+            made[email] = _request(s, email, status, T0 + dt.timedelta(hours=1), deleted)
+            made[email].confirmedAt = T0 - dt.timedelta(hours=hours)
+        s.flush()
+        assert signup.waiting(s) == [made["erin@shaw.family"], made["fay@shaw.family"]]
+
+
+@pytest.mark.parametrize(
+    ("status", "deleted"),
+    [(None, False), ("waiting", True), ("confirming", False), ("rejected", False)],
+    ids=["unknown", "deleted", "unconfirmed", "decided"],
+)
+def test_a_request_not_waiting_for_a_decision_is_not_found_with_the_words_shown(
+    server, frozen, status, deleted
+):
+    """S10.1.4: only a request waiting can be approved or rejected; called directly, so the
+    check alone refuses a deleted one."""
+    with server.db.tx(unscoped="test") as s:
+        waiting = _request(s, "fay@shaw.family", "waiting", T0)
+        assert signup._waiting_request(s, waiting.id) is waiting
+        rid = (
+            _request(s, "erin@shaw.family", status, T0, deleted).id
+            if status
+            else "Sgnup_00000000000000000000000000"
+        )
+        with pytest.raises(Problem) as missing:
+            signup._waiting_request(s, rid)
+        assert (missing.value.status, missing.value.code, missing.value.detail) == (
+            404,
+            "not-found",
+            "That request is not waiting for a decision.",
+        )
+
+
+def _deciding(s) -> User:
+    """The first admin, who decides the requests."""
+    return accounts.by_login(s, "admin")
+
+
+def test_an_approved_request_becomes_a_user_who_is_told_where_to_sign_in(server, frozen):
+    """S10.1.4.2: the request becomes a user whose password is set now, with a person the
+    approving admin added (S10.10.2); the activity is about the new user, theirs and the
+    admins'; the email names who approved and links to sign-in, built from the config (dev
+    mode: localhost, no public URL)."""
+    with server.db.tx(unscoped="test") as s:
+        by = _deciding(s)
+        req = _request(s, "erin@shaw.family", "waiting", T0)
+        u = signup.approve(s, dev_services(server), by, req.id, [])
+        s.flush()
+        assert u.passwordChangedAt == T0
+        assert s.get(Person, u.personId).ownerId == by.id
+        (a,) = s.scalars(select(Activity).where(Activity.kind == "signup.approved")).all()
+        assert (a.actorId, a.subjectKind, a.subjectId, a.ownerId, a.forAdmins) == (
+            by.id,
+            "user",
+            u.id,
+            u.id,
+            True,
+        )
+    (msg,) = mails(server)
+    assert (msg["To"], msg["Subject"]) == ("erin@shaw.family", "Your MoolaKata account is ready")
+    assert msg.get_content() == (
+        "Hello Erin Shaw,\n\nAda Admin approved your request. Sign in as erin with the password "
+        f"you chose:\n\nhttps://localhost:{server.config.port}/ui/signin\n"
+    )
+
+
+def test_a_username_taken_since_the_request_is_refused_with_the_words_shown(server, frozen):
+    """S10.1.4.2: the admin is told to reject it, and nothing is made."""
+    make_user(server, "erin")
+    with server.db.tx(unscoped="test") as s:
+        req = _request(s, "erin@shaw.family", "waiting", T0)
+        with pytest.raises(Problem) as taken:
+            signup.approve(s, dev_services(server), _deciding(s), req.id, [])
+        words = (
+            "The username erin was taken since the request was made: reject it, and ask them "
+            "to choose another."
+        )
+        assert (taken.value.status, taken.value.code, taken.value.detail) == (
+            409,
+            "username-taken",
+            words,
+        )
+        assert [(e.field, e.code, e.message) for e in taken.value.errors] == [
+            (None, "username-taken", words)
+        ]
+        assert req.status == "waiting"
+    assert mails(server) == []
+
+
+def test_a_rejected_request_tells_the_admins_and_the_person_in_the_households_name(server, frozen):
+    """S10.1.4.2: the request is decided now by the admin; the activity, the admins' alone,
+    names who asked; the email says the household's MoolaKata did not approve it."""
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "householdName", "Shaw", None)
+        by = _deciding(s)
+        req = _request(s, "erin@shaw.family", "waiting", T0)
+        signup.reject(s, dev_services(server), by, req.id)
+        assert (req.status, req.decidedAt, req.decidedById) == ("rejected", T0, by.id)
+        s.flush()
+        (a,) = s.scalars(select(Activity).where(Activity.kind == "signup.rejected")).all()
+        assert (a.actorId, a.forAdmins, json.loads(a.detail)) == (
+            by.id,
+            True,
+            {"name": "Erin Shaw"},
+        )
+    (msg,) = mails(server)
+    assert (msg["To"], msg["Subject"]) == ("erin@shaw.family", "Your MoolaKata request")
+    assert msg.get_content() == (
+        "Hello Erin Shaw,\n\nYour request for an account on Shaw's MoolaKata was not approved.\n"
+    )
+
+
+# ---------- Profile as its user reads it (S12.2.16), whom they are married to (S10.10.4) ----------
+
+
+@pytest.mark.parametrize(
+    ("links", "pending"),
+    [
+        ([("vic", "email-change", 1)], "vic@new.lan"),
+        ([("vic", "email-change", 0)], None),  # at its very end: lapsed
+        ([("wes", "email-change", 1)], None),  # another user's
+        ([("vic", "reset", 1), ("vic", "email-change", 1)], "vic@new.lan"),
+        ([("vic", "email-change", 1), ("vic", "reset", 1)], "vic@new.lan"),
+    ],
+)
+def test_a_profile_shows_its_users_own_email_change_while_its_link_is_live(
+    server, frozen, links, pending
+):
+    """S10.1.9: Profile shows the address an email change waits to confirm, the user's own,
+    until its link's very end; a reset link beside it, which carries no address, hides
+    nothing."""
+    users = {"vic": make_user(server, "vic"), "wes": make_user(server, "wes")}
+    for who, purpose, hours in links:
+        data = f"{who}@new.lan" if purpose == "email-change" else None
+        _token(server, users[who].id, purpose, data=data, hours=hours)
+    assert sign_in(server, "vic").get("/ui/api/profile").json()["pendingEmail"] == pending
+
+
+def test_a_profile_shows_its_users_zone_birth_year_and_when_two_step_went_on(server):
+    """S14.9.2: the zone is the user's own choice when they made one; S10.1.6: two-step's
+    date is when it went on."""
+    zone = "Pacific/Chatham"
+    assert timezones.host_zone() != zone
+    vic = make_user(server, "vic", born=1980)
+    c = sign_in(server, "vic")  # before two-step is on, so no code is asked
+    _set(server, vic.id, timeZone=zone, twoStepAt=T0)
+    got = c.get("/ui/api/profile").json()
+    assert (got["timeZone"], got["zone"], got["birthYear"]) == (zone, zone, 1980)
+    assert got["twoStep"] == {"on": True, "since": "2026-10-13T12:00:00Z", "recoveryCodesLeft": 0}
+
+
+@pytest.mark.parametrize("whom", ["john, confirmed", "john, unconfirmed", "max", "nobody"])
+def test_a_profile_names_its_partner_and_its_spouse_only_when_a_user_confirmed(
+    server, admin_client, frozen, whom
+):
+    """S10.10.4: the partner is whoever the user is married to today, a user here or not, as
+    their household person; the spouse is that person's user, by a marriage confirmed
+    (S10.10.4.3): one an admin recorded between two users waits for either to confirm it.
+    Birth years come with both (S6.2.1)."""
+    make_user(server, "jane", born=1980)
+    john_user = make_user(server, "john", sex="male", born=1978)
+    jane, john = sign_in(server, "jane"), sign_in(server, "john")
+    mine = jane.get("/ui/api/profile").json()["personId"]
+    if whom == "max":
+        r = make(jane, "Persn", name="Max", sex="male", birthYear=1975)
+        assert r.status_code == 200, r.text
+        other, name, born = r.json()["id"], "Max", 1975
+    else:
+        other, name, born = john_user.personId, "John", 1978
+    if whom != "nobody":
+        by = admin_client if whom == "john, unconfirmed" else jane
+        r = make(by, "Rltn", person1Id=mine, person2Id=other, relation="spouse",
+                 fromDate="2009-06-14")  # fmt: skip
+        assert r.status_code == 200, r.text
+    if whom == "john, confirmed":
+        assert john.post(f"/ui/api/relationships/{r.json()['id']}/confirm").status_code == 200
+    got = jane.get("/ui/api/profile").json()
+    partner = {"personId": other, "name": name, "birthYear": born}
+    assert got["partner"] == (None if whom == "nobody" else partner)
+    spouse = {"id": john_user.id, "displayName": "John", "birthYear": 1978}
+    assert got["spouse"] == (spouse if whom == "john, confirmed" else None)
+
+
+def test_a_partner_their_user_cant_read_is_not_named(server):
+    """S10.10.2: a private person someone else added is not the user's to read, married to
+    them or not. Called directly in an unscoped session, where nothing else hides them."""
+    from moolakata import people
+    from moolakata.store.entities.education import Relationship
+    from moolakata.ui import profile
+
+    jane = make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        admin = s.scalars(select(User.id).where(User.username == "admin")).one()
+        max_ = people.make(s, "Max", "male", owner_id=admin, birth_year=1975)
+        max_.private = True
+        s.add(Relationship(id=ids.new_id("Rltn"), person1Id=jane.personId, person2Id=max_.id,
+                           relation="spouse"))  # fmt: skip
+        s.flush()
+        assert profile._partner(s, jane.id, jane.personId) is None
+        max_.private = False
+        s.flush()
+        assert profile._partner(s, jane.id, jane.personId) == profile.Partner(
+            personId=max_.id, name="Max", birthYear=1975
+        )
+
+
+# ---------- Profile's own fields saved, called directly (S12.2.16) ----------
+
+PNG = "data:image/png;base64,"
+
+
+def _profile_change(server, user_id: str, sent, **values) -> list[tuple]:
+    """`profile.change` as the user's own save calls it: the fields `sent`, the body their
+    profile as it is with `values` in it. The activity rows it wrote, every field the log
+    reads."""
+    from types import SimpleNamespace
+
+    from moolakata.ui import profile
+
+    with server.db.tx(unscoped="test") as s:
+        u = s.get(User, user_id)
+        body = SimpleNamespace(**{**profile.current(s, u), **values})
+        before = set(s.scalars(select(Activity.id)))
+        profile.change(s, u, body, set(sent))
+        s.flush()
+        return [
+            (a.kind, a.actorId, a.subjectKind, a.subjectId, a.ownerId, a.forAdmins, a.detail)
+            for a in s.scalars(select(Activity))
+            if a.id not in before
+        ]
+
+
+def _profile(server, user_id: str) -> dict:
+    from moolakata.ui import profile
+
+    with server.db.read(unscoped="test") as s:
+        return profile.current(s, s.get(User, user_id))
+
+
+EVERY = {"displayName": "Vicky", "avatar": PNG + "iVBORw0KGgo=", "sex": "male",
+         "birthMonth": 4, "birthDay": 12, "birthYear": 1980, "alertEmails": "none",
+         "bitcoinUnit": "sats"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("sent", "values", "fields"),
+    [
+        (EVERY, EVERY,
+         ["displayName", "avatar", "sex", "birthday", "alertEmails", "bitcoinUnit"]),
+        ({"sex"}, {"sex": "male", "birthMonth": 4, "birthDay": 12}, ["sex"]),
+        ({"birthDay"}, {"birthMonth": 4, "birthDay": 12}, ["birthday"]),  # the day alone
+        (set(), EVERY, []),
+    ],
+)  # fmt: skip
+def test_a_profile_change_is_logged_once_as_the_users_own_naming_the_fields_sent(
+    server, sent, values, fields
+):
+    """S12.2.16: each field sent is checked and kept, and the save is logged once, as the
+    user's doing about themselves, naming the fields in the profile's order (the birthday as
+    one); a field not sent is left as it is, and nothing sent logs nothing."""
+    vic = make_user(server, "vic")
+    _profile_change(server, vic.id, {"birthMonth", "birthDay"}, birthMonth=4, birthDay=11)
+    was = _profile(server, vic.id)
+    rows = _profile_change(server, vic.id, sent, **values)
+    detail = json.dumps({"fields": fields})
+    assert rows == ([("profile.updated", vic.id, "user", vic.id, vic.id, False, detail)]
+                    if fields else [])  # fmt: skip
+    kept = {k: values[k] for k in sent}
+    assert _profile(server, vic.id) == {**was, **kept}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"displayName": "x" * 80},
+        {"avatar": PNG + "A" * (settings.AVATAR_MAX - len(PNG))},
+        {"birthMonth": 1, "birthDay": 1},
+        {"birthMonth": 12, "birthDay": 31},
+        {"birthYear": 1900},
+        {"birthYear": 2100},
+        {"alertEmails": "each"},
+        {"alertEmails": "daily"},
+        {"bitcoinUnit": "btc"},
+    ],
+)
+def test_a_profile_takes_each_value_on_its_bounds(server, values):
+    """S12.2.16: a name of up to 80 characters, an avatar of up to its size, any day of the
+    year, a birth year from 1900 to 2100, and each choice offered, all taken."""
+    vic = make_user(server, "vic")
+    _profile_change(server, vic.id, values, **values)
+    got = _profile(server, vic.id)
+    assert {k: got[k] for k in values} == values
+
+
+@pytest.mark.parametrize(
+    ("values", "field", "code", "message"),
+    [
+        ({"displayName": "Vic\tB"}, "displayName", "name-invalid",
+         "Enter a name on one line, without tabs or control characters."),
+        ({"birthMonth": 1, "birthDay": 32}, "birthDay", "day-invalid", "A day of the year."),
+        ({"birthYear": 1899}, "birthYear", "year-invalid", "Enter a year such as 1979."),
+        ({"birthYear": 2101}, "birthYear", "year-invalid", "Enter a year such as 1979."),
+        ({"activeBudgetId": None}, "activeBudgetId", "budget-required",
+         "Choose a budget to follow."),
+    ],
+)  # fmt: skip
+def test_a_profile_refuses_a_value_past_its_bounds_at_its_field_with_the_words_shown(
+    server, values, field, code, message
+):
+    """S12.2.16, R3.11: a name on more than one line, a day past the 31st, a year outside
+    1900 to 2100 and no budget to follow are each refused at their field."""
+    from moolakata.errors import FieldError
+
+    vic = make_user(server, "vic")
+    with pytest.raises(Problem) as e:
+        _profile_change(server, vic.id, values, **values)
+    assert e.value.errors == [FieldError(field, code, message)]
+
+
+def test_a_budget_followed_is_logged_as_the_users_doing_about_that_budget(server):
+    """S7.12.1: the budget a user follows is theirs to choose, and the choice is logged
+    about that budget, as their doing; it is no field of the profile's log."""
+    vic = make_user(server, "vic")
+    c = sign_in(server, "vic")
+    b = make(c, "Bdgt", name="Household")
+    assert b.status_code == 200, b.text
+    bid = b.json()["id"]
+    rows = _profile_change(server, vic.id, {"activeBudgetId"}, activeBudgetId=bid)
+    assert rows == [("budget.activated", vic.id, "budget", bid, vic.id, False, "{}")]
+    assert _profile(server, vic.id)["activeBudgetId"] == bid

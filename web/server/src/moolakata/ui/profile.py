@@ -254,7 +254,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
     if "shownProjectionIds" in sent:
         _show(s, u, body.shownProjectionIds)
     if "displayName" in sent:
-        name = (body.displayName or "").strip()
+        name = body.displayName.strip()
         if not name or len(name) > 80:
             raise refuse("displayName", "name-invalid", "Enter a name of up to 80 characters.")
         if people.CONTROL.search(name):
@@ -416,7 +416,8 @@ def _zone_create(ctx, record_id: str, body: TimeZoneRecord) -> None:
 
     s = ctx.s
     u = s.get(User, ctx.caller.id)
-    name = body.timeZone or "auto"
+    # A blank is refused, never read as Auto: the browser sends "auto" for it (R3.11).
+    name = body.timeZone
     if name != "auto" and not timezones.valid(name):
         raise refuse("timeZone", "zone-invalid", "Choose a time zone from the list.")
     if body.since is None:

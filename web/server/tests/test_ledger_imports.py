@@ -62,6 +62,37 @@ def test_an_instrument_known_by_its_symbol_takes_the_cusip_and_name_a_file_gives
     assert vti.name == "Vanguard Total Stock Market"
 
 
+def test_shares_a_csv_moves_in_are_a_lot_without_a_basis_and_those_moved_out_take_them(book):
+    """S1.3.2, S2.4: a CSV's transfer of shares in makes a lot whose basis and day bought are
+    missing, and one out takes shares away, neither moving cash."""
+    from moolakata.importers import csvfile
+    from moolakata.store.entities.accounts import Lot
+
+    s, _, a = book
+    data = (
+        b"Date,Action,Symbol,Quantity,Amount\n"
+        b"2026-10-01,Security Transfer,VTI,10,\n"
+        b"2026-10-02,Security Transfer,VTI,-4,\n"
+    )
+    parsed = csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
+    applied = ledger.apply_import(s, a, book[1], parsed, "f.csv", ids.new_id("Imprt"))
+    assert applied.added == 2
+    txns = s.query(Transaction).filter_by(accountId=a.id).order_by(Transaction.date).all()
+    assert [(t.kind, t.amount, t.quantity) for t in txns] == [
+        ("transfer-in", D(0), D(10)),
+        ("transfer-out", D(0), D(4)),
+    ]
+    (lot,) = s.query(Lot).filter_by(accountId=a.id).all()
+    assert (lot.quantity, lot.costBasis, lot.basisMissing, lot.acquiredMissing) == (
+        D(10),
+        None,
+        True,
+        True,
+    )
+    (held,) = ledger.load(s, a).replay().open
+    assert held.quantity == D(6)
+
+
 def test_a_position_of_a_security_the_file_doesnt_describe_is_a_warning(book):
     """S1.3.3.8.2: the position is left out, and the import says why."""
     got = _import(book, positions=[Position("912828XX", DAY, D(10))])

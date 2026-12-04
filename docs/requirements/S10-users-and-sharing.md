@@ -38,7 +38,8 @@
          the request and the decision. The request stays as the record of it, keeping no
          password once it is decided or its link lapses unopened (`schema.md` §4.4.1).
    5. **Password reset** by an emailed link from *Forgot password?*. A changed email address
-      takes effect only when a link sent to the new address is opened. A reset link works
+      takes effect only when a link sent to the new address is opened; the address already
+      held, asked for again, is no change, and nothing is mailed or logged. A reset link works
       once, for an hour, and a new request ends the one before; an email-change link works
       once, for 24 hours. An admin corrects a user's email address only until the user has
       joined; after that the user changes it in Profile. Either way, a new address ends every
@@ -177,7 +178,8 @@
       days, 90 days by default, or a year). The token is shown once and stored as a hash.
       The list shows each token's name, scope, expiry and last use, with **Revoke**. A token
       reads `mkt_<id>.<secret>`; only a SHA-256 hash of its random secret is kept, and it is
-      sent as a bearer token. Chosen items are accounts and portfolios the user can see.
+      sent as a bearer token. Chosen items are accounts and portfolios the user can see; a
+      token for everything has none, and one sent with items is refused at them (R3.11).
    2. **Read only, always.** There is no write scope. The tools list and read accounts,
       balances, holdings, transactions, portfolios, budgets, gifts, giving and tax panels,
       through the user's shares at the moment of the call. A write share gives a token no

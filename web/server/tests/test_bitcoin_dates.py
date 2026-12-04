@@ -325,6 +325,8 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
     assert r.json()["errors"][0]["message"] == "A date from 1900 on."
     r = _since(jane, "America/New_York", "2027-03-02")
     assert r.json()["errors"][0]["message"] == "Today or an earlier date."
+    r = _since(jane, "Mars/Olympus", "2027-03-01")
+    assert r.json()["errors"][0]["message"] == "Choose a time zone from the list."
     # Kiritimati is UTC+14: it is already Mar 2 there.
     saved(_since(jane, "Pacific/Kiritimati", "2027-03-02"))
 
@@ -334,7 +336,13 @@ def test_a_time_zone_from_a_date_is_replaced_never_changed_and_its_users_alone(s
     entry = saved(r)
     assert (entry["timeZone"], entry["since"]) == ("America/New_York", "2027-03-01")
     for done in (change(jane, "UsrTz", entry, since="2027-02-01"), remove(jane, "UsrTz", entry)):
-        assert done.status_code == 422 and done.json()["errors"][0]["code"] == "time-zone-kept"
+        assert done.status_code == 422, done.text
+        (e,) = done.json()["errors"]
+        assert (e["field"], e["code"], e["message"]) == (
+            None,
+            "time-zone-kept",
+            "Choose another time zone, from a date, to replace it.",
+        )
     make_user(server, "john")
     john = sign_in(server, "john")
     assert change(john, "UsrTz", entry, since="2027-02-01").status_code == 404
@@ -345,3 +353,53 @@ def test_a_time_zone_from_a_date_is_replaced_never_changed_and_its_users_alone(s
         row = s.get(UserTimeZone, saved(other)["id"])
     assert row.userId == _me(john), "made as the saver's own"
     assert new_id("UsrTz").startswith("UsrTz_")
+
+
+def test_since_when_takes_each_date_on_its_bounds(server, jane):
+    """The first date taken is 1 January 1900, and the latest the one whose 00:00 in the new time
+    zone is this very moment: in Tokyo (UTC+9), Mar 2 began at 15:00 UTC on Mar 1, now."""
+    assert user_zones.start("Asia/Tokyo", dt.date(2027, 3, 2)) == clock.now()
+    tokyo = saved(_since(jane, "Asia/Tokyo", "2027-03-02"))
+    assert (tokyo["timeZone"], tokyo["since"]) == ("Asia/Tokyo", "2027-03-02")
+    first = saved(_since(jane, "UTC", "1900-01-01"))
+    assert (first["timeZone"], first["since"]) == ("UTC", "1900-01-01")
+
+
+def test_a_blank_time_zone_is_refused_at_its_field_never_read_as_auto(server, jane):
+    """R3.11: a blank is refused, never taken as the default; Auto is a choice of the list, sent
+    as `auto`, so a blank is no time zone of the list."""
+    r = _since(jane, "", "2027-03-01")
+    assert r.status_code == 422, r.text
+    (e,) = r.json()["errors"]
+    assert (e["field"], e["code"], e["message"]) == (
+        "timeZone",
+        "zone-invalid",
+        "Choose a time zone from the list.",
+    )
+
+
+def test_a_time_zone_entry_is_editable_only_live_and_by_its_own_user(server, jane):
+    """The check itself, in an unscoped session (a scoped one reads only the user's own): an
+    entry another replaced, another user's, or none at all is not found, with its words."""
+    from types import SimpleNamespace
+
+    from moolakata.errors import Problem
+    from moolakata.ui import profile
+
+    replaced = saved(_since(jane, "America/New_York", "2027-03-01"))
+    live = saved(_since(jane, "UTC", "2027-02-01"))  # a correction: it replaces the later one
+    make_user(server, "john")
+    his = saved(_since(sign_in(server, "john"), "Asia/Tokyo", "2027-03-01"))
+    ctx = lambda s: SimpleNamespace(s=s, caller=SimpleNamespace(id=_me(jane)))  # noqa: E731
+    with server.db.read(unscoped="test: the check alone") as s:
+        assert s.get(UserTimeZone, replaced["id"]).deleted, "replaced by the correction"
+        assert profile._zone_editable(ctx(s), live["id"]).id == live["id"]
+        for record_id in (replaced["id"], his["id"], new_id("UsrTz")):
+            with pytest.raises(Problem) as e:
+                profile._zone_editable(ctx(s), record_id)
+            assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
+                404,
+                "not-found",
+                "Not found",
+                [],
+            ), record_id

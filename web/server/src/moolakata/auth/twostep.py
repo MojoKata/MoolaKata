@@ -63,7 +63,8 @@ def matching_step(seed: str, code: str, after: int | None) -> int | None:
 
 
 def new_seed() -> str:
-    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+    # 20 bytes are 32 base32 letters exactly: no padding to strip.
+    return base64.b32encode(secrets.token_bytes(20)).decode()
 
 
 def uri(seed: str, account: str, issuer: str) -> str:
@@ -257,9 +258,9 @@ def pending_user(s: Db, token: str) -> User:
     row = s.scalars(
         select(OneTimeToken).where(OneTimeToken.tokenHash == digest(token or ""))
     ).first()
+    # One found at its end isn't deleted here: the refusal rolls the unit of work back, and
+    # the hourly prune removes expired tokens.
     if row is None or row.purpose != "two-step" or row.expiresAt <= clock.now():
-        if row is not None and row.expiresAt <= clock.now():
-            s.delete(row)
         raise Problem(401, "two-step-expired", "That took too long. Sign in again.")
     return s.get(User, row.userId)
 
