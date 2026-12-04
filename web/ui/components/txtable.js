@@ -131,7 +131,7 @@ export function TxTable({ rows, showAccount = true, onChanged, accounts = [] }) 
               t.reinvestmentId
                 ? html`<div class="small dim"><${Icon} name="tx" /> reinvested</div>`
                 : t.kind === 'reinvest' && !t.imported
-                ? html`<div class="small dim"><${Icon} name="tx" /> bought with its income</div>`
+                ? html`<div class="small dim"><${Icon} name="tx" /> income reinvested</div>`
                 : null}
           ${
               t.tags.length
