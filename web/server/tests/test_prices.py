@@ -1071,7 +1071,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
             r.txn(acct, r.inst(f"BOND{k}", "bond"), _d(9, 1))
         r.txn(acct, r.inst("MM1", "money-market"), _d(9, 1))
         spy = r.inst("SPY", "etf")
-        silver = D(str(taxtables.figures(s, TODAY.year)["slvOzPerShare"]))
+        silver = D(str(taxtables.figures(s, D0.year)["slvOzPerShare"]))
     ANSWERS.update({
         "E1": [(_d(10, 8), D("10.50")), (_d(10, 9), D("10.75"))],
         "E2": [(D0, D(20))],
@@ -1107,6 +1107,29 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
     for x in (keyed, rec):
         assert (rows[x.id].lastRunAt, rows[x.id].lastOkAt, rows[x.id].lastError) == (
             MONDAY, MONDAY, None)  # fmt: skip
+
+
+def test_a_metals_spot_divides_each_proxy_close_by_its_own_years_ounces(server, monday):
+    """S4.3 (GH #775): a fund's ounces per share shrink each year by its fee, so a proxy's close
+    is divided by the figure of the year it closed in, never this year's for every close."""
+    from moolakata.projections import taxtables
+
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        r.source("recorder-test")
+        xag = r.inst("XAG", "metal")
+        r.txn(r.account(), xag, _d(12, 1, 2025))
+        ounces = {y: D(str(taxtables.figures(s, y)["slvOzPerShare"])) for y in (2025, 2026)}
+    assert ounces[2025] != ounces[2026]
+    ANSWERS["SLV"] = [(_d(12, 31, 2025), D(30)), (_d(1, 2), D(30))]
+    pricing.refresh(server)
+    with server.db.read(unscoped="test") as s:
+        stored = dict(s.execute(select(Price.date, Price.close).where(
+            Price.instrumentId == xag.id)).all())  # fmt: skip
+    assert stored == {
+        _d(12, 31, 2025): (D(30) / ounces[2025]).quantize(D("0.01")),
+        _d(1, 2): (D(30) / ounces[2026]).quantize(D("0.01")),
+    }
 
 
 def test_a_symbol_no_source_knows_is_recorded_until_its_first_close(server, monday):

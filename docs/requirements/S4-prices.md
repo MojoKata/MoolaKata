@@ -46,7 +46,7 @@
    | Crypto, major coins | **Coinbase** public prices | none | |
    | Crypto, other coins | **manual** | — | a typed price, with its date; a source for them comes later ([F#564](https://github.com/MojoKata/MoolaKata/issues/564)) |
    | Gold spot | **PAXG** (a token backed by one troy ounce of gold), from Coinbase | none | tracks spot closely; a proxy |
-   | Silver, platinum and palladium spot | **SLV**, **PPLT** and **PALL** from CBOE (or Tiingo), divided by each fund's metal per share | free | the metal per share ships with the tax tables (S16.11) and is updated with them; within a fraction of a percent of spot |
+   | Silver, platinum and palladium spot | **SLV**, **PPLT** and **PALL** from CBOE (or Tiingo), divided by each fund's metal per share in the year of the close | free | the metal per share ships with the tax tables (S16.11) and is updated with them; within a fraction of a percent of spot |
    | Options | **CBOE delayed quotes** | none | the JSON behind cboe.com's quote pages: an underlying's whole chain in one answer, 15 minutes delayed, read after the close. Not an official API: CBOE offers it for personal, non-commercial use and may change it, so Settings says so |
    | Options, fallback | **Massive** (formerly Polygon.io), Basic plan | free | end-of-day prices and two years of history; 5 calls a minute, each page of a result counting as one |
    | Treasuries, I bonds and EE bonds | **manual** | — | a value typed from TreasuryDirect's published figures, with its date; a source for the Treasury's yield curve and savings-bond rates comes later ([F#559](https://github.com/MojoKata/MoolaKata/issues/559)) |
