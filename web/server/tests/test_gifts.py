@@ -638,6 +638,30 @@ def test_a_plan_is_found_only_by_whom_it_is_shared_with_as_far_as_it_is_shared(
         )
 
 
+def test_a_gift_plan_for_a_person_made_private_is_shared_under_their_name(server, jane):
+    """R3.14, S10.4: a plan whose person its owner no longer sees (made private by whoever
+    added them) is still hers to share, the Share dialog naming it by the person's name
+    (GH #723)."""
+    from test_people import add
+
+    make_user(server, "john", sex="male")
+    bart_id = make_user(server, "bart", sex="male").id
+    john = sign_in(server, "john")
+    ann = add(john, "Ann Roe")
+    plan = make(jane, "GfPln", personId=ann["id"])
+    assert plan.status_code == 200, plan.text
+    plan_id = plan.json()["id"]
+    assert saved(change(john, "Persn", ann, private=True))["private"]
+    v = jane.get(f"/ui/api/shares/gift-plan/{plan_id}")
+    assert (v.status_code, v.json()["itemName"]) == (200, "Gift plan for Ann Roe"), v.text
+    r = share(jane, "gift-plan", plan_id, users={bart_id: "read"})
+    assert r.status_code == 200, r.text
+    bart = sign_in(server, "bart")
+    assert [p["personName"] for p in bart.get("/ui/api/gift-plans").json()["items"]] == [
+        "Ann Roe"
+    ]
+
+
 def test_a_wedding_is_the_persons_own_marriage_while_it_holds(server, jane, admin_client):
     """S7.7.1: the wedding anniversary is the start of the person's own marriage, and none
     once it has ended, nor from another's marriage or a relation that isn't a marriage."""

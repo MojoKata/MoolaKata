@@ -104,9 +104,10 @@ def item(s: Session, kind: str, item_id: str):
 def name_of(s: Session, kind: str, obj) -> str:
     """What the Share dialog calls an item; a gift plan by its person."""
     if kind == "gift-plan":
-        from .store.entities.education import Person
+        from . import people
 
-        return f"Gift plan for {s.get(Person, obj.personId).name}"
+        # By the person's name, whether or not its owner still sees them (R3.14).
+        return f"Gift plan for {people.names(s, [obj.personId])[obj.personId]}"
     return obj.name
 
 
