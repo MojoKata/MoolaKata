@@ -461,6 +461,12 @@ def _check_gift(
         e.append(FieldError("occasionYear", "year-missing", "The year of the occasion."))
     elif body.occasion and not 1900 <= body.occasionYear <= last:
         e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
+    # A field the gift doesn't have is refused at it, never taken and dropped (R3.11): a year
+    # is its occasion's, a thank-you a received gift's (S7.8.3).
+    if body.occasionYear is not None and not body.occasion:
+        e.append(FieldError("occasionYear", "not-of-kind", "A year comes with an occasion."))
+    if body.thankYou and body.status != "received":
+        e.append(FieldError("thankYou", "not-of-kind", "Only a gift received has a thank-you."))
     link = (body.link or "").strip()
     if link and (why := webaddress.why_not(link)):
         e.append(FieldError("link", "link-invalid", why))
@@ -480,7 +486,7 @@ def _check_gift(
         access.account(s, c.id, t.accountId, "write")
     return {
         "occasion": body.occasion or None,
-        "occasionYear": body.occasionYear if body.occasion else None,
+        "occasionYear": body.occasionYear,
         "description": desc,
         "status": body.status,
         "cost": body.cost,
@@ -489,7 +495,7 @@ def _check_gift(
         "link": link or None,
         "notes": body.notes or None,
         "cash": body.cash,
-        "thankYou": body.thankYou and body.status == "received",
+        "thankYou": body.thankYou,
     }
 
 
@@ -795,15 +801,22 @@ def _occasion_values(body: OccasionRecord) -> dict:
             e.append(FieldError("name", "name-missing", "What the occasion is."))
     if body.budget is not None and body.budget < 0:
         e.append(FieldError("budget", "amount-invalid", "Zero or more."))
+    # A field the occasion's kind doesn't have is refused at it, never taken and dropped
+    # (R3.11): a holiday is its key alone, a dated occasion never one (S7.7.1).
+    e += [
+        FieldError(f, "not-of-kind", "This kind of occasion doesn't have it.")
+        for f in (("name", "month", "day", "year") if holiday else ("holiday",))
+        if getattr(body, f) not in (None, "")
+    ]
     if e:
         raise Problem(422, e[0].code, e[0].message, e)
     return {
         "kind": body.kind,
-        "name": None if holiday else ((body.name or "").strip() or None),
-        "holiday": body.holiday if holiday else None,
-        "month": None if holiday else body.month,
-        "day": None if holiday else body.day,
-        "year": None if holiday else body.year,
+        "name": (body.name or "").strip() or None,
+        "holiday": body.holiday,
+        "month": body.month,
+        "day": body.day,
+        "year": body.year,
         "budget": body.budget,
     }
 

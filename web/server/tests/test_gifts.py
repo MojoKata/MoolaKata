@@ -1544,9 +1544,10 @@ def test_a_purchase_is_linked_with_write_on_its_account_and_unlinked_freely(serv
     assert g["paid"] is None
 
 
-def test_a_gift_keeps_a_year_only_with_an_occasion_and_a_thank_you_only_once_received(jane):
-    """S7.8.1: an idea with no occasion has no year; a store is kept trimmed and a blank store
-    or note is none; a thank-you is kept only on a received gift (S7.8.3)."""
+def test_a_gift_has_a_year_only_with_an_occasion_and_a_thank_you_only_once_received(jane):
+    """S7.8.1, R3.11 (GH #755): a year sent with no occasion, or a thank-you with any status
+    but received (S7.8.3), is refused at it, never taken and dropped; a store is kept trimmed
+    and a blank store or note is none."""
     lisa = person(jane)
 
     def kept(**kw):
@@ -1555,11 +1556,15 @@ def test_a_gift_keeps_a_year_only_with_an_occasion_and_a_thank_you_only_once_rec
 
     none = {"occasion": None, "occasionYear": None, "store": None, "notes": None,
             "thankYou": False}  # fmt: skip
-    assert kept(occasionYear=2026, store="  Michaels ", notes="") == {**none, "store": "Michaels"}
-    assert kept(store="   ", notes="Wrap it", status="given", thankYou=True) == {
-        **none,
-        "notes": "Wrap it",
-    }
+    r = make(jane, "Gift", people=[lisa["id"]], description="Kite", occasionYear=2026,
+             status="given", thankYou=True)  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("occasionYear", "not-of-kind", "A year comes with an occasion."),
+        ("thankYou", "not-of-kind", "Only a gift received has a thank-you."),
+    ]
+    assert kept(store="  Michaels ", notes="") == {**none, "store": "Michaels"}
+    assert kept(store="   ", notes="Wrap it", status="given") == {**none, "notes": "Wrap it"}
     assert kept(status="received") == none
     assert kept(status="received", thankYou=True) == {**none, "thankYou": True}
 

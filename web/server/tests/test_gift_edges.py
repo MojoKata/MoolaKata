@@ -318,15 +318,26 @@ def test_an_occasions_date_runs_1_january_to_31_december_and_its_budget_from_0(j
         assert (o["month"], o["day"], o["budget"]) == (month, day, "0.00")
 
 
-def test_an_occasion_keeps_only_the_fields_of_its_kind(jane):
-    """S7.7.1: a holiday is its key alone: a name, date or year sent with it are not kept; an
-    anniversary or other occasion keeps its date, year and name (none when not given) and
-    never a holiday."""
+def test_an_occasion_sent_with_a_field_its_kind_doesnt_have_is_refused_at_it(jane):
+    """S7.7.1, R3.11 (GH #755): a holiday is its key alone: a name, date or year sent with it
+    is refused at each, never taken and dropped; an anniversary or other occasion sent with a
+    holiday is refused at it. Each kind keeps its own fields, an anniversary's name none when
+    not given, a blank name none."""
     plan = person(jane)["plan"]["id"]
+    words = "This kind of occasion doesn't have it."
+    r = make(jane, "Occsn", giftPlanId=plan, kind="holiday", holiday="christmas", name="Xmas",
+             month=1, day=2, year=2020)  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (f, "not-of-kind", words) for f in ("name", "month", "day", "year")
+    ]
+    for kind, name in (("anniversary", None), ("custom", "Name day")):
+        refused(make(jane, "Occsn", giftPlanId=plan, kind=kind, name=name, holiday="christmas",
+                     month=6, day=3), "holiday", "not-of-kind", words)  # fmt: skip
     christmas = made(make(jane, "Occsn", giftPlanId=plan, kind="holiday", holiday="christmas",
-                          name="Xmas", month=1, day=2, year=2020))  # fmt: skip
-    wed = made(make(jane, "Occsn", giftPlanId=plan, kind="anniversary", holiday="christmas",
-                    month=6, day=3, year=2015))  # fmt: skip
+                          name=""))  # fmt: skip
+    wed = made(make(jane, "Occsn", giftPlanId=plan, kind="anniversary", name=" ", month=6,
+                    day=3, year=2015))  # fmt: skip
     fields = ("kind", "name", "holiday", "month", "day", "year", "label")
     assert [tuple(o[f] for f in fields) for o in (christmas, wed)] == [
         ("holiday", None, "christmas", None, None, None, "Christmas"),
