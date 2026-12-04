@@ -7,6 +7,7 @@ import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy import false, select, update
 from sqlalchemy.orm import Session
@@ -68,17 +69,21 @@ def _rank(perms: access.Perms) -> tuple[bool, bool]:
     return perms.mine, perms.writable
 
 
-def plan_by_id(s: Session, user_id: str, plan_id: str, need: str = "read") -> Plan:
-    """`need`: *read*, *write*, or a permission's name (deleting it: *deletable*)."""
+def plan_by_id(
+    s: Session, user_id: str, plan_id: str, need: Literal["read", "write", "delete"] = "read"
+) -> Plan:
+    """A plan the user reads, refused unless they may do what they `need` with it: change it
+    (and its occasions) as its owner or through a share to change, delete it as its owner."""
     from ..errors import Problem
 
     perms = access.perms(s, GiftPlan, plan_id, user_id)
     gp = s.get(GiftPlan, plan_id) if perms is not None else None
     if gp is None:
         raise Problem(404, "not-found", "Not found")
-    want = {"read": None, "write": "writable"}.get(need, need)
-    if want is not None and not getattr(perms, want):
+    if need == "write" and not perms.writable:
         raise Problem(403, "read-only", "This gift plan is shared with you to read.")
+    if need == "delete" and not perms.deletable:
+        raise Problem(403, "owner-only", "Only the gift plan's owner can delete it.")
     return Plan(gp, *_whom(s, user_id, gp), perms)
 
 

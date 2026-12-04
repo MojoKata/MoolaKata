@@ -767,7 +767,7 @@ def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
 
 def _plan_delete(ctx, gp: GiftPlan) -> None:
     """The caller's own plan; the person stays (S10.10), its occasions go with it."""
-    gifts.plan_by_id(ctx.s, ctx.caller.id, gp.id, "deletable")
+    gifts.plan_by_id(ctx.s, ctx.caller.id, gp.id, "delete")
     gp.mark_deleted(ctx.caller.id)
 
 

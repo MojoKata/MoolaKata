@@ -630,8 +630,12 @@ def test_a_plan_is_found_only_by_whom_it_is_shared_with_as_far_as_it_is_shared(
         )
         assert gifts.plan_by_id(s, bart_id, plan["id"], "write").perms.writable
         with pytest.raises(Problem) as kept:
-            gifts.plan_by_id(s, bart_id, plan["id"], "deletable")
-        assert (kept.value.status, kept.value.code) == (403, "read-only")
+            gifts.plan_by_id(s, bart_id, plan["id"], "delete")
+        assert (kept.value.status, kept.value.code, kept.value.detail) == (
+            403,
+            "owner-only",
+            "Only the gift plan's owner can delete it.",
+        )
 
 
 def test_a_wedding_is_the_persons_own_marriage_while_it_holds(server, jane, admin_client):
@@ -1655,7 +1659,7 @@ def test_a_gift_plan_is_deleted_by_its_owner_alone_and_a_new_one_made_after(serv
     assert share(jane, "gift-plan", plan["id"], users={john_id: "write"}).status_code == 200
     r = remove(john, "GfPln", john.get(f"/ui/api/gift-plans/{plan['id']}").json(), confirm=True)
     assert r.status_code == 403, r.text
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(None, "read-only")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(None, "owner-only")]
     plan = jane.get(f"/ui/api/gift-plans/{plan['id']}").json()
     assert remove(jane, "GfPln", plan, confirm=True).status_code == 200
     with server.db.read(unscoped="test: who deleted a plan") as s:
@@ -1666,22 +1670,18 @@ def test_a_gift_plan_is_deleted_by_its_owner_alone_and_a_new_one_made_after(serv
     assert again.json()["id"] != plan["id"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: deleting a plan shared to change is refused as shared to read "
-    "(See GH #724)",
-)
 def test_a_gift_plan_shared_to_change_is_refused_deletion_as_its_owners(server, jane):
     """S7.7, S10.3: whom a plan is shared with to change is refused its deletion in words
-    saying it is its owner's to delete, never that it is shared with them to read."""
+    saying it is its owner's to delete, never that it is shared with them to read (GH #724)."""
     john_id = make_user(server, "john", sex="male").id
     john = sign_in(server, "john")
     plan = person(jane)["plan"]
     assert share(jane, "gift-plan", plan["id"], users={john_id: "write"}).status_code == 200
     r = remove(john, "GfPln", john.get(f"/ui/api/gift-plans/{plan['id']}").json(), confirm=True)
     assert r.status_code == 403, r.text
-    words = r.json()["errors"][0]["message"]
-    assert "owner" in words and "to read" not in words, words
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "owner-only", "Only the gift plan's owner can delete it.")
+    ]
 
 
 def test_a_new_gift_is_an_entry_of_whoever_saved_it_and_keeps_its_receipts_linked_by_them(
