@@ -1,7 +1,8 @@
 """Projections driven in headless Chromium (requirements S6): an active plan's Share and Stop
 Following, its re-baseline question closed unanswered, an education scenario's typed cost and
-what it is built on, a rule of withdrawal's own figure, and a projection shared with a user
-shown on their Dashboard or not. What
+what it is built on, a rule of withdrawal's own figure, a projection shared with a user
+shown on their Dashboard or not, and its mix and returns listed in the classes' stated
+order. What
 a test changes in the household's retirement plan is put back after it."""
 
 import re
@@ -213,3 +214,71 @@ def test_a_projection_shared_with_me_is_shown_on_my_dashboard_or_not(browser, ho
     wait(page, f"#f-show-on-dashboard{':checked' if was else ':not(:checked)'}", problems)
     assert problems == []
     page.close()
+
+
+def test_a_shared_projections_returns_list_the_classes_in_their_stated_order(
+    browser, household, noor
+):
+    """S6.3, #778: one shared a projection but not its mix sees its owner's assumptions class by
+    class in the order Profile › Assumptions lists them, whatever order the owner's saved
+    figures are kept in."""
+    h = household
+    pid = h.extra["retire"]["id"]
+    view = h.c.get("/ui/api/assumptions").json()
+    figures = {**view["figures"], "inflation": 3.1}
+    mine = made(make(h.c, "Asmpt", figures=figures))
+    try:
+        page, problems = open_page(browser, h.base + "/ui/")
+        r = page.request.post(h.base + "/ui/api/session",
+                              data={"login": "noor", "password": NOOR_PW},
+                              headers={"Origin": h.base})  # fmt: skip
+        assert r.ok, r.text()
+        page.goto(h.base + f"/ui/projections/{pid}")
+        line = page.locator("[data-help=projected-value] div", has_text="assumptions): ")
+        wait(page, "[data-help=projected-value]:has-text('Inflation: 3.1%')", problems)
+        assert "its mix: not shared with you" in page.inner_text("[data-help=projected-value]")
+        shown = line.inner_text().split("assumptions): ", 1)[1].split(", ")
+        labels = [re.sub(r" -?[\d.]+% ± [\d.]+%$", "", x).lower() for x in shown]
+        assert labels == [label.lower() for _, label in view["classes"]]
+        assert problems == []
+        page.close()
+    finally:
+        made(remove(h.c, "Asmpt", mine))
+
+
+def _listed(page, starts: str) -> list[str]:
+    """The asset classes a line of the projected value lists, by label, in its order."""
+    line = page.locator("[data-help=projected-value] div", has_text=starts).inner_text()
+    inside = line.split(" (", 1)[1].rstrip(")") if starts == "Starts from" else line
+    inside = inside.split("assumptions): ", 1)[-1]
+    return [re.sub(r" -?[\d.]+%( ± [\d.]+%)?$", "", x).lower() for x in inside.split(", ")]
+
+
+def test_a_mix_and_its_returns_list_the_classes_in_their_stated_order(browser, household):
+    """S6.3, #778: built on a mix that names bonds before US stocks, the mix it starts from
+    and the returns are listed in the order Profile › Assumptions lists the classes, never the
+    order the mix named them in."""
+    h = household
+    inputs = {
+        "people": [{"personId": h.c.get("/ui/api/profile").json()["personId"], "retireAge": 62}],
+        "contribution": {"amount": 20000, "growth": 0},
+        "horizonAge": 95,
+        "fees": 0.1,
+    }
+    on = {"kind": "typed", "amount": 400000, "allocation": {"bonds": 40, "usStocks": 60}}
+    p = made(make(h.c, "Prjct", name="Mixed order", goal="retirement", builtOn=on,
+                  inputs=inputs))  # fmt: skip
+    try:
+        weights = h.c.get(f"/ui/api/projections/{p['id']}").json()["result"]["weights"]
+        assert list(weights) == ["bonds", "usStocks"]
+        page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
+        wait(page, "[data-help=projected-value]", problems)
+        stated = [label.lower() for _, label in h.c.get("/ui/api/assumptions").json()["classes"]]
+        want = [x for x in stated if x in ("us stocks", "bonds")]
+        assert _listed(page, "Starts from") == want
+        assert _listed(page, "assumptions): ") == want
+        assert problems == []
+        page.close()
+    finally:
+        now = h.c.get(f"/ui/api/projections/{p['id']}").json()
+        made(remove(h.c, "Prjct", now, confirm=True))

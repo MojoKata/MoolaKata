@@ -415,14 +415,26 @@ def test_ones_assumptions_made_and_changed_are_logged_as_theirs(server, jane):
     assert got == [("profile.assumptions", me, None, None, me)] * 2
 
 
-def test_assumptions_kept_in_part_keep_the_shipped_rest(server, jane):
-    """What is kept is laid over the shipped figures: a class or a figure not kept is the
-    shipped one; one MoolaKata has no row for is passed over. A save keeps every figure
-    (`assumptions.check`), so the row is written here as stored text."""
+def _stored_assumptions(server, uid: str) -> list[str]:
+    """The user's live assumption rows as the save stored them."""
+    from moolakata.store.entities.projections import AssumptionSet
+
+    with server.db.read(unscoped="test: assumptions as stored") as s:
+        rows = s.scalars(
+            select(AssumptionSet).where(
+                AssumptionSet.ownerId == uid, AssumptionSet.deleted.is_(False)
+            )
+        ).all()
+        return [r.figures for r in rows]
+
+
+def test_assumptions_saved_in_part_are_read_as_written_never_filled_in(server, jane):
+    """S6.3, R3.11: a user's own figures are read as the save wrote them: a class or a figure
+    the row hasn't is never the shipped one, and one MoolaKata has no row for is not passed
+    over. A save keeps every figure, so the row is written here as stored text."""
     import json
 
     from moolakata import ids
-    from moolakata.projections import assumptions
     from moolakata.store.entities.projections import AssumptionSet
 
     uid = jane.get("/ui/api/session").json()["user"]["id"]
@@ -430,10 +442,64 @@ def test_assumptions_kept_in_part_keep_the_shipped_rest(server, jane):
     with server.db.tx(unscoped="test: assumptions kept in part") as s:
         s.add(AssumptionSet(id=ids.new_id("Asmpt"), ownerId=uid, figures=json.dumps(kept)))
         s.flush()
-        got = assumptions.load(s, uid)
-    assert got["classes"]["bonds"] == {"return": 4.5, "volatility": 6.0}
-    assert "gold" not in got["classes"]
-    assert (got["inflation"], got["educationInflation"]) == (3.0, 5.0)
+        assert assumptions.load(s, uid) == kept
+
+
+def test_assumptions_with_none_saved_are_the_shipped_ones(server, jane):
+    """S6.3: until the user saves their own, and again once theirs are deleted, the figures
+    read are the shipped ones, whole."""
+    uid = jane.get("/ui/api/session").json()["user"]["id"]
+    with server.db.read(user=uid) as s:
+        assert assumptions.load(s, uid) == assumptions.defaults()
+    got = jane.get("/ui/api/assumptions").json()
+    assert (got["figures"], got["id"]) == (assumptions.defaults(), None)
+    mine = _my_assumptions(jane, inflation=3.5)
+    with server.db.read(user=uid) as s:
+        assert assumptions.load(s, uid)["inflation"] == 3.5
+    saved(remove(jane, "Asmpt", mine))
+    with server.db.read(user=uid) as s:
+        assert assumptions.load(s, uid) == assumptions.defaults()
+
+
+def _figure_paths(figures: dict) -> list[tuple[str, ...]]:
+    """Every figure's path in a set of assumptions: each class's figures, then the rest."""
+    return [
+        (*head, k)
+        for head, group in ((("classes", c), v) for c, v in figures["classes"].items())
+        for k in group
+    ] + [(k,) for k in figures if k != "classes"]
+
+
+def test_a_save_writes_every_class_and_every_figure(server, jane):
+    """S6.3, R3.11: the save stores every class's return and volatility, both inflations and
+    the bitcoin model, read back as stored; one left out is refused at its field, so no row
+    holds the figures in part."""
+    import copy
+    import json
+
+    uid = jane.get("/ui/api/session").json()["user"]["id"]
+    shipped = assumptions.defaults()
+    paths = _figure_paths(shipped)
+    assert len(paths) == 2 * len(assumptions.CLASS_KEYS) + 3
+    for path in paths:
+        figures = copy.deepcopy(shipped)
+        at = figures
+        for k in path[:-1]:
+            at = at[k]
+        del at[path[-1]]
+        op = {
+            "op": "create",
+            "entity": "Asmpt",
+            "id": new_id("Asmpt"),
+            "fields": {"figures": figures},
+        }
+        r = jane.post("/ui/api/save", json={"ops": [op]})
+        assert r.status_code == 422, (path, r.text)
+        assert [e["field"] for e in r.json()["errors"]] == ["figures." + ".".join(path)]
+    assert _stored_assumptions(server, uid) == []
+    _my_assumptions(jane, inflation=3.5)
+    [stored] = _stored_assumptions(server, uid)
+    assert json.loads(stored) == {**shipped, "inflation": 3.5}
 
 
 def _my_assumptions(c, **figures) -> dict:

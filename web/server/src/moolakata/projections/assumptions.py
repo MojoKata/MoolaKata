@@ -50,18 +50,10 @@ def row_of(s: Session, user_id: str) -> AssumptionSet | None:
 
 
 def load(s: Session, user_id: str) -> dict:
+    """The shipped figures while the user has saved none; their own read as the save wrote them,
+    which is every figure (`check`): never filled in from the shipped ones (S6.3, R3.11)."""
     row = row_of(s, user_id)
-    out = defaults()
-    if row is not None:
-        saved = json.loads(row.figures)
-        # Saved with every class's figures (`check`).
-        for k, v in saved["classes"].items():
-            if k in out["classes"]:
-                out["classes"][k].update(v)
-        for k in ("inflation", "educationInflation", "bitcoinModel"):
-            if k in saved:
-                out[k] = saved[k]
-    return out
+    return defaults() if row is None else json.loads(row.figures)
 
 
 def _figure(v, lo: float, hi: float) -> bool:

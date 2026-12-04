@@ -359,8 +359,8 @@ export function Projected({ x }) {
   const cases = r.weights && Object.keys(r.scenarios || {}).length ? r.scenarios : null;
   // No mix for one not shared every account it is built on: it is what they hold (S6.1).
   const classes = r.weights
-    ? Object.entries(r.weights).map(([k, w]) =>
-      `${r.assumptions.classes[k] ? labelOf(k) : k} ${Math.round(num(w) * 100)}%`
+    ? inOrder(r.weights).map((k) =>
+      `${r.assumptions.classes[k] ? labelOf(k) : k} ${Math.round(num(r.weights[k]) * 100)}%`
     ).join(', ')
     : 'its mix: not shared with you';
   return html`
@@ -374,7 +374,7 @@ export function Projected({ x }) {
         paths=${real === 'nominal' ? cases : null} marks=${marks} />
       <div class="small dim" data-help="projected-value">
         <div>Starts from: ${shown(r.start)} (${classes})</div>
-        <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${Object.keys(
+        <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${inOrder(
           r.weights || r.assumptions.classes,
         ).map((k) =>
           `${labelOf(k)} ${r.assumptions.classes[k].return}% ± ${
@@ -465,6 +465,15 @@ export function EducationAnswer({ a }) {
           : ''}</div>
     </div>
   `;
+}
+
+/**
+ * The asset classes keyed in `by`, in their stated order (`CLASSES`), never the order the keys
+ * arrive in (#778).
+ * @param {Record<string, unknown>} by
+ */
+function inOrder(by) {
+  return CLASSES.map(([k]) => k).filter((k) => k in by);
 }
 
 /** @param {string} k */
@@ -953,6 +962,8 @@ function OtherIncome({ f, setF, e, people }) {
   `;
 }
 
+// The asset classes in their stated order, as Profile › Assumptions lists them (S6.3): a list
+// of them follows it, never the order a result's keys arrive in.
 const CLASSES = /** @type {[string, string][]} */ ([
   ['usStocks', 'US stocks'],
   ['intlStocks', 'International stocks'],

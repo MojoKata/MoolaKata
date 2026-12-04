@@ -280,7 +280,8 @@ def history(
         if parts:
             p = Payment(t.date, t.amount, transactionId=t.id)
             for sp in parts:
-                part = by_part.get(keys.get(sp.categoryId or "", ""), "principal")
+                # No category, or one not shipped, is principal.
+                part = by_part.get(keys.get(sp.categoryId), "principal")
                 setattr(p, part, getattr(p, part) + sp.amount)
             recorded.append(p)
         elif terms is not None:
@@ -291,8 +292,9 @@ def history(
             recorded.append(Payment(t.date, t.amount, principal=t.amount, transactionId=t.id))
     if terms is None:
         return [p for p in recorded if isinstance(p, Payment)], draws
-    paid = any(t.amount > 0 for t in txns)
-    mode = row.paymentsMode or automatic(paid, account.connectionId is not None)
+    # Automatic reads as recorded here: once a payment is recorded it is (`automatic`), and with
+    # none, recorded here assumes every payment day before today, as assumed does (S1.9.3).
+    mode = row.paymentsMode or RECORDED
     today = today or clock.today()
     until = assumed_before(terms, recorded, today, mode)
     return settle(terms, recorded, draws, until, catch_up=mode == RECORDED), draws
@@ -816,10 +818,10 @@ def schedule(
             )
         )
     paid = _covered(t, [p.date for p in payments], catch_up, settled)
-    # The first payment day ahead: the first not passed (recorded here, not past its grace),
-    # after the last one paid.
+    # The first payment day ahead: the first not past its grace, after the last one paid.
+    # Assumed as scheduled, every day before today is paid, so the last one paid sets it.
     k = 1
-    while add_months(t.start, k) + (GRACE if catch_up else dt.timedelta(0)) < today:
+    while add_months(t.start, k) + GRACE < today:
         k += 1
     k = max(k, max(paid, default=0) + 1)
     day = add_months(t.start, k)
@@ -891,7 +893,9 @@ def _missed(t: Terms, payments: list[Payment], draws, paid: set[int], ahead: int
     due, nothing paid, and the balance as it was. Its interest is owed with it, not added to
     the balance; a daily-interest loan's next accrues from it."""
     rows: list[Row] = []
-    for k in range(1, ahead):
+    # Payment day 1 is never missed: the days before the record's start are settled, and the
+    # first payment recorded pays the record's start day itself.
+    for k in range(2, ahead):
         if k in paid:
             continue
         day = add_months(t.start, k)
