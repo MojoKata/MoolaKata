@@ -3,8 +3,11 @@ what it can't read, the market's hours, when a quote is due and when it is stale
 that takes them, replacing each and dropping one nobody watches. No network: a client answers
 what each test says."""
 
+import dataclasses
 import datetime as dt
 import json
+import threading
+import time
 from decimal import Decimal as D
 from zoneinfo import ZoneInfo
 
@@ -14,12 +17,14 @@ from sqlalchemy import select
 
 from moolakata import clock, ids
 from moolakata.prices import quotes
-from moolakata.prices.base import Intraday, Ref, SourceError, TickerSource, register
+from moolakata.prices.base import SOURCES, Intraday, Ref, SourceError, TickerSource, register
 from moolakata.prices.cboe import Cboe
 from moolakata.prices.coinbase import Coinbase
 from moolakata.prices.stub import Stub
 from moolakata.prices.tiingo import Tiingo
+from moolakata.store.entities.accounts import Instrument
 from moolakata.store.entities.prices import PriceSource, Quote, WatchedInstrument
+from moolakata.store.entities.users import User
 from moolakata.store.repos import ledger as repo
 from moolakata.tasks import Later, ProviderLimits, Spaced, Stopping, TaskContext
 
@@ -125,6 +130,43 @@ def test_coinbase_gives_no_quote_for_what_it_cant_read(body):
     assert Coinbase(Client(200, body), None).intraday(COIN) is None
 
 
+def test_cboe_quotes_an_etf_as_a_share_at_any_price_above_zero():
+    c = Client(200, {"data": {"current_price": 0.01, "last_trade_time": "2026-10-14T15:59:59"}})
+    q = Cboe(c, None).intraday(Ref("i", "spy", "etf"))
+    assert q is not None and q.price == D("0.01")
+    assert c.urls == ["https://cdn-api.cboe.com/api/global/delayed_quotes/quotes/SPY.json"]
+
+
+def test_coinbase_quotes_a_coin_worth_less_than_a_dollar():
+    c = Client(200, {"price": "0.15", "time": "2026-11-18T18:59:01Z"})
+    assert Coinbase(c, None).intraday(Ref("i", "doge", "crypto")).price == D("0.15")
+
+
+@pytest.fixture
+def local_zone(monkeypatch):
+    """The server's own time zone set where the test says, and put back after it."""
+
+    def set_(name: str) -> None:
+        monkeypatch.setenv("TZ", name)
+        time.tzset()
+
+    yield set_
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_sources_quote_is_timed_in_utc_whatever_the_servers_time_zone(local_zone):
+    """Every moment is kept in UTC (S14.3): a quote's time comes from its source so."""
+    local_zone("America/Chicago")
+    share = Client(200, {"data": {"current_price": 5, "last_trade_time": "2026-10-14T15:59:59"}})
+    coin = Client(200, {"price": "98000.12", "time": "2026-11-18T18:59:01-05:00"})
+    for q in (Cboe(share, None).intraday(SHARE), Coinbase(coin, None).intraday(COIN)):
+        assert q.at.utcoffset() == dt.timedelta(0)
+    assert Cboe(share, None).intraday(SHARE).at == dt.datetime(
+        2026, 10, 14, 19, 59, 59, tzinfo=dt.UTC
+    )
+
+
 def test_coinbase_gives_no_quote_for_a_coin_it_doesnt_list():
     assert Coinbase(Client(404, {}), None).intraday(COIN) is None
 
@@ -218,6 +260,8 @@ def test_a_quote_is_stale_past_its_interval_and_delay(cls, quoted, now, stale):
         ("equity", et(2026, 11, 18, 16, 14), et(2026, 11, 18, 17), True),
         ("equity", et(2026, 11, 18, 16, 15), et(2026, 11, 18, 17), False),  # had it
         ("equity", None, et(2026, 11, 21, 12), False),  # a Saturday
+        ("equity", None, et(2026, 11, 21, 17), False),  # nor after 4:00 PM on it
+        ("equity", None, et(2026, 11, 22, 17), False),  # nor on a Sunday
         ("crypto", None, et(2026, 11, 21, 3), True),  # any hour
         ("crypto", et(2026, 11, 21, 3), et(2026, 11, 21, 3), True),
     ],
@@ -226,6 +270,22 @@ def test_a_share_is_quoted_while_the_market_is_open_and_once_after(cls, fetched,
     # A share's last trade is always before the close: when its quote was taken decides.
     q = None if fetched is None else row(et(2026, 11, 18, 15, 59), fetched)
     assert quotes.due(cls, q, now) is due
+
+
+def test_the_markets_hours_and_days_are_eastern_whatever_the_servers_time_zone(local_zone):
+    """Tokyo's day turns at 10:00 AM Eastern in November: the market's hours and days are
+    read in Eastern time all the same (S4.4, S4.7)."""
+    local_zone("Asia/Tokyo")
+    assert quotes.market_time(et(2026, 11, 18, 10), et(2026, 11, 18, 12)) == dt.timedelta(hours=2)
+    assert quotes.opened(et(2026, 11, 18, 10, 30), 15) == et(2026, 11, 18, 10)
+    # Traded today, taken at 10:15 AM: the market is open.
+    assert not quotes.shows_closed(row(et(2026, 11, 18, 10), et(2026, 11, 18, 10, 15)))
+    shut = row(et(2026, 11, 25, 15, 59), et(*THANKSGIVING, 10, 30))
+    assert quotes.shows_closed(shut)
+    # Its day counts for none: from the next day's open, 2h 16m of market hours is stale.
+    assert quotes.is_stale("equity", shut, et(*HALF_DAY, 11, 46), EVERY)
+    assert not quotes.is_stale("equity", shut, et(*HALF_DAY, 11, 45), EVERY)
+    assert quotes.due("equity", None, et(2026, 11, 18, 17))  # the day's last, after the close
 
 
 def test_after_the_close_a_share_is_quoted_once_and_not_again_that_evening(market):
@@ -503,6 +563,70 @@ def test_a_stop_while_spy_is_asked_ends_the_run_and_keeps_nothing(market):
     assert dt.date(*THANKSGIVING) not in server.market_days  # asked again at the next run
 
 
+@pytest.mark.parametrize("spy_watched", [True, False])
+def test_spy_is_asked_as_a_fund_of_a_source_built_with_the_servers_client_and_the_runs_limits(
+    market, spy_watched
+):
+    """S4.4.1: SPY's word is asked as any quote is: of a source built to call out under the
+    task's limits, by the id of the SPY watched (none when nobody watches it)."""
+    server = market
+    SHUT.update(AAPL=et(2026, 11, 25, 15, 59), SPY=et(2026, 11, 25, 15, 59))
+    enable(server, "hosted-test")
+    jane = make_user(server, "jane")
+    watch(server, jane, "AAPL")
+    spy = watch(server, jane, "SPY", "etf") if spy_watched else ""
+    clock.fix(et(*THANKSGIVING, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    ASKED.clear()
+    clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
+    ctx = TaskContext("quotes", threading.Event(), ProviderLimits())
+    quotes.refresh(server, ctx)
+    # Built with a client, and no share asked after it.
+    assert [(Ref(spy, "SPY", "etf"), True)] == ASKED
+    assert server.market_days == {dt.date(*THANKSGIVING): True}
+    assert ctx.limits.delay("hosted-test") > 0  # the call counted against the run's limits
+
+
+def test_spys_word_is_never_another_funds_quote(market):
+    """S4.4.1: the fund asked for the day's word is SPY alone: a watched fund of another symbol
+    is neither asked in its place nor given SPY's quote, and stays unasked on a shut day."""
+    server = market
+    day_before = et(2026, 11, 25, 15, 59)
+    SHUT.update(AAPL=day_before, VT=day_before, SPY=day_before)
+    enable(server, "quoting-test")
+    jane = make_user(server, "jane")
+    watch(server, jane, "AAPL")
+    vt = watch(server, jane, "VT", "etf")
+    clock.fix(et(*THANKSGIVING, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)
+    was = kept(server)[vt]
+    CALLS.clear()
+    clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
+    assert quotes.refresh(server) == {"quoted": 0, "removed": 0}
+    assert CALLS == ["SPY"]
+    assert (kept(server)[vt].fetchedAt, kept(server)[vt].quotedAt) == (was.fetchedAt, was.quotedAt)
+
+
+def test_a_watched_spy_asked_for_the_days_word_is_quoted_once_in_the_run(market):
+    """S4.4.1: SPY's quote that gave the day's word is its Watchlist quote for the run: on a day
+    it says open, the shares are asked as ever and SPY isn't asked again."""
+    server = market
+    SHUT.update(HALT=et(2026, 11, 17, 15, 59), SPY=et(2026, 11, 17, 15, 59))
+    enable(server, "quoting-test")
+    jane = make_user(server, "jane")
+    watch(server, jane, "HALT")
+    spy = watch(server, jane, "SPY", "etf")
+    clock.fix(et(2026, 11, 18, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)  # both quoted, each with the day before's trade
+    del SHUT["SPY"]  # SPY has traded today
+    CALLS.clear()
+    clock.fix(et(2026, 11, 18, 12, 30).astimezone(dt.UTC))
+    assert quotes.refresh(server)["quoted"] == 2
+    assert CALLS == ["SPY", "HALT"]
+    assert server.market_days == {dt.date(2026, 11, 18): False}
+    assert kept(server)[spy].quotedAt == et(2026, 11, 18, 12, 15)
+
+
 def test_the_interval_is_read_at_each_run():
     minutes = [120]
     started = dt.datetime(2026, 11, 18, 12, tzinfo=dt.UTC)
@@ -565,9 +689,29 @@ class Second(Quoting):
         return Intraday(D("7"), clock.now())
 
 
+# What the source that calls out was asked, and whether it was built with a client.
+ASKED: list[tuple[Ref, bool]] = []
+
+
+@register
+class Hosted(Quoting):
+    """A source that calls out and keeps limits, as CBOE does."""
+
+    name = "hosted-test"
+    label = "Hosted"
+    hosts = ("quotes.example",)
+    limits = ((1, 60.0),)
+
+    def intraday(self, ref):
+        ASKED.append((ref, self.client is not None))
+        self.wait()
+        return super().intraday(ref)
+
+
 @pytest.fixture
 def market(server):
     CALLS.clear()
+    ASKED.clear()
     SHUT.clear()
     DOWN.clear()
     RAISE.clear()
@@ -668,6 +812,48 @@ def test_no_source_that_quotes_with_no_key_means_no_quote(market):
     assert kept(server) == {}
 
 
+def test_only_a_source_that_quotes_with_a_delay_and_no_key_is_asked_through_the_day():
+    """S4.4: a source of daily closes alone isn't asked for a quote, nor one that needs a
+    key, whatever it could quote."""
+
+    class Closes(TickerSource):
+        name, label, classes = "closes-test", "Closes", frozenset({"equity"})
+
+        def history(self, ref, start, end):
+            return []
+
+    class KeyedQuotes(Closes):
+        name, label, needs_key, quote_delay = "keyed-quotes-test", "Keyed quotes", True, 0
+
+    def source(name):
+        return PriceSource(id=ids.new_id("Src"), name=name, enabled=True)
+
+    register(Closes)
+    register(KeyedQuotes)
+    try:
+        rows = [source("closes-test"), source("keyed-quotes-test"), source("cboe")]
+        assert [r.name for r in quotes.quoting(rows, "equity")] == ["cboe"]
+    finally:
+        SOURCES.pop("closes-test", None)
+        SOURCES.pop("keyed-quotes-test", None)
+
+
+def test_only_a_live_users_watch_of_a_live_instrument_is_quoted(market):
+    """A deleted user's Watchlist, and an instrument since deleted, are quoted for nobody."""
+    server = market
+    jane, bart = make_user(server, "jane"), make_user(server, "bart")
+    aapl, gone = watch(server, jane, "AAPL"), watch(server, jane, "GONE")
+    watch(server, bart, "AAPL")
+    watch(server, bart, "TSLA")
+    with server.db.read(unscoped="test") as s:
+        assert set(quotes.watched(s)[aapl]) == {jane.id, bart.id}
+    with server.db.tx(unscoped="test") as s:
+        s.get(User, bart.id).mark_deleted(None)
+        s.get(Instrument, gone).mark_deleted(None)
+    with server.db.read(unscoped="test") as s:
+        assert quotes.watched(s) == {aapl: {jane.id}}
+
+
 def test_a_quote_nobody_watches_goes(market):
     server = market
     jane = make_user(server, "jane")
@@ -681,8 +867,6 @@ def test_a_quote_nobody_watches_goes(market):
 
 
 def test_the_task_stops_when_the_server_does(market):
-    import threading
-
     server = market
     enable(server, "quoting-test")
     watch(server, make_user(server, "jane"), "AAPL")
@@ -700,3 +884,83 @@ def test_a_stop_while_a_source_is_asked_ends_the_run_and_keeps_nothing(market):
     with pytest.raises(Stopping):
         quotes.refresh(server)
     assert kept(server) == {} and CALLS == ["STOP"]  # never on to the next source
+
+
+def test_a_watched_instrument_is_asked_by_its_id_and_class_of_a_source_built_for_the_run(market):
+    """S4.4: each instrument is asked as itself, by its id, symbol and class, of a source built
+    to call out with the server's client under the task's limits."""
+    server = market
+    enable(server, "hosted-test")
+    aapl = watch(server, make_user(server, "jane"), "AAPL")
+    ctx = TaskContext("quotes", threading.Event(), ProviderLimits())
+    assert quotes.refresh(server, ctx)["quoted"] == 1
+    assert [(Ref(aapl, "AAPL", "equity"), True)] == ASKED
+    assert ctx.limits.delay("hosted-test") > 0  # the call counted against the run's limits
+
+
+@pytest.mark.parametrize("dev", [True, False])
+def test_the_dev_stub_quotes_on_a_dev_server_alone(market, monkeypatch, dev):
+    """S4.2: the stub is a source in dev mode only."""
+    server = market
+    monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=dev))
+    enable(server, "stub")
+    aapl = watch(server, make_user(server, "jane"), "AAPL")
+    assert quotes.refresh(server)["quoted"] == int(dev)
+    assert {i: q.source for i, q in kept(server).items()} == ({aapl: "stub"} if dev else {})
+
+
+@pytest.mark.parametrize(
+    "failure, logged",
+    [(SourceError("Quoting answered HTTP 500"), 0), (ValueError("unexpected token"), 1)],
+)
+def test_a_failed_quote_is_logged_only_when_the_failure_is_unexpected(
+    market, caplog, failure, logged
+):
+    """A source's own refusal is its answer, kept as its error; anything else is a fault in it,
+    worth a line in the log."""
+    server = market
+    RAISE["AAPL"] = failure
+    enable(server, "quoting-test")
+    watch(server, make_user(server, "jane"), "AAPL")
+    with caplog.at_level("WARNING", logger="moolakata.prices"):
+        assert quotes.refresh(server)["quoted"] == 0
+    assert len([r for r in caplog.records if r.name == "moolakata.prices"]) == logged
+
+
+@register
+class Ticking(Quoting):
+    """A source whose every answer takes forty seconds."""
+
+    name = "ticking-test"
+    label = "Ticking"
+
+    def intraday(self, ref):
+        clock.fix(clock.now() + dt.timedelta(seconds=40))
+        return super().intraday(ref)
+
+
+def test_a_quote_taken_is_dated_at_its_runs_start_however_long_its_source_takes(market):
+    """A run takes its quotes as of the instant it found them due, a new one as a replaced one,
+    so a slow source never moves when the next is due."""
+    server = market
+    enable(server, "ticking-test")
+    aapl = watch(server, make_user(server, "jane"), "AAPL")
+    for _ in range(2):  # taken, then replaced
+        start = clock.now()
+        quotes.refresh(server)
+        assert kept(server)[aapl].fetchedAt == start
+
+
+def test_spys_word_is_as_of_its_runs_start_however_long_its_source_takes(market):
+    """S4.4.1: SPY asked a moment before midnight of a holiday, its answer coming after it,
+    still shuts the holiday: the word is the run's, about the day the run began on."""
+    server = market
+    SHUT.update(AAPL=et(2026, 11, 25, 15, 59), SPY=et(2026, 11, 25, 15, 59))
+    enable(server, "ticking-test")
+    watch(server, make_user(server, "jane"), "AAPL")
+    clock.fix(et(*THANKSGIVING, 10, 30).astimezone(dt.UTC))
+    quotes.refresh(server)  # AAPL's quote shows the market shut: SPY is asked next run
+    clock.fix((et(*THANKSGIVING, 23, 59) + dt.timedelta(seconds=40)).astimezone(dt.UTC))
+    quotes.refresh(server)
+    assert CALLS == ["AAPL", "SPY"]
+    assert server.market_days == {dt.date(*THANKSGIVING): True}
