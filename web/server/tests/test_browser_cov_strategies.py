@@ -8,7 +8,7 @@ contract whose deliverable is a symbol alone and whose cash is left blank."""
 import json
 
 import pytest
-from browser import pass_on, signed_in, wait
+from browser import pass_on, press_in_dialog, signed_in, wait
 from edits import create, saved
 from test_browser_positions import OPENED, brokerage, legs_of, open_rows, option, shown, trade
 
@@ -174,7 +174,7 @@ def test_the_adjustment_dialog_with_none_or_one_contract(browser, household):
     d = page.locator(".dialog")
     assert "Adjusted Options" in d.locator("h2, h3").first.inner_text()
     assert d.locator("footer button.primary").count() == 0
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.unroute("**/ui/api/options/adjustable")
     one = {"underlyingId": "Inst_zad", "underlying": "ZAD", "contracts": [

@@ -10,7 +10,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import signed_in, wait
+from browser import press_in_dialog, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -118,7 +118,7 @@ def test_a_dropdowns_amounts_stand_beside_it_in_privacy_mode(browser, household)
     names = page.locator(".dialog #f-from option").all_inner_texts()
     assert any(re.search(r": \$[\d,]+\.\d\d (left|over)$", n) for n in names), names
     assert page.locator(".dialog .sel-amount").count() == 0
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     private(page, problems, "/ui/", True)
     move_dialog(page, problems, h)

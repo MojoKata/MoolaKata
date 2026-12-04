@@ -7,7 +7,16 @@ import re
 
 import httpx
 import pytest
-from browser import PASSWORD, RESET_RETRIES, SAVED_TOAST, made, open_page, signed_in, wait
+from browser import (
+    PASSWORD,
+    RESET_RETRIES,
+    SAVED_TOAST,
+    made,
+    open_page,
+    press_in_dialog,
+    signed_in,
+    wait,
+)
 from corpus import HERE
 from edits import make, share
 from test_accounts import upload, wait_job
@@ -182,7 +191,7 @@ def test_who_has_an_account_names_a_group_and_those_in_it(browser, household, co
     assert "Household group of 1 read" in rows, rows
     card.get_by_role("button", name="Share").click()
     wait(page, ".dialog", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()

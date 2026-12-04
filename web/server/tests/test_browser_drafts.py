@@ -10,7 +10,16 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import pytest
-from browser import SAVED_TOAST, Household, made, months_back, pass_on, signed_in, wait
+from browser import (
+    SAVED_TOAST,
+    Household,
+    made,
+    months_back,
+    pass_on,
+    press_in_dialog,
+    signed_in,
+    wait,
+)
 from edits import (
     change,
     create,
@@ -654,7 +663,7 @@ def test_an_add_dialog_left_untouched_closes_without_asking(browser, household):
     page, problems = signed_in(browser, h, path, 'button:has-text("Add")')
     page.click('main button:has-text("Add")')
     wait(page, ".dialog footer button.primary:enabled", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()
@@ -1048,7 +1057,7 @@ def test_a_receipt_whose_file_was_pruned_has_no_read_again(browser, household):
     page, problems = signed_in(browser, h, "/ui/receipts", card)
     page.click(card)
     wait(page, again, problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
 
     def pruned(route):
@@ -2013,7 +2022,7 @@ def test_a_529s_beneficiary_added_in_a_dialog_over_its_settings(browser, househo
     page, problems = signed_in(browser, h, path, "#f-beneficiary")
     page.select_option("#f-beneficiary", "new")
     wait(page, ".dialog #f-their-name", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     # The choice goes back once the dialog has gone.
     until(page, lambda: page.input_value("#f-beneficiary") == "", what="the choice back")

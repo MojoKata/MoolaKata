@@ -7,7 +7,7 @@ accounts in the shared household."""
 import io
 
 import pytest
-from browser import Household, made, months_back, signed_in, wait
+from browser import Household, made, months_back, press_in_dialog, signed_in, wait
 from edits import attach, edit, make
 from test_browser_positions import brokerage, trade
 
@@ -105,7 +105,7 @@ def test_receipts_lists_those_kept_with_the_account_or_its_transactions(browser,
     assert any("tabs-txn" in c for c in cards) and any("tabs-statement" in c for c in cards)
     page.locator(".receipts .receipt", has_text="tabs-statement").click()
     wait(page, ".dialog", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.goto(f"{h.base}/ui/accounts/{made(make(h.c, 'Acct', name='Tabs None', type='cash'))['id']}"
               "/receipts")  # fmt: skip
@@ -171,7 +171,7 @@ def test_a_receipt_uploaded_on_the_tab_and_closed_stays_in_the_inbox(browser, ho
     h = household
     acct = made(make(h.c, "Acct", name="Tabs Closed", type="checking"))["id"]
     page, problems = upload_on_tab(browser, h, acct, "tabs-closed.png", png((140, 30, 140)))
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     assert page.locator(".dialog-ask").count() == 0, "nothing changed: nothing asked"
     assert links(h, "tabs-closed.png") == []

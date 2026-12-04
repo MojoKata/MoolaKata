@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from browser import SERVER_LOG
+from browser import SERVER_LOG, press_in_dialog
 
 from moolakata.dev.settled import SETTLED, TRACK_FETCHES, WAITING
 from moolakata.dev.waits import eventually, idle, until
@@ -305,7 +305,7 @@ def open_dialog(page, path: str, button: str, guide: str) -> None:
 
 def close_dialog(page) -> None:
     """Escape; a dialog the sweep changed (a part added to see its guide) asks first."""
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     page.wait_for_function(
         "!document.querySelector('.dialog') || !!document.querySelector('.dialog-ask')"
     )

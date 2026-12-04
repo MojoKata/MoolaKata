@@ -6,6 +6,7 @@ take stays open and says why."""
 import json
 
 import pytest
+from browser import press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -56,7 +57,7 @@ def test_words_closed_unsaved_ask_for_no_pull(page):
     page.get_by_role("alertdialog").get_by_role("button", name="Yes").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator(".words .word")).to_have_count(12)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     expect(dialog).to_have_count(0)
     assert "copy-key/saved" not in sent
     expect(page.locator(".toast", has_text=RESET)).to_have_count(0)

@@ -15,6 +15,7 @@ from browser import (
     made,
     months_back,
     open_page,
+    press_in_dialog,
     signed_in,
     wait,
 )
@@ -653,7 +654,7 @@ def test_a_group_and_a_written_email_open_from_their_tools(browser, household, r
     page, problems = signed_in(browser, h, "/ui/users", 'button[aria-label="Edit Household"]')
     page.click('button[aria-label="Edit Household"]')
     wait(page, ".dialog", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.goto(h.base + "/ui/settings/email")
     eye = page.locator('[data-help="written-emails"] .row-tool').first

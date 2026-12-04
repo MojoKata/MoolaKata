@@ -6,7 +6,7 @@ back after it, so the book the other tests read is as it was."""
 import re
 
 import pytest
-from browser import PASSWORD, SAVED_TOAST, client, made, signed_in, wait
+from browser import PASSWORD, SAVED_TOAST, client, made, press_in_dialog, signed_in, wait
 from edits import change, make, remove, share
 from playwright.sync_api import expect
 
@@ -159,7 +159,7 @@ def test_share_opens_the_books_sharing(browser, household):
     page.locator(".toolbar").get_by_role("button", name="Share").click()
     wait(page, ".dialog", problems)
     assert "Tax book" in page.locator("#dialog-title").inner_text()
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()

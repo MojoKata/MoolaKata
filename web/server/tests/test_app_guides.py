@@ -7,6 +7,7 @@ server once for this module."""
 import re
 
 import pytest
+from browser import press_in_dialog
 from devapp import (
     SETTINGS_SECTIONS,
     account_ids,
@@ -198,7 +199,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     page.get_by_role("button", name="Make a Rule").click()
     wait_guide(page, "dialog-rule")
     check_guide(page, ".dialog-layer:not([inert]) .dialog", "a new rule")
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait_guide(page, "dialog-transaction")
     close_dialog(page)
     # New category… opens New category over the dialog that chose it, with its own guide; the
@@ -207,7 +208,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     page.select_option(".dialog #f-category", "new-category")
     wait_guide(page, "dialog-edit-category")
     check_guide(page, ".dialog-layer:not([inert]) .dialog", "a transaction's new category")
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait_guide(page, "dialog-transaction")
     close_dialog(page)
     # A merge into a category with categories of its own maps each of them.
@@ -324,7 +325,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     page.select_option(".dialog #f-beneficiary", "new")
     wait_guide(page, "dialog-new-person")
     check_guide(page, ".dialog-layer:not([inert]) .dialog", "a 529's new person")
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait_guide(page, "dialog-account-form")
     close_dialog(page)
     # A token's chosen items, then the token shown once.

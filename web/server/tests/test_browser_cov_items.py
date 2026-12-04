@@ -6,7 +6,7 @@ uploaded and removed, a sale as recorded and undone, and what one who only reads
 import json
 
 import pytest
-from browser import made, pass_on, signed_in, wait
+from browser import made, pass_on, press_in_dialog, signed_in, wait
 from edits import edit, make
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -158,7 +158,7 @@ def test_a_metal_valued_at_spot_shows_its_ounces_spot_and_premium(browser, house
     assert "spot, once a price is in" in spot.inner_text()
     assert "2.00% when selling" in spot.inner_text()
     assert page.locator(".dialog h4", has_text="Valuations").count() == 0
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
 
     # With a spot price in: the summary and the item at it, the premium left out at none.

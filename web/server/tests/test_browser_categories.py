@@ -7,7 +7,7 @@ a category warns while its receipts are kept under 7 years, and its Prune offers
 files by category and the deleted receipts' files apart."""
 
 import pytest
-from browser import Household, made, months_back, pass_on, signed_in, wait
+from browser import Household, made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import until
@@ -52,7 +52,7 @@ def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
     wait(page, ".dialog #f-name", problems)
     assert page.is_disabled(".dialog #f-kind") and not page.is_disabled(".dialog #f-under")
     assert page.locator('.dialog button:has-text("Delete")').count() == 0
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     mine = new(h, "Browser hobbies")
     page.reload()
@@ -101,7 +101,7 @@ def test_a_new_category_from_a_dialog_opens_over_it_and_is_chosen(browser, house
     page.select_option(".dialog #f-category", "new-category")
     wait(page, f"{TOP} #d1-f-name", problems)
     assert page.locator(".dialog").count() == 2
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog-layer", problems, state="attached")
     until(page, "document.querySelectorAll('.dialog').length === 1")
     until(page, "document.querySelector('.dialog #f-category').value === ''")

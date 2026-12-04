@@ -7,6 +7,7 @@ address the connector reaches MoolaKata at, saved."""
 import copy
 
 import pytest
+from browser import press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -169,7 +170,7 @@ def test_the_pairing_code_is_shown_and_copied(page):
     expect(dialog.locator(".notice.bad")).to_contain_text("No address to put in it.")
     expect(dialog).not_to_contain_text("Pairing replaces")
     expect(dialog.get_by_role("button", name="Copy the Code")).to_be_disabled()
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     expect(dialog).to_have_count(0)
     page.unroute("**/ui/api/settings/connector/*")
     page.problems[:] = [p for p in page.problems if not p.startswith("409 for ")]

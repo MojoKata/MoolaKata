@@ -5,7 +5,7 @@ when left, At most under At least marked with the list as it was; a merger's cas
 every merger, Min filling in $0.00; a gift's link a web address."""
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import made, months_back, press_in_dialog, signed_in, wait
 from edits import create, make, saved
 
 pytestmark = pytest.mark.browser
@@ -158,7 +158,7 @@ def test_each_kind_draws_its_own_control(browser, household):
     page.select_option(".dialog #f-kind", "buy")
     wait(page, ".dialog #f-quantity", problems)
     seen = page.evaluate(DRAWN)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     page.goto(page.url.replace("/ui/transactions", "/ui/accounts"))
     wait(page, 'button:has-text("New Account")', problems)
     page.click('button:has-text("New Account")')

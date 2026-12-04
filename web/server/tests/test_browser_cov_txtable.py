@@ -6,7 +6,7 @@ from the chain kept, or the refusal said."""
 import json
 
 import pytest
-from browser import made, months_back, pass_on, signed_in, wait
+from browser import made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import until
@@ -48,7 +48,7 @@ def test_rows_are_categorised_together_into_a_new_category_or_none(browser, hous
     # New category… left: the choice is as it was.
     page.select_option("#f-categorise-as", "new-category")
     wait(page, f"{TOP} #f-name", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     until(page, "document.querySelectorAll('.dialog').length === 0")
     until(page, "document.querySelector('#f-categorise-as').value === ''")
     # Made there, it is chosen, and both go into it.
@@ -84,7 +84,7 @@ def test_a_rows_new_category_left_keeps_its_choice(browser, household, table):
     page, problems = signed_in(browser, h, path, picker)
     page.select_option(picker, "new-category")
     wait(page, ".dialog #f-name", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     until(page, "document.querySelectorAll('.dialog').length === 0")
     until(page, f"document.querySelector({picker!r}).value === ''")
     assert rows_of(h, a)["Cov baker"]["categoryId"] is None

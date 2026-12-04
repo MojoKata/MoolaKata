@@ -3,6 +3,7 @@ server: the Dashboard draws without the New account dialog's modules or the tour
 fetched on its first use."""
 
 import pytest
+from browser import press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -21,9 +22,6 @@ def test_the_dashboard_fetches_new_account_on_its_first_use(page):
     dialog = page.locator(".dialog")
     expect(dialog.locator("button.type-card").first).to_be_visible()
     assert any(u.endswith("/screens/new-account.js") for u in fetched)
-    # The dialog hears keys from an effect run after it is drawn, the one that puts the focus
-    # in it: a key pressed before then is nobody's. (See GH #770)
-    expect(dialog.locator(":focus")).to_have_count(1)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     expect(dialog).to_have_count(0)
     assert page.problems == []

@@ -9,7 +9,7 @@ import datetime as dt
 import json
 
 import pytest
-from browser import made, months_back, pass_on, signed_in, wait
+from browser import made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import change, loan_payment, make, remove
 from playwright.sync_api import expect
 from test_browser_loans import iso, new_loan  # noqa: F401 (a fixture)
@@ -66,7 +66,7 @@ def test_a_paid_off_loans_payment_is_dated_today(browser, household, new_loan): 
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}", FACTS)
     paying(page, problems)
     paid_on = iso(page.locator("#f-paid-on").input_value())
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.locator(FACTS).get_by_role("button", name="Type It").click()
     wait(page, ".dialog #f-as-of", problems)

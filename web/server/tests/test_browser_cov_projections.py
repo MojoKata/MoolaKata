@@ -8,7 +8,17 @@ a test changes in the household's retirement plan is put back after it."""
 import re
 
 import pytest
-from browser import PASSWORD, RESET_RETRIES, SAVED_TOAST, client, made, open_page, signed_in, wait
+from browser import (
+    PASSWORD,
+    RESET_RETRIES,
+    SAVED_TOAST,
+    client,
+    made,
+    open_page,
+    press_in_dialog,
+    signed_in,
+    wait,
+)
 from edits import make, remove, share
 from playwright.sync_api import expect
 
@@ -54,7 +64,7 @@ def test_share_opens_the_projections_sharing(browser, household):
     page, problems = signed_in(browser, h, f"/ui/projections/{retire['id']}", "text=Retire at 62")
     page.get_by_role("button", name="Share", exact=True).click()
     wait(page, ".dialog", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()
@@ -88,7 +98,7 @@ def test_the_rebaseline_question_closed_unanswered_runs_nothing(browser, househo
     ask = page.locator(".dialog", has=page.locator("#dialog-title", has_text="Re-baseline?"))
     ask.wait_for()
     assert "Retire at 62 is active." in ask.inner_text()
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     ask.wait_for(state="detached")
     assert projection(h, retire["id"])["version"] == before["version"]
     assert problems == []

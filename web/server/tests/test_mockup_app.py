@@ -6,6 +6,7 @@ beside it."""
 import base64
 
 import pytest
+from browser import press_in_dialog
 from devapp import api_items
 
 from moolakata import paths
@@ -98,9 +99,7 @@ def test_the_mock_pill_opens_dialogs_and_switches_users(browser):
     for label in ("New Account", "Import", "Add a transaction", "New Portfolio", "New User"):
         page.click(".pill-mock")
         page.get_by_role("menuitem", name=label).click()
-        # Focus in the dialog: it listens for Escape from then on.
-        page.wait_for_selector(".dialog :focus")
-        page.keyboard.press("Escape")
+        press_in_dialog(page, "Escape")
         page.wait_for_selector(".dialog", state="detached")
     page.click(".pill-mock")
     page.get_by_role("menuitem", name="John Doe").click()

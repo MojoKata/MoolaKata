@@ -2,7 +2,7 @@
 and the list read afresh once Import or Add closes, a transaction added showing at once."""
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, press_in_dialog, signed_in, wait
 from edits import make
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_transactions")]
@@ -30,12 +30,12 @@ def test_import_and_add_read_the_list_afresh_once_closed(browser, household):
     page, problems = signed_in(browser, h, "/ui/transactions", "table tbody tr")
     page.get_by_role("button", name="Import", exact=True).click()
     wait(page, ".dialog input[type=file]", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
 
     page.get_by_role("button", name="Add", exact=True).click()
     wait(page, ".dialog #f-amount", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
 
     page.get_by_role("button", name="Add", exact=True).click()

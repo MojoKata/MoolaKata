@@ -7,7 +7,7 @@ import base64
 import json
 
 import pytest
-from browser import pass_on, signed_in, wait
+from browser import pass_on, press_in_dialog, signed_in, wait
 from edits import drop
 from test_receipts import png
 
@@ -51,7 +51,7 @@ def test_one_file_chosen_is_uploaded_and_opens_its_receipt(browser, household, u
     )
     wait(page, ".dialog", problems)
     page.locator(".toast", has_text="Uploaded 1 receipt").wait_for()
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.get_by_role("button", name="Receipt lunch.png").wait_for()
     assert page.locator("#f-receipt-files").input_value() == ""  # the same file can come again
@@ -125,7 +125,7 @@ def test_the_inbox_and_a_search_say_what_they_found(browser, household):
     page.get_by_role("button", name="Receipt Blue Bottle").wait_for()
     page.get_by_role("button", name="Receipt Blue Bottle").click()
     wait(page, ".dialog", problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()

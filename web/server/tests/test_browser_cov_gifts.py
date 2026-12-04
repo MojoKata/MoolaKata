@@ -9,7 +9,7 @@ import datetime as dt
 import re
 
 import pytest
-from browser import SAVED_TOAST, made, months_back, signed_in, wait
+from browser import SAVED_TOAST, made, months_back, press_in_dialog, signed_in, wait
 from edits import make, remove, share
 from joined import join, signed_in_as, their_client
 from playwright.sync_api import expect
@@ -92,7 +92,7 @@ def test_upcoming_shows_today_tomorrow_and_the_reminder_and_adds_a_gift_from_one
     assert page.locator(f"{DIALOG} #f-occasion option:checked").inner_text() == (
         "No date (an idea)"
     )
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     assert problems == []
     page.close()
@@ -170,7 +170,7 @@ def test_a_gift_paid_long_ago_keeps_its_purchase_among_the_choices(browser, hous
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     chosen = page.locator(f"{DIALOG} #f-paid-with option:checked").inner_text()
     assert chosen.startswith("Old Toy Shop · "), chosen
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     assert problems == []
     page.close()
@@ -249,7 +249,7 @@ def test_a_plans_person_shows_their_relationships_and_what_they_were_given(
     # One given with no cost shows none.
     card = page.locator(f'{DIALOG} .list-item:has-text("Card")')
     expect(card.locator(".amt")).to_have_count(0)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     # Opened, last year's occasion is its own choice, beside this year's and next.
     page.goto(h.base + "/ui/gifts/gifts")
@@ -259,7 +259,7 @@ def test_a_plans_person_shows_their_relationships_and_what_they_were_given(
     assert page.locator(f"{DIALOG} #f-occasion option:checked").inner_text() == (
         f"Birthday {TODAY.year - 1}"
     )
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     assert problems == []
     page.close()
@@ -291,13 +291,13 @@ def test_a_plan_shared_reads_its_holidays_and_its_person_is_its_owners_to_change
     page.locator('main tr:has-text("Rae Private") .row-tool').click()
     wait(page, f"{DIALOG} [aria-label=Holidays]", problems)
     assert page.locator(f"{DIALOG} [aria-label=Holidays]").inner_text() == "Christmas"
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     page.locator('main tr:has-text("Sol Gifts") .row-tool').click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     expect(page.locator(f"{DIALOG} .reads [data-help=the-person]")).to_have_count(1)
     expect(page.locator(f"{DIALOG} #x-holidays .chips")).to_have_count(1)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     assert problems == []
     page.close()
@@ -340,7 +340,7 @@ def test_a_plan_is_shared_and_deleted_then_a_person_with_it(browser, household):
     page.locator(DIALOG).get_by_role("button", name="Share").click()
     share = '.dialog:has-text("Share “Gift plan for Ola Gifts”")'
     wait(page, share, problems)
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     wait(page, share, problems, state="detached")
     # Delete Plan, asked first: No keeps it, Yes deletes it, the person kept.
     page.locator(DIALOG).get_by_role("button", name="Delete Plan").click()

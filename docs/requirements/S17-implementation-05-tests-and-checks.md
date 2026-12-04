@@ -23,7 +23,9 @@
    generous: a spurious failure costs far more than a real one that is slow to show, so a wait
    long enough on a busy runner is never cut to save seconds on a quiet one. The tests' only
    waits are `moolakata.dev.waits`: `until` (a page) and `eventually` for a condition, 30 s by
-   default (Playwright's `expect` waits the same, set by the tests' conftest), and `idle`, which takes a time only with `why` it waits for time written out; a
+   default (Playwright's `expect` waits the same, set by the tests' conftest; a key pressed in
+   a dialog as it appears waits, in `browser.press_in_dialog`, for the focus the dialog puts in
+   itself as it starts to listen), and `idle`, which takes a time only with `why` it waits for time written out; a
    convention test fails on any other sleep in the server's, the ui-kit's or the connector's
    tests, and on an `idle` without its reason. A test that waits for time passing moves an
    injected clock. Code that turns on the shape of

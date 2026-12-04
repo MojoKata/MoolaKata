@@ -7,7 +7,7 @@ import json
 import re
 
 import pytest
-from browser import pass_on
+from browser import pass_on, press_in_dialog
 from devapp import toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
@@ -67,7 +67,7 @@ def test_reset_copy_asks_the_password_again_and_shows_the_new_words_at_once(page
     expect(dialog.get_by_role("heading")).to_have_text("Access Key for doe-parents")
     expect(dialog.locator(".words .word")).to_have_count(12)
     assert len(sent) == 2
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     expect(dialog).to_have_count(0)
     expect(row.locator(".pill.warn", has_text="not made")).to_have_count(0)
     expect(row.get_by_role("button", name="Reset Copy")).to_be_visible()
@@ -179,7 +179,7 @@ def test_a_failed_reset_and_a_refused_access_key_say_why(page):
     copy_row(page).get_by_role("button", name="Create the Access Key").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator(".notice.bad")).to_contain_text("This copy has its access key.")
-    page.keyboard.press("Escape")
+    press_in_dialog(page, "Escape")
     expect(dialog).to_have_count(0)
     done_routes(page)
     ok_problems(page, "409")
@@ -200,7 +200,7 @@ def test_create_the_access_key_closed_or_saved(page):
             dialog.get_by_role("button", name="Done, Words Saved").click()
             toast(page, "Access key made · pulling from doe-parents")
         else:
-            page.keyboard.press("Escape")
+            press_in_dialog(page, "Escape")
         expect(dialog).to_have_count(0)
         done_routes(page)
     ok_problems(page)
