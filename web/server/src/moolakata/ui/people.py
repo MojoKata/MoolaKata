@@ -450,7 +450,7 @@ def _person_create(ctx, record_id: str, body: PersonRecord) -> None:
     s, c = ctx.s, ctx.caller
     values = check_person_fields(body)
     if not body.differentPerson:
-        refuse_clash(s, c, values["name"], values["birthYear"])
+        refuse_clash(s, values["name"], values["birthYear"])
     elif people.clash(s, values["name"], values["birthYear"]) is not None:
         raise refuse(
             "birthYear",
@@ -484,7 +484,7 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
     s, c = ctx.s, ctx.caller
     values = check_person_fields(body)
     if (values["name"], values["birthYear"]) != (p.name, p.birthYear):
-        refuse_clash(s, c, values["name"], values["birthYear"], exclude=p.id)
+        refuse_clash(s, values["name"], values["birthYear"], exclude=p.id)
     if body.private != p.private and _local_user(s, p.id):
         # Every user is a person the household sees (S10.10.1), whoever added them first.
         raise refuse("private", "person-is-user", "A user is seen by the whole household.")

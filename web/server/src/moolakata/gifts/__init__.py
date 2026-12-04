@@ -186,7 +186,7 @@ def dates_in(
         elif o.year and year < o.year:
             continue  # dated from the year it began on, as the wedding is (S7.7.1)
         else:
-            label = o.name or ("Anniversary" if o.kind == "anniversary" else "Occasion")
+            label = o.name or "Anniversary"  # a custom occasion always has a name
             out.append(
                 Date(
                     f"occasion:{o.id}",
@@ -373,11 +373,8 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
     for plan in s.scalars(
         select(EducationPlan)
         .join(Account, Account.id == EducationPlan.accountId)
-        .where(
-            Account.ownerId == user_id,
-            Account.deleted == false(),
-            EducationPlan.deleted == false(),
-        )
+        # A 529's plan is never deleted alone: it goes with its account.
+        .where(Account.ownerId == user_id, Account.deleted == false())
     ):
         if me is not None and plan.beneficiaryId == me.personId:
             continue

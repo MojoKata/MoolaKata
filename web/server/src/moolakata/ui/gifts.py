@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, gifts, people, receipts, webaddress
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..gifts import holidays
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
@@ -143,10 +143,9 @@ def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
 def _remote(s, u: User) -> RemoteUser:
     from ..store.entities.links import Link
 
+    # A linked server's user is offered only while its link holds (S10.3.3).
     link = s.get(Link, u.linkId)
-    return RemoteUser(
-        id=u.id, name=u.displayName, server=(link.peerName or link.address or "") if link else ""
-    )
+    return RemoteUser(id=u.id, name=u.displayName, server=link.peerName or link.address or "")
 
 
 def plans_view(s, c: Caller) -> list[GiftPlanRow]:
@@ -213,45 +212,28 @@ def check_person_fields(body) -> dict:
     year = clock.today().year
     if body.birthYear is not None and not year - 120 <= body.birthYear <= year:
         e.append(FieldError("birthYear", "year-invalid", "A year of birth."))
-    died = getattr(body, "diedOn", None)
+    died = body.diedOn
     if died is not None and (
         died > clock.today() or (body.birthYear is not None and died.year < body.birthYear)
     ):
         e.append(FieldError("diedOn", "died-on-invalid", "A day since their birth, not ahead."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return {
         "name": name,
         "sex": body.sex,
         "birthMonth": body.birthMonth,
         "birthDay": body.birthDay,
         "birthYear": body.birthYear,
-        "diedOn": getattr(body, "diedOn", None),
+        "diedOn": died,
     }
 
 
-def refuse_clash(s, c: Caller, name: str, birth_year: int | None, exclude=None) -> None:
-    """One person, once (S10.10.3): a name already here shows that person instead."""
+def refuse_clash(s, name: str, birth_year: int | None, exclude=None) -> None:
+    """One person, once (S10.10.3): a name already here is refused at the name; the dialog
+    asks `/persons/clash` who it is, and shows that person instead."""
     other = people.clash(s, name, birth_year, exclude)
-    if other is None:
-        return
-    seen = access.perms(s, Person, other.id, c.id) is not None
-    raise Problem(
-        409,
-        "person-exists",
-        f"{other.name} is already here."
-        + ("" if seen else " Ask to share them, or give both birth years to tell them apart."),
-        [FieldError("name", "person-exists", f"{other.name} is already here.")],
-        extra={
-            "person": {
-                "id": other.id,
-                "name": other.name,
-                "visible": seen,
-                "private": other.private,
-                "createdBy": other.creator,
-            }
-        },
-    )
+    if other is not None:
+        raise refuse("name", "person-exists", f"{other.name} is already here.", 409)
 
 
 def _one(s, c: Caller, plan_id: str) -> GiftPlanRow:
@@ -340,7 +322,7 @@ class GiftOut(Model):
 NOT_SHARED = "an account not shared"
 
 
-def _paid(s, t_id: str | None, viewer: str) -> Paid | None:
+def _paid(s, t_id: str | None) -> Paid | None:
     """What a gift was paid with; an account the viewer can't see is named as such, and its
     transaction is left out (S11.5.2): its date and amount read as the server, as the gift
     shows them."""
@@ -358,14 +340,18 @@ def _paid(s, t_id: str | None, viewer: str) -> Paid | None:
     )
     if t is None:
         return None
-    a = s.get(Account, t.accountId)
-    full = s.get(Transaction, t_id) if a is not None else None
-    if a is None or full is None:
+    # A transaction is seen as its account is (schema.md §7), so with it, its account.
+    full = s.get(Transaction, t_id)
+    if full is None:
         return Paid(
             transactionId=None, date=t.date, amount=t.amount, payee=None, accountName=NOT_SHARED
         )
     return Paid(
-        transactionId=t_id, date=t.date, amount=t.amount, payee=full.payee, accountName=a.name
+        transactionId=t_id,
+        date=t.date,
+        amount=t.amount,
+        payee=full.payee,
+        accountName=s.get(Account, t.accountId).name,
     )
 
 
@@ -394,7 +380,7 @@ def _gift_out(s, c: Caller, g: Gift, ps: list[str]) -> GiftOut:
         description=g.description,
         status=g.status,
         cost=g.cost,
-        paid=_paid(s, g.transactionId, c.id),
+        paid=_paid(s, g.transactionId),
         store=g.store,
         link=g.link,
         notes=g.notes,
@@ -470,8 +456,7 @@ def _check_gift(
     link = (body.link or "").strip()
     if link and (why := webaddress.why_not(link)):
         e.append(FieldError("link", "link-invalid", why))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     # Someone the caller sees, a gift plan they see is for, or one the gift already names,
     # seen or not (R3.14).
     planned = {x.personId for x in gifts.visible_plans(s, c.id)} | set(kept or [])
@@ -515,9 +500,9 @@ def _set_people(s, g: Gift, ids_: list[str], user_id: str) -> None:
             gp.restore()
 
 
-def _categorise(s, t_id: str | None) -> None:
+def _categorise(s, t_id: str) -> None:
     """A gift's purchase goes under Gifts in budgets (S7.8.4), unless already categorised."""
-    t = s.get(Transaction, t_id) if t_id else None
+    t = s.get(Transaction, t_id)
     if t is None or t.categoryId:
         return
     cat = s.scalars(select(Category).where(Category.builtIn == "gifts")).first()
@@ -738,8 +723,7 @@ def _plan_values(body: PlanRecord) -> dict:
             e.append(FieldError(k, "amount-invalid", "Zero or more."))
     if not 0 <= body.leadDays <= 120:
         e.append(FieldError("leadDays", "lead-invalid", "0 to 120 days."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return {
         **{k: getattr(body, k) for k in PLAN_BUDGETS},
         "leadDays": body.leadDays,
@@ -808,8 +792,7 @@ def _occasion_values(body: OccasionRecord) -> dict:
         for f in (("name", "month", "day", "year") if holiday else ("holiday",))
         if getattr(body, f) not in (None, "")
     ]
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return {
         "kind": body.kind,
         "name": (body.name or "").strip() or None,
