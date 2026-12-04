@@ -409,6 +409,43 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
     page.close()
 
 
+def test_a_statements_reinvested_shares_open_as_a_buy_so_its_income_is_saved_once(
+    browser, household
+):
+    """S2.5.1, S1.3.3.8: the statement's own dividend line is the income; its reinvested
+    shares open the trade dialog as a buy, so saving both records the dividend once."""
+    h = household
+    brk = account(h, "Cov reinvested", "brokerage", institution="Charles Schwab")
+    lines = (HERE / "steps" / "schwab-brokerage-sep.statement.txt").read_text().splitlines()
+    at = lines.index("09/25 Dividend SCHD SCHWAB US DIVIDEND EQUITY ETF 26.10") + 1
+    lines.insert(
+        at, "09/25 Reinvest Shares SCHD SCHWAB US DIVIDEND EQUITY ETF 0.9388 27.80 (26.10)"
+    )
+    page, problems = opened(browser, h, brk)
+    choose(page, "schwab.pdf", text_pdf(lines), PDF)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Check the Statement")
+    dialog = page.locator(".dialog")
+    row = dialog.locator("tbody tr", has_text="Reinvest Shares")
+    row.get_by_role("link", name="enter it as a trade").click()
+    trade = page.locator(".dialog").nth(1)
+    trade.wait_for()
+    filled = {k: trade.locator(f"#d1-f-{k}").input_value()
+              for k in ("kind", "symbol", "quantity", "price")}  # fmt: skip
+    assert filled == {"kind": "buy", "symbol": "SCHD", "quantity": "0.9388", "price": "27.80"}
+    trade.locator("footer button.primary").click()
+    expect(page.locator(".dialog")).to_have_count(1)
+    dialog.locator("footer button.primary").click()
+    to_title(page, problems, "Imported")
+    page.get_by_role("button", name="Done").click()
+    wait(page, ".dialog", problems, state="detached")
+    items = h.c.get(f"/ui/api/transactions?account={brk['id']}").json()["items"]
+    schd = sorted((x["kind"], f"{x['amount']:.2f}") for x in items if x["symbol"] == "SCHD")
+    assert schd == [("buy", "-26.10"), ("dividend", "26.10")], "the income once, the buy none"
+    assert problems == []
+    page.close()
+
+
 def test_a_brokerage_statements_positions_are_checked_against_what_is_held(browser, household):
     """S1.3.3.8: an account with trades keeps its lots; the statement's ending value becomes
     a balance anchor, and each position says whether what is held matches, or by how much it
