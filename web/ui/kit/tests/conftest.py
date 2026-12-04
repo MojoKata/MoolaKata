@@ -13,13 +13,17 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
+
+from moolakata.dev.waits import TIMEOUT
 
 UI = Path(__file__).resolve().parents[2]
 # The kit's pages, by the names their addresses take (#numbers), as the catalog lists them.
 PAGES_IN_ORDER = ["numbers", "tags", "dates", "fields", "state", "overlays", "notes", "theme"]
 SHOTS = UI.parent / ".dev" / "kit-shots"
 VIEWPORT = {"width": 1440, "height": 900}
+# Every `expect` waits the tests' generous time, not Playwright's 5 s (S17.5). (See GH #770)
+expect.set_options(timeout=TIMEOUT * 1000)
 
 
 class Files(SimpleHTTPRequestHandler):

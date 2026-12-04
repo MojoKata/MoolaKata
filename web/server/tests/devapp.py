@@ -17,7 +17,7 @@ import pytest
 from browser import SERVER_LOG
 
 from moolakata.dev.settled import SETTLED, TRACK_FETCHES, WAITING
-from moolakata.dev.waits import TIMEOUT, eventually, idle, until
+from moolakata.dev.waits import eventually, idle, until
 
 # A failed request shows in the console without its address; failed responses are checked by
 # address instead, where the session check before signing in may answer 401.
@@ -242,11 +242,10 @@ def visit(page, path: str) -> None:
 
 
 def toast(page, words: str) -> None:
-    """Wait for the toast saying `words`: it follows the request an action sends, which a busy
-    runner is slow to answer, so the wait is the tests' generous one (S17.5)."""
+    """Wait for the toast saying `words`."""
     from playwright.sync_api import expect
 
-    expect(page.locator(".toast", has_text=words).last).to_be_visible(timeout=TIMEOUT * 1000)
+    expect(page.locator(".toast", has_text=words).last).to_be_visible()
 
 
 def pace(page) -> None:

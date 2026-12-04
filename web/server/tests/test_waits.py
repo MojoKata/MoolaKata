@@ -86,6 +86,15 @@ def test_the_scan_finds_each_way_to_sleep(tmp_path):
     assert [n.lineno for n in idles] == [7, 8, 9, 10]
 
 
+def test_playwright_waits_the_tests_time():
+    # The server's tests and the ui-kit's set it in their conftest: no `expect` waits 5 s.
+    from playwright.sync_api import expect
+
+    assert expect._timeout == waits.TIMEOUT * 1000
+    kit = (ROOT / "web/ui/kit/tests/conftest.py").read_text()
+    assert "expect.set_options(timeout=TIMEOUT * 1000)" in kit
+
+
 def test_a_condition_is_waited_for_and_a_timeout_names_it():
     ticks = iter(range(100))
     waits.eventually(lambda: next(ticks) == 3)

@@ -17,6 +17,7 @@ from browser import browser, household, served  # noqa: F401
 from devapp import dev_server, page  # noqa: F401
 from fastapi.testclient import TestClient
 from jscoverage import install as measure_the_browser_app
+from playwright.sync_api import expect
 
 from moolakata import exactjson
 from moolakata.app import Server, create_app
@@ -24,11 +25,15 @@ from moolakata.auth import passwords
 from moolakata.auth import users as accounts
 from moolakata.budgets import cache as month_cache
 from moolakata.config import Config
+from moolakata.dev.waits import TIMEOUT
 from moolakata.keys import master
 from moolakata.store import mapping
 from moolakata.store.maintenance import open_store
 
 measure_the_browser_app()
+# Every `expect` waits the tests' generous time, not Playwright's 5 s (S17.5): a busy runner is
+# slower, never wrong. (See GH #770)
+expect.set_options(timeout=TIMEOUT * 1000)
 # Every kept budget month is worked out again on a hit and compared (S7.3.10): each test that
 # reads a month twice also proves the cache answers what the data says.
 month_cache.CHECK = True
