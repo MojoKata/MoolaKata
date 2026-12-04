@@ -1296,17 +1296,20 @@ def test_a_plans_row_counts_this_years_spending_shared_out_and_names_the_last_gi
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a gift given with no year shows as given in year 0 (See GH #743)",
-)
 def test_a_gift_given_with_no_year_is_named_without_one(jane):
     """S7.8.4: a gift given with no occasion and no purchase has no year: the last gift given
-    names it alone, never a year 0 it wasn't given in."""
+    names it alone, never a year 0 it wasn't given in (GH #743); one given in a year, made
+    before it or after, is the later."""
     lisa = person(jane)
+    ann = person(jane, name="Ann Roe")
     gift(jane, people=[lisa["id"]], description="Book", status="given")
-    [row] = jane.get("/ui/api/gift-plans").json()["items"]
-    assert row["lastGift"] == "Book"
+    gift(jane, people=[ann["id"]], description="Scarf", status="given", occasion="birthday",
+         occasionYear=2025)  # fmt: skip
+    gift(jane, people=[ann["id"]], description="Book", status="given")
+    gift(jane, people=[ann["id"]], description="Mug", status="given", occasion="birthday",
+         occasionYear=2024)  # fmt: skip
+    rows = {r["personName"]: r["lastGift"] for r in jane.get("/ui/api/gift-plans").json()["items"]}
+    assert rows == {"Lisa Doe": "Book", "Ann Roe": "Scarf, 2025"}
 
 
 @pytest.mark.parametrize("kind", ["anniversary", "custom"])

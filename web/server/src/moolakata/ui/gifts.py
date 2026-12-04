@@ -155,12 +155,14 @@ def plans_view(s, c: Caller) -> list[GiftPlanRow]:
     for g, ps in seen:
         if g.status not in gifts.SPENT:
             continue
-        y = gifts.gift_day(g, s) or 0
+        y = gifts.gift_day(g, s)
         for pid in ps:
             if y == today.year and g.cost:
                 spent[pid] = spent.get(pid, Decimal(0)) + g.cost / max(len(ps), 1)
-            if g.status == "given" and y >= last.get(pid, (0, ""))[0]:
-                last[pid] = (y, f"{g.description}, {y}")
+            # One given with no year (no occasion, no purchase) is named alone, and any given
+            # in a year is later (S7.8.4).
+            if g.status == "given" and (y or 0) >= last.get(pid, (0, ""))[0]:
+                last[pid] = (y or 0, f"{g.description}, {y}" if y else g.description)
     out = []
     for x in plans:
         gp, pid = x.plan, x.personId
