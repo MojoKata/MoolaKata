@@ -169,8 +169,9 @@
    users, groups and links): shares given or taken away, accounts created, closed or deleted, imports,
    rule changes, links made or ended, a written email opened (S10.2), changes to the
    categories (to every local user, S7.2.5), and who did each. A
-   receiver whose share is removed keeps the entry that says so. Amounts are never named
-   (R3.8).
+   receiver whose share is removed keeps the entry that says so. Deleting a record is a
+   cleanup at a point in time, and Activity records what happened before it: a deleted item's
+   entries stay for those who saw them, its owner included. Amounts are never named (R3.8).
 9. **Agents (MCP).** An AI assistant can read, and never change, what a user can see,
    through a **Model Context Protocol** endpoint at `/mcp` (Streamable HTTP).
    1. **Access tokens**: each user makes their own in **Profile › Access tokens**: a name,

@@ -68,7 +68,7 @@
       budget's settings counts from a month chosen, this month unless another is: months
       before it keep the accounts they had. One taken out from the month it began counts in
       none. A closed account counts up to the month it closed (S1.2); a deleted one, a
-      correction, in none.
+      correction, in none. Its accounts are listed in the order they began counting toward it.
 2. **Categories** form a two-level tree (*Housing › Rent*). Each is an **expense**,
    **income**, **savings** or **transfer** category. A default set ships, and each category
    may carry a **tax tag** (charitable, medical, business, childcare, education, loan
