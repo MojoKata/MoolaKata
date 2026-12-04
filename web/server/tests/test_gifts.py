@@ -1096,6 +1096,8 @@ def test_a_529_counts_for_its_owner_alone_and_not_once_deleted(server, jane):
         assert gifts.spending(s, jane_id, 2026).flagged == []
 
 
+# Interim: pins today's plan rule (one plan per person and user; a gift's plan and owner
+# inferred from the plans shared), which the gift-plan redesign replaces (See GH #753).
 def test_a_gifts_occasion_is_one_of_its_owners_dates_for_its_people(server, jane):
     """S7.8.1: a gift's occasion is a date of its owner's plans for the people it is for: a
     key naming another person's occasion, or another user's plan's for the same person
@@ -1455,6 +1457,8 @@ def test_gifts_are_listed_by_status_then_the_latest_year_first_and_filtered_whol
     assert listed(person=lisa["id"]) == ["Cards", "Bell", "Apron"]
 
 
+# Interim: pins today's plan rule (one plan per person and user; a gift's plan and owner
+# inferred from the plans shared), which the gift-plan redesign replaces (See GH #753).
 def test_a_new_gift_goes_in_the_callers_plan_or_the_one_shared_to_change_for_all_its_people(
     server, jane
 ):

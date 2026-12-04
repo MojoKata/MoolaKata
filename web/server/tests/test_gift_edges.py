@@ -233,6 +233,8 @@ def test_a_gift_plan_shared_to_read_is_not_changed(server, jane):
             "This gift plan is shared with you to read.", 403)  # fmt: skip
 
 
+# Interim: pins today's plan rule (one plan per person and user; a gift's plan and owner
+# inferred from the plans shared), which the gift-plan redesign replaces (See GH #753).
 def test_ones_own_plan_for_a_person_is_the_one_shown(server, jane):
     """S7.7: one plan per person is shown, one's own first; the plan shared for the same
     person is not found by its id."""
