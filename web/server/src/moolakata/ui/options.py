@@ -128,10 +128,9 @@ def held_one_way(ctx, t: Transaction, field: str = "kind") -> None:
     the account holds it the other way is refused, as is one that leaves a later trade to open
     meeting it so; refused at `field`, the action of a trade."""
 
+    # A save makes one change a record, so the record checked here is never one it deletes.
     def check() -> None:
         s = ctx.s
-        if t.deleted:
-            return
         led = repo.load(s, s.get(Account, t.accountId))
         now = options.opened_against(led)
         was = options.opened_against(led, frozenset({t.id})) if now else {}
@@ -168,8 +167,6 @@ def moved(ctx, t: Transaction) -> None:
 
     def check() -> None:
         s = ctx.s
-        if t.deleted:
-            return
         contracts = abs(t.quantity)
         if contracts != contracts.to_integral_value():
             raise refuse("quantity", "contracts-invalid", "A whole number of contracts.")
