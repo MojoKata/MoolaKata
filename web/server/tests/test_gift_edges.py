@@ -243,10 +243,22 @@ def test_ones_own_plan_for_a_person_is_the_one_shown(server, jane):
             "A month and a day.",
         ),
         (
-            {"kind": "anniversary", "month": 2, "day": 32},
-            "month",
-            "date-invalid",
-            "A month and a day.",
+            {"kind": "anniversary", "month": 2, "day": 30},
+            "day",
+            "day-invalid",
+            "A day its month has.",
+        ),
+        (
+            {"kind": "custom", "name": "Name day", "month": 1, "day": 32},
+            "day",
+            "day-invalid",
+            "A day its month has.",
+        ),
+        (
+            {"kind": "anniversary", "month": 4, "day": -1},
+            "day",
+            "day-invalid",
+            "A day its month has.",
         ),
         (
             {"kind": "custom", "month": 5, "day": 1, "name": " "},

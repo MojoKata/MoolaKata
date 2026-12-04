@@ -1309,16 +1309,11 @@ def test_a_gift_given_with_no_year_is_named_without_one(jane):
     assert row["lastGift"] == "Book"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an occasion saves with a day its month doesn't have, and shows it as "
-    "the 28th (See GH #739)",
-)
 @pytest.mark.parametrize("kind", ["anniversary", "custom"])
 def test_an_occasions_day_is_one_its_month_has(jane, kind):
     """R3.11, S7.7.1: an anniversary's or custom occasion's day is one its month has, 29
     February among them: a day past the month's last (31 April) is refused at Save, at the
-    day, never read as another day."""
+    day, never read as another day (GH #739)."""
     name = {"custom": {"name": "Graduation"}}.get(kind, {})
     for month, day in ((2, 29), (4, 30)):
         r = make(jane, "GfPln", name=f"Ann {month}", sex="female", occasions=[
@@ -1327,7 +1322,9 @@ def test_an_occasions_day_is_one_its_month_has(jane, kind):
     r = make(jane, "GfPln", name="Ann Roe", sex="female", occasions=[
         {"kind": kind, "month": 4, "day": 31, **name}])  # fmt: skip
     assert r.status_code == 422, r.text
-    assert [e["field"] for e in r.json()["errors"]] == ["day"]
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("day", "day-invalid", "A day its month has.")
+    ]
 
 
 def test_a_gift_reads_whole_with_the_purchase_it_links_and_none_once_deleted(jane):

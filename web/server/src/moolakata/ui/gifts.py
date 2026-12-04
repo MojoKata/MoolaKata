@@ -3,6 +3,7 @@ and those received, the occasions coming up, spending by person, occasion and ye
 person's history, and the gift-tax flag. Gift plans and gifts are their owner's alone unless a
 plan is shared; a gift for the viewer is never shown to them."""
 
+import calendar
 import datetime as dt
 from decimal import Decimal
 from typing import Literal
@@ -775,8 +776,11 @@ def _occasion_values(body: OccasionRecord) -> dict:
         if body.holiday not in holidays.HOLIDAYS:
             e.append(FieldError("holiday", "holiday-invalid", "One of the holidays."))
     else:
-        if not (body.month and body.day and 1 <= body.month <= 12 and 1 <= body.day <= 31):
+        if not (body.month and body.day and 1 <= body.month <= 12):
             e.append(FieldError("month", "date-invalid", "A month and a day."))
+        # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
+        elif not 1 <= body.day <= calendar.monthrange(2000, body.month)[1]:
+            e.append(FieldError("day", "day-invalid", "A day its month has."))
         if body.kind == "custom" and not (body.name or "").strip():
             e.append(FieldError("name", "name-missing", "What the occasion is."))
     if body.budget is not None and body.budget < 0:

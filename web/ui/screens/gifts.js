@@ -761,7 +761,7 @@ function PersonDialog({ close, row }) {
                       <${RecField} rec=${o} name="name" bare label="Called" />
                       </${Field}>
                       <${Field} label="On" help="dates" id=${'date-on-' + i}
-                        error=${o.error('on') || o.error('month')}>
+                        error=${o.error('on') || o.error('month') || o.error('day')}>
                         <${Input} value=${o.typed('on') ??
                           DAY.show(o.get('year'), o.get('month'), o.get('day'))}
                           placeholder="YYYY-MM-DD" aria-label="On"
