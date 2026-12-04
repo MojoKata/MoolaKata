@@ -112,10 +112,8 @@ def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
         name = _kept_name(s, Account, d.dafAccountId, "Donor-advised fund")
     elif org is not None:
         name = org.name
-    elif d.organisationId:
-        name = _kept_name(s, Organisation, d.organisationId, "An organisation")
     else:
-        name = "An organisation"
+        name = _kept_name(s, Organisation, d.organisationId or "", "An organisation")
     return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d)
 
 
