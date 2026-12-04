@@ -128,6 +128,16 @@ def test_a_pdfs_page_is_drawn_within_the_pixel_cap_whatever_size_it_claims():
     assert picture(receipts.thumbnail(page_pdf(1e6, 1e6), "application/pdf")).size == (360, 360)
 
 
+def test_a_pdf_page_of_no_area_or_under_a_square_point_still_gets_a_thumbnail():
+    """S9.5: a page whose box is empty, or flat, is drawn as the letter page PDF readers take
+    it for; one under a square point is drawn too, scaled up to the usual size; one far
+    smaller still gets a picture, however few its pixels. None is left without one."""
+    for w, h in ((0, 0), (612, 0)):
+        assert picture(receipts.thumbnail(page_pdf(w, h), "application/pdf")).size == (279, 360)
+    assert picture(receipts.thumbnail(page_pdf(0.5, 0.5), "application/pdf")).size == (360, 360)
+    assert receipts.thumbnail(page_pdf(0.001, 0.001), "application/pdf") is not None
+
+
 def test_a_thumbnail_and_a_photo_shown_as_jpeg_are_opaque_rgb():
     """S9.1, S9.5: a picture with transparency is drawn without it, as JPEG has none and
     the thumbnail's WebP keeps none."""
