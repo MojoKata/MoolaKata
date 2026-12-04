@@ -27908,6 +27908,17 @@
             ],
             "title": "Reimbursable"
           },
+          "reinvestmentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reinvestmentid"
+          },
           "splits": {
             "items": {
               "$ref": "#/components/schemas/moolakata__ui__transactions__SplitOut"

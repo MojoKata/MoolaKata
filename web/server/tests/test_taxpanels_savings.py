@@ -780,9 +780,9 @@ def test_interest_is_summed_by_payer_largest_first_over_the_years_days(db):
 
 
 def test_dividends_by_kind_and_by_payer(db):
-    """Ordinary dividends include qualified ones and those untyped; a reinvested dividend is a
-    dividend; capital-gain distributions count by payer with dividends; a return of capital is its
-    own line and no payer's dividend (S8.5)."""
+    """Ordinary dividends include qualified ones and those untyped; a reinvested dividend's income
+    is its dividend row, the buy counting none (S2.5.1); capital-gain distributions count by
+    payer with dividends; a return of capital is its own line and no payer's dividend (S8.5)."""
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
         small = _acct(s, u, "A small", "brokerage", institution="Alpha Co")
@@ -794,6 +794,7 @@ def test_dividends_by_kind_and_by_payer(db):
         _txn(s, small, d(2026, 5, 2), "return-of-capital", "-25", instrumentId=x)
         _txn(s, big, d(2026, 3, 1), "dividend", "100", instrumentId=x, dividendType="ordinary")
         _txn(s, big, d(2026, 3, 2), "dividend", "200", instrumentId=x, dividendType="qualified")
+        _txn(s, big, d(2026, 6, 1), "dividend", "40", instrumentId=x)
         _txn(s, big, d(2026, 6, 1), "reinvest", "-40", instrumentId=x, quantity=D(1),
              price=D(40))  # fmt: skip
         _txn(s, big, d(2026, 7, 1), "capital-gain", "30", instrumentId=x)

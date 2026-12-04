@@ -726,7 +726,8 @@ def test_fewer_shares_bought_back_replace_the_earliest_acquired(jane):
 
 
 def test_a_reinvested_dividend_counts_as_a_dividend(jane):
-    # S8.5: reinvested, a dividend is still one; ordinary unless typed qualified.
+    # S2.5.1, S8.5: typed, a reinvestment saves its dividend beside the buy, counted once;
+    # ordinary unless typed qualified.
     brk = new_account(jane, name="Brokerage", type="brokerage")
     add(jane, brk["id"], "-120.00", "2026-03-31", kind="reinvest", symbol="SCHD",
         quantity="1", price="120")  # fmt: skip
@@ -750,14 +751,14 @@ def _income_of(c, name: str, data: bytes) -> dict:
 
 
 def test_a_reinvestment_read_from_an_ofx_file_counts_its_income_once(jane):
-    # S2.5: the file's reinvestment is its income row plus a buy; the buy carries none (#787).
+    # S2.5.1: the file's reinvestment is its income row plus a buy; the buy carries none (#787).
     inc = _income_of(jane, "reinvest.ofx", (FIX / "reinvest.ofx").read_bytes())
     assert (inc["ordinary"], inc["qualified"]) == ("100.00", "0.00")
     assert inc["dividendsByPayer"] == [{"label": "Example Brokerage", "amount": "100.00"}]
 
 
 def test_a_reinvestment_read_from_a_csv_file_counts_its_income_once(jane):
-    # S2.5: a broker's CSV writes the dividend and the reinvestment that bought with it as two
+    # S2.5.1: a broker's CSV writes the dividend and the reinvestment that bought with it as two
     # rows; the dividend row is the income (#787).
     data = (
         b"Date,Action,Symbol,Quantity,Price,Amount\n"

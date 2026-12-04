@@ -76,6 +76,12 @@
    income a dividend), and capital-gain distributions, with the classification the 1099 will use. A
    capital-gain distribution is an investing account's alone: only a fund pays one, into the
    account that holds it.
+   1. **A reinvestment's income** is its income row, counted once; the buy carries none.
+      Typed, a **Reinvested dividend** is one entry that saves both, the income coming in and
+      the buy going out, so its cash nets to none. They are kept as one action, as S2.4.8
+      keeps a corporate action: the income's figures are the reinvestment's, changing it
+      changes them, and deleting either deletes both. One read from a broker's file is its
+      transactions as the file gives them.
 6. **Bank transactions** have a payee (normalised by **payee rules**), a category (S7.2), an
    optional split across categories, a memo, tags, receipts, and a reimbursable mark (S2.9).
    1. **Tags** are **public** or **private**: a new tag is private unless its maker turns

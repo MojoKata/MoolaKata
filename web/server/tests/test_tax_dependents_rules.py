@@ -462,8 +462,11 @@ def test_unearned_income_is_interest_dividends_and_distributions_in_the_year_plu
     h.txn(b, D(2025, 6, 1), "dividend", "10", dividendType="ordinary")
     h.txn(b, D(2025, 6, 1), "dividend", "20")
     h.txn(b, D(2025, 6, 1), "dividend", "40000", dividendType="return-of-capital")
+    # A reinvestment is its income row plus the buy, which carries none (S2.5).
+    h.txn(a, D(2025, 6, 1), "dividend", "100", dividendType="qualified")
     h.txn(a, D(2025, 6, 1), "reinvest", "-100", dividendType="qualified")
-    h.txn(a, D(2025, 6, 1), "reinvest", "-200")  # untyped, income all the same
+    h.txn(a, D(2025, 6, 1), "dividend", "200")  # untyped, income all the same
+    h.txn(a, D(2025, 6, 1), "reinvest", "-200")
     h.txn(a, D(2025, 6, 1), "reinvest", "-80000", dividendType="return-of-capital")
     h.txn(a, D(2025, 6, 1), "capital-gain", "400")
     h.txn(a, D(2025, 6, 1), "deposit", "160000")

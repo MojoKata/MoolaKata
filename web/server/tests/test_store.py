@@ -2244,6 +2244,45 @@ def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path
     engine.dispose()
 
 
+def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transaction(tmp_path):
+    """S2.4.8, S2.5: `Transaction.reinvestmentId` starts empty on every transaction, its rows
+    kept; a typed reinvestment's income row names it, and only a transaction there."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    acct, buy = ids.new_id("Acct"), ids.new_id("Txn")
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0083")
+        conn.commit()
+        q = conn.exec_driver_sql
+        jane = _jane_at(conn, made)
+        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
+          "VALUES (?, ?, 'A', 'brokerage', ?, ?)", (acct, jane, made, made))  # fmt: skip
+        q('INSERT INTO "Transaction" (id, "accountId", date, kind, amount, quantity, '
+          "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-09-04', 'reinvest', -5000, '1', ?, ?)",
+          (buy, acct, made, made))  # fmt: skip
+        conn.commit()
+
+    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+        got = q('SELECT id, kind, amount, quantity, "reinvestmentId" FROM "Transaction"').one()
+        assert tuple(got) == (buy, "reinvest", -5000, "1", None)
+        income = ids.new_id("Txn")
+        q('INSERT INTO "Transaction" (id, "accountId", date, kind, amount, "reinvestmentId", '
+          "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-09-04', 'dividend', 5000, ?, ?, ?)",
+          (income, acct, buy, made, made))  # fmt: skip
+        assert q("PRAGMA foreign_key_check").fetchall() == []
+        with pytest.raises(Exception, match="FOREIGN KEY"):
+            q('UPDATE "Transaction" SET "reinvestmentId" = ? WHERE id = ?',
+              ("Txn_" + "0" * 26, income))  # fmt: skip
+        indexes = [r[1] for r in q('PRAGMA index_list("Transaction")').fetchall()]
+        assert "ix_Transaction_reinvestmentId" in indexes
+    engine.dispose()
+
+
 def test_a_failed_write_names_no_value_it_was_given(store):
     # S13.7.9: the engines hide statement parameters, so a failed write logs no value.
     from sqlalchemy.exc import IntegrityError

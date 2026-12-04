@@ -650,7 +650,6 @@ def income(s: Session, book: TaxBook) -> Income:
                     (
                         "interest",
                         "dividend",
-                        "reinvest",
                         "capital-gain",
                         "return-of-capital",
                         "foreign-tax",
@@ -659,7 +658,6 @@ def income(s: Session, book: TaxBook) -> Income:
                 ),
                 Transaction.date >= first,
                 Transaction.date <= last,
-                books.income_once(),
             )
         ):
             if t.kind == "foreign-tax":
@@ -676,11 +674,10 @@ def income(s: Session, book: TaxBook) -> Income:
                 # 1099-DIV box 3: off the basis, not a dividend on Schedule B.
                 divs["return-of-capital"] += abs(t.amount)
             else:
-                # A dividend, the query's last kinds: a reinvestment typed is a dividend too,
-                # ordinary unless typed.
-                amount = t.amount if t.kind == "dividend" else -t.amount
-                divs[t.dividendType or "ordinary"] += amount
-                by_payer[payer] += amount
+                # A dividend, ordinary unless typed. A reinvestment is its income row plus the
+                # buy, which carries none (S2.5): its income is counted here, once.
+                divs[t.dividendType or "ordinary"] += t.amount
+                by_payer[payer] += t.amount
     return Income(
         interest=sorted(((k, v) for k, v in interest.items() if v), key=lambda x: -x[1]),
         # Qualified dividends are part of ordinary dividends (1099-DIV box 1a includes 1b).

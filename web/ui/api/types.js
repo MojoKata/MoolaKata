@@ -4735,6 +4735,7 @@
  * @property {number} receipts
  * @property {Access} access
  * @property {(string | null)} [figuresFixed]
+ * @property {(string | null)} [reinvestmentId]
  * @property {number} version
  */
 

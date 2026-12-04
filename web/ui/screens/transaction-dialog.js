@@ -350,9 +350,15 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                   onClick=${async () => {
                     if (!t || !draft) return;
                     const withStock = ['assign', 'exercise'].includes(txn.kind);
+                    // A typed reinvestment is its income and the buy: deleting either deletes
+                    // both (S2.4.8, S2.5).
+                    const reinvested = txn.reinvestmentId ||
+                      (txn.kind === 'reinvest' && !txn.imported);
                     const sure = await confirmAction({
                       title: withStock
                         ? 'Delete this transaction and its stock trade?'
+                        : reinvested
+                        ? 'Delete the reinvestment and its income?'
                         : 'Delete this transaction?',
                     });
                     if (!sure) return;

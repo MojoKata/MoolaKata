@@ -21,7 +21,6 @@ from ..store.entities.taxes import (
     TaxBookFiler,
     TaxDependentAccount,
 )
-from . import books
 
 CLAIMS = ("qualifying child", "qualifying relative")
 CHILD_AGE = 19  # a qualifying child is under 19, or under 24 and a full-time student
@@ -276,17 +275,13 @@ def unearned(s: Session, accounts: list[Account], year: int, gains: Decimal) -> 
             select(Transaction).where(
                 Transaction.accountId.in_(ids),
                 Transaction.deleted == false(),
-                Transaction.kind.in_(("interest", "dividend", "reinvest", "capital-gain")),
+                # A reinvestment's income is its income row; the buy carries none (S2.5).
+                Transaction.kind.in_(("interest", "dividend", "capital-gain")),
                 Transaction.date >= first,
                 Transaction.date <= last,
-                books.income_once(),
             )
         ):
-            if t.kind == "reinvest":
-                # A reinvestment typed is a dividend all the same, untyped ones too.
-                if t.dividendType != "return-of-capital":
-                    total -= t.amount
-            elif not (t.kind == "dividend" and t.dividendType == "return-of-capital"):
+            if not (t.kind == "dividend" and t.dividendType == "return-of-capital"):
                 total += t.amount
     return total + max(gains, ZERO)
 
