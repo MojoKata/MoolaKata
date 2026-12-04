@@ -53,6 +53,18 @@ def _cat(c, name):
         ({"people": []}, "people", "people-missing", "Who it is for."),
         ({"cost": "-0.01"}, "cost", "amount-invalid", "Zero or more."),
         ({"occasion": "birthday"}, "occasionYear", "year-missing", "The year of the occasion."),
+        (
+            {"occasion": "birthday", "occasionYear": 1899},
+            "occasionYear",
+            "year-invalid",
+            "A year from 1900 to 2126.",
+        ),
+        (
+            {"occasion": "birthday", "occasionYear": 2127},
+            "occasionYear",
+            "year-invalid",
+            "A year from 1900 to 2126.",
+        ),
     ],
 )
 def test_a_gifts_description_status_people_cost_and_year_are_refused_at_their_field(
@@ -61,6 +73,15 @@ def test_a_gifts_description_status_people_cost_and_year_are_refused_at_their_fi
     lisa = person(jane)
     refused(make(jane, "Gift", **{"people": [lisa["id"]], "description": "Kite", **fields}),
             field, code, words)  # fmt: skip
+
+
+def test_a_gifts_year_runs_from_1900_to_a_hundred_years_on(jane):
+    """S7.8.1, R3.11: a gift's year is one from 1900 to a hundred years from this one (2026),
+    each bound itself."""
+    lisa = person(jane)
+    for year in (1900, 2126):
+        g = gift(jane, people=[lisa["id"]], occasion="birthday", occasionYear=year)
+        assert g["occasionYear"] == year
 
 
 def test_a_gift_links_a_purchase_that_is_there_and_keeps_its_category(jane):

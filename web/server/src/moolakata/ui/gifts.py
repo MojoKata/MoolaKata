@@ -456,8 +456,11 @@ def _check_gift(
         e.append(FieldError("people", "people-missing", "Who it is for."))
     if body.cost is not None and body.cost < 0:
         e.append(FieldError("cost", "amount-invalid", "Zero or more."))
+    last = clock.today().year + 100  # a gift's year (S7.8.1)
     if body.occasion and not body.occasionYear:
         e.append(FieldError("occasionYear", "year-missing", "The year of the occasion."))
+    elif body.occasion and not 1900 <= body.occasionYear <= last:
+        e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
     link = (body.link or "").strip()
     if link and (why := webaddress.why_not(link)):
         e.append(FieldError("link", "link-invalid", why))
