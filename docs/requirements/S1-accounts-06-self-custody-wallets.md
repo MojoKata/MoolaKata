@@ -88,7 +88,8 @@
       7. **A reorganised chain**: a recorded transaction that the explorer or node no longer
          has is never deleted silently. Once two reads in a row miss it, it is marked *no
          longer on the chain* and the owner alerted, to keep or delete it; a transaction kept
-         stays kept.
+         stays kept. One that reappears, in another block, is unmarked and keeps the moment
+         and date it was first recorded with.
    3. The form **refuses anything that looks like a private key or seed phrase** (WIF, 64
       hex digits, 12 or 24 BIP-39 words in a row with any one of them mistyped or not, an
       extended private key such as an xprv), says why, and never stores or logs it. A

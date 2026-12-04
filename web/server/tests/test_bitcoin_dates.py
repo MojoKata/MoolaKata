@@ -150,6 +150,28 @@ def test_a_recorded_moment_stays_when_a_later_read_has_another(server, jane):
     assert (row.confirmedAt, row.date) == (AT, JAN1)
 
 
+def test_one_back_on_the_chain_after_a_reorganisation_keeps_its_first_moment(server, jane):
+    """S1.6.2.7: a transaction two reads missed is marked off the chain; back on it, mined in
+    another block days later, it is unmarked and keeps the moment and date it was first
+    recorded with, and is not recorded again."""
+    w = _wallet(jane)
+    got = sources.Tx("b" * 64, AT, 5_000, 0)
+    later = sources.Tx("b" * 64, AT + dt.timedelta(days=2), 5_000, 0)
+
+    def read(*txs) -> int:
+        with server.db.tx(unscoped="test: a read") as s:
+            made = sync.record(s, w, list(txs))
+            sync.mark_gone(s, w, list(txs))
+            return made
+
+    assert read(got) == 1
+    assert read() == read() == 0
+    assert _rows(server, w)["btc:" + "b" * 64].offChainAt is not None, "two misses: marked"
+    assert read(later) == 0
+    [row] = _rows(server, w).values()
+    assert (row.offChainAt, row.confirmedAt, row.date) == (None, AT, JAN1)
+
+
 def test_a_read_gives_moments_to_its_own_wallets_records_only(server, jane):
     """Two users' wallets in one transaction, both recorded without its moment: a read of one
     gives it to that wallet's record and leaves the other user's to their own read."""
