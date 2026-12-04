@@ -248,11 +248,13 @@ def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved · projections recompute when opened")', problems)
     c = their_client(h, "ada")
-    figures = c.get("/ui/api/assumptions").json()["figures"]
+    view = c.get("/ui/api/assumptions").json()
     c.close()
+    figures = view["figures"]
     assert (figures["inflation"], figures["educationInflation"]) == (2.8, 4.5)
     assert figures["bitcoinModel"] == other
-    first = next(iter(figures["classes"].values()))
+    # The screen's first row is the view's first class; the figures are keyed, not ordered.
+    first = figures["classes"][view["classes"][0][0]]
     assert (first["return"], first["volatility"]) == (6.5, 14)
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
