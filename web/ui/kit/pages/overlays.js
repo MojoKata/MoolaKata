@@ -84,8 +84,10 @@ export default function OverlaysPage() {
     <${Page} title="Dialogs, menus and the rest" about=${html`A dialog traps the focus and gives
       it back when it closes; one opened from another opens over it, the one beneath waiting.
       A dialog holding changes asks before Escape, ✕ or Cancel lose them. The question before
-      a delete has No focused. A menu opens under its button and gives the focus back. A toast
-      says what happened; a tooltip shows on the pointer and on the focus.`}
+      a delete has No focused. A dialog is marked data-ready once it hears keys: a key sent
+      sooner is lost, so what drives it waits for the mark. A menu opens under its button and
+      gives the focus back. A toast says what happened; a tooltip shows on the pointer and on
+      the focus.`}
       keys=${[
         [
           'Escape',

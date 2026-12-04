@@ -244,7 +244,13 @@ export function Dialog(
     };
     // On the document: a button that disables while it works drops the focus to the body.
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    // Ready from here: this effect runs after the dialog is drawn, and a key sent before the
+    // listener is attached is lost, so what drives the dialog (a test) waits for this mark.
+    el.setAttribute('data-ready', '');
+    return () => {
+      el.removeAttribute('data-ready');
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
   const [saving, setSaving] = useState(false);
   // Save from the question: saved, the dialog closes as its save closes it; refused or asking

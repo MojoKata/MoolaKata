@@ -264,10 +264,9 @@ TOP_DIALOG = ".dialog-layer:not([inert]) .dialog"
 
 def press_in_dialog(page, key: str) -> None:
     """Press `key` in the dialog on top once it hears keys. A dialog listens for them from an
-    effect Preact runs after drawing it (on a timer after the next frame), the same one that
-    puts the focus in it: a key pressed as it appears may come first and be nobody's, so the
-    focus inside it is waited for. (See GH #770)"""
-    page.locator(f"{TOP_DIALOG} :focus").wait_for(state="attached")
+    effect Preact runs after drawing it (on a timer after the next frame): a key sent before
+    then is lost, so its mark that it listens (data-ready) is waited for. (See GH #770)"""
+    page.locator(f"{TOP_DIALOG}[data-ready]").wait_for(state="attached")
     page.keyboard.press(key)
 
 

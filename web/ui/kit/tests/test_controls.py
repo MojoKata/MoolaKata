@@ -93,6 +93,54 @@ def test_a_dialog_asks_before_its_changes_go_and_gives_the_focus_back(page, kit)
     expect(opener).to_be_focused()
 
 
+# Each timer of the page's runs window.__mkLate ms later than asked, from when a test sets it:
+# a busy runner's page, whose effects run late.
+LATE = """(() => {
+  const later = window.setTimeout.bind(window);
+  window.setTimeout = (f, ms, ...a) => later(f, (ms || 0) + (window.__mkLate || 0), ...a);
+})();"""
+
+
+def test_a_dialog_is_marked_ready_once_it_hears_keys(page, kit):
+    """data-ready says the dialog listens (S12.15): an Escape before it is lost, one after it
+    closes the dialog. Its effect runs late here, as on a busy runner."""
+    page.add_init_script(LATE)
+    open_page(page, kit, "overlays")
+    page.evaluate("window.__mkLate = 400")
+    page.click("[data-demo='dialog'] button")
+    dialog = page.locator(".dialog")
+    expect(dialog.locator("#f-note")).to_be_visible()
+    assert dialog.get_attribute("data-ready") is None, "drawn, not yet listening"
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_attribute("data-ready", "")
+    idle(0.5, why="the Escape sent before it listened is lost: the dialog stays", page=page)
+    expect(dialog).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+
+def test_a_dialog_with_nothing_to_focus_is_marked_ready_too(page, kit):
+    open_page(page, kit, "overlays")
+    page.evaluate(
+        """async () => {
+          const { html } = await import('../html.js');
+          const { Dialog, openDialog } = await import('../dialog.js');
+          const Bare = ({ close }) => html`
+            <${Dialog} title="Nothing to focus" close=${close} footer=${null}>
+              <p>Words only.</p>
+            </${Dialog}>`;
+          openDialog(Bare, {});
+        }"""
+    )
+    dialog = page.locator(".dialog", has_text="Nothing to focus")
+    expect(dialog).to_have_attribute("data-ready", "")
+    assert page.evaluate("document.querySelector('.dialog').contains(document.activeElement)") is (
+        False
+    ), "nothing in it took the focus"
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+
 def test_the_question_before_a_delete_has_no_as_its_default(page, kit):
     open_page(page, kit, "overlays")
     page.click("[data-demo='confirm'] button")
