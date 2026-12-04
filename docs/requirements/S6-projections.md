@@ -62,8 +62,10 @@
 3. **Assumptions**, kept once per user in **Profile › Assumptions**: expected return and
    volatility for each asset class (US stocks, international stocks, bonds, cash, crypto,
    real estate, metals), general inflation (2.5% by default) and education inflation (5% by
-   default). Every projection uses them unless it overrides a figure (an asset class's return
-   or volatility, or inflation; a blank one follows the assumptions), so the user's
+   default). The shipped figures stand until the user saves their own; a save holds every
+   figure, each checked, and what is saved is read as saved, never filled in from the shipped
+   ones (R3.11). Every projection uses them unless it overrides a figure (an asset class's
+   return or volatility, or inflation; a blank one follows the assumptions), so the user's
    projections and the payoff planner (S6.10) agree with each other. Fees per projection.
    1. **Bitcoin models.** For the bitcoin in what a projection is built on, the user can choose
       a published model in place of the crypto assumption, in Profile › Assumptions or per
