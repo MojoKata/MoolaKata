@@ -1,6 +1,6 @@
 """One person, once (requirements S10.10.3): a person added under a name already here, ignoring
-case, is refused at the name, unless both have birth years and they differ; the refusal says
-who it is and whether the caller sees them."""
+case, is refused at the name, unless both have birth years and they differ; the refusal names
+who it is."""
 
 import pytest
 from conftest import make_user, sign_in
@@ -9,8 +9,6 @@ from test_people import T0, add
 
 from moolakata import clock
 from moolakata.errors import Problem
-from moolakata.store.entities.users import User
-from moolakata.ui.deps import Caller
 from moolakata.ui.gifts import refuse_clash
 
 
@@ -37,49 +35,23 @@ def test_a_name_already_here_is_refused_at_the_name_unless_birth_years_tell_them
     assert other.status_code == 200, other.text
 
 
-def test_the_clash_refusal_names_the_person_and_whether_the_caller_sees_them(server, two):
-    """The refusal's own words and the person it carries: one the caller sees is only named;
-    one kept private from them says how to go on (Ask to share, or both birth years)."""
+def test_the_clash_refusal_names_the_person_alone_whether_or_not_the_caller_sees_them(server, two):
+    """S10.10.3: the refusal is the name's, at the name, the same for a person the caller sees
+    and one kept private from them: nothing more of them, the dialog asking `/persons/clash`
+    who it is."""
     jane, john = two
-    seen = add(jane, "Sam Doe", "male")
-    hidden = add(jane, "Ruth Doe", private=True)
+    add(jane, "Sam Doe", "male")
+    add(jane, "Ruth Doe", private=True)
     john_id = john.get("/ui/api/session").json()["user"]["id"]
     with server.db.read(user=john_id) as s:
-        c = Caller(s.get(User, john_id), None, False)
         found = {}
         for name in ("sam doe", "RUTH DOE"):
             with pytest.raises(Problem) as e:
-                refuse_clash(s, c, name, None)
+                refuse_clash(s, name, None)
             found[name] = e.value
-    p = found["sam doe"]
-    assert (p.status, p.code, p.detail) == (409, "person-exists", "Sam Doe is already here.")
-    assert [(x.field, x.code, x.message) for x in p.errors] == [
-        ("name", "person-exists", "Sam Doe is already here.")
-    ]
-    assert p.extra == {
-        "person": {
-            "id": seen["id"],
-            "name": "Sam Doe",
-            "visible": True,
-            "private": False,
-            "createdBy": "Jane",
-        }
-    }
-    p = found["RUTH DOE"]
-    assert (p.status, p.code, p.detail) == (
-        409,
-        "person-exists",
-        "Ruth Doe is already here. Ask to share them, or give both birth years to tell them apart.",
-    )
-    assert [(x.field, x.code, x.message) for x in p.errors] == [
-        ("name", "person-exists", "Ruth Doe is already here.")
-    ]
-    assert p.extra == {
-        "person": {
-            "id": hidden["id"],
-            "name": "Ruth Doe",
-            "visible": False,
-            "private": True,
-            "createdBy": "Jane",
-        }
-    }
+    for name, p in (("Sam Doe", found["sam doe"]), ("Ruth Doe", found["RUTH DOE"])):
+        words = f"{name} is already here."
+        assert (p.status, p.code, p.detail, p.extra) == (409, "person-exists", words, {})
+        assert [(x.field, x.code, x.message) for x in p.errors] == [
+            ("name", "person-exists", words)
+        ]

@@ -7,6 +7,7 @@ import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy import false, select, update
 from sqlalchemy.orm import Session
@@ -68,17 +69,21 @@ def _rank(perms: access.Perms) -> tuple[bool, bool]:
     return perms.mine, perms.writable
 
 
-def plan_by_id(s: Session, user_id: str, plan_id: str, need: str = "read") -> Plan:
-    """`need`: *read*, *write*, or a permission's name (deleting it: *deletable*)."""
+def plan_by_id(
+    s: Session, user_id: str, plan_id: str, need: Literal["read", "write", "delete"] = "read"
+) -> Plan:
+    """A plan the user reads, refused unless they may do what they `need` with it: change it
+    (and its occasions) as its owner or through a share to change, delete it as its owner."""
     from ..errors import Problem
 
     perms = access.perms(s, GiftPlan, plan_id, user_id)
     gp = s.get(GiftPlan, plan_id) if perms is not None else None
     if gp is None:
         raise Problem(404, "not-found", "Not found")
-    want = {"read": None, "write": "writable"}.get(need, need)
-    if want is not None and not getattr(perms, want):
+    if need == "write" and not perms.writable:
         raise Problem(403, "read-only", "This gift plan is shared with you to read.")
+    if need == "delete" and not perms.deletable:
+        raise Problem(403, "owner-only", "Only the gift plan's owner can delete it.")
     return Plan(gp, *_whom(s, user_id, gp), perms)
 
 
@@ -178,8 +183,10 @@ def dates_in(
             if day is not None:
                 key = f"holiday:{o.holiday}"
                 out.append(Date(key, holidays.label(o.holiday), day, o.budget, "holiday"))
+        elif o.year and year < o.year:
+            continue  # dated from the year it began on, as the wedding is (S7.7.1)
         else:
-            label = o.name or ("Anniversary" if o.kind == "anniversary" else "Occasion")
+            label = o.name or "Anniversary"  # a custom occasion always has a name
             out.append(
                 Date(
                     f"occasion:{o.id}",
@@ -291,14 +298,20 @@ def what_is_missing(u: Upcoming) -> str:
 
 
 def gift_day(g: Gift, s: Session) -> int | None:
-    """The year a gift's spending counts in: its occasion's, else its purchase's."""
+    """The year a gift's spending counts in: its occasion's, else its purchase's (S7.8.4). The
+    gift's own, the same for whoever reads it: its purchase's date read as the server, as the
+    gift shows it to a reader its account isn't shared with (S7.8.5)."""
     if g.occasionYear:
         return g.occasionYear
     if g.transactionId:
+        from ..store import scoping
         from ..store.entities.accounts import Transaction
 
-        t = s.get(Transaction, g.transactionId)
-        return t.date.year if t else None
+        q = select(Transaction.date).where(
+            Transaction.id == g.transactionId, Transaction.deletedAt.is_(None)
+        )
+        day = s.execute(scoping.unscoped(q, "the year a gift's purchase counts in")).scalar()
+        return day.year if day else None
     return None
 
 
@@ -360,11 +373,8 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
     for plan in s.scalars(
         select(EducationPlan)
         .join(Account, Account.id == EducationPlan.accountId)
-        .where(
-            Account.ownerId == user_id,
-            Account.deleted == false(),
-            EducationPlan.deleted == false(),
-        )
+        # A 529's plan is never deleted alone: it goes with its account.
+        .where(Account.ownerId == user_id, Account.deleted == false())
     ):
         if me is not None and plan.beneficiaryId == me.personId:
             continue
@@ -430,11 +440,21 @@ def delete_person(s: Session, p: Person, by: str) -> None:
         )
     )
     whom = people_of_gifts(s, [x.giftId for x in links])
+    # Every user's ideas and planned gifts for them, whoever's, as their plans: read and
+    # marked as the server, since the deleter's session reads only their own and their shares'.
+    from ..store import scoping
+
+    q = select(Gift.id).where(
+        Gift.id.in_(list(whom)), Gift.deletedAt.is_(None), Gift.status.in_(NOT_YET)
+    )
+    going = set(s.scalars(scoping.unscoped(q, "every user's gifts for a deleted person")))
+    alone = [g for g in going if whom[g] == [p.id]]
+    s.execute(
+        update(Gift)
+        .where(Gift.id.in_(alone))
+        .values(deletedAt=now, deletedById=by, version=Gift.version + 1, updatedAt=now)
+        .execution_options(synchronize_session=False)
+    )
     for x in links:
-        g = s.get(Gift, x.giftId)
-        if g is None or g.deleted or g.status not in NOT_YET:
-            continue
-        if whom[g.id] == [p.id]:
-            g.mark_deleted(by, now)
-        else:
+        if x.giftId in going and x.giftId not in alone:
             x.mark_deleted(by, now)

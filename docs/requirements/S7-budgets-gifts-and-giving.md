@@ -231,9 +231,10 @@
 7. **Gift plans and occasions.** People are the household's (S10.10). On the Gifts screen
    each user keeps a **gift plan** for each person they give to or receive from:
    1. **A gift plan has** its person, the **holidays** they get gifts for, **anniversaries**
-      other than a wedding (each with its own date), a yearly **gift budget** or one per
-      occasion, a reminder lead time (14 days by default), and notes (sizes, likes, what
-      they already have). The person's **birthday**, their **wedding anniversary** (the start
+      other than a wedding (each with its own date, a day its month has, 29 February among
+      them, and the year it began when known: it is no date of theirs before that year), a
+      yearly **gift budget** or one per occasion, a reminder lead time (14 days by default),
+      and notes (sizes, likes, what they already have). The person's **birthday**, their **wedding anniversary** (the start
       of a *spouse* relationship) and their relation to the user (*your granddaughter*,
       S10.10.5) come from the person; the plan holds the birthday's and the wedding
       anniversary's budgets as it holds each holiday's and anniversary's. A plan's budget for
@@ -251,9 +252,9 @@
       on the Dashboard (*Lisa's birthday in 9 days, no gift yet*), and an occasion entering
       its lead time raises an alert (S12.11).
 8. **Gifts.**
-   1. **A gift** is for one or more people and an occasion (and its year): a description, a
-      **status** (*idea*, *planned*, *bought*, *given*, or *received* for a gift to the
-      user, S7.8.3), its cost, where it was bought, a link
+   1. **A gift** is for one or more people and an occasion (and its year, from 1900 to a
+      hundred years on): a description, a **status** (*idea*, *planned*, *bought*, *given*,
+      or *received* for a gift to the user, S7.8.3), its cost, where it was bought, a link
       (a web address, `http://` or `https://` and a host, up to 2,000 characters), notes, and
       receipts (S9). A cost is linked to its transaction, which needs write on its
       account and is recorded in Activity, or typed. One purchase can be split across several
@@ -264,8 +265,10 @@
       whom it came from, its occasion what it was for, and it has a **thank-you sent** tick,
       which no other status has.
    4. **History**: per person, what was given in past years (so it isn't given twice) and
-      the spending per year against their budget (S7.7.1). Per year: gift spending by person,
-      everyone it was spent on with a row, and by occasion. Gift transactions are categorised *Gifts* in budgets (S7.2).
+      the spending per year against their budget (S7.7.1). A gift's year is its occasion's,
+      else its purchase's, the same for whoever reads it; one given with neither has none,
+      and is named without one. Per
+      year: gift spending by person, everyone it was spent on with a row, and by occasion. Gift transactions are categorised *Gifts* in budgets (S7.2).
    5. **Privacy**: gift plans and gifts are their owner's alone. A user may share a gift
       plan (with its gifts) with another user or group, read or write, so a couple plans
       their children's gifts together. A gift for a person who is a user is **never shown
@@ -277,7 +280,8 @@
       they never reach the other server.
    6. **A deleted person**: gifts bought, given or received stay, still count in past
       spending, and show the person as *Lisa (deleted)* (R3.10). Ideas and planned gifts
-      for that person alone are deleted with them; a shared idea loses only that person.
+      for that person alone are deleted with them, whoever's they are; a shared idea loses
+      only that person.
    7. **Gift-tax flag**: money given to one person in a year (cash gifts, and 529
       contributions to any of the user's 529s, whether or not the beneficiary has a gift
       plan, a five-year election counted as S1.8.2 spreads it) above the

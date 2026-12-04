@@ -3,6 +3,7 @@ and those received, the occasions coming up, spending by person, occasion and ye
 person's history, and the gift-tax flag. Gift plans and gifts are their owner's alone unless a
 plan is shared; a gift for the viewer is never shown to them."""
 
+import calendar
 import datetime as dt
 from decimal import Decimal
 from typing import Literal
@@ -12,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, gifts, people, receipts, webaddress
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..gifts import holidays
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
@@ -106,9 +107,17 @@ def _next(
     )
 
 
+def occasion_label(o: Occasion) -> str:
+    """What the plan calls an occasion: a holiday by its name, an anniversary with none
+    "Anniversary", any other by its name (S7.7.1)."""
+    return holidays.label(o.holiday) if o.kind == "holiday" else (o.name or "Anniversary")
+
+
 def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
     nxt = None
-    for y in (today.year, today.year + 1):
+    # One that begins in a later year is first dated then (S7.7.1).
+    first = max(today.year, o.year or today.year)
+    for y in (first, first + 1):
         if o.kind == "holiday":
             d = holidays.date_of(o.holiday, y)
         else:
@@ -116,7 +125,6 @@ def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
         if d is not None and d >= today:
             nxt = d
             break
-    label = holidays.label(o.holiday) if o.kind == "holiday" else (o.name or "Anniversary")
     return OccasionOut(
         id=o.id,
         kind=o.kind,
@@ -126,7 +134,7 @@ def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
         day=o.day,
         year=o.year,
         budget=o.budget,
-        label=label,
+        label=occasion_label(o),
         next=nxt,
         version=o.version,
     )
@@ -135,10 +143,9 @@ def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
 def _remote(s, u: User) -> RemoteUser:
     from ..store.entities.links import Link
 
+    # A linked server's user is offered only while its link holds (S10.3.3).
     link = s.get(Link, u.linkId)
-    return RemoteUser(
-        id=u.id, name=u.displayName, server=(link.peerName or link.address or "") if link else ""
-    )
+    return RemoteUser(id=u.id, name=u.displayName, server=link.peerName or link.address or "")
 
 
 def plans_view(s, c: Caller) -> list[GiftPlanRow]:
@@ -152,12 +159,14 @@ def plans_view(s, c: Caller) -> list[GiftPlanRow]:
     for g, ps in seen:
         if g.status not in gifts.SPENT:
             continue
-        y = gifts.gift_day(g, s) or 0
+        y = gifts.gift_day(g, s)
         for pid in ps:
             if y == today.year and g.cost:
                 spent[pid] = spent.get(pid, Decimal(0)) + g.cost / max(len(ps), 1)
-            if g.status == "given" and y >= last.get(pid, (0, ""))[0]:
-                last[pid] = (y, f"{g.description}, {y}")
+            # One given with no year (no occasion, no purchase) is named alone, and any given
+            # in a year is later (S7.8.4).
+            if g.status == "given" and (y or 0) >= last.get(pid, (0, ""))[0]:
+                last[pid] = (y or 0, f"{g.description}, {y}" if y else g.description)
     out = []
     for x in plans:
         gp, pid = x.plan, x.personId
@@ -203,45 +212,28 @@ def check_person_fields(body) -> dict:
     year = clock.today().year
     if body.birthYear is not None and not year - 120 <= body.birthYear <= year:
         e.append(FieldError("birthYear", "year-invalid", "A year of birth."))
-    died = getattr(body, "diedOn", None)
+    died = body.diedOn
     if died is not None and (
         died > clock.today() or (body.birthYear is not None and died.year < body.birthYear)
     ):
         e.append(FieldError("diedOn", "died-on-invalid", "A day since their birth, not ahead."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return {
         "name": name,
         "sex": body.sex,
         "birthMonth": body.birthMonth,
         "birthDay": body.birthDay,
         "birthYear": body.birthYear,
-        "diedOn": getattr(body, "diedOn", None),
+        "diedOn": died,
     }
 
 
-def refuse_clash(s, c: Caller, name: str, birth_year: int | None, exclude=None) -> None:
-    """One person, once (S10.10.3): a name already here shows that person instead."""
+def refuse_clash(s, name: str, birth_year: int | None, exclude=None) -> None:
+    """One person, once (S10.10.3): a name already here is refused at the name; the dialog
+    asks `/persons/clash` who it is, and shows that person instead."""
     other = people.clash(s, name, birth_year, exclude)
-    if other is None:
-        return
-    seen = access.perms(s, Person, other.id, c.id) is not None
-    raise Problem(
-        409,
-        "person-exists",
-        f"{other.name} is already here."
-        + ("" if seen else " Ask to share them, or give both birth years to tell them apart."),
-        [FieldError("name", "person-exists", f"{other.name} is already here.")],
-        extra={
-            "person": {
-                "id": other.id,
-                "name": other.name,
-                "visible": seen,
-                "private": other.private,
-                "createdBy": other.creator,
-            }
-        },
-    )
+    if other is not None:
+        raise refuse("name", "person-exists", f"{other.name} is already here.", 409)
 
 
 def _one(s, c: Caller, plan_id: str) -> GiftPlanRow:
@@ -330,7 +322,7 @@ class GiftOut(Model):
 NOT_SHARED = "an account not shared"
 
 
-def _paid(s, t_id: str | None, viewer: str) -> Paid | None:
+def _paid(s, t_id: str | None) -> Paid | None:
     """What a gift was paid with; an account the viewer can't see is named as such, and its
     transaction is left out (S11.5.2): its date and amount read as the server, as the gift
     shows them."""
@@ -348,14 +340,18 @@ def _paid(s, t_id: str | None, viewer: str) -> Paid | None:
     )
     if t is None:
         return None
-    a = s.get(Account, t.accountId)
-    full = s.get(Transaction, t_id) if a is not None else None
-    if a is None or full is None:
+    # A transaction is seen as its account is (schema.md §7), so with it, its account.
+    full = s.get(Transaction, t_id)
+    if full is None:
         return Paid(
             transactionId=None, date=t.date, amount=t.amount, payee=None, accountName=NOT_SHARED
         )
     return Paid(
-        transactionId=t_id, date=t.date, amount=t.amount, payee=full.payee, accountName=a.name
+        transactionId=t_id,
+        date=t.date,
+        amount=t.amount,
+        payee=full.payee,
+        accountName=s.get(Account, t.accountId).name,
     )
 
 
@@ -384,7 +380,7 @@ def _gift_out(s, c: Caller, g: Gift, ps: list[str]) -> GiftOut:
         description=g.description,
         status=g.status,
         cost=g.cost,
-        paid=_paid(s, g.transactionId, c.id),
+        paid=_paid(s, g.transactionId),
         store=g.store,
         link=g.link,
         notes=g.notes,
@@ -446,13 +442,21 @@ def _check_gift(
         e.append(FieldError("people", "people-missing", "Who it is for."))
     if body.cost is not None and body.cost < 0:
         e.append(FieldError("cost", "amount-invalid", "Zero or more."))
+    last = clock.today().year + 100  # a gift's year (S7.8.1)
     if body.occasion and not body.occasionYear:
         e.append(FieldError("occasionYear", "year-missing", "The year of the occasion."))
+    elif body.occasion and not 1900 <= body.occasionYear <= last:
+        e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
+    # A field the gift doesn't have is refused at it, never taken and dropped (R3.11): a year
+    # is its occasion's, a thank-you a received gift's (S7.8.3).
+    if body.occasionYear is not None and not body.occasion:
+        e.append(FieldError("occasionYear", "not-of-kind", "A year comes with an occasion."))
+    if body.thankYou and body.status != "received":
+        e.append(FieldError("thankYou", "not-of-kind", "Only a gift received has a thank-you."))
     link = (body.link or "").strip()
     if link and (why := webaddress.why_not(link)):
         e.append(FieldError("link", "link-invalid", why))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     # Someone the caller sees, a gift plan they see is for, or one the gift already names,
     # seen or not (R3.14).
     planned = {x.personId for x in gifts.visible_plans(s, c.id)} | set(kept or [])
@@ -467,7 +471,7 @@ def _check_gift(
         access.account(s, c.id, t.accountId, "write")
     return {
         "occasion": body.occasion or None,
-        "occasionYear": body.occasionYear if body.occasion else None,
+        "occasionYear": body.occasionYear,
         "description": desc,
         "status": body.status,
         "cost": body.cost,
@@ -476,7 +480,7 @@ def _check_gift(
         "link": link or None,
         "notes": body.notes or None,
         "cash": body.cash,
-        "thankYou": body.thankYou and body.status == "received",
+        "thankYou": body.thankYou,
     }
 
 
@@ -496,9 +500,9 @@ def _set_people(s, g: Gift, ids_: list[str], user_id: str) -> None:
             gp.restore()
 
 
-def _categorise(s, t_id: str | None) -> None:
+def _categorise(s, t_id: str) -> None:
     """A gift's purchase goes under Gifts in budgets (S7.8.4), unless already categorised."""
-    t = s.get(Transaction, t_id) if t_id else None
+    t = s.get(Transaction, t_id)
     if t is None or t.categoryId:
         return
     cat = s.scalars(select(Category).where(Category.builtIn == "gifts")).first()
@@ -719,8 +723,7 @@ def _plan_values(body: PlanRecord) -> dict:
             e.append(FieldError(k, "amount-invalid", "Zero or more."))
     if not 0 <= body.leadDays <= 120:
         e.append(FieldError("leadDays", "lead-invalid", "0 to 120 days."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     return {
         **{k: getattr(body, k) for k in PLAN_BUDGETS},
         "leadDays": body.leadDays,
@@ -762,7 +765,7 @@ def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
 
 def _plan_delete(ctx, gp: GiftPlan) -> None:
     """The caller's own plan; the person stays (S10.10), its occasions go with it."""
-    gifts.plan_by_id(ctx.s, ctx.caller.id, gp.id, "deletable")
+    gifts.plan_by_id(ctx.s, ctx.caller.id, gp.id, "delete")
     gp.mark_deleted(ctx.caller.id)
 
 
@@ -773,21 +776,30 @@ def _occasion_values(body: OccasionRecord) -> dict:
         if body.holiday not in holidays.HOLIDAYS:
             e.append(FieldError("holiday", "holiday-invalid", "One of the holidays."))
     else:
-        if not (body.month and body.day and 1 <= body.month <= 12 and 1 <= body.day <= 31):
+        if not (body.month and body.day and 1 <= body.month <= 12):
             e.append(FieldError("month", "date-invalid", "A month and a day."))
+        # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
+        elif not 1 <= body.day <= calendar.monthrange(2000, body.month)[1]:
+            e.append(FieldError("day", "day-invalid", "A day its month has."))
         if body.kind == "custom" and not (body.name or "").strip():
             e.append(FieldError("name", "name-missing", "What the occasion is."))
     if body.budget is not None and body.budget < 0:
         e.append(FieldError("budget", "amount-invalid", "Zero or more."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    # A field the occasion's kind doesn't have is refused at it, never taken and dropped
+    # (R3.11): a holiday is its key alone, a dated occasion never one (S7.7.1).
+    e += [
+        FieldError(f, "not-of-kind", "This kind of occasion doesn't have it.")
+        for f in (("name", "month", "day", "year") if holiday else ("holiday",))
+        if getattr(body, f) not in (None, "")
+    ]
+    refuse_all(e)
     return {
         "kind": body.kind,
-        "name": None if holiday else ((body.name or "").strip() or None),
-        "holiday": body.holiday if holiday else None,
-        "month": None if holiday else body.month,
-        "day": None if holiday else body.day,
-        "year": None if holiday else body.year,
+        "name": (body.name or "").strip() or None,
+        "holiday": body.holiday,
+        "month": body.month,
+        "day": body.day,
+        "year": body.year,
         "budget": body.budget,
     }
 
@@ -826,11 +838,10 @@ def _occasion_delete(ctx, o: Occasion) -> None:
     key = f"occasion:{o.id}"
     planned = list(ctx.s.scalars(select(Gift).where(Gift.occasion == key, Gift.deleted == false())))
     if planned:
-        label = o.name or "this occasion"
         n = len(planned)
         ctx.ask(
             "occasion-gifts",
-            f"{n} gift{'s are' if n > 1 else ' is'} planned for {label}: "
+            f"{n} gift{'s are' if n > 1 else ' is'} planned for {occasion_label(o)}: "
             f"{'they become ideas' if n > 1 else 'it becomes an idea'}, with no occasion.",
         )
         for g in planned:

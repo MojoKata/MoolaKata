@@ -17,7 +17,9 @@
                          REVIEW.md (how a review is run), mutation-testing.md (S17.5.12),
                          mutation-baseline.md and hardening/mutation/ (the CI baseline and
                          its survivors), external/ (copies of the outside documents the
-                         requirements rest on), mockups/ (MoolaKata-mock.html; check.py,
+                         requirements rest on), relay/ (a relay's brief, batches and
+                         progress, on its work branch only and deleted before that branch's
+                         pull request merges), mockups/ (MoolaKata-mock.html; check.py,
                          which opens its every view; and MoolaKata-app.html, which
                          web/ui/mockup/build.py writes there and git leaves out, S12.9)
    web/
