@@ -60,10 +60,11 @@
          lasting past the alert threshold alerts admins and each wallet's owner (S12.11); its
          message never names an address or an amount.
       6. **What is recorded**: each transaction once, by its txid, once it has **6
-         confirmations** (about an hour); until then it waits. A transaction its owner
-         deleted is not recorded again. Bitcoin received is a **transfer in** of BTC
-         without a basis, to be entered (Taxes lists it as missing) unless it is matched
-         to a transfer out of another of the owner's accounts (S1.7.1);
+         confirmations** (about an hour); until then it waits, as does one whose depth the
+         explorer or node can't report, until a read reports 6 or more (R3.11). A
+         transaction its owner deleted is not recorded again. Bitcoin received is a
+         **transfer in** of BTC without a basis, to be entered (Taxes lists it as missing)
+         unless it is matched to a transfer out of another of the owner's accounts (S1.7.1);
          bitcoin sent is a **transfer out** of what left for others, and its network fee a
          sale of the fee's sats at that day's price beside a fee of the same amount, so the
          cash is unchanged (S8.19). In a transaction others put inputs into too (a coinjoin),

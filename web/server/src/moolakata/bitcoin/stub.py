@@ -15,6 +15,11 @@ class Stub:
 
     def history(self, addresses: list[str]) -> list[Tx]:
         now = clock.now().replace(hour=12, minute=0, second=0, microsecond=0)
+
+        def depth(at: dt.datetime) -> int:
+            # A block about every ten minutes since: each is days deep, and says so (S1.6.2.6).
+            return int((clock.now() - at).total_seconds()) // 600 + 1
+
         out = []
         for a in addresses:
             h = hashlib.sha256(a.encode()).digest()
@@ -22,11 +27,18 @@ class Stub:
                 continue
             sats = (h[1] * 256 + h[2]) * 700 + 1_000_000
             got = now - dt.timedelta(days=60 + h[3] * 5)
-            out.append(Tx(hashlib.sha256(b"in" + h).hexdigest(), got, sats, 0, {a}))
+            out.append(Tx(hashlib.sha256(b"in" + h).hexdigest(), got, sats, 0, {a}, depth(got)))
             if h[4] < 64:
                 fee = 1_420
                 spent = now - dt.timedelta(days=5 + h[5] % 50)
                 out.append(
-                    Tx(hashlib.sha256(b"out" + h).hexdigest(), spent, -(sats // 2) - fee, fee, {a})
+                    Tx(
+                        hashlib.sha256(b"out" + h).hexdigest(),
+                        spent,
+                        -(sats // 2) - fee,
+                        fee,
+                        {a},
+                        depth(spent),
+                    )
                 )
         return out

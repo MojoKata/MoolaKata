@@ -56,7 +56,7 @@ class Tx:
     # source, so a coinjoin it put in no more than it took back has none (S1.6.2.6).
     fee: int = 0
     addresses: set[str] = field(default_factory=set)  # ours it touched
-    confirmations: int | None = None  # None: not known, so taken as deep enough
+    confirmations: int | None = None  # None: not known, so it waits (S1.6.2.6)
 
 
 @dataclass

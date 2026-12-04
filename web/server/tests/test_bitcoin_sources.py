@@ -796,7 +796,8 @@ def test_an_extended_key_is_given_to_the_node_as_its_scripts_two_chains(
 
 # Dev mode's stub wallet source, pinned: the same address gives the same made-up history in every
 # release, so a dev database's wallets don't shift under it (S17.7). Read mid-afternoon, a day's
-# transactions are dated at noon UTC.
+# transactions are dated at noon UTC, each as deep as a block every ten minutes since makes it
+# (26 days, 3 hours and 37 minutes: 3,766 blocks), so a read records them (S1.6.2.6).
 STUB_NOW = dt.datetime(2026, 10, 13, 15, 37, 12, 345678, tzinfo=dt.UTC)
 
 
@@ -806,18 +807,18 @@ def test_the_stub_gives_an_address_the_same_history_every_time(monkeypatch):
     assert Stub().history(["addr27"]) == [
         sources.Tx(
             "10684fb0770b4e1b2f745225a29b1bad98fb0e7cdc86946674eaa29ae56c710e",
-            dt.datetime(2023, 9, 9, **noon), 35_986_700, 0, {"addr27"},
+            dt.datetime(2023, 9, 9, **noon), 35_986_700, 0, {"addr27"}, 162_742,
         ),
         # Half of what it received is spent later, with a fee of 1,420 sats.
         sources.Tx(
             "f6bfbc6948b21c8e324da64d06a3825320463f8497bb41d8e1da0aabe343d08a",
-            dt.datetime(2026, 9, 17, **noon), -17_994_770, 1_420, {"addr27"},
+            dt.datetime(2026, 9, 17, **noon), -17_994_770, 1_420, {"addr27"}, 3_766,
         ),
     ]  # fmt: skip
     assert Stub().history(["addr0"]) == [
         sources.Tx(
             "ad22a7f0a037bbf08d138e0e8c8657e47f9f2549be5e3430fd9f11f902e258f3",
-            dt.datetime(2024, 9, 3, **noon), 41_991_300, 0, {"addr0"},
+            dt.datetime(2024, 9, 3, **noon), 41_991_300, 0, {"addr0"}, 110_902,
         )
     ]  # fmt: skip
     assert Stub().history(["addr1"]) == [], "most addresses received nothing"
@@ -827,7 +828,7 @@ def test_the_stub_gives_an_address_the_same_history_every_time(monkeypatch):
     assert Stub().history(["addr5367"]) == [
         sources.Tx(
             "d1daa1dd4c376fa1912e89d1c52a2c8f29766018085bb9859cf974f43d1adffa",
-            dt.datetime(2024, 3, 12, **noon), 40_163_600, 0, {"addr5367"},
+            dt.datetime(2024, 3, 12, **noon), 40_163_600, 0, {"addr5367"}, 136_102,
         )
     ]  # fmt: skip
 

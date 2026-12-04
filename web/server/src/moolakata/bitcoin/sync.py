@@ -222,8 +222,8 @@ def record(s, account_id: str, txs: list[sources.Tx]) -> int:
     for t in sorted(txs, key=lambda x: x.confirmedAt or dt.datetime.max.replace(tzinfo=dt.UTC)):
         if t.confirmedAt is None or not t.net or f"btc:{t.txid}" in have:
             continue
-        if t.confirmations is not None and t.confirmations < CONFIRMATIONS:
-            continue  # waits until it is deep enough
+        if t.confirmations is None or t.confirmations < CONFIRMATIONS:
+            continue  # waits until a read says it is deep enough (R3.11)
         sent = t.net < 0
         # Sent: what left for others; the fee is a sale of its own (S8.19). In a transaction
         # others put inputs into too (a coinjoin), the wallet's share of the fee is at most

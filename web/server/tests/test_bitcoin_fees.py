@@ -14,9 +14,10 @@ from decimal import Decimal as D
 import pytest
 from conftest import make_user, sign_in
 from edits import make
+from test_bitcoin_sync import deep
 
 from moolakata import clock, ids
-from moolakata.bitcoin import sources, sync
+from moolakata.bitcoin import sync
 from moolakata.store.entities.accounts import Lot, Transaction
 from moolakata.store.entities.prices import Price
 from moolakata.store.repos import ledger as repo
@@ -59,9 +60,9 @@ def test_a_network_fee_is_a_sale_unless_the_book_reads_own_transfers_as_not_taxe
             s.add(Price(instrumentId=btc.id, date=SENT.date(), close=PRICE, source="test"))
             s.flush()
             # Sent: 0.1 BTC, the fee paid on top.
-            sync.record(s, hot, [sources.Tx("a" * 64, SENT, -(10_000_000 + FEE), FEE)])
+            sync.record(s, hot, [deep("a" * 64, SENT, -(10_000_000 + FEE), FEE)])
             if to == "own":
-                sync.record(s, cold, [sources.Tx("a" * 64, SENT, 10_000_000, 0)])
+                sync.record(s, cold, [deep("a" * 64, SENT, 10_000_000, 0)])
                 out = s.query(Transaction).filter_by(accountId=hot, kind="transfer-out").one()
                 into = s.query(Transaction).filter_by(accountId=cold, kind="transfer-in").one()
                 out.transferId, into.transferId = into.id, out.id

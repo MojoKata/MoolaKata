@@ -15,9 +15,10 @@ import pytest
 from conftest import make_user, sign_in
 from edits import change, create, make, new_id, remove, saved
 from sqlalchemy import select
+from test_bitcoin_sync import deep
 
 from moolakata import clock, ids, timezones, user_zones
-from moolakata.bitcoin import sources, sync
+from moolakata.bitcoin import sync
 from moolakata.store.entities.accounts import Lot, Transaction
 from moolakata.store.entities.prices import Price
 from moolakata.store.entities.taxes import TaxBookChange
@@ -27,7 +28,7 @@ from moolakata.store.repos import ledger as repo
 AT = dt.datetime(2027, 1, 1, 6, 30, tzinfo=dt.UTC)  # Dec 31 22:30 Pacific, Jan 1 00:30 Chicago
 DEC31, JAN1 = dt.date(2026, 12, 31), dt.date(2027, 1, 1)
 FEE = 12_000
-SENT = sources.Tx("a" * 64, AT, -(10_000_000 + FEE), FEE)
+SENT = deep("a" * 64, AT, -(10_000_000 + FEE), FEE)
 NOW = dt.datetime(2027, 3, 1, 15, 0, tzinfo=dt.UTC)  # 09:00 in Chicago, 07:00 in Los Angeles
 
 
@@ -130,7 +131,7 @@ def test_an_owner_on_auto_has_the_servers_time_zone(server, jane):
 
 def test_a_read_keeps_the_moment_of_one_recorded_without_it_and_leaves_its_date(server, jane):
     w = _wallet(jane)
-    got = sources.Tx("b" * 64, AT, 5_000, 0)
+    got = deep("b" * 64, AT, 5_000, 0)
     _read(server, w, got)
     with server.db.tx(unscoped="test: recorded before moments were kept") as s:
         row = s.scalars(select(Transaction).where(Transaction.accountId == w)).one()
@@ -144,8 +145,8 @@ def test_a_recorded_moment_stays_when_a_later_read_has_another(server, jane):
     """A transaction's moment, once recorded, stays with its date: a later read with another
     (the transaction mined again in another block) changes neither."""
     w = _wallet(jane)
-    _read(server, w, sources.Tx("b" * 64, AT, 5_000, 0))
-    _read(server, w, sources.Tx("b" * 64, AT + dt.timedelta(minutes=20), 5_000, 0))
+    _read(server, w, deep("b" * 64, AT, 5_000, 0))
+    _read(server, w, deep("b" * 64, AT + dt.timedelta(minutes=20), 5_000, 0))
     row = _rows(server, w)["btc:" + "b" * 64]
     assert (row.confirmedAt, row.date) == (AT, JAN1)
 
@@ -155,8 +156,8 @@ def test_one_back_on_the_chain_after_a_reorganisation_keeps_its_first_moment(ser
     another block days later, it is unmarked and keeps the moment and date it was first
     recorded with, and is not recorded again."""
     w = _wallet(jane)
-    got = sources.Tx("b" * 64, AT, 5_000, 0)
-    later = sources.Tx("b" * 64, AT + dt.timedelta(days=2), 5_000, 0)
+    got = deep("b" * 64, AT, 5_000, 0)
+    later = deep("b" * 64, AT + dt.timedelta(days=2), 5_000, 0)
 
     def read(*txs) -> int:
         with server.db.tx(unscoped="test: a read") as s:
@@ -177,7 +178,7 @@ def test_a_read_gives_moments_to_its_own_wallets_records_only(server, jane):
     gives it to that wallet's record and leaves the other user's to their own read."""
     make_user(server, "bob")
     mine, theirs = _wallet(jane), _wallet(sign_in(server, "bob"))
-    got = sources.Tx("b" * 64, AT, 5_000, 0)
+    got = deep("b" * 64, AT, 5_000, 0)
     _read(server, mine, got)
     _read(server, theirs, got)
     with server.db.tx(unscoped="test: recorded before moments were kept") as s:
@@ -211,8 +212,8 @@ def test_a_move_never_dates_the_past_again(server, jane):
     _read(server, w, SENT)
     saved(_since(jane, "America/New_York", "2027-03-01"))
     assert _dates(server, w) == {"transfer-out": DEC31, "sell": DEC31, "fee": DEC31}
-    late = sources.Tx("b" * 64, AT + dt.timedelta(minutes=5), 5_000, 0)
-    after = sources.Tx("c" * 64, dt.datetime(2027, 3, 1, 14, 0, tzinfo=dt.UTC), 6_000, 0)
+    late = deep("b" * 64, AT + dt.timedelta(minutes=5), 5_000, 0)
+    after = deep("c" * 64, dt.datetime(2027, 3, 1, 14, 0, tzinfo=dt.UTC), 6_000, 0)
     _read(server, w, SENT, late, after)
     rows = _rows(server, w)
     assert rows["btc:" + "a" * 64].date == DEC31, "a read dates nothing again"
@@ -258,9 +259,9 @@ def test_a_move_mid_year_dates_coins_before_it_in_the_old_time_zone_and_after_in
 ):
     _zone(server, jane, "America/Los_Angeles")
     w = _wallet(jane)
-    june = sources.Tx("b" * 64, dt.datetime(2026, 6, 15, 5, 0, tzinfo=dt.UTC), 5_000, 0)
-    august = sources.Tx("c" * 64, dt.datetime(2026, 8, 1, 5, 0, tzinfo=dt.UTC), 6_000, 0)
-    midday = sources.Tx("f" * 64, dt.datetime(2026, 8, 15, 18, 0, tzinfo=dt.UTC), 9_000, 0)
+    june = deep("b" * 64, dt.datetime(2026, 6, 15, 5, 0, tzinfo=dt.UTC), 5_000, 0)
+    august = deep("c" * 64, dt.datetime(2026, 8, 1, 5, 0, tzinfo=dt.UTC), 6_000, 0)
+    midday = deep("f" * 64, dt.datetime(2026, 8, 15, 18, 0, tzinfo=dt.UTC), 9_000, 0)
     _read(server, w, june, august, midday)
     saved(_since(jane, "America/New_York", "2026-07-01"))
     rows = _rows(server, w)
@@ -268,8 +269,8 @@ def test_a_move_mid_year_dates_coins_before_it_in_the_old_time_zone_and_after_in
     assert rows["btc:" + "c" * 64].date == dt.date(2026, 8, 1), "after: New York, dated again"
     assert rows["btc:" + "f" * 64].date == dt.date(2026, 8, 15), "the same day in both"
     # Found later, each side of the move.
-    before = sources.Tx("d" * 64, dt.datetime(2026, 6, 20, 5, 0, tzinfo=dt.UTC), 7_000, 0)
-    later = sources.Tx("e" * 64, dt.datetime(2026, 9, 1, 5, 0, tzinfo=dt.UTC), 8_000, 0)
+    before = deep("d" * 64, dt.datetime(2026, 6, 20, 5, 0, tzinfo=dt.UTC), 7_000, 0)
+    later = deep("e" * 64, dt.datetime(2026, 9, 1, 5, 0, tzinfo=dt.UTC), 8_000, 0)
     _read(server, w, june, august, midday, before, later)
     rows = _rows(server, w)
     assert rows["btc:" + "d" * 64].date == dt.date(2026, 6, 19)
@@ -289,7 +290,7 @@ def test_a_correction_to_auto_dates_in_the_servers_time_zone(server, jane):
 def test_a_date_typed_by_hand_stays(server, jane):
     _zone(server, jane, "America/Los_Angeles")
     w = _wallet(jane)
-    got = sources.Tx("b" * 64, AT, 5_000, 0)
+    got = deep("b" * 64, AT, 5_000, 0)
     _read(server, w, got)
     with server.db.tx(unscoped="test: the owner types a date") as s:
         t = s.scalars(select(Transaction).where(Transaction.accountId == w)).one()

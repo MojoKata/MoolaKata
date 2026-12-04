@@ -307,6 +307,8 @@ import dataclasses  # noqa: E402
 import datetime as dt  # noqa: E402
 from decimal import Decimal as D  # noqa: E402
 
+from test_bitcoin_sync import deep  # noqa: E402
+
 from moolakata.bitcoin import sources, sync  # noqa: E402
 
 FIRST = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"  # receive 0
@@ -331,14 +333,14 @@ class Fake:
         self.asked.append(addresses)
         out = []
         if FIRST in addresses:
-            out.append(sources.Tx("a" * 64, T1, 50_000_000, 0, {FIRST}))
+            out.append(deep("a" * 64, T1, 50_000_000, 0, {FIRST}))
             out.append(
-                sources.Tx("b" * 64, T2, -20_001_000, 1_000, {FIRST, CHANGE}),
+                deep("b" * 64, T2, -20_001_000, 1_000, {FIRST, CHANGE}),
             )
         if self.far in addresses:
-            out.append(sources.Tx("c" * 64, T2, 10_000_000, 0, {self.far}))
+            out.append(deep("c" * 64, T2, 10_000_000, 0, {self.far}))
         out.append(sources.Tx("d" * 64, None, 5_000, 0, {FIRST}))  # unconfirmed
-        shallow = sources.Tx("e" * 64, T2, 7_000, 0, {FIRST})
+        shallow = deep("e" * 64, T2, 7_000, 0, {FIRST})
         shallow.confirmations = 3  # waits for 6
         out.append(shallow)
         return out
@@ -381,7 +383,7 @@ def test_a_coinjoins_fee_is_the_wallets_share_never_the_whole(server, jane):
 
     w = new_account(jane, name="Mixer", type="crypto-wallet")
     with server.db.tx(unscoped="test") as s:
-        sync.record(s, w["id"], [sources.Tx("f" * 64, T2, -1_500, 12_000, {FIRST})])
+        sync.record(s, w["id"], [deep("f" * 64, T2, -1_500, 12_000, {FIRST})])
     with server.db.read(unscoped="test") as s:
         rows = {t.kind: t for t in s.query(Transaction).filter_by(accountId=w["id"])}
     assert rows["transfer-out"].quantity == 0 and rows["transfer-out"].payee == "Network fee"
@@ -900,7 +902,7 @@ def test_a_used_address_another_key_holds_counts_for_the_keys_gap(server, jane, 
 
     class Used:
         def history(self, addresses):
-            return [sources.Tx("a" * 64, T1, 50_000, 0, {FIRST})] if FIRST in addresses else []
+            return [deep("a" * 64, T1, 50_000, 0, {FIRST})] if FIRST in addresses else []
 
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], f"{FIRST}\n{ZPUB}"))
@@ -1118,10 +1120,10 @@ def test_no_transaction_still_on_the_chain_is_ever_marked_whatever_keys_come_and
     r0, r1 = z.address(0, 0), z.address(0, 1)
     of_key = {ZPUB: {r0, r1}, TYPED: {TYPED}}
     chain = Chain([
-        sources.Tx("1" * 64, T1, 1_000, 0, {r0}),
-        sources.Tx("2" * 64, T1, 2_000, 0, {r1}),
-        sources.Tx("3" * 64, T1, 3_000, 0, {TYPED}),
-        sources.Tx("4" * 64, T2, 4_000, 0, {r0, TYPED}),
+        deep("1" * 64, T1, 1_000, 0, {r0}),
+        deep("2" * 64, T1, 2_000, 0, {r1}),
+        deep("3" * 64, T1, 3_000, 0, {TYPED}),
+        deep("4" * 64, T2, 4_000, 0, {r0, TYPED}),
     ])  # fmt: skip
     monkeypatch.setattr(sync, "source", lambda srv, s: chain)
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
@@ -1185,7 +1187,7 @@ def test_a_transfer_between_two_wallets_is_linked_to_each_ones_own_keys(server, 
     """One transaction, recorded in both wallets it moved coins between: each record is linked
     to its own wallet's keys only, so taking a key out of one never judges the other's."""
     r0 = keys.extended(ZPUB).address(0, 0)
-    chain = Chain([sources.Tx("5" * 64, T1, 1_000, 0, {r0, TYPED})])
+    chain = Chain([deep("5" * 64, T1, 1_000, 0, {r0, TYPED})])
     monkeypatch.setattr(sync, "source", lambda srv, s: chain)
     hot = new_account(jane, name="Hot wallet", type="crypto-wallet")
     cold = new_account(jane, name="Cold storage", type="crypto-wallet")
@@ -1207,7 +1209,7 @@ def test_a_deleted_link_brings_a_transaction_no_key(server, jane, monkeypatch):
     from moolakata.store.entities.accounts import TransactionWalletKey
 
     r0 = keys.extended(ZPUB).address(0, 0)
-    chain = Chain([sources.Tx("6" * 64, T1, 1_000, 0, {r0})])
+    chain = Chain([deep("6" * 64, T1, 1_000, 0, {r0})])
     monkeypatch.setattr(sync, "source", lambda srv, s: chain)
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
@@ -1230,8 +1232,8 @@ def test_a_read_judges_only_its_own_wallets_live_transactions(server, jane, monk
     from moolakata.store.entities.accounts import Transaction, TransactionWalletKey
 
     r0 = keys.extended(ZPUB).address(0, 0)
-    chain = Chain([sources.Tx("7" * 64, T1, 1_000, 0, {TYPED}),
-                   sources.Tx("8" * 64, T1, 2_000, 0, {r0})])  # fmt: skip
+    chain = Chain([deep("7" * 64, T1, 1_000, 0, {TYPED}),
+                   deep("8" * 64, T1, 2_000, 0, {r0})])  # fmt: skip
     monkeypatch.setattr(sync, "source", lambda srv, s: chain)
     hot = new_account(jane, name="Hot wallet", type="crypto-wallet")
     cold = new_account(jane, name="Cold storage", type="crypto-wallet")
@@ -1264,8 +1266,8 @@ def test_a_kept_transaction_leaves_the_others_judged(server, jane, monkeypatch):
     from moolakata.store.entities.accounts import Transaction
 
     r0 = keys.extended(ZPUB).address(0, 0)
-    chain = Chain([sources.Tx("1" * 64, T1, 1_000, 0, {r0}),
-                   sources.Tx("2" * 64, T2, 2_000, 0, {r0})])  # fmt: skip
+    chain = Chain([deep("1" * 64, T1, 1_000, 0, {r0}),
+                   deep("2" * 64, T2, 2_000, 0, {r0})])  # fmt: skip
     monkeypatch.setattr(sync, "source", lambda srv, s: chain)
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
@@ -1324,7 +1326,7 @@ def test_an_address_used_in_another_wallet_never_moves_this_ones_gap(server, jan
 
     class Used:
         def history(self, addresses):
-            return [sources.Tx("a" * 64, T1, 50_000, 0, {far})] if far in addresses else []
+            return [deep("a" * 64, T1, 50_000, 0, {far})] if far in addresses else []
 
     hot = new_account(jane, name="Hot", type="crypto-wallet")
     saved(wallet(jane, hot["id"], far))
@@ -1460,7 +1462,7 @@ class Paid:
 
     def history(self, addresses):
         paid = ((FIRST, "a", 150_000_000), (FOURTH, "b", 100_000_000))
-        return [sources.Tx(t * 64, T1, sats, 0, {a}) for a, t, sats in paid if a in addresses]
+        return [deep(t * 64, T1, sats, 0, {a}) for a, t, sats in paid if a in addresses]
 
 
 def _synced(jane, monkeypatch, text: str) -> tuple[str, dict]:

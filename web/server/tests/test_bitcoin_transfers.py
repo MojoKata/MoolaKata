@@ -9,9 +9,10 @@ from conftest import make_user, sign_in
 from edits import change, remove, saved
 from sqlalchemy import select
 from test_accounts import add, new_account
+from test_bitcoin_sync import deep
 
 from moolakata import clock
-from moolakata.bitcoin import sources, sync
+from moolakata.bitcoin import sync
 from moolakata.bitcoin import transfers as btcmatch
 from moolakata.store.entities.accounts import Account, Lot, Transaction, TransferMatch
 
@@ -25,8 +26,8 @@ def test_a_pair_turned_down_is_not_proposed_again(server):
     hot = new_account(jane, name="Hot wallet", type="crypto-wallet")["id"]
     cold = new_account(jane, name="Cold storage", type="crypto-wallet")["id"]
     with server.db.tx(unscoped="test: both wallets read") as s:
-        sync.record(s, hot, [sources.Tx("a" * 64, T1, -(10_000_000 + 1_000), 1_000)])
-        sync.record(s, cold, [sources.Tx("a" * 64, T1, 10_000_000, 0)])
+        sync.record(s, hot, [deep("a" * 64, T1, -(10_000_000 + 1_000), 1_000)])
+        sync.record(s, cold, [deep("a" * 64, T1, 10_000_000, 0)])
         assert btcmatch.propose(s, me) == 1
     [pair] = jane.get("/ui/api/transfers/bitcoin").json()["items"]
     r = jane.post(
@@ -61,8 +62,8 @@ def _side(s, account_id, fit):
     ).one()
 
 
-SENT = sources.Tx("a" * 64, T1, -(10_000_000 + 1_000), 1_000)
-GOT = sources.Tx("a" * 64, T1, 10_000_000, 0)
+SENT = deep("a" * 64, T1, -(10_000_000 + 1_000), 1_000)
+GOT = deep("a" * 64, T1, 10_000_000, 0)
 
 
 def test_two_wallets_sides_pair_by_their_transaction_whatever_their_dates(server):
@@ -78,7 +79,7 @@ def test_two_different_transactions_never_pair_however_close(server):
     _, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: both wallets read") as s:
         sync.record(s, hot, [SENT])
-        sync.record(s, cold, [sources.Tx("b" * 64, T1, 10_000_000, 0)])
+        sync.record(s, cold, [deep("b" * 64, T1, 10_000_000, 0)])
         assert btcmatch.propose(s, me) == 0, "the same amount on the same day, but not the same"
 
 
@@ -135,7 +136,7 @@ def test_a_pair_turned_down_frees_both_sides_to_pair_with_another(server):
     _, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: a wallet read, an exchange's lines") as s:
         sync.record(s, hot, [SENT])
-        sync.record(s, cold, [GOT, sources.Tx("b" * 64, T1 + dt.timedelta(days=1), 10_000_000, 0)])
+        sync.record(s, cold, [GOT, deep("b" * 64, T1 + dt.timedelta(days=1), 10_000_000, 0)])
         _side(s, hot, "btc:" + "a" * 64).fitId = None  # the exchange's side: none on the chain
         assert btcmatch.propose(s, me) == 1
         [first] = s.scalars(select(TransferMatch).where(TransferMatch.ownerId == me)).all()
@@ -151,8 +152,8 @@ def test_an_owners_sides_taken_are_those_of_their_own_live_pairs_not_turned_down
     in another owner's pair, isn't."""
     _, me, hot, cold = _two_wallets(server)
     _, bob, bobs_hot, bobs_cold = _two_wallets(server, "bob")
-    sent = {c: sources.Tx(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "abcd"}
-    got = {c: sources.Tx(c * 64, T1, 10_000_000, 0) for c in "abcd"}
+    sent = {c: deep(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "abcd"}
+    got = {c: deep(c * 64, T1, 10_000_000, 0) for c in "abcd"}
     with server.db.tx(unscoped="test: each wallet read") as s:
         sync.record(s, hot, [sent[c] for c in "abcd"])
         sync.record(s, cold, [got[c] for c in "abcd"])
@@ -229,8 +230,8 @@ def test_a_pair_deleted_frees_its_sides_but_a_side_linked_stays_linked(server):
     """A pair deleted no longer holds its sides, so they are proposed again; a side already
     linked to its other half, by a pair confirmed, never is, whatever became of the pair."""
     _, me, hot, cold = _two_wallets(server)
-    sent = {c: sources.Tx(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "ab"}
-    got = {c: sources.Tx(c * 64, T1, 10_000_000, 0) for c in "ab"}
+    sent = {c: deep(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "ab"}
+    got = {c: deep(c * 64, T1, 10_000_000, 0) for c in "ab"}
     with server.db.tx(unscoped="test: both wallets read") as s:
         sync.record(s, hot, list(sent.values()))
         sync.record(s, cold, list(got.values()))
@@ -258,7 +259,7 @@ def test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_in_the_hourly_re
         sync.record(s, hot, [SENT])
         sync.record(s, cold, [GOT])
         assert btcmatch.propose(s, me) == 1
-        line = _exchange_line(s, exchange, sources.Tx("c" * 64, T1, 10_000_000, 0)).id
+        line = _exchange_line(s, exchange, deep("c" * 64, T1, 10_000_000, 0)).id
         sent, got = _side(s, hot, "btc:" + "a" * 64).id, _side(s, cold, "btc:" + "a" * 64).id
     saved(remove(who, "Txn", who.get(f"/ui/api/transactions/{got}").json()))
     with server.db.tx(unscoped="test: the hourly read") as s:
@@ -279,7 +280,7 @@ def test_a_side_in_a_pair_proposed_is_never_proposed_with_another(server):
         sync.record(s, hot, [SENT])
         sync.record(s, cold, [GOT])
         assert btcmatch.propose(s, me) == 1
-        _exchange_line(s, exchange, sources.Tx("c" * 64, T1, 10_000_000, 0))
+        _exchange_line(s, exchange, deep("c" * 64, T1, 10_000_000, 0))
         assert btcmatch.propose(s, me) == 0, "the coins sent are already in a pair"
 
 
@@ -292,7 +293,7 @@ def test_coins_sent_pair_with_their_own_transaction_before_a_line_with_none(serv
         sync.record(s, hot, [SENT])
         sync.record(s, cold, [GOT])
         _side(s, cold, "btc:" + "a" * 64).date += dt.timedelta(days=2)
-        _exchange_line(s, exchange, sources.Tx("c" * 64, T1, 10_000_000, 0))
+        _exchange_line(s, exchange, deep("c" * 64, T1, 10_000_000, 0))
         assert btcmatch.propose(s, me) == 1
         [pair] = btcmatch.pending(s, me)
         assert pair.inId == _side(s, cold, "btc:" + "a" * 64).id
@@ -305,20 +306,20 @@ def test_a_line_with_no_transaction_pairs_only_the_same_amount_in_another_accoun
     who, me, hot, cold = _two_wallets(server)
     exchange = new_account(who, name="Exchange", type="crypto-exchange")["id"]
     _, bob, bobs_hot, bobs_cold = _two_wallets(server, "bob")
-    one = sources.Tx("a" * 64, T1, -(100_000_000 + 1_000), 1_000)  # 1 BTC sent
+    one = deep("a" * 64, T1, -(100_000_000 + 1_000), 1_000)  # 1 BTC sent
     with server.db.tx(unscoped="test: a wallet read, lines with no transaction") as s:
         sync.record(s, hot, [one])
-        sync.record(s, cold, [sources.Tx("b" * 64, T1, 50_000_000, 0)])
+        sync.record(s, cold, [deep("b" * 64, T1, 50_000_000, 0)])
         _side(s, cold, "btc:" + "b" * 64).fitId = None
         assert btcmatch.propose(s, me) == 0, "half the amount"
-        sync.record(s, hot, [sources.Tx("c" * 64, T1, 100_000_000, 0)])
+        sync.record(s, hot, [deep("c" * 64, T1, 100_000_000, 0)])
         _side(s, hot, "btc:" + "c" * 64).fitId = None
         assert btcmatch.propose(s, me) == 0, "the same amount, in the same account"
-        line = _exchange_line(s, exchange, sources.Tx("d" * 64, T1, 100_000_000, 0))
+        line = _exchange_line(s, exchange, deep("d" * 64, T1, 100_000_000, 0))
         line.quantity = None
         assert btcmatch.propose(s, me) == 0, "a line received of no quantity"
     with server.db.tx(unscoped="test: the other way") as s:
-        sync.record(s, bobs_cold, [sources.Tx("e" * 64, T1, 100_000_000, 0)])  # 1 BTC received
+        sync.record(s, bobs_cold, [deep("e" * 64, T1, 100_000_000, 0)])  # 1 BTC received
         sync.record(s, bobs_hot, [one])
         sent = _side(s, bobs_hot, "btc:" + "a" * 64)
         sent.fitId, sent.quantity = None, None
@@ -333,8 +334,8 @@ def test_lines_that_moved_no_quantity_are_never_proposed_as_a_pair(server, quant
     one = new_account(who, name="Exchange", type="crypto-exchange")["id"]
     two = new_account(who, name="Another exchange", type="crypto-exchange")["id"]
     with server.db.tx(unscoped="test: two exchanges' lines") as s:
-        sent = _exchange_line(s, one, sources.Tx("a" * 64, T1, -(100_000_000 + 1_000), 1_000))
-        got = _exchange_line(s, two, sources.Tx("b" * 64, T1, 100_000_000, 0))
+        sent = _exchange_line(s, one, deep("a" * 64, T1, -(100_000_000 + 1_000), 1_000))
+        got = _exchange_line(s, two, deep("b" * 64, T1, 100_000_000, 0))
         assert btcmatch.propose(s, me) == 1, "with their quantities, they pair"
         s.delete(s.scalars(select(TransferMatch)).one())
         s.flush()
@@ -347,10 +348,10 @@ def test_each_side_pairs_once_however_many_match_it(server):
     the chain: two pairs, each receipt in one, and the third send waits."""
     _, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: lines with no transaction, a wallet read") as s:
-        sync.record(s, hot, [sources.Tx(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "abc"])
+        sync.record(s, hot, [deep(c * 64, T1, -(10_000_000 + 1_000), 1_000) for c in "abc"])
         for c in "abc":
             _side(s, hot, f"btc:{c * 64}").fitId = None
-        sync.record(s, cold, [sources.Tx(c * 64, T1, 10_000_000, 0) for c in "de"])
+        sync.record(s, cold, [deep(c * 64, T1, 10_000_000, 0) for c in "de"])
         assert btcmatch.propose(s, me) == 2
         pairs = btcmatch.pending(s, me)
         assert sorted(m.inId for m in pairs) == sorted(
@@ -362,8 +363,8 @@ def test_each_side_pairs_once_however_many_match_it(server):
 def test_a_pair_shows_the_coins_moved_in_sats_and_in_bitcoin(server):
     who, me, hot, cold = _two_wallets(server)
     with server.db.tx(unscoped="test: both wallets read") as s:
-        sync.record(s, hot, [sources.Tx("a" * 64, T1, -(150_000_000 + 1_000), 1_000)])
-        sync.record(s, cold, [sources.Tx("a" * 64, T1, 150_000_000, 0)])
+        sync.record(s, hot, [deep("a" * 64, T1, -(150_000_000 + 1_000), 1_000)])
+        sync.record(s, cold, [deep("a" * 64, T1, 150_000_000, 0)])
         assert btcmatch.propose(s, me) == 1
     [pair] = who.get("/ui/api/transfers/bitcoin").json()["items"]
     assert (pair["sats"], pair["quantity"], pair["symbol"]) == (150_000_000, "1.5", "BTC")
