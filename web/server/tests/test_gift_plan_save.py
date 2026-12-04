@@ -91,8 +91,9 @@ def test_a_plan_deleted_leaves_its_person(jane):
 def test_an_occasion_taken_away_asks_by_its_name_and_count_and_frees_its_own_gifts_alone(
     server, jane
 ):
-    """S7.7.1: taking away an occasion with gifts planned asks first, naming it ("this
-    occasion" when it has no name) and how many are planned, one or more; those become ideas,
+    """S7.7.1: taking away an occasion with gifts planned asks first, naming it as the plan
+    does ("Anniversary" for an anniversary with no name) and how many are planned, one or
+    more; those become ideas,
     while gifts for another occasion and a deleted gift keep theirs; the occasion is marked
     deleted by whoever took it away."""
     from sqlalchemy import select
@@ -127,7 +128,7 @@ def test_an_occasion_taken_away_asks_by_its_name_and_count_and_frees_its_own_gif
         with server.db.read(unscoped="test: every gift's occasion, deleted or not") as s:
             return {g.description: g.occasion for g in s.scalars(select(Gift))}
 
-    taken_away(anniversary, "1 gift is planned for this occasion: it becomes an idea, with no "
+    taken_away(anniversary, "1 gift is planned for Anniversary: it becomes an idea, with no "
                "occasion.")  # fmt: skip
     key = f"occasion:{grad['id']}"
     assert occasions() == {"Pen": key, "Book": key, "Lamp": key, "Vase": None, "Cake": "birthday"}

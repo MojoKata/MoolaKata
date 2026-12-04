@@ -107,6 +107,12 @@ def _next(
     )
 
 
+def occasion_label(o: Occasion) -> str:
+    """What the plan calls an occasion: a holiday by its name, an anniversary with none
+    "Anniversary", any other by its name (S7.7.1)."""
+    return holidays.label(o.holiday) if o.kind == "holiday" else (o.name or "Anniversary")
+
+
 def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
     nxt = None
     # One that begins in a later year is first dated then (S7.7.1).
@@ -119,7 +125,6 @@ def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
         if d is not None and d >= today:
             nxt = d
             break
-    label = holidays.label(o.holiday) if o.kind == "holiday" else (o.name or "Anniversary")
     return OccasionOut(
         id=o.id,
         kind=o.kind,
@@ -129,7 +134,7 @@ def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
         day=o.day,
         year=o.year,
         budget=o.budget,
-        label=label,
+        label=occasion_label(o),
         next=nxt,
         version=o.version,
     )
@@ -834,11 +839,10 @@ def _occasion_delete(ctx, o: Occasion) -> None:
     key = f"occasion:{o.id}"
     planned = list(ctx.s.scalars(select(Gift).where(Gift.occasion == key, Gift.deleted == false())))
     if planned:
-        label = o.name or "this occasion"
         n = len(planned)
         ctx.ask(
             "occasion-gifts",
-            f"{n} gift{'s are' if n > 1 else ' is'} planned for {label}: "
+            f"{n} gift{'s are' if n > 1 else ' is'} planned for {occasion_label(o)}: "
             f"{'they become ideas' if n > 1 else 'it becomes an idea'}, with no occasion.",
         )
         for g in planned:
