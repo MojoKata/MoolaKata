@@ -1,7 +1,7 @@
 """Projections driven in headless Chromium (requirements S6): an active plan's Share and Stop
 Following, its re-baseline question closed unanswered, an education scenario's typed cost and
-what it is built on, a rule of withdrawal's own figure, and a projection shared with a user
-shown on their Dashboard or not. What
+what it is built on, a rule of withdrawal's own figure, a projection shared with a user
+shown on their Dashboard or not, and its returns listed in the classes' stated order. What
 a test changes in the household's retirement plan is put back after it."""
 
 import re
@@ -213,3 +213,33 @@ def test_a_projection_shared_with_me_is_shown_on_my_dashboard_or_not(browser, ho
     wait(page, f"#f-show-on-dashboard{':checked' if was else ':not(:checked)'}", problems)
     assert problems == []
     page.close()
+
+
+def test_a_shared_projections_returns_list_the_classes_in_their_stated_order(
+    browser, household, noor
+):
+    """S6.3, #778: one shared a projection but not its mix sees its owner's assumptions class by
+    class in the order Profile › Assumptions lists them, whatever order the owner's saved
+    figures are kept in."""
+    h = household
+    pid = h.extra["retire"]["id"]
+    view = h.c.get("/ui/api/assumptions").json()
+    figures = {**view["figures"], "inflation": 3.1}
+    mine = made(make(h.c, "Asmpt", figures=figures))
+    try:
+        page, problems = open_page(browser, h.base + "/ui/")
+        r = page.request.post(h.base + "/ui/api/session",
+                              data={"login": "noor", "password": NOOR_PW},
+                              headers={"Origin": h.base})  # fmt: skip
+        assert r.ok, r.text()
+        page.goto(h.base + f"/ui/projections/{pid}")
+        line = page.locator("[data-help=projected-value] div", has_text="assumptions): ")
+        wait(page, "[data-help=projected-value]:has-text('Inflation: 3.1%')", problems)
+        assert "its mix: not shared with you" in page.inner_text("[data-help=projected-value]")
+        shown = line.inner_text().split("assumptions): ", 1)[1].split(", ")
+        labels = [re.sub(r" -?[\d.]+% ± [\d.]+%$", "", x).lower() for x in shown]
+        assert labels == [label.lower() for _, label in view["classes"]]
+        assert problems == []
+        page.close()
+    finally:
+        made(remove(h.c, "Asmpt", mine))

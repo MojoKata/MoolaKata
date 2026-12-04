@@ -374,9 +374,9 @@ export function Projected({ x }) {
         paths=${real === 'nominal' ? cases : null} marks=${marks} />
       <div class="small dim" data-help="projected-value">
         <div>Starts from: ${shown(r.start)} (${classes})</div>
-        <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${Object.keys(
-          r.weights || r.assumptions.classes,
-        ).map((k) =>
+        <div>Returns (${x.access?.mine ? 'your' : `${x.ownerName}'s`} assumptions): ${CLASSES.map((
+          [k],
+        ) => k).filter((k) => k in (r.weights || r.assumptions.classes)).map((k) =>
           `${labelOf(k)} ${r.assumptions.classes[k].return}% ± ${
             r.assumptions.classes[k].volatility
           }%`
@@ -953,6 +953,8 @@ function OtherIncome({ f, setF, e, people }) {
   `;
 }
 
+// The asset classes in their stated order, as Profile › Assumptions lists them (S6.3): a list
+// of them follows it, never the order a result's keys arrive in.
 const CLASSES = /** @type {[string, string][]} */ ([
   ['usStocks', 'US stocks'],
   ['intlStocks', 'International stocks'],
