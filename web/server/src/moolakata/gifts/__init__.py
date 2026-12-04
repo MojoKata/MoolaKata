@@ -438,11 +438,21 @@ def delete_person(s: Session, p: Person, by: str) -> None:
         )
     )
     whom = people_of_gifts(s, [x.giftId for x in links])
+    # Every user's ideas and planned gifts for them, whoever's, as their plans: read and
+    # marked as the server, since the deleter's session reads only their own and their shares'.
+    from ..store import scoping
+
+    q = select(Gift.id).where(
+        Gift.id.in_(list(whom)), Gift.deletedAt.is_(None), Gift.status.in_(NOT_YET)
+    )
+    going = set(s.scalars(scoping.unscoped(q, "every user's gifts for a deleted person")))
+    alone = [g for g in going if whom[g] == [p.id]]
+    s.execute(
+        update(Gift)
+        .where(Gift.id.in_(alone))
+        .values(deletedAt=now, deletedById=by, version=Gift.version + 1, updatedAt=now)
+        .execution_options(synchronize_session=False)
+    )
     for x in links:
-        g = s.get(Gift, x.giftId)
-        if g is None or g.deleted or g.status not in NOT_YET:
-            continue
-        if whom[g.id] == [p.id]:
-            g.mark_deleted(by, now)
-        else:
+        if x.giftId in going and x.giftId not in alone:
             x.mark_deleted(by, now)

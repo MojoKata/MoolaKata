@@ -280,7 +280,8 @@
       they never reach the other server.
    6. **A deleted person**: gifts bought, given or received stay, still count in past
       spending, and show the person as *Lisa (deleted)* (R3.10). Ideas and planned gifts
-      for that person alone are deleted with them; a shared idea loses only that person.
+      for that person alone are deleted with them, whoever's they are; a shared idea loses
+      only that person.
    7. **Gift-tax flag**: money given to one person in a year (cash gifts, and 529
       contributions to any of the user's 529s, whether or not the beneficiary has a gift
       plan, a five-year election counted as S1.8.2 spreads it) above the

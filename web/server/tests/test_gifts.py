@@ -1191,15 +1191,10 @@ def test_deleting_a_person_goes_on_past_a_gift_that_stays_in_any_row_order(serve
     assert gone == {"Book": False, "Kite": True}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: deleting a person leaves another user's ideas and planned gifts for "
-    "them alone, and their place in another user's shared idea (See GH #738)",
-)
 def test_deleting_a_person_deletes_every_users_ideas_for_them_alone(server, jane):
     """S7.8.6: ideas and planned gifts for a deleted person alone go with them, and a shared
     idea loses only them, whoever's they are, as the person's gift plans do (S7.8.6, every
-    plan for them): John's, which Jane, who deletes Sam, can't see."""
+    plan for them): John's, which Jane, who deletes Sam, can't see (GH #738)."""
     from sqlalchemy import select
     from test_people import add as add_person
 
@@ -1232,6 +1227,7 @@ def test_deleting_a_person_deletes_every_users_ideas_for_them_alone(server, jane
             "Puzzle": stamp(s.get(Gift, puzzle["id"])),
             "Puzzle's Sam": stamp(place),
         }
+        assert [s.get(Gift, g["id"]).version for g in (kite, drum, puzzle)] == [2, 2, 1]
     assert got == {
         "Kite": (at, jane_id),
         "Drum": (at, jane_id),
