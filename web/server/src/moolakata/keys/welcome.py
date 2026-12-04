@@ -50,6 +50,7 @@ class Phrases:
             self._offers.clear()
 
     def _expire(self) -> None:
+        # Held for an hour: gone from the hour's instant on, as every expiry (S15.4.4).
         now = time.monotonic()
-        for token in [t for t, o in self._offers.items() if now - o.made > LIFE]:
+        for token in [t for t, o in self._offers.items() if now - o.made >= LIFE]:
             del self._offers[token]

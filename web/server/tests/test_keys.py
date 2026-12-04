@@ -920,7 +920,6 @@ def test_a_welcome_phrases_token_is_256_random_bits():
     )
 
 
-@pytest.mark.xfail(strict=True, reason="walk: an expiry counts from its instant on")
 def test_a_welcome_phrase_is_gone_at_the_hours_instant(monkeypatch):
     """S15.4.4: a phrase is held for an hour, as the connector's welcome holds its own; from
     that instant on it is gone."""
