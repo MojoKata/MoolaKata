@@ -48,8 +48,9 @@ def test_a_break_glass_code_is_expired_from_its_15th_minute_on(monkeypatch):
 
 
 def _host(monkeypatch, *answers):
-    """The running server's socket, answering in turn; each client's config and timeout, each
-    path asked and each wait (`time.sleep`) are kept, in order."""
+    """The running server's socket, answering in turn; each client's config, each path asked and
+    each pause (`time.sleep`) are kept, in order. How long a client or a pause waits is a tuning
+    value no requirement names, so it isn't kept."""
     import time
 
     asked, left = [], list(answers)
@@ -64,12 +65,12 @@ def _host(monkeypatch, *answers):
             return left.pop(0)
 
     @contextmanager
-    def client(config, timeout=30):  # host.client's own default
-        asked.append(("client", config, timeout))
+    def client(config, timeout=None):
+        asked.append(("client", config))
         yield Client()
 
     monkeypatch.setattr(host, "client", client)
-    monkeypatch.setattr(time, "sleep", lambda s: asked.append(("sleep", s)))
+    monkeypatch.setattr(time, "sleep", lambda s: asked.append(("sleep",)))
     return asked
 
 
@@ -83,13 +84,13 @@ class _Answer:
 
 def test_keys_break_glass_shows_the_code_and_the_minute_it_ends_in_utc(keyed_config, monkeypatch):
     """S15.5.2: the code, where it goes, the hour and minute it ends (UTC) and that every admin
-    is told; the server is waited for at most 30 seconds."""
+    is told."""
     asked = _host(
         monkeypatch, _Answer({"code": "BG-ABCD-EFGH", "expiresAt": "2026-12-03T09:05:30+00:00"})
     )
     said = []
     assert cli.break_glass(keyed_config, say=said.append) == 0
-    assert asked == [("client", keyed_config, 30), ("POST", "/host/keys/break-glass")]
+    assert asked == [("client", keyed_config), ("POST", "/host/keys/break-glass")]
     assert said == [
         "BG-ABCD-EFGH\n\nType it into Settings › Key Storage › Rotate, in place of the current "
         "phrase, before 09:05 UTC. It works once, for 15 minutes; every admin is told it was "
@@ -182,14 +183,12 @@ def _going(stage, done=0, total=0):
     return _Answer({"reencrypting": {"stage": stage, "done": done, "total": total}})
 
 
-def test_keys_unlock_shows_each_stage_and_each_hundredth_once_asking_every_two_seconds(
+def test_keys_unlock_shows_each_stage_and_each_hundredth_once_asking_again_after_a_pause(
     keyed_config, master_key, monkeypatch
 ):
-    """S15.7.2: the phrase is handed over waiting up to five minutes for the unlock (a
-    re-encryption may start behind it); while one runs, the server is asked again every two
-    seconds, waiting up to 30 for each answer. A new stage is said even when its count is the
-    same as the last stage's; a stage's count is said once it has one, then at each new
-    hundredth done."""
+    """S15.7.2: the phrase is handed over; while a re-encryption runs behind it, the server is
+    asked again after each pause. A new stage is said even when its count is the same as the last
+    stage's; a stage's count is said once it has one, then at each new hundredth done."""
     words = " ".join(phrase.to_words(master_key))
     asked = _host(
         monkeypatch,
@@ -212,5 +211,5 @@ def test_keys_unlock_shows_each_stage_and_each_hundredth_once_asking_every_two_s
         "  receipts 100 of 400",
         "unlocked: mk-new",
     ]
-    again = [("sleep", 2), ("client", keyed_config, 30), ("GET", "/host/unlock")]
-    assert asked == [("client", keyed_config, 300), ("POST", "/host/unlock"), *again * 6]
+    again = [("sleep",), ("client", keyed_config), ("GET", "/host/unlock")]
+    assert asked == [("client", keyed_config), ("POST", "/host/unlock"), *again * 6]

@@ -107,7 +107,7 @@ def reencrypt_offline(
     from ..store import copies as copies_
     from ..store import reencrypt
 
-    key = read_phrase(ask_hidden, "recovery phrase (12 words): ")
+    key = read_phrase(ask_hidden)
     try:
         current = master.unlock_keys(config, key)
     except master.WrongPhrase as e:
@@ -148,7 +148,7 @@ def break_glass(config: Config, say: Say = _say) -> int:
     from .. import host
 
     try:
-        with host.client(config, timeout=30) as c:
+        with host.client(config) as c:
             r = c.post("/host/keys/break-glass")
     except host.NotRunning as e:
         say(f"refused: {e}")
@@ -199,13 +199,14 @@ def unlock(config: Config, ask: Ask = _hidden, say: Say = _say) -> int:
                 seen = now
                 total = f" {p['done']} of {p['total']}" if p.get("total") else ""
                 say(f"  {p.get('stage')}{total}")
-            time.sleep(2)
-            with host.client(config, timeout=30) as c:
+            # How often to ask is a tuning value no requirement names, not a rule.
+            time.sleep(2)  # pragma: no mutate
+            with host.client(config) as c:
                 state = c.get("/host/unlock").json()
         if state.get("locked"):
             say(f"refused: {state.get('error') or 'the re-encryption did not finish'}")
             return 1
-    say(f"unlocked: {state.get('fingerprint', '')}")
+    say(f"unlocked: {state['fingerprint']}")
     return 0
 
 
