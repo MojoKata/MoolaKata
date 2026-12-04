@@ -80,6 +80,9 @@ class Gift:
     transactionId: str | None
     acknowledged: bool
     record: Donation | None = None
+    # Gifts to its organisation are deductible: a deleted one's setting kept, as its
+    # `organisation` is in no view (schema.md §6.4); spending that names none is.
+    toDeductible: bool = True
 
     @property
     def deductible(self) -> bool:
@@ -87,7 +90,7 @@ class Gift:
             return False
         if self.kind == "daf-contribution":
             return True
-        return self.organisation.deductible if self.organisation else True
+        return self.organisation.deductible if self.organisation else self.toDeductible
 
     @property
     def needsAck(self) -> bool:
@@ -108,13 +111,31 @@ def organisations(s: Session, owners: list[str]) -> dict[str, Organisation]:
 def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
     """A recorded donation as a gift, its organisation one of `orgs` (its owner's)."""
     org = orgs.get(d.organisationId or "")
+    to = True  # read from `org` while it is live, and never for a contribution
     if d.kind == "daf-contribution":
         name = _kept_name(s, Account, d.dafAccountId, "Donor-advised fund")
     elif org is not None:
         name = org.name
     else:
         name = _kept_name(s, Organisation, d.organisationId or "", "An organisation")
-    return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d)
+        to = _kept_deductible(s, d)
+    return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d, to)
+
+
+def _kept_deductible(s: Session, d: Donation) -> bool:
+    """Whether gifts to a donation's deleted organisation are deductible, as it was set: a
+    deletion never changes a past gift's tax treatment (schema.md §6.4, S8.9), for whoever
+    reads the gift, though its name is kept for fewer (`_kept_name`)."""
+    kept = s.execute(
+        scoping.unscoped(
+            select(Organisation.deductible).where(
+                Organisation.id == (d.organisationId or ""),
+                Organisation.ownerId == d.ownerId,
+            ),
+            "a deleted organisation's deductible setting, for its gift's tax treatment",
+        )
+    ).scalar()
+    return bool(kept)
 
 
 def _kept_name(s: Session, entity: type[Account | Organisation], id_: str, unshown: str) -> str:

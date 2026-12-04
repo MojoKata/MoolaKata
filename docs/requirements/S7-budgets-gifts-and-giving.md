@@ -327,7 +327,7 @@
       the pledge's amount or period counts it again from the period it is changed in, and
       clearing it ends its alert: a period missed is forgiven only by the user's change.
       Deleting an organisation keeps the gifts made to it, which keep its name, marked
-      *(deleted)*.
+      *(deleted)*, and whether they are deductible.
    6. **The Giving screen**: given against the target and against the pace to date, the
       projected year end (what is given, and the pledges still expected: a monthly one's for
       this month less what was given to it this month, and for each month after; a yearly

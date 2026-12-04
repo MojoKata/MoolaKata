@@ -395,6 +395,42 @@ def test_a_gift_is_named_by_its_fund_or_organisation_and_kept_once_that_is_delet
     assert [d["name"] for d in rows] == ["An organisation", "Donor-advised fund"]
 
 
+def test_a_gift_to_a_deleted_organisation_keeps_its_tax_treatment(server, jane):
+    """Deleting an organisation never changes a past gift's tax treatment (schema.md §6.4,
+    S8.9): a gift to one whose gifts aren't deductible stays apart from the tax book's
+    charitable deduction, and one to a charity stays in it, for its owner and for one who
+    reads the plan and was never shown either."""
+    campaign = org(jane, "Campaign", deductible=False)
+    red = org(jane, "Red Cross")
+    made(make(jane, "Dnatn", date="2026-03-01", kind="cash", organisationId=campaign["id"],
+              amount="300"))  # fmt: skip
+    made(make(jane, "Dnatn", date="2026-03-02", kind="cash", organisationId=red["id"],
+              amount="50"))  # fmt: skip
+    book = made(make(jane, "TaxBk", year=2026, filers=[_uid(jane)]))
+
+    def charitable():
+        g = jane.get(f"/ui/api/tax-books/{book['id']}/panels").json()["giving"]
+        return Decimal(g["deductibleTotal"]), [d["name"] for d in g["apart"]]
+
+    assert charitable() == (50, ["Campaign"])
+    saved(remove(jane, "Orgzn", campaign))
+    saved(remove(jane, "Orgzn", red))
+    assert charitable() == (50, ["Campaign (deleted)"])
+    rows = jane.get("/ui/api/giving/donations").json()["items"]
+    assert {d["name"]: d["deductible"] for d in rows} == {
+        "Campaign (deleted)": False,
+        "Red Cross (deleted)": True,
+    }
+    john, john_id = _john(server)
+    plan = saved(giving_plan(jane, 2026, percent="10"))
+    share(jane, "giving-plan", plan["id"], users={john_id: "read"})
+    rows = john.get("/ui/api/giving/donations", params={"plan": plan["id"]}).json()["items"]
+    assert sorted((Decimal(d["amount"]), d["name"], d["deductible"]) for d in rows) == [
+        (50, "An organisation", True),
+        (300, "An organisation", False),
+    ]
+
+
 def test_charitable_spending_is_money_out_named_by_its_payee_or_giving(jane):
     """S7.9.3: spending in a charitable category is a cash gift named by its payee, "Giving"
     without one; nothing or money in (a refund) there is no gift."""
