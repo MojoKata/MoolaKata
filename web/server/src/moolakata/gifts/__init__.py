@@ -293,14 +293,20 @@ def what_is_missing(u: Upcoming) -> str:
 
 
 def gift_day(g: Gift, s: Session) -> int | None:
-    """The year a gift's spending counts in: its occasion's, else its purchase's."""
+    """The year a gift's spending counts in: its occasion's, else its purchase's (S7.8.4). The
+    gift's own, the same for whoever reads it: its purchase's date read as the server, as the
+    gift shows it to a reader its account isn't shared with (S7.8.5)."""
     if g.occasionYear:
         return g.occasionYear
     if g.transactionId:
+        from ..store import scoping
         from ..store.entities.accounts import Transaction
 
-        t = s.get(Transaction, g.transactionId)
-        return t.date.year if t else None
+        q = select(Transaction.date).where(
+            Transaction.id == g.transactionId, Transaction.deletedAt.is_(None)
+        )
+        day = s.execute(scoping.unscoped(q, "the year a gift's purchase counts in")).scalar()
+        return day.year if day else None
     return None
 
 

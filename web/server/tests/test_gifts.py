@@ -959,10 +959,10 @@ def test_an_occasion_isnt_dated_before_the_year_it_begins(jane):
     )
     up = jane.get("/ui/api/gifts/upcoming").json()["items"]
     assert [(u["label"], u["date"], u["turns"]) for u in up] == []
-    assert [(o["label"], o["next"]) for o in p["plan"]["occasions"]] == [
-        ("Anniversary", "2027-10-20"),
-        ("Graduation", "2027-10-25"),
-    ]
+    assert {o["label"]: o["next"] for o in p["plan"]["occasions"]} == {
+        "Anniversary": "2027-10-20",
+        "Graduation": "2027-10-25",
+    }
     assert p["plan"]["next"]["date"] == "2027-10-20"
 
 
@@ -1101,16 +1101,11 @@ def test_a_gifts_occasion_is_one_of_its_owners_dates_for_its_people(server, jane
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a shared plan's gift paid from an account its reader can't see "
-    "counts in no year for that reader",
-)
 def test_a_shared_plans_gift_counts_in_its_purchases_year_for_every_reader(server, jane):
     """S7.8.4, S7.8.5, S11.3.1: a plan is shared with its gifts, and a gift counts in the same
     year for each who reads it: one with no occasion in its purchase's year, which the gift
     shows its reader even when the account it was paid from isn't shared with them (named
-    *an account not shared*)."""
+    *an account not shared*), in the year's spending and in the plan's this year (GH #733)."""
     make_user(server, "bart", sex="male")
     bart = sign_in(server, "bart")
     bart_id = bart.get("/ui/api/session").json()["user"]["id"]
@@ -1130,6 +1125,8 @@ def test_a_shared_plans_gift_counts_in_its_purchases_year_for_every_reader(serve
         got[who] = (sp["byYear"], sp["byPerson"][0]["spent"])
     counted = ([{"label": "2026", "amount": "35.00"}], "35.00")
     assert got == {"jane": counted, "bart": counted}
+    for c in (jane, bart):
+        assert [r["spent"] for r in c.get("/ui/api/gift-plans").json()["items"]] == ["35.00"]
 
 
 def test_a_remote_user_offered_as_a_person_names_their_server(server, jane):

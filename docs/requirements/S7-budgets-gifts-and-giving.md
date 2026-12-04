@@ -266,7 +266,8 @@
       which no other status has.
    4. **History**: per person, what was given in past years (so it isn't given twice) and
       the spending per year against their budget (S7.7.1). A gift's year is its occasion's,
-      else its purchase's; one given with neither has none, and is named without one. Per
+      else its purchase's, the same for whoever reads it; one given with neither has none,
+      and is named without one. Per
       year: gift spending by person, everyone it was spent on with a row, and by occasion. Gift transactions are categorised *Gifts* in budgets (S7.2).
    5. **Privacy**: gift plans and gifts are their owner's alone. A user may share a gift
       plan (with its gifts) with another user or group, read or write, so a couple plans
