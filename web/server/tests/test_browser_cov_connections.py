@@ -6,17 +6,13 @@ switch on an account's Settings."""
 
 import pytest
 from browser import pass_on
-from devapp import api_items, visit
+from devapp import api_items, toast, visit
 from playwright.sync_api import expect
 
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_connections")]
 
 CARD = "#connections"
-
-
-def toast(page, words: str) -> None:
-    expect(page.locator(".toast", has_text=words).last).to_be_visible()
 
 
 def new_connection(page):

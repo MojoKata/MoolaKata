@@ -8,7 +8,7 @@ import contextlib
 
 import pytest
 from browser import pass_on
-from devapp import api_items, visit
+from devapp import api_items, toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
@@ -45,10 +45,6 @@ def figures(page, **changes) -> None:
             route.fulfill(json=FIGURES | changes)
 
     page.route("**/ui/api/settings/storage", answer)
-
-
-def toast(page, words: str) -> None:
-    expect(page.locator(".toast", has_text=words).last).to_be_visible()
 
 
 def answers(page, url: str, *out: tuple[int, dict]) -> list[dict]:

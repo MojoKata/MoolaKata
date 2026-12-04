@@ -8,7 +8,7 @@ import re
 
 import pytest
 from browser import pass_on
-from devapp import visit
+from devapp import toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
@@ -152,10 +152,6 @@ def acted(page, what: str, body, status: int = 200) -> list[str]:
 
 def row(page, name: str):
     return page.locator(f"{LINKS} tbody tr", has_text=name)
-
-
-def toast(page, words: str) -> None:
-    expect(page.locator(".toast", has_text=words).last).to_be_visible()
 
 
 def done_routes(page) -> None:
