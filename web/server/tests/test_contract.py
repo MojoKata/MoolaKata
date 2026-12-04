@@ -41,6 +41,50 @@ def test_a_schema_is_typed_for_jsdoc(schema, js):
     assert T(schema) == js
 
 
+def test_a_long_union_is_one_member_per_line_so_additions_merge():
+    # One member per line, each led by its `|`, so two changes that each add one touch
+    # different lines (#777); a union that fits stays on its line.
+    assert contract._js_lines({"enum": ["a", "b"]}, 11) == ['("a" | "b")']
+    assert contract._js_lines({"enum": ["a", "b"]}, 10) == ["(", '  | "a"', '  | "b"', ")"]
+    nested = {"anyOf": [{"enum": ["a", "b"]}, {"type": "string"}, {"type": "string"}]}
+    assert contract._js_lines({"allOf": [nested]}, 12) == [
+        "(",
+        "  | (",
+        '      | "a"',
+        '      | "b"',
+        "    )",
+        "  | string",
+        ")",
+    ]
+    # Not a union, left on its line; a union of one once repeats are dropped, broken as its type.
+    long_array = {"type": "array", "items": {"enum": ["a", "b"]}}
+    assert contract._js_lines(long_array, 4) == ['Array<("a" | "b")>']
+    assert contract._js_lines({"oneOf": [{"enum": ["a", "b"]}] * 2}, 4) == [
+        "(",
+        '  | "a"',
+        '  | "b"',
+        ")",
+    ]
+
+
+def test_the_types_write_a_long_union_one_member_per_line():
+    codes = [f"code-{n:02}" for n in range(12)]
+    doc = {
+        "paths": {},
+        "components": {
+            "schemas": {
+                "Problem": {"type": "object", "properties": {"code": {"enum": codes}}},
+                "Code": {"enum": codes},
+            }
+        },
+    }
+    js = contract.types_js(doc)
+    members = "".join(f' *   | "{c}"\n' for c in codes)
+    assert f" * @property {{(\n{members} * )}} [code]\n" in js
+    assert f" * @typedef {{(\n{members} * )}} Code\n" in js
+    assert max(len(line) for line in js.splitlines()) <= contract.WIDTH
+
+
 SCHEMAS = {"Colour": {"enum": ["red", "blue"]}, "Thing": {"type": "object"}}
 
 

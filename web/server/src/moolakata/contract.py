@@ -244,6 +244,46 @@ def _js_type(schema: dict) -> str:
     return "unknown"
 
 
+# A generated line longer than this has its union written one member per line, so two changes
+# that each add a member merge without a conflict (#777).
+WIDTH = 100
+
+
+def _js_lines(schema: dict, width: int = WIDTH) -> list[str]:
+    """A type as lines: `_js_type` on one line when it fits in `width`, else a union with each
+    member on its own line, led by its `|`, in the order the schema gives them."""
+    one = _js_type(schema)
+    if len(one) <= width:
+        return [one]
+    if "allOf" in schema and len(schema["allOf"]) == 1:
+        return _js_lines(schema["allOf"][0], width)
+    if "enum" in schema:
+        members = [[json.dumps(v)] for v in schema["enum"]]
+    else:
+        members, seen = [], []
+        for s in schema.get("anyOf", schema.get("oneOf", [])):
+            if (t := _js_type(s)) not in seen:
+                seen.append(t)
+                members.append(_js_lines(s, width - 4))
+    if len(members) < 2:
+        # Not a union, or one type left once repeats are dropped: that type, as it breaks.
+        return members[0] if members else [one]
+    lines = ["("]
+    for first, *rest in members:
+        lines.append(f"  | {first}")
+        lines += [f"    {r}" for r in rest]
+    return [*lines, ")"]
+
+
+def _jsdoc_tag(tag: str, schema: dict, name: str) -> list[str]:
+    """A JSDoc tag's lines: one when it fits, else its type's union one member per line."""
+    width = WIDTH - len(f" * {tag} {{}} {name}")
+    first, *rest = _js_lines(schema, width)
+    if not rest:
+        return [f" * {tag} {{{first}}} {name}"]
+    return [f" * {tag} {{{first}", *(f" * {r}" for r in rest[:-1]), f" * {rest[-1]}}} {name}"]
+
+
 def _ident(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_$]", "_", name)
 
@@ -268,9 +308,9 @@ def types_js(doc: dict | None = None) -> str:
             for prop, ps in schema.get("properties", {}).items():
                 optional = prop not in required
                 label = f"[{prop}]" if optional else prop
-                lines.append(f" * @property {{{_js_type(ps)}}} {label}")
+                lines += _jsdoc_tag("@property", ps, label)
         else:
-            lines.append(f" * @typedef {{{_js_type(schema)}}} {_ident(name)}")
+            lines += _jsdoc_tag("@typedef", schema, _ident(name))
         lines.append(" */")
         lines.append("")
     lines.append("export {};")
