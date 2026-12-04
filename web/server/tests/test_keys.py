@@ -463,9 +463,10 @@ def _parsed(*argv: str):
     return parser().parse_args(["keys", *argv])
 
 
-def test_each_keys_command_runs_its_own_function_and_keys_alone_is_refused():
+def test_each_keys_command_runs_its_own_function_and_keys_alone_is_refused(capsys):
     """The command line reaches each `keys` command by its name; a bare `keys` names no
-    command, so it is refused rather than run as some default."""
+    command, so it is refused rather than run as some default, and the refusal lists the
+    commands there are."""
     for name, func in (
         ("fingerprint", cli._fingerprint_cmd),
         ("verify", cli._verify_cmd),
@@ -477,6 +478,11 @@ def test_each_keys_command_runs_its_own_function_and_keys_alone_is_refused():
     with pytest.raises(SystemExit) as refused:
         _parsed()
     assert refused.value.code == 2
+    error = capsys.readouterr().err.splitlines()[-1]
+    assert error.endswith(
+        "error: the following arguments are required: "
+        "{fingerprint,verify,reencrypt,unlock,break-glass}"
+    )
 
 
 def test_keys_reencrypt_takes_at_most_one_answer_for_every_copy():

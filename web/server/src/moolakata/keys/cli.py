@@ -212,7 +212,8 @@ def unlock(config: Config, ask: Ask = _hidden, say: Say = _say) -> int:
 
 def register(sub) -> None:
     k = sub.add_parser("keys", help="the master key: its recovery phrase and the keyring (S15)")
-    ks = k.add_subparsers(dest="keys_command", required=True)
+    # No `dest`: argparse then names the commands when a bare `keys` is refused.
+    ks = k.add_subparsers(required=True)
     ks.add_parser("fingerprint", help="print the fingerprint of the key in use").set_defaults(
         func=_fingerprint_cmd
     )

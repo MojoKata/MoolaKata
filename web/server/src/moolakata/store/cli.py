@@ -9,7 +9,8 @@ from ..keys.cli import read_phrase
 
 def register(sub) -> None:
     d = sub.add_parser("db", help="the database")
-    ds = d.add_subparsers(dest="db_command", required=True)
+    # No `dest`: argparse then names the commands when a bare `db` is refused.
+    ds = d.add_subparsers(required=True)
     ds.add_parser("shell", help="SQL against the encrypted database (on the host)").set_defaults(
         func=_shell
     )

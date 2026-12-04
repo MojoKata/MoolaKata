@@ -158,3 +158,17 @@ def test_the_db_commands_are_registered_with_their_arguments():
     assert (args.func, Path(args.path).name) == (db_cli._restore, "moolakata-20261001-000000")
     assert parser.parse_args(["db", "shell"]).func is db_cli._shell
     assert parser.parse_args(["db", "backup"]).func is db_cli._backup
+
+
+def test_a_bare_db_is_refused_with_the_db_commands_listed(capsys):
+    """A bare `db` names no command, so it is refused, and the refusal lists the commands
+    there are."""
+    parser = argparse.ArgumentParser()
+    db_cli.register(parser.add_subparsers(dest="command"))
+    with pytest.raises(SystemExit) as refused:
+        parser.parse_args(["db"])
+    assert refused.value.code == 2
+    error = capsys.readouterr().err.splitlines()[-1]
+    assert error.endswith(
+        "error: the following arguments are required: {shell,backup,verify-backup,restore}"
+    )
