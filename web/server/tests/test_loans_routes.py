@@ -738,17 +738,22 @@ def test_a_plan_for_a_loan_without_terms_is_refused_in_its_words(book):
     )
 
 
-def test_a_plans_money_invested_grows_at_the_users_own_return_for_its_class(book):
-    # S6.10.4, S6.3: the comparison invests at the return the user set for the class, not the
-    # shipped one (4% for bonds).
-    from moolakata.projections import assumptions
-
-    s, uid = book
-    assumptions.save(s, uid, {"classes": {"bonds": {"return": 5.5}}})
-    a = _account(s, uid)
-    _loan(s, a)
-    r = UL._compute(s, _caller(uid), a, P.Plan(monthly=D(100), investClass="bonds"))
-    assert r.invested.rate == 5.5
+def test_a_plans_money_invested_grows_at_the_users_own_return_for_its_class(server, frozen):
+    # S6.10.4, S6.3: the comparison invests at the return the user set for the class in Profile
+    # › Assumptions, not the shipped one (4% for bonds).
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    figures = c.get("/ui/api/assumptions").json()["figures"]
+    figures["classes"]["bonds"]["return"] = 5.5
+    assert make(c, "Asmpt", figures=figures).status_code == 200
+    loan = new_account(c, name="Home", type="mortgage")
+    saved(
+        terms(c, loan["id"], principal="300000", startDate="2026-01-01", termMonths=360, rate="6")
+    )
+    r = c.post(f"/ui/api/accounts/{loan['id']}/loan/payoff",
+               json={"monthly": "100", "investClass": "bonds"})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (r.json()["invested"]["assetClass"], r.json()["invested"]["rate"]) == ("bonds", 5.5)
 
 
 def test_a_plan_reads_the_payments_as_the_loan_is_set_to(book):

@@ -415,16 +415,21 @@ def test_ones_assumptions_made_and_changed_are_logged_as_theirs(server, jane):
     assert got == [("profile.assumptions", me, None, None, me)] * 2
 
 
-def test_assumptions_saved_in_part_keep_the_shipped_rest(server, jane):
+def test_assumptions_kept_in_part_keep_the_shipped_rest(server, jane):
     """What is kept is laid over the shipped figures: a class or a figure not kept is the
-    shipped one; one MoolaKata has no row for is passed over."""
+    shipped one; one MoolaKata has no row for is passed over. A save keeps every figure
+    (`assumptions.check`), so the row is written here as stored text."""
+    import json
+
+    from moolakata import ids
     from moolakata.projections import assumptions
+    from moolakata.store.entities.projections import AssumptionSet
 
     uid = jane.get("/ui/api/session").json()["user"]["id"]
+    kept = {"classes": {"bonds": {"return": 4.5}, "gold": {"return": 9}}, "inflation": 3.0}
     with server.db.tx(unscoped="test: assumptions kept in part") as s:
-        assumptions.save(s, uid, {"classes": {"bonds": {"return": 5.5}}})
-        assumptions.save(s, uid, {"classes": {"bonds": {"return": 4.5}, "gold": {"return": 9}},
-                                  "inflation": 3.0})  # fmt: skip
+        s.add(AssumptionSet(id=ids.new_id("Asmpt"), ownerId=uid, figures=json.dumps(kept)))
+        s.flush()
         got = assumptions.load(s, uid)
     assert got["classes"]["bonds"] == {"return": 4.5, "volatility": 6.0}
     assert "gold" not in got["classes"]

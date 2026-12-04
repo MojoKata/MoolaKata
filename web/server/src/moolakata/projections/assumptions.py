@@ -7,7 +7,6 @@ import json
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from .. import ids
 from ..store.entities.projections import AssumptionSet
 
 # (key, label, expected return %, volatility %): long-run figures a household might use, not
@@ -63,15 +62,6 @@ def load(s: Session, user_id: str) -> dict:
             if k in saved:
                 out[k] = saved[k]
     return out
-
-
-def save(s: Session, user_id: str, figures: dict) -> None:
-    row = row_of(s, user_id)
-    text = json.dumps(figures, sort_keys=True)
-    if row is None:
-        s.add(AssumptionSet(id=ids.new_id("Asmpt"), ownerId=user_id, figures=text))
-    else:
-        row.figures = text
 
 
 def _figure(v, lo: float, hi: float) -> bool:
