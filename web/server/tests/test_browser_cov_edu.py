@@ -7,7 +7,7 @@ says why, and one who only reads sees the expense's actions off."""
 import json
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import made, months_back, pass_on, signed_in, wait
 from edits import make, plan529, saved
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -25,7 +25,7 @@ def answered(page, pattern: str, change) -> None:
     """The server's answer at `pattern`, changed by `change` (its body in, a body out)."""
 
     def fulfil(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, body=json.dumps(change(got.json())))
 
     page.route(pattern, fulfil)

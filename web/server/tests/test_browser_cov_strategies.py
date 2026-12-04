@@ -8,7 +8,7 @@ contract whose deliverable is a symbol alone and whose cash is left blank."""
 import json
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 from edits import create, saved
 from test_browser_positions import OPENED, brokerage, legs_of, open_rows, option, shown, trade
 
@@ -25,7 +25,7 @@ def answered(page, pattern: str, change) -> None:
     def fulfil(route):
         if route.request.method != "GET":
             return route.continue_()
-        got = route.fetch()
+        got = pass_on(route)
         return route.fulfill(response=got, body=json.dumps(change(got.json())))
 
     page.route(pattern, fulfil)

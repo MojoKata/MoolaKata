@@ -5,7 +5,7 @@ reads the loan sees its saved plans with Follow and Delete off, saying why."""
 import json
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, pass_on, signed_in, wait
 from edits import make
 from test_browser_loans import RESULTS, SAVED, fixed, new_loan  # noqa: F401 (a fixture)
 
@@ -39,7 +39,7 @@ def test_saved_plans_read_only_have_follow_and_delete_off(browser, household, ne
     made(make(h.c, "Pyoff", accountId=a["id"], name="Cov a hundred more", inputs=PLAN))
 
     def read_only(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         body["access"] = {**body["access"], "writable": False}
         route.fulfill(response=got, body=json.dumps(body))

@@ -4,7 +4,7 @@ addresses watched by chain, the secrets the keys box clears before anything is s
 in each of its answers, and a wallet that fails to load."""
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, pass_on, signed_in, wait
 from edits import make, saved, wallet
 from playwright.sync_api import expect
 from test_descriptors import TR_XPUB, as_xpub
@@ -103,7 +103,7 @@ def test_a_wallet_without_keys_cant_be_checked_and_its_addresses_list_by_chain(b
     saved(wallet(h.c, w["id"], f"{ZPUB}\n{ADDRESS}"))
 
     def first_used(route):
-        v = route.fetch().json()
+        v = pass_on(route).json()
         v["addresses"][0]["used"] = True
         route.fulfill(json=v)
 

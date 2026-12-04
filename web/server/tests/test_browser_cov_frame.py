@@ -5,6 +5,7 @@ new version of the server, which asks for a reload."""
 import json
 
 import pytest
+from browser import pass_on
 from devapp import visit
 from jscoverage import keep
 from playwright.sync_api import expect
@@ -25,7 +26,7 @@ def test_the_avatar_lists_the_households_that_share_with_you(page):
     # A household sharing one item says so in the singular.
 
     def one(route):
-        v = route.fetch().json()
+        v = pass_on(route).json()
         v["items"][0]["items"] = 1
         route.fulfill(json=v)
 

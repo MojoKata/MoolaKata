@@ -6,7 +6,7 @@ uploaded and removed, a sale as recorded and undone, and what one who only reads
 import json
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, pass_on, signed_in, wait
 from edits import edit, make
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -38,7 +38,7 @@ def answered(page, pattern: str, change) -> None:
     """The server's answer at `pattern`, changed by `change` (its body in, a body out)."""
 
     def fulfil(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, body=json.dumps(change(got.json())))
 
     page.route(pattern, fulfil)

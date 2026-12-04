@@ -7,7 +7,7 @@ refused it. What a non-admin is shown is the server's answer, changed."""
 import json
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import made, months_back, pass_on, signed_in, wait
 from edits import make
 from test_budgets import save_plan
 
@@ -28,7 +28,7 @@ def as_seen(page, name: str, **shape) -> None:
     """The categories list with `name`'s row changed to `shape`."""
 
     def fulfil(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         for c in body["items"]:
             if c["name"] == name:

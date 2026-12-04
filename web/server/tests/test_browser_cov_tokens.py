@@ -3,6 +3,7 @@
 it reads, its expiry and its last use, and revoked after asking."""
 
 import pytest
+from browser import pass_on
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -65,7 +66,7 @@ def test_an_expired_or_used_token_says_so_and_one_is_revoked_after_asking(page):
     """S10.9.1: an expired token is marked; one used says when; Revoke asks, and No keeps it."""
 
     def aged(route):
-        v = route.fetch().json()
+        v = pass_on(route).json()
         v["items"] = [t | {"expired": True, "lastUsedAt": "2026-11-28T10:00:00Z"}
                       for t in v["items"]]  # fmt: skip
         route.fulfill(json=v)

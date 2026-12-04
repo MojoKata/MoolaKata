@@ -7,7 +7,7 @@ or deleted, asked first. The shapes a receipt takes are the server's answers, ch
 import json
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
 
@@ -25,7 +25,7 @@ def answered(page, pattern: str, change) -> None:
     def fulfil(route):
         if route.request.method != "GET":
             return route.continue_()
-        got = route.fetch()
+        got = pass_on(route)
         return route.fulfill(response=got, body=json.dumps(change(got.json())))
 
     page.route(pattern, fulfil)

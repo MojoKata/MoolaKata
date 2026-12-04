@@ -8,7 +8,7 @@ words are its answers, stood in for."""
 import json
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 
 from moolakata.dev.waits import until
 
@@ -74,7 +74,7 @@ def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts,
     h = household
 
     def some(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, body=json.dumps({**got.json(), "uncategorised": 2}))
 
     sent = []

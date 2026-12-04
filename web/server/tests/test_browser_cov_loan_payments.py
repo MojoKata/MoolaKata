@@ -9,7 +9,7 @@ import datetime as dt
 import json
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import made, months_back, pass_on, signed_in, wait
 from edits import change, loan_payment, make, remove
 from playwright.sync_api import expect
 from test_browser_loans import iso, new_loan  # noqa: F401 (a fixture)
@@ -41,7 +41,7 @@ def test_a_bank_row_with_no_payee_is_offered_as_a_payment(browser, household, ne
            "pairWith": None}  # fmt: skip
 
     def offered(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, body=json.dumps({**got.json(), "items": [row]}))
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")

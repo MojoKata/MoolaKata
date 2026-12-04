@@ -7,6 +7,7 @@ import json
 import re
 
 import pytest
+from browser import pass_on
 from devapp import visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
@@ -123,7 +124,7 @@ def listed(page, *extra: dict, copy: dict | None = None) -> None:
     def answer(route):
         # A request the page left (it navigated on) is answered by nobody.
         with contextlib.suppress(PlaywrightError):
-            v = route.fetch().json()
+            v = pass_on(route).json()
             if copy:
                 v["links"][0]["linkedCopy"] |= copy
             v["links"] += list(extra)

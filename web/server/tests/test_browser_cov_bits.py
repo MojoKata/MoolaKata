@@ -7,7 +7,7 @@ the arrow keys (S12.17); a tag typed and taken off again before the save is not 
 import json
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import made, months_back, pass_on, signed_in, wait
 from edits import make
 from test_browser_rules import new_rule
 from test_budgets import save_plan
@@ -36,7 +36,7 @@ def test_apply_says_how_many_transactions_it_set(browser, household):
     h = household
 
     def some(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, body=json.dumps({**got.json(), "uncategorised": 4}))
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
@@ -88,7 +88,7 @@ def test_an_accounts_active_plan_names_its_status(browser, household, status, sh
     a = made(make(h.c, "Acct", name=f"Cov planned {shown} {status}", type="savings"))
 
     def planned(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         on = {"kind": "accounts", "ids": [a["id"]]}
         row = {"id": "Prjct_cov", "name": "Cov rainy day", "active": True, "status": status,

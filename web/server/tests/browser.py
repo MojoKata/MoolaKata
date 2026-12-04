@@ -243,6 +243,20 @@ def wait(page, selector: str, problems: list, **kw) -> None:
         pytest.fail(said)
 
 
+# Playwright sends a routed request on over a connection of its own, kept alive with no idle
+# limit, while the server closes one idle for 5 s (Hypercorn's keep_alive_timeout): a request
+# sent on it as it closes meets a reset ("socket hang up", ECONNRESET) before the server reads
+# it. A client sends such a request again on a new connection, as browsers do; Playwright does
+# only when asked, and only on a reset. (See GH #770)
+RESET_RETRIES = 3
+
+
+def pass_on(route, **kw):
+    """The server's answer to a routed request, as `route.fetch` takes `kw`: every test that
+    passes a request on to the server and changes the answer fetches it here."""
+    return route.fetch(max_retries=RESET_RETRIES, **kw)
+
+
 def months_back(n: int) -> str:
     """The month `n` months before this one, as 2026-10."""
     today = dt.date.today()

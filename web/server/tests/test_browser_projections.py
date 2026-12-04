@@ -9,7 +9,7 @@ import os
 import re
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, pass_on, signed_in, wait
 from edits import change, make, remove, saved
 from playwright.sync_api import expect
 
@@ -243,7 +243,7 @@ def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, hous
     )
 
     def none_reaches(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         body["result"]["answer"]["neededMonthly"] = None
         route.fulfill(response=got, json=body)
@@ -276,7 +276,7 @@ def test_compare_is_off_saying_why_until_a_goal_has_two(browser, household):
     def one_each(route):
         # The shared household holds whatever other tests made: the list as one projection of
         # each goal type, so no goal type has two.
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         seen, items = set(), []
         for x in body["items"]:

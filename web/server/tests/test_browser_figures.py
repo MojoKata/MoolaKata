@@ -11,7 +11,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, pass_on, signed_in, wait
 from edits import change, loan_payment, make, remove, saved, terms
 
 pytestmark = pytest.mark.browser
@@ -168,7 +168,7 @@ def test_a_bitcoin_model_is_named_only_with_its_share(browser, household, share,
     pid = h.extra["retire"]["id"]
 
     def answer(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         body["result"].update(bitcoinModel="powerLaw", bitcoinShare=share)
         route.fulfill(response=got, json=body)
@@ -191,7 +191,7 @@ def test_one_not_shared_its_mix_sees_the_fan_and_no_model(browser, household, wh
     pid = h.extra["retire"]["id"]
 
     def answer(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         r = body["result"]
         cases = {
@@ -245,7 +245,7 @@ def test_an_untracked_projection_says_why(browser, household, kind, why):
     pid = h.extra["retire"]["id"]
 
     def answer(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         body.update(active=True, status="untracked", builtOn={"kind": kind, "ids": []})
         body["tracking"] = {"status": "untracked", "points": [], "since": "2026-01-01"}

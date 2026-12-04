@@ -6,7 +6,7 @@ reads, Include receipts sends the account's files too."""
 import json
 
 import pytest
-from browser import made, signed_in, wait
+from browser import made, pass_on, signed_in, wait
 from edits import make
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_share")]
@@ -56,7 +56,7 @@ def test_a_linked_servers_people_read_and_include_receipts(browser, household):
     a = made(make(h.c, "Acct", name="Cov shared checking", type="checking"))
 
     def linked(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         body["users"] = []
         body["links"] = [

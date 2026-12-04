@@ -7,7 +7,7 @@ import json
 import re
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 from playwright.sync_api import expect
 from test_browser_positions import LATER, brokerage, open_rows
 
@@ -48,7 +48,7 @@ def test_with_no_account_that_takes_a_trade_there_is_nothing_to_record(browser, 
     def none_investing(route):
         if route.request.method != "GET":
             return route.fallback()
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         items = [a for a in body["items"] if not a["investing"]]
         return route.fulfill(response=got, body=json.dumps({**body, "items": items}))

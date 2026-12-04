@@ -7,6 +7,7 @@ Remove's answers are stood in for."""
 import contextlib
 
 import pytest
+from browser import pass_on
 from devapp import api_items, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
@@ -151,7 +152,7 @@ def test_a_categorys_period_offers_its_parents(page):
     parent_id = child["parentId"]
 
     def with_parent(route):
-        v = route.fetch().json()
+        v = pass_on(route).json()
         for c in v["items"]:
             if c["id"] == parent_id:
                 c["keepReceiptsYears"] = 7

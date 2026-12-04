@@ -7,7 +7,7 @@ import base64
 import json
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 from edits import drop
 from test_receipts import png
 
@@ -148,7 +148,7 @@ def test_the_receipts_being_read_are_counted(browser, household):
     h = household
 
     def waiting(route):
-        answer = route.fetch()
+        answer = pass_on(route)
         body = answer.json()
         body["items"][0]["readStatus"] = "waiting"
         route.fulfill(response=answer, body=json.dumps(body))
@@ -168,7 +168,7 @@ def test_no_receipts_at_all_and_an_empty_inbox_say_so(browser, household):
     h = household
 
     def none(route):
-        answer = route.fetch()
+        answer = pass_on(route)
         route.fulfill(response=answer, body=json.dumps({**answer.json(), "items": [], "total": 0}))
 
     page, problems = signed_in(browser, h, "/ui/accounts", ".side")

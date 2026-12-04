@@ -5,6 +5,7 @@ confirmed), a browser that can't seal, Sign In Again, removing one after asking,
 switch on an account's Settings."""
 
 import pytest
+from browser import pass_on
 from devapp import api_items, visit
 from playwright.sync_api import expect
 
@@ -109,7 +110,7 @@ def test_sign_in_again_opens_schwabs_page(page):
     """S18.7.1: a Connection wanting a new sign-in links to Schwab's page, by its host."""
 
     def wanting(route):
-        v = route.fetch().json()
+        v = pass_on(route).json()
         for c in v["items"]:
             if c["driver"] == "schwab":
                 c["signInAddress"] = "https://api.schwabapi.com/v1/oauth/authorize?x=1"

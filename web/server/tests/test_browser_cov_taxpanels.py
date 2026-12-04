@@ -8,7 +8,7 @@ nothing to look at."""
 import json
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_taxpanels")]
 
@@ -77,7 +77,7 @@ def test_a_panels_rows_draw_as_their_shape(browser, household, tab, change, said
     h = household
 
     def fulfil(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, body=json.dumps(change(got.json())))
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")

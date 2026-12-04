@@ -7,7 +7,7 @@ a category warns while its receipts are kept under 7 years, and its Prune offers
 files by category and the deleted receipts' files apart."""
 
 import pytest
-from browser import Household, made, months_back, signed_in, wait
+from browser import Household, made, months_back, pass_on, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import until
@@ -223,7 +223,7 @@ def test_storage_counts_deleted_receipts_files_and_prune_offers_them_on_their_ow
     sent = []
 
     def storage(route):
-        out = route.fetch()
+        out = pass_on(route)
         body = {
             **out.json(),
             "expired": {"files": 2, "bytes": 2048},

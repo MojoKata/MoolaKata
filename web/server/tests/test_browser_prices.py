@@ -5,7 +5,7 @@ is the server's, its unknown symbols set in the browser, so the household's reco
 they are."""
 
 import pytest
-from browser import signed_in, wait
+from browser import pass_on, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -27,7 +27,7 @@ def test_settings_prices_names_what_the_admin_sees_and_counts_the_rest(
     browser, household, unknown, elsewhere, named, counted
 ):
     def answer(route):
-        got = route.fetch()
+        got = pass_on(route)
         route.fulfill(response=got, json={**got.json(), "unknown": unknown,
                                           "unknownElsewhere": elsewhere})  # fmt: skip
 

@@ -6,7 +6,7 @@ from the chain kept, or the refusal said."""
 import json
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import made, months_back, pass_on, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import until
@@ -104,7 +104,7 @@ def test_a_transaction_gone_from_the_chain_is_kept_or_the_refusal_said(browser, 
     _, path = table
 
     def gone(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         for t in body["items"]:
             if t["payee"] == "Cov baker":

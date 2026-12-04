@@ -6,7 +6,7 @@ added are kept, counted, and a keep that fails says why."""
 import json
 
 import pytest
-from browser import months_back, signed_in, wait
+from browser import months_back, pass_on, signed_in, wait
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_browser_loans import new_loan  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -46,7 +46,7 @@ def rows_as(page, change) -> None:
     def fulfil(route):
         if route.request.method != "GET":
             return route.continue_()
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         return route.fulfill(
             response=got, body=json.dumps({**body, "items": change(body["items"])})
@@ -116,7 +116,7 @@ def test_read_only_move_the_start_is_off_and_a_leave_out_that_fails_says_why(
     a = left_out
 
     def read_only(route):
-        got = route.fetch()
+        got = pass_on(route)
         body = got.json()
         body["access"] = {**body["access"], "writable": False}
         route.fulfill(response=got, body=json.dumps(body))
