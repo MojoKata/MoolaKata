@@ -267,7 +267,7 @@ def test_price_sources_in_settings(admin_client, server):
     assert tiingo == {
         "name": "tiingo", "label": "Tiingo", "classes": ["equity", "etf", "mutual-fund"],
         "needsKey": True, "keyUrl": Tiingo.key_url, "terms": Tiingo.terms,
-        "termsChecked": Tiingo.terms_checked.isoformat(), "attribution": None, "fetches": True,
+        "termsChecked": Tiingo.terms_checked.isoformat(), "fetches": True,
         "hosts": ["api.tiingo.com"],
     }  # fmt: skip
     assert view["refreshTime"] == "18:00"

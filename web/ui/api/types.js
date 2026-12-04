@@ -4247,7 +4247,6 @@
  * @property {(string | null)} keyUrl
  * @property {string} terms
  * @property {(string | null)} termsChecked
- * @property {(string | null)} attribution
  * @property {boolean} fetches
  * @property {Array<string>} hosts
  */
@@ -4271,7 +4270,6 @@
  * @property {(string | null)} keyUrl
  * @property {string} terms
  * @property {(string | null)} termsChecked
- * @property {(string | null)} attribution
  * @property {boolean} fetches
  * @property {Array<string>} hosts
  * @property {string} id
