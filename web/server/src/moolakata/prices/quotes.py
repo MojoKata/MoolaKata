@@ -181,7 +181,7 @@ def interval(s: Session) -> dt.timedelta:
 
 
 def reference(
-    server, sources, built: dict, later: dict, now: dt.datetime, spy, ctx
+    server, sources, built: dict, later: set, now: dt.datetime, spy, ctx
 ) -> tuple[bool | None, tuple[Intraday, str, int] | None]:
     """SPY's word on whether the share market is shut today (S4.4.1), asked once a day of the
     first enabled source that quotes a fund with no key (CBOE's delayed quotes), and kept in
@@ -200,8 +200,8 @@ def reference(
             q = built[src.id].intraday(Ref(spy.id if spy else "", REFERENCE, "etf"))
         except Stopping:
             raise
-        except Later as e:
-            later[src.id] = e.seconds
+        except Later:
+            later.add(src.id)
             q = None
         except Exception as e:
             if not isinstance(e, SourceError):
@@ -229,7 +229,8 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
     listed = {i.id for i in insts if i.instrumentClass in LISTED}
     taken: dict[str, tuple[Intraday, str, int]] = {}
     built: dict = {}
-    later: dict[str, float] = {}
+    # Sources whose limits allow no call now: set aside for the rest of the run.
+    later: set[str] = set()
     # A day the market never opens is learnt from the shares' quotes, and SPY's (S4.4.1): no
     # share is asked again that day. Without SPY's word, the shares' decide.
     closed = closed_on([q for iid, q in have.items() if iid in listed], day_of("equity", now))
@@ -255,8 +256,8 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
                 q = built[src.id].intraday(ref)
             except Stopping:
                 raise
-            except Later as e:
-                later[src.id] = e.seconds
+            except Later:
+                later.add(src.id)
                 continue
             except Exception as e:
                 # A failed quote leaves the one before, which turns stale (S4.7).

@@ -1567,6 +1567,139 @@ def test_a_reinvested_dividend_opens_a_lot_of_the_shares_it_bought(server):
     assert _lots_made(server, t["id"]) == [("2026-09-04", Decimal(1), Decimal(50), False, False)]
 
 
+def _rows(c, account_id: str) -> list[tuple]:
+    """The account's transactions: day, kind, amount, symbol, dividend type, and whether each
+    names the reinvestment it came with."""
+    items = c.get(f"/ui/api/transactions?account={account_id}").json()["items"]
+    return sorted((x["date"], x["kind"], x["amount"], x["symbol"], x["dividendType"],
+                   x["reinvestmentId"]) for x in items)  # fmt: skip
+
+
+def _reinvesting(server):
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, name="Brokerage", type="brokerage")["id"]
+    add(c, a, "1000.00", "2026-09-01", kind="deposit")
+    return c, a
+
+
+def _cash(c, account_id: str) -> str:
+    return c.get(f"/ui/api/accounts/{account_id}/holdings").json()["cash"]
+
+
+def test_a_typed_reinvestment_is_its_dividend_and_the_buy_and_its_cash_nets_to_none(server):
+    """S2.4.8, S2.5: one entry saves the dividend, cash in, of its day, holding and type, and
+    the buy, cash out, which makes the lot: the cash is as it was."""
+    c, a = _reinvesting(server)
+    t = add(c, a, "-50.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1",
+            price="50", fees="0", dividendType="qualified")  # fmt: skip
+    assert _rows(c, a) == [
+        ("2026-09-01", "deposit", "1000.00", None, None, None),
+        ("2026-09-04", "dividend", "50.00", "VXUS", "qualified", t["id"]),
+        ("2026-09-04", "reinvest", "-50.00", "VXUS", "qualified", None),
+    ]
+    assert _cash(c, a) == "1000.00"
+    assert _lots_made(server, t["id"]) == [("2026-09-04", Decimal(1), Decimal(50), False, False)]
+
+
+def test_a_typed_reinvestment_untyped_is_an_untyped_dividend_and_a_money_markets_is_interest(
+    server,
+):
+    """S2.5: the dividend keeps the type chosen, none when none is; interest reinvested, a
+    money market's, is interest."""
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Instrument
+
+    c, a = _reinvesting(server)
+    with server.db.tx(unscoped="test") as s:
+        mm = Instrument(id=ids.new_id("Instr"), symbol="SWVXX", instrumentClass="money-market")
+        s.add(mm)
+    add(c, a, "-20.00", "2026-09-04", kind="reinvest", symbol="SCHD", quantity="1", price="20",
+        fees="0")  # fmt: skip
+    add(c, a, "-12.40", "2026-09-30", kind="reinvest", instrumentId=mm.id, quantity="12.4",
+        price="1", fees="0", dividendType="qualified")  # fmt: skip
+    got = [r[1:5] for r in _rows(c, a) if r[1] != "deposit"]
+    assert got == [
+        ("dividend", "20.00", "SCHD", None),
+        ("reinvest", "-20.00", "SCHD", None),
+        ("interest", "12.40", "SWVXX", None),
+        ("reinvest", "-12.40", "SWVXX", "qualified"),
+    ]
+
+
+def test_a_reinvestment_typed_as_money_in_is_refused(server):
+    # R3.11: the buy is money out; one bringing cash in would be income below none.
+    c, a = _reinvesting(server)
+    r = make(c, "Txn", accountId=a, date="2026-09-04", amount="50.00", kind="reinvest",
+             symbol="VXUS", quantity="1", price="50", fees="0")  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("amount", "amount-sign")]
+    assert [x[1] for x in _rows(c, a)] == ["deposit"]
+
+
+def test_a_typed_reinvestment_changed_changes_its_dividend_which_keeps_its_figures(server):
+    """S2.4.7, S2.4.8: the reinvestment is changed and its dividend follows; the dividend's
+    figures are the reinvestment's, its notes its own; typed as a buy, the dividend goes, and
+    as a reinvestment again it is made again."""
+    c, a = _reinvesting(server)
+    t = add(c, a, "-50.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1",
+            price="50", fees="0")  # fmt: skip
+    t = saved(change(c, "Txn", t, amount="-60.00", date="2026-09-05", dividendType="qualified"))
+    assert [r[:5] for r in _rows(c, a) if r[1] != "deposit"] == [
+        ("2026-09-05", "dividend", "60.00", "VXUS", "qualified"),
+        ("2026-09-05", "reinvest", "-60.00", "VXUS", "qualified"),
+    ]
+    assert _cash(c, a) == "1000.00"
+    items = c.get(f"/ui/api/transactions?account={a}").json()["items"]
+    income = next(x for x in items if x["reinvestmentId"])
+    assert income["figuresFixed"] == (
+        "This came with the reinvestment of VXUS on Sep 5, 2026: change that, and this changes "
+        "with it."
+    )
+    r = change(c, "Txn", income, amount="70.00")
+    assert r.status_code == 422, r.text
+    assert [e["code"] for e in r.json()["errors"]] == ["made-by-an-action"]
+    assert saved(change(c, "Txn", income, memo="SEP"))["memo"] == "SEP"
+    t = saved(change(c, "Txn", t, kind="buy"))
+    assert [r[1] for r in _rows(c, a)] == ["deposit", "buy"]
+    assert _cash(c, a) == "940.00"
+    saved(change(c, "Txn", t, kind="reinvest"))
+    assert [r[1] for r in _rows(c, a)] == ["deposit", "dividend", "reinvest"]
+    assert _cash(c, a) == "1000.00"
+
+
+@pytest.mark.parametrize("half", ["reinvest", "dividend"])
+def test_deleting_either_half_of_a_typed_reinvestment_deletes_both(server, half):
+    # S2.4.8: the action is undone whole, its lot with it.
+    c, a = _reinvesting(server)
+    add(c, a, "-50.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1",
+            price="50", fees="0")  # fmt: skip
+    items = c.get(f"/ui/api/transactions?account={a}").json()["items"]
+    one = next(x for x in items if x["kind"] == half)
+    assert remove(c, "Txn", one).status_code == 200
+    assert [r[1] for r in _rows(c, a)] == ["deposit"]
+    assert c.get(f"/ui/api/accounts/{a}/holdings").json()["holdings"] == []
+    assert _cash(c, a) == "1000.00"
+
+
+def test_deleting_a_reinvestments_dividend_asks_as_its_buy_would(server):
+    """S2.3, S2.4.8: the dividend's delete takes the buy and its lot, so a sale's pick of that
+    lot is asked about first, and goes once confirmed."""
+    c, a = _reinvesting(server)
+    add(c, a, "-50.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1", price="50",
+        fees="0")  # fmt: skip
+    lots = c.get(f"/ui/api/accounts/{a}/lots?date=2026-09-10").json()["items"]
+    pick = {"lotId": lots[0]["lotId"], "quantity": "1"}
+    sale = add(c, a, "55.00", "2026-09-10", kind="sell", symbol="VXUS", quantity="1",
+               price="55", fees="0", picks=[pick])  # fmt: skip
+    items = c.get(f"/ui/api/transactions?account={a}").json()["items"]
+    income = next(x for x in items if x["reinvestmentId"])
+    assert asked(remove(c, "Txn", income)) == ["picks-dropped"]
+    assert remove(c, "Txn", income, confirm=True).status_code == 200
+    assert [r[1] for r in _rows(c, a)] == ["deposit", "sell"]
+    assert c.get(f"/ui/api/transactions/{sale['id']}").json()["picks"] == []
+
+
 # ---------- an account made and read ----------
 
 

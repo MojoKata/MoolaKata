@@ -362,6 +362,18 @@ def build(server, src: PriceSource, ctx: TaskContext | None) -> TickerSource:
     return cls(client, key, lambda: ctx.wait_for(src.name))
 
 
+def spot(server, figure: str | None, closes: list[tuple[dt.date, Decimal]]) -> list:
+    """Metal spot from a proxy's closes, to the cent (S4.3): each close divided by the metal a
+    share held in its own year, which shrinks a little each year by the fund's fee; a proxy
+    with no figure is one ounce a token."""
+    ounces = dict.fromkeys({d.year for d, _ in closes}, Decimal(1))
+    if figure:
+        # Tax figures have no access view: named or not, the reason changes nothing read.
+        with server.db.read(unscoped="prices.refresh: spot") as s:  # pragma: no mutate
+            ounces = {y: Decimal(str(taxtables.figures(s, y)[figure])) for y in ounces}
+    return [(d, (c / ounces[d.year]).quantize(Decimal("0.01"))) for d, c in closes]
+
+
 def refresh(server, ctx: TaskContext | None = None) -> dict:
     """Load what is missing up to today for every priced instrument."""
     dev = server.config.dev
@@ -405,18 +417,13 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
                 continue
             ref = Ref(inst.id, options.occ(root, c), "option")
             end = min(today, c.expiry)
-        # Only tested for truth: None and "" alike leave the closes undivided.
-        per_share = None  # pragma: no mutate
+        # A metal's proxy (S4.3): its symbol, class and figure of metal per share.
+        proxy = None
         if not candidates and inst.symbol in METAL_PROXIES:
-            # Metal spot from a proxy's closes, divided by the metal each share holds (S4.3).
-            symbol, cls, figure = METAL_PROXIES[inst.symbol]
+            proxy = METAL_PROXIES[inst.symbol]
+            symbol, cls, _ = proxy
             candidates = for_class(sources, cls)
             ref = Ref(inst.id, symbol, cls)
-            per_share = Decimal(1)
-            if figure:
-                # Tax figures have no access view: named or not, the reason changes nothing read.
-                with server.db.read(unscoped="prices.refresh: refresh") as s:  # pragma: no mutate
-                    per_share = Decimal(str(taxtables.figures(s, today.year)[figure]))
         if not candidates:
             missing += 1
             continue
@@ -451,15 +458,15 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
                 continue
             run["used"] = run["ok"] = True
             known, unknown = bool(closes), unknown and not closes
-            if per_share:
-                closes = [(d, (c / per_share).quantize(Decimal("0.01"))) for d, c in closes]
+            if proxy:
+                closes = spot(server, proxy[2], closes)
             # Closes have no access view: named or not, the reason changes nothing written.
             with server.db.tx(unscoped="prices.refresh: refresh") as s:  # pragma: no mutate
                 stored += store(s, inst.id, closes, src.name)
             break
         # A symbol someone typed that no source knows (S4.2.2): an option's ticker and a metal's
         # proxy are MoolaKata's own, and one with a close stored, then or before, is known.
-        if inst.instrumentClass == "option" or per_share is not None or known or inst.id in last:
+        if inst.instrumentClass == "option" or proxy or known or inst.id in last:
             continue
         (misses if unknown else unsure).add(inst.id)
     now = clock.now()

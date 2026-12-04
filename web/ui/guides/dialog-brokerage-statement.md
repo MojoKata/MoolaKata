@@ -28,4 +28,5 @@ the lines read don't add up to the summary's figures, a line may not have been r
 against the statement before saving.
 
 Trades, options activity, corporate actions and margin lines aren't read. A trade opens the trade
-dialog with its figures filled in; the others are entered by hand.
+dialog with its figures filled in; the others are entered by hand. Shares reinvested open as a buy:
+the statement's own dividend line is the income.

@@ -1,3 +1,4 @@
+import dataclasses
 import datetime as dt
 import json
 from decimal import Decimal as D
@@ -260,6 +261,15 @@ def test_price_sources_in_settings(admin_client, server):
     hosts = {s["name"]: s["hosts"] for s in view["available"]}  # shown at the welcome (S12.14.1)
     assert (hosts["cboe"], hosts["coinbase"], hosts["manual"]) == (
         ["cdn-api.cboe.com"], ["api.exchange.coinbase.com"], [])  # fmt: skip
+    # Add a source shows what each declares (S4.2.1): where to get its key, its terms and
+    # the day they were checked.
+    [tiingo] = [s for s in view["available"] if s["name"] == "tiingo"]
+    assert tiingo == {
+        "name": "tiingo", "label": "Tiingo", "classes": ["equity", "etf", "mutual-fund"],
+        "needsKey": True, "keyUrl": Tiingo.key_url, "terms": Tiingo.terms,
+        "termsChecked": Tiingo.terms_checked.isoformat(), "fetches": True,
+        "hosts": ["api.tiingo.com"],
+    }  # fmt: skip
     assert view["refreshTime"] == "18:00"
     r = make(admin_client, "Src", name="tiingo")
     assert r.status_code == 200
@@ -827,6 +837,49 @@ def test_what_is_priced_and_from_when(server, monday):
         assert pricing._held_by(s, r.owner) == {r.owner: sorted(held - {mm.id, cash.id})}
 
 
+def test_a_watchlists_instruments_are_priced_a_year_back_or_from_their_first_holding(
+    server, monday
+):
+    """S4.4, S12.2.12: what is on a live user's Watchlist from a year back, or from its first
+    trade or statement where that is earlier; a deleted user's Watchlist prices nothing."""
+    from moolakata.store.entities.prices import WatchedInstrument
+    from moolakata.store.entities.users import User
+
+    bart = make_user(server, "bart").id
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        acct = r.account()
+        old, new, only, gone = r.inst("OLD1"), r.inst("NEW1"), r.inst("W1"), r.inst("G1")
+        r.txn(acct, old, _d(3, 1, 2025))
+        r.holding(acct, new, _d(6, 1))
+        for i in (old, new, only):
+            r.add(WatchedInstrument(userId=r.owner, instrumentId=i.id))
+        r.add(WatchedInstrument(userId=bart, instrumentId=gone.id))
+        s.get(User, bart).mark_deleted(r.owner)
+    year = D0 - dt.timedelta(days=pricing.WATCHED_DAYS)
+    with server.db.read(unscoped="test") as s:
+        got = {i.id: day for i, day in pricing.priced(s)}
+        assert got == {old.id: _d(3, 1, 2025), new.id: year, only.id: year}
+        assert pricing.on_watchlists(s, r.owner) == {old.id, new.id, only.id}
+
+
+def test_a_viewers_prices_leave_out_deleted_contracts_and_instruments(server, monday):
+    """S4.2.3: what the viewer's open option needs priced is its live contract's underlying,
+    never a deleted contract's; a benchmark is its live instrument, never a deleted one of its
+    symbol."""
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        acct = r.account()
+        under, other, opt = r.inst("U1"), r.inst("Z1"), r.inst("OPT1", "option")
+        r.contract(opt, other, _d(12, 18), deleted=True)
+        r.contract(opt, under, _d(12, 18))
+        r.txn(acct, opt, _d(4, 1))
+        spy = r.inst("SPY", "etf")
+        r.inst("VT", "etf", deleted=True)
+    with server.db.read(user=r.owner) as s:
+        assert pricing.priced_seen(s, r.owner) == {opt.id, under.id, spy.id}
+
+
 def test_the_headers_prices_are_stale_when_one_the_viewer_holds_is(server, monday):
     """S12.5, S4.10: the viewer's held instruments, by their latest close or a price the viewer
     typed on its day or after it; one with no price at all is stale too."""
@@ -931,6 +984,22 @@ def test_the_header_judges_each_holding_by_the_price_that_values_it(server, mond
     assert status() is True
 
 
+def test_the_header_judges_an_option_at_intrinsic_value_by_its_owners_price_of_the_underlying(
+    server, monday
+):
+    """S12.5, S3.7, S4.10: with no close of the underlying, a price its owner typed for it
+    values the option, and keeps the header fresh while it is."""
+    pricing.install()
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        under, opt = r.inst("U1"), r.inst("U1P", "option")
+        r.contract(opt, under, _d(12, 18))
+        r.txn(r.account(), opt, _d(10, 1))
+        r.typed(under, _d(10, 9))
+    with server.db.read(unscoped="test") as s:
+        assert pricing.status(s, True, r.owner)["stale"] is False
+
+
 def test_a_source_is_built_with_its_key_its_client_and_its_tasks_limits(server, monday):
     """S4.2.2: a source that needs a key gets it, one that calls out gets a client, and in a
     task its calls wait on the task's limits for it; outside one, nothing waits."""
@@ -1002,7 +1071,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
             r.txn(acct, r.inst(f"BOND{k}", "bond"), _d(9, 1))
         r.txn(acct, r.inst("MM1", "money-market"), _d(9, 1))
         spy = r.inst("SPY", "etf")
-        silver = D(str(taxtables.figures(s, TODAY.year)["slvOzPerShare"]))
+        silver = D(str(taxtables.figures(s, D0.year)["slvOzPerShare"]))
     ANSWERS.update({
         "E1": [(_d(10, 8), D("10.50")), (_d(10, 9), D("10.75"))],
         "E2": [(D0, D(20))],
@@ -1038,6 +1107,29 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
     for x in (keyed, rec):
         assert (rows[x.id].lastRunAt, rows[x.id].lastOkAt, rows[x.id].lastError) == (
             MONDAY, MONDAY, None)  # fmt: skip
+
+
+def test_a_metals_spot_divides_each_proxy_close_by_its_own_years_ounces(server, monday):
+    """S4.3 (GH #775): a fund's ounces per share shrink each year by its fee, so a proxy's close
+    is divided by the figure of the year it closed in, never this year's for every close."""
+    from moolakata.projections import taxtables
+
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        r.source("recorder-test")
+        xag = r.inst("XAG", "metal")
+        r.txn(r.account(), xag, _d(12, 1, 2025))
+        ounces = {y: D(str(taxtables.figures(s, y)["slvOzPerShare"])) for y in (2025, 2026)}
+    assert ounces[2025] != ounces[2026]
+    ANSWERS["SLV"] = [(_d(12, 31, 2025), D(30)), (_d(1, 2), D(30))]
+    pricing.refresh(server)
+    with server.db.read(unscoped="test") as s:
+        stored = dict(s.execute(select(Price.date, Price.close).where(
+            Price.instrumentId == xag.id)).all())  # fmt: skip
+    assert stored == {
+        _d(12, 31, 2025): (D(30) / ounces[2025]).quantize(D("0.01")),
+        _d(1, 2): (D(30) / ounces[2026]).quantize(D("0.01")),
+    }
 
 
 def test_a_symbol_no_source_knows_is_recorded_until_its_first_close(server, monday):
@@ -1095,6 +1187,46 @@ def test_a_symbol_no_source_knows_is_recorded_until_its_first_close(server, mond
     assert missed() == {}, "no source to ask: nothing known either way"
 
 
+def test_a_symbol_is_unknown_only_once_every_source_serving_it_was_asked_and_knew_no_close(
+    server, monday
+):
+    """S4.2.2: a source set aside for its limits, at the symbol or before it, wasn't asked, and
+    one that failed didn't say: either leaves the symbol unknown either way, whatever the next
+    source answers. Asked of every source serving it and given no close, it is recorded."""
+    import threading
+
+    from moolakata.store.entities.accounts import Instrument
+    from moolakata.store.repos import secrets as secret_repo
+    from moolakata.tasks import ProviderLimits, TaskContext
+
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        keyed = r.source("keyed-test", {"etf": 1})
+        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", None)
+        r.source("recorder-test", {"etf": 3})  # knows no close of anything
+        acct = r.account()
+        for symbol, cls in (("E0", "etf"), ("E1", "etf"), ("EQ", "equity")):
+            r.txn(acct, r.inst(symbol, cls), _d(10, 1))
+
+    def missed():
+        with server.db.read(unscoped="test") as s:
+            return {i.symbol for i in s.scalars(select(Instrument)) if i.priceMissedAt}
+
+    # The keyed source's window already full: set aside at the first ETF, not asked for the
+    # second; the recorder alone serves the share.
+    limits = ProviderLimits()
+    limits.set("keyed-test", Keyed.limits)
+    assert [limits.delay("keyed-test") for _ in range(2)] == [0, 0]
+    ctx = TaskContext("prices", threading.Event(), limits, again=lambda _: None)
+    assert pricing.refresh(server, ctx) == {"stored": 0, "unpriced": 0, "unknown": 1}
+    assert missed() == {"EQ"}
+    with server.db.tx(unscoped="test") as s:
+        s.get(PriceSource, keyed.id).enabled = False
+        Rows(s).source("broken-test", {"etf": 2})  # fails, saying nothing of the symbol
+    assert pricing.refresh(server) == {"stored": 0, "unpriced": 0, "unknown": 1}
+    assert missed() == {"EQ"}
+
+
 def test_settings_prices_names_only_the_unknown_symbols_in_accounts_the_admin_sees(server, monday):
     """S4.2.3, R1.6: what an account holds is its viewers' to know, so Settings › Prices names
     an unknown symbol only to an admin who sees an account it is priced for, their own or one
@@ -1136,6 +1268,104 @@ def test_settings_prices_names_only_the_unknown_symbols_in_accounts_the_admin_se
         1,
     ), "SOLDX, held nowhere, still counted"
     assert seen("ann") == (["SPY"], 8)
+
+
+def test_settings_prices_neither_names_nor_counts_a_deleted_instrument(server, monday):
+    """S4.2.2, S4.2.3: a deleted instrument is priced for no one, so it is no symbol no source
+    knows, its miss recorded or not."""
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        acct = r.account()
+        for i in (r.inst("LIVEX"), r.inst("GONEX", deleted=True)):
+            r.txn(acct, i, _d(10, 1))
+            i.priceMissedAt = MONDAY
+    view = sign_in(server, "admin", ADMIN_PW).get("/ui/api/price-sources").json()
+    assert ([u["symbol"] for u in view["unknown"]], view["unknownElsewhere"]) == (["LIVEX"], 0)
+
+
+def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_key_and_last_run(
+    server, monday
+):
+    """S4.2.3: each source with its order of preference, its key (set, with when and by whom;
+    one no one is recorded as setting names no one), its last run and its last error, in the
+    order the sources were added, whatever order their rows were written in."""
+    from moolakata.store.repos import secrets as secret_repo
+
+    def at(t):
+        return t.isoformat().replace("+00:00", "Z")
+
+    day = dt.timedelta(days=1)
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        idle = r.source("idle-test", enabled=False, createdAt=MONDAY)
+        recorder = r.source("recorder-test", {"equity": 2, "etf": 1}, createdAt=MONDAY - 3 * day,
+                            lastRunAt=MONDAY, lastOkAt=MONDAY - day,
+                            lastError="Recorder answered HTTP 500")  # fmt: skip
+        keyed = r.source("keyed-test", createdAt=MONDAY - 2 * day)
+        tiingo = r.source("tiingo", createdAt=MONDAY - 4 * day)
+        for src, by in ((keyed, r.owner), (tiingo, None)):
+            secret_repo.put(s, server.keys.secrets, "PriceSource", src.id, "apiKey", "k", by)
+    view = sign_in(server, "admin", ADMIN_PW).get("/ui/api/price-sources").json()
+    fields = ("id", "enabled", "preference", "key", "lastRunAt", "lastOkAt", "lastError")
+    shown = [{k: row[k] for k in fields} for row in view["sources"]]
+    never = {"lastRunAt": None, "lastOkAt": None, "lastError": None}
+    assert shown == [
+        {"id": tiingo.id, "enabled": True, "preference": {},
+         "key": {"setAt": at(MONDAY), "setBy": None}, **never},
+        {"id": recorder.id, "enabled": True, "preference": {"equity": 2, "etf": 1}, "key": None,
+         "lastRunAt": at(MONDAY), "lastOkAt": at(MONDAY - day),
+         "lastError": "Recorder answered HTTP 500"},
+        {"id": keyed.id, "enabled": True, "preference": {},
+         "key": {"setAt": at(MONDAY), "setBy": "Ada Admin"}, **never},
+        {"id": idle.id, "enabled": False, "preference": {}, "key": None, **never},
+    ]  # fmt: skip
+
+
+def test_a_dev_server_offers_its_dev_only_sources_to_add(server, monkeypatch):
+    """S4.2.3, S17.7: Add a source picks from every source MoolaKata ships; the dev stub and
+    any other dev-only source are offered on a dev server alone."""
+    admin = sign_in(server, "admin", ADMIN_PW)
+
+    def offered():
+        return {k["name"] for k in admin.get("/ui/api/price-sources").json()["available"]}
+
+    assert not {"stub", "dev-hosted-test"} & offered()
+    monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True))
+    assert {"stub", "dev-hosted-test"} <= offered()
+
+
+def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its_client_alone(
+    server, monkeypatch
+):
+    """S13.5, S11.2: the enabled sources' hosts (a dev-only one's on a dev server alone), the
+    SMTP server, linked servers and this server's own link and connector addresses may be
+    reached. The SMTP host, named by an admin, is exempt for the mail client; a linked server's
+    address came from the other server, so it is exempt only between dev servers."""
+    from moolakata import settings
+    from moolakata.store.entities.links import Link
+    from moolakata.ui.prices import apply_egress
+
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        for name in ("keyed-test", "dev-hosted-test", "idle-test"):
+            r.source(name)
+        r.add(Link(id=ids.new_id("Link"), state="active", role="inviter",
+                   address="https://peer.test:37375"))  # fmt: skip
+        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "linkAddress", "https://link.test", None)
+        settings.put(s, "connectorAddress", "https://money.lan:37373", None)
+    reached = {"keyed.test", "smtp.home.lan", "peer.test", "link.test", "money.lan"}
+    apply_egress(server)
+    assert server.guard.snapshot() == (
+        reached,
+        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": set()},
+    )
+    monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True))
+    apply_egress(server)
+    assert server.guard.snapshot() == (
+        reached | {"dev.test"},
+        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"}},
+    )
 
 
 def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_later_run(
@@ -1244,3 +1474,180 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
     ctx.stop.set()
     with pytest.raises(Stopping):
         pricing.refresh(server, ctx)
+
+
+def _refusals(r) -> list[tuple]:
+    return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+
+def test_add_a_source_is_refused_at_its_name_unless_shipped_and_not_already_added(server):
+    """S4.2.3: Add a source picks from every source MoolaKata ships, each once; one removed
+    can be added again."""
+    admin = sign_in(server, "admin", ADMIN_PW)
+    unknown = make(admin, "Src", name="stub")  # dev-only, on a server that isn't (S17.7)
+    assert unknown.status_code == 422
+    assert _refusals(unknown) == [("name", "source-unknown", "Choose a source MoolaKata ships.")]
+    first = make(admin, "Src", name="tiingo")
+    again = make(admin, "Src", name="tiingo")
+    assert again.status_code == 409
+    assert _refusals(again) == [("name", "source-added", "Tiingo is already added.")]
+    assert remove(admin, "Src", first.json()).status_code == 200
+    assert make(admin, "Src", name="tiingo").status_code == 200
+
+
+def test_a_new_source_comes_after_every_live_one_for_each_class_it_serves(server):
+    """S4.2.3: a source added is last in the order of preference of each class it serves:
+    one past the highest place a live source holds there, wherever that source's row is read,
+    and first where none serves the class."""
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        r.source("cboe", {"equity": 1})
+        r.source("coinbase", {"equity": 3, "etf": 0})
+        r.source("manual", {"equity": 2})
+        r.source("recorder-test", {"etf": 7}, deleted=True)
+    admin = sign_in(server, "admin", ADMIN_PW)
+    made = make(admin, "Src", name="tiingo").json()
+    assert made["preference"] == {"equity": 4, "etf": 1, "mutual-fund": 1}
+
+
+def test_a_source_added_records_its_admin_and_says_so_to_every_admin(server):
+    """S4.2.3, S10.8: the source keeps who added it; Activity tells every admin, and no one
+    else, that they added it."""
+    bob = make_user(server, "bob")
+    eve = make_user(server, "eve", admin=True)
+    admin = sign_in(server, "admin", ADMIN_PW)
+    made = make(admin, "Src", name="tiingo").json()
+    with server.db.read(unscoped="test") as s:
+        by = s.get(PriceSource, made["id"]).createdById
+        assert by == Rows(s).owner
+
+    def entries(name):
+        # Leaving out the server's setting up and the sign-ins that read the feeds.
+        items = sign_in(server, name).get("/ui/api/activity").json()["items"]
+        return [(e["kind"], e["actorId"], e["text"]) for e in items
+                if not e["kind"].startswith(("signin", "user."))]  # fmt: skip
+
+    assert entries(eve.username) == [
+        ("prices.source-added", by, "Ada Admin added the price source tiingo")
+    ]
+    assert entries(bob.username) == []
+
+
+def test_only_an_admin_changes_or_removes_a_source(server):
+    """S4.2.3: price sources are an admin's to change; anyone else is told so."""
+    make_user(server, "bob")
+    src = make(sign_in(server, "admin", ADMIN_PW), "Src", name="tiingo").json()
+    bob = sign_in(server, "bob")
+    only = [(None, "admins-only", "Only admins can do this.")]
+    for r in (change(bob, "Src", src, enabled=True), remove(bob, "Src", src)):
+        assert r.status_code == 403
+        assert _refusals(r) == only
+
+
+def test_a_source_added_that_needs_no_key_is_reached_once_saved(server):
+    """S13.5, S4.2.3: a source that needs no key is on as soon as it is added, so the guard
+    lets the server reach its hosts from that save on."""
+    admin = sign_in(server, "admin", ADMIN_PW)
+    with pytest.raises(Exception, match="not a host"):
+        server.guard.check("api.exchange.coinbase.com", 443)
+    assert make(admin, "Src", name="coinbase").json()["enabled"] is True
+    server.guard.check("api.exchange.coinbase.com", 443)
+
+
+def test_a_source_moolakata_no_longer_ships_or_one_removed_is_not_found_to_change(server):
+    """S4.2.3: only a live source MoolaKata ships can be changed; a row left by a source no
+    longer shipped, or one removed, is not found."""
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        gone = r.source("retired-test", {"equity": 1})
+        removed = r.source("coinbase", {"crypto": 1}, deleted=True)
+        ids_ = [gone.id, removed.id]
+    admin = sign_in(server, "admin", ADMIN_PW)
+    for src_id in ids_:
+        r = change(admin, "Src", {"id": src_id, "version": 1}, enabled=False)
+        assert r.status_code == 404
+        assert _refusals(r) == [(None, "not-found", "Not found")]
+
+
+def test_turning_a_source_off_keeps_its_places(server):
+    """S4.2.3: a change names only what it changes; a source turned off keeps its place in
+    each class's order of preference."""
+    with server.db.tx(unscoped="test") as s:
+        src = Rows(s).source("coinbase", {"crypto": 3})
+    admin = sign_in(server, "admin", ADMIN_PW)
+    row = [x for x in admin.get("/ui/api/price-sources").json()["sources"] if x["id"] == src.id]
+    off = saved(change(admin, "Src", row[0], enabled=False))
+    assert (off["enabled"], off["preference"]) == (False, {"crypto": 3})
+
+
+def test_a_keyed_source_is_on_only_with_its_key_and_the_guard_follows_it_on_and_off(server):
+    """S4.2.3, S13.5: a source that needs a key is refused on, at its switch, until it has
+    one; turned on, the server may reach its hosts from that save on, and turned off, no
+    longer."""
+    admin = sign_in(server, "admin", ADMIN_PW)
+    src = make(admin, "Src", name="tiingo").json()
+    r = change(admin, "Src", src, enabled=True)
+    assert r.status_code == 422
+    assert _refusals(r) == [
+        ("enabled", "key-needed", "Tiingo needs its key before it can be enabled.")
+    ]
+    keyed = saved(change(admin, "Src", src, apiKey="abcdef0123456789"))
+    with pytest.raises(Exception, match="not a host"):
+        server.guard.check("api.tiingo.com", 443)
+    on = saved(change(admin, "Src", keyed, enabled=True))
+    server.guard.check("api.tiingo.com", 443)
+    saved(change(admin, "Src", on, enabled=False))
+    with pytest.raises(Exception, match="not a host"):
+        server.guard.check("api.tiingo.com", 443)
+
+
+def test_a_source_changed_tells_every_admin_who_changed_which_of_its_fields(server):
+    """S4.2.3, S10.8: a change to a source is told to every admin, and no one else, naming
+    who made it and each field it changed, never the key itself (R3.8)."""
+    bob = make_user(server, "bob")
+    eve = make_user(server, "eve", admin=True)
+    admin = sign_in(server, "admin", ADMIN_PW)
+    src = make(admin, "Src", name="tiingo").json()
+    places = {"equity": 2, "etf": 1, "mutual-fund": 1}
+    saved(change(admin, "Src", src, apiKey="abcdef0123456789", enabled=True, preference=places))
+    with server.db.read(unscoped="test") as s:
+        by = Rows(s).owner
+
+    def changes(name):
+        items = sign_in(server, name).get("/ui/api/activity").json()["items"]
+        return [(e["kind"], e["actorId"], e["text"]) for e in items
+                if e["kind"] != "prices.source-added"
+                and not e["kind"].startswith(("signin", "user."))]  # fmt: skip
+
+    assert changes(eve.username) == [(
+        "prices.source-changed", by,
+        "Ada Admin changed the key, on or off and the order of the price source tiingo",
+    )]  # fmt: skip
+    assert changes(bob.username) == []
+
+
+def test_a_source_removed_is_no_longer_reached_and_every_admin_is_told_who_removed_it(server):
+    """S4.2.3, S13.5, S10.8: a source removed records who removed it, the server may no longer
+    reach its hosts from that save on, and Activity tells every admin, and no one else."""
+    bob = make_user(server, "bob")
+    eve = make_user(server, "eve", admin=True)
+    admin = sign_in(server, "admin", ADMIN_PW)
+    src = make(admin, "Src", name="coinbase").json()
+    server.guard.check("api.exchange.coinbase.com", 443)
+    assert remove(admin, "Src", src).status_code == 200
+    with pytest.raises(Exception, match="not a host"):
+        server.guard.check("api.exchange.coinbase.com", 443)
+    with server.db.read(unscoped="test") as s:
+        by = Rows(s).owner
+        assert s.get(PriceSource, src["id"]).deletedById == by
+
+    def removals(name):
+        items = sign_in(server, name).get("/ui/api/activity").json()["items"]
+        return [(e["kind"], e["actorId"], e["text"]) for e in items
+                if e["kind"] != "prices.source-added"
+                and not e["kind"].startswith(("signin", "user."))]  # fmt: skip
+
+    assert removals(eve.username) == [
+        ("prices.source-removed", by, "Ada Admin removed the price source coinbase")
+    ]
+    assert removals(bob.username) == []

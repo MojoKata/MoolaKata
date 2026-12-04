@@ -82,7 +82,10 @@ def open_stream(
             raise FileError(f"{path.name} is not a MoolaKata encrypted file")
         public = X25519PublicKey.from_public_bytes(head[4:36])
         salt, prefix = head[36:68], head[68:75]
-        size = struct.unpack(">I", head[75:79])[0]
+        # Every file is sealed in 64 KiB chunks (S11.9.6.1): another size is a damaged header.
+        if head[75:79] != struct.pack(">I", CHUNK):
+            raise FileError(f"{path.name} does not open: changed, cut short or moved")
+        size = CHUNK
         aes = AESGCM(_key(key.exchange(public), salt, label))
         counter = 0
         block = f.read(size + TAG)

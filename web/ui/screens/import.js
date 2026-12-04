@@ -693,12 +693,14 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
   };
   const trade = (/** @type {any} */ r) => {
     const sold = /\b(sold|sell)\b/i.test(r.description);
+    // A statement's reinvested shares are a plain buy: its own dividend line carries the
+    // income, which a Reinvested dividend would record again (S2.5.1).
     openDialog(TransactionDialog, {
       accounts,
       accountId: review.accountId,
       start: {
         date: r.date,
-        kind: /reinvest/i.test(r.description) ? 'reinvest' : sold ? 'sell' : 'buy',
+        kind: sold ? 'sell' : 'buy',
         symbol: r.symbol || '',
         quantity: r.quantity || '',
         price: r.price || '',

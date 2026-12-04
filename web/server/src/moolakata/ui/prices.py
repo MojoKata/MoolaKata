@@ -40,7 +40,6 @@ class SourceKind(Model):
     keyUrl: str | None
     terms: str
     termsChecked: dt.date | None
-    attribution: str | None
     fetches: bool
     hosts: list[str]  # what it calls, shown where it is turned on (S12.14.1, R3.1)
 
@@ -98,7 +97,6 @@ def _kind(cls) -> SourceKind:
         keyUrl=cls.key_url,
         terms=cls.terms,
         termsChecked=cls.terms_checked,
-        attribution=cls.attribution,
         fetches=cls.fetches,
         hosts=list(cls.hosts),
     )
@@ -119,7 +117,7 @@ def _row(s, src: PriceSource) -> SourceRow:
         **_kind(cls).model_dump(),
         id=src.id,
         enabled=src.enabled,
-        preference=json.loads(src.preference or "{}"),
+        preference=json.loads(src.preference),
         key=key,
         lastRunAt=src.lastRunAt,
         lastOkAt=src.lastOkAt,
@@ -179,9 +177,7 @@ def apply_egress(srv) -> None:
         # This server's own link and connector addresses, read for its certificate (S11.1.1,
         # S18.4.1).
         own = [
-            h.lower()
-            for a in (own_address(s), connector_address(s))
-            if (h := urlsplit(a or "").hostname)
+            h for a in (own_address(s), connector_address(s)) if (h := urlsplit(a or "").hostname)
         ]
         srv.guard.allow(
             pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own,
@@ -231,7 +227,7 @@ def _add(s, srv, c: Caller, name: str, source_id: str) -> PriceSource:
         raise refuse("name", "source-added", f"{cls.label} is already added.", 409)
     taken = {}
     for r in s.scalars(select(PriceSource).where(PriceSource.deleted == false())):
-        for k, v in json.loads(r.preference or "{}").items():
+        for k, v in json.loads(r.preference).items():
             taken[k] = max(taken.get(k, 0), v)
     pref = {k: taken.get(k, 0) + 1 for k in sorted(cls.classes)}
     src = PriceSource(
@@ -282,7 +278,7 @@ def _source_editable(ctx, record_id: str) -> PriceSource:
 
 def _source_current(ctx, src: PriceSource) -> dict:
     return {"name": src.name, "enabled": src.enabled, "apiKey": None,
-            "preference": json.loads(src.preference or "{}")}  # fmt: skip
+            "preference": json.loads(src.preference)}  # fmt: skip
 
 
 def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
@@ -312,7 +308,7 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
             )
         src.enabled = body.enabled
         fields.append("enabled")
-    if body.preference != json.loads(src.preference or "{}"):
+    if body.preference != json.loads(src.preference):
         errors = [
             FieldError(f"preference.{k}", "class-not-served", f"{cls.label} doesn't serve {k}.")
             for k in body.preference

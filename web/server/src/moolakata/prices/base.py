@@ -60,7 +60,6 @@ class TickerSource(ABC):
     hosts: ClassVar[tuple[str, ...]] = ()
     terms: ClassVar[str] = ""
     terms_checked: ClassVar[dt.date | None] = None
-    attribution: ClassVar[str | None] = None
     fetches: ClassVar[bool] = True  # false for sources that are typed, not fetched
     # A source that quotes through the day with no key, and how many minutes its quotes lag
     # the market (S4.4); None for one that gives daily closes only.

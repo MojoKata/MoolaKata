@@ -394,6 +394,27 @@ def test_the_stubs_walk_is_the_same_every_time(symbol, first, total, today):
     assert _seed("VTI") == 315277578
 
 
+# Its quotes through the day, pinned the same way: the same symbol and minute give the same
+# price in every release, so a dev server's Watchlist, and a mockup built on a fixed clock
+# (S12.9), come out the same every time. Every minute of a day, summed, a share's, a fund's
+# and a coin's alike, each taken half a second past its minute.
+@pytest.mark.parametrize(
+    ("symbol", "cls", "total"),
+    [
+        ("TSLA", "equity", D("1002828.14")),
+        ("VTI", "etf", D("465579.37")),
+        ("BTC", "crypto", D("1340570.94")),
+    ],
+)
+def test_the_stubs_quotes_through_a_day_are_the_same_every_time(at, symbol, cls, total):
+    day, ref, quotes = d(2026, 11, 18), Ref("i", symbol, cls), []
+    for minute in range(24 * 60):
+        at(dt.datetime.combine(day, dt.time(minute // 60, minute % 60, 30, 250000), dt.UTC))
+        quotes.append(Stub(None, None).intraday(ref))
+    assert sum(q.price for q in quotes) == total
+    assert quotes[90].at == dt.datetime(2026, 11, 18, 1, 30, tzinfo=dt.UTC)  # at its minute
+
+
 def test_the_stub_has_closes_for_market_days_before_today_and_every_day_for_coins(at):
     at(dt.datetime(2026, 10, 13, 15, tzinfo=dt.UTC))  # a Tuesday
     src = Stub(None, None)

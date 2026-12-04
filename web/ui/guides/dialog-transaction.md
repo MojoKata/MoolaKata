@@ -19,6 +19,11 @@ What it is: money in or out, a transfer, interest, a fee; or for an investing ac
 a dividend, shares moved in or out, coins received as income (staking, rewards: their quantity and
 the day's price, no cash), or foreign tax a fund paid.
 
+A **Reinvested dividend** is the dividend and the shares it bought, typed once: it records both,
+the dividend coming in and the buy going out, so don't type the dividend separately. A money
+market's or a sweep's is recorded as interest. Changing it changes its dividend, and deleting
+either deletes both.
+
 ## Symbol
 
 The instrument traded, such as `VTI`.
@@ -35,7 +40,8 @@ Per share or unit.
 ## Amount
 
 The cash effect on the account: − for money out (a buy), + for money in (a sale), after fees.
-For coins received as income: no cash moves, so 0; the coins are income at the day's price, and
+For a reinvested dividend: what it bought, as money out; its dividend comes in beside it, so the
+cash nets to none. For coins received as income: no cash moves, so 0; the coins are income at the day's price, and
 that value is their basis. For foreign tax: what the fund paid abroad, as money out (1099-DIV box
 7). Typed from the cents, as a cash register takes it: `4250` is $42.50, and `-` makes it money out.
 

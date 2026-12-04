@@ -591,6 +591,19 @@ def test_unrealized_gains_count_each_lot_with_a_basis_and_name_those_without(jan
                                      for x in g["leftOut"]]  # fmt: skip
 
 
+def test_a_lot_without_a_basis_leaves_the_lots_after_it_counted(jane):
+    """S3.9: a lot without a basis is passed over wherever it falls among the position's lots:
+    here the first, moved in, and the two bought after it still count."""
+    ira = new_account(jane, name="IRA", type="ira")["id"]
+    add(jane, ira, "0.00", "2026-09-13", kind="transfer-in", symbol="AAPL", quantity="3")
+    trade(jane, ira, "2026-09-15", "buy", "1", "80", "AAPL")  # short: +20 at 100
+    trade(jane, ira, "2026-09-21", "buy", "1", "100", "AAPL")  # short: 0; the price
+    g = jane.get("/ui/api/positions/gains", params={"by": "account"}).json()
+    assert [(x["label"], x["shortTerm"], x["longTerm"], x["unknownTerm"], x["total"])
+            for x in g["unrealized"]] == [("IRA", "20.00", "0.00", None, "20.00")]  # fmt: skip
+    assert [(x["symbol"], x["lots"]) for x in g["leftOut"]] == [("AAPL", 1)]
+
+
 def test_positions_of_a_kind_are_its_open_and_closed_rows_alone(jane):
     """Stocks, options or crypto: each asked for alone leaves out the others' rows, open and
     closed, whichever comes first."""

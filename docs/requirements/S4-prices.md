@@ -21,16 +21,19 @@
       knows VTIX*, and Settings › Prices lists it. Its first close clears it, as does a refresh
       that finds it no longer held or watched, or has no source to ask; a source that fails leaves it as it was. An option's ticker
       and a metal's proxy are MoolaKata's own and never recorded.
-   3. **Settings › Prices** lists the enabled sources, each with its classes, its key
-      (*set*, with when and by whom; a key is a secret, S14.4), its order of preference per
-      class, its last run and its last error, and below them **Symbols No Source Knows**
+   3. **Settings › Prices** lists the sources added, in the order they were added, each with
+      its classes, whether it is enabled, its key (*set*, with when and by whom; a key is a
+      secret, S14.4), its order of preference per class, its last run and its last error, and
+      below them **Symbols No Source Knows**
       (S4.2.2): each symbol priced for an account the admin can see (what it holds, an open
       option's underlying or deliverable parts, a spot metal's spot) or as a benchmark, its
       class and since when, and how many more there are, counted and never named (R1.6). A
       symbol on the admin's own Watchlist is named too; another user's is counted.
-      **Add a source** picks from every source MoolaKata ships. A source that needs a
-      key can't be enabled without one. A new server enables no source (R3.5): the welcome
-      offers the ones that need no key, each off until the admin turns it on (S12.14.1). Until
+      **Add a source** picks from every source MoolaKata ships. A source added comes last in
+      the order of preference of each class it serves, and first for a class no other source
+      serves. A source that needs a key can't be enabled without one. A new server enables no
+      source (R3.5): the welcome offers the ones that need no key, each off until the admin
+      turns it on (S12.14.1). Until
       a source that fetches is enabled, nothing is priced: the header's price status reads
       *No Price Source*, its tip saying an admin adds one in Settings › Prices, and for an
       admin it links there (S12.5); a benchmark chart says it has no prices yet (S5.2.1).
@@ -46,7 +49,7 @@
    | Crypto, major coins | **Coinbase** public prices | none | |
    | Crypto, other coins | **manual** | — | a typed price, with its date; a source for them comes later ([F#564](https://github.com/MojoKata/MoolaKata/issues/564)) |
    | Gold spot | **PAXG** (a token backed by one troy ounce of gold), from Coinbase | none | tracks spot closely; a proxy |
-   | Silver, platinum and palladium spot | **SLV**, **PPLT** and **PALL** from CBOE (or Tiingo), divided by each fund's metal per share | free | the metal per share ships with the tax tables (S16.11) and is updated with them; within a fraction of a percent of spot |
+   | Silver, platinum and palladium spot | **SLV**, **PPLT** and **PALL** from CBOE (or Tiingo), divided by each fund's metal per share in the year of the close | free | the metal per share ships with the tax tables (S16.11) and is updated with them; within a fraction of a percent of spot |
    | Options | **CBOE delayed quotes** | none | the JSON behind cboe.com's quote pages: an underlying's whole chain in one answer, 15 minutes delayed, read after the close. Not an official API: CBOE offers it for personal, non-commercial use and may change it, so Settings says so |
    | Options, fallback | **Massive** (formerly Polygon.io), Basic plan | free | end-of-day prices and two years of history; 5 calls a minute, each page of a result counting as one |
    | Treasuries, I bonds and EE bonds | **manual** | — | a value typed from TreasuryDirect's published figures, with its date; a source for the Treasury's yield curve and savings-bond rates comes later ([F#559](https://github.com/MojoKata/MoolaKata/issues/559)) |

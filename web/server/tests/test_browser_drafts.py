@@ -1212,6 +1212,32 @@ def test_a_delete_asks_first_and_no_leaves_everything_as_it_was(browser, househo
     page.close()
 
 
+def test_a_typed_reinvestments_delete_says_its_income_goes_with_it(browser, household):
+    """S2.4.8, S2.5.1: the register marks the buy as its income reinvested, and its delete asks
+    for both, which go together."""
+    h = household
+    acct = made(make(h.c, "Acct", name="Reinvesting", type="brokerage"))
+    day = f"{months_back(1)}-22"
+    buy = made(make(h.c, "Txn", accountId=acct["id"], date=day, amount="-62.40",
+                    kind="reinvest", symbol="SCHD", quantity="2.3112", price="27",
+                    fees="0"))  # fmt: skip
+    rows = h.c.get(f"/ui/api/transactions?account={acct['id']}").json()["items"]
+    income = next(x for x in rows if x["reinvestmentId"] == buy["id"])
+    path = f"/ui/accounts/{acct['id']}/transactions"
+    row = 'tr:has-text("income reinvested") .row-tool'
+    page, problems = signed_in(browser, h, path, row)
+    page.click(row)
+    wait(page, '.dialog button:has-text("Delete"):enabled', problems)
+    page.click('.dialog button:has-text("Delete")')
+    wait(page, '[role=alertdialog]:has-text("Delete the reinvestment and its income?")', problems)
+    page.click('[role=alertdialog] button:text-is("Yes")')
+    wait(page, ".dialog", problems, state="detached")
+    for t in (buy, income):
+        assert h.c.get(f"/ui/api/transactions/{t['id']}").status_code == 404
+    assert problems == []
+    page.close()
+
+
 # ---------- what the taxes' dialogs alone do ----------
 
 

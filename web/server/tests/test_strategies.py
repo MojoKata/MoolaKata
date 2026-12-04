@@ -439,6 +439,25 @@ def test_a_contract_delivers_its_underlyings_shares_and_cash():
     assert delivers(oc, {"U", "V"}) == (D(120), D(0), ()), "U merged into V"
 
 
+def test_a_contract_delivering_none_of_its_underlying_delivers_a_decimal_zero_of_it():
+    """S3.10.2: taken over, it delivers another company's shares and cash and none of its
+    underlying's: an exact 0 (R1.9)."""
+    from moolakata.options.strategies import delivers
+
+    rows = '[{"instrumentId": "V", "shares": 20}]'
+    got = delivers(NS(deliverable=rows, deliverableCash=D(50), underlyingId="U"))
+    assert got == (D(0), D(50), (("V", D(20)),)) and type(got[0]) is D
+
+
+def test_nothing_open_pays_nothing_at_expiry():
+    """The payoff of no open leg is an exact 0 (R1.9); a closed leg's cost counts for nothing."""
+    from moolakata.options.strategies import payoff
+
+    for legs in ([], [opt("put", 0, 480, "-300")]):
+        got = payoff(legs, D(450))
+        assert type(got) is D and got == 0
+
+
 # ---- a strategy read from a book of positions, as plain values ----
 
 from moolakata.options import strategies as strat  # noqa: E402
@@ -550,6 +569,22 @@ def test_a_closed_leg_closes_on_its_last_day_or_else_the_strategys_first(world):
     assert leg(Book(), LegRow("C", D1, None), D1).closedOn == D1
 
 
+def test_a_leg_not_closed_since_its_strategy_opened_has_realized_nothing(world):
+    """S3.5.2: a close before the strategy opened isn't its: none since, an exact 0 (R1.9)."""
+    world.contracts["C"] = contract("call", 500)
+    book = Book(open={"C": (-1, -412)}, disposals=[NS(instrumentId="C", soldOn=D0, gain=D(9))])
+    got = leg(book, LegRow("C", D1, None), D1).realized
+    assert type(got) is D and got == 0
+
+
+def test_other_companies_shares_are_worth_each_at_its_own_price_together():
+    """S3.10.2: two other companies' shares a contract delivers, each at its price, added;
+    without a price for one of them, not priced."""
+    book = Book(prices={("V", None): D(25), ("W", None): D(3), ("V", D1): D(20)})
+    both = (("V", D(20)), ("W", D(5)))
+    assert (book.worth(both), book.worth(both, D1), book.worth(())) == (D(515), None, 0)
+
+
 def test_a_stock_leg_is_its_part_of_the_shares_at_the_opening_days_price(world):
     """S3.5.4: shares count at their value on the day the strategy opened; their value now
     is today's."""
@@ -606,6 +641,18 @@ def test_a_strategy_closes_when_its_last_option_leg_does(world):
     assert (v.name, v.shape, v.closedOn, v.riskNow, v.riskAtOpen) == (
         "Wheel", "Shares", D2, None, D("39588.00"))  # fmt: skip
     assert (v.credit, v.unrealized, v.realized) == (0, 5000, 312)
+
+
+def test_a_strategy_with_every_leg_closed_has_no_credit_or_unrealized_pl_left(world):
+    """S3.5.2: the shares sold and the call bought back: nothing open has a credit or an
+    unrealized P/L, each an exact 0 (R1.9); its realized P/L is its closes."""
+    st = _covered_call(world)
+    book = Book(last={"C": D2}, disposals=[NS(instrumentId="C", soldOn=D2, gain=D(312))],
+                prices={("U", D1): D(400)},
+                held={"U": (D(100), D(40000)), "C": (D(-1), D(-412))})  # fmt: skip
+    v = view(book, st)
+    assert (v.closedOn, v.riskNow, v.credit, v.unrealized, v.realized) == (D2, None, 0, 0, 312)
+    assert [type(x) for x in (v.credit, v.unrealized, v.realized)] == [D, D, D]
 
 
 def test_a_strategy_with_a_leg_unmarked_has_no_unrealized_pl(world):
@@ -856,6 +903,24 @@ def test_calls_proposed_as_a_group_are_not_proposed_covered_too(world):
     book = Book(open={"T1": (-1, -400), "T2": (-1, -300), "U": (200, 80000)},
                 first={"T1": D2, "T2": D2})  # fmt: skip
     assert [p.kind for p in proposals(book.s, ACCOUNT, book)] == ["group"]
+
+
+def test_a_short_call_delivering_one_share_is_proposed_covered_by_one(world):
+    """S3.5.1, S3.10.2: what a contract delivers is what covers it: an adjusted one delivering
+    a share, against the one share held."""
+    world.contracts["C"] = contract("call", 5, deliverable='[{"instrumentId": "U", "shares": 1}]')
+    book = Book(open={"C": (-1, -4), "U": (1, 400)}, first={"C": D1})
+    assert proposals(book.s, ACCOUNT, book) == [
+        Proposal(proposal_key("A", ["C", "U"]), "covered-call", "A", "U", D1,
+                 [("U", D(1)), ("C", None)], "Covered call", None, ["<U>", "<C>"])
+    ]  # fmt: skip
+
+
+def test_a_call_delivering_cash_alone_is_never_proposed_covered(world):
+    """S3.5.1: no shares cover what delivers none, whatever shares are held."""
+    world.contracts["C"] = contract("call", 500, deliverable="[]", cash=D(50000))
+    book = Book(open={"C": (-1, -412), "U": (100, 40000)}, first={"C": D1})
+    assert proposals(book.s, ACCOUNT, book) == []
 
 
 def test_a_book_sums_each_instruments_lots_and_dates_its_first_and_last_days(monkeypatch):

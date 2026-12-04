@@ -7,8 +7,9 @@ the day.
 
 ## Price Sources
 
-The sources added, each with the classes it serves. For each class the first enabled source in the
-order is used, and the next one when it fails. Every price shows its source and date.
+The sources added, in the order they were added, each with the classes it serves. For each class
+the first enabled source in the order is used, and the next one when it fails. Every price shows
+its source and date.
 
 Until a source is added, prices are off: holdings are valued from the brokers' files and the last
 trade.
@@ -22,7 +23,9 @@ you can see, on your own Watchlist, and the benchmarks, are named; the rest are 
 
 ## Add a Source
 
-Every source MoolaKata ships. One that needs a key can't be enabled until its key is set.
+Every source MoolaKata ships. A source added comes last in the order for each class it serves, and
+first for a class no other source serves. One that needs a key can't be enabled until its key is
+set.
 
 ## Enabled {#enabled}
 

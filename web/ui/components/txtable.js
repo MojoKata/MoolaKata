@@ -127,6 +127,13 @@ export function TxTable({ rows, showAccount = true, onChanged, accounts = [] }) 
                 : null
             }
           ${
+              // A reinvested dividend typed once is its income and the buy, one action (S2.4.8).
+              t.reinvestmentId
+                ? html`<div class="small dim"><${Icon} name="tx" /> reinvested</div>`
+                : t.kind === 'reinvest' && !t.imported
+                ? html`<div class="small dim"><${Icon} name="tx" /> income reinvested</div>`
+                : null}
+          ${
               t.tags.length
                 ? html`<div class="small">${
                   t.tags.map((/** @type {string} */ g) =>

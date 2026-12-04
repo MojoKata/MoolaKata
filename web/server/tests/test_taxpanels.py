@@ -3,6 +3,7 @@ collectables, income, retirement with RMDs, deductions, loans, the issues, and t
 PDF exports."""
 
 import datetime as dt
+from pathlib import Path
 
 import pytest
 from conftest import make_user, sign_in
@@ -20,10 +21,11 @@ from edits import (
     share,
     terms,
 )
-from test_accounts import add, new_account
+from test_accounts import add, new_account, upload, wait_job
 
 from moolakata import clock
 
+FIX = Path(__file__).parent / "fixtures"
 T0 = dt.datetime(2026, 12, 20, 12, tzinfo=dt.UTC)
 
 
@@ -724,7 +726,8 @@ def test_fewer_shares_bought_back_replace_the_earliest_acquired(jane):
 
 
 def test_a_reinvested_dividend_counts_as_a_dividend(jane):
-    # S8.5: reinvested, a dividend is still one; ordinary unless typed qualified.
+    # S2.5.1, S8.5: typed, a reinvestment saves its dividend beside the buy, counted once;
+    # ordinary unless typed qualified.
     brk = new_account(jane, name="Brokerage", type="brokerage")
     add(jane, brk["id"], "-120.00", "2026-03-31", kind="reinvest", symbol="SCHD",
         quantity="1", price="120")  # fmt: skip
@@ -732,6 +735,39 @@ def test_a_reinvested_dividend_counts_as_a_dividend(jane):
         quantity="1", price="80", dividendType="qualified")  # fmt: skip
     inc = panels(jane, book(jane))["income"]
     assert (inc["ordinary"], inc["qualified"]) == ("200.00", "80.00")
+
+
+def _income_of(c, name: str, data: bytes) -> dict:
+    """The income panel of a book counting a brokerage account the file `name` was read into."""
+    a = new_account(c, name="Brokerage", type="brokerage", institution="Example Brokerage")
+    job = upload(c, a["id"], name, data)
+    if job["state"] == "done" and job["result"].get("needsMapping"):
+        res = job["result"]
+        r = c.post(f"/ui/api/imports/{res['uploadId']}/mapping", json={"mapping": res["mapping"]})
+        assert r.status_code == 202, r.text
+        job = wait_job(c, r.json())
+    assert job["state"] == "done", job["error"]
+    return panels(c, book(c))["income"]
+
+
+def test_a_reinvestment_read_from_an_ofx_file_counts_its_income_once(jane):
+    # S2.5.1: the file's reinvestment is its income row plus a buy; the buy carries none (#787).
+    inc = _income_of(jane, "reinvest.ofx", (FIX / "reinvest.ofx").read_bytes())
+    assert (inc["ordinary"], inc["qualified"]) == ("100.00", "0.00")
+    assert inc["dividendsByPayer"] == [{"label": "Example Brokerage", "amount": "100.00"}]
+
+
+def test_a_reinvestment_read_from_a_csv_file_counts_its_income_once(jane):
+    # S2.5.1: a broker's CSV writes the dividend and the reinvestment that bought with it as two
+    # rows; the dividend row is the income (#787).
+    data = (
+        b"Date,Action,Symbol,Quantity,Price,Amount\n"
+        b"2026-09-15,DIVIDEND RECEIVED,VTI,,,100.00\n"
+        b"2026-09-15,REINVESTMENT,VTI,0.4,250.00,-100.00\n"
+    )
+    inc = _income_of(jane, "history.csv", data)
+    assert (inc["ordinary"], inc["qualified"]) == ("100.00", "0.00")
+    assert inc["dividendsByPayer"] == [{"label": "Example Brokerage", "amount": "100.00"}]
 
 
 def test_a_book_lists_the_wash_sales_of_the_accounts_it_counts(jane):

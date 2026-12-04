@@ -102,6 +102,27 @@ def test_three_words_back_make_the_key_and_unlock(new_server):
     assert json.loads(made.detail)["fingerprint"] == offer["fingerprint"]
 
 
+def test_words_not_the_ones_shown_are_refused_each_under_its_own_field(new_server):
+    """S15.6.1: the page shows why under each word typed wrong or left out, and no other, and
+    the refusal as a whole says what to do."""
+    srv, c = new_server
+    offer = _offer(c)
+    first, second, third = offer["check"]
+    typed = {str(first): offer["words"][first - 1], str(second): "zoo"}  # the third left out
+    r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": typed})
+    assert (r.status_code, r.json()["code"]) == (422, "words-wrong")
+    assert r.json()["detail"] == "Those aren't the words shown: check your sheet."
+    assert r.json()["errors"] == [
+        {
+            "field": f"word{n}",
+            "code": "word-wrong",
+            "message": "Not the word shown: check your sheet.",
+        }
+        for n in (second, third)
+    ]
+    assert not srv.config.keyring_path.exists()
+
+
 def test_the_first_admin_is_set_up_once_and_signed_in(new_server):
     srv, c = new_server
     offer = _offer(c)
@@ -145,6 +166,10 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     assert c.get("/healthz").json()["status"] == "locked"
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": _typed_back(offer)})
     assert r.status_code == 409 and r.json()["code"] == "initialised"
+    # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
+    r = c.post("/ui/api/welcome/phrase")
+    assert (r.status_code, r.json()["code"]) == (409, "initialised")
+    assert r.json()["detail"] == "This server has its key: unlock it with its phrase."
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True
 

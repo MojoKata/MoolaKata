@@ -384,6 +384,9 @@ Transaction = record(
     Column("deductible", Boolean),
     # The corporate action it was made from (S2.4), deleted with it.
     Column("corporateActionId", Text, ForeignKey("CorporateAction.id")),
+    # A typed reinvestment's income row names the reinvestment it came with (S2.4.8, S2.5): it
+    # changes with it, and deleting either deletes both.
+    Column("reinvestmentId", Text, ForeignKey("Transaction.id")),
     _in("kind", TXN_KINDS, "kind"),
     CheckConstraint(
         '"dividendType" IS NULL OR "dividendType" IN (\'ordinary\', '
@@ -405,6 +408,7 @@ Transaction = record(
     Index("ix_Transaction_account_date", "accountId", "date"),
     Index("ix_Transaction_corporateActionId", "corporateActionId"),
     Index("ix_Transaction_instrument", "instrumentId"),
+    Index("ix_Transaction_reinvestmentId", "reinvestmentId"),
     seen=Seen.child("accountId"),
 )
 unique_live(Transaction, "accountId", "fitId")

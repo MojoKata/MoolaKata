@@ -150,6 +150,9 @@ class TxnOut(Model):
     # Why its kind, amount, shares, price, day and payee are fixed, for what a corporate
     # action, an assignment or an exercise made (S2.4.7, S3.4); none for any other.
     figuresFixed: str | None = None
+    # The typed reinvestment an income row came with (S2.4.8, S2.5): deleting either deletes
+    # both.
+    reinvestmentId: str | None = None
     version: int
 
 
@@ -302,6 +305,7 @@ def shape(
                 receipts=len(attached.get(t.id, [])),
                 access=Access.of(held[t.accountId].child()),
                 figuresFixed=_fixed_by_action(s, t),
+                reinvestmentId=t.reinvestmentId,
                 version=t.version,
             )
         )
@@ -758,6 +762,7 @@ def _make(ctx, body: TxnRecord, txn_id: str):
     s.flush()
     typed = LotsSent(body.transferLots, body.quantity, body.date, body.costBasis)
     _write_lots(ctx, t, _made_rows(s, t, a, typed))
+    _reinvested(ctx, t)
     if body.tagIds:
         tags.owned(s, c.id, body.tagIds)
         tags.set_on(s, "transaction", t.id, c.id, body.tagIds, c.id)
@@ -829,6 +834,8 @@ def _fixed_by_action(s: Session, t: Transaction) -> str | None:
     figures; None for one typed or read from a file as it is."""
     if t.kind in CORPORATE_KINDS:
         return "A corporate action's transaction changes only its memo, category, tags and mark."
+    if t.reinvestmentId:
+        return _reinvested_with(s, t)
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise"):
         return _made_by(s, end, "change")
@@ -918,6 +925,8 @@ def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) ->
                 raise refuse("costBasis", "basis-on-lots", "Type the basis on each lot.")
             live[0].costBasis, live[0].basisMissing = body.costBasis, body.costBasis is None
             changed.append("costBasis")
+    if {"kind", "amount", "date", "dividendType"} & set(changed):
+        _reinvested(ctx, t)
     if "tagIds" in sent:
         tags.owned(s, c.id, body.tagIds)
         tags.set_on(s, "transaction", t.id, c.id, body.tagIds, c.id)
@@ -1412,9 +1421,85 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
 
 def _txn_delete(ctx, t: Transaction) -> None:
     a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
-    _reconciled(ctx, t)
-    _picks_dropped(ctx, {}, {x.id for x in _live_lots(ctx.s, t)}, t)
-    delete_txn(ctx.s, ctx.caller, t, a)
+    # A typed reinvestment and its income row are one action: deleting either deletes both
+    # (S2.4.8).
+    both = [t, *_reinvestment_half(ctx.s, t)]
+    for x in both:
+        _reconciled(ctx, x)
+        _picks_dropped(ctx, {}, {lot.id for lot in _live_lots(ctx.s, x)}, x)
+    for x in both:
+        delete_txn(ctx.s, ctx.caller, x, a)
+
+
+def _income_of(s: Session, t: Transaction) -> Transaction | None:
+    """A typed reinvestment's income row, while it has one."""
+    return s.scalars(
+        select(Transaction).where(
+            Transaction.reinvestmentId == t.id, Transaction.deleted == false()
+        )
+    ).first()
+
+
+def _reinvestment_half(s: Session, t: Transaction) -> list[Transaction]:
+    """The other half of a typed reinvestment, from either half; none for any other."""
+    if t.reinvestmentId:
+        other = s.get(Transaction, t.reinvestmentId)
+        return [other] if other is not None and not other.deleted else []
+    income = _income_of(s, t) if t.kind == "reinvest" else None
+    return [income] if income is not None else []
+
+
+def _reinvested(ctx, t: Transaction) -> None:
+    """A typed reinvestment is its income plus the buy (S2.5), kept as the one action typed
+    (S2.4.8): its income row, cash in, of its day, holding and dividend type, made with it and
+    changed with it, so its cash nets to none; gone once it is no longer a reinvestment.
+    Interest reinvested, a sweep's or a money market's, is interest. One read from a broker's
+    file is its transaction alone: the file brings its income."""
+    s = ctx.s
+    income = _income_of(s, t)
+    if t.kind != "reinvest" or t.importId is not None:
+        if income is not None:
+            _reconciled(ctx, income)
+            income.mark_deleted(ctx.caller.id)
+        return
+    if t.amount > 0:
+        # The buy is money out, and the income what it spent: a reinvestment bringing cash in
+        # would be income below none (R3.11).
+        raise refuse("amount", "amount-sign", "A reinvestment is money out: a negative amount.")
+    inst = s.get(Instrument, t.instrumentId) if t.instrumentId else None
+    interest = inst is not None and inst.instrumentClass in ("cash", "money-market")
+    if income is None:
+        income = Transaction(
+            id=ids.new_id("Txn"),
+            accountId=t.accountId,
+            reinvestmentId=t.id,
+            payee=t.payee,
+            payeeRaw=t.payeeRaw,
+            memo=t.memo,
+            cleared=t.cleared,
+            createdById=ctx.caller.id,
+            date=t.date,
+            kind="dividend",
+            amount=Decimal(0),
+        )
+        s.add(income)
+    else:
+        _reconciled(ctx, income)
+    income.date = t.date
+    income.kind = "interest" if interest else "dividend"
+    income.amount = -t.amount
+    income.instrumentId = t.instrumentId
+    income.dividendType = None if interest else t.dividendType
+    s.flush()
+
+
+def _reinvested_with(s: Session, income: Transaction) -> str:
+    """Why a reinvestment's income row keeps its figures: they are the reinvestment's."""
+    buy = s.get(Transaction, income.reinvestmentId)
+    inst = s.get(Instrument, buy.instrumentId) if buy is not None and buy.instrumentId else None
+    what = f" of {options.shown(inst.symbol)}" if inst is not None else ""
+    when = f" on {buy.date:%b} {buy.date.day}, {buy.date.year}" if buy is not None else ""
+    return f"This came with the reinvestment{what}{when}: change that, and this changes with it."
 
 
 def _split_txn(ctx, txn_id: str) -> tuple[Transaction, Account]:

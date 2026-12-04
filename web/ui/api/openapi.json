@@ -25184,17 +25184,6 @@
       "SourceKind": {
         "additionalProperties": false,
         "properties": {
-          "attribution": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attribution"
-          },
           "classes": {
             "items": {
               "type": "string"
@@ -25261,7 +25250,6 @@
           "keyUrl",
           "terms",
           "termsChecked",
-          "attribution",
           "fetches",
           "hosts"
         ],
@@ -25315,17 +25303,6 @@
       "SourceRow": {
         "additionalProperties": false,
         "properties": {
-          "attribution": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attribution"
-          },
           "classes": {
             "items": {
               "type": "string"
@@ -25456,7 +25433,6 @@
           "keyUrl",
           "terms",
           "termsChecked",
-          "attribution",
           "fetches",
           "hosts",
           "id",
@@ -27909,6 +27885,17 @@
               }
             ],
             "title": "Reimbursable"
+          },
+          "reinvestmentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reinvestmentid"
           },
           "splits": {
             "items": {

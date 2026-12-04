@@ -151,6 +151,7 @@ class Transaction(Record):
     owedBy: str | None = None
     deductible: bool | None = None  # a traditional IRA contribution's (S8.6); null: undecided
     corporateActionId: str | None = None
+    reinvestmentId: str | None = None  # a typed reinvestment's income row's (S2.5)
 
 
 @dataclass(kw_only=True, eq=False)
