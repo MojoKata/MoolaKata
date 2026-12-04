@@ -657,9 +657,7 @@ def test_a_gift_plan_for_a_person_made_private_is_shared_under_their_name(server
     r = share(jane, "gift-plan", plan_id, users={bart_id: "read"})
     assert r.status_code == 200, r.text
     bart = sign_in(server, "bart")
-    assert [p["personName"] for p in bart.get("/ui/api/gift-plans").json()["items"]] == [
-        "Ann Roe"
-    ]
+    assert [p["personName"] for p in bart.get("/ui/api/gift-plans").json()["items"]] == ["Ann Roe"]
 
 
 def test_a_wedding_is_the_persons_own_marriage_while_it_holds(server, jane, admin_client):
