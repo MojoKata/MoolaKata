@@ -737,6 +737,25 @@ def test_a_file_opens_only_under_its_own_salt_label_and_whole_last_chunk(tmp_pat
         _opened(path, key)
 
 
+def test_a_header_naming_another_chunk_size_is_refused(tmp_path):
+    """S11.9.6.1: every file is sealed in 64 KiB chunks, so a header naming any other size is
+    damaged and refused, even where its one short chunk would still open."""
+    import struct
+
+    from moolakata.keys import files
+
+    path = tmp_path / "f.mkr"
+    key, sealed = _sealed(b"a receipt")
+    size_at = files.HEADER - 4
+    assert sealed[size_at : files.HEADER] == struct.pack(">I", files.CHUNK)
+    for size in (files.CHUNK + 1, files.CHUNK | 1 << 31, 1 << 31):
+        path.write_bytes(sealed[:size_at] + struct.pack(">I", size) + sealed[files.HEADER :])
+        with pytest.raises(files.FileError, match="does not open"):
+            _opened(path, key)
+    path.write_bytes(sealed)
+    assert _opened(path, key) == b"a receipt"
+
+
 def test_a_chunks_nonce_is_its_prefix_an_unsigned_4_byte_counter_and_the_last_flag():
     """S11.9.6.3, the counter big-endian and unsigned to its top value."""
     from moolakata.keys import files
