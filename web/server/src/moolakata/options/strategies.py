@@ -567,7 +567,6 @@ def view(book: Book, st: Strategy) -> View:
 
 @dataclass
 class Proposal:
-    key: str
     kind: str  # group, covered-call, roll
     accountId: str
     underlyingId: str
@@ -618,13 +617,11 @@ def proposals(s: Session, account, book: Book) -> list[Proposal]:
             day = max(closes)
             for iid, oc in contracts.items():
                 if same(oc.underlyingId, st.underlyingId) and book.first.get(iid) == day:
-                    key = proposal_key(account.id, [iid])
-                    if key in declined or iid in rolled:
+                    if proposal_key(account.id, [iid]) in declined or iid in rolled:
                         continue
                     rolled.add(iid)
                     out.append(
                         Proposal(
-                            key,
                             "roll",
                             account.id,
                             book.became(st.underlyingId)[-1],
@@ -643,12 +640,10 @@ def proposals(s: Session, account, book: Book) -> list[Proposal]:
     for (under, day), iids in by.items():
         if len(iids) < 2:
             continue
-        key = proposal_key(account.id, iids)
-        if key in declined:
+        if proposal_key(account.id, iids) in declined:
             continue
         out.append(
             Proposal(
-                key,
                 "group",
                 account.id,
                 under,
@@ -671,12 +666,10 @@ def proposals(s: Session, account, book: Book) -> list[Proposal]:
         need = -qty * (oc.multiplier if per is None else per)
         if held in grouped or others or shares < need or need <= 0:
             continue
-        key = proposal_key(account.id, [iid, held])
-        if key in declined:
+        if proposal_key(account.id, [iid, held]) in declined:
             continue
         out.append(
             Proposal(
-                key,
                 "covered-call",
                 account.id,
                 held,

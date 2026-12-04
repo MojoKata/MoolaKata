@@ -21617,10 +21617,6 @@
             "title": "Accountname",
             "type": "string"
           },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -21658,7 +21654,6 @@
           }
         },
         "required": [
-          "key",
           "kind",
           "accountId",
           "accountName",

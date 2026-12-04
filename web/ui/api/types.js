@@ -4586,7 +4586,6 @@
 
 /**
  * @typedef {Object} ProposalOut
- * @property {string} key
  * @property {string} kind
  * @property {string} accountId
  * @property {string} accountName

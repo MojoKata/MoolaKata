@@ -72,7 +72,6 @@ class ProposalLeg(Model):
 
 
 class ProposalOut(Model):
-    key: str
     kind: str  # group, covered-call, roll
     accountId: str
     accountName: str
@@ -147,7 +146,6 @@ def account_view(s, a, held: Perms, book: strat.Book | None = None):
             under = s.get(Instrument, p.underlyingId)
             props.append(
                 ProposalOut(
-                    key=p.key,
                     kind=p.kind,
                     accountId=a.id,
                     accountName=a.name,

@@ -115,6 +115,9 @@ def test_legs_opened_together_are_proposed_grouped_rolled_and_undone(jane):
     v = jane.get("/ui/api/positions/strategies").json()
     [p] = v["proposals"]
     assert (p["kind"], p["shape"], len(p["legs"])) == ("group", "Bull put spread", 2)
+    # Named by its legs alone: a proposal carries no key of its own.
+    assert sorted(p) == ["accountId", "accountName", "kind", "legs", "openedOn", "shape",
+                         "strategyId", "underlying"]  # fmt: skip
     # Turned down, it isn't proposed again.
     legs = [{"instrumentId": x["instrumentId"]} for x in p["legs"]]
     saved(create(jane, "Strat", accountId=a, legs=legs, dismissed=True))
@@ -466,7 +469,6 @@ from moolakata.options.strategies import (  # noqa: E402
     Proposal,
     at_prices,
     leg,
-    proposal_key,
     proposals,
     risk_of_account,
     view,
@@ -836,7 +838,7 @@ def test_legs_opened_together_are_proposed_as_one_group_each(world):
                 first={"H1": D1, "W1": D2, "W2": D2, "G1": D1, "G2": D1},
                 disposals=[NS(instrumentId="G1", soldOn=D1, gain=D(10))])  # fmt: skip
     assert proposals(book.s, ACCOUNT, book) == [
-        Proposal(proposal_key("A", ["G1", "G2"]), "group", "A", "U", D1,
+        Proposal("group", "A", "U", D1,
                  [("G1", None), ("G2", None)], "Bull put spread", None, ["<G1>", "<G2>"])
     ]  # fmt: skip
 
@@ -860,7 +862,7 @@ def test_a_leg_opened_the_day_another_closed_is_proposed_as_its_roll(world):
                            NS(instrumentId="X2", soldOn=D3, gain=D(6)),
                            NS(instrumentId="Y2", soldOn=D3, gain=D(7))])  # fmt: skip
     assert proposals(book.s, ACCOUNT, book) == [
-        Proposal(proposal_key("A", ["N1"]), "roll", "A", "U", D3, [("N1", None)],
+        Proposal("roll", "A", "U", D3, [("N1", None)],
                  "Cash-secured put", "First", ["<N1>"])
     ]  # fmt: skip
     world.dismissed = [strategy("No")]
@@ -893,7 +895,7 @@ def test_a_short_call_is_proposed_covered_by_the_shares_it_delivers(world):
                       "L1": (1, 150), "C1": (-1, -412), "U": (200, 80000), "V": (100, 9000)},
                 first={"Q1": D0, "C4": D1, "C5": D2, "C3": D3, "L1": D3, "C1": D1})  # fmt: skip
     assert proposals(book.s, ACCOUNT, book) == [
-        Proposal(proposal_key("A", ["C1", "U"]), "covered-call", "A", "U", D1,
+        Proposal("covered-call", "A", "U", D1,
                  [("U", D(100)), ("C1", None)], "Covered call", None, ["<U>", "<C1>"])
     ]  # fmt: skip
 
@@ -911,7 +913,7 @@ def test_a_short_call_delivering_one_share_is_proposed_covered_by_one(world):
     world.contracts["C"] = contract("call", 5, deliverable='[{"instrumentId": "U", "shares": 1}]')
     book = Book(open={"C": (-1, -4), "U": (1, 400)}, first={"C": D1})
     assert proposals(book.s, ACCOUNT, book) == [
-        Proposal(proposal_key("A", ["C", "U"]), "covered-call", "A", "U", D1,
+        Proposal("covered-call", "A", "U", D1,
                  [("U", D(1)), ("C", None)], "Covered call", None, ["<U>", "<C>"])
     ]  # fmt: skip
 
