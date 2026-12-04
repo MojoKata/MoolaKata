@@ -980,6 +980,41 @@ def test_an_option_trade_is_saved_with_its_contract_payee_and_who_made_it(server
     assert sum("recorded a trade in Brokerage" in x for x in texts) == 3
 
 
+def _moved(c, acct, day, kind, iid, contracts):
+    return create(c, "Txn", accountId=acct, date=day, amount="0.00", kind=kind,
+                  instrumentId=iid, quantity=contracts, fees="0")  # fmt: skip
+
+
+def test_contracts_move_whole_and_no_more_out_than_held_that_day(jane):
+    """S3.9.1, S3.2: contracts moved in or out are whole, and no more move out than the
+    account holds of them, long, at the end of that day: refused at the count, made or changed;
+    shares move in parts as ever."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    assert opt(jane, brk, "buy-to-open", "2026-09-01", "1.00", contracts="2").status_code == 200
+    assert opt(jane, brk, "sell-to-open", "2026-09-01", "1.00", right="call").status_code == 200
+    held = {r["symbol"]: r["instrumentId"] for r in jane.get("/ui/api/positions").json()["open"]}
+    put, call = held["MSFT 20NOV26 480 P"], held["MSFT 20NOV26 480 C"]
+    whole = ("quantity", "contracts-invalid", "A whole number of contracts.")
+    assert _refused(_moved(jane, brk, "2026-09-02", "transfer-in", put, "1.5")) == [whole]
+    assert _refused(_moved(jane, brk, "2026-09-02", "transfer-out", put, "0.5")) == [whole]
+    for day, iid, count, holds in (("2026-09-02", put, "3", "2 long"),
+                                   ("2026-08-31", put, "1", "0 long"),
+                                   ("2026-09-02", call, "1", "1 short")):  # fmt: skip
+        assert _refused(_moved(jane, brk, day, "transfer-out", iid, count)) == [
+            ("quantity", "more-than-held", f"The account holds {holds} contracts of it.")
+        ], (day, count)
+    out = saved(_moved(jane, brk, "2026-09-02", "transfer-out", put, "2"))
+    assert _refused(change(jane, "Txn", out, quantity="2.5")) == [whole]
+    assert _refused(change(jane, "Txn", out, quantity="3")) == [
+        ("quantity", "more-than-held", "The account holds 2 long contracts of it.")]  # fmt: skip
+    assert _refused(change(jane, "Txn", out, date="2026-08-31")) == [
+        ("quantity", "more-than-held", "The account holds 0 long contracts of it.")]  # fmt: skip
+    assert saved(change(jane, "Txn", out, quantity="1"))["quantity"] == "1.0"
+    shares = saved(create(jane, "Txn", accountId=brk, date="2026-09-02", amount="0.00",
+                          kind="transfer-in", symbol="VTI", quantity="1.5", fees="0"))  # fmt: skip
+    assert shares["quantity"] == "1.5"
+
+
 # ---- Corporate actions as their dialog's draft records them (S2.4) ----
 
 

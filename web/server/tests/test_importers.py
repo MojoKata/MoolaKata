@@ -87,6 +87,46 @@ def test_csv_option_rows_are_contracts():
     )
 
 
+def test_an_option_row_of_part_of_a_contract_refuses_the_file_naming_the_row():
+    """S3.9.1, S3.2.1: contracts are whole: a CSV's option row trading or ending part of one
+    refuses the file, naming the row, never rounded; a whole count written below 0 is read, and
+    shares still come in parts."""
+    head = b"Date,Action,Symbol,Quantity,Price,Fees & Comm,Amount\n"
+    for row, n in ((b"08/03/2026,Sell to Open,AAPL 09/18/2026 150.00 P,1.5,3.00,,450.00\n",
+                    "1.5"),
+                   (b"09/18/2026,Expired,AAPL 09/18/2026 150.00 P,-0.5,,,\n", "0.5")):  # fmt: skip
+        data = head + b"08/01/2026,Buy,VTI,1.25,100.00,,-125.00\n" + row
+        with pytest.raises(ReadError) as refused:
+            csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
+        assert str(refused.value) == (
+            f"Row 3: AAPL260918P00150000 is an option, and {n} isn't a whole number of "
+            "contracts. Record it on Positions, or fix the file's quantity."
+        )
+    data = head + b"08/03/2026,Sell to Open,AAPL 09/18/2026 150.00 P,-2,3.00,,600.00\n"
+    p = csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
+    assert [(r.kind, r.quantity) for r in p.rows] == [("sell-to-open", D(2))]
+
+
+@pytest.mark.parametrize(
+    ("written", "becomes", "day", "n"),
+    [
+        (b"<UNITS>-2<UNITPRICE>3.00", b"<UNITS>-1.5<UNITPRICE>3.00", "Aug 3, 2026", "1.5"),
+        (b"<OPTACTION>ASSIGN<UNITS>2", b"<OPTACTION>ASSIGN<UNITS>2.5", "Sep 18, 2026", "2.5"),
+    ],
+)
+def test_an_ofx_option_row_of_part_of_a_contract_refuses_the_file(written, becomes, day, n):
+    """S3.9.1, S3.2.1: a trade or an end of part of a contract refuses the file, naming the
+    option and the day."""
+    data = (FIX / "options.ofx").read_bytes()
+    assert data.count(written) == 1
+    with pytest.raises(ReadError) as refused:
+        ofx.read(data.replace(written, becomes))
+    assert str(refused.value) == (
+        f"AAPL260918P00150000 on {day}: {n} isn't a whole number of contracts. Fix the file, "
+        "or record it on Positions."
+    )
+
+
 def test_an_option_rows_action_names_its_trade_or_its_end_in_any_brokers_words():
     """S3.2.1: a CSV's option row says whether it opens or closes, or how it ended. A buy is
     written "buy" or "bought", a sale "sell" or "sold", a close "close" or "closing", in any

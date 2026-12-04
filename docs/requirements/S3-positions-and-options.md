@@ -20,7 +20,7 @@
       (`AAPL  260918P00150000`, `AAPL 09/18/2026 150.00 P`, `-AAPL260918P150`), and its row
       must say whether it opens or closes (*Buy to Open*, *Sell to Close*) or how it ended
       (*Expired*, *Assigned*, *Exercised*): a plain buy or sell of an option refuses the file,
-      naming the row.
+      naming the row. So does a row of part of a contract (S3.9.1), in either kind of file.
    2. **An assignment or exercise in a file** is settled as one recorded by hand (S3.4), after
       the trades that opened it. The stock trade the broker lists with it (the one its
       `RELFITID` names, or a buy or sell of the underlying that day, of the contracts'
@@ -174,7 +174,9 @@
       on under the adjusted contract with its opening day and premium, noted *adjusted* with
       the day and the contract it came from. Contracts moved in (S2.2) open or add to a trade
       long, as a buy does, with no premium paid, and contracts moved out take from it, as its
-      lots are taken. Premium in and out are the cash received and paid, fees included; a trade
+      lots are taken. Contracts are whole, traded, settled or moved: part of one is refused at
+      its count, never rounded, and no more move out than the account holds, long, at the end
+      of that day. Premium in and out are the cash received and paid, fees included; a trade
       still open adds what it is worth at its current mark, as *if closed now*.
    2. **Capital required**: for a long option, the premium paid; for a short one, the strike
       on every share the most contracts open at once cover (the cash to buy them for a put,

@@ -350,6 +350,12 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
                     "opens or closes (Buy to Open, Sell to Close, Expired, Assigned). Record "
                     "it on Positions, or fix the file's action."
                 )
+            if quantity is not None and quantity != quantity.to_integral_value():
+                # Contracts are whole (S3.9.1): a part of one is refused, never rounded.
+                raise ReadError(
+                    f"Row {n}: {symbol} is an option, and {abs(quantity)} isn't a whole number "
+                    "of contracts. Record it on Positions, or fix the file's quantity."
+                )
         elif symbol and quantity and _action_kind(cell(r, "action")) is None:
             # Only its action says how a row moves shares or coins (S1.3.2): one naming none of
             # the known words isn't read as cash with the shares left out (R3.11).

@@ -34,7 +34,8 @@ The last day it can be exercised.
 
 ## Contracts
 
-How many: each covers 100 shares.
+How many: each covers 100 shares. A whole number; a close takes no more than the account holds
+on its side at the end of the trade's day.
 
 ## Premium
 

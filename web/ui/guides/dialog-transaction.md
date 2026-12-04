@@ -31,7 +31,8 @@ The instrument traded, such as `VTI`.
 ## Quantity
 
 How many shares or units. Bitcoin is typed in your unit (Profile › Bitcoin in): BTC to 8
-places, or whole sats; it is kept to the sat either way.
+places, or whole sats; it is kept to the sat either way. An option's contracts move whole, and
+no more move out than the account holds of them, long, at the end of that day.
 
 ## Price
 

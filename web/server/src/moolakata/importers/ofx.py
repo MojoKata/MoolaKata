@@ -270,6 +270,7 @@ def _investment(st, out: ParsedFile, dates: RawDates) -> None:
         out.coveredTo = dates.at(".//INVTRANLIST/DTEND")
         for t in tl:
             out.rows += _inv_rows(t, dates)
+        _whole_contracts(out)
     if st.invposlist is not None:
         for p in st.invposlist:
             pos = p.invpos
@@ -284,6 +285,20 @@ def _investment(st, out: ParsedFile, dates: RawDates) -> None:
             )
     if st.invbal is not None and st.invbal.availcash is not None:
         out.balances.append((asof, st.invbal.availcash))
+
+
+def _whole_contracts(out: ParsedFile) -> None:
+    """Contracts are whole (S3.9.1): a row trading, ending or moving part of one refuses the
+    file, naming its option and day, never rounded."""
+    for r in out.rows:
+        sec = out.securities.get(r.security) if r.security else None
+        if sec is None or sec.instrumentClass != "option" or r.quantity is None:
+            continue
+        if r.quantity != r.quantity.to_integral_value():
+            raise ReadError(
+                f"{sec.symbol or sec.name} on {r.date:%b %-d, %Y}: {abs(r.quantity)} isn't a "
+                "whole number of contracts. Fix the file, or record it on Positions."
+            )
 
 
 def _inv_rows(t, dates: RawDates) -> list[Row]:

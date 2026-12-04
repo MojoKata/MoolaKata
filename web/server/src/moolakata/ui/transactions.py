@@ -1294,7 +1294,10 @@ def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
 
         t = make_trade(ctx, record_id, body)
     else:
+        from .options import moved
+
         t, _, _ = _make(ctx, body, record_id)
+        moved(ctx, t)
     ctx.notes.setdefault("transactions-made", set()).add(t.id)
     if body.leftOutOf:
         _set_left_out(ctx.s, ctx.caller, t, [], body.leftOutOf)
@@ -1408,6 +1411,10 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
         a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         _reconciled(ctx, t)
         changed = _change(ctx, t, a, body, sent)
+        if {"kind", "quantity", "date"} & set(changed):
+            from .options import moved
+
+            moved(ctx, t)
         _changed(ctx.s, ctx.caller, a, changed)
         ctx.s.flush()
         if t.instrumentId:
