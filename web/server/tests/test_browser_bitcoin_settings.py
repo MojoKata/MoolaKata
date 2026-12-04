@@ -6,6 +6,7 @@ so nothing is ever read from an explorer."""
 import pytest
 from browser import (
     PASSWORD,
+    RESET_RETRIES,
     SAVED_TOAST,
     client,
     made,
@@ -38,6 +39,7 @@ def test_the_first_save_writes_the_source_and_a_saved_section_saves_nothing(tmp_
             base + "/ui/api/session",
             data={"login": "admin", "password": PASSWORD},
             headers={"Origin": base},
+            max_retries=RESET_RETRIES,
         )
         assert r.ok, r.text()
 
@@ -112,6 +114,7 @@ def test_the_first_save_of_an_own_node_writes_its_source_and_address(tmp_path, b
             base + "/ui/api/session",
             data={"login": "admin", "password": PASSWORD},
             headers={"Origin": base},
+            max_retries=RESET_RETRIES,
         )
         assert r.ok, r.text()
         for node, field, value, want in OWN_NODES:
@@ -156,6 +159,7 @@ def test_an_own_esplora_left_blank_is_refused_not_read_as_the_public_one(tmp_pat
             base + "/ui/api/session",
             data={"login": "admin", "password": PASSWORD},
             headers={"Origin": base},
+            max_retries=RESET_RETRIES,
         )
         assert r.ok, r.text()
         page.goto(base + "/ui/settings/bitcoin")

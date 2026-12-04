@@ -8,7 +8,7 @@ a test changes in the household's retirement plan is put back after it."""
 import re
 
 import pytest
-from browser import PASSWORD, SAVED_TOAST, client, made, open_page, signed_in, wait
+from browser import PASSWORD, RESET_RETRIES, SAVED_TOAST, client, made, open_page, signed_in, wait
 from edits import make, remove, share
 from playwright.sync_api import expect
 
@@ -202,7 +202,7 @@ def test_a_projection_shared_with_me_is_shown_on_my_dashboard_or_not(browser, ho
     pid = h.extra["retire"]["id"]
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session", data={"login": "noor", "password": NOOR_PW},
-                          headers={"Origin": h.base})  # fmt: skip
+                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     page.goto(h.base + f"/ui/projections/{pid}")
     box = page.locator("#f-show-on-dashboard")
@@ -231,7 +231,7 @@ def test_a_shared_projections_returns_list_the_classes_in_their_stated_order(
         page, problems = open_page(browser, h.base + "/ui/")
         r = page.request.post(h.base + "/ui/api/session",
                               data={"login": "noor", "password": NOOR_PW},
-                              headers={"Origin": h.base})  # fmt: skip
+                              headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
         assert r.ok, r.text()
         page.goto(h.base + f"/ui/projections/{pid}")
         line = page.locator("[data-help=projected-value] div", has_text="assumptions): ")

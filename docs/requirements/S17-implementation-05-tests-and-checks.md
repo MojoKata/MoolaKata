@@ -34,9 +34,10 @@
    network stubbed at `fetch`; the ui-kit's pages driven by Playwright (S17.5.13); and the app
    itself against a seeded dev server, Playwright's `page.route` answering for the API where a
    test needs a state the seed doesn't produce (a 409, an empty list, a refusal). A request a
-   test passes on to the server and changes the answer of goes through `browser.pass_on`, which
-   sends it again on a new connection when the kept-alive one it went out on is closed under
-   it, as a browser does; a convention test fails on a test that fetches it otherwise.
+   test passes on to the server and changes the answer of goes through `browser.pass_on`, and
+   one a page sends from its own `request` says `max_retries`: each is sent again on a new
+   connection when the kept-alive one it went out on is closed under it, as a browser does; a
+   convention test fails on a test that sends one otherwise.
    **Golden files**: a fixture portfolio with known
    8949 rows and TXF output, checked byte for byte. **Receipt reading**: the field parser is
    tested on OCR text, and a set of fixture receipts (phone photos, flatbed scans, text-layer

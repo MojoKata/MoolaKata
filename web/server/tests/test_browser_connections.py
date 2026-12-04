@@ -7,7 +7,7 @@ import json
 
 import httpx
 import pytest
-from browser import PASSWORD, client, made, open_page, stop, unlocked, wait
+from browser import PASSWORD, RESET_RETRIES, client, made, open_page, stop, unlocked, wait
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from edits import make, save_settings
 from test_connector import FakeConnector
@@ -56,6 +56,7 @@ def test_change_credentials_shows_and_seals_the_host_and_takes_a_new_address(tmp
             base + "/ui/api/session",
             data={"login": "admin", "password": PASSWORD},
             headers={"Origin": base},
+            max_retries=RESET_RETRIES,
         )
         assert r.ok, r.text()
         page.goto(base + "/ui/profile")
@@ -114,6 +115,7 @@ def test_pairing_a_replacement_warns_only_while_a_connector_is_paired(tmp_path, 
             base + "/ui/api/session",
             data={"login": "admin", "password": PASSWORD},
             headers={"Origin": base},
+            max_retries=RESET_RETRIES,
         )
         assert r.ok, r.text()
         page.goto(base + "/ui/settings/connector")

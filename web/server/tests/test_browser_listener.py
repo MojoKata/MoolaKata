@@ -4,7 +4,7 @@ trusted yet or with one, and serving HTTPS with a certificate given to it. (Its 
 one is drawn by the generated mockup's server.)"""
 
 import pytest
-from browser import PASSWORD, client, made, open_page, stop, unlocked, wait
+from browser import PASSWORD, RESET_RETRIES, client, made, open_page, stop, unlocked, wait
 
 from moolakata import paths
 from moolakata.listener import self_signed
@@ -21,7 +21,7 @@ def rows(browser, base: str) -> str:
     made(c.post("/ui/api/welcome/admin", json=admin))
     page, problems = open_page(browser, base + "/ui/")
     r = page.request.post(base + "/ui/api/session", data={"login": "admin", "password": PASSWORD},
-                          headers={"Origin": base})  # fmt: skip
+                          headers={"Origin": base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     page.goto(base + "/ui/settings/network")
     wait(page, ':text("Listener")', problems)

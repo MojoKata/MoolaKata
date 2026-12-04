@@ -7,7 +7,17 @@ import re
 
 import httpx
 import pytest
-from browser import PASSWORD, SAVED_TOAST, client, made, months_back, open_page, signed_in, wait
+from browser import (
+    PASSWORD,
+    RESET_RETRIES,
+    SAVED_TOAST,
+    client,
+    made,
+    months_back,
+    open_page,
+    signed_in,
+    wait,
+)
 from edits import change, make, plan529, remove, saved, share
 
 from moolakata.dev.waits import idle
@@ -69,7 +79,7 @@ def signed_in_as_reader(browser, h, path: str, ready: str):
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session",
                           data={"login": "rita", "password": READER_PW},
-                          headers={"Origin": h.base})  # fmt: skip
+                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     page.goto(h.base + path)
     wait(page, ready, problems)

@@ -1,8 +1,10 @@
-"""A routed request passed on to the server (`browser.pass_on`, requirements S17.5) survives
-the server closing the kept-alive connection Playwright sends it on, as Hypercorn closes one
-idle for 5 s: the close is forced here, on every connection's second request, so the race a
-busy runner meets now and then happens every time. (See GH #770)"""
+"""A request a test sends through Playwright, passed on from a route (`browser.pass_on`) or
+sent from a page's own `request` (requirements S17.5), survives the server closing the
+kept-alive connection it goes out on, as Hypercorn closes one idle for 5 s: the close is forced
+here, on every connection's second request, so the race a busy runner meets now and then
+happens every time. (See GH #770)"""
 
+import ast
 import socket
 import threading
 from pathlib import Path
@@ -125,13 +127,34 @@ def test_a_bare_route_fetch_fails_on_the_dropped_connection(browser, reset):
     assert "socket hang up" in raised[0] or "ECONNRESET" in raised[0], raised
 
 
+# What Playwright's request context sends, by the name it is called by.
+SENDS = {"get", "post", "put", "patch", "delete", "head", "fetch"}
+
+
+def _from_request(node) -> bool:
+    """A call on a request context (`page.request.post`), not a route's."""
+    v = node.func.value
+    return isinstance(v, ast.Attribute) and v.attr == "request"
+
+
 def fetches(path: Path) -> list[int]:
-    return [n.lineno for name, n in calls(path) if name == "fetch"]
+    """Where a route's request is fetched (`route.fetch`)."""
+    return [n.lineno for name, n in calls(path) if name == "fetch" and not _from_request(n)]
 
 
-def test_every_request_passed_on_goes_through_the_helper():
-    """A test passes a routed request on with `pass_on`, never `route.fetch` of its own."""
-    root = paths.ROOT
+def bare_requests(path: Path) -> list[int]:
+    """Where a request context sends without being told to send again on a reset."""
+    return [
+        n.lineno
+        for name, n in calls(path)
+        if name in SENDS
+        and isinstance(n.func, ast.Attribute)
+        and _from_request(n)
+        and not any(k.arg == "max_retries" for k in n.keywords)
+    ]
+
+
+def scanned() -> list[Path]:
     files = sorted(
         p
         for d in TEST_DIRS
@@ -139,7 +162,31 @@ def test_every_request_passed_on_goes_through_the_helper():
         if "__pycache__" not in p.parts and p.name not in (THIS, "browser.py")
     )
     assert len(files) > 100, "the tests are where this looks for them"
-    bare = [f"{p.relative_to(root)}:{n}" for p in files for n in fetches(p)]
+    return files
+
+
+def test_every_request_passed_on_goes_through_the_helper():
+    """A test passes a routed request on with `pass_on`, never `route.fetch` of its own."""
+    bare = [f"{p.relative_to(paths.ROOT)}:{n}" for p in scanned() for n in fetches(p)]
     assert bare == [], f"pass a routed request on with browser.pass_on: {bare}"
     # browser.py's own is the helper's, and only that.
     assert len(fetches(Path(__file__).parent / "browser.py")) == 1
+
+
+def test_every_request_a_page_sends_is_sent_again_on_a_reset():
+    """`page.request` sends on the same kept-alive connections as `route.fetch`: each call
+    says `max_retries=RESET_RETRIES`."""
+    files = [*scanned(), Path(__file__).parent / "browser.py"]
+    bare = [f"{p.relative_to(paths.ROOT)}:{n}" for p in files for n in bare_requests(p)]
+    assert bare == [], f"send it with max_retries=RESET_RETRIES: {bare}"
+
+
+def test_the_scan_finds_each_way_to_send(tmp_path):
+    src = tmp_path / "t.py"
+    src.write_text(
+        "route.fetch()\nr.fetch(url)\npage.request.post(u)\npage.context.request.get(u)\n"
+        "page.request.fetch(u)\npage.request.post(u, max_retries=RESET_RETRIES)\n"
+        "pass_on(route)\nhttpx.post(u)\n"
+    )
+    assert fetches(src) == [1, 2]
+    assert bare_requests(src) == [3, 4, 5]

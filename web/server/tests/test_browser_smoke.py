@@ -2,7 +2,7 @@
 
 import httpx
 import pytest
-from browser import open_page, start, stop, unlocked
+from browser import RESET_RETRIES, open_page, start, stop, unlocked
 
 from moolakata.dev.waits import until
 from moolakata.keys import phrase
@@ -40,6 +40,7 @@ def test_a_server_with_no_price_source_says_so_in_its_header(running, browser):
         data={"displayName": "Pat Tester", "sex": "female", "email": "pat@home.lan",
               "password": "a long admin passphrase"},
         headers={"Origin": running},
+        max_retries=RESET_RETRIES,
     )  # fmt: skip
     assert r.ok, r.text()
     page.goto(running + "/ui/")
@@ -122,6 +123,7 @@ def test_rotate_restarts_the_server_and_it_opens_with_the_new_phrase(tmp_path, b
                 "password": "a long admin passphrase",
             },
             headers={"Origin": base},
+            max_retries=RESET_RETRIES,
         )
         assert r.ok, r.text()
         page.goto(base + "/ui/settings/keys")

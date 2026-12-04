@@ -4,7 +4,7 @@ S10.1.3), with a password of their own, and a page or API client signed in as th
 import re
 
 import httpx
-from browser import PASSWORD, Household, client, made, open_page, wait
+from browser import PASSWORD, RESET_RETRIES, Household, client, made, open_page, wait
 from edits import make
 
 JOINED_PW = "a long joined passphrase"
@@ -41,7 +41,7 @@ def signed_in_as(browser, h: Household, username: str, path: str, ready: str):
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session",
                           data={"login": username, "password": JOINED_PW},
-                          headers={"Origin": h.base})  # fmt: skip
+                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     page.goto(h.base + path)
     wait(page, ready, problems)

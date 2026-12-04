@@ -7,7 +7,7 @@ import re
 
 import httpx
 import pytest
-from browser import PASSWORD, SAVED_TOAST, made, open_page, signed_in, wait
+from browser import PASSWORD, RESET_RETRIES, SAVED_TOAST, made, open_page, signed_in, wait
 from corpus import HERE
 from edits import make, share
 from test_accounts import upload, wait_job
@@ -156,7 +156,7 @@ def as_cora(browser, h, path: str, ready: str):
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session",
                           data={"login": "cora", "password": CORA_PW},
-                          headers={"Origin": h.base})  # fmt: skip
+                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     page.goto(h.base + path)
     wait(page, ready, problems)

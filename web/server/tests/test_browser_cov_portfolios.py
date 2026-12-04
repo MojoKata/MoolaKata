@@ -9,7 +9,7 @@ import re
 
 import httpx
 import pytest
-from browser import PASSWORD, made, open_page, signed_in, wait
+from browser import PASSWORD, RESET_RETRIES, made, open_page, signed_in, wait
 from edits import make, remove, share
 from playwright.sync_api import expect
 
@@ -60,7 +60,7 @@ def pia(household):
 def as_pia(browser, h, path: str, ready: str):
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session", data={"login": "pia", "password": PW},
-                          headers={"Origin": h.base})  # fmt: skip
+                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
     page.goto(h.base + path)
     wait(page, ready, problems)

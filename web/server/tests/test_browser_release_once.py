@@ -3,6 +3,7 @@ S16.9): Release linked keys after, saved as it is left, shows what it saved unti
 are read again, so leaving it then saves nothing more, the old value least of all."""
 
 import pytest
+from browser import RESET_RETRIES
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -29,6 +30,7 @@ def test_leaving_the_field_before_the_settings_are_read_again_saves_nothing_more
         route.fallback()
     expect(release).to_have_value("30m")
     assert len(saves) == 1
-    got = page.request.get(page.base + "/ui/api/settings").json()["values"]
+    got = page.request.get(page.base + "/ui/api/settings", max_retries=RESET_RETRIES).json()
+    got = got["values"]
     assert got["linkReleaseMinutes"] == 30
     assert page.problems == []

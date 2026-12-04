@@ -247,7 +247,8 @@ def wait(page, selector: str, problems: list, **kw) -> None:
 # limit, while the server closes one idle for 5 s (Hypercorn's keep_alive_timeout): a request
 # sent on it as it closes meets a reset ("socket hang up", ECONNRESET) before the server reads
 # it. A client sends such a request again on a new connection, as browsers do; Playwright does
-# only when asked, and only on a reset. (See GH #770)
+# only when asked, and only on a reset. A page's own `request` sends on the same connections:
+# each call of it passes max_retries=RESET_RETRIES. (See GH #770)
 RESET_RETRIES = 3
 
 
@@ -691,6 +692,7 @@ def signed_in(browser, h: Household, path: str, ready: str):
         h.base + "/ui/api/session",
         data={"login": "admin", "password": PASSWORD},
         headers={"Origin": h.base},
+        max_retries=RESET_RETRIES,
     )
     assert r.ok, r.text()
     page.goto(h.base + path)
