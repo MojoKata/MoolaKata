@@ -77,8 +77,9 @@ year only without a yearly gift budget.
 ## Anniversaries and other dates {#dates}
 
 Any anniversary other than a wedding, a name day, any other date of their own, each with what it's
-called, its day (`YYYY-MM-DD`, or `MM-DD` without the year) and a budget of its own if you like. A
-wedding anniversary comes from their marriage.
+called, its day (`YYYY-MM-DD`, or `MM-DD` without the year) and a budget of its own if you like.
+With the year it began, it's one of their dates from that year on. A wedding anniversary comes
+from their marriage.
 
 ## Remind me {#lead-days}
 

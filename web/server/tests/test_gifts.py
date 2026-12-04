@@ -945,15 +945,12 @@ def test_a_bought_gift_whose_purchase_is_deleted_counts_in_no_year(jane):
     assert (sp["byYear"], sp["byPerson"][0]["spent"]) == ([], "0.00")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an occasion beginning in a later year is listed before it begins",
-)
 def test_an_occasion_isnt_dated_before_the_year_it_begins(jane):
     """S7.7.1, S7.7.3: an anniversary or other occasion with the year it began is a date from
     then on, as the wedding anniversary is: in a year before it, it isn't one of the person's
-    dates, so not upcoming, nor counted with a negative number of years."""
-    person(
+    dates, so not upcoming, nor counted with a negative number of years; its next date is
+    its first (GH #731)."""
+    p = person(
         jane,
         occasions=[
             {"kind": "anniversary", "month": 10, "day": 20, "year": 2027},
@@ -962,6 +959,11 @@ def test_an_occasion_isnt_dated_before_the_year_it_begins(jane):
     )
     up = jane.get("/ui/api/gifts/upcoming").json()["items"]
     assert [(u["label"], u["date"], u["turns"]) for u in up] == []
+    assert [(o["label"], o["next"]) for o in p["plan"]["occasions"]] == [
+        ("Anniversary", "2027-10-20"),
+        ("Graduation", "2027-10-25"),
+    ]
+    assert p["plan"]["next"]["date"] == "2027-10-20"
 
 
 def test_a_years_spending_by_occasion_counts_what_was_bought_or_given_shared_out(jane):

@@ -108,7 +108,9 @@ def _next(
 
 def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
     nxt = None
-    for y in (today.year, today.year + 1):
+    # One that begins in a later year is first dated then (S7.7.1).
+    first = max(today.year, o.year or today.year)
+    for y in (first, first + 1):
         if o.kind == "holiday":
             d = holidays.date_of(o.holiday, y)
         else:

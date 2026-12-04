@@ -178,6 +178,8 @@ def dates_in(
             if day is not None:
                 key = f"holiday:{o.holiday}"
                 out.append(Date(key, holidays.label(o.holiday), day, o.budget, "holiday"))
+        elif o.year and year < o.year:
+            continue  # dated from the year it began on, as the wedding is (S7.7.1)
         else:
             label = o.name or ("Anniversary" if o.kind == "anniversary" else "Occasion")
             out.append(

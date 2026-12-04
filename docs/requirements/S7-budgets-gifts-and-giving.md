@@ -231,7 +231,8 @@
 7. **Gift plans and occasions.** People are the household's (S10.10). On the Gifts screen
    each user keeps a **gift plan** for each person they give to or receive from:
    1. **A gift plan has** its person, the **holidays** they get gifts for, **anniversaries**
-      other than a wedding (each with its own date), a yearly **gift budget** or one per
+      other than a wedding (each with its own date, and the year it began when known: it is
+      no date of theirs before that year), a yearly **gift budget** or one per
       occasion, a reminder lead time (14 days by default), and notes (sizes, likes, what
       they already have). The person's **birthday**, their **wedding anniversary** (the start
       of a *spouse* relationship) and their relation to the user (*your granddaughter*,
