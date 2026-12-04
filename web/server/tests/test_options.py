@@ -9,7 +9,7 @@ from conftest import make_user, sign_in
 from edits import change, create, make, option_trade, plain, remove, saved
 from test_accounts import add, new_account
 
-from moolakata import clock
+from moolakata import clock, money
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -947,6 +947,18 @@ def test_an_option_trade_comes_to_its_cash_or_is_refused_saying_what(jane):
     assert (e["message"], e["amounts"]) == ("The trade comes to {0}.", ["12799.35"])
 
 
+def test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else(jane):
+    """S3.2: a trade naming its contract by id (a position's Close…) names an option: a stock
+    held, or an instrument never made, is refused at its field, saying so."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    add(jane, brk, "-1000.00", "2026-08-03", kind="buy", symbol="VTI", quantity="10",
+        price="100")  # fmt: skip
+    [vti] = jane.get("/ui/api/positions").json()["open"]
+    for iid in (vti["instrumentId"], "Instr_01m4tj4gg0f02s596bvjcn26rw"):
+        assert _refused(_trade(jane, brk, instrumentId=iid)) == [
+            ("instrumentId", "not-an-option", "That isn't an option.")], iid  # fmt: skip
+
+
 def test_an_option_trade_is_saved_with_its_contract_payee_and_who_made_it(server, jane):
     """Its payee the trade and contract unless typed, its fees none when there are none, the
     trade in the account's activity."""
@@ -1086,6 +1098,20 @@ def test_an_end_is_expired_assigned_or_exercised_of_an_option_there(jane):
     texts = [e["text"] for e in jane.get("/ui/api/activity").json()["items"]]
     assert any("recorded an option's expiry, assignment or exercise in Brokerage" in x
                for x in texts)  # fmt: skip
+
+
+def test_a_count_of_contracts_takes_a_quantitys_places_and_no_more(jane):
+    """R3.11: a count with more places than a quantity takes doesn't read, so it is refused
+    at its field as a blank or 0 is, never taken for the whole number it rounds to; one on
+    the bound is taken."""
+    a, put = _put(jane)
+    url = f"/ui/api/accounts/{a}/options/{put}/settle"
+    over, bound = "1." + "0" * (money.QUANTITY_PLACES + 1), "1." + "0" * money.QUANTITY_PLACES
+    r = jane.post(url, json={"how": "expired", "date": "2026-11-20", "contracts": over})
+    assert _refused(r) == [("contracts", "contracts-invalid", "Up to 2 contracts.")]
+    r = jane.post(url, json={"how": "expired", "date": "2026-11-20", "contracts": bound})
+    assert r.status_code == 201, r.text
+    assert [(t["kind"], t["quantity"]) for t in r.json()] == [("expire", "1.0")]
 
 
 def _adjust(c, *contracts, day="2026-10-05"):
