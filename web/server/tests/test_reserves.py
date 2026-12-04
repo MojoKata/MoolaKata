@@ -561,6 +561,25 @@ def test_each_account_reserves_are_held_in_counts_its_transactions_to_the_months
     assert [type(x) for x in (ally.movedIn, ally.reservesFlow, ally.given)] == [Decimal] * 3
 
 
+def test_a_part_kept_as_the_accounts_own_comes_off_only_money_moved_in(unscoped):
+    """S7.10.4: what is kept as the account's own comes off a transfer in. A save refuses to
+    change one kept to money out or nothing (S7.10.5), but an import can, matching the bank's
+    row with another amount: it then counts whole, nothing kept off it. The rows are made
+    directly, as the import leaves them."""
+    s, owner = unscoped
+    w, b = _reserves_world(s, owner)
+    repair, dec = w.cat["transport.maintenance"], dt.date(2026, 12, 1)
+    every = [_line(b, repair, 100, 5000, w.Savings)]
+    checking = _moved(s, w.Savings, w.Checking, "100.00", dt.date(2026, 12, 9))
+    back = s.get(Transaction, checking.transferId)  # the half in Savings, money out
+    none = _moved(s, w.Checking, w.Savings, "0.00", dt.date(2026, 12, 5))
+    rows = [_given(b, dec, back, "7.00"), _given(b, dec, none, "3.00")]
+    s.add_all(every + rows)
+    s.flush()
+    (h,) = held_in(s, members(s, b), tree(s, b), every, rows, dec)
+    assert (h.movedIn, h.transfers) == (Decimal(-100), [])
+
+
 def test_money_in_given_or_kept_stays_money_in_while_any_of_it_is(server, frozen):
     """S7.10.4, S7.10.5: while part of a transfer in is kept as the account's own, or landed
     money is given to a reserve, changing its amount to money out or to nothing is refused at
