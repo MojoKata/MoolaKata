@@ -1336,9 +1336,12 @@ def test_an_address_used_in_another_wallet_never_moves_this_ones_gap(server, jan
     assert (v["watched"], v["used"]) == (40, 0)
 
 
-def test_keys_taken_out_in_one_save_are_deleted_at_its_one_moment_by_its_saver(server, jane):
+def test_keys_taken_out_in_one_save_are_deleted_at_its_one_moment_by_its_saver(
+    server, jane, monkeypatch
+):
     """S1.6.1.3, schema.md §4.1: each key taken out is deleted, not erased, by the one who saved,
-    and every key one save takes out shares that save's moment."""
+    and every key one save takes out shares that save's moment, however the clock moves while
+    it is made."""
     from sqlalchemy import select
 
     from moolakata import clock
@@ -1347,6 +1350,9 @@ def test_keys_taken_out_in_one_save_are_deleted_at_its_one_moment_by_its_saver(s
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], f"{ZPUB}\n{YPUB}"))
     start = clock.now()
+    ticks = iter(range(1, 1_000_000))
+    # Each read of the clock a millisecond on, so a moment read per key would differ.
+    monkeypatch.setattr(clock, "now", lambda: start + dt.timedelta(milliseconds=next(ticks)))
     saved(wallet(jane, w["id"], XPUB))
     with server.db.read(unscoped="test") as s:
         rows = s.scalars(select(WalletKey).where(WalletKey.accountId == w["id"])).all()
