@@ -68,10 +68,11 @@
          sale of the fee's sats at that day's price beside a fee of the same amount, so the
          cash is unchanged (S8.19). In a transaction others put inputs into too (a coinjoin),
          the wallet's share of the fee is at most what it put in less what came back to it,
-         never the whole transaction's, and the memo says it is a share; a fee recorded before bitcoin has a price is valued at the
-         next check. A transfer out that was a sale or a payment is changed to one by its
-         owner. The first
-         coins held start a price refresh, so the wallet is valued at once.
+         never the whole transaction's, and the memo says it is a share. A fee is valued only at
+         its own day's price: until that day has one (an older price is not it), its sale and
+         fee wait at $0, and the first check once it has one values them. A transfer out
+         that was a sale or a payment is changed to one by its owner. The first coins held
+         start a price refresh, so the wallet is valued at once.
          1. **Its date**: a transaction is a moment, its confirmation, and its date in the
             ledger (its lots, holding periods, fee's sale, transfer pairing and budgets) is that
             moment's day in the time zone in effect for the account's owner at that moment

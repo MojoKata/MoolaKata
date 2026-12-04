@@ -447,7 +447,8 @@ def _fees(server, w) -> dict[dt.date, tuple]:
 def test_fees_waiting_are_valued_once_at_their_own_days_price(server, jane):
     """Fees recorded before bitcoin had a price wait at 0 and are each valued at their own
     day's price once it has one (S8.19, S4.10 for a price the owner typed); a day still without
-    one leaves its fee waiting, not the ones after it, and a fee once valued keeps its value."""
+    one leaves its fee waiting, whatever the days before or after it have, and a fee once
+    valued keeps its value."""
     refresh.install()  # stored closes value the fee, as the running server reads them
     me = jane.get("/ui/api/session").json()["user"]["id"]
     w = new_account(jane, name="Hot wallet", type="crypto-wallet")["id"]
@@ -465,7 +466,7 @@ def test_fees_waiting_are_valued_once_at_their_own_days_price(server, jane):
         s.flush()
         sync.revalue_fees(s, w)
     valued = (D("1.00"), D("100000"), D("-1.00"))
-    assert _fees(server, w) == {d1: waiting, d2: valued, d3: valued}
+    assert _fees(server, w) == {d1: waiting, d2: valued, d3: waiting}
     with server.db.tx(
         unscoped="test: the owner types the first day's, a close comes for the third"
     ) as s:
@@ -473,7 +474,33 @@ def test_fees_waiting_are_valued_once_at_their_own_days_price(server, jane):
         s.add(Price(instrumentId=btc.id, date=d3, close=D("110000"), source="test"))
         s.flush()
         sync.revalue_fees(s, w)
-    assert _fees(server, w) == {d1: (D("0.90"), D("90000"), D("-0.90")), d2: valued, d3: valued}
+    assert _fees(server, w) == {
+        d1: (D("0.90"), D("90000"), D("-0.90")),
+        d2: valued,
+        d3: (D("1.10"), D("110000"), D("-1.10")),
+    }
+
+
+def test_a_fee_with_only_an_older_price_waits_for_its_own_days(server, jane):
+    """S8.19: a fee's sats are sold at their market value that day; a price from days before
+    isn't it, so the fee waits at 0, read after read, until that day's price comes, and is
+    valued at it."""
+    refresh.install()  # stored closes value the fee, as the running server reads them
+    w = new_account(jane, name="Hot wallet", type="crypto-wallet")["id"]
+    paid = sources.Tx("f" * 64, T1, -11_000, 1_000)
+    with server.db.tx(unscoped="test: a close the day before, then two reads") as s:
+        btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
+        before = T1.date() - dt.timedelta(1)
+        s.add(Price(instrumentId=btc.id, date=before, close=D("80000"), source="test"))
+        s.flush()
+        assert sync.record(s, w, [paid]) == 1
+        assert sync.record(s, w, [paid]) == 0
+    assert _fees(server, w) == {T1.date(): (D(0), None, D(0))}
+    with server.db.tx(unscoped="test: the day's close, and the next read") as s:
+        s.add(Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test"))
+        s.flush()
+        assert sync.record(s, w, [paid]) == 0
+    assert _fees(server, w) == {T1.date(): (D("1.00"), D("100000"), D("-1.00"))}
 
 
 def test_a_waiting_fee_deleted_is_left_as_it_is(server, jane):

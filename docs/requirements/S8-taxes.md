@@ -218,7 +218,8 @@ produces worksheets and exports. It never files, and says so (R1.16).
 19. **Bitcoin network fees**: paying a network fee in bitcoin disposes of that bitcoin, and
     is recorded as a **sale** of the fee's sats at their market value that day, taken from
     the lots like any sale (by the account's lot method), its small gain or loss in the Form
-    8949 rows. This is the common reading and the default; a tax book's settings (chosen with
+    8949 rows; until that day has a price of bitcoin, the sale and its fee wait at $0
+    (S1.6.2.6). This is the common reading and the default; a tax book's settings (chosen with
     it, and changed later) can treat fees on transfers between the owner's own accounts as not
     taxed instead, for a preparer who reads it so: those sales leave Form 8949, their basis
     going with them. The exports say which was used.
