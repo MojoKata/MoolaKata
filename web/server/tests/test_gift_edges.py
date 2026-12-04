@@ -229,6 +229,12 @@ def test_ones_own_plan_for_a_person_is_the_one_shown(server, jane):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
+        (
+            {"kind": "holiday", "holiday": "festivus"},
+            "holiday",
+            "holiday-invalid",
+            "One of the holidays.",
+        ),
         ({"kind": "custom", "name": "Name day"}, "month", "date-invalid", "A month and a day."),
         (
             {"kind": "anniversary", "month": 13, "day": 1},
@@ -249,6 +255,12 @@ def test_ones_own_plan_for_a_person_is_the_one_shown(server, jane):
             "What the occasion is.",
         ),
         (
+            {"kind": "custom", "month": 5, "day": 1},
+            "name",
+            "name-missing",
+            "What the occasion is.",
+        ),
+        (
             {"kind": "holiday", "holiday": "christmas", "budget": "-1"},
             "budget",
             "amount-invalid",
@@ -261,6 +273,66 @@ def test_an_occasions_date_name_and_budget_are_refused_at_their_field(
 ):
     lisa = person(jane)
     refused(make(jane, "Occsn", giftPlanId=lisa["plan"]["id"], **fields), field, code, words)
+
+
+def test_an_occasions_date_runs_1_january_to_31_december_and_its_budget_from_0(jane):
+    """S7.7.1, R3.11: a month of 1 to 12 and a day of 1 to 31 are taken, each bound itself,
+    and a budget of 0 is a budget, kept as 0."""
+    lisa = person(jane)
+    for month, day in ((1, 1), (12, 31)):
+        o = made(make(jane, "Occsn", giftPlanId=lisa["plan"]["id"], kind="anniversary",
+                      month=month, day=day, budget="0"))  # fmt: skip
+        assert (o["month"], o["day"], o["budget"]) == (month, day, "0.00")
+
+
+def test_an_occasion_keeps_only_the_fields_of_its_kind(jane):
+    """S7.7.1: a holiday is its key alone: a name, date or year sent with it are not kept; an
+    anniversary or other occasion keeps its date, year and name (none when not given) and
+    never a holiday."""
+    plan = person(jane)["plan"]["id"]
+    christmas = made(make(jane, "Occsn", giftPlanId=plan, kind="holiday", holiday="christmas",
+                          name="Xmas", month=1, day=2, year=2020))  # fmt: skip
+    wed = made(make(jane, "Occsn", giftPlanId=plan, kind="anniversary", holiday="christmas",
+                    month=6, day=3, year=2015))  # fmt: skip
+    fields = ("kind", "name", "holiday", "month", "day", "year", "label")
+    assert [tuple(o[f] for f in fields) for o in (christmas, wed)] == [
+        ("holiday", None, "christmas", None, None, None, "Christmas"),
+        ("anniversary", None, None, 6, 3, 2015, "Anniversary"),
+    ]
+
+
+def test_an_occasion_refused_at_several_fields_carries_the_firsts_code_and_words():
+    """Each field refused at once, in the form's order; the refusal itself is the first's."""
+    from moolakata.errors import Problem
+    from moolakata.ui.gifts import OccasionRecord, _occasion_values
+
+    body = OccasionRecord(giftPlanId=new_id("GfPln"), kind="custom", budget="-1")
+    with pytest.raises(Problem) as e:
+        _occasion_values(body)
+    p = e.value
+    assert (p.status, p.code, p.detail) == (422, "date-invalid", "A month and a day.")
+    assert [(x.field, x.code, x.message) for x in p.errors] == [
+        ("month", "date-invalid", "A month and a day."),
+        ("name", "name-missing", "What the occasion is."),
+        ("budget", "amount-invalid", "Zero or more."),
+    ]
+
+
+def test_an_occasion_is_changed_and_deleted_only_through_a_plan_shared_to_change(server, jane):
+    """S7.7, S10.3: whom a plan is shared with to read neither changes nor deletes one of its
+    occasions; shared to change, they do both."""
+    john, john_id = _john(server)
+    plan = person(jane)["plan"]["id"]
+    o = made(make(jane, "Occsn", giftPlanId=plan, kind="custom", name="Name day", month=5,
+                  day=1))  # fmt: skip
+    share(jane, "gift-plan", plan, users={john_id: "read"})
+    words = "This gift plan is shared with you to read."
+    refused(change(john, "Occsn", o, name="Saint's day"), None, "read-only", words, 403)
+    refused(remove(john, "Occsn", o), None, "read-only", words, 403)
+    share(jane, "gift-plan", plan, users={john_id: "write"})
+    o = saved(change(john, "Occsn", o, name="Saint's day"))
+    assert o["name"] == "Saint's day"
+    assert remove(john, "Occsn", o).status_code == 200
 
 
 def test_an_occasion_stays_with_its_plan_and_once_gone_is_not_found(jane):

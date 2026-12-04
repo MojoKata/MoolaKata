@@ -86,3 +86,54 @@ def test_a_plan_deleted_leaves_its_person(jane):
     assert r.status_code == 200, r.text
     assert jane.get(f"/ui/api/gift-plans/{p['plan']['id']}").status_code == 404
     assert jane.get(f"/ui/api/persons/{p['id']}").status_code == 200
+
+
+def test_an_occasion_taken_away_asks_by_its_name_and_count_and_frees_its_own_gifts_alone(
+    server, jane
+):
+    """S7.7.1: taking away an occasion with gifts planned asks first, naming it ("this
+    occasion" when it has no name) and how many are planned, one or more; those become ideas,
+    while gifts for another occasion and a deleted gift keep theirs; the occasion is marked
+    deleted by whoever took it away."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.education import Gift, Occasion
+
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    p = person(jane, occasions=[{"kind": "custom", "name": "Graduation", "month": 11, "day": 1},
+                                {"kind": "anniversary", "month": 6, "day": 3}])  # fmt: skip
+    by_kind = {o["kind"]: o for o in p["plan"]["occasions"]}
+    grad, anniversary = by_kind["custom"], by_kind["anniversary"]
+    assert (grad["name"], anniversary["name"]) == ("Graduation", None)
+
+    def planned(description, key):
+        return gift(jane, people=[p["id"]], description=description, occasion=key,
+                    occasionYear=2026)  # fmt: skip
+
+    planned("Pen", f"occasion:{grad['id']}")
+    planned("Book", f"occasion:{grad['id']}")
+    gone = planned("Lamp", f"occasion:{grad['id']}")
+    assert remove(jane, "Gift", gone).status_code == 200
+    planned("Vase", f"occasion:{anniversary['id']}")
+    planned("Cake", "birthday")
+
+    def taken_away(o, words):
+        r = remove(jane, "Occsn", o)
+        assert asked(r) == ["occasion-gifts"]
+        assert [a["message"] for a in r.json()["asks"]] == [words]
+        assert remove(jane, "Occsn", o, confirm=True).status_code == 200
+
+    def occasions():
+        with server.db.read(unscoped="test: every gift's occasion, deleted or not") as s:
+            return {g.description: g.occasion for g in s.scalars(select(Gift))}
+
+    taken_away(anniversary, "1 gift is planned for this occasion: it becomes an idea, with no "
+               "occasion.")  # fmt: skip
+    key = f"occasion:{grad['id']}"
+    assert occasions() == {"Pen": key, "Book": key, "Lamp": key, "Vase": None, "Cake": "birthday"}
+    taken_away(grad, "2 gifts are planned for Graduation: they become ideas, with no occasion.")
+    assert occasions() == {"Pen": None, "Book": None, "Lamp": key, "Vase": None,
+                           "Cake": "birthday"}  # fmt: skip
+    with server.db.read(unscoped="test: who took the occasions away") as s:
+        by = {o.id: o.deletedById for o in s.scalars(select(Occasion))}
+    assert by == {grad["id"]: jane_id, anniversary["id"]: jane_id}
