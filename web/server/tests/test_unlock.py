@@ -117,6 +117,7 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     other = " ".join(phrase.to_words(os.urandom(16)))
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers=headers)
     assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
+    assert r.json()["detail"] == "Those words are not this server's key."
     assert srv.store is None and c.get("/healthz").status_code == 503
     # No Origin: refused before the phrase is even read (S13.7.4).
     assert c.post("/ui/api/unlock", json={"phrase": other}).status_code == 403
@@ -129,22 +130,105 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     assert c.get("/healthz").status_code == 200
     assert c.get("/ui/api/session").status_code == 401  # open, and nobody signed in yet
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers=headers)
-    assert r.status_code == 409
+    assert (r.status_code, r.json()["code"]) == (409, "unlocked-already")
+    assert r.json()["detail"] == "MoolaKata is already unlocked."
     with srv.db.read(unscoped="test") as s:
         kinds = [a.kind for a in s.query(Activity)]
     assert "key.verified" in kinds
 
 
-def test_ten_wrong_phrases_lock_the_unlock_out(locked):
+def test_ten_wrong_phrases_lock_the_unlock_out(locked, monkeypatch):
     """S16.3: Settings can't be read while locked, so the unlock counts by the defaults: the
     tenth wrong phrase is still judged, and locks the address for 15 minutes."""
-    _, c = locked
+    from types import SimpleNamespace
+
+    from moolakata.ratelimit import SignInGuard
+    from moolakata.ui import unlock
+
+    srv, c = locked
+    now = [1000.0]
+    srv.sign_in = SignInGuard(clock=lambda: now[0])
+
+    async def pause(seconds):
+        # The fifth to tenth are slowed (S13.7.5.1): the guard's clock steps by each pause
+        # instead of the test waiting them out.
+        now[0] += seconds
+
+    monkeypatch.setattr(unlock, "asyncio", SimpleNamespace(sleep=pause))
     other = " ".join(phrase.to_words(os.urandom(16)))
     for _ in range(10):
         r = c.post("/ui/api/unlock", json={"phrase": other}, headers={"Origin": ORIGIN})
         assert r.status_code == 403 and r.json()["code"] == "phrase-wrong"
     r = c.post("/ui/api/unlock", json={"phrase": other}, headers={"Origin": ORIGIN})
     assert r.status_code == 429 and 14 * 60 < int(r.headers["retry-after"]) <= 15 * 60 + 1
+
+
+def test_a_phrase_that_isnt_one_counts_and_the_lockout_says_when_to_try_again(locked):
+    """S15.4.3, S13.7.5.1: words that aren't a phrase are refused with why and count toward
+    the address's lockout like a wrong phrase; a locked-out address is told so, and to the
+    second how long it stays locked."""
+    from moolakata.ratelimit import SignInGuard
+
+    srv, c = locked
+    now = [1000.0]
+    srv.sign_in = SignInGuard(clock=lambda: now[0])
+    # Nine failures already counted against this address, by the guard itself: ten through
+    # the page would be slowed past the third (S13.7.5.1).
+    for _ in range(9):
+        srv.sign_in.failed("someone", LOOPBACK[0])
+    with pytest.raises(phrase.PhraseError) as why:
+        phrase.from_words("not a phrase")
+    r = c.post("/ui/api/unlock", json={"phrase": "not a phrase"}, headers={"Origin": ORIGIN})
+    assert (r.status_code, r.json()["code"]) == (422, "phrase-invalid")
+    assert r.json()["detail"] == f"Not a recovery phrase: {why.value}"
+    now[0] += 100.25  # the lock, from the tenth failure, has 799.75 seconds left
+    r = c.post("/ui/api/unlock", json={"phrase": "not a phrase"}, headers={"Origin": ORIGIN})
+    assert (r.status_code, r.json()["code"]) == (429, "locked-out")
+    assert r.json()["detail"] == "Too many wrong phrases: try again later."
+    assert r.headers["retry-after"] == "800" and srv.store is None
+
+
+def test_a_phrase_that_keeps_failing_is_slowed_from_any_address(locked, monkeypatch):
+    """S13.7.5.1: the unlock's failures are slowed as a username's are, from anywhere: half a
+    second for the fourth past the third."""
+    from types import SimpleNamespace
+
+    from moolakata.ratelimit import SignInGuard
+    from moolakata.ui import unlock
+
+    srv, c = locked
+    now = [1000.0]
+    srv.sign_in = SignInGuard(clock=lambda: now[0])
+    paused = []
+
+    async def pause(seconds):
+        # The guard's clock steps by the pause instead of the test waiting it out.
+        paused.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(unlock, "asyncio", SimpleNamespace(sleep=pause))
+    for _ in range(4):
+        srv.sign_in.failed(unlock.LOGIN, "203.0.113.9")
+    r = c.post("/ui/api/unlock", json={"phrase": "not a phrase"}, headers={"Origin": ORIGIN})
+    assert r.status_code == 422 and paused == [0.5] and now[0] == 1000.5
+
+
+def test_every_unlock_attempt_is_logged_with_the_callers_address(locked, master_key, caplog):
+    """S15.4.3: each phrase tried is logged with the address it came from and how it ended; a
+    wrong one names the key it would have been, so an old phrase can be told from a stranger's."""
+    import logging
+
+    _, c = locked
+    caplog.set_level(logging.INFO, logger="moolakata.unlock")
+    other = os.urandom(16)
+    for words in ("not a phrase", " ".join(phrase.to_words(other))):
+        r = c.post("/ui/api/unlock", json={"phrase": words}, headers={"Origin": ORIGIN})
+        assert r.status_code in (422, 403), r.text
+    assert _unlock(c, master_key).status_code == 200
+    said = [r.getMessage() for r in caplog.records if r.name == "moolakata.unlock"]
+    assert len(said) == 3 and all(LOOPBACK[0] in m for m in said), said
+    assert "refused" in said[0] and "refused" in said[1] and "unlocked" in said[2]
+    assert master.fingerprint(other) in said[1]
 
 
 def test_phrases_being_judged_count_toward_the_lockout(locked, master_key):
@@ -255,6 +339,9 @@ def test_a_scheduled_reencryption_runs_at_the_unlock_before_the_server_serves(lo
     assert r.status_code == 403, "the phrase is checked before anything starts"
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers={"Origin": ORIGIN})
     assert r.status_code == 200, r.text
+    # The phrase is answered as soon as it is checked, the run still ahead: the locked screen
+    # follows it rather than waiting on the post.
+    assert r.json()["locked"] is True and r.json()["reencrypting"] is not None
     seen = []
 
     def unlocked() -> bool:
@@ -467,3 +554,42 @@ def test_a_database_that_wont_open_is_answered_without_its_reason(locked, master
     assert r.status_code == 503 and r.json()["code"] == "cannot-unlock"
     assert r.json()["detail"] == "The server cannot open its data: see its log."
     assert srv.store is None
+
+
+def test_the_locked_screen_shows_a_reencryptions_progress_and_why_the_unlock_failed(
+    keyed_config, master_key
+):
+    """S15.7.2: while a re-encryption runs at the unlock, the locked screen follows its stage
+    and counts; when the unlock failed, it says why."""
+    from moolakata.store import reencrypt
+    from moolakata.ui import unlock
+
+    srv = Server(config=keyed_config)
+    srv.reencrypting = reencrypt.Progress()
+    srv.reencrypting.set("database", 3, 10)
+    srv.unlock_error = "the keyring cannot be read"
+    assert unlock.state(srv).model_dump() == {
+        "locked": True,
+        "uninitialised": False,
+        "needsAdmin": False,
+        "fingerprint": master.fingerprint(master_key),
+        "version": srv.version,
+        "reencrypting": {"stage": "database", "done": 3, "total": 10},
+        "error": "the keyring cannot be read",
+    }
+    srv.reencrypting = srv.unlock_error = None
+    state = unlock.state(srv)
+    assert state.reencrypting is None and state.error is None
+
+
+def test_an_open_store_is_locked_and_asks_for_no_admin_until_the_server_serves(keyed_config, store):
+    """S13.6, S10.1.2: the store opens a moment before the server serves; until then the page
+    stays locked, and only then does a server with no users ask for its first admin."""
+    from moolakata.ui import unlock
+
+    srv = Server(config=keyed_config, store=store)
+    state = unlock.state(srv)
+    assert state.locked is True and state.needsAdmin is False
+    srv.ready = True
+    state = unlock.state(srv)
+    assert state.locked is False and state.needsAdmin is True

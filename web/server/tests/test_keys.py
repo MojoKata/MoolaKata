@@ -457,6 +457,70 @@ def test_each_copy_is_described_by_how_it_opens():
     ]
 
 
+def _parsed(*argv: str):
+    from moolakata.main import parser
+
+    return parser().parse_args(["keys", *argv])
+
+
+def test_each_keys_command_runs_its_own_function_and_keys_alone_is_refused():
+    """The command line reaches each `keys` command by its name; a bare `keys` names no
+    command, so it is refused rather than run as some default."""
+    for name, func in (
+        ("fingerprint", cli._fingerprint_cmd),
+        ("verify", cli._verify_cmd),
+        ("reencrypt", cli._reencrypt_cmd),
+        ("unlock", cli._unlock_cmd),
+        ("break-glass", cli._break_glass_cmd),
+    ):
+        assert _parsed(name).func is func, name
+    with pytest.raises(SystemExit) as refused:
+        _parsed()
+    assert refused.value.code == 2
+
+
+def test_keys_reencrypt_takes_at_most_one_answer_for_every_copy():
+    """`--reencrypt-all`, `--delete-old` and `--leave-all` (S15.7.2) are switches taking no
+    value, one at most; none given asks each copy, so each is then off."""
+    flags = ("reencrypt_all", "delete_old", "leave_all")
+    none = _parsed("reencrypt")
+    assert {f: getattr(none, f) for f in flags} == dict.fromkeys(flags, False)
+    for given in flags:
+        args = _parsed("reencrypt", "--" + given.replace("_", "-"))
+        assert {f: getattr(args, f) for f in flags} == {f: f == given for f in flags}
+    with pytest.raises(SystemExit):
+        _parsed("reencrypt", "--delete-old", "--leave-all")
+
+
+def test_keys_help_says_what_each_command_and_switch_does(capsys):
+    """The host's operator learns the `keys` commands (S15) from `--help`: each command and
+    each of reencrypt's switches is listed with what it does."""
+    from moolakata.main import parser
+
+    def shown(*argv: str) -> str:
+        with pytest.raises(SystemExit):
+            parser().parse_args([*argv, "--help"])
+        return " ".join(capsys.readouterr().out.split())  # as one line, however it wraps
+
+    assert "keys the master key: its recovery phrase and the keyring (S15)" in shown()
+    listed = shown("keys")
+    for line in (
+        "fingerprint print the fingerprint of the key in use",
+        "verify check a typed phrase against the keyring",
+        "reencrypt a new data key for everything, with the server stopped (S15.7.2)",
+        "unlock unlock the server running on this host",
+        "break-glass a code to rotate a lost phrase in Settings › Key Storage (the running server)",
+    ):
+        assert line in listed
+    switches = shown("keys", "reencrypt")
+    for line in (
+        "--reencrypt-all re-encrypt every copy on the host",
+        "--delete-old delete every copy on the host",
+        "--leave-all leave every copy as it is",
+    ):
+        assert line in switches
+
+
 # ---------- the keyring, the phrase and the welcome's offers at their edges (S15.4) ----------
 
 
@@ -521,3 +585,357 @@ def test_the_welcomes_phrases_on_offer_are_bounded_and_last_an_hour(monkeypatch)
     assert all(offers.get(t) is not None for t in tokens[1:])
     now[0] += welcome.LIFE + 1
     assert all(offers.get(t) is None for t in tokens)
+
+
+def test_keys_reencrypt_answers_every_copy_as_its_switch_says_or_asks_each(
+    keyed_config, master_key, tmp_path, monkeypatch
+):
+    """`--reencrypt-all`, `--delete-old` and `--leave-all` (S15.7.2) each answer for every copy
+    unasked; with none given, each copy is asked. The run itself is stood in for: the real one
+    takes seconds, and its choices are all this rule needs."""
+    import io
+
+    from moolakata.store import reencrypt
+
+    copy = _a_copy(keyed_config)
+    run = []
+    monkeypatch.setattr(
+        reencrypt, "at_once", lambda config, key, choices, why: run.append(choices) or {}
+    )
+    _typed(monkeypatch, " ".join(phrase.to_words(master_key)))
+    flags = ("reencrypt_all", "delete_old", "leave_all")
+    for given, answer in zip(flags, ("reencrypt", "delete", "leave"), strict=True):
+        args = _args(keyed_config, tmp_path, **{f: f == given for f in flags})
+        assert cli._reencrypt_cmd(args) == 0
+        assert run.pop() == {copy.name: answer}, given
+    monkeypatch.setattr("sys.stdin", io.StringIO("d\n"))
+    args = _args(keyed_config, tmp_path, **dict.fromkeys(flags, False))
+    assert cli._reencrypt_cmd(args) == 0
+    assert run == [{copy.name: "delete"}]
+
+
+# ---------- the keys' ids and the keyring's file (S15.3) ----------
+
+
+def test_a_data_key_id_is_the_first_16_hex_digits_of_its_labelled_hash():
+    """S15.3.5: `SHA-256("moolakata data key id" ‖ data key)`, its first 16 hex digits, as a
+    keyring records it, so every copy's keyring names its data key the same way."""
+    import hashlib
+
+    key = bytes(range(32))
+    expected = hashlib.sha256(b"moolakata data key id" + key).hexdigest()[:16]
+    assert master.data_key_id(key) == expected and len(expected) == 16
+
+
+def test_a_keyrings_times_are_to_the_second(monkeypatch):
+    import datetime as dt
+
+    from moolakata import clock
+
+    at = dt.datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=dt.UTC)
+    monkeypatch.setattr(clock, "_fixed", at)
+    assert master.now() == at.replace(microsecond=0)
+
+
+def test_a_keyring_is_written_as_indented_json_and_reads_back():
+    """The keyring file (S15.3) is JSON a person can read, two spaces deep, ending in a
+    newline; read back it is the same keyring."""
+    import datetime as dt
+
+    at = dt.datetime(2026, 1, 2, 3, 4, 5, tzinfo=dt.UTC)
+    ring = master.Keyring(
+        "a1b2c3d4e5f60718",
+        at,
+        at.replace(day=3),
+        bytes(12),
+        b"\xff" * 3,
+        (master.Previous("0011223344556677", at.replace(day=4)),),
+        "8899aabbccddeeff",
+    )
+    assert ring.to_json() == (
+        "{\n"
+        f'  "format": "{master.KEYRING_FORMAT}",\n'
+        '  "masterKeyId": "a1b2c3d4e5f60718",\n'
+        '  "masterCreatedAt": "2026-01-02T03:04:05+00:00",\n'
+        '  "dataKeyCreatedAt": "2026-01-03T03:04:05+00:00",\n'
+        '  "nonce": "AAAAAAAAAAAAAAAA",\n'
+        '  "wrapped": "////",\n'
+        '  "dataKeyId": "8899aabbccddeeff",\n'
+        '  "previous": [\n'
+        "    {\n"
+        '      "masterKeyId": "0011223344556677",\n'
+        '      "rotatedAt": "2026-01-04T03:04:05+00:00"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+    )
+    assert master.Keyring.from_json(ring.to_json()) == ring
+
+
+def test_a_data_key_is_wrapped_under_a_96_bit_nonce():
+    """AES-GCM's standard nonce, 12 bytes, fresh for each wrapping."""
+    data_key = os.urandom(32)
+    ring = master.wrap(os.urandom(16), data_key, master.now(), master.now())
+    assert len(ring.nonce) == 12
+    assert ring.data_key_id == master.data_key_id(data_key)
+
+
+# ---------- encrypted files and the server's own files (S11.9.6, S14.2) ----------
+
+
+def _sealed(data: bytes, label: str | None = None):
+    """The key and the encrypted file's bytes, sealed in one piece for the name "f"."""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    from moolakata.keys import files
+
+    key = X25519PrivateKey.generate()
+    extra = {} if label is None else {"label": label}
+    return key, b"".join(files.seal([data], key.public_key(), "f", **extra))
+
+
+def _opened(path, key, label: str | None = None) -> bytes:
+    from moolakata.keys import files
+
+    extra = {} if label is None else {"label": label}
+    return b"".join(files.open_stream(path, key, "f", **extra))
+
+
+def test_a_file_of_exactly_one_chunk_is_one_last_chunk(tmp_path):
+    """S11.9.6.3: a full chunk goes out as not-last only once more follows, so a file of exactly
+    64 KiB is its header and one chunk, flagged last."""
+    from moolakata.keys import files
+
+    data = os.urandom(files.CHUNK)
+    key, sealed = _sealed(data)
+    assert len(sealed) == files.HEADER + files.CHUNK + files.TAG
+    path = tmp_path / "f.mkr"
+    path.write_bytes(sealed)
+    assert _opened(path, key) == data
+
+
+def test_a_file_opens_only_under_its_own_salt_label_and_whole_last_chunk(tmp_path):
+    """S11.9.6.2-3: the file's key is derived with its header's salt and the label of what it
+    is, so a changed salt or another label does not open it; and a file cut back to a chunk's
+    end is caught by the last-chunk flag."""
+    from moolakata.keys import files
+
+    path = tmp_path / "f.mkr"
+    key, sealed = _sealed(b"a receipt")
+    salt_at = len(files.MAGIC) + 32
+    path.write_bytes(sealed[:salt_at] + bytes([sealed[salt_at] ^ 1]) + sealed[salt_at + 1 :])
+    with pytest.raises(files.FileError):
+        _opened(path, key)
+    key, sealed = _sealed(b"a receipt", label="moolakata link receipt")
+    path.write_bytes(sealed)
+    assert _opened(path, key, label="moolakata link receipt") == b"a receipt"
+    with pytest.raises(files.FileError):
+        _opened(path, key)
+    key, sealed = _sealed(os.urandom(files.CHUNK + 1))
+    path.write_bytes(sealed[: files.HEADER + files.CHUNK + files.TAG])
+    with pytest.raises(files.FileError):
+        _opened(path, key)
+
+
+def test_a_chunks_nonce_is_its_prefix_an_unsigned_4_byte_counter_and_the_last_flag():
+    """S11.9.6.3, the counter big-endian and unsigned to its top value."""
+    from moolakata.keys import files
+
+    prefix = bytes(range(7))
+    assert files._nonce(prefix, 1, False) == prefix + b"\x00\x00\x00\x01\x00"
+    assert files._nonce(prefix, 2**32 - 1, True) == prefix + b"\xff\xff\xff\xff\x01"
+
+
+def _looser(mode: int, allowed: int) -> bool:
+    return bool(mode & 0o777 & ~allowed)
+
+
+def test_a_private_folder_is_made_with_its_parents_and_never_looser_than_0700(
+    tmp_path, monkeypatch
+):
+    """S14.2: made 0700 from the start, not set back after, under the usual umask; one found
+    looser (made by an image or a restore) is set back."""
+    import stat
+
+    from moolakata.keys import files
+
+    seen = []
+    chmod = os.chmod
+
+    def watched(path, mode):
+        seen.append(stat.S_IMODE(os.stat(path).st_mode))
+        chmod(path, mode)
+
+    monkeypatch.setattr(os, "chmod", watched)
+    umask = os.umask(0o022)
+    try:
+        made = files.private_folder(tmp_path / "a" / "b")
+    finally:
+        os.umask(umask)
+    assert made == tmp_path / "a" / "b" and stat.S_IMODE(made.stat().st_mode) == 0o700
+    assert not [m for m in seen if _looser(m, 0o700)], "never looser than 0700 on the way"
+    chmod(made, 0o755)
+    files.private_folder(made)
+    assert stat.S_IMODE(made.stat().st_mode) == 0o700
+
+
+def test_a_private_file_is_emptied_and_never_looser_than_0600(tmp_path, monkeypatch):
+    """S14.2: opened to be written it is emptied unless asked not to, made 0600 from the start
+    under the usual umask, and one left looser is set back."""
+    import stat
+
+    from moolakata.keys import files
+
+    seen = []
+    fchmod = os.fchmod
+
+    def watched(fd, mode):
+        seen.append(stat.S_IMODE(os.fstat(fd).st_mode))
+        fchmod(fd, mode)
+
+    monkeypatch.setattr(os, "fchmod", watched)
+    umask = os.umask(0o022)
+    try:
+        os.close(files.open_private(tmp_path / "new"))
+    finally:
+        os.umask(umask)
+    assert stat.S_IMODE((tmp_path / "new").stat().st_mode) == 0o600
+    assert not [m for m in seen if _looser(m, 0o600)], "never looser than 0600 on the way"
+    old = tmp_path / "old"
+    old.write_bytes(b"old")
+    old.chmod(0o644)
+    os.close(files.open_private(old))
+    assert old.read_bytes() == b"" and stat.S_IMODE(old.stat().st_mode) == 0o600
+    old.write_bytes(b"old")
+    fd = files.open_private(old, truncate=False)
+    os.write(fd, b"n")
+    os.close(fd)
+    assert old.read_bytes() == b"nld"
+
+
+def test_a_write_whose_source_fails_raises_the_sources_error_with_nothing_left(tmp_path):
+    """S11.9.6.6: no half-written file is left, and the source's own error comes through, even
+    when its temporary file is already gone."""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    from moolakata.keys import files
+
+    folder = tmp_path / "receipts"
+
+    def failing():
+        yield b"part"
+        for f in folder.iterdir():
+            f.unlink()
+        raise RuntimeError("the source failed")
+
+    public = X25519PrivateKey.generate().public_key()
+    with pytest.raises(RuntimeError, match="the source failed"):
+        files.write(folder / "r.mkr", failing(), public, "r")
+    assert list(folder.iterdir()) == []
+
+
+def test_a_keyring_is_written_0600_under_the_usual_umask(keyed_config, tmp_path):
+    """The keyring is the server account's alone from the moment it is written: 0600, as every
+    file kept beside the database (S14.2)."""
+    import stat
+
+    ring = master.read_keyring(keyed_config.keyring_path)
+    path = tmp_path / "elsewhere" / "keyring"
+    path.parent.mkdir()
+    umask = os.umask(0o022)
+    try:
+        master.write_keyring(path, ring)
+    finally:
+        os.umask(umask)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert master.read_keyring(path) == ring
+
+
+def test_a_new_keyring_makes_its_data_directory_0700_or_uses_the_one_there(config, master_key):
+    """S14.2, S15.4.4: the welcome makes the data directory the server's alone; one already
+    there (made by an image, a volume) is used as it is."""
+    import stat
+
+    umask = os.umask(0o022)
+    try:
+        master.create_keyring(config, master_key)
+    finally:
+        os.umask(umask)
+    assert stat.S_IMODE(config.data_dir.stat().st_mode) == 0o700
+    config.keyring_path.unlink()
+    ring = master.create_keyring(config, master_key)
+    assert master.read_keyring(config.keyring_path) == ring
+
+
+def test_a_wrong_word_is_named_by_its_place_and_a_failed_checksum_says_so():
+    """The unlock page and `keys` show these as they are (S15.4.2): the place counts from 1."""
+    words = phrase.to_words(bytes(16))
+    with pytest.raises(phrase.PhraseError) as e:
+        phrase.from_words(["zzzz", *words[1:]])
+    assert str(e.value) == "word 1 ('zzzz') is not in the word list"
+    with pytest.raises(phrase.PhraseError) as e:
+        phrase.from_words([*words[:2], "zebrax", *words[3:]])
+    assert str(e.value) == "word 3 ('zebrax') is not in the word list"
+    with pytest.raises(phrase.PhraseError) as e:
+        phrase.from_words(["zoo", *words[1:]])
+    assert str(e.value) == "the words do not check out: one of them is probably wrong"
+
+
+def test_a_secret_stored_opens_under_its_record_and_field():
+    """S15.3.3: a secret sealed as stored (its associated data naming the record and field,
+    unit-separated) still opens, under that record and field only."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from moolakata.keys import secrets
+
+    secrets_key, dek = bytes(range(32)), bytes(range(32, 64))
+    nonce, wrap_nonce = bytes(12), bytes([1] * 12)
+    aad = b"moolakata secret\x1fPriceSource\x1fps_1\x1fapiKey"
+    stored = secrets.Sealed(
+        AESGCM(dek).encrypt(nonce, b"the key", aad),
+        nonce,
+        wrap_nonce + AESGCM(secrets_key).encrypt(wrap_nonce, dek, aad),
+    )
+    assert secrets.open_sealed(secrets_key, stored, "PriceSource", "ps_1", "apiKey") == "the key"
+    with pytest.raises(secrets.SecretError):
+        secrets.open_sealed(secrets_key, stored, "PriceSource", "ps_2", "apiKey")
+
+
+def test_a_secret_is_sealed_under_96_bit_nonces():
+    """AES-GCM's standard nonce (S15.3.3), for the value and for its wrapped data key."""
+    from moolakata.keys import secrets
+
+    sealed = secrets.seal(bytes(32), "value", "Setting", "smtp", "password")
+    assert len(sealed.nonce) == 12
+    assert len(sealed.wrappedKey) == 12 + 32 + 16  # nonce, data key, tag
+
+
+def test_a_welcome_phrases_token_is_256_random_bits():
+    """S15.4.4: the token its browser holds is 32 random bytes, URL-safe base64 unpadded."""
+    from moolakata.keys import welcome
+
+    token, _ = welcome.Phrases().offer()
+    assert len(token) == 43 and set(token) <= set(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    )
+
+
+@pytest.mark.xfail(strict=True, reason="walk: an expiry counts from its instant on")
+def test_a_welcome_phrase_is_gone_at_the_hours_instant(monkeypatch):
+    """S15.4.4: a phrase is held for an hour, as the connector's welcome holds its own; from
+    that instant on it is gone."""
+    import functools
+
+    from moolakata.keys import welcome
+
+    now = [1000.0]
+    monkeypatch.setattr(welcome.time, "monotonic", lambda: now[0])
+    # An offer's own clock was bound at import, so it is given the set one too: on a real
+    # instant the hour's end can land a rounding either side, `(m + 3600) - m != 3600`.
+    monkeypatch.setattr(welcome, "Offer", functools.partial(welcome.Offer, made=now[0]))
+    offers = welcome.Phrases()
+    token, made = offers.offer()
+    now[0] = 1000.0 + welcome.LIFE - 1
+    assert offers.get(token) is made
+    now[0] = 1000.0 + welcome.LIFE
+    assert offers.get(token) is None
