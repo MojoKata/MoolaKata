@@ -15,11 +15,50 @@ from playwright.sync_api import sync_playwright
 
 MOCKUP = Path(__file__).resolve().parent / "MoolaKata-mock.html"
 VIEWPORT = {"width": 1440, "height": 900}
+# The lists most changes add to, written one entry per line so two changes that each add one
+# merge without a conflict (#777).
+ONE_PER_LINE = ("MOCK_SCREENS", "MOCK_DIALOGS", "HELP_ALIAS")
+
+
+def entries_on_a_line(line: str) -> int:
+    """How many entries a list's line holds: its commas outside brackets and quotes, plus one."""
+    depth, quote, escaped, count = 0, "", False, 1
+    for ch in line.strip().removesuffix(","):
+        if escaped:
+            escaped = False
+        elif quote:
+            escaped, quote = ch == "\\", "" if ch == quote else quote
+        elif ch in "'\"`":
+            quote = ch
+        elif ch in "[{(":
+            depth += 1
+        elif ch in "]})":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            count += 1
+    return count
+
+
+def lists_one_per_line(source: str) -> list[str]:
+    """Each of ONE_PER_LINE opened on a line of its own, then one entry per line."""
+    errors = []
+    lines = source.splitlines()
+    for name in ONE_PER_LINE:
+        start = [i for i, line in enumerate(lines) if line.startswith(f"const {name}")]
+        if len(start) != 1 or not lines[start[0]].endswith(("[", "{")):
+            errors.append(f"{name}: not opened alone on its line, one entry per line after it")
+            continue
+        for line in lines[start[0] + 1 :]:
+            if line in ("];", "};"):
+                break
+            if entries_on_a_line(line) != 1:
+                errors.append(f"{name}: more than one entry on a line: {line.strip()[:80]}")
+    return errors
 
 
 def main(out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
-    errors: list[str] = []
+    errors: list[str] = lists_one_per_line(MOCKUP.read_text(encoding="utf-8"))
     url = MOCKUP.as_uri()
     with sync_playwright() as p:
         browser = p.chromium.launch()
