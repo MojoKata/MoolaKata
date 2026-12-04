@@ -398,6 +398,117 @@ def test_a_cash_foreign_tax_row_is_money_out():
     ]
 
 
+SCHWAB_HEAD = b'"Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount"\n'
+
+
+def test_a_schwab_csvs_capital_gain_distributions_are_typed_as_the_1099_div_reports_them():
+    """S2.5: a fund's *Long Term Cap Gain* is a capital-gain distribution (1099-DIV box 2a), and
+    its *Short Term Cap Gain* an ordinary dividend (box 1a), as the ledger records one; neither
+    is read as a deposit by its sign (#774)."""
+    data = SCHWAB_HEAD + (
+        b'"12/15/2026","Long Term Cap Gain","SWPPX","SCHWAB S&P 500 INDEX","","","","$41.20"\n'
+        b'"12/15/2026","Short Term Cap Gain","SWPPX","SCHWAB S&P 500 INDEX","","","","$3.05"\n'
+        b'"12/16/2026","Cash Dividend","SCHD","SCHWAB US DIVIDEND EQUITY ETF","","","","$9.10"\n'
+    )
+    m = csvfile.propose(data, trades=True)["mapping"]
+    assert (m["action"], m["symbol"], m["amount"]) == ("Action", "Symbol", "Amount")
+    p = csvfile.read(data, m)
+    assert [(r.kind, r.amount, r.security, r.dividendType) for r in p.rows] == [
+        ("capital-gain", D("41.20"), "SWPPX", "capital-gain"),
+        ("dividend", D("3.05"), "SWPPX", "ordinary"),
+        ("dividend", D("9.10"), "SCHD", None),
+    ]
+
+
+def test_a_schwab_csvs_dividends_and_reinvested_distributions_keep_their_1099_div_types():
+    """S2.5: a dividend is typed as the 1099-DIV reports it: *Qualified Dividend* and *Qual Div
+    Reinvest* qualified, *Non-Qualified Div* ordinary, and a reinvested *Long Term Cap Gain* a
+    capital-gain distribution, a *Short Term Cap Gain* an ordinary dividend; a plain *Cash
+    Dividend* and *Reinvest Dividend* have no type. Schwab writes a reinvestment's shares as a
+    *Reinvest Shares* row of its own, so a reinvested distribution's row is its income, and the
+    shares row the buy, carrying none (#786)."""
+    name = "SCHWAB US DIVIDEND EQUITY ETF"
+    data = (
+        SCHWAB_HEAD
+        + "".join(
+            f'"12/{day}/2026","{action}","{symbol}","{name}","{qty}","{price}","","{amount}"\n'
+            for day, action, symbol, qty, price, amount in [
+                (10, "Qualified Dividend", "SCHD", "", "", "$20.00"),
+                (10, "Non-Qualified Div", "SCHD", "", "", "$1.10"),
+                (11, "Cash Dividend", "SCHD", "", "", "$9.10"),
+                (12, "Qual Div Reinvest", "SCHD", "", "", "$87.42"),
+                (12, "Reinvest Shares", "SCHD", "3.0442", "$28.72", "-$87.42"),
+                (13, "Reinvest Dividend", "SCHD", "", "", "$5.00"),
+                (15, "Long Term Cap Gain Reinvest", "SWPPX", "", "", "$41.20"),
+                (15, "Short Term Cap Gain Reinvest", "SWPPX", "", "", "$3.05"),
+                (15, "Reinvest Shares", "SWPPX", "0.3222", "$137.33", "-$44.25"),
+            ]
+        ).encode()
+    )
+    p = csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
+    got = [(r.kind, r.amount, r.security, r.quantity, r.dividendType) for r in p.rows]
+    assert got == [
+        ("dividend", D("20.00"), "SCHD", None, "qualified"),
+        ("dividend", D("1.10"), "SCHD", None, "ordinary"),
+        ("dividend", D("9.10"), "SCHD", None, None),
+        ("dividend", D("87.42"), "SCHD", None, "qualified"),
+        ("reinvest", D("-87.42"), "SCHD", D("3.0442"), None),
+        ("dividend", D("5.00"), "SCHD", None, None),
+        ("dividend", D("41.20"), "SWPPX", None, "capital-gain"),
+        ("dividend", D("3.05"), "SWPPX", None, "ordinary"),
+        ("reinvest", D("-44.25"), "SWPPX", D("0.3222"), None),
+    ]
+
+
+def test_a_reinvested_distribution_written_with_its_shares_is_its_income_and_the_buy():
+    """S2.5: a reinvested distribution written as one row with the shares it bought is read as
+    an OFX file's is: its income, typed, under the row's id with `-in`, then the buy, carrying
+    none, with the row's id, shares, price and running balance."""
+    data = (
+        b"Date,Id,Action,Symbol,Quantity,Price,Amount,Balance\n"
+        b"2026-12-15,R1,Long Term Cap Gain Reinvest,SWPPX,0.3,137.33,41.20,0.00\n"
+    )
+    m = csvfile.propose(data, trades=True)["mapping"]
+    assert (m["id"], m["balance"]) == ("Id", "Balance")
+    day = dt.date(2026, 12, 15)
+    assert csvfile.read(data, m).rows == [
+        Row(day, "dividend", D("41.20"), "R1-in", security="SWPPX", dividendType="capital-gain"),
+        Row(
+            day,
+            "reinvest",
+            D("-41.20"),
+            "R1",
+            security="SWPPX",
+            quantity=D("0.3"),
+            price=D("137.33"),
+            runningBalance=D("0.00"),
+        ),
+    ]
+
+
+def test_a_transfer_naming_an_instrument_and_a_quantity_moves_shares_by_its_sign():
+    """S1.3.2: a transfer row that names an instrument and a quantity moves shares, in for a
+    positive quantity and out for a negative one, with no cash whatever amount it writes; one
+    naming no instrument, or no quantity, is a transfer of cash."""
+    data = SCHWAB_HEAD + (
+        b'"10/01/2026","Security Transfer","VTI","VANGUARD TOTAL STOCK MKT ETF","10","","",""\n'
+        b'"10/02/2026","Security Transfer","SCHD","SCHWAB US DIVIDEND EQUITY ETF","-4","","",'
+        b'"$0.00"\n'
+        b'"10/03/2026","MoneyLink Transfer","","Tfr JOINT HOUSEHOLD","","","","$1,500.00"\n'
+        b'"10/04/2026","Internal Transfer","XYZ","Tfr IRA","","","","-$20.00"\n'
+    )
+    m = csvfile.propose(data, trades=True)["mapping"]
+    assert (m["action"], m["symbol"], m["quantity"]) == ("Action", "Symbol", "Quantity")
+    p = csvfile.read(data, m)
+    assert [(r.kind, r.amount, r.security, r.quantity) for r in p.rows] == [
+        ("transfer-in", D(0), "VTI", D(10)),
+        ("transfer-out", D(0), "SCHD", D(4)),
+        ("transfer", D("1500.00"), None, None),
+        ("transfer", D("-20.00"), None, None),
+    ]
+    assert set(p.securities) == {"VTI", "SCHD"}
+
+
 def test_a_reinvested_dividend_is_income_once_and_a_buy_with_none():
     # S2.5: a dividend row carries the income; the buy carries none, so the income panel
     # counts $100 as $100 of 1099-DIV, never $200.
@@ -618,7 +729,7 @@ def test_a_trade_historys_rows_are_read_whole():
         Row(dt.date(2026, 9, 4), "fee", D("-2.00"), payee="Advisory fee"),
         Row(dt.date(2026, 9, 5), "deposit", D("100.00"), payee="In"),
         Row(dt.date(2026, 9, 6), "withdrawal", D("-50.00"), payee="Out"),
-        Row(dt.date(2026, 9, 7), "transfer", D(0), payee="Moved", quantity=D(5)),
+        Row(dt.date(2026, 9, 7), "transfer-in", D(0), payee="Moved", security="XYZ", quantity=D(5)),
         Row(
             dt.date(2026, 9, 8),
             "transfer-out",
@@ -631,7 +742,7 @@ def test_a_trade_historys_rows_are_read_whole():
     ]
     assert p.securities == {
         s: Security(key=s, symbol=s, name=None, instrumentClass="other")
-        for s in ("VTI", "BTC", "ETH")
+        for s in ("VTI", "XYZ", "BTC", "ETH")
     }
 
 
@@ -1093,10 +1204,9 @@ def test_an_ofx_brokers_trades_are_read_whole():
 
 
 def test_an_ofx_brokers_income_and_other_actions_name_their_security():
-    """S1.3.2, S2.5: income, a reinvestment, shares moved in, splits, a return of capital and
+    """S1.3.2, S2.5: income, a reinvestment, shares moved in, a split, a return of capital and
     an expense each name the security they are on. A short-term gain is a capital gain; a
-    reinvested long-term gain is income of its own type; a 3-for-2 split's ratio is 1.5, and a
-    split whose denominator is 0 has none rather than refusing the file."""
+    reinvested long-term gain is income of its own type; a 3-for-2 split's ratio is 1.5."""
     tran = b"<INVTRAN><FITID>%s<DTTRADE>%s</INVTRAN>"
     vti = b"922908769"
     acct = b"<SUBACCTSEC>CASH<SUBACCTFUND>CASH"
@@ -1116,10 +1226,7 @@ def test_an_ofx_brokers_income_and_other_actions_name_their_security():
         + b"<SUBACCTSEC>CASH<UNITS>5<TFERACTION>IN<POSTYPE>LONG</TRANSFER>\n<SPLIT>"
         + tran % (b"P1", b"20260204")
         + _sec(vti)
-        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3<NUMERATOR>3<DENOMINATOR>2</SPLIT>\n<SPLIT>"
-        + tran % (b"P2", b"20260205")
-        + _sec(vti)
-        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3<NUMERATOR>3<DENOMINATOR>0</SPLIT>\n<RETOFCAP>"
+        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3<NUMERATOR>3<DENOMINATOR>2</SPLIT>\n<RETOFCAP>"
         + tran % (b"C1", b"20260206")
         + _sec(vti)
         + b"<TOTAL>12.00"
@@ -1161,10 +1268,71 @@ def test_an_ofx_brokers_income_and_other_actions_name_their_security():
         ),
         Row(dt.date(2026, 2, 3), "transfer-in", D(0), "T1", security=key, quantity=D(5)),
         Row(dt.date(2026, 2, 4), "split", D(0), "P1", security=key, splitRatio=D("1.5")),
-        Row(dt.date(2026, 2, 5), "split", D(0), "P2", security=key),
         Row(dt.date(2026, 2, 6), "return-of-capital", D("12.00"), "C1", security=key),
         Row(dt.date(2026, 2, 7), "fee", D("-3.00"), "E1", security=key),
     ]
+
+
+def _split(figures: bytes, key: bytes = b"922908769", ticker: bool = True) -> None:
+    """A broker's file of one split of the security `key` whose ratio is `figures`, read."""
+    data = (FIX / "brokerage.ofx").read_bytes()
+    if not ticker:
+        data = data.replace(b"<TICKER>VTI", b"")
+    start = data.index(b"<INVTRANLIST>")
+    end = data.index(b"</INVTRANLIST>")
+    rows = (
+        b"<INVTRANLIST><DTSTART>20260101<DTEND>20260930\n<SPLIT><INVTRAN><FITID>P1"
+        b"<DTTRADE>20260204</INVTRAN>"
+        + _sec(key)
+        + b"<SUBACCTSEC>CASH<OLDUNITS>2<NEWUNITS>3"
+        + figures
+        + b"</SPLIT>\n"
+    )
+    ofx.read(data[:start] + rows + data[end:])
+
+
+@pytest.mark.parametrize(
+    "figures, ratio",
+    [
+        (b"<NUMERATOR>2<DENOMINATOR>0", "2:0"),
+        (b"<NUMERATOR>0<DENOMINATOR>1", "0:1"),
+        (b"<NUMERATOR>0.00<DENOMINATOR>0", "0.00:0"),
+        (b"<NUMERATOR>3<DENOMINATOR>", "3:blank"),
+        (b"<DENOMINATOR>2", "blank:2"),
+    ],
+)
+def test_an_ofx_split_whose_ratio_has_a_0_or_a_blank_is_refused_naming_its_security(figures, ratio):
+    """S2.4, R3.11: a split's ratio with a 0 or a blank in it is no split that can be, so the
+    file is refused at it, naming its security and the ratio as written, never kept without a
+    ratio, as an option of 0 shares a contract is (#736)."""
+    with pytest.raises(ReadError) as refused:
+        _split(figures)
+    assert str(refused.value) == (
+        f"VTI's split gives {ratio}. Record it on Positions, or fix the file."
+    )
+
+
+@pytest.mark.parametrize(
+    "key, ticker, named",
+    [
+        (b"922908769", True, "VTI"),
+        (b"922908769", False, "Vanguard Total Stock Market ETF"),
+        (b"000000000", True, "000000000"),
+    ],
+    ids=["ticker", "name", "id"],
+)
+def test_a_refused_splits_security_is_named_by_its_ticker_else_its_name_else_its_id(
+    key, ticker, named
+):
+    with pytest.raises(ReadError) as refused:
+        _split(b"<NUMERATOR>2<DENOMINATOR>0", key, ticker)
+    assert str(refused.value).startswith(f"{named}'s split gives 2:0.")
+
+
+def test_an_ofx_splits_ratio_that_isnt_a_number_is_refused_as_ofxtools_refuses_it():
+    with pytest.raises(ReadError) as refused:
+        _split(b"<NUMERATOR>two<DENOMINATOR>1")
+    assert "not an OFX or QFX file" in str(refused.value)
 
 
 def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo():

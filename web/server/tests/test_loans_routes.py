@@ -1333,7 +1333,7 @@ def test_a_loan_import_leaves_out_and_keeps_rows_dated_before_the_start(server, 
     got = c.get(f"/ui/api/transactions?account={loan['id']}").json()["items"]
     assert sorted(x["date"] for x in got) == ["2025-12-01", "2026-01-01"]
     [row] = c.get(f"/ui/api/accounts/{loan['id']}/imports").json()["items"]
-    assert row["leftOut"] == 2
+    assert row["leftOutRows"] == 2
     kept = _kept(c, row["id"])
     assert [(x["date"], x["payee"], x["fits"], x["importId"]) for x in kept] == [
         ("2025-12-15", "SERVICER", False, row["id"]),
@@ -1406,7 +1406,7 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     left = c.post(path, json={"rows": [draw["id"]]}).json()
     assert [x["id"] for x in left] == [payment["id"]]
     [row] = c.get(f"/ui/api/accounts/{loan['id']}/imports").json()["items"]
-    assert (row["added"], row["leftOut"]) == (1, 1)
+    assert (row["added"], row["leftOutRows"]) == (1, 1)
     saved(terms(c, loan["id"], startDate="2025-12-01"))
     a = _left_out_alert(server, c)
     assert a["title"] == "Home: 1 row of the Oct 13 import can be added now"

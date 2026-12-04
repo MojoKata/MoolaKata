@@ -615,6 +615,36 @@ def test_a_brokerage_save_refuses_what_isnt_its_statement(server, jane):
     assert _refused(r)[0:3] == (404, None, "upload-gone")
 
 
+def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server, jane):
+    """S1.3.3.8.2, R3.11: a position is kept by its name, so one sent blank (only a crafted
+    request sends one) is refused at Save, named by the symbol it was sent with, else by the
+    symbol or CUSIP its statement line was read with, and nothing is saved."""
+    a = new_account(jane, name="Individual Brokerage", type="brokerage", institution="Schwab")
+    pdf = text_pdf(SCHWAB.replace("AAPL APPLE INC", "037833100 APPLE INC").splitlines())
+    review = _import(jane, a["id"], pdf)["result"]
+    url = f"/ui/api/imports/{review['uploadId']}/brokerage"
+    body = {"periodStart": "2026-09-01", "periodEnd": "2026-09-30"}
+    sent = [
+        {k: p[k] for k in ("label", "symbol", "quantity", "price", "marketValue", "cash")}
+        for p in review["positions"]
+    ]
+
+    def blank(i: int, **change) -> list[dict]:
+        return [{**p, "label": " ", **change} if n == i else p for n, p in enumerate(sent)]
+
+    for positions, named in [
+        (blank(1), "VTI"),
+        (blank(1, symbol=None), "VTI"),
+        (blank(0), "037833100"),
+        ([*sent, {"label": "", "cash": False}], None),
+    ]:
+        r = jane.post(url, json={**body, "positions": positions})
+        message = f"A position needs its name ({named})." if named else "A position needs its name."
+        assert _refused(r) == (422, "positions", "position-unnamed", message)
+    r = jane.post(url, json={**body, "positions": sent})
+    assert r.status_code == 200, r.text
+
+
 def test_a_brokerage_statement_remembered_twice_keeps_both(server, jane):
     from moolakata.store.entities.accounts import StatementLayout
 
@@ -844,7 +874,7 @@ def test_a_statement_of_several_accounts_saved_with_parts_left_out(server, jane)
             r = jane.post(url, json=_body(part, part=i, **extra))
             assert r.status_code == 200, r.text
         done = r.json()["result"]
-        assert done["leftOut"] == list(leave)
+        assert done["leftOutParts"] == list(leave)
         assert [p["part"] for p in done["parts"]] == [i for i in (0, 1) if i not in leave]
         if len(leave) == 2:
             assert done["receiptId"] is None, "nothing saved, nothing kept"
@@ -917,7 +947,7 @@ def test_a_statements_parts_are_saved_with_the_last_counting_each_line_already_t
             {"part": 0, "accountId": checking["id"], "added": 1, "leftOutLines": []},
             {"part": 1, "accountId": savings["id"], "added": 2, "leftOutLines": []},
         ],
-        "leftOut": [],
+        "leftOutParts": [],
         "receiptId": receipt,
         "accountId": checking["id"],
     }
@@ -1581,6 +1611,44 @@ def test_a_statement_with_no_lines_is_held_to_be_kept_naming_its_period_or_none(
     held = imports._held[job.error["uploadId"]]
     assert _held_as(held) == (a["id"], me, "s.pdf", lines, "text")
     assert held.statement is None
+
+
+@pytest.mark.parametrize(
+    "text, line",
+    [
+        (UMB.replace("09/22 DUKE ENERGY 188.40", "09/22 DUKE ENERGY -188.40 CR"),
+         "09/22 DUKE ENERGY -188.40 CR"),
+        (COMBINED.replace("09/30 INTEREST PAID 2.10", "09/30 INTEREST PAID (2.10) CR"),
+         "09/30 INTEREST PAID (2.10) CR"),
+    ],
+    ids=["one-account", "several-accounts"],
+)  # fmt: skip
+def test_a_statement_the_reader_refuses_is_offered_to_be_kept_saying_why(
+    server, jane, statement, text, line
+):
+    """S1.3.3.6: a statement refused for what one of its lines says (a minus and CR both,
+    S1.3.3.1) can't be read, so it is offered to be kept as it is, as one with no lines is: the
+    job fails in the refusal's words, and the statement is held, with its period, to be kept."""
+    a = new_account(jane, institution="UMB Bank", mask="4821")
+    job, _ = statement(a["ownerId"], a["id"], text)
+    amount = line.split(" ", 3)[3]
+    assert job.state == "failed"
+    assert job.error == {
+        "code": "statement-refused",
+        "message": f"The line “{line}” can't be read: {amount} has both a minus and CR. It can "
+        "be kept as it is.",
+        "uploadId": job.error["uploadId"],
+        "fileName": "s.pdf",
+        "periodStart": "2026-09-01",
+        "periodEnd": "2026-09-30",
+    }
+    held = imports._held[job.error["uploadId"]]
+    assert _held_as(held)[:3] + _held_as(held)[4:] == (a["id"], a["ownerId"], "s.pdf", "text")
+    assert line in held.lines and held.statement is None
+    period = {"periodStart": "2026-09-01", "periodEnd": "2026-09-30"}
+    r = jane.post(f"/ui/api/imports/{job.error['uploadId']}/keep", json=period)
+    assert r.status_code == 200, r.text
+    assert wait_job(jane, r.json())["state"] == "done"
 
 
 def test_a_brokerage_statement_is_held_under_its_name_for_its_check(server, jane, statement):

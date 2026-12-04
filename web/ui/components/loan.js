@@ -388,7 +388,7 @@ export function LoanSummary({ a, reload }) {
  */
 function LeftOut({ a, again }) {
   const res = useList(`/accounts/${a.id}/imports`, {}, ['import']);
-  const kept = (/** @type {any[]} */ (res.data) || []).filter((i) => i.leftOut);
+  const kept = (/** @type {any[]} */ (res.data) || []).filter((i) => i.leftOutRows);
   if (!kept.length) return null;
   const done = () => {
     res.reload();
