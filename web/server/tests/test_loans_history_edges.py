@@ -1,7 +1,7 @@
 """Loans (requirements S1.9): what a loan's payments are read from, as the server's own work
 reads them (a budget's month is worked out unscoped, S7.3): no deleted terms, payment or part
-of a split counts; the servicer's check of a loan secured by a home; and a start checked
-against the loan's earliest payment."""
+of a split counts; where the record starts; the servicer's check of a loan secured by a
+home; and a start checked against the loan's earliest payment."""
 
 import datetime as dt
 from decimal import Decimal as D
@@ -62,13 +62,11 @@ def test_read_as_the_server_a_deleted_payment_or_part_of_a_split_counts_for_noth
     assert draws == []
 
 
-def test_a_record_with_no_payment_recorded_has_no_start():
+def test_a_record_starts_at_the_payment_day_of_its_first_payment_recorded():
     """S1.9.3: recorded here, the record starts at the payment day of the first payment
-    recorded; payments assumed as scheduled, or none, start none."""
+    recorded; one assumed as scheduled before it starts nothing."""
     t = L.Terms(principal=D(1000), start=d(2026, 1, 1), months=12, rate=D(6))
     assumed = L.Payment(d(2026, 2, 1), D(86), assumed=True)
-    assert L._record_starts(t, []) is None
-    assert L._record_starts(t, [assumed]) is None
     late = L.Payment(d(2026, 4, 20), D(86))
     assert L._record_starts(t, [assumed, late]) == d(2026, 5, 1)
 

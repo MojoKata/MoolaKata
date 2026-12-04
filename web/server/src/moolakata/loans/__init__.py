@@ -398,10 +398,10 @@ def _covered(
     return paid
 
 
-def _record_starts(t: Terms, payments: list[Payment]) -> dt.date | None:
-    """The day of the first payment recorded, before which the days are settled (S1.9.3)."""
-    real = [p.date for p in payments if not p.assumed]
-    return add_months(t.start, day_of(t, min(real))) if real else None
+def _record_starts(t: Terms, payments: list[Payment]) -> dt.date:
+    """The day of the first payment recorded, before which the days are settled (S1.9.3).
+    `split_for` passes the payment it splits, which is recorded, so there is always one."""
+    return add_months(t.start, day_of(t, min(p.date for p in payments if not p.assumed)))
 
 
 @dataclass
@@ -590,7 +590,7 @@ def servicer_check(
     row = loan_of(s, account)
     if anchor is None or row is None:
         return None
-    payments, draws = history_ or history(s, account, clock.today())
+    payments, draws = history_ or history(s, account)
     computed = balance_on(terms_of(s, row), payments, draws, anchor.date)
     return ServicerCheck(anchor.date, -anchor.balance, computed)
 
@@ -896,8 +896,9 @@ def _missed(t: Terms, payments: list[Payment], draws, paid: set[int], ahead: int
             continue
         day = add_months(t.start, k)
         # Daily interest accrues from the last payment, whatever its date (S1.9.1): one made on
-        # the day or after it, toward an older day, paid the interest to its own day.
-        since = max([p.date for p in payments] + [r.date for r in rows], default=t.start)
+        # the day or after it, toward an older day, paid the interest to its own day. A day is
+        # missed only after a payment recorded (the days before the first are settled).
+        since = max([p.date for p in payments] + [r.date for r in rows])
         due = _due(t, payments, draws, day, since)
         if due is None:
             continue
