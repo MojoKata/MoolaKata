@@ -20,8 +20,20 @@ def seed_projections(s, people: dict) -> None:
         "contribution": {"amount": 30000, "growth": 3},
         "withdrawal": {"method": "fixed", "amount": 70000},
         "income": [
-            {"label": "Jane's Social Security", "person": 0, "fromAge": 67, "monthly": 2900},
-            {"label": "John's Social Security", "person": 1, "fromAge": 67, "monthly": 2400},
+            {
+                "label": "Jane's Social Security",
+                "person": 0,
+                "fromAge": 67,
+                "monthly": 2900,
+                "inflates": True,
+            },
+            {
+                "label": "John's Social Security",
+                "person": 1,
+                "fromAge": 67,
+                "monthly": 2400,
+                "inflates": True,
+            },
         ],
         "horizonAge": 95,
         "fees": 0.1,

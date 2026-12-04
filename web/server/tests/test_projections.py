@@ -41,7 +41,15 @@ def retirement(c, **inputs):
             "people": [me(c)],
             "contribution": {"amount": 30000, "growth": 3},
             "withdrawal": {"method": "fourPercent"},
-            "income": [{"label": "Social Security", "person": 0, "fromAge": 67, "monthly": 2900}],
+            "income": [
+                {
+                    "label": "Social Security",
+                    "person": 0,
+                    "fromAge": 67,
+                    "monthly": 2900,
+                    "inflates": True,
+                }
+            ],
             "horizonAge": 95,
             "fees": 0.1,
             **inputs,

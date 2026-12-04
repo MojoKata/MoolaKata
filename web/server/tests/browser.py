@@ -637,7 +637,13 @@ def transactions(h: Household) -> dict:
                 "contribution": {"amount": 30000, "growth": 3},
                 "withdrawal": {"method": "fixed", "amount": 60000},
                 "income": [
-                    {"label": "Social Security", "person": 0, "fromAge": 67, "monthly": 2900}
+                    {
+                        "label": "Social Security",
+                        "person": 0,
+                        "fromAge": 67,
+                        "monthly": 2900,
+                        "inflates": True,
+                    }
                 ],
                 "fees": 0.2,
                 "horizonAge": 95,

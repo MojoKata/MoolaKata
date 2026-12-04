@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from .. import clock
 from ..store.entities.projections import TaxFigure
 
 
@@ -277,10 +276,11 @@ def of_year(year: int) -> list[Figure]:
     return [f for f in FIGURES if f.key in SHIPPED[_year(year)]]
 
 
-def figures(s: Session, year: int | None = None) -> dict[str, object]:
+def figures(s: Session, year: int) -> dict[str, object]:
     """A year's figures, with any admin's corrections. A figure a past year doesn't ship (one
-    only today's figures need) is the earliest year's that has it."""
-    y = _year(year or clock.today().year)
+    only today's figures need) is the earliest year's that has it. The year is the caller's to
+    name, never taken for this one."""
+    y = _year(year)
     out = {
         **{k: v for later in sorted(SHIPPED, reverse=True) for k, v in SHIPPED[later].items()},
         **SHIPPED[y],

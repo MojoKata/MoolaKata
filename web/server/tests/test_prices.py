@@ -1002,7 +1002,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
             r.txn(acct, r.inst(f"BOND{k}", "bond"), _d(9, 1))
         r.txn(acct, r.inst("MM1", "money-market"), _d(9, 1))
         spy = r.inst("SPY", "etf")
-        silver = D(str(taxtables.figures(s)["slvOzPerShare"]))
+        silver = D(str(taxtables.figures(s, TODAY.year)["slvOzPerShare"]))
     ANSWERS.update({
         "E1": [(_d(10, 8), D("10.50")), (_d(10, 9), D("10.75"))],
         "E2": [(D0, D(20))],

@@ -17,7 +17,9 @@
       time it opens, with their *as of*, and from their allocation by asset class. Built on a
       portfolio its owner no longer reads (deleted, or no longer shared with them), it waits
       for them to choose again: it says *Choose a portfolio.* in place of its figures, and a
-      save asks for that choice.
+      save asks for that choice. It names a deleted portfolio, marked deleted (*Portfolio: Nest
+      egg (deleted)*), only to one who read it until it was deleted (R3.14); one no longer
+      shared with them, deleted since or not, is *a portfolio not shared with you*.
    2. **Contributions**: an amount, a year for retirement and a month for education and a
       savings target, as their answers are worded; its growth per year (0% by default); and
       **until** when. By default they go on until retirement (the year the last of its people
@@ -122,8 +124,9 @@
          at exactly $0 has lasted.
       2. **The mix** comes from the holdings of what it is built on: cash and money-market
          funds are cash, bonds and bond funds bonds, crypto crypto, metals metals (precious-
-         metal items too, at spot); other funds and shares are US stocks unless their name says
-         international, emerging or real estate. An allocation shows the same classes
+         metal items too, at spot); other funds and shares are US stocks unless their name, or
+         their symbol, each read on its own, says international, emerging or real estate. An
+         allocation shows the same classes
          (S5.2.4). A typed amount gives its own mix (60/40
          stocks and bonds unless set). A loan, an item other than a precious metal (a home, a
          car) and options aren't grown: the projection leaves them out of its start and its
