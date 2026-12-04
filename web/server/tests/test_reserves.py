@@ -5,7 +5,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from edits import budget_accounts, change, edit, new_id, saved
+from edits import budget_accounts, change, edit, new_id, remove, saved
 from test_accounts import add, new_account
 from test_budgets import _budget, _figures_world, _txn, month, row, setup_budget
 
@@ -561,21 +561,68 @@ def test_each_account_reserves_are_held_in_counts_its_transactions_to_the_months
     assert [type(x) for x in (ally.movedIn, ally.reservesFlow, ally.given)] == [Decimal] * 3
 
 
-def test_a_part_kept_as_the_accounts_own_comes_off_only_money_moved_in(unscoped):
-    """S7.10.4: what is kept as the account's own comes off a transfer in; a transfer kept, then
-    changed to move money out or nothing, counts whole, nothing kept off it."""
-    s, owner = unscoped
-    w, b = _reserves_world(s, owner)
-    repair, dec = w.cat["transport.maintenance"], dt.date(2026, 12, 1)
-    every = [_line(b, repair, 100, 5000, w.Savings)]
-    checking = _moved(s, w.Savings, w.Checking, "100.00", dt.date(2026, 12, 9))
-    back = s.get(Transaction, checking.transferId)  # the half in Savings, money out
-    none = _moved(s, w.Checking, w.Savings, "0.00", dt.date(2026, 12, 5))
-    rows = [_given(b, dec, back, "7.00"), _given(b, dec, none, "3.00")]
-    s.add_all(every + rows)
-    s.flush()
-    (h,) = held_in(s, members(s, b), tree(s, b), every, rows, dec)
-    assert (h.movedIn, h.transfers) == (Decimal(-100), [])
+def test_money_in_given_or_kept_stays_money_in_while_any_of_it_is(server, frozen):
+    """S7.10.4, S7.10.5: while part of a transfer in is kept as the account's own, or landed
+    money is given to a reserve, changing its amount to money out or to nothing is refused at
+    the amount, as giving it would be; a smaller amount in is not. Once the move is deleted, or
+    its budget is, the amount is free again."""
+    c, acct, cat, b = setup_budget(server)
+    savings = new_account(c, name="Ally", type="savings", mask="2222")
+    reserves_on(c, b)
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
+    repair = cat["Transportation › Car maintenance"]
+    line = {"categoryId": repair, "amount": "100", "target": "5000", "heldInId": savings["id"]}
+    assert put_plan(c, b, "2026-11-01", [line]).status_code == 200
+    add(c, acct["id"], "-500.00", "2026-12-02", payee="To Ally, our savings")
+    pair = add(c, savings["id"], "500.00", "2026-12-02", payee="From checking", kind="deposit")
+    interest = add(c, savings["id"], "4.20", "2026-12-01", payee="Interest", kind="interest")
+    r = landed(c, b, pair, {None: "200.00"})
+    assert r.status_code == 200, r.text
+    kept = r.json()["saved"][0]["record"]
+    assert landed(c, b, interest, {repair: "4.20"}).status_code == 200
+    for txn in (pair, interest):
+        path = f"/ui/api/transactions/{txn['id']}"
+        for amount in ("-500.00", "0.00"):
+            bad = edit(c, "Txn", path, amount=amount)
+            assert bad.status_code == 422, bad.text
+            (err,) = bad.json()["errors"]
+            assert (err["field"], err["code"], err["message"]) == (
+                "amount", "amount-given", "Part of it is given in a budget: it stays money in."
+            )  # fmt: skip
+            assert c.get(path).json()["amount"] == txn["amount"]
+    path = f"/ui/api/transactions/{pair['id']}"
+    assert saved(edit(c, "Txn", path, amount="300.00"))["amount"] == "300.00"
+    assert remove(c, "BdgMv", kept).status_code == 200
+    assert saved(edit(c, "Txn", path, amount="-300.00"))["amount"] == "-300.00"
+    assert remove(c, "Bdgt", c.get(f"/ui/api/budgets/{b['id']}").json()).status_code == 200
+    path = f"/ui/api/transactions/{interest['id']}"
+    assert saved(edit(c, "Txn", path, amount="0.00"))["amount"] == "0.00"
+
+
+def test_money_given_in_a_budget_its_account_owner_cant_see_stays_money_in(server, frozen):
+    """S7.10.5: interest landed in Bob's savings, shared with Jane and counted by her budget,
+    given by her to a reserve held there: Bob, who doesn't see her budget, can't change it to
+    money out either."""
+    from conftest import make_user, sign_in
+    from edits import share
+
+    c, acct, cat, b = setup_budget(server)
+    jane_id = c.get("/ui/api/session").json()["user"]["id"]
+    make_user(server, "bob")
+    bob = sign_in(server, "bob")
+    savings = new_account(bob, name="Bob Savings", type="savings", mask="7777")
+    share(bob, "account", savings["id"], users={jane_id: "read"})
+    reserves_on(c, b)
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
+    repair = cat["Transportation › Car maintenance"]
+    line = {"categoryId": repair, "amount": "100", "target": "5000", "heldInId": savings["id"]}
+    assert put_plan(c, b, "2026-11-01", [line]).status_code == 200
+    interest = add(bob, savings["id"], "4.20", "2026-12-01", payee="Interest", kind="interest")
+    assert landed(c, b, interest, {repair: "4.20"}).status_code == 200
+    assert bob.get(f"/ui/api/budgets/{b['id']}").status_code == 404
+    bad = edit(bob, "Txn", f"/ui/api/transactions/{interest['id']}", amount="-4.20")
+    assert bad.status_code == 422, bad.text
+    assert [(e["field"], e["code"]) for e in bad.json()["errors"]] == [("amount", "amount-given")]
 
 
 def test_each_transactions_parts_are_read_once_however_many_are_asked_never_a_deleted_one(

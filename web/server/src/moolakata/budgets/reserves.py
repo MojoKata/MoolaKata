@@ -39,6 +39,25 @@ def moves(s: Session, b: Budget) -> list[BudgetMove]:
     )
 
 
+def given_of(s: Session, txn_id: str) -> bool:
+    """Whether any of a transaction is given to a reserve or kept as its account's own
+    (S7.10.4, S7.10.5): a move of a budget still there names it. Read as the server, since the
+    one changing the transaction may not see the budget."""
+    return (
+        s.scalar(
+            select(BudgetMove.id)
+            .join(Budget, Budget.id == BudgetMove.budgetId)
+            .where(
+                BudgetMove.transactionId == txn_id,
+                BudgetMove.deleted == false(),
+                Budget.deleted == false(),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def net_moves(rows: list[BudgetMove]) -> dict[MoveKey, Decimal]:
     """What moves put into (+) or took out of (−) each category, by month."""
     out: dict[MoveKey, Decimal] = defaultdict(lambda: ZERO)

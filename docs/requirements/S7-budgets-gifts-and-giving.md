@@ -405,8 +405,10 @@
        the month it landed or a later one (a month before it is refused), saved together:
        $40 of November's interest given from December is December's, and
        November still shows it unassigned (R3.10). Money given to a reserve
-       counts as moved in, so *to move* never asks for it again. In the budget it counts as it always does: interest as income, a
-       transfer by S7.3.2.
+       counts as moved in, so *to move* never asks for it again. While any of it is given, or
+       any of a transfer in is kept as the account's own (S7.10.4), it stays money in: a change
+       of its amount to money out or to nothing is refused at the amount, as giving it would
+       be. In the budget it counts as it always does: interest as income, a transfer by S7.3.2.
 11. **Moves** (a budget's option, always on in an envelope budget): a **move** puts an
     amount from one category to another, a reserve among them, for one month (*$40 from Entertainment to Dining,
     March*), and each one's available amount that month changes by it. Where the line rolls
