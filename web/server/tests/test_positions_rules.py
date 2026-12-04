@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import option_trade
+from edits import make, option_trade
 from test_accounts import add, new_account
 from test_adjusted import _split_msft
 from test_positions import T0, _option, trade
@@ -83,12 +83,17 @@ def test_a_fraction_of_a_share_held_is_long(jane):
 
 
 def test_a_contract_held_both_ways_at_once_is_no_row_and_the_rest_still_are(jane):
-    """A put bought and then the same put sold to open leave a long and a short lot, none held
-    in all: no row for it, whichever position comes after it."""
+    """A put sold, adjusted onto a contract already held long as many times (S3.10.2), leaves a
+    long and a short lot, none held in all: no row for it, whichever position comes after it."""
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
-    _option(jane, brk, "buy-to-open", "2026-09-01", "1.00")
-    _option(jane, brk, "sell-to-open", "2026-09-02", "1.00")
-    trade(jane, brk, "2026-09-03", "buy", "10", "100")
+    _option(jane, brk, "sell-to-open", "2026-09-01", "1.00")
+    _option(jane, brk, "buy-to-open", "2026-09-02", "1.00", under="msft1")
+    [old] = [i for s, i in _held(jane).items() if s == "MSFT 20NOV26 480 P"]
+    r = jane.post("/ui/api/options/adjust", json={"date": "2026-10-05", "contracts": [
+        {"instrumentId": old, "root": "MSFT1", "strike": "480",
+         "deliverable": [{"symbol": "MSFT", "shares": "150"}]}]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    trade(jane, brk, "2026-10-06", "buy", "10", "100")
     assert [r["symbol"] for r in jane.get("/ui/api/positions").json()["open"]] == ["VTI"]
 
 
@@ -143,32 +148,73 @@ def test_contracts_bought_or_sold_again_add_to_the_trade_and_its_premium(jane):
     ]  # fmt: skip
 
 
-def test_a_buy_to_close_adds_to_the_trade_and_a_sale_to_close_takes_from_it_either_way_held(
-    jane,
+def _refused(r):
+    assert r.status_code == 422, r.text
+    return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+
+@pytest.mark.parametrize(
+    ("opened", "kind", "words"),
+    [
+        ("sell-to-open", "buy-to-open", "This account is short 2 of these: record Buy to Close."),
+        ("buy-to-open", "sell-to-open", "This account is long 2 of these: record Sell to Close."),
+    ],
+)
+def test_a_trade_to_open_against_the_contract_held_the_other_way_is_refused(
+    jane, opened, kind, words
 ):
-    """S3.9.1: a buy, to open or to close, adds a contract to the trade and a sale takes one,
-    whichever way the trade is held: with a trade recorded late, before them, the account holds
-    a contract both ways, and a close takes the lot on its own side, leaving the trade open on
-    the late one's side as Positions holds it."""
+    """S3.2: a contract is held one way at a time: a buy to open while the account is short it,
+    or a sale to open while long, is refused at its action, saying which close to record; the
+    day after the account holds none of it, it opens."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    _option(jane, brk, opened, "2026-09-01", "1.00", contracts="2")
+    r = option_trade(jane, brk, "2026-09-02", kind, "msft", "put", "480", "2026-11-20", "1",
+                     "1.00", "0")  # fmt: skip
+    assert _refused(r) == [("kind", "held-other-way", words)]
+    close = "buy-to-close" if opened == "sell-to-open" else "sell-to-close"
+    # Each typed after the one before, as the lots take a day's trades.
+    clock.fix(T0 + dt.timedelta(hours=1))
+    _option(jane, brk, close, "2026-09-02", "1.00", contracts="2")
+    clock.fix(T0 + dt.timedelta(hours=2))
+    r = option_trade(jane, brk, "2026-09-02", kind, "msft", "put", "480", "2026-11-20", "1",
+                     "1.00", "0")  # fmt: skip
+    assert r.status_code == 200, r.text
+    # Another contract on the same stock is its own.
+    _option(jane, brk, opened, "2026-09-03", "1.00", strike="500")
+    [row] = [x for x in _trades(jane) if x[0] == "MSFT 20NOV26 480 P" and x[4] is None]
+    assert row[1:4] == ("long" if kind == "buy-to-open" else "short", "1.0", "2026-09-02")
+
+
+def test_a_trade_recorded_late_that_leaves_a_later_open_against_it_is_refused(jane):
+    """S3.2: a sale to open recorded on a day before a buy to open of the same contract would
+    leave that buy opening against it: refused, naming the buy's day; once the buy is sold,
+    a sale to open after it opens."""
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
     _option(jane, brk, "buy-to-open", "2026-09-05", "1.00")
     _option(jane, brk, "sell-to-close", "2026-09-06", "2.00")
-    _option(jane, brk, "sell-to-open", "2026-09-05", "1.00", right="call", strike="500")
-    _option(jane, brk, "buy-to-close", "2026-09-06", "2.00", right="call", strike="500")
-    _option(jane, brk, "sell-to-open", "2026-09-01", "3.00", contracts="2")
-    _option(jane, brk, "buy-to-open", "2026-09-01", "3.00", right="call", strike="500",
-            contracts="2")  # fmt: skip
-    assert _trades(jane) == [
-        ("MSFT 20NOV26 480 P", "short", "2.0", "2026-09-01", None, None, "798.70", "100.65",
-         None, "96000.00", None, None),
-        ("MSFT 20NOV26 500 C", "long", "2.0", "2026-09-01", None, None, "99.35", "801.30",
-         None, "801.30", None, None),
-    ]  # fmt: skip
-    held = jane.get("/ui/api/positions", params={"kind": "options"}).json()["open"]
-    assert sorted((r["symbol"], r["side"], r["quantity"]) for r in held) == [
-        ("MSFT 20NOV26 480 P", "short", "-2.0"),
-        ("MSFT 20NOV26 500 C", "long", "2.0"),
+    r = option_trade(jane, brk, "2026-09-01", "sell-to-open", "msft", "put", "480",
+                     "2026-11-20", "2", "3.00", "0")  # fmt: skip
+    assert _refused(r) == [("kind", "held-other-way",
+                            "This would leave the account short when it buys these to open on "
+                            "Sep 5, 2026.")]  # fmt: skip
+    _option(jane, brk, "sell-to-open", "2026-09-07", "3.00")
+    assert [x[1:6] for x in _trades(jane)] == [
+        ("long", "1.0", "2026-09-05", "2026-09-06", "sold"),
+        ("short", "1.0", "2026-09-07", None, None),
     ]
+
+
+def test_a_move_in_that_leaves_a_later_open_against_it_is_refused(jane):
+    """S3.2, S3.9.1: contracts moved in on a day before a sale to open would leave it opening
+    against them: refused at the count moved."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    _option(jane, brk, "sell-to-open", "2026-09-05", "1.00")
+    put = _held(jane)["MSFT 20NOV26 480 P"]
+    r = make(jane, "Txn", accountId=brk, date="2026-09-02", amount="0.00", kind="transfer-in",
+             instrumentId=put, quantity="1", fees="0")  # fmt: skip
+    assert _refused(r) == [("quantity", "held-other-way",
+                            "This would leave the account long when it sells these to open on "
+                            "Sep 5, 2026.")]  # fmt: skip
 
 
 # ---- Through an adjustment (S3.10.4) ----
@@ -224,19 +270,30 @@ def test_an_adjusted_contract_takes_the_side_its_trades_left_so_its_close_ends_t
 
 
 def test_a_trade_on_the_old_contract_the_day_it_is_adjusted_comes_before_the_adjustment(jane):
-    """S3.10.4: the lots take every trade of the adjustment's day before it, one typed after
-    the adjustment too, so the adjusted contract's side counts it: a put sold, then on the
-    day two bought, is adjusted long, and selling the adjusted one ends the trade."""
+    """S3.10.4: the lots take every trade of the adjustment's day before it, so the adjusted
+    contract's side counts them: a put sold, then on the day bought back and two bought, is
+    adjusted long, and selling the adjusted ones ends the trade. One typed after the
+    adjustment is taken before it too: a buy to open then meets the put still short."""
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
     _option(jane, brk, "sell-to-open", "2026-09-01", "1.00")
-    _adjust_to_msft1(jane)
+    _option(jane, brk, "buy-to-close", "2026-10-05", "1.00")
     clock.fix(T0 + dt.timedelta(hours=1))
     _option(jane, brk, "buy-to-open", "2026-10-05", "1.00", contracts="2")
+    clock.fix(T0 + dt.timedelta(hours=2))
+    _adjust_to_msft1(jane)
     [row] = jane.get("/ui/api/positions", params={"kind": "options"}).json()["open"]
-    assert (row["symbol"], row["side"], row["quantity"]) == ("MSFT1 20NOV26 480 P", "long", "1.0")
-    _option(jane, brk, "sell-to-close", "2026-10-06", "1.00", under="msft1")
+    assert (row["symbol"], row["side"], row["quantity"]) == ("MSFT1 20NOV26 480 P", "long", "2.0")
+    _option(jane, brk, "sell-to-close", "2026-10-06", "1.00", under="msft1", contracts="2")
     [got] = [r for r in _trades(jane) if r[0] == "MSFT1 20NOV26 480 P"]
-    assert got[:6] == ("MSFT1 20NOV26 480 P", "short", "1.0", "2026-09-01", "2026-10-06", "sold")
+    assert got[:6] == ("MSFT1 20NOV26 480 P", "long", "2.0", "2026-10-05", "2026-10-06", "sold")
+    other = new_account(jane, name="Other", type="brokerage")["id"]
+    _option(jane, other, "sell-to-open", "2026-09-01", "1.00")
+    _adjust_to_msft1(jane)
+    clock.fix(T0 + dt.timedelta(hours=3))
+    r = option_trade(jane, other, "2026-10-05", "buy-to-open", "msft", "put", "480",
+                     "2026-11-20", "2", "1.00", "0")  # fmt: skip
+    assert _refused(r) == [("kind", "held-other-way",
+                            "This account is short 1 of these: record Buy to Close.")]  # fmt: skip
 
 
 def test_a_contract_adjusted_twice_is_one_trade_through_both(jane):

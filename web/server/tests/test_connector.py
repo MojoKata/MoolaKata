@@ -620,6 +620,32 @@ def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(ser
     assert [a["fix"] for a in got] == ["Move the Start"]
 
 
+def test_a_posted_file_the_import_refuses_is_refused_signed_and_adds_nothing(server, paired):
+    """S18.8, S3.2: a file whose put sold to open meets the account long that put is refused
+    with the import's words, signed, never an unsigned 500, and nothing of it is kept."""
+    from pathlib import Path
+
+    from edits import option_trade
+
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane)
+    aid = account(server, jane, cid, name="Brokerage", type="brokerage")
+    r = option_trade(sign_in(server, "jane"), aid, "2026-08-02", "buy-to-open", "aapl", "put",
+                     "150", "2026-09-18", "1", "2.00", "0")  # fmt: skip
+    assert r.status_code == 200, r.text
+    data = (Path(__file__).parent / "fixtures" / "options.ofx").read_bytes()
+    body, ctype = _multipart(data, {"connectionId": cid, "format": "ofx"})
+    r = paired.call(
+        f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
+    )
+    assert (r.status_code, r.json()["code"], r.json()["message"]) == (
+        403, "file-refused", "AAPL 18 Sep 26 150 P sold to open on Aug 3, 2026 while the "
+        "account is long 1 of it. Fix the file, or record it on Positions.")  # fmt: skip
+    with server.db.read(unscoped="test") as s:
+        assert s.query(Transaction).filter_by(accountId=aid).count() == 1
+        assert s.query(Import).filter_by(accountId=aid).count() == 0
+
+
 def test_a_posted_file_goes_through_the_import_once(server, paired):
     jane = make_user(server, "jane").id
     cid = connection(server, jane)

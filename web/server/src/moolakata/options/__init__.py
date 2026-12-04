@@ -3,6 +3,7 @@ comes to."""
 
 import datetime as dt
 import re
+from dataclasses import replace
 from decimal import Decimal
 
 from sqlalchemy import false, select
@@ -91,6 +92,20 @@ def contract(
             f"expiring {expiry:%b %-d, %Y}"
         )
     return inst, c
+
+
+def opened_against(led, without: frozenset[str] = frozenset()) -> dict[str, Decimal]:
+    """The account's trades to open that meet their contract held the other way (S3.2), by
+    trade, with the contracts so held (below 0 when short), in the order the lots take them;
+    as it stood `without` some of its transactions, to tell which a save or an import made."""
+    if without:
+        led = replace(led, transactions=[t for t in led.transactions if t.id not in without])
+    return led.replay().against
+
+
+def against_words(held: Decimal) -> tuple[str, str]:
+    """How many of a contract the account holds the other way, and which way: `2`, `short`."""
+    return f"{abs(held).normalize():f}", "short" if held < 0 else "long"
 
 
 def cash(action: str, contracts: Decimal, premium: Decimal, fees: Decimal, mult: int) -> Decimal:

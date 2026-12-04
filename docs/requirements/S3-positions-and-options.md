@@ -11,7 +11,12 @@
    share, fees and commission. A trade's fees are typed, 0 for none, and a blank is refused
    (R3.11): a trade of options starts at $0.65, which **default** puts back; a stock trade at 0. A
    file's trade without fees had none. A trade to close takes at most the contracts the
-   account holds on that side at the end of its day.
+   account holds on that side at the end of its day. A contract is held one way at a time: a
+   buy to open while the account is short it, or a sell to open while it is long, is refused
+   at its action, naming the close to record (*This account is short 2 of these: record Buy
+   to Close.*), as is a trade or a move dated earlier that would leave a later trade to open
+   meeting it so; a file's rows that would do either refuse the file, naming the trade and
+   its day.
    1. **From a broker's file**: an OFX file's trades of options (`BUYOPT`, `SELLOPT`) are the four
       trades by their `OPTBUYTYPE` and `OPTSELLTYPE`, and its `CLOSUREOPT` is the option's
       end by its `OPTACTION`. A contract is named by its OCC ticker (its root padded,
@@ -176,8 +181,10 @@
       long, as a buy does, with no premium paid, and contracts moved out take from it, as its
       lots are taken. Contracts are whole, traded, settled or moved: part of one is refused at
       its count, never rounded, and no more move out than the account holds, long, at the end
-      of that day. Premium in and out are the cash received and paid, fees included; a trade
-      still open adds what it is worth at its current mark, as *if closed now*.
+      of that day. As a contract is held one way at a time (S3.2), a trade is long or short
+      from its first contract to its last. Premium in and out are the cash received and paid,
+      fees included; a trade still open adds what it is worth at its current mark, as *if
+      closed now*.
    2. **Capital required**: for a long option, the premium paid; for a short one, the strike
       on every share the most contracts open at once cover (the cash to buy them for a put,
       the shares to deliver for a call), the larger of that before and after an adjustment.

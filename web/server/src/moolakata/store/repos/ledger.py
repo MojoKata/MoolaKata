@@ -11,7 +11,7 @@ from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from ... import activity, ids, money
-from ...importers.parsed import ParsedFile
+from ...importers.parsed import ParsedFile, ReadError
 from ...ledger import balances, lots, transfers
 from ...ledger import types as atypes
 from ...ledger.categories import DEFAULTS
@@ -647,6 +647,7 @@ def _apply_import(
             continue
         added.append(_add_row(s, account, user_id, imp, row, inst))
     s.flush()
+    _held_one_way(s, account, added)
     from ...options import shown
 
     for row in ends:
@@ -908,6 +909,34 @@ def _add_row(s: Session, account: Account, user_id: str, imp: Import, row, inst)
             )
         )
     return txn
+
+
+def _held_one_way(s: Session, account: Account, added: list[Transaction]) -> None:
+    """A file's rows leave each contract held one way at a time (S3.2): a trade to open
+    meeting it held the other way, the file's or one they leave meeting it so, refuses the
+    file, naming that trade."""
+    from ...options import against_words, contract_of, opened_against, shown
+
+    made = frozenset(
+        x.id for x in added if x.instrumentId and contract_of(s, x.instrumentId) is not None
+    )
+    if not made:
+        return
+    led = load(s, account)
+    now = opened_against(led)
+    was = opened_against(led, made) if now else {}
+    new = [(i, held) for i, held in now.items() if i not in was]
+    if not new:
+        return
+    tid, held = new[0]
+    x = next(x for x in led.transactions if x.id == tid)
+    count, side = against_words(held)
+    did = "bought" if x.kind == "buy-to-open" else "sold"
+    raise ReadError(
+        f"{shown(s.get(Instrument, x.instrumentId).symbol)} {did} to open on "
+        f"{x.date:%b %-d, %Y} while the account is {side} {count} of it. Fix the file, or "
+        "record it on Positions."
+    )
 
 
 def _stock_legs(s: Session, rows: list, instruments: dict) -> dict[int, object]:

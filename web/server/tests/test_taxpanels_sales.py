@@ -681,7 +681,7 @@ def test_an_option_opened_flags_a_loss_within_30_days_either_side(jane, action, 
         ("sell-to-open", "XYZ", "put", "2026-04-01", True),  # another on it, written: day 30
         ("buy-to-open", "XYZ", "put", "2026-04-02", False),  # 31 days after
         ("buy-to-open", "ABC", "call", "2026-03-09", False),  # an option on another stock
-        ("buy-to-close", "XYZ", "call", "2026-03-02", False),  # a close opens nothing
+        ("buy-to-close", "XYZ", "put", "2026-03-02", False),  # a close opens nothing
     ],
 )
 def test_an_options_loss_with_an_option_on_its_stock_opened_is_flagged(

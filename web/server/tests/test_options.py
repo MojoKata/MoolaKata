@@ -971,8 +971,9 @@ def test_an_option_trade_is_saved_with_its_contract_payee_and_who_made_it(server
         "Sell to open MSFT 20NOV26 480 P", "Wheel", "0.00", "1.0", "6.4")  # fmt: skip
     typed = saved(_trade(jane, brk, payee="  Schwab  ", amount="639.35"))
     assert (typed["payee"], typed["fees"]) == ("Schwab", "0.65")
-    blank = saved(_trade(jane, brk, payee="  ", kind="buy-to-open", amount="-640.65"))
-    assert blank["payee"] == "Buy to open MSFT 20NOV26 480 P"
+    blank = saved(_trade(jane, brk, payee="  ", kind="buy-to-open", right="call",
+                         amount="-640.65"))  # fmt: skip
+    assert blank["payee"] == "Buy to open MSFT 20NOV26 480 C"
     with server.db.read(unscoped="test") as s:
         made = s.get(Transaction, t["id"])
         assert made.createdById == jane.get("/ui/api/session").json()["user"]["id"]
@@ -1013,6 +1014,24 @@ def test_contracts_move_whole_and_no_more_out_than_held_that_day(jane):
     shares = saved(create(jane, "Txn", accountId=brk, date="2026-09-02", amount="0.00",
                           kind="transfer-in", symbol="VTI", quantity="1.5", fees="0"))  # fmt: skip
     assert shares["quantity"] == "1.5"
+
+
+def test_a_file_that_opens_against_a_contract_held_the_other_way_is_refused(server, jane):
+    """S3.2: the file's put sold to open meets the account long that put, a trade typed before
+    it: the file is refused, naming the trade and the day, and nothing of it is kept."""
+    from test_accounts import FIX, upload
+
+    a = new_account(jane, name="Brokerage", type="brokerage",
+                    institution="Example Brokerage")["id"]  # fmt: skip
+    r = option_trade(jane, a, "2026-08-02", "buy-to-open", "aapl", "put", "150", "2026-09-18",
+                     "1", "2.00", "0")  # fmt: skip
+    assert r.status_code == 200, r.text
+    job = upload(jane, a, "options.ofx", (FIX / "options.ofx").read_bytes())
+    assert (job["state"], job["error"]["message"]) == (
+        "failed", "AAPL 18 Sep 26 150 P sold to open on Aug 3, 2026 while the account is long 1 "
+        "of it. Fix the file, or record it on Positions.")  # fmt: skip
+    items = jane.get("/ui/api/transactions", params={"account": a}).json()["items"]
+    assert [t["kind"] for t in items] == ["buy-to-open"]
 
 
 # ---- Corporate actions as their dialog's draft records them (S2.4) ----

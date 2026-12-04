@@ -81,12 +81,17 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
         raise Refused("file-refused", str(e)) from None
     # Unscoped, the write is the server's: a move of a closed year is kept and recorded, never
     # refused (S2.8), as an upload read in the background is.
-    with srv.db.tx(unscoped="connector.files: post") as s:
-        account = s.get(Account, a.id)
-        applied = repo.apply_import(
-            s, account, c.ownerId, parsed, name, hashlib.sha256(data).hexdigest()
-        )
-        _record(s, c, a, "import", {"added": applied.added, "matched": applied.matched})
+    try:
+        with srv.db.tx(unscoped="connector.files: post") as s:
+            account = s.get(Account, a.id)
+            applied = repo.apply_import(
+                s, account, c.ownerId, parsed, name, hashlib.sha256(data).hexdigest()
+            )
+            _record(s, c, a, "import", {"added": applied.added, "matched": applied.matched})
+    except ReadError as e:
+        # Rows the account can't take as they are (a contract opened against itself, S3.2),
+        # refused with their words, nothing kept.
+        raise Refused("file-refused", str(e)) from None
     srv.events.publish("import", {"accountId": a.id}, users=[c.ownerId])
     return {
         "imported": {

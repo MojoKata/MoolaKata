@@ -111,6 +111,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     )
     s.add(t)
     s.flush()
+    held_one_way(ctx, t)
     activity.record(
         s,
         "option.traded",
@@ -120,6 +121,40 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
         owner=a.ownerId,
     )
     return t
+
+
+def held_one_way(ctx, t: Transaction, field: str = "kind") -> None:
+    """Once every op is in: a contract is held one way at a time (S3.2). A trade to open while
+    the account holds it the other way is refused, as is one that leaves a later trade to open
+    meeting it so; refused at `field`, the action of a trade."""
+
+    def check() -> None:
+        s = ctx.s
+        if t.deleted:
+            return
+        led = repo.load(s, s.get(Account, t.accountId))
+        now = options.opened_against(led)
+        was = options.opened_against(led, frozenset({t.id})) if now else {}
+        made = [(i, held) for i, held in now.items() if i not in was]
+        if not made:
+            return
+        tid, held = made[0]
+        count, side = options.against_words(held)
+        if tid == t.id:
+            close = "Buy to Close" if held < 0 else "Sell to Close"
+            raise refuse(
+                field, "held-other-way", f"This account is {side} {count} of these: record {close}."
+            )
+        later = next(x for x in led.transactions if x.id == tid)
+        verb = "buys" if later.kind == "buy-to-open" else "sells"
+        when = f"{later.date:%b} {later.date.day}, {later.date.year}"
+        raise refuse(
+            field,
+            "held-other-way",
+            f"This would leave the account {side} when it {verb} these to open on {when}.",
+        )
+
+    ctx.verify(f"held-one-way:{t.id}", check)
 
 
 def moved(ctx, t: Transaction) -> None:
@@ -151,6 +186,7 @@ def moved(ctx, t: Transaction) -> None:
                 )
 
     ctx.verify(f"moved:{t.id}", check)
+    held_one_way(ctx, t, "quantity")
 
 
 def _count_in(v: object) -> Decimal | None:

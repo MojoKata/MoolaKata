@@ -132,6 +132,9 @@ class Replay:
     # Short sales of shares opened (S3.4): (instrument, day, quantity), for the review of a
     # short sale's loss (S3.8.5.1).
     shorts: list = field(default_factory=list)
+    # Option trades to open that met their contract held the other way (S3.2), by trade: the
+    # contracts so held, below 0 when short. A save or an import refuses one.
+    against: dict = field(default_factory=dict)
 
     def quantity(self, instrument_id: str) -> Decimal:
         # An empty sum's int 0 equals Decimal 0 in every caller's comparison, arithmetic and text.
@@ -568,6 +571,18 @@ def _option(out: Replay, t) -> None:
     qty = abs(t.quantity or ZERO)
     if not qty:
         return
+    if t.kind in ("buy-to-open", "sell-to-open"):
+        way = 1 if t.kind == "buy-to-open" else -1
+        other = sum(
+            (
+                x.quantity
+                for x in out.open
+                if x.instrumentId == t.instrumentId and x.quantity * way < 0
+            ),
+            ZERO,
+        )
+        if other:
+            out.against[t.id] = other
     if t.kind == "buy-to-open":
         out.open.append(OpenLot(None, t.instrumentId, t.date, qty, -t.amount))
     elif t.kind == "sell-to-open":

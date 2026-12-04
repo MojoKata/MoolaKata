@@ -561,15 +561,16 @@ def _account_trades(s, a, led, positions) -> list[OptionTradeRow]:
             qty = abs(t.quantity or ZERO)
             moving_out = t.kind == "option-adjust" and t.splitRatio is None
             # Contracts moved in arrive long, as their lots open (S2.2).
-            if t.kind in ("buy-to-open", "buy-to-close", "transfer-in"):
+            if t.kind in ("buy-to-open", "transfer-in"):
                 step = qty
-            elif t.kind in ("sell-to-open", "sell-to-close"):
+            elif t.kind == "sell-to-open":
                 step = -qty
             elif t.kind == "option-adjust" and t.splitRatio is not None:
                 # The adjusted contract takes over the old one's side (S3.10).
                 step = qty if _adjusted_long(led, t) else -qty
             else:
-                # An end, the old contract's lots leaving, or contracts moved out: toward none.
+                # A close, an end, the old contract's lots leaving, or contracts moved out:
+                # toward none, as a contract is held one way at a time (S3.2).
                 step = -qty if net[t.instrumentId] > 0 else qty
             if trade is None:
                 trade = {
