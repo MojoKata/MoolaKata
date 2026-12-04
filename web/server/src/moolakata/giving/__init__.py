@@ -109,31 +109,35 @@ def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
     """A recorded donation as a gift, its organisation one of `orgs` (its owner's)."""
     org = orgs.get(d.organisationId or "")
     if d.kind == "daf-contribution":
-        name = _fund_name(s, d.dafAccountId)
+        name = _kept_name(s, Account, d.dafAccountId, "Donor-advised fund")
+    elif org is not None:
+        name = org.name
+    elif d.organisationId:
+        name = _kept_name(s, Organisation, d.organisationId, "An organisation")
     else:
-        name = org.name if org else "An organisation"
+        name = "An organisation"
     return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d)
 
 
-def _fund_name(s: Session, account_id: str) -> str:
-    """The fund a contribution went into, by name: a deleted one keeps its name, marked
+def _kept_name(s: Session, entity: type[Account | Organisation], id_: str, unshown: str) -> str:
+    """A fund or organisation a gift names, by name: a deleted one keeps its name, marked
     *(deleted)*, for its owner and the server (schema.md §6.4: keeps name); one the reader
-    isn't shown, generically (S7.9.1)."""
-    fund = s.get(Account, account_id)
-    if fund is not None:  # the reader's to see, or read as the server, deleted ones too
-        return f"{fund.name} (deleted)" if fund.deleted else fund.name
+    isn't shown, generically (S7.9.1). Deletion never widens who reads a name (R3.14)."""
+    row = s.get(entity, id_)
+    if row is not None:  # the reader's to see, or read as the server, deleted ones too
+        return f"{row.name} (deleted)" if row.deleted else row.name
     # Deleted, it is in no view of its owner's.
     gone = s.execute(
         scoping.unscoped(
-            select(Account.name).where(
-                Account.id == account_id,
-                Account.ownerId == scoping.user_of(s),
-                Account.deletedAt.is_not(None),
+            select(entity.name).where(
+                entity.id == id_,
+                entity.ownerId == scoping.user_of(s),
+                entity.deletedAt.is_not(None),
             ),
-            "a deleted fund's name, for its owner",
+            "a deleted fund's or organisation's name, for its owner",
         )
     ).scalar()
-    return f"{gone} (deleted)" if gone is not None else "Donor-advised fund"
+    return f"{gone} (deleted)" if gone is not None else unshown
 
 
 def donations(s: Session, owners: list[str], year: int) -> list[Gift]:

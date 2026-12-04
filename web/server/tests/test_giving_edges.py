@@ -361,7 +361,7 @@ def test_a_gift_is_named_by_its_fund_or_organisation_and_kept_once_that_is_delet
     organisation; deleting either keeps the gift. A deleted fund keeps its name, marked
     deleted, for its owner and read as the server (schema.md §6.4, the walk of Dec 3); one who
     reads the plan and was never shown the fund sees "Donor-advised fund" (S7.9.1). A deleted
-    organisation's gift is "An organisation"."""
+    organisation keeps its name alike, and one never shown it sees "An organisation"."""
     fund = new_account(jane, name="Giving fund", type="daf", institution="Fidelity Charitable")
     bank = new_account(jane, name="Checking")
     add(jane, bank["id"], "20000.00", "2026-01-02")
@@ -379,13 +379,13 @@ def test_a_gift_is_named_by_its_fund_or_organisation_and_kept_once_that_is_delet
     saved(remove(jane, "Acct", jane.get(f"/ui/api/accounts/{fund['id']}").json()))
     saved(remove(jane, "Orgzn", red))
     assert names() == [
-        ("cash", "An organisation", None),
+        ("cash", "Red Cross (deleted)", None),
         ("daf-contribution", "Giving fund (deleted)", None),
     ]
     uid = _uid(jane)
     with server.db.read(unscoped="test") as s:
         assert [g.name for g in giving.donations(s, [uid], 2026)] == [
-            "An organisation",
+            "Red Cross (deleted)",
             "Giving fund (deleted)",
         ]
     john, john_id = _john(server)
@@ -464,7 +464,7 @@ def test_read_as_the_server_a_years_gifts_leave_out_what_is_deleted(server, jane
         gifts = giving.donations(s, [uid], 2026)
         assert [(g.amount, g.name, g.organisation) for g in gifts] == [
             (25, "Red Cross", None),
-            (50, "An organisation", None),
+            (50, "Red Cross (deleted)", None),
         ]
         assert giving.income(s, None, [uid], 2026) == 900
     assert jane.get("/ui/api/giving").json()["income"] == "900.00"
