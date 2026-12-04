@@ -22,7 +22,9 @@ The file you downloaded from your bank or broker, or a statement's PDF or photo.
 ## Keep a Statement without Reading It {#keep-without-reading}
 
 Keeps a statement on its account as it is, for the record: one from an account kept current from
-OFX, a brokerage statement, or one whose lines can't be read. Only its period is asked for.
+OFX, a brokerage statement, or one whose lines can't be read. Only its period is asked for. A
+statement in which no lines are found, or that is refused for what one of them says, says why and
+offers **Keep It without Reading**.
 
 ## Which Columns Are Which?
 
@@ -64,7 +66,11 @@ Optional: the institution's own id for each row, which makes re-imports exact.
 ## Action column {#map-action}
 
 For an investing or crypto account's trade history: what each row is, a buy, a sale, a dividend,
-a transfer. A buy's cash goes out and a sale's comes in, whatever sign the file writes.
+a transfer. A buy's cash goes out and a sale's comes in, whatever sign the file writes. A transfer
+that names a symbol and a quantity moves shares, in or out by the quantity's sign, with no cash.
+Dividends are typed as the 1099-DIV reports them: Schwab's *Qualified Dividend* and *Qual Div
+Reinvest* qualified, *Non-Qualified Div* ordinary, *Long Term Cap Gain* a capital-gain distribution
+and *Short Term Cap Gain* an ordinary dividend, reinvested or not.
 
 ## Symbol column {#map-symbol}
 

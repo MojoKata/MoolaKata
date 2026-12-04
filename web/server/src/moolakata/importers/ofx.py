@@ -3,7 +3,7 @@ statements, with brokers' trades, positions and securities."""
 
 import datetime as dt
 import io
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from xml.sax import saxutils
 
 from ofxtools.Parser import OFXTree
@@ -70,6 +70,36 @@ def _text(raw: str) -> str:
     return saxutils.unescape(raw, {"&nbsp;": " ", "&apos;": "'", "&quot;": '"'})
 
 
+def _splits(root) -> None:
+    """A split whose ratio has a 0 or a blank in it is no split that can be: the file is
+    refused at it, naming its security and the ratio it gave, never kept without a ratio
+    (R3.11). Read as written, since ofxtools refuses a blank without saying where."""
+    names = {
+        _text(el.findtext("SECID/UNIQUEID") or ""): (el.findtext("TICKER") or "").strip().upper()
+        or (el.findtext("SECNAME") or "").strip()
+        for el in root.iter("SECINFO")
+    }
+    for el in root.iter("SPLIT"):
+        figures = [(el.findtext(tag) or "").strip() for tag in ("NUMERATOR", "DENOMINATOR")]
+        if all(f and not _zero(f) for f in figures):
+            continue
+        key = _text(el.findtext("SECID/UNIQUEID") or "")
+        ratio = ":".join(f or "blank" for f in figures)
+        raise ReadError(
+            f"{names.get(key) or key}'s split gives {ratio}. Record it on Positions, or fix "
+            "the file."
+        )
+
+
+def _zero(figure: str) -> bool:
+    """Whether a figure as written is 0; one that isn't a number is left for ofxtools to
+    refuse."""
+    try:
+        return Decimal(figure.replace(",", ".")) == 0
+    except InvalidOperation:
+        return False
+
+
 class RawDates:
     """Every date in the file as the institution wrote it: ofxtools converts them to UTC,
     which moves an evening's date to the next day (S14.9.3). A transaction's is found
@@ -114,7 +144,10 @@ def read(data: bytes) -> ParsedFile:
     tree = OFXTree()
     try:
         tree.parse(io.BytesIO(data))
+        _splits(tree.getroot())
         ofx = tree.convert()
+    except ReadError:
+        raise
     except Exception as e:
         raise ReadError(
             f"This is not an OFX or QFX file MoolaKata can read ({type(e).__name__})."
@@ -359,7 +392,8 @@ def _inv_row(t, dates: RawDates) -> Row | None:
         kind = "transfer-in" if t.tferaction == "IN" else "transfer-out"
         return Row(kind=kind, amount=Decimal(0), security=key, quantity=abs(t.units), **base)
     if name == "SPLIT":
-        ratio = (t.numerator / t.denominator) if t.denominator else None
+        # Its figures are each above 0 or below it: `_splits` refused any other.
+        ratio = t.numerator / t.denominator
         return Row(kind="split", amount=Decimal(0), security=key, splitRatio=ratio, **base)
     if name == "RETOFCAP":
         return Row(kind="return-of-capital", amount=t.total, security=key, **base)
