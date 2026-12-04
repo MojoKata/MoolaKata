@@ -7,20 +7,22 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from .. import ids
+from ..store.db import live
 from ..store.entities.accounts import Account, Instrument, Lot, Transaction, TransferMatch
 from ..store.repos import ledger as repo
+from ..store.tables import accounts as tables
 
 DAYS = 3
 
 
 def _taken(s: Session, owner_id: str) -> set[str]:
-    """Transactions in a pair proposed or confirmed, or one turned down with this partner."""
+    """Transactions in a live pair proposed or confirmed. A pair is deleted with either side
+    (schema.md §4.2), which the server's read sees only through its Effective view: the side
+    left pairs again (S1.7.1)."""
     out = set()
     for m in s.scalars(
-        select(TransferMatch).where(
-            TransferMatch.ownerId == owner_id,
-            TransferMatch.deleted == false(),
-            TransferMatch.state != "rejected",
+        live(TransferMatch, tables.TransferMatch).where(
+            TransferMatch.ownerId == owner_id, TransferMatch.state != "rejected"
         )
     ):
         out |= {m.outId, m.inId}

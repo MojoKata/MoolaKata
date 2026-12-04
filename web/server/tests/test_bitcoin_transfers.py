@@ -6,7 +6,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, saved
+from edits import change, remove, saved
 from sqlalchemy import select
 from test_accounts import add, new_account
 
@@ -246,6 +246,30 @@ def test_a_pair_deleted_frees_its_sides_but_a_side_linked_stays_linked(server):
         assert btcmatch.propose(s, me) == 1
         [again] = btcmatch.pending(s, me)
         assert (again.outId, again.inId) == (pairs["b"].outId, pairs["b"].inId)
+
+
+def test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_in_the_hourly_read(server):
+    """A pair is deleted with either of its sides, though its own row stays unmarked; read as
+    the server, as the hourly read reads (S1.7.1), the side left pairs again: coins sent
+    whose receipt was deleted pair with an exchange's line of the same amount."""
+    who, me, hot, cold = _two_wallets(server)
+    exchange = new_account(who, name="Exchange", type="crypto-exchange")["id"]
+    with server.db.tx(unscoped="test: both wallets read, an exchange's line") as s:
+        sync.record(s, hot, [SENT])
+        sync.record(s, cold, [GOT])
+        assert btcmatch.propose(s, me) == 1
+        line = _exchange_line(s, exchange, sources.Tx("c" * 64, T1, 10_000_000, 0)).id
+        sent, got = _side(s, hot, "btc:" + "a" * 64).id, _side(s, cold, "btc:" + "a" * 64).id
+    saved(remove(who, "Txn", who.get(f"/ui/api/transactions/{got}").json()))
+    with server.db.tx(unscoped="test: the hourly read") as s:
+        [first] = s.scalars(select(TransferMatch).where(TransferMatch.inId == got)).all()
+        assert not first.deleted, "deleted with its side, not marked"
+        assert btcmatch.propose(s, me) == 1
+    [pair] = who.get("/ui/api/transfers/bitcoin").json()["items"]
+    assert (pair["fromAccount"], pair["toAccount"]) == ("Hot wallet", "Exchange")
+    with server.db.read(unscoped="test: the pair made") as s:
+        assert s.get(TransferMatch, pair["id"]).outId == sent
+        assert s.get(TransferMatch, pair["id"]).inId == line
 
 
 def test_a_side_in_a_pair_proposed_is_never_proposed_with_another(server):
