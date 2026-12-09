@@ -1100,3 +1100,37 @@ def test_shares_carried_in_are_sold_by_the_lots_picked(server, jane):
     me = jane.get("/ui/api/session").json()["user"]["id"]
     with server.db.read(unscoped="test") as s:
         assert s.get(LotPick, pick["id"]).deletedById == me
+
+
+def test_schedule_ds_boxes_total_each_column_of_their_rows(jane):
+    """S8.1: each box's proceeds, basis, adjustment and gain, summed from its rows."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    trade(jane, brk["id"], "2024-01-05", "buy", "10", "100")
+    trade(jane, brk["id"], "2026-02-01", "sell", "4", "150")  # long-term gain
+    trade(jane, brk["id"], "2026-03-01", "buy", "10", "200", "AAPL")
+    trade(jane, brk["id"], "2026-06-01", "sell", "10", "150", "AAPL")  # short-term loss
+    trade(jane, brk["id"], "2026-06-15", "buy", "5", "150", "AAPL")  # half of it washed
+    boxes = {x.pop("box"): x for x in panels(jane, book(jane))["scheduleD"]["boxes"]}
+    assert boxes == {
+        "A": {"proceeds": "1500.00", "basis": "2000.00", "adjustment": "250.00",
+              "gain": "-250.00"},
+        "D": {"proceeds": "600.00", "basis": "400.00", "adjustment": "0.00", "gain": "200.00"},
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("export", "kind", "name"),
+    [
+        ("8949.csv", "text/csv; charset=utf-8", "form-8949-2026.csv"),
+        ("moolakata.txf", "application/x-txf", "moolakata-2026.txf"),
+        ("summary.pdf", "application/pdf", "tax-summary-2026.pdf"),
+    ],
+)
+def test_each_export_downloads_as_a_file_named_for_its_year(jane, export, kind, name):
+    """S8.2: each export is a file to save, named for what it holds and the book's year."""
+    r = jane.get(f"/ui/api/tax-books/{book(jane)}/exports/{export}")
+    assert r.status_code == 200, r.text
+    assert (r.headers["content-type"], r.headers["content-disposition"]) == (
+        kind,
+        f'attachment; filename="{name}"',
+    )

@@ -1339,3 +1339,192 @@ def test_a_spouse_filing_on_the_same_book_brings_nothing_more(db):
         _acct(s, john, "John brokerage", "brokerage")
         b = _book(s, ann, john)
         assert panels.spouse_accounts(s, b) == []
+
+
+# ---------- the panels as sent: each panel's figures carried to the page (S8.5–S8.17) ----------
+
+
+def _panels(db, book):
+    """The book's panels as the page gets them, worked out over its rows."""
+    from moolakata.ui import taxpanels
+
+    with db.tx(unscoped="test") as s:
+        return taxpanels._build(s, s.get(TaxBook, book.id))
+
+
+def test_the_panels_interest_total_is_its_payers_sum(db):
+    with db.tx(unscoped="test") as s:
+        u = _user(s, "Ann", 1980)
+        ally = _acct(s, u, "A savings", "savings", institution="Ally")
+        own = _acct(s, u, "Credit union", "checking")
+        _txn(s, ally, d(2026, 6, 30), "interest", "15.25")
+        _txn(s, own, d(2026, 6, 1), "interest", "20.00")
+        b = _book(s, u)
+    p = _panels(db, b).income
+    assert ([(x.label, x.amount) for x in p.interest], p.interestTotal) == (
+        [("Credit union", D("20.00")), ("Ally", D("15.25"))],
+        D("35.25"),
+    )
+
+
+def test_a_limit_met_exactly_is_not_passed_and_names_no_other_account(db):
+    """S8.6: what a person put in up to their limit, or the Roth IRA amount their MAGI allows,
+    exactly, is not over it; one account alone under a limit names no others it is held
+    across."""
+    with db.tx(unscoped="test") as s:
+        ann, bob = _user(s, "Ann", YEAR - 40), _user(s, "Bob", YEAR - 40)
+        _txn(s, _acct(s, ann, "Ann Roth", "roth-ira"), d(2026, 3, 1), "deposit", "4500")
+        _txn(s, _acct(s, bob, "Bob IRA", "ira"), d(2026, 3, 1), "deposit", "7500")
+        b = _book(s, ann, bob)
+        b.magi = D("246000")  # 4,500 each, of 2026's joint $242,000 to $252,000
+        s.flush()
+    got = {
+        c.account: (c.contributed, c.limit, c.personTotal, c.across, c.over, c.rothAllowed,
+                    c.rothOver)
+        for c in _panels(db, b).retirement.contributions
+    }  # fmt: skip
+    assert got == {
+        "Ann Roth": (D(4500), D(7500), D(4500), None, False, D(4500), False),
+        "Bob IRA": (D(7500), D(7500), D(7500), None, False, None, False),
+    }
+
+
+def test_the_panels_carry_each_filers_8606_basis_and_a_conversions_taxed_part_or_its_wait(db):
+    """S8.6, S8.17: the basis last year's return carried for one filer, none for the other;
+    a conversion taxed but for its share of the basis, and one waiting for the basis."""
+    import json
+
+    with db.tx(unscoped="test") as s:
+        ann, bob = _user(s, "Ann", YEAR - 40), _user(s, "Bob", YEAR - 40)
+        last = _book(s, ann, year=YEAR - 1)
+        carried = json.dumps({"basis8606": {ann: "1000"}})
+        s.add(Filing(id=ids.new_id("Filng"), bookId=last.id, jurisdiction="federal",
+                     form="Form 1040", carried=carried))  # fmt: skip
+        for who, name in ((ann, "Ann"), (bob, "Bob")):
+            ira = _acct(s, who, f"{name} IRA", "ira")
+            roth = _acct(s, who, f"{name} Roth", "roth-ira")
+            _txn(s, ira, d(2025, 1, 2), "deposit", "4000")
+            _transfer(s, ira, roth, d(2026, 3, 2), "1000")
+        b = _book(s, ann, bob)
+    r = _panels(db, b).retirement
+    assert {x.owner: (x.carried, x.nondeductible, x.undecided) for x in r.bases} == {
+        "Ann": (D(1000), 0, 0),
+        "Bob": (None, 0, 0),
+    }
+    got = {
+        m.fromAccount: (m.date, m.toAccount, m.amount, m.taxable, m.waiting) for m in r.conversions
+    }
+    assert got == {
+        # 1,000 of the 3,000 left and the 1,000 converted: 250 of it untaxed.
+        "Ann IRA": (d(2026, 3, 2), "Ann Roth", D(1000), D("750.00"), None),
+        "Bob IRA": (d(2026, 3, 2), "Bob Roth", D(1000), None,
+                    "type Bob's Form 8606 basis carried from 2025"),
+    }  # fmt: skip
+
+
+def test_the_panels_name_each_dependents_relation_and_age(db):
+    """S8.14.5.3: a dependent's relation to the filers and their age on Dec 31, either
+    unknown when the household doesn't say."""
+    from moolakata import people
+    from moolakata.store.entities.education import Relationship
+    from moolakata.store.entities.taxes import TaxBookDependent
+
+    with db.tx(unscoped="test") as s:
+        u = _user(s, "Ann", 1980)
+        kid = people.make(s, "Kid", "male", birth_year=2014).id
+        pat = people.make(s, "Pat", "female").id
+        s.add(Relationship(id=ids.new_id("Rltn"), person1Id=people.of_user(s, u).id,
+                           person2Id=kid, relation="child", confirmed1At=ACCEPTED,
+                           confirmed2At=ACCEPTED))  # fmt: skip
+        b = _book(s, u)
+        for pid, claim in ((kid, "qualifying child"), (pat, "qualifying relative")):
+            s.add(TaxBookDependent(id=ids.new_id("TxDep"), bookId=b.id, personId=pid,
+                                   claimedAs=claim))  # fmt: skip
+        s.flush()
+    got = [(x.name, x.relation, x.age, x.under17, x.under13) for x in _panels(db, b).dependents]
+    assert got == [("Kid", "son", 12, True, True), ("Pat", None, None, False, False)]
+
+
+def test_the_panels_list_each_estimated_payment_by_where_quarter_and_amount(db):
+    with db.tx(unscoped="test") as s:
+        u = _user(s, "Ann", 1980)
+        b = _book(s, u)
+        _payments(s, b)
+    got = [(q.jurisdiction, q.quarter, q.amount) for q in _panels(db, b).estimated]
+    assert got == QUARTERS
+
+
+def test_the_giving_panel_sets_apart_what_isnt_deductible_and_counts_acknowledgements_missing(
+    db,
+):
+    """S8.9: gifts to deductible organisations, totalled; a QCD apart; a written
+    acknowledgement wanted for each deductible gift of $250 or more, missing until marked."""
+    from moolakata.store.entities.giving import Donation, Organisation
+
+    with db.tx(unscoped="test") as s:
+        u = _user(s, "Ann", 1980)
+        org = Organisation(id=ids.new_id("Orgzn"), ownerId=u, name="Food bank")
+        s.add(org)
+        s.flush()
+        for day, kind, amount, acked in (
+            (d(2026, 2, 1), "cash", "300", False),
+            (d(2026, 3, 1), "cash", "400", False),
+            (d(2026, 4, 1), "cash", "500", True),
+            (d(2026, 5, 1), "cash", "100", False),
+            (d(2026, 6, 1), "qcd", "1000", False),
+        ):
+            s.add(Donation(id=ids.new_id("Dnatn"), ownerId=u, date=day, kind=kind,
+                           amount=D(amount), organisationId=org.id,
+                           acknowledged=acked))  # fmt: skip
+        s.flush()
+        b = _book(s, u)
+    g = _panels(db, b).giving
+    row = lambda x: (x.date, x.name, x.kindLabel, x.amount, x.deductible, x.needsAck,  # noqa: E731
+                     x.acknowledged)  # fmt: skip
+    assert [row(x) for x in g.apart] == [
+        (d(2026, 6, 1), "Food bank", "QCD from an IRA", D(1000), False, False, False)
+    ]
+    assert [x.amount for x in g.deductible] == [D(100), D(500), D(400), D(300)]
+    assert (g.deductibleTotal, g.missingAcks) == (D(1300), 2)
+
+
+def test_the_panels_carry_a_529s_state_deduction(db):
+    from moolakata.store.entities.education import EducationPlan
+
+    with db.tx(unscoped="test") as s:
+        u = _user(s, "Ann", 1980)
+        a = _acct(s, u, "Kid 529", "529")
+        s.add(EducationPlan(id=ids.new_id("EdPln"), accountId=a, stateDeduction=D("500")))
+        s.flush()
+        b = _book(s, u)
+    [e] = _panels(db, b).education
+    assert (e.account, e.beneficiary, e.stateDeduction) == ("Kid 529", "—", D(500))
+
+
+def test_the_panels_name_what_secures_a_loan_and_its_points_purpose(db):
+    """S1.9.6, S8.12: the home a mortgage names, and the points that bought it, deducted in
+    the year paid."""
+    from moolakata.store.entities.accounts import Loan
+    from moolakata.store.entities.assets import Item
+
+    with db.tx(unscoped="test") as s:
+        u = _user(s, "Ann", 1980)
+        house = _acct(s, u, "House", "real-estate")
+        it = Item(id=ids.new_id("Item"), accountId=house, name="12 Elm St",
+                  acquiredOn=d(2026, 1, 1), costBasis=D(1))  # fmt: skip
+        s.add(it)
+        m = _acct(s, u, "Mortgage", "mortgage")
+        s.add(Loan(id=ids.new_id("Loan"), accountId=m, principal=D(300000),
+                   startDate=d(2026, 1, 1), termMonths=360, rate=D(6), points=D(2400),
+                   pointsPaidOn=d(2026, 1, 1), pointsPurpose="purchase",
+                   securedById=it.id))  # fmt: skip
+        s.flush()
+        b = _book(s, u)
+    [x] = _panels(db, b).loans
+    assert (x.account, x.form, x.securedBy, x.points, x.pointsPurpose) == (
+        "Mortgage",
+        "1098",
+        "12 Elm St",
+        D(2400),
+        "purchase",
+    )

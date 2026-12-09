@@ -403,3 +403,353 @@ def test_a_closed_years_question_is_asked_of_the_whole_save_once_its_others_are_
     confirm += [{"code": x["code"], "id": x["id"]} for x in r.json()["asks"]]
     _ok(send(confirm))
     assert w.gains() - before == w.listed() == Decimal(60)
+
+
+# ---------- the parts, read directly ----------
+
+
+def test_a_book_closes_its_year_by_a_live_federal_return_filed_and_no_amendment_prepared(
+    unscoped,
+):
+    """S2.8: a year is closed for a book once its federal return is filed or accepted and no
+    amended federal return is being prepared for it. A state return filed closes nothing; a
+    federal return that amends nothing (a gift tax return in progress beside the 1040) opens
+    nothing; one book's amendment opens only that book; a deleted book or filing counts for
+    nothing (the commit check reads them as the server, so its own filters are what keep them
+    out)."""
+    from moolakata import ids
+    from moolakata.store.entities.taxes import Filing, TaxBook
+    from moolakata.taxes import closed
+
+    s, uid = unscoped
+    made: dict[str, TaxBook] = {}
+
+    def book(name: str, *filings: tuple, deleted: bool = False) -> None:
+        b = TaxBook(id=ids.new_id("TaxBk"), ownerId=uid, year=2025)
+        if deleted:
+            b.mark_deleted(uid)
+        s.add(b)
+        s.flush()
+        original = None
+        for where, form, progress, *rest in filings:
+            f = Filing(id=ids.new_id("Filng"), bookId=b.id, jurisdiction=where, form=form,
+                       place=None if where == "federal" else "Utah", progress=progress,
+                       amendsId=original.id if "amends" in rest else None)  # fmt: skip
+            if "deleted" in rest:
+                f.mark_deleted(uid)
+            s.add(f)
+            s.flush()
+            original = original or f
+        made[name] = b
+
+    book("filed", ("federal", "1040", "filed"))
+    book("accepted", ("federal", "1040", "accepted"))
+    book("amending", ("federal", "1040", "filed"), ("federal", "1040-X", "in progress", "amends"))
+    book("amended", ("federal", "1040", "filed"), ("federal", "1040-X", "filed", "amends"))
+    book("gift return beside", ("federal", "1040", "filed"), ("federal", "709", "in progress"))
+    book("state filed", ("federal", "1040", "not started"), ("state", "TC-40", "filed"))
+    book("filing deleted", ("federal", "1040", "filed", "deleted"))
+    book("book deleted", ("federal", "1040", "filed"), deleted=True)
+    book("open", ("federal", "1040", "in progress"))
+    names = {b.id: n for n, b in made.items()}
+    got = {names[b.id] for b in closed.closing_books(s) if b.id in names}
+    assert got == {"filed", "accepted", "amended", "gift return beside"}
+
+
+def test_a_closed_years_question_names_each_years_move_and_why_to_close_an_account_instead():
+    """S2.8.2: the save's question and a route's refusal name each year's move, in year order,
+    its amount as data (S12.3), and, only when the write deletes an account, that closing it
+    keeps its history."""
+    from moolakata.said import Said
+    from moolakata.taxes import closed
+
+    moves = {2025: Decimal("60"), 2024: Decimal("-50")}
+    named = "2024 by {0:+} and 2025 by {1:+}"
+    amounts = (Decimal(-50), Decimal(60))
+    asked = (
+        f"It changes the realized gains of {named}, a year whose return is filed. The return "
+        "may need amending, and the tax book will list the change."
+    )
+    refused = (
+        f"This changes the realized gains of {named}, a year whose return is filed. Change it "
+        "anyway? The return may need amending, and the tax book will list the change."
+    )
+    keep = " To keep them, close the account instead: a closed account keeps its history."
+    assert closed.question(moves) == closed.question(moves, False) == Said(asked, amounts)
+    assert closed.question(moves, True) == Said(asked + keep, amounts)
+    assert closed.refusal(moves) == closed.refusal(moves, False) == Said(refused, amounts)
+    assert closed.refusal(moves, True) == Said(refused + keep, amounts)
+
+
+def test_a_books_closing_return_is_its_latest_amendment_filed_else_its_latest_original(unscoped):
+    """S8.15: the federal return that closes a book's year, whose gains as filed later changes
+    are measured from, is an amended return filed, else the original; of several, the one filed
+    last by the day it was filed, then the one entered last. Only the book's own live federal
+    returns filed or accepted count: a state return, a return in progress or a deleted one
+    closes nothing, and a book with none filed has none."""
+    from moolakata import ids
+    from moolakata.store.entities.taxes import Filing, TaxBook
+    from moolakata.taxes import closed
+
+    s, uid = unscoped
+    entered = iter(T0 + dt.timedelta(minutes=n) for n in range(100))
+    books: dict[str, TaxBook] = {}
+    names: dict[str, str] = {}
+
+    def book(name: str, *filings: tuple) -> None:
+        b = TaxBook(id=ids.new_id("TaxBk"), ownerId=uid, year=2025)
+        s.add(b)
+        s.flush()
+        original = None
+        for label, where, progress, filed_on, *rest in filings:
+            f = Filing(id=ids.new_id("Filng"), bookId=b.id, jurisdiction=where, form=label,
+                       place=None if where == "federal" else "Utah", progress=progress,
+                       filedOn=filed_on and dt.date.fromisoformat(filed_on),
+                       amendsId=original.id if "amends" in rest else None,
+                       createdAt=next(entered))  # fmt: skip
+            if "deleted" in rest:
+                f.mark_deleted(uid)
+            s.add(f)
+            s.flush()
+            names[f.id] = label
+            original = original or f
+        books[name] = b
+
+    book("nothing filed", ("1040", "federal", "in progress", None))
+    book("state filed later", ("1040", "federal", "filed", "2026-04-10"),
+         ("TC-40", "state", "filed", "2026-04-15"))  # fmt: skip
+    book("amendment deleted", ("1040", "federal", "filed", "2026-04-10"),
+         ("1040-X", "federal", "filed", "2026-05-20", "amends", "deleted"))  # fmt: skip
+    book("gift return beside", ("1040", "federal", "accepted", "2026-04-10"),
+         ("709", "federal", "in progress", None))  # fmt: skip
+    book("amendment dated first", ("1040", "federal", "filed", "2026-04-10"),
+         ("1040-X", "federal", "filed", "2026-04-01", "amends"))  # fmt: skip
+    # Two amendments filed, entered in the order filed and against it: the day filed decides,
+    # whichever the database returns first.
+    book("amended twice", ("1040", "federal", "filed", "2026-04-10"),
+         ("1040-X May", "federal", "filed", "2026-05-20", "amends"),
+         ("1040-X July", "federal", "filed", "2026-07-01", "amends"))  # fmt: skip
+    book("amended twice, entered late", ("1040", "federal", "filed", "2026-04-10"),
+         ("1040-X July", "federal", "filed", "2026-07-01", "amends"),
+         ("1040-X May", "federal", "filed", "2026-05-20", "amends"))  # fmt: skip
+    book("amended twice the same day", ("1040", "federal", "filed", "2026-04-10"),
+         ("1040-X first", "federal", "filed", "2026-05-20", "amends"),
+         ("1040-X second", "federal", "filed", "2026-05-20", "amends"))  # fmt: skip
+
+    def closing(b: TaxBook) -> str | None:
+        f = closed.closing_filing(s, b)
+        return f and names[f.id]
+
+    assert {n: closing(b) for n, b in books.items()} == {
+        "nothing filed": None,
+        "state filed later": "1040",
+        "amendment deleted": "1040",
+        "gift return beside": "1040",
+        "amendment dated first": "1040-X",
+        "amended twice": "1040-X July",
+        "amended twice, entered late": "1040-X July",
+        "amended twice the same day": "1040-X second",
+    }
+
+
+def test_a_write_works_out_every_closed_book_it_touched_or_its_household_files(unscoped):
+    """S2.8.2: a write works out each closed book it touched itself and each one a person in
+    its households files, every one of them; a closed book of neither is left alone."""
+    from moolakata import ids
+    from moolakata.store.entities.taxes import Filing, TaxBook, TaxBookFiler
+    from moolakata.taxes import closed
+
+    s, uid = unscoped
+    made: dict[str, str] = {}
+    for name, year, filed_by in (("touched", 2023, None), ("filed 2024", 2024, uid),
+                                 ("filed 2025", 2025, uid), ("another's", 2022, None)):  # fmt: skip
+        b = TaxBook(id=ids.new_id("TaxBk"), ownerId=uid, year=year)
+        s.add(b)
+        s.flush()
+        s.add(Filing(id=ids.new_id("Filng"), bookId=b.id, jurisdiction="federal", form="1040",
+                     progress="filed", filedOn=dt.date(year + 1, 4, 10)))  # fmt: skip
+        if filed_by:
+            s.add(TaxBookFiler(bookId=b.id, userId=filed_by, acceptedAt=T0))
+        s.flush()
+        made[b.id] = name
+    touched = {i for i, n in made.items() if n == "touched"}
+    got = [made[b.id] for b in closed._affected(s, {uid}, touched) if b.id in made]
+    assert sorted(got) == ["filed 2024", "filed 2025", "touched"]
+
+
+def test_a_writes_households_are_each_owners_and_each_married_persons_with_their_spouses(world):
+    """S2.8.2, S3.8: a write's households are those of everyone it touched, each with their
+    spouses (whose trades wash theirs): an owner's, and a person's recorded as married (a
+    marriage recorded) through their user; the books it touched itself are kept apart."""
+    from moolakata.taxes import closed
+
+    w = world
+    make_user(w.server, "carol")
+    carol = sign_in(w.server, "carol").get("/ui/api/session").json()["user"]["id"]
+    jane = w.a.get("/ui/api/session").json()["user"]["id"]
+    john = w.b.get("/ui/api/session").json()["user"]["id"]
+    john_person = w.b.get("/ui/api/profile").json()["personId"]
+    touched = {("person", john_person), ("owner", carol), ("book", w.book["id"])}
+    with w.server.db.read(unscoped="test: a write's households") as s:
+        household, book_ids = closed._households(s, touched)
+    assert household == {jane, john, carol}
+    assert book_ids == {w.book["id"]}
+
+
+def test_a_difference_from_the_gains_as_filed_is_by_account_after_the_books_own_changes(world):
+    """S8.15: by account, how far the gains differ from those filed with the book's own live
+    changes since added: an account with gains filed and none now, and one with gains now and
+    none filed, each differ by all of theirs; another book's change, or a deleted one, explains
+    nothing."""
+    from moolakata import ids
+    from moolakata.store.entities.taxes import TaxBook, TaxBookChange
+    from moolakata.taxes import closed
+
+    w = world
+    w.state("filed")
+    brokerage, second, ira = (w.acct[n]["id"] for n in ("Brokerage", "Second", "IRA"))
+    with w.server.db.tx(unscoped="test: the gains as filed and changes since") as s:
+        book = s.get(TaxBook, w.book["id"])
+        gains, known = closed.as_filed(s, book)
+        assert gains == {brokerage: Decimal(50), second: Decimal(200)} and known == set()
+        other = TaxBook(id=ids.new_id("TaxBk"), ownerId=book.ownerId, year=2024)
+        s.add(other)
+        s.flush()
+        gone = TaxBookChange(id=ids.new_id("TxChg"), bookId=book.id, accountId=brokerage,
+                             gains=Decimal(1000))  # fmt: skip
+        gone.mark_deleted(None)
+        s.add_all([
+            TaxBookChange(id=ids.new_id("TxChg"), bookId=book.id, accountId=second,
+                          gains=Decimal(10)),
+            TaxBookChange(id=ids.new_id("TxChg"), bookId=other.id, accountId=brokerage,
+                          gains=Decimal(7)),
+            gone,
+        ])  # fmt: skip
+        s.flush()
+        live = {brokerage: Decimal(50), ira: Decimal(5)}
+        assert closed.unexplained(s, book, live) == {second: Decimal(-210), ira: Decimal(5)}
+        s.rollback()
+
+
+def test_a_closed_years_question_offers_the_button_its_write_named(world):
+    """S2.8.2: the dialog offers to make the change anyway, *Change it anyway*, or the words
+    the write named (a statement's review: *Import anyway*)."""
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Transaction
+    from moolakata.taxes import closed
+
+    w = world
+    w.state("filed")
+    jane = w.a.get("/ui/api/session").json()["user"]["id"]
+    for named, offered in ((None, "Change it anyway"), ("Import anyway", "Import anyway")):
+        with pytest.raises(Problem) as e, w.server.db.tx(user=jane) as s:
+            if named:
+                closed.label(s, named)
+            s.get(Transaction, w.sale["MSFT"]["id"]).amount = Decimal("800.00")
+        assert (e.value.status, e.value.code) == (409, "closed-year")
+        assert e.value.extra["confirm"] == offered
+
+
+def test_a_routes_refusal_names_the_move_its_amounts_and_to_close_a_deleted_account_instead(
+    world,
+):
+    """S2.8.2: a write outside the save that moves a filed year's gains is refused with 409
+    `closed-year`: its words, the years and each one's move, the amounts as data (S12.3), the
+    button, and, as the write deletes an account, that closing it keeps its history."""
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Account
+
+    w = world
+    w.state("filed")
+    jane = w.a.get("/ui/api/session").json()["user"]["id"]
+    with pytest.raises(Problem) as e, w.server.db.tx(user=jane) as s:
+        s.get(Account, w.acct["Second"]["id"]).mark_deleted(jane)
+    p = e.value
+    assert (p.status, p.code) == (409, "closed-year")
+    assert p.detail == (
+        "This changes the realized gains of 2025 by {0:+}, a year whose return is filed. Change "
+        "it anyway? The return may need amending, and the tax book will list the change. To "
+        "keep them, close the account instead: a closed account keeps its history."
+    )
+    assert p.extra == {
+        "years": [2025],
+        "moves": {"2025": "-200.00"},
+        "accountDeleted": True,
+        "confirm": "Change it anyway",
+        "amounts": [Decimal("-200.00")],
+    }
+
+
+def test_a_confirmed_move_is_recorded_on_each_book_it_moved_by_its_writer(world):
+    """S2.8.3: a move confirmed is kept on each closed book it moved, by account, with who
+    made it; a write moving two filed years records each on its own book. What the write
+    made still reads once it has committed."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.accounts import Transaction
+    from moolakata.store.entities.taxes import TaxBookChange
+    from moolakata.taxes import closed
+
+    w = world
+    uid = {n: c.get("/ui/api/session").json()["user"]["id"] for n, c in (("a", w.a),
+           ("b", w.b))}  # fmt: skip
+    # 2024: a $100 gain on its own shares, on a book Jane and John file jointly, filed.
+    w.trade("Brokerage", "2024-01-10", "buy", "NVDA", 10, "100")
+    nvda = w.trade("Brokerage", "2024-07-01", "sell", "NVDA", 10, "110")
+    b24 = _ok(make(w.a, "TaxBk", year=2024, filers=[uid["a"], uid["b"]])).json()
+    _ok(w.b.post(f"/ui/api/tax-books/{b24['id']}/accept"))
+    _ok(make(w.a, "Filng", bookId=b24["id"], jurisdiction="federal", form="1040",
+             progress="filed", filedOn="2025-04-10"))  # fmt: skip
+    w.state("filed")
+    with w.server.db.tx(user=uid["a"]) as s:
+        s.info[closed.MODE] = "confirmed"
+        msft = s.get(Transaction, w.sale["MSFT"]["id"])
+        msft.amount = Decimal("800.00")
+        sold = s.get(Transaction, nvda["id"])
+        sold.amount = Decimal("1130.00")
+    assert (msft.amount, sold.amount) == (Decimal("800.00"), Decimal("1130.00"))
+    brokerage = w.acct["Brokerage"]["id"]
+    with w.server.db.read(unscoped="test: the moves recorded") as s:
+        got = {
+            (c.bookId, c.accountId): (c.gains, c.madeById, c.settled)
+            for c in s.scalars(select(TaxBookChange))
+        }
+    assert got == {
+        (w.book["id"], brokerage): (Decimal(50), uid["a"], None),
+        (b24["id"], brokerage): (Decimal(30), uid["a"], None),
+    }
+
+
+def test_a_books_unsettled_changes_are_its_own_live_ones_in_the_order_made(world):
+    """S8.15: the changes made anyway that a book lists until settled: its own, live and not
+    yet settled, oldest first, whatever order they were stored in."""
+    from moolakata import ids
+    from moolakata.store.entities.taxes import TaxBook, TaxBookChange
+    from moolakata.taxes import closed
+
+    w = world
+    brokerage = w.acct["Brokerage"]["id"]
+    made: dict[str, str] = {}
+    with w.server.db.tx(unscoped="test: a book's changes, stored out of order") as s:
+        book = s.get(TaxBook, w.book["id"])
+        other = TaxBook(id=ids.new_id("TaxBk"), ownerId=book.ownerId, year=2024)
+        s.add(other)
+        s.flush()
+
+        def change(name: str, minutes: int, b: TaxBook = book, **kw) -> TaxBookChange:
+            c = TaxBookChange(id=ids.new_id("TxChg"), bookId=b.id, accountId=brokerage,
+                              gains=Decimal(minutes),
+                              createdAt=T0 + dt.timedelta(minutes=minutes), **kw)  # fmt: skip
+            made[c.id] = name
+            s.add(c)
+            s.flush()
+            return c
+
+        change("later", 3)
+        change("earlier", 1)
+        change("another book's", 2, other)
+        change("settled", 0, settled="not-needed", settledAt=T0)
+        change("deleted", 4).mark_deleted(None)
+        s.flush()
+        assert [made[c.id] for c in closed.unsettled(s, book)] == ["earlier", "later"]
+        s.rollback()

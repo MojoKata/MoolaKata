@@ -680,6 +680,17 @@ def test_a_books_dependents_are_listed_with_relation_age_and_the_lines_they_cros
     assert dependents.listed(h.s, h.book(2025)) == []
 
 
+def test_a_books_children_and_grandchildren_are_listed_oldest_first_not_by_name(home):
+    # S10.10.7: bea (2009), John's son dan (2011) and her daughter Cal (2024) on the joint
+    # book, by name bea, Cal, dan.
+    h = home
+    p = family(h)
+    book = h.book(2025, h.jane, h.john)
+    for name in ("Cal", "dan", "bea"):
+        h.dep(book, p[name])
+    assert [d.person.name for d in dependents.listed(h.s, book)] == ["bea", "dan", "Cal"]
+
+
 def test_a_listed_dependents_relation_is_as_of_dec_31(home):
     # Ivy, whom Jane adopts in February 2026, is no relation on Jane's 2025 book, though she
     # is her daughter by the day the book is read.

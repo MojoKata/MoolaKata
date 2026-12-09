@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from conftest import make_user, sign_in
-from edits import asked, change, create, make, plain, remove, saved, share
+from edits import asked, change, create, make, new_id, plain, remove, saved, share
 from test_accounts import add, new_account, upload
 from test_save import made_at
 
@@ -178,6 +178,34 @@ def test_documents_expected_received_and_carried_to_next_year(couple):
     w2 = [e for e in d["expected"] if e["form"] == "W-2"]
     assert [(e["issuer"], e["why"], e["document"]) for e in w2] == [
         ("Acme Corp", "Received in 2025", None)
+    ]
+
+
+def test_a_documents_reason_names_its_account_as_typed(server, frozen):
+    """S8.8, S12.3: a reason naming no amount is sent as plain words, the account's name in it
+    as typed, braces and all; one naming an amount carries it as data beside its words. Each
+    expected document names the account it is from."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    brk = new_account(jane, name="Brokerage {main}", type="brokerage", institution="Fidelity")
+    bank = new_account(jane, name="Savings {old}", type="savings", institution="Ally")
+    add(jane, bank["id"], "12.00", "2025-12-31", kind="interest")
+    b = book(jane, 2025, [me])
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    assert sorted((e["form"], e["accountId"]) for e in d["expected"]) == [
+        ("1099 (composite)", brk["id"]),
+        ("1099-INT", bank["id"]),
+    ]
+    assert sorted((e["form"], e["why"]) for e in d["expected"]) == [
+        (
+            "1099 (composite)",
+            "From Brokerage {main}: a taxable brokerage account",
+        ),
+        (
+            "1099-INT",
+            {"text": "From Savings {{old}}: {0:0} or more of interest", "amounts": ["10.00"]},
+        ),
     ]
 
 
@@ -698,3 +726,1286 @@ def test_a_deleted_books_invitation_is_not_found(couple):
     assert remove(jane, "TaxBk", d).status_code == 200
     r = john.post(f"/ui/api/tax-books/{b['id']}/accept")
     assert (r.status_code, r.json()["code"]) == (404, "not-found")
+
+
+def _inactive_filer(server, couple) -> tuple[dict, str, str]:
+    """Jane's and John's joint 2026 book, accepted by both, John then made inactive: the book
+    as Jane's list shows it."""
+    from moolakata.store.entities.users import User
+
+    jane, john, a_id, b_id = couple
+    b = book(jane, 2026, [a_id, b_id])
+    assert john.post(f"/ui/api/tax-books/{b['id']}/accept").status_code == 200
+    with server.db.tx(unscoped="test: John made inactive") as s:
+        s.get(User, b_id).active = False
+    r = jane.get("/ui/api/tax-books")
+    assert r.status_code == 200, r.text
+    (row,) = r.json()["books"]
+    return row, a_id, b_id
+
+
+def test_a_book_lists_both_filers_once_one_is_made_inactive(server, couple):
+    # R3.14: a record that names an inactive user keeps the reference: the book still lists
+    # with both filers, men first (S10.10.7).
+    row, a_id, b_id = _inactive_filer(server, couple)
+    assert [f["id"] for f in row["filers"]] == [b_id, a_id]
+    assert [f["accepted"] for f in row["filers"]] == [True, True]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a filer made inactive is named '?' on their book to the other filer"
+    " (#836)",
+)
+def test_a_filer_made_inactive_keeps_their_name_on_the_book(server, couple):
+    # R3.14: an inactive user is left out of new choices, never out of a record that names
+    # them, and it shows their name.
+    row, a_id, b_id = _inactive_filer(server, couple)
+    assert [(f["id"], f["name"]) for f in row["filers"]] == [(b_id, "John"), (a_id, "Jane")]
+    assert row["label"] == "2026 · John & Jane (joint)"
+
+
+def test_a_books_label_is_its_year_and_its_filers_first_names_joint_for_two():
+    # S8.14.1: a book is called by its year and its filers, in the order given (S10.10.7), each
+    # by the first word of their name, and a joint one is marked so.
+    from moolakata.store.entities.taxes import TaxBook
+    from moolakata.ui.taxes import Filer, _book_label
+
+    b = TaxBook(id="TaxBk_1", ownerId="User_1", year=2026)
+    john = Filer(id="User_2", name="John Q Doe", accepted=False)
+    jane = Filer(id="User_1", name="Jane Doe", accepted=True)
+    assert _book_label(None, b, [john, jane]) == "2026 · John & Jane (joint)"
+    assert _book_label(None, b, [jane]) == "2026 · Jane"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: an amended return dated before its original is refused at its filing day (#842)",
+)
+def test_an_amended_return_filed_before_its_original_is_refused_at_its_filing_day(couple):
+    # S2.8: an amendment follows the return it amends; one filed the same day or later saves.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2025, [a_id])
+    federal = {"bookId": b["id"], "jurisdiction": "federal", "progress": "filed"}
+    r = make(jane, "Filng", **federal, form="1040", filedOn="2026-04-10")
+    original = next(f for f in r.parent()["filings"] if f["form"] == "1040")
+    amends = {**federal, "form": "1040-X", "amendsId": original["id"]}
+    bad = make(jane, "Filng", **amends, filedOn="2026-04-09")
+    assert bad.status_code == 422, bad.text
+    assert bad.json()["errors"][0]["field"] == "filedOn"
+    assert make(jane, "Filng", **amends, filedOn="2026-04-10").status_code == 200
+
+
+def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
+    # S8.14.1: a book is of a recent tax year, ten years back to next year; its maker is one of
+    # its filers, a second filer is their spouse, and a filer is on one book a year.
+    jane, _, a_id, b_id = couple
+    make_user(server, "bart", sex="male")
+    c_id = sign_in(server, "bart").get("/ui/api/session").json()["user"]["id"]
+
+    def refused(year, filers):
+        r = make(jane, "TaxBk", year=year, filers=filers)
+        assert r.status_code == 422, r.text
+        e = r.json()["errors"][0]
+        return e["field"], e["code"], e["message"]
+
+    recent = ("year", "year-invalid", "A recent tax year.")
+    assert refused(2015, [a_id]) == recent  # the clock reads 2026
+    assert refused(2028, [a_id]) == recent
+    assert [book(jane, y, [a_id])["year"] for y in (2016, 2027)] == [2016, 2027]
+    assert refused(2026, [b_id]) == ("filers", "filers-invalid", "You are one of the filers.")
+    assert refused(2026, [a_id, c_id]) == (
+        "filers",
+        "not-married",
+        "Two filers file together only if married on the last day of the year.",
+    )
+    assert refused(2027, [a_id]) == (
+        "filers",
+        "filer-has-a-book",
+        "You're a filer on 2027's tax book.",
+    )
+
+
+def test_a_new_book_keeps_its_magi_and_records_its_making_by_its_maker(server, couple):
+    # S8.6: the modified AGI typed when the book is made is the book's; S14.6: Activity tells
+    # its owner who made it.
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id], magi="85000")
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["magi"] == "85000.00"
+    with server.db.read(unscoped="test: the book's activity") as s:
+        made = s.scalars(select(Activity).where(Activity.subjectId == b["id"])).all()
+        assert [(e.kind, e.actorId, e.subjectKind, e.ownerId) for e in made] == [
+            ("tax-book.created", a_id, "tax-book", a_id)
+        ]
+
+
+def _ticking(monkeypatch):
+    """A clock a microsecond on at each reading: one instant for a save is the code's choice,
+    not a frozen clock's."""
+    ticks = iter(T0 + dt.timedelta(hours=1, microseconds=i) for i in range(10**6))
+    monkeypatch.setattr(clock, "now", lambda: next(ticks))
+
+
+def _made_from_last_year(server, couple, monkeypatch):
+    """Jane's 2026 book made, under a ticking clock, from her 2025 one, which leaves out her
+    brokerage and claims Lisa with her UTMA: the new book and what its save stored."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+    from moolakata.store.entities.taxes import (
+        TaxBook,
+        TaxBookAccount,
+        TaxBookDependent,
+        TaxBookFiler,
+        TaxDependentAccount,
+    )
+
+    jane, _, a_id, _ = couple
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    utma = new_account(jane, name="Lisa's UTMA", type="brokerage")
+    lisa = person(jane, "Lisa Doe", birthYear=2018)
+    last = book(jane, 2025, [a_id])
+    saved(create(jane, "TxBkA", bookId=last["id"], accountId=brk["id"], counted=False))
+    assert dependent(jane, last["id"], lisa, accountIds=[utma["id"]]).status_code == 200
+    _ticking(monkeypatch)
+    b = book(jane, 2026, [a_id], fromLastYear=True)
+    monkeypatch.setattr(clock, "now", lambda: T0)
+    with server.db.read(unscoped="test: the new book's rows") as s:
+        new = s.get(TaxBook, b["id"])
+        (filer,) = s.scalars(select(TaxBookFiler).where(TaxBookFiler.bookId == b["id"])).all()
+        rows = s.scalars(select(TaxBookAccount).where(TaxBookAccount.bookId == b["id"])).all()
+        assert [(r.accountId, r.counted) for r in rows] == [(brk["id"], False)]
+        (dep,) = s.scalars(select(TaxBookDependent).where(TaxBookDependent.bookId == b["id"]))
+        (held,) = s.scalars(
+            select(TaxDependentAccount).where(TaxDependentAccount.dependentId == dep.id)
+        ).all()
+        assert (dep.personId, held.accountId) == (lisa, utma["id"])
+        (told,) = s.scalars(select(Activity).where(Activity.subjectId == b["id"])).all()
+        return {
+            "book": new.createdAt,
+            "filer": filer.createdAt,
+            "accepted": filer.acceptedAt,
+            "accounts": {r.createdAt for r in rows},
+            "dependent": dep.createdAt,
+            "its accounts": held.createdAt,
+            "activity": told.createdAt,
+        }
+
+
+def test_a_new_books_filers_and_what_it_copies_from_last_year_carry_one_moment(
+    server, couple, monkeypatch
+):
+    # One save, one instant: its maker's filer row is made and accepted, last year's accounts
+    # left out are copied, and a dependent's accounts in their name, in the save's one moment
+    # (S8.14.1, S8.14.4).
+    at = _made_from_last_year(server, couple, monkeypatch)
+    assert at["filer"] > T0
+    assert {at["accepted"], *at["accounts"], at["its accounts"]} == {at["filer"]}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: one save, one moment: a new book, the dependents it copies and its Activity"
+    " entry are stamped apart from its filers (#841)",
+)
+def test_a_new_book_is_made_in_the_moment_its_filers_are(server, couple, monkeypatch):
+    # One save, one instant (#841 item 1): every stamp the save writes, its Activity entry
+    # among them.
+    at = _made_from_last_year(server, couple, monkeypatch)
+    assert {k: at[k] for k in ("book", "dependent", "activity")} == dict.fromkeys(
+        ("book", "dependent", "activity"), at["filer"]
+    )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: a book made with its carryover shares keeps them (#846)",
+)
+def test_a_book_made_with_its_carryover_shares_keeps_them(couple):
+    # S8.18, R3.11: a joint carryover's share typed when the book is made is the book's, as
+    # when it is changed; nothing sent is silently dropped.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id], carryoverShareShort="40.00", carryoverShareLong="150.00")
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    assert (d["carryoverShareShort"], d["carryoverShareLong"]) == ("40.00", "150.00")
+
+
+def test_a_filer_on_a_book_of_the_year_is_refused_naming_its_other_filer_by_first_name(
+    server, couple
+):
+    # S8.14.1: "You're a filer on 2025's tax book with John", whoever the refused one is.
+    from moolakata.store.entities.users import User
+
+    jane, john, a_id, b_id = couple
+    b = book(jane, 2026, [a_id, b_id])
+    assert john.post(f"/ui/api/tax-books/{b['id']}/accept").status_code == 200
+    with server.db.tx(unscoped="test: John's full name") as s:
+        s.get(User, b_id).displayName = "John Quincy Doe"
+    r = make(jane, "TaxBk", year=2026, filers=[a_id])
+    e = r.json()["errors"][0]
+    assert (e["field"], e["code"], e["message"]) == (
+        "filers",
+        "filer-has-a-book",
+        "You're a filer on 2026's tax book with John.",
+    )
+
+
+def test_a_filers_one_book_a_year_leaves_aside_the_book_it_is_asked_for(server, couple):
+    # S8.14.1: the book a filer accepts is not "another" book of its year. Its one caller,
+    # accepting, asks only before the filer has accepted; a direct test states the rule.
+    from moolakata.errors import Problem
+    from moolakata.ui.taxes import _one_a_year
+
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    with server.db.read(user=a_id) as s:
+        assert _one_a_year(s, a_id, 2026, "bookId", but=b["id"]) is None
+        with pytest.raises(Problem) as no:
+            _one_a_year(s, a_id, 2026, "bookId")
+        assert (no.value.errors[0].field, no.value.code, no.value.detail) == (
+            "bookId",
+            "filer-has-a-book",
+            "You're a filer on 2026's tax book.",
+        )
+
+
+def _filed_separately(server, couple):
+    """Jane and John filed 2025 on books of their own, made in that order, and Jane makes
+    their joint 2026 book from last year, for John to accept. Jane's book leaves out her A,
+    X and C and claims Lisa (with her UTMA) and Sam, 20 in 2026; John's adds A and C (shared
+    with him), leaves out his B, and claims Tom, 19 in 2026. Jane's 2025 book left out Y and
+    then counted it again; her 2024 book, made after it, left out D."""
+    jane, john, a_id, b_id = couple
+    pa = jane.get("/ui/api/profile").json()["personId"]
+    acct = {n: new_account(jane, name=n, type="brokerage") for n in ("A", "C", "D", "X", "Y")}
+    acct["B"] = new_account(john, name="B", type="brokerage")
+    acct["UTMA"] = new_account(jane, name="Lisa's UTMA", type="brokerage")
+    for n in ("A", "C"):
+        assert share(jane, "account", acct[n]["id"], users={b_id: "read"}).status_code == 200
+    lisa = person(jane, "Lisa Doe", birthYear=2018)
+    child_of(jane, pa, lisa)
+    sam = person(jane, "Sam Doe", "male", birthYear=2006)
+    tom = person(jane, "Tom Doe", "male", birthYear=2007)
+
+    def rows(c, b, **counted):
+        for n, k in counted.items():
+            saved(create(c, "TxBkA", bookId=b["id"], accountId=acct[n]["id"], counted=k))
+
+    hers = book(jane, 2025, [a_id])
+    rows(jane, hers, A=False, X=False, C=False, Y=False)
+    old = book(jane, 2024, [a_id])  # after 2025's, which copies nothing of it
+    rows(jane, old, D=False)
+    d = jane.get(f"/ui/api/tax-books/{hers['id']}").json()
+    y = next(x for x in d["leftOut"] if x["id"] == acct["Y"]["id"])
+    gone = {"id": y["rowId"], "version": y["rowVersion"]}
+    assert remove(jane, "TxBkA", gone).status_code == 200
+    assert dependent(jane, hers["id"], lisa, accountIds=[acct["UTMA"]["id"]]).status_code == 200
+    assert dependent(jane, hers["id"], sam).status_code == 200
+    his = book(john, 2025, [b_id])
+    rows(john, his, A=True, B=False, C=True)
+    assert dependent(john, his["id"], tom).status_code == 200
+    joint = book(jane, 2026, [a_id, b_id], fromLastYear=True)
+    return joint, {n: a["id"] for n, a in acct.items()}, lisa
+
+
+def test_a_joint_book_copies_each_filers_last_year_once_their_live_rows_only(server, couple):
+    # S8.14.4: from each of last year's books (two after filing separately), each account
+    # left out or added once, and none from another year's book or taken off since; each
+    # account shown with its own row in this book, or none.
+    jane, john, *_ = couple
+    joint, acct, _ = _filed_separately(server, couple)
+    assert john.post(f"/ui/api/tax-books/{joint['id']}/accept").status_code == 200
+    d = jane.get(f"/ui/api/tax-books/{joint['id']}").json()
+    left = {a["id"]: a for a in d["leftOut"]}
+    added = {a["id"]: a for a in d["accounts"] if a["rowId"]}
+    assert sorted(left.keys() | added.keys()) == sorted(acct[n] for n in "ABCX")
+    assert {acct["B"], acct["X"]} <= left.keys()
+    assert all(a["rowVersion"] == 1 for a in [*left.values(), *added.values()])
+    # D (left out in 2024) and Y (counted again) are counted here, with no row of this book.
+    plain_rows = {a["id"]: (a["rowId"], a["rowVersion"]) for a in d["accounts"]}
+    assert plain_rows[acct["D"]] == plain_rows[acct["Y"]] == (None, 0)
+    # Lisa is carried, with her relation; Sam and Tom are past a qualifying child's age.
+    assert [(x["name"], x["relation"]) for x in d["dependents"]] == [("Lisa Doe", "daughter")]
+
+
+def test_a_copy_from_last_year_names_the_dependents_it_left_out_from_each_book(server, couple):
+    # S8.14.4: a copy from two books names everyone it left out. The copy's caller drops the
+    # names when the second filer accepts; a direct test states the rule.
+    from sqlalchemy import select
+
+    from moolakata.store.entities.taxes import TaxBook, TaxBookFiler
+    from moolakata.ui.taxes import _from_last_year
+
+    _, _, _, b_id = couple
+    joint, _, _ = _filed_separately(server, couple)
+    with server.db.tx(unscoped="test: John accepted, the copy made") as s:
+        f = s.scalars(
+            select(TaxBookFiler).where(
+                TaxBookFiler.bookId == joint["id"], TaxBookFiler.userId == b_id
+            )
+        ).one()
+        f.acceptedAt = T0
+        s.flush()
+        assert sorted(_from_last_year(s, s.get(TaxBook, joint["id"]), T0)) == [
+            "Sam Doe",
+            "Tom Doe",
+        ]
+
+
+@pytest.mark.xfail(strict=True, reason="walk: a joint book's answer names last year's "
+                   "dependents it left out, as a single filer's does (#842)")  # fmt: skip
+def test_a_joint_books_answer_names_last_years_dependents_it_left_out(server, couple):
+    # S8.14.4: a joint book copies last year's when its second filer accepts, so the accept's
+    # answer names the dependents past a qualifying child's age that it left out, as a single
+    # filer's new book does.
+    _, john, *_ = couple
+    joint, _, _ = _filed_separately(server, couple)
+    r = john.post(f"/ui/api/tax-books/{joint['id']}/accept")
+    assert r.status_code == 200, r.text
+    assert sorted(r.json().get("dependentsLeftOut", [])) == ["Sam Doe", "Tom Doe"]
+
+
+def test_a_filings_label_and_its_results_payment_read_as_written(couple):
+    # S8.15: a return is named by where and its form, an amended one marked so; its result's
+    # payment by account, day, payee and amount, a payment with no payee without a gap.
+    jane, _, a_id, _ = couple
+    bank = new_account(jane, name="Checking")
+    named = add(jane, bank["id"], "1240.00", "2026-03-18", payee="IRS TREAS 310")
+    bare = add(jane, bank["id"], "-310.00", "2026-04-14", payee="")
+    b = book(jane, 2025, [a_id])
+    filed = {"bookId": b["id"], "progress": "filed", "filedOn": "2026-03-02"}
+    r = make(jane, "Filng", **filed, form="1040", resultKind="refund", resultAmount="1240",
+             resultTransactionId=named["id"])  # fmt: skip
+    original = r.parent()["filings"][0]
+    make(jane, "Filng", **filed, form="1040-X", amendsId=original["id"])
+    make(jane, "Filng", **filed, jurisdiction="state", place="Utah", form="TC-40",
+         dueDate="2026-04-15", resultKind="owed", resultAmount="310",
+         resultTransactionId=bare["id"])  # fmt: skip
+    fs = jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]
+    assert sorted((f["label"], f["resultPaid"]) for f in fs) == [
+        ("Federal · 1040", "Checking · Mar 18 · IRS TREAS 310 +1,240.00"),
+        ("Federal · 1040-X (amended)", None),
+        ("Utah · TC-40", "Checking · Apr 14 · -310.00"),
+    ]
+
+
+def test_a_documents_issuer_account_and_filing_read_as_written(couple):
+    # S8.16: a document names its issuer, the account it is about by id and name, and the
+    # filing it was filed with.
+    jane, _, a_id, _ = couple
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    b = book(jane, 2025, [a_id])
+    f = make(jane, "Filng", bookId=b["id"], form="1040").parent()["filings"][0]
+    make(jane, "TxDoc", bookId=b["id"], direction="filed", form="Reply", issuer="IRS",
+         accountId=brk["id"], filingId=f["id"])  # fmt: skip
+    make(jane, "TxDoc", bookId=b["id"], form="W-2", issuer="Acme Corp")
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+
+    def shown(x):
+        return x["form"], x["issuer"], x["accountId"], x["accountName"], x["filingId"]
+
+    assert [shown(x) for x in d["filings"][0]["documents"]] == [
+        ("Reply", "IRS", brk["id"], "Brokerage", f["id"])
+    ]
+    assert [shown(x) for x in d["received"]] == [("W-2", "Acme Corp", None, None, None)]
+
+
+def test_a_federal_return_is_named_federal_whatever_place_it_holds():
+    # S8.15: a federal return is "Federal". A save stores no place for one; a direct test
+    # states the label's own rule on a hand-made row that holds one.
+    from moolakata.store.entities.taxes import Filing
+    from moolakata.ui.taxes import _label
+
+    f = Filing(id="Filng_1", bookId="TaxBk_1", jurisdiction="federal", place="Utah", form="1040")
+    assert _label(f) == "Federal · 1040"
+
+
+def test_a_filing_reads_back_as_saved_its_live_payments_by_quarter_and_its_own_documents(couple):
+    # S8.15, S8.16, S8.17: a filing shows every field as saved, its figures carried, its own
+    # live estimated payments by quarter whatever order they were entered in, and the
+    # documents filed with it; another filing's payments and documents are that one's.
+    jane, _, a_id, _ = couple
+    bank = new_account(jane, name="Checking")
+    refund = add(jane, bank["id"], "1240.00", "2026-06-20", payee="IRS TREAS 310")
+    q1 = add(jane, bank["id"], "-1500.00", "2025-04-14", payee="IRS USATAXPYMT")
+    b = book(jane, 2025, [a_id])
+
+    def pay(quarter, due, **kw):
+        return {"quarter": quarter, "dueDate": due, "amount": "1500", **kw}
+
+    fields = {
+        "form": "Form 1040",
+        "filingStatus": "Single",
+        "preparedBy": "Pat Preparer",
+        "sentBy": "paper",
+        "progress": "accepted",
+        "extensionFiledOn": "2026-04-10",
+        "extendedDue": "2026-10-15",
+        "filedOn": "2026-06-01",
+        "confirmation": "IRS-7731",
+        "resultKind": "refund",
+        "resultAmount": "1240",
+        "resultTransactionId": refund["id"],
+        "carried": {"agi": "214380", "capitalLossLong": "2100"},
+        "payments": [
+            pay(3, "2025-09-15"),
+            pay(1, "2025-04-15", paidOn="2025-04-14", transactionId=q1["id"]),
+            pay(2, "2025-06-16"),
+        ],
+    }
+    original = make(jane, "Filng", bookId=b["id"], **fields)
+    assert original.status_code == 200, original.text
+    utah = make(jane, "Filng", bookId=b["id"], jurisdiction="state", place="Utah",
+                form="TC-40", dueDate="2026-04-15",
+                payments=[pay(4, "2026-01-15")])  # fmt: skip
+    assert utah.status_code == 200, utah.text
+    d = original.parent()
+    fs = {f["form"]: f for f in d["filings"]}
+    q2 = next(p for p in fs["Form 1040"]["payments"] if p["quarter"] == 2)
+    assert remove(jane, "EstPy", q2).status_code == 200
+    amended = make(jane, "Filng", bookId=b["id"], form="1040-X", amendsId=fs["Form 1040"]["id"])
+    assert amended.status_code == 200, amended.text
+    for f in (fs["Form 1040"], fs["TC-40"]):
+        make(jane, "TxDoc", bookId=b["id"], direction="filed", form=f"Notice for {f['form']}",
+             accountId=bank["id"], filingId=f["id"])  # fmt: skip
+    fs = {f["form"]: f for f in jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]}
+    keys = ("jurisdiction", "place", "amendsId", "filingStatus", "preparedBy", "sentBy",
+            "progress", "dueDate", "extensionFiledOn", "extendedDue", "filedOn", "confirmation",
+            "resultKind", "resultAmount", "resultTransactionId")  # fmt: skip
+    assert {k: fs["Form 1040"][k] for k in keys} == {
+        "jurisdiction": "federal",
+        "place": None,
+        "amendsId": None,
+        "filingStatus": "Single",
+        "preparedBy": "Pat Preparer",
+        "sentBy": "paper",
+        "progress": "accepted",
+        "dueDate": "2026-04-15",
+        "extensionFiledOn": "2026-04-10",
+        "extendedDue": "2026-10-15",
+        "filedOn": "2026-06-01",
+        "confirmation": "IRS-7731",
+        "resultKind": "refund",
+        "resultAmount": "1240.00",
+        "resultTransactionId": refund["id"],
+    }
+    assert (fs["TC-40"]["place"], fs["1040-X"]["amendsId"]) == ("Utah", fs["Form 1040"]["id"])
+    none = dict.fromkeys(("agi", "totalTax", "overpaymentApplied", "capitalLossShort",
+                          "capitalLossLong", "basis8606", "charitableCarryover"))  # fmt: skip
+    assert fs["Form 1040"]["carried"] == {**none, "agi": "214380.00", "capitalLossLong": "2100.00"}
+    assert fs["TC-40"]["carried"] == none
+
+    def paid(f):
+        return [
+            (p["quarter"], p["dueDate"], p["amount"], p["paidOn"], p["transactionId"])
+            for p in f["payments"]
+        ]
+
+    assert paid(fs["Form 1040"]) == [
+        (1, "2025-04-15", "1500.00", "2025-04-14", q1["id"]),
+        (3, "2025-09-15", "1500.00", None, None),
+    ]
+    assert paid(fs["TC-40"]) == [(4, "2026-01-15", "1500.00", None, None)]
+    assert paid(fs["1040-X"]) == []
+
+    def docs(f):
+        return [(x["form"], x["accountName"], x["filingId"]) for x in f["documents"]]
+
+    assert docs(fs["Form 1040"]) == [("Notice for Form 1040", "Checking", fs["Form 1040"]["id"])]
+    assert docs(fs["TC-40"]) == [("Notice for TC-40", "Checking", fs["TC-40"]["id"])]
+    assert docs(fs["1040-X"]) == []
+
+
+def test_a_reader_may_add_the_accounts_they_see_that_the_book_neither_counts_nor_leaves_out(
+    server, couple
+):
+    # S8.14.2: a book offers its reader every account they see that it neither counts nor
+    # leaves out, each, like those it counts, with its own row in this book or none. John
+    # added Kid's account, then lost sight of it, so it no longer counts; Jane sees it, and
+    # adding it again changes John's row.
+    jane, john, a_id, b_id = couple
+    make_user(server, "gail")
+    gail = sign_in(server, "gail")
+    new_account(jane, name="Jane's brokerage", type="brokerage")
+    old = new_account(jane, name="Jane's old", type="brokerage")
+    new_account(john, name="John's checking")
+    kid = new_account(gail, name="Kid's custodial", type="brokerage")
+    sam = new_account(gail, name="Sam's custodial", type="brokerage")
+    savings = new_account(gail, name="Gail's savings", type="savings")
+    for a in (kid, sam):
+        share(gail, "account", a["id"], users={a_id: "read", b_id: "read"})
+    share(gail, "account", savings["id"], users={a_id: "read"})
+    b = book(jane, 2026, [a_id, b_id])
+    assert john.post(f"/ui/api/tax-books/{b['id']}/accept").status_code == 200
+    saved(create(jane, "TxBkA", bookId=b["id"], accountId=old["id"], counted=False))
+    saved(create(jane, "TxBkA", bookId=b["id"], accountId=sam["id"], counted=True))
+    saved(create(john, "TxBkA", bookId=b["id"], accountId=kid["id"], counted=True))
+    share(gail, "account", kid["id"], users={b_id: "none"})
+    with server.db.read(unscoped="test: the book's rows") as s:
+        from moolakata.store.entities.taxes import TaxBookAccount
+
+        row = {r.accountId: (r.id, r.version) for r in s.query(TaxBookAccount)}
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+
+    def shown(xs):
+        return [(a["name"], a["rowId"], a["rowVersion"]) for a in xs]
+
+    assert shown(d["accounts"]) == [
+        ("Jane's brokerage", None, 0),
+        ("John's checking", None, 0),
+        ("Sam's custodial", *row[sam["id"]]),
+    ]
+    assert shown(d["leftOut"]) == [("Jane's old", *row[old["id"]])]
+    assert shown(d["addable"]) == [
+        ("Gail's savings", None, 0),
+        ("Kid's custodial", *row[kid["id"]]),
+    ]
+    kid_id, version = row[kid["id"]]
+    again = change(jane, "TxBkA", {"id": kid_id, "version": version}, bookId=b["id"],
+                   accountId=kid["id"], counted=True)  # fmt: skip
+    assert "Kid's custodial" in [a["name"] for a in saved(again)["accounts"]]
+
+
+def test_a_books_carryover_shares_read_back_as_typed(couple):
+    # S8.18: a filer's share of a joint carryover, typed on the book, is the book's.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    saved(change(jane, "TaxBk", d, carryoverShareShort="40.00", carryoverShareLong="150.00"))
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    assert (d["carryoverShareShort"], d["carryoverShareLong"]) == ("40.00", "150.00")
+
+
+def test_last_years_joint_book_is_named_by_both_its_filers(couple):
+    # S8.17: last year's figures say whose book they were: a joint one, both its filers.
+    jane, john, a_id, b_id = couple
+    last = book(jane, 2025, [a_id, b_id])
+    assert john.post(f"/ui/api/tax-books/{last['id']}/accept").status_code == 200
+    r = make(jane, "Filng", bookId=last["id"], form="Form 1040", carried={"agi": "214380"})
+    assert r.status_code == 200, r.text
+    b = book(jane, 2026, [a_id, b_id])
+    assert john.post(f"/ui/api/tax-books/{b['id']}/accept").status_code == 200
+    (ly,) = jane.get(f"/ui/api/tax-books/{b['id']}").json()["lastYear"]
+    # Which filer is named first is not this rule's: the two filers' rows are one save's.
+    assert sorted(ly["filers"].split(" and ")) == ["Jane", "John"]
+
+
+def test_an_account_a_book_of_another_year_changes_is_added_to_this_one_too(couple):
+    # S8.14.2: what a book counts is its own: an account left out of last year's book is
+    # left out of this year's too, as a change of this book's.
+    jane, _, a_id, _ = couple
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    last = book(jane, 2025, [a_id])
+    saved(create(jane, "TxBkA", bookId=last["id"], accountId=brk["id"], counted=False))
+    b = book(jane, 2026, [a_id], fromLastYear=False)
+    d = saved(create(jane, "TxBkA", bookId=b["id"], accountId=brk["id"], counted=False))
+    assert [a["name"] for a in d["leftOut"]] == ["Brokerage"]
+
+
+def test_a_filings_payments_are_by_quarter_however_the_database_returns_them(server, couple):
+    # S8.15: a filing's estimated payments show by quarter. The database promises no order of
+    # its own: SQLite's `reverse_unordered_selects` turns it round, so one of the two reads
+    # gets them in another order unless the filing sorts them.
+    from moolakata.store.entities.taxes import Filing
+    from moolakata.ui.taxes import _filing
+
+    jane, _, a_id, _ = couple
+    b = book(jane, 2025, [a_id])
+    pays = [{"quarter": q, "dueDate": d, "amount": "1500"}
+            for q, d in ((3, "2025-09-15"), (1, "2025-04-15"), (4, "2026-01-15"))]  # fmt: skip
+    r = make(jane, "Filng", bookId=b["id"], form="Form 1040", payments=pays)
+    assert r.status_code == 200, r.text
+    f_id = r.parent()["filings"][0]["id"]
+    quarters = []
+    with server.db.read(unscoped="test: a filing as its book reads it") as s:
+        try:
+            for reverse in ("OFF", "ON"):
+                s.connection().exec_driver_sql(f"PRAGMA reverse_unordered_selects = {reverse}")
+                f = _filing(s, s.get(Filing, f_id), [], T0.date())
+                quarters.append([p.quarter for p in f.payments])
+        finally:
+            s.connection().exec_driver_sql("PRAGMA reverse_unordered_selects = OFF")
+    assert quarters == [[1, 3, 4], [1, 3, 4]]
+
+
+def test_a_book_account_change_taken_off_or_never_made_is_not_found(couple):
+    # S8.14.2: a change to what a book counts that was taken off, or never made, is refused
+    # as not found, with the code and words every missing record has.
+    jane, _, a_id, _ = couple
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    b = book(jane, 2026, [a_id])
+    d = saved(create(jane, "TxBkA", bookId=b["id"], accountId=brk["id"], counted=False))
+    (left,) = d["leftOut"]
+    row = {"id": left["rowId"], "version": left["rowVersion"]}
+    assert remove(jane, "TxBkA", row).status_code == 200
+    gone = {"id": row["id"], "version": row["version"] + 1}
+    never = {"id": new_id("TxBkA"), "version": 1}
+    for record in (gone, never):
+        r = change(jane, "TxBkA", record, bookId=b["id"], accountId=brk["id"], counted=True)
+        assert r.status_code == 404, r.text
+        (e,) = r.json()["errors"]
+        assert (e["field"], e["code"], e["message"], e["id"]) == (
+            None,
+            "not-found",
+            "Not found",
+            record["id"],
+        )
+
+
+def test_a_dependents_refusals_name_their_field_code_and_words(couple):
+    # S8.14.5.1: a dependent is claimed as a qualifying child or relative, lived with the filers
+    # 0 to 12 months, is one of the household's people who isn't a filer, is on the book once,
+    # and has only accounts the book counts. Every refusal is shown at once, each at its field
+    # (R3.7).
+    jane, _, a_id, _ = couple
+    pa = jane.get("/ui/api/profile").json()["personId"]
+    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    gran = person(jane, "Candace Doe", birthYear=1950)
+    b = book(jane, 2026, [a_id])
+
+    def refused(who, **kw):
+        r = dependent(jane, b["id"], who, **kw)
+        assert r.status_code == 422, r.text
+        return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+    claimed = ("claimedAs", "claimed-as-invalid", "Qualifying child or relative.")
+    months = ("months", "months-invalid", "From 0 to 12.")
+    assert refused(kid, claimedAs="dependent") == [claimed]
+    assert refused(kid, months=-1) == [months]
+    assert refused(kid, months=13) == [months]
+    assert refused(kid, claimedAs="dependent", months=13) == [claimed, months]
+    assert refused(pa) == [("personId", "dependent-filer", "A filer isn't their own dependent.")]
+    assert refused(kid, accountIds=[new_id("Acct")]) == [
+        ("accountIds", "account-not-counted", "Accounts this book counts.")
+    ]
+
+    # On each bound, kept: a relative who never lived with them, a child all year.
+    for who, claim, n in ((gran, "qualifying relative", 0), (kid, "qualifying child", 12)):
+        r = dependent(jane, b["id"], who, claimedAs=claim, months=n)
+        assert r.status_code == 200, r.text
+        assert r.json()["months"] == n
+    assert refused(kid) == [("personId", "dependent-twice", "Already a dependent in this book.")]
+
+
+def test_a_refused_dependents_problem_is_its_first_refusals_code_and_words():
+    # The problem a dependent's refusals raise carries the first one's code and words, for a
+    # caller that reads them (`errors.refuse_all`'s rule); the checks of the claim and months
+    # read nothing stored, so plain values reach them.
+    from moolakata.errors import Problem
+    from moolakata.ui.taxes import DependentIn, _dependent_values
+
+    def problem(**kw):
+        with pytest.raises(Problem) as no:
+            _dependent_values(None, None, None, DependentIn(personId="Persn_x", **kw), None)
+        p = no.value
+        return p.status, p.code, p.detail, [e.field for e in p.errors]
+
+    assert problem(claimedAs="dependent", months=13) == (
+        422,
+        "claimed-as-invalid",
+        "Qualifying child or relative.",
+        ["claimedAs", "months"],
+    )
+    assert problem(months=13) == (422, "months-invalid", "From 0 to 12.", ["months"])
+
+
+def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_changes_one(
+    server, couple
+):
+    # S8.14.5: a dependent changed or taken off that was taken off already, or never made, is
+    # refused as not found, with the code and words every missing record has. S10.3: a book
+    # shared to read can't be changed, so its reader neither changes nor takes off a dependent.
+    jane, _, a_id, _ = couple
+    make_user(server, "erin")
+    erin = sign_in(server, "erin")
+    e_id = erin.get("/ui/api/session").json()["user"]["id"]
+    b = book(jane, 2026, [a_id])
+    assert share(jane, "tax-book", b["id"], users={e_id: "read"}).status_code == 200
+    kid, gran = person(jane, "Bart Doe", "male", birthYear=2012), person(jane, "Candace Doe")
+    d = dependent(jane, b["id"], kid).json()
+    fields = {"bookId": b["id"], "personId": kid, "months": 6}
+
+    def refusal(r, status):
+        assert r.status_code == status, r.text
+        (e,) = r.json()["errors"]
+        return e["field"], e["code"], e["message"], e["id"]
+
+    read_only = (None, "read-only", "This tax book is shared with you to read.", d["id"])
+    assert refusal(change(erin, "TxDep", d, **fields), 403) == read_only
+    assert refusal(remove(erin, "TxDep", d), 403) == read_only
+    assert saved(change(jane, "TxDep", d, **fields))["months"] == 6
+
+    g = dependent(jane, b["id"], gran, claimedAs="qualifying relative").json()
+    assert remove(jane, "TxDep", g).status_code == 200
+    gone = {"id": g["id"], "version": g["version"] + 1}
+    never = {"id": new_id("TxDep"), "version": 1}
+    for record in (gone, never):
+        missing = (None, "not-found", "Not found", record["id"])
+        assert refusal(change(jane, "TxDep", record, bookId=b["id"], personId=gran), 404) == missing
+        assert refusal(remove(jane, "TxDep", record), 404) == missing
+
+
+def test_a_filings_refusals_name_their_field_code_and_words(couple):
+    # S8.15, R3.7: a filing's place (a state's or locality's), form, progress, filing status,
+    # how it was sent, result and its filer's 8606 basis are each refused at their field, all
+    # at once; a filed or accepted return needs its filing day; it amends a live filing of
+    # its own book only, and its result's payment is a live transaction.
+    jane, _, a_id, b_id = couple
+    bank = new_account(jane, name="Checking")
+    b = book(jane, 2026, [a_id])
+    other = book(jane, 2025, [a_id])
+    due = {"dueDate": "2027-04-15"}
+
+    def refused(**kw):
+        r = make(jane, "Filng", bookId=b["id"], **kw)
+        assert r.status_code == 422, r.text
+        return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+    assert refused(
+        jurisdiction="state",
+        place="  ",
+        form=" ",
+        progress="lost",
+        filingStatus="Married",
+        sentBy="fax",
+        resultKind="maybe",
+        carried={"basis8606": {b_id: "10"}},
+        **due,
+    ) == [
+        ("place", "place-missing", "Which state or locality."),
+        ("form", "form-missing", "The form: Form 1040, IT-201…"),
+        ("progress", "progress-invalid", "Where it is."),
+        ("filingStatus", "status-invalid", "One of the filing statuses."),
+        ("sentBy", "sent-invalid", "E-file or paper."),
+        ("resultKind", "result-invalid", "A refund, an amount owed, nothing."),
+        ("carried.basis8606", "filer-unknown", "One of the book's filers."),
+    ]
+    for progress in ("filed", "accepted"):
+        assert refused(progress=progress) == [
+            ("filedOn", "filed-on-missing", "The day it was filed.")
+        ]
+
+    gone = make(jane, "Filng", bookId=b["id"]).json()
+    assert remove(jane, "Filng", gone).status_code == 200
+    elsewhere = make(jane, "Filng", bookId=other["id"]).json()
+    for amends in (gone["id"], elsewhere["id"], new_id("Filng")):
+        assert refused(form="1040-X", amendsId=amends) == [
+            ("amendsId", "filing-unknown", "One of this book's filings.")
+        ]
+
+    paid = add(jane, bank["id"], "1240.00", "2027-05-20", payee="IRS TREAS 310")
+    assert remove(jane, "Txn", paid).status_code == 200
+    for txn in (paid["id"], new_id("Txn")):
+        assert refused(resultKind="refund", resultTransactionId=txn) == [
+            ("resultTransactionId", "not-found", "No such transaction.")
+        ]
+
+
+def test_a_filings_last_choices_and_blank_words_save_as_given(couple):
+    # S8.15: a rejected return, one sent on paper and a result of nothing are kept as chosen;
+    # who prepared it and its confirmation are kept trimmed, and blank or left out are none.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    keys = ("progress", "sentBy", "resultKind", "preparedBy", "confirmation")
+    made = make(
+        jane,
+        "Filng",
+        bookId=b["id"],
+        progress="rejected",
+        sentBy="paper",
+        resultKind="none",
+        preparedBy="  Pat Preparer ",
+        confirmation=" IRS-7731  ",
+    )
+    assert made.status_code == 200, made.text
+    blank = make(jane, "Filng", bookId=b["id"], form="Form 1040-SR", preparedBy="  ",
+                 confirmation=" ")  # fmt: skip
+    assert blank.status_code == 200, blank.text
+    unsaid = make(jane, "Filng", bookId=b["id"], form="Form 1040-NR")
+    assert unsaid.status_code == 200, unsaid.text
+    fs = {f["form"]: f for f in jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]}
+    assert [
+        tuple(fs[form][k] for k in keys) for form in ("Form 1040", "Form 1040-SR", "Form 1040-NR")
+    ] == [
+        ("rejected", "paper", "none", "Pat Preparer", "IRS-7731"),
+        ("not started", None, None, None, None),
+        ("not started", None, None, None, None),
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason="mutation bug (#755): a place sent with a federal return "
+                   "is taken and dropped, not refused (R3.11)")  # fmt: skip
+def test_a_place_sent_with_a_federal_return_is_refused_at_it(couple):
+    # R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field; a
+    # federal return has no state or locality (S8.15).
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    r = make(jane, "Filng", bookId=b["id"], place="Utah")
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("place", "not-of-kind")]
+
+
+def test_only_an_amended_federal_return_settles_the_edits_made_anyway_by_who_made_it(
+    server, couple
+):
+    # S8.15: an amended federal return settles the edits made anyway before it, by the filer
+    # who made it; a second federal original, or a state's amended return, settles nothing.
+    from moolakata.store.entities.taxes import TaxBookChange
+
+    jane = couple[0]
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    add(jane, brk["id"], "10000.00", "2024-01-02", kind="deposit")
+    add(jane, brk["id"], "-1000.00", "2024-01-05", kind="buy", symbol="VTI", quantity="10",
+        price="100")  # fmt: skip
+    sale = add(jane, brk["id"], "1500.00", "2025-03-03", kind="sell", symbol="VTI",
+               quantity="10", price="150")  # fmt: skip
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    b = book(jane, 2025, [me])
+    filed = {"bookId": b["id"], "progress": "filed", "filedOn": "2026-04-10"}
+    federal = make(jane, "Filng", form="1040", **filed).json()
+    utah = make(jane, "Filng", jurisdiction="state", place="Utah", form="TC-40",
+                dueDate="2026-04-15", **filed).json()  # fmt: skip
+    saved(change(jane, "Txn", sale, confirm=True, amount="1600.00"))
+
+    def settled():
+        with server.db.read(unscoped="test: the book's edits made anyway") as s:
+            rows = s.query(TaxBookChange).filter_by(bookId=b["id"]).all()
+            return [(c.settled, c.settledAt, c.settledById) for c in rows]
+
+    assert settled() == [(None, None, None)]
+    for kw in (
+        {"form": "1040-SR", "dueDate": "2026-04-15"},
+        {"jurisdiction": "state", "place": "Utah", "form": "TC-40X", "amendsId": utah["id"]},
+    ):
+        assert make(jane, "Filng", bookId=b["id"], **kw).status_code == 200
+        assert settled() == [(None, None, None)]
+    r = make(jane, "Filng", bookId=b["id"], form="1040-X", amendsId=federal["id"])
+    assert r.status_code == 200, r.text
+    assert settled() == [("amended", T0, me)]
+
+
+def test_a_filing_taken_off_or_never_made_is_not_found_and_a_reader_never_changes_one(
+    server, couple
+):
+    # S8.15: a filing changed or taken off that was taken off already, or never made, is
+    # refused as not found, with the code and words every missing record has. S10.3: a book
+    # shared to read can't be changed, so its reader neither changes nor takes off a filing.
+    jane, _, a_id, _ = couple
+    make_user(server, "erin")
+    erin = sign_in(server, "erin")
+    e_id = erin.get("/ui/api/session").json()["user"]["id"]
+    b = book(jane, 2026, [a_id])
+    assert share(jane, "tax-book", b["id"], users={e_id: "read"}).status_code == 200
+    f = make(jane, "Filng", bookId=b["id"]).json()
+
+    def refusal(r, status):
+        assert r.status_code == status, r.text
+        (e,) = r.json()["errors"]
+        return e["field"], e["code"], e["message"]
+
+    read_only = (None, "read-only", "This tax book is shared with you to read.")
+    assert refusal(change(erin, "Filng", f, preparedBy="Erin"), 403) == read_only
+    assert refusal(remove(erin, "Filng", f), 403) == read_only
+    assert saved(change(jane, "Filng", f, preparedBy="Pat"))["preparedBy"] == "Pat"
+
+    g = make(jane, "Filng", bookId=b["id"], form="Form 1040-SR").json()
+    assert remove(jane, "Filng", g).status_code == 200
+    gone = {"id": g["id"], "version": g["version"] + 1}
+    never = {"id": new_id("Filng"), "version": 1}
+    missing = (None, "not-found", "Not found")
+    for record in (gone, never):
+        assert refusal(change(jane, "Filng", record, bookId=b["id"]), 404) == missing
+        assert refusal(remove(jane, "Filng", record), 404) == missing
+
+
+def test_a_documents_filing_and_file_are_checked_and_kept_as_given(server, couple):
+    # S8.16: a filed document belongs to a live filing of its own book, refused at its field
+    # without one; a received one belongs to none. Its file is one its saver may attach, and
+    # taking the file off keeps the document. Its issuer and account read back as given.
+    jane, john, a_id, _ = couple
+    bank = new_account(jane, name="Checking")
+    b = book(jane, 2026, [a_id])
+    other = book(jane, 2025, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    gone = make(jane, "Filng", bookId=b["id"], form="Form 1040-SR").json()
+    assert remove(jane, "Filng", gone).status_code == 200
+    elsewhere = make(jane, "Filng", bookId=other["id"]).json()
+
+    def refused(**kw):
+        r = make(jane, "TxDoc", bookId=b["id"], **kw)
+        assert r.status_code == 422, r.text
+        return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+    assert refused(direction="filed", form="Form 8606") == [
+        ("filingId", "filing-missing", "The filing it belongs to.")
+    ]
+    for filing in (gone["id"], elsewhere["id"]):
+        assert refused(direction="filed", form="Form 8606", filingId=filing) == [
+            ("filingId", "filing-unknown", "One of this book's filings.")
+        ]
+
+    theirs = john.post(
+        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+    ).json()
+    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", receiptId=theirs["id"])
+    assert r.status_code == 404, r.text
+
+    up = jane.post(
+        "/ui/api/receipts", files={"file": ("8606.pdf", b"%PDF-1.4 8606", "application/pdf")}
+    ).json()
+    made = make(jane, "TxDoc", bookId=b["id"], direction="filed", form="Form 8606",
+                filingId=f["id"], accountId=bank["id"], receiptId=up["id"])  # fmt: skip
+    assert made.status_code == 200, made.text
+    doc = saved(change(jane, "TxDoc", made.json(), receiptId=None))
+    keys = ("filingId", "accountId", "issuer", "receiptId")
+    assert tuple(doc[k] for k in keys) == (f["id"], bank["id"], None, None)
+
+
+@pytest.mark.xfail(strict=True, reason="mutation bug (#755): a filing sent with a received "
+                   "document is taken and dropped, not refused (R3.11)")  # fmt: skip
+def test_a_filing_sent_with_a_received_document_is_refused_at_it(couple):
+    # R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field; a
+    # received document belongs to no filing (S8.16).
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    r = make(jane, "TxDoc", bookId=b["id"], form="W-2", filingId=f["id"])
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("filingId", "not-of-kind")]
+
+
+def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_changes_one(
+    server, couple
+):
+    # S8.16: a document changed or taken off that was taken off already, or never made, is
+    # refused as not found, with the code and words every missing record has. S10.3: a book
+    # shared to read can't be changed, so its reader neither changes nor takes off a document.
+    jane, _, a_id, _ = couple
+    make_user(server, "erin")
+    erin = sign_in(server, "erin")
+    e_id = erin.get("/ui/api/session").json()["user"]["id"]
+    b = book(jane, 2026, [a_id])
+    assert share(jane, "tax-book", b["id"], users={e_id: "read"}).status_code == 200
+    d = make(jane, "TxDoc", bookId=b["id"], form="W-2", issuer="Acme Corp").json()
+
+    def refusal(r, status):
+        assert r.status_code == status, r.text
+        (e,) = r.json()["errors"]
+        return e["field"], e["code"], e["message"], e["id"]
+
+    read_only = (None, "read-only", "This tax book is shared with you to read.", d["id"])
+    assert refusal(change(erin, "TxDoc", d, issuer="Erin"), 403) == read_only
+    assert refusal(remove(erin, "TxDoc", d), 403) == read_only
+    assert saved(change(jane, "TxDoc", d, issuer="Acme Inc"))["issuer"] == "Acme Inc"
+
+    g = make(jane, "TxDoc", bookId=b["id"], form="1099-INT").json()
+    assert remove(jane, "TxDoc", g).status_code == 200
+    gone = {"id": g["id"], "version": g["version"] + 1}
+    never = {"id": new_id("TxDoc"), "version": 1}
+    for record in (gone, never):
+        missing = (None, "not-found", "Not found", record["id"])
+        assert refusal(change(jane, "TxDoc", record, bookId=b["id"], form="W-2"), 404) == missing
+        assert refusal(remove(jane, "TxDoc", record), 404) == missing
+
+
+def test_a_filing_stays_in_its_book_and_never_amends_itself(couple):
+    # S8.15: a filing is of the book it was made in, and an amended return amends another.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    other = book(jane, 2025, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+
+    def refused(**kw):
+        r = change(jane, "Filng", f, **kw)
+        assert r.status_code == 422, r.text
+        return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+    assert refused(bookId=other["id"]) == [
+        ("bookId", "filing-fixed", "A filing stays in its book.")
+    ]
+    assert refused(form="1040-X", amendsId=f["id"]) == [
+        ("amendsId", "amends-itself", "A filing can't amend itself.")
+    ]
+
+
+def test_a_filing_changed_keeps_the_carried_figures_its_change_did_not_send(couple):
+    # S8.15: a change sends only what it changes; the figures carried to next year stay.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2025, [a_id])
+    carried = {"agi": "214380", "totalTax": "31920", "capitalLossLong": "2100"}
+    f = make(jane, "Filng", bookId=b["id"], carried=carried).json()
+
+    def figures(x):
+        return {k: v for k, v in x["carried"].items() if v is not None}
+
+    assert figures(f) == figures(saved(change(jane, "Filng", f, preparedBy="Pat")))
+    assert figures(f) != {}
+
+
+def test_a_federal_return_changed_into_an_amendment_settles_the_edits_made_anyway(server, couple):
+    # S8.15: a federal return made an amended one by a change, not only when made, settles
+    # the edits made anyway before it, by the filer who changed it.
+    from moolakata.store.entities.taxes import TaxBookChange
+
+    jane = couple[0]
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    add(jane, brk["id"], "10000.00", "2024-01-02", kind="deposit")
+    add(jane, brk["id"], "-1000.00", "2024-01-05", kind="buy", symbol="VTI", quantity="10",
+        price="100")  # fmt: skip
+    sale = add(jane, brk["id"], "1500.00", "2025-03-03", kind="sell", symbol="VTI",
+               quantity="10", price="150")  # fmt: skip
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    b = book(jane, 2025, [me])
+    federal = make(jane, "Filng", bookId=b["id"], form="1040", progress="filed",
+                   filedOn="2026-04-10").json()  # fmt: skip
+    saved(change(jane, "Txn", sale, confirm=True, amount="1600.00"))
+    x = make(jane, "Filng", bookId=b["id"], form="1040-X", dueDate="2026-04-15").json()
+
+    def settled():
+        with server.db.read(unscoped="test: the book's edits made anyway") as s:
+            rows = s.query(TaxBookChange).filter_by(bookId=b["id"]).all()
+            return [(c.settled, c.settledAt, c.settledById) for c in rows]
+
+    assert settled() == [(None, None, None)]
+    saved(change(jane, "Filng", x, amendsId=federal["id"]))
+    assert settled() == [("amended", T0, me)]
+
+
+def test_a_filings_change_asks_for_write_access_itself(server, couple):
+    # S10.3: a book shared to read changes nothing. The save's read of the filing refuses its
+    # reader first; the change asks for write access again itself, so it never changes a
+    # filing on a read alone.
+    from moolakata.errors import Problem
+    from moolakata.store.entities.taxes import Filing
+    from moolakata.store.entities.users import User
+    from moolakata.ui import save, taxes
+    from moolakata.ui.deps import Caller
+
+    jane, _, a_id, _ = couple
+    e_id = make_user(server, "erin").id
+    b = book(jane, 2026, [a_id])
+    assert share(jane, "tax-book", b["id"], users={e_id: "read"}).status_code == 200
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    with server.db.tx(user=e_id) as s:
+        ctx = save.Ctx(s, Caller(s.get(User, e_id), s, False), None, frozenset())
+        row = s.get(Filing, f["id"])
+        body = taxes.FilingRecord(**{**taxes._filing_current(ctx, row), "preparedBy": "Erin"})
+        with pytest.raises(Problem) as e:
+            taxes._filing_update(ctx, row, body)
+        assert (e.value.status, e.value.code) == (403, "read-only")
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"][0]["preparedBy"] is None
+
+
+def test_a_filing_taken_off_records_who_took_it_off(server, couple):
+    # schema.md §4: a record taken off keeps who took it off.
+    from moolakata.store.entities.taxes import Filing
+
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    assert remove(jane, "Filng", f).status_code == 200
+    with server.db.read(unscoped="test: a filing taken off") as s:
+        assert s.get(Filing, f["id"]).deletedById == a_id
+
+
+def test_a_saved_filing_answers_with_its_own_live_documents(couple):
+    # S8.15, S8.16: a filing's save answers with the filing as read, its documents the live
+    # ones filed with it.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    kept = make(jane, "TxDoc", bookId=b["id"], direction="filed", form="Form 8606",
+                filingId=f["id"]).json()  # fmt: skip
+    gone = make(jane, "TxDoc", bookId=b["id"], direction="filed", form="Form 8879",
+                filingId=f["id"]).json()  # fmt: skip
+    assert remove(jane, "TxDoc", gone).status_code == 200
+    answer = saved(change(jane, "Filng", f, preparedBy="Pat"))
+    assert [(d["id"], d["form"]) for d in answer["documents"]] == [(kept["id"], "Form 8606")]
+
+
+def test_an_estimated_payments_refusals_name_their_field_code_and_words(couple):
+    # S8.15, R3.7: an estimated payment's quarter is 1 to 4 and its amount zero or more, each
+    # refused at its field, both at once; it is matched to a live transaction only. Quarter 4
+    # and an amount of 0 are kept, on each bound.
+    jane, _, a_id, _ = couple
+    bank = new_account(jane, name="Checking")
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+
+    def pay(**kw):
+        return make(jane, "EstPy", **{"filingId": f["id"], "quarter": 1, "amount": "100", **kw})
+
+    def refused(**kw):
+        r = pay(**kw)
+        assert r.status_code == 422, r.text
+        return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+    quarter = ("quarter", "quarter-invalid", "1 to 4.")
+    amount = ("amount", "amount-invalid", "Zero or more.")
+    assert refused(quarter=0, amount="-0.01") == [quarter, amount]
+    assert refused(quarter=5) == [quarter]
+    assert refused(amount="-100") == [amount]
+
+    gone = add(jane, bank["id"], "-300.00", "2026-04-14", payee="IRS USATAXPYMT")
+    assert remove(jane, "Txn", gone).status_code == 200
+    for txn in (gone["id"], new_id("Txn")):
+        assert refused(transactionId=txn) == [
+            ("transactionId", "not-found", "No such transaction.")
+        ]
+
+    paid = add(jane, bank["id"], "-1500.00", "2026-04-15", payee="IRS USATAXPYMT")
+    r = pay(quarter=4, amount="0", transactionId=paid["id"])
+    assert r.status_code == 200, r.text
+    kept = r.json()
+    assert (kept["quarter"], kept["amount"], kept["transactionId"]) == (4, "0.00", paid["id"])
+
+
+def test_an_estimated_payment_changed_to_match_its_transaction_answers_as_itself(couple):
+    # S8.15: a payment changed to match the transaction that paid it keeps it, checked as
+    # the saver's; the save answers with the payment, by its own id.
+    jane, _, a_id, _ = couple
+    bank = new_account(jane, name="Checking")
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    p = make(jane, "EstPy", filingId=f["id"], quarter=2, amount="1500").json()
+    paid = add(jane, bank["id"], "-1500.00", "2026-06-15", payee="IRS USATAXPYMT")
+    got = saved(change(jane, "EstPy", p, transactionId=paid["id"], paidOn="2026-06-15"))
+    assert (got["id"], got["quarter"], got["transactionId"], got["paidOn"]) == (
+        p["id"], 2, paid["id"], "2026-06-15"
+    )  # fmt: skip
+
+
+def test_an_estimated_payment_taken_off_or_never_made_is_not_found(couple):
+    # S8.15: a payment changed or taken off that was taken off already, or never made, is
+    # refused as not found, with the code and words every missing record has.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"]).json()
+    p = make(jane, "EstPy", filingId=f["id"], quarter=1, amount="100").json()
+    assert remove(jane, "EstPy", p).status_code == 200
+
+    def refusal(r):
+        assert r.status_code == 404, r.text
+        (e,) = r.json()["errors"]
+        return e["field"], e["code"], e["message"], e["id"]
+
+    gone = {"id": p["id"], "version": p["version"] + 1}
+    never = {"id": new_id("EstPy"), "version": 1}
+    for record in (gone, never):
+        missing = (None, "not-found", "Not found", record["id"])
+        fields = {"filingId": f["id"], "quarter": 1, "amount": "200"}
+        assert refusal(change(jane, "EstPy", record, **fields)) == missing
+        assert refusal(remove(jane, "EstPy", record)) == missing
+
+
+def test_a_book_keeps_its_year_filers_and_whether_it_copied_last_year(couple):
+    # S8.14: a book's year and filers are chosen when it is made, as is whether it copied last
+    # year's: a change of any is refused at its field. A change sending them as they are is
+    # kept, whatever other books hold.
+    jane, john, a_id, b_id = couple
+    book(john, 2026, [b_id])
+    b = book(jane, 2026, [a_id])
+    fixed = "A book keeps its year and filers."
+    for k, v in (("year", 2025), ("filers", [a_id, b_id]), ("fromLastYear", False)):
+        r = change(jane, "TaxBk", b, **{k: v})
+        assert r.status_code == 422, r.text
+        assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+            (k, "book-fixed", fixed)
+        ]
+    same = {"year": 2026, "filers": [a_id], "fromLastYear": True, "bitcoinFees": "not-taxed"}
+    assert saved(change(jane, "TaxBk", b, **same))["id"] == b["id"]
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["bitcoinFees"] == "not-taxed"
+
+
+def test_a_books_carryover_share_is_zero_or_more(couple):
+    # S8.18: a share of a joint carryover is a loss typed as an amount of zero or more; one
+    # below zero is refused at its field (R3.7).
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    words = "A loss carried over, as a positive amount."
+    for share_ in ("carryoverShareShort", "carryoverShareLong"):
+        r = change(jane, "TaxBk", b, **{share_: "-0.01"})
+        assert r.status_code == 422, r.text
+        assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+            (share_, "amount-invalid", words)
+        ]
+    saved(change(jane, "TaxBk", b, carryoverShareShort="0", carryoverShareLong="0.50"))
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    assert (d["carryoverShareShort"], d["carryoverShareLong"]) == ("0.00", "0.50")
+
+
+def test_a_book_shared_to_read_is_never_changed_nor_one_to_write_taken_off(server, couple):
+    # S10.3: a book shared to read changes nothing; one shared to write is changed by its
+    # helper, who never takes it off (S8.14.3). Its filer does, and it keeps who did
+    # (schema.md §4).
+    from moolakata.store.entities.taxes import TaxBook
+
+    jane, _, a_id, _ = couple
+    e_id, d_id = make_user(server, "erin").id, make_user(server, "dave").id
+    erin, dave = sign_in(server, "erin"), sign_in(server, "dave")
+    b = book(jane, 2026, [a_id])
+    assert share(jane, "tax-book", b["id"], users={e_id: "read", d_id: "write"}).status_code == 200
+    b = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    r = change(erin, "TaxBk", b, bitcoinFees="not-taxed")
+    assert r.status_code == 403, r.text
+    assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
+        (None, "read-only", "This tax book is shared with you to read.", b["id"])
+    ]
+    b = saved(change(dave, "TaxBk", b, magi="150000.00"))
+    r = remove(dave, "TaxBk", b)
+    assert r.status_code == 403, r.text
+    # Today's words, odd for one who writes to the book (#868).
+    assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
+        (None, "read-only", "This tax book is shared with you to read.", b["id"])
+    ]
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").status_code == 200
+    assert remove(jane, "TaxBk", b).status_code == 200
+    with server.db.read(unscoped="test: a book taken off") as s:
+        assert s.get(TaxBook, b["id"]).deletedById == a_id
+
+
+def test_a_dependents_accounts_changed_are_put_on_and_taken_off_in_the_changes_moment(
+    server, couple
+):
+    # S8.14.5.3: the accounts in a dependent's name the book counts, changed with the
+    # dependent; each one put on or taken off carries the change's moment (one save, one
+    # instant).
+    from moolakata.store.entities.taxes import TaxDependentAccount
+
+    jane, _, a_id, _ = couple
+    utma = new_account(jane, name="Bart's UTMA", type="brokerage")
+    college = new_account(jane, name="Bart's 529", type="brokerage")
+    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    b = book(jane, 2026, [a_id])
+    d = dependent(jane, b["id"], kid, accountIds=[utma["id"]]).json()
+    later = T0 + dt.timedelta(hours=1)
+    clock.fix(later)
+    got = saved(change(jane, "TxDep", d, accountIds=[college["id"]]))
+    assert got["accountIds"] == [college["id"]]
+    with server.db.read(unscoped="test: a dependent's accounts") as s:
+        rows = s.query(TaxDependentAccount).filter_by(dependentId=d["id"]).all()
+        moments = {r.accountId: (r.createdAt, r.deletedAt) for r in rows}
+    assert moments == {utma["id"]: (T0, later), college["id"]: (later, None)}
+
+
+def test_a_documents_change_keeps_its_file_unchecked(server, couple):
+    # S8.16, S9.6: a document's file is checked as one its saver may attach only when it is
+    # newly given; a change keeping the file it has doesn't check it again. Whoever may change
+    # a document writes its file through it, so the file is taken off here by hand (a save
+    # refuses to take off a file a document holds) to make one that would fail the check.
+    from moolakata.store.entities.receipts import Receipt
+
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    up = jane.post(
+        "/ui/api/receipts", files={"file": ("w2.pdf", b"%PDF-1.4 w2", "application/pdf")}
+    ).json()
+    doc = make(jane, "TxDoc", bookId=b["id"], form="W-2", receiptId=up["id"]).json()
+    with server.db.tx(unscoped="test: a document's file taken off by hand") as s:
+        s.get(Receipt, up["id"]).mark_deleted(a_id)
+    got = saved(change(jane, "TxDoc", doc, notes="corrected copy expected"))
+    assert (got["notes"], got["receiptId"]) == ("corrected copy expected", up["id"])

@@ -1288,3 +1288,25 @@ def test_a_short_position_in_a_merger_paid_all_in_cash_is_covered_at_the_cash(ja
     assert _open(jane, "XYZ") == []
     (closed,) = [r for r in jane.get("/ui/api/positions").json()["closed"] if r["symbol"] == "XYZ"]
     assert (closed["realized"], closed["term"]) == ("600.00", "short"), "5,100 in, 4,500 out"
+
+
+def test_a_spouse_filing_separately_flags_a_loss_with_their_call_bought(server, jane):
+    # S3.8: a book filed separately reads its filer's spouse's accounts for wash sales: a
+    # call on the stock the spouse bought within 30 days of the filer's loss is flagged for
+    # the preparer on the filer's own book, naming the spouse's account.
+    make_user(server, "john", sex="male")
+    john = sign_in(server, "john")
+    pa = jane.get("/ui/api/profile").json()["personId"]
+    pb = john.get("/ui/api/profile").json()["personId"]
+    r = make(jane, "Rltn", person1Id=pa, person2Id=pb, relation="spouse", fromDate="2009-06-14")
+    assert r.status_code == 200, r.text
+    assert john.post(f"/ui/api/relationships/{r.json()['id']}/confirm").status_code == 200
+    theirs = new_account(john, name="John's", type="brokerage")
+    add(john, theirs["id"], "10000.00", "2026-01-02", kind="deposit")
+    opt(john, theirs["id"], "buy-to-open", "2026-03-10", "1.00", underlying="DDD")
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    trade(jane, brk["id"], "2026-01-05", "buy", "10", "100", "DDD")
+    trade(jane, brk["id"], "2026-03-06", "sell", "10", "90", "DDD")
+    got = [(w["symbol"], w["account"], w["replacementAccount"], w["rules"])
+           for w in reviews(jane, book(jane))]  # fmt: skip
+    assert got == [("DDD", "Brokerage", "John's", ["option"])]
