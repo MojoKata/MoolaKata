@@ -172,6 +172,36 @@ def test_an_all_cash_merger_records_the_lot_method_in_force(server, jane):
         assert s.get(Transaction, old["id"]).lotMethod == "hifo"
 
 
+def test_an_all_cash_merger_sells_by_the_accounts_lot_method_average_cost_included(
+    server, jane
+):
+    """S2.3: a merger paid all in cash sells every lot by the method in force: in an account
+    at average cost, a fund's shares each take the pool's average ($1,500 for 10 of 20 bought
+    at $100 and $200), as a sale of them would; a listed share still goes first in."""
+    from decimal import Decimal
+
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.repos import ledger as repo
+
+    a = new_account(jane, name="Brokerage", type="brokerage", lotMethod="average")["id"]
+    held = {}
+    for symbol in ("VTSAX", "IBM"):
+        for day, price in (("2025-01-06", "100"), ("2025-02-03", "200")):
+            t = add(jane, a, f"-{int(price) * 10}.00", day, kind="buy", symbol=symbol,
+                    quantity="10", price=price)  # fmt: skip
+        held[symbol] = t["instrumentId"]
+        saved(_action(jane, a, held[symbol], "merger", cashPerShare="250.00"))
+    with server.db.read(unscoped="test") as s:
+        sold = repo.load(s, s.get(Account, a)).replay().disposals
+    got = sorted((d.instrumentId == held["IBM"], d.basis, d.method) for d in sold)
+    assert got == [
+        (False, Decimal("1500.00"), "average"),
+        (False, Decimal("1500.00"), "average"),
+        (True, Decimal("1000.00"), "fifo"),
+        (True, Decimal("2000.00"), "fifo"),
+    ]
+
+
 @pytest.mark.xfail(strict=True, reason="mutation bug (#755): cash sent with an action that pays "
                    "none is taken and dropped, not refused (R3.11)")  # fmt: skip
 @pytest.mark.parametrize(

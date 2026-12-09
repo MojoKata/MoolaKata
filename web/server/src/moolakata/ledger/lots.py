@@ -377,7 +377,11 @@ def _transaction(
         _adjust(out, t)
         return
     if t.kind in CORPORATE:
-        _corporate(out, t)
+        # An all-cash merger sells by the method the account had, average cost included (S2.3).
+        method = t.lotMethod or account_method
+        if method == "average" and t.instrumentId not in averaged:
+            method = "fifo"  # average cost is for funds and coins; a share goes first in (S2.3)
+        _corporate(out, t, method)
         return
     if t.kind in ("buy", "reinvest", "transfer-in", "reward"):
         if made:
@@ -480,7 +484,7 @@ ONE_LOT = ("buy", "reinvest", "reward")
 CORPORATE = ("symbol-change", "spin-off", "merger")
 
 
-def _corporate(out: Replay, t) -> None:
+def _corporate(out: Replay, t, method: str = "fifo") -> None:
     """A symbol change carries the lots whole; a spin-off moves the share of each lot's basis
     the old leg names (its splitRatio) to new shares, the parent's kept; a merger carries the
     lots to the acquirer at its ratio, any cash it paid (the old leg's amount) a gain only as
@@ -509,7 +513,7 @@ def _corporate(out: Replay, t) -> None:
             # shares, their cover at the cash, its gain short-term (S3.4).
             qty = sum((x.quantity for x in held), ZERO)
             if qty > 0:
-                _consume(out, t, qty, "fifo", t.amount, realize=True)
+                _consume(out, t, qty, method, t.amount, realize=True)
             elif qty < 0:
                 _cover(out, t, -qty, t.amount, short=True)
             return

@@ -57,7 +57,8 @@
    5. **A merger** moves every lot to the acquirer at its ratio. Cash paid besides the shares
       is a gain only as far as the lot's gain goes, worked out from the acquirer's price that
       day (IRC §356); the new shares' basis is the old less the cash plus that gain, and the
-      gain is a row of Form 8949. A merger paid all in cash is a sale of every lot. The cash
+      gain is a row of Form 8949. A merger paid all in cash is a sale of every lot, by the
+      account's lot method as any sale (average cost included, S2.3). The cash
       for each share is asked of every merger, `0` for one paid all in shares (**Min: $0.00**
       fills it in, R3.11): a blank is refused, so cash left out is never read as none.
    6. **A short position** (S3.4) follows the action as a long one does: a symbol change
