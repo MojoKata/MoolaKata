@@ -21,8 +21,9 @@
       reminder **lead time** (14 days by default, 0 to 120), notes (sizes, likes, what they
       already have), and the people on linked servers who may read it (S7.8.5). It is named
       by its occasion and receivers (*Christmas: Emma and Jack*, *Lisa's birthday*), with
-      each receiver's relation to the reader (*your granddaughter*, S10.10.5). Adding a
-      receiver who is new here adds the person first, as S10.10.3 says. Changing a plan's
+      each receiver's relation to the reader (*your granddaughter*, S10.10.5). A receiver who
+      is new here is added in the plan's dialog (S10.10.3) and saved with the plan, in its one
+      Save; cancelling the plan leaves no person behind. Changing a plan's
       occasion or receivers keeps its gifts; a receiver taken away who has gifts in it is
       refused until those gifts are for the others alone.
    2. **Holidays** ship as a list with their dates computed per year: fixed dates
@@ -44,5 +45,8 @@
    5. **Givers** are local users or groups (a group's members while they are in it). Every
       giver reads and changes the plan and its gifts; any giver adds or removes givers and
       deletes the plan, which deletes its gifts with it after asking. Whoever makes a plan is
-      its first giver, and the last giver can't leave. Givers take the place of sharing: a
+      its first giver, and the last giver can't leave. Access follows the plan: a giver who
+      leaves it no longer sees its gifts, their own among them. Leaving asks first, at Save,
+      naming the gifts of theirs in it, which they may take out of the plan before they leave
+      (S7.8.1). Givers take the place of sharing: a
       gift plan has no Share dialog (S10.3). A receiver is never a giver (S7.8.5).

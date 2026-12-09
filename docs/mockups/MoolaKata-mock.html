@@ -2883,8 +2883,11 @@ function planDialog(p, o = {}) {
   const per = p.recv.length > 1 ? `<div class="field"><label>Budget per receiver</label><table class="t"><tbody>${p.recv.map((r) => `<tr><td>${esc(personById(r).name)}</td><td class="num" style="width:160px">${inp(p.per[r] ? String(p.per[r]) : '', 'none', 'money').replace('<input', `<input aria-label="${esc(personById(r).name)}’s budget"`)}</td></tr>`).join('')}</tbody></table></div>` : '';
   const readers = tagBox(p.readers.map((n) => `${n} · doe-parents`), 'ex: Candace Doe', o.reader || {}).replace('<input type="text"', '<input type="text" id="f-linked-readers" aria-label="Linked readers"');
   const line = o.giftsLine ? `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>Household</b> budget has its own Gifts line.<label class="list-item" style="cursor:pointer;padding:6px 0 0;border:0"><input type="checkbox" checked> <span class="grow">Take it out, so your gift plans set it from October</span></label></div></div>` : '';
-  return { title: o.title || p.name, body: `${line}${field('Occasion', occ)}${when}
+  // S7.8.5: a giver leaving with gifts of theirs in the plan is asked first, naming them.
+  const asks = o.asks ? `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks one thing first: ${o.asks}</div></div>` : '';
+  return { title: o.title || p.name, body: `${asks}${line}${field('Occasion', occ)}${when}
     ${field('Receivers', tagBox(p.recv.map((r) => personById(r).name), 'ex: Lisa Doe', o.recvBox || {}))}
+    <div class="toolbar" style="margin-top:-6px"><button class="btn sm" data-act="dlgover" data-v="personInPlan">${icon('plus')} New Person…</button></div>
     ${field('Givers', givers)}
     <div class="row">${field('Budget', inp(p.budget ? String(p.budget) : '', 'none', 'money'))}${field('Remind us', sel(['7 days before', '14 days before', '30 days before'], '14 days before'))}</div>
     ${per}${field('Notes', `<textarea class="in" rows="2">${esc(p.notes || '')}</textarea>`)}
@@ -2897,6 +2900,10 @@ DIALOGS.giftPlanBirthday = () => planDialog(planById('john-bday'));
 DIALOGS.giftPlanWedding = () => ({ ...planDialog(planById('cj-anniv'), { reader: { typed: 'Candace Doe', bad: 'Candace Doe receives in this plan, so she can’t read it.' } }), after: (sc) => { sc.querySelector('.body').scrollTop = 1e6; } });
 DIALOGS.giftPlanRefused = () => planDialog(planById('bart-bday'), { giver: { typed: 'Bart Doe', bad: 'Bart Doe receives in this plan, so he can’t give in it.' } });
 DIALOGS.giftPlanNew = () => planDialog({ id: 'new', kind: 'Custom', occ: 'Graduation', md: 'Jun 5', since: '2027', name: 'Graduation: Bart', recv: ['bart'], givers: [state.user], budget: 300, per: {}, readers: [] }, { title: 'New Gift Plan' });
+// S7.8.5: Jane leaves Lisa's birthday plan with a gift of hers in it.
+DIALOGS.giftPlanLeave = () => { const p = planById('lisa-bday'); return planDialog({ ...p, givers: p.givers.filter((g) => g !== 'jane') }, { asks: 'This gift of yours stays with the plan, and you no longer see it: “Watercolour set”. Take it out of the plan first to keep it.' }); };
+// S10.10.3, S7.7.1: a receiver new here, filled in over the plan's dialog and saved with the plan.
+DIALOGS.personInPlan = () => ({ ...DIALOGS.person({}), title: 'New Person', ok: 'Done', note: '' });
 DIALOGS.giftPlanGiftsLine = () => planDialog({ id: 'new', kind: 'Holiday', occ: 'Mother’s Day', date: 'Sun May 9, 2027', name: 'Mother’s Day: Candace', recv: ['parents'], givers: ['jane', 'john'], budget: 50, per: {}, readers: [] }, { title: 'New Gift Plan', giftsLine: true });
 DIALOGS.giftPlanDelete = (d) => { const p = planById(d.plan || 'xmas-ej'), n = GIFTS.filter((g) => g.plan === p.id).length; return { title: `Delete ${p.name}?`, body: `<p style="margin-top:0">Its ${n} gift${n === 1 ? '' : 's'} go${n === 1 ? 'es' : ''} with it, for every giver.</p>`, ok: 'Delete Plan', danger: true, after: (sc) => (sc.dataset.done = `${p.name} deleted (mock)`) }; };
 // A gift (S7.8.1): within a plan (for its receivers, on its occasion, seen by its givers) or
@@ -3548,8 +3555,8 @@ const GUIDES = {
     <h2 ${hid('Occasion name')}>Occasion name</h2><p>What a custom occasion is called.</p>
     <h2 ${hid('Date')}>Date</h2><p>Only a custom occasion’s is typed: its month and day, 29 February among them. Every other date comes from the person, their marriage or the holiday table.</p>
     <h2 ${hid('Year it began')}>Year it began</h2><p>When known, the occasion is no date of theirs before that year.</p>
-    <h2 ${hid('Receivers')}>Receivers</h2><p>Who the plan is for: one for a birthday, the couple for a wedding anniversary, one or more for any other occasion. Someone new here is added as a person first. A receiver with gifts in the plan can be taken away only once those gifts are for the others alone. A receiver who is deleted leaves the plan: their bought and given gifts stay, shown as <i>Lisa (deleted)</i>, and their ideas and planned gifts go.</p>
-    <h2 ${hid('Givers')}>Givers</h2><p>Users or groups here who plan it together, a group’s members while they’re in it. Every giver reads and changes the plan and its gifts, adds or removes givers, and may delete the plan. Whoever makes a plan is its first giver, and the last giver can’t leave. A receiver is never a giver: a receiver’s own user is refused, and a group holding a receiver counts only its other members, as its chip says. Givers take the place of sharing: a gift plan has no Share.</p>
+    <h2 ${hid('Receivers')}>Receivers</h2><p>Who the plan is for: one for a birthday, the couple for a wedding anniversary, one or more for any other occasion. Someone new here is added with <b>New Person…</b>, over this dialog: <b>Done</b> keeps them in the plan, saved with it when you save it, and cancelling the plan leaves no one behind. A receiver with gifts in the plan can be taken away only once those gifts are for the others alone. A receiver who is deleted leaves the plan: their bought and given gifts stay, shown as <i>Lisa (deleted)</i>, and their ideas and planned gifts go.</p>
+    <h2 ${hid('Givers')}>Givers</h2><p>Users or groups here who plan it together, a group’s members while they’re in it. Every giver reads and changes the plan and its gifts, adds or removes givers, and may delete the plan. Whoever makes a plan is its first giver, and the last giver can’t leave. Access follows the plan: a giver who leaves it no longer sees its gifts, their own among them. Leaving asks first, naming the gifts of yours in it; take any you want to keep out of the plan before you leave. A receiver is never a giver: a receiver’s own user is refused, and a group holding a receiver counts only its other members, as its chip says. Givers take the place of sharing: a gift plan has no Share.</p>
     <h2 ${hid('Budget')}>Budget</h2><p>What the givers mean to spend on the occasion in a year. A budget set in a year holds for the years after until it’s changed. The yearly <i>Gifts</i> line of your budgets is the budgets of the plans you give in: making a plan, when your active budget has a <i>Gifts</i> line of its own, asks whether to take it out, so your plans set it from that month.</p>
     <h2 ${hid('Budget per receiver')}>Budget per receiver</h2><p>With several receivers, what is meant for each, within the plan’s budget. Spending shows against both.</p>
     <h2 ${hid('Remind us')}>Remind us</h2><p>How far ahead the occasion reaches its givers’ Dashboards and alerts them.</p>
@@ -4067,6 +4074,8 @@ const HELP_ALIAS = {
   giftPlanRefused: 'gifts',
   giftPlanNew: 'gifts',
   giftPlanGiftsLine: 'gifts',
+  giftPlanLeave: 'gifts',
+  personInPlan: 'gifts',
   giftPlanDelete: 'gifts',
   giftInPlan: 'gifts',
   giftNotMaker: 'gifts',
@@ -4625,6 +4634,8 @@ const MOCK_DIALOGS= [
   ['giftPlanRefused', 'Gift plan: a receiver’s own user chosen as a giver (refused)'],
   ['giftPlanNew', 'New gift plan (custom occasion: its only giver can’t leave)'],
   ['giftPlanGiftsLine', 'New gift plan: take the active budget’s own Gifts line out?'],
+  ['giftPlanLeave', 'A giver leaving a plan with a gift of theirs in it (asks first)'],
+  ['personInPlan', 'New person over the plan dialog (saved with the plan)'],
   ['giftPlanDelete', 'Delete a gift plan (its gifts go with it)'],
   ['relationship', 'Add a relationship'],
   ['gift', 'Gift (direct: any people, any occasion)'],

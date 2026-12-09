@@ -229,7 +229,9 @@
        only once both have birth years and they differ, so the two can be told apart. The
        dialog asks on any match; Save refuses only a person, added or changed, who can't be
        told apart from one here of that name (either birth year missing, or the same): at
-       the name, or at the birth year once marked a different person. A user renamed, in
+       the name, or at the birth year once marked a different person. A person added from a
+       gift plan's dialog, as one of its receivers, is part of the plan's draft: saved with
+       the plan in its one Save, and gone if the plan is cancelled (S7.7.1). A user renamed, in
        Profile or Edit user, to the name of someone else here is refused at the name.
     4. **A relationship** joins two people from a date (optional) to a later date (empty
        while it holds), holding up to, not on, that end date: *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
