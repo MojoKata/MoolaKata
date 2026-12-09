@@ -399,7 +399,12 @@ def _copy(c: copies.Copy, choice: str, master_key: bytes, old: bytes, new: bytes
         held = master.unwrap(master_key, c.ring)  # this phrase, an earlier data key
     else:
         return f"left: needs the phrase of {master.fingerprint(c.ring.master_id)}"
-    copies.reencrypt_with(c, held, new, master_key)
+    try:
+        copies.reencrypt_with(c, held, new, master_key)
+    except WrongKey:
+        # Never fatal, as a receipt or a secret under neither key isn't: the copy stays as it
+        # is, and the report says so.
+        return "left: its database doesn't open under its keyring"
     return "re-encrypted"
 
 

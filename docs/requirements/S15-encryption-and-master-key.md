@@ -279,9 +279,12 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       directory while it runs): it checks the backup as `db verify-backup` does, refuses one
       from a newer release, and moves what it replaces (the database, its keyring and the
       linked copies) aside into `before-restore-<time>/` in the data directory rather than
-      deleting it. The receipt files stay where they are: when they don't open with the
-      backup's data key (a re-encryption since the backup), the restore re-wraps them from the
-      replaced keyring's key to the backup's, a journaled step as a re-encryption's is
+      deleting it. A re-encryption the replaced database had pending goes with it, its
+      journal and keyrings, and the folder's keyring is the one its database is under, so it
+      opens, is listed and is re-encrypted like any copy. The receipt files stay where they
+      are: when they don't open with the backup's data key (a re-encryption since the backup,
+      or one pending past them), the restore re-wraps them from the key they are under to the
+      backup's, a journaled step as a re-encryption's is
       (S15.7.2), asking for the replaced keyring's phrase when it is another. A backup made
       under an earlier phrase restores under that phrase: the restore names its fingerprint,
       says the current phrase will no longer unlock the server, and asks before going on. At
@@ -349,7 +352,8 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       `keyring.next` that the journal doesn't explain is set aside, never deleted, and listed
       among the copies on the host. A receipt or a secret that opens under neither key, or a
       receipt damaged past its first part, is set aside and reported in Settings › Key
-      storage, never fatal; the log names it. It is
+      storage, never fatal; the log names it. A copy whose database opens under neither its
+      keyring's key nor the new one is left as it is and reported the same way. It is
       for when **the data key may have been read**: a memory dump or a debugging session on the
       live server, and **any leak of the recovery phrase** (S15.8.1), since a leaked phrase
       opens the data key in every copy it could have been taken with. It closes nothing made

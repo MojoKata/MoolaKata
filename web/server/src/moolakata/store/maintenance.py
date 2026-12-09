@@ -445,11 +445,36 @@ def _copy_in(config: Config, backup_path: Path, master_key: bytes, now, confirm)
     for name in RESTORED:
         if (config.data_dir / name).exists():
             os.replace(config.data_dir / name, aside / name)
+    _keyring_its_database_is_under(aside)
     shutil.copy2(db, config.db_path)
     shutil.copy2(ring_path, config.keyring_path)
     for p in (config.db_path, config.keyring_path):
         os.chmod(p, 0o600)
     return aside
+
+
+def _pending_steps(aside: Path) -> dict | None:
+    """The steps of the re-encryption the replaced database had pending, when it had one."""
+    try:
+        steps = json.loads((aside / "reencrypt.json").read_text())["steps"]
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+    return steps if isinstance(steps, dict) else None
+
+
+def _keyring_its_database_is_under(aside: Path) -> None:
+    """A re-encryption pending past its re-keying, before its keyring was put in place, left
+    the database under the run's new data key, wrapped in `keyring.next` alone: the folder set
+    aside takes that keyring as its own and keeps the one it replaced as `keyring.old`, as the
+    run's own keyring step does, so the copy opens, is listed and is re-encrypted by its
+    keyring (S15.6.8, S15.7.2; #844)."""
+    steps = _pending_steps(aside)
+    nxt = aside / "keyring.next"
+    if steps is None or not steps.get("rekeyed") or steps.get("keyring") or not nxt.exists():
+        return
+    if not (aside / "keyring.old").exists():
+        os.replace(aside / "keyring", aside / "keyring.old")
+    os.replace(nxt, aside / "keyring")
 
 
 def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> list[str]:
@@ -466,6 +491,11 @@ def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> lis
     if all(reencrypt.opens(p, target.receipts, p.stem) for p in files):
         return []
     replaced_path = aside / "keyring"
+    steps = _pending_steps(aside)
+    if steps is not None and "receipts" not in steps and (aside / "keyring.old").exists():
+        # The replaced run hadn't re-wrapped the receipt files: they are under the key its
+        # keyring replaced.
+        replaced_path = aside / "keyring.old"
     if not replaced_path.exists():
         return reencrypt.rewrap_files(folder, target.receipts, target.receipts)
     replaced = master.read_keyring(replaced_path)

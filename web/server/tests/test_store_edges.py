@@ -1022,57 +1022,86 @@ def test_each_copy_is_rewritten_left_or_named_by_what_its_keyring_holds(
     }
 
 
-@pytest.mark.parametrize(
-    "stopped_after",
-    [
-        "next",
-        pytest.param(
-            "rekeyed",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="walk: a copy set aside mid-rotation still opens after re-encryption "
-                "(#841, #844)",
-            ),
-        ),
-        "keyring",
-    ],
-)
+@pytest.mark.parametrize("stopped_after", ["next", "rekeyed", "receipts", "keyring"])
 def test_a_copy_set_aside_mid_reencryption_still_opens_after_the_next_one(
-    store, keyed_config, master_key, stopped_after
+    tmp_path, keyed_config, master_key, monkeypatch, stopped_after
 ):
-    """S15.7.2, S15.6.8: a restore while a re-encryption was pending sets the replaced files
-    aside with the run's own (`keyring.next`, `keyring.old`, its journal), at whichever step it
-    stopped: its new data key made, the database re-keyed under it, or the keyring put in
-    place. A later re-encryption leaves that copy opening with this phrase under the data key
-    its keyring holds."""
+    """S15.7.2, S15.6.8 (#841 item 2, #844): a restore while a re-encryption was pending sets
+    the run's files aside with what it replaces, at whichever step the run stopped: its new
+    data key made, the database re-keyed under it, the receipt files re-wrapped, or the
+    keyring put in place. The folder's keyring is the one its database is under, the receipt
+    files come back under the restored key from the key they were under, and a later
+    re-encryption leaves the copy opening with this phrase under the key its keyring holds."""
+    from moolakata.store import copy as copies_db
     from moolakata.store import reencrypt as journaled
+    from moolakata.store.tables.core import Secret
 
+    monkeypatch.chdir(tmp_path)
+    st = _tiny_store(keyed_config, master_key)
+    Secret.create(st.db.engine)
+    try:
+        b = maintenance.backup(keyed_config, st, dt.datetime(2026, 10, 1, tzinfo=dt.UTC))
+    finally:
+        st.db.dispose()
     old_ring = master.read_keyring(keyed_config.keyring_path)
-    new = master.new_data_key()
+    old = st.keys.keys
+    new_key = master.new_data_key()
+    new = master.DataKeys.derive(new_key)
     new_ring = master.wrap(
-        master_key, new, old_ring.master_created, master.now(), old_ring.previous
+        master_key, new_key, old_ring.master_created, master.now(), old_ring.previous
     )
-    steps = {"backup": None, "next": new_ring.data_key_id}
-    if stopped_after != "next":
-        steps.update(rekeyed=True, secrets=[], receipts=[])
-    if stopped_after == "keyring":
-        steps["keyring"] = True
-    aside = keyed_config.data_dir / "before-restore-20261001-000000"
-    aside.mkdir(mode=0o700)
-    under = store.keys.data_key if stopped_after == "next" else new
-    _tiny(aside / "moolakata.db", master.DataKeys.derive(under).sqlcipher_key)
-    if stopped_after == "keyring":
-        master.write_keyring(aside / "keyring", new_ring)
-        master.write_keyring(aside / journaled.OLD, old_ring)
+    steps = {"backup": b.name, "next": new_ring.data_key_id}
+    order = ["rekeyed", "receipts", "keyring"]
+    for step in order[: order.index(stopped_after) + 1] if stopped_after != "next" else []:
+        steps[step] = [] if step == "receipts" else True
+    steps.setdefault("secrets", []) if "rekeyed" in steps else None
+    if "rekeyed" in steps:
+        copies_db.rekey(keyed_config.db_path, old.sqlcipher_key, new.sqlcipher_key)
+    keyed_config.receipts_dir.mkdir(parents=True)
+    _receipt(keyed_config.receipts_dir, new if "receipts" in steps else old, "r1")
+    nxt = journaled.next_keyring(keyed_config)
+    if "keyring" in steps:
+        master.write_keyring(keyed_config.data_dir / journaled.OLD, old_ring)
+        master.write_keyring(keyed_config.keyring_path, new_ring)
     else:
-        master.write_keyring(aside / "keyring", old_ring)
-        master.write_keyring(aside / "keyring.next", new_ring)
-    (aside / journaled.JOURNAL).write_text(json.dumps({"why": "settings", "steps": steps}))
-    store.db.dispose()
-    _journal(keyed_config, {"backup": None})
-    journaled.at_once(keyed_config, master_key, {}, "host")
+        master.write_keyring(nxt, new_ring)
+    _journal(keyed_config, steps)
+
+    aside = maintenance.restore(
+        keyed_config, b, master_key, dt.datetime(2026, 10, 2, 8, 15, 30, tzinfo=dt.UTC)
+    )
+    held = master.unwrap(master_key, master.read_keyring(aside / "keyring"))
+    under = new_key if "rekeyed" in steps else st.keys.data_key
+    assert held == under
+    copy.verify(aside / "moolakata.db", master.DataKeys.derive(held).sqlcipher_key)
+    (listed,) = [c for c in copies.copies(keyed_config) if c.name == aside.name]
+    assert listed.ring.data_key_id == master.data_key_id(under)
+    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", old.receipts, "r1")
+
+    done = journaled.at_once(keyed_config, master_key, {}, "host")
+    # Under the restored data key, the one replaced now, it is rewritten; under the pending
+    # run's, another, it is left (a copy the choices don't name).
+    assert done["copies"][aside.name] == ("left" if "rekeyed" in steps else "re-encrypted")
     held = master.unwrap(master_key, master.read_keyring(aside / "keyring"))
     copy.verify(aside / "moolakata.db", master.DataKeys.derive(held).sqlcipher_key)
+
+
+def test_a_copy_whose_database_opens_under_neither_key_is_left_and_the_run_goes_on(
+    store, keyed_config, master_key
+):
+    """S15.7.2 (#844): a copy whose database opens under neither its keyring's key nor the new
+    one is left as it is, its keyring untouched, and reported; the run goes on past it, as it
+    does past a receipt or a secret under neither key."""
+    from moolakata.store import reencrypt as journaled
+
+    folder = _folder_copy(keyed_config, "moolakata-20261001-000000")
+    _tiny(folder / "moolakata.db", master.DataKeys.derive(master.new_data_key()).sqlcipher_key)
+    before = (folder / "keyring").read_bytes()
+    store.db.dispose()
+    done = journaled.at_once(keyed_config, master_key, {folder.name: "reencrypt"}, "host")
+    assert done["copies"][folder.name] == "left: its database doesn't open under its keyring"
+    assert (folder / "keyring").read_bytes() == before
+    assert sorted(p.name for p in folder.iterdir()) == ["keyring", "moolakata.db"]
 
 
 def test_a_run_stopped_among_the_copies_redoes_none_already_done(
