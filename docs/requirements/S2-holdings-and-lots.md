@@ -72,8 +72,9 @@
       one of its transactions, undoes it whole. One read from a broker's file is its
       transaction alone.
 5. **Dividends and interest**: qualified and ordinary dividends, reinvestment (the income
-   plus a buy: interest reinvested, a sweep's or a money market's, is interest, and any other
-   income a dividend), and capital-gain distributions, with the classification the 1099 will use. A
+   plus a buy: a sweep's income reinvested is interest, as a bank money market account's is,
+   and any other income a dividend, a money market fund's an ordinary one), and capital-gain
+   distributions, with the classification the 1099 will use. A
    capital-gain distribution is an investing account's alone: only a fund pays one, into the
    account that holds it.
    1. **A reinvestment's income** is its income row, counted once; the buy carries none.

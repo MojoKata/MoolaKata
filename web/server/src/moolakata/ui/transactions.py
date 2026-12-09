@@ -1502,8 +1502,9 @@ def _reinvested(ctx, t: Transaction) -> None:
     """A typed reinvestment is its income plus the buy (S2.5), kept as the one action typed
     (S2.4.8): its income row, cash in, of its day, holding and dividend type, made with it and
     changed with it, so its cash nets to none; gone once it is no longer a reinvestment.
-    Interest reinvested, a sweep's or a money market's, is interest. One read from a broker's
-    file is its transaction alone: the file brings its income."""
+    A sweep's income reinvested is interest; a money market fund's, as any other fund's, a
+    dividend. One read from a broker's file is its transaction alone: the file brings its
+    income."""
     s = ctx.s
     income = _income_of(s, t)
     if t.kind != "reinvest" or t.importId is not None:
@@ -1516,7 +1517,7 @@ def _reinvested(ctx, t: Transaction) -> None:
         # would be income below none (R3.11).
         raise refuse("amount", "amount-sign", "A reinvestment is money out: a negative amount.")
     inst = s.get(Instrument, t.instrumentId) if t.instrumentId else None
-    interest = inst is not None and inst.instrumentClass in ("cash", "money-market")
+    interest = inst is not None and inst.instrumentClass == "cash"
     if income is None:
         income = Transaction(
             id=ids.new_id("Txn"),

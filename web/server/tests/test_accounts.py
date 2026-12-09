@@ -1625,11 +1625,6 @@ def test_a_typed_reinvestment_untyped_is_an_untyped_dividend_and_a_sweeps_is_int
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: a money market fund's reinvested income is an ordinary dividend, not"
-    " interest (#842)",
-)
 def test_a_money_market_funds_reinvested_income_is_an_ordinary_dividend(server):
     """S2.5 (#842 item 2): a money market fund's reinvested income is a dividend, an ordinary
     one; only a bank money market account's or a sweep's is interest."""
