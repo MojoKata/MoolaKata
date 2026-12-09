@@ -1112,6 +1112,37 @@ def test_a_signed_in_requests_log_line_names_its_user(admin_client, server, capl
     assert line.split()[:4] == ["GET", "/ui/api/session", "200", admin]
 
 
+def test_a_route_that_raises_is_logged_with_the_500_its_client_gets(caplog):
+    """S13.7.9: a request's line carries the status its client got. A route that raises before
+    answering gets errors.on_error's 500 (sent outside the access log), so its line says 500;
+    one that raises after its answer began keeps that answer's status. The error goes on to
+    the handler either way."""
+    import asyncio
+
+    from moolakata.middleware import AccessLog
+
+    def app(started: bool):
+        async def run(scope, receive, send):
+            if started:
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+            raise RuntimeError("boom")
+
+        return run
+
+    async def send(message):
+        pass
+
+    lines = []
+    for started in (False, True):
+        scope = {"type": "http", "method": "GET", "path": "/ui/api/x", "state": {}}
+        caplog.clear()
+        with caplog.at_level("INFO", logger="moolakata.access"), pytest.raises(RuntimeError):
+            asyncio.run(AccessLog(app(started))(scope, None, send))
+        [line] = [r.getMessage() for r in caplog.records if r.name == "moolakata.access"]
+        lines.append(line.split()[:4])
+    assert lines == [["GET", "/ui/api/x", "500", "-"], ["GET", "/ui/api/x", "200", "-"]]
+
+
 def _cookie(token, app_headers=((b"content-type", b"application/json"),)):
     """One response through SessionCookie with the route having asked for `token` (None: no
     change): the response's headers, and its Set-Cookie split into the cookie's name and

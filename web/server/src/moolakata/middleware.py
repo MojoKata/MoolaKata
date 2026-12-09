@@ -434,6 +434,11 @@ class AccessLog:
 
         try:
             await self.app(scope, receive, wrapped)
+        except Exception:
+            # A route that raised before answering: the client gets errors.on_error's 500,
+            # sent from outside this middleware, so the line says so (S13.7.9).
+            status = status or 500
+            raise
         finally:
             user = scope.get("state", {}).get("user_id", "-")
             log.info(
