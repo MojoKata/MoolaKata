@@ -15,6 +15,7 @@ from ..projections import taxtables
 from ..said import Said, esc, said, words
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
+from ..store.entities.education import Person
 from ..store.entities.taxes import (
     Filing,
     TaxBook,
@@ -419,4 +420,16 @@ def carryover(s: Session, book: TaxBook) -> tuple[Decimal, Decimal, bool]:
 
 
 def names(s: Session, ids: list[str]) -> dict[str, str]:
-    return {u.id: u.displayName for u in s.scalars(select(User).where(User.id.in_(ids)))}
+    """Each user's name, whether or not the reader still reads the user (one made inactive): a
+    book the reader sees names whoever it names (R3.14), and only the name is read."""
+    stmt = select(User.id, User.displayName).where(User.id.in_(ids))
+    return dict(s.execute(scoping.unscoped(stmt, "the users a tax book names (R3.14)")).all())
+
+
+def sexes(s: Session, ids: list[str]) -> dict[str, str]:
+    """Each user's sex, which a couple is named by (S10.10.7), however the reader reaches them."""
+    stmt = select(User.id, Person.sex).join(Person, Person.id == User.personId)
+    stmt = stmt.where(User.id.in_(ids))
+    return dict(
+        s.execute(scoping.unscoped(stmt, "the order a tax book's filers are named in")).all()
+    )

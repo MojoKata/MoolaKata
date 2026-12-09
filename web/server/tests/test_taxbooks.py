@@ -752,11 +752,6 @@ def test_a_book_lists_both_filers_once_one_is_made_inactive(server, couple):
     assert [f["accepted"] for f in row["filers"]] == [True, True]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a filer made inactive is named '?' on their book to the other filer"
-    " (#836)",
-)
 def test_a_filer_made_inactive_keeps_their_name_on_the_book(server, couple):
     # R3.14: an inactive user is left out of new choices, never out of a record that names
     # them, and it shows their name.

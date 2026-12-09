@@ -85,13 +85,11 @@ class BookRow(Model):
 def _filers(s, b: TaxBook) -> list[Filer]:
     """The book's filers as they are named (S10.10.7): by (sex, name), men first."""
     fs = books.filers(s, b)
+    # By name and sex though a filer is made inactive since (R3.14).
     nm = books.names(s, [f.userId for f in fs])
-    sex = {f.userId: getattr(people.of_user(s, f.userId), "sex", "") for f in fs}
-    fs = sorted(fs, key=lambda f: order.couple_key(sex[f.userId], nm.get(f.userId, "?")))
-    return [
-        Filer(id=f.userId, name=nm.get(f.userId, "?"), accepted=f.acceptedAt is not None)
-        for f in fs
-    ]
+    sex = books.sexes(s, [f.userId for f in fs])
+    fs = sorted(fs, key=lambda f: order.couple_key(sex[f.userId], nm[f.userId]))
+    return [Filer(id=f.userId, name=nm[f.userId], accepted=f.acceptedAt is not None) for f in fs]
 
 
 def _book_label(s, b: TaxBook, fs: list[Filer]) -> str:
