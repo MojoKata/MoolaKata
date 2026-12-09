@@ -730,7 +730,7 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
                 more = int(nxt.get("more") or 0)
         receive.fetch_missing(srv, link_id, tried)
     mine = serve.change_for(srv, link_id, int(out.get("have") or 0), bool(out.get("wantFull")))
-    taken = not mine  # the peer has all this side has
+    took = 0  # the parts the peer took, oldest first
     for part in mine:
         for fid in part.get("fetch") or []:
             try:
@@ -742,10 +742,12 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
         answer = call(srv, link_id, "/link/v1/deliver", {"change": part})
         if answer.get("have") != part.get("seq"):
             break  # the peer missed one: its next exchange asks again
-        taken = True
-    if taken:
+        took += 1
+    if took or not mine:  # it took some, or has all this side has
         _taken(srv, link_id)
-    if mine:
+    if took:
+        # Nothing counts as sent until the peer has it (S11.4): its first part names the
+        # change's items (S11.8).
         _served(srv, link_id, mine[0])
 
 

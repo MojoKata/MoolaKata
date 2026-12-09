@@ -1231,6 +1231,25 @@ def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monk
     assert _served(server, before) == [(None, "link", link_id, True, 1)]
 
 
+def test_a_first_part_the_peer_missed_is_never_recorded_as_sent(server, peer, monkeypatch):
+    """S11.4, S11.8: nothing counts as sent until the peer has it: a first part it missed
+    stops the sending there, says nothing went, and leaves its refusal standing."""
+    link_id = _link(server, peerRefusal="it refused")
+    _apply(server, link_id, [KIM])
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    acct = make(jane, "Acct", name="Brokerage", type="brokerage").json()
+    kim = _remote_users(server, link_id)["u1"]["id"]
+    assert share(jane, "account", acct["id"], users={kim: "read"}).status_code == 200
+    monkeypatch.setattr(serve, "PART_BYTES", 1)
+    before = _activity_ids(server)
+    peer.answer = _pulled(_answer(), [], took=lambda seq: 0)  # it took none
+    manage.exchange(server, link_id)
+    assert _after_exchange(peer) == [("/link/v1/deliver", {"seq": 1, "full": False})]
+    assert _row(server, link_id).peerRefusal == "it refused"
+    assert _served(server, before) == []
+
+
 # ---------- what an exchange sends, and says it sent (S11.4, S11.8, link-protocol.md §4.3)
 
 
