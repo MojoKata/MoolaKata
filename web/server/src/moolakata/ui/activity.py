@@ -71,7 +71,7 @@ TEXT = {
     "db.backup": "A backup was made on the host ({name})",
     "db.verify-backup": "A backup was checked on the host ({name})",
     "db.restore": "A backup was restored on the host ({name})",
-    "db.restore-checked": "After the restore: {receipts} receipts and {secrets} secrets don't open",
+    "db.restore-checked": "After the restore: {receipts} and {secrets} don't open",
     "connector.confirmed": "{actor} confirmed the connector's pairing",
     "connector.address-changed": "The connector reports from a new address ({from} → {to})",
     "connector.address-accepted": "{actor} accepted the connector's new address ({to})",
@@ -224,8 +224,13 @@ def _fields(detail: dict) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
+def _count(n: int, noun: str) -> str:
+    """A count and its noun, one of it said singular."""
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
 def _txns(n: int, adjective: str = "") -> str:
-    return f"{n} {adjective}transaction" + ("" if n == 1 else "s")
+    return _count(n, f"{adjective}transaction")
 
 
 def _children(rows: list[dict]) -> str:
@@ -264,6 +269,9 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "tool": lambda: detail["tool"].replace("_", " "),
         "why": lambda: detail["why"],
         "files": lambda: f"{detail['files']:,}",
+        "key": lambda: detail["key"],
+        "receipts": lambda: _count(detail["receipts"], "receipt"),
+        "secrets": lambda: _count(detail["secrets"], "secret"),
         "shares": lambda: (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
         "children": lambda: _children(detail.get("children") or []),
     }

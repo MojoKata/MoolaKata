@@ -7,7 +7,7 @@ import json
 import pytest
 
 from moolakata.store.entities.core import Activity
-from moolakata.ui.activity import render
+from moolakata.ui.activity import TEXT, render
 
 NAMES = {("user", "usr_jane"): "Jane", ("account", "acc_1"): "Checking"}
 
@@ -139,6 +139,42 @@ def test_an_unlock_names_the_master_keys_fingerprint():
 def test_a_kind_without_words_reads_as_its_actor_and_kind():
     """An entry of a kind with no words of its own still says who and what."""
     assert _entry("ledger.mended", actor="usr_jane") == "Jane: ledger.mended"
+
+
+# What every writer of a kind records, by key, for the kinds whose words name it.
+RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "fingerprint": "ab12",
+            "from": "Food", "to": "Groceries", "name": "Rent", "tool": "list_accounts",
+            "why": "restart", "files": 1200, "key": "cd34", "receipts": 2, "secrets": 1,
+            "subject": "Welcome"}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", sorted(TEXT))
+def test_every_kinds_words_are_filled_from_what_its_entry_records(kind):
+    """An Activity list holding an entry of any kind is answered (S10.8): each value a kind's
+    words name is worked out from what its writers record, none left unfilled."""
+    got = _entry(kind, actor="usr_jane", kind_of="account", about="acc_1", **RECORDED)
+    assert got and "{" not in got
+
+
+@pytest.mark.parametrize(
+    ("receipts", "secrets", "said"),
+    [
+        (0, 0, "0 receipts and 0 secrets"),
+        (1, 1, "1 receipt and 1 secret"),
+        (2, 3, "2 receipts and 3 secrets"),
+    ],
+)
+def test_a_restores_check_says_how_many_receipts_and_secrets_dont_open(receipts, secrets, said):
+    """S15.6.8: the unlock after a restore records how many receipts and secrets it can't
+    open, each count with its noun, one said singular (GH #832)."""
+    got = _entry("db.restore-checked", receipts=receipts, secrets=secrets, setAside=0)
+    assert got == f"After the restore: {said} don't open"
+
+
+def test_a_forgotten_previous_key_is_named_by_its_fingerprint():
+    """S15.7.1.4: forgetting the previous key names it by the fingerprint recorded (GH #857)."""
+    got = _entry("keys.previous-forgotten", actor="usr_jane", key="cd34 ef56")
+    assert got == "Jane forgot the previous key cd34 ef56"
 
 
 @pytest.mark.xfail(
