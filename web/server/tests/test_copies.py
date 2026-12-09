@@ -210,7 +210,7 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
         s.get(Link, link_id).state = "pending"
     assert refused(copies.make_key, link_id, jane_id) == (
         "link-not-active",
-        "Only an active link's copy has an access key.",
+        "Only an active or paused link's copy has an access key.",
     )
     not_named = ("not-named", "Nothing from this household is shared with you.")
     assert refused(copies.unlock, link_id, john_id, "words") == not_named

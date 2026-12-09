@@ -35,7 +35,7 @@ def make_key(srv, link_id: str, by: str) -> list[str]:
     with srv.db.read(unscoped="links.copies: make key") as s:
         link = _link(s, link_id)
         if link.state not in ("active", "paused"):
-            raise CopyError("link-not-active", "Only an active link's copy has an access key.")
+            raise CopyError("link-not-active", "Only an active or paused link's copy has an access key.")
         if link.copyPublicKey:
             raise CopyError(
                 "key-exists", "This copy has its access key. Reset copy makes a new one."

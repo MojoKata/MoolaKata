@@ -487,5 +487,5 @@ def test_an_access_key_is_refused_for_a_link_not_there_with_one_or_not_active(
     assert refused(pending) == (
         422,
         "link-not-active",
-        "Only an active link's copy has an access key.",
+        "Only an active or paused link's copy has an access key.",
     )

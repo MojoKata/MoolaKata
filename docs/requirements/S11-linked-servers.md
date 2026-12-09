@@ -255,7 +255,7 @@ preparer.
       **12 words** from the BIP39 English word list (the last word carries a checksum). The
       words are the copy's **access key**.
       1. **Made by the receiving admin**, when the link's first share arrives: Settings ›
-         Linked Servers › **Create the access key**. The server makes the copy key, shows the
+         Linked Servers › **Create the access key**, on an active or a paused link. The server makes the copy key, shows the
          words once, and asks the admin to confirm they have saved them, typically in the
          household's password manager, where the people the shares name can reach them. The
          receiving admin is trusted with the copy: holding the words, they could open it, as
