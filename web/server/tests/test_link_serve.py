@@ -405,9 +405,8 @@ def _upload(jane, name: str, data: bytes) -> dict:
 
 def _stated(got: list[dict], want: list[dict]) -> list[dict]:
     """Each file sent, by id, as far as the test states it, its meta too: a key it doesn't
-    state isn't pinned. A file crosses with no type, the receiver finding it from the bytes
-    (link-protocol.md §4.4; See GH #829), and a document's meta holds no amount, document or
-    transaction (the owner's walk, See GH #839), while the code still sends them."""
+    state isn't pinned. A document's meta holds no amount, document or transaction (the
+    owner's walk, See GH #839), while the code still sends them."""
     want = sorted(want, key=lambda f: f["id"])
     out = []
     for f, w in zip(sorted(got, key=lambda f: f["id"]), want, strict=True):
@@ -497,6 +496,23 @@ def test_a_receipts_thumbnail_crosses_named_as_the_webp_it_is(server, jane):
     saved(attach(jane, receipt, a["id"], "account"))
     (sent,) = serve.receipt_files(server, a["id"])
     assert sent["thumbnail"].startswith("data:image/webp;base64,")
+
+
+def test_a_file_crosses_with_no_type_the_receiver_finds_that_from_its_bytes(server, jane):
+    """link-protocol.md §4.4: a change's files carry their id, item, length, hash, thumbnail
+    and what was read from them, but no type."""
+    from test_receipts import png
+
+    from moolakata.links import serve
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))  # fmt: skip
+    saved(attach(jane, _receipt(jane, 0), a["id"], "account"))
+    book = _made(make(jane, "TaxBk", year=2025, filers=[me]))["id"]
+    _filed(jane, book, "W-2", "Acme Corp", _upload(jane, "w2.png", png(color=(2, 30, 30)))["id"])
+    for (f,) in (serve.receipt_files(server, a["id"]), serve.document_files(server, book)):
+        assert set(f) == {"id", "itemId", "length", "sha256", "thumbnail", "meta"}
 
 
 def _filed(jane, book_id: str, form: str, issuer: str | None, receipt: str | None) -> str:

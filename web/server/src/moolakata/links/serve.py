@@ -320,7 +320,6 @@ def receipt_files(srv, account_id: str) -> list[dict]:
             out[r.id] = {
                 "id": r.id,
                 "itemId": account_id,
-                "contentType": r.mediaType,
                 "length": r.size,
                 "sha256": r.sha256,
                 "thumbnail": _thumbnail(r),
@@ -357,7 +356,6 @@ def document_files(srv, book_id: str) -> list[dict]:
             out[r.id] = {
                 "id": r.id,
                 "itemId": book_id,
-                "contentType": r.mediaType,
                 "length": r.size,
                 "sha256": r.sha256,
                 "thumbnail": _thumbnail(r),
