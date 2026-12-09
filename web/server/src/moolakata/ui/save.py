@@ -284,7 +284,7 @@ def _may(ctx: Ctx, table, rule: Creates, fields: dict) -> None:
         # A key not sent, or not an id of its table, is the record's own checks' to refuse.
         if parent is None or not isinstance(item_id, str):
             return
-        if not ids.is_id(item_id, parent.info.get("prefix", "")):
+        if not ids.is_id(item_id, parent.info["prefix"]):
             return
         entity = access.entity_of_table(parent.name)
         held = access.perms(ctx.s, entity, item_id, ctx.caller.id)

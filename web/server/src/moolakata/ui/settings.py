@@ -11,7 +11,7 @@ from pydantic import Field
 from sqlalchemy import false, func, select, text
 
 from .. import activity, clock, settings, timezones
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..store import scoping
 from ..store.entities.core import Setting
 from . import save
@@ -249,8 +249,7 @@ def _settings_after(ctx) -> None:
         # At the key this save changed: sign-up turned on, or what it needs taken away.
         key = next(k for k in ("signupEnabled", *missing) if k in notes["ids"])
         message = "Sign-up sends links by email: set up SMTP and the public URL first."
-        error = FieldError(key, "signup-needs-email", message, notes["ids"][key])
-        raise Problem(422, "signup-needs-email", message, [error])
+        refuse_all([FieldError(key, "signup-needs-email", message, notes["ids"][key])])
     from ..store.repos import secrets as secret_repo
 
     cleared = []
@@ -286,8 +285,7 @@ def _sign_in_needs_tls(s, notes: dict) -> None:
     if key is None:
         return
     message = "Sign-in needs STARTTLS or TLS."
-    error = FieldError(key, "sign-in-needs-tls", message, notes["ids"][key])
-    raise Problem(422, "sign-in-needs-tls", message, [error])
+    refuse_all([FieldError(key, "sign-in-needs-tls", message, notes["ids"][key])])
 
 
 def _setting_delete(ctx, row: Setting) -> None:
@@ -607,9 +605,7 @@ def _queue(s, srv) -> ReadingQueue:
         reading=counts.get("reading", 0),
         failed=counts.get("failed", 0),
         read=counts.get("read", 0),
-        lastRun=dt.datetime.fromisoformat(last).replace(tzinfo=dt.UTC)
-        if isinstance(last, str)
-        else last,
+        lastRun=last,
     )
 
 

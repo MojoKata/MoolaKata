@@ -49,11 +49,11 @@ def _quantity_in(v: Any) -> Decimal:
 
 
 def _money_out(d: Decimal) -> str:
-    return exactjson.mark(money.money_str(d) or "0")
+    return exactjson.mark(money.money_str(d))
 
 
 def _quantity_out(d: Decimal) -> str:
-    return exactjson.mark(exactjson.text(Decimal(money.quantity_str(d) or "0")))
+    return exactjson.mark(exactjson.text(Decimal(money.quantity_str(d))))
 
 
 # Exact numbers in JSON (S13.8.2): read from a number (or a decimal string, as a form field

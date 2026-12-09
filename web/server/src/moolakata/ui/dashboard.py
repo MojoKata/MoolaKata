@@ -295,7 +295,7 @@ def _attention(
             continue
         for f in taxbooks.filings(s, b):
             if taxbooks.overdue(f, today):
-                where = "Federal" if f.jurisdiction == "federal" else (f.place or "A")
+                where = "Federal" if f.jurisdiction == "federal" else f.place
                 out.append(
                     Attention(
                         kind="filing-overdue",

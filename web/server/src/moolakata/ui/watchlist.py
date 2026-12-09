@@ -29,6 +29,9 @@ router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["watchlist"])
 WATCHABLE = frozenset({"equity", "etf", "mutual-fund", "crypto", "metal"})
 SPARK_DAYS = 30
 CENT = Decimal("0.01")
+# How far before a year back the close history reaches to find the close a year back (S4.3):
+# a window chosen here, no requirement's.
+CLOSE_REACH = dt.timedelta(days=10)
 
 
 class WatchedOut(Model):
@@ -97,7 +100,7 @@ def rows(s, user_id: str, words: dict) -> list[WatchedOut]:
     insts = {i.id: i for i in s.scalars(select(Instrument).where(Instrument.id.in_(ids)))}
     now, today = clock.now(), clock.today()
     year_ago = today - dt.timedelta(days=365)
-    history = pricing.close_history(s, ids, year_ago - dt.timedelta(days=10), today)
+    history = pricing.close_history(s, ids, year_ago - CLOSE_REACH, today)
     kept = quoting.stored(s, ids)
     every = quoting.interval(s)
     shut = quoting.shut_days(s, words)
