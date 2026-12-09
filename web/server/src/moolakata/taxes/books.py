@@ -52,6 +52,9 @@ def get(s: Session, user_id: str, book_id: str, need: str = "read") -> tuple[Tax
         raise Problem(404, "not-found", "Not found")
     want = {"read": None, "write": "writable"}.get(need, need)
     if want is not None and not getattr(p, want):
+        if want == "deletable":
+            # A helper with write changes it, yet only its filers delete it (S8.14.3).
+            raise Problem(403, "filers-only", "Only its filers delete a tax book.")
         raise Problem(403, "read-only", "This tax book is shared with you to read.")
     return b, p
 
