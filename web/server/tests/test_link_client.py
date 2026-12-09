@@ -299,6 +299,20 @@ def test_a_signed_refusal_without_a_code_in_shape_is_refused_in_this_servers_wor
     )
 
 
+@pytest.mark.parametrize("status", [200, 409])
+def test_a_signed_answer_that_isnt_json_is_a_refusal_in_this_servers_words(linked, status):
+    # link-protocol.md §1.4: bodies are JSON; a signed one that isn't is the peer not answering
+    # as a MoolaKata server does, a LinkError its link records, never a fault here.
+    srv, answer = linked
+    answer(status, b"oops")
+    with pytest.raises(client.LinkError) as e:
+        client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
+    assert (e.value.code, e.value.message) == (
+        "not-moolakata",
+        "https://peer.test answered with a body that isn't JSON.",
+    )
+
+
 def test_a_signed_answer_with_no_body_is_one_with_no_fields(linked):
     srv, answer = linked
     answer(200, b"")

@@ -244,10 +244,19 @@ def call(
         raise LinkError(e.code, e.message) from None
     if seen is not None and (key := net.presented(r)):
         seen.append(key)
-    out = exactjson.loads(content) if content else {}
+    out = _json(address, content)
     if r.status_code >= 400:
         raise _refused(address, path, r.status_code, out)
     return out
+
+
+def _json(address: str, content: bytes):
+    """A signed answer's body: JSON, else the peer doesn't answer as a MoolaKata server does, a
+    refusal like any other, recorded on its link (link-protocol.md §1.4)."""
+    try:
+        return exactjson.loads(content) if content else {}
+    except ValueError:
+        raise LinkError("not-moolakata", f"{address} answered with a body that isn't JSON.") from None
 
 
 def _refused(address: str, path: str, status: int, out) -> LinkError:
@@ -343,4 +352,4 @@ def send_file(srv, address: str, peer_key: bytes, file_id: str, path, digest: st
     except signing.Refused as e:
         raise LinkError(e.code, e.message) from None
     if r.status_code >= 400:
-        raise _refused(address, call_path, r.status_code, exactjson.loads(r.content or b"{}"))
+        raise _refused(address, call_path, r.status_code, _json(address, r.content))
