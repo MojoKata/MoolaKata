@@ -388,7 +388,9 @@ def _option_reviews(s: Session, rows: list[Row], accounts: list[Account], insts)
                     "stock-bought",
                 )
         else:
-            # The stock bought back through an option: a put assigned, a call exercised.
+            # The stock bought back through an option: a put assigned, a call exercised. A
+            # short sale's own cover closes it, never replaces it (S3.8.2), though a call
+            # exercised bought it.
             ends = select(Transaction.id).where(Transaction.kind.in_(("assign", "exercise")))
             hit, rule = (
                 first(
@@ -396,6 +398,7 @@ def _option_reviews(s: Session, rows: list[Row], accounts: list[Account], insts)
                     Transaction.instrumentId == inst.id,
                     Transaction.kind == "buy",
                     Transaction.optionTransactionId.in_(ends),
+                    *((Transaction.id != r.saleId,) if r.saleId else ()),
                 ),
                 "through-option",
             )

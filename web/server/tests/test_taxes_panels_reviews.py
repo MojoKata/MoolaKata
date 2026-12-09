@@ -8,7 +8,6 @@ import datetime as dt
 from decimal import Decimal as D
 from types import SimpleNamespace
 
-import pytest
 from sqlalchemy import text
 from test_accounts import add, new_account
 from test_taxpanels import book, trade
@@ -158,11 +157,6 @@ def test_another_accounts_call_assigned_that_day_is_not_the_option_that_opened_a
     assert rules(got) == [(("option",), d(2026, 8, 20), "Brokerage")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a short covered through a call exercised is flagged with its own cover"
-    " (#854)",
-)
 def test_a_short_covered_through_a_call_exercised_is_not_its_own_replacement(db):  # noqa: F811
     """S3.8.2, S3.8.5.4: a short sale's loss closed by shares a call exercised bought: those
     shares close it, never replace it, and the call whose exercise made the cover is the trade
