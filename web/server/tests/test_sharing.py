@@ -452,9 +452,7 @@ def test_the_share_dialog_lists_the_active_people_and_groups_by_name_each_with_i
             version=john["version"],
         ),
     ]
-    # The built-in Admins group isn't offered (#840): its own test pins that.
-    groups = [(g["name"], g["allow"], g["members"], g["shareId"]) for g in v["groups"]
-              if g["name"] != "Admins"]  # fmt: skip
+    groups = [(g["name"], g["allow"], g["members"], g["shareId"]) for g in v["groups"]]
     assert groups == [
         ("Alpha", "write", 0, empty["id"]),
         ("Zed", "read", 1, zed_share["id"]),
@@ -478,9 +476,9 @@ def test_share_these_accounts_too_gives_a_group_what_each_member_cant_see():
     assert [(x.groupId, x.userId, x.accountIds) for x in got] == [("hh", None, ["a", "b", "c"])]
 
 
-@pytest.mark.xfail(strict=True, reason="walk: the built-in Admins group isn't offered (#840)")
 def test_the_share_dialog_offers_no_admins_group(server):
-    """S10.4: the built-in Admins group is not among the groups the Share dialog offers."""
+    """S10.4: the built-in Admins group is not among the groups the Share dialog offers
+    (GH #840)."""
     _, c = setup(server)
     a = new_account(c["jane"])
     v = c["jane"].get(f"/ui/api/shares/account/{a['id']}").json()

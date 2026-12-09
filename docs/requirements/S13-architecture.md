@@ -124,7 +124,8 @@
       and at every change of privilege (two-step passed, made admin), so a token from before
       sign-in never works after it. Idle lifetime 8 hours and absolute 30 days by default
       (Settings › Sign-In and Sessions). Signing out, a password change and deactivation end
-      every session of that user at once. The cookie's `Max-Age` is the absolute lifetime, so
+      every session of that user at once; a request already running is answered as it began,
+      and the next is refused (401). The cookie's `Max-Age` is the absolute lifetime, so
       a browser restart keeps the session. After a password change, the browser that made it
       gets a new session; accepting an invitation signs in, and a reset does not. The new
       token at a change of privilege starts its own absolute lifetime.
