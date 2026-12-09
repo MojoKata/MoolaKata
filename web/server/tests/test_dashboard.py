@@ -271,27 +271,17 @@ def _listed_to_categorise(c) -> list[str]:
     return sorted(t["payee"] for t in r.json()["items"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: To categorise counts only deposits and withdrawals, while the list "
-    "it links to (S7.3.1) holds interest and every other kind left without a category (#852)",
-)
 def test_to_categorise_counts_interest_left_without_a_category_as_its_list_does(jane):
     """S7.3.1, S12.2.1: the Dashboard's count is of what its link lists: interest left
-    without a category is to categorise as a withdrawal is."""
+    without a category is to categorise as a withdrawal is (GH #852)."""
     bank = new_account(jane, openingBalance="1000.00", openingDate="2026-01-01")
     add(jane, bank["id"], "1.25", "2026-09-01", kind="interest", payee="Interest paid")
     assert _listed_to_categorise(jane) == ["Interest paid"]
     assert [a["count"] for a in _kinds(jane, "uncategorised")] == [1]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: To categorise leaves out a split transaction with a part without a "
-    "category, which the list it links to holds (S7.3.1) (#852)",
-)
 def test_to_categorise_counts_a_split_with_a_part_left_without_a_category(jane):
-    """S7.3.1: a transaction is uncategorised while a split of it has no category."""
+    """S7.3.1: a transaction is uncategorised while a split of it has no category (GH #852)."""
     from test_budgets import cats
 
     bank = new_account(jane, openingBalance="1000.00", openingDate="2026-01-01")

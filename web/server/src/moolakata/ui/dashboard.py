@@ -7,13 +7,13 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false, func, select
 
-from .. import access, budgets, figures, projections, valuation
+from .. import access, budgets, categories, figures, projections, valuation
 from ..ledger import expected, reconcile
 from ..ledger import types as atypes
 from ..prices import refresh as pricing
 from ..said import said
 from ..store import scoping
-from ..store.entities.accounts import Lot, Split, Transaction
+from ..store.entities.accounts import Lot, Transaction
 from ..store.entities.budgets import Budget
 from ..store.repos import ledger as repo
 from .conventions import ExactRoute, Model, Money, SaidText
@@ -215,17 +215,14 @@ def _attention(
 ) -> list[Attention]:
     out = []
     if writable:
+        # What the list its link opens holds (S7.3.1), in the accounts the reader may change.
         uncategorised = s.scalar(
             select(func.count())
             .select_from(Transaction)
             .where(
                 Transaction.accountId.in_(writable),
                 Transaction.deleted == false(),
-                Transaction.categoryId.is_(None),
-                Transaction.transferId.is_(None),
-                Transaction.instrumentId.is_(None),
-                Transaction.kind.in_(("deposit", "withdrawal")),
-                ~Transaction.id.in_(select(Split.transactionId).where(Split.deleted == false())),
+                categories.needs_category(),
             )
         )
         if uncategorised:
