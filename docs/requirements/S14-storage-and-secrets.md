@@ -20,7 +20,8 @@
       transaction; a copy cut off part-way is removed, as a backup's is (S14.6). A committed revision is never changed: a change is a new revision.
    4. **Access:** each table has a repository module. A unit of work is `Database.tx()`
       (`BEGIN IMMEDIATE`) or `Database.read()` (`PRAGMA query_only`, which refuses any
-      write). Foreign keys are on, with a 10-second busy timeout. A unit of work reads and
+      write). Foreign keys are on, with a 10-second busy timeout; a database another process
+      holds locked past it is reported as locked, never as one the key doesn't open. A unit of work reads and
       writes for a user, through each table's access view, or names why it is the server's
       own; one that does neither reads nothing ([`schema.md`](schema.md) §7).
    5. **Soft deletes**: records are never removed. Deleting one sets its `deletedAt` and

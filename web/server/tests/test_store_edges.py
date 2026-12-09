@@ -1953,6 +1953,43 @@ def test_a_copy_that_fails_its_integrity_check_is_refused(tmp_path, monkeypatch)
 # ---------- the connection (S14.1.4) ----------
 
 
+def test_a_database_held_locked_at_its_opening_is_reported_locked_not_a_wrong_key(
+    tmp_path, keyed_config, master_key, monkeypatch
+):
+    """S14.1.4 (#833): a database another process holds locked past the busy timeout is
+    reported as locked, at the opening, the shell and the start, never as one the key doesn't
+    open; a wrong key is still that."""
+    from moolakata.store import db as store_db
+
+    monkeypatch.setattr(store_db, "BUSY_MS", 50)
+    st = _tiny_store(keyed_config, master_key)
+    st.db.dispose()
+    key = st.keys.keys.sqlcipher_key
+    holder = store_db.connect(keyed_config.db_path, key)
+    # In WAL mode a writer doesn't hold readers off; a connection in exclusive locking mode
+    # that has written does.
+    holder.execute("PRAGMA locking_mode = EXCLUSIVE")
+    holder.execute("BEGIN EXCLUSIVE")
+    holder.execute("CREATE TABLE held (x)")
+    try:
+        with pytest.raises(store_db.Locked) as e:
+            store_db.connect(keyed_config.db_path, key)
+        assert str(e.value) == "moolakata.db is locked by another process"
+        with pytest.raises(store_db.Locked):
+            store_db.connect(keyed_config.db_path, "another key")
+        with pytest.raises(RefuseStart) as e:
+            maintenance.shell(keyed_config, master_key)
+        assert str(e.value) == "moolakata.db is locked by another process"
+        with pytest.raises(RefuseStart) as e:
+            maintenance.open_store(keyed_config, master_key, read_only=True)
+        assert str(e.value) == f"{keyed_config.db_path} is locked by another process"
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    with pytest.raises(store_db.WrongKey):
+        store_db.connect(keyed_config.db_path, "another key")
+
+
 def test_a_connection_waits_ten_seconds_for_a_lock_from_its_first_statement(tmp_path, monkeypatch):
     """S14.1.4: a 10-second busy timeout, already in force for the statements that test the
     key, which run before the connection's own settings are made."""

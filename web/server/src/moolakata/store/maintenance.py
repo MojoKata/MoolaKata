@@ -18,7 +18,7 @@ from ..config import Config, RefuseStart
 from ..keys import master
 from . import copy, mapping, migrate
 from .copies import PRE_UPGRADE
-from .db import Database, WrongKey, connect, make_engine
+from .db import Database, Locked, WrongKey, connect, make_engine
 
 log = logging.getLogger("moolakata.store")
 BACKUP_PREFIX = "moolakata-"
@@ -101,6 +101,8 @@ def open_store(
         raise RefuseStart(
             f"{config.db_path} does not open with the data key from {config.keyring_path.name}"
         ) from None
+    except Locked:
+        raise RefuseStart(f"{config.db_path} is locked by another process") from None
     except Exception as e:
         raise RefuseStart(f"{config.db_path} cannot be opened: {type(e).__name__}") from None
     if read_only:
@@ -567,7 +569,7 @@ def shell(config: Config, master_key: bytes) -> int:
         raise RefuseStart(str(e)) from None
     try:
         conn = connect(config.db_path, unlocked.keys.sqlcipher_key)
-    except WrongKey as e:
+    except (WrongKey, Locked) as e:
         raise RefuseStart(str(e)) from None
     print(f"{config.db_path} ({master.fingerprint(unlocked.master_id)}). End with Ctrl-D.")
     buf = ""

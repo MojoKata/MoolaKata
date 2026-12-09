@@ -20,6 +20,11 @@ class WrongKey(Exception):
     """The database does not open with this key."""
 
 
+class Locked(Exception):
+    """The database is held locked by another process past the busy timeout, so whether the
+    key opens it is not known."""
+
+
 def connect(path: Path, key: str | None) -> sqlcipher3.Connection:
     """One raw connection, keyed before anything else is read. A key of None opens a plain
     SQLite file (dev tools only, never the server's database)."""
@@ -30,8 +35,10 @@ def connect(path: Path, key: str | None) -> sqlcipher3.Connection:
         conn.execute(f'PRAGMA key = "{key}"')
     try:
         conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
-    except sqlcipher3.DatabaseError:
+    except sqlcipher3.DatabaseError as e:
         conn.close()
+        if e.sqlite_errorcode in (sqlcipher3.SQLITE_BUSY, sqlcipher3.SQLITE_LOCKED):
+            raise Locked(f"{path.name} is locked by another process") from None
         raise WrongKey(f"{path.name} does not open with this key") from None
     conn.execute(f"PRAGMA busy_timeout = {BUSY_MS}")
     conn.execute("PRAGMA foreign_keys = ON")
