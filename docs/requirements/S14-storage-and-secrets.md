@@ -23,7 +23,7 @@
       write). Foreign keys are on, with a 10-second busy timeout; a database another process
       holds locked past it is reported as locked, never as one the key doesn't open. A unit of work reads and
       writes for a user, through each table's access view, or names why it is the server's
-      own; one that does neither reads nothing ([`schema.md`](schema.md) §7).
+      own; one that does neither is refused at its opening ([`schema.md`](schema.md) §7).
    5. **Soft deletes**: records are never removed. Deleting one sets its `deletedAt` and
       `deletedById` (its `deleted` is generated from `deletedAt`), and each table's view works out whether a record is
       deleted through the records it belongs to. [`schema.md`](schema.md) §4 sets the

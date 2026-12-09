@@ -111,11 +111,18 @@ class Database:
     @staticmethod
     def _scope(s: Session, user: str | None, unscoped: str | None) -> None:
         """A user's request reads only what their access views give them; the server's own
-        work names why it reads everything (schema.md §7.6)."""
+        work names why it reads everything (schema.md §7.6). A session that names neither is
+        refused at its opening, so its writes, which a table checked only on read lets
+        through (an Activity entry, §7.7), go nowhere unnoticed."""
         if user is not None:
             scoping.scope_user(s, user)
         elif unscoped is not None:
             scoping.scope_server(s, unscoped)
+        else:
+            raise scoping.Unscoped(
+                "a session reads for a user (db.read(user=…)) or names why it reads as the "
+                "server (db.read(unscoped=…))"
+            )
 
     @contextmanager
     def tx(self, user: str | None = None, unscoped: str | None = None) -> Iterator[Session]:

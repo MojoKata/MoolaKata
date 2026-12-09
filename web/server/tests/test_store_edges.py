@@ -1777,20 +1777,30 @@ def test_live_with_the_deleted_reads_every_row():
     assert str(live(User, users.User, include_deleted=True)) == str(select(User))
 
 
-def test_a_session_that_names_neither_a_user_nor_why_reads_no_viewed_table(db):
-    """schema.md §7.6: a query of a table with an access view needs a user or a reason; one
-    that reads no such table needs neither; a reason is never blank."""
-    from sqlalchemy import select, text
+def test_a_session_that_names_neither_a_user_nor_why_is_refused_at_its_opening(db):
+    """schema.md §7.6 (#849): every session names its user or why it reads as the server, a
+    write too, though a table checked only on read (an Activity entry, §7.7) would take its
+    rows; one naming neither is refused before it reads or writes anything, and a reason is
+    never blank. A session made otherwise than by the store (the server's work inside a
+    request has its own) is still refused at a query of a table with an access view."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
 
     from moolakata.store import scoping
-    from moolakata.store.entities.core import TaskRun
     from moolakata.store.entities.users import User
 
-    with db.read() as s:
-        assert s.execute(text("SELECT 1")).scalar_one() == 1
-        assert s.scalars(select(TaskRun)).all() == []  # a table no access view guards
-        with pytest.raises(scoping.Unscoped, match="names why it reads as the server"):
+    words = (
+        "a session reads for a user (db.read(user=…)) or names why it reads as the server "
+        "(db.read(unscoped=…))"
+    )
+    for opened in (db.read, db.tx):
+        with pytest.raises(scoping.Unscoped) as e, opened():
+            pytest.fail("opened")
+        assert str(e.value) == words
+    with Session(db.engine) as s:
+        with pytest.raises(scoping.Unscoped) as e:
             s.scalars(select(User)).all()
+        assert str(e.value) == words
     with pytest.raises(ValueError, match="an unscoped session says why"), db.read(unscoped=""):
         pass
 
@@ -1834,6 +1844,8 @@ def test_a_select_inside_another_reads_only_what_the_user_may(db, name):
     wherever it sits (a union's parts, a subquery in FROM, IN, EXISTS, a scalar subquery, the
     column list, nested deeper): another's account never shows nor counts. With neither a
     user nor a reason the read is refused; the server reads every row."""
+    from sqlalchemy.orm import Session
+
     from moolakata import ids
     from moolakata.store import scoping
     from moolakata.store.entities.accounts import Account
@@ -1845,7 +1857,7 @@ def test_a_select_inside_another_reads_only_what_the_user_may(db, name):
         assert _counted(s, name) == 0
     with db.read(unscoped="test") as s:
         assert _counted(s, name) >= 1
-    with db.read() as s, pytest.raises(scoping.Unscoped, match="names why it reads"):
+    with Session(db.engine) as s, pytest.raises(scoping.Unscoped, match="names why it reads"):
         _counted(s, name)
 
 

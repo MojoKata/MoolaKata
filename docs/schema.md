@@ -408,7 +408,8 @@ ever read for them.
    statement, wherever it sits and to any depth: a union's, intersect's or except's parts, a
    subquery in FROM, in WHERE (`IN`, `EXISTS`, a scalar subquery) and in the column list, so
    nothing nested reads or counts a row the user can't. A session that names neither a user
-   nor why refuses a table with a view read anywhere in the statement. Reloading a record
+   nor why is refused at its opening, before it reads or writes anything (a session made
+   outside the store refuses a table with a view read anywhere in the statement). Reloading a record
    already in the session is not scoped again.
    Code that needs the permissions joins the view itself.
    The server's own work opens a session unscoped, naming why (`db.tx(unscoped="…")`): a

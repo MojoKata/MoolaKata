@@ -21,8 +21,9 @@ KEY = "access"
 
 
 class Unscoped(Exception):
-    """A query of a table with an access view in a session that names neither a user nor why
-    it reads as the server."""
+    """A session that names neither a user nor why it reads as the server: refused at its
+    opening (`Database`), or, in one made otherwise, at its query of a table with an access
+    view."""
 
 
 def scope_user(s: Session, user_id: str) -> None:
