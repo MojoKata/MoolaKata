@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from sqlalchemy import false, func, or_, select
+from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
 from ... import activity, ids, money
@@ -1084,18 +1084,3 @@ def latest_activity(s: Session, account_ids: list[str]) -> dict[str, dt.datetime
         .group_by(Transaction.accountId)
     ).all()
     return dict(rows)
-
-
-def search_instruments(s: Session, query: str, limit: int = 20) -> list[Instrument]:
-    q = f"%{query.strip().upper()}%"
-    return list(
-        s.scalars(
-            select(Instrument)
-            .where(
-                Instrument.deleted == false(),
-                or_(Instrument.symbol.like(q), func.upper(Instrument.name).like(q)),
-            )
-            .order_by(Instrument.symbol)
-            .limit(limit)
-        )
-    )

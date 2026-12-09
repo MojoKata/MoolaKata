@@ -163,13 +163,6 @@ class Categorise(Model):
     categoryId: str | None
 
 
-class InstrumentOut(Model):
-    id: str
-    symbol: str
-    name: str | None
-    instrumentClass: str
-
-
 class Done(Model):
     changed: int
 
@@ -1080,20 +1073,6 @@ def both_real(txn_id: str, request: Request, c: Caller = Depends(caller)):
                 x.duplicateAnswer = "both-real"
         s.flush()
         return shape(s, c.id, [t], {a.id: held})[0]
-
-
-# ---------- instruments ----------
-
-
-@router.get("/instruments", response_model=list[InstrumentOut])
-def search_instruments(
-    request: Request, c: Caller = Depends(caller), q: str = Query(..., min_length=1, max_length=40)
-):
-    with server(request).db.read(user=c.id) as s:
-        return [
-            InstrumentOut(id=i.id, symbol=i.symbol, name=i.name, instrumentClass=i.instrumentClass)
-            for i in repo.search_instruments(s, q)
-        ]
 
 
 @router.post("/transactions/{txn_id}/keep", response_model=TxnOut)

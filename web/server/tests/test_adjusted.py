@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import create, edit, option_trade, remove, saved, split
+from edits import create, edit, instrument, option_trade, remove, saved, split
 from sqlalchemy import false, select
 from test_accounts import new_account
 from test_options import opt
@@ -50,8 +50,7 @@ def test_an_action_needs_its_stock_held_but_a_split_reaches_its_options_alone(se
     saved(opt(jane, a, "sell-to-open", "2026-09-01", "6.40", fees="0"))
     r = split(jane, empty, "2026-10-01", "2")
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "nothing-held"
-    found = jane.get("/ui/api/instruments", params={"q": "MSFT"}).json()["items"]
-    msft = next(i for i in found if i["symbol"] == "MSFT")["id"]
+    msft = instrument(jane, "MSFT")["id"]
     fields = {"accountId": a, "instrumentId": msft, "kind": "symbol-change",
               "date": "2026-10-01", "newSymbol": "MSFX"}  # fmt: skip
     r = create(jane, "CorpA", **fields)
@@ -142,8 +141,7 @@ def test_an_adjusted_contract_is_closed_by_naming_it_and_terms_still_make_a_stan
     assert (t["instrumentId"], t["kind"], t["amount"]) == (row["instrumentId"], "buy-to-close",
                                                             "-100.00")  # fmt: skip
     assert held(jane) == {"MSFT1 20NOV26 480 P": (-1, -300, "2026-09-01")}
-    found = jane.get("/ui/api/instruments", params={"q": "MSFT"}).json()["items"]
-    msft = next(i for i in found if i["symbol"] == "MSFT")["id"]
+    msft = instrument(jane, "MSFT")["id"]
     r = close(instrumentId=msft)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [

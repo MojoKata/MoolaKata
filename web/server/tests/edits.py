@@ -327,11 +327,27 @@ class Made:
         return self._read(record) if self._read else record
 
 
+def instrument(c, symbol: str = "", instrument_id: str = "") -> dict:
+    """An instrument by its symbol or id, read from the database as the client's server holds
+    it (no screen searches the instruments): its id, symbol and class."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.accounts import Instrument
+
+    with c.app.state.server.db.read(unscoped="test: an instrument") as s:
+        i = s.scalars(
+            select(Instrument).where(
+                Instrument.id == instrument_id if instrument_id else Instrument.symbol == symbol,
+                Instrument.deleted.is_(False),
+            )
+        ).one()
+        return {"id": i.id, "symbol": i.symbol, "instrumentClass": i.instrumentClass}
+
+
 def split(c, account_id: str, date: str, ratio: str, symbol: str = "MSFT") -> Made:
     """A split recorded as Positions records it, a corporate action (S2.4.1), read as its
     transaction (to delete it, its action goes with it), or as the refusal."""
-    found = c.get("/ui/api/instruments", params={"q": symbol}).json()["items"]
-    inst = next(i for i in found if i["symbol"] == symbol)
+    inst = instrument(c, symbol)
     record_id = new_id("CorpA")
     op = _op(
         "CorpA",
