@@ -177,11 +177,8 @@ def test_a_forgotten_previous_key_is_named_by_its_fingerprint():
     assert got == "Jane forgot the previous key cd34 ef56"
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: email.opened says 'something' for the email's subject"
-)
 def test_an_opened_email_names_its_subject_line():
     """Opening a written email names whom it is to and its subject line, as recorded: the
-    entry is about no item, so {subject} there is the email's, not an item's name."""
+    entry is about no item, so its subject is the email's, not an item's name (GH #810)."""
     got = _entry("email.opened", actor="usr_jane", to="bob@example.com", subject="Welcome")
     assert got == "Jane opened a written email to bob@example.com: Welcome"
