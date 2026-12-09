@@ -249,10 +249,11 @@ def test_a_pair_deleted_frees_its_sides_but_a_side_linked_stays_linked(server):
         assert (again.outId, again.inId) == (pairs["b"].outId, pairs["b"].inId)
 
 
-def test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_in_the_hourly_read(server):
-    """A pair is deleted with either of its sides, though its own row stays unmarked; read as
-    the server, as the hourly read reads (S1.7.1), the side left pairs again: coins sent
-    whose receipt was deleted pair with an exchange's line of the same amount."""
+def test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_at_once(server):
+    """A pair is deleted with either of its sides, though its own row stays unmarked; the
+    delete proposes the side left again (S1.7.1), so the hourly read, as the server, finds
+    nothing more to pair: coins sent whose receipt was deleted pair with an exchange's line of
+    the same amount."""
     who, me, hot, cold = _two_wallets(server)
     exchange = new_account(who, name="Exchange", type="crypto-exchange")["id"]
     with server.db.tx(unscoped="test: both wallets read, an exchange's line") as s:
@@ -265,7 +266,7 @@ def test_a_side_of_a_pair_deleted_frees_the_other_to_pair_again_in_the_hourly_re
     with server.db.tx(unscoped="test: the hourly read") as s:
         [first] = s.scalars(select(TransferMatch).where(TransferMatch.inId == got)).all()
         assert not first.deleted, "deleted with its side, not marked"
-        assert btcmatch.propose(s, me) == 1
+        assert btcmatch.propose(s, me) == 0, "proposed already, by the delete"
     [pair] = who.get("/ui/api/transfers/bitcoin").json()["items"]
     assert (pair["fromAccount"], pair["toAccount"]) == ("Hot wallet", "Exchange")
     with server.db.read(unscoped="test: the pair made") as s:
