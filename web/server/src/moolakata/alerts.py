@@ -1161,9 +1161,11 @@ def unseen(s: Session, user_id: str, admin: bool) -> int:
 
 
 def mark_seen(s: Session, user_id: str, admin: bool) -> None:
+    """Opening the Alerts screen marks every alert it lists seen, resolved ones too, each at
+    the first opening (S12.11.3)."""
     now = clock.now()
     for a, st in s.execute(visible(s, user_id, admin)).all():
-        if a.resolvedAt is None and (st is None or st.seenAt is None):
+        if st is None or st.seenAt is None:
             _state(s, a.id, user_id).seenAt = now
 
 

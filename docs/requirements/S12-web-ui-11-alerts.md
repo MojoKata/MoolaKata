@@ -55,7 +55,7 @@
        shows what it is about, since when, a link to the place to fix it, a fix made from the
        alert itself where it has one (**Leave Them Out**), and **Dismiss**. A cause a person
        clears that way resolves its alert at once.
-       Opening the screen marks the user's alerts as seen.
+       Opening the screen marks every alert it lists as seen, resolved ones included.
     4. **The badge** on the Alerts entry counts the open alerts the user has not seen. A new
        alert reaches the badge through the live stream (S12.6) without a reload, with a toast.
     5. **Emails**: each user chooses in Profile how alerts reach them by email:

@@ -1165,9 +1165,9 @@ def test_the_badge_counts_open_alerts_not_seen_and_opening_the_screen_marks_each
     server, frozen
 ):
     """S12.11.3, S12.11.4: the badge counts the user's open alerts they have not seen (an
-    emailed one among them) nor dismissed; opening the screen marks those seen, each at the
-    first opening, on the user's own state. Read unscoped, as the alerts task reads: only the
-    code's own filters pick the alerts."""
+    emailed one among them) nor dismissed; opening the screen marks every alert it lists seen,
+    a resolved one too, each at the first opening, on the user's own state. Read unscoped, as
+    the alerts task reads: only the code's own filters pick the alerts."""
     from sqlalchemy import select
 
     from moolakata.store.entities.alerts import Alert, AlertState
@@ -1195,18 +1195,15 @@ def test_the_badge_counts_open_alerts_not_seen_and_opening_the_screen_marks_each
     with server.db.read(unscoped="test") as s:
         assert alerts.unseen(s, jane.id, False) == 0
         titles = {a.id: a.title for a in s.scalars(select(Alert))}
-        # What opening the screen leaves on a resolved alert's state is read by nothing
-        # (the screen and the badge read seen of open alerts only), so it is left out.
         states = sorted(
-            (titles[st.alertId], st.userId, st.seenAt)
-            for st in s.scalars(select(AlertState))
-            if titles[st.alertId] != "resolved"
+            (titles[st.alertId], st.userId, st.seenAt) for st in s.scalars(select(AlertState))
         )
     first = T0 + dt.timedelta(minutes=1)
     assert states == [
         ("dismissed", jane.id, T0),
         ("emailed", jane.id, first),
         ("fresh", jane.id, first),
+        ("resolved", jane.id, first),
         ("seen", jane.id, T0),
     ]
 
