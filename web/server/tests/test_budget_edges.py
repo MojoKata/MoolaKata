@@ -195,7 +195,7 @@ def test_a_budget_followed_no_longer_once_its_share_ends(server, frozen):
         add(c, acct["id"], "2000.00", f"2026-{m:02d}-01", payee="Acme Payroll")
     for m in (7, 8, 9):
         add(c, acct["id"], "-1000.00", f"2026-{m:02d}-25", payee="Oak Street Apts")
-    add(c, acct["id"], "-5900.00", "2026-10-05", payee="Car repair")
+    add(c, acct["id"], "-4900.00", "2026-10-05", payee="Car repair")
 
     def dips(who):
         alerts.evaluate(server)

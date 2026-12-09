@@ -187,15 +187,18 @@ def test_a_cash_accounts_transfer_out_is_upcoming_and_the_cards_side_is_not(serv
 
 
 def test_upcoming_finds_a_series_in_the_last_fifteen_months_of_live_transactions(server, jane):
-    """S7.5.1: a series is found in the last 15 months (460 days back, that day counted) of
+    """S7.5.1: a series is found in the last 15 months (15 calendar months back, that day
+    counted) of
     the account's transactions, deleted ones aside. A payment older counts toward nothing,
     so not toward the usual amount either. Read as the server, where only `_upcoming`'s own
     filter keeps a deleted transaction out."""
     from moolakata.store.entities.accounts import Transaction
     from moolakata.ui import dashboard
 
+    from moolakata.budgets import recurring
+
     today = T0.date()
-    edge = today - dt.timedelta(days=460)
+    edge = recurring.since(today)
     accts = [new_account(jane, name=n, openingBalance="100.00", openingDate="2025-01-01")
              for n in ("Club", "Gym", "Pool")]  # fmt: skip
 
@@ -216,7 +219,7 @@ def test_upcoming_finds_a_series_in_the_last_fifteen_months_of_live_transactions
         mine = [s.get(Account, a["id"]) for a in accts]
         got = dashboard._upcoming(s, mine, today)
     assert [(u.payee, u.date, u.amount) for u in got] == [
-        ("Club", dt.date(2026, 9, 25), Decimal("-11")),  # its oldest on the 460th day back
+        ("Club", dt.date(2026, 9, 25), Decimal("-11")),  # its oldest on the window's first day
         ("Gym", dt.date(2026, 9, 25), Decimal("-10")),  # its oldest a day before that
     ]  # Pool's, all deleted: none
 

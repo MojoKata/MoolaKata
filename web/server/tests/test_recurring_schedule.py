@@ -184,6 +184,33 @@ def test_quarterly_and_yearly_series_come_every_quarter_and_every_year():
     assert y.schedule.between(d(2026, 4, 1), d(2028, 12, 31)) == [d(2027, 3, 5), d(2028, 3, 5)]
 
 
+def test_the_last_15_months_are_calendar_months_back_to_the_same_day():
+    """S7.5.1: the window begins on the same day 15 months back; where that month has no such
+    day, on its last day."""
+    assert recurring.since(d(2026, 10, 13)) == d(2025, 7, 13)
+    assert recurring.since(d(2026, 3, 15)) == d(2024, 12, 15)
+    assert recurring.since(d(2026, 5, 31)) == d(2025, 2, 28)
+    assert recurring.since(d(2025, 5, 30)) == d(2024, 2, 29)
+
+
+def test_a_yearly_series_is_two_transactions_a_year_apart_amounts_within_half():
+    """S7.5.1: 15 months hold two of a yearly payment, so two a year apart (give or take 12
+    days), same payee and sign, the smaller at least half the larger, are a yearly series;
+    two at any other interval, or too far apart in amount, are none."""
+    today = d(2026, 6, 1)
+
+    def found(first, second, a="-100.00", b="-100.00"):
+        return recurring.detect([_t(first, a, "Domain"), _t(second, b, "Domain")], today)
+
+    (y,) = found(d(2025, 3, 5), d(2026, 3, 5), b="-50.00")
+    assert (y.every, y.next, y.count) == ("year", d(2027, 3, 5), 2)
+    assert len(found(d(2025, 3, 5), d(2026, 3, 17))) == 1
+    assert found(d(2025, 3, 5), d(2026, 3, 18)) == []
+    assert found(d(2025, 3, 5), d(2026, 3, 5), b="-49.99") == []
+    assert found(d(2026, 3, 5), d(2026, 4, 5)) == []  # monthly needs three
+    assert recurring.detect([_t(d(2026, 3, 5), "-100.00", "Domain")], today) == []
+
+
 def test_a_late_payment_is_expected_today_until_the_day_it_is_missed():
     """S7.6.1: rent due on the 1st with a monthly series' tolerance of 4 days: on the 7th, the
     last day it is not yet missed, it is expected today; on the 8th it is missed and not

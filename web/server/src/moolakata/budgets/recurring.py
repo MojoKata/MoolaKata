@@ -5,7 +5,9 @@ otherwise fixed (a subscription, rent; a utility bill varies anyway).
 
 A series is at least three transactions with the same payee and sign, spaced at one of the
 usual intervals (weekly, every two weeks, twice a month, monthly, quarterly, yearly) give or
-take a few days, with amounts within half of the usual one.
+take a few days, with amounts within half of the usual one; a yearly one is two, about a
+year apart, their amounts within half of each other. They are looked for in the last 15
+months (`since`).
 
 A series has a schedule on the calendar (S7.5.1), found from its history: a weekday every one or
 two weeks, or days of the month (the 1st and the 15th, the 15th and the last day) every month,
@@ -46,6 +48,17 @@ def _on(year: int, month: int, day: int) -> dt.date:
 def _day_key(day: dt.date) -> int:
     """A date's day of the month, the last three days of a month read as its last day."""
     return LAST if day.day > calendar.monthrange(day.year, day.month)[1] - 3 else day.day
+
+
+MONTHS = 15  # how far back a series is looked for (S7.5.1)
+
+
+def since(today: dt.date) -> dt.date:
+    """The first day of the last 15 months (S7.5.1): the same day 15 calendar months back, the
+    month's last day where it has no such day. The Dashboard, Budgets and the cash alert all
+    look this far back."""
+    m = today.year * 12 + today.month - 1 - MONTHS
+    return _on(m // 12, m % 12 + 1, today.day)
 
 
 @dataclass(frozen=True)
@@ -156,7 +169,7 @@ def detect(transactions, today: dt.date) -> list[Series]:
         groups[(t.accountId, payee_key(t.payee), t.amount > 0)].append(t)
     out = []
     for txns in groups.values():
-        if len(txns) < 3:
+        if len(txns) < 2:
             continue
         txns.sort(key=lambda t: t.date)
         found = _series(txns, today)
@@ -176,15 +189,21 @@ def _series(txns, today: dt.date) -> Series | None:
     if match is None:
         return None
     days, label, tol = match
-    # Most gaps near the interval; a month off here and there (a skipped bill) is allowed.
-    near = sum(1 for g in gaps if abs(g - days) <= tol or abs(g - 2 * days) <= tol)
-    if near < max(2, int(len(gaps) * 0.75)):
-        return None
     amounts = [abs(t.amount) for t in txns]
     usual = Decimal(statistics.median(amounts))
-    steady = sum(1 for a in amounts if abs(a - usual) <= usual * STEADY)
-    if steady < max(3, int(len(amounts) * 0.75)):
-        return None
+    if len(txns) == 2:
+        # Two make only a yearly series, at a year's gap, their amounts within half of each
+        # other: a year holds no third (S7.5.1).
+        if label != "year" or min(amounts) < max(amounts) * STEADY:
+            return None
+    else:
+        # Most gaps near the interval; a month off here and there (a skipped bill) is allowed.
+        near = sum(1 for g in gaps if abs(g - days) <= tol or abs(g - 2 * days) <= tol)
+        if near < max(2, int(len(gaps) * 0.75)):
+            return None
+        steady = sum(1 for a in amounts if abs(a - usual) <= usual * STEADY)
+        if steady < max(3, int(len(amounts) * 0.75)):
+            return None
     last = txns[-1]
     when = schedule_of([t.date for t in txns], days)
     nxt = when.following(last.date)

@@ -586,13 +586,16 @@ def test_a_receiver_never_sees_the_recurring_payments_of_an_account_others_share
     assert john.get(path).json()["items"] == []
 
 
-def test_recurring_payments_are_found_in_the_last_460_days_live_transactions(unscoped, frozen):
-    """S7.5: a budget's recurring payments are looked for in its accounts' transactions of the
-    last 460 days (15 months), the first of them included, never a deleted one. Water's first
-    bill is exactly 460 days old and counts; Insurance's, 461 days old, doesn't; Gym's three
-    payments are a series only with the deleted one, so it is none."""
+def test_recurring_payments_are_found_in_the_last_15_months_live_transactions(unscoped, frozen):
+    """S7.5.1: a budget's recurring payments are looked for in its accounts' transactions of
+    the last 15 calendar months, their first day included, never a deleted one. Water's first
+    bill is on that day and counts; Insurance's, a day older, doesn't; Gym's three payments
+    are a series only with the deleted one, so it is none."""
+    from moolakata.budgets import recurring
+
     s, owner = unscoped
     today = clock.today()
+    back = (today - recurring.since(today)).days
     chk = Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking")
     s.add(chk)
     b = _budget(s, owner)
@@ -607,8 +610,8 @@ def test_recurring_payments_are_found_in_the_last_460_days_live_transactions(uns
         s.add(t)
 
     for k in range(6):  # quarterly, 91 days apart
-        paid("Water", 460 - 91 * k)
-        paid("Insurance", 461 - 91 * k)
+        paid("Water", back - 91 * k)
+        paid("Insurance", back + 1 - 91 * k)
     paid("Gym", 70)
     paid("Gym", 40, gone=True)
     paid("Gym", 10)

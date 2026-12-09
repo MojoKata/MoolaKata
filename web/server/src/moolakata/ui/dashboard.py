@@ -198,7 +198,7 @@ def _upcoming(s, mine: list, today: dt.date) -> list[Upcoming]:
             select(Transaction).where(
                 Transaction.accountId == a.id,
                 Transaction.deleted == false(),
-                Transaction.date >= today - dt.timedelta(days=460),
+                Transaction.date >= recurring.since(today),
             )
         ).all()
         seen = [recurring.WithTransfers(t) for t in txns] if cash else txns

@@ -1813,7 +1813,7 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
         select(Transaction).where(
             Transaction.accountId.in_(accts),
             Transaction.deleted == false(),
-            Transaction.date >= today - dt.timedelta(days=460),
+            Transaction.date >= recurring.since(today),
         )
     ).all()
     # An entry names its account only to someone the account is shared with too; the owner's

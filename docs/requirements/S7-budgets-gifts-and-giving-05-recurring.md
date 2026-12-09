@@ -5,7 +5,10 @@
    1. **A series** is three or more transactions in one account with the same payee (its
       reference numbers aside) and sign, at a weekly, two-weekly, twice-monthly, monthly,
       quarterly or yearly interval, give or take a few days, with amounts within half of
-      the usual one. They are found in the last 15 months each time the list is shown. A series
+      the usual one; a yearly series is two such transactions about a year apart, their
+      amounts within half of each other, since 15 months hold no third. They are found in the
+      last 15 months, back to the same day 15 calendar months ago (the month's last day where
+      it has no such day), each time the list is shown. A series
       has a **schedule on the calendar**, found from its history: a weekday every one or two
       weeks, or the days of the month it mostly falls on (*the 1st and the 15th*, *the 15th
       and the last day*) every month, quarter or year, a day past a short month's end falling

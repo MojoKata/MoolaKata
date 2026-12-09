@@ -673,7 +673,7 @@ def cash_short(s: Session, server) -> Iterable[Cause]:
                 select(Transaction).where(
                     Transaction.accountId == a.id,
                     Transaction.deleted == false(),
-                    Transaction.date >= today - dt.timedelta(days=460),
+                    Transaction.date >= recurring.since(today),
                 )
             ).all()
             # Transfers count here: a regular top-up is money in, a card payment money out.
