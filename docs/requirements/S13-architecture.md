@@ -211,7 +211,9 @@
       included, so an admin can find the detail.
    9. **Logging**: no amounts, names of accounts or payees, secrets, tokens or passwords; user
       ids, record ids, routes and outcomes only (R3.8). Sign-ins, failures, lockouts and every
-      admin action are logged and recorded in Activity. Statement logging (SQLAlchemy's echo, a
+      admin action are logged and recorded in Activity. A problem answered is logged by its
+      error id, status and code: a server error (5xx) as a warning, every other as info.
+      Statement logging (SQLAlchemy's echo, a
       slow-query log) is never turned on: the database key travels in the `PRAGMA key`
       statement, and a logged statement would hold it. The engines hide statement parameters
       from their errors, so a failed write logs no value, and a linked server's own message is
