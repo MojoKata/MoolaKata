@@ -35,7 +35,8 @@
       symbol is five letters ending in X, a listed share when it is any other ticker, and in an
       exchange's or a wallet's file a coin ([G#576](https://github.com/MojoKata/MoolaKata/issues/576): correcting one). Imports are idempotent: a
       re-imported file adds only what is new, matched by the file's transaction id (an OFX
-      file's `FITID`) or by date, amount and payee, amounts compared in cents as stored. A row
+      file's `FITID`) or by date, amount and payee, amounts compared in cents as stored and
+      payees with their case aside. A row
       whose id isn't here yet still matches, by date, amount and payee, a row that has none (one
       typed by hand, or from a file without ids), which takes the id; failing that, a half of a
       transfer typed by hand (a loan payment recorded from the account, a move to savings) of

@@ -228,3 +228,15 @@ def test_lots_carried_in_from_an_account_deleted_since_are_not_read(book):
     other.mark_deleted(None)
     s.flush()
     assert ledger.load(s, a).carried_in == {}
+
+
+def test_a_row_without_an_id_matches_one_here_by_its_payee_case_aside_in_full(book):
+    """S1.3.2: a file's row without an id matches a row here by date, amount and payee, the
+    payee's case aside (as S1.11.5's duplicates): a letter whose capital is two letters
+    (ß, SS) is alike, so a bank's capitals bring no second row (See GH #764)."""
+    s, _, a = book
+    _import(book, Row(DAY, "withdrawal", D("-12.00"), payee="Straße Bakery"))
+    again = _import(book, Row(DAY, "withdrawal", D("-12.00"), payee="STRASSE BAKERY"))
+    other = _import(book, Row(DAY, "withdrawal", D("-12.00"), payee="Strasse Bakeries"))
+    rows = s.query(Transaction).filter(Transaction.accountId == a.id).all()
+    assert (again.matched, other.matched, len(rows)) == (1, 0, 2)

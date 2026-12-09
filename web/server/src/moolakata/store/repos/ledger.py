@@ -1052,7 +1052,9 @@ def _typed_half(halves: list[Transaction], row) -> Transaction | None:
 
 
 def _loose_key(day: dt.date, amount: Decimal, payee: str | None) -> tuple:
-    return (day, money.to_cents(amount), (payee or "").strip().lower())
+    """A row without a file's id, by date, amount and payee, the payee's case aside in full
+    (ß is SS), as a duplicate's is (S1.3.2, S1.11.5)."""
+    return (day, money.to_cents(amount), (payee or "").strip().casefold())
 
 
 def _payee(raw: str | None) -> str | None:
