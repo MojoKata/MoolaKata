@@ -15,6 +15,9 @@ from .. import clock
 from . import commit_checks, scoping, views
 
 BUSY_MS = 10_000
+# How many connections the pool keeps open: a size chosen here, which no requirement names;
+# with its overflow it lends more than the server has worker threads (40).
+POOL_SIZE = 16  # pragma: no mutate
 
 
 class WrongKey(Exception):
@@ -78,9 +81,8 @@ def make_engine(path: Path, key: str | HeldKey | None) -> Engine:
         poolclass=QueuePool,
         # More connections than the server has worker threads (40), so a thread never waits
         # for one; SQLite in WAL mode serves many readers at once.
-        pool_size=16,
+        pool_size=POOL_SIZE,
         max_overflow=32,
-        pool_timeout=30,
         # A failed statement's error names no value it was given, so the log holds none
         # (S13.7.9).
         hide_parameters=True,

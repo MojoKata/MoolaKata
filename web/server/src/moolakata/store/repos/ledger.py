@@ -1003,8 +1003,7 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     if why is not None:
         name = shown(inst.symbol) if inst is not None else "An option"
         result.warnings.append(
-            f"{name} {word} on {row.date:%b %-d, %Y} wasn't recorded: {why} Settle it on "
-            "Positions."
+            f"{name} {word} on {row.date:%b %-d, %Y} wasn't recorded: {why} Settle it on Positions."
         )
         if leg is None:
             return []

@@ -148,7 +148,7 @@ DELETED = '"deletedAt" IS NOT NULL'
 DELETED_BY = '"deletedAt" IS NOT NULL OR "deletedById" IS NULL'
 
 
-def soft_delete(table: str) -> list:
+def soft_delete() -> list:
     """`deleted` is generated from `deletedAt`, so the two can't disagree (schema.md §4.1)."""
     return [
         Column("deleted", Boolean, Computed(DELETED, persisted=False)),
@@ -190,9 +190,7 @@ def _kept(counters: tuple[str, ...] = ()) -> list[Column]:
     ]
 
 
-def record(
-    name: str, prefix: str, *columns, seen: Seen, counters: tuple[str, ...] = (), **kw
-) -> Table:
+def record(name: str, prefix: str, *columns, seen: Seen, counters: tuple[str, ...] = ()) -> Table:
     """A table of records with a prefixed id (schema.md §2) and soft deletes (§4); `counters`
     are its counters besides `version`, each named for what it counts."""
     length = len(prefix) + 1 + 26
@@ -202,24 +200,22 @@ def record(
         Column("id", Text, primary_key=True),
         *columns,
         *_kept(counters),
-        *soft_delete(name),
+        *soft_delete(),
         CheckConstraint(f"id GLOB '{prefix}_*' AND length(id) = {length}", name="id"),
         sqlite_with_rowid=False,
         info={"prefix": prefix, "softDelete": True, "seen": seen},
-        **kw,
     )
 
 
-def pairs(name: str, *columns, **kw) -> Table:
+def pairs(name: str, *columns) -> Table:
     """A many-to-many table: plural name, the pair of keys as its primary key (schema.md §1.2)."""
     return Table(
         name,
         metadata,
         *columns,
-        *soft_delete(name),
+        *soft_delete(),
         Column("createdAt", UtcTimestamp, nullable=False),
         info={"softDelete": True, "pairs": True, "seen": Seen.relation()},
-        **kw,
     )
 
 

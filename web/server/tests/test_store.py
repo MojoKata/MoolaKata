@@ -26,6 +26,20 @@ from moolakata.store.tables._base import Seen, pairs, record
 from moolakata.store.tables.receipts import is_search_table
 
 
+def reencrypted(config, store, master_key, choices=None):
+    """A re-encryption now, on the host, for a store nothing else serves (S15.7.2): its
+    database closed, the journal run, and the store opened again under the new data key."""
+    from moolakata.store import reencrypt as journaled
+
+    if master.key_id(master_key) != store.keys.master_id:
+        raise master.WrongPhrase("those words are not this server's key")
+    store.db.dispose()
+    if journaled.journal(config) is None:
+        journaled.schedule(config, choices or {}, None, "host")
+    journaled.run(config, master_key)
+    return maintenance.open_store(config, master_key)
+
+
 def new_user(s, name="jane"):
     from moolakata import people
 
@@ -912,8 +926,8 @@ def test_reencrypt_changes_the_data_key_and_keeps_everything(store, keyed_config
         secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", None)
     old_db_key = store.keys.keys.database
     with pytest.raises(master.WrongPhrase):
-        maintenance.reencrypt(keyed_config, store, os.urandom(16))
-    store2 = maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, os.urandom(16))
+    store2 = reencrypted(keyed_config, store, master_key)
     assert store2.keys.keys.database != old_db_key
     with store2.db.read(unscoped="test") as s:
         assert (
@@ -942,7 +956,7 @@ def test_an_interrupted_reencrypt_is_finished_at_start(
 
     monkeypatch.setattr(journaled, "rewrap_files", crash)
     with pytest.raises(KeyboardInterrupt):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, master_key)
     monkeypatch.undo()
     assert maintenance.next_keyring(keyed_config).exists()
     steps = journaled.journal(keyed_config)["steps"]
@@ -975,7 +989,7 @@ def test_a_file_or_secret_under_neither_key_is_set_aside_not_fatal(store, keyed_
 
         row = s.query(Secret).one()
         row.nonce = bytes(len(row.nonce))  # a secret that opens under no key
-    again = maintenance.reencrypt(keyed_config, store, master_key)
+    again = reencrypted(keyed_config, store, master_key)
     done = journaled.report(keyed_config)
     assert done["receiptsSetAside"] == ["broken.mkr"]
     assert done["secretsSetAside"] == ["Smtp/Smtp_x/password"]
@@ -1016,7 +1030,7 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
 
     monkeypatch.setattr(journaled, "_step", stop_before_recording)
     with pytest.raises(KeyboardInterrupt):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, master_key)
     monkeypatch.undo()
     named = journaled.journal(keyed_config)["steps"].get("next")
     again = maintenance.open_store(keyed_config, master_key)
@@ -1054,7 +1068,7 @@ def test_a_receipt_damaged_past_its_first_part_is_set_aside_with_no_half_file(
     data[files.HEADER + files.CHUNK + files.TAG + 10] ^= 1  # a byte in the second chunk
     path.write_bytes(bytes(data))
     assert journaled.opens(path, store.keys.keys.receipts, "big")
-    again = maintenance.reencrypt(keyed_config, store, master_key)
+    again = reencrypted(keyed_config, store, master_key)
     assert journaled.report(keyed_config)["receiptsSetAside"] == ["big.mkr"]
     assert (keyed_config.data_dir / journaled.SET_ASIDE / "big.mkr").exists()
     assert not list(keyed_config.receipts_dir.glob("*.tmp"))
@@ -1250,7 +1264,7 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
             )
         }
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
@@ -1471,7 +1485,7 @@ def test_a_pending_reencryption_under_another_phrase_is_refused_by_name(
 
     monkeypatch.setattr(journaled, "_rewrap_secrets", crash)
     with pytest.raises(KeyboardInterrupt):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, master_key)
     monkeypatch.undo()
     other = os.urandom(16)
     ring = master.read_keyring(keyed_config.keyring_path)
@@ -1505,7 +1519,7 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
         s.add(link)
     made = maintenance.backup(keyed_config, store)
     old_receipts = store.keys.keys.receipts
-    store = maintenance.reencrypt(keyed_config, store, master_key, {made.name: "leave"})
+    store = reencrypted(keyed_config, store, master_key, {made.name: "leave"})
     assert not journaled.opens(keyed_config.receipts_dir / "r1.mkr", old_receipts, "r1")
     store.db.dispose()
     maintenance.restore(keyed_config, made, master_key)
@@ -1656,7 +1670,7 @@ def test_0017_writes_money_in_cents_and_leaves_the_premium_to_the_replay(tmp_pat
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1696,7 +1710,7 @@ def test_0056_leaves_no_close_to_the_manual_source_and_refuses_one(tmp_path):
                stamp, stamp))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1733,7 +1747,7 @@ def test_0057_clears_a_label_on_any_relation_but_family_and_refuses_one(tmp_path
               (rid, a, b, relation, stamp, stamp))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1775,7 +1789,7 @@ def test_0065_counts_a_pledge_from_the_period_it_was_last_changed_in(tmp_path):
               (oid, uid, oid, pledge, every, stamp, changed))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1824,7 +1838,7 @@ def test_0066_gives_each_row_its_version_and_times_from_its_own(tmp_path):
         conn.commit()
 
     before = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         row = lambda t, i: tuple(  # noqa: E731
@@ -1861,7 +1875,7 @@ def test_0070_gives_a_receipt_the_scans_total_and_whether_it_was_checked(tmp_pat
           "'application/pdf', 3, 'h', 'f', 7234, ?, ?)", (rid, uid, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1907,7 +1921,7 @@ def test_0071_names_each_keyed_wallets_bitcoin_node_wallet_at_random(tmp_path):
           (txn, keyed, "btc:" + "a" * 64, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         got = dict(conn.exec_driver_sql('SELECT id, "bitcoinNodeWallet" FROM "Account"').all())
@@ -1951,7 +1965,7 @@ def test_0072_gives_every_instrument_no_price_miss(tmp_path):
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1993,7 +2007,7 @@ def test_0073_gives_every_tax_book_no_magi(tmp_path):
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         got = conn.exec_driver_sql(
@@ -2038,7 +2052,7 @@ def test_0074_keeps_every_sign_up_request_and_lets_its_hash_go(tmp_path):
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2086,7 +2100,7 @@ def test_0075_names_each_loans_parts_in_the_shipped_categories_they_counted_in(t
                made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         parts = ", ".join(f'"{f}"' for f in L.BUDGET_PARTS)
@@ -2125,7 +2139,7 @@ def test_0076_marks_every_account_link_a_statement_and_no_other(tmp_path):
               (lid, rid, kind, acct if kind == "account" else txn, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2156,7 +2170,7 @@ def test_0077_keeps_a_loans_rows_an_import_left_out_beside_the_imports_made_befo
           (imp, acct, uid, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2191,7 +2205,7 @@ def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
         before = q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all()
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2243,7 +2257,7 @@ def test_0079_names_each_projection_person_by_their_household_person(tmp_path):
               (pids[key], uid, key, goal, json.dumps(inputs), made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2290,7 +2304,7 @@ def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path
               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2324,7 +2338,7 @@ def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transact
           (buy, acct, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2423,7 +2437,7 @@ def test_a_soft_deleting_tables_deleted_is_virtual_from_its_time_and_who_needs_t
 
     md = MetaData(naming_convention=NAMING)
     Table("User", md, Column("id", Text, primary_key=True))
-    Table("Thing", md, Column("id", Text, primary_key=True), *soft_delete("Thing"))
+    Table("Thing", md, Column("id", Text, primary_key=True), *soft_delete())
     engine = create_engine("sqlite://")
     md.create_all(engine)
     with engine.begin() as c:
@@ -2793,7 +2807,7 @@ def test_a_unique_index_ignores_deleted_records_under_the_name_the_revisions_giv
         md,
         Column("id", Text, primary_key=True),
         *(Column(c, Text) for c in "abc"),
-        *_base.soft_delete("Thing"),
+        *_base.soft_delete(),
     )
     pair = _base.unique_live(thing, "a", "b")
     named = _base.unique_live(thing, "c", name="ux_Thing_own")

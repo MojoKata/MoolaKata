@@ -10,7 +10,7 @@ import os
 import shutil
 
 import pytest
-from test_store import new_user
+from test_store import new_user, reencrypted
 
 from moolakata.config import RefuseStart
 from moolakata.keys import files, master
@@ -269,14 +269,14 @@ def test_forgetting_a_previous_key_drops_only_it_from_the_keyring(keyed_config, 
 
 
 def test_a_copy_is_written_into_a_private_folder_made_on_its_way(tmp_path):
-    """S14.1.3, S14.2: an export makes the folders up to its copy, the copy's own 0700 whatever
+    """S14.1.3, S14.2: an export makes the copy's folder in the data directory, 0700 whatever
     the process's umask (as `pre-upgrade/` is at the first migration's copy), and leaves the
     copy alone in it, 0600, opening under its key."""
     from moolakata.store.db import make_engine
 
     _tiny(tmp_path / "live.db", "k")
     engine = make_engine(tmp_path / "live.db", "k")
-    dest = tmp_path / "data" / "pre-upgrade" / "moolakata-before-0009-20261001-000000.db"
+    dest = tmp_path / "pre-upgrade" / "moolakata-before-0009-20261001-000000.db"
     umask = os.umask(0o022)
     try:
         copy.export(engine, dest, "k")
@@ -368,16 +368,13 @@ def test_a_reencryption_on_the_host_is_the_hosts_and_refuses_another_phrase(
     › Key Storage says why one ran). A database under neither key stops this one at the
     re-keying, so the journal is read while it is still pending, with no backup to make."""
     from moolakata.store import reencrypt as journaled
-    from moolakata.store.db import Database, make_engine
 
-    unlocked = master.unlock_keys(keyed_config, master_key)
     _tiny(keyed_config.db_path, "x'" + "00" * 32 + "'")
-    store = maintenance.Store(Database(make_engine(keyed_config.db_path, None)), unlocked)
     with pytest.raises(master.WrongPhrase) as refused:
-        maintenance.reencrypt(keyed_config, store, os.urandom(16))
+        journaled.at_once(keyed_config, os.urandom(16), {}, "host")
     assert str(refused.value) == "those words are not this server's key"
     with pytest.raises(RefuseStart, match="opens under neither data key"):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        journaled.at_once(keyed_config, master_key, {}, "host")
     assert journaled.journal(keyed_config)["why"] == "host"
 
 
@@ -388,7 +385,7 @@ def test_a_reencryption_already_scheduled_runs_as_scheduled(store, keyed_config,
 
     b = _folder_copy(keyed_config, "moolakata-20261001-000000")
     _journal(keyed_config, {"backup": None}, copies={b.name: "delete"})
-    again = maintenance.reencrypt(keyed_config, store, master_key, {b.name: "leave"})
+    again = reencrypted(keyed_config, store, master_key, {b.name: "leave"})
     assert journaled.report(keyed_config)["copies"][b.name] == "deleted"
     assert not b.exists()
     again.db.dispose()
@@ -1642,7 +1639,7 @@ def test_a_records_version_is_its_saves_lock_and_a_soft_deleting_ones_deleted_is
     from sqlalchemy.orm import registry
 
     from moolakata.store import mapping
-    from moolakata.store.tables import accounts, prices, users
+    from moolakata.store.tables import accounts, prices
 
     monkeypatch.setattr(mapping, "mapper_registry", registry())
 
@@ -1650,9 +1647,6 @@ def test_a_records_version_is_its_saves_lock_and_a_soft_deleting_ones_deleted_is
         pass
 
     class Quote:
-        pass
-
-    class Group:
         pass
 
     mapping._versioned(Category, accounts.Category)
@@ -1671,9 +1665,6 @@ def test_a_records_version_is_its_saves_lock_and_a_soft_deleting_ones_deleted_is
     assert str(query) == str(select(Category.id).where(accounts.Category.c.deletedAt.is_not(None)))
     assert set(inspect(Quote).attrs.keys()) == set(prices.Quote.c.keys())
     assert not hasattr(Quote, "deleted")
-    # Other mapping options go through to the mapper alongside the version.
-    mapping._versioned(Group, users.Group, eager_defaults=True)
-    assert inspect(Group).eager_defaults is True
 
 
 def test_a_record_written_in_the_background_is_counted_and_reads_its_count_back(monkeypatch):
@@ -1700,9 +1691,6 @@ def test_a_record_written_in_the_background_is_counted_and_reads_its_count_back(
     m = inspect(Price)
     assert m.eager_defaults is True and m.version_id_col is None
     assert set(m.attrs.keys()) == set(prices.Price.c.keys()) - {"deleted"}
-    # Other mapping options go through to the mapper.
-    mapping._counted(Quote, prices.Quote, batch=False)
-    assert inspect(Quote).batch is False
 
 
 # ---------- the column types (S14.9, R1.9) ----------
@@ -2289,13 +2277,11 @@ def test_a_database_from_a_newer_release_is_refused_in_full(tmp_path):
 
 def test_a_database_at_this_releases_revision_is_neither_copied_nor_migrated(tmp_path):
     """S14.1.3: the copy and the migration are for a database behind this release; one at its
-    revision has nothing changed, and says so."""
+    revision has nothing copied."""
     from moolakata.store import migrate
 
     engine = _schema_at(tmp_path / "moolakata.db", migrate.head())
-    assert migrate.upgrade(engine, tmp_path / "moolakata.db", None, tmp_path / "pre-upgrade") is (
-        False
-    )
+    migrate.upgrade(engine, tmp_path / "moolakata.db", None, tmp_path / "pre-upgrade")
     engine.dispose()
     assert not (tmp_path / "pre-upgrade").exists()
 
@@ -2338,7 +2324,7 @@ def test_the_copies_before_a_migration_are_the_three_newest_each_with_its_keyrin
     os.environ["TZ"] = "America/Chicago"
     time.tzset()
     try:
-        assert migrate.upgrade(engine, tmp_path / "moolakata.db", None, copies_dir, ring)
+        migrate.upgrade(engine, tmp_path / "moolakata.db", None, copies_dir, ring)
     finally:
         if zone is None:
             del os.environ["TZ"]

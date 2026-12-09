@@ -29,7 +29,7 @@ def prefix_rows(text: str | None = None) -> list[PrefixRow]:
     rows = []
     for line in section.splitlines():
         m = re.match(r"^\|\s*([A-Z][A-Za-z]{0,4})\s*\|\s*([A-Za-z]+)\s*\|", line)
-        if m and m.group(1) != "Prefix":
+        if m:  # never the header: "Prefix" is longer than any prefix
             rows.append(PrefixRow(m.group(1), m.group(2)))
     return rows
 
@@ -69,7 +69,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
                 problems.append(
                     f"{t.name}: prefix {prefix} but schema.md §3 says {documented[t.name]}"
                 )
-            if t.dialect_options["sqlite"].get("with_rowid", True):
+            if t.dialect_options["sqlite"]["with_rowid"]:
                 problems.append(f"{t.name} is not WITHOUT ROWID")
             if not _has_id_check(t, prefix):
                 problems.append(f"{t.name} lacks the CHECK on its id's form")

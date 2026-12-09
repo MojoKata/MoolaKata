@@ -83,7 +83,6 @@ def open_store(
     from . import reencrypt
 
     mapping.map_all()
-    config.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if read_only:
         if reencrypt.pending(config):
             raise RefuseStart(
@@ -117,22 +116,6 @@ def open_store(
         config.keyring_path,
     )
     return Store(Database(engine), unlocked)
-
-
-def reencrypt(
-    config: Config, store: Store, master_key: bytes, choices: dict[str, str] | None = None
-) -> Store:
-    """A re-encryption now (S15.7.2), for a store nothing else is serving: its database closed,
-    the journal run, and the store opened again under the new data key."""
-    from . import reencrypt as journaled
-
-    if master.key_id(master_key) != store.keys.master_id:
-        raise master.WrongPhrase("those words are not this server's key")
-    store.db.dispose()
-    if journaled.journal(config) is None:
-        journaled.schedule(config, choices or {}, None, "host")
-    journaled.run(config, master_key)
-    return open_store(config, master_key)
 
 
 HOST_EVENTS = "host-events.jsonl"
@@ -194,11 +177,8 @@ def host_events_taken(config: Config) -> None:
 
 
 def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def backup(config: Config, store: Store, now: dt.datetime | None = None) -> Path:
@@ -543,7 +523,7 @@ def after_restore(config: Config) -> dict | None:
 
 
 def restore_checked(config: Config) -> None:
-    (config.data_dir / RESTORED_MARK).unlink(missing_ok=True)
+    (config.data_dir / RESTORED_MARK).unlink()
 
 
 def restore_report(config: Config) -> dict | None:

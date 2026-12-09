@@ -150,9 +150,9 @@ def opens_with(c: Copy, current: master.Unlocked) -> str:
 
 def remove(c: Copy) -> None:
     if c.kind == "keyring":
-        c.path.unlink(missing_ok=True)
+        c.path.unlink()
     elif c.kind == "pre-upgrade":
-        c.path.unlink(missing_ok=True)
+        c.path.unlink()
         c.keyring.unlink(missing_ok=True)
     else:
         shutil.rmtree(c.path)
@@ -174,11 +174,9 @@ def _refresh_manifest(c: Copy, ring: master.Keyring, data_key: bytes) -> None:
     for name in ("keyring", "moolakata.db"):
         f = c.path / name
         if f.exists():
-            h = hashlib.sha256()
             with open(f, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b""):
-                    h.update(chunk)
-            files[name] = {"bytes": f.stat().st_size, "sha256": h.hexdigest()}
+                digest = hashlib.file_digest(fh, "sha256").hexdigest()
+            files[name] = {"bytes": f.stat().st_size, "sha256": digest}
     m["masterKey"] = master.fingerprint(ring.master_id)
     write_manifest(p, m, data_key)
 

@@ -72,8 +72,8 @@ def upgrade(
     key: str | None,
     copies_dir: Path | None,
     keyring_path: Path | None = None,
-) -> bool:
-    """Migrate to head. Returns whether anything changed. The copy made first carries its
+) -> None:
+    """Migrate to head. The copy made first carries its
     keyring beside it, so it still opens after a re-encryption (S15.7)."""
     rev = current(engine)
     if rev is not None and rev not in known():
@@ -85,7 +85,7 @@ def upgrade(
     if rev == target:
         with engine.begin() as conn:
             _sync_views(conn)
-        return False
+        return
     if rev is not None and copies_dir is not None:
         stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
         dest = copies_dir / f"moolakata-before-{target}-{stamp}.db"
@@ -124,7 +124,6 @@ def upgrade(
     with engine.begin() as conn:
         _sync_views(conn)
     log.info("migrated the database from %s to %s", rev or "nothing", target)
-    return True
 
 
 def _sync_views(conn) -> None:

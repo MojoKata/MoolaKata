@@ -35,6 +35,9 @@ REPORT = "reencrypt-report.json"
 OLD = "keyring.old"
 SET_ASIDE = "receipts-set-aside"
 CHOICES = ("reencrypt", "delete", "leave")
+# How often the receipts' count moves on the locked screen while they are re-wrapped: an
+# interval chosen here, which no requirement names (S15.7.2 has the count move).
+COUNT_EVERY = 25  # pragma: no mutate
 
 
 @dataclass
@@ -152,7 +155,7 @@ def rewrap_files(folder: Path, old_key, new_key, progress: Progress | None = Non
         return aside
     paths = sorted(folder.glob("*.mkr"))
     for i, path in enumerate(paths):
-        if progress is not None and i % 25 == 0:
+        if progress is not None and i % COUNT_EVERY == 0:
             progress.set("receipts", i, len(paths))
         name = path.stem
         if opens(path, new_key, name):
