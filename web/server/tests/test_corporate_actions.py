@@ -202,8 +202,6 @@ def test_an_all_cash_merger_sells_by_the_accounts_lot_method_average_cost_includ
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="mutation bug (#755): cash sent with an action that pays "
-                   "none is taken and dropped, not refused (R3.11)")  # fmt: skip
 @pytest.mark.parametrize(
     ("kind", "fields"),
     [
@@ -218,6 +216,33 @@ def test_cash_sent_with_an_action_that_pays_none_is_refused_at_it(jane, kind, fi
     a, fb = _holding(jane)
     r = _action(jane, a, fb, kind, cashPerShare="5.00", **fields)
     assert [e[0] for e in _refused(r)] == ["cashPerShare"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields", "extra"),
+    [
+        ("symbol-change", {"newSymbol": "META"}, {"ratio": "2"}),
+        ("merger", {"cashPerShare": "54.20"}, {"ratio": "0.2"}),
+        ("spin-off", {"newSymbol": "GEHC", "ratio": "0.5", "basisShare": "10"},
+         {"newPrice": "40"}),
+        ("merger", {"newSymbol": "MSFT", "ratio": "0.2", "cashPerShare": "0"},
+         {"newPrice": "40"}),
+        ("merger", {"cashPerShare": "54.20"}, {"newPrice": "40"}),
+        ("merger", {"newSymbol": "MSFT", "ratio": "0.2", "cashPerShare": "0"},
+         {"basisShare": "10"}),
+        ("split", {"ratio": "2"}, {"newSymbol": "META"}),
+    ],
+)  # fmt: skip
+def test_a_field_the_actions_kind_doesnt_have_is_refused_at_it(jane, kind, fields, extra):
+    """R3.11 (GH #755), S2.4: a ratio with a symbol change or an all-cash merger, a new
+    share's price with anything but a merger paid in cash and shares, the basis share with
+    anything but a spin-off, a new symbol with a split: each refused at its field, in the
+    kind's own words, never taken and dropped."""
+    a, fb = _holding(jane)
+    r = _action(jane, a, fb, kind, **fields, **extra)
+    word = {"symbol-change": "symbol change", "spin-off": "spin-off"}.get(kind, kind)
+    [field] = extra
+    assert _refused(r) == [(field, "not-of-kind", f"A {word} doesn't have it.")]
 
 
 def test_undoing_an_action_deletes_its_live_leg_and_no_other_row_pointing_at_it(server, jane):

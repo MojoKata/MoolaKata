@@ -64,6 +64,25 @@ def record(
         e.append(
             FieldError("basisShare", "share-invalid", "The basis that moves, in percent: 13.65.")
         )
+    # A field the kind doesn't have is refused at it, never taken and dropped (R3.11): only a
+    # merger pays cash, and only one paid in cash and shares asks a new share's price; a
+    # symbol change and an all-cash merger give no ratio; a spin-off alone moves basis.
+    has = {"ratio", "newSymbol", "basisShare", "cashPerShare", "newPrice"}
+    if kind != "merger":
+        has -= {"cashPerShare", "newPrice"}
+    elif all_cash or not cash_per_share:
+        has.discard("newPrice")
+    if kind == "symbol-change" or all_cash:
+        has.discard("ratio")
+    if kind != "spin-off":
+        has.discard("basisShare")
+    if kind == "split":
+        has.discard("newSymbol")
+    sent = {"ratio": ratio, "newSymbol": new_symbol, "basisShare": basis_share,
+            "cashPerShare": cash_per_share, "newPrice": new_price}  # fmt: skip
+    for f, v in sent.items():
+        if v is not None and f not in has:
+            e.append(FieldError(f, "not-of-kind", f"A {WORDS[kind].lower()} doesn't have it."))
     if kind == "merger":
         # Asked of every merger, so cash left out is never read as none (R3.11).
         if all_cash and not cash_per_share:
