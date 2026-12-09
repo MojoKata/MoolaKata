@@ -298,9 +298,15 @@ def unscoped(server):
 
     from moolakata.store.entities.users import User
 
-    with server.db.tx(unscoped="test") as s:
-        yield s, s.scalars(select(User.id)).first()
-        s.rollback()
+    class Undone(Exception):
+        """Leaves the write as a refused one does: rolled back, nothing it noted checked."""
+
+    try:
+        with server.db.tx(unscoped="test") as s:
+            yield s, s.scalars(select(User.id)).first()
+            raise Undone
+    except Undone:
+        pass
 
 
 class Exact(Decimal):

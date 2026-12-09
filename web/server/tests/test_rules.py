@@ -1,5 +1,6 @@
 """Categorisation and payee rules (requirements S2.7)."""
 
+import datetime as dt
 import io
 from decimal import Decimal as D
 from types import SimpleNamespace
@@ -8,6 +9,8 @@ import pytest
 from conftest import make_user, sign_in
 from edits import change, make, new_id, remove, saved, tag
 from PIL import Image
+from sqlalchemy import false, select
+from sqlalchemy import text as sql
 from test_accounts import FIX, add, new_account, upload
 from test_receipts import upload as upload_receipt
 
@@ -683,3 +686,154 @@ def test_the_rules_skip_one_that_cant_be_kept_and_leave_what_they_never_touch(un
         "",
         "Corner Bakery",
     )
+
+
+# ---- the rules as the server's own work reads them: unscoped, every user's rows in reach ----
+
+
+def _rows(s, owner: str):
+    """Makers of the rows a rule reads, straight in the session, each owned by `owner`."""
+    from moolakata import ids
+    from moolakata.store.entities.accounts import (
+        Account,
+        Category,
+        Rule,
+        RuleTag,
+        Split,
+        Tag,
+        Transaction,
+    )
+
+    def add(row):
+        s.add(row)
+        s.flush()
+        return row
+
+    account = add(Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking"))
+
+    def category(name, gone=False):
+        c = add(Category(id=ids.new_id("Cat"), name=name, kind="expense"))
+        if gone:
+            c.mark_deleted(owner)
+        return c.id
+
+    def tag(name):
+        return add(Tag(id=ids.new_id("Tag"), ownerId=owner, name=name)).id
+
+    def rule(position, text, tags=(), gone_tags=(), **kw):
+        r = add(
+            Rule(id=ids.new_id("Rule"), ownerId=owner, position=position, payeeMatch=text, **kw)
+        )
+        for t in (*tags, *gone_tags):
+            on = add(RuleTag(ruleId=r.id, tagId=t))
+            if t in gone_tags:
+                on.mark_deleted(owner)
+        return r
+
+    def txn(payee_raw, payee=None, split=None, **kw):
+        t = add(Transaction(id=ids.new_id("Txn"), accountId=account.id, date=dt.date(2026, 9, 1),
+                            kind="withdrawal", amount=D("-5"), payeeRaw=payee_raw, payee=payee,
+                            **kw))  # fmt: skip
+        if split is not None:
+            part = add(Split(id=ids.new_id("Split"), transactionId=t.id, amount=D("-5")))
+            if split == "gone":
+                part.mark_deleted(owner)
+        return t
+
+    s.flush()
+    return SimpleNamespace(account=account.id, category=category, tag=tag, rule=rule, txn=txn)
+
+
+def _other_user(s) -> str:
+    from moolakata import ids, people
+    from moolakata.store.entities.users import User
+
+    u = User(id=ids.new_id("User"), personId=people.make(s, "John", "male").id, username="john",
+             displayName="John")  # fmt: skip
+    s.add(u)
+    s.flush()
+    return u.id
+
+
+def _both_row_orders(s, read):
+    """`read()` with SQLite returning unordered rows forward and then backward, so an order
+    the query leaves to the rows' storage shows as two answers (#778)."""
+    got = []
+    try:
+        for on in (0, 1):
+            s.execute(sql(f"PRAGMA reverse_unordered_selects = {on}"))
+            got.append(read())
+    finally:
+        s.execute(sql("PRAGMA reverse_unordered_selects = 0"))
+    return got
+
+
+def test_a_users_rules_are_their_own_live_ones_by_position_then_age(unscoped):
+    """S2.7: a user's rules are theirs alone and live, first by place in the list, then, at
+    one place, the older first; read unscoped as an import reads them."""
+    from moolakata.store.repos.rules import Rules, of_user
+
+    s, uid = unscoped
+    r = _rows(s, uid)
+    day = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
+    newer = r.rule(0, "newer", payee="Newer", createdAt=day + dt.timedelta(hours=1))
+    older = r.rule(0, "older", payee="Older", createdAt=day)
+    last = r.rule(1, "last", payee="Last", createdAt=day - dt.timedelta(days=1))
+    r.rule(0, "gone", payee="Gone", createdAt=day - dt.timedelta(days=2)).mark_deleted(uid)
+    theirs = _rows(s, _other_user(s))
+    theirs.rule(0, "theirs", payee="Theirs", createdAt=day - dt.timedelta(days=3))
+    s.flush()
+    want = [older.id, newer.id, last.id]
+    assert _both_row_orders(s, lambda: [x.id for x in of_user(s, uid)]) == [want, want]
+    assert [x.id for x, _ in Rules(s, uid).matched] == want
+
+
+def test_a_rule_categorises_an_uncategorised_transaction_without_parts_in_its_account(unscoped):
+    """S2.7: the first matching rule sets its category, a live one, only where the transaction
+    has none and isn't split into parts (a deleted part is no part); a rule naming an account
+    matches in it; a rule naming no payee leaves the one shown."""
+    from moolakata.store.repos.rules import Rules
+
+    s, uid = unscoped
+    r = _rows(s, uid)
+    food, gone, other = r.category("Food"), r.category("Gone", gone=True), r.category("Other")
+    r.rule(0, "corner", categoryId=food, accountId=r.account)
+    r.rule(1, "bakery", categoryId=gone)
+    plain = r.txn("CORNER 12", payee="Corner")
+    split = r.txn("CORNER 13", split="live")
+    unsplit = r.txn("CORNER 14", split="gone")
+    filed = r.txn("CORNER 15", categoryId=other)
+    bakery = r.txn("BAKERY 1")
+    rules = Rules(s, uid)
+    assert rules.apply(plain) is True and (plain.categoryId, plain.payee) == (food, "Corner")
+    assert rules.apply(split) is False and split.categoryId is None
+    assert rules.apply(unsplit) is True and unsplit.categoryId == food
+    assert rules.apply(filed, only_uncategorised=False) is False and filed.categoryId == other
+    assert rules.apply(bakery) is False and bakery.categoryId is None
+
+
+def test_a_rule_says_it_changed_a_transaction_only_when_it_did(unscoped):
+    """S2.7: applying a rule is True only when the payee shown or a tag changed: a payee
+    already shown, or tags already on, change nothing; a rule puts on its own live tags."""
+    from moolakata.store.entities.accounts import TransactionTag
+    from moolakata.store.repos.rules import Rules
+
+    s, uid = unscoped
+    r = _rows(s, uid)
+    mine, taken_off, others = r.tag("mine"), r.tag("taken-off"), r.tag("others")
+    r.rule(0, "kiosk", payee="Kiosk")
+    r.rule(1, "tagged", tags=[mine], gone_tags=[taken_off])
+    r.rule(2, "another", tags=[others])
+    shown = r.txn("KIOSK 9", payee="Kiosk")
+    tagged = r.txn("TAGGED 1", payee="Tagged")
+    rules = Rules(s, uid)
+    assert rules.apply(shown) is False and shown.payee == "Kiosk"
+    assert rules.apply(tagged) is True and tagged.payee == "Tagged"
+    s.flush()
+    on = s.scalars(
+        select(TransactionTag.tagId).where(
+            TransactionTag.transactionId == tagged.id, TransactionTag.deleted == false()
+        )
+    ).all()
+    assert on == [mine]
+    assert rules.apply(tagged) is False

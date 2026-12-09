@@ -252,3 +252,67 @@ def test_a_field_is_governed_by_a_counter_of_its_own_table_or_by_none():
         "Thing.lost: versioned names versionLost, not a counter of Thing (schema.md §2)",
         "Thing.odd: versioned names read, not a counter of Thing (schema.md §2)",
     ]
+
+
+def test_s3s_rows_run_from_its_heading_to_the_next_whatever_they_name():
+    """§3's rows are every row from its heading to the next heading: text in it that repeats
+    the heading's words cuts nothing, nothing before or past it is read, and a row is a
+    table's whatever the table is called."""
+    text = (
+        "## 2. Primary keys\n\n| Ab | Before |\n\n"
+        "## 3. Prefixes\n\n| Prefix | Table |\n|---|---|\n| Aa | Alpha |\n"
+        "A note on ## 3. Prefixes: rows stay sorted.\n| Bb | Prefix |\n\n"
+        "## 4. Soft deletes\n\n| Cc | Gamma |\n\n## 5. Checks\n\n| Dd | Delta |\n"
+    )
+    assert schema_check.prefix_rows(text) == [
+        schema_check.PrefixRow("Aa", "Alpha"),
+        schema_check.PrefixRow("Bb", "Prefix"),
+    ]
+
+
+def test_the_counted_tables_are_the_first_sentence_of_s2s_counted_item():
+    """§2: the counted tables are those named in its **Counted** item's first sentence, read
+    from the text given: the sentence ends at its first full stop, at the item's end or at
+    the section's end, and the heading's or the item's words repeated elsewhere cut nothing."""
+    repeated = (
+        "## 2. Primary keys\n\n  - **Locked** are the rest; see ## 2. Primary keys\n"
+        "  - **Counted** are `Alpha` and, also **Counted**, `Beta`. Never `Gamma`.\n"
+        "  - **Kept** are `Delta`.\n\n## 3. Prefixes\n\nAs ## 2. Primary keys says, `Zeta`.\n"
+    )
+    assert schema_check.counted_tables(repeated) == {"Alpha", "Beta"}
+    last_in_section = (
+        "## 2. Primary keys\n\n  - **Counted** are `Alpha`, `Beta`\n\n"
+        "## Appendix\n\n`Zeta`\n\n## Index\n\n`Eta`\n"
+    )
+    assert schema_check.counted_tables(last_in_section) == {"Alpha", "Beta"}
+    item_without_a_stop = (
+        "## 2. Primary keys\n\n  - **Counted** are `Alpha`\n  - **Kept** are `Delta`\n"
+        "  - **Last** is `Eta`\n"
+    )
+    assert schema_check.counted_tables(item_without_a_stop) == {"Alpha"}
+
+
+def test_a_childs_or_a_shares_key_is_judged_by_that_key_alone():
+    """§5.5: a child's key and a share's item are each a NOT NULL foreign key to a table with
+    an access view; a key that is any one of these passes, and one missing any is named."""
+    md = MetaData()
+    Table("Thing", md, Column("id", Text, primary_key=True),
+          info={**SERVER, "seen": Seen.root("thing", "ThgSh")})  # fmt: skip
+    Table("Plain", md, Column("id", Text, primary_key=True), info=SERVER)
+    Table("Part", md, Column("thingId", Text, ForeignKey("Thing.id"), nullable=True),
+          info={**SERVER, "seen": Seen.child("thingId")})  # fmt: skip
+    Table("ThingShare", md, Column("targetId", Text, ForeignKey("Thing.id"), nullable=False),
+          info={**SERVER, "seen": Seen.shares("thing")})  # fmt: skip
+    Table("PlainShare", md, Column("targetId", Text, ForeignKey("Plain.id"), nullable=False),
+          info={**SERVER, "seen": Seen.shares("plain")})  # fmt: skip
+    Table("LooseShare", md, Column("targetId", Text, ForeignKey("Thing.id"), nullable=True),
+          info={**SERVER, "seen": Seen.shares("thing")})  # fmt: skip
+    share = "a share's item is a NOT NULL key to a shared table"
+    assert {t.name: schema_check._check_seen(t) for t in md.sorted_tables} == {
+        "Thing": [],
+        "Plain": [],
+        "Part": ["Part.thingId: a child's key is a NOT NULL foreign key"],
+        "ThingShare": [],
+        "PlainShare": [f"PlainShare.targetId: {share}"],
+        "LooseShare": [f"LooseShare.targetId: {share}"],
+    }

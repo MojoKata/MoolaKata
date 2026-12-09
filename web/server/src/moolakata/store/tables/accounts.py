@@ -98,8 +98,11 @@ INSTRUMENT_CLASSES = (
 
 
 def _in(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
-    listed = ", ".join(f"'{v}'" for v in values)
-    return CheckConstraint(f'"{column}" IN ({listed})', name=name)
+    # Run only at import, declaring the tables, so a mutation can't change it in force; what
+    # it builds is tested (test_store_tables_accounts.py: each column's values, its CHECK's
+    # name, and the database's own).
+    listed = ", ".join(f"'{v}'" for v in values)  # pragma: no mutate
+    return CheckConstraint(f'"{column}" IN ({listed})', name=name)  # pragma: no mutate
 
 
 Category = record(
