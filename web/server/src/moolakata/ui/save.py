@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import access, clock, exactjson, ids, money
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..store import scoping
 from ..store.tables._base import AllOf, ByKind, Creates, Via, creates_of
 from .conventions import ExactRoute, Gone, Model, check
@@ -181,17 +181,54 @@ def _as_dict(value: Any) -> dict:
     return exactjson.marked(value)
 
 
+# The words a field the request model refuses shows, by the kind of refusal (R3.7): the same
+# for every field, MoolaKata's own and never the checking library's; any other kind of
+# refusal is "Not accepted.".
+REFUSED = {
+    "missing": "This is needed.",
+    "extra_forbidden": "Not a field of this record.",
+    "string_type": "Enter text.",
+    "string_too_short": "Too short.",
+    "string_too_long": "Too long.",
+    "string_pattern_mismatch": "Not in the form this takes.",
+    "int_type": "Enter a whole number.",
+    "int_parsing": "Enter a whole number.",
+    "int_from_float": "Enter a whole number.",
+    "bool_type": "Choose yes or no.",
+    "bool_parsing": "Choose yes or no.",
+    "literal_error": "Choose one of those offered.",
+    "enum": "Choose one of those offered.",
+    "date_type": "Enter a date.",
+    "date_from_datetime_parsing": "Enter a date.",
+    "date_from_datetime_inexact": "Enter a date.",
+    "datetime_type": "Enter a date and time.",
+    "datetime_parsing": "Enter a date and time.",
+    "datetime_from_date_parsing": "Enter a date and time.",
+    "decimal_type": "Enter a number.",
+    "decimal_parsing": "Enter a number.",
+    "greater_than": "Out of range.",
+    "greater_than_equal": "Out of range.",
+    "less_than": "Out of range.",
+    "less_than_equal": "Out of range.",
+    "list_type": "A list is needed.",
+    "too_short": "Too few.",
+    "too_long": "Too many.",
+}
+
+
 def _fields(kind: Kind, values: dict, record_id: str) -> Any:
-    """The request model from values, each refusal at its field and named by its record."""
+    """The request model from values, each refusal at its field, in MoolaKata's words for its
+    kind, and named by its record."""
     try:
         return kind.fields.model_validate(values)
     except ValidationError as e:
         errors = []
         for err in e.errors():
-            loc = ".".join(str(x) for x in err.get("loc", ()))
-            code = "invalid-" + str(err.get("type", "value")).replace("_", "-")
-            errors.append(FieldError(loc or None, code, str(err.get("msg", "invalid")), record_id))
-        raise Problem(422, "invalid-request", "Some fields were not accepted.", errors) from e
+            loc = ".".join(str(x) for x in err["loc"])
+            code = "invalid-" + err["type"].replace("_", "-")
+            words = REFUSED.get(err["type"], "Not accepted.")
+            errors.append(FieldError(loc or None, code, words, record_id))
+        refuse_all(errors)
 
 
 def _merged(current: dict, changes: dict) -> dict:

@@ -2,14 +2,17 @@
 No kind of record is registered for the save yet, so these tests register two of their own on
 the giving tables: an organisation, and a donation that refers to one."""
 
+import dataclasses
 import datetime as dt
+import enum
 import json
 import os
 import uuid
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, create_model
 
 from moolakata import clock, ids
 from moolakata.errors import Problem, refuse
@@ -339,14 +342,9 @@ def test_a_field_not_accepted_is_refused_at_its_path_with_words(admin_client):
     assert all(isinstance(e["message"], str) and e["message"] for e in errors)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: a refused field gets MoolaKata's fixed words for its kind of refusal, else "
-    "'Not accepted.', never the model's own (#840)",
-)
 def test_a_field_not_accepted_is_refused_in_moolakatas_words_never_the_models(admin_client):
-    """R3.7 (#840 item 2): a field the request model refuses is said in MoolaKata's words, the
-    same for every refusal of its kind, never in the words of the library that checks it."""
+    """R3.7 (GH #840 item 2): a field the request model refuses is said in MoolaKata's words,
+    the same for every refusal of its kind, never in the words of the library that checks it."""
     org = new("Orgzn")
     values = {"name": 5, "causes": ["a", 7]}
     words = _model_words(OrgIn, values)
@@ -355,6 +353,83 @@ def test_a_field_not_accepted_is_refused_in_moolakatas_words_never_the_models(ad
     said = {e["field"]: e["message"] for e in r.json()["errors"]}
     assert set(said) == {"name", "causes.1"}
     assert all(said[f] != words[f] for f in said), said
+
+
+class _Pick(enum.Enum):
+    one = "one"
+
+
+# A field of each kind of refusal the save words, the value it refuses, and that kind.
+KINDS_REFUSED = [
+    (str, ..., "missing"),
+    (str, 5, "string_type"),
+    (Annotated[str, Field(min_length=2)], "a", "string_too_short"),
+    (Annotated[str, Field(max_length=2)], "abc", "string_too_long"),
+    (Annotated[str, Field(pattern="^a$")], "b", "string_pattern_mismatch"),
+    (int, [1], "int_type"),
+    (int, "x", "int_parsing"),
+    (int, 1.5, "int_from_float"),
+    (bool, [1], "bool_type"),
+    (bool, "maybe", "bool_parsing"),
+    (Literal["a"], "b", "literal_error"),
+    (_Pick, "two", "enum"),
+    (dt.date, [1], "date_type"),
+    (dt.date, "2026-02-30", "date_from_datetime_parsing"),
+    (dt.date, "2026-01-01T10:00:00", "date_from_datetime_inexact"),
+    (dt.datetime, [1], "datetime_type"),
+    (dt.datetime, 1e20, "datetime_parsing"),
+    (dt.datetime, "2026-02-30", "datetime_from_date_parsing"),
+    (Decimal, [1], "decimal_type"),
+    (Decimal, "x", "decimal_parsing"),
+    (Annotated[int, Field(gt=1)], 1, "greater_than"),
+    (Annotated[int, Field(ge=1)], 0, "greater_than_equal"),
+    (Annotated[int, Field(lt=1)], 1, "less_than"),
+    (Annotated[int, Field(le=1)], 2, "less_than_equal"),
+    (list[str], "x", "list_type"),
+    (Annotated[list[str], Field(min_length=1)], [], "too_short"),
+    (Annotated[list[str], Field(max_length=1)], ["a", "b"], "too_long"),
+]
+
+
+@pytest.mark.parametrize(("kind", "value", "refusal"), KINDS_REFUSED)
+def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusal):
+    """R3.7 (GH #840 item 2): each kind of refusal is coded by its kind and says the words the
+    save keeps for it, at the field, named by its record."""
+    model = create_model("Field", __base__=Model, value=(kind, ...))
+    values = {} if value is ... else {"value": value}
+    with pytest.raises(Problem) as e:
+        save._fields(dataclasses.replace(ORG, fields=model), values, "Orgzn_rec")
+    code = "invalid-" + refusal.replace("_", "-")
+    assert (e.value.status, e.value.code) == (422, code)
+    assert [(x.field, x.code, x.message, x.id) for x in e.value.errors] == [
+        ("value", code, save.REFUSED[refusal], "Orgzn_rec")
+    ]
+
+
+def test_every_kind_of_refusal_with_words_is_tried():
+    """Each kind the save words is one a test here tries (a field not in the record, below),
+    so none goes unchecked."""
+    tried = [k for _, _, k in KINDS_REFUSED] + ["extra_forbidden"]
+    assert sorted(save.REFUSED) == sorted(tried)
+
+
+def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words():
+    """R3.7: a field the record doesn't have is refused at it; a refusal of a kind the save
+    keeps no words for says "Not accepted.", and one about the record as a whole is at no
+    field."""
+    model = create_model("Field", __base__=Model, value=(dict, ...))
+    kind = dataclasses.replace(ORG, fields=model)
+    with pytest.raises(Problem) as e:
+        save._fields(kind, {"value": "x", "other": 1}, "Orgzn_rec")
+    assert [(x.field, x.code, x.message) for x in e.value.errors] == [
+        ("value", "invalid-dict-type", "Not accepted."),
+        ("other", "invalid-extra-forbidden", "Not a field of this record."),
+    ]
+    with pytest.raises(Problem) as e:
+        save._fields(kind, "x", "Orgzn_rec")  # type: ignore[arg-type]
+    assert [(x.field, x.code, x.message) for x in e.value.errors] == [
+        (None, "invalid-model-type", "Not accepted.")
+    ]
 
 
 def test_a_models_refusals_are_each_named_by_their_record():

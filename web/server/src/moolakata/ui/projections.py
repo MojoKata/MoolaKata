@@ -159,9 +159,9 @@ BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "alloc
 
 
 def _extra(field: str) -> FieldError:
-    """A field the input's kind doesn't read, refused as the API's models refuse one they
-    don't know, never kept unread (R3.11)."""
-    return FieldError(field, "invalid-extra-forbidden", "Extra inputs are not permitted")
+    """A field the input's kind doesn't read, refused as the save refuses one its model doesn't
+    know, never kept unread (R3.11)."""
+    return FieldError(field, "invalid-extra-forbidden", save.REFUSED["extra_forbidden"])
 
 
 def _check(

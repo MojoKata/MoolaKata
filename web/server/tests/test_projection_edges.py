@@ -423,7 +423,7 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     assert r.status_code == 422, r.text
     extra = [e for e in r.json()["errors"] if e["field"] == f"inputs.{key}"]
     assert extra and extra[0]["code"] == "invalid-extra-forbidden"
-    assert extra[0]["message"] == "Extra inputs are not permitted"
+    assert extra[0]["message"] == "Not a field of this record."
 
 
 def test_a_retirement_age_is_whole_years(jane):
@@ -2847,7 +2847,7 @@ def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     assert got == [("inputs.people", BAD, "One person, or a couple.")]
 
 
-EXTRA = ("invalid-extra-forbidden", "Extra inputs are not permitted")
+EXTRA = ("invalid-extra-forbidden", "Not a field of this record.")
 
 
 @pytest.mark.parametrize(
