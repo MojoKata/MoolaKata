@@ -568,13 +568,6 @@ def test_a_tools_answer_is_its_result_as_exact_json_text_and_not_an_error(jane, 
     assert [r["id"] for r in out["structuredContent"]["result"]] == [row["id"]]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "mutation bug (#823): structuredContent carries a Decimal as its internal mark,"
-        " not a number"
-    ),
-)
 def test_a_tools_structured_content_is_the_same_exact_json_as_its_text(jane, agent):
     """S13.8.2: MCP's JSON goes through the exact encoder, so the structured content holds the
     text's own value, a balance the number `0.00`, never the encoder's internal mark."""
