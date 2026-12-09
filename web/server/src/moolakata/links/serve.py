@@ -359,13 +359,12 @@ def document_files(srv, book_id: str) -> list[dict]:
                 "length": r.size,
                 "sha256": r.sha256,
                 "thumbnail": _thumbnail(r),
+                # The date, the name (its form and issuer) and the text read from it: a
+                # document has no amount or transaction, and its own row crosses apart.
                 "meta": {
                     "date": r.date.isoformat() if r.date else None,
-                    "amount": None,
                     "payee": " · ".join(x for x in (d.form, d.issuer) if x),
                     "text": r.text,
-                    "transactionId": None,
-                    "documentId": d.id,
                 },
             }
         return list(out.values())

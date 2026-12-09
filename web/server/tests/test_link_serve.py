@@ -405,8 +405,7 @@ def _upload(jane, name: str, data: bytes) -> dict:
 
 def _stated(got: list[dict], want: list[dict]) -> list[dict]:
     """Each file sent, by id, as far as the test states it, its meta too: a key it doesn't
-    state isn't pinned. A document's meta holds no amount, document or transaction (the
-    owner's walk, See GH #839), while the code still sends them."""
+    state isn't pinned."""
     want = sorted(want, key=lambda f: f["id"])
     out = []
     for f, w in zip(sorted(got, key=lambda f: f["id"]), want, strict=True):
@@ -584,12 +583,8 @@ def test_a_tax_books_document_files_cross_named_by_form_and_issuer_with_what_was
         assert _stated(got, want) == sorted(want, key=lambda f: f["id"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: a linked document's meta drops amount, documentId and transactionId (#839)",
-)
 def test_a_tax_books_document_file_crosses_with_no_amount_document_or_transaction(server, jane):
-    """The owner's walk (#839 item 6): a tax book's document file crosses with the date, the
+    """S11.5.1, link-protocol.md §4.4: a tax book's document file crosses with the date, the
     name (its form and issuer) and the text read from it; no amount, document or transaction."""
     from test_receipts import png
 
