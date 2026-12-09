@@ -30,7 +30,7 @@ def zone_from(env, timezone_file: Path, localtime: Path) -> str:
     if localtime.is_symlink():
         target = str(localtime.resolve())
         if "zoneinfo/" in target:
-            named = target.split("zoneinfo/", 1)[1]
+            named = target.rsplit("zoneinfo/", 1)[1]
     try:
         data = localtime.read_bytes()
     except OSError:
