@@ -16,6 +16,7 @@ from .. import clock
 from ..config import Config, RefuseStart
 from ..keys import master
 from . import copy, mapping, migrate
+from .copies import PRE_UPGRADE
 from .db import Database, WrongKey, connect, make_engine
 
 log = logging.getLogger("moolakata.store")
@@ -239,14 +240,22 @@ def backup(config: Config, store: Store, now: dt.datetime | None = None) -> Path
 
 
 def clear_parts(config: Config) -> None:
-    """A backup cut off part-way (a stop, a full disk) is removed: at the next backup and at
-    the server's start, never listed nor kept under an old key. Only one process
-    makes backups at a time, under the data directory's lock or the maintenance lock."""
-    if not config.backup_dir.is_dir():
-        return
-    for p in config.backup_dir.glob(BACKUP_PREFIX + "*.part"):
-        shutil.rmtree(p, ignore_errors=True)
-        log.info("backup %s, cut off part-way, removed", p.name)
+    """A backup, or a copy before a migration, cut off part-way (a stop, a full disk) is
+    removed: at the next backup and at the server's start, never listed nor kept under an old
+    key. Only one process makes backups at a time, under the data directory's lock or the
+    maintenance lock."""
+    parts: list[Path] = []
+    if config.backup_dir.is_dir():
+        parts += config.backup_dir.glob(BACKUP_PREFIX + "*.part")
+    older = config.data_dir / PRE_UPGRADE
+    if older.is_dir():
+        parts += older.glob("moolakata-before-*.db.part")
+    for p in parts:
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+        log.info("%s, cut off part-way, removed", p.name)
 
 
 def backups(config: Config) -> list[Path]:

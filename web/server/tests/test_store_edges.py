@@ -523,6 +523,20 @@ def test_a_backup_cut_off_part_way_is_never_listed_and_the_next_one_clears_it(
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root removes any folder")
+def test_a_copy_before_a_migration_cut_off_part_way_is_removed_with_a_backups(keyed_config):
+    """S14.1.3, S14.6 (#824): a copy before a migration cut off part-way, like a backup, is
+    removed at the next backup and at the start; a finished one and its keyring stay."""
+    older = keyed_config.data_dir / "pre-upgrade"
+    older.mkdir(parents=True)
+    part = older / "moolakata-before-0085-20261001-000000.db.part"
+    part.write_bytes(b"part of a database")
+    kept = [older / "moolakata-before-0084-20260901-000000.db", older / "notes.db.part"]
+    for p in kept:
+        p.write_bytes(b"kept")
+    maintenance.clear_parts(keyed_config)
+    assert sorted(older.iterdir()) == sorted(kept)
+
+
 def test_a_cut_off_backup_that_cant_be_removed_stops_nothing(keyed_config):
     """S14.6: what a cut-off backup left, when the server's account can't remove it (a
     `db backup` run as root left it), doesn't stop the server's start or the next backup,
