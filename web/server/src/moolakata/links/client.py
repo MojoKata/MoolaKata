@@ -45,7 +45,11 @@ def refusal(code: str, status: int, protocols=None) -> str:
                 f"The other server speaks link protocol {spoken}; this one speaks {PROTOCOL}. "
                 "The older server needs updating."
             )
-    if code.startswith("link-"):
+    from .lifecycle import STATES
+
+    # A state of a link's alone: any other `link-` code a peer sends is quoted as a code, never
+    # read into this server's own words (S13.7.9).
+    if code.startswith("link-") and code.removeprefix("link-") in STATES:
         return f"The link is {code.removeprefix('link-')} on the other server."
     return REFUSALS.get(code, f"The other server refused the call ({code}, HTTP {status}).")
 

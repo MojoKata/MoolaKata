@@ -263,6 +263,26 @@ def test_a_signed_answer_from_400_up_is_a_refusal_quoting_a_code_this_server_doe
     )
 
 
+def test_a_peers_link_code_of_no_state_is_quoted_never_read_as_this_servers_words(linked):
+    # S13.8.3, S13.7.9: only a link state's code reads as the link's state on the other server;
+    # a made-up `link-` code is the peer's, quoted as a code like any other it doesn't know.
+    srv, answer = linked
+    answer(409, b'{"code":"link-hacked-call-your-bank","message":"x"}')
+    with pytest.raises(client.LinkError) as e:
+        client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
+    assert (e.value.code, e.value.message) == (
+        "refused",
+        "The other server refused the call (link-hacked-call-your-bank, HTTP 409).",
+    )
+    answer(409, b'{"code":"link-paused","message":"x"}')
+    with pytest.raises(client.LinkError) as e:
+        client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
+    assert (e.value.code, e.value.message) == (
+        "link-paused",
+        "The link is paused on the other server.",
+    )
+
+
 @pytest.mark.parametrize(
     "body", [b"", b"{}", b'{"code":7}', b'{"code":"Not A Code"}', b'["busy"]', b"null"]
 )
