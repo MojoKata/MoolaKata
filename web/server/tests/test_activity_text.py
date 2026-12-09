@@ -145,7 +145,8 @@ def test_a_kind_without_words_reads_as_its_actor_and_kind():
 RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "fingerprint": "ab12",
             "from": "Food", "to": "Groceries", "name": "Rent", "tool": "list_accounts",
             "why": "restart", "files": 1200, "key": "cd34", "receipts": 2, "secrets": 1,
-            "subject": "Welcome"}  # fmt: skip
+            "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
+            "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]]}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))
@@ -182,3 +183,19 @@ def test_an_opened_email_names_its_subject_line():
     entry is about no item, so its subject is the email's, not an item's name (GH #810)."""
     got = _entry("email.opened", actor="usr_jane", to="bob@example.com", subject="Welcome")
     assert got == "Jane opened a written email to bob@example.com: Welcome"
+
+
+def test_a_gift_plans_entry_names_the_plan_and_what_each_field_was_and_became():
+    """S7.8.8: a plan's entries name it as it was named then, and a change says what each field
+    was and became, an amount only by its name (R3.8)."""
+    said = [["the status", "idea", "bought"], ["the year", None, "2026"], ["the cost", None, None]]
+    got = _entry("gift.changed", actor="usr_jane", gift="Kite", plan="Lisa's birthday",
+                 changes=said)  # fmt: skip
+    assert got == (
+        "Jane changed the status from idea to bought, the year from none to 2026 and the cost "
+        "of the gift “Kite” in Lisa's birthday"
+    )
+    assert _entry("gift.made", actor="usr_jane", gift="Kite") == "Jane added the gift “Kite”"
+    assert _entry("gift-plan.changed", actor="usr_jane", plan="X", changes=[]) == (
+        "Jane changed nothing of the gift plan X"
+    )

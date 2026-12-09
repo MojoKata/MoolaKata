@@ -15,7 +15,7 @@ A record's end and period, by what the file is attached to:
 - a physical-asset item ends at its sale, and has no period: it has no category, so its files
   are kept for ever (S14.10.2, G#675);
 - a qualified expense or a donation ends on its date; a gift given or received at the later of
-  its occasion's year end and its purchase, else stays open; each takes its transaction's
+  its year's end and its purchase, else stays open; each takes its transaction's
   period, and has none without one.
 
 A deleted record ended no later than its deletion. A file expires at the latest end plus the
@@ -195,7 +195,8 @@ def _link(ctx: Context, link: ReceiptLink, r: Receipt) -> tuple[dt.date | None, 
     _, years, name = _transaction(ctx, txn)
     if link.kind == "gift":
         if x.status in ("given", "received"):
-            day = dt.date(x.occasionYear, 12, 31) if x.occasionYear else x.updatedAt.date()
+            # Every gift but an idea has its year (S7.8.2).
+            day = dt.date(x.occasionYear, 12, 31)
             end = max(day, txn.date) if txn is not None else day
         else:
             end = None

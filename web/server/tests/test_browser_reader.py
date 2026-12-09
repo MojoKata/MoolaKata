@@ -49,8 +49,8 @@ def reader(household):
     rita = {user["id"]: "read"}
     plan = h.c.get("/ui/api/giving", params={"year": int(months_back(0)[:4])}).json()["plan"]
     given = [("account", h.checking["id"]), ("account", h.extra["homes"]["id"]),
-             ("budget", h.budget["id"]), ("gift-plan", h.extra["lisa"]["id"]),
-             ("giving-plan", plan["id"]), ("projection", h.extra["retire"]["id"]),
+             ("budget", h.budget["id"]), ("giving-plan", plan["id"]),
+             ("projection", h.extra["retire"]["id"]),
              ("tax-book", h.extra["book"]["id"]),
              ("account", h.extra["brokerage"]["id"])]  # fmt: skip
     # And a 529 of its own, for its contributions and expenses.
@@ -249,30 +249,33 @@ def test_a_readers_item_shows_its_changes_off(browser, household, reader):
     page.close()
 
 
-def test_a_readers_yes_or_no_keeps_the_switchs_footprint(browser, household, reader):
-    """S12.18: a yes or no a reader can't change keeps the switch's footprint, a check or a
-    dash in it, never a live switch: a shared gift plan's gift given in money, which its row
-    opens to read for the reader."""
+def test_a_received_gifts_other_receiver_reads_it_but_its_thank_you(browser, household, reader):
+    """S7.8.3, S12.18: a gift the admin received with the reader, recorded by the admin: the
+    reader's dialog reads, its own actions off saying why, its thank-you a live switch."""
     h = household
-    gift = next(g for g in h.c.get("/ui/api/gifts").json()["items"] if g["description"] == "Watch")
-    saved(change(h.c, "Gift", gift, cash=True))
-    try:
-        page, problems = signed_in_as_reader(
-            browser, h, "/ui/gifts/gifts", 'tr:has-text("Watch") .row-tool'
-        )
-        page.click('tr:has-text("Watch") .row-tool')
-        wait(page, ".dialog #f-given-in-money", problems)
-        cash = page.locator(".dialog #f-given-in-money")
-        assert cash.get_attribute("role") == "switch"
-        assert cash.get_attribute("aria-readonly") == "true"
-        assert cash.get_attribute("aria-checked") == "true"
-        assert problems == []
-        page.close()
-    finally:
-        now = next(
-            g for g in h.c.get("/ui/api/gifts").json()["items"] if g["description"] == "Watch"
-        )
-        saved(change(h.c, "Gift", now, cash=False))
+    tom = made(make(h.c, "Persn", name="Tom Giver", sex="male"))
+    me = h.c.get("/ui/api/session").json()["user"]["id"]
+    made(make(h.c, "Gift", description="Fruit basket", people=[tom["id"]], status="received",
+              occasion="birthday", occasionYear=int(months_back(0)[:4]),
+              receivers=[me, reader["id"]]))  # fmt: skip
+    row = 'tr:has-text("Fruit basket") .row-tool'
+    page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", row)
+    page.click(row)
+    wait(page, ".dialog #f-thank-you-sent", problems)
+    dialog = page.locator(".dialog")
+    why = "Only Admin, who recorded it, changes it."
+    off(dialog, "Delete", why)
+    assert dialog.locator("#f-year").get_attribute("aria-readonly") == "true"
+    thanks = dialog.locator("#f-thank-you-sent")
+    assert thanks.get_attribute("aria-readonly") is None
+    thanks.click()
+    dialog.locator("footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+    [g] = [x for x in h.c.get("/ui/api/gifts").json()["items"]
+           if x["description"] == "Fruit basket"]  # fmt: skip
+    assert g["thankYou"] is True
+    assert problems == []
+    page.close()
 
 
 def test_a_readers_529_shows_its_contribution_and_expense_off(browser, household, reader):
@@ -313,7 +316,7 @@ def test_a_readers_budget_shows_its_changes_off(browser, household, reader):
     page.close()
 
 
-def test_a_readers_gift_plan_and_giving_plan_show_their_changes_off(browser, household, reader):
+def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader):
     h = household
     # Her own giving comes first; the plan shared with her is chosen beside the year (S7.9.1).
     page, problems = signed_in_as_reader(browser, h, "/ui/giving", "text=Set a Target")
@@ -326,21 +329,6 @@ def test_a_readers_gift_plan_and_giving_plan_show_their_changes_off(browser, hou
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
     wait(page, "table", problems)
     off(page, "Add an Organisation")
-    page.goto(h.base + "/ui/gifts/people")
-    wait(page, "text=Lisa Doe", problems)
-    page.click('button[aria-label="View the gift plan for Lisa Doe"]')
-    wait(page, ".dialog", problems)
-    dialog = page.locator(".dialog")
-    off(dialog, "Save")
-    off(dialog, "Share", "Only its owner shares it")
-    off(dialog, "Delete Plan", "Only its owner deletes it")
-    off(dialog, "Add a Date")
-    read_only(dialog)
-    # Her row shows her name and the plan's budget; her birthday and the notes aren't on it.
-    assert dialog.locator("#f-name").count() == 0
-    assert dialog.locator("#f-gift-budget").count() == 0
-    assert dialog.locator("#f-birthday").inner_text() == "2018-10-20"
-    assert dialog.locator("#f-notes").inner_text() == "likes paints"
     assert problems == []
     page.close()
 
@@ -348,28 +336,26 @@ def test_a_readers_gift_plan_and_giving_plan_show_their_changes_off(browser, hou
 def test_a_gift_plan_for_someone_she_cant_see_names_them_and_is_hers_to_change(
     browser, household, reader
 ):
-    """R3.14: the admin makes Ann, whom the reader plans for, private: the reader's plan stays
-    on People with Ann's name, its dialog naming Ann and no more of her, and its budget hers to
-    change."""
+    """R3.14: the admin makes Ann, whom the reader's plan is for, private: the reader's plan
+    stays on Plans with Ann's name, its dialog naming Ann, and its budget hers to change."""
     h = household
     ann = made(make(h.c, "Persn", name="Ann Roe", sex="female", birthMonth=4, birthDay=2))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
-        plan = made(make(rita, "GfPln", personId=ann["id"], giftBudget="40"))
+        plan = made(make(rita, "GfPln", receivers=[ann["id"]], budget="40"))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{ann['id']}").json(), private=True))
-        page, problems = signed_in_as_reader(browser, h, "/ui/gifts/people", "text=Ann Roe")
-        page.click('button[aria-label="Edit the gift plan for Ann Roe"]')
-        wait(page, ".dialog #f-gift-budget", problems)
+        page, problems = signed_in_as_reader(browser, h, "/ui/gifts/plans", "text=Ann Roe")
+        page.click('button[aria-label="Edit Ann Roe\'s birthday"]')
+        wait(page, ".dialog #f-budget", problems)
         dialog = page.locator(".dialog")
-        assert dialog.locator('[aria-label="Name"]').inner_text() == "Ann Roe"
-        assert dialog.locator("#f-name, #f-birthday, #f-sex").count() == 0
-        page.fill("#f-gift-budget", "75")
+        assert dialog.locator('.tag[aria-label="Ann Roe"]').count() == 1
+        page.fill("#f-budget", "75")
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
-        assert rita.get(f"/ui/api/gift-plans/{plan['id']}").json()["giftBudget"] == 75
+        assert float(rita.get(f"/ui/api/gift-plans/{plan['id']}").json()["budget"]) == 75
         assert problems == []
         page.close()
-    # Undone: deleting Ann deletes the plan.
+        made(remove(rita, "GfPln", rita.get(f"/ui/api/gift-plans/{plan['id']}").json()))
     made(remove(h.c, "Persn", h.c.get(f"/ui/api/persons/{ann['id']}").json(), confirm=True))
 
 
@@ -382,7 +368,7 @@ def test_a_gift_names_someone_she_cant_see_and_is_hers_to_change(browser, househ
     max_ = made(make(h.c, "Persn", name="Max Smith", sex="male"))
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
-        made(make(rita, "GfPln", personId=ann["id"]))
+        made(make(rita, "GfPln", receivers=[ann["id"]]))
         made(make(rita, "Gift", description="Board game", people=[ann["id"], max_["id"]]))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
         row = 'tr:has-text("Board game") .row-tool'

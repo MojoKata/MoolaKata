@@ -2942,6 +2942,64 @@
         "title": "BudgetCard",
         "type": "object"
       },
+      "BudgetOut": {
+        "additionalProperties": false,
+        "description": "A budget of the plan, or of one receiver within it, from a year on (S7.7.4).",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "personId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personid"
+          },
+          "planId": {
+            "title": "Planid",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "planId",
+          "personId",
+          "year",
+          "amount",
+          "version"
+        ],
+        "title": "BudgetOut",
+        "type": "object"
+      },
       "BudgetRecord": {
         "additionalProperties": false,
         "description": "A budget as a draft saves it (S7.1): its method chosen when it is made. Its accounts are\nrecords of their own (`BudgetAccountRecord`), saved with it.",
@@ -7966,6 +8024,63 @@
         "title": "GainsView",
         "type": "object"
       },
+      "GiftBudgetRecord": {
+        "additionalProperties": false,
+        "description": "A plan's budget from a year on, or a receiver's within it (`personId`); an empty amount\nis none from then.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "personId": {
+            "anyOf": [
+              {
+                "pattern": "^Persn_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Persn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Personid"
+          },
+          "planId": {
+            "pattern": "^GfPln_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Planid",
+            "type": "string",
+            "x-prefix": "GfPln"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "planId",
+          "year"
+        ],
+        "title": "GiftBudgetRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "writable",
+          "via": "planId"
+        },
+        "x-entity": "GfBdg"
+      },
       "GiftOut": {
         "additionalProperties": false,
         "properties": {
@@ -8017,6 +8132,14 @@
             ],
             "title": "Link"
           },
+          "madeBy": {
+            "title": "Madeby",
+            "type": "string"
+          },
+          "madeByName": {
+            "title": "Madebyname",
+            "type": "string"
+          },
           "notes": {
             "anyOf": [
               {
@@ -8042,6 +8165,17 @@
           "occasionLabel": {
             "title": "Occasionlabel",
             "type": "string"
+          },
+          "occasionName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occasionname"
           },
           "occasionYear": {
             "anyOf": [
@@ -8071,6 +8205,35 @@
             "title": "People",
             "type": "array"
           },
+          "planId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planid"
+          },
+          "planTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plantitle"
+          },
+          "receivers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Receivers",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -8097,8 +8260,11 @@
         },
         "required": [
           "id",
+          "planId",
+          "planTitle",
           "people",
           "occasion",
+          "occasionName",
           "occasionLabel",
           "occasionYear",
           "description",
@@ -8110,6 +8276,9 @@
           "notes",
           "cash",
           "thankYou",
+          "receivers",
+          "madeBy",
+          "madeByName",
           "documents",
           "access",
           "version"
@@ -8119,12 +8288,12 @@
       },
       "GiftPlanRow": {
         "additionalProperties": false,
-        "description": "A gift plan the caller sees (S7.7): its own fields, and figures worked out for its\nperson, whose record is `/persons`' (the browser joins them by `personId`).",
+        "description": "A gift plan the caller reads (S7.7): its own fields and sets, and what is worked out\nfor it: its name, this year's budgets, its next date and this year's spending.",
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Access"
           },
-          "birthdayBudget": {
+          "budget": {
             "anyOf": [
               {
                 "examples": [
@@ -8137,28 +8306,48 @@
                 "type": "null"
               }
             ],
-            "title": "Birthdaybudget"
+            "title": "Budget"
           },
-          "giftBudget": {
+          "budgets": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetOut"
+            },
+            "title": "Budgets",
+            "type": "array"
+          },
+          "day": {
             "anyOf": [
               {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Giftbudget"
+            "title": "Day"
           },
-          "id": {
-            "title": "Id",
-            "type": "string"
+          "giverGroups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Givergroups",
+            "type": "array"
           },
-          "lastGift": {
+          "givers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Givers",
+            "type": "array"
+          },
+          "groupsLeaveOut": {
+            "items": {
+              "$ref": "#/components/schemas/GroupLeftOut"
+            },
+            "title": "Groupsleaveout",
+            "type": "array"
+          },
+          "holiday": {
             "anyOf": [
               {
                 "type": "string"
@@ -8167,11 +8356,41 @@
                 "type": "null"
               }
             ],
-            "title": "Lastgift"
+            "title": "Holiday"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "includeReceipts": {
+            "title": "Includereceipts",
+            "type": "boolean"
           },
           "leadDays": {
             "title": "Leaddays",
             "type": "integer"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "next": {
             "anyOf": [
@@ -8194,24 +8413,45 @@
             ],
             "title": "Notes"
           },
-          "occasions": {
+          "occasion": {
+            "title": "Occasion",
+            "type": "string"
+          },
+          "occasionLabel": {
+            "title": "Occasionlabel",
+            "type": "string"
+          },
+          "past": {
+            "title": "Past",
+            "type": "boolean"
+          },
+          "people": {
             "items": {
-              "$ref": "#/components/schemas/OccasionOut"
+              "$ref": "#/components/schemas/PersonRef"
             },
-            "title": "Occasions",
+            "title": "People",
             "type": "array"
           },
-          "ownerName": {
-            "title": "Ownername",
-            "type": "string"
+          "readers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Readers",
+            "type": "array"
           },
-          "personId": {
-            "title": "Personid",
-            "type": "string"
+          "receiverBudgets": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiverBudget"
+            },
+            "title": "Receiverbudgets",
+            "type": "array"
           },
-          "personName": {
-            "title": "Personname",
-            "type": "string"
+          "receivers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Receivers",
+            "type": "array"
           },
           "spent": {
             "examples": [
@@ -8221,113 +8461,60 @@
             "title": "Spent",
             "type": "number"
           },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
           },
-          "weddingBudget": {
+          "year": {
             "anyOf": [
               {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Weddingbudget"
+            "title": "Year"
           }
         },
         "required": [
           "id",
-          "personId",
-          "personName",
-          "giftBudget",
-          "birthdayBudget",
-          "weddingBudget",
+          "occasion",
+          "holiday",
+          "name",
+          "month",
+          "day",
+          "year",
           "leadDays",
           "notes",
-          "occasions",
+          "includeReceipts",
+          "receivers",
+          "givers",
+          "giverGroups",
+          "readers",
+          "title",
+          "occasionLabel",
+          "people",
+          "past",
+          "groupsLeaveOut",
+          "budgets",
+          "budget",
+          "receiverBudgets",
           "next",
           "spent",
-          "lastGift",
           "access",
-          "ownerName",
           "version"
         ],
         "title": "GiftPlanRow",
         "type": "object"
       },
-      "GiftPlanShareRecord": {
-        "additionalProperties": false,
-        "description": "A grant as the share dialog's draft saves it (S10.4): an item shared with one user or\none group, at Read or Write; with a linked server's person, at Read, with Include receipts\ntheir images and text cross too (S11.5.1). It stays with its item and its grantee. Each\nshareable kind saves its own (`AccountShareRecord`, …), its item a `targetId` of that kind.",
-        "properties": {
-          "allow": {
-            "enum": [
-              "read",
-              "write"
-            ],
-            "title": "Allow",
-            "type": "string"
-          },
-          "groupId": {
-            "anyOf": [
-              {
-                "pattern": "^Group_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-                "type": "string",
-                "x-prefix": "Group"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Groupid"
-          },
-          "includeReceipts": {
-            "default": false,
-            "title": "Includereceipts",
-            "type": "boolean"
-          },
-          "targetId": {
-            "pattern": "^GfPln_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Targetid",
-            "type": "string",
-            "x-prefix": "GfPln"
-          },
-          "userId": {
-            "anyOf": [
-              {
-                "pattern": "^User_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-                "type": "string",
-                "x-prefix": "User"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Userid"
-          }
-        },
-        "required": [
-          "targetId",
-          "allow"
-        ],
-        "title": "GiftPlanShareRecord",
-        "type": "object",
-        "x-creates": {
-          "needs": "shareable",
-          "via": "targetId"
-        },
-        "x-entity": "GpShr"
-      },
       "GiftRecord": {
         "additionalProperties": false,
-        "description": "A gift as a draft saves it (S7.8), with its people as a set and the receipts kept with\nit (`receiptIds`).",
+        "description": "A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,\na received one's receivers, and the receipts kept with it (`receiptIds`).",
         "properties": {
           "cash": {
             "default": false,
@@ -8390,6 +8577,18 @@
             "default": null,
             "title": "Occasion"
           },
+          "occasionName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Occasionname"
+          },
           "occasionYear": {
             "anyOf": [
               {
@@ -8412,6 +8611,20 @@
             "type": "array",
             "uniqueItems": true
           },
+          "planId": {
+            "anyOf": [
+              {
+                "pattern": "^GfPln_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "GfPln"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Planid"
+          },
           "receiptIds": {
             "items": {
               "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
@@ -8419,6 +8632,16 @@
               "x-prefix": "Rcpt"
             },
             "title": "Receiptids",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "receivers": {
+            "items": {
+              "pattern": "^User_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "User"
+            },
+            "title": "Receivers",
             "type": "array",
             "uniqueItems": true
           },
@@ -8447,7 +8670,9 @@
           "transactionId": {
             "anyOf": [
               {
-                "type": "string"
+                "pattern": "^Txn_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Txn"
               },
               {
                 "type": "null"
@@ -8561,6 +8786,57 @@
           "fromElection"
         ],
         "title": "GiftYearOut",
+        "type": "object"
+      },
+      "Giver": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "personId": {
+            "title": "Personid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "personId"
+        ],
+        "title": "Giver",
+        "type": "object"
+      },
+      "GiverGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "memberIds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Memberids",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "memberIds"
+        ],
+        "title": "GiverGroup",
         "type": "object"
       },
       "GivingOut": {
@@ -9043,6 +9319,29 @@
           "members"
         ],
         "title": "GroupGrant",
+        "type": "object"
+      },
+      "GroupLeftOut": {
+        "additionalProperties": false,
+        "description": "A giver group holding a receiver, and the receivers it leaves out (S7.8.5).",
+        "properties": {
+          "groupId": {
+            "title": "Groupid",
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groupId",
+          "names"
+        ],
+        "title": "GroupLeftOut",
         "type": "object"
       },
       "GroupPoint": {
@@ -14826,14 +15125,6 @@
             "title": "Days",
             "type": "integer"
           },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
           "turns": {
             "anyOf": [
               {
@@ -14847,8 +15138,6 @@
           }
         },
         "required": [
-          "key",
-          "label",
           "date",
           "days",
           "turns"
@@ -14902,226 +15191,6 @@
         ],
         "title": "NoBasis",
         "type": "object"
-      },
-      "OccasionOut": {
-        "additionalProperties": false,
-        "properties": {
-          "budget": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Budget"
-          },
-          "day": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Day"
-          },
-          "holiday": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Holiday"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "month": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Month"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "next": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "label",
-          "next",
-          "version"
-        ],
-        "title": "OccasionOut",
-        "type": "object"
-      },
-      "OccasionRecord": {
-        "additionalProperties": false,
-        "description": "An occasion of a gift plan (S7.7.1): a holiday by its key, or an anniversary or other\noccasion on a month and day, with the year it began when known.",
-        "properties": {
-          "budget": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Budget"
-          },
-          "day": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Day"
-          },
-          "giftPlanId": {
-            "pattern": "^GfPln_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Giftplanid",
-            "type": "string",
-            "x-prefix": "GfPln"
-          },
-          "holiday": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Holiday"
-          },
-          "kind": {
-            "enum": [
-              "anniversary",
-              "holiday",
-              "custom"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "month": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Month"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Name"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Year"
-          }
-        },
-        "required": [
-          "giftPlanId",
-          "kind"
-        ],
-        "title": "OccasionRecord",
-        "type": "object",
-        "x-creates": {
-          "needs": "writable",
-          "via": "giftPlanId"
-        },
-        "x-entity": "Occsn"
       },
       "Offer": {
         "additionalProperties": false,
@@ -17055,6 +17124,37 @@
         "title": "Page[PersonRow]",
         "type": "object"
       },
+      "Page_PlanYearOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanYearOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[PlanYearOut]",
+        "type": "object"
+      },
       "Page_Plan_": {
         "properties": {
           "items": {
@@ -18840,21 +18940,6 @@
       "PersonSpend": {
         "additionalProperties": false,
         "properties": {
-          "budget": {
-            "anyOf": [
-              {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Budget"
-          },
           "person": {
             "$ref": "#/components/schemas/PersonRef"
           },
@@ -18869,8 +18954,7 @@
         },
         "required": [
           "person",
-          "spent",
-          "budget"
+          "spent"
         ],
         "title": "PersonSpend",
         "type": "object"
@@ -19047,6 +19131,40 @@
         "title": "Plan",
         "type": "object"
       },
+      "PlanChoices": {
+        "additionalProperties": false,
+        "description": "Who a plan may name (S7.7.5, S7.8.5): the household's active users and groups as its\ngivers, and the active users of linked servers as its readers.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GiverGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "linked": {
+            "items": {
+              "$ref": "#/components/schemas/moolakata__ui__gifts__RemoteUser"
+            },
+            "title": "Linked",
+            "type": "array"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/Giver"
+            },
+            "title": "Users",
+            "type": "array"
+          }
+        },
+        "required": [
+          "users",
+          "groups",
+          "linked"
+        ],
+        "title": "PlanChoices",
+        "type": "object"
+      },
       "PlanIn": {
         "additionalProperties": false,
         "properties": {
@@ -19143,44 +19261,85 @@
       },
       "PlanRecord": {
         "additionalProperties": false,
-        "description": "A gift plan as a draft saves it: its occasions are records of their own (`Occsn`), so\neach keeps its id, and the gifts planned for it stay with it.",
+        "description": "A gift plan as a draft saves it, with the sets it holds (S7.7.1, S7.7.5, S7.8.5).",
         "properties": {
-          "birthdayBudget": {
+          "day": {
             "anyOf": [
               {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "Birthdaybudget"
+            "title": "Day"
           },
-          "giftBudget": {
+          "giverGroups": {
+            "items": {
+              "pattern": "^Group_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Group"
+            },
+            "title": "Givergroups",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "givers": {
+            "items": {
+              "pattern": "^User_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "User"
+            },
+            "title": "Givers",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "holiday": {
             "anyOf": [
               {
-                "examples": [
-                  1234.5
-                ],
-                "format": "money",
-                "type": "number"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "title": "Giftbudget"
+            "title": "Holiday"
+          },
+          "includeReceipts": {
+            "default": false,
+            "title": "Includereceipts",
+            "type": "boolean"
           },
           "leadDays": {
             "default": 14,
             "title": "Leaddays",
             "type": "integer"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
           },
           "notes": {
             "anyOf": [
@@ -19194,13 +19353,63 @@
             "default": null,
             "title": "Notes"
           },
-          "personId": {
-            "pattern": "^Persn_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
-            "title": "Personid",
-            "type": "string",
-            "x-prefix": "Persn"
+          "occasion": {
+            "enum": [
+              "birthday",
+              "wedding",
+              "holiday",
+              "custom"
+            ],
+            "title": "Occasion",
+            "type": "string"
           },
-          "weddingBudget": {
+          "readers": {
+            "items": {
+              "pattern": "^User_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "User"
+            },
+            "title": "Readers",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "receivers": {
+            "items": {
+              "pattern": "^Persn_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Persn"
+            },
+            "title": "Receivers",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Year"
+          }
+        },
+        "required": [
+          "occasion"
+        ],
+        "title": "PlanRecord",
+        "type": "object",
+        "x-creates": {
+          "who": "anyone"
+        },
+        "x-entity": "GfPln"
+      },
+      "PlanSpend": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
             "anyOf": [
               {
                 "examples": [
@@ -19213,19 +19422,33 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Weddingbudget"
+            "title": "Budget"
+          },
+          "planId": {
+            "title": "Planid",
+            "type": "string"
+          },
+          "spent": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Spent",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
           }
         },
         "required": [
-          "personId"
+          "planId",
+          "title",
+          "spent",
+          "budget"
         ],
-        "title": "PlanRecord",
-        "type": "object",
-        "x-creates": {
-          "who": "anyone"
-        },
-        "x-entity": "GfPln"
+        "title": "PlanSpend",
+        "type": "object"
       },
       "PlanView": {
         "additionalProperties": false,
@@ -19325,6 +19548,53 @@
           "investClass"
         ],
         "title": "PlanView",
+        "type": "object"
+      },
+      "PlanYearOut": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "receivers": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiverYear"
+            },
+            "title": "Receivers",
+            "type": "array"
+          },
+          "spent": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Spent",
+            "type": "number"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "spent",
+          "budget",
+          "receivers"
+        ],
+        "title": "PlanYearOut",
         "type": "object"
       },
       "PortfolioHoldings": {
@@ -19945,7 +20215,9 @@
               "birthday-incomplete",
               "bitcoin-not-set",
               "book-fixed",
+              "budget-fixed",
               "budget-required",
+              "budget-twice",
               "budget-unknown",
               "built-on-invalid",
               "busy",
@@ -20060,12 +20332,17 @@
               "form-missing",
               "fund-missing",
               "gap-invalid",
+              "giver-invalid",
+              "giver-receives",
+              "giver-self",
+              "givers-missing",
               "goal-fixed",
               "goal-invalid",
               "grantee-missing",
               "group-built-in",
               "group-delete",
               "group-inactive",
+              "group-invalid",
               "group-unknown",
               "held-from-after",
               "held-from-not-gift",
@@ -20134,6 +20411,7 @@
               "lump-incomplete",
               "made-by-an-action",
               "made-by-an-assignment",
+              "maker-only",
               "mapping-does-not-read",
               "mapping-incomplete",
               "margin-invalid",
@@ -20176,6 +20454,7 @@
               "not-a-home",
               "not-a-loan",
               "not-a-marriage",
+              "not-a-receiver",
               "not-a-transfer",
               "not-a-wallet",
               "not-an-option",
@@ -20205,7 +20484,7 @@
               "nothing-open",
               "nothing-to-close",
               "nothing-to-prune",
-              "occasion-fixed",
+              "occasion-invalid",
               "old-version",
               "on-chain",
               "one-spouse",
@@ -20284,6 +20563,8 @@
               "ratio-not-for-kind",
               "re-encrypting",
               "read-only",
+              "reader-invalid",
+              "reader-receives",
               "reading-off",
               "reauth-required",
               "receipt-linked",
@@ -20292,8 +20573,14 @@
               "receipt-unreadable",
               "receipt-unshowable",
               "receipt-uploaded",
+              "received-direct",
+              "receiver-has-gifts",
+              "receiver-invalid",
+              "receivers-count",
               "reconciled",
               "reconciliation-fixed",
+              "recorder-only",
+              "recorder-receives",
               "reencrypt-pending",
               "reference-missing",
               "refused",
@@ -20419,6 +20706,7 @@
               "value-missing",
               "version-required",
               "watch-fixed",
+              "wedding-couple",
               "weight-invalid",
               "word-wrong",
               "words-wrong",
@@ -20516,7 +20804,9 @@
                   "birthday-incomplete",
                   "bitcoin-not-set",
                   "book-fixed",
+                  "budget-fixed",
                   "budget-required",
+                  "budget-twice",
                   "budget-unknown",
                   "built-on-invalid",
                   "busy",
@@ -20631,12 +20921,17 @@
                   "form-missing",
                   "fund-missing",
                   "gap-invalid",
+                  "giver-invalid",
+                  "giver-receives",
+                  "giver-self",
+                  "givers-missing",
                   "goal-fixed",
                   "goal-invalid",
                   "grantee-missing",
                   "group-built-in",
                   "group-delete",
                   "group-inactive",
+                  "group-invalid",
                   "group-unknown",
                   "held-from-after",
                   "held-from-not-gift",
@@ -20705,6 +21000,7 @@
                   "lump-incomplete",
                   "made-by-an-action",
                   "made-by-an-assignment",
+                  "maker-only",
                   "mapping-does-not-read",
                   "mapping-incomplete",
                   "margin-invalid",
@@ -20747,6 +21043,7 @@
                   "not-a-home",
                   "not-a-loan",
                   "not-a-marriage",
+                  "not-a-receiver",
                   "not-a-transfer",
                   "not-a-wallet",
                   "not-an-option",
@@ -20776,7 +21073,7 @@
                   "nothing-open",
                   "nothing-to-close",
                   "nothing-to-prune",
-                  "occasion-fixed",
+                  "occasion-invalid",
                   "old-version",
                   "on-chain",
                   "one-spouse",
@@ -20855,6 +21152,8 @@
                   "ratio-not-for-kind",
                   "re-encrypting",
                   "read-only",
+                  "reader-invalid",
+                  "reader-receives",
                   "reading-off",
                   "reauth-required",
                   "receipt-linked",
@@ -20863,8 +21162,14 @@
                   "receipt-unreadable",
                   "receipt-unshowable",
                   "receipt-uploaded",
+                  "received-direct",
+                  "receiver-has-gifts",
+                  "receiver-invalid",
+                  "receivers-count",
                   "reconciled",
                   "reconciliation-fixed",
+                  "recorder-only",
+                  "recorder-receives",
                   "reencrypt-pending",
                   "reference-missing",
                   "refused",
@@ -20990,6 +21295,7 @@
                   "value-missing",
                   "version-required",
                   "watch-fixed",
+                  "wedding-couple",
                   "weight-invalid",
                   "word-wrong",
                   "words-wrong",
@@ -22588,6 +22894,102 @@
           "versionBackEnd"
         ],
         "title": "ReceiptRow",
+        "type": "object"
+      },
+      "ReceiverBudget": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "personId": {
+            "title": "Personid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "amount"
+        ],
+        "title": "ReceiverBudget",
+        "type": "object"
+      },
+      "ReceiverDue": {
+        "additionalProperties": false,
+        "properties": {
+          "bought": {
+            "title": "Bought",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "planned": {
+            "title": "Planned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person",
+          "planned",
+          "bought",
+          "missing"
+        ],
+        "title": "ReceiverDue",
+        "type": "object"
+      },
+      "ReceiverYear": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "spent": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Spent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "person",
+          "spent",
+          "budget"
+        ],
+        "title": "ReceiverYear",
         "type": "object"
       },
       "ReconcileView": {
@@ -25538,6 +25940,13 @@
             "title": "Byperson",
             "type": "array"
           },
+          "byPlan": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSpend"
+            },
+            "title": "Byplan",
+            "type": "array"
+          },
           "byYear": {
             "items": {
               "$ref": "#/components/schemas/Amount"
@@ -25559,6 +25968,7 @@
         },
         "required": [
           "year",
+          "byPlan",
           "byPerson",
           "byOccasion",
           "byYear",
@@ -28591,20 +29001,17 @@
             "title": "Inlead",
             "type": "boolean"
           },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
           "missing": {
             "title": "Missing",
             "type": "string"
           },
-          "person": {
-            "$ref": "#/components/schemas/PersonRef"
+          "occasion": {
+            "title": "Occasion",
+            "type": "string"
+          },
+          "planId": {
+            "title": "Planid",
+            "type": "string"
           },
           "planned": {
             "examples": [
@@ -28613,6 +29020,17 @@
             "format": "money",
             "title": "Planned",
             "type": "number"
+          },
+          "receivers": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiverDue"
+            },
+            "title": "Receivers",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
           },
           "turns": {
             "anyOf": [
@@ -28627,9 +29045,9 @@
           }
         },
         "required": [
-          "person",
-          "key",
-          "label",
+          "planId",
+          "title",
+          "occasion",
           "date",
           "days",
           "turns",
@@ -28637,6 +29055,7 @@
           "budget",
           "planned",
           "missing",
+          "receivers",
           "gifts"
         ],
         "title": "UpcomingOut",
@@ -33361,6 +33780,22 @@
           },
           {
             "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan"
+            }
+          },
+          {
+            "in": "query",
             "name": "offset",
             "required": false,
             "schema": {
@@ -33451,6 +33886,22 @@
                 }
               ],
               "title": "Person"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan"
             }
           }
         ],
@@ -35098,7 +35549,7 @@
     },
     "/ui/api/gift-plans": {
       "get": {
-        "description": "The caller's gift plans and those shared with them, one per person.",
+        "description": "The plans the caller gives in (for a linked server's user, those they read), those with\na date first, then the rest, then the past ones (S7.7).",
         "operationId": "list_plans_ui_api_gift_plans_get",
         "parameters": [
           {
@@ -35149,9 +35600,32 @@
         ]
       }
     },
+    "/ui/api/gift-plans/choices": {
+      "get": {
+        "operationId": "plan_choices_ui_api_gift_plans_choices_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChoices"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Plan Choices",
+        "tags": [
+          "gifts"
+        ]
+      }
+    },
     "/ui/api/gift-plans/{plan_id}": {
       "get": {
-        "description": "One gift plan the caller sees: what the plan's dialog starts from.",
         "operationId": "get_plan_ui_api_gift_plans__plan_id__get",
         "parameters": [
           {
@@ -35188,8 +35662,71 @@
         ]
       }
     },
+    "/ui/api/gift-plans/{plan_id}/years": {
+      "get": {
+        "description": "A plan's spending per year against its budget, and each receiver's against theirs\n(S7.8.4).",
+        "operationId": "plan_years_ui_api_gift_plans__plan_id__years_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlanYearOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Plan Years",
+        "tags": [
+          "gifts"
+        ]
+      }
+    },
     "/ui/api/gifts": {
       "get": {
+        "description": "The gifts the caller reads: their own, those in the plans they give in, and those they\nreceived; by status, by a person they are for or from, or by plan.",
         "operationId": "list_gifts_ui_api_gifts_get",
         "parameters": [
           {
@@ -35222,6 +35759,22 @@
                 }
               ],
               "title": "Person"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan"
             }
           },
           {
@@ -35372,6 +35925,7 @@
     },
     "/ui/api/gifts/upcoming": {
       "get": {
+        "description": "The plans the caller gives in whose date falls in the next 60 days (S7.7.3).",
         "operationId": "list_upcoming_ui_api_gifts_upcoming_get",
         "parameters": [
           {
@@ -40656,7 +41210,6 @@
                 "budget",
                 "projection",
                 "person",
-                "gift-plan",
                 "giving-plan",
                 "tax-book"
               ],

@@ -1,14 +1,20 @@
 # Gifts: Upcoming
 
-The next 60 days of the birthdays, anniversaries, holidays and other dates in your gift plans and
-those shared with you, each with its budget, the gifts planned so far, and what's still missing.
+Each gift plan you give in whose date falls in the next 60 days: its budget, the gifts planned so
+far, and for each receiver what's planned and what's still missing.
 
 ![Upcoming occasions](shots/gifts-upcoming.png)
 
-Occasions come from the people on the People tab: their birthdays, anniversaries and holidays.
+Dates come from the plans on the Plans tab: a birthday from the person, a wedding anniversary from
+the marriage, a holiday from the holiday table, a custom occasion from its own date. Direct gifts,
+and people without a plan, raise nothing.
 
 ## Next 60 Days
 
-Each date with how far off it is. One closer than the reminder time on its person's gift plan is
-marked *soon*; with nothing bought, it also shows on the Dashboard and raises
-an alert. **Add** plans a gift for it; a gift's chip opens it.
+Each plan's occasion, with how far off it is. Inside its **Remind us** time it is marked *soon*,
+and while a receiver has nothing bought yet it shows on its givers' Dashboards and alerts each of
+them. A gift's chip opens it.
+
+## Add Gift
+
+A gift within that plan, planned for that occasion's year, for its receivers.

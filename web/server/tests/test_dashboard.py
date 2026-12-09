@@ -378,28 +378,29 @@ def test_each_open_checked_account_out_of_step_needs_its_reconcile_tab(server, j
 
 
 def test_an_occasion_inside_its_reminder_with_nothing_bought_needs_a_gift(jane):
-    """S7.7.3: an occasion inside its plan's reminder time needs attention until something
-    for it is bought: an idea isn't enough; one further off needs nothing yet."""
+    """S7.7.3: a plan's occasion inside its lead time needs attention until something for each
+    receiver is bought: a planned gift isn't enough; one further off needs nothing yet."""
 
-    def person(name, sex, day, month=9):
+    def plan(name, sex, day, month=9):
         r = make(jane, "GfPln", name=name, sex=sex, birthMonth=month, birthDay=day)
         assert r.status_code == 200, r.text
-        return r.json()["personId"]
+        return r.json()
 
-    def gift(pid, **kw):
-        r = make(jane, "Gift", description="Book", people=[pid], occasion="birthday",
-                 occasionYear=2026, **kw)  # fmt: skip
+    def gift(p, status="planned", **kw):
+        r = make(jane, "Gift", description="Book", planId=p["id"], people=p["receivers"],
+                 status=status, occasionYear=2026, **kw)  # fmt: skip
         assert r.status_code == 200, r.text
 
-    person("Lisa Doe", "female", 29)
-    gift(person("Ann Roe", "female", 27))
-    gift(person("Cy Lee", "male", 28), status="bought", cost="35")
-    person("Bob Ray", "male", 1, month=11)  # 42 days off: not yet
+    lisa = plan("Lisa Doe", "female", 29)
+    ann = plan("Ann Roe", "female", 27)
+    gift(ann)
+    gift(plan("Cy Lee", "male", 28), status="bought", cost="35")
+    plan("Bob Ray", "male", 1, month=11)  # 42 days off: not yet
     assert _kinds(jane, "occasion") == [
         {"kind": "occasion", "count": 1, "text": f"{who}'s birthday in {n} days, {missing}",
-         "link": "/ui/gifts"}
-        for who, n, missing in (("Ann Roe", 7, "1 idea, nothing bought"),
-                                ("Lisa Doe", 9, "no gift yet"))
+         "link": f"/ui/gifts/plans/{p['id']}"}
+        for who, n, missing, p in (("Ann Roe", 7, "1 planned, nothing bought", ann),
+                                   ("Lisa Doe", 9, "no gift yet", lisa))
     ]  # fmt: skip
 
 

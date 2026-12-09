@@ -56,6 +56,7 @@ def screens(page) -> list[str]:
         "/ui/projections",
         "/ui/projections/compare",
         "/ui/gifts/upcoming",
+        "/ui/gifts/plans",
         "/ui/gifts/people",
         "/ui/gifts/gifts",
         "/ui/gifts/spending",
@@ -103,6 +104,9 @@ def screens(page) -> list[str]:
         paths.append(f"/ui/accounts/{ids['crypto-wallet']}/{tab}")
     for p in ports:
         paths += [f"/ui/portfolios/{p}/{t}" for t in ("performance", "holdings", "projections")]
+    # A gift plan's page and its first receiver's (S12.2.8).
+    plan = next(x for x in api_items(page, "/ui/api/gift-plans") if x["receivers"])
+    paths += [f"/ui/gifts/plans/{plan['id']}", f"/ui/gifts/people/{plan['receivers'][0]}"]
     budgets = [b["id"] for b in api_items(page, "/ui/api/budgets")]
     for x in api_items(page, "/ui/api/projections"):
         paths.append(f"/ui/projections/{x['id']}")
@@ -159,7 +163,8 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/budgets/x/categories", "Merge Entertainment", "dialog-merge-category"),
         ("/ui/receipts", "Receipt Blue Bottle Coffee", "dialog-receipt"),
         ("/ui/projections", "New Projection", "dialog-new-projection"),
-        ("/ui/gifts/people", "Add a Gift Plan", "dialog-person"),
+        ("/ui/gifts/plans", "New Gift Plan", "dialog-gift-plan"),
+        ("/ui/gifts/people", "Add Person", "dialog-person"),
         ("/ui/gifts/gifts", "Add a Gift", "dialog-gift"),
         ("/ui/giving/donations", "Record a Donation", "dialog-donation"),
         ("/ui/positions/open", "Add Trade", "dialog-option-trade"),
@@ -262,11 +267,17 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
         close_dialog(page)
     open_dialog(page, f"/ui/accounts/{ids['collectables']}/items", "Add an Item", "dialog-item")
     close_dialog(page)
-    # A person with their dates, and a gift with its purchase.
+    # A person with their relationships, a plan with two receivers, and a gift with its
+    # purchase.
     visit(page, "/ui/gifts/people")
-    page.get_by_role("row", name=re.compile("John Doe")).locator(".row-tool").click()
+    page.get_by_role("button", name=re.compile(r"^(Edit|View) Lisa Doe$")).click()
     wait_guide(page, "dialog-person")
-    check_guide(page, ".dialog", "a person with dates")
+    check_guide(page, ".dialog", "a person with relationships")
+    close_dialog(page)
+    visit(page, "/ui/gifts/plans")
+    page.locator('main tr:has-text("Christmas"):has-text("Bart Doe") .row-tool').first.click()
+    wait_guide(page, "dialog-gift-plan")
+    check_guide(page, ".dialog", "a plan with two receivers")
     close_dialog(page)
     visit(page, "/ui/gifts/gifts")
     page.get_by_role("row", name=re.compile("Riding lessons")).locator(".row-tool").click()

@@ -125,7 +125,7 @@ def map_all() -> None:
         (gv.Donation, giving.Donation),
         (ed.Relationship, people.Relationship),
         (ed.GiftPlan, people.GiftPlan),
-        (ed.Occasion, people.Occasion),
+        (ed.GiftBudget, people.GiftBudget),
         (ed.Gift, people.Gift),
         (ed.EducationPlan, education.EducationPlan),
         (ed.Contribution, education.Contribution),
@@ -186,6 +186,11 @@ def map_all() -> None:
     _counted(rc.ReceiptLink, receipts.ReceiptLink)  # the connector's statements kept (S18.8)
     _map(rc.ReceiptTag, receipts.ReceiptTags)
     _map(ed.GiftPerson, people.GiftPersons)
+    _map(ed.GiftReceiver, people.GiftReceivers)
+    _map(ed.GiftPlanGiver, people.GiftPlanGivers)
+    _map(ed.GiftPlanGroup, people.GiftPlanGroups)
+    _map(ed.GiftPlanReceiver, people.GiftPlanReceivers)
+    _map(ed.GiftPlanReader, people.GiftPlanReaders)
     _counted(acc.WashSale, options.WashSale)
     _versioned(acc.StrategyLeg, options.StrategyLeg)
     _counted(acc.WalletAddress, wallets.WalletAddress)

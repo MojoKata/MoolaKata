@@ -219,7 +219,7 @@ def _budget_month(srv, w, args):
     return _dump(budgets.budget_month(args["budget_id"], _req(srv), w.caller, args.get("month")))
 
 
-@tool("list_upcoming_gifts", "Birthdays and holidays coming up, with gift plans.", whole=True)
+@tool("list_upcoming_gifts", "The occasions of the gift plans one gives in, coming up.", whole=True)
 def _gifts(srv, w, args):
     from .ui import gifts
 

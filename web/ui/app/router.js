@@ -47,6 +47,7 @@ export function Screens() {
       <${Route} path="/ui/projections/:id" component=${Projections} />
       <${Route} path="/ui/gifts" component=${Gifts} />
       <${Route} path="/ui/gifts/:tab" component=${Gifts} />
+      <${Route} path="/ui/gifts/:tab/:id" component=${Gifts} />
       <${Route} path="/ui/giving" component=${Giving} />
       <${Route} path="/ui/giving/:tab" component=${Giving} />
       <${Route} path="/ui/taxes" component=${Taxes} />

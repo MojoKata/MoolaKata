@@ -19,9 +19,7 @@ from .conventions import ExactRoute, IdOf, Model
 from .deps import Caller, caller, recent_auth, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["sharing"])
-Kind = Literal[
-    "account", "portfolio", "budget", "projection", "person", "gift-plan", "giving-plan", "tax-book"
-]
+Kind = Literal["account", "portfolio", "budget", "projection", "person", "giving-plan", "tax-book"]
 
 
 Allow = Literal["read", "write"]

@@ -271,13 +271,13 @@ def test_an_estimate_leaves_out_transfers_and_a_category_refunded_more_than_spen
     assert [x["label"] for x in r.json()["items"]] == ["Food › Groceries"]
 
 
-def test_gifts_planned_by_occasion_add_up_each_occasions_budget(server, frozen):
-    """S7.3.6: a gift plan without a yearly budget plans its occasions' budgets."""
+def test_gifts_planned_by_several_plans_add_up_their_budgets(server, frozen):
+    """S7.3.6: the plans for one person's occasions add up, a yearly line."""
     c, _, cat, b = setup_budget(server)
-    _ok(make(c, "GfPln", name="Emma Doe", sex="female",
-             occasions=[{"kind": "holiday", "holiday": "christmas", "budget": "150"},
-                        {"kind": "custom", "name": "First day of school", "month": 9,
-                         "day": 1, "budget": "50"}]))  # fmt: skip
+    emma = _ok(make(c, "GfPln", name="Emma Doe", sex="female", occasion="holiday",
+                    holiday="christmas", budget="150")).json()["receivers"][0]  # fmt: skip
+    _ok(make(c, "GfPln", receivers=[emma], occasion="custom", name="First day of school",
+             month=9, day=1, budget="50"))  # fmt: skip
     plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "300.00"}])
     gifts = row(month(c, b, "2026-10"), "Gifts")
     assert (gifts["cadence"], gifts["planned"]) == ("year", "200.00")

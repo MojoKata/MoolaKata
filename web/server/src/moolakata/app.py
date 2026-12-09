@@ -115,12 +115,9 @@ class Server:
         with self.db.read(unscoped="app: badges") as s:
             unseen = alerts.unseen(s, caller.id, caller.admin)
             waiting = len(signup.waiting(s)) if caller.admin else 0
-            # Occasions inside their reminder time with nothing bought yet (S7.7.3).
-            due = sum(
-                1
-                for u in gifts.upcoming(s, caller.id, clock.today())
-                if u.inLead and not any(g.status in gifts.SPENT for g in u.gifts)
-            )
+            # Occasions inside their lead time with a receiver nothing is bought for yet
+            # (S7.7.3).
+            due = sum(1 for u in gifts.upcoming(s, caller.id, clock.today()) if u.due)
         if due:
             counts["gifts"] = due
         if unseen:

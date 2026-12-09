@@ -513,6 +513,17 @@
  */
 
 /**
+ * A budget of the plan, or of one receiver within it, from a year on (S7.7.4).
+ * @typedef {Object} BudgetOut
+ * @property {string} id
+ * @property {string} planId
+ * @property {(string | null)} personId
+ * @property {number} year
+ * @property {(import('../kit/dec.js').Dec | null)} amount
+ * @property {number} version
+ */
+
+/**
  * A budget as a draft saves it (S7.1): its method chosen when it is made. Its accounts are
  * records of their own (`BudgetAccountRecord`), saved with it.
  * @typedef {Object} BudgetRecord
@@ -1336,10 +1347,23 @@
  */
 
 /**
+ * A plan's budget from a year on, or a receiver's within it (`personId`); an empty amount
+ * is none from then.
+ * @typedef {Object} GiftBudgetRecord
+ * @property {string} planId
+ * @property {(string | null)} [personId]
+ * @property {number} year
+ * @property {(import('../kit/dec.js').Dec | null)} [amount]
+ */
+
+/**
  * @typedef {Object} GiftOut
  * @property {string} id
+ * @property {(string | null)} planId
+ * @property {(string | null)} planTitle
  * @property {Array<PersonRef>} people
  * @property {(string | null)} occasion
+ * @property {(string | null)} occasionName
  * @property {string} occasionLabel
  * @property {(number | null)} occasionYear
  * @property {string} description
@@ -1351,51 +1375,54 @@
  * @property {(string | null)} notes
  * @property {boolean} cash
  * @property {boolean} thankYou
+ * @property {Array<string>} receivers
+ * @property {string} madeBy
+ * @property {string} madeByName
  * @property {Array<ReceiptRow>} documents
  * @property {Access} access
  * @property {number} version
  */
 
 /**
- * A gift plan the caller sees (S7.7): its own fields, and figures worked out for its
- * person, whose record is `/persons`' (the browser joins them by `personId`).
+ * A gift plan the caller reads (S7.7): its own fields and sets, and what is worked out
+ * for it: its name, this year's budgets, its next date and this year's spending.
  * @typedef {Object} GiftPlanRow
  * @property {string} id
- * @property {string} personId
- * @property {string} personName
- * @property {(import('../kit/dec.js').Dec | null)} giftBudget
- * @property {(import('../kit/dec.js').Dec | null)} birthdayBudget
- * @property {(import('../kit/dec.js').Dec | null)} weddingBudget
+ * @property {string} occasion
+ * @property {(string | null)} holiday
+ * @property {(string | null)} name
+ * @property {(number | null)} month
+ * @property {(number | null)} day
+ * @property {(number | null)} year
  * @property {number} leadDays
  * @property {(string | null)} notes
- * @property {Array<OccasionOut>} occasions
+ * @property {boolean} includeReceipts
+ * @property {Array<string>} receivers
+ * @property {Array<string>} givers
+ * @property {Array<string>} giverGroups
+ * @property {Array<string>} readers
+ * @property {string} title
+ * @property {string} occasionLabel
+ * @property {Array<PersonRef>} people
+ * @property {boolean} past
+ * @property {Array<GroupLeftOut>} groupsLeaveOut
+ * @property {Array<BudgetOut>} budgets
+ * @property {(import('../kit/dec.js').Dec | null)} budget
+ * @property {Array<ReceiverBudget>} receiverBudgets
  * @property {(NextDate | null)} next
  * @property {import('../kit/dec.js').Dec} spent
- * @property {(string | null)} lastGift
  * @property {Access} access
- * @property {string} ownerName
  * @property {number} version
  */
 
 /**
- * A grant as the share dialog's draft saves it (S10.4): an item shared with one user or
- * one group, at Read or Write; with a linked server's person, at Read, with Include receipts
- * their images and text cross too (S11.5.1). It stays with its item and its grantee. Each
- * shareable kind saves its own (`AccountShareRecord`, …), its item a `targetId` of that kind.
- * @typedef {Object} GiftPlanShareRecord
- * @property {string} targetId
- * @property {(string | null)} [userId]
- * @property {(string | null)} [groupId]
- * @property {("read" | "write")} allow
- * @property {boolean} [includeReceipts]
- */
-
-/**
- * A gift as a draft saves it (S7.8), with its people as a set and the receipts kept with
- * it (`receiptIds`).
+ * A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,
+ * a received one's receivers, and the receipts kept with it (`receiptIds`).
  * @typedef {Object} GiftRecord
+ * @property {(string | null)} [planId]
  * @property {Array<string>} [people]
  * @property {(string | null)} [occasion]
+ * @property {(string | null)} [occasionName]
  * @property {(number | null)} [occasionYear]
  * @property {string} description
  * @property {string} [status]
@@ -1406,6 +1433,7 @@
  * @property {(string | null)} [notes]
  * @property {boolean} [cash]
  * @property {boolean} [thankYou]
+ * @property {Array<string>} [receivers]
  * @property {Array<string>} [receiptIds]
  */
 
@@ -1426,6 +1454,20 @@
  * @property {import('../kit/dec.js').Dec} exclusion
  * @property {boolean} over
  * @property {(number | null)} fromElection
+ */
+
+/**
+ * @typedef {Object} Giver
+ * @property {string} id
+ * @property {string} name
+ * @property {string} personId
+ */
+
+/**
+ * @typedef {Object} GiverGroup
+ * @property {string} id
+ * @property {string} name
+ * @property {Array<string>} memberIds
  */
 
 /**
@@ -1507,6 +1549,13 @@
  * @property {number} members
  * @property {(string | null)} [shareId]
  * @property {number} [version]
+ */
+
+/**
+ * A giver group holding a receiver, and the receivers it leaves out (S7.8.5).
+ * @typedef {Object} GroupLeftOut
+ * @property {string} groupId
+ * @property {Array<string>} names
  */
 
 /**
@@ -2419,8 +2468,6 @@
 
 /**
  * @typedef {Object} NextDate
- * @property {string} key
- * @property {string} label
  * @property {string} date
  * @property {number} days
  * @property {(number | null)} turns
@@ -2436,35 +2483,6 @@
  * @property {number} lots
  * @property {(string | null)} [accountId]
  * @property {(string | null)} [accountName]
- */
-
-/**
- * @typedef {Object} OccasionOut
- * @property {string} kind
- * @property {(string | null)} [name]
- * @property {(string | null)} [holiday]
- * @property {(number | null)} [month]
- * @property {(number | null)} [day]
- * @property {(number | null)} [year]
- * @property {(import('../kit/dec.js').Dec | null)} [budget]
- * @property {string} id
- * @property {string} label
- * @property {(string | null)} next
- * @property {number} version
- */
-
-/**
- * An occasion of a gift plan (S7.7.1): a holiday by its key, or an anniversary or other
- * occasion on a month and day, with the year it began when known.
- * @typedef {Object} OccasionRecord
- * @property {string} giftPlanId
- * @property {("anniversary" | "holiday" | "custom")} kind
- * @property {(string | null)} [name]
- * @property {(string | null)} [holiday]
- * @property {(number | null)} [month]
- * @property {(number | null)} [day]
- * @property {(number | null)} [year]
- * @property {(import('../kit/dec.js').Dec | null)} [budget]
  */
 
 /**
@@ -2859,6 +2877,14 @@
  */
 
 /**
+ * @typedef {Object} Page_PlanYearOut_
+ * @property {Array<PlanYearOut>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ */
+
+/**
  * @typedef {Object} Page_Plan_
  * @property {Array<Plan>} items
  * @property {number} total
@@ -3243,7 +3269,6 @@
  * @typedef {Object} PersonSpend
  * @property {PersonRef} person
  * @property {import('../kit/dec.js').Dec} spent
- * @property {(import('../kit/dec.js').Dec | null)} budget
  */
 
 /**
@@ -3279,6 +3304,15 @@
  */
 
 /**
+ * Who a plan may name (S7.7.5, S7.8.5): the household's active users and groups as its
+ * givers, and the active users of linked servers as its readers.
+ * @typedef {Object} PlanChoices
+ * @property {Array<Giver>} users
+ * @property {Array<GiverGroup>} groups
+ * @property {Array<moolakata__ui__gifts__RemoteUser>} linked
+ */
+
+/**
  * @typedef {Object} PlanIn
  * @property {import('../kit/dec.js').Dec} [monthly]
  * @property {(string | null)} [monthlyFrom]
@@ -3294,15 +3328,29 @@
  */
 
 /**
- * A gift plan as a draft saves it: its occasions are records of their own (`Occsn`), so
- * each keeps its id, and the gifts planned for it stay with it.
+ * A gift plan as a draft saves it, with the sets it holds (S7.7.1, S7.7.5, S7.8.5).
  * @typedef {Object} PlanRecord
- * @property {string} personId
- * @property {(import('../kit/dec.js').Dec | null)} [giftBudget]
- * @property {(import('../kit/dec.js').Dec | null)} [birthdayBudget]
- * @property {(import('../kit/dec.js').Dec | null)} [weddingBudget]
+ * @property {("birthday" | "wedding" | "holiday" | "custom")} occasion
+ * @property {(string | null)} [holiday]
+ * @property {(string | null)} [name]
+ * @property {(number | null)} [month]
+ * @property {(number | null)} [day]
+ * @property {(number | null)} [year]
  * @property {number} [leadDays]
  * @property {(string | null)} [notes]
+ * @property {boolean} [includeReceipts]
+ * @property {Array<string>} [receivers]
+ * @property {Array<string>} [givers]
+ * @property {Array<string>} [giverGroups]
+ * @property {Array<string>} [readers]
+ */
+
+/**
+ * @typedef {Object} PlanSpend
+ * @property {string} planId
+ * @property {string} title
+ * @property {import('../kit/dec.js').Dec} spent
+ * @property {(import('../kit/dec.js').Dec | null)} budget
  */
 
 /**
@@ -3319,6 +3367,14 @@
  * @property {boolean} recast
  * @property {import('../kit/dec.js').Dec} recastFee
  * @property {string} investClass
+ */
+
+/**
+ * @typedef {Object} PlanYearOut
+ * @property {number} year
+ * @property {import('../kit/dec.js').Dec} spent
+ * @property {(import('../kit/dec.js').Dec | null)} budget
+ * @property {Array<ReceiverYear>} receivers
  */
 
 /**
@@ -3464,7 +3520,9 @@
  *   | "birthday-incomplete"
  *   | "bitcoin-not-set"
  *   | "book-fixed"
+ *   | "budget-fixed"
  *   | "budget-required"
+ *   | "budget-twice"
  *   | "budget-unknown"
  *   | "built-on-invalid"
  *   | "busy"
@@ -3579,12 +3637,17 @@
  *   | "form-missing"
  *   | "fund-missing"
  *   | "gap-invalid"
+ *   | "giver-invalid"
+ *   | "giver-receives"
+ *   | "giver-self"
+ *   | "givers-missing"
  *   | "goal-fixed"
  *   | "goal-invalid"
  *   | "grantee-missing"
  *   | "group-built-in"
  *   | "group-delete"
  *   | "group-inactive"
+ *   | "group-invalid"
  *   | "group-unknown"
  *   | "held-from-after"
  *   | "held-from-not-gift"
@@ -3653,6 +3716,7 @@
  *   | "lump-incomplete"
  *   | "made-by-an-action"
  *   | "made-by-an-assignment"
+ *   | "maker-only"
  *   | "mapping-does-not-read"
  *   | "mapping-incomplete"
  *   | "margin-invalid"
@@ -3695,6 +3759,7 @@
  *   | "not-a-home"
  *   | "not-a-loan"
  *   | "not-a-marriage"
+ *   | "not-a-receiver"
  *   | "not-a-transfer"
  *   | "not-a-wallet"
  *   | "not-an-option"
@@ -3724,7 +3789,7 @@
  *   | "nothing-open"
  *   | "nothing-to-close"
  *   | "nothing-to-prune"
- *   | "occasion-fixed"
+ *   | "occasion-invalid"
  *   | "old-version"
  *   | "on-chain"
  *   | "one-spouse"
@@ -3803,6 +3868,8 @@
  *   | "ratio-not-for-kind"
  *   | "re-encrypting"
  *   | "read-only"
+ *   | "reader-invalid"
+ *   | "reader-receives"
  *   | "reading-off"
  *   | "reauth-required"
  *   | "receipt-linked"
@@ -3811,8 +3878,14 @@
  *   | "receipt-unreadable"
  *   | "receipt-unshowable"
  *   | "receipt-uploaded"
+ *   | "received-direct"
+ *   | "receiver-has-gifts"
+ *   | "receiver-invalid"
+ *   | "receivers-count"
  *   | "reconciled"
  *   | "reconciliation-fixed"
+ *   | "recorder-only"
+ *   | "recorder-receives"
  *   | "reencrypt-pending"
  *   | "reference-missing"
  *   | "refused"
@@ -3938,6 +4011,7 @@
  *   | "value-missing"
  *   | "version-required"
  *   | "watch-fixed"
+ *   | "wedding-couple"
  *   | "weight-invalid"
  *   | "word-wrong"
  *   | "words-wrong"
@@ -3996,7 +4070,9 @@
  *       | "birthday-incomplete"
  *       | "bitcoin-not-set"
  *       | "book-fixed"
+ *       | "budget-fixed"
  *       | "budget-required"
+ *       | "budget-twice"
  *       | "budget-unknown"
  *       | "built-on-invalid"
  *       | "busy"
@@ -4111,12 +4187,17 @@
  *       | "form-missing"
  *       | "fund-missing"
  *       | "gap-invalid"
+ *       | "giver-invalid"
+ *       | "giver-receives"
+ *       | "giver-self"
+ *       | "givers-missing"
  *       | "goal-fixed"
  *       | "goal-invalid"
  *       | "grantee-missing"
  *       | "group-built-in"
  *       | "group-delete"
  *       | "group-inactive"
+ *       | "group-invalid"
  *       | "group-unknown"
  *       | "held-from-after"
  *       | "held-from-not-gift"
@@ -4185,6 +4266,7 @@
  *       | "lump-incomplete"
  *       | "made-by-an-action"
  *       | "made-by-an-assignment"
+ *       | "maker-only"
  *       | "mapping-does-not-read"
  *       | "mapping-incomplete"
  *       | "margin-invalid"
@@ -4227,6 +4309,7 @@
  *       | "not-a-home"
  *       | "not-a-loan"
  *       | "not-a-marriage"
+ *       | "not-a-receiver"
  *       | "not-a-transfer"
  *       | "not-a-wallet"
  *       | "not-an-option"
@@ -4256,7 +4339,7 @@
  *       | "nothing-open"
  *       | "nothing-to-close"
  *       | "nothing-to-prune"
- *       | "occasion-fixed"
+ *       | "occasion-invalid"
  *       | "old-version"
  *       | "on-chain"
  *       | "one-spouse"
@@ -4335,6 +4418,8 @@
  *       | "ratio-not-for-kind"
  *       | "re-encrypting"
  *       | "read-only"
+ *       | "reader-invalid"
+ *       | "reader-receives"
  *       | "reading-off"
  *       | "reauth-required"
  *       | "receipt-linked"
@@ -4343,8 +4428,14 @@
  *       | "receipt-unreadable"
  *       | "receipt-unshowable"
  *       | "receipt-uploaded"
+ *       | "received-direct"
+ *       | "receiver-has-gifts"
+ *       | "receiver-invalid"
+ *       | "receivers-count"
  *       | "reconciled"
  *       | "reconciliation-fixed"
+ *       | "recorder-only"
+ *       | "recorder-receives"
  *       | "reencrypt-pending"
  *       | "reference-missing"
  *       | "refused"
@@ -4470,6 +4561,7 @@
  *       | "value-missing"
  *       | "version-required"
  *       | "watch-fixed"
+ *       | "wedding-couple"
  *       | "weight-invalid"
  *       | "word-wrong"
  *       | "words-wrong"
@@ -4749,6 +4841,27 @@
  * @property {(string | null)} filePrunedAt
  * @property {number} version
  * @property {number} versionBackEnd
+ */
+
+/**
+ * @typedef {Object} ReceiverBudget
+ * @property {string} personId
+ * @property {(import('../kit/dec.js').Dec | null)} amount
+ */
+
+/**
+ * @typedef {Object} ReceiverDue
+ * @property {PersonRef} person
+ * @property {number} planned
+ * @property {number} bought
+ * @property {string} missing
+ */
+
+/**
+ * @typedef {Object} ReceiverYear
+ * @property {PersonRef} person
+ * @property {import('../kit/dec.js').Dec} spent
+ * @property {(import('../kit/dec.js').Dec | null)} budget
  */
 
 /**
@@ -5343,6 +5456,7 @@
 /**
  * @typedef {Object} SpendingOut
  * @property {number} year
+ * @property {Array<PlanSpend>} byPlan
  * @property {Array<PersonSpend>} byPerson
  * @property {Array<Amount>} byOccasion
  * @property {Array<Amount>} byYear
@@ -5863,9 +5977,9 @@
 
 /**
  * @typedef {Object} UpcomingOut
- * @property {PersonRef} person
- * @property {string} key
- * @property {string} label
+ * @property {string} planId
+ * @property {string} title
+ * @property {string} occasion
  * @property {string} date
  * @property {number} days
  * @property {(number | null)} turns
@@ -5873,6 +5987,7 @@
  * @property {(import('../kit/dec.js').Dec | null)} budget
  * @property {import('../kit/dec.js').Dec} planned
  * @property {string} missing
+ * @property {Array<ReceiverDue>} receivers
  * @property {Array<GiftOut>} gifts
  */
 

@@ -13,11 +13,26 @@ from test_people import T0, add, me, relate
 from moolakata import clock, people, settings
 from moolakata.errors import FieldError, Problem
 from moolakata.people import tree
-from moolakata.store.entities.education import Gift, GiftPerson, GiftPlan, Person, Relationship
+from moolakata.store.entities.education import (
+    Gift,
+    GiftPerson,
+    GiftPlan,
+    GiftPlanReceiver,
+    Person,
+    Relationship,
+)
 from moolakata.store.entities.links import Link
 from moolakata.store.entities.users import User
 from moolakata.ui.gifts import check_person_fields
 from moolakata.ui.people import PersonRecord
+
+
+def _plan_for(s, person_id: str) -> GiftPlanReceiver:
+    """A birthday gift plan naming the person as its receiver: its receiver's row."""
+    gp = GiftPlan(id=new_id("GfPln"), occasion="birthday")
+    s.add(gp)
+    s.flush()
+    return GiftPlanReceiver(planId=gp.id, personId=person_id, createdAt=clock.now())
 
 
 @pytest.fixture
@@ -258,7 +273,7 @@ def test_a_person_is_offered_the_remote_users_of_their_name_whose_own_person_is_
         offered = _user(s, "Bart Doe", "bart1")
         _user(s, "Bart Doe", "bart2").mark_deleted(None)
         named = _user(s, "Bart Doe", "bart3")
-        s.add(GiftPlan(id=new_id("GfPln"), ownerId=jane_id, personId=named.personId))
+        s.add(_plan_for(s, named.personId))
         for private in (False, True):
             theirs = people.make(s, "Bart Doe", "male", john_id, 1970 + private)
             theirs.private = private
@@ -303,9 +318,8 @@ def test_a_remote_user_whose_person_anything_here_names_is_offered_to_no_one(
     jane, _ = two
     bart = add(jane, "Bart Doe", "male")["id"]
     with server.db.tx(unscoped="test") as s:
-        jane_id = s.scalars(select(User.id).where(User.username == "jane")).one()
         offered, named = _user(s, "Bart Doe", "bart1"), _user(s, "Bart Doe", "bart2")
-        s.add(GiftPlan(id=new_id("GfPln"), ownerId=jane_id, personId=named.personId))
+        s.add(_plan_for(s, named.personId))
         offered_id, named_id, named_person = offered.id, named.id, named.personId
     seen = admin_client.get(f"/ui/api/persons/{bart}").json()
     assert [u["id"] for u in seen["sameAs"]] == [offered_id]
@@ -324,7 +338,7 @@ def test_a_person_is_bare_until_a_live_gift_plan_gift_or_relationship_names_them
 
         def named_by(kind: str, person_id: str, removed: bool = False) -> None:
             if kind == "plan":
-                row = GiftPlan(id=new_id("GfPln"), ownerId=jane.id, personId=person_id)
+                row = _plan_for(s, person_id)
             elif kind == "gift":
                 gift = Gift(id=new_id("Gift"), ownerId=jane.id, description="Scarf")
                 s.add(gift)

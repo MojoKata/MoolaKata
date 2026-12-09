@@ -107,7 +107,7 @@ def test_a_gifts_link_is_marked_when_left_and_refused_at_save(browser, household
     # S7.8.1: a web address; one with a space can't be typed, one without a scheme is marked
     # when the field is left, and refused at Save under the field.
     h = household
-    page, problems = signed_in(browser, h, "/ui/gifts/list", 'button:has-text("Add a Gift")')
+    page, problems = signed_in(browser, h, "/ui/gifts/gifts", 'button:has-text("Add a Gift")')
     page.click('button:has-text("Add a Gift")')
     wait(page, ".dialog #f-link", problems)
     link = page.locator("#f-link")

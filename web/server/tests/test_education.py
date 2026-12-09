@@ -28,22 +28,22 @@ def jane(server, frozen):
 
 def plan(c, **kw):
     made = make(
-        c, "GfPln", name="Lisa Doe", sex="female", birthYear=2018, birthMonth=10, birthDay=20
+        c, "Persn", name="Lisa Doe", sex="female", birthYear=2018, birthMonth=10, birthDay=20
     ).json()
-    lisa = c.get(f"/ui/api/persons/{made['personId']}").json()
+    lisa = c.get(f"/ui/api/persons/{made['id']}").json()
     acct = new_account(c, name="Lisa's 529", type="529", institution="my529")
     r = plan529(c, acct["id"], planState="Utah", planName="my529", beneficiaryId=lisa["id"],
                 openedOn=kw.get("opened", "2018-05-02"), stateDeduction="2410")  # fmt: skip
     return acct, lisa, saved(r)
 
 
-def test_gift_plans_are_their_owners_alone(server, jane):
-    make(jane, "GfPln", name="Lisa", sex="female", birthYear=2018)
+def test_a_person_one_user_adds_is_the_households_and_refused_at_their_fields(server, jane):
+    make(jane, "Persn", name="Lisa", sex="female", birthYear=2018)
     make_user(server, "john")
     john = sign_in(server, "john")
     assert john.get("/ui/api/gift-plans").json()["items"] == []
     assert "Lisa" in {p["name"] for p in john.get("/ui/api/persons").json()["items"]}
-    bad = make(jane, "GfPln", name=" ", birthMonth=13)
+    bad = make(jane, "Persn", name=" ", birthMonth=13)
     assert {e["field"] for e in bad.json()["errors"]} >= {"name", "sex", "birthMonth"}
 
 
@@ -64,7 +64,7 @@ def test_the_plan_and_its_beneficiary(jane):
 
 def test_contributions_against_the_gift_exclusion(server, jane):
     acct, _, _ = plan(jane)
-    gran = {"id": make(jane, "GfPln", name="Candace Doe", sex="female").json()["personId"]}
+    gran = {"id": make(jane, "Persn", name="Candace Doe", sex="female").json()["id"]}
     bank = new_account(jane, name="Checking")
     add(jane, bank["id"], "20000.00", "2026-01-02")
     r = make(
@@ -124,7 +124,7 @@ def test_an_election_spreads_five_exclusions_and_counts_the_rest_in_its_year(jan
     acct, _, _ = plan(jane)
     who = {}
     for name in ("Candace Doe", "Jeremy Doe"):
-        who[name] = make(jane, "GfPln", name=name, sex="female").json()["personId"]
+        who[name] = make(jane, "Persn", name=name, sex="female").json()["id"]
     for name, amount in (("Candace Doe", "100000.03"), ("Jeremy Doe", "10000.03")):
         r = make(
             jane,

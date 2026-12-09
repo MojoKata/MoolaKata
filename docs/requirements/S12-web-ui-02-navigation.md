@@ -82,8 +82,11 @@
       category** over the dialog (S12.15.7) and chooses the one it makes;
    7. **Projections**: active projections first, with their tracking, then the scenarios;
       each with its inputs and the fan chart (S6);
-   8. **Gifts**: *Upcoming* occasions, *People*, *Gifts* (ideas to given, and received), and
-      *Spending* by person, occasion and year (S7.7, S7.8);
+   8. **Gifts**: *Upcoming* occasions, *Plans* (the gift plans the user gives in, then *Past
+      plans*), *People*, *Gifts* (ideas to given, and received), and *Spending* by person,
+      occasion and year (S7.7, S7.8). A plan's page holds its receivers, givers, gifts and
+      spending per year against its budget; a person's page their details, the plans they
+      receive in, the ideas for them and what was given to them over the years;
    9. **Giving**: the year's target and progress, donations, organisations and the DAF
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then

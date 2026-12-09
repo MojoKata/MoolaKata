@@ -1,91 +1,101 @@
-// Gifts (requirements S7.7, S7.8, S12.2.8): Upcoming occasions, People, Gifts from idea to given
-// (and received), and Spending by person, occasion and year.
-import { useEffect, useState } from 'preact/hooks';
+// Gifts (requirements S7.7, S7.8, S12.2.8): Upcoming occasions, the gift Plans the reader gives
+// in (then Past plans), People, Gifts from idea to given (and received), and Spending; a plan's
+// page and a person's page.
+import { useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
-import { useApi, useList, useSubmit } from '../app/hooks.js';
+import { useApi, useList } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
-import { useDialogGuide, useGuide } from '../components/help.js';
+import { useGuide } from '../components/help.js';
 import { Amt } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
-import { Field, Input, ReadValue, Seg, Select } from '../kit/fields.js';
-import { Reads } from '../components/reads.js';
+import { Switch } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
-import { ShareDialog } from '../components/share.js';
-import { toast } from '../kit/toast.js';
-import { ACCEPT, uploadAll } from '../components/receipt.js';
-import { dec, num } from '../kit/dec.js';
-import { READ_ONLY, Record as Rec, whyNot, whyRead } from '../app/draft.js';
-import { birthYearDiffers } from '../app/warnings.js';
-import { FIELDS } from '../api/fields.js';
-import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
-import { confirmAction } from '../kit/confirm.js';
+import { num } from '../kit/dec.js';
+import { whyRead } from '../app/draft.js';
 import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
-import { TagInput } from '../kit/tags.js';
+import {
+  GiftDialog,
+  giverNames,
+  named,
+  PersonDialog,
+  personOf,
+  PlanDialog,
+  STATUS,
+  StatusPill,
+  useChoices,
+  within,
+} from './gift-dialogs.js';
 
-/** What an occasion's pill inside its reminder time means (S12.19.3). */
-const LEAD_WHY = 'Closer than the reminder time on their gift plan.';
+export { asFields, DAY, STATUS } from './gift-dialogs.js';
+
+/** What an occasion's pill inside its lead time means (S12.19.3). */
+const LEAD_WHY = 'Inside its Remind us time, so it shows on its givers’ Dashboards.';
+/** What a past plan's pill means (S7.8.6). */
+const PAST_WHY =
+  'Its last receiver was deleted: it keeps its gifts and history, with no more dates.';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['upcoming', 'Upcoming'],
+  ['plans', 'Plans'],
   ['people', 'People'],
   ['gifts', 'Gifts'],
   ['spending', 'Spending'],
 ]);
-export const STATUS = /** @type {[string, string][]} */ ([
-  ['idea', 'Idea'],
-  ['planned', 'Planned'],
-  ['bought', 'Bought'],
-  ['given', 'Given'],
-  ['received', 'Received'],
-]);
-const TONE = /** @type {Record<string, string>} */ ({
-  idea: '',
-  planned: 'info',
-  bought: 'ok',
-  given: 'ok',
-  received: '',
-});
 
-/** @param {{ status: string }} p */
-function StatusPill({ status }) {
-  return html`<span class=${'pill ' + (TONE[status] || '')}>${
-    STATUS.find(([k]) => k === status)?.[1]
-  }</span>`;
+/** @param {{ tab?: string, id?: string }} p */
+export default function Gifts({ tab, id }) {
+  if (id && tab === 'plans') return html`<${PlanPage} id=${id} />`;
+  if (id && tab === 'people') return html`<${PersonPage} id=${id} />`;
+  return html`<${GiftTabs} tab=${tab} />`;
 }
 
 /** @param {{ tab?: string }} p */
-export default function Gifts({ tab }) {
+function GiftTabs({ tab }) {
   const current = TABS.some(([k]) => k === tab) ? /** @type {string} */ (tab) : 'upcoming';
   useTitle('Gifts');
   useGuide('gifts-' + current);
   return html`
     <${Tabs} tabs=${TABS} current=${current} base="/ui/gifts" />
     ${current === 'upcoming' ? html`<${Upcoming} />` : null}
+    ${current === 'plans' ? html`<${Plans} />` : null}
     ${current === 'people' ? html`<${People} />` : null}
     ${current === 'gifts' ? html`<${GiftList} />` : null}
     ${current === 'spending' ? html`<${Spending} />` : null}
   `;
 }
 
+/** "in 9 days", "today". @param {number} days */
+const inDays = (days) => days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
+
+/** A birthday's age or an anniversary's count. @param {string} occasion @param {number | null} turns */
+const turning = (occasion, turns) =>
+  turns
+    ? occasion === 'Birthday' ? ` (turns ${turns})` : ` (${turns} year${turns === 1 ? '' : 's'})`
+    : '';
+
 function Upcoming() {
   const res = useList('/gifts/upcoming');
+  const plans = useList('/gift-plans');
   const rows = /** @type {any[]} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} />`;
-  const add = (/** @type {any} */ u) =>
-    openDialog(GiftDialog, {
-      start: u
-        ? { people: [u.person.id], occasion: u.key, occasionYear: u.date.slice(0, 4) }
-        : null,
-    }).then(res.reload);
+  const planOf = (/** @type {string} */ id) =>
+    (/** @type {any[]} */ (plans.data) || []).find((x) => x.id === id);
+  const add = (/** @type {any} */ u) => {
+    const p = planOf(u.planId);
+    if (!p) return;
+    openDialog(GiftDialog, { start: within(p, { year: Number(u.date.slice(0, 4)) }) }).then(
+      res.reload,
+    );
+  };
   const open = (/** @type {any} */ g) => openDialog(GiftDialog, { gift: g }).then(res.reload);
   return html`
-    <div class="card"><h3>Next 60 Days<span class="spacer"></span><button class="btn sm"
-      onClick=${() => add(null)}><${Icon} name="plus" /> Add a Gift</button></h3>
+    <div class="card"><h3>Next 60 Days</h3>
       ${rows.length
         ? rows.map((u) =>
           html`
@@ -93,87 +103,345 @@ function Upcoming() {
               <div class="tile t-giving">
                 <${Icon} name="gift" />
               </div>
-              <div class="grow"><span class="row-name">${u.person.name} · ${u.label}${u.turns
-                ? ` (${
-                  u.label === 'Birthday'
-                    ? `turns ${u.turns}`
-                    : `${u.turns} year${u.turns === 1 ? '' : 's'}`
-                })`
-                : ''}</span>
-                          <div class="row-more">${date(u.date)} · ${u.days === 0
-                            ? 'today'
-                            : `in ${u.days} day${u.days === 1 ? '' : 's'}`}${u.inLead
-                            ? html`
-                              ${' '}· <${StatePill} tone="warn"
-                                why=${LEAD_WHY}>soon</${StatePill}>
-                            `
-                            : null}</div>
-                          <div class="toolbar" style=${{
-                            margin: '6px 0 0',
-                            flexWrap: 'wrap',
-                          }}>${u.gifts.length
-                            ? u.gifts.map((/** @type {any} */ g) =>
-                              html`
-                                <button type="button" class="chip"
-                                  onClick=${() => open(g)}>${g
-                                    .description} <${StatusPill} status=${g.status} /></button>
-                              `
-                            )
-                            : html`<span class="small dim">${u.missing}</span>`}</div></div>
+              <div class="grow"><a class="row-name" href=${`/ui/gifts/plans/${u.planId}`}>${u
+                .title}${turning(u.occasion, u.turns)}</a>
+                <div class="row-more">${date(u.date)} · ${inDays(u.days)}${u.inLead
+                  ? html`${' '}· <${StatePill} tone="warn" why=${LEAD_WHY}>soon</${StatePill}>`
+                  : null}</div>
+                <div class="small" style=${{ marginTop: '4px' }}>${u.receivers.length > 1
+                  ? u.receivers.map((/** @type {any} */ r) => `${named(r.person)}: ${r.missing}`)
+                    .join(' · ')
+                  : u.missing}</div>
+                ${u.gifts.length
+                  ? html`
+                    <div class="toolbar" style=${{ margin: '6px 0 0', flexWrap: 'wrap' }}>${u.gifts
+                      .map((/** @type {any} */ g) =>
+                        html`
+                          <button type="button" class="chip"
+                            onClick=${() => open(g)}>${g
+                              .description} <${StatusPill} status=${g.status} /></button>
+                        `
+                      )}</div>
+                  `
+                  : null}</div>
               <div
-                class="num small"><b><${Amt} v=${u.planned} /></b>${u.budget
-                  ? html`<div class="dim">of <${Amt} v=${u.budget} cents=${false} /></div>`
-                  : null}<button class="btn sm mt" onClick=${() =>
-                  add(
-                    u,
-                  )} aria-label=${`Add a gift for ${u.person.name}'s ${u.label.toLowerCase()}`}>Add</button></div>
+                class="num small"><b><${Amt} v=${u.planned} /></b><div class="dim">${u.budget
+                  ? html`of <${Amt} v=${u.budget} cents=${false} />`
+                  : 'no budget'}</div><button class="btn sm mt" onClick=${() =>
+                  add(u)} aria-label=${`Add a gift to ${u.title}`}>Add Gift</button></div>
             </div>
           `
         )
-        : html`<${Empty}>Nothing in the next 60 days</${Empty}>`}
+        : html`<${Empty}>No occasions in the next 60 days</${Empty}>`}
     </div>
   `;
 }
 
 /**
- * The gift plans the caller sees, each with its person (S7.7): two lists, joined here by the
- * plan's `personId`, as each record comes from its own route. A person the caller can't see
- * is the plan's name for them, and no more (R3.14).
+ * The people the reader lists, by id, with their relation to them (S10.10.5).
  * @param {string[]} [reloadOn]
  */
-function usePlans(reloadOn = []) {
-  const plans = useList('/gift-plans', {}, reloadOn);
-  const persons = useList('/persons', {}, reloadOn);
-  const byId = new Map(
-    (/** @type {any[]} */ (persons.data) || []).map((x) => [x.id, x]),
-  );
-  const rows = plans.data && persons.data
-    ? /** @type {any[]} */ (plans.data).map((plan) => ({
-      plan,
-      person: byId.get(plan.personId) ||
-        { id: plan.personId, name: plan.personName, unseen: true },
-    }))
-    : null;
-  return {
-    rows,
-    error: plans.error || persons.error,
-    reload: () => {
-      plans.reload();
-      persons.reload();
-    },
+function usePersons(reloadOn = []) {
+  const res = useList('/persons', {}, reloadOn);
+  const byId = new Map((/** @type {any[]} */ (res.data) || []).map((x) => [x.id, x]));
+  return { ...res, byId };
+}
+
+/** A plan's receivers, each with their relation to the reader. @param {{ plan: any, persons: Map<string, any> }} p */
+function ReceiverNames({ plan, persons }) {
+  return html`${
+    plan.people.map((/** @type {any} */ r, /** @type {number} */ i) => {
+      const rel = persons.get(r.id)?.relation;
+      return html`${i ? html`<br />` : null}${named(r)}${
+        rel && !r.deleted ? html`${' '}<span class="dim">· ${rel}</span>` : null
+      }`;
+    })
+  }`;
+}
+
+function Plans() {
+  const fmt = useFormats();
+  const res = useList('/gift-plans');
+  const persons = usePersons();
+  const who = useChoices();
+  const rows = /** @type {any[]} */ (res.data);
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!rows) return html`<${Loading} />`;
+  const mine = rows.filter((x) => x.access.writable);
+  const now = mine.filter((x) => !x.past);
+  const past = mine.filter((x) => x.past);
+  const edit = (/** @type {any} */ x) => openDialog(PlanDialog, { plan: x }).then(res.reload);
+  /** @param {any[]} list @param {string} next @param {string} caption */
+  const table = (list, next, caption) =>
+    html`
+      <div class="table-wrap">
+        <table class="t">
+          <caption class="sr-only">${caption}</caption>
+          <thead>
+            <tr>
+              <th>Plan</th>
+              <th>Receivers</th>
+              <th>Givers</th>
+              <th>${next}</th>
+              <th class="num">Spent ${fmt.thisYear()}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${list.map((x) =>
+            html`
+              <tr>
+                <td><a href=${`/ui/gifts/plans/${x.id}`}><b>${x.title}</b></a><div
+                  class="small dim">${x.occasion === 'holiday' ? 'Holiday' : x
+                    .occasionLabel}</div></td>
+                <td class="small">
+                  <${ReceiverNames} plan=${x} persons=${persons.byId} />
+                </td>
+                <td class="small">${giverNames(x, who).join(', ')}</td>
+                <td class="small" style=${{ whiteSpace: 'nowrap' }}>${x.next
+                  ? html`${date(x.next.date)}<div class="dim">${inDays(x.next.days)}</div>`
+                  : html`<span class="dim">—</span>`}</td>
+                <td class="num">
+                  <${Amt} v=${x.spent} cents=${false} />
+                  <div class="small dim">${x
+                      .budget
+                    ? html`of <${Amt} v=${x.budget} cents=${false} />`
+                    : 'no budget'}</div>
+                </td>
+                <td class="tool">
+                  <${RowTool} name=${x.title} onClick=${() => edit(x)} />
+                </td>
+              </tr>
+            `
+          )}</tbody>
+        </table>
+      </div>
+    `;
+  return html`
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <h3 style=${{ padding: '8px 8px 0' }}>Plans<span class="spacer"></span><button class="btn sm"
+        onClick=${() => edit(null)}><${Icon} name="plus" /> New Gift Plan</button></h3>
+      ${now.length ? table(now, 'Next', 'Plans') : html`<${Empty}>No gift plans yet</${Empty}>`}
+    </div>
+    ${past.length
+      ? html`
+        <div class="card mt" style=${{ padding: '4px 8px' }}>
+          <h3 style=${{ padding: '8px 8px 0' }} data-help="past-plans">Past Plans</h3>
+          ${table(past, 'Next', 'Past plans')}
+        </div>
+      `
+      : null}
+  `;
+}
+
+/** A plan's page (S12.2.8): its people, its gifts, its spending per year and its Activity. */
+/** @param {{ id: string }} p */
+function PlanPage({ id }) {
+  const loc = useLocation();
+  const res = useApi(`/gift-plans/${id}`);
+  const x = /** @type {any} */ (res.data);
+  useTitle(x ? x.title : 'Gift Plan', [['Gifts', '/ui/gifts/plans']]);
+  useGuide('gifts-plan');
+  const persons = usePersons();
+  const who = useChoices();
+  const gifts = useList('/gifts', { plan: id });
+  const years = useList(`/gift-plans/${id}/years`);
+  const acts = useApi('/activity', { plan: id, limit: 20 });
+  const fmt = useFormats();
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!x) return html`<${Loading} lines=${6} />`;
+  const reload = () => {
+    res.reload();
+    gifts.reload();
+    years.reload();
+    acts.reload();
   };
+  const edit = () =>
+    openDialog(PlanDialog, { plan: x }).then(async (out) => {
+      // Deleted, or left by the reader (S7.7.5): it is no longer theirs to show.
+      const gone = out === 'deleted' ||
+        (!!out && !(await api.get(`/gift-plans/${id}`).then(() => true, () => false)));
+      if (gone) loc.route('/ui/gifts/plans');
+      else reload();
+    });
+  const add = () => openDialog(GiftDialog, { start: within(x) }).then(reload);
+  const open = (/** @type {any} */ g) =>
+    openDialog(GiftDialog, { gift: g, fromRow: true }).then(reload);
+  const list = /** @type {any[]} */ (gifts.data) || [];
+  const order = Object.fromEntries(STATUS.map(([k], i) => [k, i]));
+  const yrs = /** @type {any[]} */ (years.data) || [];
+  const thisYear = yrs[0];
+  const items = /** @type {any[]} */ (/** @type {any} */ (acts.data)?.items || []);
+  return html`
+    <div
+      class="toolbar"><div class="tile t-giving"><${Icon} name="gift" /></div><div>${x
+          .occasion === 'holiday'
+        ? 'Holiday'
+        : x.occasionLabel}${x.next ? ` · ${date(x.next.date)}, ${inDays(x.next.days)}` : ''}${x.past
+        ? html`${' '}<${StatePill} why=${PAST_WHY}>past</${StatePill}>`
+        : null}</div><span class="spacer"></span><${Action} why=${whyRead(x)}
+        onClick=${edit}><${Icon} name="pencil" /> Edit Plan</${Action}></div>
+    <div class="grid g3">
+      <div class="card"><h3>Receivers</h3>${x.people.length
+        ? x.people.map((/** @type {any} */ r) => {
+          const b = x.receiverBudgets.find((/** @type {any} */ y) => y.personId === r.id);
+          return html`
+            <div class="list-item"><div class="grow">${r.deleted
+              ? named(r)
+              : html`<a href=${`/ui/gifts/people/${r.id}`}>${r.name}</a>`}${persons.byId.get(
+                r.id,
+              )?.relation && !r.deleted
+              ? html`<div class="small dim">${persons.byId.get(r.id).relation}</div>`
+              : null}</div>${b?.amount != null
+              ? html`<span class="small"><${Amt} v=${b.amount} cents=${false} /> a year</span>`
+              : null}</div>
+          `;
+        })
+        : html`<${Empty}>None left</${Empty}>`}</div>
+      <div class="card"><h3>Givers</h3>${giverNames(x, who).map((n) =>
+        html`<div class="list-item"><span class="grow">${n}</span></div>`
+      )}</div>
+      <div class="card"><h3>Linked Readers</h3>${x.readers.length
+        ? html`${
+          x.readers.map((/** @type {string} */ r) =>
+            html`<div class="list-item"><span class="grow">${who.name(r)}</span></div>`
+          )
+        }<div class="list-item"><span class="grow small dim">Include receipts</span><${Switch}
+          on=${x.includeReceipts} label="Include receipts" readonly=${true}
+          onChange=${() => {}} /></div>`
+        : html`<${Empty}>None</${Empty}>`}</div>
+    </div>
+    <div class="grid g-main mt">
+      <div class="card"><h3>Gifts<span class="spacer"></span>${x.past
+        ? null
+        : html`<${Action} class="btn sm" why=${whyRead(x)} onClick=${add}><${Icon}
+          name="plus" /> Add Gift</${Action}>`}</h3>
+        ${gifts.error
+          ? html`<${Failed} error=${gifts.error} />`
+          : !gifts.data
+          ? html`<${Loading} lines=${3} />`
+          : x.people.map((/** @type {any} */ r) => {
+            const own = list.filter((g) => g.people.some((/** @type {any} */ p) => p.id === r.id))
+              .sort((a, b) => order[a.status] - order[b.status]);
+            return html`
+              <h4 style=${{ margin: '12px 0 2px' }}>${named(r)}</h4>
+              ${own.length
+                ? own.map((g) =>
+                  html`
+                    <div class="list-item"><div class="grow">${g.description}<div
+                      class="small dim">${g.occasionYear || 'No year'}${g.people.length > 1
+                        ? ` · with ${
+                          g.people.filter((/** @type {any} */ p) => p.id !== r.id).map(named)
+                            .join(', ')
+                        }`
+                        : ''}</div></div><${StatusPill} status=${g.status} /><span
+                      class="num small" style=${{ width: '80px' }}>${g.cost
+                        ? html`<${Amt} v=${g.cost} />`
+                        : null}</span><${RowTool} name=${g.description}
+                      read=${!g.access.writable} onClick=${() => open(g)} /></div>
+                  `
+                )
+                : html`<div class="small dim" style=${{ padding: '6px 0' }}>No gifts yet</div>`}
+            `;
+          })}</div>
+      <div class="card"><h3>Spending</h3>${years.error
+        ? html`<${Failed} error=${years.error} />`
+        : yrs.length
+        ? html`
+          <table class="t">
+            <caption class="sr-only">Spending per year</caption>
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th class="num">Spent</th>
+                <th class="num">Budget</th>
+              </tr>
+            </thead>
+            <tbody>${yrs.map((y) =>
+              html`
+                <tr>
+                  <td>${y.year}</td>
+                  <td class="num">
+                    <${Amt} v=${y.spent} cents=${false} />
+                  </td>
+                  <td class="num">${y.budget != null
+                    ? html`<${Amt} v=${y.budget} cents=${false} />`
+                    : html`<span class="dim">none</span>`}</td>
+                </tr>
+              `
+            )}</tbody>
+          </table>
+          ${thisYear && thisYear.receivers.length > 1
+            ? html`
+              <h4 style=${{ margin: '14px 0 2px' }}>Per Receiver, ${thisYear.year}</h4>
+              ${thisYear.receivers.map((/** @type {any} */ r) =>
+                html`
+                  <div class="list-item">
+                    <div class="grow">${named(r.person)}${r.budget
+                      ? html`<div class="bar" style=${{ marginTop: '6px' }}><i style=${{
+                        width: `${Math.min(100, (num(r.spent) / num(r.budget)) * 100)}%`,
+                      }}></i></div>`
+                      : null}</div>
+                    <div class="num small"><b><${Amt} v=${r.spent}
+                      cents=${false} /></b><div class="dim">${r.budget
+                        ? html`of <${Amt} v=${r.budget} cents=${false} />`
+                        : 'no budget'}</div></div>
+                  </div>
+                `
+              )}
+            `
+            : null}
+        `
+        : html`<${Empty}>Nothing spent yet</${Empty}>`}</div>
+    </div>
+    <div class="card mt"><h3>Activity</h3>${acts.error
+      ? html`<${Failed} error=${acts.error} />`
+      : !acts.data
+      ? html`<${Loading} lines=${3} />`
+      : items.length
+      ? items.map((a) =>
+        html`
+          <div class="list-item"><span class="mark">${a.actorName || 'MoolaKata'}</span><span
+            class="grow">${a.text}</span><span class="small dim">${fmt.moment(a.at)}</span></div>
+        `
+      )
+      : html`<${Empty}>Nothing yet</${Empty}>`}</div>
+  `;
 }
 
 function People() {
-  const res = usePlans(['share']);
-  const rows = res.rows;
+  const fmt = useFormats();
+  const year = fmt.thisYear();
+  const loc = useLocation();
+  const res = useList('/persons', {}, ['share']);
+  const plans = useList('/gift-plans');
+  const spend = useApi('/gifts/spending', { year: String(year) });
+  const given = useList('/gifts', { status: 'given' });
+  const rows = /** @type {any[]} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} />`;
-  const open = (/** @type {any} */ row) => openDialog(PersonDialog, { row }).then(res.reload);
+  const mine = (/** @type {any[]} */ (plans.data) || []).filter((x) => x.access.writable);
+  const spent = new Map(
+    ((/** @type {any} */ (spend.data))?.byPerson || []).map((/** @type {any} */ x) => [
+      x.person.id,
+      x.spent,
+    ]),
+  );
+  // The last gift given to each, newest year first.
+  const last = (/** @type {string} */ pid) =>
+    (/** @type {any[]} */ (given.data) || []).filter((g) =>
+      g.people.some((/** @type {any} */ p) => p.id === pid)
+    ).sort((a, b) => (b.occasionYear || 0) - (a.occasionYear || 0))[0];
+  const add = () =>
+    openDialog(PersonDialog, { person: null }).then((out) => {
+      res.reload();
+      const pid = personOf(out);
+      if (pid) loc.route(`/ui/gifts/people/${pid}`);
+    });
+  const edit = (/** @type {any} */ p) => openDialog(PersonDialog, { person: p }).then(res.reload);
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>People<span class="spacer"></span><button class="btn sm"
-        onClick=${() => open(null)}><${Icon} name="plus" /> Add a Gift Plan</button></h3>
+        onClick=${add}><${Icon} name="plus" /> Add Person</button></h3>
       ${rows.length
         ? html`
           <div class="table-wrap">
@@ -182,45 +450,175 @@ function People() {
               <thead>
                 <tr>
                   <th>Person</th>
-                  <th>Next</th>
-                  <th class="num">Budget</th>
-                  <th class="num">Spent This Year</th>
+                  <th>Birthday</th>
+                  <th>Plans</th>
+                  <th class="num">Spent ${year}</th>
                   <th>Last Gift</th>
                   <th></th>
                 </tr>
               </thead>
-              <tbody>${rows.map(({ plan: p, person }) =>
-                html`
+              <tbody>${rows.map((p) => {
+                const theirs = mine.filter((x) => x.receivers.includes(p.id));
+                const g = last(p.id);
+                return html`
                   <tr>
-                    <td style=${{ whiteSpace: 'nowrap' }}><b>${person.name}</b>${person.private
-                      ? html`${' '}<span class="pill">private</span>`
-                      : null}<div class="small dim">${[
-                      person.relation,
-                      p.access.mine ? null : `shared by ${p.ownerName}`,
-                    ].filter(Boolean).join(' · ')}</div></td>
-                    <td class="small">${p.next
-                      ? html`${p.next.label} · ${
-                        date(p.next.date)
-                      }<div class="dim">in ${p.next.days} days</div>`
+                    <td
+                      style=${{ whiteSpace: 'nowrap' }}><a href=${`/ui/gifts/people/${p.id}`}><b>${p
+                        .name}</b></a>${p.private
+                        ? html`${' '}<span class="pill">private</span>`
+                        : null}<div class="small dim">${p.relation || ''}</div></td>
+                    <td class="small" style=${{ whiteSpace: 'nowrap' }}>${p.birthMonth
+                      ? date(
+                        `${p.birthYear || 2000}-${String(p.birthMonth).padStart(2, '0')}-${
+                          String(p.birthDay).padStart(2, '0')
+                        }`,
+                        { year: !!p.birthYear },
+                      )
                       : html`<span class="dim">—</span>`}</td>
-                    <td class="num">${p.giftBudget
-                      ? html`<${Amt} v=${p.giftBudget} cents=${false} />`
+                    <td class="small">${theirs.length
+                      ? theirs.map((x, i) =>
+                        html`${
+                          i ? html`<br />` : null
+                        }<a href=${`/ui/gifts/plans/${x.id}`}>${x.title}</a>`
+                      )
                       : html`<span class="dim">—</span>`}</td>
                     <td class="num">
-                      <${Amt} v=${p.spent} cents=${false} />
+                      <${Amt} v=${spent.get(p.id) || '0'} cents=${false} />
                     </td>
-                    <td class="small dim">${p.lastGift || '—'}</td>
+                    <td class="small dim">${g
+                      ? `${g.description} · ${g.occasionLabel} ${g.occasionYear || ''}`
+                      : '—'}</td>
                     <td class="tool">
-                      <${RowTool} name=${`the gift plan for ${person.name}`}
-                        read=${!p.access.writable} onClick=${() => open({ plan: p, person })} />
+                      <${RowTool} name=${p.name} read=${!p.access.writable} onClick=${() =>
+                        edit(p)} />
                     </td>
+                  </tr>
+                `;
+              })}</tbody>
+            </table>
+          </div>
+        `
+        : html`<${Empty}>No people yet</${Empty}>`}
+    </div>
+  `;
+}
+
+/** A person's page (S12.2.8): their details, the plans they receive in, ideas and history. */
+/** @param {{ id: string }} p */
+function PersonPage({ id }) {
+  const loc = useLocation();
+  const res = useApi(`/persons/${id}`);
+  const x = /** @type {any} */ (res.data);
+  useTitle(x ? x.name : 'Person', [['Gifts', '/ui/gifts/people']]);
+  useGuide('gifts-person');
+  const plans = useList('/gift-plans');
+  const gifts = useList('/gifts', { person: id });
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!x) return html`<${Loading} lines=${6} />`;
+  const all = /** @type {any[]} */ (gifts.data) || [];
+  const ideas = all.filter((g) => g.status === 'idea');
+  const given = all.filter((g) => g.status === 'given' || g.status === 'bought')
+    .sort((a, b) => (b.occasionYear || 0) - (a.occasionYear || 0));
+  const theirs = (/** @type {any[]} */ (plans.data) || []).filter((p) =>
+    p.access.writable && p.receivers.includes(id)
+  );
+  const reload = () => {
+    res.reload();
+    gifts.reload();
+  };
+  const edit = () =>
+    openDialog(PersonDialog, { person: x }).then((out) => {
+      if (out === 'deleted') loc.route('/ui/gifts/people');
+      else reload();
+    });
+  const open = (/** @type {any} */ g) =>
+    openDialog(GiftDialog, { gift: g, fromRow: true }).then(reload);
+  const birthday = x.birthMonth
+    ? `birthday ${
+      date(
+        `${x.birthYear || 2000}-${String(x.birthMonth).padStart(2, '0')}-${
+          String(x.birthDay).padStart(2, '0')
+        }`,
+        { year: !!x.birthYear },
+      )
+    }`
+    : '';
+  const about = [x.relation ? x.relation[0].toUpperCase() + x.relation.slice(1) : '', birthday]
+    .filter(Boolean).join(' · ');
+  return html`
+    <div
+      class="toolbar"><div class="tile t-giving"><${Icon} name="users" /></div><div>${about}${x
+          .private
+        ? html`${' '}<span class="pill">private</span>`
+        : null}</div><span class="spacer"></span><${Action} why=${whyRead(
+          x,
+        )} onClick=${edit}><${Icon}
+        name="pencil" /> Edit Person</${Action}></div>
+    <div class="grid g2">
+      <div class="card"><h3>Plans They Receive In</h3>${theirs.length
+        ? theirs.map((p) =>
+          html`
+            <a class="list-item" href=${`/ui/gifts/plans/${p.id}`} style=${{ color: 'inherit' }}>
+              <div class="tile t-giving"><${Icon} name="gift" /></div>
+              <div class="grow"><span class="row-name">${p.title}</span><div class="row-more">${p
+                  .next
+                ? `${date(p.next.date)}, ${inDays(p.next.days)}`
+                : '—'}</div></div></a>
+          `
+        )
+        : html`<${Empty}>None you give in</${Empty}>`}</div>
+      <div class="card"><h3>Ideas</h3>${ideas.length
+        ? ideas.map((g) =>
+          html`
+            <div
+              class="list-item"><div class="grow">${g.description}<div class="small dim">${g
+                .planTitle || 'Direct'}</div></div><span class="num small">${g.cost
+                ? html`<${Amt} v=${g.cost} />`
+                : null}</span><${RowTool} name=${g.description} read=${!g.access.writable}
+              onClick=${() => open(g)} /></div>
+          `
+        )
+        : html`<${Empty}>No ideas yet</${Empty}>`}</div>
+    </div>
+    <div class="card mt" style=${{ padding: '4px 8px' }}>
+      <h3 style=${{ padding: '8px 8px 0' }}>Given over the Years</h3>
+      ${given.length
+        ? html`
+          <div class="table-wrap">
+            <table class="t">
+              <caption class="sr-only">Given over the years</caption>
+              <thead>
+                <tr>
+                  <th>Year</th>
+                  <th>Gift</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th class="num">Cost</th>
+                </tr>
+              </thead>
+              <tbody>${given.map((g) =>
+                html`
+                  <tr>
+                    <td>${g.occasionYear}</td>
+                    <td>${g.description}${g.people.length > 1
+                      ? html`<div class="small dim">with ${
+                        g.people.filter((/** @type {any} */ p) => p.id !== id).map(named).join(', ')
+                      }</div>`
+                      : null}</td>
+                    <td class="small">${g.planId
+                      ? html`<a href=${`/ui/gifts/plans/${g.planId}`}>${g.planTitle}</a>`
+                      : html`<span class="dim">Direct · ${g.occasionLabel}</span>`}</td>
+                    <td>
+                      <${StatusPill} status=${g.status} />
+                    </td>
+                    <td class="num">${g.cost ? html`<${Amt} v=${g.cost} />` : null}</td>
                   </tr>
                 `
               )}</tbody>
             </table>
           </div>
         `
-        : html`<${Empty}>No people yet</${Empty}>`}
+        : html`<${Empty}>Nothing given yet</${Empty}>`}
     </div>
   `;
 }
@@ -241,12 +639,12 @@ function GiftList() {
       ? html`
         <div class="card" style=${{ padding: '4px 8px' }}>
           <div class="table-wrap">
-            <table
-              class="t">
+            <table class="t">
               <caption class="sr-only">Gifts</caption>
               <thead>
                 <tr>
                   <th>For</th>
+                  <th>Plan</th>
                   <th>Occasion</th>
                   <th>Gift</th>
                   <th>Status</th>
@@ -259,8 +657,10 @@ function GiftList() {
                   <tr>
                     <td style=${{ whiteSpace: 'nowrap' }}>${g.status === 'received'
                       ? 'From '
-                      : ''}${g
-                      .people.map(named).join(', ')}</td>
+                      : ''}${g.people.map(named).join(', ')}</td>
+                    <td class="small">${g.planId
+                      ? html`<a href=${`/ui/gifts/plans/${g.planId}`}>${g.planTitle}</a>`
+                      : html`<span class="dim"><i>Direct</i></span>`}</td>
                     <td class="small" style=${{ whiteSpace: 'nowrap' }}>${g
                       .occasionLabel}${g.occasionYear ? ` ${g.occasionYear}` : ''}</td>
                     <td>${g.description}${g.status === 'received' && g.thankYou
@@ -269,14 +669,12 @@ function GiftList() {
                     <td>
                       <${StatusPill} status=${g.status} />
                     </td>
-                    <td class="num">${g.cost ? html`<${Amt} v=${g.cost} />` : html`
-                      <span
-                        class="dim">—</span>
-                    `}</td>
+                    <td class="num">${g.cost
+                      ? html`<${Amt} v=${g.cost} />`
+                      : html`<span class="dim">—</span>`}</td>
                     <td class="tool">
                       ${g.access.writable || g.notes || g.store || g.link || g.paid || g.cash ||
-                          g.thankYou ||
-                          g.documents?.length
+                          g.thankYou || g.status === 'received' || g.documents?.length
                         ? html`
                           <${RowTool} name=${g.description}
                             read=${!g.access.writable} onClick=${() => open(g)} />
@@ -294,9 +692,23 @@ function GiftList() {
   `;
 }
 
-/** A person by name, a deleted one as *Lisa (deleted)* (S7.8.6). */
-const named = (/** @type {{ name: string, deleted?: boolean }} */ p) =>
-  p.deleted ? `${p.name} (deleted)` : p.name;
+/** A row of an amount against its budget: a bar when there is a budget. */
+/** @param {{ name: any, spent: any, budget?: any }} p */
+function Against({ name, spent, budget }) {
+  const share = budget ? Math.min(100, (num(spent) / Math.max(num(budget), 0.01)) * 100) : 0;
+  return html`
+    <div class="list-item">
+      <div class="grow">${name}${budget
+        ? html`<div class="bar" style=${{ marginTop: '6px' }}><i style=${{
+          width: `${share}%`,
+        }}></i></div>`
+        : null}</div>
+      <div class="num small"><b><${Amt} v=${spent} cents=${false} /></b>${budget
+        ? html`<div class="dim">of <${Amt} v=${budget} cents=${false} /></div>`
+        : null}</div>
+    </div>
+  `;
+}
 
 function Spending() {
   const fmt = useFormats();
@@ -312,32 +724,24 @@ function Spending() {
       <${Chips} label="Year" value=${year} onChange=${setYear}
         options=${[now - 2, now - 1, now].map((y) => [String(y), String(y)])} />
     </div>
-    ${v.flagged.length
-      ? v.flagged.map((/** @type {any} */ f) =>
-        html`<${Attention} icon=${html`<${Icon} name="alert" />`}>${named(f.person)}: <${Amt}
-          v=${f.given} cents=${false} /> given in ${v.year}, above the <${Amt} v=${f.exclusion}
-          cents=${false} /> exclusion · Form 709</${Attention}>`
-      )
-      : null}
+    ${v.flagged.map((/** @type {any} */ f) =>
+      html`<${Attention} icon=${html`<${Icon} name="alert" />`}>${named(f.person)}: <${Amt}
+        v=${f.given} cents=${false} /> given in ${v.year}, above the <${Amt} v=${f.exclusion}
+        cents=${false} /> exclusion · Form 709</${Attention}>`
+    )}
     <div class="grid g-main mt">
-      <div class="card"><h3>By Person, ${v.year}</h3>${v.byPerson.length
-        ? v.byPerson.map((/** @type {any} */ p) => {
-          const share = p.budget ? Math.min(100, (num(p.spent) / num(p.budget)) * 100) : 0;
-          return html`
-            <div class="list-item">
-              <div class="grow">${named(p.person)}${p.budget
-                ? html`<div class="bar" style=${{ marginTop: '6px' }}><i style=${{
-                  width: `${share}%`,
-                }}></i></div>`
-                : null}</div>
-              <div class="num small"><b><${Amt} v=${p.spent} cents=${false} /></b>${p
-                  .budget
-                ? html`<div class="dim">of <${Amt} v=${p.budget} cents=${false} /></div>`
-                : null}</div>
-            </div>
-          `;
-        })
-        : html`<${Empty}>No people yet</${Empty}>`}</div>
+      <div class="grid" style=${{ alignContent: 'start' }}>
+        <div class="card"><h3>By Plan, ${v.year}</h3>${v.byPlan.length
+          ? v.byPlan.map((/** @type {any} */ p) =>
+            html`<${Against} name=${html`<a href=${`/ui/gifts/plans/${p.planId}`}>${p.title}</a>`} spent=${p.spent} budget=${p.budget} />`
+          )
+          : html`<${Empty}>No gift plans yet</${Empty}>`}</div>
+        <div class="card"><h3>By Person, ${v.year}</h3>${v.byPerson.length
+          ? v.byPerson.map((/** @type {any} */ p) =>
+            html`<${Against} name=${named(p.person)} spent=${p.spent} />`
+          )
+          : html`<${Empty}>No people yet</${Empty}>`}</div>
+      </div>
       <div class="grid" style=${{ alignContent: 'start' }}>
         <div class="card"><h3>By Occasion, ${v.year}</h3>${v.byOccasion.length
           ? v.byOccasion.map((/** @type {any} */ o) =>
@@ -356,674 +760,10 @@ function Spending() {
                 width: `${(num(y.amount) / most) * 100}%`,
                 background: 'var(--hue-giving)',
               }}></i></div></div><span class="num small" style=${{ width: '72px' }}><${Amt}
-                        v=${y.amount} cents=${false} /></span></div>
+                v=${y.amount} cents=${false} /></span></div>
           `
         )}</div>
       </div>
     </div>
-  `;
-}
-
-/** A person, as a gift plan's dialog edits them (S10.10.1). */
-class PersonRec extends Rec {
-  /** @override */
-  static prefix = 'Persn';
-  /** @override */
-  static fields = FIELDS.PersonRecord;
-  /** @override */
-  static defaults = {
-    name: '',
-    sex: null,
-    birthMonth: null,
-    birthDay: null,
-    birthYear: null,
-    diedOn: null,
-    private: false,
-    differentPerson: false,
-  };
-}
-
-/** A gift plan (S7.7): it goes with its person. */
-class PlanRec extends Rec {
-  /** @override */
-  static prefix = 'GfPln';
-  /** @override */
-  static fields = FIELDS.PlanRecord;
-  /** @override */
-  static defaults = {
-    giftBudget: null,
-    birthdayBudget: null,
-    weddingBudget: null,
-    leadDays: 14,
-    notes: null,
-  };
-  /** @override */
-  static ownedBy = ['personId'];
-}
-
-/** A plan's occasion: a holiday, or an anniversary or other occasion on a day (S7.7.1). */
-class OccasionRec extends Rec {
-  /** @override */
-  static prefix = 'Occsn';
-  /** @override */
-  static fields = FIELDS.OccasionRecord;
-  /** @override */
-  static defaults = { name: null, holiday: null, month: null, day: null, year: null, budget: null };
-  /** @override */
-  static ownedBy = ['giftPlanId'];
-}
-
-/** A day as typed, "2018-10-20" or "10-20" without the year, shown back the same way. */
-export const DAY = {
-  /** @param {string} s */
-  read(s) {
-    if (!s.trim()) return { value: { month: null, day: null, year: null } };
-    const m = s.trim().match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
-    if (!m) return { error: 'Type 2018-10-20, or 10-20 without the year.' };
-    return { value: { year: m[1] ? Number(m[1]) : null, month: Number(m[2]), day: Number(m[3]) } };
-  },
-  /** @param {number | null} y @param {number | null} m @param {number | null} d */
-  show: (y, m, d) =>
-    m ? `${y ? y + '-' : ''}${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '',
-};
-
-/** @param {string} prefix */
-export const asFields = (/** @type {any} */ v, /** @type {string} */ prefix) =>
-  Object.fromEntries(
-    Object.entries(v).map(([k, x]) => [prefix + k[0].toUpperCase() + k.slice(1), x]),
-  );
-
-/**
- * A gift plan and its person (S7.7, S10.10), two records edited in one draft: `row` is the
- * plan as `/gift-plans` reads it and its person as `/persons` does, or none for a new one.
- * @param {{ close: (v?: any) => void, row: { plan: any, person: any } | null }} p
- */
-function PersonDialog({ close, row }) {
-  const planRow = row?.plan;
-  const p = row?.person;
-  // A person the caller can't see: the plan names them, and shows no more of them (R3.14).
-  const unseen = !!p?.unseen;
-  useDialogGuide('dialog-person');
-  const hols = useList('/holidays');
-  const f = useDraft(async (draft) => {
-    if (!p) {
-      const who = draft.add(PersonRec);
-      draft.add(PlanRec, { personId: who.id });
-      return;
-    }
-    const [x, who] = await Promise.all([
-      api.get(`/gift-plans/${planRow.id}`),
-      unseen ? null : api.get(`/persons/${p.id}`),
-    ]);
-    if (who) {
-      draft.load(PersonRec, {
-        id: who.id,
-        version: who.version,
-        access: who.access,
-        ...Object.fromEntries(Object.keys(PersonRec.defaults).map((k) => [k, who[k] ?? null])),
-        private: who.private,
-        differentPerson: false,
-      });
-    }
-    draft.load(PlanRec, {
-      id: x.id,
-      version: x.version,
-      access: x.access,
-      personId: x.personId,
-      giftBudget: x.giftBudget,
-      birthdayBudget: x.birthdayBudget,
-      weddingBudget: x.weddingBudget,
-      leadDays: x.leadDays,
-      notes: x.notes,
-    });
-    for (const o of x.occasions) draft.load(OccasionRec, { ...o, giftPlanId: x.id });
-  }, [planRow?.id]);
-  const draft = f.draft;
-  const who = /** @type {PersonRec | undefined} */ (
-    draft?.records.find((r) => r instanceof PersonRec)
-  );
-  const plan = /** @type {PlanRec | undefined} */ (
-    draft?.records.find((r) => r instanceof PlanRec)
-  );
-  const occasions = /** @type {OccasionRec[]} */ (
-    (draft?.records || []).filter((r) => r instanceof OccasionRec)
-  );
-  const dated = occasions.filter((o) => !o.removed && o.get('kind') !== 'holiday');
-  // A plan budgeted per occasion: each holiday it gives for has a budget of its own (S7.7.1).
-  const chosen = occasions.filter((o) => !o.removed && o.get('kind') === 'holiday');
-  const holidayLabel = (/** @type {string} */ key) =>
-    (/** @type {any[]} */ (hols.data) || []).find((h) => h.key === key)?.label || key;
-  const canWrite = !planRow || planRow.access.writable;
-  const ownPerson = !p || (!unseen && p.access.writable);
-  // One person, once (S10.10.3): a name already here shows that person instead.
-  const [clash, setClash] = useState(/** @type {any} */ (null));
-  const [using, setUsing] = useState(false);
-  useEffect(() => {
-    if (!who || who.state !== 'new' || !who.error('name')) return;
-    api.get('/persons/clash', { name: who.get('name'), birthYear: who.get('birthYear') ?? '' })
-      .then(setClash, () => {});
-  }, [who?.error('name')]);
-  /** The plan for someone already here: the new person goes. */
-  const use = () => {
-    if (!who || !plan || !draft) return;
-    plan.set('personId', clash.id);
-    draft.remove(who);
-    setUsing(true);
-  };
-  /** Typing the name again: the one already here was for the name before. Once used, the
-   * person reads, so the name can't be typed again. */
-  const unuse = () => setClash(null);
-  const holiday = (/** @type {string} */ key) =>
-    occasions.find((o) => o.get('kind') === 'holiday' && o.get('holiday') === key);
-  const toggle = (/** @type {string} */ key) => {
-    if (!draft || !plan) return;
-    const o = holiday(key);
-    if (!o) draft.add(OccasionRec, { giftPlanId: plan.id, kind: 'holiday', holiday: key });
-    else if (o.removed) draft.unremove(o);
-    else draft.remove(o);
-  };
-  const join = useSubmit(async (/** @type {any} */ r) => {
-    await api.post(`/persons/${p.id}/join`, { userId: r.id });
-    toast(`${r.name} on ${r.server} is ${p.name} here`);
-    close(true);
-  });
-  const ask = useSubmit(async () => {
-    await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy || 'an admin'} to share ${clash.name}`);
-    close();
-  });
-  const rels = useApi(p && !unseen ? `/persons/${p.id}/relations` : null, {});
-  const relations = /** @type {any[]} */ ((/** @type {any} */ (rels.data))?.items || []);
-  const birthday = who
-    ? who.typed('birthday') ??
-      DAY.show(who.get('birthYear'), who.get('birthMonth'), who.get('birthDay'))
-    : '';
-  const deleting = (plan?.removed && !using) ? (who?.removed ? 'person' : 'plan') : '';
-  return html`
-    <${DraftDialog} f=${f} wide close=${close} what="This gift plan"
-      title=${p ? `Gift plan for ${p.name}` : 'New Gift Plan'}
-      done=${deleting === 'person'
-        ? `${p?.name} deleted`
-        : deleting
-        ? 'Gift plan deleted'
-        : p
-        ? 'Saved'
-        : `${who?.get('name') || 'They'} added`}
-      saveWhy=${canWrite ? null : READ_ONLY}
-      extra=${({ save }) => {
-        /** Delete the plan, or the person with it (S7.8.6): asked first, then saved. */
-        const drop = async (/** @type {string} */ what) => {
-          if (!draft) return;
-          const sure = await confirmAction({
-            title: what === 'person' ? `Delete ${p.name} for everyone?` : 'Delete the plan?',
-          });
-          if (!sure) return;
-          const r = /** @type {any} */ (what === 'person' ? who : plan);
-          draft.remove(r);
-          const out = await save.run().catch(() => null);
-          if (out?.status !== 'asks' && out?.status !== 'saved') draft.unremove(r);
-        };
-        return html`${
-          planRow
-            ? html`<${Action} why=${whyNot(planRow, 'shareable')} onClick=${() =>
-              openDialog(ShareDialog, {
-                kind: 'gift-plan',
-                id: planRow.id,
-                name: `Gift plan for ${p.name}`,
-              })}><${Icon} name="share" /> Share</${Action}>`
-            : null
-        }${
-          planRow
-            ? html`
-              <${Action} class="btn danger" why=${whyNot(planRow, 'deletable')}
-                disabled=${save.busy} onClick=${() => drop('plan')}>Delete Plan</${Action}>
-            `
-            : null
-        }${
-          p && !p.userId && !unseen
-            ? html`
-              <${Action} class="btn danger" why=${whyNot(p, 'deletable')} disabled=${save.busy}
-                onClick=${() => drop('person')}>Delete Person</${Action}>
-            `
-            : null
-        }<span class="spacer"></span>`;
-      }}>
-      ${(p?.sameAs || []).map((/** @type {any} */ r) =>
-        html`
-          <div key=${r.id} style=${{ marginBottom: '12px' }}>
-            <${Attention} tone="info"
-              icon=${html`<${Icon} name="link" />`} actions=${html`
-                <button type="button" class="btn sm"
-                  disabled=${join.busy} onClick=${() =>
-                    join.run(r).catch(() => {})}>Join Them</button>
-              `}>${r.name} on ${r.server} may be${' '}
-                    ${p.name}</${Attention}></div>
-        `
-      )}
-      ${plan && (who || unseen)
-        ? html`
-          <${Reads} why=${canWrite ? false : READ_ONLY} row=${row ? PLAN_ROW : []}>
-            ${who
-              ? html`
-                <${Reads} row=${row ? PLAN_ROW : []} why=${!canWrite
-                  ? READ_ONLY
-                  : !ownPerson
-                  ? 'Only its owner changes the person'
-                  : using
-                  ? 'Already here: change their details once this plan is saved'
-                  : false}>
-                  <div class="card" style=${{
-                    margin: '0 0 12px',
-                    padding: '10px 12px',
-                    minWidth: 0,
-                  }} data-help="the-person">
-                    <div class="small dim">The person${p?.private
-                      ? ' (private: listed only for those it is shared with)'
-                      : ''}</div>
-                    <div class="row">
-                      <${RecField} rec=${who} name="name" label="Name" onEdit=${unuse} />
-                      <${RecField} rec=${who} name="sex" label="Sex" options=${[
-                        ['', 'Choose…'],
-                        ['female', 'Female'],
-                        ['male', 'Male'],
-                      ]} />
-                      <${Field} label="Birthday" error=${who.error('birthday') ||
-                        who.error('birthDay') || who.error('birthMonth') || who.error('birthYear')}
-                        hint=${birthYearDiffers(clash, using, who.get('differentPerson'))
-                          ? 'A birth year that differs from theirs.'
-                          : null}>
-                                  <${Input} value=${birthday} placeholder="YYYY-MM-DD" onInput=${(
-                                    /** @type {string} */ v,
-                                  ) =>
-                                    who.inputAs(
-                                      'birthday',
-                                      v,
-                                      (t) => {
-                                        const r = DAY.read(t);
-                                        return 'error' in r
-                                          ? r
-                                          : { value: asFields(r.value, 'birth') };
-                                      },
-                                    )} />
-                                </${Field}>
-                              </div>
-                              <div class="row">
-                                <${RecField} rec=${who} name="diedOn" label="Died on" id="died-on" type="date" />
-                                ${!p || p.canMakePrivate
-                                  ? html`
-                                    <${RecField} rec=${who} name="private" label="Private" />
-                                  `
-                                  : null}
-                              </div>
-                              <div class="small">${p?.relation
-                                ? html`<b>${
-                                  p.relation[0].toUpperCase() + p.relation.slice(1)
-                                }</b> to you, worked
-                  out from relationships.`
-                                : 'How they’re related to you is worked out from relationships.'}</div>
-                              ${relations.length
-                                ? html`
-                                  <div class="small dim" data-help="their-relationships"
-                                    style=${{
-                                      marginTop: '6px',
-                                    }}>${p.name.split(' ')[0]}'s family and friends: ${relations
-                                      .map((
-                                        /** @type {any} */ r,
-                                      ) => `${r.name} (${r.label || r.word})`).join(', ')}</div>
-                                `
-                                : null}
-                            </div></${Reads}>
-              `
-              : html`
-                <div class="card" style=${{ margin: '0 0 12px', padding: '10px 12px', minWidth: 0 }}
-                  data-help="the-person">
-                  <div class="small dim">The person</div>
-                  <${ReadValue} aria-label="Name" text=${p?.name} />
-                </div>
-              `}
-            ${clash && !using
-              ? html`
-                <div class="notice" role="status">
-                  <${Icon} name="info" />
-                  <div><b>${clash.name} is already here</b>${clash.visible
-                    ? html`. <button type="button" class="btn sm" onClick=${use}>Use ${clash.name}</button>`
-                    : html`
-                      ${''}, kept private by ${clash.createdBy || 'someone'}. <button type="button"
-                        class="btn sm" disabled=${ask.busy} onClick=${() =>
-                          ask.run().catch(() => {})}>Ask to Share</button>
-                    `} <button type="button" class="btn sm" onClick=${() =>
-                    who?.set('differentPerson', true)}>A Different Person</button></div>
-                </div>
-              `
-              : using
-              ? html`
-                <div class="notice">
-                  <${Icon} name="info" />
-                  <div>A gift plan for ${who?.get('name')}, who is already here.</div>
-                </div>
-              `
-              : null}
-            <div class="row">
-              <${RecField} rec=${plan} name="giftBudget" label="Yearly gift budget" id="gift-budget"
-                placeholder="none" />
-              <${RecField} rec=${plan} name="birthdayBudget" label="Birthday budget"
-                id="birthday-budget" placeholder="none" />
-              <${RecField} rec=${plan} name="weddingBudget" label="Wedding anniversary budget"
-                id="wedding-budget" placeholder="none" />
-            </div>
-            <div class="field" data-help="holidays" id="x-holidays"><label>Holidays</label>
-              ${canWrite
-                ? html`<div class="chips" style=${{ flexWrap: 'wrap' }}>${
-                  (/** @type {any[]} */ (hols.data) || []).map((h) => {
-                    const on = !!holiday(h.key) && !holiday(h.key)?.removed;
-                    return html`
-                      <button type="button" class=${'chip' + (on ? ' on' : '')}
-                        aria-pressed=${on ? 'true' : 'false'} onClick=${() => toggle(h.key)}>${h
-                          .label}</button>
-                    `;
-                  })
-                }</div>`
-                : html`<${ReadValue} aria-label="Holidays" text=${
-                  (/** @type {any[]} */ (hols.data) || []).filter((h) =>
-                    holiday(h.key) && !holiday(h.key)?.removed
-                  ).map((h) => h.label).join(', ') || '—'
-                } />`}</div>
-            ${chosen.length
-              ? html`
-                <div class="row" style=${{ flexWrap: 'wrap' }}>${chosen.map((o) => {
-                  const label = `${holidayLabel(o.get('holiday'))} budget`;
-                  return html`
-                    <${Field} key=${o.key} label=${label} help="holiday-budget"
-                      id=${'holiday-budget-' + o.get('holiday')} error=${o.error('budget')}>
-                      <${RecField} rec=${o} name="budget" bare label=${label}
-                        placeholder="none" />
-                      </${Field}>
-                  `;
-                })}</div>
-              `
-              : null}
-            <div class="toolbar"><b class="small" data-help="dates">Anniversaries and other
-                dates</b><span class="spacer"></span><${Action} class="btn sm"
-                why=${canWrite ? null : READ_ONLY} onClick=${() =>
-                  draft?.add(OccasionRec, { giftPlanId: plan.id, kind: 'anniversary' })}><${Icon}
-                name="plus" /> Add a Date</${Action}></div>
-            ${dated.map((o, i) =>
-              html`
-                <div class="row" key=${o.key}>
-                  <${Field} label="What" help="dates" id=${'date-kind-' + i}>
-                    <${RecField} rec=${o} name="kind" bare label="What" options=${[
-                      ['anniversary', 'Anniversary'],
-                      ['custom', 'Other occasion'],
-                    ]} />
-                    </${Field}>
-                    <${Field} label="Called" help="dates" id=${'date-name-' + i}
-                      error=${o.error('name')}>
-                      <${RecField} rec=${o} name="name" bare label="Called" />
-                      </${Field}>
-                      <${Field} label="On" help="dates" id=${'date-on-' + i}
-                        error=${o.error('on') || o.error('month') || o.error('day')}>
-                        <${Input} value=${o.typed('on') ??
-                          DAY.show(o.get('year'), o.get('month'), o.get('day'))}
-                          placeholder="YYYY-MM-DD" aria-label="On"
-                          onInput=${(/** @type {string} */ v) => o.inputAs('on', v, DAY.read)} />
-                        </${Field}>
-                        <${Field} label="Budget" help="dates" id=${'date-budget-' + i}
-                          error=${o.error('budget')}>
-                          <${RecField} rec=${o} name="budget" bare label="Budget" />
-                          </${Field}>
-                          <${Action} class="icon-btn" aria-label="Remove the date"
-                            why=${canWrite ? null : READ_ONLY} onClick=${() => draft?.remove(o)}>
-                            <${Icon} name="x" />
-                            </${Action}>
-                            </div>
-              `
-            )}
-            <${RecField} rec=${plan} name="leadDays" label="Remind me" id="lead-days" options=${[
-              ['7', '7 days before'],
-              ['14', '14 days before'],
-              ['30', '30 days before'],
-            ]} />
-            <${RecField} rec=${plan} name="notes" label="Notes" rows=${3} />
-          </${Reads}>
-        `
-        : null}
-      ${p ? html`<${History} p=${p} />` : null}
-    </${DraftDialog}>
-  `;
-}
-
-/** What was given a person in past years, so it isn't given twice. */
-/** @param {{ p: any }} p */
-function History({ p }) {
-  const res = useList('/gifts', { person: p.id, status: 'given' });
-  const rows = /** @type {any[]} */ (res.data) || [];
-  if (!rows.length) return null;
-  return html`<h4 style=${{ margin: '14px 0 8px' }} data-help="given-before">Given Before</h4>
-    ${
-    rows.map((g) =>
-      html`<div class="list-item"><span class="grow">${g.description}<span class="small dim"
-        >${' '}· ${g.occasionLabel} ${g.occasionYear || ''}</span></span>${
-        g.cost ? html`<${Amt} v=${g.cost} />` : null
-      }</div>`
-    )
-  }`;
-}
-
-/** A gift (S7.8), as its dialog's draft edits it, its receipts kept with it. */
-class GiftRec extends Rec {
-  /** @override */
-  static prefix = 'Gift';
-  /** @override */
-  static fields = FIELDS.GiftRecord;
-  /** @override */
-  static defaults = {
-    occasion: null,
-    occasionYear: null,
-    status: 'idea',
-    cost: null,
-    transactionId: null,
-    store: null,
-    link: null,
-    notes: null,
-    cash: false,
-    thankYou: false,
-    receiptIds: [],
-  };
-  /** @override */
-  static rules = {
-    // A thank-you is for a gift received.
-    thankYou: {
-      when: (/** @type {GiftRec} */ r) => r.get('status') === 'received',
-      otherwise: false,
-    },
-  };
-}
-
-/** What a gift plan's row shows: read from it, the dialog leaves them out (S12.18.6.5). */
-const PLAN_ROW = ['name', 'giftBudget', 'private'];
-/** What a gift's row shows. */
-const GIFT_ROW = ['description', 'status', 'cost', 'people', 'occasion'];
-
-/** @param {{ close: (v?: any) => void, gift?: any, start?: any, fromRow?: boolean }} p */
-function GiftDialog({ close, gift, start, fromRow }) {
-  const fmt = useFormats();
-  useDialogGuide('dialog-gift');
-  const people = usePlans();
-  const buys = useList('/gifts/purchases');
-  const f = useDraft((draft) => {
-    if (gift) {
-      draft.load(GiftRec, {
-        ...gift,
-        people: gift.people.map((/** @type {any} */ p) => p.id),
-        transactionId: gift.paid?.transactionId ?? null,
-        receiptIds: gift.documents.map((/** @type {any} */ d) => d.id),
-      });
-      return;
-    }
-    draft.add(GiftRec, {
-      description: '',
-      people: start?.people || [],
-      occasion: start?.occasion || null,
-      occasionYear: start?.occasionYear || null,
-      status: start ? 'planned' : 'idea',
-    });
-  }, [gift?.id]);
-  const rec = /** @type {GiftRec | undefined} */ (f.draft?.records[0]);
-  // Each person with a plan, with their plan's occasions.
-  const list = (people.rows || []).map(({ plan, person }) => ({
-    ...person,
-    occasions: plan.occasions,
-  }));
-  // The people to choose from, and those the gift already names whom no plan here is for,
-  // named by the gift whether or not the caller sees them (R3.14).
-  const choices = [
-    ...list.map((p) => ({ key: p.id, label: p.name })),
-    ...(gift?.people || []).filter((/** @type {any} */ p) => !list.some((x) => x.id === p.id))
-      .map((/** @type {any} */ p) => ({ key: p.id, label: named(p) })),
-  ];
-  const canWrite = !gift || gift.access.writable;
-  const year = fmt.thisYear();
-  const who = /** @type {string[]} */ (rec?.get('people') || []);
-  // The occasions of the chosen people, this year and next.
-  const chosen = list.filter((p) => who.includes(p.id));
-  /** @type {[string, string][]} */
-  const occasions = [['', 'No date (an idea)']];
-  for (const y of [year, year + 1]) {
-    const keys = new Map();
-    for (const p of chosen) {
-      if (p.birthMonth) keys.set('birthday', 'Birthday');
-      if (p.wedding) keys.set('wedding', 'Wedding anniversary');
-      for (const o of p.occasions) {
-        keys.set(o.kind === 'holiday' ? `holiday:${o.holiday}` : `occasion:${o.id}`, o.label);
-      }
-    }
-    for (const [k, l] of keys) occasions.push([`${k}|${y}`, `${l} ${y}`]);
-  }
-  const occasion = rec?.get('occasion') ? `${rec.get('occasion')}|${rec.get('occasionYear')}` : '';
-  if (occasion && !occasions.some(([k]) => k === occasion)) {
-    occasions.push([occasion, `${gift?.occasionLabel || 'Occasion'} ${rec?.get('occasionYear')}`]);
-  }
-  const [busy, setBusy] = useState(false);
-  const ids = /** @type {string[]} */ (rec?.get('receiptIds') || []);
-  const send = async (/** @type {FileList} */ files) => {
-    setBusy(true);
-    try {
-      const made = await uploadAll(files);
-      rec?.set('receiptIds', [...ids, ...made.map((r) => r.id)]);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const received = rec?.get('status') === 'received';
-  // Read from its row, what the row shows is left out (S12.18.6.5).
-  const onRow = !!fromRow && !canWrite;
-  return html`
-    <${DraftDialog} f=${f} close=${close} what="This gift" saveWhy=${canWrite ? null : READ_ONLY}
-      title=${gift ? gift.description : 'Add a Gift'}
-      done=${rec?.removed ? 'Gift deleted' : 'Gift saved'}
-      extra=${({ save }) =>
-        gift
-          ? html`
-            <${Action} class="btn danger" why=${whyRead(gift)} disabled=${save.busy}
-              onClick=${async () => {
-                if (!rec || !f.draft) return;
-                if (!(await confirmAction({ title: 'Delete This Gift?' }))) return;
-                f.draft.remove(rec);
-                const r = await save.run().catch(() => null);
-                if (r?.status !== 'saved') f.draft.unremove(rec);
-              }}>Delete</${Action}><span class="spacer"></span>
-          `
-          : null}>
-      ${rec
-        ? html`
-          <${Reads} why=${!canWrite} row=${fromRow ? GIFT_ROW : []}>
-            ${onRow
-              ? null
-              : html`<div class="field" data-help="status" id="x-status"><label>Status</label>
-              <${Seg} label="Status" value=${rec.get('status')} onChange=${(
-                /** @type {string} */ v,
-              ) => rec.set('status', v)} options=${STATUS} /></div>`}
-            ${onRow ? null : html`
-              <${Field} label=${received ? 'From' : 'For'} id="people" error=${rec.error('people')}>
-                <${TagInput} value=${who} items=${choices}
-                  onChange=${(/** @type {string[]} */ keys) => rec.set('people', keys)}
-                  noun=${['person', 'people']} readonly=${!canWrite} />
-                </${Field}>
-            `}
-            ${onRow ? null : html`
-              <${Field} label="Occasion" error=${rec.error('occasionYear')}>
-                <${Select} value=${occasion} onChange=${(/** @type {string} */ v) => {
-                  const [occ, y] = v ? v.split('|') : [null, null];
-                  rec.set('occasion', occ);
-                  rec.set('occasionYear', y ? Number(y) : null);
-                }} options=${occasions} />
-                </${Field}>
-            `}
-            <${RecField} rec=${rec} name="description" label="Description" />
-            ${received
-              ? html`<${RecField} rec=${rec} name="thankYou" label="Thank-you sent" />`
-              : html`
-                <div class="row">
-                  <${RecField} rec=${rec} name="cost" label="Cost" />
-                  <${Field} label="Paid with" id="paid-with" error=${rec.error('transactionId')}>
-                    <${Select} value=${rec.get('transactionId') || ''} onChange=${(
-                      /** @type {string} */ x,
-                    ) => {
-                      const t = (/** @type {any[]} */ (buys.data) || []).find((b) =>
-                        b.transactionId === x
-                      );
-                      rec.set('transactionId', x || null);
-                      if (rec.get('cost') == null && t) {
-                        rec.set('cost', dec(t.amount).neg(), 'transactionId');
-                      }
-                    }} options=${[
-                      ['', 'Typed, or not bought yet'],
-                      ...(gift?.paid &&
-                          !(/** @type {any[]} */ (buys.data) || []).some((b) =>
-                            b.transactionId === gift.paid.transactionId
-                          )
-                        ? [[
-                          gift.paid.transactionId,
-                          `${gift.paid.payee || 'Purchase'} · ${date(gift.paid.date)}`,
-                        ]]
-                        : []),
-                      ...(/** @type {any[]} */ (buys.data) || []).map((b) => [
-                        b.transactionId,
-                        `${b.payee || 'Purchase'} · ${date(b.date)} · ${b.accountName} ${b.amount}`,
-                      ]),
-                    ]} />
-                    </${Field}>
-                    </div>
-                    <${RecField} rec=${rec} name="cash" label="Given in money" />
-                    <div class="row">
-                      <${RecField} rec=${rec} name="store" label="Where bought" id="store" />
-                      <${RecField} rec=${rec} name="link" label="Link" kind="url"
-                        placeholder="ex: https://example.com/item" />
-                    </div>
-              `}
-            <${RecField} rec=${rec} name="notes" label="Notes" rows=${2} />
-          </${Reads}>
-          ${gift && !canWrite
-            ? html`
-              <div class="toolbar">
-                <${Action} class="btn sm" why=${READ_ONLY}><${Icon}
-                            name="clip" /> Attach a Receipt</${Action}></div>
-            `
-            : gift
-            ? html`
-              <div class="toolbar"><label class="btn sm" for="f-gift-files"><${Icon}
-                name="clip" /> ${busy
-                  ? 'Uploading…'
-                  : `Attach a Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
-                  id="f-gift-files" class="sr-only" type="file" multiple accept=${ACCEPT}
-                  data-help="receipts" onChange=${(/** @type {any} */ ev) => {
-                    send(ev.currentTarget.files);
-                    ev.currentTarget.value = '';
-                  }} /></div>
-            `
-            : null}
-        `
-        : null}
-    </${DraftDialog}>
   `;
 }

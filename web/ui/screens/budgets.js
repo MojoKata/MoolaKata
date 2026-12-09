@@ -532,7 +532,7 @@ function BudgetRow({ r, cover, coverWhy }) {
           } rolled over</div>`
           : null}${r.fromPlan
           ? html`<div class="dim">planned by your <a href=${
-            r.fromPlan === 'gifts' ? '/ui/gifts/people' : '/ui/giving'
+            r.fromPlan === 'gifts' ? '/ui/gifts/plans' : '/ui/giving'
           }>${r.fromPlan === 'gifts' ? 'gift plans' : 'giving plan'}</a></div>`
           : null}${r.projectionName
           ? html`<div class="dim">${r.projectionName} assumes ${

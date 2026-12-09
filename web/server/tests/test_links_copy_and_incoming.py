@@ -254,9 +254,15 @@ def test_a_share_with_a_remote_user_set_inactive_is_not_listed_as_sent(server, a
 
 def test_a_gift_plan_for_the_peers_own_person_is_not_listed_as_sent(server, admin_client, fixed):
     """S11.7, S7.8.5: gifts for one of the other server's own people never cross, so their gift
-    plan isn't listed as sent; a gift plan for someone else shared with them is."""
+    plan isn't listed as sent though it names a reader there; a gift plan for someone else
+    naming them as its reader is, owned by its givers."""
     from moolakata import people
-    from moolakata.store.entities.education import GiftPlan
+    from moolakata.store.entities.education import (
+        GiftPlan,
+        GiftPlanGiver,
+        GiftPlanReader,
+        GiftPlanReceiver,
+    )
 
     make_user(server, "jane")
     ours = _link(server, [])
@@ -264,14 +270,16 @@ def test_a_gift_plan_for_the_peers_own_person_is_not_listed_as_sent(server, admi
         jane = s.scalars(select(User).where(User.username == "jane")).one()
         remote = _directory(s, ours, "Bart", "Lisa")
         grandma = people.make(s, "Grandma", "female", jane.id)
-        for_grandma = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=grandma.id)
-        for_bart = GiftPlan(
-            id=ids.new_id("GfPln"), ownerId=jane.id, personId=remote["Bart"].personId
-        )
-        s.add_all([for_grandma, for_bart])
-        s.flush()
-        _share(s, "gift-plan", for_grandma.id, remote["Bart"], T0)
-        _share(s, "gift-plan", for_bart.id, remote["Lisa"], T0)
+        for receiver, reader in ((grandma.id, remote["Bart"]), (remote["Bart"].personId,
+                                                                remote["Lisa"])):  # fmt: skip
+            gp = GiftPlan(id=ids.new_id("GfPln"), occasion="birthday")
+            s.add(gp)
+            s.flush()
+            s.add_all([
+                GiftPlanReceiver(planId=gp.id, personId=receiver, createdAt=T0),
+                GiftPlanGiver(planId=gp.id, userId=jane.id, createdAt=T0),
+                GiftPlanReader(planId=gp.id, userId=reader.id, createdAt=T0),
+            ])  # fmt: skip
 
     assert _links(admin_client)[ours]["outgoing"] == [
         {"kind": "gift-plan", "ownerName": "Jane", "sharedAt": _iso(T0),

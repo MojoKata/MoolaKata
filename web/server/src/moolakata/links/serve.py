@@ -21,7 +21,8 @@ from ..store.entities.users import User
 from ..store.tables.shares import CLASSES
 from . import changes, keys
 
-# The eight shareable kinds (S10.3), each of which may go to named people on a linked server.
+# The seven shareable kinds (S10.3), each of which may go to named people on a linked server,
+# and gift plans, which go to the linked readers they name (S7.8.5).
 KINDS = (
     "account",
     "portfolio",
@@ -67,11 +68,10 @@ def _document(x):
 
 
 def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
-    """The items shared with this link's people, the oldest share's first, and those people
-    (here, remote users). What a link sends, and what Settings › Linked Servers lists as sent
-    (S11.7)."""
+    """The items shared with this link's people, the oldest share's first, then the gift plans
+    naming them as readers, and those people (here, remote users). What a link sends, and what
+    Settings › Linked Servers lists as sent (S11.7)."""
     from .. import sharing
-    from ..store.entities.education import GiftPlan
 
     with srv.db.read(unscoped="links.serve: shared items") as s:
         people = {
@@ -99,29 +99,54 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
                 continue
             if g.kind not in KINDS:
                 continue
-            # Gifts for a user of that server never cross (S7.8.5).
-            if isinstance(obj, GiftPlan) and obj.personId in {u.personId for u in people.values()}:
-                continue
-            if isinstance(obj, GiftPlan):  # named by its person's name
-                from ..store.entities.education import Person
-
-                name = s.get(Person, obj.personId).name
-            else:
-                name = obj.name
             owner = s.get(User, obj.ownerId) if obj.ownerId else None
             it = out.setdefault(
                 g.targetId,
                 Item(
                     g.targetId,
                     g.kind,
-                    name,
+                    obj.name,
                     owner.displayName if owner else "?",
                     g.createdAt.isoformat(),
                 ),
             )
             it.viewers.add(people[g.userId].remoteId)
             it.includeReceipts = it.includeReceipts or g.includeReceipts
+        _plans_read(s, people, out)
         return out, people
+
+
+def _plans_read(s, people: dict[str, User], out: dict[str, Item]) -> None:
+    """The gift plans that name this link's people as readers (S7.8.5), as their access view
+    lets them read: never one for a user of that server (S11.5.2). Named by their occasion and
+    receivers, from their givers."""
+    from .. import access, gifts
+    from ..store.entities.education import GiftPlan, GiftPlanReader
+
+    rows = s.scalars(
+        select(GiftPlanReader)
+        .where(GiftPlanReader.userId.in_(list(people)), GiftPlanReader.deleted == false())
+        .order_by(GiftPlanReader.createdAt)
+    )
+    for r in rows:
+        if access.perms(s, GiftPlan, r.planId, r.userId) is None:
+            continue
+        x = gifts.plan_by_id(s, r.userId, r.planId)
+        givers = sorted(
+            u.displayName for u in (s.get(User, i) for i in gifts.giving_users(s, x.id)) if u
+        )
+        it = out.setdefault(
+            x.id,
+            Item(
+                x.id,
+                "gift-plan",
+                gifts.name_of(s, x),
+                gifts._and(givers) or "?",
+                r.createdAt.isoformat(),
+            ),
+        )
+        it.viewers.add(people[r.userId].remoteId)
+        it.includeReceipts = x.plan.includeReceipts
 
 
 def _paths(srv, it: Item) -> list[tuple[str, callable]]:
@@ -203,11 +228,10 @@ def _paths(srv, it: Item) -> list[tuple[str, callable]]:
 
         return [(f"/persons/{i}/relations", lambda c: people_ui.person_relations(i, r, None, c))]
     if it.kind == "gift-plan":
-        from ..store.entities.education import GiftPlan
-
-        with srv.db.read(unscoped="links.serve: paths") as s:
-            person = s.get(GiftPlan, i).personId
-        return [(f"/gifts?person={i}", lambda c: gifts.list_gifts(r, None, person, c))]
+        return [
+            (f"/gifts?plan={i}", lambda c: gifts.list_gifts(r, None, None, i, c)),
+            (f"/gift-plans/{i}/years", lambda c: gifts.plan_years(i, r, c)),
+        ]
     return []
 
 

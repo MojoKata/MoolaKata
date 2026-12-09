@@ -80,7 +80,7 @@ def test_where_money_comes_from_is_worked_out(server, frozen):
 
 def test_gifts_and_giving_are_planned_by_their_plans(server, frozen):
     c, acct, cat, b = setup_budget(server)
-    r = make(c, "GfPln", name="Lisa Doe", sex="female", giftBudget="600")
+    r = make(c, "GfPln", name="Lisa Doe", sex="female", budget="600")
     assert r.status_code == 200, r.text
     r = giving_plan(c, 2026, targetKind="amount", amount="1200")
     assert r.status_code == 200, r.text
@@ -98,20 +98,22 @@ def test_gifts_and_giving_are_planned_by_their_plans(server, frozen):
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "planned-elsewhere"
 
 
-def test_a_plan_budgeted_per_occasion_counts_its_birthday_and_wedding(server, frozen):
-    """S7.3.6, S7.7.1: with no yearly budget, the Gifts line plans the year's occasion
-    budgets, the birthday's and the wedding anniversary's among them; a yearly budget, even
-    of nothing, is the plan's whole year."""
-    from test_people import me, relate
+def test_the_gifts_line_is_the_years_budgets_of_every_plan_given_in(server, frozen):
+    """S7.3.6, S7.7.4: the Gifts line plans the year's budgets of the plans the owner gives in,
+    each held from its year until changed; a plan with none adds nothing, and a budget of
+    nothing is nothing."""
+    from edits import change
 
     c, _, _, b = setup_budget(server)
-    christmas = {"kind": "holiday", "holiday": "christmas", "budget": "40"}
     bob = make(c, "GfPln", name="Bob Lee", sex="male", birthMonth=5, birthDay=1,
-               birthdayBudget="60", weddingBudget="90", occasions=[christmas]).json()  # fmt: skip
-    relate(c, me(c), bob["personId"], "spouse", fromDate="2009-06-14")
+               budget="60", budgetYear=2025).json()  # fmt: skip
+    make(c, "GfPln", name="Emma Lee", sex="female", occasion="holiday", holiday="christmas",
+         budget="130")  # fmt: skip
+    make(c, "GfPln", name="Sam Lee", sex="male")
     assert row(month(c, b, "2026-10"), "Gifts")["planned"] == "190.00"
-    saved(edit(c, "GfPln", f"/ui/api/gift-plans/{bob['id']}", giftBudget="0"))
-    assert row(month(c, b, "2026-10"), "Gifts")["planned"] == "0.00"
+    [old] = bob["budgets"]
+    saved(change(c, "GfBdg", old, amount="0"))
+    assert row(month(c, b, "2026-10"), "Gifts")["planned"] == "130.00"
 
 
 def test_one_who_writes_the_budget_cant_type_what_the_owners_plans_set(server, frozen):
@@ -122,7 +124,7 @@ def test_one_who_writes_the_budget_cant_type_what_the_owners_plans_set(server, f
     from edits import share
 
     c, _, cat, b = setup_budget(server)
-    assert make(c, "GfPln", name="Lisa Doe", sex="female", giftBudget="600").status_code == 200
+    assert make(c, "GfPln", name="Lisa Doe", sex="female", budget="600").status_code == 200
     assert giving_plan(c, 2026, targetKind="amount", amount="1200").status_code == 200
     bob_id = make_user(server, "bob").id
     bob = sign_in(server, "bob")

@@ -831,11 +831,12 @@ export function SwitchRow({ label, hint, on, onChange, disabled, readonly, why }
 
 /**
  * A segmented choice, such as None · Read · Write.
- * Read, the chosen one's words.
+ * Read, the chosen one's words. `off` shows a choice off for now, its tooltip saying why
+ * (S12.19.1): a gift in a plan can't be received.
  * @param {{ value: string, onChange: (v: string) => void, options: [string, string][],
- *   label: string, disabled?: string[], readonly?: boolean }} p
+ *   label: string, disabled?: string[], readonly?: boolean, off?: { [v: string]: string } }} p
  */
-export function Seg({ value, onChange, options, label, disabled = [], readonly }) {
+export function Seg({ value, onChange, options, label, disabled = [], readonly, off = {} }) {
   if (useReading(readonly)) {
     const chosen = options.find(([v]) => v === value);
     return html`<${ReadValue} text=${chosen ? chosen[1] : '—'} aria-label=${label} />`;
@@ -845,7 +846,9 @@ export function Seg({ value, onChange, options, label, disabled = [], readonly }
       html`
         <button type="button" role="radio" aria-checked=${value === v ? 'true' : 'false'}
           class=${value === v ? 'on' : ''} disabled=${disabled.includes(v)}
-          onClick=${() => onChange(v)}>${l}</button>
+          aria-disabled=${off[v] ? 'true' : undefined} data-tip=${off[v] || undefined}
+          aria-description=${off[v] || undefined}
+          onClick=${() => off[v] || onChange(v)}>${l}</button>
       `
     )
   }</div>`;

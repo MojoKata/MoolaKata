@@ -661,9 +661,9 @@ def test_a_transfers_receipt_is_kept_for_ever(server, frozen):
 
 
 def test_a_gifts_receipt_is_kept_while_it_is_not_given_then_from_its_occasion(server, frozen):
-    """S14.10.2: a gift given or received ends at the later of its occasion's year end and its
-    purchase, with its transaction's period; until then it is open; with no transaction it has
-    no period."""
+    """S14.10.2: a gift given or received ends at the later of its year's end and its purchase,
+    with its transaction's period; until then it is open; with no transaction it has no
+    period."""
     from moolakata.ids import new_id
     from moolakata.store.entities.education import Gift
 
@@ -674,7 +674,7 @@ def test_a_gifts_receipt_is_kept_while_it_is_not_given_then_from_its_occasion(se
     gid = new_id("Gift")
     with server.db.tx(unscoped="test") as s:
         s.add(Gift(id=gid, ownerId=jane.id, description="Scarf", status="bought",
-                   transactionId=t["id"]))  # fmt: skip
+                   occasionYear=2029, transactionId=t["id"]))  # fmt: skip
     rid = _linked(server, c, "gift", gid)
     assert kept(c, rid) == ("open", "Kept while the gift is open")
     with server.db.tx(unscoped="test") as s:
@@ -682,9 +682,8 @@ def test_a_gifts_receipt_is_kept_while_it_is_not_given_then_from_its_occasion(se
         g.status, g.occasionYear = "given", 2030
     assert kept(c, rid) == ("expired", "Expired Dec 2032, prunable")
     with server.db.tx(unscoped="test") as s:
-        g = s.get(Gift, gid)
-        g.occasionYear = None
-    assert kept(c, rid) == ("until", "Kept until Mar 2035"), "its last change, Mar 2033"
+        s.get(Gift, gid).occasionYear = 2031
+    assert kept(c, rid) == ("until", "Kept until Dec 2033"), "two years past its year, 2031"
     with server.db.tx(unscoped="test") as s:
         s.get(Gift, gid).transactionId = None
     assert kept(c, rid) == ("forever", "Kept for ever")

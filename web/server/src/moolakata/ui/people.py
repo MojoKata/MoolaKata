@@ -503,7 +503,8 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
 
 def _person_delete(ctx, p: Person) -> None:
     """A person who isn't a user. Gifts bought, given or received keep them by name; ideas and
-    planned gifts for them alone go with them, and so do the gift plans for them (S7.8.6)."""
+    planned gifts for them alone go with them, and they leave every gift plan's receivers
+    (S7.8.6)."""
     if people.user_of(ctx.s, p.id) is not None:
         raise refuse(None, "person-is-user", "A user's person stays; make the user inactive.")
     gifts.delete_person(ctx.s, p, ctx.caller.id)

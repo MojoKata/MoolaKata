@@ -69,12 +69,19 @@ def _sent(srv, link_id: str) -> tuple[dict, set[str]]:
 def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_shown(server):
     """S11.3, S11.5: an item crosses when it is shared at Read with a person of this link who is
     neither removed nor inactive, as one item naming each of them, shared since its share was
-    made; a giving plan is named as the Share dialog names it, a gift plan by its person, and an
-    item with no owner is owned by "?". A gift plan for one of that server's own people never
-    crosses (S7.8.5)."""
+    made; a giving plan is named as the Share dialog names it, and an item with no owner is owned
+    by "?". A gift plan crosses to the linked readers it names, named by its occasion and
+    receivers and owned by its givers, since it named them; one for one of that server's own
+    people never crosses (S7.8.5)."""
     from moolakata import people
     from moolakata.store.entities.accounts import Account
-    from moolakata.store.entities.education import GiftPlan, Person
+    from moolakata.store.entities.education import (
+        GiftPlan,
+        GiftPlanGiver,
+        GiftPlanReader,
+        GiftPlanReceiver,
+        Person,
+    )
     from moolakata.store.entities.giving import GivingPlan
 
     make_user(server, "jane")
@@ -105,24 +112,41 @@ def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_sh
 
         giving = GivingPlan(id=ids.new_id("GvPln"), ownerId=jane.id, year=2025)
         grandma = people.make(s, "Grandma", "female", jane.id)
-        for_grandma = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=grandma.id)
-        for_bart = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=bart.personId)
         # A person no user owns, as a user's own person is (S10.10.1).
         abe = Person(id=ids.new_id("Persn"), name="Abe", sex="male")
-        s.add_all([giving, for_grandma, for_bart, abe])
+        s.add_all([giving, abe])
         s.flush()
+
+        def gift_plan(receiver: str, reader: User) -> str:
+            gp = GiftPlan(id=ids.new_id("GfPln"), occasion="birthday")
+            s.add(gp)
+            s.flush()
+            s.add_all([
+                GiftPlanReceiver(planId=gp.id, personId=receiver, createdAt=_at(11)),
+                GiftPlanGiver(planId=gp.id, userId=jane.id, createdAt=_at(11)),
+                GiftPlanReader(planId=gp.id, userId=reader.id, createdAt=_at(11)),
+            ])  # fmt: skip
+            return gp.id
+
+        for_grandma = gift_plan(grandma.id, bart)
+        gift_plan(bart.personId, lisa)
         _share(s, "giving-plan", giving.id, lisa, _at(10))
-        _share(s, "gift-plan", for_grandma.id, bart, _at(11))
-        _share(s, "gift-plan", for_bart.id, lisa, _at(11))
         _share(s, "person", abe.id, bart, _at(12))
-        ids_ = (checking, giving.id, for_grandma.id, abe.id)
+        ids_ = (checking, giving.id, for_grandma, abe.id)
 
     got, names = _sent(server, ours)
     checking, giving, for_grandma, abe = ids_
     assert got == {
         checking: ("account", "Checking", "Jane", _at(9).isoformat(), {"bart", "lisa"}, True),
         giving: ("giving-plan", "Giving plan 2025", "Jane", _at(10).isoformat(), {"lisa"}, False),
-        for_grandma: ("gift-plan", "Grandma", "Jane", _at(11).isoformat(), {"bart"}, False),
+        for_grandma: (
+            "gift-plan",
+            "Grandma's birthday",
+            "Jane",
+            _at(11).isoformat(),
+            {"bart"},
+            False,
+        ),
         abe: ("person", "Abe", "?", _at(12).isoformat(), {"bart"}, False),
     }
     assert names == {"bart", "lisa"}
@@ -171,11 +195,18 @@ def _made(r) -> dict:
 
 def _to_bart(server, *shared: tuple[str, str], receipts: tuple[str, ...] = ()) -> str:
     """A link whose one person, Bart, reads each (kind, id) shared, with Include receipts ticked
-    for those in `receipts`: the link's id."""
+    for those in `receipts`: the link's id. A gift plan names him as its linked reader
+    (S7.8.5)."""
+    from moolakata.store.entities.education import GiftPlan, GiftPlanReader
+
     with server.db.tx(unscoped="test") as s:
         ours = _link(s, "doe-parents")
         bart = _directory(s, ours, "Bart")["Bart"]
         for kind, item_id in shared:
+            if kind == "gift-plan":
+                s.add(GiftPlanReader(planId=item_id, userId=bart.id, createdAt=_at(9)))
+                s.get(GiftPlan, item_id).includeReceipts = item_id in receipts
+                continue
             _share(s, kind, item_id, bart, _at(9), includeReceipts=item_id in receipts)
     return ours
 
@@ -304,9 +335,9 @@ def test_each_shared_item_crosses_with_its_row_as_its_list_shows_its_viewer(serv
         p["id"]: (p["id"], "Mine"),
         b["id"]: (b["id"], "Household"),
         pr["id"]: (pr["id"], "Grow"),
-        g["id"]: (g["id"], None),
+        g["id"]: (g["id"], None),  # a birthday plan has no name of its own
     }
-    assert got[g["id"]][""]["personName"] == "Lisa Doe"
+    assert got[g["id"]][""]["title"] == "Lisa Doe's birthday"
 
 
 def test_a_shared_tax_book_crosses_with_its_row(server, jane):
@@ -319,21 +350,22 @@ def test_a_shared_tax_book_crosses_with_its_row(server, jane):
 
 
 def test_a_gifts_documents_cross_only_with_include_receipts(server, jane):
-    """S11.3.1.1.3, S11.5.1: a gift plan's gifts cross with their documents when its share
-    includes receipts, and with none when it doesn't."""
+    """S11.3.1.1.3, S11.5.1: a gift plan's gifts cross with their documents when it includes
+    receipts for its linked readers, and with none when it doesn't."""
     plans = {n: _made(make(jane, "GfPln", name=n, sex="female")) for n in ("Lisa Doe", "Meg Doe")}
     docs = {}
     for shade, (n, plan) in enumerate(plans.items()):
         docs[n] = _receipt(jane, shade)
-        _made(make(jane, "Gift", description=f"For {n}", people=[plan["personId"]],
-                   status="given", cost="40.00", receiptIds=[docs[n]]))  # fmt: skip
+        _made(make(jane, "Gift", description=f"For {n}", planId=plan["id"],
+                   people=plan["receivers"], status="given", occasionYear=2026, cost="40.00",
+                   receiptIds=[docs[n]]))  # fmt: skip
     lisa, meg = plans["Lisa Doe"]["id"], plans["Meg Doe"]["id"]
     ours = _to_bart(server, ("gift-plan", lisa), ("gift-plan", meg), receipts=(lisa,))
     got = _documents(server, ours)
     sent = {
         i: [
             (x["description"], [d["id"] for d in x["documents"]])
-            for x in got[i][f"/gifts?person={i}"]["items"]
+            for x in got[i][f"/gifts?plan={i}"]["items"]
         ]
         for i in (lisa, meg)
     }

@@ -409,13 +409,27 @@ def make(c, entity: str, confirm: bool = False, **fields) -> Made:
             _op("BdgAc", {"budgetId": first, "accountId": a}) for a in fields.pop("accountIds", [])
         ]
     if entity == "GfPln":
-        if not fields.get("personId"):
+        # A person made in the same save (`sex` and the person's fields) is its first receiver;
+        # its maker gives in it unless `givers` or `giverGroups` say who does (S7.7.5).
+        if "sex" in fields:
             keys = ("name", "sex", "birthMonth", "birthDay", "birthYear", "diedOn", "private",
                     "differentPerson")  # fmt: skip
             person = {k: fields.pop(k) for k in keys if k in fields}
-            fields["personId"] = new_id("Persn")
-            before.append(_op("Persn", person, fields["personId"]))
-        after += [_op("Occsn", {"giftPlanId": first, **o}) for o in fields.pop("occasions", [])]
+            pid = new_id("Persn")
+            before.append(_op("Persn", person, pid))
+            fields["receivers"] = [pid, *fields.get("receivers", [])]
+        fields.setdefault("occasion", "birthday")
+        if "givers" not in fields and "giverGroups" not in fields:
+            fields["givers"] = [c.get("/ui/api/session").json()["user"]["id"]]
+        from moolakata import clock
+
+        year = fields.pop("budgetYear", None) or clock.today().year
+        if "budget" in fields:
+            after.append(
+                _op("GfBdg", {"planId": first, "year": year, "amount": fields.pop("budget")})
+            )
+        for b in fields.pop("budgets", []):
+            after.append(_op("GfBdg", {"planId": first, "year": year, **b}))
 
         def read(_record):
             return c.get(f"/ui/api/gift-plans/{first}").json()

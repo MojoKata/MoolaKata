@@ -78,7 +78,7 @@ def every_share(
 
 def item(s: Session, kind: str, item_id: str):
     from .store.entities.budgets import Budget
-    from .store.entities.education import GiftPlan, Person
+    from .store.entities.education import Person
     from .store.entities.giving import GivingPlan
     from .store.entities.projections import Projection
     from .store.entities.taxes import TaxBook
@@ -89,7 +89,6 @@ def item(s: Session, kind: str, item_id: str):
         "budget": Budget,
         "projection": Projection,
         "person": Person,
-        "gift-plan": GiftPlan,
         "giving-plan": GivingPlan,
         "tax-book": TaxBook,
     }.get(kind)
@@ -102,12 +101,7 @@ def item(s: Session, kind: str, item_id: str):
 
 
 def name_of(s: Session, kind: str, obj) -> str:
-    """What the Share dialog calls an item; a gift plan by its person."""
-    if kind == "gift-plan":
-        from . import people
-
-        # By the person's name, whether or not its owner still sees them (R3.14).
-        return f"Gift plan for {people.names(s, [obj.personId])[obj.personId]}"
+    """What the Share dialog calls an item."""
     return obj.name
 
 

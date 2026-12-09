@@ -198,7 +198,6 @@ AROUND_VALUES = {
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
     ("screens/account.js", "one transfer?"),  # a question, its answers as buttons
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
-    ("screens/gifts.js", "who is already here"),  # the answer to choosing a person here
     ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "don't add up to the summary's"),  # a check worked out, before Save

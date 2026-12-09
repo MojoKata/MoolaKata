@@ -179,7 +179,7 @@ def test_gifts_planned_by_a_gift_plan_are_refused_at_the_lines_category(server, 
     """S7.3.6: Gifts takes its plan from the gift plans, never typed: a line of its own is
     refused at its category, with its words."""
     c, _, cat, b = setup_budget(server)
-    assert make(c, "GfPln", name="Lisa Doe", sex="female", giftBudget="600").status_code == 200
+    assert make(c, "GfPln", name="Lisa Doe", sex="female", budget="600").status_code == 200
     refused(
         save(c, _line(b, cat["Gifts"])),
         "categoryId",

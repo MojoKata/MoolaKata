@@ -25,7 +25,7 @@ const KIND = /** @type {Record<string, string>} */ ({
   account: 'An account',
   portfolio: 'A portfolio',
   budget: 'A budget',
-  'gift-plan': "A person's gifts",
+  'gift-plan': 'A gift plan',
   person: 'A person',
   'giving-plan': 'A giving plan',
   'tax-book': 'A tax book',

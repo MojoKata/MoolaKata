@@ -94,18 +94,20 @@
    to can reach any account. Opening a written email is recorded in Activity, with the user it
    is addressed to as its owner (S10.8). Users are not deleted: a user who leaves is made
    inactive (S10.1.7), and their data stays.
-3. **What can be shared**: eight kinds of item, each with one owner and its own list of shares
+3. **What can be shared**: seven kinds of item, each with one owner and its own list of shares
    (people are the household's, S10.10.2):
    | Kind | A share includes |
    |---|---|
    | **Account** | its transactions, holdings, positions and receipts; a loan's payoff plans and a physical-asset account's items |
    | **Portfolio** | its charts and the accounts in it, as S5.1 says |
    | **Budget** | its plan (a line per category), moves, leave-outs, actuals, reserves and trends (S7.1) |
-   | **Gift plan** | its person's occasions, budget, notes and gifts (S7.8.5) |
    | **Giving plan** | its target, pace, donations and organisations (S7.9.1) |
    | **Tax book** | its panels, filings and documents (S8.14.3) |
    | **Projection** | its inputs, results and tracking (S6) |
    | **Person** | a private person: their name, birthday and relationships (S10.10.2) |
+
+   A gift plan is not shared: its givers plan it together, and it names its linked readers
+   itself (S7.7.5, S7.8.5).
 
    Each can be shared with a **user** or a **group**, at:
    1. **read**: see everything about it. A read share cannot change it, attach receipts or
@@ -123,7 +125,7 @@
    table's access view ([`schema.md`](schema.md) §7): read, and the permissions to change
    what it holds, delete it, share it, and change its settings, what it covers and its
    secrets.
-   3. **People on linked servers**: any of the eight kinds can also be shared with named users
+   3. **People on linked servers**: any of the seven kinds can also be shared with named users
       of a linked server (S11), always **read**. Each server sends its peers its list of active
       users (display name, username, email, sex and stable id, S11.3), so they can be chosen
       like local users. Groups are not sent. When a remote user is deactivated, their shares
@@ -165,8 +167,9 @@
    linked server shares never counts in this household's totals: it is shown only in its
    own window (S12.10).
 8. **Activity** lists the changes worth showing, each naming who made it and what it is about,
-   to the people concerned (the owner, the receivers of any of the eight kinds, and admins for
-   users, groups and links): shares given or taken away, accounts created, closed or deleted, imports,
+   to the people concerned (the owner, the receivers of any of the seven kinds, a gift plan's
+   givers (S7.8.8), and admins for users, groups and links): shares given or taken away,
+   accounts created, closed or deleted, imports,
    rule changes, links made or ended, a written email opened (S10.2), changes to the
    categories (to every local user, S7.2.5), and who did each. A
    receiver whose share is removed keeps the entry that says so. Deleting a record is a
@@ -226,7 +229,9 @@
        only once both have birth years and they differ, so the two can be told apart. The
        dialog asks on any match; Save refuses only a person, added or changed, who can't be
        told apart from one here of that name (either birth year missing, or the same): at
-       the name, or at the birth year once marked a different person. A user renamed, in
+       the name, or at the birth year once marked a different person. A person added from a
+       gift plan's dialog, as one of its receivers, is part of the plan's draft: saved with
+       the plan in its one Save, and gone if the plan is cancelled (S7.7.1). A user renamed, in
        Profile or Edit user, to the name of someone else here is refused at the name.
     4. **A relationship** joins two people from a date (optional) to a later date (empty
        while it holds), holding up to, not on, that end date: *spouse*, *couple*, *child*, *friend*, *colleague* or *family*, the last with an
@@ -270,7 +275,7 @@
        first. A relation
        worked out through someone the viewer can't see isn't shown to them, on this server as
        on a linked one (S11.3.1).
-    6. **Shown** in the person's gift plan as their relationships, stored and worked out,
+    6. **Shown** in the person's dialog as their relationships, stored and worked out,
        and on the Gifts screen as the person's relation to the user (*Lisa, your
        granddaughter*). Profile lists the user's own with their dates, adds them, and changes
        or removes them; an admin's dialog also names whose relationship it is (S12.2).

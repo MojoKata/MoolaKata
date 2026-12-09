@@ -8,7 +8,7 @@ from moolakata import activity, clock, ids
 from moolakata.store.entities.accounts import Account
 from moolakata.store.entities.budgets import Budget
 from moolakata.store.entities.core import Activity
-from moolakata.store.entities.education import GiftPlan, Person
+from moolakata.store.entities.education import Person
 from moolakata.store.entities.giving import GivingPlan
 from moolakata.store.entities.links import Link
 from moolakata.store.entities.projections import Projection
@@ -27,7 +27,7 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
         if deleted:
             row.deletedAt = gone
         s.add(row)
-        s.flush()  # each row before the next, so a gift plan's person is in when it is
+        s.flush()
         return kind, row.id
 
     def person(name, deleted=False):
@@ -55,11 +55,6 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
     def budget(name):
         return add("budget", Budget(id=ids.new_id("Bdgt"), ownerId=owner, name=name))
 
-    def gift_plan(who, deleted=False):
-        return add(
-            "gift-plan", GiftPlan(id=ids.new_id("GfPln"), ownerId=owner, personId=who[1]), deleted
-        )
-
     def giving_plan(year, deleted=False):
         return add(
             "giving-plan", GivingPlan(id=ids.new_id("GvPln"), ownerId=owner, year=year), deleted
@@ -68,8 +63,7 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
     def tax_book(year, deleted=False):
         return add("tax-book", TaxBook(id=ids.new_id("TaxBk"), ownerId=owner, year=year), deleted)
 
-    # Three people, so a gift plan joined to the wrong one, or to every one, is told apart.
-    kim, lee, max_ = person("Kim"), person("Lee"), person("Max")
+    kim, lee = person("Kim"), person("Lee")
     about = {
         "group": add("group", Group(id=ids.new_id("Group"), name="Family")),
         "account": account("Checking"),
@@ -82,9 +76,6 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
         "link": link(peerName="doe-parents", householdName="Jeremy & Candace"),
         "unnamed link": link(householdName="The Smiths"),
         "new link": link(state="pending"),
-        "gift plan": gift_plan(kim),
-        "second gift plan": gift_plan(lee),
-        "deleted gift plan": gift_plan(max_, deleted=True),
         "giving plan": giving_plan(2025),
         "deleted giving plan": giving_plan(2024, deleted=True),
         "tax book": tax_book(2025),
@@ -97,7 +88,6 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
         budget("Unseen"),
         lee,
         link(peerName="unseen"),
-        gift_plan(max_),
         giving_plan(2023),
         tax_book(2023),
     }
@@ -119,8 +109,8 @@ def _named(server):
 def test_each_kind_is_named_as_the_share_dialog_names_it(server):
     """An account, portfolio, projection, budget and person by their names, a group by its
     name, a link as its server (its household before its first directory, "another server"
-    before either: S11.8), a gift plan by its person, a giving plan and a tax book by their
-    year (S10.3)."""
+    before either: S11.8), a giving plan and a tax book by their year (S10.3). A gift plan's
+    entry names it itself, as it was then (S7.8.8)."""
     about, _, names = _named(server)
     assert {k: names.get(about[k]) for k in about if not k.startswith(("deleted", "closed"))} == {
         "group": "Family",
@@ -132,8 +122,6 @@ def test_each_kind_is_named_as_the_share_dialog_names_it(server):
         "link": "doe-parents",
         "unnamed link": "The Smiths",
         "new link": "another server",
-        "gift plan": "Gift plan for Kim",
-        "second gift plan": "Gift plan for Lee",
         "giving plan": "the giving plan for 2025",
         "tax book": "the tax book for 2025",
     }
@@ -141,10 +129,10 @@ def test_each_kind_is_named_as_the_share_dialog_names_it(server):
 
 def test_a_deleted_person_or_shared_plan_is_not_named_but_a_deleted_account_is(server):
     """An account an entry is about keeps its name once deleted (as it was named); a person,
-    gift plan, giving plan or tax book deleted since is not named, so it reads "something"."""
+    giving plan or tax book deleted since is not named, so it reads "something"."""
     about, _, names = _named(server)
     assert names[about["closed account"]] == "Old Savings"
-    for k in ("person", "gift plan", "giving plan", "tax book"):
+    for k in ("person", "giving plan", "tax book"):
         assert about["deleted " + k] not in names
 
 

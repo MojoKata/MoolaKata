@@ -509,9 +509,10 @@ def tax_book(h: Household) -> dict:
 
 
 def gift_plans(h: Household) -> dict:
-    """Lisa's gift plan: her birthday, Christmas, a graduation with a budget, a watch planned
-    for the graduation."""
-    lisa = made(
+    """Lisa's birthday plan with its budget and notes, a Christmas plan for her, and her
+    graduation, a custom occasion with a budget of its own and a watch planned for it. `lisa`
+    is her birthday plan, with `personId` hers."""
+    plan = made(
         make(
             h.c,
             "GfPln",
@@ -520,23 +521,32 @@ def gift_plans(h: Household) -> dict:
             birthMonth=10,
             birthDay=20,
             birthYear=2018,
-            giftBudget="600",
+            budget="600",
             notes="likes paints",
-            occasions=[
-                {"kind": "holiday", "holiday": "christmas"},
-                {"kind": "custom", "name": "Graduation", "month": 6, "day": 12, "budget": "200"},
-            ],
         )
     )
-    grad = next(o for o in lisa["occasions"] if o["kind"] == "custom")
+    lisa = {**plan, "personId": plan["receivers"][0]}
+    made(make(h.c, "GfPln", occasion="holiday", holiday="christmas", receivers=[lisa["personId"]]))
+    grad = made(
+        make(
+            h.c,
+            "GfPln",
+            occasion="custom",
+            name="Graduation",
+            month=6,
+            day=12,
+            receivers=[lisa["personId"]],
+            budget="200",
+        )
+    )
     made(
         make(
             h.c,
             "Gift",
             description="Watch",
             people=[lisa["personId"]],
+            planId=grad["id"],
             status="planned",
-            occasion=f"occasion:{grad['id']}",
             occasionYear=2027,
             cost="150",
         )
@@ -566,7 +576,7 @@ def gift_plans(h: Household) -> dict:
 
     saved(giving_plan(h.c, int(months_back(0)[:4]), percent="10", incomeBasis="gross",
                       income="185000", dafCounted="granted"))  # fmt: skip
-    return {"lisa": lisa, "church": church}
+    return {"lisa": lisa, "grad": grad, "church": church}
 
 
 def transactions(h: Household) -> dict:

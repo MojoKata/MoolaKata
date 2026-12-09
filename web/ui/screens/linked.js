@@ -1037,7 +1037,7 @@ function Gifts({ rows, people }) {
         people.map((p) => html`<${SharedPerson} person=${p} />`)
       }</div>`
       : null
-  }${rows.map((r) => html`<${PersonGifts} person=${r} />`)}`;
+  }${rows.map((r) => html`<${PlanGifts} plan=${r} />`)}`;
 }
 
 /** A person shared on their own (S10.3): their name, birthday and relationships. */
@@ -1063,11 +1063,12 @@ function SharedPerson({ person }) {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** @param {{ person: any }} p */
-function PersonGifts({ person }) {
-  const res = useList('/gifts', { person: person.id });
+/** A gift plan that names you a linked reader (S7.8.5): its gifts, from its server. */
+/** @param {{ plan: any }} p */
+function PlanGifts({ plan }) {
+  const res = useList('/gifts', { plan: plan.id });
   const g = /** @type {any[]} */ (res.data);
-  return html`<div class="card mt"><h3>${person.name}</h3>${
+  return html`<div class="card mt"><h3>${plan.name}</h3>${
     res.error
       ? html`<${Failed} error=${res.error} />`
       : !g
@@ -1077,7 +1078,8 @@ function PersonGifts({ person }) {
         html`
           <div
             class="list-item"><div class="grow">${x.description}<div class="small dim">${x
-              .occasionLabel} · ${x.status}</div></div>${x.cost
+              .people.map((/** @type {any} */ p) => p.name).join(', ')} · ${x.occasionYear ||
+              'no year'} · ${x.status}</div></div>${x.cost
               ? html`<${Amt} v=${x.cost} />`
               : null}</div>
         `

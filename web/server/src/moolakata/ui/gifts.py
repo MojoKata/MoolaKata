@@ -1,7 +1,7 @@
-"""Gifts (requirements S7.7, S7.8): gift plans and their occasions, gifts from idea to given
-and those received, the occasions coming up, spending by person, occasion and year, each
-person's history, and the gift-tax flag. Gift plans and gifts are their owner's alone unless a
-plan is shared; a gift for the viewer is never shown to them."""
+"""Gifts (requirements S7.7, S7.8): gift plans, each for one occasion, with their givers,
+receivers, budgets and linked readers; gifts within a plan or direct, from idea to given, and
+those received; the occasions coming up; spending by plan, person, occasion and year; and the
+gift-tax flag. A plan is its givers' and is shared with no one; no receiver ever sees it."""
 
 import calendar
 import datetime as dt
@@ -17,8 +17,19 @@ from ..errors import FieldError, Problem, refuse, refuse_all
 from ..gifts import holidays
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
-from ..store.entities.education import Gift, GiftPerson, GiftPlan, Occasion, Person
-from ..store.entities.users import User
+from ..store.entities.education import (
+    Gift,
+    GiftBudget,
+    GiftPerson,
+    GiftPlan,
+    GiftPlanGiver,
+    GiftPlanGroup,
+    GiftPlanReader,
+    GiftPlanReceiver,
+    GiftReceiver,
+    Person,
+)
+from ..store.entities.users import Group, User, UserGroup
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -28,116 +39,10 @@ from .receipts import row as receipt_row
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["gifts"])
 
 
-# ---- Gift plans and their occasions (S7.7) ----
-
-
-class OccasionIn(Model):
-    kind: str  # anniversary, holiday, custom
-    name: str | None = None
-    holiday: str | None = None
-    month: int | None = None
-    day: int | None = None
-    year: int | None = None
-    budget: Money | None = None
-
-
-class OccasionOut(OccasionIn):
-    id: str
-    label: str
-    next: dt.date | None
-    version: int
-
-
-class NextDate(Model):
-    key: str
-    label: str
-    date: dt.date
-    days: int
-    turns: int | None
-
-
 class RemoteUser(Model):
     id: str
     name: str
     server: str
-
-
-class GiftPlanRow(Model):
-    """A gift plan the caller sees (S7.7): its own fields, and figures worked out for its
-    person, whose record is `/persons`' (the browser joins them by `personId`)."""
-
-    id: str
-    personId: str
-    # The person's name, whether or not the caller sees them, who then has it alone (R3.14).
-    personName: str
-    giftBudget: Money | None
-    birthdayBudget: Money | None
-    weddingBudget: Money | None
-    leadDays: int
-    notes: str | None
-    occasions: list[OccasionOut]
-    next: NextDate | None
-    spent: Money  # this year
-    lastGift: str | None
-    access: Access
-    ownerName: str
-    version: int
-
-
-class HolidayOut(Model):
-    key: str
-    label: str
-    date: dt.date | None  # this year's
-
-
-def _next(
-    p: Person | None, occs: list[Occasion], today: dt.date, wedding: dt.date | None
-) -> NextDate | None:
-    ahead = [
-        d
-        for y in (today.year, today.year + 1)
-        for d in gifts.dates_in(p, occs, y, wedding)
-        if d.date >= today
-    ]
-    if not ahead:
-        return None
-    d = min(ahead, key=lambda x: x.date)
-    return NextDate(
-        key=d.key, label=d.label, date=d.date, days=(d.date - today).days, turns=d.turns
-    )
-
-
-def occasion_label(o: Occasion) -> str:
-    """What the plan calls an occasion: a holiday by its name, an anniversary with none
-    "Anniversary", any other by its name (S7.7.1)."""
-    return holidays.label(o.holiday) if o.kind == "holiday" else (o.name or "Anniversary")
-
-
-def _occasion_out(o: Occasion, today: dt.date) -> OccasionOut:
-    nxt = None
-    # One that begins in a later year is first dated then (S7.7.1).
-    first = max(today.year, o.year or today.year)
-    for y in (first, first + 1):
-        if o.kind == "holiday":
-            d = holidays.date_of(o.holiday, y)
-        else:
-            d = gifts._safe(y, o.month, o.day)
-        if d is not None and d >= today:
-            nxt = d
-            break
-    return OccasionOut(
-        id=o.id,
-        kind=o.kind,
-        name=o.name,
-        holiday=o.holiday,
-        month=o.month,
-        day=o.day,
-        year=o.year,
-        budget=o.budget,
-        label=occasion_label(o),
-        next=nxt,
-        version=o.version,
-    )
 
 
 def _remote(s, u: User) -> RemoteUser:
@@ -148,49 +53,300 @@ def _remote(s, u: User) -> RemoteUser:
     return RemoteUser(id=u.id, name=u.displayName, server=link.peerName or link.address or "")
 
 
-def plans_view(s, c: Caller) -> list[GiftPlanRow]:
-    today = clock.today()
-    plans = gifts.visible_plans(s, c.id)
-    occs = gifts.occasions_of(s, [x.plan.id for x in plans])
-    seen = gifts.readable(s, c.id)
-    me = s.get(User, c.id)
-    spent: dict[str, Decimal] = {}
-    last: dict[str, tuple[int, str]] = {}
-    for g, ps in seen:
-        if g.status not in gifts.SPENT:
-            continue
-        y = gifts.gift_day(g, s)
-        for pid in ps:
-            if y == today.year and g.cost:
-                spent[pid] = spent.get(pid, Decimal(0)) + g.cost / max(len(ps), 1)
-            # One given with no year (no occasion, no purchase) is named alone, and any given
-            # in a year is later (S7.8.4).
-            if g.status == "given" and (y or 0) >= last.get(pid, (0, ""))[0]:
-                last[pid] = (y or 0, f"{g.description}, {y}" if y else g.description)
+class PersonRef(Model):
+    id: str
+    name: str
+    deleted: bool = False  # kept by name (S7.8.6)
+
+
+def _ref(n: gifts.Named) -> PersonRef:
+    return PersonRef(id=n.id, name=n.name, deleted=n.deleted)
+
+
+# ---- Gift plans (S7.7) ----
+
+
+class NextDate(Model):
+    date: dt.date
+    days: int
+    turns: int | None
+
+
+class BudgetOut(Model):
+    """A budget of the plan, or of one receiver within it, from a year on (S7.7.4)."""
+
+    id: str
+    planId: str
+    personId: str | None
+    year: int
+    amount: Money | None
+    version: int
+
+
+class ReceiverBudget(Model):
+    personId: str
+    amount: Money | None
+
+
+class GroupLeftOut(Model):
+    """A giver group holding a receiver, and the receivers it leaves out (S7.8.5)."""
+
+    groupId: str
+    names: list[str]
+
+
+class GiftPlanRow(Model):
+    """A gift plan the caller reads (S7.7): its own fields and sets, and what is worked out
+    for it: its name, this year's budgets, its next date and this year's spending."""
+
+    id: str
+    occasion: str
+    holiday: str | None
+    name: str | None
+    month: int | None
+    day: int | None
+    year: int | None
+    leadDays: int
+    notes: str | None
+    includeReceipts: bool
+    receivers: list[str]
+    givers: list[str]
+    giverGroups: list[str]
+    readers: list[str]
+    # Its name by occasion and receivers (S7.7.1), and its people by name: the receivers, or
+    # in a past plan those deleted (S7.8.6).
+    title: str
+    occasionLabel: str
+    people: list[PersonRef]
+    past: bool
+    groupsLeaveOut: list[GroupLeftOut]
+    budgets: list[BudgetOut]
+    budget: Money | None  # this year's
+    receiverBudgets: list[ReceiverBudget]  # this year's
+    next: NextDate | None
+    spent: Money  # this year
+    access: Access
+    version: int
+
+
+class HolidayOut(Model):
+    key: str
+    label: str
+    date: dt.date | None  # this year's
+
+
+def _left_out(s, x: gifts.Plan) -> list[GroupLeftOut]:
+    """Each giver group's members who receive in the plan, by name (S7.8.5)."""
+    if not x.groups or not x.receivers:
+        return []
+    users = {u.personId: u for u in s.scalars(select(User).where(User.personId.in_(x.receivers)))}
     out = []
-    for x in plans:
-        gp, pid = x.plan, x.personId
-        owner = s.get(User, gp.ownerId)
-        out.append(
-            GiftPlanRow(
-                id=gp.id,
-                personId=pid,
-                personName=x.name,
-                giftBudget=gp.giftBudget,
-                birthdayBudget=gp.birthdayBudget,
-                weddingBudget=gp.weddingBudget,
-                leadDays=gp.leadDays,
-                notes=gp.notes,
-                occasions=[_occasion_out(o, today) for o in occs[gp.id]],
-                next=_next(x.person, occs[gp.id], today, x.wedding(s)),
-                spent=spent.get(pid, Decimal(0)),
-                lastGift=None if me and pid == me.personId else last.get(pid, (0, None))[1],
-                access=Access.of(x.perms),
-                ownerName=owner.displayName,
-                version=gp.version,
+    for gid in x.groups:
+        members = set(
+            s.scalars(
+                select(UserGroup.userId).where(
+                    UserGroup.groupId == gid, UserGroup.deleted == false()
+                )
             )
         )
+        names = [users[p].displayName for p in x.receivers if p in users and users[p].id in members]
+        if names:
+            out.append(GroupLeftOut(groupId=gid, names=names))
     return out
+
+
+def plan_row(s, c: Caller, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> GiftPlanRow:
+    today = clock.today()
+    gp = x.plan
+    whom = gifts.named(s, x.receivers or x.former)
+    nxt = gifts.next_date(s, x, today)
+    return GiftPlanRow(
+        id=gp.id,
+        occasion=gp.occasion,
+        holiday=gp.holiday,
+        name=gp.name,
+        month=gp.month,
+        day=gp.day,
+        year=gp.year,
+        leadDays=gp.leadDays,
+        notes=gp.notes,
+        includeReceipts=gp.includeReceipts,
+        receivers=x.receivers,
+        givers=x.givers,
+        giverGroups=x.groups,
+        readers=x.readers,
+        title=gifts.plan_name(gp, [whom[p].shown for p in (x.receivers or x.former)]),
+        occasionLabel=gifts.occasion_label(gp),
+        people=[_ref(whom[p]) for p in (x.receivers or x.former)],
+        past=x.past,
+        groupsLeaveOut=_left_out(s, x),
+        budgets=[_budget_out(b) for b in budgets],
+        budget=gifts.budget_in(budgets, today.year),
+        receiverBudgets=[
+            ReceiverBudget(personId=p, amount=gifts.budget_in(budgets, today.year, p))
+            for p in x.receivers
+        ],
+        next=None
+        if nxt is None
+        else NextDate(date=nxt.date, days=(nxt.date - today).days, turns=nxt.turns),
+        spent=spent,
+        access=Access.of(x.perms),
+        version=gp.version,
+    )
+
+
+def _budget_out(b: GiftBudget) -> BudgetOut:
+    return BudgetOut(
+        id=b.id,
+        planId=b.planId,
+        personId=b.personId,
+        year=b.year,
+        amount=b.amount,
+        version=b.version,
+    )
+
+
+def _spent_this_year(s, c: Caller, plan_ids: list[str]) -> dict[str, Decimal]:
+    year = clock.today().year
+    out: dict[str, Decimal] = {i: Decimal(0) for i in plan_ids}
+    for g, _ in gifts.readable(s, c.id, Gift.planId.in_(plan_ids)):
+        if g.status in gifts.SPENT and g.cost and g.occasionYear == year:
+            out[g.planId] += g.cost
+    return out
+
+
+def plans_view(s, c: Caller, plans: list[gifts.Plan] | None = None) -> list[GiftPlanRow]:
+    plans = gifts.visible_plans(s, c.id) if plans is None else plans
+    budgets = gifts.budgets_of(s, [x.id for x in plans])
+    spent = _spent_this_year(s, c, [x.id for x in plans])
+    rows = [plan_row(s, c, x, budgets[x.id], spent[x.id]) for x in plans]
+    return sorted(rows, key=lambda r: (r.past, r.next.date if r.next else dt.date.max, r.title))
+
+
+@router.get("/gift-plans", response_model=list[GiftPlanRow])
+def list_plans(request: Request, c: Caller = Depends(caller)):
+    """The plans the caller gives in (for a linked server's user, those they read), those with
+    a date first, then the rest, then the past ones (S7.7)."""
+    with server(request).db.read(user=c.id) as s:
+        return plans_view(s, c)
+
+
+class Giver(Model):
+    id: str
+    name: str
+    personId: str  # a receiver's user is never a giver (S7.8.5)
+
+
+class GiverGroup(Model):
+    id: str
+    name: str
+    memberIds: list[str]
+
+
+class PlanChoices(Model):
+    """Who a plan may name (S7.7.5, S7.8.5): the household's active users and groups as its
+    givers, and the active users of linked servers as its readers."""
+
+    users: list[Giver]
+    groups: list[GiverGroup]
+    linked: list[RemoteUser]
+
+
+@router.get("/gift-plans/choices", response_model=PlanChoices)
+def plan_choices(request: Request, c: Caller = Depends(caller)):
+    from ..store.entities.links import Link
+
+    with server(request).db.read(user=c.id) as s:
+        users = list(
+            s.scalars(
+                select(User)
+                .where(User.deleted == false(), User.active)
+                .order_by(User.displayName, User.id)
+            )
+        )
+        groups = list(
+            s.scalars(
+                select(Group).where(Group.deleted == false(), Group.active).order_by(Group.name)
+            )
+        )
+        members: dict[str, list[str]] = {g.id: [] for g in groups}
+        for m in s.scalars(
+            select(UserGroup).where(
+                UserGroup.groupId.in_(list(members)), UserGroup.deleted == false()
+            )
+        ):
+            members[m.groupId].append(m.userId)
+        # A linked server's users while its link holds (S10.3.3): its name read as the
+        # server, as the Share dialog names it.
+        q = select(Link.id, Link.peerName, Link.address).where(
+            Link.deleted == false(), Link.state.in_(("active", "paused"))
+        )
+        live = {
+            r.id: r.peerName or r.address or "a linked server"
+            for r in s.execute(scoping.unscoped(q, "the linked servers a plan's readers are on"))
+        }
+        return PlanChoices(
+            users=[
+                Giver(id=u.id, name=u.displayName, personId=u.personId)
+                for u in users
+                if u.linkId is None
+            ],
+            groups=[GiverGroup(id=g.id, name=g.name, memberIds=members[g.id]) for g in groups],
+            linked=[
+                RemoteUser(id=u.id, name=u.displayName, server=live[u.linkId])
+                for u in users
+                if u.linkId in live
+            ],
+        )
+
+
+@router.get("/gift-plans/{plan_id}", response_model=GiftPlanRow)
+def get_plan(plan_id: str, request: Request, c: Caller = Depends(caller)):
+    with server(request).db.read(user=c.id) as s:
+        return plans_view(s, c, [gifts.plan_by_id(s, c.id, plan_id)])[0]
+
+
+class ReceiverYear(Model):
+    person: PersonRef
+    spent: Money
+    budget: Money | None
+
+
+class PlanYearOut(Model):
+    year: int
+    spent: Money
+    budget: Money | None
+    receivers: list[ReceiverYear]
+
+
+@router.get("/gift-plans/{plan_id}/years", response_model=list[PlanYearOut])
+def plan_years(plan_id: str, request: Request, c: Caller = Depends(caller)):
+    """A plan's spending per year against its budget, and each receiver's against theirs
+    (S7.8.4)."""
+    with server(request).db.read(user=c.id) as s:
+        x = gifts.plan_by_id(s, c.id, plan_id)
+        years = gifts.plan_years(s, c.id, x)
+        whom = gifts.named(s, {p for y in years for p, _, _ in y.receivers})
+        return [
+            PlanYearOut(
+                year=y.year,
+                spent=y.spent,
+                budget=y.budget,
+                receivers=[
+                    ReceiverYear(person=_ref(whom[p]), spent=a, budget=b) for p, a, b in y.receivers
+                ],
+            )
+            for y in years
+        ]
+
+
+@router.get("/holidays", response_model=list[HolidayOut])
+def list_holidays(request: Request, c: Caller = Depends(caller)):
+    year = clock.today().year
+    return [
+        HolidayOut(key=k, label=holidays.label(k), date=holidays.date_of(k, year))
+        for k in holidays.HOLIDAYS
+    ]
 
 
 def check_person_fields(body) -> dict:
@@ -236,44 +392,7 @@ def refuse_clash(s, name: str, birth_year: int | None, exclude=None) -> None:
         raise refuse("name", "person-exists", f"{other.name} is already here.", 409)
 
 
-def _one(s, c: Caller, plan_id: str) -> GiftPlanRow:
-    return next(p for p in plans_view(s, c) if p.id == plan_id)
-
-
-@router.get("/gift-plans", response_model=list[GiftPlanRow])
-def list_plans(request: Request, c: Caller = Depends(caller)):
-    """The caller's gift plans and those shared with them, one per person."""
-    with server(request).db.read(user=c.id) as s:
-        return plans_view(s, c)
-
-
-@router.get("/holidays", response_model=list[HolidayOut])
-def list_holidays(request: Request, c: Caller = Depends(caller)):
-    year = clock.today().year
-    return [
-        HolidayOut(key=k, label=holidays.label(k), date=holidays.date_of(k, year))
-        for k in holidays.HOLIDAYS
-    ]
-
-
-@router.get("/gift-plans/{plan_id}", response_model=GiftPlanRow)
-def get_plan(plan_id: str, request: Request, c: Caller = Depends(caller)):
-    """One gift plan the caller sees: what the plan's dialog starts from."""
-    with server(request).db.read(user=c.id) as s:
-        gifts.plan_by_id(s, c.id, plan_id)
-        found = [p for p in plans_view(s, c) if p.id == plan_id]
-        if not found:  # one of two plans for a person: the one shown is the other
-            raise Problem(404, "not-found", "Not found")
-        return found[0]
-
-
 # ---- Gifts (S7.8) ----
-
-
-class PersonRef(Model):
-    id: str
-    name: str
-    deleted: bool = False  # kept by name (S7.8.6)
 
 
 class Paid(Model):
@@ -284,25 +403,13 @@ class Paid(Model):
     accountName: str
 
 
-class GiftIn(Model):
-    people: list[str]
-    occasion: str | None = None  # birthday, holiday:<key>, occasion:<id>; none for an idea
-    occasionYear: int | None = None
-    description: str
-    status: str = "idea"
-    cost: Money | None = None
-    transactionId: str | None = None
-    store: str | None = None
-    link: str | None = None
-    notes: str | None = None
-    cash: bool = False
-    thankYou: bool = False
-
-
 class GiftOut(Model):
     id: str
+    planId: str | None
+    planTitle: str | None
     people: list[PersonRef]
     occasion: str | None
+    occasionName: str | None
     occasionLabel: str
     occasionYear: int | None
     description: str
@@ -314,6 +421,9 @@ class GiftOut(Model):
     notes: str | None
     cash: bool
     thankYou: bool
+    receivers: list[str]  # a received gift's users (S7.8.3)
+    madeBy: str  # its maker, who alone takes it out of its plan (S7.8.1)
+    madeByName: str
     documents: list[ReceiptRow]
     access: Access
     version: int
@@ -355,27 +465,21 @@ def _paid(s, t_id: str | None) -> Paid | None:
     )
 
 
-def _gift_out(s, c: Caller, g: Gift, ps: list[str]) -> GiftOut:
+def _gift_out(
+    s, c: Caller, g: Gift, ps: list[str], plans: dict[str, gifts.Plan], got: list[str]
+) -> GiftOut:
     perms = access.perms(s, Gift, g.id, c.id)
-    # The people a gift is for, by name, deleted ones too (S7.8.6): read as the server.
-    named = {
-        r.id: r
-        for r in s.execute(
-            scoping.unscoped(
-                select(Person.id, Person.name, Person.deletedAt).where(Person.id.in_(ps)),
-                "the people a gift is for",
-            )
-        )
-    }
+    whom = gifts.named(s, ps)
+    x = plans.get(g.planId) if g.planId else None
+    maker = s.get(User, g.ownerId)
     return GiftOut(
         id=g.id,
-        people=[
-            PersonRef(id=p.id, name=p.name, deleted=p.deletedAt is not None)
-            for p in (named.get(pid) for pid in ps)
-            if p
-        ],
+        planId=g.planId,
+        planTitle=gifts.name_of(s, x) if x is not None else None,
+        people=[_ref(whom[p]) for p in ps if p in whom],
         occasion=g.occasion,
-        occasionLabel=gifts.label_for_occasion(s, g, ps),
+        occasionName=g.occasionName,
+        occasionLabel=gifts.occasion_label(x.plan) if x is not None else gifts.direct_label(g),
         occasionYear=g.occasionYear,
         description=g.description,
         status=g.status,
@@ -386,6 +490,9 @@ def _gift_out(s, c: Caller, g: Gift, ps: list[str]) -> GiftOut:
         notes=g.notes,
         cash=g.cash,
         thankYou=g.thankYou,
+        receivers=got,
+        madeBy=g.ownerId,
+        madeByName=maker.displayName if maker else "",
         documents=[
             receipt_row(s, r, receipts.perms_for(s, c.id, r) or access.READ, c.id)
             for r in receipts.of_item(s, g.id, "gift")
@@ -395,140 +502,24 @@ def _gift_out(s, c: Caller, g: Gift, ps: list[str]) -> GiftOut:
     )
 
 
-def gifts_view(s, c: Caller, status: str | None = None, person: str | None = None):
-    out = []
-    for g, ps in gifts.readable(s, c.id):
-        if status and g.status != status:
-            continue
-        if person and person not in ps:
-            continue
-        out.append(_gift_out(s, c, g, ps))
+def gifts_view(
+    s,
+    c: Caller,
+    status: str | None = None,
+    person: str | None = None,
+    plan: str | None = None,
+) -> list[GiftOut]:
+    where = [Gift.planId == plan] if plan else []
+    rows = [
+        (g, ps)
+        for g, ps in gifts.readable(s, c.id, *where)
+        if (not status or g.status == status) and (not person or person in ps)
+    ]
+    plans = {x.id: x for x in gifts.visible_plans(s, c.id)}
+    got = gifts.receivers_of_gifts(s, [g.id for g, _ in rows])
+    out = [_gift_out(s, c, g, ps, plans, got[g.id]) for g, ps in rows]
     order = {k: i for i, k in enumerate(gifts.STATUSES)}
     return sorted(out, key=lambda x: (order[x.status], -(x.occasionYear or 9999), x.description))
-
-
-def _owner_for(s, c: Caller, person_ids: list[str]) -> str:
-    """Whose plan a new gift goes in: the caller's, or for people the caller plans only
-    through someone's shared plan, at write, that plan's owner (S7.8.5)."""
-    owners = None
-    for pid in person_ids:
-        mine = s.scalars(
-            select(GiftPlan).where(
-                GiftPlan.ownerId == c.id, GiftPlan.personId == pid, GiftPlan.deleted == false()
-            )
-        ).first()
-        if mine is not None:
-            return c.id
-        here = {
-            x.plan.ownerId
-            for x in gifts.visible_plans(s, c.id)
-            if x.personId == pid and x.perms.writable and not x.perms.mine
-        }
-        owners = here if owners is None else owners & here
-    return next(iter(sorted(owners))) if owners else c.id
-
-
-def _check_gift(
-    s, c: Caller, body: GiftIn, current: str | None = None, kept: list[str] | None = None
-) -> dict:
-    """`current`: the gift's purchase; `kept`: the people it already names."""
-    e: list[FieldError] = []
-    desc = body.description.strip()
-    if not desc:
-        e.append(FieldError("description", "description-missing", "What it is."))
-    if body.status not in gifts.STATUSES:
-        e.append(FieldError("status", "status-invalid", "Idea, planned, bought, given, received."))
-    if not body.people:
-        e.append(FieldError("people", "people-missing", "Who it is for."))
-    if body.cost is not None and body.cost < 0:
-        e.append(FieldError("cost", "amount-invalid", "Zero or more."))
-    last = clock.today().year + 100  # a gift's year (S7.8.1)
-    if body.occasion and not body.occasionYear:
-        e.append(FieldError("occasionYear", "year-missing", "The year of the occasion."))
-    elif body.occasion and not 1900 <= body.occasionYear <= last:
-        e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
-    # A field the gift doesn't have is refused at it, never taken and dropped (R3.11): a year
-    # is its occasion's, a thank-you a received gift's (S7.8.3).
-    if body.occasionYear is not None and not body.occasion:
-        e.append(FieldError("occasionYear", "not-of-kind", "A year comes with an occasion."))
-    if body.thankYou and body.status != "received":
-        e.append(FieldError("thankYou", "not-of-kind", "Only a gift received has a thank-you."))
-    link = (body.link or "").strip()
-    if link and (why := webaddress.why_not(link)):
-        e.append(FieldError("link", "link-invalid", why))
-    refuse_all(e)
-    # Someone the caller sees, a gift plan they see is for, or one the gift already names,
-    # seen or not (R3.14).
-    planned = {x.personId for x in gifts.visible_plans(s, c.id)} | set(kept or [])
-    for pid in body.people:
-        if pid not in planned:
-            people.get(s, c.id, pid)
-    if body.transactionId and body.transactionId != current:
-        # Linking a purchase may recategorise it under Gifts: write on its account.
-        t = s.get(Transaction, body.transactionId)
-        if t is None or t.deleted:
-            raise refuse("transactionId", "not-found", "No such transaction.")
-        access.account(s, c.id, t.accountId, "write")
-    return {
-        "occasion": body.occasion or None,
-        "occasionYear": body.occasionYear,
-        "description": desc,
-        "status": body.status,
-        "cost": body.cost,
-        "transactionId": body.transactionId or None,
-        "store": (body.store or "").strip() or None,
-        "link": link or None,
-        "notes": body.notes or None,
-        "cash": body.cash,
-        "thankYou": body.thankYou,
-    }
-
-
-def _set_people(s, g: Gift, ids_: list[str], user_id: str) -> None:
-    now = clock.now()
-    have = {
-        gp.personId: gp for gp in s.scalars(select(GiftPerson).where(GiftPerson.giftId == g.id))
-    }
-    for pid, gp in have.items():
-        if pid not in ids_ and not gp.deleted:
-            gp.mark_deleted(user_id, now)
-    for pid in ids_:
-        gp = have.get(pid)
-        if gp is None:
-            s.add(GiftPerson(giftId=g.id, personId=pid, createdAt=now))
-        elif gp.deleted:
-            gp.restore()
-
-
-def _categorise(s, t_id: str) -> None:
-    """A gift's purchase goes under Gifts in budgets (S7.8.4), unless already categorised."""
-    t = s.get(Transaction, t_id)
-    if t is None or t.categoryId:
-        return
-    cat = s.scalars(select(Category).where(Category.builtIn == "gifts")).first()
-    if cat is not None:
-        t.categoryId = cat.id
-
-
-def _linked(s, c: Caller, before: str | None, after: str | None) -> None:
-    """A purchase newly linked to a gift: put under Gifts when uncategorised, and recorded."""
-    if not after or after == before:
-        return
-    _categorise(s, after)
-    t = s.get(Transaction, after)
-    a = s.get(Account, t.accountId)
-    activity.record(
-        s,
-        "gift.purchase-linked",
-        actor=c.id,
-        subject_kind="account",
-        subject_id=a.id,
-        owner=a.ownerId,
-    )
-
-
-def _gift_for(s, c: Caller, gift_id: str) -> GiftOut:
-    return next(x for x in gifts_view(s, c) if x.id == gift_id)
 
 
 @router.get("/gifts", response_model=list[GiftOut])
@@ -536,19 +527,18 @@ def list_gifts(
     request: Request,
     status: str | None = None,
     person: str | None = None,
+    plan: str | None = None,
     c: Caller = Depends(caller),
 ):
+    """The gifts the caller reads: their own, those in the plans they give in, and those they
+    received; by status, by a person they are for or from, or by plan."""
     with server(request).db.read(user=c.id) as s:
-        return gifts_view(s, c, status, person)
+        return gifts_view(s, c, status, person, plan)
 
 
-def _editable(s, c: Caller, gift_id: str) -> Gift:
-    g = s.get(Gift, gift_id)
-    if g is None or g.deleted:
-        raise Problem(404, "not-found", "Not found")
-    if not _gift_for(s, c, gift_id).access.writable:
-        raise Problem(403, "read-only", "This gift is shared with you to read.")
-    return g
+def _gift_for(s, c: Caller, gift_id: str) -> GiftOut:
+    found = gifts_view(s, c) if gift_id else []
+    return next(x for x in found if x.id == gift_id)
 
 
 class Purchase(Model):
@@ -595,13 +585,20 @@ def purchases(request: Request, c: Caller = Depends(caller)):
         ]
 
 
-# ---- Upcoming, spending and history ----
+# ---- Upcoming and spending ----
+
+
+class ReceiverDue(Model):
+    person: PersonRef
+    planned: int
+    bought: int
+    missing: str
 
 
 class UpcomingOut(Model):
-    person: PersonRef
-    key: str
-    label: str
+    planId: str
+    title: str
+    occasion: str
     date: dt.date
     days: int
     turns: int | None
@@ -609,35 +606,49 @@ class UpcomingOut(Model):
     budget: Money | None
     planned: Money
     missing: str
+    receivers: list[ReceiverDue]
     gifts: list[GiftOut]
 
 
 @router.get("/gifts/upcoming", response_model=list[UpcomingOut])
 def list_upcoming(request: Request, c: Caller = Depends(caller)):
+    """The plans the caller gives in whose date falls in the next 60 days (S7.7.3)."""
     with server(request).db.read(user=c.id) as s:
-        out = []
-        for u in gifts.upcoming(s, c.id, clock.today()):
-            ps = gifts.people_of_gifts(s, [g.id for g in u.gifts])
-            out.append(
-                UpcomingOut(
-                    person=PersonRef(id=u.person.id, name=u.person.name),
-                    key=u.date.key,
-                    label=u.date.label,
-                    date=u.date.date,
-                    days=u.days,
-                    turns=u.date.turns,
-                    inLead=u.inLead,
-                    budget=u.date.budget,
-                    planned=u.planned,
-                    missing=gifts.what_is_missing(u),
-                    gifts=[_gift_out(s, c, g, ps[g.id]) for g in u.gifts],
-                )
+        ups = gifts.upcoming(s, c.id, clock.today())
+        plans = {u.plan.id: u.plan for u in ups}
+        ps = gifts.people_of_gifts(s, [g.id for u in ups for g in u.gifts])
+        return [
+            UpcomingOut(
+                planId=u.plan.id,
+                title=u.name,
+                occasion=u.occasion,
+                date=u.date.date,
+                days=u.days,
+                turns=u.date.turns,
+                inLead=u.inLead,
+                budget=u.budget,
+                planned=u.planned,
+                missing=gifts.what_is_missing(u),
+                receivers=[
+                    ReceiverDue(
+                        person=_ref(r.person), planned=r.planned, bought=r.bought, missing=r.missing
+                    )
+                    for r in u.receivers
+                ],
+                gifts=[_gift_out(s, c, g, ps[g.id], plans, []) for g in u.gifts],
             )
-        return out
+            for u in ups
+        ]
 
 
 class PersonSpend(Model):
     person: PersonRef
+    spent: Money
+
+
+class PlanSpend(Model):
+    planId: str
+    title: str
     spent: Money
     budget: Money | None
 
@@ -655,6 +666,7 @@ class Flag(Model):
 
 class SpendingOut(Model):
     year: int
+    byPlan: list[PlanSpend]
     byPerson: list[PersonSpend]
     byOccasion: list[Amount]
     byYear: list[Amount]
@@ -664,87 +676,355 @@ class SpendingOut(Model):
 @router.get("/gifts/spending", response_model=SpendingOut)
 def get_spending(request: Request, year: int | None = None, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
-        sp = gifts.spending(s, c.id, year or clock.today().year)
+        year = year or clock.today().year
+        sp = gifts.spending(s, c.id, year)
+        plans = gifts.visible_plans(s, c.id)
+        budgets = gifts.budgets_of(s, [x.id for x in plans])
+        spent: dict[str, Decimal] = {x.id: Decimal(0) for x in plans}
+        for g, _ in gifts.readable(s, c.id, Gift.planId.in_(list(spent))):
+            if g.status in gifts.SPENT and g.cost and g.occasionYear == year:
+                spent[g.planId] += g.cost
         return SpendingOut(
             year=sp.year,
-            byPerson=[
-                PersonSpend(
-                    person=PersonRef(id=p.id, name=p.name, deleted=p.deleted), spent=a, budget=b
+            byPlan=[
+                PlanSpend(
+                    planId=x.id,
+                    title=gifts.name_of(s, x),
+                    spent=spent[x.id],
+                    budget=gifts.budget_in(budgets[x.id], year),
                 )
-                for p, a, b in sp.byPerson
+                for x in plans
+                if x.gives
             ],
+            byPerson=[PersonSpend(person=_ref(p), spent=a) for p, a in sp.byPerson],
             byOccasion=[Amount(label=k, amount=v) for k, v in sp.byOccasion],
             byYear=[Amount(label=str(k), amount=v) for k, v in sp.byYear],
-            flagged=[
-                Flag(
-                    person=PersonRef(id=p.id, name=p.name, deleted=p.deleted), given=a, exclusion=x
-                )
-                for p, a, x in sp.flagged
-            ],
+            flagged=[Flag(person=_ref(p), given=a, exclusion=x) for p, a, x in sp.flagged],
         )
 
 
-# ---------- gift plans and their occasions in a dialog's draft (S12.15, S13.8.11) ----------
+# ---- Activity (S7.8.8) ----
+
+
+def _said(value) -> str | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, list):
+        return ", ".join(str(v) for v in value) if value else None
+    return str(value)
+
+
+def changes(was: dict, now: dict, words: dict[str, str], amounts=()) -> list[list]:
+    """What a change made of each field, in words: its label, what it was and became; an amount
+    is named alone (R3.8)."""
+    out = []
+    for f, label in words.items():
+        if was.get(f) == now.get(f):
+            continue
+        if f in amounts:
+            out.append([label, None, None])
+        else:
+            out.append([label, _said(was.get(f)), _said(now.get(f))])
+    return out
+
+
+def _record(s, kind: str, c: Caller, gp: GiftPlan | None, title: str | None, **detail) -> None:
+    """A plan's entries are about the plan, seen by its givers when read; a direct gift's are
+    its maker's (S7.8.8)."""
+    if gp is not None:
+        activity.record(
+            s,
+            kind,
+            actor=c.id,
+            subject_kind="gift-plan",
+            subject_id=gp.id,
+            detail={"plan": title, **detail},
+        )
+    else:
+        activity.record(s, kind, actor=c.id, owner=c.id, detail=detail)
+
+
+# ---------- gift plans in a dialog's draft (S12.15, S13.8.11) ----------
 
 
 class PlanRecord(Model):
-    """A gift plan as a draft saves it: its occasions are records of their own (`Occsn`), so
-    each keeps its id, and the gifts planned for it stay with it."""
+    """A gift plan as a draft saves it, with the sets it holds (S7.7.1, S7.7.5, S7.8.5)."""
 
-    personId: IdOf("Persn")  # type: ignore[valid-type]
-    giftBudget: Money | None = None  # a year's, for all its occasions
-    birthdayBudget: Money | None = None  # with no yearly budget, the birthday's own (S7.7.1)
-    weddingBudget: Money | None = None  # and the wedding anniversary's
-    leadDays: int = 14
-    notes: str | None = None
-
-
-class OccasionRecord(Model):
-    """An occasion of a gift plan (S7.7.1): a holiday by its key, or an anniversary or other
-    occasion on a month and day, with the year it began when known."""
-
-    giftPlanId: IdOf("GfPln")  # type: ignore[valid-type]
-    kind: Literal["anniversary", "holiday", "custom"]
-    name: str | None = None
+    occasion: Literal["birthday", "wedding", "holiday", "custom"]
     holiday: str | None = None
+    name: str | None = None
     month: int | None = None
     day: int | None = None
     year: int | None = None
-    budget: Money | None = None
+    leadDays: int = 14
+    notes: str | None = None
+    includeReceipts: bool = False
+    receivers: list[IdOf("Persn")] = Field(  # type: ignore[valid-type]
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+    givers: list[IdOf("User")] = Field(  # type: ignore[valid-type]
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+    giverGroups: list[IdOf("Group")] = Field(  # type: ignore[valid-type]
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+    readers: list[IdOf("User")] = Field(  # type: ignore[valid-type]
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
 
 
-PLAN_BUDGETS = ("giftBudget", "birthdayBudget", "weddingBudget")
+PLAN_FIELDS = ("occasion", "holiday", "name", "month", "day", "year", "leadDays", "notes",
+               "includeReceipts")  # fmt: skip
+PLAN_SETS = ("receivers", "givers", "giverGroups", "readers")
+PLAN_WORDS = {
+    "occasion": "the occasion",
+    "holiday": "the holiday",
+    "name": "the name",
+    "month": "the month",
+    "day": "the day",
+    "year": "the year it began",
+    "leadDays": "the lead time",
+    "notes": "the notes",
+    "includeReceipts": "Include receipts",
+    "receivers": "the receivers",
+    "givers": "the givers",
+    "giverGroups": "the giver groups",
+    "readers": "the linked readers",
+}
 
 
-def _plan_values(body: PlanRecord) -> dict:
+def _plan_values(s, body: PlanRecord) -> dict:
+    """A plan's own fields, each refused at itself (R3.11): its occasion's (S7.7.1), and its
+    lead time."""
     e: list[FieldError] = []
-    for k in PLAN_BUDGETS:
-        if getattr(body, k) is not None and getattr(body, k) < 0:
-            e.append(FieldError(k, "amount-invalid", "Zero or more."))
+    kind = body.occasion
+    if kind == "holiday" and body.holiday not in holidays.HOLIDAYS:
+        e.append(FieldError("holiday", "holiday-invalid", "One of the holidays."))
+    name = (body.name or "").strip()
+    if kind == "custom":
+        if not name or len(name) > 60:
+            e.append(FieldError("name", "name-missing", "What the occasion is, up to 60."))
+        elif people.CONTROL.search(name):
+            e.append(FieldError("name", "name-invalid", people.ONE_LINE))
+        if not (body.month and body.day and 1 <= body.month <= 12):
+            e.append(FieldError("month", "date-invalid", "A month and a day."))
+        # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
+        elif not 1 <= body.day <= calendar.monthrange(2000, body.month)[1]:
+            e.append(FieldError("day", "day-invalid", "A day its month has."))
+        last = clock.today().year + 100  # a graduation's year may be ahead
+        if body.year is not None and not 1900 <= body.year <= last:
+            e.append(FieldError("year", "year-invalid", f"A year from 1900 to {last}."))
+    # What the occasion doesn't have is refused at it, never taken and dropped (R3.11).
+    others = {
+        "holiday": ("name", "month", "day", "year"),
+        "custom": ("holiday",),
+    }.get(kind, ("holiday", "name", "month", "day", "year"))
+    e += [
+        FieldError(f, "not-of-kind", "This occasion doesn't have it.")
+        for f in others
+        if getattr(body, f) not in (None, "")
+    ]
     if not 0 <= body.leadDays <= 120:
         e.append(FieldError("leadDays", "lead-invalid", "0 to 120 days."))
     refuse_all(e)
     return {
-        **{k: getattr(body, k) for k in PLAN_BUDGETS},
+        "occasion": kind,
+        "holiday": body.holiday if kind == "holiday" else None,
+        "name": name if kind == "custom" else None,
+        "month": body.month if kind == "custom" else None,
+        "day": body.day if kind == "custom" else None,
+        "year": body.year if kind == "custom" else None,
         "leadDays": body.leadDays,
         "notes": body.notes or None,
+        "includeReceipts": body.includeReceipts,
     }
 
 
-def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
-    """A gift plan for someone the caller sees: a person already here, or one made in the
-    same save; one plan each (S7.7)."""
+def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str | None) -> None:
+    """The plan's receivers, givers and linked readers (S7.7.1, S7.7.5, S7.8.5): each refused at
+    its field when it doesn't hold."""
     s, c = ctx.s, ctx.caller
-    values = _plan_values(body)
-    p = people.get(s, c.id, body.personId)
-    have = s.scalars(
-        select(GiftPlan).where(
-            GiftPlan.ownerId == c.id, GiftPlan.personId == p.id, GiftPlan.deleted == false()
+    e: list[FieldError] = []
+    rec = body.receivers
+    # Receivers: people the caller sees, or ones the plan already names (R3.14).
+    for pid in rec:
+        if pid not in kept.get("receivers", []):
+            p = s.get(Person, pid) if people.readable(s, c.id, pid) else None
+            if p is None or p.deleted:
+                e.append(FieldError("receivers", "not-found", "Someone not here."))
+    count = {"birthday": (1, 1), "wedding": (2, 2)}.get(body.occasion, (1, 50))
+    if not count[0] <= len(rec) <= count[1]:
+        words = {
+            "birthday": "Whose birthday it is: one person.",
+            "wedding": "The couple: two people married to each other.",
+        }.get(body.occasion, "Who it is for: one or more people, up to 50.")
+        e.append(FieldError("receivers", "receivers-count", words))
+    elif body.occasion == "wedding" and not _married(s, rec):
+        e.append(
+            FieldError(
+                "receivers", "wedding-couple", "The couple: two people married to each other."
+            )
         )
-    ).first()
-    if have is not None:
-        raise refuse("personId", "plan-exists", f"You have a gift plan for {p.name}.", 409)
-    s.add(GiftPlan(id=record_id, ownerId=c.id, personId=p.id, **values))
+    # A receiver taken away who has gifts here keeps them for others first (S7.7.1).
+    if plan_id is not None:
+        gone = set(kept.get("receivers", [])) - set(rec)
+        held = gifts.people_of_gifts(
+            s,
+            list(
+                s.scalars(
+                    scoping.unscoped(
+                        select(Gift.id).where(Gift.planId == plan_id, Gift.deletedAt.is_(None)),
+                        "the gifts in a plan, for its receivers taken away",
+                    )
+                )
+            ),
+        )
+        busy = sorted({p for ps in held.values() for p in ps} & gone)
+        if busy:
+            names = gifts.named(s, busy)
+            e.append(
+                FieldError(
+                    "receivers",
+                    "receiver-has-gifts",
+                    f"{gifts._and([names[p].name for p in busy])} "
+                    f"{'has' if len(busy) == 1 else 'have'} gifts in this plan: make them for "
+                    "the others first.",
+                )
+            )
+    # Givers: active local users and groups; never a receiver (S7.8.5).
+    receiving = set(rec)
+    users = {
+        u.id: u for u in s.scalars(select(User).where(User.id.in_(body.givers + body.readers)))
+    }
+    # One the plan names already stays, though it has since gone (R3.14).
+    for uid in body.givers:
+        u = users.get(uid)
+        if uid in kept.get("givers", []) and u is None:
+            continue
+        if u is None or u.deleted or u.linkId is not None or not u.active:
+            e.append(FieldError("givers", "giver-invalid", "A user of this household."))
+        elif u.personId in receiving:
+            e.append(
+                FieldError(
+                    "givers",
+                    "giver-receives",
+                    f"{u.displayName} receives in this plan: a receiver is never a giver.",
+                )
+            )
+    for gid in body.giverGroups:
+        g = s.get(Group, gid)
+        if gid in kept.get("giverGroups", []):
+            continue
+        if g is None or g.deleted or not g.active:
+            e.append(FieldError("giverGroups", "group-invalid", "A group of this household."))
+    # Linked readers: active users of a linked server, never one where a receiver is a user.
+    for uid in body.readers:
+        u = users.get(uid)
+        if uid in kept.get("readers", []) and u is None:
+            continue
+        if u is None or u.deleted or u.linkId is None or not u.active:
+            e.append(FieldError("readers", "reader-invalid", "A user of a linked server."))
+        elif _link_receives(s, u, receiving):
+            e.append(
+                FieldError(
+                    "readers",
+                    "reader-receives",
+                    f"Someone this plan is for is a user of {u.displayName}'s server: a plan "
+                    "never goes there.",
+                )
+            )
+    refuse_all(e)
+    if not _givers_left(s, body.givers, body.giverGroups, receiving):
+        raise refuse("givers", "givers-missing", "At least one giver, who isn't a receiver.")
+
+
+def _married(s, rec: list[str]) -> bool:
+    return any(
+        r.relation == "spouse" and {r.person1Id, r.person2Id} == set(rec)
+        for r in people.live_relationships(s, rec[:1])
+    )
+
+
+def _link_receives(s, u: User, receiving: set[str]) -> bool:
+    on_link = s.execute(
+        scoping.unscoped(
+            select(User.personId).where(User.linkId == u.linkId, User.deletedAt.is_(None)),
+            "the people a linked server's users are",
+        )
+    ).scalars()
+    return bool(set(on_link) & receiving)
+
+
+def _givers_left(s, givers: list[str], groups: list[str], receiving: set[str]) -> set[str]:
+    """Who would give: the users, and the groups' active members, but the receivers."""
+    from ..store.entities.users import UserGroup
+
+    members = set(givers)
+    if groups:
+        members |= set(
+            s.scalars(
+                select(UserGroup.userId).where(
+                    UserGroup.groupId.in_(groups), UserGroup.deleted == false()
+                )
+            )
+        )
+    return {
+        u.id
+        for u in s.scalars(select(User).where(User.id.in_(list(members))))
+        if u.active and not u.deleted and u.linkId is None and u.personId not in receiving
+    }
+
+
+def _put_pairs(s, entity, plan_id: str, column: str, want: list[str], by: str) -> None:
+    now = clock.now()
+    have = {
+        getattr(x, column): x for x in s.scalars(select(entity).where(entity.planId == plan_id))
+    }
+    for key, x in have.items():
+        if key not in want and not x.deleted:
+            x.mark_deleted(by, now)
+    for key in want:
+        x = have.get(key)
+        if x is None:
+            s.add(entity(planId=plan_id, createdAt=now, **{column: key}))
+        elif x.deleted:
+            x.restore()
+
+
+SETS = {
+    "receivers": (GiftPlanReceiver, "personId"),
+    "givers": (GiftPlanGiver, "userId"),
+    "giverGroups": (GiftPlanGroup, "groupId"),
+    "readers": (GiftPlanReader, "userId"),
+}
+
+
+def _write_sets(s, plan_id: str, body: PlanRecord, by: str) -> None:
+    for f, (entity, column) in SETS.items():
+        _put_pairs(s, entity, plan_id, column, getattr(body, f), by)
+
+
+def _title_of(s, plan_id: str) -> str:
+    """A plan's name as an entry names it then (S7.8.8), read as the server."""
+    with scoping.as_server(s, "a gift plan's name for Activity", False) as srv:
+        x = gifts._plans(srv, [(srv.get(GiftPlan, plan_id), access.READ)])[0]
+        return gifts.name_of(srv, x)
+
+
+def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
+    """A plan its maker gives in (S7.7.5): they are among its givers, directly or through a
+    group they are in."""
+    s, c = ctx.s, ctx.caller
+    values = _plan_values(s, body)
+    _plan_sets(ctx, body, {}, None)
+    if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
+        raise refuse("givers", "giver-self", "Whoever makes a plan is one of its givers.")
+    gp = GiftPlan(id=record_id, **values)
+    s.add(gp)
+    s.flush()
+    _write_sets(s, gp.id, body, c.id)
+    s.flush()
+    _record(s, "gift-plan.made", c, gp, _title_of(s, gp.id))
 
 
 def _plan_editable(ctx, record_id: str) -> GiftPlan:
@@ -752,105 +1032,103 @@ def _plan_editable(ctx, record_id: str) -> GiftPlan:
 
 
 def _plan_current(ctx, gp: GiftPlan) -> dict:
-    return {"personId": gp.personId, **{k: getattr(gp, k) for k in PLAN_BUDGETS},
-            "leadDays": gp.leadDays, "notes": gp.notes}  # fmt: skip
-
-
-def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
-    if body.personId != gp.personId:
-        raise refuse("personId", "plan-fixed", "A gift plan stays with its person.")
-    for k, v in _plan_values(body).items():
-        setattr(gp, k, v)
-
-
-def _plan_delete(ctx, gp: GiftPlan) -> None:
-    """The caller's own plan; the person stays (S10.10), its occasions go with it."""
-    gifts.plan_by_id(ctx.s, ctx.caller.id, gp.id, "delete")
-    gp.mark_deleted(ctx.caller.id)
-
-
-def _occasion_values(body: OccasionRecord) -> dict:
-    e: list[FieldError] = []
-    holiday = body.kind == "holiday"
-    if holiday:
-        if body.holiday not in holidays.HOLIDAYS:
-            e.append(FieldError("holiday", "holiday-invalid", "One of the holidays."))
-    else:
-        if not (body.month and body.day and 1 <= body.month <= 12):
-            e.append(FieldError("month", "date-invalid", "A month and a day."))
-        # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
-        elif not 1 <= body.day <= calendar.monthrange(2000, body.month)[1]:
-            e.append(FieldError("day", "day-invalid", "A day its month has."))
-        if body.kind == "custom" and not (body.name or "").strip():
-            e.append(FieldError("name", "name-missing", "What the occasion is."))
-    if body.budget is not None and body.budget < 0:
-        e.append(FieldError("budget", "amount-invalid", "Zero or more."))
-    # A field the occasion's kind doesn't have is refused at it, never taken and dropped
-    # (R3.11): a holiday is its key alone, a dated occasion never one (S7.7.1).
-    e += [
-        FieldError(f, "not-of-kind", "This kind of occasion doesn't have it.")
-        for f in (("name", "month", "day", "year") if holiday else ("holiday",))
-        if getattr(body, f) not in (None, "")
-    ]
-    refuse_all(e)
+    x = gifts.plan_by_id(ctx.s, ctx.caller.id, gp.id)
     return {
-        "kind": body.kind,
-        "name": (body.name or "").strip() or None,
-        "holiday": body.holiday,
-        "month": body.month,
-        "day": body.day,
-        "year": body.year,
-        "budget": body.budget,
+        **{f: getattr(gp, f) for f in PLAN_FIELDS},
+        "receivers": x.receivers,
+        "givers": x.givers,
+        "giverGroups": x.groups,
+        "readers": x.readers,
     }
 
 
-def _occasion_create(ctx, record_id: str, body: OccasionRecord) -> None:
-    gifts.plan_by_id(ctx.s, ctx.caller.id, body.giftPlanId)
-    ctx.s.add(Occasion(id=record_id, giftPlanId=body.giftPlanId, **_occasion_values(body)))
+def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
+    """Any giver changes it, its givers among the rest; the last can't leave (S7.7.5). One who
+    leaves loses its gifts, their own among them, asked first: they may take theirs out of the
+    plan before (S7.8.1)."""
+    s, c = ctx.s, ctx.caller
+    was = _plan_current(ctx, gp)
+    values = _plan_values(s, body)
+    _plan_sets(ctx, body, was, gp.id)
+    if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
+        _ask_leaving(ctx, gp)
+    for k, v in values.items():
+        setattr(gp, k, v)
+    _write_sets(s, gp.id, body, c.id)
+    s.flush()
+    now = {**values, **{f: getattr(body, f) for f in PLAN_SETS}}
+    said = changes(_named_sets(s, was), _named_sets(s, now), PLAN_WORDS)
+    if said:
+        # The entry is the plan's, seen by its givers then: one who left still made it.
+        _record(s, "gift-plan.changed", c, gp, _title_of(s, gp.id), changes=said)
 
 
-def _occasion_editable(ctx, record_id: str) -> Occasion:
-    o = ctx.s.get(Occasion, record_id)
-    if o is None or o.deleted:
-        raise Problem(404, "not-found", "Not found")
-    gifts.plan_by_id(ctx.s, ctx.caller.id, o.giftPlanId, "write")
-    return o
-
-
-OCCASION_FIELDS = ("kind", "name", "holiday", "month", "day", "year", "budget")
-
-
-def _occasion_current(ctx, o: Occasion) -> dict:
-    return {"giftPlanId": o.giftPlanId, **{f: getattr(o, f) for f in OCCASION_FIELDS}}
-
-
-def _occasion_update(ctx, o: Occasion, body: OccasionRecord) -> None:
-    """In place: the gifts planned for it keep it (S7.8.1)."""
-    if body.giftPlanId != o.giftPlanId:
-        raise refuse("giftPlanId", "occasion-fixed", "An occasion stays with its plan.")
-    for k, v in _occasion_values(body).items():
-        setattr(o, k, v)
-
-
-def _occasion_delete(ctx, o: Occasion) -> None:
-    """Gifts planned for an anniversary or other occasion taken away become ideas again, once
-    that is confirmed; a holiday's keep it by name."""
-    key = f"occasion:{o.id}"
-    planned = list(ctx.s.scalars(select(Gift).where(Gift.occasion == key, Gift.deleted == false())))
-    if planned:
-        n = len(planned)
-        ctx.ask(
-            "occasion-gifts",
-            f"{n} gift{'s are' if n > 1 else ' is'} planned for {occasion_label(o)}: "
-            f"{'they become ideas' if n > 1 else 'it becomes an idea'}, with no occasion.",
+def _ask_leaving(ctx, gp: GiftPlan) -> None:
+    """A giver leaving a plan with gifts of their own in it is asked first, naming them: they
+    stay with the plan, and the leaver no longer sees them (S7.8.5)."""
+    mine = list(
+        ctx.s.scalars(
+            select(Gift.description)
+            .where(Gift.planId == gp.id, Gift.ownerId == ctx.caller.id, Gift.deleted == false())
+            .order_by(Gift.description)
         )
-        for g in planned:
-            g.occasion, g.occasionYear = None, None
-    o.mark_deleted(ctx.caller.id)
+    )
+    if mine:
+        them = "them" if len(mine) > 1 else "it"
+        stay = "These gifts of yours stay" if len(mine) > 1 else "This gift of yours stays"
+        ctx.ask(
+            "leave-gifts",
+            f"{stay} with the plan, and you no longer see {them}: "
+            f"{gifts._and([f'“{d}”' for d in mine])}. Take {them} out of the plan first to "
+            f"keep {them}.",
+        )
 
 
-def _occasion_read(ctx, record_id: str) -> OccasionOut:
-    return _occasion_out(ctx.s.get(Occasion, record_id), clock.today())
+def _named_sets(s, values: dict) -> dict:
+    """A plan's sets by name, as Activity names them (S7.8.8): read as the server, since an
+    entry names whoever the plan named."""
+    out = dict(values)
+    users = {u.id: u.displayName for u in s.scalars(select(User))}
+    groups = {g.id: g.name for g in s.scalars(select(Group))}
+    whom = gifts.named(s, values.get("receivers") or [])
+    for f, names in (
+        ("receivers", {k: v.name for k, v in whom.items()}),
+        ("givers", users),
+        ("readers", users),
+        ("giverGroups", groups),
+    ):
+        out[f] = sorted(names.get(i, "someone") for i in values.get(f) or [])
+    return out
+
+
+def _plan_delete(ctx, gp: GiftPlan) -> None:
+    """Any giver deletes it, and its gifts go with it, asked first (S7.7.5)."""
+    s, c = ctx.s, ctx.caller
+    inside = list(s.scalars(select(Gift).where(Gift.planId == gp.id, Gift.deleted == false())))
+    if inside:
+        n = len(inside)
+        ctx.ask(
+            "plan-gifts",
+            f"{n} gift{'s are' if n > 1 else ' is'} in this plan: "
+            f"{'they are' if n > 1 else 'it is'} deleted with it.",
+        )
+    title = _title_of(s, gp.id)
+    now = clock.now()
+    for g in inside:
+        g.mark_deleted(c.id, now)
+    gp.mark_deleted(c.id, now)
+    _record(s, "gift-plan.deleted", c, gp, title)
+
+
+def _plan_read(ctx, record_id: str) -> GiftPlanRow:
+    """The plan as saved; one its saver just left (S7.7.5) as it stood, read as the server, with
+    nothing more theirs to do with it."""
+    s, c = ctx.s, ctx.caller
+    if access.perms(s, GiftPlan, record_id, c.id) is not None:
+        return plans_view(s, c, [gifts.plan_by_id(s, c.id, record_id)])[0]
+    with scoping.as_server(s, "a gift plan its saver just left", False) as srv:
+        x = gifts._plans(srv, [(srv.get(GiftPlan, record_id), access.READ)])[0]
+        return plans_view(srv, c, [x])[0]
 
 
 save.register(
@@ -863,20 +1141,114 @@ save.register(
         current=_plan_current,
         update=_plan_update,
         delete=_plan_delete,
-        read=lambda ctx, record_id: _one(ctx.s, ctx.caller, record_id),
+        read=_plan_read,
     )
 )
+
+
+# ---------- a plan's budgets in its dialog's draft (S7.7.4) ----------
+
+
+class GiftBudgetRecord(Model):
+    """A plan's budget from a year on, or a receiver's within it (`personId`); an empty amount
+    is none from then."""
+
+    planId: IdOf("GfPln")  # type: ignore[valid-type]
+    personId: IdOf("Persn") | None = None  # type: ignore[valid-type]
+    year: int
+    amount: Money | None = None
+
+
+def _budget_values(ctx, body: GiftBudgetRecord, current: GiftBudget | None = None) -> dict:
+    s = ctx.s
+    e: list[FieldError] = []
+    x = gifts.plan_by_id(s, ctx.caller.id, body.planId, "write")
+    if body.personId is not None and body.personId not in x.receivers:
+        e.append(FieldError("personId", "not-a-receiver", "One of the plan's receivers."))
+    last = clock.today().year + 100
+    if not 1900 <= body.year <= last:
+        e.append(FieldError("year", "year-invalid", f"A year from 1900 to {last}."))
+    if body.amount is not None and body.amount < 0:
+        e.append(FieldError("amount", "amount-invalid", "Zero or more."))
+    refuse_all(e)
+    clash = s.scalars(
+        select(GiftBudget).where(
+            GiftBudget.planId == body.planId,
+            GiftBudget.year == body.year,
+            GiftBudget.deleted == false(),
+            GiftBudget.personId.is_(None)
+            if body.personId is None
+            else GiftBudget.personId == body.personId,
+        )
+    ).first()
+    if clash is not None and clash is not current:
+        raise refuse("year", "budget-twice", "That year's budget is set already.", 409)
+    return {"personId": body.personId, "year": body.year, "amount": body.amount}
+
+
+def _budget_said(ctx, b: GiftBudget) -> None:
+    """A budget set, changed or cleared from a year: Activity names whose and from when, never
+    the amount (R3.8, S7.8.8)."""
+    gp = ctx.s.get(GiftPlan, b.planId)
+    whose = "the budget"
+    if b.personId:
+        whose = f"{gifts.named(ctx.s, [b.personId])[b.personId].name}'s budget"
+    _record(
+        ctx.s,
+        "gift-plan.budget",
+        ctx.caller,
+        gp,
+        _title_of(ctx.s, gp.id),
+        budget=f"{whose} from {b.year}",
+    )
+
+
+def _budget_create(ctx, record_id: str, body: GiftBudgetRecord) -> None:
+    b = GiftBudget(id=record_id, planId=body.planId, **_budget_values(ctx, body))
+    ctx.s.add(b)
+    ctx.s.flush()
+    _budget_said(ctx, b)
+
+
+def _budget_editable(ctx, record_id: str) -> GiftBudget:
+    b = ctx.s.get(GiftBudget, record_id)
+    if b is None or b.deleted:
+        raise Problem(404, "not-found", "Not found")
+    gifts.plan_by_id(ctx.s, ctx.caller.id, b.planId, "write")
+    return b
+
+
+def _budget_current(ctx, b: GiftBudget) -> dict:
+    return {"planId": b.planId, "personId": b.personId, "year": b.year, "amount": b.amount}
+
+
+def _budget_update(ctx, b: GiftBudget, body: GiftBudgetRecord) -> None:
+    if body.planId != b.planId:
+        raise refuse("planId", "budget-fixed", "A budget stays with its plan.")
+    values = _budget_values(ctx, body, b)
+    changed = any(getattr(b, k) != v for k, v in values.items())
+    for k, v in values.items():
+        setattr(b, k, v)
+    if changed:
+        _budget_said(ctx, b)
+
+
+def _budget_delete(ctx, b: GiftBudget) -> None:
+    b.mark_deleted(ctx.caller.id)
+    _budget_said(ctx, b)
+
+
 save.register(
     save.Kind(
-        prefix="Occsn",
-        entity=Occasion,
-        fields=OccasionRecord,
-        create=_occasion_create,
-        editable=_occasion_editable,
-        current=_occasion_current,
-        update=_occasion_update,
-        delete=_occasion_delete,
-        read=_occasion_read,
+        prefix="GfBdg",
+        entity=GiftBudget,
+        fields=GiftBudgetRecord,
+        create=_budget_create,
+        editable=_budget_editable,
+        current=_budget_current,
+        update=_budget_update,
+        delete=_budget_delete,
+        read=lambda ctx, record_id: _budget_out(ctx.s.get(GiftBudget, record_id)),
     )
 )
 
@@ -884,11 +1256,27 @@ save.register(
 # ---------- gifts in a dialog's draft (S12.15, S13.8.11) ----------
 
 
-class GiftRecord(GiftIn):
-    """A gift as a draft saves it (S7.8), with its people as a set and the receipts kept with
-    it (`receiptIds`)."""
+class GiftRecord(Model):
+    """A gift as a draft saves it (S7.8): within a plan or direct, with its people as a set,
+    a received one's receivers, and the receipts kept with it (`receiptIds`)."""
 
+    planId: IdOf("GfPln") | None = None  # type: ignore[valid-type]
     people: list[IdOf("Persn")] = Field(  # type: ignore[valid-type]
+        default_factory=list, json_schema_extra={"uniqueItems": True}
+    )
+    occasion: str | None = None  # a direct gift's: birthday, wedding, holiday:<key>, custom
+    occasionName: str | None = None  # a custom occasion's
+    occasionYear: int | None = None
+    description: str
+    status: str = "idea"
+    cost: Money | None = None
+    transactionId: IdOf("Txn") | None = None  # type: ignore[valid-type]
+    store: str | None = None
+    link: str | None = None
+    notes: str | None = None
+    cash: bool = False
+    thankYou: bool = False
+    receivers: list[IdOf("User")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
     receiptIds: list[IdOf("Rcpt")] = Field(  # type: ignore[valid-type]
@@ -896,40 +1284,325 @@ class GiftRecord(GiftIn):
     )
 
 
-GIFT_FIELDS = ("occasion", "occasionYear", "description", "status", "cost", "transactionId",
-               "store", "link", "notes", "cash", "thankYou")  # fmt: skip
+GIFT_FIELDS = ("planId", "occasion", "occasionName", "occasionYear", "description", "status",
+               "cost", "transactionId", "store", "link", "notes", "cash", "thankYou")  # fmt: skip
+GIFT_WORDS = {
+    "description": "the description",
+    "status": "the status",
+    "occasionYear": "the year",
+    "occasion": "the occasion",
+    "occasionName": "the occasion's name",
+    "people": "who it is for",
+    "cost": "the cost",
+    "transactionId": "the purchase",
+    "store": "where it was bought",
+    "link": "the link",
+    "notes": "the notes",
+    "cash": "Given in money",
+    "thankYou": "the thank-you",
+    "receivers": "its receivers",
+    "receiptIds": "its receipts",
+}
+AMOUNTS = ("cost", "transactionId")
+
+
+def _occasion_ok(body: GiftRecord) -> str | None:
+    """A direct gift's occasion: why it isn't one (S7.8.1), or None."""
+    o = body.occasion
+    if o in ("birthday", "wedding"):
+        return None
+    if o == "custom":
+        name = (body.occasionName or "").strip()
+        return None if name and len(name) <= 60 else "What the occasion is, up to 60."
+    if o and o.startswith("holiday:") and o.partition(":")[2] in holidays.HOLIDAYS:
+        return None
+    return "Birthday, wedding anniversary, a holiday, or one named."
+
+
+def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
+    """A gift's fields (S7.8.1-3), each refused at itself (R3.11); `g` the gift as it is and
+    `kept` its sets, when it is changed."""
+    s, c = ctx.s, ctx.caller
+    e: list[FieldError] = []
+    desc = body.description.strip()
+    if not desc:
+        e.append(FieldError("description", "description-missing", "What it is."))
+    if body.status not in gifts.STATUSES:
+        e.append(FieldError("status", "status-invalid", "Idea, planned, bought, given, received."))
+    if not body.people:
+        e.append(FieldError("people", "people-missing", "Who it is for."))
+    if body.cost is not None and body.cost < 0:
+        e.append(FieldError("cost", "amount-invalid", "Zero or more."))
+    last = clock.today().year + 100
+    # An idea has no year; choosing one makes it planned, and every other status has one
+    # (S7.8.2).
+    if body.status not in gifts.STATUSES:
+        pass
+    elif body.status == "idea" and body.occasionYear is not None:
+        e.append(FieldError("occasionYear", "not-of-kind", "An idea has no year: plan it."))
+    elif body.status != "idea" and body.occasionYear is None:
+        e.append(FieldError("occasionYear", "year-missing", "The year it is for."))
+    elif body.occasionYear is not None and not 1900 <= body.occasionYear <= last:
+        e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
+    if body.thankYou and body.status != "received":
+        e.append(FieldError("thankYou", "not-of-kind", "Only a gift received has a thank-you."))
+    if body.status != "received" and body.receivers:
+        e.append(FieldError("receivers", "not-of-kind", "Only a gift received has receivers."))
+    link = (body.link or "").strip()
+    if link and (why := webaddress.why_not(link)):
+        e.append(FieldError("link", "link-invalid", why))
+    if body.planId:
+        # Within a plan: for its receivers, its occasion the plan's, never received (S7.8.1).
+        x = _plan_for_gift(ctx, body.planId)
+        if body.occasion or body.occasionName:
+            e.append(FieldError("occasion", "not-of-kind", "Its occasion is the plan's."))
+        if body.status == "received":
+            e.append(FieldError("status", "received-direct", "A gift received is a direct one."))
+        others = [p for p in body.people if p not in x.receivers]
+        if others:
+            names = gifts.named(s, others)
+            e.append(
+                FieldError(
+                    "people",
+                    "not-a-receiver",
+                    f"{gifts._and([names[p].name for p in others if p in names])} "
+                    f"{'isn' if len(others) == 1 else 'aren'}'t in this plan's receivers.",
+                )
+            )
+    else:
+        if body.occasion and (why := _occasion_ok(body)):
+            e.append(FieldError("occasion", "occasion-invalid", why))
+        if body.occasionName and body.occasion != "custom":
+            e.append(FieldError("occasionName", "not-of-kind", "Only a named occasion has one."))
+    refuse_all(e)
+    # Moving it: only its maker takes it out of its plan (S7.8.1).
+    if g is not None and g.planId and body.planId != g.planId and g.ownerId != c.id:
+        maker = s.get(User, g.ownerId)
+        raise refuse(
+            "planId",
+            "maker-only",
+            f"Only {maker.displayName if maker else 'its maker'}, who made it, takes it out of "
+            "its plan.",
+            403,
+        )
+    # Direct gifts' people: someone the caller sees, or one the gift already names (R3.14).
+    if not body.planId:
+        for pid in body.people:
+            if pid not in kept.get("people", []):
+                people.get(s, c.id, pid)
+    if body.status == "received":
+        _check_receivers(ctx, body, g, kept)
+    if body.transactionId and body.transactionId != (g.transactionId if g else None):
+        # Linking a purchase may recategorise it under Gifts: write on its account.
+        t = s.get(Transaction, body.transactionId)
+        if t is None or t.deleted:
+            raise refuse("transactionId", "not-found", "No such transaction.")
+        access.account(s, c.id, t.accountId, "write")
+    custom = body.occasion == "custom"
+    return {
+        "planId": body.planId or None,
+        "occasion": None if body.planId else (body.occasion or None),
+        "occasionName": (body.occasionName or "").strip() if custom else None,
+        "occasionYear": body.occasionYear,
+        "description": desc,
+        "status": body.status,
+        "cost": body.cost,
+        "transactionId": body.transactionId or None,
+        "store": (body.store or "").strip() or None,
+        "link": link or None,
+        "notes": body.notes or None,
+        "cash": body.cash,
+        "thankYou": body.thankYou,
+    }
+
+
+def _plan_for_gift(ctx, plan_id: str) -> gifts.Plan:
+    """The plan a gift is made in, put into or changed in: one the caller gives in (S7.8.1); a
+    local user reads only the plans they give in, and a gift's with them (S7.7.5)."""
+    s, c = ctx.s, ctx.caller
+    perms = access.perms(s, GiftPlan, plan_id, c.id)
+    if perms is None or not perms.writable:
+        raise refuse("planId", "not-found", "No such gift plan.", 404)
+    return gifts.plan_by_id(s, c.id, plan_id)
+
+
+def _check_receivers(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> None:
+    """A received gift's receivers: its recorder and other local users (S7.8.3)."""
+    s = ctx.s
+    recorder = g.ownerId if g is not None else ctx.caller.id
+    if recorder not in body.receivers:
+        raise refuse("receivers", "recorder-receives", "Whoever records it is one of them.")
+    for uid in body.receivers:
+        if uid in kept.get("receivers", []):
+            continue
+        u = s.get(User, uid)
+        if u is None or u.deleted or u.linkId is not None or not u.active:
+            raise refuse("receivers", "receiver-invalid", "A user of this household.")
+
+
+def _set_pairs(s, entity, key: str, g: Gift, column: str, ids_: list[str], by: str) -> None:
+    now = clock.now()
+    have = {
+        getattr(x, column): x for x in s.scalars(select(entity).where(getattr(entity, key) == g.id))
+    }
+    for k, x in have.items():
+        if k not in ids_ and not x.deleted:
+            x.mark_deleted(by, now)
+    for k in ids_:
+        x = have.get(k)
+        if x is None:
+            s.add(entity(**{key: g.id, column: k}, createdAt=now))
+        elif x.deleted:
+            x.restore()
+
+
+def _categorise(s, t_id: str) -> None:
+    """A gift's purchase goes under Gifts in budgets (S7.8.4), unless already categorised."""
+    t = s.get(Transaction, t_id)
+    if t.categoryId:
+        return
+    cat = s.scalars(select(Category).where(Category.builtIn == "gifts")).first()
+    if cat is not None:
+        t.categoryId = cat.id
+
+
+def _linked(s, c: Caller, before: str | None, after: str | None) -> None:
+    """A purchase newly linked to a gift: put under Gifts when uncategorised, and recorded."""
+    if not after or after == before:
+        return
+    _categorise(s, after)
+    t = s.get(Transaction, after)
+    a = s.get(Account, t.accountId)
+    activity.record(
+        s,
+        "gift.purchase-linked",
+        actor=c.id,
+        subject_kind="account",
+        subject_id=a.id,
+        owner=a.ownerId,
+    )
 
 
 def _gift_create(ctx, record_id: str, body: GiftRecord) -> None:
+    """Made by whoever saves it: within a plan they give in, or direct (S7.8.1)."""
     s, c = ctx.s, ctx.caller
-    values = _check_gift(s, c, body)
-    g = Gift(id=record_id, ownerId=_owner_for(s, c, body.people), **values)
+    values = _check_gift(ctx, body, None, {})
+    g = Gift(id=record_id, ownerId=c.id, **values)
     s.add(g)
     s.flush()
-    _set_people(s, g, body.people, c.id)
+    _set_pairs(s, GiftPerson, "giftId", g, "personId", body.people, c.id)
+    _set_pairs(s, GiftReceiver, "giftId", g, "userId", body.receivers, c.id)
     receipts.keep_set(s, c.id, "gift", g.id, [], body.receiptIds)
     _linked(s, c, None, g.transactionId)
-    activity.record(s, "gift.saved", actor=c.id, owner=c.id)
+    plan = s.get(GiftPlan, g.planId) if g.planId else None
+    _record(s, "gift.made", c, plan, _title_of(s, plan.id) if plan else None, gift=g.description)
+
+
+def _gift_editable(ctx, gift_id: str) -> Gift:
+    """A gift the caller may change: its maker, a giver of its plan, or for the thank-you of
+    one received, one of its receivers (S7.8.3)."""
+    s, c = ctx.s, ctx.caller
+    perms = access.perms(s, Gift, gift_id, c.id)
+    g = s.get(Gift, gift_id) if perms is not None else None
+    # Who reads a gift but neither writes it nor received it is a linked reader, who never
+    # saves here.
+    if g is None or g.deleted or not (perms.writable or _receiver(s, c, g)):
+        raise Problem(404, "not-found", "Not found")
+    return g
+
+
+def _receiver(s, c: Caller, g: Gift) -> bool:
+    return g.status == "received" and c.id in gifts.receivers_of_gifts(s, [g.id])[g.id]
 
 
 def _gift_current(ctx, g: Gift) -> dict:
     s = ctx.s
     return {
         "people": gifts.people_of_gifts(s, [g.id])[g.id],
+        "receivers": gifts.receivers_of_gifts(s, [g.id])[g.id],
         "receiptIds": [r.id for r in receipts.of_item(s, g.id, "gift")],
         **{f: getattr(g, f) for f in GIFT_FIELDS},
     }
 
 
+def _thank_you(ctx, g: Gift, body: GiftRecord, was: dict) -> None:
+    """One of a received gift's receivers, not its recorder, ticks its thank-you and nothing
+    else (S7.8.3): written as the server, since the gift is its recorder's to change."""
+    asked = {**was, **body.model_dump(include=set(was))}
+    other = [f for f in was if f != "thankYou" and asked.get(f) != was.get(f)]
+    if other:
+        raise refuse(
+            other[0], "recorder-only", "Only whoever recorded it changes it; tick the thank-you."
+        )
+    if body.thankYou == g.thankYou:
+        return
+    with scoping.as_server(ctx.s, "a received gift's receiver ticks its thank-you") as srv:
+        srv.get(Gift, g.id).thankYou = body.thankYou
+    activity.record(
+        ctx.s,
+        "gift.changed",
+        actor=ctx.caller.id,
+        owner=g.ownerId,
+        detail={"gift": g.description, "changes": [["the thank-you", None, None]]},
+    )
+
+
 def _gift_update(ctx, g: Gift, body: GiftRecord) -> None:
     s, c = ctx.s, ctx.caller
+    was = _gift_current(ctx, g)
+    if not access.perms(s, Gift, g.id, c.id).writable:
+        _thank_you(ctx, g, body, was)
+        return
+    before_plan = g.planId
+    values = _check_gift(ctx, body, g, was)
     before = g.transactionId
-    current = _gift_current(ctx, g)
-    for k, v in _check_gift(s, c, body, before, current["people"]).items():
+    for k, v in values.items():
         setattr(g, k, v)
-    _set_people(s, g, body.people, c.id)
-    receipts.keep_set(s, c.id, "gift", g.id, current["receiptIds"], body.receiptIds)
+    _set_pairs(s, GiftPerson, "giftId", g, "personId", body.people, c.id)
+    _set_pairs(s, GiftReceiver, "giftId", g, "userId", body.receivers, c.id)
+    receipts.keep_set(s, c.id, "gift", g.id, was["receiptIds"], body.receiptIds)
     _linked(s, c, before, g.transactionId)
+    s.flush()
+    now = _gift_current(ctx, g)
+    names = gifts.named(s, set(was["people"]) | set(now["people"]))
+    for d in (was, now):
+        d["people"] = [names[p].name for p in d["people"] if p in names]
+    said = changes(was, now, {k: v for k, v in GIFT_WORDS.items() if k != "planId"}, AMOUNTS)
+    old = s.get(GiftPlan, before_plan) if before_plan else None
+    new = s.get(GiftPlan, g.planId) if g.planId else None
+    if before_plan != g.planId:
+        if old is not None:
+            _record(s, "gift.taken-out", c, old, _title_of(s, old.id), gift=g.description)
+        if new is not None:
+            _record(s, "gift.put-in", c, new, _title_of(s, new.id), gift=g.description)
+        if old is None or new is None:
+            # Its maker's own entry for the move to or from a direct gift.
+            _record(
+                s,
+                "gift.put-in" if new is not None else "gift.taken-out",
+                c,
+                None,
+                None,
+                gift=g.description,
+                plan=_title_of(s, (new or old).id),
+            )
+    if said:
+        _record(
+            s,
+            "gift.changed",
+            c,
+            new,
+            _title_of(s, new.id) if new else None,
+            gift=g.description,
+            changes=said,
+        )
+
+
+def _gift_delete(ctx, g: Gift) -> None:
+    s, c = ctx.s, ctx.caller
+    plan = s.get(GiftPlan, g.planId) if g.planId else None
+    g.mark_deleted(c.id)
+    _record(s, "gift.deleted", c, plan, _title_of(s, plan.id) if plan else None, gift=g.description)
 
 
 save.register(
@@ -938,10 +1611,10 @@ save.register(
         entity=Gift,
         fields=GiftRecord,
         create=_gift_create,
-        editable=lambda ctx, record_id: _editable(ctx.s, ctx.caller, record_id),
+        editable=_gift_editable,
         current=_gift_current,
         update=_gift_update,
-        delete=lambda ctx, g: g.mark_deleted(ctx.caller.id),
+        delete=_gift_delete,
         read=lambda ctx, record_id: _gift_for(ctx.s, ctx.caller, record_id),
     )
 )
