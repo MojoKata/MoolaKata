@@ -187,11 +187,8 @@ S10.10.1), used only for gifts.
 3. The answer carries `{…directory, state, version, protocol, have, wantFull, registryOnly,
    copyKey}` for the other direction, `protocol` being the one it answers in, and `change`,
    the first part of the answering side's change for the caller, when there is one, with
-   `more`, how many parts are still to come (section 4.4.3); the caller asks for each with
-   `next`, sending its `have` (the part before's sequence), and each answer carries the part
-   and the `more` after it, until `more` is 0.
-   A `next` whose `have` isn't the part before is answered with no change, and the caller's
-   next exchange starts again from its `have`.
+   `cursor` when more parts are to come (section 4.4.3); the caller asks for each with
+   `next`, sending its `have` and the `cursor`, until a part comes without one.
 4. The caller then makes its own change for the answering side, from the `have`, `wantFull` and
    `copyKey` in the answer, and sends it with `deliver`, a part at a time, each answered with
    the new `have`. The caller's receipts for a part travel in `deliver` calls of their own
@@ -258,6 +255,7 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 | `removed` | registry | ids of items no longer shared |
 | `narrowed` | registry | in a paused link's change alone (section 4.3.6): each item still shared whose people some were taken off, its `id` and the `viewers` it no longer names |
 | `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `bytes`, what they hold; `total`, what the sender reckoned the whole change holds when it read the first part |
+| `cursor` | registry | in a large change's parts, where the next part starts (the date and record reached); absent in the last part |
 | `fetch` | registry | the ids of the receipts the part sends, so the receiver can fetch them (or take them from the `deliver` calls before it) while its copy is locked |
 | `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the key and its figures, and the stamp they were worked out at); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; `files`, receipts' files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver finds that from the bytes); and `filesRemoved` (unshared, or pruned at the source, S14.10.6) |
 | `signature` | — | Ed25519 by the sender's link key over the registry and the SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces) |
@@ -287,12 +285,11 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    the first part carries the items and what was removed, then the records follow by date,
    cut at about 4 MB on whole records up to a date (a day whose records are larger than a part
    cut between them, by date then id), each part signed as a change of its own
-   with its `progress`; totals and documents come in the last part. The sender reads the
-   whole change at the exchange and keeps the parts after the first, for that link alone,
-   until the caller has asked for each with `next` (section 4.3.3); a pull of the link's
-   removals alone, or a `next` out of turn, drops them, and a restart on the sending side
-   loses them: the caller's next exchange then starts again from its `have`. A record written
-   while the parts are being read has a `changeSeq` above `upTo`, so the next change holds it. The copy fills from its earliest records and is
+   with its `progress` and `cursor`; totals and documents come in the last part. The sender
+   reads each part when `next` asks for it, from the `cursor` the caller sends, in a read
+   transaction of its own, and holds nothing between parts: a restart on either side carries
+   on from the `cursor`. A record written while the parts are being read has a `changeSeq`
+   above `upTo`, so the next change holds it. The copy fills from its earliest records and is
    usable up to a date while the rest arrives, and the receiver shows how far it has come
    (*Up to Jul 1, 2024 (47 MB of 2 GB)*, S11.7.1).
 4. The receiver checks the signature and that `from` is its `have` (or that the change is
