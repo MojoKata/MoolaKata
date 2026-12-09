@@ -66,6 +66,45 @@ def refuse(field_name: str | None, code: str, message: str | Said, status: int =
     return Problem(status, code, w.plain(), [error])
 
 
+# The words a field the request model refuses shows, by the kind of refusal (R3.7): the same
+# for every field, a save's or any other route's, MoolaKata's own and never the checking
+# library's; any other kind of refusal is "Not accepted." (`refused_words`).
+REFUSED = {
+    "missing": "This is needed.",
+    "extra_forbidden": "Not a field of this record.",
+    "string_type": "Enter text.",
+    "string_too_short": "Too short.",
+    "string_too_long": "Too long.",
+    "string_pattern_mismatch": "Not in the form this takes.",
+    "int_type": "Enter a whole number.",
+    "int_parsing": "Enter a whole number.",
+    "int_from_float": "Enter a whole number.",
+    "bool_type": "Choose yes or no.",
+    "bool_parsing": "Choose yes or no.",
+    "literal_error": "Choose one of those offered.",
+    "enum": "Choose one of those offered.",
+    "date_type": "Enter a date.",
+    "date_from_datetime_parsing": "Enter a date.",
+    "date_from_datetime_inexact": "Enter a date.",
+    "datetime_type": "Enter a date and time.",
+    "datetime_parsing": "Enter a date and time.",
+    "datetime_from_date_parsing": "Enter a date and time.",
+    "decimal_type": "Enter a number.",
+    "decimal_parsing": "Enter a number.",
+    "greater_than": "Out of range.",
+    "greater_than_equal": "Out of range.",
+    "less_than": "Out of range.",
+    "less_than_equal": "Out of range.",
+    "list_type": "A list is needed.",
+    "too_short": "Too few.",
+    "too_long": "Too many.",
+}
+
+
+def refused_words(kind: str) -> str:
+    return REFUSED.get(kind, "Not accepted.")
+
+
 def refuse_all(errors: list[FieldError]) -> None:
     """Every refusal found at once, each at its field (R3.7); none, nothing raised. The
     problem's own code and words are the first refusal's, for a caller that reads them."""
@@ -149,7 +188,8 @@ def install(app: FastAPI) -> None:
         for e in exc.errors():
             loc = [str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path")]
             code = "invalid-" + str(e.get("type", "value")).replace("_", "-")
-            errors.append(FieldError(".".join(loc) or None, code, str(e.get("msg", "invalid"))))
+            words = refused_words(str(e.get("type", "")))
+            errors.append(FieldError(".".join(loc) or None, code, words))
         malformed = any(e.code in ("invalid-json-invalid",) for e in errors)
         status = 400 if malformed else 422
         return problem_response(status, "invalid-request", "Some fields were not accepted.", errors)

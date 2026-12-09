@@ -41,3 +41,41 @@ def test_a_server_error_is_logged_as_a_warning_and_every_other_problem_as_info(c
         (logging.INFO, "problem err_499 499 boom"),
         (logging.WARNING, "problem err_500 500 boom"),
     ]
+
+
+def test_a_route_outside_the_save_refuses_its_request_in_moolakatas_own_words():
+    """R3.7 (GH #840 item 2): a request model's refusal on any route says the words the save
+    keeps for its kind, never the checking library's; a kind without words of its own says
+    "Not accepted."; JSON that doesn't parse is 400."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from pydantic import BaseModel
+
+    from moolakata.errors import REFUSED, install
+
+    class Body(BaseModel):
+        name: str
+        count: int
+        when: dict
+
+    app = FastAPI()
+    install(app)
+
+    @app.post("/x")
+    def route(body: Body) -> dict:
+        return {}
+
+    c = TestClient(app)
+    r = c.post("/x", json={"count": "x", "when": 5})
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
+        422,
+        "invalid-request",
+        "Some fields were not accepted.",
+    )
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("name", "invalid-missing", REFUSED["missing"]),
+        ("count", "invalid-int-parsing", REFUSED["int_parsing"]),
+        ("when", "invalid-dict-type", "Not accepted."),
+    ]
+    r = c.post("/x", content=b"{", headers={"content-type": "application/json"})
+    assert r.status_code == 400 and r.json()["errors"][0]["message"] == "Not accepted."

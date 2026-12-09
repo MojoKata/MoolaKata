@@ -13,7 +13,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, projections
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, refuse, refuse_all, refused_words
 from ..projections import assumptions, bitcoin, taxtables
 from ..store.entities.projections import AssumptionSet, Projection, ShownProjection, TaxFigure
 from ..store.entities.users import User
@@ -161,7 +161,7 @@ BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "alloc
 def _extra(field: str) -> FieldError:
     """A field the input's kind doesn't read, refused as the save refuses one its model doesn't
     know, never kept unread (R3.11)."""
-    return FieldError(field, "invalid-extra-forbidden", save.REFUSED["extra_forbidden"])
+    return FieldError(field, "invalid-extra-forbidden", refused_words("extra_forbidden"))
 
 
 def _check(

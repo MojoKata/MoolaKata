@@ -15,7 +15,7 @@ import pytest
 from pydantic import Field, ValidationError, create_model
 
 from moolakata import clock, ids
-from moolakata.errors import Problem, refuse
+from moolakata.errors import REFUSED, Problem, refuse
 from moolakata.store.entities.giving import Donation, Organisation
 from moolakata.ui import save
 from moolakata.ui.conventions import IdOf, Model, Money
@@ -402,7 +402,7 @@ def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusa
     code = "invalid-" + refusal.replace("_", "-")
     assert (e.value.status, e.value.code) == (422, code)
     assert [(x.field, x.code, x.message, x.id) for x in e.value.errors] == [
-        ("value", code, save.REFUSED[refusal], "Orgzn_rec")
+        ("value", code, REFUSED[refusal], "Orgzn_rec")
     ]
 
 
@@ -410,7 +410,7 @@ def test_every_kind_of_refusal_with_words_is_tried():
     """Each kind the save words is one a test here tries (a field not in the record, below),
     so none goes unchecked."""
     tried = [k for _, _, k in KINDS_REFUSED] + ["extra_forbidden"]
-    assert sorted(save.REFUSED) == sorted(tried)
+    assert sorted(REFUSED) == sorted(tried)
 
 
 def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words():
