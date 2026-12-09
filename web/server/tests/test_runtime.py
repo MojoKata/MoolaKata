@@ -857,11 +857,6 @@ def test_a_queued_line_naming_no_kind_still_reaches_activity_as_the_hosts(server
     assert _host_entries(server, "host") == [("host", None, "host", "The host: host")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a host command's Activity entry is dated when the server took it, "
-    "not when the host ran it",
-)
 def test_a_host_commands_entry_is_dated_when_the_host_ran_it(server, monkeypatch):
     """S15.7.4: Activity records when a command run on the host happened; one run while the
     server was down is recorded at the next unlock, still at its own time."""
@@ -878,6 +873,27 @@ def test_a_host_commands_entry_is_dated_when_the_host_ran_it(server, monkeypatch
     with server.db.read(unscoped="test") as s:
         at = s.query(Activity).filter_by(kind="db.backup").one().at
     assert at.replace(tzinfo=at.tzinfo or dt.UTC) == ran
+
+
+def test_a_queued_line_without_a_time_of_its_own_is_dated_when_taken(server, monkeypatch):
+    """A line in the host's queue with no time, or one that isn't a time (written by hand:
+    every command's carries its own), is recorded when the server takes it."""
+    import datetime as dt
+    import json
+
+    from moolakata import clock
+    from moolakata.store.entities.core import Activity
+
+    taken = dt.datetime(2026, 12, 3, 8, 0, tzinfo=dt.UTC)
+    monkeypatch.setattr(clock, "_fixed", taken)
+    (server.config.data_dir / maintenance.HOST_EVENTS).write_text(
+        json.dumps({"kind": "db.backup", "detail": {}}) + "\n"
+        + json.dumps({"kind": "db.restore", "at": "soon", "detail": {}}) + "\n"
+    )  # fmt: skip
+    runtime.take_host_events(server)
+    with server.db.read(unscoped="test") as s:
+        ats = [a.at for a in s.query(Activity).filter(Activity.via == "host")]
+    assert [a.replace(tzinfo=a.tzinfo or dt.UTC) for a in ats] == [taken, taken]
 
 
 def _stand_in_the_open(monkeypatch, seen):

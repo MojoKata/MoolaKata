@@ -376,7 +376,7 @@ def take_host_events(server: Server) -> set[str]:
         return set()
     with server.db.tx(unscoped="runtime: take host events") as s:
         for e in events:
-            activity.record(
+            entry = activity.record(
                 s,
                 str(e.get("kind", "host")),
                 actor=None,
@@ -384,8 +384,20 @@ def take_host_events(server: Server) -> set[str]:
                 for_admins=True,
                 detail={**(e.get("detail") or {}), "at": e.get("at")},
             )
+            # Dated when the host ran it, not when the server took it (S15.7.4).
+            if (ran := _ran_at(e.get("at"))) is not None:
+                entry.at = ran
     maintenance.host_events_taken(server.config)
     return {str(e.get("kind")) for e in events}
+
+
+def _ran_at(at) -> dt.datetime | None:
+    """When the host ran a queued command, from its line; None for a line without a time of
+    its own (one written by hand)."""
+    try:
+        return dt.datetime.fromisoformat(at)
+    except TypeError, ValueError:
+        return None
 
 
 class Reencrypting(Exception):
