@@ -1013,7 +1013,9 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
             return []
         return [_add_row(s, account, user_id, imp, leg, instruments.get(leg.security))]
     end = made[0]
-    end.fitId, end.importId, end.memo = row.fitId, imp.id, row.memo
+    end.fitId, end.memo = row.fitId, row.memo
+    for t in made:  # what the file's end brought is the import's, its stock trade too (S1.3)
+        t.importId = imp.id
     stock = next((t for t in made[1:] if t.kind in ("buy", "sell")), None)
     if leg is not None and stock is not None:
         # The broker's cash, fees included, in place of the strike's: a buy's fees go into
@@ -1021,7 +1023,6 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
         diff = leg.amount - stock.amount
         stock.amount, stock.fitId = leg.amount, leg.fitId
         stock.fees = leg.fees if leg.fees is not None else Decimal(0)
-        stock.importId = imp.id
         if stock.kind == "buy" and diff:
             lot = s.scalars(select(Lot).where(Lot.transactionId == stock.id)).first()
             if lot is not None and lot.costBasis is not None:

@@ -135,15 +135,10 @@ def test_an_options_end_the_account_doesnt_hold_is_named_as_people_read_its_cont
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an assignment or exercise a file settles without the broker's stock "
-    "trade makes that trade outside the import (no importId), so it isn't one of the import's "
-    "transactions and the import can't be undone whole (S1)",
-)
 def test_the_stock_trade_an_imports_settling_makes_is_the_imports(book):
-    """S1: undoing an import undoes it whole, the stock trade its settling made included; with
-    the broker's trade in the file or without it, the end and the trade are the import's."""
+    """S1.3 (#876): what a file brings is the import's, the stock trade its settling of an
+    option's end made included; with the broker's trade in the file or without it, the end
+    and the trade are the import's."""
     s = book[0]
     _import(book, _open("buy-to-open", CALL, 1, "O1"), _open("buy-to-open", CALL_240, 1, "O2"),
             name="a.ofx")  # fmt: skip
