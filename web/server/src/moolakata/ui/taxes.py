@@ -3,6 +3,7 @@ filers and the accounts they count, filings with their estimated payments and th
 carry forward, and tax documents received and filed, against the documents expected."""
 
 import datetime as dt
+from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -182,6 +183,7 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
         fromLastYear=body.fromLastYear,
         copyPending=body.fromLastYear,
         magi=body.magi,
+        **_carryover_shares(body),
     )
     s.add(b)
     s.flush()
@@ -1184,12 +1186,19 @@ def _book_update(ctx, b: TaxBook, body: BookRecord) -> None:
         if getattr(body, fixed) != current[fixed]:
             raise refuse(fixed, "book-fixed", "A book keeps its year and filers.")
     b.bitcoinFees = body.bitcoinFees
-    for share in ("carryoverShareShort", "carryoverShareLong"):
-        v = getattr(body, share)
-        if v is not None and v < 0:
-            raise refuse(share, "amount-invalid", "A loss carried over, as a positive amount.")
+    for share, v in _carryover_shares(body).items():
         setattr(b, share, v)
     b.magi = body.magi
+
+
+def _carryover_shares(body: BookRecord) -> dict[str, Decimal | None]:
+    """A filer's share of last year's joint carryover (S8.18), as the book is made or changed:
+    each a loss carried over, none until typed."""
+    shares = {k: getattr(body, k) for k in ("carryoverShareShort", "carryoverShareLong")}
+    for share, v in shares.items():
+        if v is not None and v < 0:
+            raise refuse(share, "amount-invalid", "A loss carried over, as a positive amount.")
+    return shares
 
 
 def _book_delete(ctx, b: TaxBook) -> None:

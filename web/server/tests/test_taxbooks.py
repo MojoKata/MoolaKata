@@ -916,14 +916,18 @@ def test_a_new_book_is_made_in_the_moment_its_filers_are(server, couple, monkeyp
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: a book made with its carryover shares keeps them (#846)",
-)
 def test_a_book_made_with_its_carryover_shares_keeps_them(couple):
-    # S8.18, R3.11: a joint carryover's share typed when the book is made is the book's, as
-    # when it is changed; nothing sent is silently dropped.
+    # S8.18, R3.11 (#846): a joint carryover's share typed when the book is made is the
+    # book's, checked as when it is changed; nothing sent is silently dropped.
     jane, _, a_id, _ = couple
+    for field in ("carryoverShareShort", "carryoverShareLong"):
+        r = make(jane, "TaxBk", year=2026, filers=[a_id], **{field: "-0.01"})
+        e = r.json()["errors"][0]
+        assert (e["field"], e["code"], e["message"]) == (
+            field,
+            "amount-invalid",
+            "A loss carried over, as a positive amount.",
+        )
     b = book(jane, 2026, [a_id], carryoverShareShort="40.00", carryoverShareLong="150.00")
     d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
     assert (d["carryoverShareShort"], d["carryoverShareLong"]) == ("40.00", "150.00")
