@@ -5,6 +5,7 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 import shutil
 
@@ -537,20 +538,30 @@ def test_a_copy_before_a_migration_cut_off_part_way_is_removed_with_a_backups(ke
     assert sorted(older.iterdir()) == sorted(kept)
 
 
-def test_a_cut_off_backup_that_cant_be_removed_stops_nothing(keyed_config):
-    """S14.6: what a cut-off backup left, when the server's account can't remove it (a
+def test_a_cut_off_backup_that_cant_be_removed_stops_nothing(keyed_config, caplog):
+    """S14.6 (#845): what a cut-off backup left, when the server's account can't remove it (a
     `db backup` run as root left it), doesn't stop the server's start or the next backup,
-    which clear such leftovers first; it is still never listed."""
+    which clear such leftovers first and try it again each time; it is still never listed,
+    and the log says it was left, and where."""
     part = keyed_config.backup_dir / "moolakata-20261001-000000.part"
     part.mkdir(parents=True)
     (part / "moolakata.db").write_bytes(b"part of a database")
     part.chmod(0o500)
     try:
-        maintenance.clear_parts(keyed_config)
+        with caplog.at_level(logging.INFO, logger="moolakata.store"):
+            maintenance.clear_parts(keyed_config)
         assert maintenance.backups(keyed_config) == []
     finally:
         part.chmod(0o700)
     assert (part / "moolakata.db").exists()  # it really couldn't be removed
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("WARNING", f"{part}, cut off part-way, could not be removed: left as it is")
+    ]
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="moolakata.store"):
+        maintenance.clear_parts(keyed_config)  # tried again, and removed now it can be
+    assert not part.exists()
+    assert [r.getMessage() for r in caplog.records] == [f"{part.name}, cut off part-way, removed"]
 
 
 def test_only_a_finished_backups_folder_is_a_backup(keyed_config):

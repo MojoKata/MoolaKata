@@ -1,6 +1,7 @@
 """Opening the database at start, backups (requirements S14.6), restoring one (S15.6.8), the
 data directory's lock, and the maintenance shell (S14.7)."""
 
+import contextlib
 import datetime as dt
 import fcntl
 import hashlib
@@ -242,8 +243,9 @@ def backup(config: Config, store: Store, now: dt.datetime | None = None) -> Path
 def clear_parts(config: Config) -> None:
     """A backup, or a copy before a migration, cut off part-way (a stop, a full disk) is
     removed: at the next backup and at the server's start, never listed nor kept under an old
-    key. Only one process makes backups at a time, under the data directory's lock or the
-    maintenance lock."""
+    key. One the server's account can't remove (a `db backup` run as root left it) stops
+    neither, is named in the log as left, and is tried again at each of them. Only one process
+    makes backups at a time, under the data directory's lock or the maintenance lock."""
     parts: list[Path] = []
     if config.backup_dir.is_dir():
         parts += config.backup_dir.glob(BACKUP_PREFIX + "*.part")
@@ -254,8 +256,12 @@ def clear_parts(config: Config) -> None:
         if p.is_dir():
             shutil.rmtree(p, ignore_errors=True)
         else:
-            p.unlink(missing_ok=True)
-        log.info("%s, cut off part-way, removed", p.name)
+            with contextlib.suppress(OSError):
+                p.unlink(missing_ok=True)
+        if p.exists():
+            log.warning("%s, cut off part-way, could not be removed: left as it is", p)
+        else:
+            log.info("%s, cut off part-way, removed", p.name)
 
 
 def backups(config: Config) -> list[Path]:
