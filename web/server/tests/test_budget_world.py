@@ -25,7 +25,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, drop, edit, make, new_id, saved, share
+from edits import change, drop, make, new_id, saved, share
 from test_accounts import add, new_account
 from test_budgets import cats, month, save_plan
 from worlds import budget as bw
@@ -52,9 +52,20 @@ def _ok(r):
     return r
 
 
+def _closed_by_hand(server, account_id: str, day: dt.date) -> None:
+    """An account closed on `day` though it has money dated later: no save closes it so
+    (S1.2, #863), so it is set by hand, and the budget still counts that money nowhere after
+    the month it closed."""
+    from moolakata.store.entities.accounts import Account
+
+    with server.db.tx(unscoped="test: an account closed before money dated later") as s:
+        s.get(Account, account_id).closedOn = day
+
+
 class Made:
     def __init__(self, server, w: bw.World):
         self.w = w
+        self.server = server
         make_user(server, "jane")
         self.c = sign_in(server, "jane")
         self.cat = cats(self.c)
@@ -74,7 +85,7 @@ class Made:
         self._plan()
         self._txns()
         self._moves()
-        self._ends()
+        self._ends(server)
         self.viewer = self.c if w.viewer == "owner" else self._receiver(server)
 
     def id(self, name: str) -> str:
@@ -155,12 +166,11 @@ class Made:
                          "toCategoryId": self.cat[mv.to]}  # fmt: skip
             _ok(make(self.c, "BdgMv", **body))
 
-    def _ends(self):
+    def _ends(self, server):
         """What ends: a closed span's account, and the outside account deleted since."""
         for name, span in self.w.spans.items():
             if span == "closed":
-                _ok(edit(self.c, "Acct", f"/ui/api/accounts/{self.id(name)}",
-                         closedOn="2026-03-10"))  # fmt: skip
+                _closed_by_hand(server, self.id(name), dt.date(2026, 3, 10))
         _ok(drop(self.c, "Acct", f"/ui/api/accounts/{self.id('Old')}", confirm=True))
 
     def _receiver(self, server):
@@ -262,7 +272,7 @@ def _history_holds(made: Made):
     for x in spare:
         _ok(change(made.c, "BdgAc", x, untilMonth="2026-03-01"))
     if made.w.spans.get("Visa") != "closed":
-        _ok(edit(made.c, "Acct", f"/ui/api/accounts/{made.id('Visa')}", closedOn="2026-04-15"))
+        _closed_by_hand(made.server, made.id("Visa"), dt.date(2026, 4, 15))
     _ok(drop(made.c, "Acct", f"/ui/api/accounts/{made.id('Brokerage')}", confirm=True))
     after = {m: _figures(month(made.viewer, made.b, m)) for m in bw.MONTHS[:3]}
     assert after == before

@@ -631,6 +631,13 @@ def _apply_import(
             if row.runningBalance is not None:
                 found.runningBalance = row.runningBalance
             continue
+        if account.closedOn is not None and row.date > account.closedOn:
+            # A closed account has no money moving after the day it closed: a new line dated
+            # later refuses the file, as the transaction save refuses it (S1.2, S1.3.2).
+            raise ReadError(
+                f"A line dated {row.date:%b %-d, %Y} comes after the account closed "
+                f"({account.closedOn:%b %-d, %Y}). Fix the file, or the day it closed."
+            )
         if row.kind in OPTION_ENDS:
             ends.append(row)
             continue

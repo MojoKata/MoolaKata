@@ -44,7 +44,8 @@
       matched too, and stay deleted: no file, nor the connector's overlapping downloads, brings
       one back. An id a file repeats is another row, kept beside the first and flagged with it
       as a duplicate suspect (S1.11.5). A loan's payment or draw dated before the loan starts
-      is left out and kept on the import, as S1.9.3 says. An OFX file holds one account's statement: one with
+      is left out and kept on the import, as S1.9.3 says. A new row dated after the account
+      closed refuses the file, naming its day and the closing (S1.2). An OFX file holds one account's statement: one with
       several is refused, asking for one account at a time. A split in a broker's file whose
       ratio has a 0 or a blank in it refuses the file, naming its security and the ratio as
       written (*XYZ's split gives 2:0*), to be recorded on Positions or the file fixed. A broker's file's positions are a

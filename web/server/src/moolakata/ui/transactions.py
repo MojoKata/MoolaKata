@@ -1318,6 +1318,7 @@ def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
         _transfer_with(ctx, t, body.transferWithId)
     _parts_add_up(ctx, t)
     _within_loan(ctx, t)
+    _within_open(ctx, t)
 
 
 def _within_loan(ctx, t: Transaction) -> None:
@@ -1333,6 +1334,24 @@ def _within_loan(ctx, t: Transaction) -> None:
         raise refuse("date", "date-before-loan", loans.before_start(what, row.startDate))
 
     ctx.verify(f"within-loan:{t.id}", check)
+
+
+def _within_open(ctx, t: Transaction) -> None:
+    """Once every op is in: a closed account has no money moving after the day it closed, so
+    a transaction dated later is refused at its date (S1.2)."""
+
+    def check() -> None:
+        closed = ctx.s.get(Account, t.accountId).closedOn
+        if t.deleted or closed is None or t.date <= closed:
+            return
+        raise refuse("date", "date-after-closing", closed_after(closed))
+
+    ctx.verify(f"within-open:{t.id}", check)
+
+
+def closed_after(closed: dt.date) -> str:
+    """The words refusing a transaction dated after its account closed (S1.2)."""
+    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
 
 
 def _stays_given(ctx, t: Transaction) -> None:
@@ -1464,6 +1483,8 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
     _parts_add_up(ctx, t)
     if "date" in sent or "amount" in sent:
         _within_loan(ctx, t)
+    if "date" in sent:
+        _within_open(ctx, t)
     if "amount" in sent:
         _stays_given(ctx, t)
 

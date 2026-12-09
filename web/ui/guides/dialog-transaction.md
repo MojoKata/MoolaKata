@@ -11,7 +11,7 @@ The account it belongs to.
 
 ## Date
 
-As the institution wrote it. Type it as `10/12/2026`, `10/12` (this year), `oct 12`, `today`, `yesterday` or `tomorrow`, or press ↓ for the calendar.
+As the institution wrote it. Type it as `10/12/2026`, `10/12` (this year), `oct 12`, `today`, `yesterday` or `tomorrow`, or press ↓ for the calendar. In a closed account, it is on or before the day the account closed: a later one is refused.
 
 ## Kind
 
