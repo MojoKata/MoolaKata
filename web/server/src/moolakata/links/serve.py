@@ -173,8 +173,14 @@ def _paths(srv, it: Item) -> list[tuple[str, callable]]:
     if it.kind == "projection":
         return [(f"/projections/{i}", lambda c: projections.get_projection(i, r, c))]
     if it.kind == "giving-plan":
-        year = int(it.name) if it.name.isdigit() else None
+        from ..store.entities.giving import GivingPlan
+
+        with srv.db.read(unscoped="links.serve: paths") as s:
+            year = s.get(GivingPlan, i).year
         return [
+            # Its row, the plan as its year's giving shows it, whose year the linked Giving
+            # screen asks its documents by (S11.3.1.4).
+            ("", lambda c: giving.get_giving(r, year, plan=i, c=c).plan),
             # The plan itself, though the viewer keeps one of their own that year (S7.9.1).
             (f"/giving?year={year}", lambda c: giving.get_giving(r, year, plan=i, c=c)),
             (

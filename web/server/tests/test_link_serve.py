@@ -258,22 +258,19 @@ def test_a_giving_plan_sends_its_owners_giving_never_its_viewers(server, jane):
     plan, gifts = _giving(jane, 2026, "5000")
     got = _documents(server, _to_bart(server, ("giving-plan", plan)))[plan]
     by_route = {path.split("?")[0]: doc for path, doc in got.items()}
-    assert set(by_route) == {"/giving", "/giving/donations"}
+    assert set(by_route) == {"", "/giving", "/giving/donations"}
+    assert (by_route[""]["id"], by_route[""]["year"]) == (plan, 2026)
     assert by_route["/giving"]["plan"]["id"] == plan
     assert [x["id"] for x in by_route["/giving/donations"]["items"]] == [gifts[2026]]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug (#820): a giving plan's documents are worked out for year None (its "
-    "item is named 'Giving plan 2025', never digits), so another year's plan sends nothing",
-)
 def test_a_giving_plan_travels_under_its_own_year(server, jane):
     """S7.9.1, S11.4: a giving plan's documents are its year's, kept under that year's paths
-    as its linked Giving screen asks for them, whatever year it is now."""
+    as its linked Giving screen asks for them, whatever year it is now: its row names it."""
     plan, gifts = _giving(jane, 2025, "4000")
     got = _documents(server, _to_bart(server, ("giving-plan", plan)))
-    assert set(got.get(plan, {})) == {"/giving?year=2025", "/giving/donations?year=2025"}
+    assert set(got.get(plan, {})) == {"", "/giving?year=2025", "/giving/donations?year=2025"}
+    assert got[plan][""]["year"] == 2025
     assert got[plan]["/giving?year=2025"]["plan"]["id"] == plan
     assert [x["id"] for x in got[plan]["/giving/donations?year=2025"]["items"]] == [gifts[2025]]
 

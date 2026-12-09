@@ -959,7 +959,11 @@ function Projection({ pid }) {
 /** @param {{ rows: any[] }} p */
 function Giving({ rows }) {
   useGuide('linked-giving');
-  return html`${rows.map((r) => html`<${GivingYear} year=${r.name} />`)}`;
+  // Each plan's documents are kept under its year, which its row names (S11.3.1.4); one
+  // whose row hasn't arrived yet shows nothing.
+  return html`${
+    rows.map((r) => r.row ? html`<${GivingYear} year=${String(r.row.year)} />` : null)
+  }`;
 }
 
 /** @param {{ year: string }} p */
