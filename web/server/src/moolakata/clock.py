@@ -14,10 +14,13 @@ _moment: ContextVar[dt.datetime | None] = ContextVar("moment", default=None)
 
 
 def _read() -> dt.datetime:
-    return _fixed if _fixed is not None else dt.datetime.now(dt.UTC)
+    return dt.datetime.now(dt.UTC)
 
 
 def now() -> dt.datetime:
+    # A fixed clock is one moment already, and holds even inside a save begun before it.
+    if _fixed is not None:
+        return _fixed
     held = _moment.get()
     return held if held is not None else _read()
 

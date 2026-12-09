@@ -9,9 +9,9 @@ from conftest import make_user, sign_in
 from edits import attach, detach, drop, edit, save_settings, saved, share
 from PIL import Image
 from test_accounts import add, new_account
+from test_store import reencrypted
 
 from moolakata import receipts
-from moolakata.store import maintenance
 from moolakata.store.entities.receipts import Receipt
 
 
@@ -223,7 +223,7 @@ def test_size_limit_is_a_setting(server, jane, admin_client):
 def test_reencrypt_carries_the_receipts_over(server, jane, keyed_config, master_key):
     data = png((1, 2, 3))
     rid = upload(jane, data).json()["id"]
-    server.store = maintenance.reencrypt(keyed_config, server.store, master_key)
+    server.store = reencrypted(keyed_config, server.store, master_key)
     assert jane.get(f"/ui/api/receipts/{rid}/file").content == data
 
 
