@@ -217,14 +217,16 @@ def _rows(srv, kind: str, c) -> dict[str, dict]:
         "account": lambda: accounts.list_accounts(r, c),
         "portfolio": lambda: portfolios.list_portfolios(r, c),
         "budget": lambda: budgets.list_budgets(r, c),
-        "tax-book": lambda: taxes.list_books(r, c),
+        # The books the viewer holds or helps with: those waiting for them to accept aren't
+        # rows of the list.
+        "tax-book": lambda: taxes.list_books(r, c).books,
         "projection": lambda: projections.list_projections(r, c),
         "gift-plan": lambda: gifts.list_plans(r, c),
         "person": lambda: people_ui.list_persons(r, c),
     }.get(kind)
     if fn is None:
         return {}
-    return {row["id"]: row for row in _dump(fn()) if isinstance(row, dict) and "id" in row}
+    return {row["id"]: row for row in _dump(fn())}
 
 
 def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, str], object]]:
