@@ -160,7 +160,7 @@ preparer.
    and the first full pull after it catches up from what the copy holds.
 5. **What crosses a link, and what never does**:
    1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
-      link, or a gift plan's giver ticks it for a linked reader (off by default). Receipts
+      link, or a gift plan's giver ticks it for its linked readers (off by default). Receipts
       are large and personal, so sending them is a choice made per share. They then travel with their dates, amounts, payees and the text read from them
       (S9.8), so the receiving side never runs OCR on them. Without the tick, the other side
       sees only how many receipts a transaction has, and a gift's documents (their file names,
