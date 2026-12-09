@@ -630,6 +630,9 @@ def test_a_receipts_sealed_bytes_are_held_in_its_file_and_none_in_the_calls_body
     try:
         assert call.file is not None and call.file.read_bytes() == body
         assert call.body == b"" and call.json() == {}
+        # In links-in/ under a temporary name, which the folder's sweep takes should a stopped
+        # server leave it there (S11.9.6.6).
+        assert (call.file.parent.name, call.file.suffix) == ("links-in", ".tmp")
     finally:
         call.file.unlink()
 

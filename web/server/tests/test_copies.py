@@ -596,6 +596,34 @@ def test_an_unlocks_receipts_arent_swept_until_what_waited_is_applied(server, se
     assert copies.orphans(server, link_id) == 1, "named by nothing once the unlock is done"
 
 
+def test_a_sealed_file_a_stopped_server_left_on_its_way_in_or_out_is_swept_once_old(server):
+    # S11.9.6.6, S14.10.5: a receipt streaming in (links-in/, under its temporary name) or
+    # sealed to go out (links-out/) is never named by a row; one a stopped server left there is
+    # swept by the folders' rule once half an hour old, and nothing else.
+    import os
+    import time
+
+    from moolakata.links import copies
+
+    data = server.config.data_dir
+    old = time.time() - 31 * 60
+    made = {
+        "links-in": ("in.tmp", "kept.mkr"),
+        "links-out": ("out.mkr", "half.mkr.tmp", "kept.txt"),
+    }
+    for folder, names in made.items():
+        (data / folder).mkdir(exist_ok=True)
+        for name in names:
+            (data / folder / name).write_bytes(b"x")
+            os.utime(data / folder / name, (old, old))
+    (data / "links-in" / "new.tmp").write_bytes(b"x")  # under way
+    assert copies.sweep(server) == []
+    assert {f: sorted(p.name for p in (data / f).iterdir()) for f in made} == {
+        "links-in": ["kept.mkr", "new.tmp"],
+        "links-out": ["kept.txt"],
+    }
+
+
 def test_a_sweep_clears_an_open_copys_leftovers_and_records_each_lock_as_unused(server, setup):
     # S11.9.6.6: the sweep clears each open copy's files nothing names; S11.9.4, S11.8: a copy
     # unused past linkReleaseMinutes locks, recorded about its link, for admins, as unused.

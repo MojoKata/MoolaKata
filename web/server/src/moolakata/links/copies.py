@@ -167,9 +167,28 @@ def orphans(srv, link_id: str) -> int:
     return len(receipt_files(srv, link_id).sweep(named, (".mkr", ".tmp")))
 
 
+# The folders a link's sealed files pass through, by the one sweep rule of every receipts
+# folder (filestore.py): `links-in/`, a receipt the peer delivers, as it streams in, and
+# `links-out/`, one of this server's sealed to the peer before it is sent. A file a stopped
+# server left half written, or never sent, is swept once half an hour old (S11.9.6.6).
+PASSING = {"links-in": (".tmp",), "links-out": (".mkr", ".tmp")}
+
+
+def passing(srv) -> int:
+    """Sweep the folders sealed files pass through; how many went."""
+    return sum(
+        len(srv.files.of(srv.config.data_dir / name).sweep(set, suffixes))
+        for name, suffixes in PASSING.items()
+    )
+
+
 def sweep(srv) -> list[str]:
     with srv.db.read(unscoped="links.copies: sweep") as s:
         minutes = settings.get(s, "linkReleaseMinutes")
+    try:
+        passing(srv)
+    except Exception:  # a sweep never stops the locking that follows
+        log.exception("sweeping the links' passing files failed")
     for link_id in list(srv.copies.open):
         try:
             orphans(srv, link_id)

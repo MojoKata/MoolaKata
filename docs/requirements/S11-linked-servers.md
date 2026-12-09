@@ -351,9 +351,11 @@ preparer.
          after a crash, by the one rule every receipts folder has: never while a pull or an
          unlock's apply is under way (their receipts are named only in what they hold, or in
          the inbox, until their rows are written), never a file a delivered or a late receipt
-         waits in, and only once a file is half an hour old. A change whose receipt's file is
-         gone by the time it is applied, whatever took it, keeps that receipt as not arrived,
-         asked for again (S11.4).
+         waits in, and only once a file is half an hour old. The same sweep takes a file a
+         stopped server left on its way in or out: a receipt the peer delivers, written as it
+         streams in, and one of this server's, sealed to the peer before it is sent, once half
+         an hour old. A change whose receipt's file is gone by the time it is applied, whatever
+         took it, keeps that receipt as not arrived, asked for again (S11.4).
       7. This is the AES-GCM-HKDF streaming construction (the one Tink uses), built on the
          `cryptography` library. It needs no further dependency.
    7. **Who can open what.** The owner's shares decide what each user sees (S11.3), and the
