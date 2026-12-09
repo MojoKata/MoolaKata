@@ -147,6 +147,8 @@ def _round(ledgers, rows, classes, buys, lot_txn, by_id, counts, now) -> list[Wa
     for led in ledgers:
         ids_ = {t.id for t in led.transactions}
         led.washes = [w for w in rows if w.saleId in ids_ or w.replacementId in ids_]
+    _carry(ledgers)
+    for led in ledgers:
         for d in led.replay().disposals:
             bought = lot_txn.get(d.lotId) if d.lotId else None
             if d.saleId and bought:
@@ -200,6 +202,31 @@ def _round(ledgers, rows, classes, buys, lot_txn, by_id, counts, now) -> list[Wa
                 )
             )
     return out
+
+
+def _carry(ledgers) -> None:
+    """Shares moved in kind between these accounts take their wash-sale adjustments with them
+    (S3.8.3, S3.8.4): each transfer in's lots are carried again from its transfer out's account
+    replayed with this round's wash sales, where loading the ledgers raw carried them without.
+    A chain of moves is carried a link a pass. A move from an account outside these is carried
+    as it was loaded."""
+    by_out = {t.id: led for led in ledgers for t in led.transactions if t.kind == "transfer-out"}
+    for _ in range(len(ledgers)):
+        moved: dict[int, dict] = {}
+        changed = False
+        for led in ledgers:
+            for t in led.transactions:
+                src = by_out.get(t.transferId) if t.id in led.carried_in else None
+                if src is None:
+                    continue
+                if id(src) not in moved:
+                    moved[id(src)] = src.replay().moved
+                lots = moved[id(src)].get(t.transferId)
+                if lots is not None and lots != led.carried_in[t.id]:
+                    led.carried_in[t.id] = lots
+                    changed = True
+        if not changed:
+            return
 
 
 def for_accounts(

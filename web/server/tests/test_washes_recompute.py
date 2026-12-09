@@ -187,10 +187,6 @@ def _moved(server, here: str, there: str, bought: str, day: dt.date) -> None:
         out.transferId, into.transferId = into.id, out.id
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#834: a deferred loss is lost when its shares move in kind to another account",
-)
 def test_a_deferred_loss_follows_its_shares_moved_in_kind_to_another_account(server, frozen):
     """S3.8.3, S3.8.4: the $500 loss washed by a buy back of ten shares in A makes their basis
     $2,050; moved in kind to B and sold there for $1,400, the loss is $650, all of it washed by
