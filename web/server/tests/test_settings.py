@@ -2,7 +2,10 @@
 allowed, or out of its range is refused at its key, with its code and the words Settings shows
 there; never read as a default."""
 
+import datetime as dt
+
 import pytest
+from conftest import make_user
 
 from moolakata import settings
 from moolakata.errors import Problem
@@ -233,3 +236,162 @@ def test_a_timing_is_minutes_in_its_range(key, default, lo, hi, least, most):
 def test_the_timings_in_hours_and_days_are_gone():
     for old in ("sessionIdleHours", "sessionAbsoluteDays", "alertSourceHours"):
         assert old not in settings.DEFINITIONS
+
+
+# The checks are built when the module is imported, so a test through `coerce` runs checks made
+# before it began; these build their own, to state each kind of check's rule on its own.
+
+
+def refusal(check, value) -> tuple[str, str]:
+    """What `check` refuses `value` with: its detail and the words at its field."""
+    with pytest.raises(settings.Invalid) as e:
+        check(value)
+    return str(e.value), e.value.words
+
+
+def test_a_whole_number_takes_both_ends_of_its_range_and_names_the_end_it_passed():
+    check = settings._int(3, 100)
+    assert [check(v) for v in (3, 4, 99, 100)] == [3, 4, 99, 100]
+    assert refusal(check, 2) == ("between 3 and 100", "3 or more.")
+    assert refusal(check, 101) == ("between 3 and 100", "100 or less.")
+
+
+def test_a_timing_takes_both_ends_and_its_steps_and_names_what_it_missed_as_durations():
+    # S16.6: Watchlist quotes every 15 minutes to a day, in steps of 15 minutes (S12.13).
+    check = settings._minutes(15, settings.DAY, 15)
+    assert [check(v) for v in (15, 30, 1425, 1440)] == [15, 30, 1425, 1440]
+    assert refusal(check, 14) == ("at least 15m", "15m or more.")
+    assert refusal(check, 1441) == ("at most 1d", "1d or less.")
+    assert refusal(check, 20) == ("in steps of 15m", "In steps of 15m.")
+    for value in (True, False, 30.0, "30m", None):
+        assert refusal(check, value) == (
+            "a duration in whole minutes",
+            "Must be a duration in whole minutes.",
+        ), value
+
+
+def test_a_timing_with_no_step_takes_any_whole_minute():
+    check = settings._minutes(1, settings.DAY)
+    assert [check(v) for v in (1, 7, 61)] == [1, 7, 61]
+
+
+def test_a_text_is_kept_trimmed_up_to_its_length_and_never_blank():
+    # R3.11: a blank is refused, never kept as an empty name.
+    check = settings._text(5)
+    assert [check(v) for v in ("a", " abcde ")] == ["a", "abcde"]
+    for blank in ("", "   "):
+        assert refusal(check, blank) == ("cannot be empty", "Must be cannot be empty.")
+    assert refusal(check, "abcdef") == ("at most 5 characters", "Must be at most 5 characters.")
+    assert refusal(check, None) == ("text", "Must be text.")
+
+
+def test_an_optional_text_left_blank_is_none_and_otherwise_a_text():
+    check = settings._optional_text(5)
+    assert [check(v) for v in (None, "", " ab ", "abcde")] == [None, None, "ab", "abcde"]
+    assert refusal(check, "abcdef") == ("at most 5 characters", "Must be at most 5 characters.")
+    assert refusal(check, 5) == ("text", "Must be text.")
+
+
+def test_an_optional_whole_number_is_none_or_a_whole_number_in_its_range():
+    # S16.17: keepStatementsYears is none (kept for ever) or 1 to 100 years.
+    check = settings._optional_int(1, 100)
+    assert [check(v) for v in (None, 1, 100)] == [None, 1, 100]
+    assert refusal(check, 0) == ("between 1 and 100", "1 or more.")
+    assert refusal(check, 101) == ("between 1 and 100", "100 or less.")
+    assert refusal(check, "") == ("a whole number", "Must be a whole number.")
+
+
+def test_a_choice_takes_each_of_its_options_and_names_them_all_when_refused():
+    check = settings._choice("starttls", "tls", "none")
+    assert [check(v) for v in ("starttls", "tls", "none")] == ["starttls", "tls", "none"]
+    for value in ("ssl", "", None, "TLS"):
+        assert refusal(check, value) == (
+            "one of starttls, tls, none",
+            "Must be one of starttls, tls, none.",
+        ), value
+
+
+@pytest.mark.parametrize("key", ["publicUrl", "linkAddress"])
+def test_an_address_left_blank_is_none(key):
+    assert settings.coerce(key, "") is None
+
+
+def test_an_address_loses_only_its_trailing_slashes():
+    assert settings.coerce("publicUrl", "https://money.example.lan/TAX//") == (
+        "https://money.example.lan/TAX"
+    )
+    assert settings.coerce("publicUrl", "https://money.example.lan/TAX") == (
+        "https://money.example.lan/TAX"
+    )
+
+
+@pytest.mark.parametrize("initials", ["A", "AB", "ABC"])
+def test_initials_are_one_to_three_letters_with_a_colour_in_either_case(initials):
+    # S16.1: the household's avatar; a colour's hex digits in upper or lower case.
+    value = {"kind": "initials", "initials": initials, "color": "#3B7A5F"}
+    assert settings.coerce("householdAvatar", value) == value
+
+
+def test_every_setting_is_held_by_its_key_in_its_section_with_a_default_its_check_keeps():
+    # S16: each setting is declared once, with its section, default and check; only the
+    # bitcoin node's certificate pair is the server's own (S1.6.2), never shown or saved by
+    # an admin. The declarations run at import, so this holds what they built.
+    defs = settings.DEFINITIONS
+    assert all(d.key == k for k, d in defs.items())
+    assert {d.section for d in defs.values()} == {
+        "general", "email", "sessions", "signup", "passwords", "prices", "bitcoin", "links",
+        "connector", "network", "imports", "receipts", "storage", "backups", "alerts", "keys",
+    }  # fmt: skip
+    assert defs["smtpPort"].section == "email" and defs["smtpPort"].default == 587
+    assert all(d.check(d.default) == d.default for d in defs.values())
+    assert {k for k, d in defs.items() if d.internal} == {
+        "bitcoinNodeCert",
+        "bitcoinNodeCertOffered",
+    }
+
+
+EMAIL = {k: d.default for k, d in settings.DEFINITIONS.items() if d.section == "email"}
+
+
+def test_a_setting_reads_its_live_row_and_stands_at_its_default_once_that_is_deleted(unscoped):
+    # R3.7: a change applies to the very next read; a deleted row is the setting put back to
+    # its default (Settings' Reset), and another key's row is no row of this one.
+    s, admin = unscoped
+    settings.put(s, "smtpHost", "mail.home.lan", None)
+    settings.put(s, "smtpPort", 2525, admin)
+    s.flush()
+    assert settings.saved(s, "smtpPort") and not settings.saved(s, "smtpUsername")
+    assert settings.section(s, "email") == EMAIL | {"smtpHost": "mail.home.lan", "smtpPort": 2525}
+    settings.row_of(s, "smtpPort").mark_deleted(admin)
+    s.flush()
+    assert settings.row_of(s, "smtpPort") is None
+    assert not settings.saved(s, "smtpPort")
+    assert settings.get(s, "smtpPort") == 587
+    assert settings.section(s, "email") == EMAIL | {"smtpHost": "mail.home.lan"}
+
+
+def test_a_save_names_who_made_it_on_a_new_row_and_on_a_changed_one(unscoped):
+    s, admin = unscoped
+    settings.put(s, "smtpPort", 2525, admin)
+    settings.put(s, "smtpHost", "mail.home.lan", None)
+    settings.put(s, "smtpHost", "smtp.home.lan", admin)
+    s.flush()
+    assert settings.row_of(s, "smtpPort").updatedById == admin
+    assert settings.row_of(s, "smtpHost").updatedById == admin
+
+
+def test_a_section_is_read_for_whoever_s_request_it_serves(server):
+    # Settings are admin data (schema.md §7.1), but the server reads a section for any user's
+    # request: a member's session reads what an admin saved.
+    bea = make_user(server, "bea")
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpPort", 2525, None)
+    with server.db.read(user=bea.id) as s:
+        assert settings.section(s, "email") == EMAIL | {"smtpPort": 2525}
+
+
+def test_a_time_of_day_is_read_to_the_minute(unscoped):
+    s, _ = unscoped
+    settings.put(s, "backupTime", "06:45", None)
+    s.flush()
+    assert settings.time_of(s, "backupTime") == dt.time(6, 45)

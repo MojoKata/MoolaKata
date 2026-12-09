@@ -4,6 +4,7 @@ prices keeps, an account's value day by day, and the money moved in. Rows are wr
 to the database where only prices matter, and through the app where lots must be replayed."""
 
 import datetime as dt
+import json
 from decimal import Decimal as D
 
 import pytest
@@ -424,7 +425,136 @@ def test_multipliers_name_only_the_live_contracts_asked_for(server):
         assert valuation.multipliers(s, [a, gone, under]) == {a: 100}
 
 
+def test_prices_ahead_are_asked_once_per_owner_and_kept_for_the_reads_later_asks(
+    server, monkeypatch
+):
+    """`price_ahead`: a read over many accounts asks for every price its owner's accounts hold
+    once per owner, on the day asked or from it to the last as points, and the read's later
+    asks, account by account, find them kept. An owner whose accounts hold nothing asks for
+    nothing, and the owners after it are asked for still."""
+    jane, bob = make_user(server, "jane").id, make_user(server, "bob").id
+    with server.db.tx(unscoped="test") as s:
+        empty, a, b = _account(s, bob), _account(s, jane), _account(s, jane)
+        x, y = _instrument(s, "XRZ"), _instrument(s, "YQV")
+        _trade(s, a, x, sep(1), "10")
+        _trade(s, b, y, sep(2), "20")
+        _close(s, x, sep(3), "11")
+        _close(s, y, sep(3), "21")
+    asked = []
+    tiers = valuation._tiers
+
+    def counted(s, instrument_ids, first, last, owner):
+        # Counts the asks and answers them as ever.
+        asked.append((owner, sorted(instrument_ids), first, last))
+        return tiers(s, instrument_ids, first, last, owner)
+
+    monkeypatch.setattr(valuation, "_tiers", counted)
+    day, first = sep(10), sep(5)  # neither is today, a day none asked for falls to
+    with server.db.read(unscoped="test") as s:
+        valuation.price_ahead(s, [_ledger(s, i) for i in (empty, a, b)], day)
+        got = {i: valuation.prices(s, [i], day, owner=jane)[i].price for i in (x, y)}
+    assert asked == [(jane, sorted([x, y]), day, day)]
+    assert got == {x: D(11), y: D(21)}
+    asked.clear()
+    with server.db.read(unscoped="test") as s:
+        valuation.price_ahead(s, [_ledger(s, i) for i in (empty, a, b)], first, day)
+        points = {i: valuation.price_points(s, [i], first, day, owner=jane)[i] for i in (x, y)}
+    assert asked == [(jane, sorted([x, y]), first, day)]
+    assert points == {x: [(first, D(11))], y: [(first, D(21))]}
+
+
+def test_a_read_keeps_each_owners_range_of_points_apart(server):
+    """`price_points` keeps what a read asked by owner and range: a later ask over another
+    range, or for another owner, is worked out on its own, never handed the first's points (a
+    price the owner typed counts for her alone, S4.10)."""
+    jane, bob = make_user(server, "jane").id, make_user(server, "bob").id
+    with server.db.tx(unscoped="test") as s:
+        x = _instrument(s, "VTI")
+        _close(s, x, sep(1), "100")
+        _close(s, x, sep(5), "105")
+        _typed(s, jane, x, sep(8), "120")
+    with server.db.read(unscoped="test") as s:
+        whole = valuation.price_points(s, [x], sep(1), sep(10), owner=jane)
+        later = valuation.price_points(s, [x], sep(6), sep(10), owner=jane)
+        bobs = valuation.price_points(s, [x], sep(1), sep(10), owner=bob)
+    assert whole == {x: [(sep(1), D(100)), (sep(5), D(105)), (sep(8), D(120))]}
+    assert later == {x: [(sep(6), D(105)), (sep(8), D(120))]}
+    assert bobs == {x: [(sep(1), D(100)), (sep(5), D(105))]}
+
+
 # ---------- holdings and an account's value ----------
+
+
+def test_a_read_works_an_accounts_positions_on_a_day_out_once(server):
+    """A read keeps an account's positions on a day once worked out: asked again for that day,
+    it gives the same, not worked again; another day is worked out on its own."""
+    owner = make_user(server, "jane").id
+    with server.db.tx(unscoped="test") as s:
+        a, x = _account(s, owner), _instrument(s, "XRZ")
+        _trade(s, a, x, sep(1), "10")
+    with server.db.read(unscoped="test") as s:
+        led = _ledger(s, a)
+        once = valuation.positions(s, led, sep(10))
+        assert [(p.instrumentId, p.quantity) for p in once] == [(x, D(1))]
+        assert valuation.positions(s, led, sep(10)) is once
+        assert valuation.positions(s, led, sep(11)) is not once
+
+
+def _deliverable_call(s, iid: str, under: str, part: str, strike: str) -> None:
+    """A call adjusted to deliver 100 shares of `part` (S3.10.5), its underlying still named."""
+    parts = [{"instrumentId": part, "shares": 100}]
+    s.add(OptionContract(id=ids.new_id("OptCt"), instrumentId=iid, underlyingId=under,
+                         right="call", strike=D(strike), expiry=d(2026, 12, 18),
+                         multiplier=100, deliverable=json.dumps(parts)))  # fmt: skip
+    s.flush()
+
+
+def test_an_intrinsic_value_is_stale_by_the_owners_prices_on_the_day_asked(server):
+    """S3.7: an option's intrinsic value is stale when a price it rests on is, as of the day
+    asked (not today) and by the owner's own prices (her typed one counts, S4.10)."""
+    owner = make_user(server, "jane").id
+    with server.db.tx(unscoped="test") as s:
+        msft, call = _instrument(s, "MSFT"), _instrument(s, "MSFT C480", "option")
+        _contract(s, call, msft)
+        _close(s, msft, sep(1), "500")  # a Tuesday: fresh on Wednesday the 2nd, stale today
+        _typed(s, owner, msft, sep(20), "510")  # hers alone: the close is stale by the 21st
+    with server.db.read(unscoped="test") as s:
+        on_2nd = valuation.intrinsic(s, call, sep(2), owner)
+        on_21st = valuation.intrinsic(s, call, sep(21), owner)
+    assert on_2nd == P(D(20), sep(1), "intrinsic", False)
+    assert on_21st == P(D(30), sep(20), "intrinsic", False)
+
+
+def test_an_adjusted_options_intrinsic_value_is_stale_by_its_deliverables_prices(server):
+    """S3.10.5, S3.7: an adjusted contract's intrinsic value rests on what it delivers, so it
+    is stale by its deliverable's prices, not its named underlying's: the underlying's close
+    weeks old leaves it fresh while the deliverable's is."""
+    owner = make_user(server, "jane").id
+    with server.db.tx(unscoped="test") as s:
+        old, new = _instrument(s, "OLDCO"), _instrument(s, "NEWCO")
+        call = _instrument(s, "OLDCO C4", "option")
+        _deliverable_call(s, call, old, new, "4")
+        _close(s, old, sep(1), "9")
+        _close(s, new, sep(18), "6")
+    with server.db.read(unscoped="test") as s:
+        got = valuation.intrinsic(s, call, sep(21), owner)
+    assert got == P(D(2), sep(18), "intrinsic", False)
+
+
+def test_an_old_statement_is_named_by_the_day_given_not_today(server):
+    """S4.3: the oldest statement a holding is still valued from once stale, as of the day
+    given: a quarterly plan's Mar 31 value is fresh on Jul 29 (none) and stale from Jul 30,
+    though stale today on either."""
+    owner = make_user(server, "jane").id
+    with server.db.tx(unscoped="test") as s:
+        a, x = _account(s, owner), _instrument(s, "CIT")
+        _every(s, a, "quarterly")
+        _trade(s, a, x, d(2026, 3, 2), "90", quantity=10)
+        _statement(s, a, x, d(2026, 3, 31), "10", "1000")
+    with server.db.read(unscoped="test") as s:
+        led = _ledger(s, a)
+        got = [valuation.old_statement(s, led, d(2026, 7, n)) for n in (29, 30)]
+    assert got == [None, d(2026, 3, 31)]
 
 
 @pytest.fixture
@@ -592,3 +722,65 @@ def test_options_moved_in_count_their_shares_at_that_days_price(server):
     with server.db.read(unscoped="test") as s:
         got = valuation.flows(s, _ledger(s, a), True, sep(1), sep(30))
     assert got == {sep(10): D("800.00")}
+
+
+# ---------- an account's parts ----------
+
+
+def _row(p: valuation.Part):
+    return (p.kind, p.name, p.value, p.accountType)
+
+
+def test_an_investing_accounts_parts_are_its_cash_and_each_holding_by_kind(server, jane):
+    """S5.2.3: a brokerage account's parts on a day are its cash, named as the account, then
+    each holding by its instrument: an option (shares per contract other than 1) as an option,
+    a stock as a security, each at its value and with the account's type."""
+    a = _traded(server, jane)
+    with server.db.read(unscoped="test") as s:
+        msft = _symbol(s, "MSFT")
+        call = _option(s, msft, 480)
+        got = valuation.parts(s, _ledger(s, a), True, sep(12))
+    assert [_row(p) for p in got] == [
+        ("cash", "Brokerage", D("94500.00"), "brokerage"),
+        ("option", call, D("600.00"), "brokerage"),
+        ("security", msft, D("5100.00"), "brokerage"),
+    ]
+    assert [p.position.instrumentId for p in got[1:]] == [call, msft]
+
+
+def test_a_loans_part_owes_what_was_owed_on_the_day_asked(server, jane):
+    """S1.9: a loan's one part is minus what it owed on the day asked, not after a later
+    payment, with the account's type."""
+    loan = new_account(jane, name="HELOC", type="mortgage")
+    saved(terms(jane, loan["id"], principal="100000", startDate="2026-01-01", termMonths=120,
+                rate="0"))  # fmt: skip
+    add(jane, loan["id"], "10000.00", "2026-02-15", kind="deposit")
+    with server.db.read(unscoped="test") as s:
+        got = valuation.parts(s, _ledger(s, loan["id"]), True, d(2026, 1, 10))
+    assert [_row(p) for p in got] == [("loan", "HELOC", D(-100000), "mortgage")]
+
+
+def test_an_items_part_is_its_worth_on_the_day_asked(server, jane):
+    """S1.10: a physical-asset account's parts are its items at their worth on the day asked:
+    nothing the day before one was acquired, though it is worth its cost today."""
+    coll = new_account(jane, name="Collectables", type="collectables")
+    make(jane, "Item", accountId=coll["id"], name="Coin", acquiredOn="2026-02-01",
+         costBasis="1000")  # fmt: skip
+    with server.db.read(unscoped="test") as s:
+        led = _ledger(s, coll["id"])
+        before = valuation.parts(s, led, True, d(2026, 1, 31))
+        now = valuation.parts(s, led, True)
+    assert [_row(p) for p in before] == [("item", "Coin", D(0), "collectables")]
+    assert [_row(p) for p in now] == [("item", "Coin", D(1000), "collectables")]
+    assert before[0].item.name == "Coin"
+
+
+def test_an_account_with_no_parts_is_worth_a_decimal_zero(server, jane):
+    """A physical-asset account with no items has no parts: its value is a Decimal 0, as
+    every account's value is a Decimal."""
+    empty = new_account(jane, name="Empty", type="collectables")
+    with server.db.read(unscoped="test") as s:
+        led = _ledger(s, empty["id"])
+        assert valuation.parts(s, led, True) == []
+        got = valuation.account_value(s, led, True)
+    assert got == 0 and type(got) is D

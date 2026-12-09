@@ -1,12 +1,13 @@
 import datetime as dt
 from decimal import Decimal as D
 
+import pytest
 from conftest import make_user, sign_in
 from edits import change, edit, make, new_id, remove, saved
 from sqlalchemy import text
 from test_accounts import add, new_account
 
-from moolakata import clock
+from moolakata import clock, figures
 from moolakata.ledger import performance as perf
 
 d = dt.date
@@ -384,3 +385,322 @@ def test_an_option_without_a_mark_is_worth_what_exercising_it_would_be(server):
         "MSFT 18DEC26 520 P": (20, 2000, "intrinsic"),
         "MSFT 18DEC26 550 C": (0, 0, "intrinsic"),
     }
+
+
+def test_a_charts_points_are_a_whole_number_of_days_apart_and_at_least_one():
+    """S5.2: a long range's series is taken every so many days (how many is the server's
+    choice); the step is always whole days, one or more, whatever the span."""
+    first = d(2020, 1, 1)
+    for days in (0, 31, 400, 401, 729, 730, 1827, 3 * 366, 20 * 365):
+        step = figures.step_for(first, first + dt.timedelta(days=days))
+        assert type(step) is int and step >= 1, days
+
+
+# ---------- combining accounts ----------
+
+
+def _combined(server, account_ids, first, last, step=1):
+    """`figures.combine` over these accounts, read as the server reads them."""
+    from moolakata.store.entities.accounts import Account
+
+    with server.db.read(unscoped="test") as s:
+        return figures.combine(s, [s.get(Account, i) for i in account_ids], first, last, step)
+
+
+def test_a_closed_account_counts_to_its_closing_day_and_then_leaves_as_money_out(server):
+    """S1.2, R3.10: a closed account counts up to the day it closed; from the next day it
+    counts 0, and what it held leaves that day as money out (so the returns take no loss),
+    when that day is in the range. No save dates money after the closing (#863); a row dated
+    later all the same, made by hand, counts in no figure."""
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Transaction
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    first, last = d(2026, 8, 10), d(2026, 8, 20)
+    days = [first + dt.timedelta(days=k) for k in range(11)]
+
+    def closed(name, mask, on, *more, late=None):
+        a = new_account(c, name=name, mask=mask, openingBalance="0.00", openingDate="2026-06-30")
+        add(c, a["id"], "1000.00", "2026-07-01", kind="deposit")
+        for amount, day, kind in more:
+            add(c, a["id"], amount, day, kind=kind)
+        assert edit(c, "Acct", f"/ui/api/accounts/{a['id']}", closedOn=on).status_code == 200
+        if late:
+            amount, day = late
+            with server.db.tx(unscoped="test: a row no save makes, after the closing") as s:
+                s.add(Transaction(id=ids.new_id("Txn"), accountId=a["id"], date=day,
+                                  kind="deposit", amount=D(amount)))  # fmt: skip
+        got = _combined(server, [a["id"]], first, last)
+        return got.byAccount[a["id"]], got.flow
+
+    def held(values):  # what each day of the range holds
+        return [(x, D(v)) for x, v in zip(days, values, strict=True)]
+
+    # Closed mid-range with money in on its closing day, and a late deposit the day after.
+    series, flow = closed(
+        "Mid", "1111", "2026-08-15", ("500.00", "2026-08-15", "deposit"),
+        late=("200.00", d(2026, 8, 16)),
+    )  # fmt: skip
+    assert series == held(["1000.00"] * 5 + ["1500.00"] + ["0"] * 5)
+    assert flow == {d(2026, 8, 15): D("500.00"), d(2026, 8, 16): D("-1500.00")}
+    # Closed on the range's first day: that day counts, the next it leaves.
+    series, flow = closed("First", "2222", "2026-08-10")
+    assert series == held(["1000.00"] + ["0"] * 10)
+    assert flow == {d(2026, 8, 11): D("-1000.00")}
+    # Closed the day before the range: nothing in it, nothing leaving in it.
+    series, flow = closed("Before", "3333", "2026-08-09")
+    assert series == held(["0"] * 11) and flow == {}
+    # Closed the day before the range's last: it leaves on the last.
+    series, flow = closed("Eve", "4444", "2026-08-19")
+    assert series == held(["1000.00"] * 10 + ["0"])
+    assert flow == {d(2026, 8, 20): D("-1000.00")}
+    # Closed on the range's last day: it counts throughout, and leaves after the range.
+    series, flow = closed("Last", "5555", "2026-08-20")
+    assert series == held(["1000.00"] * 11) and flow == {}
+    # Emptied before it closed: its withdrawal is money out, and nothing more leaves.
+    series, flow = closed("Emptied", "6666", "2026-08-15", ("-1000.00", "2026-08-12", "withdrawal"))
+    assert series == held(["1000.00"] * 2 + ["0"] * 9)
+    assert flow == {d(2026, 8, 12): D("-1000.00")}
+
+
+def test_a_ranges_points_are_its_step_apart_and_end_on_its_last_day(server):
+    """S5.2: a long range's chart takes a point every so many days (the step it is given),
+    and always its last day."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, openingBalance="0.00", openingDate="2026-06-30")
+    add(c, a["id"], "1000.00", "2026-07-01", kind="deposit")
+    first = d(2026, 8, 1)
+    got = _combined(server, [a["id"]], first, first + dt.timedelta(days=10), step=3)
+    expected = [(first + dt.timedelta(days=k), D("1000.00")) for k in (0, 3, 6, 9, 10)]
+    assert got.values == expected and got.byAccount == {a["id"]: expected}
+
+
+def test_all_begins_on_the_first_day_any_of_the_accounts_has_a_transaction(server):
+    """S5.2.1: the All range starts at the accounts' earliest transaction; none without
+    one."""
+    from moolakata.store.entities.accounts import Account
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, name="Later", mask="1111")
+    add(c, a["id"], "10.00", "2026-03-05", kind="deposit")
+    add(c, a["id"], "10.00", "2026-02-01", kind="deposit")
+    b = new_account(c, name="Sooner", mask="2222")
+    add(c, b["id"], "10.00", "2026-01-10", kind="deposit")
+    with server.db.read(unscoped="test") as s:
+        later, sooner = s.get(Account, a["id"]), s.get(Account, b["id"])
+        assert figures.earliest(s, [later]) == d(2026, 2, 1)
+        assert figures.earliest(s, [later, sooner]) == d(2026, 1, 10)
+        assert figures.earliest(s, []) is None
+
+
+def test_contributions_start_at_the_first_value_and_add_each_steps_money_in_and_out():
+    """S5.2.1: contributions begin at the series' first value on its first day; each later
+    point adds what came in or left after the point before it, to its own day."""
+    values = [(d(2026, 7, 1), D(100)), (d(2026, 7, 2), D(150)), (d(2026, 7, 5), D(150))]
+    flow = {
+        d(2026, 7, 1): D(999),  # the first day's own: already in its value
+        d(2026, 7, 2): D(50),
+        d(2026, 7, 4): D(-20),
+        d(2026, 7, 6): D(7),  # after the last point
+    }
+    assert figures.contributions(values, flow) == [
+        (d(2026, 7, 1), D(100)),
+        (d(2026, 7, 2), D(150)),
+        (d(2026, 7, 5), D(130)),
+    ]
+    assert figures.contributions(values[:1], flow) == [(d(2026, 7, 1), D(100))]
+    assert figures.contributions([], flow) == []
+
+
+def test_a_benchmark_is_its_listed_funds_closes_never_a_coins_or_a_deleted_ones(server):
+    """S5.2.1, S2.1: a benchmark is the fund's own closes; a coin sharing its ticker, or a
+    deleted instrument of the name, is no benchmark (and gives no line)."""
+    from test_account_world import _closes_installed
+
+    from moolakata.store.entities.prices import Price
+    from moolakata.store.repos import ledger as repo
+
+    days = [d(2026, 3, 2), d(2026, 3, 3)]
+    with server.db.tx(unscoped="test") as s:
+        spy = repo.instrument(s, "SPY", "SPDR S&P 500 ETF Trust", "etf")
+        coin = repo.instrument(s, "VT", "A coin", "crypto")
+        gone = repo.instrument(s, "VT", "Vanguard Total World Stock ETF", "etf")
+        gone.mark_deleted(None)
+        s.flush()
+        for inst in (spy, coin, gone):
+            for day, close in zip(days, ("10", "11"), strict=True):
+                s.add(Price(instrumentId=inst.id, date=day, close=D(close), source="test"))
+    with _closes_installed(), server.db.read(unscoped="test") as s:
+        assert figures.benchmark_index(s, "SPY", days[0], days[-1]) == [
+            (days[0], D(10)),
+            (days[1], D(11)),
+        ]
+        assert figures.benchmark_index(s, "VT", days[0], days[-1]) == []
+
+
+def test_the_benchmarks_are_made_once_as_their_funds(server):
+    """S5.2.1, S4: VT, SPY and BND are made at start as the funds they are, named for them (a
+    holding of one shows that name), and a second start makes none again."""
+    from sqlalchemy import false, select
+
+    from moolakata.store.entities.accounts import Instrument
+
+    with server.db.tx(unscoped="test") as s:
+        figures.ensure_benchmarks(s)
+        figures.ensure_benchmarks(s)
+        made = [
+            (i.symbol, i.name, i.instrumentClass)
+            for i in s.scalars(select(Instrument).where(Instrument.deleted == false()))
+        ]
+    assert sorted(made) == [
+        ("BND", "Vanguard Total Bond Market ETF", "etf"),
+        ("SPY", "SPDR S&P 500 ETF Trust", "etf"),
+        ("VT", "Vanguard Total World Stock ETF", "etf"),
+    ]
+
+
+def _weekly_to(today, value):
+    """The points the Returns table reads (S5.2.3): every 7 days over five years, the first on
+    5Y's first day and the last on today, worth `value(i)` at the i-th."""
+    days = [today - dt.timedelta(days=1827 - 7 * i) for i in range(262)]
+    assert days[0] == figures.first_day("5Y", today, None)
+    return [(x, value(i)) for i, x in enumerate(days)]
+
+
+def test_a_periods_return_is_time_weighted_from_its_first_point_and_a_year_for_3y_and_5y():
+    """S5.2.2, S5.2.3: each period's return runs from its first point on or after its first
+    day (5Y's is that very day) to today; 3Y and 5Y are a year's rate over the days between
+    those points. Worth $1,000 five years ago and $4 more each week since, to $2,044."""
+    today = d(2026, 10, 13)
+    got = figures.period_returns(_weekly_to(today, lambda i: D(1000 + 4 * i)), {}, today)
+    exact = D("1E-20")
+    assert {k: got[k].quantize(exact) for k in ("1M", "3M", "YTD", "1Y")} == {
+        "1M": (D(2044) / D(2028) - 1).quantize(exact),  # from Sep 15, 2026
+        "3M": (D(2044) / D(1992) - 1).quantize(exact),  # from Jul 14, 2026
+        "YTD": (D(2044) / D(1884) - 1).quantize(exact),  # from Jan 6, 2026
+        "1Y": (D(2044) / D(1836) - 1).quantize(exact),  # from Oct 14, 2025
+    }
+    a_year = D("1E-10")
+    # (2044 / 1420) ^ (365.25 / 1092) - 1, from Oct 17, 2023; (2044 / 1000) ^ (365.25 / 1827)
+    # - 1, from Oct 12, 2021.
+    assert got["3Y"].quantize(a_year) == D("0.1295668287")
+    assert got["5Y"].quantize(a_year) == D("0.1536410131")
+
+
+def test_a_history_begun_on_a_periods_second_point_is_a_dash_and_none_has_no_returns():
+    """S5.2.2: a history whose first value comes even one point into a period has no return
+    over it. With no points, or one worth nothing, every period is a dash."""
+    today = d(2026, 10, 13)
+    # 1M's first point is the 257th (Sep 15); the money comes on the next.
+    late = _weekly_to(today, lambda i: D(0) if i <= 257 else D(1000 + i))
+    dashes = dict.fromkeys(("1M", "3M", "YTD", "1Y", "3Y", "5Y"))
+    assert figures.period_returns(late, {}, today) == dashes
+    assert figures.period_returns([], {}, today) == dashes
+    assert figures.period_returns([(today, D(0))], {}, today) == dashes
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: a period with no money in it at any point has no return, not 0.00 (#838)",
+)
+def test_a_history_never_worth_anything_has_no_return_for_any_period():
+    """S5.2.2: a history worth nothing at every point, over five years, has no return for any
+    period (a dash), as one begun inside the period has none."""
+    today = d(2026, 10, 13)
+    empty = _weekly_to(today, lambda i: D(0))
+    assert figures.period_returns(empty, {}, today) == dict.fromkeys(
+        ("1M", "3M", "YTD", "1Y", "3Y", "5Y")
+    )
+
+
+def test_a_read_over_an_owners_accounts_asks_their_prices_once(server):
+    """S5.2 (`valuation.price_ahead`): a portfolio's series reads its owner's prices once for
+    all their accounts, never once an account; another owner's accounts in it are a read of
+    their own."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Lot, Transaction
+    from moolakata.store.entities.prices import TypedPrice
+    from moolakata.store.repos import ledger as repo
+
+    def brokerages(who, n):
+        c = sign_in(server, who)
+        return [make(c, "Acct", name=f"Brokerage {k}", type="brokerage", openingBalance="500.00",
+                     openingDate="2026-06-30").json()["id"]
+                for k in range(n)]  # fmt: skip
+
+    make_user(server, "jane")
+    make_user(server, "bob")
+    janes, bobs = brokerages("jane", 3), brokerages("bob", 1)
+    with server.db.tx(unscoped="test: trades") as s:
+        for a, symbol in zip([*janes, *bobs], ("VTI", "AAPL", "KO", "MSFT"), strict=True):
+            inst = repo.instrument(s, symbol, None, "equity")
+            buy = Transaction(id=ids.new_id("Txn"), accountId=a, date=d(2026, 7, 1), kind="buy",
+                              amount=D(-500), instrumentId=inst.id, quantity=D(5),
+                              price=D(100))  # fmt: skip
+            s.add(buy)
+            s.flush()
+            s.add(Lot(id=ids.new_id("Lot"), accountId=a, instrumentId=inst.id,
+                      transactionId=buy.id, acquiredOn=buy.date, quantity=D(5),
+                      costBasis=D(500)))  # fmt: skip
+    typed = TypedPrice.__table__.name
+
+    def price_reads(accounts):
+        n = [0]
+
+        def count(_conn, _cursor, statement, *_):
+            n[0] += f'FROM "{typed}"' in statement
+
+        event.listen(Engine, "before_cursor_execute", count)
+        try:
+            got = _combined(server, accounts, d(2026, 8, 1), d(2026, 8, 10))
+        finally:
+            event.remove(Engine, "before_cursor_execute", count)
+        # Each holds its $500 as 5 shares, priced at the trade's $100.
+        assert got.values[-1][1] == D(500) * len(accounts)
+        return n[0]
+
+    assert price_reads(janes[:1]) == 1
+    assert price_reads(janes) == 1
+    assert price_reads([*janes, *bobs]) == 2
+
+
+def test_a_return_is_shown_as_a_percentage_to_two_places():
+    """S5.2.3: a rate of 0.051249 is 5.12%; a loss keeps its sign; none is none."""
+    assert figures.fmt_rate(D("0.051249")) == "5.12"
+    assert figures.fmt_rate(D("-0.2")) == "-20.00"
+    assert figures.fmt_rate(None) is None
+
+
+def test_net_worth_counts_ones_own_counted_accounts_and_the_shared_ones_ticked(server):
+    """S10.7: a user's totals take their own accounts that count in net worth, and accounts
+    shared with them that they ticked Count in my totals on; never their own left out, nor a
+    shared one not ticked (even had its owner counted it)."""
+    from edits import share
+
+    from moolakata.store.entities.accounts import Account
+
+    make_user(server, "jane")
+    john = make_user(server, "john")
+    jane = sign_in(server, "jane")
+    counted = new_account(jane, name="Counted", mask="1111")["id"]
+    left_out = new_account(jane, name="Left out", mask="2222", countInNetWorth=False)["id"]
+    ticked = new_account(jane, name="Ticked", mask="3333")["id"]
+    unticked = new_account(jane, name="Unticked", mask="4444")["id"]
+    for a in (counted, left_out, ticked, unticked):
+        assert share(jane, "account", a, users={john.id: "read"}).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        jane_id = s.get(Account, counted).ownerId
+
+        def totals(user_id, ticks):
+            return {a.name for a in figures.net_worth_accounts(s, user_id, ticks)}
+
+        # A tick on one's own account changes nothing: only its own setting counts.
+        assert totals(jane_id, {left_out}) == {"Counted", "Ticked", "Unticked"}
+        assert totals(john.id, {ticked, left_out}) == {"Ticked", "Left out"}
+        assert totals(john.id, set()) == set()

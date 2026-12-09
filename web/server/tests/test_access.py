@@ -718,3 +718,85 @@ def test_a_views_table_is_defined_once_by_requests_asking_at_once():
     for round_ in range(20):
         got, failed = _defined_at_once(f"Probe{round_}")
         assert failed == [] and len({id(t) for t in got}) == 1
+
+
+# ---- The refusals and the listing, as a caller gets them ----
+
+
+def test_a_record_not_read_answers_not_found_never_whether_it_exists(household):
+    """A record the user can't read answers the one 404 every missing record answers."""
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Account
+
+    srv, n = household
+    with srv.db.read(user=n["john"]) as s, pytest.raises(Problem) as e:
+        access.account(s, n["john"], n["unshared"])
+    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+    with srv.db.read(unscoped="test: what john is refused") as s, pytest.raises(Problem) as e:
+        access.need(s, Account, n["unshared"], n["john"])
+    assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
+
+
+def test_a_reader_asking_more_is_told_what_they_may_not_do_naming_the_kind(household):
+    """S10.3: a share to read gives reading alone. Writing answers that this kind of record is
+    read but not changed; sharing, that only its owner shares it; anything else of the owner's,
+    that only the kind's owner does it. The kind is the caller's word, else the entity's."""
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.budgets import Budget
+    from moolakata.store.entities.sharing import Portfolio
+
+    srv, n = household
+
+    def refused(ask) -> tuple[int, str, str]:
+        with pytest.raises(Problem) as e:
+            ask()
+        return e.value.status, e.value.code, e.value.detail
+
+    with srv.db.read(user=n["john"]) as s:
+        retirement = s.scalars(select(Portfolio).where(Portfolio.name == "Retirement")).one()
+        checking = s.scalars(select(Account).where(Account.name == "Everyday checking")).one()
+        budget = s.get(Budget, n["budget"])
+        assert access.perms(s, Portfolio, retirement.id, n["john"]) == access.READ
+        assert not access.perms(s, Budget, budget.id, n["john"]).configurable
+        assert refused(lambda: access.portfolio(s, n["john"], retirement.id, "write")) == (
+            403,
+            "share-read-only",
+            "You can read this portfolio but not change it.",
+        )
+        assert refused(lambda: access.portfolio(s, n["john"], retirement.id, "shareable")) == (
+            403,
+            "owner-only",
+            "Only the owner changes who this is shared with.",
+        )
+        assert refused(lambda: access.budget(s, n["john"], budget.id, "configurable")) == (
+            403,
+            "owner-only",
+            "Only the budget's owner can do this.",
+        )
+        assert refused(lambda: access.need(s, Account, checking.id, n["john"], "writable")) == (
+            403,
+            "share-read-only",
+            "You can read this account but not change it.",
+        )
+
+
+def _both_row_orders(s, read):
+    """What `read` gives with SQLite returning unordered rows first as it would, then reversed
+    (PRAGMA reverse_unordered_selects): an order the code doesn't state shows as a difference."""
+    got = []
+    try:
+        for reverse in (0, 1):
+            s.execute(text(f"PRAGMA reverse_unordered_selects = {reverse}"))
+            got.append(read())
+    finally:
+        s.execute(text("PRAGMA reverse_unordered_selects = 0"))
+    return got
+
+
+def test_the_accounts_a_user_reads_are_listed_by_name(household):
+    srv, n = household
+    with srv.db.read(user=n["jane"]) as s:
+        orders = _both_row_orders(s, lambda: [a.name for a, _ in access.accounts(s, n["jane"])])
+    assert len(orders[0]) > 2
+    assert orders == [sorted(orders[0])] * 2

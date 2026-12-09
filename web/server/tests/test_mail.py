@@ -756,3 +756,681 @@ def test_the_mailer_never_signs_in_over_a_plain_link(monkeypatch):
     words = "sign-in needs STARTTLS or TLS: set Security, or clear the username"
     assert mail.describe(e.value) == words
     assert opened == [] and FakeSmtp.logins == [] and FakeSmtp.sent == []
+
+
+def test_smtp_is_as_settings_email_has_it_with_its_from_address_as_given(stored):
+    """S16.2: the host, port, security, username and From address are Settings › Email's, as
+    saved; a From address given is the sender, never the household's made-up one."""
+    from moolakata.mail import Smtp
+
+    stored.update(
+        smtpHost="smtp.home.lan",
+        smtpPort=465,
+        smtpSecurity="tls",
+        smtpUsername="money@home.lan",
+        smtpFrom="Money <bills@home.lan>",
+        householdName="The Shaws",
+    )
+    assert smtp_settings(None, b"k") == Smtp(
+        "smtp.home.lan", 465, "tls", "money@home.lan", None, "Money <bills@home.lan>"
+    )
+
+
+def test_the_vetted_socket_waits_20_seconds(monkeypatch):
+    """S13.5: SMTP waits 20 seconds, the socket to the vetted address included."""
+    from email.message import EmailMessage
+
+    from moolakata import mail
+
+    opened = []
+
+    class Base(FakeSmtp):
+        def _get_socket(self, host, port, timeout):
+            opened.append((host, port, timeout))
+
+        def __init__(self, host, port, timeout=None, context=None):
+            super().__init__(host, port, timeout, context)
+            self._get_socket(host, port, timeout)
+
+    FakeSmtp.sent, FakeSmtp.logins, FakeSmtp.fail, FakeSmtp.starttls_done = [], [], None, False
+    monkeypatch.setattr(smtplib, "SMTP", Base)
+    msg = EmailMessage()
+    msg["To"] = "dave@x.lan"
+    mail.deliver(mail.Smtp("smtp.home.lan", 25, "none", None, None, "m@h.lan"), msg, _Guard())
+    assert opened == [("192.0.2.25", 25, 20)]
+
+
+class _Recorded(FakeSmtp):
+    """Stands in for both SMTP clients, recording which one each connection used, the host it
+    names, how long it waits and the TLS context it is given, and STARTTLS's context."""
+
+    made: ClassVar[list] = []
+    starttls_with: ClassVar[list] = []
+    client = ""
+
+    def __init__(self, host, port, timeout=None, context=None):
+        super().__init__(host, port, timeout, context)
+        _Recorded.made.append((self.client, host, port, timeout, context))
+
+    def starttls(self, context=None):
+        _Recorded.starttls_with.append(context)
+
+
+def _record_smtp(monkeypatch):
+    FakeSmtp.sent, FakeSmtp.logins, FakeSmtp.fail, FakeSmtp.starttls_done = [], [], None, False
+    _Recorded.made, _Recorded.starttls_with = [], []
+    monkeypatch.setattr(smtplib, "SMTP", type("Plain", (_Recorded,), {"client": "SMTP"}))
+    monkeypatch.setattr(smtplib, "SMTP_SSL", type("Tls", (_Recorded,), {"client": "SMTP_SSL"}))
+
+
+def _message():
+    from email.message import EmailMessage
+
+    msg = EmailMessage()
+    msg["To"], msg["From"] = "dave@x.lan", "placeholder"
+    return msg
+
+
+@pytest.mark.parametrize(
+    ("security", "port", "client"),
+    [("tls", 465, "SMTP_SSL"), ("starttls", 587, "SMTP"), ("none", 25, "SMTP")],
+)
+def test_each_security_connects_by_its_own_client_naming_the_host_and_waiting_20_seconds(
+    monkeypatch, security, port, client
+):
+    """S16.2: TLS is encrypted from the start (SMTP_SSL), STARTTLS and none begin plain (SMTP);
+    each names the host, which TLS checks the certificate against while the socket goes to the
+    vetted address (S13.5), and waits 20 seconds (S13.5)."""
+    from moolakata import mail
+
+    _record_smtp(monkeypatch)
+    smtp = mail.Smtp("smtp.home.lan", port, security, None, None, "m@h.lan")
+    mail.deliver(smtp, _message(), _Guard())
+    assert [m[:4] for m in _Recorded.made] == [(client, "smtp.home.lan", port, 20)]
+
+
+@pytest.mark.parametrize("security", ["tls", "starttls"])
+def test_tls_and_starttls_verify_the_servers_certificate_and_its_name(monkeypatch, security):
+    """S16.2: a password goes only over an encrypted connection, and one to a server whose
+    certificate isn't checked could be anyone's: the TLS context, given to SMTP_SSL or to
+    STARTTLS, requires a certificate the system trusts and the host's name on it."""
+    import ssl
+
+    from moolakata import mail
+
+    _record_smtp(monkeypatch)
+    smtp = mail.Smtp("smtp.home.lan", 587, security, None, None, "m@h.lan")
+    mail.deliver(smtp, _message(), _Guard())
+    ((*_, context),) = _Recorded.made
+    if security == "starttls":
+        assert context is None, "plain until STARTTLS"
+        (context,) = _Recorded.starttls_with
+    else:
+        assert _Recorded.starttls_with == []
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+
+
+def test_a_username_with_no_password_saved_signs_in_with_an_empty_one(monkeypatch):
+    """S16.2: the sign-in sends the password Settings › Email holds, and an empty one while it
+    holds none, never one made up."""
+    from moolakata import mail
+
+    _record_smtp(monkeypatch)
+    smtp = mail.Smtp("smtp.home.lan", 587, "starttls", "money@home.lan", None, "m@h.lan")
+    mail.deliver(smtp, _message(), _Guard())
+    assert FakeSmtp.logins == [("money@home.lan", "")]
+
+
+def _write_eml(folder, name, to=None, subject=None, body="Hello.\n"):
+    """An email in the mail folder as the server writes one (default policy, its bytes)."""
+    from email.message import EmailMessage
+
+    msg = EmailMessage()
+    if to is not None:
+        msg["To"] = to
+    if subject is not None:
+        msg["Subject"] = subject
+    msg.set_content(body)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_bytes(bytes(msg))
+
+
+def test_written_emails_are_listed_newest_first_at_their_utc_time_with_headers_decoded(config):
+    """S16.2: Settings › Email lists the written emails (who for, subject, when), newest first;
+    the time is the UTC instant in the file's name, and a subject or name outside ASCII, which
+    the file holds encoded, is listed as it was written."""
+    import datetime as dt
+
+    from moolakata import mail
+
+    older, newer = "20261017-120000-000001-0000000a.eml", "20261018-093000-250000-0000000b.eml"
+    _write_eml(config.mail_dir, older, "dave@x.lan", "Reset your MoolaKata password")
+    _write_eml(config.mail_dir, newer, "Zoë Shaw <zoe@x.lan>", "Join the Müllers on MoolaKata")
+    assert mail.written(config) == [
+        mail.Written(
+            newer,
+            "Zoë Shaw <zoe@x.lan>",
+            "Join the Müllers on MoolaKata",
+            dt.datetime(2026, 10, 18, 9, 30, 0, 250000, tzinfo=dt.UTC),
+        ),
+        mail.Written(
+            older,
+            "dave@x.lan",
+            "Reset your MoolaKata password",
+            dt.datetime(2026, 10, 17, 12, 0, 0, 1, tzinfo=dt.UTC),
+        ),
+    ]
+
+
+def test_an_unreadable_file_is_passed_over_and_the_emails_after_it_still_listed(config):
+    """S16.2: a file that isn't a written email, listed before the rest (its name sorts last),
+    is left out and the emails after it are still listed."""
+    from moolakata import mail
+
+    good = "20261017-120000-000000-0000000a.eml"
+    _write_eml(config.mail_dir, good, "dave@x.lan", "Hello")
+    (config.mail_dir / "notes.eml").write_text("To: a@b.lan\n\nhello")
+    assert [w.name for w in mail.written(config)] == [good]
+
+
+def test_a_written_email_with_no_recipient_or_subject_lists_them_blank(config):
+    """S16.2: the list shows who an email is for and its subject; a file with neither shows
+    both blank, never made-up text."""
+    from moolakata import mail
+
+    name = "20261017-120000-000000-0000000a.eml"
+    _write_eml(config.mail_dir, name)
+    (listed,) = mail.written(config)
+    assert (listed.to, listed.subject) == ("", "")
+
+
+def test_an_opened_email_reads_as_its_recipient_subject_and_text(config):
+    """S16.2: Open shows a written email, links and all: its recipient, subject and text."""
+    from moolakata import mail
+
+    name = "20261017-120000-000000-0000000a.eml"
+    body = "Open https://money.home.lan/reset#tok to choose a new password.\n"
+    _write_eml(config.mail_dir, name, "dave@x.lan", "Reset your MoolaKata password", body)
+    assert mail.read_written(config, name) == (
+        f"To: dave@x.lan\nSubject: Reset your MoolaKata password\n\n{body}"
+    )
+
+
+def _sent_and_written(config, *emails):
+    """What `Mailer.send` writes to the mail folder (no SMTP host), oldest first, parsed."""
+    import email
+    import email.policy
+    from email.message import EmailMessage
+
+    from moolakata.mail import Mailer
+
+    mailer = Mailer(config)
+    for e in emails:
+        mailer.send(None, e)
+    return [
+        email.message_from_bytes(p.read_bytes(), _class=EmailMessage, policy=email.policy.default)
+        for p in sorted(config.mail_dir.glob("*.eml"))
+    ]
+
+
+def test_an_email_is_from_the_households_moolakata_dated_now_in_utc_with_an_id_of_its_own(
+    stored, config
+):
+    """S16.2: an email is a whole message (RFC 5322 §3.6): from the household's MoolaKata, as
+    the sender is with no from address set; its Date the instant it was made, in UTC; and a
+    Message-ID of its own on MoolaKata's own domain, never naming the server's host."""
+    import datetime as dt
+    from email.utils import parsedate_to_datetime
+
+    from moolakata.mail import Email
+
+    stored["householdName"] = "The Shaws"
+    before = dt.datetime.now(dt.UTC).replace(microsecond=0)
+    msgs = _sent_and_written(
+        config, Email("dave@x.lan", "one", "1"), Email("erin@x.lan", "two", "2")
+    )
+    after = dt.datetime.now(dt.UTC)
+    # As written: the household rides in a comment, which a parsed address leaves out; a
+    # header's name is the same in any case (RFC 5322 §1.2.2).
+    raw = [p.read_text() for p in sorted(config.mail_dir.glob("*.eml"))]
+    sender = re.compile(r"^(?i:from): MoolaKata \(The Shaws\) <moolakata@localhost>$", re.MULTILINE)
+    assert all(sender.search(r) for r in raw), raw
+    for m in msgs:
+        date = parsedate_to_datetime(str(m["Date"]))
+        assert date.utcoffset() == dt.timedelta(0), "a zone of its own, UTC"
+        assert before <= date <= after
+    ids = [str(m["Message-ID"]) for m in msgs]
+    assert len(set(ids)) == 2, "each its own"
+    # A domain name is the same in any case (RFC 1035 §2.3.3), so it is compared without.
+    assert all(re.fullmatch(r"<[^<>@]+@moolakata\.local>", i, re.IGNORECASE) for i in ids), ids
+
+
+def test_a_subject_is_one_line_with_each_control_character_read_as_a_space(stored, config):
+    """A header can't hold a line break: a subject quoting a name with a control character in
+    it (a NUL, a bell, a DEL, a line break) has each read as a space, the spaces run together."""
+    from moolakata.mail import Email
+
+    subject = "Join\x00the\x07Shaws\x7f on\r\nMoolaKata\x1b "
+    (msg,) = _sent_and_written(config, Email("dave@x.lan", subject, "1"))
+    assert str(msg["Subject"]) == "Join the Shaws on MoolaKata"
+    assert [w.subject for w in written(config)] == ["Join the Shaws on MoolaKata"]
+
+
+def test_written_emails_are_removed_from_the_instant_their_links_expire_and_counted(stored, config):
+    """S16.2: a written email is removed once its link has expired, from that instant on;
+    each one removed is counted."""
+    import datetime as dt
+
+    from moolakata import clock
+    from moolakata.mail import Email, expire_written
+
+    hour = dt.timedelta(hours=1)
+    t0 = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    clock.fix(t0)
+    try:
+        _sent_and_written(
+            config,
+            Email("dave@x.lan", "reset", "1", keep=hour),
+            Email("erin@x.lan", "reset", "2", keep=hour),
+            Email("fay@x.lan", "other", "3"),
+        )
+    finally:
+        clock.fix(None)
+    assert expire_written(config, t0 + hour - dt.timedelta(microseconds=1)) == 0
+    assert expire_written(config, t0 + hour) == 2
+    assert [w.to for w in written(config)] == ["fay@x.lan"]
+
+
+def test_a_queued_email_starts_the_mail_task_once_its_transaction_has_committed(server):
+    """S16.2: with an SMTP host, an email is queued and the mail task started to send it at
+    once, after the request's transaction has committed it, not before."""
+    from moolakata.mail import Email
+
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", "smtp.home.lan", None)
+    mailer = server.services.mailer
+    started = []
+    mailer.notify = lambda: started.append(len(mailer.waiting()))
+    with server.db.tx(unscoped="test") as s:
+        mailer.send(s, Email("dave@x.lan", "hello", "1"))
+        assert started == [], "not before it is committed"
+    assert started == [1], "once, with the email there to send"
+
+
+def test_a_written_email_is_the_servers_alone_in_a_folder_made_where_configured(stored, config):
+    """The mail folder holds working links in the clear (S15.1.7): made where it is configured,
+    with any folder above it, mode 0700, and each email in it 0600, set when written whatever
+    the process's umask (as receipts and links are, S14.2)."""
+    import dataclasses
+    import os
+    import stat
+
+    from moolakata.mail import Email
+
+    folder = config.data_dir.parent / "elsewhere" / "mail"
+    config = dataclasses.replace(config, mail_folder=folder)
+    old = os.umask(0o022)
+    try:
+        _sent_and_written(config, Email("dave@x.lan", "reset", "1"))
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    (path,) = folder.iterdir()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_with_the_clock_fixed_emails_are_named_by_it_in_the_order_written(stored, config):
+    """The generated mockup (S12.9) is built on a fixed clock and comes out the same every
+    time: emails written in its one instant are told apart by a count, in the order written."""
+    import datetime as dt
+
+    from moolakata import clock
+    from moolakata.mail import Email
+
+    clock.fix(dt.datetime(2026, 10, 17, 12, 0, 0, 5, tzinfo=dt.UTC))
+    try:
+        _sent_and_written(
+            config, *(Email(f"{n}@x.lan", "reset", "1") for n in ("dave", "erin", "fay"))
+        )
+    finally:
+        clock.fix(None)
+    names = sorted(p.name for p in config.mail_dir.glob("*.eml"))
+    assert all(n.startswith("20261017-120000-000005-") for n in names), names
+    counts = [int(n.removesuffix(".eml").rsplit("-", 1)[1], 16) for n in names]
+    assert counts == [counts[0], counts[0] + 1, counts[0] + 2], names
+
+
+def test_emails_two_servers_write_in_one_instant_are_both_kept(stored, config, monkeypatch):
+    """A running server's emails are told apart by a random suffix, never a count that starts
+    over with each process: two written in the same microsecond by two processes (each with
+    its own count) are two files, neither refused for the other's name."""
+    import datetime as dt
+    import itertools
+
+    from moolakata import clock, mail
+    from moolakata.mail import Email
+
+    at = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    monkeypatch.setattr(clock, "now", lambda: at)  # one instant, the clock running
+    for who in ("dave", "erin"):
+        monkeypatch.setattr(mail, "_counter", itertools.count(1))  # each process's own
+        _sent_and_written(config, Email(f"{who}@x.lan", "reset", "1"))
+    assert sorted(w.to for w in written(config)) == ["dave@x.lan", "erin@x.lan"]
+
+
+def test_in_dev_mode_a_written_email_also_prints_its_links(stored, config, caplog):
+    """S17.7: in dev mode emails are written to the mail folder and their links printed, each
+    https link in the text, nothing else of it."""
+    import dataclasses
+    import logging
+
+    from moolakata.mail import Email
+
+    config = dataclasses.replace(config, dev=True)
+    body = (
+        "Choose your password: https://localhost:8443/ui/reset#tok1\n"
+        "or https://localhost:8443/ui/reset#tok2 (not http://plain.lan/x)\n"
+    )
+    with caplog.at_level(logging.INFO, logger="moolakata.mail"):
+        (msg,) = _sent_and_written(config, Email("dave@x.lan", "Reset", body))
+    assert msg.get_content() == body, "written as well"
+    (line,) = [r.getMessage() for r in caplog.records if r.name == "moolakata.mail"]
+    assert line.endswith(
+        " https://localhost:8443/ui/reset#tok1 https://localhost:8443/ui/reset#tok2"
+    ), line
+
+
+def _queue(server, *rows):
+    """Puts emails in the queue as `Mailer.send` leaves them, one dict of fields each."""
+    from email.message import EmailMessage
+
+    from moolakata import ids
+    from moolakata.store.entities.core import QueuedEmail
+
+    made = []
+    with server.db.tx(unscoped="test") as s:
+        for row in rows:
+            msg = EmailMessage()
+            msg["To"], msg["Subject"] = row["recipient"], row["subject"]
+            msg.set_content("https://mk.test/ui/reset#token\n")
+            fields = {"id": ids.new_id("Email"), "message": msg.as_string(), **row}
+            s.add(QueuedEmail(**fields))
+            made.append(fields["id"])
+    return made
+
+
+def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expires(server):
+    """S16.2: Settings › Email's queue, and the mail task's order, is what is still to be sent,
+    oldest first, each with when it was queued; an email whose link expires this instant, or
+    one refused outright, waits no more (an expiry counts from its instant on)."""
+    import datetime as dt
+
+    from moolakata import clock
+
+    now = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    hour = dt.timedelta(hours=1)
+    rows = [
+        # Written to the database out of their queued order, and of their expiries'.
+        dict(recipient="c@x.lan", subject="third", queuedAt=now - hour, expiresAt=now + hour),
+        dict(
+            recipient="a@x.lan", subject="first", queuedAt=now - 3 * hour, expiresAt=now + 3 * hour
+        ),
+        dict(
+            recipient="b@x.lan", subject="second", queuedAt=now - 2 * hour, expiresAt=now + 2 * hour
+        ),
+        dict(recipient="d@x.lan", subject="expired", queuedAt=now - 4 * hour, expiresAt=now),
+        dict(
+            recipient="e@x.lan",
+            subject="refused",
+            queuedAt=now - 5 * hour,
+            expiresAt=now + hour,
+            message=None,
+            refusedAt=now - hour,
+            error="550 no such user",
+        ),
+    ]
+    clock.fix(now)
+    try:
+        c, a, b, _, _ = _queue(server, *rows)
+        waiting = server.services.mailer.waiting()
+    finally:
+        clock.fix(None)
+    assert [(w.id, w.recipient, w.subject, w.queuedAt) for w in waiting] == [
+        (a, "a@x.lan", "first", now - 3 * hour),
+        (b, "b@x.lan", "second", now - 2 * hour),
+        (c, "c@x.lan", "third", now - hour),
+    ]
+    assert [str(w.message["To"]) for w in waiting] == ["a@x.lan", "b@x.lan", "c@x.lan"]
+
+
+def test_a_waiting_email_with_no_message_kept_reads_as_an_empty_one(server):
+    """Only a refused email loses its message, and a refused one waits no more; one kept
+    without it all the same (a row made by hand) is listed as an empty message, never
+    as text of its own."""
+    import datetime as dt
+
+    now = dt.datetime.now(dt.UTC)
+    hour = dt.timedelta(hours=1)
+    (made,) = _queue(
+        server,
+        dict(recipient="a@x.lan", subject="s", queuedAt=now, expiresAt=now + hour, message=None),
+    )
+    (w,) = server.services.mailer.waiting()
+    assert w.id == made
+    assert w.message.as_string() == "\n" and w.message.get_payload() == ""
+
+
+def test_queued_emails_are_removed_from_the_instant_their_links_expire_and_counted(server):
+    """S16.2: a queued email goes, sent or not, once its link has expired, from that instant
+    on, and a refused one as old with it; each one removed is counted."""
+    import datetime as dt
+
+    from moolakata import clock
+
+    now = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    tick = dt.timedelta(microseconds=1)
+    _queue(
+        server,
+        dict(recipient="a@x.lan", subject="s", queuedAt=now - tick, expiresAt=now - tick),
+        dict(recipient="b@x.lan", subject="s", queuedAt=now - tick, expiresAt=now),
+        dict(recipient="c@x.lan", subject="s", queuedAt=now - tick, expiresAt=now + tick),
+        dict(
+            recipient="d@x.lan",
+            subject="s",
+            queuedAt=now - tick,
+            expiresAt=now,
+            message=None,
+            refusedAt=now - tick,
+            error="550",
+        ),
+    )
+    clock.fix(now)
+    try:
+        assert server.services.mailer.expire() == 3
+        assert [w.recipient for w in server.services.mailer.waiting()] == ["c@x.lan"]
+    finally:
+        clock.fix(None)
+
+
+def _outbox_file(folder, name, at, **headers):
+    """An email as an earlier release left it in `outbox/`: its headers as given, a link in
+    its text, and its file last written at `at`."""
+    import os
+    from email.message import EmailMessage
+
+    msg = EmailMessage()
+    for header, value in headers.items():
+        msg[header.replace("_", "-")] = value
+    msg.set_content("https://mk.test/ui/reset#token\n")
+    path = folder / name
+    path.write_bytes(bytes(msg))
+    os.utime(path, (at.timestamp(), at.timestamp()))
+    return path
+
+
+def _queued(server):
+    from moolakata.store.entities.core import QueuedEmail
+
+    with server.db.read(unscoped="test") as s:
+        return s.query(QueuedEmail).order_by(QueuedEmail.queuedAt).all()
+
+
+def test_an_earlier_outbox_email_moves_in_whole_queued_when_written_until_its_link_expires(
+    server,
+):
+    """S16.2: an email an earlier release left waiting moves into the queue as it was: its
+    recipient and subject read as words (an encoded subject decoded), its whole message,
+    queued when its file was written and kept until the expiry it carries; it is no refused
+    one, so it keeps no error."""
+    import datetime as dt
+    import email
+    import email.policy
+    from email.message import EmailMessage
+
+    from moolakata.mail import EXPIRES
+
+    folder = server.config.outbox_dir
+    folder.mkdir(parents=True)
+    at = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    expires = at + dt.timedelta(days=7)  # an invitation's week, not the default day
+    path = _outbox_file(
+        folder,
+        "20261017-120000-000000-0000000a.eml",
+        at,
+        To="Zoë <zoe@x.lan>",
+        Subject="Zoë, choisissez votre mot de passe",
+        **{EXPIRES.replace("-", "_"): expires.isoformat()},
+    )
+    sent = email.message_from_bytes(
+        path.read_bytes(), _class=EmailMessage, policy=email.policy.default
+    )
+    assert server.services.mailer.adopt_outbox() == 1
+    (row,) = _queued(server)
+    assert (row.recipient, row.subject) == ("Zoë <zoe@x.lan>", "Zoë, choisissez votre mot de passe")
+    assert row.message == sent.as_string()
+    assert (row.queuedAt, row.expiresAt) == (at, expires)
+    assert (row.refusedAt, row.error) == (None, None)
+
+
+def test_an_earlier_outbox_refused_email_moves_in_set_aside_without_its_message(server):
+    """S16.2: one the mail server refused outright keeps only its recipient, its subject and
+    the error, set aside when its file was written; it waits no more, and its file goes."""
+    import datetime as dt
+
+    folder = server.config.outbox_dir
+    folder.mkdir(parents=True)
+    at = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    _outbox_file(
+        folder, "20261017-120000-000000-0000000a.refused", at, To="dave@x.lan", Subject="Welcome"
+    )
+    assert server.services.mailer.adopt_outbox() == 1
+    (row,) = _queued(server)
+    assert (row.recipient, row.subject, row.message) == ("dave@x.lan", "Welcome", None)
+    assert (row.queuedAt, row.refusedAt) == (at, at) and row.error
+    assert server.services.mailer.waiting() == []
+    assert server.services.mailer.set_aside() == 1
+    assert not folder.exists()
+
+
+def test_an_earlier_outbox_moves_every_email_past_what_isnt_one_or_cant_be_read(server):
+    """What isn't an email, or can't be read, is passed over where it lies in the folder,
+    and every email after it still moves in."""
+    import datetime as dt
+
+    folder = server.config.outbox_dir
+    folder.mkdir(parents=True)
+    at = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    (folder / "0-notes.txt").write_text("not an email")  # listed first
+    (folder / "20261017-120000-000000-0000000a.eml").mkdir()  # can't be read, listed next
+    _outbox_file(folder, "20261017-120000-000000-0000000b.eml", at, To="fay@x.lan", Subject="Hi")
+    assert server.services.mailer.adopt_outbox() == 1
+    assert [r.recipient for r in _queued(server)] == ["fay@x.lan"]
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "0-notes.txt",
+        "20261017-120000-000000-0000000a.eml",
+    ]
+
+
+def test_an_earlier_outbox_email_whose_file_goes_before_its_removal_still_moves_in(
+    server, monkeypatch
+):
+    """A file gone between its adoption and its removal (another hand took it) is no
+    failure: the email is queued all the same, and the emptied folder goes."""
+    import contextlib
+    import datetime as dt
+
+    folder = server.config.outbox_dir
+    folder.mkdir(parents=True)
+    at = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    path = _outbox_file(
+        folder, "20261017-120000-000000-0000000a.eml", at, To="fay@x.lan", Subject="Hi"
+    )
+    real = server.services.mailer.db()
+
+    class Db:
+        """The server's database, but its file goes once the adoption has committed."""
+
+        @contextlib.contextmanager
+        def tx(self, **kw):
+            with real.tx(**kw) as s:
+                yield s
+            path.unlink()
+
+    monkeypatch.setattr(server.services.mailer, "db", Db)
+    assert server.services.mailer.adopt_outbox() == 1
+    assert [r.recipient for r in _queued(server)] == ["fay@x.lan"]
+    assert not folder.exists()
+
+
+def test_an_earlier_outbox_email_with_no_recipient_or_subject_moves_in_with_them_blank(server):
+    import datetime as dt
+
+    folder = server.config.outbox_dir
+    folder.mkdir(parents=True)
+    at = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    _outbox_file(folder, "20261017-120000-000000-0000000a.eml", at)
+    assert server.services.mailer.adopt_outbox() == 1
+    (row,) = _queued(server)
+    assert (row.recipient, row.subject) == ("", "")
+
+
+def test_the_mail_task_counts_what_it_sent_and_sets_aside_a_refused_one_with_why(
+    server, monkeypatch
+):
+    """S16.2: the mail task sends the queue oldest first; one whose recipient the mail server
+    refuses outright is set aside then, without its message and with the refusal described,
+    and the rest still go; what it returns is how many went."""
+    import datetime as dt
+
+    from moolakata import clock, mail
+
+    now = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
+    hour = dt.timedelta(hours=1)
+    _, b, _ = _queue(
+        server,
+        *(
+            dict(recipient=r, subject="s", queuedAt=now - n * hour, expiresAt=now + hour)
+            for n, r in ((3, "a@x.lan"), (2, "b@x.lan"), (1, "c@x.lan"))
+        ),
+    )
+    refusal = smtplib.SMTPRecipientsRefused({"b@x.lan": (550, b"no such user")})
+    delivered = []
+
+    def deliver(smtp, msg, guard):
+        # The mail server, an outside boundary: it takes a and c and refuses b.
+        if msg["To"] == "b@x.lan":
+            raise refusal
+        delivered.append(str(msg["To"]))
+
+    monkeypatch.setattr(mail, "deliver", deliver)
+    smtp = mail.Smtp("smtp.home.lan", 587, "starttls", None, None, "m@h.lan")
+    clock.fix(now)
+    try:
+        assert server.services.mailer.send_waiting(smtp, _Guard()) == 2
+    finally:
+        clock.fix(None)
+    assert delivered == ["a@x.lan", "c@x.lan"]
+    (row,) = _queued(server)
+    assert (row.id, row.message, row.refusedAt) == (b, None, now)
+    assert row.error == mail.describe(refusal)

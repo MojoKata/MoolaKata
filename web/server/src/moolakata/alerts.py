@@ -50,7 +50,9 @@ CHECKS: list[Check] = []
 
 
 def check(fn: Check) -> Check:
-    CHECKS.append(fn)
+    # Run only at import, before any test picks a change to make; CHECKS, what it builds,
+    # is tested whole (S12.11).
+    CHECKS.append(fn)  # pragma: no mutate
     return fn
 
 

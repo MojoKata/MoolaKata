@@ -3,7 +3,7 @@ import re
 import pytest
 
 from moolakata import paths
-from moolakata.static import YEAR, Static
+from moolakata.static import DEMO_CSP, YEAR, Static, page_csp
 
 
 def test_root_redirects_to_ui(bare_client):
@@ -48,10 +48,19 @@ def test_only_a_releases_files_are_cached_for_a_year():
         assert r.headers["cache-control"] == cache, (version, dev)
 
 
-def test_an_old_version_is_not_found(bare_client):
+def test_a_file_of_another_version_is_not_found_and_says_to_reload(bare_client):
+    """A page from before an upgrade asks for its own version's files: the answer tells the
+    reader to reload (the update pill, S12.1.1.4) and is never kept, since the address names
+    a version the server may serve again."""
     r = bare_client.get("/ui/v/0.0.0-old/app/main.js")
-    assert r.status_code == 404
-    assert r.json()["code"] == "old-version"
+    body = r.json()
+    assert (r.status_code, body["code"], body["detail"]) == (
+        404,
+        "old-version",
+        "The app was upgraded; reload the page.",
+    )
+    # Cache directives compare without case (RFC 9111 §5.2).
+    assert r.headers["cache-control"].lower() == "no-store"
 
 
 def test_only_the_served_directories_are_reachable(bare_client):
@@ -111,6 +120,26 @@ def test_the_page_says_whether_the_guides_screenshots_are_here(tmp_path):
     assert shown() == '<meta name="mk-shots" content="1">'
 
 
+def test_the_page_says_whether_it_is_the_dev_server(tmp_path):
+    """S17.7: the dev server's page says it is one ("1"), any other says nothing; the app
+    reads it from the page."""
+    (tmp_path / "index.html").write_text('<meta name="mk-dev" content="{{dev}}">')
+    shown = lambda dev: Static("0.2.0", dev, ui=tmp_path).page().body.decode()  # noqa: E731
+    assert shown(True) == '<meta name="mk-dev" content="1">'
+    assert shown(False) == '<meta name="mk-dev" content="">'
+
+
+def test_the_pages_policy_is_the_strict_one_with_its_nonce():
+    """S17.3.3, S13.7.7: scripts only the app's own and the import map's nonce, styles only
+    the app's, images also as data and blobs, connections, fonts and form posts only to the
+    app, no plugins, no base address and no framing."""
+    assert page_csp("n0nce") == (
+        "default-src 'self'; script-src 'self' 'nonce-n0nce'; style-src 'self'; "
+        "img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    )
+
+
 def test_a_file_outside_the_app_missing_or_of_no_served_type_is_not_found(tmp_path):
     """S17.3.5: only the app's own files, of the types it serves, are served; a link out of
     the app's folder is never followed."""
@@ -140,12 +169,84 @@ def test_an_installation_without_the_demo_says_so(tmp_path):
     static = Static("0.2.0", False, ui=tmp_path, demo=tmp_path / "MoolaKata-mock.html")
     with pytest.raises(Problem) as e:
         static.demo_page()
-    assert (e.value.status, e.value.detail) == (
+    assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         404,
+        "not-found",
         "The demo is not part of this installation.",
+        [],
     )
+
+
+def test_the_demo_is_html_checked_before_each_use_and_sandboxed(tmp_path):
+    """S13.7.7: the demo is a page under a policy of its own, sent as HTML whatever its file
+    is named, and checked with the server before each use, its file changing with a release.
+    A media type and a cache directive compare without case (RFC 9110 §8.3.1, RFC 9111 §5.2)."""
+    (tmp_path / "index.html").write_text("")
+    demo = tmp_path / "demo"
+    demo.write_text("<p>MOCK</p>")
+    r = Static("0.2.0", False, ui=tmp_path, demo=demo).demo_page()
+    assert r.headers["content-type"].lower() == "text/html; charset=utf-8"
+    assert r.headers["cache-control"].lower() == "no-cache"
+    assert r.headers["content-security-policy"] == DEMO_CSP
 
 
 def test_the_apps_address_without_its_slash_leads_to_the_app(bare_client):
     r = bare_client.get("/ui", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"] == "/ui/"
+
+
+def test_a_path_not_the_apps_one_address_of_a_served_file_is_the_one_not_found(tmp_path):
+    """S17.3.5: only the app's own files are served, each at one address: a part that is
+    empty, `.` or `..` is not found even where it leads to a served file; of vendor/ only
+    what was unpacked (a folder of its own), of the kit not its tests and pages
+    (S17.3.10.4). Every refusal is the same problem, so none tells which rule refused it."""
+    from moolakata.errors import Problem
+
+    ui = tmp_path / "ui"
+    for rel in (
+        "app/main.js",
+        "app/notes.txt",
+        "vendor/manifest.json",
+        "vendor/htm/index.js",
+        "kit/fields.js",
+        "kit/tests/assert.js",
+        "kit/pages/catalog.js",
+    ):
+        (ui / rel).parent.mkdir(parents=True, exist_ok=True)
+        (ui / rel).write_text(rel)
+    (ui / "deno.json").write_text("{}")
+    (ui / "index.html").write_text("")
+    static = Static("0.2.0", False, ui=ui)
+    for rel in ("app/main.js", "vendor/htm/index.js", "kit/fields.js"):
+        assert static.file("0.2.0", rel).body == rel.encode(), rel
+    for rel in (
+        "deno.json",
+        "app//main.js",
+        "app/./main.js",
+        "app/../app/main.js",
+        "vendor/manifest.json",
+        "kit/tests/assert.js",
+        "kit/pages/catalog.js",
+        "app/gone.js",
+        "app/notes.txt",
+    ):
+        with pytest.raises(Problem) as e:
+            static.file("0.2.0", rel)
+        assert (e.value.status, e.value.code, e.value.detail, e.value.headers) == (
+            404,
+            "not-found",
+            "Not found",
+            {},
+        ), rel
+
+
+def test_the_dev_server_serves_a_file_as_it_is_now(tmp_path):
+    """S17.3.5, S17.7: the dev server's files change under one version, so each request reads
+    the file afresh."""
+    (tmp_path / "app").mkdir()
+    (tmp_path / "index.html").write_text("")
+    (tmp_path / "app" / "main.js").write_text("export {};")
+    static = Static("0.2.0", True, ui=tmp_path)
+    assert static.file("0.2.0", "app/main.js").body == b"export {};"
+    (tmp_path / "app" / "main.js").write_text("export const changed = 1;")
+    assert static.file("0.2.0", "app/main.js").body == b"export const changed = 1;"

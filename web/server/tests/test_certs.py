@@ -170,6 +170,8 @@ def _unverified():
         (_unverified(), net.httpx.ConnectError("reset"), certs.Unread),
         (_unverified(), None, certs.Unread),  # answered with no pin: never so
         (net.httpx.ConnectTimeout("timed out"), None, certs.Unread),
+        # Not reached: Unread, never asked again for its key though a second try would get one.
+        (net.httpx.ConnectTimeout("timed out"), net.CertificateRefused("ab" * 32), certs.Unread),
     ],
 )
 def test_the_probe_of_the_link_address_tells_public_own_and_unread_apart(
@@ -188,3 +190,71 @@ def test_the_probe_of_the_link_address_tells_public_own_and_unread_apart(
 @pytest.mark.parametrize("address", ["", "ftp://money.example.org", "https://"])
 def test_an_address_with_no_https_host_has_no_certificate_to_read(address):
     assert certs._probe(net.Guard(), address) is None
+
+
+class _Counted(_Client):
+    """Stands in for net.Client, counting the connections made: the roots vouch for nothing,
+    and the certificate presented is the key told."""
+
+    made = 0
+    key = "ab" * 32
+
+    def __init__(self, guard, use, pins=None):
+        super().__init__(guard, use, pins)
+        _Counted.made += 1
+
+    def head(self, url, timeout):
+        if self.pins is None:
+            raise _unverified()
+        raise net.CertificateRefused(_Counted.key)
+
+
+def test_an_addresss_certificate_is_kept_its_span_and_read_again_from_its_end_on(monkeypatch):
+    """S11.1.3: this server's own certificate is read at its address once and kept a while
+    (CACHE_SECONDS, a span the code chooses) by that address; a span kept ends at its instant,
+    so at exactly its end it is read afresh."""
+    from moolakata import clock
+
+    monkeypatch.setattr(net, "Client", _Counted)
+    monkeypatch.setattr(_Counted, "made", 0)
+    start = dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC)
+    span = dt.timedelta(seconds=certs.CACHE_SECONDS)
+    here, there = "https://money.example.org", "https://other.example.org"
+    try:
+        clock.fix(start)
+        assert certs._at(net.Guard(), here) == "ab" * 32
+        assert _Counted.made == 2  # the public check, then the unpinned handshake
+        monkeypatch.setattr(_Counted, "key", "cd" * 32)
+        clock.fix(start + span - dt.timedelta(microseconds=1))
+        assert certs._at(net.Guard(), here) == "ab" * 32
+        assert _Counted.made == 2
+        assert certs._at(net.Guard(), there) == "cd" * 32  # another address, its own
+        assert _Counted.made == 4
+        clock.fix(start + span)
+        assert certs._at(net.Guard(), here) == "cd" * 32
+        assert _Counted.made == 6
+    finally:
+        clock.fix(None)
+
+
+def test_an_address_that_cant_be_read_is_kept_unread_as_long(monkeypatch):
+    """An address that can't be read is kept so too, for the same span: not tried again at
+    every invitation meanwhile."""
+    from moolakata import clock
+
+    monkeypatch.setattr(net, "Client", _Client)
+    monkeypatch.setattr(_Client, "public", net.httpx.ConnectTimeout("timed out"))
+    start = dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC)
+    span = dt.timedelta(seconds=certs.CACHE_SECONDS)
+    try:
+        clock.fix(start)
+        with pytest.raises(certs.Unread):
+            certs._at(net.Guard(), "https://money.example.org")
+        monkeypatch.setattr(_Client, "public", None)  # reachable again, and public
+        clock.fix(start + span - dt.timedelta(seconds=1))
+        with pytest.raises(certs.Unread):
+            certs._at(net.Guard(), "https://money.example.org")
+        clock.fix(start + span)
+        assert certs._at(net.Guard(), "https://money.example.org") is None
+    finally:
+        clock.fix(None)

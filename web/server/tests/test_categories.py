@@ -1189,3 +1189,51 @@ def test_what_a_deleted_account_or_budget_held_names_nothing(people):
         assert (u["seen"], u["unseen"]) == (0, 0), who
     assert not row(jane, pets["id"])["inUse"]
     assert remove(jane, "Cat", row(jane, pets["id"])).status_code == 200
+
+
+def test_only_a_transaction_of_no_transfer_or_trade_needs_a_category(unscoped):
+    """S7.3.1: a transaction with no category still needs one, unless it is a matched
+    transfer or an investment trade, which never do."""
+    from decimal import Decimal
+
+    from test_budgets import _figures_world, _txn
+
+    from moolakata.categories import needs_category
+    from moolakata.store.entities.accounts import Instrument, Transaction
+
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    plain = _txn(s, w, "-1")
+    moved = _txn(s, w, "-2", to=w.Savings)
+    fund = Instrument(id=ids.new_id("Instr"), symbol="VTI", instrumentClass="etf")
+    s.add(fund)
+    s.flush()
+    trade = Transaction(id=ids.new_id("Txn"), accountId=w.Checking, date=moved.date, kind="buy",
+                        amount=Decimal("-300"), instrumentId=fund.id,
+                        quantity=Decimal("1"))  # fmt: skip
+    s.add(trade)
+    s.flush()
+    asked = s.scalars(
+        select(Transaction.id).where(Transaction.accountId == w.Checking, needs_category())
+    )
+    assert set(asked) == {plain.id}
+
+
+def test_a_new_loans_parts_start_in_the_live_shipped_categories_only(unscoped):
+    """S1.9.7.1: a new loan's split parts start in the shipped categories, each by its key;
+    a shipped category deleted (which the app never does: made so by hand here) names none."""
+    from moolakata.categories import loan_parts
+
+    s, _ = unscoped
+    shipped = {
+        c.builtIn: c for c in s.scalars(select(Category).where(Category.builtIn.like("loans.%")))
+    }
+    shipped["loans.pmi"].mark_deleted(None)
+    s.flush()
+    assert loan_parts(s) == {
+        "interestCategoryId": shipped["loans.interest"].id,
+        "escrowCategoryId": shipped["loans.escrow"].id,
+        "pmiCategoryId": None,
+        "feesCategoryId": shipped["loans.fees"].id,
+        "principalCategoryId": shipped["loans.principal"].id,
+    }

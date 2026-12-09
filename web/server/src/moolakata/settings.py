@@ -231,10 +231,14 @@ class Definition:
 DEFINITIONS: dict[str, Definition] = {}
 
 
+# Run only at import, declaring each setting, so a mutation can't change it in force; what
+# it builds is tested (test_settings.py, its test of every setting's key and section).
+# pragma: no mutate start
 def _d(
     key: str, section: str, default: Any, check: Callable[[Any], Any], internal: bool = False
 ) -> None:
     DEFINITIONS[key] = Definition(key, section, default, check, internal)
+    # pragma: no mutate end
 
 
 HOUR, DAY, WEEK = 60, 24 * 60, 7 * 24 * 60  # in minutes, as the timings are kept

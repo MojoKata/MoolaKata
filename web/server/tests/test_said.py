@@ -49,3 +49,17 @@ def test_sent_as_text_when_they_name_none_else_as_words_and_amounts():
     assert said_out(said("Paid off · {0:0} interest saved", D("41210.4"))) == SaidOut(
         text="Paid off · {0:0} interest saved", amounts=[D("41210.4")]
     )
+
+
+def test_whole_dollars_round_half_up_away_from_zero():
+    """`{n:0}` rounds a half to the dollar away from zero, as money is written, never to
+    the even dollar."""
+    s = said("{0:0} and {1:0} and {2:0}", D("2.5"), D("-2.5"), D("3.5"))
+    assert s.plain() == "$3 and −$3 and $4"
+
+
+def test_a_shown_sign_is_a_plus_for_any_gain_and_none_for_nothing():
+    """`{n:+}` puts a plus before every amount above zero, a cent or a dollar included, and no
+    sign before zero."""
+    s = said("{0:+} {1:+} {2:+} {3:+0}", D("1"), D("0.01"), D("0"), D("0.6"))
+    assert s.plain() == "+$1.00 +$0.01 $0.00 +$1"

@@ -3,9 +3,11 @@ bytes, whatever coding the answer comes in and whatever length it announces. The
 from `httpx.MockTransport` standing where the sockets are (`net.network`), so everything
 `net.Client` does above them is the real code."""
 
+import datetime
 import gzip
 import itertools
 import json
+import tracemalloc
 import zlib
 
 import httpx
@@ -209,3 +211,370 @@ def test_a_gzip_answer_in_pieces_too_small_to_decode_alone_is_read_whole(served)
     pieces = [body[i : i + 5] for i in range(0, len(body), 5)]
     box["answer"] = httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=iter(pieces))
     assert client.get("https://peer.lan/x").content == raw
+
+
+def test_a_host_is_the_same_in_capitals_or_written_with_its_root_dot():
+    """S13.5: a host allowed, or allowed by name for one client, is that host however a URL or
+    a setting spells it: `Peer.LAN.` is `peer.lan`."""
+    guard = net.Guard(
+        resolver=lambda host, port: ["127.0.0.1"] if "node" in host else ["192.0.2.10"]
+    )
+    guard.allow(["Peer.LAN.", "node.lan"], {"bitcoin": ["Node.LAN."]})
+    assert guard.snapshot() == ({"peer.lan", "node.lan"}, {"bitcoin": {"node.lan"}})
+    assert guard.check("peer.lan.", 443) == "192.0.2.10"
+    assert guard.check("PEER.lan", 443) == "192.0.2.10"
+    # Allowed by name for the bitcoin client: its loopback node is reached by it alone.
+    assert guard.check("Node.LAN.", 8332, "bitcoin") == "127.0.0.1"
+    with pytest.raises(net.EgressRefused, match=r"node\.lan resolves to a loopback address"):
+        guard.check("node.lan", 8332, "link")
+
+
+def test_an_address_literal_is_checked_as_itself_never_looked_up():
+    """An IPv6 literal, bracketed as a URL writes it, is the address checked: a resolver that
+    would answer otherwise is never asked."""
+    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard.allow(["[2606:4700::1111]", "[::1]"])
+    assert guard.check("[2606:4700::1111]", 443) == "2606:4700::1111"
+    with pytest.raises(net.EgressRefused, match=r"resolves to a loopback address"):
+        guard.check("[::1]", 443)
+
+
+def test_an_answer_over_no_network_stream_names_no_pinned_key():
+    assert net.presented(httpx.Response(200)) is None
+
+
+class _Timed:
+    """A connection that says what each read and write was given."""
+
+    def __init__(self):
+        self.given = []
+
+    def read(self, max_bytes, timeout=None):
+        self.given.append(("read", max_bytes, timeout))
+        return b"x"
+
+    def write(self, buffer, timeout=None):
+        self.given.append(("write", buffer, timeout))
+
+
+def test_each_read_and_write_keeps_its_time_limit():
+    """S13.5: a checked connection passes every read's and write's timeout on, so a server
+    that stops answering is given up on, never waited on forever."""
+    inner = _Timed()
+    stream = net._Stream(inner, None)
+    assert stream.read(10, 2.5) == b"x"
+    stream.write(b"hi", 1.5)
+    assert inner.given == [("read", 10, 2.5), ("write", b"hi", 1.5)]
+
+
+class _Shaken:
+    """A TLS connection presenting a certificate, as httpcore hands one back."""
+
+    def __init__(self, der):
+        self.der = der
+
+    def get_extra_info(self, info):
+        if info == "socket":
+            return self
+        return None
+
+    def getpeercert(self, binary_form=False):
+        return self.der
+
+    def close(self):
+        pass
+
+
+class _Opening:
+    """A connection whose TLS handshake says what it was given."""
+
+    def __init__(self, der):
+        self.der, self.given = der, []
+
+    def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+        self.given.append((ssl_context, server_hostname, timeout))
+        return _Shaken(self.der)
+
+
+def _self_signed() -> bytes:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "peer.lan")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
+    return cert.public_bytes(Encoding.DER)
+
+
+def test_a_handshake_keeps_its_time_limit_and_a_pinned_one_names_the_key_it_met():
+    """S11.1.3, S13.5: the TLS handshake is given its timeout, pinned or not; a pinned
+    connection whose certificate carries a pinned key names that key to whoever reads the
+    answer."""
+    der = _self_signed()
+    fp = net.key_fingerprint(der)
+    inner = _Opening(der)
+    pinned = net._Stream(inner, frozenset({fp})).start_tls("ctx", "peer.lan", 3.5)
+    assert pinned.get_extra_info(net.PRESENTED) == fp
+    public = net._Stream(inner, None).start_tls("ctx", "peer.lan", 2.5)
+    assert public.get_extra_info(net.PRESENTED) is None
+    assert inner.given == [("ctx", "peer.lan", 3.5), ("ctx", "peer.lan", 2.5)]
+
+
+def test_a_connection_is_opened_to_the_address_the_guard_checked_as_asked(monkeypatch):
+    """S13.5: the socket goes to the address the guard checked, never the name again (which
+    could resolve elsewhere by then), with the port, time limit, local address and socket
+    options the connection was asked for. The socket opener is httpcore's, the outside
+    boundary, standing in here."""
+    opened = []
+
+    def opener(self, host, port, timeout=None, local_address=None, socket_options=None):
+        opened.append((host, port, timeout, local_address, socket_options))
+        return "socket"
+
+    monkeypatch.setattr(net.httpcore.SyncBackend, "connect_tcp", opener)
+    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard.allow(["peer.lan"])
+    options = [(6, 1, 1)]
+    backend = net._Backend(guard.using("link"), None)
+    stream = backend.connect_tcp("peer.lan", 8443, 4.0, "192.0.2.1", options)
+    assert isinstance(stream, net._Stream)
+    assert opened == [("192.0.2.10", 8443, 4.0, "192.0.2.1", options)]
+
+
+def _ends_apart(coding: str, raw: bytes) -> list[bytes]:
+    """`raw` encoded in two pieces: the first decodes to all of it, the second only ends the
+    stream (its last block and, for gzip, the check of what came before)."""
+    if coding == "none":
+        return [raw, b""]
+    wbits = {"gzip": 31, "deflate": 15, "raw deflate": -15}[coding]
+    squeeze = zlib.compressobj(wbits=wbits)
+    return [squeeze.compress(raw) + squeeze.flush(zlib.Z_SYNC_FLUSH), squeeze.flush()]
+
+
+@pytest.mark.parametrize("coding", ["none", "gzip", "deflate", "raw deflate"])
+def test_an_answer_of_exactly_the_ceiling_is_read_whole_and_a_byte_more_refused(served, coding):
+    """S13.5: the ceiling is the most an answer may decode to, so one of exactly that is read
+    whole, however its last piece arrives, and one a byte longer is refused."""
+    box, client = served
+    raw = bytes(range(256)) * (CEILING // 256) + bytes(CEILING % 256)
+    assert len(raw) == CEILING
+    headers = {} if coding == "none" else {"Content-Encoding": coding.split()[-1]}
+    box["answer"] = httpx.Response(200, headers=headers, content=iter(_ends_apart(coding, raw)))
+    assert client.get("https://peer.lan/x").content == raw
+    box["answer"] = httpx.Response(
+        200, headers=headers, content=iter(_ends_apart(coding, raw + b"!"))
+    )
+    with pytest.raises(net.ResponseTooLarge):
+        client.get("https://peer.lan/x")
+
+
+def test_an_answer_that_is_not_the_coding_it_names_is_refused_wherever_it_breaks(served):
+    """An answer that says gzip but is wrapped as zlib is damaged, as is a deflate answer that
+    breaks after its first piece: only a first piece may show deflate sent raw."""
+    box, client = served
+    raw = payload("under")
+    box["answer"] = streamed(zlib.compress(raw), {"Content-Encoding": "gzip"})
+    with pytest.raises(httpx.DecodingError):
+        client.get("https://peer.lan/x")
+    first = _ends_apart("deflate", raw)[0]
+    box["answer"] = httpx.Response(
+        200, headers={"Content-Encoding": "deflate"}, content=iter([first, b"\xff\xff\xff\xff"])
+    )
+    with pytest.raises(httpx.DecodingError):
+        client.get("https://peer.lan/x")
+
+
+def _bomb(wbits: int, size: int) -> bytes:
+    """`size` zero bytes, compressed to a few kilobytes."""
+    squeeze, block = zlib.compressobj(wbits=wbits), bytes(1 << 20)
+    body = b"".join(squeeze.compress(block) for _ in range(size >> 20))
+    return body + squeeze.flush()
+
+
+def _peak_reading(decoded) -> int:
+    """The most memory taken at once, beyond what was held before, while `decoded` is read to
+    its refusal."""
+    started = not tracemalloc.is_tracing()
+    if started:
+        tracemalloc.start()
+    tracemalloc.reset_peak()
+    try:
+        held = tracemalloc.get_traced_memory()[0]
+        with pytest.raises(net.ResponseTooLarge):
+            for _ in decoded:
+                pass
+        return tracemalloc.get_traced_memory()[1] - held
+    finally:
+        if started:
+            tracemalloc.stop()
+
+
+def test_an_answer_is_never_inflated_past_the_ceiling_and_a_byte():
+    """S13.5: an answer that would inflate to far more than the ceiling is refused having
+    decoded no more than the ceiling and a byte, whichever piece carries the bulk and whether
+    deflate comes wrapped or raw: 32 MB of zeros arriving in a few kilobytes never takes 32 MB
+    of memory. (Decoding a piece takes about twice what it decodes to while zlib joins its
+    buffers, so the bound is three and a half times the ceiling; a piece decoded past the rest
+    of the ceiling takes five times or more.)"""
+    most = 1 << 20
+    head = zlib.compressobj(wbits=31)
+    # Every byte but one of the ceiling in a first piece, then the bulk.
+    first = head.compress(bytes(most - 1)) + head.flush(zlib.Z_SYNC_FLUSH)
+    bulk = b"".join(head.compress(bytes(1 << 20)) for _ in range(32)) + head.flush()
+    late = net._Decoded(iter([first, bulk]), "gzip", most, "peer.lan")
+    assert _peak_reading(late) < 3.5 * most
+    # Raw deflate's bulk in its first piece, which is decoded a second time once it is
+    # seen not to be zlib's wrapping.
+    raw = net._Decoded(iter([_bomb(-15, 32 << 20)]), "deflate", most, "peer.lan")
+    assert _peak_reading(raw) < 3.5 * most
+
+
+class _Pulled(httpx.SyncByteStream):
+    """An answer's body as the network gives it, counting the pieces taken from it."""
+
+    def __init__(self, pieces: list[bytes]) -> None:
+        self.pieces, self.taken, self.closed = pieces, 0, False
+
+    def __iter__(self):
+        for piece in self.pieces:
+            self.taken += 1
+            yield piece
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_an_answer_announcing_more_than_the_ceiling_is_refused_before_a_byte_is_read(served):
+    """S13.5: an answer in no coding that announces more than the ceiling is refused as it
+    arrives, none of its body taken from the network and its connection let go."""
+    box, client = served
+    body = _Pulled([b"x" * 1000] * (CEILING // 1000) + [b"x"])
+    box["answer"] = httpx.Response(200, headers={"Content-Length": str(CEILING + 1)}, stream=body)
+    with pytest.raises(net.ResponseTooLarge):
+        client.get("https://peer.lan/x")
+    assert (body.taken, body.closed) == (0, True)
+
+
+@pytest.mark.parametrize("coding", ["none", "gzip"])
+def test_an_answer_announcing_its_length_is_read_whole_when_it_decodes_to_the_ceiling(
+    served, coding
+):
+    """S13.5: the ceiling counts the bytes an answer decodes to, so one announcing exactly the
+    ceiling is read whole, and so is a gzip answer whose coded bytes announce more than the
+    ceiling but decode to exactly it."""
+    box, client = served
+    raw = bytes(range(256)) * (CEILING // 256) + bytes(CEILING % 256)
+    # Stored, not compressed: gzip's header and blocks make it longer than what it carries.
+    body = raw if coding == "none" else gzip.compress(raw, compresslevel=0)
+    assert len(body) == CEILING if coding == "none" else len(body) > CEILING
+    headers = {"Content-Length": str(len(body))}
+    if coding != "none":
+        headers["Content-Encoding"] = coding
+    box["answer"] = streamed(body, headers)
+    assert client.get("https://peer.lan/x").content == raw
+
+
+@pytest.mark.parametrize("named", ["", "  "])
+def test_an_answer_naming_no_coding_is_read_as_sent(served, named):
+    """An empty Content-Encoding names no coding, so the answer is read as it came, never
+    refused as a coding MoolaKata doesn't read."""
+    box, client = served
+    raw = payload("under")
+    box["answer"] = streamed(raw, {"Content-Encoding": named})
+    assert client.get("https://peer.lan/x").content == raw
+
+
+def test_a_decoded_answer_names_no_coding_and_no_length_of_its_coded_bytes(served):
+    """Decoded here (S13.5), an answer's headers describe it as it now is: no coding, and no
+    length counting the coded bytes that came over the network."""
+    box, client = served
+    raw = payload("under")
+    body = gzip.compress(raw)
+    box["answer"] = streamed(body, {"Content-Encoding": "gzip", "Content-Length": str(len(body))})
+    r = client.get("https://peer.lan/x")
+    assert r.content == raw
+    assert ("content-encoding" in r.headers, "content-length" in r.headers) == (False, False)
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """Every request a client sends, as it reaches the network, answered by `box["answer"]`
+    (an empty 200 unless the test sets one), from a host the guard allows."""
+    box: dict = {"requests": []}
+
+    def network(guard, pins):
+        def handler(request):
+            box["requests"].append(request)
+            return box.get("answer") or httpx.Response(200, content=b"{}")
+
+        return httpx.MockTransport(handler)
+
+    monkeypatch.setattr(net, "network", network)
+    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard.allow(["peer.lan"])
+    return box, guard
+
+
+def test_a_call_names_itself_and_asks_only_for_the_codings_decoded_whatever_httpx_would(
+    asked, monkeypatch
+):
+    """An answer in a coding `net` doesn't decode is refused, so only gzip and deflate are asked
+    for, though httpx asks for brotli and zstd too where their libraries are installed."""
+    box, guard = asked
+    monkeypatch.setattr("httpx._client.ACCEPT_ENCODING", "gzip, deflate, br, zstd")
+    net.Client(guard).get("https://peer.lan/")
+    (request,) = box["requests"]
+    assert (request.headers["user-agent"], request.headers["accept-encoding"]) == (
+        "MoolaKata",
+        "gzip, deflate",
+    )
+
+
+def test_every_call_has_a_time_limit_on_each_of_its_steps(asked):
+    """S13.5: outbound calls have timeouts: connecting, reading, writing and waiting for a
+    connection each end, so no call waits on a server forever."""
+    box, guard = asked
+    net.Client(guard).get("https://peer.lan/")
+    (request,) = box["requests"]
+    limits = request.extensions["timeout"]
+    assert sorted(limits) == ["connect", "pool", "read", "write"]
+    assert all(isinstance(v, int | float) and v > 0 for v in limits.values()), limits
+
+
+def test_a_redirect_is_handed_back_to_the_caller_never_followed(asked):
+    box, guard = asked
+    box["answer"] = httpx.Response(302, headers={"Location": "https://peer.lan/elsewhere"})
+    r = net.Client(guard).get("https://peer.lan/x")
+    assert (r.status_code, [str(q.url) for q in box["requests"]]) == (
+        302,
+        ["https://peer.lan/x"],
+    )
+
+
+def test_the_httpx_settings_a_caller_gives_are_kept(asked):
+    box, guard = asked
+    net.Client(guard, base_url="https://peer.lan/api/").get("quote")
+    assert [str(q.url) for q in box["requests"]] == ["https://peer.lan/api/quote"]
+
+
+def test_a_whole_read_sends_the_headers_its_caller_gives(asked):
+    """A price source's key goes in a header of its own call (Tiingo's), read whole."""
+    box, guard = asked
+    _, body = net.Client(guard).get_bytes(
+        "https://peer.lan/x", headers={"Authorization": "Token k"}
+    )
+    (request,) = box["requests"]
+    assert (request.headers["authorization"], body) == ("Token k", b"{}")

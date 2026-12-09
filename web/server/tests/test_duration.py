@@ -50,3 +50,24 @@ def test_a_duration_shows_as_it_would_be_typed():
     assert duration.format(dt.timedelta(weeks=2, days=3, hours=4)) == "2w 3d 4h"
     assert duration.format(dt.timedelta(minutes=90)) == "1h 30m"
     assert duration.format(duration.parse("2w3d")) == "2w 3d"
+
+
+@pytest.mark.parametrize(
+    "text, words",
+    [
+        ("", "Type a duration, such as 1d or 2w 3d 4h."),
+        ("4h 2d", "Give the units largest first: w, then d, then h, then m."),
+        ("0d 0m", "A duration is at least a minute."),
+    ],
+)
+def test_a_refusal_is_worded_whole_for_its_field(text, words):
+    """The words a refused duration is shown at its field with (S12.13, R3.7), as a whole."""
+    with pytest.raises(duration.DurationError) as refused:
+        duration.parse(text)
+    assert str(refused.value) == words
+
+
+def test_less_than_a_minute_shows_as_0m():
+    """Under a minute is no unit's worth: shown as `0m`, as the browser's helper shows it."""
+    assert duration.format(dt.timedelta(0)) == "0m"
+    assert duration.format(dt.timedelta(seconds=59)) == "0m"

@@ -66,3 +66,24 @@ def test_an_entry_names_a_person_until_they_are_deleted(server):
         names = _names(s, list(s.query(Activity).filter(Activity.subjectKind == "person")))
     assert names[("person", kept.id)] == "Kept"
     assert ("person", gone.id) not in names
+
+
+def test_an_entry_is_its_peoples_and_reaches_admins_only_when_recorded_for_them(server):
+    """S10.8: an entry is read by who made it and whose it is; one about no record reaches
+    admins only when it is recorded for them (a sign-in's or a backup's, S11.8)."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+    from moolakata.store.entities.users import User
+
+    jane = make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        admin = s.scalars(select(User.id).where(User.username == "admin")).one()
+        hers = activity.record(s, "profile.changed", actor=jane.id, owner=jane.id)
+        theirs = activity.record(s, "db.backup", actor=None, for_admins=True)
+    assert (hers.forAdmins, theirs.forAdmins) == (False, True)
+    with server.db.read(user=admin) as s:
+        assert set(s.scalars(select(Activity.id))) >= {theirs.id}
+        assert hers.id not in set(s.scalars(select(Activity.id)))
+    with server.db.read(user=jane.id) as s:
+        assert hers.id in set(s.scalars(select(Activity.id)))

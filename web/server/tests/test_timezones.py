@@ -1,7 +1,10 @@
 """The server's own zone, read from the host (requirements S14.9.2)."""
 
+import datetime as dt
 from pathlib import Path
 from zoneinfo import TZPATH
+
+import pytest
 
 from moolakata.timezones import zone_from, zone_of
 
@@ -90,3 +93,64 @@ def test_with_no_zone_table_the_first_name_found_is_the_zones(tmp_path, monkeypa
         assert timezones.canonical([]) == ""
     finally:
         timezones._listed.cache_clear()
+
+
+def test_a_zone_named_that_isnt_one_is_passed_over(tmp_path):
+    """S14.9.2: TZ, /etc/timezone and a link name the host's zone only when they name a zone:
+    TZ naming none gives way to /etc/timezone, and /etc/timezone naming none to the link's
+    name, or to UTC."""
+    timezone = tmp_path / "timezone"
+    timezone.write_text("Europe/Berlin\n")
+    missing = tmp_path / "missing"
+    assert zone_from({"TZ": "Mars/Olympus_Mons"}, timezone, missing) == "Europe/Berlin"
+    timezone.write_text("Mars/Olympus_Mons\n")
+    assert zone_from({}, timezone, missing) == "UTC"
+    # A link whose file can't be read: its name stands, after /etc/timezone's that is none.
+    dangling = tmp_path / "localtime"
+    dangling.symlink_to(tmp_path / "zoneinfo" / "Asia" / "Tokyo")
+    assert zone_from({}, timezone, dangling) == "Asia/Tokyo"
+
+
+def test_a_utc_name_is_utc_whatever_its_file_holds(tmp_path):
+    """In a container the host's zone file is mounted over the image's Etc/UTC, so the file
+    the zone library reads for Etc/UTC holds the host's zone: a UTC name is taken as UTC
+    without it, and the data, not the image's name, says where the host is (S14.9.2)."""
+    import zoneinfo
+
+    image = tmp_path / "zoneinfo"
+    target = image / "Etc" / "UTC"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(zone_file("America/Los_Angeles").read_bytes())
+    link = tmp_path / "localtime"
+    link.symlink_to(target)
+    was = zoneinfo.TZPATH
+    zoneinfo.reset_tzpath(to=[str(image), *was])
+    zoneinfo.ZoneInfo.clear_cache(only_keys=["Etc/UTC"])
+    try:
+        assert zone_from({}, tmp_path / "no-timezone", link) == "America/Los_Angeles"
+    finally:
+        zoneinfo.reset_tzpath(to=list(was))
+        zoneinfo.ZoneInfo.clear_cache(only_keys=["Etc/UTC"])
+
+
+def test_data_that_is_no_zone_file_keeps_no_offsets():
+    from moolakata import timezones
+
+    assert timezones._offsets_of(b"not a zone") is None
+    assert timezones._offsets_of(zone_file("Etc/UTC").read_bytes())[0] == dt.timedelta(0)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a link's zone name is read after the first `zoneinfo/` in its target, "
+    "not the last, so tzdata under a folder named zoneinfo names nothing (#821)",
+)
+def test_a_links_name_is_what_follows_the_last_zoneinfo_folder(tmp_path):
+    """S14.9.2: a link's name is the zone its target is in the tzdata folder: a tzdata tree
+    kept under a folder that is itself named zoneinfo still names the link's zone."""
+    target = tmp_path / "zoneinfo" / "share" / "zoneinfo" / "US" / "Pacific"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(zone_file("America/Los_Angeles").read_bytes())
+    link = tmp_path / "localtime"
+    link.symlink_to(target)
+    assert zone_from({}, tmp_path / "no-timezone", link) == "US/Pacific"

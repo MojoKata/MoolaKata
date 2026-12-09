@@ -49,3 +49,59 @@ def test_a_file_held_for_a_transaction_is_let_go_once_whichever_way_it_ends(tmp_
         endings["after_rollback"](None)
         assert store._writing["b.mkr"] == 1, "the block's own hold stays"
     assert "b.mkr" not in store._writing
+
+
+def test_a_file_named_in_a_transaction_is_kept_from_the_sweep_until_it_ends(tmp_path):
+    """S9.7: a file a row names is kept from the sweep however old, until the transaction that
+    writes the row is committed or rolled back; then it is the sweep's like any other."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import Session
+
+    store = FileStore(tmp_path)
+    engine = create_engine("sqlite://")
+    try:
+        for name, end in (("kept.mkr", Session.commit), ("undone.mkr", Session.rollback)):
+            (tmp_path / name).write_bytes(b"12")
+            os.utime(tmp_path / name, (0, 0))
+            with Session(engine) as s:
+                s.execute(text("select 1"))
+                store.hold_until_done(s, name)
+                assert store.sweep(lambda: set(), (".mkr",), grace=0) == []
+                end(s)
+            assert store.sweep(lambda: set(), (".mkr",), grace=0) == [(name, 2)]
+    finally:
+        engine.dispose()
+
+
+def test_a_file_exactly_the_grace_old_is_swept(tmp_path, monkeypatch):
+    """S9.7: the sweep takes a file from the moment it is the grace old (an expiry counts from
+    its instant on); a moment younger, it stays."""
+    import types
+
+    from moolakata import filestore
+
+    for name, mtime in (("due.mkr", 1000), ("young.mkr", 1001)):
+        (tmp_path / name).write_bytes(b"1")
+        os.utime(tmp_path / name, (mtime, mtime))
+    monkeypatch.setattr(filestore, "time", types.SimpleNamespace(time=lambda: 1060.0))
+    assert FileStore(tmp_path).sweep(lambda: set(), (".mkr",), grace=60) == [("due.mkr", 1)]
+
+
+def test_a_file_another_remover_takes_as_the_sweep_removes_it_is_no_error(tmp_path):
+    """S9.7: a file that goes between the sweep's look at it and its removal (another remover,
+    stood in for by a folder whose file goes once looked at) stops nothing: the rest are
+    swept."""
+
+    class Racing(type(tmp_path)):
+        def stat(self, *a, **k):
+            st = super().stat(*a, **k)
+            if self.name == "raced.mkr":
+                os.unlink(self)
+            return st
+
+    for name in ("raced.mkr", "old.mkr"):
+        (tmp_path / name).write_bytes(b"123")
+        os.utime(tmp_path / name, (0, 0))
+    gone = dict(FileStore(Racing(tmp_path)).sweep(lambda: set(), (".mkr",), grace=60))
+    assert gone["old.mkr"] == 3
+    assert not (tmp_path / "raced.mkr").exists() and not (tmp_path / "old.mkr").exists()

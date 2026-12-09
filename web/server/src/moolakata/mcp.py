@@ -55,12 +55,16 @@ class Who:
 TOOLS: dict[str, Tool] = {}
 
 
+# Run only at import, building TOOLS, so a mutation can't change it in force; what it builds is
+# tested (test_mcp.py, its test of the tools, their arguments and the whole household's).
+# pragma: no mutate start
 def tool(name: str, description: str, params: dict | None = None, required=(), whole=False):
     def add(fn):
         TOOLS[name] = Tool(name, description, params or {}, list(required), fn, whole)
         return fn
 
     return add
+    # pragma: no mutate end
 
 
 def _req(srv):

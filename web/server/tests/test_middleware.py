@@ -28,6 +28,7 @@ def test_changes_need_the_apps_own_origin(bare_client):
         r = bare_client.post("/ui/api/anything", json={}, headers=headers)
         assert r.status_code == 403, headers
         assert r.json()["code"] == "origin-refused"
+        assert r.json()["detail"] == "This request did not come from MoolaKata's own page."
     r = bare_client.post("/ui/api/anything", json={}, headers={"Origin": "http://mk.test"})
     assert r.status_code == 404
 
@@ -590,6 +591,119 @@ def test_the_forwarded_host_and_a_proxy_with_no_chain_are_taken_as_s13_3_says():
     assert [v for k, v in seen["headers"] if k == b"host"] == [b"mk.example"]
 
 
+def _forwarded(mode, kind="http", peer="10.0.0.1", scheme="http", **forwarded):
+    """What the app sees of one connection through ClientAddress, 10.0.0.1 being the one
+    trusted proxy: its client, scheme and Host. `x_forwarded_for=` and the like are headers."""
+    import asyncio
+    import ipaddress
+
+    from moolakata.middleware import ClientAddress
+
+    seen = {}
+
+    async def app(scope, receive, send):
+        host = [v.decode() for k, v in scope["headers"] if k == b"host"]
+        seen.update(client=scope["client"][0], scheme=scope["scheme"], host=host)
+
+    mw = ClientAddress(app, mode, (ipaddress.ip_address("10.0.0.1"),))
+    headers = {"host": "proxy.lan", **{k.replace("_", "-"): v for k, v in forwarded.items()}}
+    scope = {"type": kind, "client": (peer, 1), "scheme": scheme,
+             "headers": [(k.encode(), v.encode()) for k, v in headers.items()]}  # fmt: skip
+    asyncio.run(mw(scope, None, None))
+    return seen
+
+
+FORWARDED = {
+    "x_forwarded_for": "203.0.113.9",
+    "x_forwarded_proto": "https",
+    "x_forwarded_host": "mk.example",
+}
+
+
+def test_tls_mode_believes_no_forwarded_header_even_from_a_listed_proxy():
+    """S13.3: the forwarded headers are believed only in proxy mode; in tls mode the listener
+    is the edge, so a proxy's list in the configuration changes nothing."""
+    own = {"client": "10.0.0.1", "scheme": "http", "host": ["proxy.lan"]}
+    assert _forwarded("tls", **FORWARDED) == own
+    assert _forwarded("proxy", **FORWARDED) == {
+        "client": "203.0.113.9",
+        "scheme": "https",
+        "host": ["mk.example"],
+    }
+
+
+def test_a_websockets_client_is_the_forwarded_one_as_a_requests_is():
+    """S13.3 holds for every connection a proxy forwards, a websocket's as an HTTP request's."""
+    assert _forwarded("proxy", "websocket", x_forwarded_for="203.0.113.9")["client"] == (
+        "203.0.113.9"
+    )
+
+
+def test_the_first_forwarded_proto_and_host_are_taken_and_none_leaves_the_requests_own():
+    """S13.3: of a list in X-Forwarded-Proto or -Host the first entry is taken; http is taken
+    as https is; and a proxy that sends neither leaves the request's own scheme and Host."""
+    several = _forwarded(
+        "proxy", x_forwarded_proto="https, http", x_forwarded_host="mk.example, proxy2.lan"
+    )
+    assert (several["scheme"], several["host"]) == ("https", ["mk.example"])
+    assert _forwarded("proxy", scheme="https", x_forwarded_proto="http")["scheme"] == "http"
+    assert _forwarded("proxy", x_forwarded_for="203.0.113.9") == {
+        "client": "203.0.113.9",
+        "scheme": "http",
+        "host": ["proxy.lan"],
+    }
+
+
+def test_a_hop_or_peer_that_isnt_an_address_is_never_a_trusted_proxy():
+    """S13.3: the client is the right-most hop that isn't a trusted proxy, and only an address
+    can be one: a hop the proxy couldn't name is the client, since anything left of it came
+    from that client and could be forged; and a peer that isn't an address is believed in
+    nothing it forwards."""
+    assert _forwarded("proxy", x_forwarded_for="198.51.100.7, unknown")["client"] == "unknown"
+    assert _forwarded("proxy", peer="testclient", **FORWARDED) == {
+        "client": "testclient",
+        "scheme": "http",
+        "host": ["proxy.lan"],
+    }
+
+
+def test_a_refusal_before_the_app_carries_its_bodys_length():
+    """A refusal answered before the app (S13.8.3) is framed as a route's is: its type and its
+    body's length. Field names are read in any case, as every HTTP reader does (RFC 9110
+    §5.1)."""
+    from moolakata import middleware
+
+    starts, content = _asgi(middleware.Locked(_reading_app(), lambda: "locked"), "/ui/api/x")
+    [start] = starts
+    headers = {k.lower(): v for k, v in start["headers"]}
+    assert headers[b"content-type"] == middleware.PROBLEM.encode()
+    assert headers[b"content-length"] == str(len(content)).encode()
+
+
+def test_a_requests_confirmations_are_the_codes_its_header_lists():
+    """S2.8.2: the header lists the questions a request confirms, comma-separated, blanks
+    and spaces aside; a request without it confirms nothing."""
+    import asyncio
+
+    from moolakata.middleware import Confirmations
+    from moolakata.store import commit_checks
+
+    seen = []
+
+    async def app(scope, receive, send):
+        seen.append(commit_checks.confirmed.get())
+
+    def confirmed(*headers):
+        scope = {"type": "http", "headers": [(k.encode(), v.encode()) for k, v in headers]}
+        asyncio.run(Confirmations(app)(scope, None, None))
+        return seen[-1]
+
+    listed = (commit_checks.HEADER, "closed-year, other-check,, ")
+    assert confirmed(listed) == frozenset({"closed-year", "other-check"})
+    assert confirmed(("x-other", "closed-year")) == frozenset()
+    assert confirmed() == frozenset()
+
+
 def test_an_address_that_isnt_one_is_outside_every_range():
     """S16.14: a client named by no address (a test client's) reaches only what is open to
     any address."""
@@ -604,6 +718,27 @@ def test_an_address_that_isnt_one_is_outside_every_range():
     assert (status, code, detail) == (404, "not-found", "Not found.")
     starts, _ = _asgi(mw, "/healthz", client=("testclient", 1))
     assert starts[0]["status"] == 200
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#831: a connection with no client address passes the range check; it must fail closed",
+)
+def test_a_connection_with_no_client_address_is_outside_every_range():
+    """S16.14: a connection the server can't place in the allowed ranges (ASGI's `client` is
+    None, as on a Unix socket) is refused as one from outside them; what is open to any address
+    still answers."""
+    from moolakata.middleware import AddressRanges
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = AddressRanges(app, lambda: {"app": ["10.0.0.0/8"]})
+    starts, _ = _asgi(mw, "/healthz", client=None)
+    assert starts[0]["status"] == 200
+    status, code, detail, _ = _refusal(*_asgi(mw, "/ui/api/x", client=None))
+    assert (status, code, detail) == (404, "not-found", "Not found.")
 
 
 @pytest.mark.parametrize(
@@ -655,3 +790,491 @@ def test_a_201_answered_in_parts_names_its_location_once_whole():
     asyncio.run(Created(app)(scope, None, send))
     assert out[0]["headers"] == [(b"location", b"/ui/api/persons/Prsn_1")]
     assert out[1] == {"type": "http.response.body", "body": b'{"id": "Prsn_1"}'}
+
+
+def test_a_response_started_without_headers_still_carries_the_security_headers():
+    """S13.7.7 on every response: an ASGI response start may leave out its headers (the ASGI
+    spec's default is none), and it gets the same headers as one that lists them."""
+    import asyncio
+
+    from moolakata.middleware import APP_CSP, COMMON_HEADERS, SecurityHeaders
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200})
+        await send({"type": "http.response.body", "body": b""})
+
+    out = []
+
+    async def send(message):
+        out.append(message)
+
+    asyncio.run(SecurityHeaders(app, tls=False)({"type": "http"}, None, send))
+    headers = {k.lower(): v for k, v in out[0]["headers"]}
+    assert headers == {b"content-security-policy": APP_CSP.encode(), **dict(COMMON_HEADERS)}
+
+
+def test_a_websocket_from_outside_the_ranges_never_reaches_the_app():
+    """S16.14 holds for every connection to a path it guards, a websocket's as an HTTP
+    request's: from outside the ranges it never reaches the app; from inside it does."""
+    import asyncio
+
+    from moolakata.middleware import AddressRanges
+
+    reached = []
+
+    async def app(scope, receive, send):
+        reached.append(scope["client"][0])
+
+    async def send(message):
+        pass
+
+    mw = AddressRanges(app, lambda: {"app": ["10.0.0.0/8"]})
+    for addr in ("192.0.2.1", "10.0.0.5"):
+        scope = {"type": "websocket", "path": "/ui/api/events", "client": (addr, 1)}
+        asyncio.run(mw(scope, None, send))
+    assert reached == ["10.0.0.5"]
+
+
+def test_a_change_whose_scope_names_no_scheme_is_checked_against_http():
+    """S13.7.4: the app's own origin is the request's scheme and Host, and an ASGI scope that
+    leaves out its scheme is http (the ASGI spec's default)."""
+    import asyncio
+
+    from moolakata.middleware import OriginCheck
+
+    reached = []
+
+    async def app(scope, receive, send):
+        reached.append(True)
+
+    async def send(message):
+        pass
+
+    for origin in ("http://mk.test", "https://mk.test"):
+        headers = [(b"host", b"mk.test"), (b"origin", origin.encode())]
+        scope = {"type": "http", "method": "POST", "path": "/ui/api/x", "headers": headers}
+        asyncio.run(OriginCheck(app)(scope, None, send))
+        assert reached == [True], origin
+
+
+def test_a_statement_sent_by_the_connector_is_held_to_the_imports_size_and_others_to_uploads():
+    """S13.7.6, S16.8: a multipart body to /connector is a statement, held to Settings ›
+    Imports' size; one anywhere else is an upload, held to the upload size."""
+    from moolakata.middleware import BodyLimit
+
+    mw = BodyLimit(None, upload_limit=lambda: 10_000, import_limit=lambda: 30_000)
+    multipart = "multipart/form-data; boundary=x"
+    assert mw.limit_for("/connector/v1/accounts/x/files", multipart) == (30_000, True)
+    assert mw.limit_for("/ui/api/receipts", multipart) == (10_000, True)
+
+
+def test_an_upload_without_a_session_cookie_is_no_ones_whatever_the_lookup_says():
+    """S13.7.6: an upload to /ui/api counts against its signed-in user, and one carrying no
+    session cookie has none: it is refused on its headers, the session lookup never asked."""
+    from moolakata import middleware
+
+    asked = []
+
+    def anyone(token):
+        asked.append(token)
+        return "u1"
+
+    mw = middleware.BodyLimit(_reading_app(), upload_limit=lambda: 10_000, session_user=anyone)
+    status, code, _, _ = _refusal(*_asgi(mw, headers=(UPLOAD, ("content-length", "10"))))
+    assert (status, code, asked) == (401, "not-signed-in", [])
+
+
+def test_a_body_exactly_at_its_limit_is_taken_declared_or_counted():
+    """S13.7.6: a body may be as large as its limit, whether it declares its length or is
+    counted as it arrives; one byte past it is refused for its size."""
+    from moolakata import middleware
+
+    mw = middleware.BodyLimit(_reading_app(), lambda: 10_000, session_user=lambda t: "u1")
+    signed_in = ("cookie", "mk_session=s")
+    for size, expected in ((10_000, 200), (10_001, 413)):
+        parts = [b"x" * 5_000, b"x" * (size - 5_000)]
+        declared = [UPLOAD, signed_in, ("content-length", str(size))]
+        chunked = [UPLOAD, signed_in, ("transfer-encoding", "chunked")]
+        for headers in (declared, chunked):
+            starts, _ = _asgi(mw, headers=headers, body=parts)
+            assert [s["status"] for s in starts] == [expected], (size, headers[-1])
+    assert mw.in_flight == {}
+
+
+def test_a_body_past_64_kb_to_the_api_needs_a_session_and_one_of_64_kb_doesnt():
+    """S13.7.6: any body past 64 KB to the app's API has its session checked on its headers,
+    and so does one whose length isn't a number; one of 64 KB exactly doesn't."""
+    from moolakata import middleware
+
+    mw = middleware.BodyLimit(_reading_app(), lambda: 10_000, session_user=lambda t: None)
+    json = ("content-type", "application/json")
+    starts, _ = _asgi(mw, "/ui/api/x", [json, ("content-length", str(64 * 1024))])
+    assert [s["status"] for s in starts] == [200]
+    for length in (str(64 * 1024 + 1), "12x"):
+        status, code, _, _ = _refusal(*_asgi(mw, "/ui/api/x", [json, ("content-length", length)]))
+        assert (status, code) == (401, "not-signed-in"), length
+
+
+def test_an_upload_holds_its_declared_length_at_once_unless_it_is_counted_as_it_arrives():
+    """S13.7.6: a user's or an address's upload holds the length it declares before the app
+    runs; the connector's and a linked server's key's, and a body of no declared length, hold
+    nothing until their bytes arrive. Either way it holds what it carried once read."""
+    from moolakata import middleware
+
+    held = []
+
+    async def app(scope, receive, send):
+        held.append(dict(mw.in_flight))
+        while (await receive()).get("more_body"):
+            pass
+        held.append(dict(mw.in_flight))
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = middleware.BodyLimit(app, lambda: 10_000, session_user=lambda t: "u1")
+    signed_in = ("cookie", "mk_session=s")
+    sealed = ("content-type", "application/octet-stream")
+    six = [b"x" * 300, b"x" * 300]
+    cases = [
+        ("/ui/api/receipts", [UPLOAD, signed_in, ("content-length", "600")], "user:u1", 600),
+        ("/ui/api/receipts", [UPLOAD, signed_in, ("transfer-encoding", "chunked")], "user:u1", 0),
+        ("/connector/v1/accounts/x/files", [UPLOAD, ("content-length", "600")], "connector", 0),
+        ("/link/v1/receipts", [sealed, ("content-length", "600"), ("mk-link-key", "k1")],
+         "key:k1", 0),
+        ("/link/v1/receipts", [sealed, ("content-length", "600")], "address:10.0.0.5", 600),
+    ]  # fmt: skip
+    for path, headers, who, before in cases:
+        held.clear()
+        starts, _ = _asgi(mw, path, headers, six)
+        assert [s["status"] for s in starts] == [200], who
+        assert held == [{who: before}, {who: 600}], who
+    assert mw.in_flight == {}
+
+
+def test_a_body_longer_than_its_declared_length_holds_what_it_carried():
+    """S13.7.6: an upload counts what has arrived: a body that carries more than it declared
+    holds all it carried, no more."""
+    from moolakata import middleware
+
+    held = []
+
+    async def app(scope, receive, send):
+        while (await receive()).get("more_body"):
+            pass
+        held.append(dict(mw.in_flight))
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = middleware.BodyLimit(app, lambda: 10_000, session_user=lambda t: "u1")
+    headers = [UPLOAD, ("cookie", "mk_session=s"), ("content-length", "500")]
+    _asgi(mw, headers=headers, body=[b"x" * 800])
+    assert held == [{"user:u1": 800}]
+    assert mw.in_flight == {}
+
+
+def test_uploads_exactly_at_a_ceiling_are_taken_and_one_byte_past_refused(monkeypatch):
+    """S13.7.6: a user's uploads in flight may reach their 100 MB and every caller's the
+    server's 256 MB (here smaller), declared or counted as they arrive; one byte past is 429
+    for the user's, 503 for everyone's."""
+    from moolakata import middleware
+
+    monkeypatch.setattr(middleware, "IN_FLIGHT", 1000)
+    monkeypatch.setattr(middleware, "IN_FLIGHT_ALL", 1500)
+    mw = middleware.BodyLimit(_reading_app(), lambda: 10_000, session_user=lambda t: "u1")
+    signed_in = ("cookie", "mk_session=s")
+    for others, past in (({"user:u2": 900}, 503), ({"user:u1": 400}, 429)):
+        for size, expected in ((600, 200), (601, past)):
+            parts = [b"x" * 300, b"x" * (size - 300)]
+            declared = [UPLOAD, signed_in, ("content-length", str(size))]
+            chunked = [UPLOAD, signed_in, ("transfer-encoding", "chunked")]
+            for headers in (declared, chunked):
+                mw.in_flight = dict(others)
+                starts, _ = _asgi(mw, headers=headers, body=parts)
+                assert [s["status"] for s in starts] == [expected], (others, size, headers[-1])
+                assert mw.in_flight == others
+
+
+def test_an_upload_past_its_users_share_as_it_arrives_is_told_to_wait():
+    """S13.7.6: a body counted as it arrives that takes its user past their uploads in flight
+    is refused before the app answers, as one declared past them is: 429, its code and words,
+    and when to try again."""
+    from moolakata import middleware
+
+    mw = middleware.BodyLimit(_reading_app(), lambda: 10_000, session_user=lambda t: "u1")
+    mw.in_flight = {"user:u1": middleware.IN_FLIGHT - 500}
+    headers = [UPLOAD, ("cookie", "mk_session=s"), ("transfer-encoding", "chunked")]
+    status, code, detail, sent = _refusal(*_asgi(mw, headers=headers, body=[b"x" * 501]))
+    assert (status, code) == (429, "uploads-in-flight")
+    assert detail == "More than 100 MB of uploads are arriving at once. Wait for them to finish."
+    assert {k.lower(): v for k, v in sent.items()}[b"retry-after"] == b"10"
+    assert mw.in_flight == {"user:u1": middleware.IN_FLIGHT - 500}
+
+
+def test_an_upload_within_its_declared_length_is_never_refused_for_what_arrives_after_it(
+    monkeypatch,
+):
+    """S13.7.6: what an upload declares is held for it before the app runs; while it reads no
+    more than that, others' uploads arriving meanwhile never refuse it."""
+    from moolakata import middleware
+
+    monkeypatch.setattr(middleware, "IN_FLIGHT", 1000)
+    monkeypatch.setattr(middleware, "IN_FLIGHT_ALL", 1500)
+
+    async def app(scope, receive, send):
+        mw.in_flight["user:u2"] = 1000  # another user's upload, counted as it arrives
+        while (await receive()).get("more_body"):
+            pass
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = middleware.BodyLimit(app, lambda: 10_000, session_user=lambda t: "u1")
+    headers = [UPLOAD, ("cookie", "mk_session=s"), ("content-length", "600")]
+    starts, _ = _asgi(mw, headers=headers, body=[b"x" * 300, b"x" * 300])
+    assert [s["status"] for s in starts] == [200]
+    assert mw.in_flight == {"user:u2": 1000}
+
+
+def test_two_uploads_of_one_user_at_once_each_let_go_only_what_it_held():
+    """S13.7.6: one user's uploads in flight are counted together, and each that ends lets go
+    of what it held alone, whichever ends first: the other's share stays held until it ends,
+    and nothing is left once both have."""
+    import asyncio
+
+    from moolakata import middleware
+
+    def scope(headers):
+        encoded = [(k.encode(), v.encode()) for k, v in headers]
+        return {"type": "http", "method": "POST", "path": "/ui/api/receipts",
+                "client": ("10.0.0.5", 1), "headers": encoded}  # fmt: skip
+
+    def body(parts):
+        parts = list(parts)
+
+        async def receive():
+            part = parts.pop(0) if parts else b""
+            return {"type": "http.request", "body": part, "more_body": bool(parts)}
+
+        return receive
+
+    statuses = []
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            statuses.append(message["status"])
+
+    signed_in = ("cookie", "mk_session=s")
+    chunked = [UPLOAD, signed_in, ("transfer-encoding", "chunked")]
+    held = []
+
+    def outer_app(inner_headers, inner_body):
+        inner = []
+
+        async def app(scope_, receive, send_):
+            if not inner:
+                # The other upload runs whole while this one is in flight, its body unread.
+                inner.append(True)
+                await mw(scope(inner_headers), body(inner_body), send)
+                held.append(dict(mw.in_flight))
+            while (await receive()).get("more_body"):
+                pass
+            await send_({"type": "http.response.start", "status": 200, "headers": []})
+            await send_({"type": "http.response.body", "body": b""})
+
+        return app
+
+    cases = [
+        # Neither held anything before its bytes arrived: the first to end lets go of all.
+        (chunked, [b"x" * 300], chunked, [b"x" * 300], {}),
+        (chunked, [b""], chunked, [b"x" * 300], {}),
+        # The outer one's declared byte stays held after the inner one ends.
+        ([UPLOAD, signed_in, ("content-length", "1")], [b"x"],
+         [UPLOAD, signed_in, ("content-length", "600")], [b"x" * 600], {"user:u1": 1}),
+    ]  # fmt: skip
+    for outer, outer_body, inner, inner_body, between in cases:
+        mw = middleware.BodyLimit(
+            outer_app(inner, inner_body), lambda: 10_000, session_user=lambda t: "u1"
+        )
+        statuses.clear()
+        held.clear()
+        asyncio.run(mw(scope(outer), body(outer_body), send))
+        assert statuses == [200, 200] and held == [between], (outer_body, inner_body)
+        assert mw.in_flight == {}, (outer_body, inner_body)
+
+
+def test_a_signed_in_requests_log_line_names_its_user(admin_client, server, caplog):
+    """S13.7.9: a request's log line is its route, outcome and user id; a signed-in caller's
+    request names the user it was made as."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.users import User
+
+    with server.db.read(unscoped="test") as s:
+        admin = s.scalar(select(User.id).where(User.username == "admin"))
+    with caplog.at_level("INFO", logger="moolakata.access"):
+        assert admin_client.get("/ui/api/session").status_code == 200
+    [line] = [r.getMessage() for r in caplog.records if r.name == "moolakata.access"]
+    assert line.split()[:4] == ["GET", "/ui/api/session", "200", admin]
+
+
+def _cookie(token, app_headers=((b"content-type", b"application/json"),)):
+    """One response through SessionCookie with the route having asked for `token` (None: no
+    change): the response's headers, and its Set-Cookie split into the cookie's name and
+    value and its attributes, whose names (and SameSite's value) a browser reads in any case
+    (RFC 6265 §5.2)."""
+    import asyncio
+
+    from moolakata.middleware import SessionCookie
+
+    async def app(scope, receive, send):
+        if token is not None:
+            scope["state"]["set_cookie"] = token
+        await send({"type": "http.response.start", "status": 200, "headers": list(app_headers)})
+        await send({"type": "http.response.body", "body": b""})
+
+    out = []
+
+    async def send(message):
+        out.append(message)
+
+    scope = {"type": "http", "path": "/ui/api/session", "state": {}}
+    asyncio.run(SessionCookie(app, max_age=lambda: 2_592_000)(scope, None, send))
+    headers = [(k.lower(), v) for k, v in out[0]["headers"]]
+    cookies = [v.decode() for k, v in headers if k == b"set-cookie"]
+    if not cookies:
+        return headers, None, None
+    [cookie] = cookies
+    first, *rest = cookie.split("; ")
+    attributes = {}
+    for part in rest:
+        name, _, value = part.partition("=")
+        attributes[name.lower()] = value.lower() if name.lower() == "samesite" else value
+    return headers, first, attributes
+
+
+def test_a_session_cookie_is_http_only_secure_strict_and_kept_to_ui_for_its_lifetime():
+    """S13.7.1: the cookie a sign-in sets is `mk_session`, HttpOnly, Secure, SameSite=Strict,
+    Path=/ui, its Max-Age the absolute lifetime; set beside the response's own headers."""
+    headers, first, attributes = _cookie("tok")
+    assert first == "mk_session=tok"
+    assert attributes == {
+        "path": "/ui",
+        "max-age": "2592000",
+        "httponly": "",
+        "secure": "",
+        "samesite": "strict",
+    }
+    assert headers[0] == (b"content-type", b"application/json")
+    assert _cookie(None) == ([(b"content-type", b"application/json")], None, None)
+
+
+def test_signing_out_clears_the_session_cookie_where_it_was_set():
+    """S13.7.1: signing out sends the same cookie, `mk_session` at Path=/ui, empty and gone at
+    once, so the browser drops the one it holds (a cookie's name and path are matched
+    exactly)."""
+    headers, first, attributes = _cookie("")
+    assert first == "mk_session="
+    assert attributes == {
+        "path": "/ui",
+        "max-age": "0",
+        "httponly": "",
+        "secure": "",
+        "samesite": "strict",
+    }
+    assert headers[0] == (b"content-type", b"application/json")
+
+
+def test_a_websocket_to_a_locked_server_never_reaches_the_app():
+    """S13.6 holds for every connection: while the server is locked, a websocket to what
+    isn't open never reaches the app; once open, it does."""
+    import asyncio
+
+    from moolakata.middleware import Locked
+
+    reached = []
+
+    async def app(scope, receive, send):
+        reached.append(scope["path"])
+
+    async def send(message):
+        pass
+
+    for state in ("locked", "starting", None):
+        scope = {"type": "websocket", "path": "/ui/api/events"}
+        asyncio.run(Locked(app, lambda state=state: state)(scope, None, send))
+    assert reached == ["/ui/api/events"]
+
+
+def test_a_records_location_is_its_lists_path_and_id_with_or_without_a_trailing_slash():
+    """S13.8.4: a 201's Location is worked out from the path it was posted to, the same
+    whether that path ends in a slash or not."""
+    from moolakata.middleware import location_of
+
+    made = b'{"id": "Prsn_1"}'
+    assert location_of("/ui/api/persons/", made) == "/ui/api/persons/Prsn_1"
+    book = b'{"id": "TxBk_1", "filings": []}'
+    assert location_of("/ui/api/tax-books/TxBk_1/filings/", book) == "/ui/api/tax-books/TxBk_1"
+    assert location_of("/ui/api/rules/", b'{"items": []}') == "/ui/api/rules"
+
+
+def test_an_answer_naming_no_record_by_its_id_gets_its_lists_location():
+    """S13.8.4: a 201 whose answer names no record by an id (none, an empty one, one that
+    isn't text, or an answer that isn't an object) is read at its list."""
+    from moolakata.middleware import location_of
+
+    for body in (b"", b"[]", b'{"id": ""}', b'{"id": 5}', b'{"id": true}', b"not json"):
+        assert location_of("/ui/api/rules", body) == "/ui/api/rules", body
+
+
+def _created(*messages, readers=("/ui/api/persons/[^/]+",)):
+    """The messages a 201 of the given ones becomes through Created, for a POST to persons."""
+    import asyncio
+    import re
+    from types import SimpleNamespace
+
+    from moolakata.middleware import Created
+
+    async def app(scope, receive, send):
+        for m in messages:
+            await send(m)
+
+    out = []
+
+    async def send(message):
+        out.append(message)
+
+    served = SimpleNamespace(state=SimpleNamespace(api_readers=[re.compile(r) for r in readers]))
+    scope = {"type": "http", "method": "POST", "path": "/ui/api/persons", "app": served}
+    asyncio.run(Created(app)(scope, None, send))
+    return out
+
+
+def test_a_201_started_without_headers_or_ended_without_a_body_part_still_names_its_location():
+    """S13.8.4 on every 201: an ASGI response start may leave out its headers and a body part
+    its bytes (the ASGI spec's defaults are none and empty); the Location is worked out from
+    the body as sent."""
+    out = _created(
+        {"type": "http.response.start", "status": 201},
+        {"type": "http.response.body", "body": b'{"id": "Prsn_1"}', "more_body": True},
+        {"type": "http.response.body"},
+    )
+    assert out == [
+        {
+            "type": "http.response.start",
+            "status": 201,
+            "headers": [(b"location", b"/ui/api/persons/Prsn_1")],
+        },
+        {"type": "http.response.body", "body": b'{"id": "Prsn_1"}'},
+    ]
+
+
+def test_a_201_keeps_its_own_headers_beside_the_location_it_is_given():
+    """S13.8.4: the Location is added to a 201's headers, never in place of them."""
+    out = _created(
+        {"type": "http.response.start", "status": 201,
+         "headers": [(b"content-type", b"application/json")]},
+        {"type": "http.response.body", "body": b'{"id": "Prsn_1"}'},
+    )  # fmt: skip
+    assert out[0]["headers"] == [
+        (b"content-type", b"application/json"),
+        (b"location", b"/ui/api/persons/Prsn_1"),
+    ]

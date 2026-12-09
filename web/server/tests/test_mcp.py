@@ -131,7 +131,8 @@ def test_a_chosen_items_token_reads_only_its_items(server, jane, agent):
     assert call(agent, secret, "list_transactions")["structuredContent"]["result"] == []
     assert call(agent, secret, "list_transactions", account_id=b["id"])["isError"]
     whole = call(agent, secret, "list_budgets")
-    assert whole["isError"] and "chosen" in whole["content"][0]["text"]
+    said = "This token reads only its chosen accounts and portfolios."
+    assert whole == {"content": [{"type": "text", "text": said}], "isError": True}
 
 
 def test_the_endpoint_refuses_without_a_live_token_or_from_a_web_page(server, jane, agent):
@@ -156,6 +157,11 @@ def test_calls_are_limited_to_60_a_minute_per_token(server, jane, agent, monkeyp
         assert rpc(agent, secret, "ping").status_code == 200
     r = rpc(agent, secret, "ping")
     assert r.status_code == 429 and r.headers["retry-after"]
+    # The assistant is told why, in the words it can pass on.
+    assert (r.json()["code"], r.json()["detail"]) == (
+        "rate-limited",
+        "Too many calls. Try again in a moment.",
+    )
     assert rpc(agent, token(jane, name="Another"), "ping").status_code == 200
 
 
@@ -180,18 +186,25 @@ def test_tool_names_and_arguments_are_snake_case():
 
 
 @pytest.mark.parametrize(
-    "method, params",
+    "method, params, said",
     [
-        ("initialize", [1]),
-        ("tools/call", [1]),
-        ("tools/call", "list_accounts"),
-        ("tools/call", {"name": ["list_accounts"]}),
-        ("tools/call", {"name": "list_accounts", "arguments": [{"a": 1}]}),
-        ("tools/call", {"name": "list_accounts", "arguments": "x"}),
+        ("initialize", [1], "params is an object."),
+        ("tools/call", [1], "params is an object."),
+        ("tools/call", "list_accounts", "params is an object."),
+        ("tools/call", {"name": ["list_accounts"]}, "No tool ['list_accounts']."),
+        (
+            "tools/call",
+            {"name": "list_accounts", "arguments": [{"a": 1}]},
+            "arguments is an object.",
+        ),
+        ("tools/call", {"name": "list_accounts", "arguments": "x"}, "arguments is an object."),
     ],
 )
-def test_params_name_or_arguments_of_the_wrong_type_are_invalid_params(jane, agent, method, params):
-    """JSON-RPC's -32602 for params, a tool's name or its arguments not of their type (S10.9.6)."""
+def test_params_name_or_arguments_of_the_wrong_type_are_invalid_params(
+    jane, agent, method, params, said
+):
+    """JSON-RPC's -32602 for params, a tool's name or its arguments not of their type, saying
+    which (S10.9.6)."""
     secret = token(jane)
     r = agent.post(
         "/mcp",
@@ -199,7 +212,7 @@ def test_params_name_or_arguments_of_the_wrong_type_are_invalid_params(jane, age
         headers={"Authorization": f"Bearer {secret}"},
     )
     assert r.status_code == 200, r.text
-    assert r.json()["error"]["code"] == -32602
+    assert r.json()["error"] == {"code": -32602, "message": said}
 
 
 def _made(r) -> dict:
@@ -290,6 +303,23 @@ def test_a_tools_arguments_are_checked_against_its_schema(jane, agent, name, arg
     assert out == {"content": [{"type": "text", "text": said}], "isError": True}
 
 
+def test_an_argument_exactly_at_its_bound_is_taken(jane, agent):
+    """S10.9.5: at most 500 transactions, and a string of at most 200 characters; the bounds
+    themselves are taken, as the schema's minimum and maximum say."""
+    secret = token(jane)
+    for args in ({"limit": 1}, {"limit": 500}, {"payee": "x" * 200}):
+        out = call(agent, secret, "list_transactions", **args)
+        assert out["isError"] is False, (args, out)
+
+
+def test_a_call_from_the_servers_own_origin_is_answered_and_from_another_refused(jane, agent):
+    """S10.9.6: only an Origin naming another site is refused; the server's own (its scheme
+    and host) is answered, and the same host under another scheme is another site."""
+    secret = token(jane)
+    assert rpc(agent, secret, "ping", Origin="https://mk.test").json()["result"] == {}
+    assert rpc(agent, secret, "ping", Origin="http://mk.test").status_code == 403
+
+
 def test_a_date_not_of_its_form_is_refused_where_a_tool_reads_it():
     """A date the schema let through (checked there too) is still refused where it is read."""
     from moolakata.errors import Problem
@@ -297,7 +327,8 @@ def test_a_date_not_of_its_form_is_refused_where_a_tool_reads_it():
     assert mcp._date(None) is None and mcp._date("") is None
     with pytest.raises(Problem) as e:
         mcp._date("14/10/2026")
-    assert (e.value.code, e.value.detail) == (
+    assert (e.value.status, e.value.code, e.value.detail) == (
+        422,
         "date-invalid",
         "'14/10/2026' is not a date such as 2026-10-14.",
     )
@@ -324,3 +355,282 @@ def test_a_body_not_json_or_not_one_request_is_a_parse_or_request_error(jane, ag
         }
     r = agent.post("/mcp", json={"jsonrpc": "2.0", "method": "ping"}, headers=headers)
     assert r.status_code == 202 and r.content == b""
+
+
+def test_the_tools_are_s10_9_5s_with_their_arguments_and_the_whole_households_marked(jane, agent):
+    """S10.9.5: the twelve tools, each listed under its own name with its arguments; those about
+    the whole household (budgets, gifts, giving, taxes) are marked, and only they, so a
+    chosen-items token is refused them. The table is built at import (`tool`)."""
+    from moolakata.mcp import TOOLS, Tool
+
+    assert list(TOOLS) == [
+        "list_accounts",
+        "get_account_holdings",
+        "list_transactions",
+        "list_positions",
+        "list_portfolios",
+        "get_portfolio",
+        "list_budgets",
+        "get_budget_month",
+        "list_upcoming_gifts",
+        "get_giving",
+        "list_tax_books",
+        "get_tax_panels",
+    ]
+    assert [name for name, t in TOOLS.items() if t.name != name] == []
+    assert {name for name, t in TOOLS.items() if t.whole} == {
+        "list_budgets",
+        "get_budget_month",
+        "list_upcoming_gifts",
+        "get_giving",
+        "list_tax_books",
+        "get_tax_panels",
+    }
+    for t in TOOLS.values():
+        assert isinstance(t.description, str) and t.description, t.name
+        assert isinstance(t.params, dict) and isinstance(t.required, list), t.name
+        assert set(t.required) <= set(t.params) and callable(t.run), t.name
+    # A tool without arguments takes none; one with them, each of its own type.
+    assert TOOLS["list_accounts"] == Tool(
+        "list_accounts",
+        "Every account the token reads: its type, balance and 30-day change.",
+        {},
+        [],
+        mcp._list_accounts,
+        False,
+    )
+    assert TOOLS["get_account_holdings"] == Tool(
+        "get_account_holdings",
+        "What an investing account holds: each instrument's quantity, value, cost and gain.",
+        {"account_id": {"type": "string"}},
+        ["account_id"],
+        mcp._holdings,
+        False,
+    )
+    tools = rpc(agent, token(jane), "tools/list").json()["result"]["tools"]
+    assert tools[:2] == [
+        {
+            "name": "list_accounts",
+            "description": "Every account the token reads: its type, balance and 30-day change.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": False,
+            },
+            "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        },
+        {
+            "name": "get_account_holdings",
+            "description": (
+                "What an investing account holds: each instrument's quantity, value, cost and gain."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {"account_id": {"type": "string"}},
+                "required": ["account_id"],
+                "additionalProperties": False,
+            },
+            "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        },
+    ]
+
+
+def test_an_account_outside_a_chosen_items_token_is_refused_saying_so(server, jane, agent):
+    """S10.9.5: a chosen-items token reads only its accounts; asked for another's holdings or
+    transactions, the tool says why."""
+    a = new_account(jane, name="Chosen", type="brokerage")
+    b = new_account(jane, name="Other", type="brokerage")
+    secret = token(jane, scope="chosen", items=[{"kind": "account", "id": a["id"]}])
+    said = {"content": [{"type": "text", "text": "This token doesn't read that account."}]}
+    for name, args in (
+        ("get_account_holdings", {"account_id": b["id"]}),
+        ("list_transactions", {"account_id": b["id"]}),
+    ):
+        assert call(agent, secret, name, **args) == {**said, "isError": True}, name
+    assert not call(agent, secret, "get_account_holdings", account_id=a["id"])["isError"]
+
+
+def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer_one(server, jane):
+    """An account or portfolio a chosen-items token doesn't read is not found to it, as the
+    screens answer one the user doesn't read (404, `not-found`): it isn't told the item is
+    there. Everything else it reads, and a token for everything reads all."""
+    from moolakata.errors import Problem
+
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    acct = new_account(john, name="John's own", type="brokerage")
+    port = _made(make(john, "Portf", name="His", accountIds=[acct["id"]], benchmark="60-40"))
+    screens = [
+        jane.get(f"/ui/api/accounts/{acct['id']}/holdings"),
+        jane.get(f"/ui/api/portfolios/{port['id']}"),
+    ]
+    assert [(r.status_code, r.json()["code"]) for r in screens] == [(404, "not-found")] * 2
+
+    w = mcp.Who(token=None, caller=None, chosen={"account": {"Acct_a"}, "portfolio": {"Portf_a"}})
+    with pytest.raises(Problem) as account:
+        mcp._account_ok(w, "Acct_b")
+    with pytest.raises(Problem) as portfolio:
+        mcp._portfolio_ok(w, "Portf_b")
+    assert [(e.value.status, e.value.code, e.value.detail) for e in (account, portfolio)] == [
+        (404, "not-found", "This token doesn't read that account."),
+        (404, "not-found", "This token doesn't read that portfolio."),
+    ]
+    mcp._account_ok(w, "Acct_a")
+    mcp._portfolio_ok(w, "Portf_a")
+    everything = mcp.Who(token=None, caller=None, chosen=None)
+    mcp._account_ok(everything, "Acct_b")
+    mcp._portfolio_ok(everything, "Portf_b")
+
+
+def test_a_chosen_items_tokens_positions_are_its_accounts_open_and_closed_rows(jane, agent):
+    """S10.9.5: a chosen-items token's positions, open and closed, are those of its accounts,
+    as the Positions screen shows them; a position's row names its account (`accountId`)."""
+    from test_positions import trade
+
+    a = new_account(jane, name="Chosen", type="brokerage")
+    b = new_account(jane, name="Other", type="brokerage")
+    for acct in (a, b):
+        trade(jane, acct["id"], "2026-01-05", "buy", "10", "100")
+        trade(jane, acct["id"], "2026-02-05", "sell", "4", "110")
+    screen = jane.get("/ui/api/positions").json()
+    assert sorted(r["accountId"] for r in screen["open"]) == sorted([a["id"], b["id"]])
+    secret = token(jane, scope="chosen", items=[{"kind": "account", "id": a["id"]}])
+    out = call(agent, secret, "list_positions")["structuredContent"]["result"]
+    for rows in ("open", "closed"):
+        mine = [r for r in screen[rows] if r["accountId"] == a["id"]]
+        assert len(mine) == 1, rows
+        assert [(r["accountId"], r["symbol"]) for r in out[rows]] == [
+            (r["accountId"], r["symbol"]) for r in mine
+        ], rows
+
+
+def test_without_a_bearer_token_a_call_is_refused_saying_what_is_needed(server, jane, agent):
+    """S10.9.1, S10.9.6: the token is sent as a bearer token (RFC 6750): without one, or with a
+    live token under another scheme, the call is refused with a bearer challenge and words
+    that say where a token comes from."""
+    secret = token(jane)
+    for auth in (None, f"Digest {secret}"):  # "Digest " is as long as "Bearer "
+        r = agent.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers={"Authorization": auth} if auth else {},
+        )
+        assert r.status_code == 401, auth
+        assert r.headers["www-authenticate"] == 'Bearer realm="MoolaKata MCP"'
+        assert (r.json()["code"], r.json()["detail"]) == (
+            "token-refused",
+            "An access token from Profile › Access tokens is needed, as a bearer token.",
+        )
+    assert rpc(agent, secret, "ping").status_code == 200
+
+
+def test_every_answer_is_a_json_rpc_2_0_response_with_its_requests_id(jane, agent):
+    """S10.9.6: JSON-RPC 2.0, whose response names its version and carries the request's id,
+    a number or a string, beside the result."""
+    secret = token(jane)
+    for id_ in (7, "call-1"):
+        r = rpc(agent, secret, "ping", id_=id_)
+        assert r.json() == {"jsonrpc": "2.0", "id": id_, "result": {}}
+
+
+def test_a_tokens_caller_is_never_an_admin_even_on_an_admins_token(server, admin_client):
+    """S10.9.3: Settings and other users' data are never reached through a token, so its
+    caller is the token's user without a session and without an admin's rights, though the
+    user is an admin."""
+    from starlette.requests import Request
+
+    secret = token(admin_client)
+    header = f"Bearer {secret}".encode()
+    w = mcp._who(server, Request({"type": "http", "headers": [(b"authorization", header)]}))
+    assert w.caller.user.username == "admin"
+    assert (w.caller.session, w.caller.admin) == (None, False)
+    assert w.caller.admin is False  # a bool, as a session's caller has it
+    assert w.chosen is None
+
+
+def test_a_tools_answer_is_its_result_as_exact_json_text_and_not_an_error(jane, agent):
+    """MCP's tools/call result: the answer as JSON text, for a client that reads only text,
+    its numbers exact (S13.8.2: a balance is `0.00`, never a float), beside the structured
+    content and `isError` false."""
+    from decimal import Decimal
+
+    from moolakata import exactjson
+
+    new_account(jane, name="Everyday checking", type="checking")
+    out = call(agent, token(jane), "list_accounts")
+    assert set(out) == {"content", "structuredContent", "isError"} and out["isError"] is False
+    (text,) = out["content"]
+    assert set(text) == {"type", "text"} and text["type"] == "text"
+    assert '"balance": 0.00' in text["text"]
+    (row,) = exactjson.loads(text["text"])
+    assert (row["name"], row["balance"]) == ("Everyday checking", Decimal("0.00"))
+    assert [r["id"] for r in out["structuredContent"]["result"]] == [row["id"]]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "mutation bug (#823): structuredContent carries a Decimal as its internal mark,"
+        " not a number"
+    ),
+)
+def test_a_tools_structured_content_is_the_same_exact_json_as_its_text(jane, agent):
+    """S13.8.2: MCP's JSON goes through the exact encoder, so the structured content holds the
+    text's own value, a balance the number `0.00`, never the encoder's internal mark."""
+    from moolakata import exactjson
+
+    new_account(jane, name="Everyday checking", type="checking")
+    r = rpc(agent, token(jane), "tools/call", {"name": "list_accounts", "arguments": {}})
+    assert b"\\u0000" not in r.content
+    out = exactjson.loads(r.content)["result"]
+    assert out["structuredContent"]["result"] == exactjson.loads(out["content"][0]["text"])
+
+
+def test_a_call_without_arguments_takes_none(jane, agent):
+    """MCP: a tools/call's `arguments` may be left out; the tool then runs with none."""
+    secret = token(jane)
+    new_account(jane, name="Everyday checking", type="checking")
+    r = rpc(agent, secret, "tools/call", {"name": "list_accounts"})
+    assert r.status_code == 200, r.text
+    out = r.json()["result"]
+    assert not out["isError"], out
+    assert [x["name"] for x in out["structuredContent"]["result"]] == ["Everyday checking"]
+
+
+def test_a_call_missing_several_arguments_is_told_each_it_needs(jane, agent, monkeypatch):
+    """S10.9.5: the tool's error names every argument it needs that the call left out, in its
+    order, as it names those it takes. No tool needs two today, so one is added here."""
+    two = mcp.Tool("needs_two", "A tool needing two arguments.", {"a": {"type": "string"},
+                   "b": {"type": "string"}}, ["a", "b"], mcp._list_accounts)  # fmt: skip
+    monkeypatch.setitem(mcp.TOOLS, "needs_two", two)
+    out = call(agent, token(jane), "needs_two")
+    assert out == {"content": [{"type": "text", "text": "needs_two needs a, b."}], "isError": True}
+
+
+def test_each_call_is_recorded_in_activity_as_the_users_own_through_mcp(server, jane, agent):
+    """S10.9.4, S10.8: each call is recorded in Activity under the token's name, done by the
+    token's user and theirs (the entry's owner), through MCP rather than a screen."""
+    import json
+
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    call(agent, token(jane), "list_accounts")
+    (item,) = [e for e in jane.get("/ui/api/activity").json()["items"] if e["kind"] == "mcp.called"]
+    assert {k: item[k] for k in ("actorId", "actorName", "via", "text")} == {
+        "actorId": me,
+        "actorName": "Jane",
+        "via": "mcp",
+        "text": "Jane's access token Claude read list accounts",
+    }
+    with server.db.tx(unscoped="test") as s:
+        (a,) = s.scalars(select(Activity).where(Activity.kind == "mcp.called")).all()
+        assert (a.actorId, a.ownerId, a.via, json.loads(a.detail)) == (
+            me,
+            me,
+            "mcp",
+            {"name": "Claude", "tool": "list_accounts"},
+        )
