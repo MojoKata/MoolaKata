@@ -1,7 +1,8 @@
 """A trade's lots and a sale's picks as the transactions API reads them (requirements S2.2,
-S2.3): only a sale lists the lots picked for it, in the order they were picked, and a trade's
-live lots come oldest first, then in the order made, however the database returns the rows it
-isn't asked to order (SQLite's reverse_unordered_selects)."""
+S2.3, S7.9.3): a sale lists the lots picked for it and a gift of shares the lot it gave, each
+in the order picked, and a trade's live lots come oldest first, then in the order made,
+however the database returns the rows it isn't asked to order (SQLite's
+reverse_unordered_selects)."""
 
 import datetime as dt
 from decimal import Decimal as D
@@ -42,10 +43,10 @@ def in_both_orders(s, read):
     return got
 
 
-def test_only_a_sale_lists_its_picks_in_the_order_picked(server, jane):
+def test_a_sale_and_a_gift_of_shares_list_their_lots_in_the_order_picked(server, jane):
     """S2.3: a sale's picks are listed in the order they were made (the later lot picked
-    first here); a gift of shares from a lot (S9.6) takes that lot by a pick of its own but is
-    no sale, so it lists none."""
+    first here); a gift of shares from a lot (S7.9.3) lists the lot it gave, as a sale lists
+    its picks (#863 item 2). A buy lists none."""
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
     trade(jane, brk, "2024-01-05", "buy", "10", "100")
     trade(jane, brk, "2026-06-05", "buy", "10", "300")
@@ -63,7 +64,7 @@ def test_only_a_sale_lists_its_picks_in_the_order_picked(server, jane):
            fromAccountId=brk, lotId=first, quantity="2", amount="700")  # fmt: skip
     me = jane.get("/ui/api/session").json()["user"]["id"]
     with server.db.read(user=me) as s:
-        kinds = ("sell", "transfer-out")
+        kinds = ("buy", "sell", "transfer-out")
         rows = list(s.scalars(select(Transaction).where(Transaction.accountId == brk,
                                                         Transaction.kind.in_(kinds))))  # fmt: skip
         got = in_both_orders(
@@ -73,7 +74,12 @@ def test_only_a_sale_lists_its_picks_in_the_order_picked(server, jane):
                 for t in T.shape(s, me, rows, {brk: access.OWNER})
             ),
         )
-    picked = [("sell", [(second, D(3)), (first, D(1))]), ("transfer-out", [])]
+    picked = [
+        ("buy", []),
+        ("buy", []),
+        ("sell", [(second, D(3)), (first, D(1))]),
+        ("transfer-out", [(first, D(2))]),
+    ]
     assert got == [picked, picked]
 
 

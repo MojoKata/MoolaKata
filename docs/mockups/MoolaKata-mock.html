@@ -745,6 +745,8 @@ const TX = [
   { d: '2026-09-30', acct: 'Blue Cash Preferred', payee: 'SQ *BLUE BOTTLE', cat: null, amt: -7.5 },
   { d: '2026-09-29', acct: 'Everyday Checking', payee: 'Venmo — J. Doe', cat: null, amt: -120.0 },
   { d: '2026-09-28', acct: 'Cold storage', payee: 'Received bitcoin', cat: null, amt: 0, offChain: true },
+  // Shares given to the donor-advised fund (S7.9.3): its transaction lists the lot it gave.
+  { d: '2026-03-12', acct: 'Individual Brokerage', payee: 'Doe Giving Fund', trade: '25 VTI', amt: 0, pairNote: 'transfer with Doe Giving Fund', dlg: 'editTxGiven' },
 ];
 const BUDGET = [
   { cat: 'Housing', plan: 3200, act: 2599.09 }, { cat: 'Food', plan: 1100, act: 1112.4, moved: 40, other: 'Entertainment' },
@@ -3029,6 +3031,12 @@ DIALOGS.editTxReinvested = () => {
   const why = 'This came with the reinvestment of SCHD on Oct 8, 2026: change that, and this changes with it.';
   return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('10/08/2026'))}${field('Kind', readVal('Dividend', { select: true }))}</div><div class="row">${field('Amount', readVal('62.40'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save', note: REINVEST_DELETE };
 };
+// S2.3, S7.9.3: a gift of shares lists the lot it gave, as a sale lists its picks, to read:
+// the donation names it.
+DIALOGS.editTxGiven = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-03-12', '', 'date'))}${field('Kind', sel(['Shares transferred in', 'Shares transferred out'], 'Shares transferred out'))}</div><div class="row">${field('Symbol', readVal('VTI'))}${field('Quantity', inp('25', '', 'quantity', 'shares'))}${field('Price', inp(''))}</div>
+  <fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="color:var(--fg-dim)">Lots given</legend>
+  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Given</th></tr></thead><tbody><tr><td>2021-03-15</td><td class="num">40</td><td class="num">${money(7684.0)}</td><td>long</td><td class="num">25</td></tr></tbody></table></fieldset>
+  <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save' });
 // S2.3: a change that drops a sale's pick asks first.
 DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks first:<ol class="asks"><li>The sale of 10 VTI on Mar 2, 2026 picks lots of this trade: its picks go, and it takes its lots first in, first out.</li></ol></div></div>${DIALOGS.transferIn().body}`, ok: 'Save Anyway' });
 // S12.15.5: a record changed since the dialog read it: nothing saved.
@@ -3970,6 +3978,7 @@ const HELP_ALIAS = {
   editTxReinvest: 'editTx',
   editTxReinvested: 'editTx',
   editTxPicks: 'editTx',
+  editTxGiven: 'editTx',
   editTxStale: 'editTx',
   editTxDiscard: 'editTx',
   settingsDiscard: 'settings',
@@ -4459,6 +4468,7 @@ const MOCK_DIALOGS= [
   ['editTxReinvest', 'A reinvested dividend typed (its income with it)'],
   ['editTxReinvested', 'A reinvested dividend’s income (its figures fixed)'],
   ['editTxPicks', 'Lots typed again drop a sale’s pick (asks first)'],
+  ['editTxGiven', 'Shares given to a fund (the lot it gave, to read)'],
   ['editTxStale', 'A save refused: changed meanwhile (in the bar under the title)'],
   ['editTxRefused', 'A save refused for reasons no field shows (a long message: it scrolls, Copy)'],
   ['editTxDiscard', 'Save your changes? (leaving a dialog)'],

@@ -36,7 +36,9 @@
    again as fewer lots) or leaves it less than was picked asks first, naming the sale;
    confirmed, the sale's picks go and it takes its lots by its method. The method in force at the sale is recorded on it, however the sale arrives
    (typed, imported or synced); changing an account's method applies to the sales after the
-   change, and the wash sales are worked out again (S3.8.4).
+   change, and the wash sales are worked out again (S3.8.4). A sale's transaction lists its
+   picks (each lot, when it was bought, its basis and how many it took); a gift of shares'
+   (S7.9.3) lists the lot it gave the same way, to read only, since its donation names it.
 4. **Corporate actions**: splits, reverse splits, symbol changes, spin-offs (manual basis
    allocation), mergers (cash and/or stock) and return of capital adjust lots, never history.
    Return of capital is spread over every lot of the holding by quantity, a lot without a basis

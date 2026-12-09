@@ -143,7 +143,8 @@ class TxnOut(Model):
     transferLots: list[TransferLot] | None = None  # a transfer-in's, lot by lot (S2.2)
     leftOutOf: list[str] | None = None  # the budgets it is left out of: on one read alone
     splits: list[SplitOut]
-    picks: list[PickOut] = Field(default_factory=list)  # a sale's lots, picked (S2.3)
+    # A sale's lots, picked (S2.3), or a gift of shares' lots, given (S7.9.3).
+    picks: list[PickOut] = Field(default_factory=list)
     tags: list[str]  # the reader's own, by name
     tagIds: list[str]
     receipts: int
@@ -233,12 +234,12 @@ def shape(
             .order_by(Split.id)
         ):
             splits.setdefault(sp.transactionId, []).append(sp)
+    # A sale's lots picked, and a gift of shares' lots given (S2.3, S7.9.3), in the order picked.
     picked: dict[str, list[LotPick]] = {}
-    sales = [t.id for t in rows if t.kind == "sell"]
-    if sales:
+    if ids_:
         for p in s.scalars(
             select(LotPick)
-            .where(LotPick.saleId.in_(sales), LotPick.deleted == false())
+            .where(LotPick.saleId.in_(ids_), LotPick.deleted == false())
             .order_by(LotPick.id)
         ):
             picked.setdefault(p.saleId, []).append(p)
