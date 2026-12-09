@@ -111,6 +111,7 @@ def ping(call: Call):
         row = s.get(Link, link.id)
         row.lastOkAt = clock.now()
         row.peerVersion = call.header("mk-link-version")
+        row.peerProtocol = call.protocol
     return {"protocol": PROTOCOL, "version": srv.version, "state": link.state}
 
 
@@ -120,7 +121,7 @@ def join(call: Call):
     """A server answering an invitation: signed by its own key, which the code vouches for."""
     from .manage import answer_join
 
-    out = answer_join(call.srv, call.caller.public, call.json())
+    out = answer_join(call.srv, call.caller.public, call.json(), call.protocol)
     if "error" in out:
         raise signing.Refused(*out["error"])
     return {**out, "state": "requested", "version": call.srv.version}
@@ -133,7 +134,9 @@ def exchange(call: Call):
     from .manage import answer_exchange
 
     with answering(call.found.id):
-        return answer_exchange(call.srv, call.found, call.json(), call.header("mk-link-version"))
+        return answer_exchange(
+            call.srv, call.found, call.json(), call.header("mk-link-version"), call.protocol
+        )
 
 
 @router.post("/end")

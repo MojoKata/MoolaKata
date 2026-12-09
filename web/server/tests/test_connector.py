@@ -245,6 +245,7 @@ def test_pairing_takes_the_code_once_and_records_the_keys(server, admin, client)
     assert view["fingerprint"] == keys.short(out["connectorFingerprint"])
     assert view["sealingKey"] == keys.b64(b"\x11" * 32)
     assert view["connectorVersion"] == "0.1.0-test"
+    assert view["connectorProtocol"] == 1, "kept and shown beside its version (#839)"
     # The code worked once.
     again = FakeConnector(server, client).pair(code)
     assert again.status_code == 403 and again.json()["code"] == "code-used"

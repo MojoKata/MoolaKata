@@ -182,7 +182,7 @@ preparer.
    two servers have, and a second join with it is refused. The states and what moves a link
    between them are `docs/link-protocol.md` §4.6.
 7. **Settings › Linked Servers** lists each link: the peer's name and address, its
-   fingerprint, state (invited, requested, pending, active, paused, unreachable, refusing,
+   fingerprint, its MoolaKata version and the link protocol it speaks, state (invited, requested, pending, active, paused, unreachable, refusing,
    refused by *<peer's server name>*, broken, ended; until when a pause lasts, since when it
    is unreachable, and what was refused and why in the state's tooltip), the last pull, and
    what flows each way, with *Pull now*, *Pause* and *End link*. **Unreachable** is a peer

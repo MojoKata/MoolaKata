@@ -66,6 +66,7 @@ class LinkOut(Model):
     address: str | None
     fingerprint: str | None  # four groups of four, to compare
     peerVersion: str | None
+    peerProtocol: int | None = None  # the link protocol it last spoke (link-protocol.md §5.4)
     codeExpiresAt: dt.datetime | None
     lastOkAt: dt.datetime | None
     lastError: str | None
@@ -201,6 +202,7 @@ def _out(s, link: Link, srv=None) -> LinkOut:
         if link.peerKey
         else None,
         peerVersion=link.peerVersion,
+        peerProtocol=link.peerProtocol,
         codeExpiresAt=link.codeExpiresAt if link.state == "invited" else None,
         lastOkAt=link.lastOkAt,
         lastError=link.lastError,

@@ -184,11 +184,12 @@ S10.10.1), used only for gifts.
    this link (S11.9.2.2), which the answering side seals its change to. Before the
    caller's copy has an access key, `copyKey` is absent and the answer carries only the
    change's registry (section 4.4).
-3. The answer carries `{…directory, state, version, have, wantFull, registryOnly, copyKey}`
-   for the other direction, and `change`, the first part of the answering side's change for
-   the caller, when there is one, with `more`, how many parts are still to come (section
-   4.4.3); the caller asks for each with `next`, sending its `have` (the part before's
-   sequence), and each answer carries the part and the `more` after it, until `more` is 0.
+3. The answer carries `{…directory, state, version, protocol, have, wantFull, registryOnly,
+   copyKey}` for the other direction, `protocol` being the one it answers in, and `change`,
+   the first part of the answering side's change for the caller, when there is one, with
+   `more`, how many parts are still to come (section 4.4.3); the caller asks for each with
+   `next`, sending its `have` (the part before's sequence), and each answer carries the part
+   and the `more` after it, until `more` is 0.
    A `next` whose `have` isn't the part before is answered with no change, and the caller's
    next exchange starts again from its `have`.
 4. The caller then makes its own change for the answering side, from the `have`, `wantFull` and
@@ -364,7 +365,9 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    kept in the linked copy but not shown, and the window notes that a newer MoolaKata on the
    other side shares something this one can't show yet.
 4. Each server shows the peer's MoolaKata version (from `MK-Link-Version`, and the `version`
-   of the peer's signed answers) in Settings › Linked servers.
+   of the peer's signed answers) in Settings › Linked servers, and beside it the protocol the
+   peer last spoke (from its `hello` when this side joins, its calls' `MK-Link-Protocol`, and
+   the `protocol` its `exchange` answers name).
 5. **The copy follows the sender's release** (S11.10). Each change names the sender's release
    and schema revision (`release`, section 4.4). The receiver draws and migrates the copy with
    a worker running that release, installed from the release's bundle on GitHub (S17.10.2),

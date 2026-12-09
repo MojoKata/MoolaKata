@@ -301,7 +301,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
     live = Link(id=ids.new_id("Link"), state="active", role="inviter", peerName="doe-parents",
                 householdName="Jeremy & Candace", householdAvatar=json.dumps({"emoji": "🏡"}),
                 address="https://parents.test", peerKey=keys.b64(key), peerVersion="0.4.1",
-                codeExpiresAt=T0 - 29 * day,  # its code's, joined since
+                peerProtocol=1, codeExpiresAt=T0 - 29 * day,  # its code's, joined since
                 lastOkAt=T0 - 2 * hour, lastError="parents.test didn't answer",
                 failingSince=T0 - hour, refusal="a change from the future",
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
@@ -331,7 +331,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
 
     nothing = dict.fromkeys(
         ("peerName", "householdName", "householdAvatar", "address", "fingerprint", "peerVersion",
-         "codeExpiresAt", "lastOkAt", "lastError", "failingSince", "refusal", "peerRefusal",
+         "peerProtocol", "codeExpiresAt", "lastOkAt", "lastError", "failingSince", "refusal", "peerRefusal",
          "endedAt", "pausedUntil", "syncThrough", "syncBytes", "syncTotal", "certificate",
          "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
     want = {
@@ -340,7 +340,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
             "householdName": "Jeremy & Candace", "householdAvatar": {"emoji": "🏡"},
             "address": "https://parents.test",
             "fingerprint": keys.short(keys.fingerprint(key)), "peerVersion": "0.4.1",
-            "codeExpiresAt": None, "lastOkAt": _iso(T0 - 2 * hour),
+            "peerProtocol": 1, "codeExpiresAt": None, "lastOkAt": _iso(T0 - 2 * hour),
             "lastError": "parents.test didn't answer", "failingSince": _iso(T0 - hour),
             "refusal": "a change from the future", "peerRefusal": "a directory too long",
             "createdAt": _iso(T0 - 30 * day), "endedAt": None, "pausedUntil": None,

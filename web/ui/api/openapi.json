@@ -4861,6 +4861,17 @@
             "title": "Connections",
             "type": "array"
           },
+          "connectorProtocol": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectorprotocol"
+          },
           "connectorVersion": {
             "anyOf": [
               {
@@ -30894,6 +30905,17 @@
               }
             ],
             "title": "Peername"
+          },
+          "peerProtocol": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peerprotocol"
           },
           "peerRefusal": {
             "anyOf": [

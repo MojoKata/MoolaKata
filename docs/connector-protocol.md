@@ -94,7 +94,7 @@ to: the one sealed with it, fixed when it is filed. Requirements S18 defines the
    | `MK-Conn-Nonce` | 16 random bytes, base64url |
    | `MK-Conn-Signature` | Ed25519 over the lines below, base64url |
 | `MK-Conn-Body-SHA256` | the SHA-256 of the body, hex: the hash the signature covers, named so MoolaKata checks the signature before it reads the body |
-   | `MK-Conn-Protocol` | the protocol version the call speaks (section 5) |
+   | `MK-Conn-Protocol` | the protocol version the call speaks (section 5), for Settings › Connector to show too |
    | `MK-Conn-Version` | the connector's version, for Settings › Connector to show |
 
    The signed text is these lines, joined by `\n`:
@@ -343,7 +343,8 @@ or with null or any other value, is taken as locked:
    after it adds a new one.
 2. Within a version, a message may gain fields: a receiver ignores fields it doesn't know, and
    a sender never relies on a new field being understood.
-3. Settings › Connector shows the connector's version (from `MK-Conn-Version`).
+3. Settings › Connector shows the connector's version (from `MK-Conn-Version`) and, beside it,
+   the protocol its last call spoke (from `MK-Conn-Protocol`).
 
 ## 6. Drivers
 

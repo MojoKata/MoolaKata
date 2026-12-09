@@ -15,7 +15,7 @@ from edits import attach, make, saved, share
 from sqlalchemy import select
 
 from moolakata import certs, clock, ids, people, settings
-from moolakata.links import changes, client, keys, manage, serve, signing
+from moolakata.links import PROTOCOL, changes, client, keys, manage, serve, signing
 from moolakata.store.entities.core import Activity, Secret
 from moolakata.store.entities.education import Person
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
@@ -1058,6 +1058,19 @@ def test_a_peers_version_is_the_one_its_last_answer_named(server, peer):
     assert _row(server, link_id).peerVersion == "1.0.0"
 
 
+@pytest.mark.parametrize("unread", [None, "2", True, 2.0])
+def test_a_peers_protocol_is_the_one_its_last_answer_named_as_a_whole_number(server, peer, unread):
+    """link-protocol.md §5.4 (the owner's walk, #839): the link keeps the protocol the peer's
+    last answer named, shown beside its version; an answer naming none, or anything but a
+    whole number, keeps the one known before."""
+    link_id = _link(server, peerProtocol=1)
+    peer.answer = _exchanges(_answer(protocol=2), _answer(protocol=unread))
+    manage.exchange(server, link_id)
+    assert _row(server, link_id).peerProtocol == 2
+    manage.exchange(server, link_id)
+    assert _row(server, link_id).peerProtocol == 2
+
+
 def test_a_change_the_peer_sent_that_fails_here_shows_the_link_refusing_it(server, peer):
     """S11.7: a change the peer sent that fails here (its signature, say) is refused: the
     peer answered, so the link shows refusing with why, never unreachable, and the exchange
@@ -1404,8 +1417,10 @@ def pending(monkeypatch) -> dict:
     return manage.PENDING
 
 
-def _answered(srv, link_id: str, body: dict, version: str | None = None) -> dict:
-    return manage.answer_exchange(srv, _row(srv, link_id), body, version)
+def _answered(
+    srv, link_id: str, body: dict, version: str | None = None, protocol: int | None = None
+) -> dict:
+    return manage.answer_exchange(srv, _row(srv, link_id), body, version, protocol)
 
 
 def _next(srv, link_id: str, **body) -> dict:
@@ -1422,7 +1437,8 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
     `have`, and whether it wants everything; its copy key only once it has one (§4.3.2). A
     peer naming no `have` has nothing yet, and with nothing shared nothing goes. The exchange
     is a good call: the failure and the refusal the link showed are over (S12.11.1, S11.7),
-    and the peer's version is kept, or the one before when it names none."""
+    and the peer's version and the protocol it spoke are kept, or those before when it names
+    none (§5.4); the answer names the protocol it answers in, this server's own by default."""
     link_id = _link(
         server,
         gotSeq=5,
@@ -1431,27 +1447,31 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
         failingSince=EARLIER,
         refusal="it refused",
         peerVersion="0.9.0",
+        peerProtocol=7,
     )
-    out = _answered(server, link_id, PEERS, "1.2.0")
+    out = _answered(server, link_id, PEERS, "1.2.0", 3)
     assert out == {
         **_directory(server),
         "state": "active",
         "version": server.version,
+        "protocol": 3,
         "have": 5,
         "wantFull": True,
     }
     row = _row(server, link_id)
-    assert (row.lastOkAt, row.failingSince, row.lastError, row.refusal, row.peerVersion) == (
-        NOW,
-        None,
-        None,
-        None,
-        "1.2.0",
-    )
+    assert (
+        row.lastOkAt,
+        row.failingSince,
+        row.lastError,
+        row.refusal,
+        row.peerVersion,
+        row.peerProtocol,
+    ) == (NOW, None, None, None, "1.2.0", 3)
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).copyPublicKey = "Y29weQ"
-    assert _answered(server, link_id, {**PEERS, "have": 0})["copyKey"] == "Y29weQ"
-    assert _row(server, link_id).peerVersion == "1.2.0"
+    out = _answered(server, link_id, {**PEERS, "have": 0})
+    assert (out["copyKey"], out["protocol"]) == ("Y29weQ", PROTOCOL)
+    assert (_row(server, link_id).peerVersion, _row(server, link_id).peerProtocol) == ("1.2.0", 3)
 
 
 def test_a_peer_paused_there_is_answered_with_removals_alone_and_its_pull_dropped(
@@ -1466,6 +1486,7 @@ def test_a_peer_paused_there_is_answered_with_removals_alone_and_its_pull_droppe
     assert out == {
         "state": "active",
         "version": server.version,
+        "protocol": PROTOCOL,
         "have": 2,
         "wantFull": False,
         "registryOnly": True,

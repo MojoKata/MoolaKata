@@ -222,6 +222,8 @@ export function LinksSection() {
                           ? html`${' '}· <code>${l.fingerprint}</code>`
                           : ''}${l.peerVersion
                           ? ` · MoolaKata ${l.peerVersion}`
+                          : ''}${l.peerProtocol
+                          ? ` · protocol ${l.peerProtocol}`
                           : ''}${l.certificate
                           ? html`${' '}· certificate <code>${l.certificate}</code>`
                           : ''}</div></div>

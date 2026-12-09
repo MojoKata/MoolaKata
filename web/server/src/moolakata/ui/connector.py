@@ -75,6 +75,8 @@ class ConnectorOut(Model):
     page: str | None  # the connector's own page, from its reports (S18.11.1)
     silentForSeconds: int | None  # past the 15 minutes allowed
     connectorVersion: str | None
+    # The connector protocol it last spoke (connector-protocol.md §5).
+    connectorProtocol: int | None = None
     codeExpiresAt: dt.datetime | None  # while a pairing code is out
     connections: list[ConnectionOut]
 
@@ -189,6 +191,7 @@ def view(s, srv) -> ConnectorOut:
         page=row.pageAddress,
         silentForSeconds=int(silent.total_seconds()) if silent else None,
         connectorVersion=row.connectorVersion,
+        connectorProtocol=row.protocol,
         codeExpiresAt=row.codeExpiresAt if row.state == "pairing" else None,
         connections=[connection_out(s, c) for c in connections],
     )

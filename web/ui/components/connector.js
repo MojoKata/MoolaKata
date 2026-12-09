@@ -82,6 +82,8 @@ export function ConnectorSection() {
           <div class="list-item"><span class="grow dim">Connector</span><code
               class="mono small">${v.fingerprint}</code>${v.connectorVersion
                 ? html`${' '}<span class="small dim">· version ${v.connectorVersion}</span>`
+                : null}${v.connectorProtocol
+                ? html`${' '}<span class="small dim">· protocol ${v.connectorProtocol}</span>`
                 : null}</div>
           ${v.page
             ? html`

@@ -843,6 +843,7 @@
  * @property {(string | null)} page
  * @property {(number | null)} silentForSeconds
  * @property {(string | null)} connectorVersion
+ * @property {(number | null)} [connectorProtocol]
  * @property {(string | null)} codeExpiresAt
  * @property {Array<ConnectionOut>} connections
  */
@@ -6269,6 +6270,7 @@
  * @property {(string | null)} address
  * @property {(string | null)} fingerprint
  * @property {(string | null)} peerVersion
+ * @property {(number | null)} [peerProtocol]
  * @property {(string | null)} codeExpiresAt
  * @property {(string | null)} lastOkAt
  * @property {(string | null)} lastError

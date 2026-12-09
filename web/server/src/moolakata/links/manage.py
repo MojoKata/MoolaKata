@@ -305,8 +305,9 @@ def join(srv, code: str, by: str) -> Link:
     return link
 
 
-def answer_join(srv, caller_key: bytes, body: dict) -> dict:
-    """The inviting side: a live code turns its invitation into a request from that key."""
+def answer_join(srv, caller_key: bytes, body: dict, protocol: int | None = None) -> dict:
+    """The inviting side: a live code turns its invitation into a request from that key, which
+    speaks `protocol`."""
     code = body.get("code") or ""
     with srv.db.tx(unscoped="links.manage: answer join") as s:
         link = s.scalars(
@@ -326,6 +327,7 @@ def answer_join(srv, caller_key: bytes, body: dict) -> dict:
         link.peerKey = keys.b64(caller_key)
         link.address = address
         link.peerCert = _cert(body.get("t"))
+        link.peerProtocol = protocol
         link.lastOkAt = clock.now()
         s.flush()
         activity.record(s, "link.request-received", actor=None, **activity.about_link(link.id))
@@ -674,6 +676,7 @@ def _exchange(srv, link_id: str) -> None:
         link.lastError = PEER_PAUSED if out.get("state") == "paused" else None
         link.refusal = None  # until something it sends now is refused
         link.peerVersion = out.get("version") or link.peerVersion
+        link.peerProtocol = _spoken(out.get("protocol")) or link.peerProtocol
         link.peerCopyKey = _copy_key(out.get("copyKey"))
         if not removals:
             _take_directory(s, link, out)
@@ -779,6 +782,12 @@ def _removals_exchanged(srv, link_id: str, out: dict) -> None:
         _served(srv, link_id, {"removed": newly})
 
 
+def _spoken(value) -> int | None:
+    """The protocol a peer's answer says it speaks (link-protocol.md §5.4): a whole number, or
+    none."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _copy_key(value) -> str | None:
     """A peer's copy key as it sends it: 32 bytes, base64url; anything else is none."""
     try:
@@ -820,8 +829,12 @@ def _served(srv, link_id: str, change: dict) -> None:
         )
 
 
-def answer_exchange(srv, link: Link, body: dict, version: str | None) -> dict:
-    from . import serve
+def answer_exchange(
+    srv, link: Link, body: dict, version: str | None, protocol: int | None = None
+) -> dict:
+    """The peer's exchange (link-protocol.md §4.3): its directory and copy key kept, and its
+    MoolaKata version and the protocol it spoke; answered with this side's, and its change."""
+    from . import PROTOCOL, serve
 
     with srv.db.tx(unscoped="links.manage: answer exchange") as s:
         row = _get(s, link.id)
@@ -835,6 +848,7 @@ def answer_exchange(srv, link: Link, body: dict, version: str | None) -> dict:
         row.lastError = PEER_PAUSED if asked else None
         row.refusal = None  # until something it sends now is refused
         row.peerVersion = version or row.peerVersion
+        row.peerProtocol = protocol or row.peerProtocol
         row.peerCopyKey = _copy_key(body.get("copyKey"))
         if not removals:
             _take_directory(s, row, body)
@@ -842,6 +856,7 @@ def answer_exchange(srv, link: Link, body: dict, version: str | None) -> dict:
             **({} if removals else directory(s)),
             "state": row.state,
             "version": srv.version,
+            "protocol": protocol or PROTOCOL,
             "have": row.gotSeq,
             "wantFull": row.needsFull,
             **({"registryOnly": True} if removals else {}),
