@@ -124,11 +124,6 @@ def test_an_exercise_the_file_doesnt_describe_is_a_warning_and_its_trade_kept_as
     assert (lot.instrumentId, lot.quantity, lot.costBasis) == (aapl.id, D(100), D("25000.00"))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an option's end that can't be settled names its contract in its "
-    "stored form (AAPL 18DEC26 250 C), not as people read it (S2.1) (#873)",
-)
 def test_an_options_end_the_account_doesnt_hold_is_named_as_people_read_its_contract(book):
     """S3.2.2, S2.1: the warning names the contract as the server's words do everywhere,
     `AAPL 18 Dec 26 250 C`, with why it wasn't recorded."""

@@ -987,7 +987,7 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     into the stock's basis or proceeds, and the broker's own stock trade, when the file has
     it, gives its cash and its id. One that can't be settled is named in a warning."""
     from ...errors import Problem
-    from ...options import settle
+    from ...options import settle, shown
 
     inst = instruments.get(row.security) if row.security else None
     word = {"expire": "expired", "assign": "assigned", "exercise": "exercised"}[row.kind]
@@ -1004,7 +1004,7 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
             row.quantity,
         )
     except Problem as e:
-        name = inst.symbol if inst is not None else "An option"
+        name = shown(inst.symbol) if inst is not None else "An option"
         result.warnings.append(
             f"{name} {word} on {row.date:%b %-d, %Y} wasn't recorded: {e.detail} Settle it on "
             "Positions."
