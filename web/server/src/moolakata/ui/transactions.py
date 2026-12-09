@@ -245,13 +245,17 @@ def shape(
     tagged = _tags(s, user_id, ids_)
     paid = reimbursements.paid_back(s, ids_)
     moved_in = [t.id for t in rows if t.kind == "transfer-in"]
-    # Shares moved in: their basis is their lots' together, missing while any lot's is (S2.2).
-    by_move: dict[str, list] = {}
+    # Shares moved in: their basis is their lots' together, missing while any lot's is, and
+    # their lots as typed, which the dialog edits (S2.2).
+    by_move: dict[str, list[Lot]] = {}
     for lot in s.scalars(
         select(Lot).where(Lot.transactionId.in_(moved_in), Lot.deleted == false())
     ):
-        by_move.setdefault(lot.transactionId, []).append(lot.costBasis)
-    bases = {k: None if None in v else sum(v) for k, v in by_move.items()}
+        by_move.setdefault(lot.transactionId, []).append(lot)
+    bases = {
+        k: None if any(x.costBasis is None for x in v) else sum(x.costBasis for x in v)
+        for k, v in by_move.items()
+    }
     from .. import receipts as receipt_store
 
     attached = receipt_store.receipts_of(s, ids_)
@@ -299,6 +303,7 @@ def shape(
                 deductible=t.deductible,
                 paidBack=paid.get(t.id, Decimal(0)),
                 costBasis=bases.get(t.id),
+                transferLots=_typed_lots(by_move.get(t.id, [])),
                 splits=[_split_read(x) for x in splits.get(t.id, [])],
                 picks=[_pick_read(x) for x in picked.get(t.id, [])],
                 tags=[x.name for x in tagged.get(t.id, [])],
@@ -1378,11 +1383,19 @@ def _txn_editable(ctx, record_id: str) -> Transaction:
 
 def _lots_of(s: Session, t: Transaction) -> list[TransferLot] | None:
     """A transfer-in's lots as typed; none while its day bought is missing."""
-    rows = list(s.scalars(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false())))
+    return _typed_lots(
+        s.scalars(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false()))
+    )
+
+
+def _typed_lots(rows) -> list[TransferLot] | None:
+    """Shares moved in, lot by lot as typed (S2.2), oldest first and then in the order made;
+    none while their day bought is missing (none typed)."""
+    rows = list(rows)
     if not rows or any(x.acquiredMissing for x in rows):
         return None
     return [TransferLot(acquiredOn=x.acquiredOn, quantity=x.quantity, costBasis=x.costBasis)
-            for x in sorted(rows, key=lambda x: x.acquiredOn)]  # fmt: skip
+            for x in sorted(rows, key=lambda x: (x.acquiredOn, x.id))]  # fmt: skip
 
 
 def _basis_moved_in(s: Session, t: Transaction) -> Decimal | None:
