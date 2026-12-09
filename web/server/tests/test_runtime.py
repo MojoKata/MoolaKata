@@ -255,18 +255,20 @@ def test_a_restores_report_names_what_doesnt_open_of_the_live_receipts_and_every
 
 def test_a_restores_check_is_in_activity_for_the_admins_with_what_doesnt_open(server):
     """S15.6.8, S10.8: the check is reported in Activity, by the server (no one did it), for
-    the admins, with how many receipts and secrets don't open (the counts its text names)."""
+    the admins, with how many receipts and secrets don't open (the counts its text names) and
+    how many receipts the restore set aside: the entry is the audit record, whole."""
     import json
 
     from moolakata.store.entities.core import Activity
 
     _restored_household(server)
-    runtime.check_restored(server, {"at": "2026-11-01T00:00:00+00:00", "source": "b.db"})
+    runtime.check_restored(server, {"at": "2026-11-01T00:00:00+00:00", "source": "b.db",
+                                    "receiptsSetAside": ["a.mkr", "b.mkr"]})  # fmt: skip
     with server.db.read(unscoped="test") as s:
         entry = s.query(Activity).filter(Activity.kind == "db.restore-checked").one()
         assert entry.actorId is None and entry.forAdmins is True
         detail = json.loads(entry.detail)
-    assert (detail["receipts"], detail["secrets"]) == (1, 1)
+    assert detail == {"receipts": 1, "secrets": 1, "setAside": 2}
 
 
 def test_a_restores_check_reads_in_activity_as_how_many_receipts_and_secrets_dont_open(server):
@@ -298,15 +300,29 @@ def test_a_reencryption_the_unlock_ran_is_in_activity_for_the_admins(server):
     from moolakata.store.entities.core import Activity
     from moolakata.store.entities.users import User
 
+    copies = {"moolakata-20261101.db": "reencrypted", "moolakata-20261102.db": "deleted"}
     (server.config.data_dir / reencrypt.REPORT).write_text(
-        json.dumps({"why": "settings", "receiptsSetAside": ["a.mkr"], "copies": {}})
-    )
+        json.dumps({"why": "settings", "receiptsSetAside": ["a.mkr"],
+                    "secretsSetAside": ["Link/token", "Smtp/password"], "copies": copies})
+    )  # fmt: skip
     runtime.record_reencryption(server)
     with server.db.read(unscoped="test") as s:
         admin = s.query(User).one().id
     with server.db.read(user=admin) as s:
         entry = s.query(Activity).filter_by(kind="keys.reencrypted").one()
         assert entry.actorId is None
+        # The audit record, whole (S10.8): why, how many receipts and secrets were set aside,
+        # and what became of each copy.
+        assert json.loads(entry.detail) == {
+            "why": "settings", "receiptsSetAside": 1, "secretsSetAside": 2, "copies": copies,
+        }  # fmt: skip
+    (server.config.data_dir / reencrypt.REPORT).write_text(json.dumps({"why": "host"}))
+    runtime.record_reencryption(server)
+    with server.db.read(unscoped="test") as s:
+        entries = s.query(Activity).filter_by(kind="keys.reencrypted").all()
+        assert sorted(json.loads(e.detail)["why"] for e in entries) == ["host", "settings"]
+        [bare] = [json.loads(e.detail) for e in entries if json.loads(e.detail)["why"] == "host"]
+    assert bare == {"why": "host", "receiptsSetAside": 0, "secretsSetAside": 0, "copies": {}}
 
 
 def test_each_links_copy_folder_is_known_by_its_name_at_the_unlock(server):
