@@ -394,18 +394,37 @@ def test_a_portfolio_is_deleted_by_its_owner_alone_and_recorded_as_theirs(server
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: under a fixed clock (S12.9), a save changing only a portfolio's "
-    "accounts at the instant of its last save leaves its version as it was (#819)",
-)
 def test_a_portfolios_version_moves_with_its_accounts_under_a_fixed_clock(server, monkeypatch):
     # S13.8.11: a save that changes only which accounts a portfolio holds moves its version,
     # so a copy read before it is stale; the clock fixed (the generated mockup's build) is no
-    # exception, though the portfolio's stamp then reads the same instant as before.
+    # exception, though the portfolio's stamp then reads the same instant as before (GH #819).
     make_user(server, "jane")
     c = sign_in(server, "jane")
     one = new_account(c, name="One", mask="1111")
     monkeypatch.setattr(clock, "_fixed", clock.now())
     p = made(make(c, "Portf", name="P", accountIds=[]))
     assert saved(change(c, "Portf", p, accountIds=[one["id"]]))["version"] == p["version"] + 1
+
+
+def test_a_save_of_a_portfolios_accounts_moves_its_version_by_one(server):
+    """S13.8.11: with the clock running, a save changing only a portfolio's accounts moves its
+    version by one, the stamp alone moving it (GH #819)."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    one = new_account(c, name="One", mask="1111")
+    p = made(make(c, "Portf", name="P", accountIds=[]))
+    assert saved(change(c, "Portf", p, accountIds=[one["id"]]))["version"] == p["version"] + 1
+
+
+def test_a_save_of_a_portfolios_name_and_accounts_moves_its_version_by_one_under_a_fixed_clock(
+    server, monkeypatch
+):
+    """S13.8.11: under a fixed clock (S12.9) a save changing a portfolio's name and its
+    accounts moves its version by one, not once for each (GH #819)."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    one = new_account(c, name="One", mask="1111")
+    monkeypatch.setattr(clock, "_fixed", clock.now())
+    p = made(make(c, "Portf", name="P", accountIds=[]))
+    p2 = saved(change(c, "Portf", p, name="Q", accountIds=[one["id"]]))
+    assert p2["version"] == p["version"] + 1

@@ -230,8 +230,13 @@ def _portfolio_update(ctx, p: Portfolio, body: PortfolioRecord) -> None:
         if not held.configurable:
             raise refuse("accountIds", "owner-only", "Only the owner chooses the accounts.", 403)
         _set_members(s, p, body.accountIds, c.id)
-        # Its accounts are rows of their own: set by hand, its version moves with them.
-        p.updatedAt = clock.now()
+        # Its accounts are rows of their own, so its stamp is set by hand and its version moves
+        # with them. A stamp set to the instant it already holds (a fixed clock, S12.9) moves
+        # nothing, so then, with nothing else of it changed, the version is moved by hand.
+        now = clock.now()
+        if not fields and p.updatedAt == now:
+            p.version += 1
+        p.updatedAt = now
         fields.append("accounts")
     if fields:
         activity.record(s, "portfolio.updated", actor=c.id, subject_kind="portfolio",
