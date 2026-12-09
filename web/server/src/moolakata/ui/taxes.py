@@ -175,8 +175,12 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
             "Two filers file together only if married on the last day of the year.",
         )
     _one_a_year(s, c.id, body.year, "filers")
+    # One save, one moment: the book, its filers, what it copies and its Activity entry.
+    now = clock.now()
     b = TaxBook(
         id=book_id,
+        createdAt=now,
+        updatedAt=now,
         ownerId=c.id,
         year=body.year,
         bitcoinFees=body.bitcoinFees,
@@ -187,7 +191,6 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
     )
     s.add(b)
     s.flush()
-    now = clock.now()
     for u in who:
         s.add(
             TaxBookFiler(
@@ -196,9 +199,10 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
         )
     s.flush()
     left = _from_last_year(s, b, now)
-    activity.record(
+    told = activity.record(
         s, "tax-book.created", actor=c.id, subject_kind="tax-book", subject_id=b.id, owner=c.id
     )
+    told.at = told.createdAt = told.updatedAt = now
     s.flush()
     return b, left
 
@@ -269,10 +273,11 @@ def accept(book_id: str, request: Request, c: Caller = Depends(caller)):
         ).first()
         if f.acceptedAt is None:
             _one_a_year(s, c.id, book, "bookId", but=book_id)
-        f.acceptedAt = f.acceptedAt or clock.now()
+        now = clock.now()  # one moment for the acceptance and what it copies
+        f.acceptedAt = f.acceptedAt or now
         s.flush()
         b = s.get(TaxBook, book_id)  # theirs now, as a filer's: their filer row is live
-        _from_last_year(s, b, clock.now())
+        _from_last_year(s, b, now)
         s.flush()
         return _row(s, b, access.perms(s, TaxBook, b.id, c.id) or access.OWNER)
 

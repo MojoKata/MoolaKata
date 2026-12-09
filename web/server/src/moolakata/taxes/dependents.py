@@ -378,6 +378,8 @@ def carry_over(s: Session, prev: TaxBook, book: TaxBook, now: dt.datetime) -> li
             claimedAs=d.claimedAs,
             months=d.months,
             student=d.student,
+            createdAt=now,
+            updatedAt=now,
         )
         s.add(new)
         s.flush()

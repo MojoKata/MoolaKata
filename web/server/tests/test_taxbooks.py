@@ -888,6 +888,7 @@ def _made_from_last_year(server, couple, monkeypatch):
             "dependent": dep.createdAt,
             "its accounts": held.createdAt,
             "activity": told.createdAt,
+            "activity at": told.at,
         }
 
 
@@ -902,18 +903,12 @@ def test_a_new_books_filers_and_what_it_copies_from_last_year_carry_one_moment(
     assert {at["accepted"], *at["accounts"], at["its accounts"]} == {at["filer"]}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: one save, one moment: a new book, the dependents it copies and its Activity"
-    " entry are stamped apart from its filers (#841)",
-)
 def test_a_new_book_is_made_in_the_moment_its_filers_are(server, couple, monkeypatch):
     # One save, one instant (#841 item 1): every stamp the save writes, its Activity entry
     # among them.
     at = _made_from_last_year(server, couple, monkeypatch)
-    assert {k: at[k] for k in ("book", "dependent", "activity")} == dict.fromkeys(
-        ("book", "dependent", "activity"), at["filer"]
-    )
+    kinds = ("book", "dependent", "activity", "activity at")
+    assert {k: at[k] for k in kinds} == dict.fromkeys(kinds, at["filer"])
 
 
 def test_a_book_made_with_its_carryover_shares_keeps_them(couple):
@@ -1029,6 +1024,37 @@ def test_a_joint_book_copies_each_filers_last_year_once_their_live_rows_only(ser
     assert plain_rows[acct["D"]] == plain_rows[acct["Y"]] == (None, 0)
     # Lisa is carried, with her relation; Sam and Tom are past a qualifying child's age.
     assert [(x["name"], x["relation"]) for x in d["dependents"]] == [("Lisa Doe", "daughter")]
+
+
+def test_an_acceptance_and_what_it_copies_from_last_year_carry_one_moment(
+    server, couple, monkeypatch
+):
+    # One save, one instant (#841 item 1): the second filer's acceptance and the accounts
+    # and dependents it copies from last year (S8.14.4) carry the same moment.
+    from sqlalchemy import select
+
+    from moolakata.store.entities.taxes import TaxBookAccount, TaxBookDependent, TaxBookFiler
+
+    _, john, _, b_id = couple
+    joint, _, _ = _filed_separately(server, couple)
+    _ticking(monkeypatch)
+    assert john.post(f"/ui/api/tax-books/{joint['id']}/accept").status_code == 200
+    monkeypatch.setattr(clock, "now", lambda: T0)
+    with server.db.read(unscoped="test: the joint book's rows") as s:
+        accepted = s.scalars(
+            select(TaxBookFiler.acceptedAt).where(
+                TaxBookFiler.bookId == joint["id"], TaxBookFiler.userId == b_id
+            )
+        ).one()
+        made = {
+            *s.scalars(
+                select(TaxBookAccount.createdAt).where(TaxBookAccount.bookId == joint["id"])
+            ),
+            *s.scalars(
+                select(TaxBookDependent.createdAt).where(TaxBookDependent.bookId == joint["id"])
+            ),
+        }
+    assert accepted > T0 and made == {accepted}
 
 
 def test_a_copy_from_last_year_names_the_dependents_it_left_out_from_each_book(server, couple):
