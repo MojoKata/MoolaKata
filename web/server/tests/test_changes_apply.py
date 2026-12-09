@@ -144,14 +144,15 @@ def test_a_change_numbered_0_doesnt_follow_an_empty_copy(server, locked):
 
 def test_a_sequence_too_long_to_show_is_named_as_not_shown(server, locked):
     # S13.7.9: a peer's text past 200 characters is never quoted; a sequence of 251 digits,
-    # sent twice, is refused the second time as "(not shown)".
+    # sent twice, is refused the second time as "(not shown)", the one applied before it too.
     link_id, peer, open_copy = locked
     seq = 10**250
     for _ in range(2):
         changes.enqueue(server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM]))
     open_copy()
-    assert _refused(server, link_id).startswith(
-        "change (not shown) doesn't follow the last one applied ("
+    assert _refused(server, link_id) == (
+        "change (not shown) doesn't follow the last one applied ((not shown)); if the other "
+        "server was restored from a backup, reset the copy"
     )
 
 

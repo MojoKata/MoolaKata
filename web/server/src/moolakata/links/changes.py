@@ -213,9 +213,11 @@ def apply(srv, link_id: str) -> int:
             # sequence is the source's, signed and sealed with the change (S11.9.5.3).
             seq = int(change.get("seq") or 0)
             if seq < last or (seq == last and not removals):
+                # Both sequences are the peer's, so only as `shown` keeps them (S13.7.9).
                 raise ChangeError(
                     f"change {shown(str(seq), NOT_SHOWN)} doesn't follow the last one applied "
-                    f"({last}); if the other server was restored from a backup, reset the copy"
+                    f"({shown(str(last), NOT_SHOWN)}); if the other server was restored from a "
+                    "backup, reset the copy"
                 )
             last = seq
             opened = change if removals else open_part(priv, change, way, raw)
