@@ -23,7 +23,9 @@
       accounts is none;
    2. **Performance**: time-weighted and money-weighted (IRR) returns per period, per account
       and per portfolio; a period that begins before the history does (the year to date
-      included) shows a dash, never a shorter period's return under its name;
+      included) shows a dash, never a shorter period's return under its name, and so does a
+      period with no money in it at any point, never 0.00%, its tooltip saying nothing was
+      invested in the period;
    3. **Holdings**: what the portfolio holds, by account and by instrument, with each loan
       (what is still owed) and each item (what it is worth, S1.10) on a row of its own; its
       total is the portfolio's value. A weight is a share of what is held, cash and items

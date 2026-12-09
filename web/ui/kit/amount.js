@@ -97,8 +97,11 @@ export function Said({ s }) {
   return html`${said(s)}`;
 }
 
-/** @param {{ v: string | null | undefined }} p */
-export function Pct({ v }) {
-  if (v == null) return html`<span class="dim">—</span>`;
+/**
+ * A rate, or a dash for none; `why` says why there is none, as its tooltip.
+ * @param {{ v: string | null | undefined, why?: string }} p
+ */
+export function Pct({ v, why }) {
+  if (v == null) return html`<span class="dim" title=${why}>—</span>`;
   return html`<span class=${isNegative(v) ? 'down' : 'up'}>${pct(v)}</span>`;
 }

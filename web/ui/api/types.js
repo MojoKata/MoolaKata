@@ -3810,6 +3810,7 @@
  *   | "part-unknown"
  *   | "password-invalid"
  *   | "password-is-default"
+ *   | "password-needed"
  *   | "password-wrong"
  *   | "pattern-invalid"
  *   | "payee-too-long"
@@ -3890,6 +3891,7 @@
  *   | "reference-missing"
  *   | "refused"
  *   | "reimbursable-invalid"
+ *   | "reimbursable-twice"
  *   | "relation-invalid"
  *   | "relationship-exists"
  *   | "replayed"
@@ -4360,6 +4362,7 @@
  *       | "part-unknown"
  *       | "password-invalid"
  *       | "password-is-default"
+ *       | "password-needed"
  *       | "password-wrong"
  *       | "pattern-invalid"
  *       | "payee-too-long"
@@ -4440,6 +4443,7 @@
  *       | "reference-missing"
  *       | "refused"
  *       | "reimbursable-invalid"
+ *       | "reimbursable-twice"
  *       | "relation-invalid"
  *       | "relationship-exists"
  *       | "replayed"
@@ -5070,6 +5074,7 @@
  * @property {string} id
  * @property {string} name
  * @property {Object<string, (string | null)>} periods
+ * @property {Array<string>} empty
  */
 
 /**

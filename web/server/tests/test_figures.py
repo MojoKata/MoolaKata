@@ -602,10 +602,6 @@ def test_a_history_begun_on_a_periods_second_point_is_a_dash_and_none_has_no_ret
     assert figures.period_returns([(today, D(0))], {}, today) == dashes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: a period with no money in it at any point has no return, not 0.00 (#838)",
-)
 def test_a_history_never_worth_anything_has_no_return_for_any_period():
     """S5.2.2: a history worth nothing at every point, over five years, has no return for any
     period (a dash), as one begun inside the period has none."""
@@ -614,6 +610,22 @@ def test_a_history_never_worth_anything_has_no_return_for_any_period():
     assert figures.period_returns(empty, {}, today) == dict.fromkeys(
         ("1M", "3M", "YTD", "1Y", "3Y", "5Y")
     )
+
+
+def test_a_period_with_nothing_invested_is_told_apart_from_one_the_history_doesnt_reach():
+    """S5.2.2: both show a dash; only a period the history reaches over with no money in it at
+    any point says nothing was invested. Worth $100 for its first six weeks five years ago and
+    nothing since, only 5Y had money in it; a history whose money came in last week reaches
+    no period, so none is empty."""
+    today = d(2026, 10, 13)
+    assert figures.empty_periods(_weekly_to(today, lambda i: D(0)), {}, today) == [
+        "1M", "3M", "YTD", "1Y", "3Y", "5Y"
+    ]  # fmt: skip
+    early = _weekly_to(today, lambda i: D(100) if i < 6 else D(0))
+    assert figures.empty_periods(early, {}, today) == ["1M", "3M", "YTD", "1Y", "3Y"]
+    late = _weekly_to(today, lambda i: D(100) if i >= 260 else D(0))
+    assert figures.empty_periods(late, {}, today) == []
+    assert figures.empty_periods([], {}, today) == []
 
 
 def test_a_read_over_an_owners_accounts_asks_their_prices_once(server):

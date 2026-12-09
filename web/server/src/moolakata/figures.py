@@ -127,28 +127,48 @@ def ensure_benchmarks(s: Session) -> None:
         repo.instrument(s, symbol, name, "etf")
 
 
-def period_returns(
-    values: list[tuple[dt.date, Decimal]], flow: dict[dt.date, Decimal], today: dt.date
-) -> dict[str, Decimal | None]:
-    """Time-weighted returns for 1M, 3M, YTD and 1Y, and annualised for 3Y and 5Y; none when
-    the history doesn't reach back that far."""
-    out: dict[str, Decimal | None] = {}
+PERIODS = ("1M", "3M", "YTD", "1Y", "3Y", "5Y")
+
+
+def _windows(values: list[tuple[dt.date, Decimal]], today: dt.date) -> dict[str, list | None]:
+    """Each period's points; none when the history doesn't reach back that far."""
     if not values:
-        return dict.fromkeys(("1M", "3M", "YTD", "1Y", "3Y", "5Y"))
+        return dict.fromkeys(PERIODS)
     started = next((d for d, v in values if v), values[0][0])
-    for key in ("1M", "3M", "YTD", "1Y", "3Y", "5Y"):
+    out: dict[str, list | None] = {}
+    for key in PERIODS:
         window = [(d, v) for d, v in values if d >= first_day(key, today, None)]
         # A history begun inside the period is no return over it: a dash, never a shorter
         # period's figure under its name (S5.2.2). The period's first point is the test, not
         # its first day, as the points are a week apart.
-        if not window or window[0][0] < started:
-            out[key] = None
-            continue
-        r = perf.twr(window, flow)
+        out[key] = None if not window or window[0][0] < started else window
+    return out
+
+
+def period_returns(
+    values: list[tuple[dt.date, Decimal]], flow: dict[dt.date, Decimal], today: dt.date
+) -> dict[str, Decimal | None]:
+    """Time-weighted returns for 1M, 3M, YTD and 1Y, and annualised for 3Y and 5Y; none when
+    the history doesn't reach back that far, or nothing was invested in the period."""
+    out: dict[str, Decimal | None] = {}
+    for key, window in _windows(values, today).items():
+        r = perf.twr(window, flow) if window else None
         if r is not None and key in ("3Y", "5Y"):
             r = perf.annualise(r, (window[-1][0] - window[0][0]).days)
         out[key] = r
     return out
+
+
+def empty_periods(
+    values: list[tuple[dt.date, Decimal]], flow: dict[dt.date, Decimal], today: dt.date
+) -> list[str]:
+    """The periods the history reaches back over with no money in them at any point: their
+    dash says nothing was invested (S5.2.2)."""
+    return [
+        key
+        for key, window in _windows(values, today).items()
+        if window and len(window) > 1 and perf.twr(window, flow) is None
+    ]
 
 
 def fmt_rate(r: Decimal | None) -> str | None:

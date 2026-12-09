@@ -296,6 +296,8 @@ class ReturnRow(Model):
     id: str
     name: str
     periods: dict[str, str | None]
+    # The periods with no money in them at any point: a dash that says so (S5.2.2).
+    empty: list[str]
 
 
 class HoldingTotal(Model):
@@ -413,32 +415,21 @@ def portfolio_returns(portfolio_id: str, request: Request, c: Caller = Depends(c
             total = figures.combine(srv, accounts, first, today, step)
             for a in accounts:
                 led = repo.load(srv, a)
-                series = total.byAccount[a.id]
-                rows.append(
-                    ReturnRow(
-                        id=a.id,
-                        name=a.name,
-                        periods={
-                            k: figures.fmt_rate(v)
-                            for k, v in figures.period_returns(
-                                series,
-                                valuation.flows(srv, led, atypes.investing(a.type), first, today),
-                                today,
-                            ).items()
-                        },
-                    )
-                )
-            rows.append(
-                ReturnRow(
-                    id=portfolio_id,
-                    name=p.name if p else "All my accounts",
-                    periods={
-                        k: figures.fmt_rate(v)
-                        for k, v in figures.period_returns(total.values, total.flow, today).items()
-                    },
-                )
-            )
+                flow = valuation.flows(srv, led, atypes.investing(a.type), first, today)
+                rows.append(_return_row(a.id, a.name, total.byAccount[a.id], flow, today))
+            name = p.name if p else "All my accounts"
+            rows.append(_return_row(portfolio_id, name, total.values, total.flow, today))
             return rows
+
+
+def _return_row(row_id: str, name: str, values, flow, today: dt.date) -> ReturnRow:
+    returns = figures.period_returns(values, flow, today)
+    return ReturnRow(
+        id=row_id,
+        name=name,
+        periods={k: figures.fmt_rate(v) for k, v in returns.items()},
+        empty=figures.empty_periods(values, flow, today),
+    )
 
 
 @router.get("/portfolios/{portfolio_id}/holdings", response_model=PortfolioHoldings)

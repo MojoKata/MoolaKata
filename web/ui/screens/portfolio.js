@@ -152,7 +152,10 @@ function Performance({ p }) {
                 ['1M', '3M', 'YTD', '1Y', '3Y', '5Y'].map((k) =>
                   html`
                     <td class="num">
-                      <${Pct} v=${r.periods[k]} />
+                      <${Pct}
+                        v=${r.periods[k]}
+                        why=${r.empty.includes(k) ? 'Nothing was invested in this period' : undefined}
+                      />
                     </td>
                   `
                 )

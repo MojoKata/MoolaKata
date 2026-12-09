@@ -27,17 +27,20 @@ def flows(transactions: list) -> dict[dt.date, Decimal]:
 
 def twr(values: list[tuple[dt.date, Decimal]], flow: dict[dt.date, Decimal]) -> Decimal | None:
     """Time-weighted return over the series: each step's return chained, with the flows since
-    the previous point taken as arriving at the start of the step."""
+    the previous point taken as arriving at the start of the step. None for a series with no
+    money in it at any step: nothing was invested, so it has no return (S5.2.2)."""
     if len(values) < 2:
         return None
     growth = ONE
+    invested = False
     prev_day, prev = values[0]
     for day, value in values[1:]:
         base = prev + _flows_between(flow, prev_day, day)
         if base > 0:
             growth *= value / base
+            invested = True
         prev_day, prev = day, value
-    return growth - ONE
+    return growth - ONE if invested else None
 
 
 def _flows_between(flow: dict[dt.date, Decimal], after: dt.date, upto: dt.date) -> Decimal:

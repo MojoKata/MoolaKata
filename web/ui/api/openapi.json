@@ -20505,6 +20505,7 @@
               "part-unknown",
               "password-invalid",
               "password-is-default",
+              "password-needed",
               "password-wrong",
               "pattern-invalid",
               "payee-too-long",
@@ -20585,6 +20586,7 @@
               "reference-missing",
               "refused",
               "reimbursable-invalid",
+              "reimbursable-twice",
               "relation-invalid",
               "relationship-exists",
               "replayed",
@@ -21094,6 +21096,7 @@
                   "part-unknown",
                   "password-invalid",
                   "password-is-default",
+                  "password-needed",
                   "password-wrong",
                   "pattern-invalid",
                   "payee-too-long",
@@ -21174,6 +21177,7 @@
                   "reference-missing",
                   "refused",
                   "reimbursable-invalid",
+                  "reimbursable-twice",
                   "relation-invalid",
                   "relationship-exists",
                   "replayed",
@@ -23986,6 +23990,13 @@
       "ReturnRow": {
         "additionalProperties": false,
         "properties": {
+          "empty": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Empty",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -24012,7 +24023,8 @@
         "required": [
           "id",
           "name",
-          "periods"
+          "periods",
+          "empty"
         ],
         "title": "ReturnRow",
         "type": "object"
