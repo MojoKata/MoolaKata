@@ -199,7 +199,6 @@ AROUND_VALUES = {
     ("screens/account.js", "one transfer?"),  # a question, its answers as buttons
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
     ("screens/gifts.js", "who is already here"),  # the answer to choosing a person here
-    ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
     ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "don't add up to the summary's"),  # a check worked out, before Save
@@ -211,6 +210,7 @@ AROUND_VALUES = {
     ("screens/settings.js", "more in accounts you don't see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
     ("screens/signin.js", "can ask for an account"),  # the answer to Ask for an Account
+    ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
     ("screens/users.js", "This turns off two-step sign-in"),  # Turn It Off's consequence
 }
 
