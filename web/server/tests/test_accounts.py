@@ -2188,11 +2188,6 @@ def test_an_accounts_save_is_refused_to_one_who_only_reads_it_by_the_update_itse
     assert c.get(f"/ui/api/accounts/{a}").json()["notes"] == "Jane's."
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#819: a save changing only a wallet's keys in the moment of its account's last save "
-    "moves no version",
-)
 def test_a_save_changing_only_a_wallets_keys_moves_its_version_whatever_the_clock_reads(
     server, monkeypatch
 ):
@@ -2210,10 +2205,16 @@ def test_a_save_changing_only_a_wallets_keys_moves_its_version_whatever_the_cloc
     jane = sign_in(server, "jane")
     monkeypatch.setattr(clock, "_fixed", dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC))
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
-    # The first keys also name the wallet's node wallet, a field of the account's own; the
-    # second save changes the keys alone.
+    # The first keys also name the wallet's node wallet, a field of the account's own, which
+    # moves the version once, not twice; the second save changes the keys alone.
     saved(wallet(jane, w["id"], ZPUB))
     before = jane.get(f"/ui/api/accounts/{w['id']}").json()["version"]
+    assert before == w["version"] + 1
     saved(wallet(jane, w["id"], P2PKH))
     got = jane.get(f"/ui/api/accounts/{w['id']}").json()
     assert (got["walletKeys"], got["version"]) == (P2PKH, before + 1)
+    # With the clock running, once too.
+    monkeypatch.setattr(clock, "_fixed", None)
+    saved(wallet(jane, w["id"], ZPUB))
+    got = jane.get(f"/ui/api/accounts/{w['id']}").json()
+    assert (got["walletKeys"], got["version"]) == (ZPUB, before + 2)
