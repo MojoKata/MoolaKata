@@ -216,7 +216,7 @@ export function PersonDialog({ close, person: p }) {
             <${Action} class="btn danger" why=${whyNot(p, 'deletable')} disabled=${save.busy}
               onClick=${async () => {
                 if (!who || !f.draft) return;
-                if (!(await confirmAction({ title: `Delete ${p.name} for everyone?` }))) return;
+                if (!(await confirmAction({ title: `Delete ${p.name} for Everyone?` }))) return;
                 f.draft.remove(who);
                 const out = await save.run().catch(() => null);
                 if (out?.status !== 'asks' && out?.status !== 'saved') f.draft.unremove(who);
@@ -560,7 +560,7 @@ export function PlanDialog({ close, plan: row }) {
               ? html`
                 <div class="notice" style=${{ marginBottom: '12px' }}>
                   <${Icon} name="info" />
-                  <div class="grow"><b>${line.budget.name}</b> has its own Gifts line: take it
+                  <div class="grow">${line.budget.name} has its own Gifts line: take it
                     out, so your gift plans set it.<div class="list-item" style=${{
                       border: 0,
                       padding: '6px 0 0',
@@ -600,13 +600,9 @@ export function PlanDialog({ close, plan: row }) {
               <${TagInput} value=${receivers} items=${personItems} onChange=${setReceivers}
                 noun=${['person', 'people']} placeholder="ex: Lisa Doe" />
               </${Field}>
-              ${canWrite
-                ? html`
-                  <div class="toolbar" style=${{ marginTop: '-6px' }}><button type="button"
-                    class="btn sm" onClick=${addPerson}><${Icon} name="plus" /> New
-                    Person…</button></div>
-                `
-                : null}
+              <div class="toolbar" style=${{ marginTop: '-6px' }}><${Action} class="btn sm"
+                why=${canWrite ? null : READ_ONLY} onClick=${addPerson}><${Icon} name="plus" /> New
+                Person…</${Action}></div>
               <${Field} label="Givers" error=${plan.error('givers') ||
                 plan.error('giverGroups')}>
                 <${TagInput} value=${giverValue} items=${giverItems} onChange=${setGivers}

@@ -293,7 +293,7 @@ def test_a_new_plan_takes_the_active_budgets_own_gifts_line_out(browser, househo
     page.click('button:has-text("New Gift Plan")')
     notice = f'{DIALOG} .notice:has-text("has its own Gifts line")'
     wait(page, notice, problems)
-    assert page.locator(f"{notice} b").inner_text() == "Gwen's budget"
+    assert "Gwen's budget has its own Gifts line" in page.locator(notice).inner_text()
     page.get_by_role("switch", name="Take it out").click()
     page.fill(f"{DIALOG} #f-receivers", "Gus Gifts")
     page.press(f"{DIALOG} #f-receivers", "Enter")
@@ -620,7 +620,7 @@ def test_a_person_already_here_is_used_and_another_is_added_then_deleted(browser
     page.get_by_role("button", name="Edit Person").click()
     wait(page, f"{SAVE}:enabled", problems)
     page.locator(DIALOG).get_by_role("button", name="Delete Person").click()
-    assert page.locator("#confirm-title").inner_text() == "Delete Pia Gifts for everyone?"
+    assert page.locator("#confirm-title").inner_text() == "Delete Pia Gifts for Everyone?"
     page.get_by_role("button", name="Yes", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("Pia Gifts deleted")', problems)
     names = [x["name"] for x in h.c.get("/ui/api/persons").json()["items"]]
