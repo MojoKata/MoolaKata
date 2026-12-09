@@ -169,15 +169,26 @@ def saved_txn(r) -> dict:
     return r.json()
 
 
-def test_a_transaction_marked_whole_and_in_a_part_lists_the_whole_first(server, frozen):
-    """S2.9: a transaction marked as a whole and in one of its parts too is listed whole first,
-    then the part, both under its own day."""
+def test_a_transaction_is_paid_back_whole_or_by_its_parts_never_both(server, frozen):
+    """S2.9: a transaction marked as a whole and in one of its parts too is refused at the
+    mark, made with its parts or marked later; one marked so all the same, by hand, is listed
+    whole first, then the part."""
+    from moolakata.store.entities.accounts import Transaction
+
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c)["id"]
     parts = [{"amount": "-30.00", "reimbursable": "30.00"}, {"amount": "-20.00"}]
-    t = split_txn(c, a, "2026-10-04", "-50.00", parts, reimbursable="50.00")
+    r = make(c, "Txn", accountId=a, date="2026-10-04", amount="-50.00", splits=parts,
+             reimbursable="50.00")  # fmt: skip
+    assert r.status_code == 422
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("reimbursable", "reimbursable-twice", "Paid back whole or by its parts, never both.")
+    ]
+    t = split_txn(c, a, "2026-10-04", "-50.00", parts)
+    part = next(x["id"] for x in t["splits"] if x["reimbursable"])
+    with server.db.tx(unscoped="test: a mark no save makes, whole and in a part") as s:
+        s.get(Transaction, t["id"]).reimbursable = D("50.00")
     with server.db.read(unscoped="test") as s:
         got = [(m.spendingId, m.splitId) for m in reimbursements.marked(s, [a])]
-    part = next(x["id"] for x in t["splits"] if x["reimbursable"])
     assert got == [(t["id"], None), (t["id"], part)]

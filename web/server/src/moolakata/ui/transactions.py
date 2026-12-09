@@ -1260,8 +1260,9 @@ def _reconciled(ctx, t: Transaction) -> None:
 
 def _parts_add_up(ctx, t: Transaction) -> None:
     """Once every op is in: a split transaction's parts add up to it, and it has no category
-    of its own (S2.6); a deductible mark is on a traditional IRA contribution, on its parts
-    when it has them (S8.6)."""
+    of its own (S2.6); it is marked to be paid back whole or by its parts, never both (S2.9);
+    a deductible mark is on a traditional IRA contribution, on its parts when it has them
+    (S8.6)."""
 
     def check() -> None:
         if t.deleted:
@@ -1274,6 +1275,12 @@ def _parts_add_up(ctx, t: Transaction) -> None:
         _deductible_fits(ctx.s, t, parts)
         if not parts:
             return
+        if t.reimbursable is not None and any(x.reimbursable is not None for x in parts):
+            raise refuse(
+                "reimbursable",
+                "reimbursable-twice",
+                "Paid back whole or by its parts, never both.",
+            )
         if sum((x.amount for x in parts), Decimal(0)) != t.amount:
             raise refuse(
                 "splits", "splits-unbalanced", "The parts must add up to the transaction's amount."

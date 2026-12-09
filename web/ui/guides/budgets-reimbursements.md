@@ -27,5 +27,5 @@ on their own when anything they come from changes.
 ## Pair a Payback {#pair}
 
 Pairs a deposit with the spending: that much of it pays the spending back and isn't income. A
-deposit of the amount awaited is offered first. If it's never paid back, lower the amount in the
+deposit of the amount awaited is offered first, then smaller ones, then larger ones. If it's never paid back, lower the amount in the
 transaction, or turn **Reimbursable** off, and the rest counts again.

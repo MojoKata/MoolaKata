@@ -122,7 +122,7 @@ Your own; others who share the account don't see them. Type one and press Enter 
 Spending someone pays back: an employer's expense, a roommate's half. It keeps its category, for taxes
 and reports, and budgets don't count it while it's awaited. It's listed under **Reimbursements** on
 Budgets, where a deposit that may pay it back is offered to pair; the paired part of the deposit
-isn't income.
+isn't income. A split transaction is marked whole or part by part, never both.
 
 ## Reimbursable amount
 
