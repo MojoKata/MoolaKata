@@ -56,7 +56,8 @@ host's own snapshots and backups are copies too, outside this list.
 
 When the last re-encryption finished and why (a rotation, Settings or the host), anything it set
 aside that opened under neither key, and what it did with each copy: a copy left under an old
-key is marked, since it still opens with the old phrase. A rotation that didn't finish (the
+key is marked, since it still opens with the old phrase, and one whose database doesn't open
+under its keyring is left as it is. A rotation that didn't finish (the
 keyring stayed under the old phrase) is said here: rotate again.
 
 ## Rotate
