@@ -1642,6 +1642,19 @@ def test_a_link_the_peer_ended_is_ended_here_and_said_so_to_admins(server, peer)
     assert _activity_since(server, before) == [("link.ended-by-peer", None, "link", link_id, True)]
 
 
+@pytest.mark.parametrize("ending", ["answer_end", "ended_by_peer"])
+def test_a_link_paused_here_that_the_peer_ends_keeps_no_pause_end(server, peer, ending):
+    """S11.7.2: a pause's end belongs to a paused link alone; one the peer ends while it is
+    paused here is ended with none, as an end here leaves it."""
+    link_id = _link(server, state="paused", pausedUntil=NOW + dt.timedelta(days=1))
+    if ending == "answer_end":
+        manage.answer_end(server, _row(server, link_id))
+    else:
+        manage.ended_by_peer(server, link_id)
+    row = _row(server, link_id)
+    assert (row.state, row.pausedUntil) == ("ended", None)
+
+
 def test_a_pause_ends_on_its_own_from_the_instant_it_runs_out(server, peer):
     """S11.7.2: a paused link whose pause has run out, at its instant or before, resumes on
     its own, naming no admin; one whose pause runs on, or that names no end, stays paused.

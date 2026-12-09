@@ -150,6 +150,7 @@ def ended_by_peer(srv, link_id: str) -> None:
         row = _get(s, link_id)
         if not lifecycle.apply(row, "link-ended").ended:
             return
+        row.pausedUntil = None  # a link not paused has no pause end, as set_state leaves it
         end_users(s, row)
         activity.record(s, "link.ended-by-peer", actor=None, **activity.about_link(row.id))
     receive.forget(srv, link_id)
@@ -926,6 +927,7 @@ def answer_end(srv, link: Link) -> None:
     with srv.db.tx(unscoped="links.manage: answer end") as s:
         row = _get(s, link.id)
         if lifecycle.apply(row, "link-ended").ended:
+            row.pausedUntil = None  # a link not paused has no pause end, as set_state leaves it
             end_users(s, row)
             activity.record(s, "link.ended-by-peer", actor=None, **activity.about_link(row.id))
     receive.forget(srv, link.id)
