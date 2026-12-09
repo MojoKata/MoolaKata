@@ -704,6 +704,32 @@ def test_with_no_money_in_expected_the_next_31_days_count():
     assert alerts._dips(_series("-60", _in(32)), Decimal("50"), DAY) is None
 
 
+def test_an_account_already_below_zero_is_short_today():
+    """S7.6.1: an account already below zero raises the alert, naming today as the day it is
+    short, whatever comes in or goes out after; one at exactly zero with nothing going out
+    doesn't."""
+    from decimal import Decimal
+
+    assert alerts._dips([], Decimal("-0.01"), DAY) == (DAY, _in(31), False)
+    assert alerts._dips(_series("500", _in(20)), Decimal("-0.01"), DAY) == (DAY, _in(20), True)
+    assert alerts._dips([], Decimal("0"), DAY) is None
+
+
+def test_money_in_is_looked_for_over_62_days_and_then_the_next_31_count():
+    """S7.6.1: money in is looked for over the next 62 days; a payment before money in on the
+    62nd day is counted, and with money in only on the 63rd none is expected, so only the next
+    31 days count."""
+    from decimal import Decimal
+
+    out = _series("-60", _in(40))
+    assert alerts._dips(out + _series("500", _in(62)), Decimal("50"), DAY) == (
+        _in(40),
+        _in(62),
+        True,
+    )
+    assert alerts._dips(out + _series("500", _in(63)), Decimal("50"), DAY) is None
+
+
 def test_a_day_of_the_month_is_named_as_an_ordinal():
     """S7.6.1's *dips below zero on the 26th*: st, nd and rd after 1, 2 and 3, th after the
     rest and after 11 to 13 (and 111 to 113)."""

@@ -701,11 +701,14 @@ def _dips(series, balance, today: dt.date) -> tuple[dt.date, dt.date, bool] | No
     """Cash before payday (S7.6.1): the account's balance carried day by day from today, every
     recurring payment out expected before the next money in taken off on its day (a weekly one
     each week, one due today or a few days late today), payments out before money in on the
-    same day. The day it first goes below zero, the day money comes in, and whether any does;
-    none when it never dips."""
+    same day. Money in is looked for over the next 62 days; with none, the next 31 count. The
+    day it first goes below zero (today for one already below), the day money comes in, and
+    whether any does; none when it never dips."""
     window = today + dt.timedelta(days=62)
     ins = sorted(d for x in series if x.usual > 0 for d in x.due(today, window))
     horizon = ins[0] if ins else today + dt.timedelta(days=31)
+    if balance < 0:
+        return today, horizon, bool(ins)
     outs = sorted((d, x.usual) for x in series if x.usual < 0 for d in x.due(today, horizon))
     for day, amount in outs:
         balance += amount
