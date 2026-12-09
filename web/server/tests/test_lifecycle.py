@@ -3,6 +3,7 @@ state × broken mark × event, against the table the protocol writes, with no se
 tables held to the module's; nothing else in `links/` writing a link's state; and the sequences two
 servers live through, linking again among them."""
 
+import datetime as dt
 import itertools
 import re
 
@@ -10,7 +11,7 @@ import pytest
 from linkpair import linked
 from test_links import admins, links_of, pair  # noqa: F401
 
-from moolakata import paths
+from moolakata import clock, paths
 from moolakata.links import keys, lifecycle, serve, signing
 from moolakata.links.client import LinkError
 from moolakata.store.entities.links import Link
@@ -61,12 +62,13 @@ def test_every_state_and_event(state, broken, event):
     assert got.state == allowed[state]
     assert got.ended == (got.state == "ended" and state != "ended")
     assert got.retired == (event == "link-again")
+    # The mark is a bool, as `Step` declares it: set, cleared, or the link's own kept.
     if event == "not-linked":
-        assert got.broken
+        assert got.broken is True
     elif event in ("good-call", "end-here", "link-ended", "link-again"):
-        assert not got.broken
+        assert got.broken is False
     else:
-        assert got.broken == broken, "the mark stays until a good call"
+        assert got.broken is broken, "the mark stays until a good call"
 
 
 def table(text: str, heading: str) -> list[list[str]]:
@@ -214,3 +216,63 @@ def test_a_stranger_is_never_marked_broken():
     for state in ("invited", "requested", "ended"):
         with pytest.raises(LinkError):
             lifecycle.step(state, False, "not-linked")
+
+
+def test_an_event_a_links_state_doesnt_allow_is_refused_in_words_naming_the_state():
+    """The admin is told what the link is and what it can't take (S11.6); a link not yet made
+    is named so, never "None"."""
+    for state, said in ((None, "not made"), ("ended", "ended"), ("invited", "invited")):
+        with pytest.raises(LinkError) as e:
+            lifecycle.step(state, False, "pause")
+        assert (e.value.code, e.value.message) == (
+            "state-invalid",
+            f"A link that is {said} can't take pause.",
+        )
+
+
+EARLIER = dt.datetime(2026, 3, 1, 9, 0, tzinfo=dt.UTC)
+NOW = dt.datetime(2026, 3, 2, 10, 30, tzinfo=dt.UTC)
+
+
+def _row(state: str, broken_at: dt.datetime | None = None) -> Link:
+    return Link(id="Link_1", state=state, role="inviter", brokenAt=broken_at)
+
+
+def test_a_links_broken_mark_keeps_when_it_was_first_found_until_a_good_call(monkeypatch):
+    """S11.7: the mark says since when the peer has had no link with this one; another
+    `not-linked`, or any event that keeps the mark, leaves that time be; a good call clears
+    it; a link never marked stays unmarked."""
+    monkeypatch.setattr(clock, "_fixed", NOW)
+    link = _row("active")
+    lifecycle.apply(link, "pause")
+    assert (link.state, link.brokenAt) == ("paused", None), "no mark from an event that sets none"
+    lifecycle.apply(link, "resume")
+    lifecycle.apply(link, "not-linked")
+    assert (link.state, link.brokenAt) == ("active", NOW)
+
+    link = _row("active", EARLIER)
+    lifecycle.apply(link, "not-linked")
+    assert link.brokenAt == EARLIER, "marked again: still broken since it was first found"
+    lifecycle.apply(link, "pause")
+    assert (link.state, link.brokenAt) == ("paused", EARLIER), "the mark stays until a good call"
+    lifecycle.apply(link, "good-call")
+    assert (link.state, link.brokenAt) == ("paused", None)
+
+
+def test_a_link_put_aside_for_a_new_one_is_ended_and_removed_by_the_admin_who_linked_again(
+    monkeypatch,
+):
+    """S11.6: linking again with a broken link's peer ends it, clears its mark and removes it,
+    naming who did (its audit trail); an ended one is removed as it was ended."""
+    monkeypatch.setattr(clock, "_fixed", NOW)
+    link = _row("active", EARLIER)
+    got = lifecycle.apply(link, "link-again", "User_ada")
+    assert (got.ended, got.retired) == (True, True)
+    assert (link.state, link.brokenAt, link.endedAt) == ("ended", None, NOW)
+    assert (link.deletedAt, link.deletedById) == (NOW, "User_ada")
+
+    link = _row("ended")
+    link.endedAt = EARLIER
+    got = lifecycle.apply(link, "link-again", "User_bo")
+    assert (got.ended, got.retired) == (False, True)
+    assert (link.endedAt, link.deletedAt, link.deletedById) == (EARLIER, NOW, "User_bo")

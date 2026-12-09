@@ -5,9 +5,14 @@ signature checked."""
 import io
 import json
 import os
+import struct
 
 import pytest
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from sqlalchemy import select
 from test_copies import setup  # noqa: F401
@@ -258,3 +263,84 @@ def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():
     named = set(re.findall(r"`(moolakata [a-z ]+)`", re.sub(r"\s+", " ", item)))
     labels = {files.RECEIPT, *(x.decode() for x in (sealed.RECEIPT, sealed.CHANGE, sealed.ENTRY))}
     assert named == labels
+
+
+def _opened_by_the_text(priv, label: bytes, link: str, name: str, blob: bytes) -> bytes:
+    """A sealed file opened as S11.9.6 writes the format, using nothing of `sealed`: the
+    header, the key, and each chunk's nonce and associated data."""
+    assert blob[:4] == b"MKR1"
+    one_time, salt, prefix = blob[4:36], blob[36:68], blob[68:75]
+    assert struct.unpack(">I", blob[75:79]) == (64 * 1024,)
+    shared = priv.exchange(X25519PublicKey.from_public_bytes(one_time))
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=label).derive(shared)
+    body = blob[79:]
+    pieces = [body[i : i + 64 * 1024 + 16] for i in range(0, len(body), 64 * 1024 + 16)] or [b""]
+    out = []
+    for n, piece in enumerate(pieces):
+        flag = b"\x01" if n == len(pieces) - 1 else b"\x00"
+        nonce = prefix + n.to_bytes(4, "big") + flag
+        out.append(AESGCM(key).decrypt(nonce, piece, f"{link}\n{name}\n{n}".encode()))
+    return b"".join(out)
+
+
+@pytest.mark.parametrize("label", [sealed.RECEIPT, sealed.CHANGE, sealed.ENTRY])
+def test_a_sealed_file_is_the_format_the_requirements_write(label):
+    """S11.9.6: `MKR1`, the one-time key, a 32-byte salt, a 7-byte nonce prefix and the chunk
+    size; the key HKDF-SHA256 over the exchange with the salt under the file's label; each
+    64 KiB chunk AES-256-GCM, its nonce the prefix, a 4-byte counter and the last-chunk flag.
+    So a file is opened from the text alone, whatever sizes its data arrived in."""
+    priv, pub = keypair()
+    data = os.urandom(sealed.CHUNK * 2 + 300)
+    arrived = [data[:40_000], data[40_000:80_000], b"", data[80_000:80_001], data[80_001:]]
+    blob = b"".join(sealed.seal(pub, label, "Link_x", "r1", arrived))
+    assert _opened_by_the_text(priv, label, "Link_x", "r1", blob) == data
+    assert len(blob) == sealed.HEADER + len(data) + 3 * sealed.TAG, "two whole chunks and a part"
+
+
+def test_a_counter_takes_all_four_bytes():
+    """S11.9.6.3: the chunk counter is 4 bytes, read without a sign, so a chunk's nonce is
+    the prefix, the counter big-endian and the flag, up to the 2**32nd chunk."""
+    prefix = bytes(range(7))
+    assert sealed._nonce(prefix, 2**32 - 1, True) == prefix + b"\xff\xff\xff\xff\x01"
+    assert sealed._nonce(prefix, 2**31, False) == prefix + b"\x80\x00\x00\x00\x00"
+    assert sealed._nonce(prefix, 1, False) == prefix + b"\x00\x00\x00\x01\x00"
+
+
+def test_a_file_that_doesnt_open_says_why_in_the_words_the_link_shows():
+    """S11.9.5.3: a change that doesn't open is set aside and the link's error says why, in
+    the words of the file's failure: not a sealed file, an unknown chunk size, or a chunk
+    that fails its check."""
+    priv, pub = keypair()
+    blob, _ = roundtrip(priv, pub, b"a receipt")
+
+    def why(b: bytes) -> str:
+        with pytest.raises(sealed.SealError) as e:
+            b"".join(sealed.open_sealed(priv, sealed.RECEIPT, "Link_x", "r1", io.BytesIO(b)))
+        return str(e.value)
+
+    assert why(b"MKR0" + blob[4:]) == "not a sealed file"
+    assert why(blob[: sealed.HEADER - 1]) == "not a sealed file"
+    other = blob[:75] + struct.pack(">I", 32 * 1024) + blob[79:]
+    assert why(other) == "an unknown chunk size"
+    changed = bytearray(blob)
+    changed[-1] ^= 1
+    assert why(bytes(changed)) == "a chunk fails its check: the file was changed or cut off"
+
+
+def test_a_file_is_written_under_a_temporary_name_and_renamed_once_whole(tmp_path):
+    """S11.9.6.6: written under the name and `.tmp`, the suffix the receipts' sweeper and a
+    failed fetch remove, and renamed once whole; every piece is written, whatever its size,
+    and the bytes written counted."""
+    path = tmp_path / "receipts" / "a.mkr"
+    assert sealed.write(path, [b"ab", b"", b"cde"]) == 5
+    assert path.read_bytes() == b"abcde"
+    assert [p.name for p in path.parent.iterdir()] == ["a.mkr"]
+
+    def cut_off():
+        yield b"half"
+        raise OSError("the disk is full")
+
+    again = path.with_name("b.mkr")
+    with pytest.raises(OSError):
+        sealed.write(again, cut_off())
+    assert sorted(p.name for p in path.parent.iterdir()) == ["a.mkr", "b.mkr.tmp"]

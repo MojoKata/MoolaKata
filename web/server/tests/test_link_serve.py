@@ -1,0 +1,995 @@
+"""What this server sends a linked server (requirements S11.3, S11.4, S11.5): the items shared
+with that link's live people, each named and owned as its screens show it, and the documents
+their screens read, each as its viewer would read it here."""
+
+import datetime as dt
+
+import pytest
+from conftest import make_user, sign_in
+from edits import attach, giving_plan, make, remove, saved
+from sqlalchemy import select
+
+from moolakata import clock, exactjson, ids
+from moolakata.store.entities.users import User
+from moolakata.store.tables.shares import CLASSES
+
+READ = CLASSES["read"]
+
+
+def _link(s, name: str) -> str:
+    from moolakata.store.entities.links import Link
+
+    row = Link(id=ids.new_id("Link"), state="active", role="inviter", peerName=name)
+    s.add(row)
+    s.flush()
+    return row.id
+
+
+def _directory(s, link_id: str, *names: str) -> dict[str, User]:
+    """The peer's users as its directory names them, kept here as remote users by name."""
+    from moolakata.links import manage
+    from moolakata.store.entities.links import Link
+
+    users = [{"id": n.lower(), "displayName": n} for n in names]
+    manage.apply_directory(s, s.get(Link, link_id), {"users": users})
+    return {u.displayName: u for u in s.scalars(select(User).where(User.linkId == link_id))}
+
+
+def _share(s, kind: str, target: str, user: User, at: dt.datetime, **kw) -> None:
+    from moolakata.store.entities.sharing import SHARE_ENTITIES
+    from moolakata.store.tables.shares import SHARES
+
+    s.add(
+        SHARE_ENTITIES[kind](
+            id=ids.new_id(SHARES[kind].info["prefix"]),
+            targetId=target,
+            accessClassId=kw.pop("access", READ),
+            userId=user.id,
+            createdAt=at,
+            **kw,
+        )
+    )
+
+
+def _at(hour: int) -> dt.datetime:
+    return dt.datetime(2026, 11, 1, hour, 30, tzinfo=dt.UTC)
+
+
+def _sent(srv, link_id: str) -> tuple[dict, set[str]]:
+    from moolakata.links import serve
+
+    items, people = serve.shared_items(srv, link_id)
+    got = {
+        i.id: (i.kind, i.name, i.ownerName, i.sharedAt, i.viewers, i.includeReceipts)
+        for i in items.values()
+    }
+    return got, {u.remoteId for u in people.values()}
+
+
+def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_shown(server):
+    """S11.3, S11.5: an item crosses when it is shared at Read with a person of this link who is
+    neither removed nor inactive, as one item naming each of them, shared since its share was
+    made; a giving plan is named as the Share dialog names it, a gift plan by its person, and an
+    item with no owner is owned by "?". A gift plan for one of that server's own people never
+    crosses (S7.8.5)."""
+    from moolakata import people
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.education import GiftPlan, Person
+    from moolakata.store.entities.giving import GivingPlan
+
+    make_user(server, "jane")
+    make_user(server, "bob")
+    with server.db.tx(unscoped="test") as s:
+        jane, bob = (
+            s.scalars(select(User).where(User.username == n)).one() for n in ("jane", "bob")
+        )
+        ours, theirs = _link(s, "doe-parents"), _link(s, "doe-cousins")
+        _directory(s, ours, "Bart", "Lisa", "Maggie", "Homer")
+        remote = _directory(s, ours, "Bart", "Lisa", "Homer")  # Maggie removed there
+        remote["Homer"].active = False
+        patty = _directory(s, theirs, "Patty")["Patty"]
+        bart, lisa = remote["Bart"], remote["Lisa"]
+
+        def account(name: str) -> str:
+            a = Account(id=ids.new_id("Acct"), ownerId=jane.id, name=name, type="checking")
+            s.add(a)
+            return a.id
+
+        checking = account("Checking")
+        _share(s, "account", checking, bart, _at(9))
+        _share(s, "account", checking, lisa, _at(9), includeReceipts=True)
+        _share(s, "account", checking, bob, _at(9))  # a local reader is no one's on the link
+        _share(s, "account", account("Savings"), patty, _at(9))  # the other link's
+        _share(s, "account", account("Maggie's"), remote["Maggie"], _at(9))
+        _share(s, "account", account("Homer's"), remote["Homer"], _at(9))
+
+        giving = GivingPlan(id=ids.new_id("GvPln"), ownerId=jane.id, year=2025)
+        grandma = people.make(s, "Grandma", "female", jane.id)
+        for_grandma = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=grandma.id)
+        for_bart = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=bart.personId)
+        # A person no user owns, as a user's own person is (S10.10.1).
+        abe = Person(id=ids.new_id("Persn"), name="Abe", sex="male")
+        s.add_all([giving, for_grandma, for_bart, abe])
+        s.flush()
+        _share(s, "giving-plan", giving.id, lisa, _at(10))
+        _share(s, "gift-plan", for_grandma.id, bart, _at(11))
+        _share(s, "gift-plan", for_bart.id, lisa, _at(11))
+        _share(s, "person", abe.id, bart, _at(12))
+        ids_ = (checking, giving.id, for_grandma.id, abe.id)
+
+    got, names = _sent(server, ours)
+    checking, giving, for_grandma, abe = ids_
+    assert got == {
+        checking: ("account", "Checking", "Jane", _at(9).isoformat(), {"bart", "lisa"}, True),
+        giving: ("giving-plan", "Giving plan 2025", "Jane", _at(10).isoformat(), {"lisa"}, False),
+        for_grandma: ("gift-plan", "Grandma", "Jane", _at(11).isoformat(), {"bart"}, False),
+        abe: ("person", "Abe", "?", _at(12).isoformat(), {"bart"}, False),
+    }
+    assert names == {"bart", "lisa"}
+
+
+def test_an_item_since_deleted_is_never_sent_even_if_handed_over(server, monkeypatch):
+    """S11.3: a deleted item never crosses, though its share is still live. Kept as a second
+    guard behind `sharing.item`'s own refusal: the stand-in hands the deleted row over."""
+    from moolakata import sharing
+    from moolakata.store.entities.accounts import Account
+
+    make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        jane = s.scalars(select(User).where(User.username == "jane")).one()
+        ours = _link(s, "doe-parents")
+        bart = _directory(s, ours, "Bart")["Bart"]
+        kept = Account(id=ids.new_id("Acct"), ownerId=jane.id, name="Checking", type="checking")
+        gone = Account(id=ids.new_id("Acct"), ownerId=jane.id, name="Savings", type="savings")
+        gone.mark_deleted(None)
+        s.add_all([kept, gone])
+        _share(s, "account", kept.id, bart, _at(9))
+        _share(s, "account", gone.id, bart, _at(9))
+        kept_id = kept.id
+
+    monkeypatch.setattr(sharing, "item", lambda s, kind, item_id: s.get(Account, item_id))
+    got, _ = _sent(server, ours)
+    assert list(got) == [kept_id]
+
+
+# A day in June, so a plan for 2026 is this year's and one for 2025 another year's.
+T0 = dt.datetime(2026, 6, 15, 12, tzinfo=dt.UTC)
+
+
+@pytest.fixture
+def jane(server):
+    clock.fix(T0)
+    make_user(server, "jane")
+    yield sign_in(server, "jane")
+    clock.fix(None)
+
+
+def _made(r) -> dict:
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _to_bart(server, *shared: tuple[str, str], receipts: tuple[str, ...] = ()) -> str:
+    """A link whose one person, Bart, reads each (kind, id) shared, with Include receipts ticked
+    for those in `receipts`: the link's id."""
+    with server.db.tx(unscoped="test") as s:
+        ours = _link(s, "doe-parents")
+        bart = _directory(s, ours, "Bart")["Bart"]
+        for kind, item_id in shared:
+            _share(s, kind, item_id, bart, _at(9), includeReceipts=item_id in receipts)
+    return ours
+
+
+def _documents(server, link_id: str) -> dict[str, dict[str, object]]:
+    """What the link sends Bart: each item's documents by path, numbers read back as numbers."""
+    from moolakata.links import serve
+
+    _, docs = serve.work_out(server, link_id)
+    out: dict[str, dict[str, object]] = {}
+    for (item, path, viewer), doc in docs.items():
+        assert viewer == "bart"
+        out.setdefault(item, {})[path] = exactjson.loads(exactjson.dumps(doc))
+    return out
+
+
+def test_each_kind_sends_the_documents_its_screens_read_as_its_viewer_reads_them(server, jane):
+    """S11.4, S11.3.1: an item travels with every document its linked screens read, each this
+    server's answer for the viewer: an account's details, value over time, holdings
+    and whole history (a page from its start holding every transaction); a portfolio's, a
+    budget's, a tax book's and a projection's own."""
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))  # fmt: skip
+    first, second = (
+        _made(make(jane, "Txn", accountId=a["id"], date=d, amount=x))["id"]
+        for d, x in (("2026-02-01", "-10.00"), ("2026-03-01", "-20.00"))
+    )
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a["id"]]))
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a["id"]]))
+    t = _made(make(jane, "TaxBk", year=2025, filers=[me]))
+    grow = {"target": 50000, "date": "2030-01-01", "monthly": 100, "fees": 0.1}
+    pr = _made(make(jane, "Prjct", name="Grow", goal="savings",
+                    builtOn={"kind": "accounts", "ids": [a["id"]]}, inputs=grow))  # fmt: skip
+    kinds = (("account", a), ("portfolio", p), ("budget", b), ("tax-book", t), ("projection", pr))
+    got = _documents(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
+
+    ai, pi, bi, ti, ri = (x["id"] for _, x in kinds)
+    # Each item's row (path "") is `_rows`' to send; these are the documents its screens read.
+    assert {item: set(docs) - {""} for item, docs in got.items()} == {
+        ai: {f"/accounts/{ai}", f"/accounts/{ai}/series?range=All",
+             f"/accounts/{ai}/holdings", f"/transactions?account={ai}"},
+        pi: {f"/portfolios/{pi}", f"/portfolios/{pi}/holdings", f"/portfolios/{pi}/returns",
+             f"/portfolios/{pi}/series?range=All"},
+        bi: {f"/budgets/{bi}/month", f"/budgets/{bi}/trends", f"/budgets/{bi}/cash-flow",
+             f"/budgets/{bi}/recurring"},
+        ti: {f"/tax-books/{ti}", f"/tax-books/{ti}/panels"},
+        ri: {f"/projections/{ri}"},
+    }  # fmt: skip
+    account = got[ai]
+    assert account[f"/accounts/{ai}"]["id"] == ai
+    assert account[f"/accounts/{ai}/series?range=All"]["points"]
+    assert account[f"/accounts/{ai}/holdings"]["total"] == exactjson.loads("70.00")
+    history = account[f"/transactions?account={ai}"]
+    assert [x["id"] for x in history["items"]] == [second, first]
+    assert (history["total"], history["offset"]) == (2, 0)
+    assert history["limit"] >= history["total"]
+    book = got[ti]
+    assert (book[f"/tax-books/{ti}"]["id"], book[f"/tax-books/{ti}"]["year"]) == (ti, 2025)
+    assert book[f"/tax-books/{ti}/panels"]["year"] == 2025
+    assert got[pi][f"/portfolios/{pi}"]["id"] == pi
+    assert got[ri][f"/projections/{ri}"]["id"] == ri
+
+
+def _giving(jane, year: int, amount: str) -> tuple[str, dict[int, str]]:
+    """Jane's plan for `year`, and a donation of hers in each of 2025 and 2026, by year."""
+    plan = saved(giving_plan(jane, year, targetKind="amount", amount=amount))["id"]
+    bank = _made(make(jane, "Orgzn", name="Food Bank"))["id"]
+    gifts = {
+        y: _made(make(jane, "Dnatn", date=f"{y}-03-01", kind="cash", organisationId=bank,
+                      amount="100"))["id"]
+        for y in (2025, 2026)
+    }  # fmt: skip
+    return plan, gifts
+
+
+def test_a_giving_plan_sends_its_owners_giving_never_its_viewers(server, jane):
+    """S7.9.1, S11.4: a shared giving plan crosses as the plan itself and the donations it
+    counts, its owner's, though its viewer has none of their own."""
+    plan, gifts = _giving(jane, 2026, "5000")
+    got = _documents(server, _to_bart(server, ("giving-plan", plan)))[plan]
+    by_route = {path.split("?")[0]: doc for path, doc in got.items()}
+    assert set(by_route) == {"/giving", "/giving/donations"}
+    assert by_route["/giving"]["plan"]["id"] == plan
+    assert [x["id"] for x in by_route["/giving/donations"]["items"]] == [gifts[2026]]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug (#820): a giving plan's documents are worked out for year None (its "
+    "item is named 'Giving plan 2025', never digits), so another year's plan sends nothing",
+)
+def test_a_giving_plan_travels_under_its_own_year(server, jane):
+    """S7.9.1, S11.4: a giving plan's documents are its year's, kept under that year's paths
+    as its linked Giving screen asks for them, whatever year it is now."""
+    plan, gifts = _giving(jane, 2025, "4000")
+    got = _documents(server, _to_bart(server, ("giving-plan", plan)))
+    assert set(got.get(plan, {})) == {"/giving?year=2025", "/giving/donations?year=2025"}
+    assert got[plan]["/giving?year=2025"]["plan"]["id"] == plan
+    assert [x["id"] for x in got[plan]["/giving/donations?year=2025"]["items"]] == [gifts[2025]]
+
+
+def _receipt(jane, shade: int) -> str:
+    """A new receipt of Jane's: an image of its own shade, since the same file uploaded again is
+    the receipt already kept."""
+    from test_receipts import png
+
+    image = png(color=(shade, 30, 30))
+    up = jane.post("/ui/api/receipts", files={"file": ("r.png", image, "application/octet-stream")})
+    assert up.status_code == 201, up.text
+    return up.json()["id"]
+
+
+def test_each_shared_item_crosses_with_its_row_as_its_list_shows_its_viewer(server, jane):
+    """S11.3.1, S11.4: an item travels with its row (path "") as its kind's list answers its
+    viewer here: an account's, a portfolio's, a budget's, a projection's and a gift plan's."""
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))  # fmt: skip
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a["id"]]))
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a["id"]]))
+    grow = {"target": 50000, "date": "2030-01-01", "monthly": 100, "fees": 0.1}
+    pr = _made(make(jane, "Prjct", name="Grow", goal="savings",
+                    builtOn={"kind": "accounts", "ids": [a["id"]]}, inputs=grow))  # fmt: skip
+    g = _made(make(jane, "GfPln", name="Lisa Doe", sex="female"))
+    kinds = (("account", a), ("portfolio", p), ("budget", b), ("projection", pr), ("gift-plan", g))
+    got = _documents(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
+    assert {i: (got[i][""]["id"], got[i][""].get("name")) for i in got} == {
+        a["id"]: (a["id"], "Checking"),
+        p["id"]: (p["id"], "Mine"),
+        b["id"]: (b["id"], "Household"),
+        pr["id"]: (pr["id"], "Grow"),
+        g["id"]: (g["id"], None),
+    }
+    assert got[g["id"]][""]["personName"] == "Lisa Doe"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug (#822): `_rows` reads the tax books' list as a list, but it answers "
+    "a BooksView (its books and those waiting), so a shared tax book never crosses with its row",
+)
+def test_a_shared_tax_book_crosses_with_its_row(server, jane):
+    """S11.3.1.3, S11.4: a tax book travels as its own rows, the book's among them: its row as
+    the tax books' list shows it to its viewer here."""
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    t = _made(make(jane, "TaxBk", year=2025, filers=[me]))
+    got = _documents(server, _to_bart(server, ("tax-book", t["id"])))
+    assert (got[t["id"]][""]["id"], got[t["id"]][""]["year"]) == (t["id"], 2025)
+
+
+def test_a_gifts_documents_cross_only_with_include_receipts(server, jane):
+    """S11.3.1.1.3, S11.5.1: a gift plan's gifts cross with their documents when its share
+    includes receipts, and with none when it doesn't."""
+    plans = {n: _made(make(jane, "GfPln", name=n, sex="female")) for n in ("Lisa Doe", "Meg Doe")}
+    docs = {}
+    for shade, (n, plan) in enumerate(plans.items()):
+        docs[n] = _receipt(jane, shade)
+        _made(make(jane, "Gift", description=f"For {n}", people=[plan["personId"]],
+                   status="given", cost="40.00", receiptIds=[docs[n]]))  # fmt: skip
+    lisa, meg = plans["Lisa Doe"]["id"], plans["Meg Doe"]["id"]
+    ours = _to_bart(server, ("gift-plan", lisa), ("gift-plan", meg), receipts=(lisa,))
+    got = _documents(server, ours)
+    sent = {
+        i: [
+            (x["description"], [d["id"] for d in x["documents"]])
+            for x in got[i][f"/gifts?person={i}"]["items"]
+        ]
+        for i in (lisa, meg)
+    }
+    assert sent == {lisa: [("For Lisa Doe", [docs["Lisa Doe"]])], meg: [("For Meg Doe", [])]}
+
+
+def test_an_items_files_are_sent_for_the_item_not_for_one_viewer(server, jane):
+    """S11.5.1, S11.4: an account's receipts and a tax book's document files cross with
+    Include receipts as the item's, kept for no one viewer (viewer ""), so taking one of its
+    people off never reads as its files being taken back."""
+    from moolakata.links import serve
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))  # fmt: skip
+    t = _made(make(jane, "Txn", accountId=a["id"], date="2026-02-01", amount="-10.00"))
+    receipt = _receipt(jane, 0)
+    saved(attach(jane, receipt, t["id"]))
+    book = _made(make(jane, "TaxBk", year=2025, filers=[me]))
+    form = _receipt(jane, 1)
+    _made(make(jane, "TxDoc", bookId=book["id"], form="W-2", issuer="Acme Corp", receiptId=form))
+    ours = _to_bart(server, ("account", a["id"]), ("tax-book", book["id"]),
+                    receipts=(a["id"], book["id"]))  # fmt: skip
+    _, docs = serve.work_out(server, ours)
+    files = {k: v["id"] for k, v in docs.items() if k[1].startswith("file:")}
+    assert files == {
+        (a["id"], f"file:{receipt}", ""): receipt,
+        (book["id"], f"file:{form}", ""): form,
+    }
+
+
+def _in_both_row_orders(server, read):
+    """`read()` twice: with SQLite's rows turned round where a query asks no order
+    (`reverse_unordered_selects`), then as it gives them, so a result that leans on the order
+    the store happens to give differs in one of the two; the second leaves the connections as
+    they were."""
+    from sqlalchemy import event
+
+    out = []
+    for reverse in ("ON", "OFF"):
+
+        def order(conn, reverse=reverse):
+            conn.exec_driver_sql(f"PRAGMA reverse_unordered_selects = {reverse}")
+
+        event.listen(server.db.engine, "begin", order)
+        try:
+            out.append(read())
+        finally:
+            event.remove(server.db.engine, "begin", order)
+    return out
+
+
+def _upload(jane, name: str, data: bytes) -> dict:
+    """A receipt of Jane's uploaded from `data`: its id, the file's length and its hash."""
+    import hashlib
+
+    up = jane.post("/ui/api/receipts", files={"file": (name, data, "application/octet-stream")})
+    assert up.status_code == 201, up.text
+    return {"id": up.json()["id"], "length": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def _stated(got: list[dict], want: list[dict]) -> list[dict]:
+    """Each file sent, by id, as far as the test states it, its meta too: a key it doesn't
+    state isn't pinned. A file crosses with no type, the receiver finding it from the bytes
+    (link-protocol.md §4.4; See GH #829), and a document's meta holds no amount, document or
+    transaction (the owner's walk, See GH #839), while the code still sends them."""
+    want = sorted(want, key=lambda f: f["id"])
+    out = []
+    for f, w in zip(sorted(got, key=lambda f: f["id"]), want, strict=True):
+        out.append({k: f[k] for k in w} | {"meta": {k: f["meta"][k] for k in w["meta"]}})
+    return out
+
+
+def test_an_accounts_receipts_cross_with_their_files_and_what_was_read_from_them(server, jane):
+    """S11.5.1, S14.10.6: an account's receipts cross as those attached to its live
+    transactions and to the account itself, each with its file's length and hash, its
+    thumbnail as an image's data URL the other server keeps (S11.9.6.5), and what was read from
+    it: its date, amount, payee and text, and the transaction it is attached to, each None
+    where none is known. A receipt detached, pruned or deleted, or attached only to a deleted
+    transaction or to another account or its transactions, stays home; whatever order the
+    store gives the links in, none of them stops the rest crossing."""
+    import base64
+
+    from edits import detach, edit, remove
+    from test_receipts import png
+
+    from moolakata.links import changes, serve
+    from moolakata.receipts import retention
+    from moolakata.store.entities.receipts import Receipt
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    opened = {"type": "checking", "openingBalance": "100.00", "openingDate": "2026-01-01"}
+    a, b = (_made(make(jane, "Acct", name=n, **opened))["id"] for n in ("Checking", "Savings"))
+    spent, more, gone, theirs = (
+        _made(make(jane, "Txn", accountId=acct, date="2026-02-01", amount="-10.00"))
+        for acct in (a, a, a, b)
+    )
+    read = _upload(jane, "read.png", png(color=(1, 30, 30)))
+    # A PDF with no page to draw keeps no thumbnail (S9.5).
+    bare = _upload(jane, "bare.pdf", b"%PDF-1.4\n%no page\n")
+    stay = {
+        n: _upload(jane, f"{n}.png", png(color=(10 + k, 30, 30)))["id"]
+        for k, n in enumerate(("detached", "gone", "pruned", "deleted", "theirs", "savings"))
+    }
+    for receipt, item, kind in (
+        (read["id"], spent["id"], "transaction"),
+        (bare["id"], a, "account"),
+        (stay["detached"], more["id"], "transaction"),
+        (stay["gone"], gone["id"], "transaction"),
+        (stay["pruned"], more["id"], "transaction"),
+        (stay["deleted"], more["id"], "transaction"),
+        (stay["theirs"], theirs["id"], "transaction"),
+        (stay["savings"], b, "account"),
+    ):
+        saved(attach(jane, receipt, item, kind))
+    saved(edit(jane, "Rcpt", f"/ui/api/receipts/{read['id']}", date="2026-01-31",
+               amount="10.00", payee="Corner Shop"))  # fmt: skip
+    saved(detach(jane, stay["detached"], more["id"]))
+    saved(remove(jane, "Txn", jane.get(f"/ui/api/transactions/{gone['id']}").json(), True))
+    with server.db.tx(unscoped="test") as s:
+        # The text is the reader's, written by its worker (S9.8).
+        s.get(Receipt, read["id"]).text = "CORNER SHOP 10.00"
+        retention.mark_pruned(s, [s.get(Receipt, stay["pruned"])], me)
+        # A receipt is deleted only once nothing links to it (S9.7): a deleted one still attached
+        # is made by hand, for the check behind that refusal.
+        deleted = s.get(Receipt, stay["deleted"])
+        deleted.deletedAt, deleted.deletedById = clock.now(), me
+    thumbnail = jane.get(f"/ui/api/receipts/{read['id']}/thumbnail").content
+
+    for got in _in_both_row_orders(server, lambda: serve.receipt_files(server, a)):
+        got = sorted(got, key=lambda f: f["id"])
+        url = {f["id"]: f.pop("thumbnail") for f in got}
+        assert url[bare["id"]] is None
+        assert changes.THUMBNAIL.fullmatch(url[read["id"]])
+        assert base64.b64decode(url[read["id"]].split(",", 1)[1]) == thumbnail
+        known = {"date": "2026-01-31", "amount": "10.00", "payee": "Corner Shop",
+                 "text": "CORNER SHOP 10.00", "transactionId": spent["id"]}  # fmt: skip
+        unknown = dict.fromkeys(("date", "amount", "payee", "text", "transactionId"))
+        want = [
+            {**read, "itemId": a, "meta": known},
+            {**bare, "itemId": a, "meta": unknown},
+        ]
+        assert _stated(got, want) == sorted(want, key=lambda f: f["id"])
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug (#826): a receipt's thumbnail is a WebP (S9.5), but crosses as a data URL "
+    "naming it image/jpeg",
+)
+def test_a_receipts_thumbnail_crosses_named_as_the_webp_it_is(server, jane):
+    """S9.5, S11.5.1: a thumbnail is a small WebP image, and the data URL it crosses as says so."""
+    from moolakata.links import serve
+
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))  # fmt: skip
+    receipt = _receipt(jane, 0)
+    saved(attach(jane, receipt, a["id"], "account"))
+    (sent,) = serve.receipt_files(server, a["id"])
+    assert sent["thumbnail"].startswith("data:image/webp;base64,")
+
+
+def _filed(jane, book_id: str, form: str, issuer: str | None, receipt: str | None) -> str:
+    """A document of the book's, `form` from `issuer`, its file `receipt`: its id."""
+    book = make(jane, "TxDoc", bookId=book_id, form=form, issuer=issuer, receiptId=receipt)
+    return next(d["id"] for d in book.parent()["received"] if d["form"] == form)
+
+
+def test_a_tax_books_document_files_cross_named_by_form_and_issuer_with_what_was_read(server, jane):
+    """S11.5.1, S14.10.6: a tax book's document files cross as those of its live documents,
+    each named by its form and issuer, with its file's length and hash, its thumbnail as an
+    image's data URL the other server keeps (S11.9.6.5), and the date and text read from it,
+    each None where none is known. A file pruned or deleted, or of a deleted document or
+    another book's, stays home; whatever order the store gives the documents in, none of them
+    stops the rest crossing."""
+    import base64
+
+    from edits import edit
+    from test_receipts import png
+
+    from moolakata.links import changes, serve
+    from moolakata.receipts import retention
+    from moolakata.store.entities.receipts import Receipt
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    book, other = (_made(make(jane, "TaxBk", year=y, filers=[me]))["id"] for y in (2025, 2024))
+    read = _upload(jane, "w2.png", png(color=(2, 30, 30)))
+    # A PDF with no page to draw keeps no thumbnail (S9.5).
+    bare = _upload(jane, "1099.pdf", b"%PDF-1.4\n%no page\n")
+    stay = {
+        n: _upload(jane, f"{n}.png", png(color=(20 + k, 30, 30)))["id"]
+        for k, n in enumerate(("gone", "pruned", "deleted", "other"))
+    }
+    _filed(jane, book, "W-2", "Acme Corp", read["id"])
+    _filed(jane, book, "1099-INT", None, bare["id"])
+    _filed(jane, book, "1098", "Rocket", None)
+    gone = _filed(jane, book, "1099-DIV", "Fund Co", stay["gone"])
+    _filed(jane, book, "1099-B", "Broker Co", stay["pruned"])
+    _filed(jane, book, "1099-R", "Pension Co", stay["deleted"])
+    _filed(jane, other, "W-2", "Acme Corp", stay["other"])
+    saved(edit(jane, "Rcpt", f"/ui/api/receipts/{read['id']}", date="2026-01-31"))
+    (doc,) = (
+        d for d in jane.get(f"/ui/api/tax-books/{book}").json()["received"] if d["id"] == gone
+    )
+    saved(remove(jane, "TxDoc", doc))
+    with server.db.tx(unscoped="test") as s:
+        # The text is the reader's, written by its worker (S9.8).
+        s.get(Receipt, read["id"]).text = "W-2 WAGE AND TAX STATEMENT"
+        retention.mark_pruned(s, [s.get(Receipt, stay["pruned"])], me)
+        # A receipt is deleted only once nothing links to it (S9.7): a deleted one still a
+        # document's file is made by hand, for the check behind that refusal.
+        deleted = s.get(Receipt, stay["deleted"])
+        deleted.deletedAt, deleted.deletedById = clock.now(), me
+    thumbnail = jane.get(f"/ui/api/receipts/{read['id']}/thumbnail").content
+
+    for got in _in_both_row_orders(server, lambda: serve.document_files(server, book)):
+        got = sorted(got, key=lambda f: f["id"])
+        url = {f["id"]: f.pop("thumbnail") for f in got}
+        assert url[bare["id"]] is None
+        assert changes.THUMBNAIL.fullmatch(url[read["id"]])
+        assert base64.b64decode(url[read["id"]].split(",", 1)[1]) == thumbnail
+        read_from = {"date": "2026-01-31", "payee": "W-2 · Acme Corp",
+                     "text": "W-2 WAGE AND TAX STATEMENT"}  # fmt: skip
+        unread = {"date": None, "payee": "1099-INT", "text": None}
+        want = [
+            {**read, "itemId": book, "meta": read_from},
+            {**bare, "itemId": book, "meta": unread},
+        ]
+        assert _stated(got, want) == sorted(want, key=lambda f: f["id"])
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: a linked document's meta drops amount, documentId and transactionId (#839)",
+)
+def test_a_tax_books_document_file_crosses_with_no_amount_document_or_transaction(server, jane):
+    """The owner's walk (#839 item 6): a tax book's document file crosses with the date, the
+    name (its form and issuer) and the text read from it; no amount, document or transaction."""
+    from test_receipts import png
+
+    from moolakata.links import serve
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    book = _made(make(jane, "TaxBk", year=2025, filers=[me]))["id"]
+    _filed(jane, book, "W-2", "Acme Corp", _upload(jane, "w2.png", png(color=(2, 30, 30)))["id"])
+    (f,) = serve.document_files(server, book)
+    assert set(f["meta"]) == {"date", "payee", "text"}
+
+
+def test_a_file_is_the_links_only_when_its_account_or_tax_book_is_shared_with_receipts(
+    server, jane
+):
+    """S11.5.1: a link's people may have a receipt only when it is a file of an account or a
+    tax book shared with them with Include receipts ticked: never one of an item shared without
+    the tick, nor a receipt of no item shared, whatever else is shared with it."""
+    from moolakata.links import serve
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    opened = {"type": "checking", "openingBalance": "100.00", "openingDate": "2026-01-01"}
+    a, b = (_made(make(jane, "Acct", name=n, **opened))["id"] for n in ("Checking", "Savings"))
+    book = _made(make(jane, "TaxBk", year=2025, filers=[me]))["id"]
+    ticked, unticked, form, unshared = (_receipt(jane, shade) for shade in range(4))
+    saved(attach(jane, ticked, a, "account"))
+    saved(attach(jane, unticked, b, "account"))
+    _filed(jane, book, "W-2", "Acme Corp", form)
+    ours = _to_bart(server, ("account", a), ("account", b), ("tax-book", book),
+                    receipts=(a, book))  # fmt: skip
+    allowed = {r: serve.allowed_file(server, ours, r) for r in (ticked, unticked, form, unshared)}
+    assert allowed == {ticked: True, unticked: False, form: True, unshared: False}
+
+
+def test_a_document_hashes_as_its_content_whatever_order_its_keys_were_made_in():
+    """link-protocol.md §4.4: a document worked out again is sent only when its hash differs, so
+    the same content hashes the same however its dicts were built, and other content doesn't."""
+    from moolakata.links import serve
+
+    body = {"id": "a", "rows": [{"x": 1, "y": [2, 3]}], "total": exactjson.loads("70.00")}
+    turned = {"total": exactjson.loads("70.00"), "rows": [{"y": [2, 3], "x": 1}], "id": "a"}
+    assert serve._hash(body) == serve._hash(turned)
+    assert serve._hash(body) != serve._hash({**body, "total": exactjson.loads("70.01")})
+
+
+def _paired(server, link_id: str, copy_key: bool = True):
+    """The link paired with a peer: its link key and, unless not yet sent, its copy's access
+    key set, as a pairing leaves them, and this server's link key made. Returns the copy's
+    private key and the direction this server seals for it."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+    from moolakata.links import keys
+    from moolakata.store.entities.links import Link
+
+    peer = keys.raw_public(Ed25519PrivateKey.generate().public_key())
+    copy = X25519PrivateKey.generate()
+    with server.db.tx(unscoped="test") as s:
+        link = s.get(Link, link_id)
+        link.peerKey = keys.b64(peer)
+        if copy_key:
+            raw = copy.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+            link.peerCopyKey = keys.b64(raw)
+    _, own = keys.own_public(server)
+    return copy, keys.direction(own, keys.fingerprint(peer))
+
+
+def _opened(server, link_id: str, peer, have: int, full: bool = False) -> list[dict]:
+    """The changes the link sends a peer that holds `have`, opened as its copy opens them."""
+    from moolakata.links import changes, keys, serve
+
+    copy, way = peer
+    return [
+        changes.open_part(copy, part, way, keys.unb64(part["sealed"]))
+        for part in serve.change_for(server, link_id, have, full)
+    ]
+
+
+def _bart_and_lisa(server, jane) -> dict[str, str]:
+    """Jane's Checking, a receipt attached to it, shared with Bart, with Include receipts, and
+    with Lisa, and her portfolio Mine shared with Bart, over one link: their ids by name."""
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))["id"]  # fmt: skip
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a]))["id"]
+    receipt = _receipt(jane, 0)
+    saved(attach(jane, receipt, a, "account"))
+    with server.db.tx(unscoped="test") as s:
+        link = _link(s, "doe-parents")
+        remote = _directory(s, link, "Bart", "Lisa")
+        _share(s, "account", a, remote["Bart"], _at(9), includeReceipts=True)
+        _share(s, "account", a, remote["Lisa"], _at(10))
+        _share(s, "portfolio", p, remote["Bart"], _at(11))
+    return {"link": link, "account": a, "portfolio": p, "receipt": receipt}
+
+
+def _unshare(server, kind: str, item_id: str, remote_id: str) -> None:
+    """The item's share with the link's person `remote_id` taken off."""
+    from moolakata.store.entities.sharing import SHARE_ENTITIES
+
+    with server.db.tx(unscoped="test") as s:
+        user = s.scalars(select(User).where(User.remoteId == remote_id)).one()
+        share = SHARE_ENTITIES[kind]
+        s.scalars(select(share).where(share.targetId == item_id, share.userId == user.id)).one()\
+            .mark_deleted(None)  # fmt: skip
+
+
+def test_a_link_sends_each_change_once_naming_the_items_it_touches(server, jane):
+    """S11.4, link-protocol.md §4.4: the first change carries every shared item, each with
+    its kind, name, owner, when it was shared, its people, whether it includes receipts and
+    the link's version it reaches, and every document and file; then nothing until something
+    changes, and a change carries only what did: a person taken off an item sends that item's
+    row again and those of its documents worked out for them as removed, and a file taken off
+    sends its id as removed, never as a document."""
+    from edits import detach
+
+    from moolakata.links import serve
+
+    made = _bart_and_lisa(server, jane)
+    link, a, p, receipt = made["link"], made["account"], made["portfolio"], made["receipt"]
+    peer = _paired(server, link)
+    _, docs = serve.work_out(server, link)
+
+    (first,) = _opened(server, link, peer, 0, full=True)
+    assert (first["seq"], first["full"], first["removed"]) == (1, True, [])
+    row = {"kind": "account", "name": "Checking", "ownerName": "Jane",
+           "sharedAt": _at(9).isoformat(), "includeReceipts": True}  # fmt: skip
+    assert {it["id"]: it for it in first["items"]} == {
+        a: {"id": a, **row, "viewers": ["bart", "lisa"], "version": 1},
+        p: {"id": p, "kind": "portfolio", "name": "Mine", "ownerName": "Jane",
+            "sharedAt": _at(11).isoformat(), "viewers": ["bart"], "includeReceipts": False,
+            "version": 1},
+    }  # fmt: skip
+    sent = {(d["itemId"], d["path"], d["viewer"]) for d in first["docs"]}
+    assert sent == {k for k in docs if not k[1].startswith("file:")}
+    assert [f["id"] for f in first["files"]] == [receipt]
+    assert (first["docsRemoved"], first["filesRemoved"]) == ([], [])
+
+    assert _opened(server, link, peer, 1) == []
+
+    _unshare(server, "account", a, "lisa")
+    (taken_off,) = _opened(server, link, peer, 1)
+    assert (taken_off["seq"], taken_off["full"], taken_off["removed"]) == (2, False, [])
+    assert taken_off["items"] == [{"id": a, **row, "viewers": ["bart"], "version": 2}]
+    assert (taken_off["docs"], taken_off["files"], taken_off["filesRemoved"]) == ([], [], [])
+    lisas = sorted(k[1] for k in docs if k[2] == "lisa")
+    assert lisas
+    assert taken_off["docsRemoved"] == [{"itemId": a, "path": x, "viewer": "lisa"} for x in lisas]
+
+    saved(detach(jane, receipt, a))
+    (detached,) = _opened(server, link, peer, 2)
+    assert (detached["files"], detached["filesRemoved"]) == ([], [receipt])
+    assert detached["docsRemoved"] == []
+
+
+def test_a_paused_link_sends_what_was_taken_off_and_counts_each_once(server, jane):
+    """S11.4, link-protocol.md §4.3.6: while paused, a link sends the items no longer shared
+    with its people and those still shared that name fewer of them, signed, at every exchange
+    until the resume; each is named for Activity only the first time it is sent."""
+    from moolakata.links import changes, keys, serve
+
+    made = _bart_and_lisa(server, jane)
+    link, a, p = made["link"], made["account"], made["portfolio"]
+    peer = _paired(server, link)
+    assert len(_opened(server, link, peer, 0, full=True)) == 1
+    assert serve.removals_for(server, link) == (None, [])
+
+    _unshare(server, "account", a, "lisa")
+    _unshare(server, "portfolio", p, "bart")
+    want = {"seq": 1, "asOf": T0.isoformat(), "removed": [p],
+            "narrowed": [{"id": a, "viewers": ["lisa"]}]}  # fmt: skip
+    first, newly = serve.removals_for(server, link)
+    changes.verify(keys.own_public(server)[0], first)
+    assert ({k: v for k, v in first.items() if k != "signature"}, newly) == (want, sorted([a, p]))
+    again, newly = serve.removals_for(server, link)
+    assert (again, newly) == (first, [])
+
+
+def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
+    """S11.9.6, S11.5.1: a receipt crosses sealed to the peer's copy key, opening there to its
+    own bytes, with the sealed file's hash to sign; with no copy key yet, or no such receipt,
+    nothing is sealed."""
+    import hashlib
+
+    from test_receipts import png
+
+    from moolakata.links import changes, sealed, serve
+
+    image = png(color=(7, 30, 30))
+    receipt = _upload(jane, "r.png", image)["id"]
+    with server.db.tx(unscoped="test") as s:
+        link = _link(s, "doe-parents")
+    _paired(server, link, copy_key=False)
+    with pytest.raises(changes.ChangeError, match=r"^the peer's copy has no access key yet$"):
+        serve.sealed_receipt(server, link, receipt)
+    copy, way = _paired(server, link)
+    # The route refuses it as not shared (S11.5.1), whatever the error's words.
+    with pytest.raises(changes.ChangeError):
+        serve.sealed_receipt(server, link, "Rcpt_00000000000000000000000000")
+
+    path, digest = serve.sealed_receipt(server, link, receipt)
+    try:
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+        with open(path, "rb") as f:
+            assert b"".join(sealed.open_sealed(copy, sealed.RECEIPT, way, receipt, f)) == image
+    finally:
+        path.unlink()
+
+
+def _list_doc(days: list[str], per_day: list[int]) -> tuple[dict, list[dict]]:
+    """An account's transactions document, newest first, `per_day[n % len(per_day)]` records
+    on the nth day, of uneven sizes so a piece's cut falls inside a day as well as between."""
+    on_day = [(d, k) for n, d in enumerate(days) for k in range(per_day[n % len(per_day)])]
+    rows = [
+        {"id": f"Txn_{d}_{k}", "date": d, "payee": "Shop", "memo": "m" * (600 + (i * 37) % 700)}
+        for i, (d, k) in enumerate(on_day)
+    ]
+    doc = {"itemId": "Acct_1", "path": "/transactions?account=Acct_1", "viewer": "",
+           "body": {"items": rows, "total": len(rows), "offset": 0}}  # fmt: skip
+    return doc, rows
+
+
+def _reassembled(pieces: list[dict]) -> list[dict]:
+    """The list as the receiver keeps it (`changes`, S11.4): the first piece replaces the
+    document, each after it puts its records ahead of those before."""
+    rows: list[dict] = []
+    for p in pieces:
+        assert p.get("append") is (True if rows else None)
+        rows = p["body"]["items"] + rows
+    return rows
+
+
+def test_a_long_list_comes_in_pieces_of_whole_days_oldest_first_none_larger_than_a_part():
+    """S11.4: a long list document (an account's transactions, newest first) travels as
+    pieces of whole records up to a date, oldest first, so the copy is usable up to a date
+    while the rest arrives: no day's records are in two pieces, and no piece is larger than a
+    part (each part costs the source one part's memory)."""
+    from moolakata.links import serve
+
+    start = dt.date(2026, 11, 30)
+    days = [(start - dt.timedelta(days=n)).isoformat() for n in range(4000)]
+    doc, rows = _list_doc(days, per_day=[1, 3, 2])
+    assert serve._size(doc) > serve.PART_BYTES, "longer than a part"
+
+    pieces = serve._records(doc)
+    assert len(pieces) > 2
+    # Compared whole but reported in brief: a failing diff of thousands of records is slow.
+    whole = _reassembled(pieces) == rows
+    assert whole, "together, the pieces are the list"
+    for p in pieces:
+        assert {k: v for k, v in p.items() if k not in ("body", "append")} == {
+            k: v for k, v in doc.items() if k != "body"
+        }
+        assert {k: v for k, v in p["body"].items() if k != "items"} == {
+            "total": len(rows),
+            "offset": 0,
+        }
+    assert all(p["body"]["items"] for p in pieces)
+    assert max(serve._size(p) for p in pieces) < serve.PART_BYTES
+    newest_of = [p["body"]["items"][0]["date"] for p in pieces]
+    oldest_of = [p["body"]["items"][-1]["date"] for p in pieces]
+    assert all(newest_of[i] < oldest_of[i + 1] for i in range(len(pieces) - 1)), "whole days"
+
+
+def test_a_long_list_all_of_one_day_is_one_piece():
+    """S11.4: one day's records that fit in a part stay in one piece, however long a piece
+    would otherwise be."""
+    from moolakata.links import serve
+
+    for n in range(1500, 1504):
+        doc, _rows = _list_doc(["2026-03-02"], per_day=[n])
+        assert serve._size(doc) > serve.PART_BYTES // 4, "long enough to be cut"
+        pieces = serve._records(doc)
+        assert [len(p["body"]["items"]) for p in pieces] == [n]
+        same = pieces == [doc]
+        assert same, "the document as it is"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: a day's records larger than a part are split, whole records by date then id "
+    "(#839)",
+)
+def test_a_day_larger_than_a_part_is_split_into_parts_of_whole_records_by_date_then_id():
+    """S11.4 (the owner's walk, #839 item 8): a day whose records are larger than a part is
+    cut between records, by date then id, so no part is larger than a part; together the parts
+    are the list."""
+    from moolakata.links import serve
+
+    # Two days, the newer over a part: the list newest first, by date then id.
+    doc, rows = _list_doc(["2026-03-02", "2026-03-01"], per_day=[6000, 3])
+    rows.sort(key=lambda r: (r["date"], r["id"]), reverse=True)  # the document's own list
+    assert serve._size(rows[:6000]) > serve.PART_BYTES, "the day is larger than a part"
+
+    change = {"seq": 2, "asOf": "2026-11-30T12:00:00+00:00", "full": True, "items": [],
+              "removed": [], "docsRemoved": [], "filesRemoved": [], "docs": [doc],
+              "files": []}  # fmt: skip
+    parts = serve.split(change)
+    assert max(sum(serve._size(d) for d in p["docs"]) for p in parts) <= serve.PART_BYTES
+    whole = _reassembled([d for p in parts for d in p["docs"]]) == rows
+    assert whole, "together, the parts are the list"
+
+
+def test_a_document_that_isnt_a_list_of_records_is_one_piece():
+    """S11.4: only a list document's records are cut into pieces; any other document, however
+    long, travels whole."""
+    from moolakata.links import serve
+
+    long = "x" * serve.PART_BYTES
+    for body in ([long], long, None, {"items": long}, {"text": long}):
+        doc = {"itemId": "Acct_1", "path": "/accounts/Acct_1", "viewer": "", "body": body}
+        assert serve._records(doc) == [doc]
+
+
+def test_an_entry_holding_no_date_travels_first_and_moves_no_parts_date():
+    """S11.4: a large change's documents and files travel oldest to newest, each by the
+    newest date it holds; a file nothing was read from holds none, so it goes first, and a
+    part's `through` is the newest date it has reached."""
+    from moolakata.links import serve
+
+    def doc(path: str, day: str, size: int) -> dict:
+        return {"itemId": "Acct_1", "path": path, "viewer": "",
+                "body": {"id": "Acct_1", "asOf": day, "note": "x" * size}}  # fmt: skip
+
+    unread = {"id": "Rcpt_1", "itemId": "Acct_1", "length": 9, "sha256": "ab" * 32,
+              "thumbnail": None, "meta": {"date": None, "amount": None, "payee": None,
+                                          "text": None, "transactionId": None}}  # fmt: skip
+    newer = doc("/accounts/Acct_1/series", "2025-01-01", 2_000_000)
+    older = doc("/accounts/Acct_1", "2024-05-01", 3_000_000)
+    change = {"seq": 2, "asOf": "2026-11-30T12:00:00+00:00", "full": True, "items": [],
+              "removed": [], "docsRemoved": [], "filesRemoved": [],
+              "docs": [newer, older], "files": [unread]}  # fmt: skip
+    parts = serve.split(change)
+    assert [p["files"] for p in parts] == [[unread], []]
+    got = [([d["path"] for d in p["docs"]], p["progress"]["through"]) for p in parts]
+    assert got == [
+        (["/accounts/Acct_1"], "2024-05-01"),
+        (["/accounts/Acct_1/series"], "2025-01-01"),
+    ]
+    assert [p["docs"] for p in parts] == [[older], [newer]]
+
+
+def _sized(entry: dict, pad: dict, key: str, size: int) -> dict:
+    """`entry` with `pad[key]` grown so the entry is exactly `size` bytes as a part counts it."""
+    from moolakata.links import serve
+
+    pad[key] = ""
+    pad[key] = "x" * (size - serve._size(entry))
+    assert serve._size(entry) == size
+    return entry
+
+
+def _doc_of(path: str, day: str, size: int) -> dict:
+    body = {"id": "Acct_1", "asOf": day}
+    return _sized(
+        {"itemId": "Acct_1", "path": path, "viewer": "", "body": body}, body, "note", size
+    )
+
+
+def _file_of(receipt_id: str, day: str, size: int) -> dict:
+    meta = {"date": day, "amount": None, "payee": None, "transactionId": None}
+    entry = {"id": receipt_id, "itemId": "Acct_1", "length": 9, "sha256": "ab" * 32,
+             "thumbnail": None, "meta": meta}  # fmt: skip
+    return _sized(entry, meta, "text", size)
+
+
+def _change(docs: list[dict], files: list[dict]) -> dict:
+    return {"seq": 7, "asOf": "2026-11-30T12:00:00+00:00", "full": True,
+            "items": [{"id": "Acct_1", "kind": "account", "name": "Checking", "version": 1}],
+            "removed": ["Port_9"], "docsRemoved": [{"itemId": "Bud_3", "path": "/budgets/Bud_3",
+                                                    "viewer": "Usr_2"}],
+            "filesRemoved": ["Rcpt_8"], "docs": docs, "files": files}  # fmt: skip
+
+
+def test_a_change_of_at_most_a_part_travels_whole():
+    """S11.4: only a change over a part (4 MB of documents and files) comes in parts; one of
+    exactly a part travels as it is, one byte more in two parts."""
+    from moolakata.links import serve
+
+    half = serve.PART_BYTES // 2
+    change = _change([_doc_of("/accounts/Acct_1", "2024-01-01", half)],
+                     [_file_of("Rcpt_1", "2024-02-01", half)])  # fmt: skip
+    parts = serve.split(change)
+    assert len(parts) == 1 and parts[0] is change, "the change as it is"
+
+    over = _change([_doc_of("/accounts/Acct_1", "2024-01-01", half)],
+                   [_file_of("Rcpt_1", "2024-02-01", half + 1)])  # fmt: skip
+    assert [len(p["docs"]) + len(p["files"]) for p in serve.split(over)] == [1, 1]
+
+
+def test_a_large_change_fills_each_part_up_to_a_part_oldest_first_its_first_carrying_the_rest():
+    """S11.4: a large change's documents and files travel oldest to newest, each part filled
+    until the next would take it over a part (a part of exactly 4 MB is whole); the first
+    part carries the change's items and what was removed, each after it only its documents
+    and files, at the change's time and never full; each says how far it reaches and how
+    much of the whole has come (S11.7.1)."""
+    from moolakata.links import serve
+
+    p = serve.PART_BYTES
+    jan = _doc_of("/accounts/Acct_1", "2024-01-01", p // 2)
+    feb = _file_of("Rcpt_2", "2024-02-01", p // 2)
+    mar = _doc_of("/accounts/Acct_1/series", "2024-03-01", p // 4)
+    apr = _file_of("Rcpt_4", "2024-04-01", p - p // 4)
+    change = _change([mar, jan], [apr, feb])
+
+    parts = serve.split(change)
+    first = {k: v for k, v in change.items() if k not in ("docs", "files")}
+    assert parts == [
+        {**first, "docs": [jan], "files": [feb],
+         "progress": {"through": "2024-02-01", "bytes": p, "total": 2 * p}},
+        {"asOf": "2026-11-30T12:00:00+00:00", "full": False, "items": [], "removed": [],
+         "docsRemoved": [], "filesRemoved": [], "docs": [mar], "files": [apr],
+         "progress": {"through": "2024-04-01", "bytes": 2 * p, "total": 2 * p}},
+    ]  # fmt: skip

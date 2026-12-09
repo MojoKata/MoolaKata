@@ -6,6 +6,7 @@ import sqlite3
 
 import pytest
 from conftest import make_user, sign_in
+from sqlalchemy import select
 from test_accounts import wait_job
 
 from moolakata import clock, ids
@@ -201,6 +202,10 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
         return e.value.code, e.value.message
 
     assert refused(copies.make_key, "Link_none", jane_id) == ("not-found", "No such link.")
+    assert refused(copies.unlock, link_id, jane_id, "words") == (
+        "no-key",
+        "An admin hasn't created this copy's access key yet.",
+    )
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).state = "pending"
     assert refused(copies.make_key, link_id, jane_id) == (
@@ -214,6 +219,39 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
     with server.db.read(unscoped="test") as s:
         assert copies.named(s, link_id, jane_id) and not copies.named(s, link_id, john_id)
     assert copies.orphans(server, link_id) == 0, "a locked copy's files aren't swept"
+
+
+def test_a_paused_links_copy_gets_its_access_key_once_and_then_only_by_reset(server, setup):
+    # S11.9.2.1, S11.9.8: a paused link is still a link whose copy pulls; its key is made once,
+    # and a second is refused in words that say how to get a new one.
+    from moolakata.links import copies
+
+    link_id, _admin, jane, _john = setup
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    with server.db.tx(unscoped="test") as s:
+        s.get(Link, link_id).state = "paused"
+    assert len(copies.make_key(server, link_id, jane_id)) == 12
+    with pytest.raises(lcopy.CopyError) as e:
+        copies.make_key(server, link_id, jane_id)
+    assert (e.value.code, e.value.message) == (
+        "key-exists",
+        "This copy has its access key. Reset copy makes a new one.",
+    )
+
+
+def test_a_copys_folder_is_found_again_after_a_restart_by_the_name_kept_on_its_link(server, setup):
+    # S11.9.1: the copy's folder has a random name, kept on the link so a restart finds it.
+    from moolakata import runtime
+    from moolakata.links import copies
+
+    link_id, _admin, jane, _john = setup
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    copies.make_key(server, link_id, jane_id)
+    made = lcopy.folder(server.config.data_dir, link_id)
+    assert made.name != link_id and (made / "shared.db").exists()
+    lcopy.NAMES.pop(link_id)
+    runtime.load_copy_folders(server)
+    assert lcopy.folder(server.config.data_dir, link_id) == made
 
 
 def test_a_sweep_that_fails_for_one_copy_still_locks_the_unused_ones(server, setup, monkeypatch):
@@ -410,3 +448,388 @@ def test_a_linked_photo_is_shown_as_a_jpeg_or_refused_when_it_cant_be(server, se
         "receipt-type",
         "That photo can't be shown.",
     )
+
+
+def test_a_copy_is_shown_unlocked_at_the_time_its_words_opened_it(server, setup):
+    # S11.9.3: the copy's state names who unlocked it and when.
+    import datetime as dt
+
+    link_id, admin, jane, _ = setup
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    at = clock.now().replace(microsecond=0) - dt.timedelta(minutes=5)
+    clock.fix(at)
+    try:
+        r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
+    finally:
+        clock.fix(None)
+    assert r.status_code == 200, r.text
+    shown = jane.get(f"/ui/api/linked/{link_id}").json()["unlockedAt"]
+    assert dt.datetime.fromisoformat(shown.replace("Z", "+00:00")) == at
+
+
+def test_wrong_words_and_a_reset_are_recorded_as_whose_about_the_link_for_admins(server, setup):
+    # S11.8: a failed unlock is recorded as the person who tried, a reset as the admin who
+    # made it, each about the link and for admins.
+    from moolakata.links import copies
+    from moolakata.store.entities.core import Activity
+
+    link_id, admin, jane, _ = setup
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    admin_id = admin.get("/ui/api/session").json()["user"]["id"]
+    copies.make_key(server, link_id, admin_id)
+    wrong = " ".join(lcopy.phrase.to_words(bytes(16)))
+    with pytest.raises(lcopy.CopyError):
+        copies.unlock(server, link_id, jane_id, wrong)
+    copies.reset(server, link_id, admin_id)
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(
+            select(Activity).where(
+                Activity.kind.in_(("link.copy-unlock-failed", "link.copy-reset"))
+            )
+        ).all()
+        got = sorted((a.kind, a.actorId, a.subjectKind, a.subjectId, a.forAdmins) for a in rows)
+    assert got == [
+        ("link.copy-reset", admin_id, "link", link_id, True),
+        ("link.copy-unlock-failed", jane_id, "link", link_id, True),
+    ]
+    texts = [e["text"] for e in admin.get("/ui/api/activity").json()["items"]]
+    assert "Jane gave wrong words for the linked copy from doe-parents" in texts
+    assert "Ada Admin reset the linked copy from doe-parents" in texts
+
+
+def test_a_restart_records_a_release_only_for_a_live_links_copy_with_a_key(server, setup):
+    # S11.9.4, S11.8: only an active or paused link's copy is ever open; an ended, pending or
+    # deleted link's isn't, and has no release to record.
+    from moolakata.links import copies
+    from moolakata.store.entities.core import Activity
+
+    def link(state: str, *, deleted: bool = False) -> str:
+        with server.db.tx(unscoped="test") as s:
+            row = Link(
+                id=ids.new_id("Link"),
+                state=state,
+                role="joiner",
+                peerName=f"peer-{state}",
+                address="https://peer.test",
+                copyPublicKey="p" * 43,
+            )
+            if deleted:
+                row.mark_deleted(None)
+            s.add(row)
+            return row.id
+
+    active, paused = link("active"), link("paused")
+    link("ended"), link("pending"), link("active", deleted=True)
+    with server.db.tx(unscoped="test") as s:
+        copies.record_restart(s)
+    with server.db.read(unscoped="test") as s:
+        got = set(s.scalars(select(Activity.subjectId).where(Activity.kind == "link.copy-locked")))
+    assert got == {active, paused}
+
+
+def test_a_copys_sweep_keeps_a_receipt_its_copy_or_its_own_links_late_files_name(server, setup):
+    # S11.9.6.6: a receipt file stays while a row of the copy names it, or a late receipt's
+    # row of this link does; a name on another link's row keeps nothing here.
+    import os
+    import time
+
+    from moolakata.links import copies, copydb
+    from moolakata.store.entities.links import LinkFile
+
+    link_id, admin, jane, _ = setup
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
+    with server.copies.get(link_id).engine.begin() as conn:
+        conn.execute(
+            copydb.File.insert().values(
+                id="Rcpt_copy",
+                itemId="Acct_x",
+                fileName="copy.mkr",
+                contentType="image/png",
+                length=1,
+                sha256="0" * 64,
+                meta="{}",
+            )
+        )
+    with server.db.tx(unscoped="test") as s:
+        other = Link(id=ids.new_id("Link"), state="active", role="joiner", peerName="other")
+        s.add(other)
+        s.flush()
+        for on, name in ((link_id, "late.mkr"), (other.id, "elsewhere.mkr"), (link_id, None)):
+            s.add(
+                LinkFile(linkId=on, fileId=ids.new_id("Rcpt"), missedAt=clock.now(), fileName=name)
+            )
+    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+    old = time.time() - 3600
+    for name in ("copy.mkr", "late.mkr", "elsewhere.mkr"):
+        (d / name).write_bytes(b"x")
+        os.utime(d / name, (old, old))
+    assert copies.orphans(server, link_id) == 1
+    assert sorted(p.name for p in d.iterdir()) == ["copy.mkr", "late.mkr"]
+
+
+def test_an_unlocks_receipts_arent_swept_until_what_waited_is_applied(server, setup, monkeypatch):
+    # S11.9.5.3: from the copy's opening until the changes that waited are applied, their
+    # receipts are named only in the inbox, so the folder's sweep leaves it alone meanwhile.
+    import os
+    import time
+
+    from moolakata import checkpoints
+    from moolakata.links import copies
+
+    link_id, admin, jane, _ = setup
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+    (d / "waiting.mkr").write_bytes(b"x")
+    old = time.time() - 3600
+    os.utime(d / "waiting.mkr", (old, old))
+    swept = []
+
+    def meanwhile():
+        assert server.copies.get(link_id) is not None, "the copy is open by now"
+        swept.append(copies.orphans(server, link_id))
+
+    monkeypatch.setitem(checkpoints.HOOKS, "unlock.opened", meanwhile)
+    r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
+    assert r.status_code == 200, r.text
+    assert swept == [0] and (d / "waiting.mkr").exists()
+    assert copies.orphans(server, link_id) == 1, "named by nothing once the unlock is done"
+
+
+def test_a_sweep_clears_an_open_copys_leftovers_and_records_each_lock_as_unused(server, setup):
+    # S11.9.6.6: the sweep clears each open copy's files nothing names; S11.9.4, S11.8: a copy
+    # unused past linkReleaseMinutes locks, recorded about its link, for admins, as unused.
+    import os
+    import time
+
+    from moolakata.links import copies
+    from moolakata.store.entities.core import Activity
+
+    link_id, admin, jane, _ = setup
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    now = [1000.0]
+    server.copies.clock = lambda: now[0]
+    assert jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)}).is_success
+    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+    (d / "left.mkr").write_bytes(b"x")
+    old = time.time() - 3600
+    os.utime(d / "left.mkr", (old, old))
+    assert copies.sweep(server) == [], "used a moment ago, so still open"
+    assert not (d / "left.mkr").exists()
+    now[0] += 61 * 60
+    assert copies.sweep(server) == [link_id]
+    with server.db.read(unscoped="test") as s:
+        [row] = s.scalars(select(Activity).where(Activity.kind == "link.copy-locked")).all()
+        got = (row.actorId, row.subjectKind, row.subjectId, row.forAdmins, json.loads(row.detail))
+    assert got == (None, "link", link_id, True, {"why": "unused"})
+    texts = [e["text"] for e in admin.get("/ui/api/activity").json()["items"]]
+    assert "MoolaKata locked the linked copy from doe-parents (unused)" in texts
+
+
+def test_a_copys_size_counts_every_file_in_its_folder_and_its_receipts_alone(server, setup):
+    # Settings › Linked Servers shows a copy's size on disk and its number of receipts
+    # (S11.9.1): every file under its folder, and only the receipts folder's .mkr files.
+    link_id, admin, _, _ = setup
+
+    def shown():
+        [out] = admin.get("/ui/api/settings/links").json()["links"]
+        return out["linkedCopy"]["sizeBytes"], out["linkedCopy"]["receipts"]
+
+    assert shown() == (0, 0), "no folder yet"
+    path = lcopy.folder(server.config.data_dir, link_id)
+    path.mkdir(parents=True)
+    (path / "shared.db").write_bytes(b"x" * 5)
+    assert shown() == (5, 0), "no receipts folder yet"
+    (path / "receipts").mkdir()
+    (path / "inbox").mkdir()
+    (path / "receipts" / "a.mkr").write_bytes(b"x" * 3)
+    (path / "receipts" / "b.mkr").write_bytes(b"x" * 4)
+    (path / "receipts" / "c.mkr.tmp").write_bytes(b"x" * 2)
+    (path / "inbox" / "1.mks").write_bytes(b"x" * 6)
+    assert shown() == (20, 2)
+
+
+def test_a_copys_keys_are_derived_apart_and_the_same_in_every_release():
+    # S11.9.2.2: the database key and the private key each come from the copy key with
+    # HKDF-SHA256 under their own label. A copy on disk opens, and its stored public key
+    # matches, only while the derivation stays as it was made.
+    key = bytes(range(16))
+    db = lcopy._derive(key, lcopy.DB_LABEL)
+    assert db.hex() == "cb2e02630cb9db764557dfcdb81798e2c0c5ee55cc2f1819b1e2131c4f63cbe8"
+    assert lcopy._derive(key, lcopy.PRIVATE_LABEL) != db
+    assert lcopy.public_of(key) == "mkHKyvOQpvvE5htpZ0qAj_YbwIhStlV5H2w3Oe1C-FU"
+
+
+def _made(tmp_path, link_id, now):
+    """A copy made under a clock the test moves, with its public key and its words."""
+    c = lcopy.Copies(clock=lambda: now[0])
+    public, words, _ = c.create(tmp_path, link_id, "u0", clock.now())
+    return c, public, " ".join(words)
+
+
+def _refused(c, tmp_path, link_id, public, words, user_id):
+    with pytest.raises(lcopy.CopyError) as e:
+        c.unlock(tmp_path, link_id, public, words, user_id, clock.now())
+    return e.value.code, e.value.message, e.value.wait
+
+
+def test_five_wrong_words_in_a_row_make_that_person_wait_15_minutes_and_then_count_afresh(
+    tmp_path,
+):
+    # S11.9.3: five wrong tries in a row make that user wait 15 minutes; right words end the
+    # run. The wait is over from its instant on, and the run then counts from none.
+    now = [0.0]  # a monotonic clock's start is arbitrary: no wait before any wrong try
+    c, public, words = _made(tmp_path, "Link_w", now)
+    wrong = " ".join(lcopy.phrase.to_words(bytes(16)))
+    wrong_words = ("words-wrong", "Those aren't this copy's words.", 0)
+    assert _refused(c, tmp_path, "Link_w", public, wrong, "u1") == wrong_words
+    for _ in range(3):
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+    c.unlock(tmp_path, "Link_w", public, words, "u1", clock.now())
+    c.release("Link_w")
+    for _ in range(4):
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+    assert c.unlock(tmp_path, "Link_w", public, words, "u1", clock.now()), "four in a row only"
+    c.release("Link_w")
+    for _ in range(5):
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+    until = now[0] + lcopy.WAIT_SECONDS
+    now[0] += 10
+    assert _refused(c, tmp_path, "Link_w", public, words, "u1") == (
+        "too-many-wrong",
+        "Five wrong tries in a row: wait 15 minutes before trying again.",
+        lcopy.WAIT_SECONDS - 10,
+    )
+    now[0] = until
+    for _ in range(4):
+        assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"
+    assert c.unlock(tmp_path, "Link_w", public, words, "u1", clock.now()), "a fresh run of four"
+    c.release("Link_w")
+
+
+def test_a_copys_twenty_tries_an_hour_wait_until_the_oldest_is_an_hour_old(tmp_path):
+    # S11.9.3: at most 20 tries an hour on one copy, from everyone together; the refusal's wait
+    # (Retry-After) runs until the oldest try leaves the hour.
+    now = [10_000.0]
+    c, public, words = _made(tmp_path, "Link_t", now)
+    wrong = " ".join(lcopy.phrase.to_words(bytes(16)))
+    _refused(c, tmp_path, "Link_t", public, wrong, "u0")
+    now[0] += 600
+    for n in range(1, lcopy.PER_HOUR):
+        _refused(c, tmp_path, "Link_t", public, wrong, f"u{n}")
+    now[0] += 300
+    assert _refused(c, tmp_path, "Link_t", public, words, "u0") == (
+        "too-many-tries",
+        "This copy has had 20 tries in the last hour: try again later.",
+        2700.0,
+    )
+    now[0] = 10_000.0 + 3600
+    assert c.unlock(tmp_path, "Link_t", public, words, "u0", clock.now()), "the oldest has left"
+    c.release("Link_t")
+
+
+def test_an_open_copy_holds_who_opened_it_when_and_its_database_key_which_a_release_wipes(
+    tmp_path,
+):
+    # S11.9.2.2: the copy's database is keyed by the key derived under its own label;
+    # S11.9.3: the open copy names who unlocked it and when; S11.9.4: a release overwrites the
+    # copy key's bytes and the database key's, so nothing still holding the engine opens it.
+    import datetime as dt
+
+    from moolakata.store.db import HeldKey, WrongKey, make_engine
+
+    now = [1000.0]
+    c, public, words = _made(tmp_path, "Link_o", now)
+    at = dt.datetime(2026, 3, 1, 9, 30, tzinfo=dt.UTC)
+    o = c.unlock(tmp_path, "Link_o", public, words, "u1", at)
+    assert (o.by, o.at, o.used) == ("u1", at, 1000.0)
+    key = lcopy.phrase.from_words(words)
+    assert bytes(o.key) == key
+    path = lcopy.folder(tmp_path, "Link_o") / "shared.db"
+    mine = make_engine(path, HeldKey(lcopy._derive(key, lcopy.DB_LABEL)))
+    with mine.connect() as conn:
+        assert conn.exec_driver_sql("select count(*) from sqlite_master").scalar() > 0
+    mine.dispose()
+    held = o.db_key
+    assert isinstance(held, HeldKey) and not held.released
+    assert c.release("Link_o") is True
+    assert o.key == bytearray(16) and held.released
+    with pytest.raises(WrongKey):
+        o.engine.connect()
+    assert c.get("Link_o") is None
+    assert c.release("Link_o") is False, "nothing open is nothing released"
+
+
+def test_a_read_for_a_person_counts_as_a_use_and_the_lock_counts_down_from_the_last(tmp_path):
+    # S11.9.4: a copy locks once unused for the time Settings › Linked Servers sets; a read
+    # made for a person is a use, a look at its state isn't.
+    now = [1000.0]
+    c, public, words = _made(tmp_path, "Link_u", now)
+    assert c.locks_in("Link_u", 60) is None, "not open"
+    c.unlock(tmp_path, "Link_u", public, words, "u1", clock.now())
+    now[0] += 600
+    assert c.locks_in("Link_u", 60) == 3000.0
+    c.get("Link_u", for_person=False)
+    assert c.locks_in("Link_u", 60) == 3000.0
+    c.get("Link_u")
+    assert c.locks_in("Link_u", 60) == 3600.0
+    now[0] += 3600 + 5
+    assert c.locks_in("Link_u", 60) == 0.0, "never below none left"
+    assert c.sweep(60) == ["Link_u"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: a copy unused for exactly its time locks (from its instant on) (#818)",
+)
+def test_a_copy_unused_for_exactly_its_time_locks(tmp_path):
+    # S11.9.4, the owner's walk (Dec 2): every expiry counts from its instant on, so a copy
+    # unused for exactly linkReleaseMinutes is locked by the sweep.
+    now = [1000.0]
+    c, public, words = _made(tmp_path, "Link_e", now)
+    c.unlock(tmp_path, "Link_e", public, words, "u1", clock.now())
+    now[0] += 60 * 60
+    try:
+        assert c.sweep(60) == ["Link_e"]
+    finally:
+        c.release("Link_e")
+
+
+def test_a_new_key_or_a_reset_locks_the_copy_that_was_open(tmp_path):
+    # S11.9.8: a new access key or a reset starts the copy again: whatever was open under the
+    # old key is released first, its key's bytes overwritten.
+    now = [1000.0]
+    c, public, words = _made(tmp_path, "Link_r", now)
+    old = c.unlock(tmp_path, "Link_r", public, words, "u1", clock.now())
+    public, new_words, _ = c.create(tmp_path, "Link_r", "u0", clock.now())
+    assert old.key == bytearray(16) and old.db_key.released and c.get("Link_r") is None
+    o = c.unlock(tmp_path, "Link_r", public, " ".join(new_words), "u1", clock.now())
+    c.reset(tmp_path, "Link_r")
+    assert o.key == bytearray(16) and o.db_key.released and c.get("Link_r") is None
+    assert not lcopy.folder(tmp_path, "Link_r").exists()
+
+
+def test_a_copy_records_each_schema_revision_it_ran_numbered_from_one(monkeypatch):
+    # S11.9.1: a copy keeps its own history of revisions, applied as it is opened. Each is
+    # recorded by its place in the list, from 1, so a later release runs only those after the
+    # last one a copy records, and a copy opened again runs none.
+    from sqlalchemy import create_engine
+
+    from moolakata.links import copydb
+
+    def revisions(engine):
+        with engine.connect() as conn:
+            return conn.execute(select(copydb.Revision.c.n).order_by(copydb.Revision.c.n)).all()
+
+    engine = create_engine("sqlite://")
+    first = len(copydb.REVISIONS)
+    assert copydb.upgrade(engine) == first
+    assert revisions(engine) == [(n,) for n in range(1, first + 1)]
+    assert copydb.upgrade(engine) == first, "opened again: nothing more to run"
+    assert revisions(engine) == [(n,) for n in range(1, first + 1)]
+    ran = []
+    later = [*copydb.REVISIONS, lambda conn: ran.append("next")]  # a later release's next one
+    monkeypatch.setattr(copydb, "REVISIONS", later)
+    assert copydb.upgrade(engine) == first + 1
+    assert ran == ["next"]
+    assert revisions(engine) == [(n,) for n in range(1, first + 2)]

@@ -10,7 +10,7 @@ import itertools
 import time
 
 import pytest
-from conftest import new_client
+from conftest import LOOPBACK, ORIGIN, new_client
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from starlette.requests import Request
 from starlette.routing import Route
@@ -318,7 +318,6 @@ def test_a_routes_work_never_holds_the_event_loop(protocol, request, monkeypatch
     import threading
 
     import httpx
-    from conftest import LOOPBACK, ORIGIN
 
     from moolakata.connector import manage as connector_manage
     from moolakata.links import manage as link_manage
@@ -386,25 +385,49 @@ def test_an_address_past_its_limit_is_refused_unsigned_and_a_key_past_its_own_si
     # S13.7.5.4, link-protocol.md §7: `limit`, unsigned for an address, signed for a key.
     from moolakata import ratelimit
 
+    # Each carries `Retry-After`: the whole minute its one call holds, on a clock that stands.
     srv, path, body = link_side.srv, "/link/v1/ping", b"{}"
-    srv.link_limit = ratelimit.Window(1, 60)
+    srv.link_limit = ratelimit.Window(1, 60, clock=lambda: 0.0)
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 200
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 429 and _signed(r, link_side)
     assert r.json()["code"] == "limit"
     assert r.json()["message"] == "Too many calls: try again in a moment."
-    srv.link_unknown = ratelimit.Window(1, 60)
+    assert r.headers["retry-after"] == "60"
+    srv.link_unknown = ratelimit.Window(1, 60, clock=lambda: 0.0)
     srv.link_unknown.hit(ratelimit.address_key("127.0.0.1"))
     r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 429 and not _signed(r, link_side)
     assert r.json()["code"] == "limit"
     assert r.json()["message"] == "Too many calls from this address: try again later."
+    assert r.headers["retry-after"] == "60"
 
 
-def test_a_body_past_a_routes_cap_is_refused_by_its_length_or_as_it_is_read(link_side):
-    # S13.7.5.4: a join's body is at most 16 KB, checked on its headers and as it is read, so a
-    # body sent without its length is held to the same cap.
+def _streamed(side: Side, path: str, pieces, headers, client=LOOPBACK):
+    """A call through the whole app whose body arrives in these pieces, each its own message
+    (the test client joins a streamed body into one), without a length; `client` None for a
+    call from no address."""
+    import asyncio
+
+    import httpx
+
+    async def body():
+        for piece in pieces:
+            yield piece
+
+    async def post():
+        transport = httpx.ASGITransport(app=side.client.app, client=client)
+        async with httpx.AsyncClient(transport=transport, base_url=ORIGIN) as c:
+            return await c.post(path, content=body(), headers=headers)
+
+    return asyncio.run(post())
+
+
+def test_a_body_past_a_routes_cap_is_refused_by_its_length_or_as_it_is_read(link_side, reads):
+    # S13.7.5.4: a join's body is at most 16 KB, checked on its headers (before a byte of it is
+    # read) and as it is read, so a body sent without its length is held to the same cap, its
+    # pieces counted together.
     from moolakata.links.routes import JOIN_BODY
 
     path, body = "/link/v1/join", b'{"x":"' + b"x" * JOIN_BODY + b'"}'
@@ -413,17 +436,40 @@ def test_a_body_past_a_routes_cap_is_refused_by_its_length_or_as_it_is_read(link
     h = link_side.headers(path, body, key=stranger)
     r = link_side.client.post(path, content=body, headers=h)
     assert r.status_code == 413 and r.json() == {"code": "too-large", "message": words}
+    assert reads == [], "refused on its length, before a byte was read"
     h = link_side.headers(path, body, key=stranger)
-    r = link_side.client.post(path, content=iter([body[:100], body[100:]]), headers=h)
+    r = _streamed(link_side, path, [body[:100], body[100:]], h)
+    assert len(body[100:]) < JOIN_BODY, "each piece alone under the cap"
     assert r.status_code == 413 and r.json() == {"code": "too-large", "message": words}
     assert "content-length" not in {k.lower() for k in r.request.headers}
 
 
-def test_a_length_that_isnt_a_number_is_read_as_none_and_the_body_held_to_its_hash(link_side):
-    path, body = "/link/v1/ping", b"{}"
-    h = {**link_side.headers(path, body), "Content-Length": "two"}
+def test_a_body_of_exactly_a_routes_cap_is_taken_by_its_length_or_as_it_is_read(link_side):
+    # S13.7.5.4: "at most 16 KB", so a join of exactly that many bytes reaches its route, which
+    # refuses it only as a join (it names no live code).
+    from moolakata.links.routes import JOIN_BODY
+
+    path, body = "/link/v1/join", b'{"x":"' + b"x" * (JOIN_BODY - 8) + b'"}'
+    assert len(body) == JOIN_BODY
+    stranger = Ed25519PrivateKey.generate()
+    r = link_side.client.post(path, content=body, headers=link_side.headers(path, body, stranger))
+    assert r.json()["code"] == "code-used", r.text
+    h = link_side.headers(path, body, key=stranger)
+    r = _streamed(link_side, path, [body[:100], body[100:]], h)
+    assert r.json()["code"] == "code-used", r.text
+
+
+@pytest.mark.parametrize("path", ["/link/v1/ping", "/link/v1/join"])
+def test_a_length_that_isnt_a_number_is_read_as_none_and_the_body_held_to_its_hash(link_side, path):
+    # On a route with a cap (the join) too: the body is then held to it as it is read.
+    body = b"{}"
+    key = link_side.key if path.endswith("ping") else Ed25519PrivateKey.generate()
+    h = {**link_side.headers(path, body, key=key), "Content-Length": "two"}
     r = link_side.client.post(path, content=body, headers=h)
-    assert r.status_code == 200, r.text
+    if path.endswith("ping"):
+        assert r.status_code == 200, r.text
+    else:
+        assert r.json()["code"] == "code-used", r.text
 
 
 def test_sealed_bytes_cut_off_as_they_arrive_leave_no_file(server):
@@ -440,3 +486,273 @@ def test_sealed_bytes_cut_off_as_they_arrive_leave_no_file(server):
     with pytest.raises(ConnectionResetError):
         asyncio.run(gate._to_file(server, Cut(), hashlib.sha256()))
     assert list((server.config.data_dir / "links-in").iterdir()) == []
+
+
+@pytest.mark.parametrize("body", [b"", b"[1]", b'"x"', b"null"])
+def test_a_body_that_isnt_a_json_object_reads_as_one_with_no_fields(link_side, body):
+    # link-protocol.md §4: a call's body is a JSON object. One sent empty, or as another JSON
+    # value, reads as an object with no fields, so its route refuses what it lacks (here
+    # `file` names no receipt: `not-shared`), never fails on it as a fault.
+    path = "/link/v1/file"
+    r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
+    assert r.status_code == 403 and r.json()["code"] == "not-shared", r.text
+
+
+def test_a_call_naming_no_body_hash_is_refused_signed_as_one_with_an_empty_body(link_side):
+    # link-protocol.md §3.3, §7: a call that carried a nonce is answered signed, its refusal
+    # too, naming the SHA-256 of the call's body. The gate reads no body of a call that names
+    # no hash, so it names the empty body's: what a caller that sent none checks against.
+    srv, path = link_side.srv, "/link/v1/ping"
+    h = link_side.headers(path, b"")
+    del h[link_side.scheme.h("Body-SHA256")]
+    r = link_side.client.post(path, content=b"", headers=h)
+    assert r.status_code == 403 and r.json()["code"] == "unsigned", r.text
+    asked = signing.Asked(
+        h[link_side.scheme.h("Nonce")],
+        signing.fingerprint(keys.raw_public(link_side.key.public_key())),
+        signing.body_hash(b""),
+    )
+    signing.verify_answer(keys.own_public(srv)[0], 403, r.content, asked, r.headers)
+
+
+def test_a_gate_signs_an_answer_streamed_later_in_its_own_protocols_words(server):
+    # link-protocol.md §3.3, connector-protocol.md §3.3: an answer is signed in the protocol
+    # of the gate it passes, its headers and signed lines both: a gate made for the
+    # connector's calls signs a body streamed after it as the connector checks it.
+    from moolakata.links.gate import Gate
+
+    gate = Gate(connector_routes.KIND)
+    asked = signing.Asked("nonce", "caller", signing.body_hash(b"call"))
+    digest = signing.body_hash(b"the bytes streamed after it")
+    h = gate.signed_headers(server, asked, digest, 200)
+    assert set(h) == {"MK-Conn-Time", "MK-Conn-Signature"}
+    public = keys.own_public(server)[0]
+    signing.verify_answer(public, 200, b"", asked, h, digest=digest, scheme=signing.CONN)
+
+
+@pytest.mark.parametrize(
+    ("wait", "retry"), [(0.2, "1"), (1.0, "1"), (3.0, "3"), (59.01, "60"), (None, None)]
+)
+def test_a_refusal_only_for_now_says_when_to_ask_again_in_whole_seconds(wait, retry):
+    # link-protocol.md §7, connector-protocol.md §7: `limit` and `busy` carry `Retry-After`,
+    # in whole seconds (RFC 9110 §10.2.3), rounded up so the caller never asks before the wait
+    # is over, and never 0; a refusal that isn't only for now carries none.
+    from moolakata.links.gate import Unsigned
+
+    request = Request({"type": "http", "method": "POST", "path": "/link/v1/ping", "headers": []})
+    r = link_routes.gate.refusal(request, Unsigned("limit", "Too many calls.", wait))
+    assert r.status_code == 429
+    assert r.headers.get("retry-after") == retry
+
+
+def test_a_call_that_fails_its_checks_or_is_a_strangers_counts_against_its_address(link_side):
+    # S13.7.5.4, link-protocol.md §7: a call refused before its caller is known, and a stranger's
+    # by design (a join), count against the address they came from, never the key named; a
+    # call from no address at all (a local socket) is counted under one key of its own.
+    from moolakata import ratelimit
+
+    srv, path, body = link_side.srv, "/link/v1/ping", b"{}"
+    srv.link_unknown = ratelimit.Window(10, 60, clock=lambda: 0.0)
+    stranger = Ed25519PrivateKey.generate()
+    h = link_side.headers(path, body, key=stranger, named=link_side.key)
+    assert link_side.client.post(path, content=body, headers=h).json()["code"] == "bad-signature"
+    assert srv.link_unknown.count("127.0.0.1") == 1
+    join = "/link/v1/join"
+    r = link_side.client.post(join, content=body, headers=link_side.headers(join, body, stranger))
+    assert r.json()["code"] == "code-used", r.text
+    assert srv.link_unknown.count("127.0.0.1") == 2
+    assert link_side.limit_count() == 0, "nothing against the link's key"
+    h = link_side.headers(path, body, key=stranger, named=link_side.key)
+    r = _streamed(link_side, path, [body], h, client=None)
+    assert r.json()["code"] == "bad-signature", r.text
+    assert srv.link_unknown.count(ratelimit.address_key(None)) == 1
+
+
+def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
+    # The pairing and each report keep on the connector's row the protocol its call spoke, as
+    # the gate read it from `MK-Conn-Protocol` (connector-protocol.md §5.1).
+    from sqlalchemy import select
+
+    from moolakata.store.entities.connector import Connector
+
+    srv, path, body = connector_side.srv, "/connector/v1/report", b"{}"
+    with srv.db.read(unscoped="test") as s:
+        assert s.scalars(select(Connector.protocol)).one() == 1, "as paired"
+    with srv.db.tx(unscoped="test") as s:
+        s.scalars(select(Connector)).one().protocol = None
+    r = connector_side.client.post(path, content=body, headers=connector_side.headers(path, body))
+    assert r.status_code == 200, r.text
+    with srv.db.read(unscoped="test") as s:
+        assert s.scalars(select(Connector.protocol)).one() == 1, "as reported"
+
+
+def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a_file(link_side):
+    # link-protocol.md §4.3: only `application/octet-stream` is a receipt's sealed bytes,
+    # written to a file as they come; a delivery with no type at all is a change, read as the
+    # call's body and answered as one (here, one with no change: the sequence this side has).
+    path, body = f"/link/v1/deliver?file={RECEIPT}", b"{}"
+    h = link_side.headers(path, body)
+    del h["Content-Type"]
+    r = link_side.client.post(path, content=body, headers=h)
+    assert r.status_code == 200 and r.json() == {"have": 0}, r.text
+    assert not list((link_side.srv.config.data_dir / "links-in").glob("*"))
+
+
+def test_a_receipts_sealed_bytes_are_held_in_its_file_and_none_in_the_calls_body(link_side):
+    # The gate's step 4: a receipt's sealed bytes are written to a file as they come, never
+    # whole in memory, so the call it lets through holds them there and an empty body.
+    import asyncio
+
+    path, body = f"/link/v1/deliver?file={RECEIPT}", link_side.body("file")
+    h = link_side.headers(path, body, body_kind="file")
+    sent = [body]
+
+    async def receive():
+        return {"type": "http.request", "body": sent.pop() if sent else b"", "more_body": False}
+
+    bare, _, query = path.partition("?")
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "scheme": "https",
+            "server": ("mk.test", 443),
+            "path": bare,
+            "query_string": query.encode(),
+            "headers": [(k.lower().encode(), v.encode()) for k, v in h.items()],
+            "client": LOOPBACK,
+            "app": link_side.client.app,
+        },
+        receive,
+    )
+    find = link_routes.link_in("deliver")
+    call = asyncio.run(link_routes.gate.admit(request, find, True, None))
+    try:
+        assert call.file is not None and call.file.read_bytes() == body
+        assert call.body == b"" and call.json() == {}
+    finally:
+        call.file.unlink()
+
+
+def _made_now(srv, routes: dict):
+    """An app of its own whose routes are made through the link gate as the test runs: the
+    routers' own are made as they are imported, so these state what making one does."""
+    from fastapi import FastAPI
+    from starlette.testclient import TestClient
+
+    app = FastAPI()
+    app.state.server = srv
+    for path, run in routes.items():
+        app.add_api_route(path, run, methods=["POST"])
+    return TestClient(app, base_url=ORIGIN, client=LOOPBACK)
+
+
+def _asked(side: Side, h: dict, body: bytes) -> signing.Asked:
+    """The call an answer to these headers answers, as its caller checks it."""
+    public = keys.raw_public(side.key.public_key())
+    return signing.Asked(
+        h[side.scheme.h("Nonce")], signing.fingerprint(public), signing.body_hash(body)
+    )
+
+
+def test_a_route_through_the_gate_takes_its_paths_parameters_and_answers_its_work_signed(
+    link_side,
+):
+    # The gate's route is the function's own, as FastAPI reads it: the request, then the
+    # function's parameters other than its call, each by name; the function is given the call
+    # its finder found and its path's values, and what it gives is answered signed to the call
+    # (link-protocol.md §3.3).
+    import inspect
+
+    from moolakata.links.gate import Call
+
+    gate, seen = link_routes.gate, {}
+
+    def probe(call, thing: str):
+        """A probe's own words."""
+        seen["call"] = call
+        return {"thing": thing}
+
+    run = gate.route(link_routes.link_in("ping"))(probe)
+    assert run.gate is gate, "for the test that every signed route goes through one"
+    assert (run.__name__, run.__qualname__, run.__doc__) == (
+        probe.__name__,
+        probe.__qualname__,
+        probe.__doc__,
+    )
+    only = inspect.Parameter.KEYWORD_ONLY
+    assert inspect.signature(run) == inspect.Signature(
+        [
+            inspect.Parameter("request", only, annotation=Request),
+            inspect.Parameter("thing", only, annotation=str),
+        ]
+    )
+    srv, path, body = link_side.srv, "/probe/x", b'{"a":1}'
+    h = link_side.headers(path, body)
+    with _made_now(srv, {"/probe/{thing}": run}) as c:
+        r = c.post(path, content=body, headers=h)
+    assert r.status_code == 200 and r.json() == {"thing": "x"}, r.text
+    signing.verify_answer(
+        keys.own_public(srv)[0], 200, r.content, _asked(link_side, h, body), r.headers
+    )
+    call = seen["call"]
+    assert isinstance(call, Call) and call.srv is srv
+    assert call.found.id == link_side.counted and call.body == body and call.file is None
+
+
+def test_a_routes_sealed_bytes_go_to_a_file_only_where_it_takes_files_and_go_once_answered(
+    link_side,
+):
+    # The gate's step 4: sealed bytes (`application/octet-stream`) are written to a file as they
+    # come only on a route made to take files (a receipt's delivery); any other route reads
+    # them as its body. The file is the route's to read while it works, and gone once answered.
+    gate, seen = link_routes.gate, {}
+
+    def held(call):
+        kept = call.file.read_bytes() if call.file is not None else None
+        seen[call.request.url.path] = (call.file, kept, call.body)
+        return {}
+
+    find = link_routes.link_in("ping")
+    routes = {"/plain": gate.route(find)(held), "/files": gate.route(find, files=True)(held)}
+    body = b"s" * 1000
+    with _made_now(link_side.srv, routes) as c:
+        for path in routes:
+            h = link_side.headers(path, body, body_kind="file")
+            assert c.post(path, content=body, headers=h).status_code == 200, path
+    assert seen["/plain"] == (None, None, body)
+    file, kept, in_memory = seen["/files"]
+    assert kept == body and in_memory == b""
+    assert not file.exists()
+
+
+def test_a_route_through_the_gate_answers_its_refusals_and_its_faults_signed(link_side):
+    # link-protocol.md §7: a refusal the gate makes (here a body past the route's cap) or the
+    # route's work makes is answered with its code and status, and a fault in the route's
+    # work as `server-error`, 500; each signed to the call, as it carried a nonce.
+    gate, find = link_routes.gate, link_routes.link_in("ping")
+
+    def refuses(call):
+        raise signing.Refused("file-refused", "The file isn't named.")
+
+    def fails(call):
+        raise RuntimeError("a fault in the route's work")
+
+    def small(call):
+        return {}
+
+    routes = {
+        "/refuses": gate.route(find)(refuses),
+        "/fails": gate.route(find)(fails),
+        "/small": gate.route(find, max_body=4)(small),
+    }
+    expected = {"/refuses": (403, "file-refused"), "/fails": (500, "server-error")}
+    expected["/small"] = (413, "too-large")
+    srv, body = link_side.srv, b'{"a":1}'  # 7 bytes: past the small route's 4
+    with _made_now(srv, routes) as c:
+        for path, (status, code) in expected.items():
+            h = link_side.headers(path, body)
+            r = c.post(path, content=body, headers=h)
+            assert (r.status_code, r.json()["code"]) == (status, code), (path, r.text)
+            asked = _asked(link_side, h, body)
+            signing.verify_answer(keys.own_public(srv)[0], status, r.content, asked, r.headers)

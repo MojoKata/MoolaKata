@@ -241,6 +241,10 @@ def _colour_read(ctx, record_id: str) -> CopyState:
 def _colour_register() -> None:
     from ..store.entities.links import LinkColour
 
+    # Run only at import (below), so a mutation can't change it in force; what it registers
+    # is tested (test_linked_households.py: a colour choice made, changed, found stale and
+    # taken back through the save).
+    # pragma: no mutate start
     save.register(
         save.Kind(
             prefix="LkCol",
@@ -254,6 +258,7 @@ def _colour_register() -> None:
             read=_colour_read,
         )
     )
+    # pragma: no mutate end
 
 
 _colour_register()
