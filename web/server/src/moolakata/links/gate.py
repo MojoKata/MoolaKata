@@ -144,7 +144,13 @@ class Gate:
     # The checks, in order.
 
     def _protocol(self, request: Request) -> int:
-        spoken = request.headers.get(self.kind.scheme.lower("protocol"), str(self.kind.protocol))
+        spoken = request.headers.get(self.kind.scheme.lower("protocol"))
+        if spoken is None:
+            # A call without its headers is refused (link-protocol.md §3.2), its protocol among
+            # them: never read as speaking this server's own.
+            raise signing.Refused(
+                "unsigned", f"A call names the protocol it speaks ({self.kind.scheme.h('Protocol')})."
+            )
         if not spoken.isdigit() or int(spoken) not in self.kind.supported:
             raise signing.Refused(
                 "protocol-unsupported",

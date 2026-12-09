@@ -756,3 +756,24 @@ def test_a_route_through_the_gate_answers_its_refusals_and_its_faults_signed(lin
             assert (r.status_code, r.json()["code"]) == (status, code), (path, r.text)
             asked = _asked(link_side, h, body)
             signing.verify_answer(keys.own_public(srv)[0], status, r.content, asked, r.headers)
+
+
+@pytest.mark.parametrize("side", ["link", "connector"], indirect=True)
+def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(side):
+    # link-protocol.md §3.2, connector-protocol.md §3.2: a call without its headers is refused,
+    # the protocol it speaks among them; one naming a protocol this server doesn't speak is
+    # refused naming those it does.
+    path, body = side.path("json"), side.body("json")
+    h = side.headers(path, body)
+    del h[side.scheme.h("Protocol")]
+    r = side.client.post(path, content=body, headers=h)
+    assert (r.status_code, r.json()["code"]) == (403, "unsigned")
+    h = side.headers(path, body)
+    h[side.scheme.h("Protocol")] = "9"
+    r = side.client.post(path, content=body, headers=h)
+    assert (r.status_code, r.json()["code"], r.json()["protocols"]) == (
+        426,
+        "protocol-unsupported",
+        [1],
+    )
+    assert side.client.post(path, content=body, headers=side.headers(path, body)).status_code == 200

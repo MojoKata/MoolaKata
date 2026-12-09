@@ -408,7 +408,7 @@ def test_calls_are_signed_and_answers_are_signed_back(server, paired, client):
     signed = signing.sign_request(
         paired.key, "POST", "/connector/v1/report", body, paired.fp, scheme=signing.CONN
     )
-    h = {**signed.headers, "Content-Type": "application/json"}
+    h = {**signed.headers, "Content-Type": "application/json", "MK-Conn-Protocol": "1"}
     # The call names the hash its signature covers (protocol §3.1); without it, unsigned.
     r = client.post("/connector/v1/report", content=body, headers=h)
     assert r.status_code == 403 and r.json()["code"] == "unsigned"
@@ -422,7 +422,7 @@ def test_calls_are_signed_and_answers_are_signed_back(server, paired, client):
     signed = signing.sign_request(
         paired.key, "POST", "/connector/v1/report", b"{}", paired.fp, scheme=signing.CONN
     )
-    h = {**signed.headers, "MK-Conn-Body-SHA256": signed.body_hash}
+    h = {**signed.headers, "MK-Conn-Body-SHA256": signed.body_hash, "MK-Conn-Protocol": "1"}
     r = client.post("/connector/v1/report", content=b'{"locked":false}', headers=h)
     assert r.status_code == 403 and r.json()["code"] == "bad-signature"
 
@@ -454,6 +454,7 @@ def test_a_call_is_refused_before_its_body_is_read(server, paired, client, monke
         **signed.headers,
         "MK-Conn-Key": keys.b64(keys.raw_public(paired.key.public_key())),
         "MK-Conn-Body-SHA256": signed.body_hash,
+        "MK-Conn-Protocol": "1",
         "Content-Type": "multipart/form-data",
     }
     r = client.post(files, content=b"x", headers=h)
