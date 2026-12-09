@@ -109,7 +109,7 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
             else {}
         )
 
-    # The built-in Admins group is not offered (S10.4): being an admin gives no share.
+    # The built-in Admins group is not offered (S10.4).
     groups = s.scalars(
         select(Group)
         .where(Group.deleted == false(), Group.active, Group.builtIn.is_(None))
