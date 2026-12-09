@@ -720,10 +720,6 @@ def test_an_address_that_isnt_one_is_outside_every_range():
     assert starts[0]["status"] == 200
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#831: a connection with no client address passes the range check; it must fail closed",
-)
 def test_a_connection_with_no_client_address_is_outside_every_range():
     """S16.14: a connection the server can't place in the allowed ranges (ASGI's `client` is
     None, as on a Unix socket) is refused as one from outside them; what is open to any address

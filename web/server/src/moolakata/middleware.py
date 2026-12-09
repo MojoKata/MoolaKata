@@ -176,12 +176,15 @@ class AddressRanges:
         return any(ip in ipaddress.ip_network(r) for r in ranges)
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] in ("http", "websocket") and scope.get("client"):
+        if scope["type"] in ("http", "websocket"):
             path = scope["path"]
             which = next((w for p, w in self.PATHS if path == p or path.startswith(p + "/")), None)
             if which is not None:
                 ranges = self.ranges().get(which) or []
-                if not self._allowed(scope["client"][0], ranges):
+                # A connection with no client address (a Unix socket) can't be placed in a
+                # range, so it is outside them: the check fails closed.
+                client = scope.get("client")
+                if not self._allowed(client[0] if client else "", ranges):
                     await _send_problem(404, "not-found", "Not found.")(send)
                     return
         await self.app(scope, receive, send)
