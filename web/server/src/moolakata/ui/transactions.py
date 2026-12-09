@@ -998,6 +998,13 @@ def delete_txn(s: Session, c: Caller, t: Transaction, a: Account) -> None:
         # The other half, free again, pairs with another that matches it (S1.7).
         s.flush()
         _match(s, freed, s.get(Account, freed.accountId).ownerId)
+    elif t.instrumentId and t.kind in ("transfer-in", "transfer-out"):
+        # A pair proposed goes with either side, and the side left is proposed with another
+        # that matches it, as it would have been had this one never been (S1.7.1).
+        from ..bitcoin import transfers as pairs
+
+        s.flush()
+        pairs.propose(s, a.ownerId)
     if t.instrumentId:
         s.flush()
         washes.recompute(s, a.ownerId)
