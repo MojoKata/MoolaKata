@@ -102,7 +102,8 @@ DIALOGS = (
     ("/ui/budgets", "Edit plan", "dialog-plan"),
     ("/ui/receipts", "Receipt Blue Bottle Coffee", "dialog-receipt"),
     ("/ui/projections", "New projection", "dialog-new-projection"),
-    ("/ui/gifts/people", "Add a person", "dialog-person"),
+    ("/ui/gifts/plans", "New gift plan", "dialog-gift-plan"),
+    ("/ui/gifts/people", "Add person", "dialog-person"),
     ("/ui/gifts/gifts", "Add a gift", "dialog-gift"),
     ("/ui/giving/donations", "Record a donation", "dialog-donation"),
     ("/ui/positions/open", "Add trade", "dialog-option-trade"),
@@ -470,6 +471,7 @@ class Recorder:
             "/ui/watchlist",
             "/ui/projections",
             "/ui/gifts/upcoming",
+            "/ui/gifts/plans",
             "/ui/gifts/people",
             "/ui/gifts/gifts",
             "/ui/gifts/spending",
@@ -491,6 +493,12 @@ class Recorder:
         ]
         for x in self.api("/projections")["items"]:
             paths.append(f"/ui/projections/{x['id']}")
+        # Each gift plan's page, and the page of each person one is for (S12.2.8).
+        plans = self.api("/gift-plans")["items"]
+        paths += [f"/ui/gifts/plans/{x['id']}" for x in plans]
+        paths += [
+            f"/ui/gifts/people/{p}" for p in dict.fromkeys(r for x in plans for r in x["receivers"])
+        ]
         for b in self.api("/budgets")["items"]:
             paths += [f"/ui/budgets/{b['id']}/{t}" for t in BUDGET_TABS]
         paths += ["/ui/profile", "/ui/transactions?category=none", "/ui/transactions/rules"]

@@ -114,6 +114,10 @@ def routes(page) -> dict[str, str]:
     by_type = {a["type"]: a["id"] for a in accounts}
     budgets = page.evaluate("async () => (await (await fetch('/ui/api/budgets')).json()).items")
     budget = budgets[0]["id"]
+    # The first gift plan the reader gives in, and its first receiver's page (S12.2.8).
+    plans = page.evaluate("async () => (await (await fetch('/ui/api/gift-plans')).json()).items")
+    plan = next(x for x in plans if x["access"]["writable"] and x["receivers"])
+    person = plan["receivers"][0]
     checking, brokerage, port = by_type["checking"], by_type["brokerage"], ports[0]["id"]
     out = {
         "dashboard": "/ui/",
@@ -148,7 +152,10 @@ def routes(page) -> dict[str, str]:
         "account-withdrawals": f"/ui/accounts/{by_type['529']}/withdrawals",
         "account-goal": f"/ui/accounts/{by_type['529']}/goal",
         "gifts-upcoming": "/ui/gifts/upcoming",
+        "gifts-plans": "/ui/gifts/plans",
+        "gifts-plan": f"/ui/gifts/plans/{plan}",
         "gifts-people": "/ui/gifts/people",
+        "gifts-person": f"/ui/gifts/people/{person}",
         "gifts-gifts": "/ui/gifts/gifts",
         "gifts-spending": "/ui/gifts/spending",
         "giving-overview": "/ui/giving/overview",

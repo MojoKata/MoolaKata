@@ -272,18 +272,18 @@ def _attention(
                     link=reconcile.page(a),
                 )
             )
-    # Occasions inside their reminder time with nothing bought yet (S7.7.3).
-    from .. import alerts as alerting
+    # The plans the caller gives in whose occasion is inside its lead time with a receiver
+    # nothing is bought for yet (S7.7.3).
     from .. import gifts
 
     for up in gifts.upcoming(s, c.id, today):
-        if up.inLead and not any(g.status in gifts.SPENT for g in up.gifts):
+        if up.due:
             out.append(
                 Attention(
                     kind="occasion",
                     count=1,
-                    text=f"{alerting.occasion_title(up)}, {gifts.what_is_missing(up)}",
-                    link="/ui/gifts",
+                    text=f"{gifts.title(up)}, {gifts.what_is_missing(up)}",
+                    link=f"/ui/gifts/plans/{up.plan.id}",
                 )
             )
     # A filing past its due date, not filed, with no extension still running (S8.15).

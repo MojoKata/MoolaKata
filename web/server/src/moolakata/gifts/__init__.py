@@ -1,7 +1,8 @@
-"""Gifts (requirements S7.7, S7.8): each user's gift plans for the household's people, with
-their occasions; what each user may see (their own plans and gifts, and plans shared with
-them, but never the gifts for themselves); the occasions coming up with what is planned for
-them; spending by person, occasion and year; and the gift-tax flag."""
+"""Gifts (requirements S7.7, S7.8): gift plans, each for one occasion, whose givers plan gifts
+for its receivers against its budget; gifts within a plan or direct; what each user may see
+(a plan's givers, a gift's maker, a received gift's receivers, never a receiver); the
+occasions coming up in the plans a user gives in; spending by plan, person, occasion and year;
+and the gift-tax flag."""
 
 import datetime as dt
 from collections import defaultdict
@@ -14,66 +15,145 @@ from sqlalchemy.orm import Session
 
 from .. import access, people
 from ..projections import taxtables
-from ..store.entities.education import Gift, GiftPerson, GiftPlan, Occasion, Person
+from ..store import scoping
+from ..store.entities.education import (
+    Gift,
+    GiftBudget,
+    GiftPerson,
+    GiftPlan,
+    GiftPlanGiver,
+    GiftPlanGroup,
+    GiftPlanReader,
+    GiftPlanReceiver,
+    GiftReceiver,
+    Person,
+)
 from ..store.entities.users import User
 from . import holidays
 
 ZERO = Decimal(0)
 UPCOMING_DAYS = 60
+OCCASIONS = ("birthday", "wedding", "holiday", "custom")
 STATUSES = ("idea", "planned", "bought", "given", "received")
 SPENT = ("bought", "given")
 NOT_YET = ("idea", "planned")
 
 
+# ---- A plan and the sets it holds (S7.7.1, S7.7.5) ----
+
+
+def _pairs(s: Session, entity, column: str, plan_ids: list[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {i: [] for i in plan_ids}
+    if not plan_ids:
+        return out
+    for x in s.scalars(
+        select(entity)
+        .where(entity.planId.in_(plan_ids), entity.deleted == false())
+        .order_by(entity.createdAt)
+    ):
+        out[x.planId].append(getattr(x, column))
+    return out
+
+
+def receivers_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
+    """Each plan's receivers, their person ids, live ones only: a deleted person has left."""
+    return _pairs(s, GiftPlanReceiver, "personId", plan_ids)
+
+
+def givers_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
+    """The users each plan names as its givers."""
+    return _pairs(s, GiftPlanGiver, "userId", plan_ids)
+
+
+def groups_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
+    """The groups each plan names as its givers."""
+    return _pairs(s, GiftPlanGroup, "groupId", plan_ids)
+
+
+def readers_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
+    """The users of linked servers each plan names as its readers (S7.8.5)."""
+    return _pairs(s, GiftPlanReader, "userId", plan_ids)
+
+
+def former_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
+    """Each plan's receivers who were deleted (S7.8.6): kept by name, read as the server."""
+    out: dict[str, list[str]] = {i: [] for i in plan_ids}
+    if not plan_ids:
+        return out
+    q = (
+        select(GiftPlanReceiver.planId, GiftPlanReceiver.personId)
+        .join(Person, Person.id == GiftPlanReceiver.personId)
+        .where(GiftPlanReceiver.planId.in_(plan_ids), Person.deletedAt.is_not(None))
+        .order_by(GiftPlanReceiver.createdAt)
+    )
+    for plan_id, pid in s.execute(scoping.unscoped(q, "a past plan's deleted receivers")):
+        if pid not in out[plan_id]:
+            out[plan_id].append(pid)
+    return out
+
+
 @dataclass
 class Plan:
-    """A gift plan the user can see, with what the user holds of it, and its person: whole
-    when the user sees them, else (`person` None) their name alone (R3.14)."""
+    """A gift plan the user reads, with what they hold of it and the sets it holds."""
 
     plan: GiftPlan
-    person: Person | None
-    name: str
     perms: access.Perms
+    receivers: list[str]
+    givers: list[str] = field(default_factory=list)
+    groups: list[str] = field(default_factory=list)
+    readers: list[str] = field(default_factory=list)
+    former: list[str] = field(default_factory=list)
 
     @property
-    def personId(self) -> str:
-        return self.plan.personId
+    def id(self) -> str:
+        return self.plan.id
 
-    def wedding(self, s: Session) -> dt.date | None:
-        """The person's wedding day, for one the user sees: nothing else of one they don't."""
-        return wedding_of(s, self.personId) if self.person is not None else None
+    @property
+    def gives(self) -> bool:
+        """The reader is one of its givers, not one of its linked readers."""
+        return self.perms.writable
+
+    @property
+    def past(self) -> bool:
+        """No receiver left: its history stays, and it has no more dates (S7.8.6)."""
+        return not self.receivers
 
 
-def _whom(s: Session, user_id: str, gp: GiftPlan) -> tuple[Person | None, str]:
-    """A plan's person, when the user sees them (PersonAccess, whatever the session reads:
-    alerts and badges read as the server), and their name whether or not they do (R3.14)."""
-    pid = gp.personId
-    p = s.get(Person, pid) if people.readable(s, user_id, pid) else None
-    return p, p.name if p is not None else people.names(s, [pid])[pid]
+def _in_order(s: Session, gp: GiftPlan, person_ids: list[str]) -> list[str]:
+    """A plan's people in the order they are named: by name, and a couple by (sex, name), men
+    first (S10.10.7). Read as the server, since a plan names whoever it names (R3.14)."""
+    if len(person_ids) < 2:
+        return person_ids
+    q = select(Person.id, Person.name, Person.sex).where(Person.id.in_(person_ids))
+    rows = s.execute(scoping.unscoped(q, "the order a gift plan names its people in")).all()
+    couple = gp.occasion == "wedding"
+    key = {r.id: ((r.sex != "male") if couple else False, r.name, r.id) for r in rows}
+    return sorted(person_ids, key=lambda p: key.get(p, (True, "", p)))
+
+
+def _plans(s: Session, rows: list[tuple[GiftPlan, access.Perms]]) -> list[Plan]:
+    ids_ = [gp.id for gp, _ in rows]
+    rec, giv, grp, rdr = (f(s, ids_) for f in (receivers_of, givers_of, groups_of, readers_of))
+    former = former_of(s, [i for i in ids_ if not rec[i]])
+    for gp, _ in rows:
+        rec[gp.id] = _in_order(s, gp, rec[gp.id])
+        if gp.id in former:
+            former[gp.id] = _in_order(s, gp, former[gp.id])
+    return [
+        Plan(gp, perms, rec[gp.id], giv[gp.id], grp[gp.id], rdr[gp.id], former.get(gp.id, []))
+        for gp, perms in rows
+    ]
 
 
 def visible_plans(s: Session, user_id: str) -> list[Plan]:
-    """The user's own gift plans and those shared with them, one per person: their own when
-    they have one, else the shared one they may change, else any (GiftPlanAccess, which
-    leaves out a deleted person's)."""
-    best: dict[str, Plan] = {}
-    for gp, perms in access.listing(s, GiftPlan, user_id):
-        p, name = _whom(s, user_id, gp)
-        have = best.get(gp.personId)
-        if have is None or _rank(perms) > _rank(have.perms):
-            best[gp.personId] = Plan(gp, p, name, perms)
-    return sorted(best.values(), key=lambda x: x.name)
-
-
-def _rank(perms: access.Perms) -> tuple[bool, bool]:
-    return perms.mine, perms.writable
+    """The plans the user gives in, and for a linked server's user those they read."""
+    return _plans(s, access.listing(s, GiftPlan, user_id, order_by=GiftPlan.createdAt))
 
 
 def plan_by_id(
-    s: Session, user_id: str, plan_id: str, need: Literal["read", "write", "delete"] = "read"
+    s: Session, user_id: str, plan_id: str, need: Literal["read", "write"] = "read"
 ) -> Plan:
-    """A plan the user reads, refused unless they may do what they `need` with it: change it
-    (and its occasions) as its owner or through a share to change, delete it as its owner."""
+    """A plan the user reads, refused unless they give in it when they `need` to change it."""
     from ..errors import Problem
 
     perms = access.perms(s, GiftPlan, plan_id, user_id)
@@ -81,51 +161,22 @@ def plan_by_id(
     if gp is None:
         raise Problem(404, "not-found", "Not found")
     if need == "write" and not perms.writable:
-        raise Problem(403, "read-only", "This gift plan is shared with you to read.")
-    if need == "delete" and not perms.deletable:
-        raise Problem(403, "owner-only", "Only the gift plan's owner can delete it.")
-    return Plan(gp, *_whom(s, user_id, gp), perms)
+        raise Problem(403, "read-only", "Only the gift plan's givers change it.")
+    return _plans(s, [(gp, perms)])[0]
 
 
-def occasions_of(s: Session, plan_ids: list[str]) -> dict[str, list[Occasion]]:
-    out: dict[str, list[Occasion]] = {i: [] for i in plan_ids}
-    if not plan_ids:
-        return out
-    for o in s.scalars(
-        select(Occasion)
-        .where(Occasion.giftPlanId.in_(plan_ids), Occasion.deleted == false())
-        .order_by(Occasion.createdAt)
-    ):
-        out[o.giftPlanId].append(o)
-    return out
+def giving_users(s: Session, plan_id: str) -> set[str]:
+    """Who gives in a plan now: its users and its groups' members, never a receiver (S7.8.5),
+    as its access view holds them."""
+    return {u for u, p in access.holders_of(s, GiftPlan, plan_id).items() if p.writable}
 
 
-def people_of_gifts(s: Session, gift_ids: list[str]) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {i: [] for i in gift_ids}
-    if not gift_ids:
-        return out
-    for gp in s.scalars(
-        select(GiftPerson).where(GiftPerson.giftId.in_(gift_ids), GiftPerson.deleted == false())
-    ):
-        out[gp.giftId].append(gp.personId)
-    return out
-
-
-def readable(s: Session, user_id: str) -> list[tuple[Gift, list[str]]]:
-    """The gifts the user reads, with their people (GiftAccess: their own, and those in the
-    plans shared with them, never one for the user themselves until it is received)."""
-    rows = [g for g, _ in access.listing(s, Gift, user_id)]
-    whom = people_of_gifts(s, [g.id for g in rows])
-    return [(g, whom[g.id]) for g in rows]
+# ---- Its occasion and its date (S7.7.1) ----
 
 
 @dataclass
 class Date:
-    key: str  # birthday, wedding, holiday:<key> or occasion:<id>
-    label: str
     date: dt.date
-    budget: Decimal | None
-    kind: str  # birthday, anniversary, holiday, custom
     turns: int | None = None  # a birthday's age, an anniversary's count
 
 
@@ -136,93 +187,89 @@ def _safe(year: int, month: int, day: int) -> dt.date:
         return dt.date(year, month, 28)
 
 
+def marriage_of(s: Session, a: str, b: str) -> dt.date | None:
+    """The day two people's marriage began, while it holds (S7.7.1)."""
+    for r in people.live_relationships(s, [a]):
+        if (
+            r.relation == "spouse"
+            and {r.person1Id, r.person2Id} == {a, b}
+            and r.fromDate
+            and people.holds_on(s, r, people.today())
+        ):
+            return r.fromDate
+    return None
+
+
 def wedding_of(s: Session, person_id: str) -> dt.date | None:
-    """The start of the person's marriage, while it holds (S7.7.1)."""
+    """The start of the person's marriage, while it holds: what Gifts' People shows of them."""
     for r in people.live_relationships(s, [person_id]):
         if r.relation == "spouse" and r.fromDate and people.holds_on(s, r, people.today()):
             return r.fromDate
     return None
 
 
-def dates_in(
-    p: Person | None,
-    occs: list[Occasion],
-    year: int,
-    wedding: dt.date | None = None,
-    plan: GiftPlan | None = None,
-) -> list[Date]:
-    """A person's dated occasions in a year: their birthday, their wedding anniversary, and
-    the plan's own occasions, each with its budget (the birthday's and the wedding's are the
-    plan's, S7.7.1). With no person (one the reader can't see), the plan's own alone."""
-    out = []
-    if p is not None and p.birthMonth and p.birthDay and not p.diedOn:
-        out.append(
-            Date(
-                "birthday",
-                "Birthday",
-                _safe(year, p.birthMonth, p.birthDay),
-                plan.birthdayBudget if plan else None,
-                "birthday",
-                year - p.birthYear if p.birthYear else None,
-            )
+def date_in(s: Session, x: Plan, year: int) -> Date | None:
+    """A plan's date in a year, if it has one: a birthday's and a wedding's from its people, a
+    holiday's from the shipped list, a custom one's its own from the year it began. A plan with
+    no receiver left has none."""
+    gp = x.plan
+    if x.past:
+        return None
+    if gp.occasion == "birthday":
+        p = s.get(Person, x.receivers[0])
+        if p is None or not (p.birthMonth and p.birthDay) or p.diedOn:
+            return None
+        return Date(
+            _safe(year, p.birthMonth, p.birthDay), year - p.birthYear if p.birthYear else None
         )
-    if wedding is not None and year > wedding.year:
-        out.append(
-            Date(
-                "wedding",
-                "Wedding anniversary",
-                _safe(year, wedding.month, wedding.day),
-                plan.weddingBudget if plan else None,
-                "anniversary",
-                year - wedding.year,
-            )
-        )
-    for o in occs:
-        if o.kind == "holiday":
-            day = holidays.date_of(o.holiday, year)
-            if day is not None:
-                key = f"holiday:{o.holiday}"
-                out.append(Date(key, holidays.label(o.holiday), day, o.budget, "holiday"))
-        elif o.year and year < o.year:
-            continue  # dated from the year it began on, as the wedding is (S7.7.1)
-        else:
-            label = o.name or "Anniversary"  # a custom occasion always has a name
-            out.append(
-                Date(
-                    f"occasion:{o.id}",
-                    label,
-                    _safe(year, o.month, o.day),
-                    o.budget,
-                    o.kind,
-                    year - o.year if o.year else None,
-                )
-            )
-    return out
+    if gp.occasion == "wedding":
+        began = marriage_of(s, *x.receivers[:2]) if len(x.receivers) == 2 else None
+        if began is None or year <= began.year:
+            return None
+        return Date(_safe(year, began.month, began.day), year - began.year)
+    if gp.occasion == "holiday":
+        day = holidays.date_of(gp.holiday, year)
+        return Date(day) if day is not None else None
+    if gp.year and year < gp.year:
+        return None  # dated from the year it began (S7.7.1)
+    return Date(_safe(year, gp.month, gp.day), year - gp.year if gp.year else None)
 
 
-def year_budget(
-    plan: GiftPlan, p: Person | None, occs: list[Occasion], year: int, wedding: dt.date | None
-) -> Decimal | None:
-    """What a plan means to spend on its person in a year (S7.7.1): its yearly budget when it
-    has one, else the budgets of that year's occasions together; none when it has neither."""
-    if plan.giftBudget is not None:
-        return plan.giftBudget
-    each = [d.budget for d in dates_in(p, occs, year, wedding, plan) if d.budget is not None]
-    return sum(each, ZERO) if each else None
+def next_date(s: Session, x: Plan, today: dt.date) -> Date | None:
+    for y in (today.year, today.year + 1):
+        d = date_in(s, x, y)
+        if d is not None and d.date >= today:
+            return d
+    if x.plan.occasion == "custom" and x.plan.year and x.plan.year > today.year:
+        return date_in(s, x, x.plan.year)
+    return None
 
 
-def label_of(key: str | None, occs: list[Occasion]) -> str:
-    if not key:
-        return "An idea"
-    if key == "birthday":
-        return "Birthday"
-    if key == "wedding":
-        return "Wedding anniversary"
-    kind, _, ident = key.partition(":")
-    if kind == "holiday" and ident in holidays.HOLIDAYS:
-        return holidays.label(ident)
-    o = next((x for x in occs if x.id == ident), None)
-    return (o.name or "Anniversary") if o else "An occasion"
+def occasion_label(gp: GiftPlan) -> str:
+    """The occasion alone: Birthday, Wedding anniversary, a holiday's name, a custom one's."""
+    if gp.occasion == "holiday":
+        return holidays.label(gp.holiday)
+    if gp.occasion == "custom":
+        return gp.name or ""
+    return {"birthday": "Birthday", "wedding": "Wedding anniversary"}[gp.occasion]
+
+
+def _and(names: list[str]) -> str:
+    if len(names) <= 1:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def plan_name(gp: GiftPlan, names: list[str]) -> str:
+    """A plan by its occasion and receivers (S7.7.1): *Lisa's birthday*, *John and Jane's
+    wedding anniversary*, *Christmas: Emma and Jack*."""
+    if not names:
+        return occasion_label(gp)
+    if gp.occasion == "birthday":
+        return f"{names[0]}'s birthday"
+    if gp.occasion == "wedding":
+        return f"{_and(names)}'s wedding anniversary"
+    return f"{occasion_label(gp)}: {_and(names)}"
 
 
 @dataclass(frozen=True)
@@ -234,142 +281,243 @@ class Named:
     name: str
     deleted: bool
 
+    @property
+    def shown(self) -> str:
+        return f"{self.name} (deleted)" if self.deleted else self.name
+
+
+def named(s: Session, person_ids) -> dict[str, Named]:
+    """The people records name, by name, deleted ones too: read as the server, since a record
+    the reader sees names whoever it names (R3.14)."""
+    ids_ = list(person_ids)
+    if not ids_:
+        return {}
+    q = select(Person.id, Person.name, Person.deletedAt).where(Person.id.in_(ids_))
+    rows = s.execute(scoping.unscoped(q, "the people gift records name"))
+    return {r.id: Named(r.id, r.name, r.deletedAt is not None) for r in rows}
+
+
+def name_of(s: Session, x: Plan) -> str:
+    whom = named(s, x.receivers or x.former)
+    return plan_name(x.plan, [whom[p].shown for p in (x.receivers or x.former) if p in whom])
+
+
+# ---- Its budget (S7.7.4) ----
+
+
+def budgets_of(s: Session, plan_ids: list[str]) -> dict[str, list[GiftBudget]]:
+    out: dict[str, list[GiftBudget]] = {i: [] for i in plan_ids}
+    if not plan_ids:
+        return out
+    for b in s.scalars(
+        select(GiftBudget)
+        .where(GiftBudget.planId.in_(plan_ids), GiftBudget.deleted == false())
+        .order_by(GiftBudget.year)
+    ):
+        out[b.planId].append(b)
+    return out
+
+
+def budget_in(rows: list[GiftBudget], year: int, person_id: str | None = None) -> Decimal | None:
+    """The plan's budget for a year (or a receiver's, `person_id`): the latest set in that year
+    or before, which holds until changed; none when none was set, or the latest is empty."""
+    held = [b for b in rows if b.personId == person_id and b.year <= year]
+    return max(held, key=lambda b: b.year).amount if held else None
+
+
+# ---- Gifts (S7.8) ----
+
+
+def people_of_gifts(s: Session, gift_ids: list[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {i: [] for i in gift_ids}
+    if not gift_ids:
+        return out
+    for gp in s.scalars(
+        select(GiftPerson)
+        .where(GiftPerson.giftId.in_(gift_ids), GiftPerson.deleted == false())
+        .order_by(GiftPerson.createdAt)
+    ):
+        out[gp.giftId].append(gp.personId)
+    return out
+
+
+def receivers_of_gifts(s: Session, gift_ids: list[str]) -> dict[str, list[str]]:
+    """The users each received gift came to (S7.8.3)."""
+    out: dict[str, list[str]] = {i: [] for i in gift_ids}
+    if not gift_ids:
+        return out
+    for r in s.scalars(
+        select(GiftReceiver)
+        .where(GiftReceiver.giftId.in_(gift_ids), GiftReceiver.deleted == false())
+        .order_by(GiftReceiver.createdAt)
+    ):
+        out[r.giftId].append(r.userId)
+    return out
+
+
+def readable(s: Session, user_id: str, *where) -> list[tuple[Gift, list[str]]]:
+    """The gifts the user reads, with their people (GiftAccess)."""
+    rows = [g for g, _ in access.listing(s, Gift, user_id, *where, order_by=Gift.createdAt)]
+    whom = people_of_gifts(s, [g.id for g in rows])
+    return [(g, whom[g.id]) for g in rows]
+
+
+def direct_label(g: Gift) -> str:
+    """A direct gift's occasion, or none: an idea with none is *An idea*."""
+    if not g.occasion:
+        return "No occasion"
+    if g.occasion == "birthday":
+        return "Birthday"
+    if g.occasion == "wedding":
+        return "Wedding anniversary"
+    if g.occasion == "custom":
+        return g.occasionName or ""
+    key = g.occasion.partition(":")[2]
+    return holidays.label(key) if key in holidays.HOLIDAYS else "An occasion"
+
+
+# ---- Upcoming occasions (S7.7.3) ----
+
+
+@dataclass
+class ForReceiver:
+    person: Named
+    planned: int  # gifts planned, bought or given for them
+    bought: int  # bought or given
+
+    @property
+    def missing(self) -> str:
+        if self.bought:
+            return f"{self.bought} bought"
+        if self.planned:
+            return f"{self.planned} planned, nothing bought"
+        return "no gift yet"
+
 
 @dataclass
 class Upcoming:
-    person: Named
+    plan: Plan
+    name: str
+    occasion: str
     date: Date
     days: int
     inLead: bool
+    budget: Decimal | None
     gifts: list[Gift] = field(default_factory=list)
-    planned: Decimal = ZERO  # what the gifts for it cost so far
+    planned: Decimal = ZERO  # what its gifts for that year cost so far
+    receivers: list[ForReceiver] = field(default_factory=list)
 
-
-def upcoming(s: Session, user_id: str, today: dt.date, days: int = UPCOMING_DAYS) -> list[Upcoming]:
-    """The dates in the user's gift plans in the next 60 days, each with the gifts for it
-    (S7.7.3)."""
-    me = s.get(User, user_id)
-    plans = visible_plans(s, user_id)
-    occs = occasions_of(s, [x.plan.id for x in plans])
-    gifts = readable(s, user_id)
-    end = today + dt.timedelta(days=days)
-    out = []
-    for x in plans:
-        if me is not None and x.personId == me.personId:
-            continue  # your own dates are for others to plan
-        wedding = x.wedding(s)
-        for year in {today.year, end.year}:
-            for d in dates_in(x.person, occs[x.plan.id], year, wedding, x.plan):
-                if not today <= d.date <= end:
-                    continue
-                left = (d.date - today).days
-                mine = [
-                    g
-                    for g, ps in gifts
-                    if x.personId in ps
-                    and g.occasion == d.key
-                    and g.occasionYear == d.date.year
-                    and g.status != "received"
-                ]
-                out.append(
-                    Upcoming(
-                        Named(x.personId, x.name, False),
-                        d,
-                        left,
-                        left <= x.plan.leadDays,
-                        mine,
-                        sum((g.cost or ZERO for g in mine if g.status != "idea"), ZERO),
-                    )
-                )
-    return sorted(out, key=lambda u: (u.date.date, u.person.name))
+    @property
+    def due(self) -> bool:
+        """Inside its lead time with a receiver nothing is bought for yet: an alert and a line
+        on the Dashboard (S7.7.3)."""
+        return self.inLead and any(not r.bought for r in self.receivers)
 
 
 def what_is_missing(u: Upcoming) -> str:
-    """'no gift yet', '1 idea, nothing bought', or what is planned."""
-    if not u.gifts:
-        return "no gift yet"
-    ideas = sum(1 for g in u.gifts if g.status == "idea")
-    done = [g for g in u.gifts if g.status in ("bought", "given")]
-    if done:
-        return f"{len(done)} bought"
-    if ideas == len(u.gifts):
-        return f"{ideas} idea{'' if ideas == 1 else 's'}, nothing bought"
-    return f"{len(u.gifts) - ideas} planned, nothing bought"
+    """'no gift yet', or for several receivers each one's ('Emma: 1 bought · Jack: no gift
+    yet')."""
+    if len(u.receivers) == 1:
+        return u.receivers[0].missing
+    return " · ".join(f"{r.person.name}: {r.missing}" for r in u.receivers)
 
 
-def gift_day(g: Gift, s: Session) -> int | None:
-    """The year a gift's spending counts in: its occasion's, else its purchase's (S7.8.4). The
-    gift's own, the same for whoever reads it: its purchase's date read as the server, as the
-    gift shows it to a reader its account isn't shared with (S7.8.5)."""
-    if g.occasionYear:
-        return g.occasionYear
-    if g.transactionId:
-        from ..store import scoping
-        from ..store.entities.accounts import Transaction
+def title(u: Upcoming) -> str:
+    """'Lisa's birthday in 9 days', 'Christmas: Emma and Jack tomorrow'."""
+    when = "today" if u.days == 0 else "tomorrow" if u.days == 1 else f"in {u.days} days"
+    return f"{u.name} {when}"
 
-        q = select(Transaction.date).where(
-            Transaction.id == g.transactionId, Transaction.deletedAt.is_(None)
-        )
-        day = s.execute(scoping.unscoped(q, "the year a gift's purchase counts in")).scalar()
-        return day.year if day else None
-    return None
+
+def upcoming(s: Session, user_id: str, today: dt.date, days: int = UPCOMING_DAYS) -> list[Upcoming]:
+    """The plans the user gives in whose date falls in the next 60 days, each with its budget,
+    its gifts for that year and what each receiver still lacks (S7.7.3)."""
+    plans = [x for x in visible_plans(s, user_id) if x.gives and not x.past]
+    end = today + dt.timedelta(days=days)
+    budgets = budgets_of(s, [x.id for x in plans])
+    gifts = readable(s, user_id, Gift.planId.in_([x.id for x in plans]))
+    whom = named(s, {p for x in plans for p in x.receivers})
+    out = []
+    for x in plans:
+        for year in sorted({today.year, end.year}):
+            d = date_in(s, x, year)
+            if d is None or not today <= d.date <= end:
+                continue
+            left = (d.date - today).days
+            mine = [
+                (g, ps)
+                for g, ps in gifts
+                if g.planId == x.id and g.occasionYear == year and g.status != "idea"
+            ]
+            out.append(
+                Upcoming(
+                    x,
+                    plan_name(x.plan, [whom[p].name for p in x.receivers]),
+                    occasion_label(x.plan),
+                    d,
+                    left,
+                    left <= x.plan.leadDays,
+                    budget_in(budgets[x.id], year),
+                    [g for g, _ in mine],
+                    sum((g.cost or ZERO for g, _ in mine), ZERO),
+                    [
+                        ForReceiver(
+                            whom[p],
+                            sum(1 for _, ps in mine if p in ps),
+                            sum(1 for g, ps in mine if p in ps and g.status in SPENT),
+                        )
+                        for p in x.receivers
+                    ],
+                )
+            )
+    return sorted(out, key=lambda u: (u.date.date, u.name))
+
+
+# ---- Spending, history and the gift-tax flag (S7.8.4, S7.8.7) ----
 
 
 @dataclass
 class Spending:
     year: int
-    byPerson: list[tuple[Named, Decimal, Decimal | None]]  # spent, budget
+    byPerson: list[tuple[Named, Decimal]]
     byOccasion: list[tuple[str, Decimal]]
     byYear: list[tuple[int, Decimal]]
     flagged: list[tuple[Named, Decimal, Decimal]]  # given in money above the exclusion
 
 
-def _named(s: Session, person_ids) -> dict[str, Named]:
-    """The people a reader's gifts and 529s name, by name, deleted ones too: read as the
-    server, since a record the reader sees names whoever it names (R3.14)."""
-    from ..store import scoping
-
-    q = select(Person.id, Person.name, Person.deletedAt).where(Person.id.in_(list(person_ids)))
-    rows = s.execute(scoping.unscoped(q, "the people a reader's gift spending names"))
-    return {r.id: Named(r.id, r.name, r.deletedAt is not None) for r in rows}
-
-
 def spending(s: Session, user_id: str, year: int) -> Spending:
+    """What the user's readable gifts cost: by person (a gift's cost split among its people),
+    by occasion and by year; and the people the user gave money to above the annual exclusion
+    (their own cash gifts, within plans or direct, and their 529 contributions)."""
     me = s.get(User, user_id)
-    plans = {x.personId: x for x in visible_plans(s, user_id)}
     by_person: dict[str, Decimal] = defaultdict(lambda: ZERO)
     by_occasion: dict[str, Decimal] = defaultdict(lambda: ZERO)
     by_year: dict[int, Decimal] = defaultdict(lambda: ZERO)
     money: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    plans = {x.id: x for x in visible_plans(s, user_id)}
     for g, ps in readable(s, user_id):
         if g.status not in SPENT or not g.cost:
             continue
-        y = gift_day(g, s)
-        if y is None:
-            continue
-        by_year[y] += g.cost
-        if y != year:
+        by_year[g.occasionYear] += g.cost
+        if g.occasionYear != year:
             continue
         share = g.cost / max(len(ps), 1)
         for pid in ps:
             by_person[pid] += share
             if g.cash and g.ownerId == user_id:
                 money[pid] += share
-        kind = (g.occasion or "other").partition(":")[0]
-        name = {
-            "birthday": "Birthdays",
-            "wedding": "Anniversaries and other dates",
-            "holiday": label_of(g.occasion, []),
-            "occasion": "Anniversaries and other dates",
-        }.get(kind, "Other")
-        by_occasion[name] += g.cost
+        x = plans.get(g.planId) if g.planId else None
+        if x is not None:
+            label = occasion_label(x.plan)
+        else:
+            label = direct_label(g) if g.occasion else "Other"
+        by_occasion[label] += g.cost
     # 529 contributions to the person are gifts to them too (S1.8.2, S7.8.7).
     from .. import education
     from ..store.entities.accounts import Account
     from ..store.entities.education import EducationPlan
 
-    # Every 529 of the user's counts, whether or not its beneficiary has a gift plan; a
-    # five-year election is a fifth of it in each of its five years.
+    # Every 529 of the user's counts; a five-year election is a fifth of it in each of its
+    # five years.
     for plan in s.scalars(
         select(EducationPlan)
         .join(Account, Account.id == EducationPlan.accountId)
@@ -383,55 +531,87 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
             if r.contributor == "owner":
                 money[plan.beneficiaryId] += education.counted_years(s, r).get(year, ZERO)
     limit = Decimal(str(taxtables.figures(s, year)["giftExclusion"]))
-    # A row for everyone the year's spending names, so by person adds up with by year: a
-    # deleted person, or one whose plan is gone, keeps theirs with no budget (S7.8.6).
-    whom = (set(plans) | set(by_person)) - ({me.personId} if me is not None else set())
-    named = _named(s, whom | set(money))
-    occs = occasions_of(s, [x.plan.id for x in plans.values()])
-    budget = {
-        pid: year_budget(x.plan, x.person, occs[x.plan.id], year, x.wedding(s))
-        for pid, x in plans.items()
-    }
+    whom = named(s, set(by_person) | set(money))
     return Spending(
         year=year,
         byPerson=sorted(
-            ((named[pid], by_person.get(pid, ZERO), budget.get(pid)) for pid in whom),
+            ((whom[pid], amt) for pid, amt in by_person.items()),
             key=lambda x: (x[0].name, x[0].id),
         ),
-        byOccasion=sorted(by_occasion.items(), key=lambda x: -x[1]),
+        byOccasion=sorted(by_occasion.items(), key=lambda x: (-x[1], x[0])),
         byYear=sorted(by_year.items()),
-        flagged=[(named[pid], amt, limit) for pid, amt in money.items() if amt > limit],
+        flagged=sorted(
+            ((whom[pid], amt, limit) for pid, amt in money.items() if amt > limit),
+            key=lambda x: (x[0].name, x[0].id),
+        ),
     )
 
 
-def label_for_occasion(s: Session, g: Gift, ps: list[str]) -> str:
-    owner_plans = [
-        gp.id
-        for gp in s.scalars(
-            select(GiftPlan).where(
-                GiftPlan.ownerId == g.ownerId,
-                GiftPlan.personId.in_(ps),
-                GiftPlan.deleted == false(),
+@dataclass
+class PlanYear:
+    year: int
+    spent: Decimal
+    budget: Decimal | None
+    receivers: list[tuple[str, Decimal, Decimal | None]]  # person id, spent, budget
+
+
+def plan_years(s: Session, user_id: str, x: Plan) -> list[PlanYear]:
+    """A plan's spending per year against its budget, and each receiver's against theirs
+    (S7.8.4): every year it spent in or set a budget for, and this one."""
+    gifts = readable(s, user_id, Gift.planId == x.id)
+    budgets = budgets_of(s, [x.id])[x.id]
+    years = {g.occasionYear for g, _ in gifts if g.status in SPENT and g.cost} | {
+        b.year for b in budgets
+    }
+    years.add(people.today().year)
+    whom = list(dict.fromkeys([*x.receivers, *x.former, *(p for _, ps in gifts for p in ps)]))
+    out = []
+    for y in sorted(years):
+        spent = ZERO
+        each: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        for g, ps in gifts:
+            if g.occasionYear != y or g.status not in SPENT or not g.cost:
+                continue
+            spent += g.cost
+            for p in ps:
+                each[p] += g.cost / max(len(ps), 1)
+        out.append(
+            PlanYear(
+                y,
+                spent,
+                budget_in(budgets, y),
+                [
+                    (p, each.get(p, ZERO), budget_in(budgets, y, p))
+                    for p in whom
+                    if p in x.receivers or p in each
+                ],
             )
         )
-    ]
-    occs = occasions_of(s, owner_plans)
-    return label_of(g.occasion, [o for v in occs.values() for o in v])
+    return out
+
+
+# ---- A deleted person (S7.8.6) ----
 
 
 def delete_person(s: Session, p: Person, by: str) -> None:
-    """Deleting a person (S7.8.6): their gift plans go with them, ideas and planned gifts for
-    them alone are deleted, and every other gift keeps them by name."""
+    """Deleting a person (S7.8.6): they leave every plan's receivers, ideas and planned gifts
+    for them alone are deleted, one for others too loses only them, and every other gift keeps
+    them by name. Every user's, read and marked as the server: the deleter's session reads only
+    what they see."""
     from .. import clock
 
     now = clock.now()
     p.mark_deleted(by, now)
-    # Every plan for them, whoever's: the server's bookkeeping, since the deleter's session
-    # sees only the plans it may, and none for a deleted person.
     s.execute(
-        update(GiftPlan)
-        .where(GiftPlan.personId == p.id, GiftPlan.deletedAt.is_(None))
-        .values(deletedAt=now, deletedById=by, version=GiftPlan.version + 1, updatedAt=now)
+        update(GiftPlanReceiver)
+        .where(GiftPlanReceiver.personId == p.id, GiftPlanReceiver.deletedAt.is_(None))
+        .values(deletedAt=now, deletedById=by)
+        .execution_options(synchronize_session=False)
+    )
+    s.execute(
+        update(GiftBudget)
+        .where(GiftBudget.personId == p.id, GiftBudget.deletedAt.is_(None))
+        .values(deletedAt=now, deletedById=by, version=GiftBudget.version + 1, updatedAt=now)
         .execution_options(synchronize_session=False)
     )
     links = list(
@@ -440,10 +620,6 @@ def delete_person(s: Session, p: Person, by: str) -> None:
         )
     )
     whom = people_of_gifts(s, [x.giftId for x in links])
-    # Every user's ideas and planned gifts for them, whoever's, as their plans: read and
-    # marked as the server, since the deleter's session reads only their own and their shares'.
-    from ..store import scoping
-
     q = select(Gift.id).where(
         Gift.id.in_(list(whom)), Gift.deletedAt.is_(None), Gift.status.in_(NOT_YET)
     )

@@ -1,5 +1,5 @@
-"""People and their relationships (requirements S10.10), each user's gift plans for them with
-their occasions (S7.7), and the gifts given them or received from them (S7.8). A 529's
+"""People and their relationships (requirements S10.10), the gift plans their givers keep for
+them (S7.7), and the gifts given them or received from them (S7.8). A 529's
 beneficiary is a person (S1.8.1)."""
 
 from sqlalchemy import (
@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     PrimaryKeyConstraint,
     Text,
+    func,
     text,
 )
 
@@ -70,55 +71,103 @@ Relationship = record(
 )
 unique_live(Relationship, "person1Id", "person2Id", "relation", "fromDate")
 
-# One user's gift plan for a person (S7.7.1): their budget, lead time and notes, with the
-# holidays and anniversaries they give for. A plan budgeted per occasion keeps the birthday's
-# and the wedding anniversary's here, since those come from the person.
+# A gift plan (S7.7.1): for one occasion, which sets its date (a birthday's and a wedding's come
+# from its people, a holiday's from the shipped list, a custom one's here), with its lead time
+# and notes. Its givers plan it together for its receivers; it is shared with no one (S7.7.5).
 GiftPlan = record(
     "GiftPlan",
     "GfPln",
-    Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
-    Column("personId", Text, ForeignKey("Person.id", ondelete="CASCADE"), nullable=False),
-    Column("giftBudget", Cents),  # a year
-    Column("birthdayBudget", Cents),
-    Column("weddingBudget", Cents),
+    Column("occasion", Text, nullable=False),
+    Column("holiday", Text),  # a holiday plan's key
+    Column("name", Text),  # a custom plan's
+    Column("month", Integer),  # a custom plan's date
+    Column("day", Integer),
+    Column("year", Integer),  # the year a custom occasion began, when known
     Column("leadDays", Integer, nullable=False, server_default=text("14")),
     Column("notes", Text),
-    CheckConstraint('"leadDays" >= 0', name="lead_days"),
-    Index("ix_GiftPlan_personId", "personId"),
-    seen=Seen.rule("gift-plan", "GpShr", creates="anyone"),
-)
-unique_live(GiftPlan, "ownerId", "personId")
-
-# A dated occasion in a gift plan: an anniversary, a holiday they get gifts for (its date from
-# the shipped list), or a custom one; each may have its own gift budget (S7.7.1).
-Occasion = record(
-    "Occasion",
-    "Occsn",
-    Column("giftPlanId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE"), nullable=False),
-    Column("kind", Text, nullable=False),
-    Column("name", Text),  # an anniversary's or a custom occasion's
-    Column("holiday", Text),  # a shipped holiday's key
-    Column("month", Integer),
-    Column("day", Integer),
-    Column("year", Integer),  # an anniversary's first year, for its count
-    Column("budget", Cents),
-    CheckConstraint("kind IN ('anniversary', 'holiday', 'custom')", name="kind"),
-    CheckConstraint("(kind = 'holiday') = (holiday IS NOT NULL)", name="holiday"),
+    # Whether its gifts' receipts and documents go to its linked readers (S11.5.1).
+    Column("includeReceipts", Boolean, nullable=False, server_default=text("0")),
+    CheckConstraint("occasion IN ('birthday', 'wedding', 'holiday', 'custom')", name="occasion"),
+    CheckConstraint("(occasion = 'holiday') = (holiday IS NOT NULL)", name="holiday"),
+    CheckConstraint("(occasion = 'custom') = (name IS NOT NULL)", name="name"),
     CheckConstraint(
-        "kind = 'holiday' OR (month BETWEEN 1 AND 12 AND day BETWEEN 1 AND 31)", name="date"
+        "CASE WHEN occasion = 'custom' THEN month BETWEEN 1 AND 12 AND day BETWEEN 1 AND 31 "
+        "ELSE month IS NULL AND day IS NULL AND year IS NULL END",
+        name="date",
     ),
-    Index("ix_Occasion_giftPlanId", "giftPlanId"),
-    seen=Seen.child("giftPlanId"),
+    CheckConstraint('"leadDays" BETWEEN 0 AND 120', name="lead_days"),
+    seen=Seen.rule(creates="anyone"),
 )
 
-# A gift, from idea to given, for one or more people and an occasion of a year; or one received
-# from someone (S7.8). Its cost is linked to a transaction or typed.
+# A plan's givers (S7.7.5): local users, and groups whose members give while in them.
+GiftPlanGivers = pairs(
+    "GiftPlanGivers",
+    Column("planId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE"), nullable=False),
+    Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
+    PrimaryKeyConstraint("planId", "userId"),
+    Index("ix_GiftPlanGivers_userId", "userId"),
+)
+GiftPlanGroups = pairs(
+    "GiftPlanGroups",
+    Column("planId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE"), nullable=False),
+    Column("groupId", Text, ForeignKey("Group.id", ondelete="CASCADE"), nullable=False),
+    PrimaryKeyConstraint("planId", "groupId"),
+    Index("ix_GiftPlanGroups_groupId", "groupId"),
+)
+
+# The people a plan is for (S7.7.1); a deleted person leaves it (S7.8.6).
+GiftPlanReceivers = pairs(
+    "GiftPlanReceivers",
+    Column("planId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE"), nullable=False),
+    Column("personId", Text, ForeignKey("Person.id", ondelete="CASCADE"), nullable=False),
+    PrimaryKeyConstraint("planId", "personId"),
+    Index("ix_GiftPlanReceivers_personId", "personId"),
+)
+
+# Users of a linked server who read a plan (S7.8.5, S11.5).
+GiftPlanReaders = pairs(
+    "GiftPlanReaders",
+    Column("planId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE"), nullable=False),
+    Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
+    PrimaryKeyConstraint("planId", "userId"),
+    Index("ix_GiftPlanReaders_userId", "userId"),
+)
+
+# A plan's budget from a year, or one receiver's within it (`personId`), until a later one for
+# the same; an empty amount is none from that year (S7.7.4).
+GiftBudget = record(
+    "GiftBudget",
+    "GfBdg",
+    Column("planId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE"), nullable=False),
+    Column("personId", Text, ForeignKey("Person.id", ondelete="CASCADE")),
+    Column("year", Integer, nullable=False),
+    Column("amount", Cents),
+    CheckConstraint("amount IS NULL OR amount >= 0", name="amount"),
+    Index("ix_GiftBudget_planId", "planId"),
+    Index("ix_GiftBudget_personId", "personId"),
+    seen=Seen.child("planId"),
+)
+Index(
+    "ux_GiftBudget_planId_person_year",
+    GiftBudget.c.planId,
+    func.coalesce(GiftBudget.c.personId, ""),
+    GiftBudget.c.year,
+    unique=True,
+    sqlite_where=text("NOT deleted"),
+)
+
+# A gift, from idea to given, for one or more people (S7.8.1): within a plan (`planId`), whose
+# occasion is the plan's, or direct, with an occasion of its own or none; or one received from
+# someone (S7.8.3). An idea has no year; every other status has one (S7.8.2).
 Gift = record(
     "Gift",
     "Gift",
-    Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
-    Column("occasion", Text),  # birthday, holiday:<key>, occasion:<id>; none for an idea
-    Column("occasionYear", Integer),
+    Column("ownerId", Text, ForeignKey("User.id"), nullable=False),  # its maker
+    Column("planId", Text, ForeignKey("GiftPlan.id", ondelete="CASCADE")),
+    # A direct gift's: birthday, wedding, holiday:<key> or custom (named); none within a plan.
+    Column("occasion", Text),
+    Column("occasionName", Text),  # a custom occasion's name
+    Column("occasionYear", Integer),  # the gift's year
     Column("description", Text, nullable=False),
     Column("status", Text, nullable=False, server_default=text("'idea'")),
     Column("cost", Cents),
@@ -129,7 +178,16 @@ Gift = record(
     Column("cash", Boolean, nullable=False, server_default=text("0")),  # money, for Form 709
     Column("thankYou", Boolean, nullable=False, server_default=text("0")),  # a received one's
     CheckConstraint("status IN ('idea', 'planned', 'bought', 'given', 'received')", name="status"),
+    CheckConstraint("(status = 'idea') = (\"occasionYear\" IS NULL)", name="year"),
+    CheckConstraint(
+        "\"planId\" IS NULL OR (occasion IS NULL AND status <> 'received')", name="plan"
+    ),
+    CheckConstraint(
+        "(coalesce(occasion, '') = 'custom') = (\"occasionName\" IS NOT NULL)",
+        name="occasion_name",
+    ),
     Index("ix_Gift_ownerId", "ownerId"),
+    Index("ix_Gift_planId", "planId"),
     seen=Seen.rule(),
 )
 
@@ -140,4 +198,13 @@ GiftPersons = pairs(
     Column("personId", Text, ForeignKey("Person.id"), nullable=False),
     PrimaryKeyConstraint("giftId", "personId"),
     Index("ix_GiftPersons_personId", "personId"),
+)
+
+# The users a received gift came to (S7.8.3): its recorder and any who got it with them.
+GiftReceivers = pairs(
+    "GiftReceivers",
+    Column("giftId", Text, ForeignKey("Gift.id", ondelete="CASCADE"), nullable=False),
+    Column("userId", Text, ForeignKey("User.id"), nullable=False),
+    PrimaryKeyConstraint("giftId", "userId"),
+    Index("ix_GiftReceivers_userId", "userId"),
 )

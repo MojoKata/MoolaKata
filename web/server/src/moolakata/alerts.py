@@ -854,7 +854,8 @@ def _period(every: str, first: dt.date, today: dt.date) -> str:
 
 @check
 def occasions(s: Session, server) -> Iterable[Cause]:
-    """An occasion inside its reminder time with nothing bought for it yet (S7.7.3)."""
+    """A gift plan's occasion inside its lead time with a receiver nothing is bought for yet, to
+    each of its givers (S7.7.3)."""
     from . import gifts
 
     today = clock.today()
@@ -862,15 +863,15 @@ def occasions(s: Session, server) -> Iterable[Cause]:
         select(User).where(User.active, User.deleted == false(), User.linkId.is_(None))
     ):
         for up in gifts.upcoming(s, u.id, today):
-            if not up.inLead or any(g.status in gifts.SPENT for g in up.gifts):
+            if not up.due:
                 continue
             yield Cause(
-                key=f"occasion:{u.id}:{up.person.id}:{up.date.key}:{up.date.date.isoformat()}",
+                key=f"occasion:{u.id}:{up.plan.id}:{up.date.date.isoformat()}",
                 kind="occasion",
-                title=occasion_title(up),
+                title=gifts.title(up),
                 about=gifts.what_is_missing(up),
                 user_id=u.id,
-                link="/ui/gifts",
+                link=f"/ui/gifts/plans/{up.plan.id}",
                 fix="Plan a Gift",
                 icon="gift",
             )
@@ -906,17 +907,6 @@ def share_asked(s: Session, server) -> Iterable[Cause]:
                 icon="share",
                 since=a.at,
             )
-
-
-def occasion_title(up) -> str:
-    """'Lisa's birthday in 9 days'; a holiday or a named date keeps its capitals."""
-    when = "today" if up.days == 0 else "tomorrow" if up.days == 1 else f"in {up.days} days"
-    plain = up.date.kind in ("birthday", "anniversary") and up.date.label in (
-        "Birthday",
-        "Anniversary",
-    )
-    label = up.date.label.lower() if plain else up.date.label
-    return f"{up.person.name}'s {label} {when}"
 
 
 # ---------- running the checks ----------

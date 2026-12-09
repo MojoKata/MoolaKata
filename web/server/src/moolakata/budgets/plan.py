@@ -104,23 +104,18 @@ def roles(s: Session, b: Budget, accounts: list[Account], today: dt.date) -> lis
 
 
 def planned_elsewhere(s: Session, b: Budget, tr: Tree, year: int) -> dict[str, Decimal]:
-    """The yearly amounts the owner's gift plans and giving plan set, by category id."""
+    """The yearly amounts the gift plans the owner gives in and their giving plan set, by
+    category id (S7.3.6, S7.7.4)."""
     from .. import giving
-    from ..gifts import occasions_of, visible_plans, year_budget
+    from ..gifts import budget_in, budgets_of, visible_plans
 
     out: dict[str, Decimal] = {}
     gifts_cat, giving_cat = tr.key("gifts"), tr.key("giving")
     if gifts_cat:
-        plans = [x for x in visible_plans(s, b.ownerId) if x.plan.ownerId == b.ownerId]
-        occs = occasions_of(s, [x.plan.id for x in plans])
+        plans = [x for x in visible_plans(s, b.ownerId) if x.gives]
+        budgets = budgets_of(s, [x.id for x in plans])
         if plans:
-            out[gifts_cat] = sum(
-                (
-                    year_budget(x.plan, x.person, occs[x.plan.id], year, x.wedding(s)) or ZERO
-                    for x in plans
-                ),
-                ZERO,
-            )
+            out[gifts_cat] = sum((budget_in(budgets[x.id], year) or ZERO for x in plans), ZERO)
     if giving_cat:
         plan, _ = giving.plan_for(s, b.ownerId, year)
         if plan is not None and plan.ownerId == b.ownerId:

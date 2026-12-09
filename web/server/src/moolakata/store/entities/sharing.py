@@ -64,7 +64,6 @@ SHARE_ENTITIES: dict[str, type[ItemShare]] = {
         ("budget", "BudgetShare"),
         ("projection", "ProjectionShare"),
         ("person", "PersonShare"),
-        ("gift-plan", "GiftPlanShare"),
         ("giving-plan", "GivingPlanShare"),
         ("tax-book", "TaxBookShare"),
     )

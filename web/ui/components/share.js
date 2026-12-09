@@ -25,7 +25,6 @@ const SHARES = /** @type {Record<string, [string, string]>} */ ({
   budget: ['BdShr', 'BudgetShareRecord'],
   projection: ['PjShr', 'ProjectionShareRecord'],
   person: ['PnShr', 'PersonShareRecord'],
-  'gift-plan': ['GpShr', 'GiftPlanShareRecord'],
   'giving-plan': ['GvShr', 'GivingPlanShareRecord'],
   'tax-book': ['TbShr', 'TaxBookShareRecord'],
 });
@@ -59,7 +58,6 @@ function shareRec(kind) {
 /** What *Include receipts* sends, for the kinds that have files to send (S11.5.1). */
 const FILES = /** @type {Record<string, string>} */ ({
   account: 'Its receipts, their images and the text read from them,',
-  'gift-plan': 'Its gifts’ receipts and documents',
   'giving-plan': 'Its donations’ receipts',
   'tax-book': 'Its documents’ files (a W-2, a 1099) and the text read from them',
 });

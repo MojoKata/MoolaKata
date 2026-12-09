@@ -34,13 +34,52 @@ class Relationship(Record):
 @dataclass(kw_only=True, eq=False)
 class GiftPlan(Record):
     id: str
-    ownerId: str
-    personId: str
-    giftBudget: Decimal | None = None
-    birthdayBudget: Decimal | None = None
-    weddingBudget: Decimal | None = None
+    occasion: str
+    holiday: str | None = None
+    name: str | None = None
+    month: int | None = None
+    day: int | None = None
+    year: int | None = None
     leadDays: int = 14
     notes: str | None = None
+    includeReceipts: bool = False
+
+
+@dataclass(kw_only=True, eq=False)
+class GiftBudget(Record):
+    id: str
+    planId: str
+    year: int
+    personId: str | None = None
+    amount: Decimal | None = None
+
+
+@dataclass(kw_only=True, eq=False)
+class _PlanPair(SoftDeleted):
+    planId: str
+    createdAt: dt.datetime
+    deletedAt: dt.datetime | None = None
+    deletedById: str | None = None
+
+
+@dataclass(kw_only=True, eq=False)
+class GiftPlanGiver(_PlanPair):
+    userId: str
+
+
+@dataclass(kw_only=True, eq=False)
+class GiftPlanGroup(_PlanPair):
+    groupId: str
+
+
+@dataclass(kw_only=True, eq=False)
+class GiftPlanReceiver(_PlanPair):
+    personId: str
+
+
+@dataclass(kw_only=True, eq=False)
+class GiftPlanReader(_PlanPair):
+    userId: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -75,24 +114,13 @@ class QualifiedExpense(Record):
 
 
 @dataclass(kw_only=True, eq=False)
-class Occasion(Record):
-    id: str
-    giftPlanId: str
-    kind: str
-    name: str | None = None
-    holiday: str | None = None
-    month: int | None = None
-    day: int | None = None
-    year: int | None = None
-    budget: Decimal | None = None
-
-
-@dataclass(kw_only=True, eq=False)
 class Gift(Record):
     id: str
     ownerId: str
     description: str
+    planId: str | None = None
     occasion: str | None = None
+    occasionName: str | None = None
     occasionYear: int | None = None
     status: str = "idea"
     cost: Decimal | None = None
@@ -108,6 +136,15 @@ class Gift(Record):
 class GiftPerson(SoftDeleted):
     giftId: str
     personId: str
+    createdAt: dt.datetime
+    deletedAt: dt.datetime | None = None
+    deletedById: str | None = None
+
+
+@dataclass(kw_only=True, eq=False)
+class GiftReceiver(SoftDeleted):
+    giftId: str
+    userId: str
     createdAt: dt.datetime
     deletedAt: dt.datetime | None = None
     deletedById: str | None = None

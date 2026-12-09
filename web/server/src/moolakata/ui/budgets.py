@@ -698,7 +698,8 @@ def _line_errors(s, b: Budget, ln, cats: dict, elsewhere: set, at: str = "") -> 
         errors.append(FieldError(f"{at}amount", "amount-negative", "Plan zero or more."))
     if ln.cadence not in ("month", "year"):
         errors.append(FieldError(f"{at}cadence", "cadence-invalid", "Monthly or yearly."))
-    if ln.categoryId in elsewhere:
+    # Taking a line out lets the plans set it (S7.7.4).
+    if ln.categoryId in elsewhere and not ln.out:
         errors.append(
             FieldError(
                 f"{at}categoryId", "planned-elsewhere", "Planned by your gift or giving plans."

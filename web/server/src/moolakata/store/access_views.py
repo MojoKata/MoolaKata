@@ -209,7 +209,8 @@ def _root_body(table: str, share: str) -> str:
 def _person() -> str:
     """S10.10.2: the person's own user, admins, and whoever added them until they join (or
     for good, when they are a linked server's user) hold them; every local user reads one who
-    isn't private; a share of them, or of a gift plan for them, shows them, read only."""
+    isn't private; a share of them, or a gift plan they receive in, shows them, read only, to
+    those it is shared with or who read the plan (S7.7.1)."""
     # Theirs: their own person, or one they added who hasn't joined (or for good, a linked
     # server's user). An admin holds everyone without them being theirs.
     own = (
@@ -237,30 +238,58 @@ def _person() -> str:
         'WHERE NOT p."effectiveDeleted"'
     )
     through_plans = (
-        f"SELECT {_cols('p.id', 's."userId"', '0', '0', '0', '0', '0')}\n"
+        f"SELECT {_cols('p.id', 'a."userId"', '0', '0', '0', '0', '0')}\n"
         'FROM "PersonEffective" AS p\n'
-        'JOIN "GiftPlanEffective" AS g ON g."personId" = p.id AND NOT g."effectiveDeleted"\n'
-        f'JOIN (\n{_grants("GiftPlan")}\n) AS s ON s."targetId" = g.id\n'
+        'JOIN "GiftPlanReceiversEffective" AS r ON r."personId" = p.id '
+        'AND NOT r."effectiveDeleted"\n'
+        'JOIN "GiftPlanAccess" AS a ON a."targetId" = r."planId"\n'
         'WHERE NOT p."effectiveDeleted"'
     )
     return _collapse("\nUNION ALL\n".join((holders, public, shared, through_plans)))
 
 
-def _gift_plan() -> str:
-    """S7.8.5, S10.3: the plain rule, while its person is there; a plan is never shown to its
-    own person however it was shared (to them, or to a group they are in), and a plan for a
-    user of a linked server never reaches that server's users."""
+def _not_receiving(plan: str, user: str) -> str:
+    """A receiver is never a giver (S7.8.5): a user whose person is one of the plan's receivers
+    holds nothing of it, however they are named (directly, or through a group); and a linked
+    server's user reads nothing of a plan for a user of that server (S11.5.2)."""
     return (
-        "SELECT a.* FROM (\n"
-        + _collapse(_root_body("GiftPlan", "gift-plan"))
-        + '\n) AS a\nJOIN "GiftPlanEffective" AS g ON g.id = a."targetId"\n'
-        'JOIN "PersonEffective" AS p ON p.id = g."personId" AND NOT p."effectiveDeleted"\n'
-        'JOIN "AccessUser" AS u ON u."userId" = a."userId"\n'
-        'WHERE (a."userId" = g."ownerId" OR u."personId" IS NOT g."personId")\n'
-        "AND (u.local OR NOT EXISTS (\n"
-        '  SELECT 1 FROM "AccessUser" AS x WHERE x."linkId" = u."linkId" '
-        'AND x."personId" = g."personId"))'
+        "NOT EXISTS (\n"
+        '  SELECT 1 FROM "GiftPlanReceiversEffective" AS x\n'
+        f'  JOIN "AccessUser" AS o ON o."personId" = x."personId"\n'
+        f'  WHERE x."planId" = {plan} AND NOT x."effectiveDeleted"\n'
+        f'  AND (o."userId" = {user}."userId" OR ({user}."linkId" IS NOT NULL '
+        f'AND o."linkId" = {user}."linkId")))'
     )
+
+
+def _gift_plan() -> str:
+    """S7.7.5, S7.8.5: its givers hold it, each local user it names and each member of a group
+    it names while they are in it, but never one of its receivers; the users of a linked server
+    it names as its readers read it. It is shared with no one."""
+    giver = ("1", "1", "0", "0", "1")
+    direct = (
+        f"SELECT {_cols('p.id', 'u."userId"', *giver)}\n"
+        'FROM "GiftPlanEffective" AS p\n'
+        'JOIN "GiftPlanGiversEffective" AS g ON g."planId" = p.id AND NOT g."effectiveDeleted"\n'
+        'JOIN "AccessUser" AS u ON u."userId" = g."userId" AND u.local\n'
+        f'WHERE NOT p."effectiveDeleted" AND {_not_receiving("p.id", "u")}'
+    )
+    grouped = (
+        f"SELECT {_cols('p.id', 'u."userId"', *giver)}\n"
+        'FROM "GiftPlanEffective" AS p\n'
+        'JOIN "GiftPlanGroupsEffective" AS g ON g."planId" = p.id AND NOT g."effectiveDeleted"\n'
+        'JOIN "AccessMember" AS m ON m."groupId" = g."groupId"\n'
+        'JOIN "AccessUser" AS u ON u."userId" = m."userId"\n'
+        f'WHERE NOT p."effectiveDeleted" AND {_not_receiving("p.id", "u")}'
+    )
+    readers = (
+        f"SELECT {_cols('p.id', 'u."userId"', '0', '0', '0', '0', '0')}\n"
+        'FROM "GiftPlanEffective" AS p\n'
+        'JOIN "GiftPlanReadersEffective" AS r ON r."planId" = p.id AND NOT r."effectiveDeleted"\n'
+        'JOIN "AccessUser" AS u ON u."userId" = r."userId" AND NOT u.local\n'
+        f'WHERE NOT p."effectiveDeleted" AND {_not_receiving("p.id", "u")}'
+    )
+    return _collapse("\nUNION ALL\n".join((direct, grouped, readers)))
 
 
 def _for_recipient(gift: str, user: str) -> str:
@@ -273,32 +302,30 @@ def _for_recipient(gift: str, user: str) -> str:
 
 
 def _gift() -> str:
-    """S7.8.5: its owner holds it; others see it through the owner's gift plans for its
-    people, reading when any is theirs and changing it when all are writable; the person it is
-    for never sees it until it is received."""
-    owner = (
+    """S7.8.5: its maker keeps it; a gift within a plan is held by the plan's givers and read by
+    its linked readers; a received one is read by its receivers. The person a gift is for never
+    sees it until it is received."""
+    maker = (
         f"SELECT {_cols('g.id', 'g."ownerId"', '1', '1', '0', '0', '1')}\n"
         'FROM "GiftEffective" AS g\n'
         'JOIN "AccessUser" AS u ON u."userId" = g."ownerId" AND u.local\n'
         f'WHERE NOT g."effectiveDeleted" AND {_for_recipient("g", "u")}'
     )
-    whole = (
-        'CASE WHEN count(DISTINCT gp."personId") = (SELECT count(*) FROM "GiftPersonsEffective"'
-        ' AS n WHERE n."giftId" = g.id AND NOT n."effectiveDeleted") THEN min(a.writable)'
-        " ELSE 0 END"
-    )
-    others = (
-        f"SELECT {_cols('g.id', 'a."userId"', whole, whole, '0', '0', '0')}\n"
+    planned = (
+        f"SELECT {_cols('g.id', 'a."userId"', 'a.writable', 'a.writable', '0', '0', '0')}\n"
         'FROM "GiftEffective" AS g\n'
-        'JOIN "GiftPersonsEffective" AS gp ON gp."giftId" = g.id AND NOT gp."effectiveDeleted"\n'
-        'JOIN "GiftPlanEffective" AS pl ON pl."ownerId" = g."ownerId" '
-        'AND pl."personId" = gp."personId" AND NOT pl."effectiveDeleted"\n'
-        'JOIN "GiftPlanAccess" AS a ON a."targetId" = pl.id AND a."userId" <> g."ownerId"\n'
+        'JOIN "GiftPlanAccess" AS a ON a."targetId" = g."planId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = a."userId"\n'
-        f'WHERE NOT g."effectiveDeleted" AND {_for_recipient("g", "u")}\n'
-        'GROUP BY g.id, a."userId"'
+        f'WHERE NOT g."effectiveDeleted" AND {_for_recipient("g", "u")}'
     )
-    return f"{owner}\nUNION ALL\n{others}"
+    received = (
+        f"SELECT {_cols('g.id', 'u."userId"', '0', '0', '0', '0', '0')}\n"
+        'FROM "GiftEffective" AS g\n'
+        'JOIN "GiftReceiversEffective" AS r ON r."giftId" = g.id AND NOT r."effectiveDeleted"\n'
+        'JOIN "AccessUser" AS u ON u."userId" = r."userId" AND u.local\n'
+        "WHERE NOT g.\"effectiveDeleted\" AND g.status = 'received'"
+    )
+    return _collapse("\nUNION ALL\n".join((maker, planned, received)))
 
 
 def _donation() -> str:
@@ -377,12 +404,8 @@ def _receipt_target() -> str:
         )
     parts.append(
         'SELECT ln.id, ln."receiptId", t."userId", t.writable,\n'
-        '  u.local OR EXISTS (SELECT 1 FROM "GiftPersonsEffective" AS gp\n'
-        '    JOIN "GiftPlanEffective" AS pl ON pl."personId" = gp."personId" '
-        'AND pl."ownerId" = g."ownerId"\n'
-        '    JOIN "GiftPlanShareEffective" AS s ON s."targetId" = pl.id '
-        'AND s."userId" = t."userId" AND s."includeReceipts" AND NOT s."effectiveDeleted"\n'
-        '    WHERE gp."giftId" = g.id AND NOT gp."effectiveDeleted")\n'
+        '  u.local OR EXISTS (SELECT 1 FROM "GiftPlanEffective" AS pl\n'
+        '    WHERE pl.id = g."planId" AND pl."includeReceipts" AND NOT pl."effectiveDeleted")\n'
         'FROM "ReceiptLinkEffective" AS ln\nJOIN "GiftEffective" AS g ON g.id = ln."itemId"\n'
         'JOIN "GiftAccess" AS t ON t."targetId" = ln."itemId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'

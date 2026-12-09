@@ -1,8 +1,8 @@
 # Gifts
 
-The gifts planned for a person shared with you, and the people shared with you on their own.
-Everything here is read only and comes from that household's server; nothing is worked out again
-here.
+The gift plans whose givers name you a linked reader, with their gifts, and the people shared with
+you on their own. Everything here is read only and comes from that household's server; nothing is
+worked out again here. Gifts they plan for you are never sent to this server.
 
 ## People Shared with You {#people}
 

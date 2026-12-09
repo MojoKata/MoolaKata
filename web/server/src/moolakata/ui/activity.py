@@ -107,7 +107,15 @@ TEXT = {
     "receipt.deleted": "{actor} deleted a receipt",
     "loan.payment": "{actor} recorded a payment on {subject}",
     "loan.plan-saved": "{actor} saved a payoff plan for {subject}",
-    "gift.saved": "{actor} saved a gift",
+    "gift-plan.made": "{actor} made the gift plan {subject}",
+    "gift-plan.changed": "{actor} changed {changes} of the gift plan {subject}",
+    "gift-plan.deleted": "{actor} deleted the gift plan {subject}",
+    "gift-plan.budget": "{actor} set {budget} of the gift plan {subject}",
+    "gift.made": "{actor} added the gift “{gift}”{within}",
+    "gift.changed": "{actor} changed {changes} of the gift “{gift}”{within}",
+    "gift.put-in": "{actor} put the gift “{gift}” into {subject}",
+    "gift.taken-out": "{actor} took the gift “{gift}” out of {subject}",
+    "gift.deleted": "{actor} deleted the gift “{gift}”{within}",
     "gift.purchase-linked": "{actor} linked a purchase in {subject} to a gift",
     "person.share-asked": "{actor} asked for a private person to be shared",
     "person.joined": "{actor} joined a linked server's user to a person here",
@@ -252,7 +260,14 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "actor": lambda: names.get(
             ("user", a.actorId or ""), "MoolaKata" if a.via != "host" else "The host"
         ),
-        "subject": lambda: names.get((a.subjectKind or "", a.subjectId or ""), "something"),
+        # A gift plan's entries name it as it was named then (S7.8.8).
+        "subject": lambda: names.get(
+            (a.subjectKind or "", a.subjectId or ""), detail.get("plan") or "something"
+        ),
+        "gift": lambda: detail["gift"],
+        "budget": lambda: detail["budget"],
+        "within": lambda: f" in {detail['plan']}" if detail.get("plan") else "",
+        "changes": lambda: _changes(detail.get("changes") or []),
         "grantee": lambda: names.get(
             (detail.get("granteeKind", ""), detail.get("granteeId", "")), "someone"
         ),
@@ -280,6 +295,18 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
     return template.format(**{k: values[k]() for k in _named(template)})
 
 
+def _changes(said: list) -> str:
+    """What a change made of each field (S7.8.8): its label, and what it was and became unless
+    it is an amount (R3.8)."""
+    parts = [
+        label if was is None and now is None else f"{label} from {was or 'none'} to {now or 'none'}"
+        for label, was, now in said
+    ]
+    if not parts:
+        return "nothing"
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
 def _named(template: str) -> set[str]:
     """The values a template names."""
     return {name for _, name, _, _ in string.Formatter().parse(template) if name}
@@ -293,10 +320,13 @@ def _visible(s, c: Caller):
     return exists().where(v.c.targetId == Activity.id, v.c.userId == c.id)
 
 
-def _filtered(q, account: str | None, person: str | None):
-    """The list's filters: entries about an account, or done by a person."""
+def _filtered(q, account: str | None, person: str | None, plan: str | None = None):
+    """The list's filters: entries about an account or a gift plan (its page's, S7.8.8), or
+    done by a person."""
     if account:
         q = q.where(Activity.subjectKind == "account", Activity.subjectId == account)
+    if plan:
+        q = q.where(Activity.subjectKind == "gift-plan", Activity.subjectId == plan)
     if person:
         q = q.where(Activity.actorId == person)
     return q
@@ -309,9 +339,10 @@ def list_activity(
     paging: Paging = Depends(),
     account: str | None = None,
     person: str | None = None,
+    plan: str | None = None,
 ):
     with server(request).db.read(user=c.id) as s:
-        q = _filtered(select(Activity).where(_visible(s, c)), account, person)
+        q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
         page, total = paging.query(s, q.order_by(Activity.at.desc(), Activity.id.desc()))
         names = _names(s, page)
         users = {u.id: u for u in s.scalars(select(User))}
@@ -342,6 +373,7 @@ def newer(
     since: str = Query(...),
     account: str | None = None,
     person: str | None = None,
+    plan: str | None = None,
 ):
     """How many entries arrived after one the page shows: the +N new pill (S12.1.3), of those
     the list's filters keep."""
@@ -353,7 +385,7 @@ def newer(
             _visible(s, c),
             or_(Activity.at > first.at, and_(Activity.at == first.at, Activity.id > first.id)),
         )
-        q = _filtered(q, account, person)
+        q = _filtered(q, account, person, plan)
         return Newer(count=len(s.scalars(q).all()))
 
 
@@ -361,7 +393,7 @@ def _names(s, rows: list[Activity]) -> dict[tuple[str, str], str]:
     """What the entries name, as they were named: read as the server, since an entry the
     reader sees may name what they no longer read (a share removed, S10.8)."""
     from ..store.entities.budgets import Budget
-    from ..store.entities.education import GiftPlan, Person
+    from ..store.entities.education import Person
     from ..store.entities.giving import GivingPlan
     from ..store.entities.links import Link
     from ..store.entities.projections import Projection
@@ -394,17 +426,7 @@ def _names(s, rows: list[Activity]) -> dict[tuple[str, str], str]:
         # lists it (S11.8); before its first directory, "another server".
         names[("link", i)] = p or h or "another server"
     # The other kinds that are shared (S10.3), named as the Share dialog names them; one
-    # deleted since is "something".
-    for i, n in read(
-        GiftPlan.id,
-        Person.name,
-        where=and_(
-            GiftPlan.id.in_(ids("gift-plan")),
-            GiftPlan.personId == Person.id,
-            GiftPlan.deletedAt.is_(None),
-        ),
-    ):
-        names[("gift-plan", i)] = f"Gift plan for {n}"
+    # deleted since is "something". A gift plan's entry names it itself (`detail.plan`).
     for kind, e in (("giving-plan", GivingPlan), ("tax-book", TaxBook)):
         for i, year in read(e.id, e.year, where=and_(e.id.in_(ids(kind)), e.deletedAt.is_(None))):
             names[(kind, i)] = f"the {kind.replace('-', ' ')} for {year}"

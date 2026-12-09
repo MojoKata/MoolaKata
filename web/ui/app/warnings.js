@@ -39,10 +39,11 @@ export function transferLotsLine(rows) {
 }
 
 /**
- * Whether the gift plan's Birthday warns that its year differs from theirs: a person by this
- * name is already here, the plan isn't using them, and it is marked A Different Person (S10.10.3).
+ * Whether a new person's Birthday warns that its year differs from theirs: a person by this
+ * name is already here, the dialog isn't using them, and it is marked A Different Person
+ * (S10.10.3).
  * @param {unknown} clash the person already here by this name, or null
- * @param {boolean} using whether the plan uses them
+ * @param {boolean} using whether the dialog uses them
  * @param {boolean | null | undefined} different whether it is marked A Different Person
  */
 export function birthYearDiffers(clash, using, different) {

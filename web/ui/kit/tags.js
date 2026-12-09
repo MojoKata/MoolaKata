@@ -135,6 +135,7 @@ export function TagInput({
   readonly,
   disabled,
   bad,
+  locked = {},
   ...rest
 }) {
   const [text, setText] = useState('');
@@ -232,6 +233,7 @@ export function TagInput({
    * @param {number} i @param {number | null} [to]
    */
   const remove = (i, to = null) => {
+    if (locked[value[i]]) return;
     const gone = labelOf(value[i]);
     change(value.filter((_, j) => j !== i), `Removed ${gone}`);
     requestAnimationFrame(() => (to === null ? input.current?.focus() : focusChip(to)));
@@ -308,10 +310,17 @@ export function TagInput({
           html`
             <span class="tag" key=${k} tabindex="-1" role="group" aria-label=${labelOf(k)}
               onKeyDown=${(/** @type {KeyboardEvent} */ e) => chipKey(e, i)}><span
-                class="tag-name">${labelOf(k)}</span><button type="button" class="icon-btn"
-                tabindex="-1" disabled=${disabled} aria-label=${`Remove ${labelOf(k)}`}
-                data-tip=${`Remove ${labelOf(k)}`} onClick=${() => remove(i)}><${Icon}
-                  name="x" /></button></span>
+                class="tag-name">${labelOf(k)}</span>${locked[k]
+                  ? html`
+                    <button type="button" class="icon-btn" tabindex="-1" aria-disabled="true"
+                      aria-label=${`Remove ${labelOf(k)}`} data-tip=${locked[k]}
+                      aria-description=${locked[k]}><${Icon} name="x" /></button>
+                  `
+                  : html`
+                    <button type="button" class="icon-btn" tabindex="-1" disabled=${disabled}
+                      aria-label=${`Remove ${labelOf(k)}`} data-tip=${`Remove ${labelOf(k)}`}
+                      onClick=${() => remove(i)}><${Icon} name="x" /></button>
+                  `}</span>
           `
         )}
         <input ...${rest} ref=${input} id=${id} type="text" role="combobox" autocomplete="off"
