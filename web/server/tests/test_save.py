@@ -605,3 +605,12 @@ def test_a_filed_years_check_that_fails_otherwise_fails_the_save(admin_client, m
 def test_the_time_of_an_id():
     when = dt.datetime(2026, 10, 28, 14, 5, tzinfo=dt.UTC)
     assert ids.time_of(made_at("Orgzn", when)) == when
+
+
+@pytest.mark.parametrize(
+    ("table", "words"),
+    [("Account", "account"), ("GiftPlan", "gift plan"), ("TaxBookFiler", "tax book filer")],
+)
+def test_a_refused_record_is_named_in_words(table, words):
+    """A refusal names a record's kind as words, never its table's name run together."""
+    assert save._in_words(table) == words

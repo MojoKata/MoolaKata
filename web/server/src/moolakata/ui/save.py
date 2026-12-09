@@ -8,6 +8,7 @@ runs each in a savepoint so one refusal doesn't spoil the checks of the rest, an
 refusal, stale version and question before it rolls back."""
 
 import datetime as dt
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -259,7 +260,7 @@ def _may(ctx: Ctx, table, rule: Creates, fields: dict) -> None:
                 raise refuse(rule.key, *rule.refused, 403)
             try:
                 access.need(
-                    ctx.s, entity, item_id, ctx.caller.id, rule.permission, parent.name.lower()
+                    ctx.s, entity, item_id, ctx.caller.id, rule.permission, _in_words(parent.name)
                 )
             except Problem as e:
                 raise refuse(rule.key, e.code, e.detail, 403) from e
@@ -268,6 +269,11 @@ def _may(ctx: Ctx, table, rule: Creates, fields: dict) -> None:
         raise Problem(403, "admins-only", "Only admins can do this.")
     if rule == "never":
         raise Problem(403, "server-only", "Only MoolaKata itself makes these.")
+
+
+def _in_words(table: str) -> str:
+    """A table's record as a refusal names it, in words: a `GiftPlan` is a "gift plan"."""
+    return re.sub(r"(?<=.)(?=[A-Z])", " ", table).lower()
 
 
 def _apply(ctx: Ctx, op: Op, kind: Kind) -> None:

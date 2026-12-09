@@ -783,3 +783,20 @@ def test_count_in_my_totals_is_its_receivers_own_even_read_as_the_server(server)
         assert (s.get(CountedAccount, new).userId, s.get(CountedAccount, new).counted) == (
             u["bart"].id, False)  # fmt: skip
         s.rollback()
+
+
+def test_adding_to_a_gift_plan_shared_to_read_is_refused_naming_a_gift_plan(server):
+    """S10.4: an occasion added to a gift plan shared to read is refused at its plan, naming
+    the record as a gift plan (GH #751)."""
+    make_user(server, "jane")
+    john_id = make_user(server, "john").id
+    jane, john = sign_in(server, "jane"), sign_in(server, "john")
+    plan = make(jane, "GfPln", name="Lisa Doe", sex="female")
+    assert plan.status_code == 200, plan.text
+    plan_id = plan.json()["id"]
+    assert shared(jane, "gift-plan", plan_id, users={john_id: "read"}).status_code == 200
+    r = make(john, "Occsn", giftPlanId=plan_id, kind="holiday", holiday="christmas")
+    assert r.status_code == 403, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("giftPlanId", "share-read-only", "You can read this gift plan but not change it.")
+    ]
