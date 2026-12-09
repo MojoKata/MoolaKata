@@ -809,7 +809,7 @@ def test_a_remote_user_is_a_person_of_their_own_until_someone_joins_them(admins)
     a, b, ca, cb, _ = admins
     make_user(a, "jane")
     jane = sign_in(a, "jane")
-    plan = {"id": make(jane, "GfPln", name="Bart", sex="male", private=True).json()["personId"]}
+    plan = {"id": make(jane, "Persn", name="Bart", sex="male", private=True).json()["id"]}
     make_user(b, "bart")
     linked(ca, cb)
     with a.db.read(unscoped="test") as s:

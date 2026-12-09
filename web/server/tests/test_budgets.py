@@ -1404,7 +1404,7 @@ def test_a_category_with_a_line_of_its_own_is_planned_by_it_not_by_the_gift_plan
 
     c, _, cat, b = setup_budget(server)
     plan(c, b, "2026-10-01", [{"categoryId": cat["Gifts"], "amount": "80.00"}])
-    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    assert make(c, "GfPln", name="Emma Doe", sex="female", budget="1200").status_code == 200
     saved(giving_plan(c, 2026, targetKind="amount", amount="600"))
     v = month(c, b, "2026-10")
     got = [(r["label"], r["cadence"], r["rollover"], r["planned"], r["fromPlan"])
@@ -1449,7 +1449,7 @@ def test_a_gift_plans_envelope_is_yearly_rolls_over_and_counts_its_moves_and_car
     it held is owed, not backed."""
     c, _, cat, b = _envelope_budget(server)
     gifts = cat["Gifts"]
-    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    assert make(c, "GfPln", name="Emma Doe", sex="female", budget="1200").status_code == 200
     mv = make(c, "BdgMv", budgetId=b["id"], month="2026-10-01", amount="30.00",
               toCategoryId=gifts)  # fmt: skip
     assert mv.status_code == 200, mv.text

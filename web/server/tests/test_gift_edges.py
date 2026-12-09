@@ -1,411 +1,295 @@
-"""Gift plans, occasions and gifts at their edges (requirements S7.7, S7.8): each refusal at
-its field with its code and words, what no longer is or can't be changed, a gift's people
-changed, how a gift is labelled and paid, and which year its spending counts in."""
-
-import datetime as dt
+"""Gift plans over time and across: upcoming occasions from the plans one gives in, their lead
+time's alert and Dashboard line (S7.7.3), Activity seen by a plan's givers (S7.8.8), and a
+plan's linked readers (S7.8.5, S11.5)."""
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, new_id, remove, saved, share
-from test_accounts import add, new_account
-from test_gifts import T0, gift, person
+from edits import change, make, remove, saved
+from sqlalchemy import select
+from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
-from moolakata import clock
+from moolakata import alerts, ids
+from moolakata.store.entities.users import User
 
-
-@pytest.fixture
-def jane(server):
-    clock.fix(T0)
-    make_user(server, "jane")
-    yield sign_in(server, "jane")
-    clock.fix(None)
+__all__ = ["doe", "frozen"]  # the fixtures, used by name
 
 
-def refused(r, field, code, words, status=422):
-    assert r.status_code == status, r.text
-    e = r.json()["errors"][0]
-    assert (e["field"], e["code"], e["message"]) == (field, code, words)
+def upcoming(c) -> list[dict]:
+    return c.get("/ui/api/gifts/upcoming").json()["items"]
 
 
-def made(r) -> dict:
+def occasions(server) -> dict[str, list[str]]:
+    """The open occasion alerts, by user, as their titles."""
+    from moolakata.store.entities.alerts import Alert
+
+    out: dict[str, list[str]] = {}
+    with server.db.read(unscoped="test: the alerts") as s:
+        for a in s.scalars(select(Alert).where(Alert.kind == "occasion")):
+            if a.resolvedAt is None:
+                out.setdefault(a.userId, []).append(f"{a.title}: {a.about}")
+    return out
+
+
+# ---- Upcoming occasions and their reminder (S7.7.3) ----
+
+
+def test_upcoming_lists_each_plan_given_in_with_what_each_receiver_lacks(doe):
+    """Christmas for Lisa and Bart is 75 days off, past the 60; Lisa's birthday is in 9 days,
+    inside its lead time."""
+    bday = plan(doe.jane, [doe.lisa], budget="300", givers=[doe.jane_id, doe.john_id])
+    xmas = plan(doe.jane, [doe.lisa, doe.bart], "holiday", holiday="thanksgiving")
+    gift(doe.jane, planId=xmas["id"], people=[doe.lisa], description="Pie dish",
+         status="bought", occasionYear=2026, cost="20")  # fmt: skip
+    gift(doe.jane, planId=xmas["id"], people=[doe.lisa], description="Idea")
+    plan(doe.jane, [doe.bart], "holiday", holiday="christmas")
+    got = [
+        (u["title"], u["days"], u["inLead"], u["budget"], u["planned"], u["missing"])
+        for u in upcoming(doe.jane)
+    ]
+    assert got == [
+        ("Lisa Doe's birthday", 9, True, "300.00", "0.00", "no gift yet"),
+        (
+            "Thanksgiving: Bart Doe and Lisa Doe",
+            46,
+            False,
+            None,
+            "20.00",
+            "Bart Doe: no gift yet · Lisa Doe: 1 bought",
+        ),
+    ]
+    assert [u["title"] for u in upcoming(doe.john)] == ["Lisa Doe's birthday"]
+    assert [u["planId"] for u in upcoming(doe.jane)] == [bday["id"], xmas["id"]]
+
+
+def test_the_last_day_counted_is_the_sixtieth(doe):
+    for day, shown in ((10, True), (11, False)):  # 60 and 61 days from Oct 11
+        p = plan(doe.jane, [doe.lisa], "custom", name=f"Day {day}", month=12, day=day)
+        assert (p["id"] in [u["planId"] for u in upcoming(doe.jane)]) is shown
+
+
+def test_a_plans_lead_time_alerts_each_giver_and_shows_on_their_dashboard(doe, server):
+    """Inside its lead time with a receiver nothing is bought for: an alert to each giver, a
+    line on each one's Dashboard, a badge on Gifts; the receiver gets none. Something bought
+    for each receiver ends it."""
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id], leadDays=10)
+    alerts.evaluate(server)
+    title = "Lisa Doe's birthday in 9 days: no gift yet"
+    assert occasions(server) == {doe.jane_id: [title], doe.john_id: [title]}
+    for c in (doe.jane, doe.john):
+        dash = [
+            a for a in c.get("/ui/api/dashboard").json()["attention"] if a["kind"] == "occasion"
+        ]
+        assert [(a["text"], a["link"]) for a in dash] == [
+            ("Lisa Doe's birthday in 9 days, no gift yet", f"/ui/gifts/plans/{p['id']}")
+        ]
+        assert c.get("/ui/api/badges").json().get("gifts") == 1
+    g = gift(doe.john, planId=p["id"], people=[doe.lisa], status="planned", occasionYear=2026)
+    alerts.evaluate(server)
+    assert occasions(server)[doe.jane_id] == [
+        "Lisa Doe's birthday in 9 days: 1 planned, nothing bought"
+    ]
+    saved(change(doe.john, "Gift", g, status="bought", cost="35"))
+    alerts.evaluate(server)
+    assert occasions(server) == {}
+    assert doe.jane.get("/ui/api/badges").json().get("gifts") is None
+
+
+def test_outside_its_lead_time_a_plan_raises_nothing(doe, server):
+    plan(doe.jane, [doe.lisa], leadDays=8)  # 9 days off
+    alerts.evaluate(server)
+    assert occasions(server) == {}
+    assert upcoming(doe.jane)[0]["inLead"] is False
+
+
+def test_a_direct_gift_a_person_without_a_plan_and_a_past_plan_raise_nothing(doe, server):
+    gift(doe.jane, people=[doe.lisa], description="Direct", occasion="birthday")
+    sam = person(doe.jane, "Sam Lee", "male", birthMonth=10, birthDay=15)
+    plan(doe.jane, [sam])
+    r = remove(doe.jane, "Persn", doe.jane.get(f"/ui/api/persons/{sam}").json())
     assert r.status_code == 200, r.text
-    return r.json()
+    alerts.evaluate(server)
+    assert upcoming(doe.jane) == [] and occasions(server) == {}
 
 
-def _john(server):
-    make_user(server, "john", sex="male")
-    john = sign_in(server, "john")
-    return john, john.get("/ui/api/session").json()["user"]["id"]
+def test_a_receiver_is_never_reminded_of_their_own_occasion(doe, server):
+    plan(doe.jane, [doe.john_p], "custom", name="Promotion", month=10, day=12)
+    alerts.evaluate(server)
+    assert list(occasions(server)) == [doe.jane_id]
+    assert upcoming(doe.john) == []
 
 
-def _cat(c, name):
-    return next(x["id"] for x in c.get("/ui/api/categories").json()["items"] if x["name"] == name)
+# ---- Activity (S7.8.8) ----
 
 
-# ---- A gift (S7.8.1) ----
+def texts(c, **params) -> list[str]:
+    return [a["text"] for a in c.get("/ui/api/activity", params=params).json()["items"]]
 
 
-@pytest.mark.parametrize(
-    ("fields", "field", "code", "words"),
-    [
-        ({"description": "  "}, "description", "description-missing", "What it is."),
-        ({"status": "lost"}, "status", "status-invalid", "Idea, planned, bought, given, received."),
-        ({"people": []}, "people", "people-missing", "Who it is for."),
-        ({"cost": "-0.01"}, "cost", "amount-invalid", "Zero or more."),
-        ({"occasion": "birthday"}, "occasionYear", "year-missing", "The year of the occasion."),
-        (
-            {"occasion": "birthday", "occasionYear": 1899},
-            "occasionYear",
-            "year-invalid",
-            "A year from 1900 to 2126.",
-        ),
-        (
-            {"occasion": "birthday", "occasionYear": 2127},
-            "occasionYear",
-            "year-invalid",
-            "A year from 1900 to 2126.",
-        ),
-    ],
-)
-def test_a_gifts_description_status_people_cost_and_year_are_refused_at_their_field(
-    jane, fields, field, code, words
-):
-    lisa = person(jane)
-    refused(make(jane, "Gift", **{"people": [lisa["id"]], "description": "Kite", **fields}),
-            field, code, words)  # fmt: skip
-
-
-def test_a_gifts_year_runs_from_1900_to_a_hundred_years_on(jane):
-    """S7.8.1, R3.11: a gift's year is one from 1900 to a hundred years from this one (2026),
-    each bound itself."""
-    lisa = person(jane)
-    for year in (1900, 2126):
-        g = gift(jane, people=[lisa["id"]], occasion="birthday", occasionYear=year)
-        assert g["occasionYear"] == year
-
-
-def test_a_gift_links_a_purchase_that_is_there_and_keeps_its_category(jane):
-    """S7.8.4: a purchase already categorised keeps its category when a gift links it."""
-    lisa = person(jane)
-    bank = new_account(jane, name="Checking")
-    gone = add(jane, bank["id"], "-20.00", "2026-10-01")
-    assert remove(jane, "Txn", gone).status_code == 200
-    for missing in (gone["id"], new_id("Txn")):
-        refused(make(jane, "Gift", people=[lisa["id"]], description="Kite",
-                     transactionId=missing), "transactionId", "not-found",
-                "No such transaction.")  # fmt: skip
-    food = _cat(jane, "Groceries")
-    t = add(jane, bank["id"], "-30.00", "2026-10-02", categoryId=food)
-    g = gift(jane, people=[lisa["id"]], status="bought", cost="30", transactionId=t["id"])
-    assert g["paid"]["transactionId"] == t["id"]
-    assert jane.get(f"/ui/api/transactions/{t['id']}").json()["categoryId"] == food
-
-
-def test_a_gifts_people_are_changed_as_a_set(jane):
-    lisa, sam = person(jane), person(jane, name="Sam Lee", sex="male")
-    g = gift(jane, people=[lisa["id"], sam["id"]])
-    g = saved(change(jane, "Gift", g, people=[lisa["id"]]))
-    assert [p["name"] for p in g["people"]] == ["Lisa Doe"]
-    g = saved(change(jane, "Gift", g, people=[lisa["id"], sam["id"]]))
-    assert sorted(p["name"] for p in g["people"]) == ["Lisa Doe", "Sam Lee"]
-
-
-def test_gifts_are_listed_by_status_and_by_person(jane):
-    lisa, sam = person(jane), person(jane, name="Sam Lee", sex="male")
-    gift(jane, people=[lisa["id"]], description="Kite")
-    gift(jane, people=[sam["id"]], description="Robot", status="planned")
-
-    def listed(**params):
-        items = jane.get("/ui/api/gifts", params=params).json()["items"]
-        return [g["description"] for g in items]
-
-    assert listed(status="planned") == ["Robot"]
-    assert listed(person=lisa["id"]) == ["Kite"]
-    assert listed(status="planned", person=lisa["id"]) == []
-
-
-def test_a_gift_for_a_holiday_or_the_wedding_anniversary_is_labelled_by_it(jane):
-    lisa = person(jane)
-    labels = {
-        gift(jane, people=[lisa["id"]], occasion=key, occasionYear=2026)["occasionLabel"]
-        for key in ("holiday:christmas", "wedding", "occasion:gone")
-    }
-    assert labels == {"Christmas", "Wedding anniversary", "An occasion"}
-
-
-def test_a_gift_no_longer_there_or_shared_to_read_is_not_changed(server, jane):
-    john, john_id = _john(server)
-    lisa = person(jane)
-    g = gift(jane, people=[lisa["id"]])
-    share(jane, "gift-plan", lisa["plan"]["id"], users={john_id: "read"})
-    refused(change(john, "Gift", g, description="Mine"), None, "read-only",
-            "This gift is shared with you to read.", 403)  # fmt: skip
-    share(jane, "gift-plan", lisa["plan"]["id"], users={john_id: "none"})
-    r = change(john, "Gift", g, description="Mine")
-    assert (r.status_code, r.json()["errors"][0]["code"]) == (404, "not-found"), r.text
-    assert remove(jane, "Gift", g).status_code == 200
-    refused(change(jane, "Gift", g, description="Back"), None, "not-found", "Not found", 404)
-
-
-def test_a_gift_for_the_writer_himself_is_not_found_by_him(server, jane):
-    """S7.8.5: a gift for John in a plan he writes stays a surprise: changing it, he finds
-    nothing there."""
-    john, john_id = _john(server)
-    john_person = john.get("/ui/api/profile").json()["personId"]
-    lisa = person(jane)
-    g = gift(jane, people=[lisa["id"], john_person], description="A board game")
-    share(jane, "gift-plan", lisa["plan"]["id"], users={john_id: "write"})
-    refused(change(john, "Gift", g, description="Seen"), None, "not-found", "Not found", 404)
-    assert jane.get("/ui/api/gifts").json()["items"][0]["description"] == "A board game"
-
-
-def test_a_gift_paid_from_an_account_not_shared_names_no_account(server, jane):
-    """S11.5.2: John, who plans Lisa's gifts with Jane, sees what a gift cost and when, but
-    not her account or its transaction."""
-    john, john_id = _john(server)
-    lisa = person(jane)
-    bank = new_account(jane, name="Jane's checking")
-    t = add(jane, bank["id"], "-45.00", "2026-10-01", payee="Toy shop")
-    gift(jane, people=[lisa["id"]], status="bought", cost="45", transactionId=t["id"])
-    share(jane, "gift-plan", lisa["plan"]["id"], users={john_id: "write"})
-    (seen,) = john.get("/ui/api/gifts").json()["items"]
-    assert seen["paid"] == {
-        "transactionId": None,
-        "date": "2026-10-01",
-        "amount": "-45.00",
-        "payee": None,
-        "accountName": "an account not shared",
-    }
-
-
-def test_spending_counts_a_gift_in_its_occasions_year_else_its_purchases(jane):
-    """S7.8.4: a gift's spending counts in its occasion's year, else its purchase's; one with
-    neither counts in no year."""
-    lisa = person(jane)
-    bank = new_account(jane, name="Checking")
-    t = add(jane, bank["id"], "-25.00", "2025-12-20")
-    gift(jane, people=[lisa["id"]], status="bought", cost="25", transactionId=t["id"])
-    gift(jane, people=[lisa["id"]], status="given", cost="10", description="Loose change")
-    gift(jane, people=[lisa["id"]], status="given", cost="40", occasion="birthday",
-         occasionYear=2026)  # fmt: skip
-    sp = jane.get("/ui/api/gifts/spending", params={"year": 2026}).json()
-    assert sp["byYear"] == [
-        {"label": "2025", "amount": "25.00"},
-        {"label": "2026", "amount": "40.00"},
+def test_a_plans_changes_are_seen_by_its_givers_with_what_they_were_and_became(doe, server):
+    make_user(server, "dave", sex="male")
+    dave = sign_in(server, "dave")
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id], budget="300")
+    g = gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Kite")
+    g = saved(change(doe.john, "Gift", g, status="bought", occasionYear=2026, cost="35"))
+    saved(change(doe.jane, "GfPln", read(doe.jane, p["id"]), leadDays=7))
+    assert remove(doe.jane, "Gift", g).status_code == 200
+    want = [
+        "Jane deleted the gift “Kite” in Lisa Doe's birthday",
+        "Jane changed the lead time from 14 to 7 of the gift plan Lisa Doe's birthday",
+        "John changed the status from idea to bought, the year from none to 2026 and the cost "
+        "of the gift “Kite” in Lisa Doe's birthday",
+        "Jane added the gift “Kite” in Lisa Doe's birthday",
+        "Jane set the budget from 2026 of the gift plan Lisa Doe's birthday",
+        "Jane made the gift plan Lisa Doe's birthday",
     ]
-    assert [(p["person"]["name"], p["spent"]) for p in sp["byPerson"]] == [("Lisa Doe", "40.00")]
+    for c in (doe.jane, doe.john):
+        assert texts(c, plan=p["id"]) == want
+    assert texts(dave, plan=p["id"]) == []
+    assert not any("35" in t for t in want), "never an amount (R3.8)"
 
 
-def test_a_529_for_oneself_is_no_gift(jane):
-    """S7.8.7: what the user puts in a 529 for their own person is no gift to anyone."""
-    from edits import plan529
-
-    me = jane.get("/ui/api/profile").json()["personId"]
-    acct = new_account(jane, name="My 529", type="529", institution="my529")
-    saved(plan529(jane, acct["id"], beneficiaryId=me))
-    made(make(jane, "Cntrb", accountId=acct["id"], date="2026-02-01", amount="30000"))
-    assert jane.get("/ui/api/gifts/spending").json()["flagged"] == []
-
-
-# ---- A gift plan and its occasions (S7.7) ----
-
-
-def test_a_gift_plan_refuses_its_lead_time_a_second_plan_and_a_new_person(jane):
-    lisa, sam = person(jane), person(jane, name="Sam Lee", sex="male")
-    plan = lisa["plan"]
-    for days in (-1, 121):
-        refused(change(jane, "GfPln", plan, leadDays=days), "leadDays", "lead-invalid",
-                "0 to 120 days.")  # fmt: skip
-    assert saved(change(jane, "GfPln", plan, leadDays=120))["leadDays"] == 120
-    refused(make(jane, "GfPln", personId=lisa["id"]), "personId", "plan-exists",
-            "You have a gift plan for Lisa Doe.", 409)  # fmt: skip
-    plan = jane.get(f"/ui/api/gift-plans/{plan['id']}").json()
-    refused(change(jane, "GfPln", plan, personId=sam["id"]), "personId", "plan-fixed",
-            "A gift plan stays with its person.")  # fmt: skip
-
-
-def test_a_gift_plan_shared_to_read_is_not_changed(server, jane):
-    john, john_id = _john(server)
-    lisa = person(jane)
-    share(jane, "gift-plan", lisa["plan"]["id"], users={john_id: "read"})
-    plan = john.get(f"/ui/api/gift-plans/{lisa['plan']['id']}").json()
-    refused(change(john, "GfPln", plan, leadDays=3), None, "read-only",
-            "This gift plan is shared with you to read.", 403)  # fmt: skip
-
-
-# Interim: pins today's plan rule (one plan per person and user; a gift's plan and owner
-# inferred from the plans shared), which the gift-plan redesign replaces (See GH #753).
-def test_ones_own_plan_for_a_person_is_the_one_shown(server, jane):
-    """S7.7: one plan per person is shown, one's own first; the plan shared for the same
-    person is not found by its id."""
-    john, john_id = _john(server)
-    lisa = person(jane)
-    share(jane, "gift-plan", lisa["plan"]["id"], users={john_id: "write"})
-    his = made(make(john, "GfPln", personId=lisa["id"], leadDays=7))
-    assert [p["id"] for p in john.get("/ui/api/gift-plans").json()["items"]] == [his["id"]]
-    r = john.get(f"/ui/api/gift-plans/{lisa['plan']['id']}")
-    assert (r.status_code, r.json()["code"]) == (404, "not-found")
-    shared = [p for p in jane.get("/ui/api/gift-plans").json()["items"]]
-    assert [p["id"] for p in shared] == [lisa["plan"]["id"]]
-
-
-@pytest.mark.parametrize(
-    ("fields", "field", "code", "words"),
-    [
-        (
-            {"kind": "holiday", "holiday": "festivus"},
-            "holiday",
-            "holiday-invalid",
-            "One of the holidays.",
-        ),
-        ({"kind": "custom", "name": "Name day"}, "month", "date-invalid", "A month and a day."),
-        (
-            {"kind": "anniversary", "month": 13, "day": 1},
-            "month",
-            "date-invalid",
-            "A month and a day.",
-        ),
-        (
-            {"kind": "anniversary", "month": 2, "day": 30},
-            "day",
-            "day-invalid",
-            "A day its month has.",
-        ),
-        (
-            {"kind": "custom", "name": "Name day", "month": 1, "day": 32},
-            "day",
-            "day-invalid",
-            "A day its month has.",
-        ),
-        (
-            {"kind": "anniversary", "month": 4, "day": -1},
-            "day",
-            "day-invalid",
-            "A day its month has.",
-        ),
-        (
-            {"kind": "custom", "month": 5, "day": 1, "name": " "},
-            "name",
-            "name-missing",
-            "What the occasion is.",
-        ),
-        (
-            {"kind": "custom", "month": 5, "day": 1},
-            "name",
-            "name-missing",
-            "What the occasion is.",
-        ),
-        (
-            {"kind": "holiday", "holiday": "christmas", "budget": "-1"},
-            "budget",
-            "amount-invalid",
-            "Zero or more.",
-        ),
-    ],
-)
-def test_an_occasions_date_name_and_budget_are_refused_at_their_field(
-    jane, fields, field, code, words
-):
-    lisa = person(jane)
-    refused(make(jane, "Occsn", giftPlanId=lisa["plan"]["id"], **fields), field, code, words)
-
-
-def test_an_occasions_date_runs_1_january_to_31_december_and_its_budget_from_0(jane):
-    """S7.7.1, R3.11: a month of 1 to 12 and a day of 1 to 31 are taken, each bound itself,
-    and a budget of 0 is a budget, kept as 0."""
-    lisa = person(jane)
-    for month, day in ((1, 1), (12, 31)):
-        o = made(make(jane, "Occsn", giftPlanId=lisa["plan"]["id"], kind="anniversary",
-                      month=month, day=day, budget="0"))  # fmt: skip
-        assert (o["month"], o["day"], o["budget"]) == (month, day, "0.00")
-
-
-def test_an_occasion_sent_with_a_field_its_kind_doesnt_have_is_refused_at_it(jane):
-    """S7.7.1, R3.11 (GH #755): a holiday is its key alone: a name, date or year sent with it
-    is refused at each, never taken and dropped; an anniversary or other occasion sent with a
-    holiday is refused at it. Each kind keeps its own fields, an anniversary's name none when
-    not given, a blank name none."""
-    plan = person(jane)["plan"]["id"]
-    words = "This kind of occasion doesn't have it."
-    r = make(jane, "Occsn", giftPlanId=plan, kind="holiday", holiday="christmas", name="Xmas",
-             month=1, day=2, year=2020)  # fmt: skip
-    assert r.status_code == 422, r.text
-    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (f, "not-of-kind", words) for f in ("name", "month", "day", "year")
+def test_moving_a_gift_is_an_entry_of_each_plan_and_of_its_maker(doe):
+    a = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    b = plan(doe.jane, [doe.lisa], "holiday", holiday="christmas")
+    g = gift(doe.jane, people=[doe.lisa], description="Kite")
+    g = saved(change(doe.jane, "Gift", g, planId=a["id"]))
+    g = saved(change(doe.jane, "Gift", g, planId=b["id"]))
+    assert texts(doe.john, plan=a["id"])[:2] == [
+        "Jane took the gift “Kite” out of Lisa Doe's birthday",
+        "Jane put the gift “Kite” into Lisa Doe's birthday",
     ]
-    for kind, name in (("anniversary", None), ("custom", "Name day")):
-        refused(make(jane, "Occsn", giftPlanId=plan, kind=kind, name=name, holiday="christmas",
-                     month=6, day=3), "holiday", "not-of-kind", words)  # fmt: skip
-    christmas = made(make(jane, "Occsn", giftPlanId=plan, kind="holiday", holiday="christmas",
-                          name=""))  # fmt: skip
-    wed = made(make(jane, "Occsn", giftPlanId=plan, kind="anniversary", name=" ", month=6,
-                    day=3, year=2015))  # fmt: skip
-    fields = ("kind", "name", "holiday", "month", "day", "year", "label")
-    assert [tuple(o[f] for f in fields) for o in (christmas, wed)] == [
-        ("holiday", None, "christmas", None, None, None, "Christmas"),
-        ("anniversary", None, None, 6, 3, 2015, "Anniversary"),
+    assert texts(doe.jane, plan=b["id"])[0] == "Jane put the gift “Kite” into Christmas: Lisa Doe"
+    assert texts(doe.john, plan=b["id"]) == []
+    mine = texts(doe.jane)
+    assert "Jane added the gift “Kite”" in mine
+    assert "Jane put the gift “Kite” into Lisa Doe's birthday" in mine
+
+
+def test_a_direct_gifts_entries_are_its_makers_and_a_receivers_never_any(doe):
+    gift(doe.jane, people=[doe.john_p], description="Socks")
+    p = plan(doe.jane, [doe.john_p])
+    gift(doe.jane, planId=p["id"], people=[doe.john_p], description="Watch")
+    assert not any("Socks" in t or "Watch" in t or "gift plan" in t for t in texts(doe.john))
+    assert "Jane added the gift “Socks”" in texts(doe.jane)
+
+
+def test_a_giver_who_leaves_no_longer_sees_the_plans_later_entries(doe):
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    saved(change(doe.john, "GfPln", read(doe.john, p["id"]),
+                 givers={"add": [], "remove": [doe.john_id]}))  # fmt: skip
+    gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Kite")
+    assert texts(doe.john, plan=p["id"]) == [
+        "John changed the givers from Jane, John to Jane of the gift plan Lisa Doe's birthday"
     ]
 
 
-def test_an_occasion_refused_at_several_fields_carries_the_firsts_code_and_words():
-    """Each field refused at once, in the form's order; the refusal itself is the first's."""
-    from moolakata.errors import Problem
-    from moolakata.ui.gifts import OccasionRecord, _occasion_values
+# ---- Linked readers (S7.8.5, S11.5) ----
 
-    body = OccasionRecord(giftPlanId=new_id("GfPln"), kind="custom", budget="-1")
-    with pytest.raises(Problem) as e:
-        _occasion_values(body)
-    p = e.value
-    assert (p.status, p.code, p.detail) == (422, "date-invalid", "A month and a day.")
-    assert [(x.field, x.code, x.message) for x in p.errors] == [
-        ("month", "date-invalid", "A month and a day."),
-        ("name", "name-missing", "What the occasion is."),
-        ("budget", "amount-invalid", "Zero or more."),
+
+def _linked(server, *names: str) -> dict[str, str]:
+    """A linked server with these users; their ids here, by name."""
+    from moolakata.links import manage
+    from moolakata.store.entities.links import Link
+
+    with server.db.tx(unscoped="test: a linked server's users") as s:
+        link = Link(id=ids.new_id("Link"), state="active", role="inviter",
+                    address="https://roe.example", peerName="roe")  # fmt: skip
+        s.add(link)
+        s.flush()
+        users = [{"id": f"r-{n}", "username": n, "displayName": n.title(), "sex": "female"}
+                 for n in names]  # fmt: skip
+        manage.apply_directory(s, link, {"users": users})
+        rows = s.scalars(select(User).where(User.linkId == link.id)).all()
+        return {"link": link.id, **{u.username: u.id for u in rows}}
+
+
+def _sent(server, link_id: str):
+    from moolakata.links import serve
+
+    return serve.work_out(server, link_id)
+
+
+def test_a_plan_goes_to_the_linked_readers_it_names_with_its_gifts(doe):
+    there = _linked(doe.server, "ann", "bob")
+    p = plan(doe.jane, [doe.lisa], readers=[there["ann"]], givers=[doe.jane_id, doe.john_id])
+    g = gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Kite")
+    gift(doe.jane, people=[doe.lisa], description="Direct")
+    items, docs = _sent(doe.server, there["link"])
+    it = items[p["id"]]
+    assert (it.kind, it.name, it.ownerName, it.viewers, it.includeReceipts) == (
+        "gift-plan",
+        "Lisa Doe's birthday",
+        "Jane and John",
+        {"r-ann"},
+        False,
+    )
+    sent = docs[(p["id"], f"/gifts?plan={p['id']}", "r-ann")]
+    assert [x["id"] for x in sent["items"]] == [g["id"]]
+    assert (p["id"], "", "r-ann") in docs
+    assert (p["id"], f"/gift-plans/{p['id']}/years", "r-ann") in docs
+
+
+def test_a_plans_gifts_documents_cross_only_with_include_receipts(doe):
+    there = _linked(doe.server, "ann")
+    p = plan(doe.jane, [doe.lisa], readers=[there["ann"]])
+    g = gift(doe.jane, planId=p["id"], people=[doe.lisa], status="given", occasionYear=2026)
+    up = doe.jane.post(
+        "/ui/api/receipts", files={"file": ("r.pdf", b"%PDF-1.4 r", "application/pdf")}
+    ).json()
+    saved(change(doe.jane, "Gift", g, receiptIds={"add": [up["id"]], "remove": []}))
+    path = (p["id"], f"/gifts?plan={p['id']}", "r-ann")
+    assert _sent(doe.server, there["link"])[1][path]["items"][0]["documents"] == []
+    saved(change(doe.jane, "GfPln", read(doe.jane, p["id"]), includeReceipts=True))
+    docs = _sent(doe.server, there["link"])[1]
+    assert [d["id"] for d in docs[path]["items"][0]["documents"]] == [up["id"]]
+
+
+def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of(doe):
+    """S7.8.5, S11.5.2: Lisa is a user there (her person joined to its user): a plan for her
+    is refused a reader on that server, and one for Bart stops going once he is one too."""
+    there = _linked(doe.server, "ann", "lisa", "bart")
+    with doe.server.db.tx(unscoped="test: Lisa is their user") as s:
+        s.get(User, there["lisa"]).personId = doe.lisa
+    r = make(doe.jane, "GfPln", occasion="birthday", receivers=[doe.lisa], readers=[there["ann"]])
+    assert refused(r) == [("readers", "reader-receives")]
+    p = plan(doe.jane, [doe.bart], readers=[there["ann"]])
+    assert p["id"] in _sent(doe.server, there["link"])[0]
+    r = change(doe.jane, "GfPln", p, receivers={"add": [doe.lisa], "remove": []},
+               occasion="holiday", holiday="christmas")  # fmt: skip
+    assert refused(r) == [("readers", "reader-receives")]
+    with doe.server.db.tx(unscoped="test: Bart joins as their user") as s:
+        s.get(User, there["bart"]).personId = doe.bart
+    assert p["id"] not in _sent(doe.server, there["link"])[0]
+
+
+def test_a_linked_reader_is_a_linked_servers_user_and_a_giver_a_local_one(doe):
+    there = _linked(doe.server, "ann")
+    r = make(doe.jane, "GfPln", occasion="birthday", receivers=[doe.lisa],
+             readers=[doe.john_id])  # fmt: skip
+    assert refused(r) == [("readers", "reader-invalid")]
+    r = make(doe.jane, "GfPln", occasion="birthday", receivers=[doe.lisa],
+             givers=[doe.jane_id, there["ann"]])  # fmt: skip
+    assert refused(r) == [("givers", "giver-invalid")]
+
+
+@pytest.mark.parametrize("count", [0, 1, 3])
+def test_a_plans_gifts_cross_whatever_their_number(doe, count):
+    there = _linked(doe.server, "ann")
+    p = plan(doe.jane, [doe.lisa], readers=[there["ann"]])
+    for n in range(count):
+        gift(doe.jane, planId=p["id"], people=[doe.lisa], description=f"Gift {n}")
+    docs = _sent(doe.server, there["link"])[1]
+    assert len(docs[(p["id"], f"/gifts?plan={p['id']}", "r-ann")]["items"]) == count
+
+
+def test_a_deleted_plans_entries_still_name_it_as_it_was(doe):
+    """S7.8.8: an entry names its plan as it was named then, though the plan has gone or its
+    receivers changed since."""
+    p = plan(doe.jane, [doe.lisa])
+    p = saved(change(doe.jane, "GfPln", p, receivers=[doe.bart]))
+    assert remove(doe.jane, "GfPln", p).status_code == 200
+    assert texts(doe.jane)[:3] == [
+        "Jane deleted the gift plan Bart Doe's birthday",
+        "Jane changed the receivers from Lisa Doe to Bart Doe of the gift plan Bart Doe's birthday",
+        "Jane made the gift plan Lisa Doe's birthday",
     ]
-
-
-def test_an_occasion_is_changed_and_deleted_only_through_a_plan_shared_to_change(server, jane):
-    """S7.7, S10.3: whom a plan is shared with to read neither changes nor deletes one of its
-    occasions; shared to change, they do both."""
-    john, john_id = _john(server)
-    plan = person(jane)["plan"]["id"]
-    o = made(make(jane, "Occsn", giftPlanId=plan, kind="custom", name="Name day", month=5,
-                  day=1))  # fmt: skip
-    share(jane, "gift-plan", plan, users={john_id: "read"})
-    words = "This gift plan is shared with you to read."
-    refused(change(john, "Occsn", o, name="Saint's day"), None, "read-only", words, 403)
-    refused(remove(john, "Occsn", o), None, "read-only", words, 403)
-    share(jane, "gift-plan", plan, users={john_id: "write"})
-    o = saved(change(john, "Occsn", o, name="Saint's day"))
-    assert o["name"] == "Saint's day"
-    assert remove(john, "Occsn", o).status_code == 200
-
-
-def test_an_occasion_stays_with_its_plan_and_once_gone_is_not_found(jane):
-    lisa, sam = person(jane), person(jane, name="Sam Lee", sex="male")
-    o = made(make(jane, "Occsn", giftPlanId=lisa["plan"]["id"], kind="custom", name="Name day",
-                  month=5, day=1))  # fmt: skip
-    refused(change(jane, "Occsn", o, giftPlanId=sam["plan"]["id"]), "giftPlanId",
-            "occasion-fixed", "An occasion stays with its plan.")  # fmt: skip
-    assert remove(jane, "Occsn", o).status_code == 200
-    refused(change(jane, "Occsn", o, name="Saint's day"), None, "not-found", "Not found", 404)
-
-
-def test_a_birthday_on_29_february_comes_on_the_28th_in_other_years(server, jane):
-    """S7.7.1: in a year without the 29th, a leap-day birthday is on 28 February."""
-    clock.fix(dt.datetime(2027, 2, 1, 12, tzinfo=dt.UTC))
-    jane = sign_in(server, "jane")
-    person(jane, name="Leap Lee", birthMonth=2, birthDay=29, birthYear=2004)
-    up = jane.get("/ui/api/gifts/upcoming").json()["items"]
-    assert [(u["person"]["name"], u["date"], u["turns"]) for u in up] == [
-        ("Leap Lee", "2027-02-28", 23)
-    ]
-
-
-def test_ones_own_dates_are_not_upcoming_to_oneself(jane):
-    """S7.7.3: a plan for one's own person shows no reminders to oneself."""
-    me = jane.get("/ui/api/profile").json()
-    made(make(jane, "GfPln", personId=me["personId"]))
-    saved(change(jane, "Persn", jane.get(f"/ui/api/persons/{me['personId']}").json(),
-                 birthMonth=10, birthDay=20))  # fmt: skip
-    assert jane.get("/ui/api/gifts/upcoming").json()["items"] == []

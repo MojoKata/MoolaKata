@@ -552,18 +552,19 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
     h = household
     p = _target(h, "Until Lisa", 100)
     plan = made(make(h.c, "GfPln", name="Until Lisa", sex="female", birthYear=2018))
+    lisa = plan["receivers"][0]
     sam = made(make(h.c, "Persn", name="Until Sam", sex="male"))
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
         page.select_option("#f-saving-until", f"who:{sam['id']}")
         page.fill("#f-saving-until-age", "50")
         _run(page, problems, refused="Until Sam's birth year isn't set")
-        page.select_option("#f-saving-until", f"who:{plan['personId']}")
+        page.select_option("#f-saving-until", f"who:{lisa}")
         page.fill("#f-saving-until-age", "13")
         _run(page, problems, refused="Before the target date.")
         page.fill("#f-saving-until-age", "10")
         _run(page, problems)
-        assert _inputs(h, p)["until"] == {"age": 10, "personId": plan["personId"]}
+        assert _inputs(h, p)["until"] == {"age": 10, "personId": lisa}
         assert [x for x in problems if "422" not in x] == []
         page.close()
     finally:

@@ -1,7 +1,7 @@
 """Who opens a receipt's file, kind by kind and reader by reader (requirements S9.6): one table of
 what S9.6 says, every cell asked of the server. A file is seen by whoever can read what it is
-attached to: a transaction, an account (a statement, a loan), an item, a 529 expense, a gift through
-its gift plan, a donation through its giving plan, and a tax document through its book; an
+attached to: a transaction, an account (a statement, a loan), an item, a 529 expense, a gift by
+its plan's givers, a donation through its giving plan, and a tax document through its book; an
 unattached one is its owner's alone. Attaching to something needs write on it. Across a link,
 *Include receipts* decides (test_links)."""
 
@@ -66,8 +66,12 @@ def _made(srv, admin_client) -> dict:
               amount="5000").json()  # fmt: skip
     receipts["expense"] = upload("expense")
     saved(attach(jane, receipts["expense"], ex["id"], kind="expense"))
-    plan = make(jane, "GfPln", name="Lisa Doe", sex="female").json()
-    g = make(jane, "Gift", description="Paints", people=[plan["personId"]]).json()
+    # A gift plan isn't shared: its givers see its gifts (S7.7.5).
+    plan = make(jane, "GfPln", name="Lisa Doe", sex="female",
+                givers=[uid["jane"], uid["dave"], uid["erin"]],
+                giverGroups=[group["id"]]).json()  # fmt: skip
+    g = make(jane, "Gift", description="Paints", planId=plan["id"],
+             people=plan["receivers"]).json()  # fmt: skip
     receipts["gift"] = upload("gift")
     saved(change(jane, "Gift", g, receiptIds={"add": [receipts["gift"]], "remove": []}))
     saved(giving_plan(jane, 2026, percent="10", incomeBasis="gross", income="100000"))
@@ -85,8 +89,8 @@ def _made(srv, admin_client) -> dict:
     receipts["unattached"] = upload("loose")
     giving = jane.get("/ui/api/giving", params={"year": 2026}).json()["plan"]
     shared = [("account", checking["id"]), ("account", homes["id"]), ("account", loan["id"]),
-              ("account", college["id"]), ("gift-plan", plan["id"]),
-              ("giving-plan", giving["id"]), ("tax-book", book["id"])]  # fmt: skip
+              ("account", college["id"]), ("giving-plan", giving["id"]),
+              ("tax-book", book["id"])]  # fmt: skip
     for kind, item_id in shared:
         r = share(jane, kind, item_id, users={uid["dave"]: "write", uid["erin"]: "read"},
                   groups={group["id"]: "read"})  # fmt: skip

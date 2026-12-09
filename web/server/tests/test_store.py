@@ -644,14 +644,16 @@ def test_schema_follows_the_conventions(db):
 
 
 def test_schema_names_each_share_as_a_grant_of_one_item_to_a_user_or_group():
-    """R2.9: a share grants one item, of the eight kinds of S10.3, to a user or a group; a
+    """R2.9: a share grants one item, of the seven kinds of S10.3, to a user or a group; a
     linked server's named users are `User` records (S10.3.3.1), never the server itself. Each
-    share table's row in schema.md says so, one per kind."""
+    share table's row in schema.md says so, one per kind. A gift plan is shared with no one,
+    and goes across a link only to the readers it names (S7.8.5)."""
 
     from moolakata.links.serve import KINDS
     from moolakata.store.tables.shares import SHARES
 
-    assert sorted(SHARES) == sorted(KINDS)
+    assert len(SHARES) == 7
+    assert sorted(SHARES) == sorted(set(KINDS) - {"gift-plan"})
     doc = (paths.ROOT / "docs" / "schema.md").read_text()
     for kind, table in SHARES.items():
         row = re.search(rf"^\| \w+ +\| {table.name} +\| (.*?) +\|$", doc, re.M)

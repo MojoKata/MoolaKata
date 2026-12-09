@@ -23,7 +23,8 @@ from moolakata.store.tables import metadata
 def household(tmp_path_factory):
     """The dev seed (admin, jane, john, the Household group, a linked server), and what it
     doesn't reach: an inactive user, a member of an active and of an inactive group, a filer
-    who hasn't accepted, a gift plan for john shared with him, a receipt kept with a gift and
+    who hasn't accepted, a gift plan for john given in by a group he is in, a receipt kept with a
+    gift and
     with transactions on both sides of a share, and a linked server's user with and without
     *Include receipts*."""
     from moolakata.dev import seed
@@ -62,7 +63,14 @@ def edge_cases(s) -> dict[str, str]:
         WashSale,
     )
     from moolakata.store.entities.budgets import Budget
-    from moolakata.store.entities.education import Gift, GiftPerson, GiftPlan
+    from moolakata.store.entities.education import (
+        Gift,
+        GiftPerson,
+        GiftPlan,
+        GiftPlanGiver,
+        GiftPlanGroup,
+        GiftPlanReceiver,
+    )
     from moolakata.store.entities.links import Link
     from moolakata.store.entities.receipts import Receipt, ReceiptLink
     from moolakata.store.entities.sharing import SHARE_ENTITIES
@@ -149,17 +157,20 @@ def edge_cases(s) -> dict[str, str]:
     s.add(invitation)
 
     household = s.scalars(select(Group).where(Group.name == "Household")).one()
-    plan = janes(GiftPlan, personId=john.personId)
-    if plan is None:
-        plan = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=john.personId)
-        s.add(plan)
-        s.flush()
-    share("gift-plan", plan.id, "read", grp=household)
     pat = make_person(s, "Pat Roe", "female")
-    pats_plan = GiftPlan(id=ids.new_id("GfPln"), ownerId=jane.id, personId=pat.id)
-    s.add(pats_plan)
-    s.flush()
-    share("gift-plan", pats_plan.id, "read", grp=household)
+
+    def gift_plan(receiver):
+        # Jane and the Household group give in it (S7.7.5).
+        gp = GiftPlan(id=ids.new_id("GfPln"), occasion="birthday")
+        s.add(gp)
+        s.flush()
+        s.add(GiftPlanReceiver(planId=gp.id, personId=receiver, createdAt=now))
+        s.add(GiftPlanGiver(planId=gp.id, userId=jane.id, createdAt=now))
+        s.add(GiftPlanGroup(planId=gp.id, groupId=household.id, createdAt=now))
+        return gp
+
+    plan = gift_plan(john.personId)
+    pats_plan = gift_plan(pat.id)
     surprise = Gift(id=ids.new_id("Gift"), ownerId=jane.id, description="A watch")
     s.add(surprise)
     s.flush()
@@ -352,8 +363,9 @@ HOLDS = [
     ("TaxBook", "book", "erin", None),  # a filer who hasn't accepted
     ("TaxBookFiler", "erins invitation", "erin", (W,)),  # answered before accepting
     ("Budget", "budget", "dave", None),  # an inactive group's share gives nothing
-    ("GiftPlan", "plan", "john", None),  # never shown to its own person (S7.8.5)
-    ("GiftPlan", "pats plan", "john", (R,)),  # the same share's other plan
+    ("GiftPlan", "plan", "john", None),  # never shown to its receiver (S7.8.5)
+    ("GiftPlan", "plan", "jane", (W, D)),
+    ("GiftPlan", "pats plan", "john", (W, D)),  # a giver through the group
     ("Gift", "gift", "jane", (W, D)),
     ("Gift", "gift", "john", None),  # the person it is for
     ("Receipt", "receipt", "jane", (W, D)),
@@ -503,8 +515,9 @@ UNTRIED = {
     # Every budget a user reads they may change (the Household group's share is at Write).
     ("BdgLn", "budgetId", "Budget", 403),
     ("BdgMv", "budgetId", "Budget", 403),
-    # A gift others read, and a 529's qualified expenses: none in the household.
-    ("RcLnk", "itemId", "Gift", 403),
+    # A gift plan read without changing it is a linked reader's, who never saves here
+    # (S7.8.5); a 529's qualified expenses: none in the household.
+    ("GfBdg", "planId", "GiftPlan", 403),
     # Every donation others read is in a giving plan shared with them to write (S10.3.2).
     ("RcLnk", "itemId", "Donation", 403),
     ("RcLnk", "itemId", "QualifiedExpense", 403),

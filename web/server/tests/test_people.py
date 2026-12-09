@@ -443,7 +443,6 @@ def test_a_marriage_counts_once_either_spouse_confirms_it(server, two, admin_cli
     trade(jane, mine["id"], "2025-03-01", "buy", "10", "200", "AAPL")
     trade(jane, mine["id"], "2026-06-01", "sell", "10", "150", "AAPL")  # a 500 loss
     trade(john, his["id"], "2026-06-10", "buy", "10", "155", "AAPL")
-    assert make(jane, "GfPln", personId=b).status_code == 200
 
     def realized():
         v = jane.get("/ui/api/positions").json()
@@ -451,11 +450,13 @@ def test_a_marriage_counts_once_either_spouse_confirms_it(server, two, admin_cli
 
     def counted():
         joint = make(jane, "TaxBk", year=2025, filers=[a_id, b_id]).status_code == 200
-        up = jane.get("/ui/api/gifts/upcoming").json()["items"]
-        wedding = any(u["key"] == "wedding" for u in up)
+        # The admin plans the couple's wedding anniversary, which a receiver can't (S7.8.5).
+        up = admin_client.get("/ui/api/gifts/upcoming").json()["items"]
+        wedding = any(u["occasion"] == "Wedding anniversary" for u in up)
         return realized() == "0.00", joint, wedding
 
     made = relate(admin_client, a, b, "spouse", fromDate="2009-11-02")
+    assert make(admin_client, "GfPln", occasion="wedding", receivers=[a, b]).status_code == 200
     assert made["confirmed"] is False and {w["id"] for w in made["waitingFor"]} == {a, b}
     assert counted() == (False, False, True), "gifts don't wait for it"
     waiting = john.get("/ui/api/relationships").json()["items"][0]
@@ -491,7 +492,7 @@ def test_a_gift_plans_person_keeps_their_death_and_only_its_creator_makes_them_p
     jane, john = two
     r = make(jane, "GfPln", name="Ruth Doe", sex="female", birthYear=1940)
     assert r.status_code == 200, r.text
-    ruth = jane.get(f"/ui/api/persons/{r.json()['personId']}").json()
+    ruth = jane.get(f"/ui/api/persons/{r.json()['receivers'][0]}").json()
     assert ruth["canMakePrivate"] and ruth["userId"] is None and not ruth["private"]
     person = ruth
     r = change(jane, "Persn", person, diedOn="2030-01-01")
@@ -502,7 +503,7 @@ def test_a_gift_plans_person_keeps_their_death_and_only_its_creator_makes_them_p
     pid = r["id"]
     john_id = john.get("/ui/api/session").json()["user"]["id"]
     assert share(jane, "person", pid, users={john_id: "read"}).status_code == 200
-    r = make(john, "GfPln", personId=pid)
+    r = make(john, "GfPln", receivers=[pid])
     assert r.status_code == 200, r.text
     plan = r.json()
     hers = john.get(f"/ui/api/persons/{pid}").json()

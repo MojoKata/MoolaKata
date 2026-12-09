@@ -238,7 +238,7 @@ def test_gifts_and_giving_are_assigned_as_yearly_lines(server, frozen):
     chk = new_account(c)
     cat = cats(c)
     b = make(c, "Bdgt", name="Envelopes", method="envelope", accountIds=[chk["id"]]).json()
-    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    assert make(c, "GfPln", name="Emma Doe", sex="female", budget="1200").status_code == 200
     assert giving_plan(c, 2026, targetKind="amount", amount="600").status_code == 200
     add(c, chk["id"], "3000.00", "2026-10-01", payee="Payroll", categoryId=cat["Income › Salary"])
     plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "500.00"}])
@@ -507,7 +507,7 @@ def test_an_envelope_with_a_line_of_its_own_is_assigned_by_it_not_by_the_gift_pl
 
     c, _, cat, b = _envelope_budget(server)
     plan(c, b, "2026-10-01", [{"categoryId": cat["Gifts"], "amount": "80.00"}])
-    assert make(c, "GfPln", name="Emma Doe", sex="female", giftBudget="1200").status_code == 200
+    assert make(c, "GfPln", name="Emma Doe", sex="female", budget="1200").status_code == 200
     saved(giving_plan(c, 2026, targetKind="amount", amount="600"))
     v = month(c, b, "2026-10")
     assert [(r["label"], r["cadence"], r["putIn"]) for r in v["rows"]] == [

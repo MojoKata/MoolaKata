@@ -203,9 +203,11 @@ def test_a_document_taken_off_an_item_and_put_back_is_a_new_link(server, jane):
 
 def test_a_gifts_receipt_taken_away_and_put_back_is_a_new_link(server, jane):
     """S9.6, S7.8.1: through the gift's own receipts, taken away and put back as a new link."""
-    from test_gifts import gift, person
+    from test_gift_plan_save import gift, person
 
-    g = gift(jane, people=[person(jane)["id"]], status="given", cost="40.00")
+    g = gift(
+        jane, people=[person(jane, "Lisa Doe")], status="given", occasionYear=2026, cost="40.00"
+    )
     rid = upload(jane, png((9, 9, 1))).json()["id"]
     for add_, remove_, linked in (([rid], [], 1), ([], [rid], 0), ([rid], [], 1)):
         g = saved(change(jane, "Gift", g, receiptIds={"add": add_, "remove": remove_}))
@@ -699,7 +701,7 @@ def test_a_receipt_shared_to_read_is_kept_with_none_of_the_readers_gifts_or_dona
     """S9.6: John reads Jane's receipt and keeps it with no gift or donation of his, refused at
     the field naming the receipts."""
     from edits import make
-    from test_gifts import gift, person
+    from test_gift_plan_save import gift, person
     from test_giving import org
 
     acct = new_account(jane)
@@ -708,7 +710,9 @@ def test_a_receipt_shared_to_read_is_kept_with_none_of_the_readers_gifts_or_dona
     saved(attach(jane, rid, t["id"]))
     john = john_reads(server, jane, acct["id"])
     words = "That receipt is shared with you to read: it can't be attached to anything else."
-    g = gift(john, people=[person(john)["id"]], status="given", cost="40.00")
+    g = gift(
+        john, people=[person(john, "Lisa Doe")], status="given", occasionYear=2026, cost="40.00"
+    )
     r = change(john, "Gift", g, receiptIds={"add": [rid], "remove": []})
     refused(r, "receiptIds", "receipt-read-only", words, 403)
     r = make(john, "Dnatn", date="2026-04-01", kind="cash", amount="50",
@@ -720,9 +724,9 @@ def test_a_receipt_taken_off_a_gift_is_that_receipts_link_to_that_gift_alone(ser
     """S7.8.1, S9.6: a receipt taken off one gift stays on another, and another receipt stays
     on the first; each gift lists its own; each link names who kept it there and, taken off,
     who took it."""
-    from test_gifts import gift, person
+    from test_gift_plan_save import gift, person
 
-    lisa = person(jane)["id"]
+    lisa = person(jane, "Lisa Doe")
     g1, g2 = (gift(jane, people=[lisa], description=d) for d in ("Scarf", "Book"))
     a, b = (upload(jane, png(c)).json()["id"] for c in ((8, 4, 1), (8, 5, 2)))
     g1, g2 = keep(jane, g1, [a, b], []), keep(jane, g2, [a, b], [])
@@ -769,9 +773,11 @@ def test_a_gifts_documents_are_listed_in_the_order_they_were_uploaded(server, ja
     written in, or the store gives them in."""
     import datetime as dt
 
-    from test_gifts import gift, person
+    from test_gift_plan_save import gift, person
 
-    g = gift(jane, people=[person(jane)["id"]], status="given", cost="40.00")
+    g = gift(
+        jane, people=[person(jane, "Lisa Doe")], status="given", occasionYear=2026, cost="40.00"
+    )
     a, b, c = (upload(jane, png(x)).json()["id"] for x in ((8, 6, 1), (8, 6, 2), (8, 6, 3)))
     for rid in (b, c, a):
         g = keep(jane, g, [rid], [])

@@ -267,8 +267,8 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, wor
         r = make(jane, "Prjct", name="Car", goal="savings", builtOn=TYPED,
                  inputs={"target": 1000, "date": "2030-01-01", **SPENT, **inputs})  # fmt: skip
     else:
-        gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
-        who = {"kind": "person", "id": gift["personId"]}
+        gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+        who = {"kind": "person", "id": gift["id"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                  inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
     refused(r, field)
@@ -288,8 +288,8 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
     """S6.1.2: an education goal's saving stops before school starts: at an age below the
     plan's own age school starts, or on a date before the Sep 1 its first year starts."""
     # Lisa is 18 in 2027, her first year of school at 18; at 20 it is 2029.
-    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2027 - 18))
-    who = {"kind": "person", "id": gift["personId"]}
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2027 - 18))
+    who = {"kind": "person", "id": gift["id"]}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
              inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
     if field is None:
@@ -303,8 +303,8 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     """S6.1.2: a savings target's saving stops by its date, or earlier at a household
     person's age, the year they reach it; their birth year is needed, and the age must be
     reached by the date's year."""
-    lisa = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))["personId"]
-    sam = made(make(jane, "GfPln", name="Sam Roe", sex="male"))["personId"]
+    lisa = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))["id"]
+    sam = made(make(jane, "Persn", name="Sam Roe", sex="male"))["id"]
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
     target = {"target": 50000, "date": "2030-06-01", "monthly": 500, "fees": 0.1}
 
@@ -471,8 +471,8 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
 
 def test_an_education_goal_saves_until_a_date_before_school(jane):
     """S6.1.2: a date before school starts ends the saving; it is kept."""
-    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
-    who = {"kind": "person", "id": gift["personId"]}
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    who = {"kind": "person", "id": gift["id"]}
     until = {"date": "2030-01-01"}
     p = made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                   inputs={"beneficiary": who, **SCHOOLING, **SPENT, "until": until}))  # fmt: skip
@@ -524,8 +524,8 @@ def test_contributions_stop_at_their_end(jane):
 
 
 def test_an_education_goal_saves_until_the_age_given(jane):
-    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
-    who = {"kind": "person", "id": gift["personId"]}
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    who = {"kind": "person", "id": gift["id"]}
     cash = {"kind": "typed", "amount": 1000, "allocation": {"cash": 100}}
     goal = {"beneficiary": who, **SCHOOLING, "monthly": 300, "fees": 0.1}
     full = _median(jane, "education", goal, cash)
@@ -1524,8 +1524,8 @@ def test_one_active_education_plan_per_beneficiary(jane):
     """S6.7.1: an education goal's subject is its beneficiary: making a second for the same
     person active turns off the first, and one for another person stays."""
     me = {"kind": "person", "id": jane.get("/ui/api/profile").json()["personId"]}
-    gift = made(make(jane, "GfPln", name="Lisa Doe", sex="female", birthYear=2018))
-    lisa = {"kind": "person", "id": gift["personId"]}
+    gift = made(make(jane, "Persn", name="Lisa Doe", sex="female", birthYear=2018))
+    lisa = {"kind": "person", "id": gift["id"]}
     goal = {"name": "College", "goal": "education", "builtOn": TYPED}
     a = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))
     b = made(make(jane, "Prjct", **goal, inputs={"beneficiary": me, **SCHOOLING, **SPENT}))

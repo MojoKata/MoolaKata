@@ -73,10 +73,10 @@ def holding(h: Household) -> tuple:
 
 
 def gift_plan(h: Household) -> tuple:
-    """Lisa's plan as read, and the gifts with their occasions."""
-    plan = h.c.get(f"/ui/api/gift-plans/{h.extra['lisa']['id']}").json()
+    """Lisa's graduation plan as read, and the gifts with their plans and occasions."""
+    plan = h.c.get(f"/ui/api/gift-plans/{h.extra['grad']['id']}").json()
     gifts = h.c.get("/ui/api/gifts").json()["items"]
-    return plan, [(g["description"], g["occasion"], g["occasionLabel"]) for g in gifts]
+    return plan, [(g["description"], g["planId"], g["occasionLabel"]) for g in gifts]
 
 
 def filings(h: Household) -> list:
@@ -224,10 +224,10 @@ FORMS = [
         lambda h: h.c.get(f"/ui/api/shares/portfolio/{h.extra['portfolio']['id']}").json(),
     ),
     Form(
-        "a gift plan with a graduation and a gift for it",
-        lambda h: "/ui/gifts/people",
-        'tr:has-text("Lisa Doe") .row-tool',
-        'tr:has-text("Lisa Doe") .row-tool',
+        "a gift plan for a graduation, with its budget and a gift in it",
+        lambda h: "/ui/gifts/plans",
+        'tr:has-text("Graduation: Lisa Doe") .row-tool',
+        'tr:has-text("Graduation: Lisa Doe") .row-tool',
         gift_plan,
     ),
     Form(
@@ -672,44 +672,50 @@ def test_an_add_dialog_left_untouched_closes_without_asking(browser, household):
 # ---------- what the gift plan's dialog alone does ----------
 
 
-def test_a_gift_plan_changed_keeps_its_gifts_occasions(browser, household):
-    """A holiday added and the notes changed; the graduation keeps its id, and the
-    watch planned for it keeps the graduation."""
+def test_a_gift_plan_changed_keeps_its_gifts(browser, household):
+    """Its notes and reminder changed: the watch in it stays, as it was."""
     h = household
     before, gifts = gift_plan(h)
-    page, problems = signed_in(browser, h, "/ui/gifts/people", 'tr:has-text("Lisa Doe")')
-    page.click('tr:has-text("Lisa Doe") .row-tool')
+    path = f"/ui/gifts/plans/{h.extra['grad']['id']}"
+    page, problems = signed_in(browser, h, path, 'button:has-text("Edit Plan")')
+    page.click('button:has-text("Edit Plan")')
     wait(page, ".dialog footer button.primary:enabled", problems)
-    page.click('.dialog button.chip:has-text("Thanksgiving")')
     page.fill("#f-notes", "likes paints and puzzles")
+    page.fill("#f-remind-us", "30")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     after, gifts_after = gift_plan(h)
-    assert after["notes"] == "likes paints and puzzles"
-    kept = {o["id"] for o in before["occasions"]}
-    assert kept < {o["id"] for o in after["occasions"]}
-    assert "thanksgiving" in {o["holiday"] for o in after["occasions"]}
+    assert (after["notes"], after["leadDays"]) == ("likes paints and puzzles", 30)
+    assert after["budgets"] == before["budgets"]
     assert gifts_after == gifts
     assert problems == []
     page.close()
 
 
-def test_a_new_gift_plan_for_a_new_person(browser, household):
+def test_a_new_gift_plan_for_a_new_person_added_over_it(browser, household):
+    """S12.15.7: New Person… opens the person's dialog over the plan's; saved, the person is
+    one of its receivers, and the plan saves with them."""
+    from playwright.sync_api import expect
+
     h = household
-    page, problems = signed_in(browser, h, "/ui/gifts/people", 'button:has-text("Add a Gift Plan")')
-    page.click('button:has-text("Add a Gift Plan")')
+    page, problems = signed_in(browser, h, "/ui/gifts/plans", 'button:has-text("New Gift Plan")')
+    page.click('button:has-text("New Gift Plan")')
     wait(page, ".dialog footer button.primary:enabled", problems)
-    page.fill("#f-name", "Leo Doe")
-    page.select_option("#f-sex", "male")
-    page.fill("#f-birthday", "2021-03-04")
-    page.click('.dialog button.chip:has-text("Christmas")')
+    page.click('.dialog button:has-text("New Person")')
+    wait(page, "#d1-f-name", problems)
+    page.fill("#d1-f-name", "Leo Doe")
+    page.select_option("#d1-f-sex", "male")
+    page.fill("#d1-f-birthday", "2021-03-04")
+    page.locator(".dialog footer button.primary").last.click()
+    wait(page, '.dialog .tag[aria-label="Leo Doe"]', problems)
+    expect(page.locator(".dialog")).to_have_count(1)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     leo = next(p for p in h.c.get("/ui/api/persons").json()["items"] if p["name"] == "Leo Doe")
     assert (leo["birthYear"], leo["birthMonth"], leo["birthDay"]) == (2021, 3, 4)
     plans = h.c.get("/ui/api/gift-plans").json()["items"]
-    plan = next(p for p in plans if p["personId"] == leo["id"])
-    assert [o["holiday"] for o in plan["occasions"]] == ["christmas"]
+    plan = next(p for p in plans if p["receivers"] == [leo["id"]])
+    assert (plan["occasion"], plan["title"]) == ("birthday", "Leo Doe's birthday")
     assert problems == []
     page.close()
 
