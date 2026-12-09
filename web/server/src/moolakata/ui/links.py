@@ -163,47 +163,24 @@ def _incoming(s, link: Link) -> list[Incoming]:
 
 
 def _outgoing(srv, link: Link) -> list[Incoming]:
-    """The shares this server sends over the link: one entry per item, with the people there
-    it names. Read as the server reads them to send them, not as the admin may read each
-    item: only its kind, owner and people are shown (S11.7)."""
-    with srv.db.read(unscoped="ui.links: outgoing") as s:
-        return _sent(s, link)
+    """The shares this server sends over the link, by the rule that sends them: one entry per
+    item, with the people there it names, the oldest share first. Read as the server reads them
+    to send them, not as the admin may read each item: only its kind, owner and people are
+    shown (S11.7)."""
+    from ..links import serve
 
-
-def _sent(s, link: Link) -> list[Incoming]:
-    from .. import sharing
-    from ..errors import Problem
-
-    remote = {
-        u.id: u
-        for u in s.scalars(select(User).where(User.linkId == link.id, User.deleted == false()))
-    }
-    if not remote:
-        return []
-    out: dict[tuple[str, str], Incoming] = {}
-    shares = sorted(
-        sharing.every_share(s, lambda e: [e.userId.in_(list(remote))]),
-        key=lambda g: (g.createdAt, g.id),
-    )
-    for g in shares:
-        e = out.get((g.kind, g.targetId))
-        if e is None:
-            try:
-                obj = sharing.item(s, g.kind, g.targetId)
-            except Problem:
-                continue  # gone, deleted among them: not sent, so not listed (S11.7)
-            owner_id = getattr(obj, "ownerId", None)
-            owner = s.get(User, owner_id) if owner_id else None
-            e = out[(g.kind, g.targetId)] = Incoming(
-                kind=g.kind,
-                ownerName=owner.displayName if owner else "",
-                sharedAt=g.createdAt,
-                names=[],
-                includeReceipts=False,
-            )
-        e.names = sorted({*e.names, remote[g.userId].displayName})
-        e.includeReceipts = e.includeReceipts or g.includeReceipts
-    return list(out.values())
+    items, people = serve.shared_items(srv, link.id)
+    names = {u.remoteId: u.displayName for u in people.values()}
+    return [
+        Incoming(
+            kind=it.kind,
+            ownerName=it.ownerName,
+            sharedAt=dt.datetime.fromisoformat(it.sharedAt),
+            names=sorted(names[v] for v in it.viewers),
+            includeReceipts=it.includeReceipts,
+        )
+        for it in items.values()
+    ]
 
 
 def _out(s, link: Link, srv=None) -> LinkOut:

@@ -67,7 +67,9 @@ def _document(x):
 
 
 def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
-    """The items shared with this link's people, and those people (here, remote users)."""
+    """The items shared with this link's people, the oldest share's first, and those people
+    (here, remote users). What a link sends, and what Settings › Linked Servers lists as sent
+    (S11.7)."""
     from .. import sharing
     from ..store.entities.education import GiftPlan
 
@@ -81,9 +83,14 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
         out: dict[str, Item] = {}
         if not people:
             return out, people
-        for g in sharing.every_share(
-            s, lambda e: [e.userId.in_(list(people)), e.accessClassId == CLASSES["read"]]
-        ):
+        # The oldest share first, so an item is shared since its first share with them.
+        shares = sorted(
+            sharing.every_share(
+                s, lambda e: [e.userId.in_(list(people)), e.accessClassId == CLASSES["read"]]
+            ),
+            key=lambda g: (g.createdAt, g.id),
+        )
+        for g in shares:
             try:
                 obj = sharing.item(s, g.kind, g.targetId)
             except Problem:

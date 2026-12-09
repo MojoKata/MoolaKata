@@ -176,8 +176,8 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
     server, admin_client, fixed
 ):
     """S11.7, S11.3: what flows out over a link, as its admin sees it: one entry per item shared
-    with the link's people who aren't removed there, its kind, its owner here (none for an item
-    no one owns), when it was first shared with them, those people by name, and whether any of
+    with the link's people who aren't removed there, its kind, its owner here ("?" for an item
+    no one owns, as it crosses), when it was first shared with them, those people by name, and whether any of
     their shares includes receipts; the oldest share first. A share with someone here, with
     another link's people or with someone the peer removed isn't sent, nor one of an item since
     deleted, wherever it falls among the others."""
@@ -223,16 +223,11 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
          "names": ["Bart", "Lisa"], "includeReceipts": True},
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0 - hour),
          "names": ["Bart"], "includeReceipts": False},
-        {"kind": "person", "ownerName": "", "sharedAt": _iso(T0),
+        {"kind": "person", "ownerName": "?", "sharedAt": _iso(T0),
          "names": ["Lisa"], "includeReceipts": False},
     ]  # fmt: skip
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: Settings › Linked Servers lists as sent a share with a remote user "
-    "set inactive, which never crosses (#856)",
-)
 def test_a_share_with_a_remote_user_set_inactive_is_not_listed_as_sent(server, admin_client, fixed):
     """S11.7, S11.3: what a link sends is listed as it is sent: a share with one of the link's
     people who is inactive there never crosses, so it isn't listed."""
@@ -257,11 +252,6 @@ def test_a_share_with_a_remote_user_set_inactive_is_not_listed_as_sent(server, a
     ]  # fmt: skip
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: Settings › Linked Servers lists as sent a gift plan for the other "
-    "server's own person, which never crosses (#856)",
-)
 def test_a_gift_plan_for_the_peers_own_person_is_not_listed_as_sent(server, admin_client, fixed):
     """S11.7, S7.8.5: gifts for one of the other server's own people never cross, so their gift
     plan isn't listed as sent; a gift plan for someone else shared with them is."""
