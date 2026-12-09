@@ -275,10 +275,19 @@ def _without_documents(doc):
     return doc
 
 
+def _thumbnail(r) -> str | None:
+    """A receipt's thumbnail as it crosses: the WebP it is kept as (S9.5), as a data URL
+    (S11.9.6.5)."""
+    import base64
+
+    return (
+        "data:image/webp;base64," + base64.b64encode(r.thumbnail).decode() if r.thumbnail else None
+    )
+
+
 def receipt_files(srv, account_id: str) -> list[dict]:
     """An account's receipts as they cross (S11.5.1): their dates, amounts, payees and the text
     read from them, with the length and hash of the file, which is fetched on its own."""
-    import base64
 
     from sqlalchemy import or_
 
@@ -314,11 +323,7 @@ def receipt_files(srv, account_id: str) -> list[dict]:
                 "contentType": r.mediaType,
                 "length": r.size,
                 "sha256": r.sha256,
-                "thumbnail": (
-                    "data:image/jpeg;base64," + base64.b64encode(r.thumbnail).decode()
-                    if r.thumbnail
-                    else None
-                ),
+                "thumbnail": _thumbnail(r),
                 "meta": {
                     "date": r.date.isoformat() if r.date else None,
                     "amount": str(r.amount) if r.amount is not None else None,
@@ -333,7 +338,6 @@ def receipt_files(srv, account_id: str) -> list[dict]:
 def document_files(srv, book_id: str) -> list[dict]:
     """A tax book's document files as they cross with Include receipts (S11.5.1): each
     named by its form and issuer, with the length and hash of the file, fetched on its own."""
-    import base64
 
     from ..store.entities.receipts import Receipt
     from ..store.entities.taxes import TaxDocument
@@ -356,11 +360,7 @@ def document_files(srv, book_id: str) -> list[dict]:
                 "contentType": r.mediaType,
                 "length": r.size,
                 "sha256": r.sha256,
-                "thumbnail": (
-                    "data:image/jpeg;base64," + base64.b64encode(r.thumbnail).decode()
-                    if r.thumbnail
-                    else None
-                ),
+                "thumbnail": _thumbnail(r),
                 "meta": {
                     "date": r.date.isoformat() if r.date else None,
                     "amount": None,

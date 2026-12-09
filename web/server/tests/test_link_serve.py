@@ -487,11 +487,6 @@ def test_an_accounts_receipts_cross_with_their_files_and_what_was_read_from_them
         assert _stated(got, want) == sorted(want, key=lambda f: f["id"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug (#826): a receipt's thumbnail is a WebP (S9.5), but crosses as a data URL "
-    "naming it image/jpeg",
-)
 def test_a_receipts_thumbnail_crosses_named_as_the_webp_it_is(server, jane):
     """S9.5, S11.5.1: a thumbnail is a small WebP image, and the data URL it crosses as says so."""
     from moolakata.links import serve
