@@ -259,7 +259,15 @@ def _settings_after(ctx) -> None:
         if moved and secret_repo.info(s, *where) is not None:
             secret_repo.remove(s, *where)
             cleared.append(secret)
-    _sign_in_needs_tls(s, notes)
+    # Clearing the username clears the password: nothing signs in with it (S16.2).
+    unnamed = "smtpUsername" in notes["changed"] and not settings.get(s, "smtpUsername")
+    if unnamed and "smtpPassword" not in notes["secrets"]:
+        from ..mail import SMTP_SECRET
+
+        if secret_repo.info(s, *SMTP_SECRET) is not None:
+            secret_repo.remove(s, *SMTP_SECRET)
+            cleared.append("smtpPassword")
+    refuse_all(_sign_in_needs_tls(s, notes) + _sign_in_needs_password(s, notes))
     changed = notes["changed"]
     if changed:
         activity.record(s, "settings.changed", actor=c.id, for_admins=True,
@@ -270,22 +278,39 @@ def _settings_after(ctx) -> None:
         ctx.after("egress", lambda: apply_egress(srv))
 
 
-def _sign_in_needs_tls(s, notes: dict) -> None:
+def _sign_in_needs_tls(s, notes: dict) -> list[FieldError]:
     """Security None with a username or a stored password: refused, at the key this save
     changed, since a password never goes to the mail server unencrypted (S16.2)."""
     from ..mail import SMTP_SECRET
     from ..store.repos import secrets as secret_repo
 
     if settings.get(s, "smtpSecurity") != "none":
-        return
+        return []
     if not settings.get(s, "smtpUsername") and secret_repo.info(s, *SMTP_SECRET) is None:
-        return
+        return []
     keys = ("smtpSecurity", "smtpUsername", "smtpPassword")
     key = next((k for k in keys if k in notes["ids"]), None)
     if key is None:
-        return
+        return []
     message = "Sign-in needs STARTTLS or TLS."
-    refuse_all([FieldError(key, "sign-in-needs-tls", message, notes["ids"][key])])
+    return [FieldError(key, "sign-in-needs-tls", message, notes["ids"][key])]
+
+
+def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
+    """A username with no password stored: refused at the password, by a save of the host, the
+    username or the password, since a sign-in with no password is no sign-in (S16.2). One saved
+    before the rule refuses no save of other settings."""
+    from ..mail import SMTP_SECRET
+    from ..store.repos import secrets as secret_repo
+
+    if not any(k in notes["ids"] for k in ("smtpHost", "smtpUsername", "smtpPassword")):
+        return []
+    if not settings.get(s, "smtpUsername") or secret_repo.info(s, *SMTP_SECRET) is not None:
+        return []
+    message = "A username signs in with its password: type it."
+    return [
+        FieldError("smtpPassword", "password-needed", message, notes["ids"].get("smtpPassword"))
+    ]
 
 
 def _setting_delete(ctx, row: Setting) -> None:

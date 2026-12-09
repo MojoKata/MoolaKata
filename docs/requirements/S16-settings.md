@@ -13,7 +13,9 @@ Backups, and Connector (18), which follows Linked servers; 15 is not a section:
    to the admin at once and says what failed. A sign-in needs STARTTLS or TLS: with security
    none, a username or a stored password is refused at Save (*Sign-in needs STARTTLS or TLS*),
    and MoolaKata signs in only over an encrypted connection, so none is for a relay that needs
-   no sign-in. Changing the host asks for the password again and
+   no sign-in. A username signs in with its password: one with no password stored is refused
+   at Save, at the password (*A username signs in with its password: type it.*), and clearing
+   the username clears the password. Changing the host asks for the password again and
    clears the stored SMTP password, which is entered again for the new host (S13.7.2). Until a
    host is set, emails are written to the mail folder in the data directory, in the clear, and
    the section lists them (who for, subject, when) with **Open**, which shows one, links and

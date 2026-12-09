@@ -485,11 +485,27 @@ def test_a_new_smtp_host_needs_the_password_again_and_clears_the_old_password(
     assert r.status_code == 403
     r = admin_client.post("/ui/api/session/reauth", json={"password": "a long admin passphrase"})
     assert r.status_code == 204
+    # The old host's password cleared, the username needs a new one, in the same save.
     r = save_settings(admin_client, {"smtpHost": "smtp.elsewhere.example"})
+    assert r.status_code == 422, r.text
+    (e,) = r.json()["errors"]
+    assert (e["field"], e["code"], e["message"]) == (
+        "smtpPassword",
+        "password-needed",
+        "A username signs in with its password: type it.",
+    )
+    with server.db.read(unscoped="test") as s:
+        assert secret_repo.info(s, *SMTP_SECRET) is not None, "nothing saved"
+    r = save_settings(admin_client, {"smtpHost": "smtp.elsewhere.example", "smtpUsername": None})
     assert r.status_code == 200, r.text
     with server.db.read(unscoped="test") as s:
         assert secret_repo.info(s, *SMTP_SECRET) is None
     assert admin_client.get("/ui/api/settings/email").json()["password"] is None
+    r = save_settings(
+        admin_client,
+        {"smtpHost": "smtp.home.lan", "smtpUsername": "money@home.lan", "smtpPassword": "new"},
+    )
+    assert r.status_code == 200, r.text
 
 
 # ---------- failures and edges, without a server ----------
@@ -712,17 +728,19 @@ def test_security_none_refuses_a_sign_in_at_save(admin_client, server):
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"]) == ("smtpSecurity", "sign-in-needs-tls")
     assert e["message"] == "Sign-in needs STARTTLS or TLS."
-    # The username taken away, the stored password still refuses it.
+    # The username taken away takes the password with it: a relay on the household's own
+    # network.
     r = save_settings(admin_client, {"smtpSecurity": "none", "smtpUsername": None})
-    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "smtpSecurity"
-    # Both taken away: a relay on the household's own network.
-    r = save_settings(
-        admin_client, {"smtpSecurity": "none", "smtpUsername": None, "smtpPassword": None}
-    )
     assert r.status_code == 200, r.text
-    # Then a username, or a password, is refused at its own field.
+    assert admin_client.get("/ui/api/settings/email").json()["password"] is None
+    # Then a username, or a password, is refused at its own field; a username alone at the
+    # password too.
     r = save_settings(admin_client, {"smtpUsername": "money@home.lan"})
-    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "smtpUsername"
+    assert r.status_code == 422
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("smtpUsername", "sign-in-needs-tls"),
+        ("smtpPassword", "password-needed"),
+    ]
     r = save_settings(admin_client, {"smtpPassword": "app password"})
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "smtpPassword"
     # TLS again takes both.

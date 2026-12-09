@@ -31,7 +31,8 @@ refused at Save.
 ## Username {#smtp-username}
 
 The account to sign in to the mail server with, often an email address. Signing in needs STARTTLS
-or TLS. Leave it empty for a relay that needs none.
+or TLS, and the username's password: a username with no password is refused at Save. Leave it
+empty for a relay that needs none; emptying it clears the stored password too.
 
 ## Password {#smtp-password}
 
