@@ -512,8 +512,9 @@ def test_a_peers_names_are_kept_on_one_line():
     )
     assert (h["serverName"], h["name"]) == ("doe parents", "The Does")
     assert (users[0]["username"], users[0]["displayName"]) == ("ann b", "Ann [2J Bee")
-    _, users = manage._checked({"users": [{"id": "v", "displayName": "\n\t"}]})
-    assert users[0]["displayName"] is None  # nothing left of it
+    # Nothing left of it: a user with no display name refuses the directory (§4.2, #839).
+    with pytest.raises(manage.BadDirectory):
+        manage._checked({"users": [{"id": "v", "username": "v", "displayName": "\n\t"}]})
 
 
 # ---------- the share levels' names (R2.9, S10.3) ----------
