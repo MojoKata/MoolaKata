@@ -242,7 +242,6 @@ def fetch_files(srv, link_id: str, file_ids: list[str]) -> tuple[dict[str, str],
     hash when they are shown. Nothing is fetched for a copy without its access key: it asks
     for everything once it has one. Returns each fetched file's name, and why each of the rest
     wasn't fetched: one that fails stops none of the others (S11.4)."""
-    import secrets
 
     from . import client, manage, sealed
     from .client import NOT_SHOWN, shown
@@ -258,7 +257,7 @@ def fetch_files(srv, link_id: str, file_ids: list[str]) -> tuple[dict[str, str],
     names: dict[str, str] = {}
     failed: dict[str, str] = {}
     for fid in file_ids:
-        name = secrets.token_hex(12) + ".mkr"
+        name = sealed.random_name(".mkr")
         digest: list[str] = []
         try:
             sealed.write(d / name, client.iter_file(srv, address, peer, fid, digest, pins))
@@ -371,12 +370,11 @@ def place_arrived(srv, link_id: str) -> None:
 def keep_delivered(srv, link_id: str, chunks) -> str:
     """A receipt the peer delivered with its change, sealed by it: kept as it came under a
     random name until the change that names it arrives."""
-    import secrets
 
     from . import sealed
     from .copy import private
 
     d = private(srv.config.data_dir, link_id, "receipts")
-    name = secrets.token_hex(12) + ".mkr"
+    name = sealed.random_name(".mkr")
     sealed.write(d / name, chunks)
     return name

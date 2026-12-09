@@ -20,7 +20,6 @@ import inspect
 import logging
 import math
 import os
-import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,7 +29,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from .. import exactjson, ratelimit
-from . import keys, signing
+from . import keys, sealed, signing
 
 log = logging.getLogger("moolakata.links")
 
@@ -313,7 +312,7 @@ async def _to_file(srv, request: Request, h) -> Path:
     from ..keys.files import open_private, private_folder
 
     folder = private_folder(srv.config.data_dir / "links-in")
-    tmp = folder / (secrets.token_hex(12) + ".tmp")
+    tmp = folder / sealed.random_name(".tmp")
     f = await run_in_threadpool(lambda: os.fdopen(open_private(tmp), "wb"))
     try:
         async for chunk in request.stream():

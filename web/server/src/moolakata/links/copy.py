@@ -93,9 +93,9 @@ def private(data_dir: Path, link_id: str, *parts: str) -> Path:
 
 
 def new_name() -> str:
-    import secrets
+    from .sealed import random_name
 
-    return secrets.token_hex(12)
+    return random_name()
 
 
 def new_key() -> tuple[bytes, list[str]]:

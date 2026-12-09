@@ -522,7 +522,6 @@ def sealed_receipt(srv, link_id: str, receipt_id: str):
     hashed and signed before they are sent; the caller removes the file once it is sent. The
     receipt is read through this server's own decryption and is never on disk in the clear.
     Returns the path and the sealed bytes' SHA-256."""
-    import secrets
 
     from .. import receipts
     from ..store.entities.receipts import Receipt
@@ -539,23 +538,25 @@ def sealed_receipt(srv, link_id: str, receipt_id: str):
     if r is None:
         raise changes.ChangeError("this server has no such receipt")
     out = srv.config.data_dir / "links-out"
-    path = out / (secrets.token_hex(12) + ".mkr")
+    path = out / sealed.random_name(".mkr")
     way = keys.direction(keys.fingerprint(own), keys.fingerprint(peer))
     sealed.write(
         path, sealed.seal(copy_key, sealed.RECEIPT, way, receipt_id, receipts.read_file(srv, r))
     )
     h = hashlib.sha256()
     with open(path, "rb") as f:
-        while chunk := f.read(1 << 16):
+        while chunk := f.read(sealed.READ):
             h.update(chunk)
     return path, h.hexdigest()
 
 
 def stream_file(path):
     """A sealed file's bytes, then the file gone."""
+    from . import sealed
+
     try:
         with open(path, "rb") as f:
-            while chunk := f.read(1 << 16):
+            while chunk := f.read(sealed.READ):
                 yield chunk
     finally:
         path.unlink(missing_ok=True)

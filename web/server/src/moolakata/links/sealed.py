@@ -35,6 +35,18 @@ CHANGE = b"moolakata link change"
 ENTRY = b"moolakata link inbox entry"
 
 
+# What a sealed file is read in at a time as it is hashed, sent or kept: a size no
+# requirement names (they say only that a file is never whole in memory), so tuning.
+READ = 64 * 1024  # pragma: no mutate
+
+
+def random_name(suffix: str = "") -> str:
+    """A sealed file's name, random so it says nothing of what it holds (S11.9.1)."""
+    # 12 random bytes: a length no requirement names (they say only "random").
+    name = secrets.token_hex(12)  # pragma: no mutate
+    return name + suffix
+
+
 def sealed_size(plain: int) -> int:
     """How long a sealed file of `plain` bytes is: the header, and a tag for each chunk, the
     last of which is never full (an empty one follows a whole last chunk)."""

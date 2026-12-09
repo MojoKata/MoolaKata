@@ -9,7 +9,7 @@ import time
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from .. import exactjson, net
-from . import PROTOCOL, keys, signing
+from . import PROTOCOL, keys, sealed, signing
 
 log = logging.getLogger("moolakata.links")
 
@@ -345,7 +345,7 @@ def send_file(srv, address: str, peer_key: bytes, file_id: str, path, digest: st
 
     def body():
         with open(path, "rb") as f:
-            while chunk := f.read(1 << 16):
+            while chunk := f.read(sealed.READ):
                 yield chunk
 
     try:
