@@ -797,9 +797,7 @@ def test_a_restore_of_what_is_neither_a_backup_nor_a_copy_is_refused_by_its_path
     for path in (ring, tmp_path / "gone"):
         with pytest.raises(RefuseStart) as e:
             maintenance.restore(keyed_config, path, master_key)
-        assert str(e.value) == (
-            f"{path} is not a backup folder or a pre-upgrade copy's .db file"
-        )
+        assert str(e.value) == (f"{path} is not a backup folder or a pre-upgrade copy's .db file")
     assert not list(keyed_config.data_dir.glob("before-restore-*"))
 
 

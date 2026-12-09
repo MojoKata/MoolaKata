@@ -150,7 +150,7 @@ def test_the_stock_trade_an_imports_settling_makes_is_the_imports(book):
         name="b.ofx",
     )
     assert (got.added, got.warnings) == (4, [])
-    made = {t.id for t in ledger.txns_made(s, got.importId)}
+    made = {t.id for t in s.query(Transaction).filter_by(importId=got.importId)}
     ends = s.query(Transaction).filter(Transaction.fitId.in_(("X1", "X2"))).all()
     trades = (
         s.query(Transaction).filter(Transaction.optionTransactionId.in_([t.id for t in ends])).all()

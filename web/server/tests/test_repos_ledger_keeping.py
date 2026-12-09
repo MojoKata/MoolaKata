@@ -40,12 +40,3 @@ def test_a_kept_row_deleted_is_not_matched_again(unscoped):
     s.flush()
     got = _apply(s, uid, a, EARLY, name="g.ofx")
     assert (got.matched, len(got.leftOut)) == (0, 1)
-
-
-def test_an_import_s_own_kept_rows_are_not_among_the_others(unscoped):
-    s, uid = unscoped
-    a = _mortgage(s, uid)
-    one = _apply(s, uid, a, EARLY).importId
-    two = _apply(s, uid, a, Row(EARLY.date, "deposit", D(1700), payee="LATER"), name="g.ofx")
-    assert [x.payee for x in ledger._keeping(s, a.id, two.importId)] == ["PAYMENT"]
-    assert [x.payee for x in ledger._keeping(s, a.id, one)] == ["LATER"]

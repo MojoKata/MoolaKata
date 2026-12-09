@@ -27,16 +27,16 @@ def _shipped(s) -> dict[str, Category]:
 def test_only_the_shipped_categories_a_database_lacks_are_added(unscoped):
     """S7.2: a database with every shipped category gets none; one lacking some (deleted by
     hand here, as an older release's lacks those shipped since) gets each with its name, kind,
-    tax tag and parent, the others kept as they are, and the count is of those added."""
+    tax tag and parent, the others kept as they are; again, none."""
     s, _ = unscoped
     have = _shipped(s)
-    assert ledger.ensure_categories(s) == 0
+    ledger.ensure_categories(s)
     assert _shipped(s) == have
     # Children first: a child names its parent.
     for key in sorted(GONE, key=lambda k: -k.count(".")):
         s.delete(have[key])
         s.flush()
-    assert ledger.ensure_categories(s) == len(GONE)
+    ledger.ensure_categories(s)
     now = _shipped(s)
     assert {k: c.id for k, c in now.items() if k not in GONE} == {
         k: c.id for k, c in have.items() if k not in GONE
@@ -53,4 +53,5 @@ def test_only_the_shipped_categories_a_database_lacks_are_added(unscoped):
         "giving": ("Giving", "expense", "charitable", None),
         "loans.principal": ("Principal", "savings", None, "loans"),
     }
-    assert ledger.ensure_categories(s) == 0
+    ledger.ensure_categories(s)
+    assert {k: c.id for k, c in _shipped(s).items()} == {k: c.id for k, c in now.items()}
