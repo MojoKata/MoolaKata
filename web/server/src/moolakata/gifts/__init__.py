@@ -86,9 +86,9 @@ def former_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
         .where(GiftPlanReceiver.planId.in_(plan_ids), Person.deletedAt.is_not(None))
         .order_by(GiftPlanReceiver.createdAt)
     )
+    # One row per plan and person (the pair is the key).
     for plan_id, pid in s.execute(scoping.unscoped(q, "a past plan's deleted receivers")):
-        if pid not in out[plan_id]:
-            out[plan_id].append(pid)
+        out[plan_id].append(pid)
     return out
 
 
@@ -153,15 +153,14 @@ def visible_plans(s: Session, user_id: str) -> list[Plan]:
 def plan_by_id(
     s: Session, user_id: str, plan_id: str, need: Literal["read", "write"] = "read"
 ) -> Plan:
-    """A plan the user reads, refused unless they give in it when they `need` to change it."""
+    """A plan the user reads, and gives in when they `need` to change it: a local user reads
+    only the plans they give in, so one they don't is not found (S7.7.5)."""
     from ..errors import Problem
 
     perms = access.perms(s, GiftPlan, plan_id, user_id)
     gp = s.get(GiftPlan, plan_id) if perms is not None else None
-    if gp is None:
+    if gp is None or (need == "write" and not perms.writable):
         raise Problem(404, "not-found", "Not found")
-    if need == "write" and not perms.writable:
-        raise Problem(403, "read-only", "Only the gift plan's givers change it.")
     return _plans(s, [(gp, perms)])[0]
 
 

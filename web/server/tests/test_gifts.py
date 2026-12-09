@@ -351,6 +351,7 @@ def test_spending_by_plan_person_occasion_and_year_shares_a_gift_out(doe):
     gift(doe.jane, people=[doe.lisa], description="Kite", status="given", occasionYear=2025,
          cost="5")  # fmt: skip
     gift(doe.jane, people=[doe.lisa], description="Idea", cost="99")
+    gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Plan idea", cost="99")
     sp = doe.jane.get("/ui/api/gifts/spending", params={"year": 2026}).json()
     assert sp["byPlan"] == [
         {
@@ -580,3 +581,62 @@ def test_a_plans_gift_counts_in_its_own_year_for_every_giver(doe):
             [{"label": "2026", "amount": "35.00"}],
             ["35.00"],
         )
+
+
+def test_recent_purchases_are_offered_from_the_accounts_one_writes(doe):
+    card = new_account(doe.jane, name="Card", type="credit-card")
+    add(doe.jane, card["id"], "-35.00", "2026-10-09", payee="Michaels")
+    add(doe.jane, card["id"], "-5.00", "2026-01-02", payee="Too old")
+    add(doe.jane, card["id"], "20.00", "2026-10-09", payee="Refund")
+    got = doe.jane.get("/ui/api/gifts/purchases").json()["items"]
+    assert [(x["payee"], x["amount"], x["accountName"]) for x in got] == [
+        ("Michaels", "-35.00", "Card")
+    ]
+    assert doe.john.get("/ui/api/gifts/purchases").json()["items"] == []
+
+
+def test_a_purchase_already_categorised_keeps_its_category_and_one_not_there_is_refused(doe):
+    card = new_account(doe.jane, name="Card", type="credit-card")
+    cats = {c["name"]: c["id"] for c in doe.jane.get("/ui/api/categories").json()["items"]}
+    t = add(doe.jane, card["id"], "-35.00", "2026-10-09", categoryId=cats["Groceries"])
+    gift(doe.jane, people=[doe.lisa], status="bought", occasionYear=2026, transactionId=t["id"])
+    items = doe.jane.get("/ui/api/transactions", params={"account": card["id"]}).json()["items"]
+    assert next(x for x in items if x["id"] == t["id"])["categoryId"] == cats["Groceries"]
+    from edits import new_id
+
+    r = make(doe.jane, "Gift", description="X", people=[doe.lisa], status="bought",
+             occasionYear=2026, transactionId=new_id("Txn"))  # fmt: skip
+    assert refused(r) == [("transactionId", "not-found")]
+
+
+def test_a_received_gift_names_only_active_local_users_as_receivers(doe):
+    from moolakata.store.entities.users import User
+
+    with doe.server.db.tx(unscoped="test: John leaves") as s:
+        s.get(User, doe.john_id).active = False
+    r = make(doe.jane, "Gift", description="Scarf", people=[doe.lisa], status="received",
+             occasionYear=2025, receivers=[doe.jane_id, doe.john_id])  # fmt: skip
+    assert refused(r) == [("receivers", "receiver-invalid")]
+
+
+def test_a_receiver_saving_an_unticked_thank_you_unchanged_changes_nothing(doe):
+    g = gift(doe.jane, people=[doe.lisa], description="Scarf", status="received",
+             occasionYear=2025, receivers=[doe.jane_id, doe.john_id])  # fmt: skip
+    [his] = doe.john.get("/ui/api/gifts").json()["items"]
+    assert saved(change(doe.john, "Gift", his))["version"] == g["version"]
+
+
+def test_a_deleted_gift_is_not_found_to_change(doe):
+    g = gift(doe.jane, people=[doe.lisa])
+    assert remove(doe.jane, "Gift", g).status_code == 200
+    assert change(doe.jane, "Gift", g, description="X").status_code == 404
+
+
+def test_a_relatives_529_contribution_is_no_gift_of_the_owners(doe):
+    acct = new_account(doe.jane, name="Lisa's 529", type="529")
+    saved(plan529(doe.jane, acct["id"], beneficiaryId=doe.lisa))
+    gran = person(doe.jane, "Candace Doe")
+    r = make(doe.jane, "Cntrb", accountId=acct["id"], date="2026-03-01", amount="50000",
+             contributor=f"person:{gran}")  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert doe.jane.get("/ui/api/gifts/spending?year=2026").json()["flagged"] == []

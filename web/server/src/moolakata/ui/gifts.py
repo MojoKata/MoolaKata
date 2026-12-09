@@ -1401,11 +1401,10 @@ def _plan_for_gift(ctx, plan_id: str, g: Gift | None) -> gifts.Plan:
             if _reads(s, c, plan_id)
             else _plan_as_server(s, plan_id)
         )
+    # A local user reads only the plans they give in (S7.7.5).
     perms = access.perms(s, GiftPlan, plan_id, c.id)
-    if perms is None:
+    if perms is None or not perms.writable:
         raise refuse("planId", "not-found", "No such gift plan.", 404)
-    if not perms.writable:
-        raise refuse("planId", "not-a-giver", "Only a plan you give in.", 403)
     return gifts.plan_by_id(s, c.id, plan_id)
 
 
@@ -1499,10 +1498,10 @@ def _gift_editable(ctx, gift_id: str) -> Gift:
     s, c = ctx.s, ctx.caller
     perms = access.perms(s, Gift, gift_id, c.id)
     g = s.get(Gift, gift_id) if perms is not None else None
-    if g is None or g.deleted:
+    # Who reads a gift but neither writes it nor received it is a linked reader, who never
+    # saves here.
+    if g is None or g.deleted or not (perms.writable or _receiver(s, c, g)):
         raise Problem(404, "not-found", "Not found")
-    if not perms.writable and not _receiver(s, c, g):
-        raise Problem(403, "read-only", "Only its plan's givers change this gift.")
     return g
 
 

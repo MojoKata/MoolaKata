@@ -457,3 +457,76 @@ def test_a_plan_names_its_givers_from_the_households_users_and_groups_and_reader
     }
     assert {(g["id"], tuple(g["memberIds"])) for g in got["groups"]} >= {(fam, (doe.jane_id,))}
     assert got["linked"] == [{"id": there["ann"], "name": "Ann", "server": "roe"}]
+
+
+def test_a_giver_group_or_reader_gone_since_stays_named_and_a_new_one_must_be_live(
+    doe, admin_client
+):
+    """R3.14: a plan keeps a giver, group or linked reader it names though they have gone, and
+    is saved with them; one named anew is refused unless live and active."""
+    from test_gift_edges import _linked
+
+    from moolakata.store.entities.users import Group, User
+
+    there = _linked(doe.server, "ann")
+    gone = make(admin_client, "Group", name="Gone", memberIds=[]).json()["id"]
+    off = make(admin_client, "Group", name="Off", memberIds=[], active=False).json()["id"]
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id], giverGroups=[gone],
+             readers=[there["ann"]])  # fmt: skip
+    with doe.server.db.tx(unscoped="test: they go") as s:
+        s.get(User, doe.john_id).active = False
+        s.get(Group, gone).active = False
+        s.get(User, there["ann"]).active = False
+    p = saved(change(doe.jane, "GfPln", read(doe.jane, p["id"]), notes="kept"))
+    assert (p["givers"], p["giverGroups"], p["readers"]) == (
+        [doe.jane_id, doe.john_id],
+        [gone],
+        [there["ann"]],
+    )
+    r = change(doe.jane, "GfPln", p, giverGroups=[gone, off])
+    assert refused(r) == [("giverGroups", "group-invalid")]
+
+
+def test_a_giver_taken_off_and_named_again_is_back_and_an_unchanged_save_records_nothing(doe):
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    p = saved(change(doe.jane, "GfPln", p, givers=[doe.jane_id]))
+    p = saved(change(doe.jane, "GfPln", p, givers=[doe.jane_id, doe.john_id]))
+    assert [x["id"] for x in plans(doe.john)] == [p["id"]]
+    before = doe.jane.get("/ui/api/activity").json()["total"]
+    saved(change(doe.jane, "GfPln", p))
+    assert doe.jane.get("/ui/api/activity").json()["total"] == before
+
+
+def test_a_budget_unchanged_records_nothing_and_one_deleted_is_not_found(doe):
+    p = plan(doe.jane, [doe.lisa], budget="100")
+    [b] = p["budgets"]
+    before = doe.jane.get("/ui/api/activity").json()["total"]
+    saved(change(doe.jane, "GfBdg", b, amount="100"))
+    assert doe.jane.get("/ui/api/activity").json()["total"] == before
+    assert remove(doe.jane, "GfBdg", b).status_code == 200
+    assert change(doe.jane, "GfBdg", b, amount="5").status_code == 404
+
+
+def test_a_wedding_plan_has_no_date_once_the_marriage_has_ended(doe, admin_client):
+    from test_people import relate
+
+    make_user(doe.server, "dave", sex="male")
+    dave = sign_in(doe.server, "dave")
+    ann, bob = person(dave, "Ann Roe"), person(dave, "Bob Roe", "male")
+    relate(admin_client, *sorted((ann, bob)), "spouse", fromDate="2001-05-05",
+           toDate="2020-01-01")  # fmt: skip
+    p = plan(dave, [ann, bob], "wedding")
+    assert p["next"] is None
+
+
+def test_a_plan_with_no_one_to_name_is_named_by_its_occasion():
+    from moolakata import gifts
+    from moolakata.store.entities.education import GiftPlan
+
+    assert gifts.plan_name(GiftPlan(id="x", occasion="holiday", holiday="diwali"), []) == "Diwali"
+    assert gifts.plan_name(GiftPlan(id="x", occasion="custom", name="Recital"), []) == "Recital"
+
+
+def test_the_holidays_are_listed_with_this_years_dates(doe):
+    got = {h["key"]: h for h in doe.jane.get("/ui/api/holidays").json()["items"]}
+    assert got["christmas"] == {"key": "christmas", "label": "Christmas", "date": "2026-12-25"}
