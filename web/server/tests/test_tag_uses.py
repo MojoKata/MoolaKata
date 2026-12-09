@@ -234,12 +234,9 @@ def test_only_its_owner_changes_a_live_tag_even_read_as_the_server(server):
                 404, "not-found", "Not found")  # fmt: skip
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: a renamed tag's save answer says uses 0 (#850)"
-)
 def test_a_renamed_tags_save_answer_counts_what_carries_it(server):
     """S12.18.12: the save's answer for a renamed tag carries its uses as the tag list counts
-    them, not 0."""
+    them, not 0 (GH #850)."""
     make_user(server, "jane")
     jane = sign_in(server, "jane")
     own = new_account(jane)

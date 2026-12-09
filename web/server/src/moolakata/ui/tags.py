@@ -108,6 +108,12 @@ def _delete(ctx, t: Tag) -> None:
     tags.dropped_with(ctx.s, t, ctx.caller.id)
 
 
+def _read(ctx, record_id: str) -> TagOut:
+    """The tag as saved, with its uses as the tag list counts them: a renamed one keeps what
+    carries it (S12.18.12)."""
+    return tag_out(ctx.s.get(Tag, record_id), uses(ctx.s).get(record_id, 0))
+
+
 save.register(
     save.Kind(
         prefix="Tag",
@@ -118,6 +124,6 @@ save.register(
         current=lambda ctx, t: {"name": t.name},
         update=_update,
         delete=_delete,
-        read=lambda ctx, record_id: tag_out(ctx.s.get(Tag, record_id)),
+        read=_read,
     )
 )
