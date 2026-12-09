@@ -575,23 +575,44 @@ def _size(entry) -> int:
 
 
 def _records(doc: dict) -> list[dict]:
-    """A long list document (an account's transactions, newest first) as pieces of whole
-    records up to a date, oldest first: the first replaces the document, each after it adds
-    its records ahead of those before (`append`). Any other document is one piece."""
+    """A long list document (an account's transactions, newest first by date then id) as
+    pieces of whole records up to a date, oldest first: the first replaces the document, each
+    after it adds its records ahead of those before (`append`). A day's records stay in one
+    piece unless they are larger than a part, which is then cut between records, in the list's
+    order (S11.4). Any other document is one piece."""
     body = doc.get("body")
     rows = body.get("items") if isinstance(body, dict) else None
-    if not isinstance(rows, list) or _size(doc) <= PART_BYTES // 4:
+    # A quarter of a part: the size a list is cut at, and its pieces are made to, a tuning
+    # value no requirement names (S11.4 names the part's alone).
+    piece = PART_BYTES // 4  # pragma: no mutate
+    if not isinstance(rows, list) or _size(doc) <= piece:
         return [doc]
+    # The most a piece's records may take, so that it, wrapped as its document, fits a part.
+    room = PART_BYTES - _size({**doc, "body": {**body, "items": []}, "append": True}) + 2
     pieces: list[list] = []
     end = len(rows)
     while end > 0:
         start, size = end, 0
-        while start > 0 and (size < PART_BYTES // 4 or start == end):
+        while start > 0 and (size < piece or start == end):
             start -= 1
             size += _size(rows[start])
-        # Whole records up to a date: one day's records stay in one piece.
-        while start > 0 and _newest(rows[start - 1]) == _newest(rows[start]):
-            start -= 1
+        newest = _newest(rows[start])
+        day = start  # where the newest day's records begin
+        while day > 0 and _newest(rows[day - 1]) == newest:
+            day -= 1
+        older = next((i for i in range(start, end) if _newest(rows[i]) != newest), end)
+        total = _size(rows[start:end])
+        # Two lists' text joined: one's brackets make the comma and space between them.
+        whole = total + _size(rows[day:start]) if day < start else total
+        if whole <= room:
+            start = day  # the whole day, as it fits
+        elif older < end:
+            start = older  # the day goes whole in the pieces after: this one ends before it
+        else:
+            # A day larger than a part: as many of its records as fit, by date then id.
+            while start > day and total + _size(rows[start - 1]) + 2 <= room:
+                start -= 1
+                total += _size(rows[start]) + 2
         pieces.append(rows[start:end])
         end = start
     return [

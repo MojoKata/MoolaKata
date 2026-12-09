@@ -285,7 +285,8 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    everything.
 3. **A large change travels in parts**, oldest to newest across every item together (S11.4):
    the first part carries the items and what was removed, then the records follow by date,
-   cut at about 4 MB on whole records up to a date, each part signed as a change of its own
+   cut at about 4 MB on whole records up to a date (a day whose records are larger than a part
+   cut between them, by date then id), each part signed as a change of its own
    with its `progress`; totals and documents come in the last part. The sender reads the
    whole change at the exchange and keeps the parts after the first, for that link alone,
    until the caller has asked for each with `next` (section 4.3.3); a pull of the link's

@@ -133,8 +133,9 @@ preparer.
    while the copy is locked (S11.9.1). A **first full pull**, or a large change, travels
    **oldest to newest** across every shared item together, so the copy fills from its
    earliest records and is usable, up to a date, while the rest arrives: a change over about
-   **4 MB** comes in parts, each whole records up to a date, which the receiver fetches one
-   after another and applies as each arrives. The source reads each part when it is asked
+   **4 MB** comes in parts, each whole records up to a date (a day whose records are larger
+   than a part is cut between them, by date then id), which the receiver fetches one after
+   another and applies as each arrives. The source reads each part when it is asked
    for and holds nothing between them, so a long history costs it one part's memory, and a
    restart on either side carries on from the last part taken. Each change, and
    each part, is **signed by the source's link key**, so the receiver can check it again when
