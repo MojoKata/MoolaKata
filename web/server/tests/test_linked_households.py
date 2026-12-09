@@ -341,9 +341,8 @@ def test_a_colour_taken_back_is_no_households_colour_whatever_session_reads_it(s
     """S12.10.3.2: a choice taken back leaves its household the next free colour, and frees
     its colour for the others. Kept as a second guard behind the access view, which hides it
     from the chooser's own session: read here without that scoping, only the filter stands."""
-    from moolakata.ui import linked
-
     from moolakata.store.entities.users import User
+    from moolakata.ui import linked
 
     make_user(server, "jane")
     with server.db.read(unscoped="test") as s:
