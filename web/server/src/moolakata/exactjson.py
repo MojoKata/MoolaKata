@@ -24,10 +24,9 @@ _MARKED_BYTES = re.compile(_MARKED.pattern.encode())
 
 def text(d: Decimal) -> str:
     """A decimal's digits, always with a decimal point, so a reader can tell it from an
-    integer: `5` is written `5.0`."""
-    s = format(d, "f")
-    if s in ("-0", "-0.0"):
-        s = "0"
+    integer: `5` is written `5.0`. A zero is written without a sign whatever its places, so
+    the same value never reads two ways."""
+    s = format(d.copy_abs() if d.is_zero() else d, "f")
     return s if "." in s else s + ".0"
 
 
