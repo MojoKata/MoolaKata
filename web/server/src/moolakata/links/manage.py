@@ -237,7 +237,9 @@ def invite(srv, by: str) -> tuple[Link, str]:
             )
         own = keys.private_key(s, srv.keys.secrets, by)
         fp = keys.fingerprint(keys.raw_public(own.public_key()))
-        secret = secrets.token_urlsafe(24)
+        # A one-time secret (S11.1.1, link-protocol.md §4.1): its size no requirement names, and
+        # any of these is as good a secret, so tuning.
+        secret = secrets.token_urlsafe(24)  # pragma: no mutate
         link = Link(
             id=ids.new_id("Link"),
             state=lifecycle.start("invite"),
@@ -472,11 +474,16 @@ def _take_directory(s, link: Link, payload: dict) -> None:
         link.refusal = f"{e}, so the household and users kept before stay"
 
 
+# The most of a refusal's reason a link keeps: a bound no requirement names (S11.7 and the
+# protocol say only that the link shows why), so tuning.
+REFUSAL_MOST = 500  # pragma: no mutate
+
+
 def refused(srv, link_id: str, why: str) -> None:
     """What the peer sent, refused here: it answered, so the link shows refusing with the
     reason, never unreachable (S11.7), and admins are alerted (S12.11.1.1)."""
     with srv.db.tx(unscoped="links.manage: refused") as s:
-        _get(s, link_id).refusal = why[:500]
+        _get(s, link_id).refusal = why[:REFUSAL_MOST]
 
 
 def end_users(s, link: Link) -> None:
@@ -513,7 +520,6 @@ def _link_again(s, peer: bytes, by: str | None = None) -> str | None:
         return None
     got = lifecycle.apply(old, "link-again", by)
     if got.ended:
-        old.codeHash = None
         end_users(s, old)
         activity.record(s, "link.ended", actor=by, **activity.about_link(old.id))
     s.flush()  # put aside before the new link takes its key

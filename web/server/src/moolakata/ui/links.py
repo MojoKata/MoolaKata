@@ -149,7 +149,7 @@ def _incoming(s, link: Link) -> list[Incoming]:
     for it in s.scalars(
         select(LinkedItem).where(LinkedItem.linkId == link.id).order_by(LinkedItem.sharedAt)
     ):
-        ids_ = json.loads(it.viewers or "[]")
+        ids_ = json.loads(it.viewers)
         names = [u.displayName for u in s.scalars(select(User).where(User.id.in_(ids_)))]
         out.append(
             Incoming(
@@ -184,7 +184,7 @@ def _outgoing(srv, link: Link) -> list[Incoming]:
     ]
 
 
-def _out(s, link: Link, srv=None) -> LinkOut:
+def _out(s, link: Link, srv) -> LinkOut:
     users = s.scalars(
         select(User)
         .where(User.linkId == link.id, User.deleted == false())
@@ -222,9 +222,9 @@ def _out(s, link: Link, srv=None) -> LinkOut:
         certificate=keys.short(link.peerCert) if link.peerCert else None,
         certificateOffered=link.peerCertOffered,
         brokenAt=link.brokenAt,
-        linkedCopy=_copy(s, srv, link) if srv is not None else None,
+        linkedCopy=_copy(s, srv, link),
         incoming=_incoming(s, link),
-        outgoing=_outgoing(srv, link) if srv is not None else [],
+        outgoing=_outgoing(srv, link),
     )
 
 

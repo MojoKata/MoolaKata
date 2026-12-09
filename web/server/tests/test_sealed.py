@@ -332,7 +332,7 @@ def test_a_file_is_written_under_a_temporary_name_and_renamed_once_whole(tmp_pat
     failed fetch remove, and renamed once whole; every piece is written, whatever its size,
     and the bytes written counted."""
     path = tmp_path / "receipts" / "a.mkr"
-    assert sealed.write(path, [b"ab", b"", b"cde"]) == 5
+    sealed.write(path, [b"ab", b"", b"cde"])
     assert path.read_bytes() == b"abcde"
     assert [p.name for p in path.parent.iterdir()] == ["a.mkr"]
 

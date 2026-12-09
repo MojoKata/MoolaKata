@@ -645,7 +645,7 @@ def test_with_no_receipt_left_to_ask_for_those_fetched_are_placed_in_the_open_co
     calls = _peer_files(monkeypatch, {})
     link_id, _ = _link(server)
     data_dir = server.config.data_dir
-    public, words, _ = server.copies.create(data_dir, link_id, "User_x", NOW)
+    public, words, _ = server.copies.create(data_dir, link_id)
     o = server.copies.unlock(data_dir, link_id, public, " ".join(words), "User_x", NOW)
     try:
         with o.engine.begin() as conn:
@@ -686,7 +686,7 @@ def _opened(srv, link_id: str, *files: tuple[str, str]):
     from moolakata.links import copydb
 
     data_dir = srv.config.data_dir
-    public, words, _ = srv.copies.create(data_dir, link_id, "User_x", NOW)
+    public, words, _ = srv.copies.create(data_dir, link_id)
     o = srv.copies.unlock(data_dir, link_id, public, " ".join(words), "User_x", NOW)
     with o.engine.begin() as conn:
         for fid, name in files:

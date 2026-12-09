@@ -168,9 +168,14 @@ class Copies:
             if link_id in self.open:
                 self.open[link_id].used = self.clock()
                 return self.open[link_id]
-            return self._open(data_dir, link_id, key, user_id, at)
+            engine, db_key = self._made(data_dir, link_id, key)
+            o = Open(bytearray(key), engine, user_id, at, self.clock(), db_key)
+            self.open[link_id] = o
+            return o
 
-    def _open(self, data_dir, link_id, key: bytes, user_id: str, at) -> Open:
+    def _made(self, data_dir, link_id, key: bytes) -> tuple[Engine, HeldKey]:
+        """The copy's database opened under its key, made and brought to its revision first
+        when it is new."""
         path = private(data_dir, link_id)
         private(data_dir, link_id, "receipts")
         private(data_dir, link_id, "inbox")
@@ -179,21 +184,20 @@ class Copies:
         db_key = HeldKey(_derive(key, DB_LABEL))
         engine = make_engine(path / "shared.db", db_key)
         copydb.upgrade(engine)
-        o = Open(bytearray(key), engine, user_id, at, self.clock(), db_key)
-        self.open[link_id] = o
-        return o
+        return engine, db_key
 
-    def create(self, data_dir: Path, link_id: str, user_id: str, at) -> tuple[str, list[str], str]:
+    def create(self, data_dir: Path, link_id: str) -> tuple[str, list[str], str]:
         """A new copy key: the copy made empty, in a folder with a new random name, then
-        locked, since its maker may not be someone its shares name. Returns its public key,
+        closed, since its maker may not be someone its shares name. Returns its public key,
         the words, shown once, and the folder's name, for the Link row."""
         key, words = new_key()
         with self.lock:
             self.release(link_id)
             shutil.rmtree(folder(data_dir, link_id), ignore_errors=True)
             NAMES[link_id] = new_name()
-            self._open(data_dir, link_id, key, user_id, at)
-            self.release(link_id)
+            engine, db_key = self._made(data_dir, link_id, key)
+            engine.dispose()
+            db_key.release()
         return public_of(key), words, NAMES[link_id]
 
     def applying(self, link_id: str) -> threading.Lock:

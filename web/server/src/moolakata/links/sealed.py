@@ -140,17 +140,14 @@ def open_sealed(
         n, block = n + 1, nxt
 
 
-def write(path: Path, pieces: Iterable[bytes]) -> int:
+def write(path: Path, pieces: Iterable[bytes]) -> None:
     """Written under a temporary name, synced to disk and renamed (S11.9.6.6), 0600 in a 0700
-    folder, one found looser set back, as receipts are (S14.2). Returns the bytes written."""
+    folder, one found looser set back, as receipts are (S14.2)."""
     private_folder(path.parent)
     tmp = path.with_name(path.name + ".tmp")
-    total = 0
     with os.fdopen(open_private(tmp), "wb") as f:
         for p in pieces:
             f.write(p)
-            total += len(p)
         f.flush()
         os.fsync(f.fileno())
     tmp.replace(path)
-    return total

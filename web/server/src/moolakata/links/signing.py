@@ -36,6 +36,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from .keys import b64, fingerprint, raw_public, unb64
 
 SKEW = 60  # seconds a call's time may be off
+# The shortest and longest nonce taken, as text: bounds no requirement or protocol document
+# names (each names 16 random bytes, 22 characters), so tuning.
+NONCE_LEAST = 8  # pragma: no mutate
+NONCE_MOST = 64  # pragma: no mutate
 NONCE_SECONDS = 120
 
 
@@ -236,7 +240,7 @@ def verify_request(
         sig = unb64(headers[scheme.lower("signature")])
     except KeyError, ValueError:
         raise Refused("unsigned", f"{who} call must be signed.") from None
-    if len(public) != 32 or not 8 <= len(nonce) <= 64:
+    if len(public) != 32 or not NONCE_LEAST <= len(nonce) <= NONCE_MOST:
         raise Refused("unsigned", f"{who} call must be signed.")
     if abs((now if now is not None else time.time()) - t) > SKEW:
         raise Refused("clock-skew", "The call's time is more than a minute off this server's.")

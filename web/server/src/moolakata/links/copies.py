@@ -18,7 +18,7 @@ log = logging.getLogger("moolakata.links")
 def named(s, link_id: str, user_id: str) -> bool:
     """Whether any item this link brought in names this user (S11.9.3.2)."""
     for row in s.scalars(select(LinkedItem.viewers).where(LinkedItem.linkId == link_id)):
-        if user_id in json.loads(row or "[]"):
+        if user_id in json.loads(row):
             return True
     return False
 
@@ -42,7 +42,7 @@ def make_key(srv, link_id: str, by: str) -> list[str]:
             raise CopyError(
                 "key-exists", "This copy has its access key. Reset copy makes a new one."
             )
-    public, words, name = srv.copies.create(srv.config.data_dir, link_id, by, clock.now())
+    public, words, name = srv.copies.create(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.copies: make key") as s:
         link = _link(s, link_id)
         link.copyPublicKey, link.copyKeyAt, link.copyKeyById = public, clock.now(), by

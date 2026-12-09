@@ -56,7 +56,7 @@ class Unlock(Model):
 def _mine(s, user_id: str) -> dict[str, int]:
     out: dict[str, int] = {}
     for row in s.scalars(select(LinkedItem)):
-        if user_id in json.loads(row.viewers or "[]"):
+        if user_id in json.loads(row.viewers):
             out[row.linkId] = out.get(row.linkId, 0) + 1
     return out
 
@@ -91,7 +91,7 @@ def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
     return out
 
 
-def _household(srv, link: Link, n: int, colour: str = "teal", chosen=None) -> Household:
+def _household(srv, link: Link, n: int, colour: str, chosen=None) -> Household:
     return Household(
         linkId=link.id,
         colour=colour,
@@ -377,7 +377,7 @@ def _mine_items(conn, user_id: str) -> set[str]:
     return {
         r.id
         for r in conn.execute(select(copydb.Item.c.id, copydb.Item.c.viewers))
-        if user_id in json.loads(r.viewers or "[]")
+        if user_id in json.loads(r.viewers)
     }
 
 

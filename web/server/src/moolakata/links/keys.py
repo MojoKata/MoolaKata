@@ -71,7 +71,7 @@ def signing_key(srv) -> Ed25519PrivateKey:
 def own_public(srv) -> tuple[bytes, str]:
     """The link key's public half and its fingerprint, held once worked out: a call is checked
     against them without opening the private key."""
-    held = getattr(srv, "link_public", None)
+    held = srv.link_public
     if held is None:
         public = raw_public(signing_key(srv).public_key())
         held = srv.link_public = (public, fingerprint(public))

@@ -201,6 +201,11 @@ def owner_name(item: dict, none: str = "?") -> str:
     return one_line(str(item.get("ownerName") or ""))[:120] or none
 
 
+# How many shares one Activity line lists: a bound no requirement or screen names (S11.8),
+# so tuning.
+SHARES_LISTED = 20  # pragma: no mutate
+
+
 def shares_of(s, link_id: str, change: dict, here: bool) -> list[str]:
     """Which shares a change carried, for Activity (S11.8): whose item, of what kind, and for
     whom, never its name (*Jane Doe's account for Bart*). `here`: its viewers are this
@@ -213,7 +218,7 @@ def shares_of(s, link_id: str, change: dict, here: bool) -> list[str]:
     )
     names = dict(rows.all())
     out = []
-    for it in (change.get("items") or [])[:20]:
+    for it in (change.get("items") or [])[:SHARES_LISTED]:
         whom = ", ".join(sorted(names.get(v, "someone") for v in it.get("viewers") or []))
         kind = str(it.get("kind") or "item").replace("-", " ")
         out.append(f"{owner_name(it, 'someone')}'s {kind}" + (f" for {whom}" if whom else ""))

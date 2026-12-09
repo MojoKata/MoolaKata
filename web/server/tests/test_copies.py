@@ -277,7 +277,7 @@ def test_a_copys_unlocks_are_limited_to_twenty_an_hour_and_an_open_one_is_shared
     now = [1000.0]
     c = lcopy.Copies(clock=lambda: now[0])
     at = clock.now()
-    public, words, _ = c.create(tmp_path, "Link_x", "u0", at)
+    public, words, _ = c.create(tmp_path, "Link_x")
     wrong = " ".join(lcopy.phrase.to_words(bytes(16)))
     for n in range(lcopy.PER_HOUR):
         with pytest.raises(lcopy.CopyError) as e:
@@ -691,7 +691,7 @@ def test_a_copys_keys_are_derived_apart_and_the_same_in_every_release():
 def _made(tmp_path, link_id, now):
     """A copy made under a clock the test moves, with its public key and its words."""
     c = lcopy.Copies(clock=lambda: now[0])
-    public, words, _ = c.create(tmp_path, link_id, "u0", clock.now())
+    public, words, _ = c.create(tmp_path, link_id)
     return c, public, " ".join(words)
 
 
@@ -825,7 +825,7 @@ def test_a_new_key_or_a_reset_locks_the_copy_that_was_open(tmp_path):
     now = [1000.0]
     c, public, words = _made(tmp_path, "Link_r", now)
     old = c.unlock(tmp_path, "Link_r", public, words, "u1", clock.now())
-    public, new_words, _ = c.create(tmp_path, "Link_r", "u0", clock.now())
+    public, new_words, _ = c.create(tmp_path, "Link_r")
     assert old.key == bytearray(16) and old.db_key.released and c.get("Link_r") is None
     o = c.unlock(tmp_path, "Link_r", public, " ".join(new_words), "u1", clock.now())
     c.reset(tmp_path, "Link_r")

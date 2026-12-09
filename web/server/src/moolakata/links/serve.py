@@ -95,18 +95,19 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
                 obj = sharing.item(s, g.kind, g.targetId)
             except Problem:
                 continue
-            if getattr(obj, "deleted", False):
+            if obj.deleted:  # a second guard behind `sharing.item`'s refusal
                 continue
             if g.kind not in KINDS:
                 continue
             # Gifts for a user of that server never cross (S7.8.5).
             if isinstance(obj, GiftPlan) and obj.personId in {u.personId for u in people.values()}:
                 continue
-            name = getattr(obj, "name", None) or str(getattr(obj, "year", ""))
-            if isinstance(obj, GiftPlan):
+            if isinstance(obj, GiftPlan):  # named by its person's name
                 from ..store.entities.education import Person
 
                 name = s.get(Person, obj.personId).name
+            else:
+                name = obj.name
             owner = s.get(User, obj.ownerId) if obj.ownerId else None
             it = out.setdefault(
                 g.targetId,
@@ -449,11 +450,9 @@ def change_for(srv, link_id: str, have: int, full: bool) -> list[dict]:
         ]
         change["removed"] = gone_items
         change["docs"] = [
-            {"itemId": k[0], "path": k[1], "viewer": k[2], "body": docs[k]}
-            for k in (docs if full else changed_docs)
-            if not is_file(k)
+            {"itemId": k[0], "path": k[1], "viewer": k[2], "body": docs[k]} for k in changed_docs
         ]
-        change["files"] = [docs[k] for k in (docs if full else changed_files) if is_file(k)]
+        change["files"] = [docs[k] for k in changed_files]
         change["filesRemoved"] = [k[1][5:] for k in gone_files]
         change["docsRemoved"] = [{"itemId": k[0], "path": k[1], "viewer": k[2]} for k in gone_docs]
         parts = split(change)
@@ -633,7 +632,7 @@ def split(change: dict) -> list[dict]:
     entries = [("docs", d) for d in change.get("docs") or []] + [
         ("files", f) for f in change.get("files") or []
     ]
-    total = sum(_size(e) for _, e in entries) or 1
+    total = sum(_size(e) for _, e in entries)
     if total <= PART_BYTES:
         return [change]
     entries = [("docs", p) for kind, d in entries if kind == "docs" for p in _records(d)] + [
