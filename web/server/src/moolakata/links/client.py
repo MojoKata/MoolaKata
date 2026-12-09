@@ -256,7 +256,9 @@ def _json(address: str, content: bytes):
     try:
         return exactjson.loads(content) if content else {}
     except ValueError:
-        raise LinkError("not-moolakata", f"{address} answered with a body that isn't JSON.") from None
+        raise LinkError(
+            "not-moolakata", f"{address} answered with a body that isn't JSON."
+        ) from None
 
 
 def _refused(address: str, path: str, status: int, out) -> LinkError:
