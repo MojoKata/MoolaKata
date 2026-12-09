@@ -248,15 +248,18 @@ def run(config: Config, master_key: bytes, progress: Progress | None = None) -> 
         # A rotation whose keyring never reached the new phrase: the run
         # re-encrypts under the phrase given, and the report says the rotation didn't finish.
         _step(config, j, "unrotated", None if ring.master_id == j["to"] else ring.master_id)
-    if not steps.get("keyring") and steps.get("next") and ring.data_key_id == steps["next"]:
+    in_place = steps.get("keyring") or (steps.get("next") and ring.data_key_id == steps["next"])
+    if in_place and not old_ring_path.exists():
+        # With the new keyring in place, keyring.old holds the only wrap of the data key the
+        # database may still be under: without it the way back is the run's backup (#858).
+        raise RefuseStart(
+            f"{config.keyring_path} holds the re-encryption's new data key but "
+            f"{old_ring_path.name} is missing: set {JOURNAL} aside and restore the backup "
+            f"{steps.get('backup') or 'made before it'}"
+        )
+    if in_place and not steps.get("keyring"):
         # The keyring was put in place and the run stopped before the journal said so:
         # the step is done, and keyring.old holds the key it replaced.
-        if not old_ring_path.exists():
-            raise RefuseStart(
-                f"{config.keyring_path} holds the re-encryption's new data key but "
-                f"{old_ring_path.name} is missing: set {JOURNAL} aside and restore the backup "
-                f"{steps.get('backup') or 'made before it'}"
-            )
         _step(config, j, "keyring", True)
     if steps.get("keyring"):
         old_ring = master.read_keyring(old_ring_path)

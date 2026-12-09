@@ -1475,11 +1475,6 @@ def test_a_run_refused_says_why_in_full(keyed_config, master_key):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a run whose journal has its keyring in place but keyring.old gone "
-    "gives a new server's missing-keyring refusal, not the way back through the backup (#858)",
-)
 def test_a_run_whose_keyring_is_in_place_but_lost_its_old_one_names_the_backup(
     keyed_config, master_key
 ):
