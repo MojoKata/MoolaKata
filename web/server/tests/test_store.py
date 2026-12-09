@@ -2548,10 +2548,6 @@ def test_a_users_read_guards_every_table_of_a_join_whatever_comes_before_it(db):
         ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#825: a join nested on a join's right side (a grouping) is not guarded",
-)
 def test_a_users_read_guards_a_join_nested_on_a_joins_right_side(db):
     """schema.md §7.6: every select is guarded however its tables are joined, nested to any
     depth: `Instrument LEFT JOIN (Account JOIN User)` reads only the user's accounts."""
