@@ -660,3 +660,36 @@ def test_a_relatives_529_contribution_is_no_gift_of_the_owners(doe):
              contributor=f"person:{gran}")  # fmt: skip
     assert r.status_code == 200, r.text
     assert doe.jane.get("/ui/api/gifts/spending?year=2026").json()["flagged"] == []
+
+
+def _flagged(c) -> list[tuple[str, str]]:
+    sp = c.get("/ui/api/gifts/spending?year=2026").json()
+    return [(f["person"]["name"], f["given"]) for f in sp["flagged"]]
+
+
+def test_a_cash_gift_its_maker_made_in_a_plan_they_left_still_counts_as_theirs(doe):
+    """S7.8.7: the gift-tax flag is the money a user gave, seen by them or not: John's cash
+    gift in a plan he then left still counts as his, never as Jane's."""
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    gift(doe.john, planId=p["id"], people=[doe.lisa], description="Cash", status="given",
+         cash=True, cost="20000", occasionYear=2026)  # fmt: skip
+    r = change(doe.john, "GfPln", read(doe.john, p["id"]), confirm=True,
+               givers={"add": [], "remove": [doe.john_id]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert gifts_of(doe.john) == []
+    assert _flagged(doe.john) == [("Lisa Doe", "20000.00")]
+    assert _flagged(doe.jane) == []
+
+
+def test_a_cash_gift_paid_from_ones_account_is_ones_own_money_whoever_made_it(doe):
+    """S7.8.7: a cash gift John records, paid from Jane's account, is Jane's money given."""
+    from edits import share
+
+    card = new_account(doe.jane, name="Checking", type="checking")
+    assert share(doe.jane, "account", card["id"], users={doe.john_id: "write"}).status_code == 200
+    t = add(doe.jane, card["id"], "-20000.00", "2026-10-01", payee="Cheque")
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    gift(doe.john, planId=p["id"], people=[doe.lisa], description="Cheque", status="given",
+         cash=True, cost="20000", occasionYear=2026, transactionId=t["id"])  # fmt: skip
+    assert _flagged(doe.jane) == [("Lisa Doe", "20000.00")]
+    assert _flagged(doe.john) == []

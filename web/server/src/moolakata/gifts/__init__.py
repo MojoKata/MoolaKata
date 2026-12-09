@@ -502,14 +502,14 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
         share = g.cost / max(len(ps), 1)
         for pid in ps:
             by_person[pid] += share
-            if g.cash and g.ownerId == user_id:
-                money[pid] += share
         x = plans.get(g.planId) if g.planId else None
         if x is not None:
             label = occasion_label(x.plan)
         else:
             label = direct_label(g) if g.occasion else "Other"
         by_occasion[label] += g.cost
+    for pid, amount in _cash_given(s, user_id, year).items():
+        money[pid] += amount
     # 529 contributions to the person are gifts to them too (S1.8.2, S7.8.7).
     from .. import education
     from ..store.entities.accounts import Account
@@ -544,6 +544,44 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
             key=lambda x: (x[0].name, x[0].id),
         ),
     )
+
+
+def _cash_given(s: Session, user_id: str, year: int) -> dict[str, Decimal]:
+    """The cash a user gave each person in a year (S7.8.7): every cash gift bought or given
+    that they made, or that was paid from an account of theirs, shared out among its people;
+    whether or not they still see it (a plan they left), so read as the server; never another
+    giver's money."""
+    from ..store.entities.accounts import Account, Transaction
+
+    payer = (
+        select(Account.ownerId)
+        .join(Transaction, Transaction.accountId == Account.id)
+        .where(Transaction.id == Gift.transactionId, Transaction.deletedAt.is_(None))
+        .scalar_subquery()
+    )
+    q = (
+        select(Gift.id, Gift.cost, Gift.ownerId, payer.label("payer"))
+        .outerjoin(GiftPlan, GiftPlan.id == Gift.planId)
+        .where(
+            Gift.deletedAt.is_(None),
+            GiftPlan.deletedAt.is_(None),
+            Gift.cash,
+            Gift.status.in_(SPENT),
+            Gift.cost.is_not(None),
+            Gift.occasionYear == year,
+        )
+    )
+    rows = [
+        r
+        for r in s.execute(scoping.unscoped(q, "the cash a user gave, seen by them or not"))
+        if (r.payer or r.ownerId) == user_id
+    ]
+    whom = people_of_gifts(s, [r.id for r in rows])
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for r in rows:
+        for pid in whom[r.id]:
+            out[pid] += r.cost / max(len(whom[r.id]), 1)
+    return out
 
 
 @dataclass

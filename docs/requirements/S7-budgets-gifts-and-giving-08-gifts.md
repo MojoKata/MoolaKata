@@ -51,9 +51,11 @@
       deleted keeps its gifts and history, raises no more occasions, and shows under **Past
       plans**.
    7. **Gift-tax flag**: money a user gives one person in a year, across plans and direct
-      gifts (the cash gifts they make, and contributions to any of the user's 529s, a
-      five-year election counted as S1.8.2 spreads it), above the annual exclusion is flagged
-      for Form 709 (S8.11). It stays per person, whichever plans the gifts were in.
+      gifts (the cash gifts they made, or that were paid from their own accounts, whether or
+      not they still see them in a plan, never another giver's; and contributions to any of
+      the user's 529s, a five-year election counted as S1.8.2 spreads it), above the annual
+      exclusion is flagged for Form 709 (S8.11). It stays per person, whichever plans the
+      gifts were in.
    8. **Activity** records every change to a plan, its givers and its gifts (made, changed,
       put into or taken out of a plan, deleted) with who did it, what it was and what it
       became, its amounts never named (R3.8). A plan's entries, its gifts' among them, are
