@@ -71,9 +71,8 @@ nothing is read against it.
 The people the filers claim this year, each with how they're claimed, the months they lived with
 you, whether a student, and their age on Dec 31. **claimed elsewhere** marks someone another
 tax book claims for the same year. A dependent child's unearned income above the year's threshold is
-flagged for Form 8615 (the kiddie tax). A new tax book copies them a year older, and says whom it
-left out as past a qualifying child's age: **Left out from last year** names them under the list,
-for every filer.
+flagged for Form 8615 (the kiddie tax). A new tax book copies them a year older: **Left out from last
+year** names those past a qualifying child's age.
 
 MoolaKata gathers what a preparer or tax software needs. It never computes the tax, chooses a filing
 status, or files.
