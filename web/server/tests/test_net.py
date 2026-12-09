@@ -229,6 +229,20 @@ def test_a_host_is_the_same_in_capitals_or_written_with_its_root_dot():
         guard.check("node.lan", 8332, "link")
 
 
+def test_a_link_local_node_allowed_by_name_is_reached_through_its_interface():
+    """S13.5: a node allowed by name that resolves to a link-local IPv6 address is connected
+    to with the interface the answer names (`%lo`), which the address alone can't reach; the
+    checks read the address, so a scoped metadata or loopback address is still refused."""
+    guard = net.Guard(resolver=lambda host, port: {"node.lan": ["fe80::1%lo"]}.get(
+        host, ["fd00:ec2::254%eth0", "192.0.2.10"]))  # fmt: skip
+    guard.allow(["node.lan", "peer.lan"], {"bitcoin": ["node.lan"]})
+    assert guard.check("node.lan", 8332, "bitcoin") == "fe80::1%lo"
+    with pytest.raises(net.EgressRefused, match=r"node\.lan resolves to a link-local address"):
+        guard.check("node.lan", 8332, "link")
+    with pytest.raises(net.EgressRefused, match=r"peer\.lan resolves to a cloud metadata"):
+        guard.check("peer.lan", 443)
+
+
 def test_an_address_literal_is_checked_as_itself_never_looked_up():
     """An IPv6 literal, bracketed as a URL writes it, is the address checked: a resolver that
     would answer otherwise is never asked."""
