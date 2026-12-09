@@ -778,24 +778,51 @@ const COLLECT = [
   { name: '1909-S VDB Lincoln cent, PCGS VF30', cat: 'Coin (numismatic)', acq: '2019-11-03', basis: 1450, val: 1900, src: 'PCGS price guide', vdate: '2025-08-14', stale: true },
   { name: 'Watercolour, “Lake Michigan at dusk”', cat: 'Art', acq: '2022-09-10', basis: 3200, val: 3200, src: 'Purchase price', vdate: '2022-09-10', stale: true },
 ];
+// The household's people (S10.10): their own details, seen by the household; plans name them.
 const PEOPLE = [
-  { id: 'lisa', name: 'Lisa Doe', rel: 'Daughter', dates: 'Birthday Oct 20 (turns 8) · Christmas', next: 'Birthday', when: 'Tue Oct 20', days: 9, occBudget: 150, budget: 600, spent: 212, last: 'Bike helmet · Christmas 2025' },
-  { id: 'john', name: 'John Doe', rel: 'Husband · user', user: 'john', dates: 'Birthday Oct 28 · Wedding anniversary Jun 14 · Christmas', next: 'Birthday', when: 'Wed Oct 28', days: 17, occBudget: 200, budget: 800, spent: 360, last: 'Weekend in Galena · anniversary 2026' },
-  { id: 'parents', name: 'Candace Doe', rel: 'Mother-in-law · doe-parents', dates: 'Wedding anniversary Nov 2 (with Jeremy) · Christmas', next: 'Anniversary (45th)', when: 'Mon Nov 2', days: 22, occBudget: 75, budget: 300, spent: 85, last: 'Photo book · Christmas 2025' },
-  { id: 'jsmith', name: 'John Smith', rel: 'Friend', private: true, dates: 'Birthday Feb 9 · Diwali', next: 'Diwali', when: 'Sun Nov 8', days: 28, occBudget: 50, perOccasion: { Birthday: 100, Diwali: 50 }, budget: 150, spent: 40, last: 'Cookbook · birthday 2026' },
-  { id: 'bart', name: 'Bart Doe', rel: 'Son · user', user: 'bart', dates: 'Birthday Mar 3 · Christmas', next: 'Christmas', when: 'Fri Dec 25', days: 75, occBudget: 200, budget: 600, spent: 180, last: 'Concert tickets · birthday 2026' },
+  { id: 'lisa', name: 'Lisa Doe', first: 'Lisa', rel: 'Daughter', bday: '2018-10-20', born: 'Oct 20, 2018', last: 'Bike helmet · Christmas 2025' },
+  { id: 'john', name: 'John Doe', first: 'John', rel: 'Husband · user', user: 'john', bday: '1981-10-28', born: 'Oct 28, 1981', last: 'Weekend in Galena · wedding anniversary 2026' },
+  { id: 'bart', name: 'Bart Doe', first: 'Bart', rel: 'Son · user', user: 'bart', bday: '2005-03-03', born: 'Mar 3, 2005', last: 'Concert tickets · birthday 2026' },
+  { id: 'parents', name: 'Candace Doe', first: 'Candace', rel: 'Mother-in-law · doe-parents', bday: '1955-05-09', born: 'May 9, 1955', last: 'Photo book · Christmas 2025' },
+  { id: 'jeremy', name: 'Jeremy Doe', first: 'Jeremy', rel: 'Father-in-law · doe-parents', bday: '1953-08-30', born: 'Aug 30, 1953', last: 'Fishing reel · Christmas 2025' },
+  { id: 'emma', name: 'Emma Carter', first: 'Emma', rel: 'Niece', bday: '2016-04-02', born: 'Apr 2, 2016', last: 'Paint set · Christmas 2025' },
+  { id: 'jack', name: 'Jack Carter', first: 'Jack', rel: 'Nephew', bday: '2019-09-15', born: 'Sep 15, 2019', last: 'Toy train · Christmas 2025' },
+  { id: 'jsmith', name: 'John Smith', first: 'John Smith', rel: 'Friend', private: true, bday: '', born: 'Feb 9', last: 'Cookbook · birthday 2026' },
 ];
+// Gift plans (S7.7): one occasion each, its givers (users, or groups as g:<name>) and receivers.
+// Days count from Oct 11, 2026; a plan whose last receiver was deleted is past (S7.8.6).
+const GIFT_PLANS = [
+  { id: 'lisa-bday', kind: 'Birthday', occ: 'Birthday', name: 'Lisa’s birthday', recv: ['lisa'], givers: ['jane', 'john'], made: 'jane', date: 'Tue Oct 20', days: 9, more: 'turns 8', budget: 150, per: {}, readers: ['Candace Doe'], receipts: false, notes: 'Loves drawing and horses. Shoe size 1. Already has the LEGO castle.', years: [[2025, 74, 150], [2024, 120, 150]] },
+  { id: 'john-bday', kind: 'Birthday', occ: 'Birthday', name: 'John’s birthday', recv: ['john'], givers: ['g:Household', 'bart'], made: 'jane', date: 'Wed Oct 28', days: 17, budget: 250, per: {}, readers: [], notes: 'Wants a new strap for the old watch.', years: [[2025, 210, 250]] },
+  { id: 'cj-anniv', kind: 'Wedding anniversary', occ: 'Wedding anniversary', name: 'Candace and Jeremy’s wedding anniversary', recv: ['parents', 'jeremy'], givers: ['g:Household'], made: 'john', date: 'Mon Nov 2', days: 22, more: '45th', budget: 75, per: {}, readers: [], notes: '', years: [[2025, 70, 75]] },
+  { id: 'diwali', kind: 'Holiday', occ: 'Diwali', name: 'Diwali: John Smith', recv: ['jsmith'], givers: ['jane'], made: 'jane', date: 'Sun Nov 8', days: 28, budget: 50, per: {}, readers: [], notes: 'Vegetarian; no alcohol.', years: [[2025, 35, 50]] },
+  { id: 'xmas-ej', kind: 'Holiday', occ: 'Christmas', name: 'Christmas: Emma and Jack', recv: ['emma', 'jack'], givers: ['g:Household'], made: 'jane', date: 'Fri Dec 25', days: 75, budget: 200, per: { emma: 100, jack: 100 }, readers: [], notes: 'Emma: painting and horses. Jack: trains, castles, dinosaurs.', years: [[2025, 160, 200]] },
+  { id: 'xmas-lb', kind: 'Holiday', occ: 'Christmas', name: 'Christmas: Lisa and Bart', recv: ['lisa', 'bart'], givers: ['jane', 'john'], made: 'jane', date: 'Fri Dec 25', days: 75, budget: 950, per: { lisa: 450, bart: 500 }, readers: ['Candace Doe'], receipts: true, notes: '', years: [[2025, 880, 950], [2024, 910, 900]] },
+  { id: 'bart-bday', kind: 'Birthday', occ: 'Birthday', name: 'Bart’s birthday', recv: ['bart'], givers: ['jane', 'john'], made: 'john', date: 'Wed Mar 3, 2027', days: 143, budget: 225, per: {}, readers: [], notes: 'Music; saving for a car.', years: [[2025, 200, 200]] },
+  { id: 'xmas-joe', kind: 'Holiday', occ: 'Christmas', name: 'Christmas: Grandpa Joe', recv: ['joe'], givers: ['jane', 'john'], made: 'jane', past: true, budget: 100, per: {}, readers: [], notes: '', years: [[2025, 65, 100], [2024, 80, 100]] },
+];
+// Gifts (S7.8): in a plan, or direct (plan null: only its maker, by, sees it); a received one is
+// its receivers' (recv). An idea has no year.
 const GIFTS = [
-  { who: 'ruth', occ: 'Christmas 2025', what: 'Cashmere scarf', status: 'given', amt: 95 },
-  { who: 'lisa', occ: 'Birthday 2026', what: 'LEGO Friends treehouse', status: 'idea', amt: 89.99 },
-  { who: 'lisa', occ: 'Birthday 2026', what: 'Watercolour set', status: 'planned', amt: 35 },
-  { who: 'john', occ: 'Birthday 2026', what: 'Leather watch strap', status: 'bought', amt: 120 },
-  { who: 'bart', occ: 'Christmas 2026', what: 'Noise-cancelling headphones', status: 'idea', amt: 249 },
-  { who: 'john', occ: 'Anniversary 2026', what: 'Weekend in Galena', status: 'given', amt: 240 },
-  { who: 'jsmith', occ: 'Birthday 2026', what: 'Cookbook', status: 'given', amt: 40 },
-  { who: 'bart', occ: 'Birthday 2026', what: 'Concert tickets', status: 'given', amt: 180 },
-  { who: 'lisa', occ: 'Birthday 2025', what: 'Scooter', status: 'given', amt: 74 },
-  { who: 'parents', occ: 'Visit, July 2026', what: 'Homemade jam (thank-you sent)', status: 'received', amt: null },
+  { who: ['lisa'], plan: 'lisa-bday', year: 2026, what: 'Watercolour set', status: 'planned', amt: 35, by: 'jane' },
+  { who: ['lisa'], plan: 'lisa-bday', year: null, what: 'LEGO Friends treehouse', status: 'idea', amt: 89.99, by: 'john' },
+  { who: ['john'], plan: 'john-bday', year: 2026, what: 'Leather watch strap', status: 'bought', amt: 120, by: 'jane' },
+  { who: ['parents'], plan: 'cj-anniv', year: 2026, what: 'Silk scarf', status: 'planned', amt: 60, by: 'john' },
+  { who: ['jsmith'], plan: 'diwali', year: null, what: 'Box of sweets', status: 'idea', amt: 30, by: 'jane' },
+  { who: ['jack'], plan: 'xmas-ej', year: 2026, what: 'LEGO castle', status: 'planned', amt: 79.99, by: 'jane' },
+  { who: ['emma'], plan: 'xmas-ej', year: 2026, what: 'Art set', status: 'bought', amt: 45, by: 'jane' },
+  { who: ['bart'], plan: 'xmas-lb', year: null, what: 'Noise-cancelling headphones', status: 'idea', amt: 249, by: 'jane' },
+  { who: ['lisa'], plan: 'xmas-lb', year: 2025, what: 'Bike helmet', status: 'given', amt: 39, by: 'john' },
+  { who: ['bart'], plan: 'bart-bday', year: 2026, what: 'Concert tickets', status: 'given', amt: 180, by: 'jane' },
+  { who: ['lisa'], plan: 'lisa-bday', year: 2025, what: 'Scooter', status: 'given', amt: 74, by: 'jane' },
+  { who: ['joe'], plan: 'xmas-joe', year: 2025, what: 'Reading lamp', status: 'given', amt: 65, by: 'john' },
+  { who: ['lisa'], plan: null, year: null, what: 'Riding lessons', status: 'idea', amt: 180, by: 'jane' },
+  { who: ['john'], plan: null, occ: 'Wedding anniversary', year: 2026, what: 'Weekend in Galena', status: 'given', amt: 240, by: 'jane' },
+  { who: ['jsmith'], plan: null, occ: 'Birthday', year: 2026, what: 'Cookbook', status: 'given', amt: 40, by: 'jane' },
+  { who: ['lisa'], plan: null, occ: 'Easter', year: 2026, what: 'Riding boots', status: 'given', amt: 65, by: 'jane' },
+  { who: ['parents'], plan: null, occ: 'Mother’s Day', year: 2026, what: 'Photo book', status: 'given', amt: 85, by: 'jane' },
+  { who: ['ruth'], plan: null, occ: 'Christmas', year: 2025, what: 'Cashmere scarf', status: 'given', amt: 95, by: 'jane' },
+  { who: ['parents'], plan: null, occ: 'Christmas', year: 2025, what: 'Homemade jam', status: 'received', amt: null, by: 'jane', recv: ['jane', 'john'], thanks: true },
 ];
 const DONATIONS = [
   { d: '2026-10-04', org: 'American Red Cross', type: 'Cash · card', amt: 500, ded: true, ack: 'yes', cause: 'Relief' },
@@ -873,7 +900,7 @@ function applyTheme() {
 // on=<state>,<state> and dialog=<name> (S12.9), so anything the pane opens can be shared.
 function addrPath() { return location.hash.replace(/^#\/?/, '').split('?')[0]; }
 function addrQuery() { return new URLSearchParams(location.hash.split('?')[1] || ''); }
-function route() { const h = addrPath() || 'dashboard'; const [screen, param] = h.split('/'); return { screen, param }; }
+function route() { const h = addrPath() || 'dashboard'; const [screen, param, ...rest] = h.split('/'); return { screen, param, sub: rest.join('/') }; }
 function go(path) { location.hash = '#/' + path; }
 
 const NAV = [
@@ -1026,7 +1053,7 @@ const ALERTS = [
   { id: 'a2', for: 'admins', open: true, icon: 'lock', title: 'ortiz-cpa’s first share is waiting for its access key', about: 'Linked servers · 1 share arrived', since: 'Oct 10, 16:40', go: 'settings', fix: 'Create the access key' },
   { id: 'a9', for: 'admins', open: true, icon: 'lock', title: 'The MoolaKata Connector is locked', about: 'Connector · restarted Oct 15, 06:02 · unlock it on its page', since: 'Oct 15, 06:02', go: 'settings', fix: 'Connector settings' },
   { id: 'a3', for: 'john', open: true, icon: 'receipt', title: 'Joint Household: the September statement is overdue', about: 'monthly statements · the last ended Aug 31 · overdue from Oct 15', since: 'Oct 15, 07:00', go: 'account/joint', fix: 'Import a statement' },
-  { id: 'a4', for: 'jane', open: true, icon: 'gift', title: 'Lisa’s birthday in 9 days', about: '1 idea, nothing bought', since: 'Oct 6, 07:00', go: 'gifts', fix: 'Plan a gift' },
+  { id: 'a4', for: 'jane', open: true, icon: 'gift', title: 'Lisa’s birthday in 9 days', about: 'Lisa’s birthday plan · 1 planned, nothing bought', since: 'Oct 6, 07:00', go: 'gifts/plan/lisa-bday', fix: 'Open the plan' },
   { id: 'a5', for: 'jane', open: true, icon: 'alert', title: 'MSFT 16 Oct 480 P expires in 6 days', about: 'Options Account · out of the money', since: 'Oct 9, 07:00', go: 'positions', fix: 'See the position' },
   { id: 'a13', for: 'jane', open: true, icon: 'bank', title: 'Joint Household dips below zero on the 28th', about: 'before Acme payroll lands on Nov 1 · the recurring payments from it', since: 'Oct 11, 07:00', go: 'budgets', fix: 'See the budget' },
   { id: 'a15', for: 'jane', open: true, icon: 'alert', title: 'Mortgage: 2 rows of the Oct 3 import left out, dated before the loan starts (Mar 1, 2023)', about: 'rocket-history.ofx · added 31, matched 0', since: 'Oct 3, 09:14', go: 'account/mort', fix: 'Move the Start', act: 'Leave Them Out' },
@@ -1288,7 +1315,7 @@ SCREENS.dashboard = (param) => {
         <div class="list-item">${icon('receipt')}<div class="grow small">2 receipts in the inbox</div><a data-go="receipts">Attach</a></div>
         <div class="list-item">${icon('tax')}<div class="grow small">1 lot without a cost basis <span class="dim">(ETH transfer in)</span></div><a data-go="taxes">Fix</a></div>
         ${state.waived ? '' : `<div class="list-item">${icon('tax')}<div class="grow small">2025’s realized gains changed after the federal return was filed</div><a data-act="changed-go">Look</a></div>`}
-        <div class="list-item">${icon('gift')}<div class="grow small">Lisa’s birthday in 9 days <span class="dim">· 1 idea, nothing bought</span></div><a data-go="gifts">Plan</a></div>
+        <div class="list-item">${icon('gift')}<div class="grow small">Lisa’s birthday in 9 days <span class="dim">· 1 planned, nothing bought</span></div><a data-go="gifts/plan/lisa-bday">Plan</a></div>
         <div class="list-item">${icon('heart')}<div class="grow small">Giving is ${money(GIVING_PACE.behind, { cents: false })} behind pace <span class="dim">· ${GIVING_PACE.pct}% of the target</span></div><a data-go="giving">See</a></div>
         <div class="list-item">${icon('gem')}<div class="grow small">2 collectable valuations over a year old</div><a data-go="account/collect">Update</a></div>
       </div>
@@ -2106,36 +2133,115 @@ SCREENS.receipts = () => {
 };
 
 /* ---------- gifts and giving ---------- */
-const DELETED_PEOPLE = [{ id: 'ruth', name: 'Ruth Abbott', deleted: true }];
+const DELETED_PEOPLE = [{ id: 'ruth', name: 'Ruth Abbott', first: 'Ruth', deleted: true }, { id: 'joe', name: 'Grandpa Joe', first: 'Grandpa Joe', deleted: true }];
 const personById = (id) => PEOPLE.find((x) => x.id === id) || DELETED_PEOPLE.find((x) => x.id === id);
 const personName = (id) => { const x = personById(id); return x.deleted ? `${esc(x.name)} <span class="dim">(deleted)</span>` : esc(x.name); };
+const firstName = (id) => { const x = personById(id); return x.deleted ? `${esc(x.first)} <span class="dim">(deleted)</span>` : esc(x.first); };
+const relOf = (id) => { const x = personById(id); return x.deleted ? 'deleted' : `your ${x.rel.split(' ·')[0].toLowerCase()}`; };
 const statusPill = (st) => (st ? `<span class="status ${st}">${st}</span>` : '<span class="status">nothing yet</span>');
-SCREENS.gifts = () => {
-  const [cur, bar] = tabs('gifts', ['Upcoming', 'People', 'Gifts', 'Spending'], 'Upcoming');
-  const hideFor = state.user === 'john' ? 'john' : null;
-  const gifts = GIFTS.filter((g) => g.who !== hideFor);
+// S7.8.5: a receiver is never a giver; a giver group holding one counts only its other members.
+const groupOf = (g) => GROUPS.find((x) => x.name === g.slice(2));
+const receiverUsers = (p) => p.recv.map(personById).filter((x) => x && x.user).map((x) => x.user);
+const giverUsers = (p) => [...new Set(p.givers.flatMap((g) => (g.startsWith('g:') ? groupOf(g).members : [g])))].filter((u) => !receiverUsers(p).includes(u));
+const givesIn = (p, u = state.user) => giverUsers(p).includes(u);
+const giverLabel = (p, g) => {
+  if (!g.startsWith('g:')) return USERS[g].name;
+  const held = groupOf(g).members.filter((u) => receiverUsers(p).includes(u));
+  return held.length ? `${g.slice(2)} (not ${held.map((u) => USERS[u].name).join(' or ')}, who receives)` : g.slice(2);
+};
+const planById = (id) => GIFT_PLANS.find((p) => p.id === id) || GIFT_PLANS.find((p) => p.id === 'xmas-ej');
+const myPlans = () => GIFT_PLANS.filter((p) => givesIn(p));
+// What the reader sees (S7.8.5): the gifts of plans they give in, their own direct gifts, and the
+// received gifts they got.
+const seenGifts = () => GIFTS.filter((g) => (g.plan ? givesIn(planById(g.plan)) : g.status === 'received' ? g.recv.includes(state.user) : g.by === state.user));
+const giftOcc = (g) => { const o = g.plan ? planById(g.plan).occ : g.occ; return o ? `${o}${g.year ? ` ${g.year}` : ''}` : g.year ? String(g.year) : '<span class="dim">—</span>'; };
+const planYear = (p) => (/\d{4}/.test(p.date || '') ? +p.date.match(/\d{4}/)[0] : state.year);
+const spentOn = (gs, yr, who) => gs.filter((g) => g.year === yr && ['bought', 'given'].includes(g.status) && (!who || g.who.includes(who))).reduce((t, g) => t + g.amt / (who ? g.who.length : 1), 0);
+const planWhen = (p) => (p.past ? 'no more dates' : `${p.date}${p.more ? ` (${p.more})` : ''} · in ${p.days} days`);
+// For each receiver, what is planned and still missing (S7.7.3): ideas are counted apart.
+const recvLine = (p, gs) => p.recv.map((r) => {
+  const own = gs.filter((g) => g.who.includes(r)), n = (st) => own.filter((g) => g.status === st).length;
+  const parts = ['planned', 'bought', 'given'].filter((st) => n(st)).map((st) => `${n(st)} ${st}`), ideas = n('idea');
+  return `${firstName(r)}: ${parts.length ? parts.join(', ') : '<b>no gift yet</b>'}${ideas ? ` <span class="dim">(${ideas} idea${ideas > 1 ? 's' : ''})</span>` : ''}`;
+}).join(' · ');
+const giftRow = (g) => `<div class="list-item"><div class="grow">${esc(g.what)}<div class="small dim">${g.year || 'an idea'}${g.who.length > 1 ? ` · for ${g.who.map(firstName).join(' and ')}` : ''} · ${USERS[g.by].name}</div></div>${statusPill(g.status)}<span class="num small" style="width:72px">${g.amt ? money(g.amt) : '—'}</span>${rowTool(g.what, `data-act="dlg" data-v="gift" data-g="${GIFTS.indexOf(g)}"`)}</div>`;
+// A plan's Activity (S7.8.8): who changed what, never the amounts; seen by its givers alone.
+const PLAN_ACTIVITY = {
+  'xmas-ej': [['Yesterday', 'jane', 'put “LEGO castle” into the plan'], ['Oct 9', 'john', 'changed the status of “Art set” from planned to bought'], ['Oct 2', 'jane', 'added “Art set” for Emma'], ['Sep 20', 'jane', 'made the plan, with Household as its givers']],
+  'lisa-bday': [['Oct 6', 'jane', 'added “Watercolour set” for 2026'], ['Sep 28', 'john', 'added the idea “LEGO Friends treehouse”'], ['Sep 20', 'jane', 'named Candace Doe on doe-parents as a linked reader']],
+  'xmas-joe': [['Mar 3', 'jane', 'deleted Grandpa Joe: the plan has no receivers left'], ['Dec 24, 2025', 'john', 'changed the status of “Reading lamp” from bought to given']],
+};
+function giftPlanPage(id) {
+  const p = planById(id), gifts = seenGifts().filter((g) => g.plan === p.id), yr = planYear(p);
+  if (!givesIn(p)) return empty('Only its givers see a gift plan.');
+  const recvRows = p.recv.map((r) => `<div class="list-item"><div class="grow">${personById(r).deleted ? personName(r) : `<a data-go="gifts/person/${r}">${personName(r)}</a>`}${personById(r).deleted ? '' : `<div class="small dim">${relOf(r)}</div>`}</div>${p.per[r] ? `<span class="small">${money(p.per[r], { cents: false })} a year</span>` : ''}</div>`).join('');
+  const giverRows = p.givers.map((g) => `<div class="list-item">${g.startsWith('g:') ? `<div class="tile t-other">${icon('users')}</div>` : `<span class="avatar av-${g}">${USERS[g].initials}</span>`}<div class="grow">${esc(giverLabel(p, g))}${g.startsWith('g:') ? `<div class="small dim">${giverUsers({ ...p, givers: [g] }).map((u) => USERS[u].name).join(', ')}</div>` : ''}</div>${g === p.made ? '<span class="mark">made it</span>' : ''}</div>`).join('');
+  const readerRows = p.readers.length ? `${p.readers.map((n) => `<div class="list-item"><span class="avatar av-remote">${n.split(' ').map((w) => w[0]).join('')}</span><div class="grow">${esc(n)}<div class="small dim">doe-parents</div></div></div>`).join('')}<div class="list-item"><span class="grow dim small">Include receipts</span>${readSw(!!p.receipts)}</div>` : empty('None');
+  const byRecv = p.recv.map((r) => { const own = gifts.filter((g) => g.who.includes(r)); return `<h4 style="margin:12px 0 2px">${firstName(r)}</h4>${own.length ? own.map(giftRow).join('') : '<div class="small dim" style="padding:6px 0">No gifts yet</div>'}`; }).join('');
+  const years = [[state.year, spentOn(gifts, state.year), p.budget], ...p.years];
+  const perRecv = p.recv.length > 1 ? `<h4 style="margin:14px 0 2px">Per Receiver, ${state.year}</h4>${p.recv.map((r) => { const s = spentOn(gifts, state.year, r), b = p.per[r]; return `<div class="list-item"><div class="grow">${firstName(r)}${b ? `<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, (s / b) * 100)}%"></i></div>` : ''}</div><div class="num small"><b>${money(s, { cents: false })}</b><div class="dim">${b ? `of ${money(b, { cents: false })}` : 'no budget'}</div></div></div>`; }).join('')}` : '';
+  const acts = PLAN_ACTIVITY[p.id] || [['Sep 20', p.made, 'made the plan']];
+  return `<div class="toolbar"><div class="tile t-giving">${icon('gift')}</div><div>${p.kind === 'Holiday' ? 'Holiday' : esc(p.kind)} · ${planWhen(p)}${p.past ? ` ${statePill('past', 'Its last receiver was deleted: it keeps its gifts and history, with no more dates.')}` : ''}</div><span class="spacer"></span><button class="btn" data-act="dlg" data-v="giftPlan" data-plan="${p.id}">${icon('pencil')} Edit Plan</button></div>
+  <div class="grid g3"><div class="card"><h3>Receivers</h3>${recvRows}</div><div class="card"><h3>Givers</h3>${giverRows}</div><div class="card"><h3>Linked Readers</h3>${readerRows}</div></div>
+  <div class="grid g-main mt"><div class="card"><h3>Gifts<span class="spacer"></span>${p.past ? '' : `<button class="btn sm" data-act="dlg" data-v="gift" data-plan="${p.id}">${icon('plus')} Add Gift</button>`}</h3>${byRecv}</div>
+    <div class="card"><h3>Spending</h3><table class="t"><thead><tr><th>Year</th><th class="num">Spent</th><th class="num">Budget</th></tr></thead><tbody>${years.filter((y, i) => !(p.past && i === 0)).map(([y, s, b]) => `<tr><td>${y}${y === yr && !p.past ? ' <span class="dim small">so far</span>' : ''}</td><td class="num">${money(s, { cents: false })}</td><td class="num">${b ? money(b, { cents: false }) : '<span class="dim">none</span>'}</td></tr>`).join('')}</tbody></table>${perRecv}</div></div>
+  <div class="card mt"><h3>Activity</h3>${acts.map(([w, u, t]) => `<div class="list-item"><span class="mark"><span class="avatar sm av-${u}">${USERS[u].initials}</span> ${USERS[u].name}</span><span class="grow">${t}</span><span class="small dim">${w}</span></div>`).join('')}</div>`;
+}
+function personPage(id) {
+  const x = personById(id) || PEOPLE[0], gifts = seenGifts().filter((g) => g.who.includes(x.id));
+  const plans = myPlans().filter((p) => p.recv.includes(x.id));
+  const ideas = gifts.filter((g) => g.status === 'idea'), given = gifts.filter((g) => ['given', 'bought'].includes(g.status)).sort((a, b) => b.year - a.year);
+  const from = seenGifts().filter((g) => g.status === 'received' && g.who.includes(x.id));
+  const age = x.bday && /^\d{4}/.test(x.bday) ? ` (turns ${state.year - +x.bday.slice(0, 4)})` : '';
+  return `<div class="toolbar"><div class="tile t-giving">${icon('users')}</div><div>${relOf(x.id).replace(/^./, (c) => c.toUpperCase())}${x.born ? ` · birthday ${x.born}${age}` : ''}${x.private ? ` ${statePill('private', 'Listed only for whoever added them and whoever they share them with.')}` : ''}</div><span class="spacer"></span><button class="btn" data-act="dlg" data-v="person" data-who="${x.id}">${icon('pencil')} Edit Person</button></div>
+  <div class="grid g2"><div class="card"><h3>Plans They Receive In</h3>${plans.length ? plans.map((p) => `<div class="list-item click" data-go="gifts/plan/${p.id}"><div class="tile t-giving">${icon('gift')}</div><div class="grow"><span class="row-name">${esc(p.name)}</span><div class="row-more">${planWhen(p)}</div></div>${p.per[x.id] || (p.recv.length === 1 && p.budget) ? `<span class="small">${money(p.per[x.id] || p.budget, { cents: false })} a year</span>` : ''}</div>`).join('') : empty('None you give in')}</div>
+    <div class="card"><h3>Ideas</h3>${ideas.length ? ideas.map((g) => `<div class="list-item"><div class="grow">${esc(g.what)}<div class="small dim">${g.plan ? esc(planById(g.plan).name) : 'Direct'}</div></div><span class="num small">${g.amt ? money(g.amt) : ''}</span>${rowTool(g.what, `data-act="dlg" data-v="gift" data-g="${GIFTS.indexOf(g)}"`)}</div>`).join('') : empty('No ideas yet')}</div></div>
+  <div class="card mt" style="padding:4px 8px"><h3 style="padding:8px 8px 0">Given over the Years</h3>${given.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Year</th><th>Gift</th><th>Plan</th><th>Status</th><th class="num">Cost</th></tr></thead><tbody>${given.map((g) => `<tr><td>${g.year}</td><td>${esc(g.what)}${g.who.length > 1 ? `<div class="small dim">with ${g.who.filter((w) => w !== x.id).map(firstName).join(', ')}</div>` : ''}</td><td class="small">${g.plan ? `<a data-go="gifts/plan/${g.plan}">${esc(planById(g.plan).name)}</a>` : `<span class="dim">Direct${g.occ ? ` · ${esc(g.occ)}` : ''}</span>`}</td><td>${statusPill(g.status)}</td><td class="num">${money(g.amt)}</td></tr>`).join('')}</tbody></table></div>` : empty('Nothing given yet')}</div>
+  ${from.length ? `<div class="card mt"><h3>Received from Them</h3>${from.map((g) => `<div class="list-item"><div class="grow">${esc(g.what)}<div class="small dim">${giftOcc(g)}</div></div>${g.thanks ? '<span class="mark">thank-you sent</span>' : ''}${statusPill('received')}</div>`).join('')}</div>` : ''}`;
+}
+SCREENS.gifts = (param) => {
+  const sub = route().sub;
+  if (param === 'plan') return giftPlanPage(sub);
+  if (param === 'person') return personPage(sub);
+  // #/gifts/plans opens on the Plans tab; a tab chosen there goes back to #/gifts.
+  const [cur, bar] = param === 'plans' ? tabs('giftsAt', ['Upcoming', 'Plans', 'People', 'Gifts', 'Spending'], 'Plans') : tabs('gifts', ['Upcoming', 'Plans', 'People', 'Gifts', 'Spending'], 'Upcoming');
+  const gifts = seenGifts();
   let body = '';
-  if (cur === 'Upcoming') body = `<div class="card"><h3>Next 60 Days<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="gift">${icon('plus')} Add Gift</button></h3>
-    ${PEOPLE.filter((x) => x.days <= 60 && x.id !== hideFor).map((x) => { const gs = gifts.filter((g) => g.who === x.id && /2026/.test(g.occ) && g.occ.startsWith(x.next.split(' ')[0]) && g.status !== 'given'); const planned = gs.reduce((t, g) => t + (g.amt || 0), 0);
-      return `<div class="list-item" style="align-items:flex-start"><div class="tile t-giving">${icon('gift')}</div><div class="grow"><span class="row-name">${esc(x.name)} · ${x.next}</span><div class="row-more">${x.when} · in ${x.days} days${x.days <= 14 ? ` · ${statePill('soon', 'Inside its Remind me time, so it shows on the Dashboard.', 'warn')}` : ''}</div>
-        <div class="toolbar" style="margin:6px 0 0;flex-wrap:wrap">${gs.length ? gs.map((g) => `<span class="small">${esc(g.what)} ${statusPill(g.status)} ${g.amt ? money(g.amt) : ''}</span>`).join(' ') : statusPill(null)}</div></div>
-        <div class="num small"><b>${money(planned)}</b><div class="dim">of ${money(x.occBudget, { cents: false })}</div><button class="btn sm mt" data-act="dlg" data-v="gift" data-who="${x.id}">Add</button></div></div>`; }).join('')}
-    ${hideFor ? `<div class="mt">${attention('Gifts for you are hidden here', '', '', 'eye-off')}</div>` : ''}</div>`;
-  else if (cur === 'People') body = `<div class="card" style="padding:4px 8px"><h3 style="padding:8px 8px 0">People<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="personDuplicate">${icon('plus')} Add Gift Plan</button></h3><div class="table-wrap"><table class="t"><thead><tr><th>Person</th><th>Dates</th><th>Next</th><th class="num">Budget ${state.year}</th><th class="num">Spent</th><th>Last Gift</th><th></th></tr></thead><tbody>
-    ${PEOPLE.map((x) => `<tr><td style="white-space:nowrap"><b>${esc(x.name)}</b>${x.private ? ` ${statePill('private', 'Listed only for whoever added them and whoever they share them with.')}` : ''}<div class="small dim">${x.rel}</div></td><td class="small">${x.dates}</td><td class="small" style="white-space:nowrap">${x.next}<div class="dim">${x.when} · ${x.days} days</div></td><td class="num">${money(x.budget, { cents: false })}</td><td class="num">${money(x.spent, { cents: false })}</td><td class="small dim">${x.id === hideFor ? '—' : x.last}</td>${toolCell(`the gift plan for ${x.name}`, `data-act="dlg" data-v="person" data-who="${x.id}"`)}</tr>`).join('')}
+  if (cur === 'Upcoming') {
+    const up = myPlans().filter((p) => !p.past && p.days <= 60).sort((a, b) => a.days - b.days);
+    body = `<div class="card"><h3>Next 60 Days</h3>${up.length ? up.map((p) => { const yr = planYear(p), gs = gifts.filter((g) => g.plan === p.id && (g.year === yr || g.year === null)), dated = gs.filter((g) => g.year === yr), planned = dated.reduce((t, g) => t + (g.amt || 0), 0);
+      return `<div class="list-item" style="align-items:flex-start"><div class="tile t-giving">${icon('gift')}</div><div class="grow"><a class="row-name" data-go="gifts/plan/${p.id}">${esc(p.name)}</a><div class="row-more">${planWhen(p)}${p.days <= 14 ? ` · ${statePill('soon', 'Inside its Remind us time, so it shows on its givers’ Dashboards.', 'warn')}` : ''}</div>
+        <div class="small" style="margin-top:4px">${recvLine(p, gs)}</div>
+        <div class="toolbar" style="margin:6px 0 0;flex-wrap:wrap">${dated.length ? dated.map((g) => `<span class="small">${esc(g.what)} ${statusPill(g.status)} ${money(g.amt)}</span>`).join(' ') : statusPill(null)}</div></div>
+        <div class="num small"><b>${money(planned)}</b><div class="dim">${p.budget ? `of ${money(p.budget, { cents: false })}` : 'no budget'}</div><button class="btn sm mt" data-act="dlg" data-v="gift" data-plan="${p.id}">Add Gift</button></div></div>`; }).join('') : empty('No occasions in the next 60 days')}</div>`;
+  } else if (cur === 'Plans') {
+    const mine = myPlans().filter((p) => !p.past).sort((a, b) => a.days - b.days), past = myPlans().filter((p) => p.past);
+    const row = (p) => `<tr class="click" data-go="gifts/plan/${p.id}"><td><b>${esc(p.name)}</b><div class="small dim">${p.kind === 'Holiday' ? 'Holiday' : esc(p.kind)}</div></td><td class="small">${p.recv.map((r) => `${firstName(r)}${personById(r).deleted ? '' : ` <span class="dim">· ${relOf(r)}</span>`}`).join('<br>')}</td><td class="small">${p.givers.map((g) => esc(giverLabel(p, g))).join('<br>')}</td>
+      <td class="small" style="white-space:nowrap">${p.past ? `<span class="dim">${p.years[0][0]}</span>` : `${p.date}<div class="dim">in ${p.days} days</div>`}</td><td class="num">${money(spentOn(gifts.filter((g) => g.plan === p.id), p.past ? p.years[0][0] : state.year), { cents: false })}<div class="small dim">${p.budget ? `of ${money(p.budget, { cents: false })}` : 'no budget'}</div></td>${toolCell(p.name, `data-act="dlg" data-v="giftPlan" data-plan="${p.id}"`)}</tr>`;
+    const head = (spent, next = 'Next') => `<thead><tr><th>Plan</th><th>Receivers</th><th>Givers</th><th>${next}</th><th class="num">${spent}</th><th></th></tr></thead>`;
+    body = `<div class="card" style="padding:4px 8px"><h3 style="padding:8px 8px 0">Plans<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="giftPlanNew">${icon('plus')} New Gift Plan</button></h3><div class="table-wrap"><table class="t">${head(`Spent ${state.year}`)}<tbody>${mine.map(row).join('')}</tbody></table></div></div>
+    ${past.length ? `<div class="card mt" style="padding:4px 8px"><h3 style="padding:8px 8px 0">Past Plans</h3><div class="table-wrap"><table class="t">${head('Spent', 'Last')}<tbody>${past.map(row).join('')}</tbody></table></div></div>` : ''}`;
+  } else if (cur === 'People') {
+    const last = (id) => { const g = gifts.filter((x) => x.who.includes(id) && x.status === 'given').sort((a, b) => b.year - a.year)[0]; return g ? `${esc(g.what)} · ${giftOcc(g)}` : '—'; };
+    body = `<div class="card" style="padding:4px 8px"><h3 style="padding:8px 8px 0">People<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="person">${icon('plus')} Add Person</button></h3><div class="table-wrap"><table class="t"><thead><tr><th>Person</th><th>Birthday</th><th>Plans</th><th class="num">Spent ${state.year}</th><th>Last Gift</th><th></th></tr></thead><tbody>
+    ${PEOPLE.map((x) => { const ps = myPlans().filter((p) => p.recv.includes(x.id)); return `<tr class="click" data-go="gifts/person/${x.id}"><td style="white-space:nowrap"><b>${esc(x.name)}</b>${x.private ? ` ${statePill('private', 'Listed only for whoever added them and whoever they share them with.')}` : ''}<div class="small dim">${x.rel}</div></td><td class="small" style="white-space:nowrap">${x.born || '<span class="dim">—</span>'}</td><td class="small">${ps.length ? ps.map((p) => esc(p.name)).join('<br>') : '<span class="dim">—</span>'}</td><td class="num">${money(spentOn(gifts, state.year, x.id), { cents: false })}</td><td class="small dim">${last(x.id)}</td>${toolCell(x.name, `data-act="dlg" data-v="person" data-who="${x.id}"`)}</tr>`; }).join('')}
     </tbody></table></div></div>`;
-  else if (cur === 'Gifts') {
+  } else if (cur === 'Gifts') {
     const f = state.filters.gst || 'All', map = { Ideas: 'idea', Planned: 'planned', Bought: 'bought', Given: 'given', Received: 'received' };
     const list = f === 'All' ? gifts : gifts.filter((g) => g.status === map[f]);
     body = `<div class="toolbar">${filterChips('gst', ['All', 'Ideas', 'Planned', 'Bought', 'Given', 'Received'], 'All')}<span class="spacer"></span><button class="btn primary" data-act="dlg" data-v="gift">${icon('plus')} Add Gift</button></div>
-    <div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>For</th><th>Occasion</th><th>Gift</th><th>Status</th><th class="num">Cost</th><th></th></tr></thead><tbody>
-    ${list.map((g) => `<tr><td style="white-space:nowrap">${g.status === 'received' ? 'From ' : ''}${personName(g.who)}</td><td class="small" style="white-space:nowrap">${g.occ}</td><td>${esc(g.what)}</td><td>${statusPill(g.status)}</td><td class="num">${g.amt ? money(g.amt) : '<span class="dim">—</span>'}</td>${toolCell(g.what, `data-act="dlg" data-v="gift" data-who="${g.who}"`)}</tr>`).join('')}
+    <div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>For</th><th>Plan</th><th>Occasion</th><th>Gift</th><th>Status</th><th class="num">Cost</th><th></th></tr></thead><tbody>
+    ${list.map((g) => `<tr><td style="white-space:nowrap">${g.status === 'received' ? 'From ' : ''}${g.who.map(personName).join(', ')}</td><td class="small">${g.plan ? `<a data-go="gifts/plan/${g.plan}">${esc(planById(g.plan).name)}</a>` : '<span class="dim">Direct</span>'}</td><td class="small" style="white-space:nowrap">${giftOcc(g)}</td><td>${esc(g.what)}</td><td>${statusPill(g.status)}</td><td class="num">${g.amt ? money(g.amt) : '<span class="dim">—</span>'}</td>${toolCell(g.what, `data-act="dlg" data-v="gift" data-g="${GIFTS.indexOf(g)}"`)}</tr>`).join('')}
     </tbody></table></div></div>`;
-  } else body = `<div class="grid g-main"><div class="card"><h3>By Person, ${state.year}</h3>
-    ${PEOPLE.filter((x) => x.id !== hideFor).map((x) => { const p = Math.round((x.spent / x.budget) * 100); return `<div class="list-item"><div class="grow">${esc(x.name)}<div class="bar mt" style="margin-top:6px"><i style="width:${Math.min(p, 100)}%"></i></div></div><div class="num small"><b>${money(x.spent, { cents: false })}</b><div class="dim">of ${money(x.budget, { cents: false })}</div></div></div>`; }).join('')}
-    <div class="list-item"><div class="grow">${personName('ruth')}</div><div class="num small"><b>${money(95, { cents: false })}</b></div></div></div>
-    <div class="grid"><div class="card"><h3>By Occasion, ${state.year}</h3>${[['Birthdays', 452], ['Anniversaries', 240], ['Christmas (so far)', 85], ['Other', 100]].map((r) => `<div class="list-item"><span class="grow">${r[0]}</span>${money(r[1], { cents: false })}</div>`).join('')}</div>
+  } else {
+    const ppl = [...PEOPLE, ...DELETED_PEOPLE].map((x) => [x, spentOn(gifts, state.year, x.id)]).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
+    const top = Math.max(...ppl.map(([, s]) => s), 1);
+    const occ = {}; gifts.filter((g) => g.year === state.year && ['bought', 'given'].includes(g.status)).forEach((g) => { const o = g.plan ? planById(g.plan).occ : g.occ || 'Other'; const k = o === 'Birthday' ? 'Birthdays' : o === 'Wedding anniversary' ? 'Wedding anniversaries' : o === 'Christmas' ? 'Christmas (so far)' : 'Other'; occ[k] = (occ[k] || 0) + g.amt; });
+    body = `<div class="grid g-main"><div class="card"><h3>By Person, ${state.year}</h3>
+    ${ppl.map(([x, s]) => `<div class="list-item"><div class="grow">${personName(x.id)}<div class="bar mt" style="margin-top:6px"><i style="width:${(s / top) * 100}%"></i></div></div><div class="num small"><b>${money(s, { cents: false })}</b></div></div>`).join('')}</div>
+    <div class="grid"><div class="card"><h3>By Occasion, ${state.year}</h3>${Object.entries(occ).map((r) => `<div class="list-item"><span class="grow">${r[0]}</span>${money(r[1], { cents: false })}</div>`).join('')}</div>
     <div class="card"><h3>By Year</h3>${[['2023', 1840], ['2024', 2110], ['2025', 2380], ['2026 so far', 877]].map((r) => `<div class="list-item"><span style="width:84px" class="small">${r[0]}</span><div class="grow"><div class="bar"><i style="width:${(r[1] / 2500) * 100}%;background:var(--hue-giving)"></i></div></div><span class="num small" style="width:60px">${money(r[1], { cents: false })}</span></div>`).join('')}</div></div></div>`;
+  }
   return `${bar}${body}`;
 };
 SCREENS.giving = () => {
@@ -2193,8 +2299,8 @@ SCREENS.watchlist = () => {
 };
 
 SCREENS.activity = () => `<div class="card" style="padding:4px 8px"><table class="t"><thead><tr><th>When</th><th>Who</th><th>What</th><th>About</th></tr></thead><tbody>
-  ${[['10:12', 'john', 'categorised 6 transactions', 'Joint Household'], ['09:12', 'system', 'read a statement (14 new transactions)', 'Joint Household'], ['Yesterday', 'jane', 'shared with Dave Ortiz (read)', 'Individual Brokerage'], ['Yesterday', 'system', 'doe-parents sent 2 changed items: Candace Doe’s account for Jane Doe', 'doe-parents'], ['Oct 8', 'jane', 'imported fidelity-history.csv (14 new, 212 present)', 'Individual Brokerage'], ['Oct 7', 'jane', 'changed categorisation rules (2 added)', 'Rules'], ['Oct 4', 'system', 'applied option expiry', 'TSLA 19 Sep 26 300 P'], ['Oct 2', 'jane', 'invited Dave Ortiz', 'Users']].map((r) => `<tr><td class="dim small">${r[0]}</td><td>${r[1] === 'system' ? '<span class="pill">MoolaKata</span>' : `<span class="mark"><span class="avatar sm av-${r[1]}">${USERS[r[1]].initials}</span> ${USERS[r[1]].name}</span>`}</td><td>${r[2]}</td><td class="dim">${r[3]}</td></tr>`).join('')}</tbody></table></div>
-  ${pager('1–8 of 8', 8, 'act')}`;
+  ${[['10:12', 'john', 'categorised 6 transactions', 'Joint Household'], ['09:12', 'system', 'read a statement (14 new transactions)', 'Joint Household'], ['Yesterday', 'jane', 'put “LEGO castle” into the plan', 'Christmas: Emma and Jack'], ['Yesterday', 'jane', 'shared with Dave Ortiz (read)', 'Individual Brokerage'], ['Yesterday', 'system', 'doe-parents sent 2 changed items: Candace Doe’s account for Jane Doe', 'doe-parents'], ['Oct 9', 'john', 'changed the status of “Art set” from planned to bought', 'Christmas: Emma and Jack'], ['Oct 8', 'jane', 'imported fidelity-history.csv (14 new, 212 present)', 'Individual Brokerage'], ['Oct 7', 'jane', 'changed categorisation rules (2 added)', 'Rules'], ['Oct 4', 'system', 'applied option expiry', 'TSLA 19 Sep 26 300 P'], ['Oct 2', 'jane', 'invited Dave Ortiz', 'Users']].map((r) => `<tr><td class="dim small">${r[0]}</td><td>${r[1] === 'system' ? '<span class="pill">MoolaKata</span>' : `<span class="mark"><span class="avatar sm av-${r[1]}">${USERS[r[1]].initials}</span> ${USERS[r[1]].name}</span>`}</td><td>${r[2]}</td><td class="dim">${r[3]}</td></tr>`).join('')}</tbody></table></div>
+  ${pager('1–10 of 10', 10, 'act')}`;
 
 SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<button class="btn sm" data-act="toast" data-v="Erin Shaw’s request was turned down">Reject</button><button class="btn sm primary" data-act="toast" data-v="Erin Shaw can sign in now">Approve</button></div></div>
   <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}<label class="small dim" style="display:flex;gap:6px;align-items:center">${sw(false)} Show inactive users</label><button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
@@ -2236,7 +2342,7 @@ SCREENS.settings = () => {
     <div class="card mt"><h3>Users on Linked Servers</h3>
     ${Object.entries(REMOTE).map(([srv, ps]) => `<div class="small dim" style="margin:10px 0 2px">${icon('server')} <b>${srv}</b></div>${ps.map((r) => `<div class="list-item"><span class="avatar av-remote">${r.name.split(' ').map((w) => w[0]).join('')}</span><div class="grow">${r.name}<div class="small dim">${r.email}</div></div>${statePill('remote', 'A user of a linked server: people here can share with them, read only; they never sign in here.')}</div>`).join('')}`).join('')}</div>
     <div class="card mt"><h3 data-help="outgoing">Shared from Here with doe-parents</h3>
-    <div class="list-item"><div class="grow"><span class="row-name">A gift plan</span> <span class="row-more">of Jane Doe since 2026-09-20</span></div><span class="small">to Candace Doe</span></div>
+    <div class="list-item"><div class="grow"><span class="row-name">A gift plan</span> <span class="row-more">given by Jane Doe and John Doe since 2026-09-20</span></div><span class="small">to Candace Doe, a linked reader</span></div>
     <div class="list-item"><div class="grow"><span class="row-name">A budget</span> <span class="row-more">of Jane Doe since 2026-08-02</span></div><span class="small">to Candace Doe, Robert Doe</span></div></div>
     <div class="card mt"><h3>Shared from doe-parents</h3>
     <div class="list-item"><div class="grow"><span class="row-name">An account</span> <span class="row-more">shared by Candace Doe on 2026-09-14</span></div><span class="small">with Jane Doe, John Doe</span></div>
@@ -2417,12 +2523,12 @@ const STORAGE = { db: 48, rc: 1200, expired: 212, expiredFiles: 1284, forever: 6
   years: [{ y: 2027, v: [18, 0, 0, 0] }, { y: 2028, v: [21, 34, 0, 0] }, { y: 2029, v: [24, 38, 0, 0] }, { y: 2030, v: [26, 41, 0, 0] }, { y: 2031, v: [27, 44, 0, 0] }, { y: 2032, v: [29, 46, 22, 9] }, { y: 2033, v: [30, 47, 25, 10] }] };
 const DIALOGS = {};
 // What Include receipts sends, for the kinds with files to send (S11.5.1).
-const SHARE_FILES = { account: 'Its receipts, their images and the text read from them,', 'gift-plan': 'Its gifts’ receipts and documents', 'giving-plan': 'Its donations’ receipts', 'tax-book': 'Its documents’ files (a W-2, a 1099) and the text read from them' };
+const SHARE_FILES = { account: 'Its receipts, their images and the text read from them,', 'giving-plan': 'Its donations’ receipts', 'tax-book': 'Its documents’ files (a W-2, a 1099) and the text read from them' };
 DIALOGS.share = (d) => {
   const tb = !!d.taxbook;
   const kind = tb ? 'tax-book' : d.kind || 'account';
   const users = Object.values(USERS).filter((u) => u.username !== state.user && !(tb && taxBook().filers.includes(u.username)));
-  const lvl = tb ? { dave: 'Write' } : kind === 'gift-plan' ? { dave: 'Read' } : { john: 'Read', dave: 'Read' };
+  const lvl = tb ? { dave: 'Write' } : { john: 'Read', dave: 'Read' };
   const pf = d.kind === 'portfolio';
   return { title: `Share “${d.name || 'Individual Brokerage'}”`, note: 'When someone loses access, it ends on their next request.', body: `${pf ? `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div><b>Household</b> and <b>Candace Doe</b> can’t see 2 accounts in this portfolio: <b>Rollover IRA</b> and <b>HSA</b>.<div class="toolbar mt" style="margin-bottom:0"><button class="btn sm primary" data-act="toast" data-v="Rollover IRA and HSA shared with Household and Candace (read)">Share These Accounts Too</button><button class="btn sm" data-act="toast" data-v="They stay hidden from Household and Candace">Keep Them Hidden</button></div></div></div>` : ''}<div class="share-list">
     <h4>People</h4>
@@ -2733,7 +2839,6 @@ DIALOGS.makeBudgetActive = () => ({ title: 'Make This Budget Active?', body: `<p
 DIALOGS.copyScenario = () => ({ title: 'Copy as Scenario', body: `${field('Name', inp('Household, envelope'))}${field('Method', sel(['Tracking: a plan against what is spent', 'Envelope: hand out the money you have'], 'Envelope: hand out the money you have'))}<div class="list-item"><span class="grow">Bring October’s moves</span>${sw(true)}</div>`, ok: 'Copy' });
 DIALOGS.reimbursePair = () => ({ title: 'Pair a Payback', body: `<p style="margin-top:0">Delta Air Lines, Sep 18 · Travel · ${money(412.6)} awaited from Acme Corp.</p><div class="field"><label>Deposits that may pay it back</label>${[['ACME CORP EXPENSE RPT', 'Oct 9 · Everyday Checking', 412.6, true], ['ACME CORP PAYROLL', 'Oct 15 · Everyday Checking', 4820, false]].map(([p, w, a, c]) => `<label class="list-item" style="cursor:pointer"><input type="radio" name="payback" ${c ? 'checked' : ''}> <span class="grow">${p}<div class="small dim">${w}</div></span>${money(a)}</label>`).join('')}</div>${field('Pays back', inp('412.60'))}`, ok: 'Pair' });
 DIALOGS.sharePortfolio = () => DIALOGS.share({ name: 'Retirement', kind: 'portfolio' });
-DIALOGS.shareGiftPlan = () => DIALOGS.share({ name: 'Gift plan for John Doe', kind: 'gift-plan' });
 DIALOGS.newToken = () => ({ title: 'New Access Token', body: `${field('Token name', inp(''))}${field('Can read', sel(['Everything I can see', 'Chosen items…'], 'Everything I can see'))}${field('Expires', sel(['In 30 days', 'In 90 days', 'In a year'], 'In 90 days'))}`, ok: 'Create Token' });
 DIALOGS.tokenShown = () => ({ title: 'Your New Access Token', note: 'It is shown once and can’t be shown again.', body: `<div class="field"><label>Token</label><code style="display:block;padding:10px 12px;background:var(--bg-3);border-radius:8px;word-break:break-all">mkt_01k7ab4vstfggspkjt3my8wzr2.Yb3QnR8xT2vL0pW6sK9dF4hJ7mZ1cA5e</code></div><div class="list-item"><span class="grow dim">MCP endpoint</span><code>https://money.doe.ts.net/mcp</code></div>`, ok: null });
 DIALOGS.copyKey = (d) => {
@@ -2743,39 +2848,94 @@ DIALOGS.copyKey = (d) => {
     // Reset Copy opens it at once (S11.9.8), and its Done says the copy was deleted.
     after: (sc) => (sc.dataset.done = d.reset ? `Copy deleted; new access key made; pulling everything again from ${link}` : `Access key made · pulling from ${link}`) };
 };
-// A plan budgeted per occasion (S7.7.1): the holidays it gives for, and each date's budget.
-const heldHolidays = (x) => ['Christmas', 'Hanukkah', 'Diwali', 'Lunar New Year', 'Eid al-Fitr', 'Valentine’s Day', 'Mother’s Day', 'Father’s Day'].filter((h) => (x.dates || '').includes(h));
-const occBudget = (x, o) => (x.perOccasion && x.perOccasion[o] ? String(x.perOccasion[o]) : '');
+// A person (S10.10): their own details and relationships; gift plans name them (S7.7).
 DIALOGS.person = (d) => {
   const x = personById(d.who) || { name: '', rel: '' };
-  return { title: x.name ? `Gift Plan for ${x.name}` : 'New Gift Plan', body: `${state.joinable && x.id === 'parents' ? `<div style="margin-bottom:12px">${attention('Candace Doe on doe-parents may be Candace Doe', '<button class="btn sm" data-act="mjoined">Join Them</button>', '', 'link')}</div>` : ''}<div class="card" style="margin:0 0 12px;padding:10px 12px"><div class="small dim" style="margin-bottom:6px">The person${x.private ? ` ${statePill('private', 'Listed only for whoever added them and whoever they share them with.')}` : ''}</div>
-    <div class="row">${field('Name', inp(x.name))}${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (x.id === 'john' ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp(x.id === 'lisa' ? '2018-10-20' : '', '', 'text'))}</div>
+  const male = ['john', 'bart', 'jeremy', 'jack', 'jsmith'].includes(x.id);
+  const fam = { lisa: 'Jane Doe (mother), John Doe (father), Bart Doe (brother), Candace Doe (grandmother), Jeremy Doe (grandfather)', emma: 'Jack Carter (brother), Jane Doe (aunt)', jack: 'Emma Carter (sister), Jane Doe (aunt)' }[x.id];
+  return { title: x.name || 'New Person', body: `${state.joinable && x.id === 'parents' ? `<div style="margin-bottom:12px">${attention('Candace Doe on doe-parents may be Candace Doe', '<button class="btn sm" data-act="mjoined">Join Them</button>', '', 'link')}</div>` : ''}
+    <div class="row">${field('Name', inp(x.name))}${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (male ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp(x.bday || '', 'ex: 2018-10-20'))}</div>
     <div class="row">${field('Died on', inp('', 'living'))}${x.user ? '' : `<div class="field"><label>Private</label><div class="list-item"><span class="grow"></span>${sw(!!x.private)}</div></div>`}</div>
-    <div class="small">${x.rel ? `<b>${x.rel.split(' ·')[0]}</b> to you. ` : ''}<a data-act="dlg" data-v="relationship">Add a Relationship</a></div>${x.id === 'lisa' ? '<div class="small dim" style="margin-top:6px">Lisa’s family and friends: Jane Doe (mother), John Doe (father), Bart Doe (sister), Candace Doe (grandmother)</div>' : ''}</div>
-    <div class="row">${field('Anniversary', inp(''))}${field('Anniversary budget', inp('', 'none'))}</div>
-    <div class="field"><label>Holidays</label><div class="chips">${['Christmas', 'Hanukkah', 'Diwali', 'Lunar New Year', 'Eid al-Fitr', 'Valentine’s Day', 'Mother’s Day', 'Father’s Day'].map((h) => `<button class="chip ${(x.dates || '').includes(h) ? 'on' : ''}" data-act="switch">${h}</button>`).join('')}<button class="chip" data-act="toast" data-v="Custom occasion added (mock)">+ Custom</button></div></div>
-    <div class="row">${field('Yearly gift budget', inp(x.budget && !x.perOccasion ? String(x.budget) : '', 'none'))}${field('Remind me', sel(['7 days before', '14 days before', '30 days before'], '14 days before'))}</div>
-    <div class="small dim" style="margin-bottom:6px">Or a budget per occasion:</div>
-    <div class="row">${['Birthday', ...((x.dates || '').includes('Wedding anniversary') ? ['Wedding anniversary'] : [])].map((o) => field(`${o} budget`, inp(occBudget(x, o), 'none'))).join('')}${heldHolidays(x).length ? field('Holiday budgets', `<div class="row" style="gap:8px">${heldHolidays(x).map((h) => `<label class="small dim" style="flex:1">${h}${inp(occBudget(x, h), 'none').replace('<input', `<input aria-label="${h} budget"`)}</label>`).join('')}</div>`) : ''}</div>
-    ${field('Notes', `<textarea class="in" rows="3">${x.id === 'lisa' ? 'Loves drawing and horses. Shoe size 1. Already has the LEGO castle.' : ''}</textarea>`)}`, ok: 'Save', note: x.name ? `<button class="btn" data-act="dlg" data-v="shareGiftPlan">${icon('share')} Share</button> <button class="btn danger" data-act="confirm" data-v="Delete the plan?||Plan deleted (mock)">Delete Plan</button> <button class="btn danger" data-act="confirm" data-v="Delete ${x.name} for everyone?||${x.name} deleted (mock)">Delete Person</button>` : '' };
+    <div class="small">${x.rel ? `<b>${x.rel.split(' ·')[0]}</b> to you. ` : ''}<a data-act="dlg" data-v="relationship">Add a Relationship</a></div>${fam ? `<div class="small dim" style="margin-top:6px">${x.first}’s family and friends: ${fam}</div>` : ''}`,
+  ok: 'Save', note: x.name ? `<button class="btn danger" data-act="confirm" data-v="Delete ${x.name} for everyone?||${x.name} deleted (mock)">Delete Person</button>` : '' };
 };
-// S7.7.1, S12.15.4: an occasion taken away while a gift is planned for it asks first.
-DIALOGS.personAsks = () => { const d = DIALOGS.person({ who: 'lisa' }); return { ...d, body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks one thing first:<ol class="asks"><li>1 gift is planned for Graduation: it becomes an idea, with no occasion.</li></ol></div></div>${d.body}`, ok: 'Save Anyway' }; };
-DIALOGS.personDuplicate = () => ({ title: 'New Gift Plan', body: `${field('Name', inp('Dana Whitfield'))}
+DIALOGS.personDuplicate = () => ({ title: 'New Person', body: `${field('Name', inp('Dana Whitfield'))}
   <div class="notice">${icon('info')}<div><b>Dana Whitfield is already here</b>, kept private by ${state.user === 'john' ? 'Jane' : 'John'} Doe.</div></div>
   <div class="row mt">${field('Birth year', inp(''))}</div>`,
   ok: 'Ask to Share', note: '<a data-act="toast" data-v="Added as a different person (mock)">A Different Person</a>' });
 DIALOGS.relationship = () => ({ title: 'Add a Relationship', body: `<div class="row">${field('Person', sel(['Jane Doe (you)'], 'Jane Doe (you)'))}${field('Is the', sel(['Spouse of', 'Couple with', 'Parent of', 'Child of', 'Friend of', 'Colleague of', 'Family of'], 'Spouse of'))}${field('Other person', sel(['John Doe', 'Lisa Doe', 'Bart Doe', 'Candace Doe', 'Jeremy Doe', 'John Smith'], 'John Doe'))}</div>
   <div class="row">${field('From', inp('2009-06-14', '', 'date'))}${field('To', inp('', 'still holds'))}${field('Label', inp(''))}</div>`, ok: 'Add' });
+// A gift plan (S7.7): one occasion and its date, its receivers and givers, its budget per year and
+// per receiver, its lead time and notes, and the people on linked servers who may read it.
+const HOLIDAYS = ['Christmas', 'Hanukkah', 'Diwali', 'Lunar New Year', 'Eid al-Fitr', 'Valentine’s Day', 'Mother’s Day', 'Father’s Day', 'Thanksgiving'];
+const PLAN_DATES = { Birthday: (p) => `${(personById(p.recv[0]).born || '').replace(/, \d{4}$/, '')}, ${personById(p.recv[0]).first}’s birthday`, 'Wedding anniversary': () => 'Nov 2, from their marriage in 1981', Holiday: (p) => (/\d{4}/.test(p.date) ? p.date : `${p.date}, ${state.year}`) };
+const offX = (html, name, why) => html.replace(`data-act="tag-x" aria-label="Remove ${name}" title="Remove ${name}"`, `aria-disabled="true" aria-label="Remove ${name}" title="${esc(why)}" aria-description="${esc(why)}"`);
+function planDialog(p, o = {}) {
+  const giverChips = p.givers.map((g) => giverLabel(p, g));
+  let givers = tagBox(giverChips, 'ex: Household', o.giver || {});
+  // S7.7.5: the last giver can't leave.
+  if (giverChips.length === 1 && !p.givers[0].startsWith('g:')) givers = offX(givers, giverChips[0], 'The last giver can’t leave: add another giver first.');
+  const occ = `<div class="seg">${['Birthday', 'Wedding anniversary', 'Holiday', 'Custom'].map((l) => `<button class="${l === p.kind ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`;
+  const when = p.kind === 'Custom'
+    ? `<div class="row">${field('Occasion name', inp(p.occ, 'ex: Graduation'))}${field('Date', inp(p.md || '', 'ex: Jun 5'))}${field('Year it began', inp(p.since || '', 'not known'))}</div>`
+    : `<div class="row">${p.kind === 'Holiday' ? field('Holiday', sel(HOLIDAYS, p.occ)) : ''}<div class="field"><label>Date</label>${readVal(PLAN_DATES[p.kind](p))}</div></div>`;
+  const per = p.recv.length > 1 ? `<div class="field"><label>Budget per receiver</label><table class="t"><tbody>${p.recv.map((r) => `<tr><td>${esc(personById(r).name)}</td><td class="num" style="width:160px">${inp(p.per[r] ? String(p.per[r]) : '', 'none', 'money').replace('<input', `<input aria-label="${esc(personById(r).name)}’s budget"`)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const readers = tagBox(p.readers.map((n) => `${n} · doe-parents`), 'ex: Candace Doe', o.reader || {}).replace('<input type="text"', '<input type="text" id="f-linked-readers" aria-label="Linked readers"');
+  const line = o.giftsLine ? `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>Household</b> budget has its own Gifts line.<label class="list-item" style="cursor:pointer;padding:6px 0 0;border:0"><input type="checkbox" checked> <span class="grow">Take it out, so your gift plans set it from October</span></label></div></div>` : '';
+  return { title: o.title || p.name, body: `${line}${field('Occasion', occ)}${when}
+    ${field('Receivers', tagBox(p.recv.map((r) => personById(r).name), 'ex: Lisa Doe', o.recvBox || {}))}
+    ${field('Givers', givers)}
+    <div class="row">${field('Budget', inp(p.budget ? String(p.budget) : '', 'none', 'money'))}${field('Remind us', sel(['7 days before', '14 days before', '30 days before'], '14 days before'))}</div>
+    ${per}${field('Notes', `<textarea class="in" rows="2">${esc(p.notes || '')}</textarea>`)}
+    <h4 style="margin:14px 0 6px">Linked Readers</h4><div class="field">${readers}</div>
+    <div class="list-item"><span class="grow">Include receipts</span>${sw(!!p.receipts)}</div>`,
+  ok: 'Save', note: o.title ? '' : `<button class="btn danger" data-act="dlgover" data-v="giftPlanDelete" data-plan="${p.id}">Delete Plan</button>` };
+}
+DIALOGS.giftPlan = (d) => planDialog(planById(d.plan || 'xmas-ej'));
+DIALOGS.giftPlanBirthday = () => planDialog(planById('john-bday'));
+DIALOGS.giftPlanWedding = () => ({ ...planDialog(planById('cj-anniv'), { reader: { typed: 'Candace Doe', bad: 'Candace Doe receives in this plan, so she can’t read it.' } }), after: (sc) => { sc.querySelector('.body').scrollTop = 1e6; } });
+DIALOGS.giftPlanRefused = () => planDialog(planById('bart-bday'), { giver: { typed: 'Bart Doe', bad: 'Bart Doe receives in this plan, so he can’t give in it.' } });
+DIALOGS.giftPlanNew = () => planDialog({ id: 'new', kind: 'Custom', occ: 'Graduation', md: 'Jun 5', since: '2027', name: 'Graduation: Bart', recv: ['bart'], givers: [state.user], budget: 300, per: {}, readers: [] }, { title: 'New Gift Plan' });
+DIALOGS.giftPlanGiftsLine = () => planDialog({ id: 'new', kind: 'Holiday', occ: 'Mother’s Day', date: 'Sun May 9, 2027', name: 'Mother’s Day: Candace', recv: ['parents'], givers: ['jane', 'john'], budget: 50, per: {}, readers: [] }, { title: 'New Gift Plan', giftsLine: true });
+DIALOGS.giftPlanDelete = (d) => { const p = planById(d.plan || 'xmas-ej'), n = GIFTS.filter((g) => g.plan === p.id).length; return { title: `Delete ${p.name}?`, body: `<p style="margin-top:0">Its ${n} gift${n === 1 ? '' : 's'} go${n === 1 ? 'es' : ''} with it, for every giver.</p>`, ok: 'Delete Plan', danger: true, after: (sc) => (sc.dataset.done = `${p.name} deleted (mock)`) }; };
+// A gift (S7.8.1): within a plan (for its receivers, on its occasion, seen by its givers) or
+// direct (any people and occasion, its maker's alone). Only its maker takes it out of its plan.
+const GIFT_OCCASIONS = ['None', 'Birthday', 'Wedding anniversary', ...HOLIDAYS, 'Easter', 'A named occasion…'];
+const offSel = (html, why) => html.replace('<select class="in"', `<select class="in" aria-disabled="true" title="${esc(why)}" aria-description="${esc(why)}"`);
 DIALOGS.gift = (d) => {
-  const x = personById(d.who);
-  return { title: 'Gift', body: `<div class="row">${field('For', x && x.deleted ? inp(x.name + ' (deleted)') : tagBox([x ? x.name : 'Lisa Doe']))}${field('Occasion', sel(['Birthday 2026', 'Christmas 2025', 'Christmas 2026', 'Anniversary 2026', 'Diwali 2026', 'No date (an idea)'], x && x.deleted ? 'Christmas 2025' : x && x.next.startsWith('Anniversary') ? 'Anniversary 2026' : 'Birthday 2026'))}</div>
-    ${field('Description', inp(x && x.id === 'lisa' ? 'Watercolour set' : ''))}
-    <div class="field"><label>Status</label><div class="seg">${['Idea', 'Planned', 'Bought', 'Given', 'Received'].map((l) => `<button class="${l === 'Planned' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div></div>
-    <div class="row">${field('Cost', inp(x && x.id === 'lisa' ? '35.00' : ''))}${field('Paid with', sel(['Not bought yet', 'Blue Cash Preferred · Oct 9 · Michaels −$35.00', 'Type the amount'], 'Not bought yet'))}</div>
+  const g = d.g != null && d.g !== '' ? GIFTS[+d.g] : null;
+  if (g && g.status === 'received') return DIALOGS.giftReceived(d);
+  const p = d.into ? planById(d.into) : g && g.plan ? planById(g.plan) : d.plan ? planById(d.plan) : null;
+  const maker = g ? g.by : state.user, locked = g && g.plan && maker !== state.user;
+  const planSel = sel(['None: a direct gift', ...myPlans().filter((x) => !x.past || x === p).map((x) => x.name)], p ? p.name : 'None: a direct gift');
+  // S7.8.1: putting a gift into a plan says who will see it.
+  const into = p && !locked && (d.into || !g) ? `The plan’s givers (${giverUsers(p).map((u) => USERS[u].name).join(', ')}) will see it.` : '';
+  const who = g ? g.who : p ? [p.recv[0]] : ['lisa'];
+  const st = g ? g.status : 'planned';
+  return { title: g ? 'Gift' : 'New Gift', body: `${field('Plan', locked ? offSel(planSel, `Only ${USERS[maker].name}, who made it, takes it out of its plan.`) : planSel, into)}
+    <div class="row">${field('For', tagBox(who.map((w) => personById(w).name + (personById(w).deleted ? ' (deleted)' : ''))))}${p ? `<div class="field"><label>Occasion</label>${readVal(p.occ)}</div>` : field('Occasion', sel(GIFT_OCCASIONS, g && g.occ ? g.occ : 'Birthday'))}</div>
+    <div class="row">${field('Description', inp(g ? g.what : ''))}${field('Year', inp(g && g.year ? String(g.year) : d.g != null || d.into ? '' : String(state.year), 'none: an idea'))}</div>
+    <div class="field"><label>Status</label><div class="seg">${['Idea', 'Planned', 'Bought', 'Given', 'Received'].map((l) => (l === 'Received' && p ? `<button aria-disabled="true" title="Only a direct gift is received." aria-description="Only a direct gift is received.">${l}</button>` : `<button class="${l.toLowerCase() === st ? 'on' : ''}" data-act="seg">${l}</button>`)).join('')}</div></div>
+    <div class="row">${field('Cost', inp(g && g.amt ? g.amt.toFixed(2) : '', '', 'money'))}${field('Paid with', sel(['Not bought yet', 'Blue Cash Preferred · Oct 9 · Michaels −$45.00', 'Type the amount'], g && g.status === 'bought' ? 'Blue Cash Preferred · Oct 9 · Michaels −$45.00' : 'Not bought yet'))}</div>
     <div class="list-item"><span class="grow">Given in money</span>${sw(false)}</div>
     ${field('Where bought', inp(''))}${field('Notes', '<textarea class="in" rows="2"></textarea>')}
-    <div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach a Receipt</button></div>`, ok: 'Save' };
+    <div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach a Receipt</button></div>`, ok: 'Save',
+  note: g ? `<button class="btn danger" data-act="confirm" data-v="Delete “${esc(g.what)}”?||Gift deleted (mock)">Delete</button>` : '' };
+};
+const giftIdx = (what) => String(GIFTS.findIndex((g) => g.what === what));
+DIALOGS.giftInPlan = () => DIALOGS.gift({ g: giftIdx('Riding lessons'), into: 'lisa-bday' });
+DIALOGS.giftNotMaker = () => DIALOGS.gift({ g: giftIdx(state.user === 'john' ? 'Watercolour set' : 'LEGO Friends treehouse') });
+// S7.8.3: a received gift is always direct, with its receivers and the thank-you tick.
+DIALOGS.giftReceived = () => {
+  const g = GIFTS.find((x) => x.status === 'received');
+  return { title: 'Gift', body: `${field('Plan', offSel(sel(['None: a direct gift'], 'None: a direct gift'), 'A received gift is always direct.'))}
+    ${field('From', tagBox(g.who.map((w) => personById(w).name)))}<div class="row">${field('Occasion', sel(GIFT_OCCASIONS, g.occ))}${field('Year', inp(String(g.year), 'none'))}</div>
+    ${field('Description', inp(g.what))}
+    <div class="field"><label>Status</label><div class="seg">${['Idea', 'Planned', 'Bought', 'Given', 'Received'].map((l) => `<button class="${l === 'Received' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div></div>
+    <div class="field"><label for="f-receivers-received">Receivers</label>${tagBox(g.recv.map((u) => USERS[u].name)).replace('<input type="text"', '<input type="text" id="f-receivers-received"')}</div>
+    <div class="list-item"><span class="grow">Thank-you sent</span>${sw(!!g.thanks)}</div>
+    ${field('Notes', '<textarea class="in" rows="2">Candace’s apricot jam, two jars.</textarea>')}`, ok: 'Save',
+  note: `<button class="btn danger" data-act="confirm" data-v="Delete “${esc(g.what)}”?||Gift deleted (mock)">Delete</button>` };
 };
 DIALOGS.donation = () => { const amount = 5980; return { title: 'Record Donation', body: `<div class="row">${field('Organisation', sel(['American Red Cross', 'Greater Chicago Food Depository', 'St. Mark’s Parish', 'Doe Giving Fund (DAF)', 'Add an organisation…'], 'Doe Giving Fund (DAF)'))}${field('Date', inp('2026-10-11', '', 'date'))}</div>
     ${field('Type', sel(['Cash (card, cheque, transfer)', 'Goods (fair value)', 'Appreciated shares', 'QCD from an IRA', 'Contribution to a donor-advised fund', 'Grant from a donor-advised fund'], 'Appreciated shares'))}
@@ -3377,36 +3537,49 @@ const GUIDES = {
     <h2 id="h-where-it-s-kept">Where it’s kept</h2><p>A safe, a bank box, a room. Only you see it.</p>
     <h2 id="h-serial-or-certificate">Serial or certificate</h2><p>A serial number, grading certificate or registration.</p>
     <h2 id="h-notes">Notes</h2><p>Anything else worth keeping with it, in Markdown, up to 20,000 characters.</p>`,
-  gifts: `<h1>Gifts</h1><p>The people in your life, their birthdays, anniversaries and holidays, and the gifts you plan, buy and give. People are the household’s; your gift plans and gifts are yours alone unless you share a plan.</p>
-    <h2>Upcoming</h2><p>The next 60 days of occasions, with the budget and what’s planned. Those inside their reminder time are marked <i>soon</i> and also show on the Dashboard.</p>
-    <h2>The person</h2><p>Name, sex and birthday belong to the person, seen by the whole household unless its creator keeps it private. Once they sign in here, only they and an admin change them; until then, its creator or an admin. How they’re related to you is worked out from relationships. Gifts for someone who uses this server are never shown to them, even through a share.</p>
-    <h2>Join Them</h2><p>A user of a linked server is a person of their own here. When one has this person’s name, the plan offers <b>Join Them</b>: joined, that user is this person, which stays as private as it was.</p>
-    <h2 ${hid('Name')}>Name</h2><p>One person, once: a name already here shows that person instead. One kept private by someone else: <b>Ask to Share</b> asks them or an admin.</p>
+  gifts: `<h1>Gifts</h1><p>Gift plans, one for each occasion you give for, planned with their other givers; the household’s people; and the gifts you plan, buy, give and receive.</p>
+    <h2>Upcoming</h2><p>Each plan you give in whose date falls in the next 60 days: its budget, the gifts planned so far, and for each receiver what’s planned and what’s still missing. Inside its <b>Remind us</b> time it is marked <i>soon</i>, shows on its givers’ Dashboards and alerts each of them. Direct gifts, and people without a plan, raise nothing.</p>
+    <h2>Plans</h2><p>The gift plans you give in. Each is for one occasion: a Christmas plan, a birthday plan and an anniversary plan may name the same people, each with its own budget and gifts. A plan is named by its occasion and receivers, such as <i>Christmas: Emma and Jack</i>. A plan you receive in is never shown to you.</p>
+    <h2 ${hid('Past plans')}>Past plans</h2><p>Plans whose last receiver was deleted. They keep their gifts and history, and have no more dates.</p>
+    <h2>A plan’s page</h2><p>Its receivers with their relation to you, its givers and linked readers; its gifts by receiver; its spending per year against its budget, and each receiver’s against theirs; and its Activity: who made, changed, put in, took out or deleted what, and what it became, never the amounts. A plan’s Activity is seen by whoever gives in it when it’s read, and never by its receivers.</p>
+    <h2 ${hid('Occasion')}>Occasion</h2><p>A plan’s occasion sets its date. <b>Birthday</b>: one receiver, on their birthday. <b>Wedding anniversary</b>: a married couple, on the day their marriage began. <b>Holiday</b>: one from the list. <b>Custom</b>: anything else, such as a graduation, a housewarming or an anniversary other than a wedding. A birthday plan whose person has no birthday, or a wedding plan whose marriage has no start, has no date until it has one. Changing the occasion keeps the plan’s gifts. A gift in a plan has the plan’s occasion; a direct gift has any occasion, or none.</p>
+    <h2 ${hid('Holiday')}>Holiday</h2><p>Christmas, Hanukkah, Diwali, Lunar New Year, Eid al-Fitr, Valentine’s Day, Mother’s Day, Father’s Day or Thanksgiving, its date worked out each year, lunar ones among them.</p>
+    <h2 ${hid('Occasion name')}>Occasion name</h2><p>What a custom occasion is called.</p>
+    <h2 ${hid('Date')}>Date</h2><p>Only a custom occasion’s is typed: its month and day, 29 February among them. Every other date comes from the person, their marriage or the holiday table.</p>
+    <h2 ${hid('Year it began')}>Year it began</h2><p>When known, the occasion is no date of theirs before that year.</p>
+    <h2 ${hid('Receivers')}>Receivers</h2><p>Who the plan is for: one for a birthday, the couple for a wedding anniversary, one or more for any other occasion. Someone new here is added as a person first. A receiver with gifts in the plan can be taken away only once those gifts are for the others alone. A receiver who is deleted leaves the plan: their bought and given gifts stay, shown as <i>Lisa (deleted)</i>, and their ideas and planned gifts go.</p>
+    <h2 ${hid('Givers')}>Givers</h2><p>Users or groups here who plan it together, a group’s members while they’re in it. Every giver reads and changes the plan and its gifts, adds or removes givers, and may delete the plan. Whoever makes a plan is its first giver, and the last giver can’t leave. A receiver is never a giver: a receiver’s own user is refused, and a group holding a receiver counts only its other members, as its chip says. Givers take the place of sharing: a gift plan has no Share.</p>
+    <h2 ${hid('Budget')}>Budget</h2><p>What the givers mean to spend on the occasion in a year. A budget set in a year holds for the years after until it’s changed. The yearly <i>Gifts</i> line of your budgets is the budgets of the plans you give in: making a plan, when your active budget has a <i>Gifts</i> line of its own, asks whether to take it out, so your plans set it from that month.</p>
+    <h2 ${hid('Budget per receiver')}>Budget per receiver</h2><p>With several receivers, what is meant for each, within the plan’s budget. Spending shows against both.</p>
+    <h2 ${hid('Remind us')}>Remind us</h2><p>How far ahead the occasion reaches its givers’ Dashboards and alerts them.</p>
+    <h2 ${hid('Notes')}>Notes</h2><p>A plan’s: sizes, likes, what they already have, seen by its givers. A gift’s go with the gift.</p>
+    <h2 ${hid('Linked readers')}>Linked readers</h2><p>People on linked servers who may read the plan, never change it. It is sent to their server with its receivers and givers by name and its gifts, and reaches nobody else there. A linked user whose person is one of its receivers is refused.</p>
+    <h2 ${hid('Include receipts')}>Include receipts</h2><p>One tick for all the plan’s linked readers: its gifts’ receipts and documents go to their server only when it’s ticked. Off by default.</p>
+    <h2>Delete Plan</h2><p>Any giver may delete the plan. It asks first: its gifts are deleted with it, for every giver.</p>
+    <h2>People</h2><p>The household’s people. A person’s page holds their details, the plans you give in that they receive in, every idea you can see for them, and what was given to them over the years from every plan and direct gift you see, so nothing is given twice.</p>
+    <h2>The person</h2><p>Name, sex and birthday belong to the person, seen by the whole household unless its creator keeps it private. Once they sign in here, only they and an admin change them; until then, its creator or an admin. How they’re related to you is worked out from relationships.</p>
+    <h2>Join Them</h2><p>A user of a linked server is a person of their own here. When one has this person’s name, the person offers <b>Join Them</b>: joined, that user is this person, which stays as private as it was.</p>
+    <h2 ${hid('Name')}>Name</h2><p>The person’s name, as you know them. One person, once: a name already here shows that person instead. One kept private by someone else: <b>Ask to Share</b> asks them or an admin.</p>
     <h2 ${hid('Sex')}>Sex</h2><p>Chooses the words for the family tree: mother or father, niece or nephew.</p>
-    <h2 ${hid('Birthday')}>Birthday</h2><p>The year is optional; with it, the age shows.</p>
+    <h2 ${hid('Birthday')}>Birthday</h2><p>The year is optional; with it, the age shows. A birthday plan takes its date from here.</p>
     <h2 ${hid('Died on')}>Died on</h2><p>The day they died; empty while they live. A marriage or a couple holds through that day and ends after it; their gifts stay in your history. An admin records the death of someone who uses this server.</p>
     <h2 ${hid('Private')}>Private</h2><p>Listed only for you and whoever you share them with: nobody else is offered them for anything new. A gift, plan or 529 that already names them still shows their name, and nothing more of them. Only whoever added them makes them private, and never someone who uses this server.</p>
-    <h2>Delete Plan, Delete Person</h2><p>Delete plan removes your gift plan; the person stays. Delete person removes them for everyone, asking first: gifts bought, given or received stay in the history as <i>Lisa (deleted)</i>.</p>
     <h2 ${hid('Birth year')}>Birth year</h2><p>Tells two people with the same name apart: a different person with the same name is added once both have birth years, and they differ.</p>
-    <h2 ${hid('Anniversary')}>Anniversary</h2><p>Any anniversary other than a wedding: its date (a day its month has, 29 February among them) and what it is for. With the year it began, it’s one of their dates from that year on. A wedding anniversary comes from the marriage.</p>
-    <h2 ${hid('Anniversary budget')}>Anniversary budget</h2><p>What you mean to spend on the anniversary, shown with it in Upcoming. Counts in a year only without a yearly gift budget.</p>
-    <h2>A deleted person</h2><p>Gifts bought, given or received stay in the history and spending, marked <i>(deleted)</i>. Ideas and planned gifts for them alone go with them.</p>
-    <h2>Holidays</h2><p>Which holidays they get gifts for. Dates are worked out each year, including lunar ones such as Diwali and Lunar New Year.</p>
-    <h2 ${hid('Yearly gift budget')}>Yearly gift budget</h2><p>For all their occasions in a year. Left blank, the plan is budgeted per occasion instead: the year’s budget is the birthday’s, the wedding anniversary’s and each holiday’s and date’s together.</p>
-    <h2 ${hid('Birthday budget')}>Birthday budget</h2><p>What you mean to spend on their birthday, shown with it in Upcoming. Counts in a year only without a yearly gift budget.</p>
-    <h2 ${hid('Wedding anniversary budget')}>Wedding anniversary budget</h2><p>What you mean to spend on their wedding anniversary while they’re married, shown with it in Upcoming. Counts in a year only without a yearly gift budget.</p>
-    <h2 ${hid('Holiday budgets')}>Holiday budgets</h2><p>What you mean to spend on each holiday they get gifts for, shown with it in Upcoming. Counts in a year only without a yearly gift budget.</p>
-    <h2 ${hid('Remind me')}>Remind me</h2><p>How far ahead an occasion reaches the Dashboard.</p>
-    <h2 ${hid('Occasion')}>Occasion</h2><p>What the gift is for. <i>No date</i> keeps it as an idea.</p>
-    <h2>Status</h2><p><b>Idea</b>, <b>planned</b>, <b>bought</b>, <b>given</b>, or <b>received</b> for a gift to you, with a thank-you tick.</p>
+    <h2>Delete Person</h2><p>Removes them for everyone, asking first. They leave every plan’s receivers. Gifts bought, given or received stay in the history and spending as <i>Lisa (deleted)</i>; ideas and planned gifts for them alone go with them, and one for others too loses only them.</p>
+    <h2 ${hid('Plan')}>Plan</h2><p><b>None</b> makes a direct gift: for any people, on any occasion or none, seen only by you. A plan you give in makes it the plan’s: for its receivers alone, on its occasion, seen by its givers. Whoever made a gift may put it into a plan they give in, or take it out to none or another; nobody else can, and the server never moves a gift.</p>
+    <h2 ${hid('For')}>For</h2><p>Who the gift is for: within a plan, one or more of its receivers; a direct gift, any of your people. Type a name to list them and press Enter to add one.</p>
+    <h2 ${hid('From')}>From</h2><p>Whom a received gift came from.</p>
+    <h2 ${hid('Description')}>Description</h2><p>What it is.</p>
+    <h2 ${hid('Year')}>Year</h2><p>The year it’s for, from 1900 to a hundred years on. An idea has none; choosing a year makes it planned. A gift counts in its own year for everyone; linking its purchase offers the purchase’s year.</p>
+    <h2>Status</h2><p><b>Idea</b>, <b>planned</b>, <b>bought</b>, <b>given</b>, or <b>received</b> for a gift to you, which is always direct.</p>
+    <h2 id="h-receivers-received">Receivers of a received gift</h2><p>You, and any other users here who got it with you. Each of them sees it and ticks <b>Thank-you sent</b>; only whoever recorded it changes the rest.</p>
+    <h2>Thank-you sent</h2><p>Ticked once the thanks have gone. Only a received gift has it.</p>
+    <h2 ${hid('Cost')}>Cost</h2><p>What it cost, or will. Linked to its transaction when bought.</p>
     <h2 ${hid('Paid with')}>Paid with</h2><p>Link the transaction, so the cost is exact, or type it. One purchase can be split across several gifts.</p>
-    <blockquote>Cash and 529 gifts to one person over the annual exclusion are flagged in Taxes for Form 709.</blockquote>
-    <h2 id="h-name">Name</h2><p>The person’s name, as you know them.</p>
-    <h2 id="h-notes">Notes</h2><p>Sizes, likes, what they already have. Yours alone unless you share the plan.</p>
-    <h2 id="h-for">For</h2><p>Who the gift is for: one or more of your people. Type a name to list them and press Enter to add one; people are added on their own gift plans.</p>
-    <h2 id="h-description">Description</h2><p>What it is.</p>
-    <h2 id="h-cost">Cost</h2><p>What it cost, or will. Linked to its transaction when bought.</p>
-    <h2 id="h-where-bought">Where bought</h2><p>A shop or a link.</p><h2>Given in money</h2><p>A gift of cash or a cheque. Money given to one person in a year, with your 529 contributions for them, above the annual gift exclusion is flagged for Form 709.</p>`,
+    <h2 ${hid('Where bought')}>Where bought</h2><p>A shop or a link.</p>
+    <h2>Given in money</h2><p>A gift of cash or a cheque.</p>
+    <h2>Spending</h2><p>Per year: by person, everyone spent on with a row; by occasion; and by year.</p>
+    <blockquote>Cash and 529 gifts you give one person in a year, across plans and direct gifts, over the annual exclusion are flagged in Taxes for Form 709.</blockquote>`,
   giving: `<h1>Giving</h1><p>Charitable donations against a target you set as a percentage of income, by organisation, cause and type, with the acknowledgements the tax rules need.</p>
     <h2 ${hid('plan')}>Plan</h2><p>Shown when someone shares their giving plan for the year with you: <b>Mine</b> shows your own giving and plan, which you may keep in any year; their name shows theirs. A donation or organisation you add goes into the plan shown; into one shared with you to read, you can’t add.</p>
     <h2>Donations</h2><p>Donations come from spending in a category tagged charitable (Giving and its sub-categories, or any other given the tag; a split transaction’s charitable parts each on its own), or are recorded here. A grant from a donor-advised fund is marked <i>grant</i>: its money was deducted when it went into the fund, so it isn’t deducted again.</p>
@@ -3805,7 +3978,7 @@ const GUIDES = {
     <h2 id="h-listener">Listener</h2><p>How the server listens, set in <code>moolakata.toml</code> and shown read only: its mode and port. In <code>proxy</code> mode it names the proxies whose forwarded addresses it believes: each proxy’s own address, never a whole range. In <code>tls</code> mode it says whose certificate it serves: one given in <code>[tls]</code> (on TrueNAS, one from System › Certificates), or its own, self-signed, which is for trying MoolaKata out. Browsers warn about its own, and anyone with a copy of the data directory holds its key, so a server people rely on is given a certificate or runs behind a reverse proxy. A renewed certificate is read at the next start, and the server starts locked.</p>`,
   linked: `<h1>Linked Household</h1><p>What another household shares with you, in a window of its own. Everything here is read only, shown by their own MoolaKata release as their server shows it, and never mixed with your own accounts or totals.</p>
     <h2 id="h-access-key">Access Key</h2><p>What another household shares with you is kept encrypted on this server; to open it, enter its 12 words, kept in your household’s password manager, separated by spaces. Whoever opens it first enters them; it then stays open for everyone it shares with until nobody has viewed it for an hour. Each word is recognised by its first four letters.</p>
-    <h2>Who sees what</h2><p>The owner on the other server chooses who here sees each item. Once it’s open, you see only what is shared with you: a portfolio’s accounts that aren’t shared with you are hidden and left out of its value, positions show only the investing accounts shared with you, and a budget is worked out on their server from accounts that may not be shared with you. Gifts they plan for you are never sent to this server.</p>
+    <h2>Who sees what</h2><p>The owner on the other server chooses who here sees each item, and a gift plan’s givers name its readers. Once it’s open, you see only what is shared with you: a portfolio’s accounts that aren’t shared with you are hidden and left out of its value, positions show only the investing accounts shared with you, and a budget is worked out on their server from accounts that may not be shared with you. Gifts they plan for you are never sent to this server.</p>
     <h2>Projections</h2><p>The projections shared with you, each as its owner sees it: its tracking, its chart with the assumptions under it, and its answer, worked out on their server with their assumptions. A projection is a model, not a forecast.</p>
      <h2>Lock Now</h2><p>Locks the copy for everyone at once. It also locks after an hour unused and when the server restarts.</p>
     <h2 id="h-colour">Colour</h2><p>Tints this household’s window for you; other people choose their own. The name and avatar always come from their server.</p>
@@ -3850,7 +4023,7 @@ const GUIDES = {
     <h2 id="h-code-from-the-app">Code from the app</h2><p>The six digits the app shows. If they’re refused, check the phone’s clock is set automatically.</p>
     <h2 id="h-current-password">Current password</h2><p>Needed to change it.</p>
     <h2 id="h-new-password">New password</h2><p>At least the minimum length an admin sets. Common passwords are refused.</p>`,
-  share: `<h1>Share</h1><p>Give people, groups or people on linked servers access to this item. They see it in their lists. When someone loses access, it ends on their next request.</p><h2>Read</h2><p>They see everything about it and can’t change it.</p><h2>Write</h2><p>They can also change what it holds: add and import transactions, categorise, and attach receipts. They can’t delete it, share it on, or see its keys.</p><h2>Groups</h2><p>The same, for every member while they are in the group.</p><h2>What can be shared</h2><p>Accounts, portfolios, budgets, people with their gifts, giving plans, tax books and projections, each shared on its own.</p><h2 id="h-its-person">A gift plan’s person</h2><p>The person a gift plan is for never sees it, even when it is shared with them or with a group they’re in, so a surprise stays one. Everyone else it is shared with sees it.</p><h2>People on Linked Servers</h2><p>Read only, always. You choose the people; their server confirms who they are, keeps it encrypted, opened with that copy’s access key, and shows it in a window of its own.</p><h2>Include receipts</h2><p>Off by default. When on, the item’s files go to that server too, stored there as encrypted files. For an account: its receipts, their images and the text read from them. For a gift plan: its gifts’ receipts and documents. For a giving plan: its donations’ receipts. For a tax book: its documents’ files (a W-2, a 1099) and the text read from them.</p>
+  share: `<h1>Share</h1><p>Give people, groups or people on linked servers access to this item. They see it in their lists. When someone loses access, it ends on their next request.</p><h2>Read</h2><p>They see everything about it and can’t change it.</p><h2>Write</h2><p>They can also change what it holds: add and import transactions, categorise, and attach receipts. They can’t delete it, share it on, or see its keys.</p><h2>Groups</h2><p>The same, for every member while they are in the group.</p><h2>What can be shared</h2><p>Accounts, portfolios, budgets, people, giving plans, tax books and projections, each shared on its own. A gift plan isn’t shared: its givers plan it together, and it names its own linked readers.</p><h2>People on Linked Servers</h2><p>Read only, always. You choose the people; their server confirms who they are, keeps it encrypted, opened with that copy’s access key, and shows it in a window of its own.</p><h2>Include receipts</h2><p>Off by default. When on, the item’s files go to that server too, stored there as encrypted files. For an account: its receipts, their images and the text read from them. For a giving plan: its donations’ receipts. For a tax book: its documents’ files (a W-2, a 1099) and the text read from them.</p>
     <h2>Sharing a portfolio</h2><p>People see only the accounts in it that are shared with them; the rest are hidden and left out of its value. The dialog names them and offers to share them too, at Read, with the group or person the portfolio is shared with: a group’s members hold them while they are in it.</p><h2>A tax book</h2><p>The filers own it; give <b>Write</b> to someone who helps prepare the return: a helper can edit filings, attach documents and resolve issues.</p>`,
 };
 const HELP_ALIAS = {
@@ -3887,7 +4060,16 @@ const HELP_ALIAS = {
   brokerageStatement: 'account',
   category: 'budgets',
   personDuplicate: 'gifts',
-  personAsks: 'gifts',
+  giftPlan: 'gifts',
+  giftPlanBirthday: 'gifts',
+  giftPlanWedding: 'gifts',
+  giftPlanRefused: 'gifts',
+  giftPlanNew: 'gifts',
+  giftPlanGiftsLine: 'gifts',
+  giftPlanDelete: 'gifts',
+  giftInPlan: 'gifts',
+  giftNotMaker: 'gifts',
+  giftReceived: 'gifts',
   taxDocEdit: 'taxes',
   relationship: 'profile',
   prune: 'settings',
@@ -3933,7 +4115,6 @@ const HELP_ALIAS = {
   newToken: 'profile',
   tokenShown: 'profile',
   sharePortfolio: 'share',
-  shareGiftPlan: 'share',
   householdColour: 'linked',
   copyKey: 'settings',
   person: 'gifts',
@@ -4150,7 +4331,7 @@ function render() {
   }
   if (screen === 'linked') { renderLinked(); return; }
   const u = USERS[state.user];
-  const title = { dashboard: 'Dashboard', accounts: 'Accounts', account: `<span class="crumb">Accounts ›</span> ${esc(acctById(param).name)}`, transactions: 'Transactions', portfolios: param ? `<span class="crumb">Portfolios ›</span> Portfolio` : 'Portfolios', positions: 'Positions', budgets: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', watchlist: 'Watchlist', activity: 'Activity', alerts: 'Alerts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile' }[screen] || 'Not Found';
+  const title = { dashboard: 'Dashboard', accounts: 'Accounts', account: `<span class="crumb">Accounts ›</span> ${esc(acctById(param).name)}`, transactions: 'Transactions', portfolios: param ? `<span class="crumb">Portfolios ›</span> Portfolio` : 'Portfolios', positions: 'Positions', budgets: 'Budgets', projections: 'Projections', gifts: param === 'plan' ? `<span class="crumb">Gifts ›</span> ${esc(planById(route().sub).name)}` : param === 'person' ? `<span class="crumb">Gifts ›</span> ${esc((personById(route().sub) || PEOPLE[0]).name)}` : 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', watchlist: 'Watchlist', activity: 'Activity', alerts: 'Alerts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile' }[screen] || 'Not Found';
   const navActive = screen === 'account' ? 'accounts' : screen;
   const themeIcon = { dark: 'moon', light: 'bulb', system: 'palette' }[state.theme];
   const item = ([k, l, ic, badge]) => `<a class="nav-item ${navActive === k ? 'active' : ''}" data-go="${k}" title="${l}">${icon(ic)}<span class="nav-label">${l}</span>${badge === 'alerts' ? (state.alertsUnseen[state.user] ? `<span class="nav-badge" id="alerts-badge">${state.alertsUnseen[state.user]}</span>` : '') : badge ? `<span class="nav-badge">${badge}</span>` : ''}</a>`;
@@ -4207,7 +4388,7 @@ const PEER_SCREENS = {
     <div class="card kpi"><div class="label">Budget · October</div><div class="value">${money(3118, { cents: false })}</div><div class="delta dim">of ${money(4100, { cents: false })} available</div></div>
     <div class="card kpi"><div class="label">Giving ${state.year}</div><div class="value">${money(6400, { cents: false })}</div><div class="delta dim">71% of the ${money(9000, { cents: false })} target</div></div>
     <div class="card kpi"><div class="label">Next Occasion</div><div class="value" style="font-size:20px">Lisa’s birthday</div><div class="delta dim">Oct 20 · riding lessons bought</div></div></div>
-    <div class="card mt"><h3>Shared with You</h3>${[['account/mom', 'retirement', 'Mom’s Retirement', 'Account'], ['account/pchk', 'banking', 'Joint Checking', 'Account'], ['portfolios/ret', 'investing', 'Candace’s retirement', 'Portfolio'], ['projections/income', 'retirement', 'Retirement income', 'Projection'], ['budgets', 'banking', 'Household budget', 'Budget'], ['gifts', 'giving', 'Lisa Doe', 'Gift plan'], ['gifts', 'giving', 'Great-aunt June', 'Person'], ['giving', 'giving', 'Giving ' + state.year, 'Giving plan'], ['taxes', 'other', '2026 · Jeremy & Candace (joint)', 'Tax book']].map((r) => `<div class="list-item click" data-go="linked/${P.id}/${r[0]}"><div class="tile t-${r[1]}">${icon({ Account: 'bank', Portfolio: 'pie', Projection: 'trend', Budget: 'target', 'Gift plan': 'gift', 'Giving plan': 'heart', 'Tax book': 'tax' }[r[3]])}</div><div class="grow"><span class="row-name">${r[2]}</span><div class="row-more">${r[3]} · shared by Candace Doe</div></div><span style="display:inline-flex;transform:rotate(180deg)">${icon('chev')}</span></div>`).join('')}</div>`,
+    <div class="card mt"><h3>Shared with You</h3>${[['account/mom', 'retirement', 'Mom’s Retirement', 'Account'], ['account/pchk', 'banking', 'Joint Checking', 'Account'], ['portfolios/ret', 'investing', 'Candace’s retirement', 'Portfolio'], ['projections/income', 'retirement', 'Retirement income', 'Projection'], ['budgets', 'banking', 'Household budget', 'Budget'], ['gifts', 'giving', 'Lisa’s birthday', 'Gift plan'], ['gifts', 'giving', 'Great-aunt June', 'Person'], ['giving', 'giving', 'Giving ' + state.year, 'Giving plan'], ['taxes', 'other', '2026 · Jeremy & Candace (joint)', 'Tax book']].map((r) => `<div class="list-item click" data-go="linked/${P.id}/${r[0]}"><div class="tile t-${r[1]}">${icon({ Account: 'bank', Portfolio: 'pie', Projection: 'trend', Budget: 'target', 'Gift plan': 'gift', 'Giving plan': 'heart', 'Tax book': 'tax' }[r[3]])}</div><div class="grow"><span class="row-name">${r[2]}</span><div class="row-more">${r[3]} · ${r[3] === 'Gift plan' ? 'you a linked reader' : 'shared by Candace Doe'}</div></div><span style="display:inline-flex;transform:rotate(180deg)">${icon('chev')}</span></div>`).join('')}</div>`,
   accounts: (P) => `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><tbody>${PEER_ACCTS.map((a) => `<tr class="click" data-go="linked/${P.id}/account/${a.id}"><td><div class="acct-row"><div class="tile t-${a.group}">${icon(a.group === 'banking' ? 'bank' : 'trend')}</div><div><div class="name">${a.name}</div><div class="sub">${a.inst} · shared by Candace Doe</div></div></div></td><td class="num"><b>${money(a.bal)}</b><div class="small">${signed(a.chg)} <span class="dim">30d</span></div></td></tr>`).join('')}</tbody></table></div></div>`,
   account: (P, id) => { const a = PEER_ACCTS.find((x) => x.id === id) || PEER_ACCTS[0]; return `<div class="toolbar"><b style="font-size:16px">${a.name}</b><span class="small dim">${a.inst} · as of 41 min ago</span></div><div class="grid g-main"><div class="card"><h3>Balance</h3>${lineChart({ labels: MONTHS.slice(-12), series: [{ name: a.name, color: 'var(--c1)', values: walk(12, a.bal, 0.03, 0.01, a.id.length), tipfmt: (v) => '$' + nf0.format(v) }], h: 220 })}</div>
     <div class="card"><h3>${a.id === 'mom' ? 'Holdings' : 'Recent'}</h3>${a.id === 'mom' ? [['VTI', 'Total stock market', 247728], ['BND', 'Total bond market', 123864], ['VMFXX', 'Money market', 41288]].map((h) => `<div class="list-item"><div class="grow"><span class="row-name">${h[0]}</span><div class="row-more">${h[1]}</div></div>${money(h[2], { cents: false })}</div>`).join('') : PEER_TX.slice(0, 4).map((t) => `<div class="list-item"><div class="grow">${t[1]}<div class="small dim">${t[0]} · ${t[3]}</div></div>${signed(t[2])}</div>`).join('')}</div></div>`; },
@@ -4222,8 +4403,8 @@ const PEER_SCREENS = {
     if (t === 'Cash Flow') return `${head}<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Month</th><th class="num">In</th><th class="num">Out</th><th class="num">Net</th></tr></thead><tbody>${[['October', 5520, 3118], ['September', 5520, 3390], ['August', 5520, 3150]].map((m) => `<tr><td>${m[0]}</td><td class="num">${money(m[1], { cents: false })}</td><td class="num">${money(m[2], { cents: false })}</td><td class="num pos">${money(m[1] - m[2], { cents: false })}</td></tr>`).join('')}</tbody></table></div></div>`;
     if (t === 'Recurring') return `${head}<div class="card">${[['Social Security', 'monthly · 3rd', 3120], ['Vanguard IRA distribution', 'monthly · 1st', 2400], ['Duke Energy', 'monthly · about the 3rd', -188.4], ['St. Mark’s Parish', 'monthly · 6th', -250]].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">${r[1]}</div></div><span class="${r[2] < 0 ? '' : 'pos'}">${money(r[2])}</span></div>`).join('')}</div>`;
     return `${head}<div class="card"><h3>Household budget · October 2026<span class="spacer"></span><span class="small dim">shared by Candace Doe</span></h3>${PEER_BUDGET.map((b) => { const p = b[1] / b[2]; return `<div class="budget-row"><div>${b[0]}</div><div class="bar"><i class="${p > 0.9 ? 'warn' : ''}" style="width:${Math.min(p, 1) * 100}%"></i></div><div class="num small">${money(b[1])} <span class="dim">of ${money(b[2], { cents: false })}</span></div></div>`; }).join('')}</div>`; },
-  gifts: () => `<div class="card"><h3 data-help="people">People Shared with You</h3><div class="list-item"><div class="grow">Great-aunt June<div class="small dim">born Mar 14, 1941 · sister of Candace Doe</div></div></div></div><div class="card mt"><h3>Lisa Doe<span class="spacer"></span><span class="small dim">granddaughter · shared by Candace Doe</span></h3><div class="list-item"><span class="grow dim">Next</span>Birthday · Tue Oct 20 (turns 8)</div>
-    ${[['Birthday 2026', 'Riding lessons (4)', 'bought', 180], ['Christmas 2026', 'Art easel', 'idea', 95], ['Christmas 2025', 'Bike', 'given', 210]].map((g) => `<div class="list-item"><div class="grow">${g[1]}<div class="small dim">${g[0]}</div></div>${statusPill(g[2])} ${money(g[3])}</div>`).join('')}</div>`,
+  gifts: () => `<div class="card"><h3 data-help="people">People Shared with You</h3><div class="list-item"><div class="grow">Great-aunt June<div class="small dim">born Mar 14, 1941 · sister of Candace Doe</div></div></div></div><div class="card mt"><h3>Lisa’s birthday<span class="spacer"></span><span class="small dim">given by Candace Doe and Jeremy Doe · you a linked reader</span></h3><div class="list-item"><span class="grow dim">Next</span>Tue Oct 20 (turns 8)</div>
+    ${[['2026', 'Riding lessons (4)', 'bought', 180], ['An idea', 'Art easel', 'idea', 95], ['2025', 'Bike', 'given', 210]].map((g) => `<div class="list-item"><div class="grow">${g[1]}<div class="small dim">${g[0]}</div></div>${statusPill(g[2])} ${money(g[3])}</div>`).join('')}</div>`,
   giving: () => `<div class="grid g3"><div class="card kpi"><div class="label">Target ${state.year}</div><div class="value">${money(9000, { cents: false })}</div><div class="delta dim">6% of gross income</div></div><div class="card kpi"><div class="label">Given</div><div class="value">${money(6400, { cents: false })}</div><div class="delta dim">71%</div></div><div class="card kpi"><div class="label">On Pace</div><div class="value">${money(7000, { cents: false })}</div><div class="delta dim">by today</div></div></div>
     <div class="card mt" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Organisation</th><th>Type</th><th class="num">Amount</th></tr></thead><tbody>${PEER_DON.map((d) => `<tr><td class="dim">${d[0]}</td><td>${d[1]}</td><td class="small">${d[2]}</td><td class="num">${money(d[3])}</td></tr>`).join('')}</tbody></table></div></div>`,
   taxes: () => `<div class="toolbar"><b style="font-size:16px">2026 · Jeremy & Candace (joint)</b><span class="small dim">tax book · shared by Candace Doe</span></div><div class="grid g2"><div class="card"><h3>Filings</h3><div class="list-item"><div class="grow">Federal · Form 1040<div class="small dim">due Apr 15, 2027</div></div>${filingPill('not started')}</div><div class="list-item"><div class="grow">Ohio · IT 1040<div class="small dim">due Apr 15, 2027</div></div>${filingPill('not started')}</div></div>
@@ -4276,6 +4457,11 @@ const MOCK_SCREENS= [
   ['account/collect', 'Account · collectables'],
   ['account/house', 'Account · real estate'],
   ['gifts', 'Gifts'],
+  ['gifts/plans', 'Gifts › Plans (with Past Plans)'],
+  ['gifts/plan/xmas-ej', 'Gift plan page (two receivers, a group giver)'],
+  ['gifts/plan/lisa-bday', 'Gift plan page (birthday, a linked reader)'],
+  ['gifts/plan/xmas-joe', 'Gift plan page (past: its last receiver deleted)'],
+  ['gifts/person/lisa', 'Gifts › a person’s page'],
   ['giving', 'Giving'],
   ['linked/doe-parents', 'Linked household window'],
   ['linked/doe-parents/portfolios/ret', 'Linked household · portfolio'],
@@ -4416,7 +4602,6 @@ const MOCK_DIALOGS= [
   ['copyKey', 'Linked copy access key (admin)'],
   ['householdColour', 'Colour for a linked household'],
   ['sharePortfolio', 'Share a portfolio (some accounts hidden)'],
-  ['shareGiftPlan', 'Share a gift plan (never shown to its person)'],
   ['newProjection', 'New projection'],
   ['btcModels', 'Bitcoin models'],
   ['btcModelsNoPrice', 'Bitcoin models: no bitcoin price yet'],
@@ -4431,11 +4616,20 @@ const MOCK_DIALOGS= [
   ['makeActiveSavings', 'Make a savings target active (one on the same account)'],
   ['newToken', 'New access token (MCP)'],
   ['tokenShown', 'Access token, shown once'],
-  ['person', 'Gift plan (with its person)'],
-  ['personDuplicate', 'New gift plan: name already here'],
-  ['personAsks', 'A gift plan saved: an occasion with a gift taken away'],
+  ['person', 'Person (their own details and relationships)'],
+  ['personDuplicate', 'New person: name already here'],
+  ['giftPlan', 'Gift plan (holiday: two receivers, a group giver, a budget each)'],
+  ['giftPlanBirthday', 'Gift plan (birthday: a giver group holding its receiver)'],
+  ['giftPlanWedding', 'Gift plan (wedding anniversary: a receiver refused as a linked reader)'],
+  ['giftPlanRefused', 'Gift plan: a receiver’s own user chosen as a giver (refused)'],
+  ['giftPlanNew', 'New gift plan (custom occasion: its only giver can’t leave)'],
+  ['giftPlanGiftsLine', 'New gift plan: take the active budget’s own Gifts line out?'],
+  ['giftPlanDelete', 'Delete a gift plan (its gifts go with it)'],
   ['relationship', 'Add a relationship'],
-  ['gift', 'Gift'],
+  ['gift', 'Gift (direct: any people, any occasion)'],
+  ['giftInPlan', 'Gift put into a plan (its givers will see it)'],
+  ['giftNotMaker', 'Gift in a plan, made by another giver (Plan off)'],
+  ['giftReceived', 'Gift received (its receivers, thank-you sent)'],
   ['donation', 'Record donation (shares)'],
   ['givingPlan', 'Giving plan'],
   ['organisation', 'Add an organisation'],
@@ -4667,7 +4861,7 @@ document.addEventListener('click', (e) => {
     case 'as': state.user = v; state.signedOut = false; if (!USERS[v].admin && ['users', 'settings'].includes(route().screen)) go('dashboard'); render(); toast(`Signed in as ${USERS[v].name}`); break;
     case 'range': state.range = v; render(); break;
     case 'filter': state.filters[t.dataset.k] = v; render(); break;
-    case 'tab': if (t.dataset.k === 'txpage') { const to = v === 'Rules' ? 'transactions/rules' : v === 'Tags' ? 'transactions/tags' : 'transactions'; if (!ruleAsk(to)) ruleGoNow(to); break; } state.tabs[t.dataset.k] = v; render(); break;
+    case 'tab': if (t.dataset.k === 'giftsAt') { state.tabs.gifts = v; go('gifts'); break; } if (t.dataset.k === 'txpage') { const to = v === 'Rules' ? 'transactions/rules' : v === 'Tags' ? 'transactions/tags' : 'transactions'; if (!ruleAsk(to)) ruleGoNow(to); break; } state.tabs[t.dataset.k] = v; render(); break;
     case 'rulego': if (!ruleAsk(v)) ruleGoNow(v); break;
     case 'rulediscard': { const [, , pick] = hashNow().split('/'); ruleGoNow(pick === 'new' ? 'transactions/rules' : `transactions/rules/${pick}`); break; }
     case 'rulesave': { const to = ruleSave(); if (to) ruleGoNow(to); break; }
