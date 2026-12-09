@@ -8,7 +8,7 @@ import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useDialogGuide } from '../components/help.js';
-import { openDialog } from '../kit/dialog.js';
+import { Dialog, openDialog } from '../kit/dialog.js';
 import { Field, Input, Seg, Select, Switch } from '../kit/fields.js';
 import { Reads } from '../components/reads.js';
 import { Icon } from '../kit/icon.js';
@@ -314,6 +314,92 @@ export const personOf = (out) => {
   return made?.record?.id || made?.id || null;
 };
 
+/**
+ * New Person… over the plan's dialog (S12.15.7): a person the plan's draft makes, filled in
+ * here. **Done** keeps them in that draft, unsaved, and they are saved with the plan, or not;
+ * **Cancel** puts back what this changed. A name already here shows that person instead, to
+ * use them (S10.10.3). Closes with `{ id }` of the person kept, `{ use }` of the one already
+ * here, or nothing.
+ * @param {{ close: (v?: any) => void, draft: import('../app/draft.js').Draft }} p
+ */
+function NewPersonDialog({ close, draft }) {
+  useDialogGuide('dialog-person');
+  const [at] = useState(() => draft.mark());
+  const [who] = useState(() => draft.add(PersonRec));
+  const [clash, setClash] = useState(/** @type {any} */ (null));
+  const cancel = (/** @type {any} */ v) => {
+    draft.rollback(at);
+    close(v);
+  };
+  const done = async () => {
+    // One person, once: a name already here shows them, unless marked A Different Person.
+    if (!who.get('differentPerson') && who.get('name')?.trim()) {
+      const other = await api.get('/persons/clash', {
+        name: who.get('name'),
+        birthYear: who.get('birthYear') ?? '',
+      }).catch(() => null);
+      if (other) {
+        setClash(other);
+        return false;
+      }
+    }
+    close({ id: who.id });
+    return true;
+  };
+  const ask = useSubmit(async () => {
+    await api.post(`/persons/${clash.id}/ask-to-share`);
+    toast(`Asked ${clash.createdBy || 'an admin'} to share ${clash.name}`);
+    cancel(null);
+  });
+  const birthday = who.typed('birthday') ??
+    DAY.show(who.get('birthYear'), who.get('birthMonth'), who.get('birthDay'));
+  return html`
+    <${Dialog} title="New Person" close=${() => cancel(null)}
+      changed=${() => draft.changedSince(at)} save=${done}
+      onSubmit=${() => done()} footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button>
+        <button class="btn primary">Done</button>
+      `}>
+      <div class="row">
+        <${RecField} rec=${who} name="name" label="Name" onEdit=${() => setClash(null)} />
+        <${RecField} rec=${who} name="sex" label="Sex" options=${[
+          ['', 'Choose…'],
+          ['female', 'Female'],
+          ['male', 'Male'],
+        ]} />
+        <${Field} label="Birthday" error=${who.error('birthday')}
+          hint=${birthYearDiffers(clash, false, who.get('differentPerson'))
+            ? 'A birth year that differs from theirs.'
+            : null}>
+          <${Input} value=${birthday} placeholder="ex: 2018-10-20" onInput=${(
+            /** @type {string} */ v,
+          ) =>
+            who.inputAs('birthday', v, (t) => {
+              const r = DAY.read(t);
+              return 'error' in r ? r : { value: asFields(r.value, 'birth') };
+            })} />
+          </${Field}>
+        </div>
+        ${clash
+          ? html`
+            <div class="notice" role="status">
+              <${Icon} name="info" />
+              <div><b>${clash.name} is already here</b>${clash.visible
+                ? html`. <button type="button" class="btn sm" onClick=${() =>
+                  cancel({ use: clash.id })}>Use ${clash.name}</button>`
+                : html`
+                  ${''}, kept private by ${clash.createdBy || 'someone'}. <button
+                    type="button" class="btn sm" disabled=${ask.busy} onClick=${() =>
+                      ask.run().catch(() => {})}>Ask to Share</button>
+                `} <button type="button" class="btn sm" onClick=${() =>
+                who.set('differentPerson', true)}>A Different Person</button></div>
+            </div>
+          `
+          : null}
+      </${Dialog}>
+  `;
+}
+
 // ---------- a gift plan (S7.7) ----------
 
 /** A gift plan (S7.7.1): its occasion, the date of a custom one, its sets and its reminder. */
@@ -469,10 +555,15 @@ export function PlanDialog({ close, plan: row }) {
   const people = /** @type {any[]} */ (persons.data) || [];
   const receivers = /** @type {string[]} */ (plan?.get('receivers') || []);
   // Those the plan names whom the reader can't list are named by the plan (R3.14).
+  // Those New Person… added to this draft, saved with the plan (S12.15.7).
+  const added = /** @type {PersonRec[]} */ (
+    (draft?.records || []).filter((r) => r instanceof PersonRec)
+  );
   const personItems = [
     ...people.map((x) => ({ key: x.id, label: x.name })),
     ...(row?.people || []).filter((/** @type {any} */ x) => !people.some((y) => y.id === x.id))
       .map((/** @type {any} */ x) => ({ key: x.id, label: named(x) })),
+    ...added.map((r) => ({ key: r.id, label: r.get('name') })),
   ];
   const nameOf = (/** @type {string} */ id) => personItems.find((i) => i.key === id)?.label || id;
   /** The receivers chosen: each one added gets a budget of their own to fill in (S7.7.4). */
@@ -490,13 +581,17 @@ export function PlanDialog({ close, plan: row }) {
       const pid = b.get('personId');
       if (pid && !keys.includes(pid) && b.state === 'new' && !b.removed) draft.remove(b);
     }
+    // A person New Person… added is made only while they receive in it.
+    for (const r of added) {
+      if (keys.includes(r.id) && r.removed) draft.unremove(r);
+      else if (!keys.includes(r.id) && !r.removed) draft.remove(r);
+    }
   };
   const addPerson = async () => {
-    const out = await openDialog(PersonDialog, { person: null });
-    const id = personOf(out);
-    if (!id) return;
-    persons.reload();
-    if (!receivers.includes(id)) setReceivers([...receivers, id]);
+    if (!draft) return;
+    const out = await openDialog(NewPersonDialog, { draft });
+    const id = out?.use || out?.id;
+    if (id && !receivers.includes(id)) setReceivers([...receivers, id]);
   };
   const giverValue = [
     ...(plan?.get('givers') || []).map((/** @type {string} */ u) => 'u:' + u),

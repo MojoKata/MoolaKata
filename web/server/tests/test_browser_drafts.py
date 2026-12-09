@@ -693,8 +693,8 @@ def test_a_gift_plan_changed_keeps_its_gifts(browser, household):
 
 
 def test_a_new_gift_plan_for_a_new_person_added_over_it(browser, household):
-    """S12.15.7: New Person… opens the person's dialog over the plan's; saved, the person is
-    one of its receivers, and the plan saves with them."""
+    """S12.15.7: New Person… opens the person's dialog over the plan's; Done keeps them in the
+    plan's draft, unsaved, one of its receivers, and the plan's one Save makes both."""
     from playwright.sync_api import expect
 
     h = household
@@ -706,9 +706,11 @@ def test_a_new_gift_plan_for_a_new_person_added_over_it(browser, household):
     page.fill("#d1-f-name", "Leo Doe")
     page.select_option("#d1-f-sex", "male")
     page.fill("#d1-f-birthday", "2021-03-04")
-    page.locator(".dialog footer button.primary").last.click()
+    page.locator('.dialog footer button:text-is("Done")').click()
     wait(page, '.dialog .tag[aria-label="Leo Doe"]', problems)
     expect(page.locator(".dialog")).to_have_count(1)
+    names = [p["name"] for p in h.c.get("/ui/api/persons").json()["items"]]
+    assert "Leo Doe" not in names, "kept in the plan's draft, not saved"
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     leo = next(p for p in h.c.get("/ui/api/persons").json()["items"] if p["name"] == "Leo Doe")

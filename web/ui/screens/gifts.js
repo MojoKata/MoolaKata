@@ -4,6 +4,7 @@
 import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
+import { api } from '../api/client.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
@@ -255,8 +256,11 @@ function PlanPage({ id }) {
     acts.reload();
   };
   const edit = () =>
-    openDialog(PlanDialog, { plan: x }).then((out) => {
-      if (out === 'deleted') loc.route('/ui/gifts/plans');
+    openDialog(PlanDialog, { plan: x }).then(async (out) => {
+      // Deleted, or left by the reader (S7.7.5): it is no longer theirs to show.
+      const gone = out === 'deleted' ||
+        (!!out && !(await api.get(`/gift-plans/${id}`).then(() => true, () => false)));
+      if (gone) loc.route('/ui/gifts/plans');
       else reload();
     });
   const add = () => openDialog(GiftDialog, { start: within(x) }).then(reload);

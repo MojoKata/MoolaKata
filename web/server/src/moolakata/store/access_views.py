@@ -302,17 +302,29 @@ def _for_recipient(gift: str, user: str) -> str:
 
 
 def _gift() -> str:
-    """S7.8.5: its maker keeps it; a gift within a plan is held by the plan's givers and read by
-    its linked readers; a received one is read by its receivers. The person a gift is for never
-    sees it until it is received."""
+    """S7.8.5: a direct gift is its maker's; a gift within a plan is held by the plan's givers
+    and read by its linked readers, its maker among them only while they give in it; a
+    received one is read by its receivers. The person a gift is for never sees it until it is
+    received."""
     maker = (
         f"SELECT {_cols('g.id', 'g."ownerId"', '1', '1', '0', '0', '1')}\n"
         'FROM "GiftEffective" AS g\n'
         'JOIN "AccessUser" AS u ON u."userId" = g."ownerId" AND u.local\n'
-        f'WHERE NOT g."effectiveDeleted" AND {_for_recipient("g", "u")}'
+        'WHERE NOT g."effectiveDeleted" AND g."planId" IS NULL\n'
+        f"AND {_for_recipient('g', 'u')}"
     )
     planned = (
-        f"SELECT {_cols('g.id', 'a."userId"', 'a.writable', 'a.writable', '0', '0', '0')}\n"
+        f"SELECT {
+            _cols(
+                'g.id',
+                'a."userId"',
+                'a.writable',
+                'a.writable',
+                '0',
+                '0',
+                'a."userId" = g."ownerId"',
+            )
+        }\n"
         'FROM "GiftEffective" AS g\n'
         'JOIN "GiftPlanAccess" AS a ON a."targetId" = g."planId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = a."userId"\n'

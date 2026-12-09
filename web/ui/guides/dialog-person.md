@@ -1,10 +1,11 @@
 # A Person
 
 One of the household's people: their own details and relationships. Gift plans name them as
-receivers.
+receivers. Added from a gift plan's **New Person…**, they are saved with the plan: **Done** keeps
+them in it, **Cancel** leaves them out.
 
-A user of a linked server is a person of their own here. When one has this person's name, the
-dialog offers **Join Them**: joined, that user is this person, which stays as private as it was.
+A user of a linked server is a person of their own here. When one has this person's name, the dialog
+offers **Join Them**: joined, that user is this person, which stays as private as it was.
 
 ## Name
 
@@ -18,29 +19,28 @@ Chooses the words for the family tree: mother or father, niece or nephew.
 
 ## Birthday
 
-Their birthday as `YYYY-MM-DD`, with the year if you know it (for their age): 2018-10-20; or
-without it: 10-20. A birthday plan takes its date from here.
+Their birthday as `YYYY-MM-DD`, with the year if you know it (for their age): 2018-10-20; or without
+it: 10-20. A birthday plan takes its date from here.
 
 ## Died on {#died-on}
 
 The day they died; empty while they live. A marriage or a couple holds through that day and ends
-after it, so a widow or widower shows in the family tree; their gifts stay in your history. An
-admin records the death of someone who uses this server.
+after it, so a widow or widower shows in the family tree; their gifts stay in your history. An admin
+records the death of someone who uses this server.
 
 ## Private
 
-Listed only for you and those you share them with: nobody else is offered them for anything new.
-A gift, plan or 529 that already names them still shows their name, and nothing more of them. Only
+Listed only for you and those you share them with: nobody else is offered them for anything new. A
+gift, plan or 529 that already names them still shows their name, and nothing more of them. Only
 whoever added them makes them private, and never someone who uses this server.
 
 ## Their relationships {#their-relationships}
 
-Their family and friends, entered and worked out, as of today. How they're related to you is
-worked out from relationships.
+Their family and friends, entered and worked out, as of today. How they're related to you is worked
+out from relationships.
 
 ## Delete Person
 
 Deletes them for everyone, asking first. They leave every plan's receivers. Gifts bought, given or
 received stay in the history and spending as _Lisa (deleted)_; ideas and planned gifts for them
-alone go with them, and one for others too loses only them. A user's own person isn't deleted
-here.
+alone go with them, and one for others too loses only them. A user's own person isn't deleted here.

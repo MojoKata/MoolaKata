@@ -153,6 +153,84 @@ def test_a_new_plan_for_a_holiday_is_made_with_its_budget_and_listed_on_plans(br
     page.close()
 
 
+def test_a_new_person_is_left_out_by_cancel_and_by_the_plan_discarded(browser, household):
+    """S12.15.7: New Person… fills in a person the plan's draft makes: Cancel takes them back
+    out; kept with Done, they go when the plan is discarded, so nobody is left behind."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/gifts/plans", 'button:has-text("New Gift Plan")')
+    page.click('button:has-text("New Gift Plan")')
+    wait(page, f"{SAVE}:enabled", problems)
+    page.click(f'{DIALOG} button:has-text("New Person")')
+    wait(page, "#d1-f-name", problems)
+    page.fill("#d1-f-name", "Vic Gifts")
+    page.locator(f'{DIALOG} footer button:text-is("Cancel")').last.click()
+    page.click('.dialog-ask-buttons button:has-text("Discard")')
+    expect(page.locator(DIALOG)).to_have_count(1)
+    expect(page.locator(f'{DIALOG} .tag[aria-label="Vic Gifts"]')).to_have_count(0)
+    page.click(f'{DIALOG} button:has-text("New Person")')
+    wait(page, "#d1-f-name", problems)
+    page.fill("#d1-f-name", "Vic Gifts")
+    page.select_option("#d1-f-sex", "male")
+    page.locator(f'{DIALOG} footer button:text-is("Done")').click()
+    wait(page, f'{DIALOG} .tag[aria-label="Vic Gifts"]', problems)
+    # Taken off the receivers, they aren't made; put back, they are again.
+    page.click(f'{DIALOG} button[aria-label="Remove Vic Gifts"]')
+    press_in_dialog(page, "Escape")
+    page.click('.dialog-ask-buttons button:has-text("Discard")')
+    wait(page, DIALOG, problems, state="detached")
+    names = [p["name"] for p in h.c.get("/ui/api/persons").json()["items"]]
+    assert "Vic Gifts" not in names
+    assert problems == []
+    page.close()
+
+
+def test_a_new_person_by_a_name_already_here_is_used_instead(browser, household):
+    """S10.10.3: Done on a name already here shows them; Use chooses them as a receiver."""
+    h = household
+    wes = made(make(h.c, "Persn", name="Wes Gifts", sex="male"))
+    page, problems = signed_in(browser, h, "/ui/gifts/plans", 'button:has-text("New Gift Plan")')
+    page.click('button:has-text("New Gift Plan")')
+    wait(page, f"{SAVE}:enabled", problems)
+    page.click(f'{DIALOG} button:has-text("New Person")')
+    wait(page, "#d1-f-name", problems)
+    page.fill("#d1-f-name", "Wes Gifts")
+    page.locator(f'{DIALOG} footer button:text-is("Done")').click()
+    wait(page, f'{DIALOG} .notice:has-text("Wes Gifts is already here")', problems)
+    page.click(f'{DIALOG} button:has-text("Use Wes Gifts")')
+    wait(page, f'{DIALOG} .tag[aria-label="Wes Gifts"]', problems)
+    page.click(SAVE)
+    wait(page, f'{SAVED_TOAST}:has-text("Gift plan made")', problems)
+    plans = h.c.get("/ui/api/gift-plans").json()["items"]
+    assert [x["receivers"] for x in plans if x["receivers"] == [wes["id"]]] == [[wes["id"]]]
+    assert [x["name"] for x in h.c.get("/ui/api/persons").json()["items"]].count("Wes Gifts") == 1
+    assert problems == []
+    page.close()
+
+
+def test_a_giver_leaving_with_gifts_of_their_own_is_asked_first(browser, household):
+    """S7.7.5: the admin takes herself off a plan she made a gift in: the save asks first,
+    naming it; Save anyway leaves the plan, and the gift with it."""
+    h = household
+    zed = join(h, "zedg", "Zed Gifts")
+    plan = made(make(h.c, "GfPln", name="Yan Gifts", sex="male", givers=[me(h.c), zed["id"]]))
+    made(make(h.c, "Gift", description="Kazoo", planId=plan["id"], people=plan["receivers"]))
+    page, problems = signed_in(browser, h, f"/ui/gifts/plans/{plan['id']}", "text=Kazoo")
+    page.get_by_role("button", name="Edit Plan").click()
+    wait(page, f"{SAVE}:enabled", problems)
+    page.click(f'{DIALOG} button[aria-label="Remove Admin"]')
+    page.click(SAVE)
+    wait(page, f'{DIALOG} .notice ol.asks li:has-text("Kazoo")', problems)
+    assert page.inner_text(SAVE) == "Save anyway"
+    page.click(SAVE)
+    wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+    page.wait_for_url("**/ui/gifts/plans")
+    assert h.c.get(f"/ui/api/gift-plans/{plan['id']}").status_code == 404
+    assert not [g for g in h.c.get("/ui/api/gifts").json()["items"] if g["description"] == "Kazoo"]
+    # The save that asked first is the answer the test brought about.
+    assert [p for p in problems if "409 for" not in p and "404 for" not in p] == []
+    page.close()
+
+
 def test_a_plan_whose_last_receiver_is_deleted_shows_under_past_plans(browser, household):
     h = household
     plan = made(make(h.c, "GfPln", name="Pip Gifts", sex="male"))

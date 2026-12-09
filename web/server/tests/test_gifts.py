@@ -197,19 +197,39 @@ def test_only_its_maker_takes_a_gift_out_of_its_plan(doe):
     assert gifts_of(doe.john) == [] and gifts_of(doe.jane) == ["Red kite"]
 
 
-def test_a_maker_who_leaves_a_plan_keeps_their_gift_in_it(doe):
-    """A gift's maker keeps it (S7.8.5): one who leaves the plan still reads and changes it,
-    for the plan's receivers alone, and its givers go on seeing it."""
+def test_a_giver_who_leaves_a_plan_loses_its_gifts_their_own_too_once_asked(doe):
+    """S7.8.5: access follows the plan: leaving it, John no longer sees its gifts, his own
+    among them; leaving asks first, naming his; one he took out of the plan first stays his,
+    a direct gift."""
+    from edits import asked
+
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
     gift(doe.john, planId=p["id"], people=[doe.lisa], description="Kite")
-    saved(change(doe.john, "GfPln", read(doe.john, p["id"]),
-                 givers={"add": [], "remove": [doe.john_id]}))  # fmt: skip
-    assert plans(doe.john) == []
-    [g] = doe.john.get("/ui/api/gifts").json()["items"]
-    g = saved(change(doe.john, "Gift", g, description="Box kite"))
-    assert gifts_of(doe.jane) == ["Box kite"]
-    r = change(doe.john, "Gift", g, people=[doe.lisa, doe.bart])
-    assert refused(r) == [("people", "not-a-receiver")]
+    gift(doe.john, planId=p["id"], people=[doe.lisa], description="Book")
+    gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Hers")
+    book = next(
+        g for g in doe.john.get("/ui/api/gifts").json()["items"] if g["description"] == "Book"
+    )
+    saved(change(doe.john, "Gift", book, planId=None))
+    leave = {"givers": {"add": [], "remove": [doe.john_id]}}
+    r = change(doe.john, "GfPln", read(doe.john, p["id"]), **leave)
+    assert asked(r) == ["leave-gifts"]
+    assert r.json()["asks"][0]["message"] == (
+        "This gift of yours stays with the plan, and you no longer see it: “Kite”. Take it "
+        "out of the plan first to keep it."
+    )
+    assert (
+        change(doe.john, "GfPln", read(doe.john, p["id"]), confirm=True, **leave).status_code == 200
+    )
+    assert plans(doe.john) == [] and gifts_of(doe.john) == ["Book"]
+    assert sorted(gifts_of(doe.jane)) == ["Hers", "Kite"]
+
+
+def test_a_giver_without_gifts_in_a_plan_leaves_it_unasked(doe):
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Hers")
+    r = change(doe.john, "GfPln", read(doe.john, p["id"]), givers=[doe.jane_id])
+    assert r.status_code == 200, r.text
 
 
 def test_a_giver_deletes_a_gift_in_the_plan_and_its_maker_a_direct_one(doe):

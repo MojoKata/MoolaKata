@@ -1,13 +1,13 @@
 # A Gift Plan
 
 A plan for one occasion, planned with its other givers: its receivers, budget, reminder and notes,
-and the people on linked servers who may read it. Givers take the place of sharing: a gift plan
-has no Share.
+and the people on linked servers who may read it. Givers take the place of sharing: a gift plan has
+no Share.
 
 ## Take it out
 
-When your active budget has its own _Gifts_ line, a new plan offers to take it out from this
-month, so the budgets of the plans you give in set it.
+When your active budget has its own _Gifts_ line, a new plan offers to take it out from this month,
+so the budgets of the plans you give in set it.
 
 ## Occasion
 
@@ -38,24 +38,26 @@ When known, the occasion is no date of theirs before that year.
 ## Receivers
 
 Who the plan is for: one for a birthday, the couple for a wedding anniversary, one or more for any
-other occasion. **New Person…** adds someone who isn't here yet. A receiver with gifts in the plan
-can be taken away only once those gifts are for the others alone. A receiver who is deleted leaves
-the plan: their bought and given gifts stay, shown as _Lisa (deleted)_, and their ideas and
-planned gifts go. A plan whose last receiver is deleted is a past plan.
+other occasion. **New Person…** adds someone who isn't here yet, saved with the plan: **Done** keeps
+them in it, and cancelling the plan leaves no one behind. A receiver with gifts in the plan can be
+taken away only once those gifts are for the others alone. A receiver who is deleted leaves the
+plan: their bought and given gifts stay, shown as _Lisa (deleted)_, and their ideas and planned
+gifts go. A plan whose last receiver is deleted is a past plan.
 
 ## Givers
 
-Users or groups here who plan it together, a group's members while they're in it. Every giver
-reads and changes the plan and its gifts, adds or removes givers, and may delete the plan. Whoever
-makes a plan is its first giver, and the last giver can't leave. A receiver is never a giver: a
-receiver's own user is refused, and a group holding a receiver counts only its other members, as
-its name says.
+Users or groups here who plan it together, a group's members while they're in it. Every giver reads
+and changes the plan and its gifts, adds or removes givers, and may delete the plan. Whoever makes a
+plan is its first giver, and the last giver can't leave. A giver who leaves loses the plan's gifts,
+their own among them: the save asks first, naming them, and a gift its maker takes out of the plan
+first stays theirs. A receiver is never a giver: a receiver's own user is refused, and a group
+holding a receiver counts only its other members, as its name says.
 
 ## Budget
 
-What the givers mean to spend on the occasion this year. A budget set in a year holds for the
-years after it until it's changed; blank, there is none from this year. The yearly _Gifts_ line of
-your budgets is the budgets of the plans you give in.
+What the givers mean to spend on the occasion this year. A budget set in a year holds for the years
+after it until it's changed; blank, there is none from this year. The yearly _Gifts_ line of your
+budgets is the budgets of the plans you give in.
 
 ## Remind us
 
@@ -73,9 +75,8 @@ Sizes, likes, what they already have, seen by its givers.
 
 ## Linked readers
 
-People on linked servers who may read the plan, never change it. It is sent to their server with
-its gifts, and reaches nobody else there. A linked user whose person is one of its receivers is
-refused.
+People on linked servers who may read the plan, never change it. It is sent to their server with its
+gifts, and reaches nobody else there. A linked user whose person is one of its receivers is refused.
 
 ## Include receipts
 

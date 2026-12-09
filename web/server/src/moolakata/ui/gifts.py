@@ -1043,11 +1043,15 @@ def _plan_current(ctx, gp: GiftPlan) -> dict:
 
 
 def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
-    """Any giver changes it, its givers among the rest; the last can't leave (S7.7.5)."""
+    """Any giver changes it, its givers among the rest; the last can't leave (S7.7.5). One who
+    leaves loses its gifts, their own among them, asked first: they may take theirs out of the
+    plan before (S7.8.1)."""
     s, c = ctx.s, ctx.caller
     was = _plan_current(ctx, gp)
     values = _plan_values(s, body)
     _plan_sets(ctx, body, was, gp.id)
+    if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
+        _ask_leaving(ctx, gp)
     for k, v in values.items():
         setattr(gp, k, v)
     _write_sets(s, gp.id, body, c.id)
@@ -1057,6 +1061,27 @@ def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
     if said:
         # The entry is the plan's, seen by its givers then: one who left still made it.
         _record(s, "gift-plan.changed", c, gp, _title_of(s, gp.id), changes=said)
+
+
+def _ask_leaving(ctx, gp: GiftPlan) -> None:
+    """A giver leaving a plan with gifts of their own in it is asked first, naming them: they
+    stay with the plan, and the leaver no longer sees them (S7.8.5)."""
+    mine = list(
+        ctx.s.scalars(
+            select(Gift.description)
+            .where(Gift.planId == gp.id, Gift.ownerId == ctx.caller.id, Gift.deleted == false())
+            .order_by(Gift.description)
+        )
+    )
+    if mine:
+        them = "them" if len(mine) > 1 else "it"
+        stay = "These gifts of yours stay" if len(mine) > 1 else "This gift of yours stays"
+        ctx.ask(
+            "leave-gifts",
+            f"{stay} with the plan, and you no longer see {them}: "
+            f"{gifts._and([f'“{d}”' for d in mine])}. Take {them} out of the plan first to "
+            f"keep {them}.",
+        )
 
 
 def _named_sets(s, values: dict) -> dict:
@@ -1328,7 +1353,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
         e.append(FieldError("link", "link-invalid", why))
     if body.planId:
         # Within a plan: for its receivers, its occasion the plan's, never received (S7.8.1).
-        x = _plan_for_gift(ctx, body.planId, g)
+        x = _plan_for_gift(ctx, body.planId)
         if body.occasion or body.occasionName:
             e.append(FieldError("occasion", "not-of-kind", "Its occasion is the plan's."))
         if body.status == "received":
@@ -1391,33 +1416,14 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     }
 
 
-def _plan_for_gift(ctx, plan_id: str, g: Gift | None) -> gifts.Plan:
-    """The plan a gift is made in or put into: one the caller gives in (S7.8.1). One it is in
-    already is read as it is, its gifts' rules checked as any giver's."""
+def _plan_for_gift(ctx, plan_id: str) -> gifts.Plan:
+    """The plan a gift is made in, put into or changed in: one the caller gives in (S7.8.1); a
+    local user reads only the plans they give in, and a gift's with them (S7.7.5)."""
     s, c = ctx.s, ctx.caller
-    if g is not None and g.planId == plan_id:
-        return (
-            gifts.plan_by_id(s, c.id, plan_id)
-            if _reads(s, c, plan_id)
-            else _plan_as_server(s, plan_id)
-        )
-    # A local user reads only the plans they give in (S7.7.5).
     perms = access.perms(s, GiftPlan, plan_id, c.id)
     if perms is None or not perms.writable:
         raise refuse("planId", "not-found", "No such gift plan.", 404)
     return gifts.plan_by_id(s, c.id, plan_id)
-
-
-def _reads(s, c: Caller, plan_id: str) -> bool:
-    return access.perms(s, GiftPlan, plan_id, c.id) is not None
-
-
-def _plan_as_server(s, plan_id: str) -> gifts.Plan:
-    """The plan of a gift its maker keeps after leaving the plan: its receivers, read as the
-    server, so the gift stays for them alone."""
-    with scoping.as_server(s, "the plan of a gift its maker keeps", False) as srv:
-        x = gifts._plans(srv, [(srv.get(GiftPlan, plan_id), access.READ)])[0]
-        return gifts.Plan(x.plan, access.READ, list(x.receivers))
 
 
 def _check_receivers(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> None:
