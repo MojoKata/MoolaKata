@@ -1,5 +1,6 @@
 """The Share dialog and a receiver's Count in my totals (requirements S10.4–S10.7)."""
 
+from functools import partial
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -254,7 +255,7 @@ def _linked(s, current) -> list[LinkedPeople]:
 def _owner_only(s, c: Caller, kind: str, item_id: str) -> None:
     """Whoever may share the item changes its sharing: its owner; a tax book's filers; whoever
     may change a person (S10.10.2)."""
-    access.need(s, access.entity_of(kind), item_id, c.id, "shareable", kind.replace("-", " "))
+    access.need(s, access.entity_of(kind), item_id, c.id, "shareable")
 
 
 @router.get("/shares/{kind}/{item_id}", response_model=ShareView)
@@ -321,13 +322,13 @@ def _grantee(s, c: Caller, body: ShareFields):
     return s.get(Group, g.id)
 
 
-def _reaches(ctx, grantee, receipts: bool) -> None:
+def _reaches(ctx, grantee) -> None:
     """More sent to a linked server: the password again (S13.7.2)."""
     if isinstance(grantee, User) and grantee.linkId:
         recent_auth(ctx.caller)
 
 
-def _told(ctx, kind: str, item_id: str, grantee) -> None:
+def _told(ctx, kind: str, grantee) -> None:
     """Who the change reaches is told once the save has committed (S12.6)."""
     users = ctx.notes.setdefault("share-told", {}).setdefault(kind, set())
     if isinstance(grantee, User):
@@ -359,8 +360,99 @@ def _given(ctx, row: ItemShare, verb: str, allow: str | None) -> None:
     )
 
 
-def _share_kind(kind: str, entity: type[ItemShare]) -> None:
-    """The save kind of one shareable kind's shares (S13.8.11): its own record and table."""
+# A shareable kind's grants, saved as records of their own (S13.8.11): each kind's save kind
+# (`_share_kind`) gives these its kind and its table.
+
+
+def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body) -> None:
+    s, c = ctx.s, ctx.caller
+    _owner_only(s, c, kind, body.targetId)
+    grantee = _grantee(s, c, body)
+    same = [
+        g
+        for g in sharing.grants(s, kind, body.targetId)
+        if (g.userId or g.groupId) == (body.userId or body.groupId)
+    ]
+    if same:
+        raise refuse(
+            "userId" if body.userId else "groupId",
+            "shared",
+            "It is shared with them: change what it allows.",
+            409,
+        )
+    _reaches(ctx, grantee)
+    row = entity(
+        id=record_id,
+        targetId=body.targetId,
+        accessClassId=sharing.class_of(body.allow),
+        userId=body.userId,
+        groupId=body.groupId,
+        createdById=c.id,
+        includeReceipts=body.includeReceipts and bool(body.userId),
+    )
+    s.add(row)
+    s.flush()
+    _given(ctx, row, "given", body.allow)
+    _told(ctx, kind, grantee)
+
+
+def _share_editable(kind: str, entity: type[ItemShare], ctx, record_id: str) -> ItemShare:
+    row = ctx.s.get(entity, record_id)
+    if row is None or row.deleted:
+        raise Problem(404, "not-found", "Not found")
+    _owner_only(ctx.s, ctx.caller, kind, row.targetId)
+    return row
+
+
+def _share_current(ctx, row: ItemShare) -> dict:
+    return {
+        "targetId": row.targetId,
+        "userId": row.userId,
+        "groupId": row.groupId,
+        "allow": sharing.allow_of(row),
+        "includeReceipts": row.includeReceipts,
+    }
+
+
+def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
+    was = _share_current(ctx, row)
+    fixed = [f for f in ("targetId", "userId", "groupId") if getattr(body, f) != was[f]]
+    if fixed:
+        raise refuse(fixed[0], "share-fixed", "A grant stays with its item and its grantee.")
+    grantee = _grantee(ctx.s, ctx.caller, body)
+    if body.includeReceipts and not row.includeReceipts:
+        _reaches(ctx, grantee)
+    row.includeReceipts = body.includeReceipts and bool(body.userId)
+    if body.allow != was["allow"]:
+        row.accessClassId = sharing.class_of(body.allow)
+        _given(ctx, row, "changed", body.allow)
+    _told(ctx, kind, grantee)
+
+
+def _share_delete(kind: str, ctx, row: ItemShare) -> None:
+    """Taken away: a receiver who no longer reaches an account loses their tags on it
+    (S10.4)."""
+    s = ctx.s
+    before = access.holders_of(s, access.entity_of(kind), row.targetId)
+    row.mark_deleted(ctx.caller.id)
+    s.flush()
+    after = access.holders_of(s, access.entity_of(kind), row.targetId)
+    if kind == "account":
+        for uid in [u for u in before if u not in after]:
+            sharing.drop_annotations(s, uid, row.targetId)
+    _given(ctx, row, "removed", None)
+    grantee = s.get(User, row.userId) if row.userId else s.get(Group, row.groupId)
+    _told(ctx, kind, grantee)
+
+
+def _share_read(entity: type[ItemShare], out: type[Model], ctx, record_id: str) -> Model:
+    row = ctx.s.get(entity, record_id)
+    return out(id=record_id, version=row.version, **_share_current(ctx, row))
+
+
+def _share_kind(kind: str, entity: type[ItemShare]) -> save.Kind:
+    """The save kind of one shareable kind's shares (S13.8.11): its own record and table, the
+    work above given its kind."""
     target = SHARES[kind].c.targetId.foreign_keys
     target_prefix = next(iter(target)).column.table.info["prefix"]
     name = entity.__name__
@@ -371,104 +463,21 @@ def _share_kind(kind: str, entity: type[ItemShare]) -> None:
         targetId=(IdOf(target_prefix), ...),
     )
     out = create_model(f"{name}Out", __base__=fields, id=(str, ...), version=(int, ...))
-
-    def create(ctx, record_id: str, body) -> None:
-        s, c = ctx.s, ctx.caller
-        _owner_only(s, c, kind, body.targetId)
-        grantee = _grantee(s, c, body)
-        same = [
-            g
-            for g in sharing.grants(s, kind, body.targetId)
-            if (g.userId or g.groupId) == (body.userId or body.groupId)
-        ]
-        if same:
-            raise refuse(
-                "userId" if body.userId else "groupId",
-                "shared",
-                "It is shared with them: change what it allows.",
-                409,
-            )
-        _reaches(ctx, grantee, body.includeReceipts)
-        row = entity(
-            id=record_id,
-            targetId=body.targetId,
-            accessClassId=sharing.class_of(body.allow),
-            userId=body.userId,
-            groupId=body.groupId,
-            createdById=c.id,
-            includeReceipts=body.includeReceipts and bool(body.userId),
-        )
-        s.add(row)
-        s.flush()
-        _given(ctx, row, "given", body.allow)
-        _told(ctx, kind, body.targetId, grantee)
-
-    def editable(ctx, record_id: str) -> ItemShare:
-        row = ctx.s.get(entity, record_id)
-        if row is None or row.deleted:
-            raise Problem(404, "not-found", "Not found")
-        _owner_only(ctx.s, ctx.caller, kind, row.targetId)
-        return row
-
-    def current(ctx, row: ItemShare) -> dict:
-        return {
-            "targetId": row.targetId,
-            "userId": row.userId,
-            "groupId": row.groupId,
-            "allow": sharing.allow_of(row),
-            "includeReceipts": row.includeReceipts,
-        }
-
-    def update(ctx, row: ItemShare, body) -> None:
-        was = current(ctx, row)
-        fixed = [f for f in ("targetId", "userId", "groupId") if getattr(body, f) != was[f]]
-        if fixed:
-            raise refuse(fixed[0], "share-fixed", "A grant stays with its item and its grantee.")
-        grantee = _grantee(ctx.s, ctx.caller, body)
-        if body.includeReceipts and not row.includeReceipts:
-            _reaches(ctx, grantee, True)
-        row.includeReceipts = body.includeReceipts and bool(body.userId)
-        if body.allow != was["allow"]:
-            row.accessClassId = sharing.class_of(body.allow)
-            _given(ctx, row, "changed", body.allow)
-        _told(ctx, kind, row.targetId, grantee)
-
-    def delete(ctx, row: ItemShare) -> None:
-        """Taken away: a receiver who no longer reaches an account loses their tags on it
-        (S10.4)."""
-        s = ctx.s
-        before = access.holders_of(s, access.entity_of(kind), row.targetId)
-        row.mark_deleted(ctx.caller.id)
-        s.flush()
-        after = access.holders_of(s, access.entity_of(kind), row.targetId)
-        if kind == "account":
-            for uid in [u for u in before if u not in after]:
-                sharing.drop_annotations(s, uid, row.targetId)
-        _given(ctx, row, "removed", None)
-        grantee = s.get(User, row.userId) if row.userId else s.get(Group, row.groupId)
-        _told(ctx, kind, row.targetId, grantee)
-
-    save.register(
-        save.Kind(
-            prefix=SHARES[kind].info["prefix"],
-            entity=entity,
-            fields=fields,
-            create=create,
-            editable=editable,
-            current=current,
-            update=update,
-            delete=delete,
-            read=lambda ctx, record_id: out(
-                id=record_id,
-                version=ctx.s.get(entity, record_id).version,
-                **current(ctx, ctx.s.get(entity, record_id)),
-            ),
-        )
+    return save.Kind(
+        prefix=SHARES[kind].info["prefix"],
+        entity=entity,
+        fields=fields,
+        create=partial(_share_create, kind, entity),
+        editable=partial(_share_editable, kind, entity),
+        current=_share_current,
+        update=partial(_share_update, kind),
+        delete=partial(_share_delete, kind),
+        read=partial(_share_read, entity, out),
     )
 
 
 for _kind, _entity in SHARE_ENTITIES.items():
-    _share_kind(_kind, _entity)
+    save.register(_share_kind(_kind, _entity))
 
 
 class CountedRecord(Model):

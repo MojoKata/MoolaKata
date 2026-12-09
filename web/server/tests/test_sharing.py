@@ -7,22 +7,6 @@ from edits import share as shared
 from test_accounts import add, new_account
 
 
-@pytest.fixture(autouse=True)
-def _share_kinds_built_here(monkeypatch):
-    """Each shareable kind's save kind built again for the test, in place of the one its
-    import built (S13.8.11): `_share_kind` runs at import, so a change to it is in force only
-    in a kind a test builds itself. The save reads its kinds at each save; the import's are
-    put back after."""
-    from moolakata.store.entities.sharing import SHARE_ENTITIES
-    from moolakata.store.tables.shares import SHARES
-    from moolakata.ui import save, sharing
-
-    for kind, entity in SHARE_ENTITIES.items():
-        prefix = SHARES[kind].info["prefix"]
-        monkeypatch.setitem(save.KINDS, prefix, save.KINDS[prefix])
-        sharing._share_kind(kind, entity)
-
-
 def share(c, kind, item, users=None, groups=None, too=False):
     """Shared as the dialog shares it; the shares as read after, with how many accounts
     Share these accounts too shared."""
@@ -697,6 +681,46 @@ def test_each_share_kinds_record_is_in_the_contract_with_its_items_prefix():
         "ProjectionShareRecord": ("PjShr", "Prjct", d),
         "TaxBookShareRecord": ("TbShr", "TaxBk", d),
     }
+
+
+def test_each_share_kinds_save_kind_works_on_its_own_kind_and_table():
+    """S13.8.11: each shareable kind's grants are a save kind of their own: its share table's
+    prefix and entity; a record named for its table, described as a grant, whose item is a
+    required id of the kind's own table; the save's work given that kind and table; and an
+    answer that is the record with its id and version."""
+    from moolakata.store.entities.sharing import SHARE_ENTITIES
+    from moolakata.ui import sharing as ui
+
+    prefixes = {"account": ("AcShr", "Acct"), "budget": ("BdShr", "Bdgt"),
+                "gift-plan": ("GpShr", "GfPln"), "giving-plan": ("GvShr", "GvPln"),
+                "person": ("PnShr", "Persn"), "portfolio": ("PfShr", "Portf"),
+                "projection": ("PjShr", "Prjct"), "tax-book": ("TbShr", "TaxBk")}  # fmt: skip
+    assert set(SHARE_ENTITIES) == set(prefixes)
+    for kind, entity in SHARE_ENTITIES.items():
+        k = ui._share_kind(kind, entity)
+        own, target = prefixes[kind]
+        assert (k.prefix, k.entity) == (own, entity)
+        assert k.fields.__name__ == f"{entity.__name__}Record"
+        assert issubclass(k.fields, ui.ShareFields)
+        assert k.fields.__doc__ == ui.ShareFields.__doc__
+        schema = k.fields.model_json_schema()
+        assert schema["properties"]["targetId"]["x-prefix"] == target
+        assert "targetId" in schema["required"]
+        work = [(f.func, f.args) for f in (k.create, k.editable, k.update, k.delete)]
+        assert work == [
+            (ui._share_create, (kind, entity)),
+            (ui._share_editable, (kind, entity)),
+            (ui._share_update, (kind,)),
+            (ui._share_delete, (kind,)),
+        ]
+        assert k.current is ui._share_current
+        assert k.read.func is ui._share_read
+        read_entity, out = k.read.args
+        assert read_entity is entity and out.__name__ == f"{entity.__name__}Out"
+        assert issubclass(out, k.fields)
+        own_fields = [(f, out.model_fields[f].annotation, out.model_fields[f].is_required())
+                      for f in ("id", "version")]  # fmt: skip
+        assert own_fields == [("id", str, True), ("version", int, True)]
 
 
 def test_taking_a_share_away_drops_only_the_tags_of_whoever_no_longer_reaches_it(
