@@ -81,6 +81,10 @@ class Daily:
         return due.astimezone(dt.UTC)
 
 
+# What a run the server's stop ended records as its error.
+STOPPED = "stopped when the server stopped"
+
+
 @dataclass
 class TaskRun:
     started: dt.datetime
@@ -248,7 +252,7 @@ class Tasks:
             try:
                 task.run(ctx)
             except Stopping:
-                run.error = "stopped when the server stopped"
+                run.error = STOPPED
             except Exception as e:
                 # The error's type only: its text may name an account or an amount (S13.7.9).
                 run.error = (
@@ -280,8 +284,11 @@ class Tasks:
                     continue
                 due = task.requested or (task.again_at is not None and task.again_at <= now)
                 if not due and task.schedule is not None:
+                    # A run a stop cut off is made again once the server is back (S13.6): a
+                    # backup's part-made file was cleared at the start.
+                    cut_off = task.last is not None and task.last.error == STOPPED
                     last = task.last.started if task.last else None
-                    due = task.schedule.next_due(last, self._started) <= now
+                    due = cut_off or task.schedule.next_due(last, self._started) <= now
                 if due:
                     self._launch(task)
 

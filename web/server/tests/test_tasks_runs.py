@@ -152,3 +152,20 @@ def test_stopping_doesnt_wait_on_a_run_and_one_waiting_for_a_worker_never_starts
         tasks._pool.shutdown(wait=True)
     assert first.finished.is_set()
     assert not second.began.is_set()
+
+
+def test_a_run_a_stop_cut_off_is_made_again_once_the_server_is_back():
+    """S13.6: the stop doesn't wait for a run, so one it cut off (its last run says so) runs
+    again at the next start, a daily backup the same day; one that ended runs at its time."""
+    from moolakata.tasks import STOPPED, Daily
+
+    now = dt.datetime(2026, 12, 9, 12, 0, tzinfo=dt.UTC)
+    ran = []
+    for error in (STOPPED, None, "OSError"):
+        tasks = Tasks(now=lambda: now)
+        last = TaskRun(started=now - dt.timedelta(hours=9), finished=now, error=error)
+        tasks.register("backups", lambda ctx: None, Daily(lambda: (dt.time(3, 0), "UTC")), last)
+        tasks.tick()
+        ran.append(tasks._tasks["backups"].running or tasks._tasks["backups"].last is not last)
+        tasks.stop()
+    assert ran == [True, False, False]
