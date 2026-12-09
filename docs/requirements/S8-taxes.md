@@ -48,7 +48,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
    tax book's, typed from its return; each Roth IRA contribution is read against the year's
    phase-out for the federal return's filing status (a joint book's is joint; S16.11):
    eligible, partly, with the most it allows (the limit cut in proportion, raised to the next
-   $10, and to $200 when less), or not, and flagged past it. It waits, saying for what, while
+   $10, and to $200 when less, never past the limit), or not, and flagged past it. It waits, saying for what, while
    the MAGI or the status isn't typed (R3.11). Each movement of
    money into or out of a retirement account is one thing, told once: a **contribution** (the
    owner's, or the employer's), a **rollover** (between accounts of the same tax treatment, a
