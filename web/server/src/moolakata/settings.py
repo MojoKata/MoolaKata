@@ -75,7 +75,7 @@ def _text(max_len: int, allow_empty: bool = False) -> Callable[[Any], str]:
             raise Invalid("text")
         v = v.strip()
         if not v and not allow_empty:
-            raise Invalid("cannot be empty")
+            raise Invalid("cannot be empty", "Can't be empty.")
         if len(v) > max_len:
             raise Invalid(f"at most {max_len} characters")
         return v
