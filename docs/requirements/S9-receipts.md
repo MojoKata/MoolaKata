@@ -38,7 +38,7 @@
    that can't be drawn leaves the receipt with its file type's icon, and **Read again** tries
    it again.
 6. **Sharing** follows what the receipt is attached to: whoever can read a transaction can see
-   its receipts, a gift's through the gift plans that show the gift, a donation's by its
+   its receipts, a gift's by whoever sees the gift (S7.8.5), a donation's by its
    owner and those who see the giving plan it counts in, one kept on a physical-asset item, a
    loan, a 529 expense or an account (a statement) by whoever can read that account, and a tax
    document's file by whoever can read the tax book (its filers, the helpers it is shared with

@@ -38,9 +38,10 @@
           until they are added or left out; once the start is on or before them, *Mortgage: 2
           rows of the Nov 3 import can be added now*, with **Add Them** on the loan's Overview;
        3. **for each user**: a request to share a private person they created, which goes to
-          its creator and to the admins (S10.10.3), an occasion entering its lead time
-          (S7.7.3), an option expiring within a week, a pledge due (S7.9), an active projection
-          falling behind (S6.7.5), and the active budget's cash before payday (S7.6).
+          its creator and to the admins (S10.10.3), a gift plan's occasion entering its lead
+          time, to each of its givers (S7.7.3), an option expiring within a week, a pledge due
+          (S7.9), an active projection falling behind (S6.7.5), and the active budget's cash
+          before payday (S7.6).
     2. **One alert per cause.** The alerts task looks at every cause every 15 minutes, and at
        once after any other background task ends but the linked copies' sweeper, reading in one
        transaction and writing only what changed. A failing source raises one alert, not one

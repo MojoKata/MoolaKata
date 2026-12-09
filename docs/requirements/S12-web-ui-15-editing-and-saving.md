@@ -57,6 +57,6 @@
        rule**, S2.7.6) saves it with its own **Save**, and the first dialog then refers to it
        where it asked (the category chosen in the field that offered it); cancelling the
        first leaves it. One that fills in a record the first dialog's records own (a split, a
-       plan line's reserve, a gift plan's occasion) edits the first dialog's draft: **Done**
+       plan line's reserve) edits the first dialog's draft: **Done**
        keeps its changes without saving them, **Cancel** puts back what it changed, and they
        are saved, or discarded, with the first dialog's.

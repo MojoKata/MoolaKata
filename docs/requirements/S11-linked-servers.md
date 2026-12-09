@@ -50,7 +50,8 @@ preparer.
    (S13.5). Each server's **link address** is set in Settings › Linked Servers (its public URL
    when not set), and the link listener answers under `/link/`.
 3. **What a link carries**: only what a user on one server has shared with named people on the
-   other (S10.3.3), always **read**, never write. The shares travel with the data, and the
+   other (S10.3.3), and the gift plans that name them as linked readers (S7.8.5), always
+   **read**, never write. The shares travel with the data, and the
    receiving server shows each item only to the people it names. The receiving admin does not
    choose who sees what. They see each share only as its kind, its owner's display name, who it
    names and the date it was shared: its name and figures stay inside the encrypted linked copy
@@ -82,8 +83,9 @@ preparer.
             with the viewer. Relations worked out from those (a grandparent, an in-law) are
             worked out on the receiving side, so one that runs through a person not shared
             isn't shown;
-         3. **a gift plan**: the plan, its occasions and its gifts, and a gift's documents when
-            the share includes receipts (S11.5.1);
+         3. **a gift plan**, to the linked readers it names (S7.8.5): the plan, its receivers
+            and givers by name, and its gifts, with a gift's documents when **Include
+            receipts** is ticked for them (S11.5.1);
          4. **a portfolio**: the portfolio and which accounts it holds. It counts only the
             accounts its viewer can see (S5.1.1), and those cross as accounts of their own;
          5. **prices**: the source's daily closes for what its shared accounts hold or watch,
@@ -158,8 +160,8 @@ preparer.
    and the first full pull after it catches up from what the copy holds.
 5. **What crosses a link, and what never does**:
    1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
-      link (off by default). Receipts are large and personal, so sending them is a choice made
-      per share. They then travel with their dates, amounts, payees and the text read from them
+      link, or a gift plan's giver ticks it for a linked reader (off by default). Receipts
+      are large and personal, so sending them is a choice made per share. They then travel with their dates, amounts, payees and the text read from them
       (S9.8), so the receiving side never runs OCR on them. Without the tick, the other side
       sees only how many receipts a transaction has, and a gift's documents (their file names,
       notes and links) stay home too. A tax book shared with the tick sends its document files
@@ -167,9 +169,9 @@ preparer.
       book's **Documents** tab; without it they stay home, and the tab lists the documents
       alone.
    2. **Never**: secrets, categorisation rules, imports and their mappings and layouts,
-      groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, gifts for a
-      person who is a user of that server
-      (S7.8.5), the accounts behind a shared item's figures unless they are shared too, and
+      groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, a gift plan
+      for a person who is a user of that server, and one to anyone there it doesn't name as a
+      linked reader (S7.8.5), the accounts behind a shared item's figures unless they are shared too, and
       anything not shared with someone on that server. Of the source's users, only the
       active-user list (S11.3) crosses. Prices travel as the source's own stored closes
       (S11.3.1.1.5), never fetched for the other side (S4.9).

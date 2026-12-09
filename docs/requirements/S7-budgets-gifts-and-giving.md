@@ -152,9 +152,9 @@
       is the budget's own, in the transaction's *In budgets* line (S12.2.3), and Activity
       records it.
    6. **Gifts and Giving** take their plans from the gift and giving plans, never typed
-      twice: *Gifts* is a yearly line of the budgets in the owner's gift plans for the year
-      (S7.7.1), and *Giving* a yearly line of the owner's giving plan's target (S7.9.1), each
-      with a link to its plan.
+      twice: *Gifts* is a yearly line of the year's budgets of the gift plans the owner gives
+      in (S7.7.4), and *Giving* a yearly line of the owner's giving plan's target (S7.9.1),
+      each with a link to its plans.
    7. **Rollover** carries a monthly line's remainder into the next month when the line says
       so: what is unspent adds to it, what is overspent comes off it. Without rollover the
       remainder is forgotten at the month's end. A yearly line compares with the year to
@@ -229,63 +229,109 @@
       for payments and money in alike. With no money in expected, the next 31 days count.
    2. Later ([F#572](https://github.com/MojoKata/MoolaKata/issues/572)): a category passing a threshold, a large transaction.
 7. **Gift plans and occasions.** People are the household's (S10.10). On the Gifts screen
-   each user keeps a **gift plan** for each person they give to or receive from:
-   1. **A gift plan has** its person, the **holidays** they get gifts for, **anniversaries**
-      other than a wedding (each with its own date, a day its month has, 29 February among
-      them, and the year it began when known: it is no date of theirs before that year), a
-      yearly **gift budget** or one per occasion, a reminder lead time (14 days by default),
-      and notes (sizes, likes, what they already have). The person's **birthday**, their **wedding anniversary** (the start
-      of a *spouse* relationship) and their relation to the user (*your granddaughter*,
-      S10.10.5) come from the person; the plan holds the birthday's and the wedding
-      anniversary's budgets as it holds each holiday's and anniversary's. A plan's budget for
-      a year is its yearly one, or without it its occasions' budgets in that year together.
-      Adding a gift plan for someone new adds the person
-      first, as S10.10.3 says. Changing an occasion keeps the gifts planned for it; taking
-      away an anniversary or other occasion that has gifts planned asks first, and they
-      become ideas, with no occasion.
+   users plan gifts together in **gift plans**, one for each occasion they give for: a
+   Christmas plan, a birthday plan and an anniversary plan may all name the same people, each
+   with its own budget and gifts.
+   1. **A gift plan is for one occasion**, which sets its date:
+      1. a **birthday**: exactly one receiver, whose birthday it is;
+      2. a **wedding anniversary**: the couple, two people married to each other (a *spouse*
+         relationship, S10.10.4), on the day their marriage began;
+      3. a **holiday** from the shipped list (S7.7.2): one or more receivers;
+      4. a **custom** occasion (a graduation, a housewarming, an anniversary other than a
+         wedding): its name, its own date (a day its month has, 29 February among them), the
+         year it began when known (it is no date of theirs before that year), and one or more
+         receivers.
+
+      Dates come from the person, their marriage or the holiday table, never typed, but a
+      custom plan's: a birthday plan whose person has no birthday, or a wedding plan whose
+      marriage has no start, has no date until it has one. A plan also has its **givers**
+      (S7.7.5), its **receivers** (the people it is for), its **budget** (S7.7.4), a
+      reminder **lead time** (14 days by default, 0 to 120), notes (sizes, likes, what they
+      already have), and the people on linked servers who may read it (S7.8.5). It is named
+      by its occasion and receivers (*Christmas: Emma and Jack*, *Lisa's birthday*), with
+      each receiver's relation to the reader (*your granddaughter*, S10.10.5). Adding a
+      receiver who is new here adds the person first, as S10.10.3 says. Changing a plan's
+      occasion or receivers keeps its gifts; a receiver taken away who has gifts in it is
+      refused until those gifts are for the others alone.
    2. **Holidays** ship as a list with their dates computed per year: fixed dates
       (Christmas, Valentine's Day), rule-based ones (Mother's Day, Father's Day,
       Thanksgiving), and lunar or lunisolar ones (Hanukkah, Diwali, Lunar New Year, Eid
-      al-Fitr) from shipped tables, plus **custom occasions** with a date of their own.
-   3. **Upcoming occasions**: the next 60 days of the dates in the user's gift plans, each with its budget,
-      the gifts planned so far, and what is still missing. Those inside their lead time show
-      on the Dashboard (*Lisa's birthday in 9 days, no gift yet*), and an occasion entering
-      its lead time raises an alert (S12.11).
+      al-Fitr) from shipped tables. Any other occasion is a custom plan's (S7.7.1).
+   3. **Upcoming occasions** come from plans: each plan the reader gives in whose date falls
+      in the next 60 days, with its budget, the gifts planned so far, and what is planned and
+      still missing for each receiver. As its date enters its lead time, a plan alerts each of
+      its givers (S12.11), and the occasion shows on their Dashboard (*Lisa's birthday in 9
+      days, no gift yet*). A plan with no receiver left (S7.8.6) has no more dates. Direct
+      gifts (S7.8.1) and people without a plan raise nothing.
+   4. **A plan's budget** is for the year, with optional amounts per receiver within it;
+      spending shows against both, and either may be unset. A budget set in a year holds for
+      the years after it until it is changed. *Gifts* in a budget is the yearly line of the
+      budgets of the plans its owner gives in (S7.3.6). Making a gift plan asks whether to take
+      the *Gifts* line out of the maker's active budget (S7.12) when it has one of its own, so
+      the plans set it from that month.
+   5. **Givers** are local users or groups (a group's members while they are in it). Every
+      giver reads and changes the plan and its gifts; any giver adds or removes givers and
+      deletes the plan, which deletes its gifts with it after asking. Whoever makes a plan is
+      its first giver, and the last giver can't leave. Givers take the place of sharing: a
+      gift plan has no Share dialog (S10.3). A receiver is never a giver (S7.8.5).
 8. **Gifts.**
-   1. **A gift** is for one or more people and an occasion (and its year, from 1900 to a
-      hundred years on): a description, a **status** (*idea*, *planned*, *bought*, *given*,
-      or *received* for a gift to the user, S7.8.3), its cost, where it was bought, a link
-      (a web address, `http://` or `https://` and a host, up to 2,000 characters), notes, and
-      receipts (S9). A cost is linked to its transaction, which needs write on its
-      account and is recorded in Activity, or typed. One purchase can be split across several
-      gifts.
-   2. **Ideas** are gifts without a date: a running list per person, to pick from when an
-      occasion comes.
-   3. **Gifts received** are recorded as gifts with the status *received*: its people are
-      whom it came from, its occasion what it was for, and it has a **thank-you sent** tick,
-      which no other status has.
-   4. **History**: per person, what was given in past years (so it isn't given twice) and
-      the spending per year against their budget (S7.7.1). A gift's year is its occasion's,
-      else its purchase's, the same for whoever reads it; one given with neither has none,
-      and is named without one. Per
-      year: gift spending by person, everyone it was spent on with a row, and by occasion. Gift transactions are categorised *Gifts* in budgets (S7.2).
-   5. **Privacy**: gift plans and gifts are their owner's alone. A user may share a gift
-      plan (with its gifts) with another user or group, read or write, so a couple plans
-      their children's gifts together. A gift for a person who is a user is **never shown
-      to that user** until it is received, even through a share, nor anything kept with it
-      (a receipt, S9.6), so a surprise stays one. Nor is a gift plan for them, however it is
-      shared (with them, or with a group they are in): its notes, budgets and dates stay with
-      its owner and the others it is shared with, and the Share dialog says so. For a
-      user of a linked server, the owner's server leaves those gifts out before sending, so
-      they never reach the other server.
-   6. **A deleted person**: gifts bought, given or received stay, still count in past
-      spending, and show the person as *Lisa (deleted)* (R3.10). Ideas and planned gifts
-      for that person alone are deleted with them, whoever's they are; a shared idea loses
-      only that person.
-   7. **Gift-tax flag**: money given to one person in a year (cash gifts, and 529
-      contributions to any of the user's 529s, whether or not the beneficiary has a gift
-      plan, a five-year election counted as S1.8.2 spreads it) above the
-      annual exclusion is flagged for Form 709 (S8.11).
+   1. **A gift** is for one or more people: a description, a **status** (*idea*, *planned*,
+      *bought*, *given*, or *received* for a gift to the user, S7.8.3), its year (from 1900 to
+      a hundred years on), its cost, where it was bought, a link (a web address, `http://` or
+      `https://` and a host, up to 2,000 characters), notes, and receipts (S9). A cost is
+      linked to its transaction, which needs write on its account and is recorded in
+      Activity, or typed. One purchase can be split across several gifts. A gift is made one
+      of two ways:
+      1. **within a plan**: for one or more of the plan's receivers, never anyone else, and
+         its occasion is the plan's; the plan's givers see it (S7.8.5);
+      2. **directly**: for any people, and any occasion or none (a birthday, a wedding
+         anniversary, a holiday, or one named); only its maker sees it.
+
+      A gift is in a plan only when someone puts it there: whoever makes a gift may make it
+      within a plan they give in, and its maker may put a direct gift into such a plan, whose
+      dialog says the plan's givers will see it. Only its maker takes a gift out of its plan,
+      to none or to another they give in. The server never moves a gift.
+   2. **Ideas**: an idea is a gift with the status *idea* and no year, direct (its maker's) or
+      within a plan (for some of its receivers, seen by its givers). Choosing it for a year
+      gives it that year and makes it *planned*; every other status has a year. A person's
+      page lists every idea the reader can see for them.
+   3. **Gifts received** are always direct, with the status *received*: its people are whom
+      it came from, with an occasion and its year, a **thank-you sent** tick, which no other
+      status has, and its **receivers**: the user who records it and any other local users
+      who got it with them (a couple). All of its receivers see it and tick the thank-you;
+      only its recorder changes the rest.
+   4. **History**: a person's page shows what was given to them over the years, from every
+      plan and direct gift the reader can see, so it isn't given twice. A plan's page shows
+      its spending per year against its budget, and each receiver's against theirs. A gift
+      counts in its own year, the same for whoever reads it; linking its purchase offers that
+      purchase's year. Per year: gift spending by person, everyone it was spent on with a
+      row, and by occasion. Gift transactions are categorised *Gifts* in budgets (S7.2).
+   5. **Who sees what**: a gift plan and the gifts in it are its givers'. A gift's maker
+      keeps it, a direct gift is its maker's alone, and a received one its receivers'. **A
+      receiver is never a giver**: a receiver's own user chosen as a giver is refused, and a
+      giver group holding a receiver counts only its other members, which the Givers field
+      says (*Family (not Mom, who receives)*). So no user ever sees a plan they receive in, or
+      a gift for them before it is received, nor anything kept with it (a receipt, S9.6),
+      however a group they are in is chosen. A plan may name **people on linked servers** who
+      may read it, under their own heading in its dialog, never a receiver: a linked user
+      whose person is one of its receivers is refused. It is sent to their server with its
+      gifts as S11.5 says, a gift's documents only when **Include receipts** is ticked for
+      them, and nothing of it reaches anyone else there.
+   6. **A deleted person** leaves every plan's receivers. Gifts bought, given or received
+      for them stay, still count in past spending, and show the person as *Lisa (deleted)*
+      (R3.10). Ideas and planned gifts for that person alone are deleted with them, whoever's
+      they are; one for others too loses only that person. A plan whose last receiver is
+      deleted keeps its gifts and history, raises no more occasions, and shows under **Past
+      plans**.
+   7. **Gift-tax flag**: money a user gives one person in a year, across plans and direct
+      gifts (the cash gifts they make, and contributions to any of the user's 529s, a
+      five-year election counted as S1.8.2 spreads it), above the annual exclusion is flagged
+      for Form 709 (S8.11). It stays per person, whichever plans the gifts were in.
+   8. **Activity** records every change to a plan, its givers and its gifts (made, changed,
+      put into or taken out of a plan, deleted) with who did it, what it was and what it
+      became, its amounts never named (R3.8). A plan's entries, its gifts' among them, are
+      seen by its givers at the time it is read; a direct gift's entries are its maker's.
+      Receivers never see any.
 9. **Charitable giving.**
    1. **A giving plan** per year, per user or per group (as budgets are): a **target** as a
       **percentage of income** (10% by default when one is set), or a fixed amount. It counts

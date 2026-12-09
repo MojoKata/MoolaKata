@@ -110,10 +110,11 @@ The rulings the rest of the requirements apply.
    shared with them, but cannot keep out someone who holds the recovery phrase and the host
    (S10.2).
 7. **Users own accounts.** Any user can create accounts, portfolios and the other shareable
-   kinds (eight in all, S10.3) and share them with users or groups, **read** or **write** (S10).
+   kinds (seven in all, S10.3) and share them with users or groups, **read** or **write** (S10).
 8. **Linked servers.** Two MoolaKata servers on different LANs can be linked. A link carries
-   **read-only** shares of any of the eight shareable kinds (S10.3), each to named people on
-   the other server, both ways, and is never **write** (S11).
+   **read-only** shares of any of the seven shareable kinds (S10.3), each to named people on
+   the other server, and the gift plans that name them as readers (S7.8.5), both ways, and is
+   never **write** (S11).
 9. **Money is never a float.** Amounts and quantities are decimals end to end: `Decimal` in
    Python, exact number literals in JSON (S13.8.2.1), and integers or decimal text in SQLite
    (S14.3).
@@ -167,10 +168,11 @@ The rulings the rest of the requirements apply.
     any amendment. Another user can be given write access to help prepare it (S8.14).
     MoolaKata still prepares worksheets only and never files.
 22. **Owners choose people on other servers**. Linked servers exchange their lists of active
-    users, so an owner shares any of the eight shareable kinds (account, portfolio, budget,
-    gift plan, giving plan, tax book, projection, person) with named people on another server,
-    as they do with people on their own (S10.3). What a household shares is shown in a **window
-    of its own**, never mixed with this household's data (S12.10). This suits household
+    users, so an owner shares any of the seven shareable kinds (account, portfolio, budget,
+    giving plan, tax book, projection, person) with named people on another server, as they do
+    with people on their own (S10.3), and a gift plan's givers name its readers there
+    (S7.8.5). What a household shares is shown in a **window of its own**, never mixed with
+    this household's data (S12.10). This suits household
     servers; a server for more than a household would need users to opt in to being listed
     (out of scope: [NO#598](https://github.com/MojoKata/MoolaKata/issues/598)).
 23. **US dollars only.** Every account, price, total and report is in USD. There are no
@@ -209,7 +211,7 @@ The rulings the rest of the requirements apply.
    its realized and unrealized gain or loss. Options are positions (S3).
 8. **Portfolio:** a named set of accounts (S5), owned by one user and
    charted as one. *All my accounts* is everyone's implicit first portfolio.
-9. **Share:** a grant of one item, of the eight kinds of S10.3, to a user, a group or named
+9. **Share:** a grant of one item, of the seven kinds of S10.3, to a user, a group or named
    users of a linked server, at a **level**: `read` or `write` (S10). A share to a linked
    server's users is always `read`.
 10. **Linked server (peer):** another MoolaKata server this one has a **link** with (S11).
@@ -244,8 +246,9 @@ The rulings the rest of the requirements apply.
     **relationships** with other people, from which the family tree is worked out (S10.10).
     A person can be a 529 plan's beneficiary (S1.8).
 19. **Gift:** something given to (or received from) a person for an occasion, from idea to
-    given, with its cost (S7.8). A user's **gift plan** for a person holds their budget,
-    occasions and notes for that person (S7.7). **Giving** means charitable donations, tracked against a
+    given, with its cost (S7.8). A **gift plan** is for one occasion: its **givers** (users
+    planning together) plan gifts for its **receivers** (the people it is for) against its
+    budget (S7.7); a gift is made within a plan or directly to people (S7.8.1). **Giving** means charitable donations, tracked against a
     **giving target** (S7.9).
 20. **Words not used:** *Wallet* for anything but a self-custody crypto wallet. *Asset* on
     its own for a security: the UI says holding or instrument, and keeps *asset* for
@@ -371,5 +374,5 @@ The rulings the rest of the requirements apply.
     someone exists. Nothing else of a person not shared with the one looking is shown beyond
     their name; what a record needs of the person it names is used, never shown as their
     details (a college projection's first year of school counts from its beneficiary's birth
-    year). A gift for a user is still never shown to that user, nor a gift plan for them
-    (S7.8.5).
+    year). A gift for a user is still never shown to that user, nor a gift plan they receive
+    in (S7.8.5).
