@@ -778,10 +778,6 @@ def test_a_read_for_a_person_counts_as_a_use_and_the_lock_counts_down_from_the_l
     assert c.sweep(60) == ["Link_u"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: a copy unused for exactly its time locks (from its instant on) (#818)",
-)
 def test_a_copy_unused_for_exactly_its_time_locks(tmp_path):
     # S11.9.4, the owner's walk (Dec 2): every expiry counts from its instant on, so a copy
     # unused for exactly linkReleaseMinutes is locked by the sweep.

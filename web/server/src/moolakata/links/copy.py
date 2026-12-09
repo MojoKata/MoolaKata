@@ -216,10 +216,11 @@ class Copies:
             return True
 
     def sweep(self, minutes: int) -> list[str]:
-        """Lock every copy unused for longer than this; returns the links locked."""
+        """Lock every copy unused for this long, from its instant on (S11.9.4); returns the links
+        locked."""
         now = self.clock()
         with self.lock:
-            stale = [k for k, o in self.open.items() if now - o.used > minutes * 60]
+            stale = [k for k, o in self.open.items() if now - o.used >= minutes * 60]
         return [k for k in stale if self.release(k)]
 
     def locks_in(self, link_id: str, minutes: int) -> float | None:
