@@ -4,6 +4,7 @@ with, and admins for users, groups and Settings. Amounts are never named (R3.8).
 
 import datetime as dt
 import json
+import string
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, exists, or_, select
@@ -238,33 +239,41 @@ def _children(rows: list[dict]) -> str:
 
 
 def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
-    detail = json.loads(a.detail or "{}")
-    actor = names.get(("user", a.actorId or ""), "MoolaKata" if a.via != "host" else "The host")
-    subject = names.get((a.subjectKind or "", a.subjectId or ""), "something")
-    grantee = names.get((detail.get("granteeKind", ""), detail.get("granteeId", "")), "someone")
+    """An entry's words: its kind's template, each value it names worked out from the entry.
+    Only the values the template names are worked out, each from what every writer of a kind
+    that names it records, so none needs a default."""
+    detail = json.loads(a.detail)
     values = {
-        "actor": actor,
-        "subject": subject,
-        "grantee": grantee,
-        "fields": _fields(detail),
-        "count": detail.get("count", 1),
-        "added": detail.get("added", 0),
-        "allow": detail.get("allow", ""),
-        "count_txns": _txns(detail.get("count", 1)),
-        "added_txns": _txns(detail.get("added", 0), "new "),
-        "source": detail.get("source", ""),
-        "fingerprint": detail.get("fingerprint", ""),
-        "from": detail.get("from", ""),
-        "to": detail.get("to", ""),
-        "name": detail.get("name", ""),
-        "tool": detail.get("tool", "").replace("_", " "),
-        "why": detail.get("why", ""),
-        "files": f"{detail.get('files', 0):,}",
-        "shares": (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
-        "children": _children(detail.get("children") or []),
+        "actor": lambda: names.get(
+            ("user", a.actorId or ""), "MoolaKata" if a.via != "host" else "The host"
+        ),
+        "subject": lambda: names.get((a.subjectKind or "", a.subjectId or ""), "something"),
+        "grantee": lambda: names.get(
+            (detail.get("granteeKind", ""), detail.get("granteeId", "")), "someone"
+        ),
+        "fields": lambda: _fields(detail),
+        "count": lambda: detail["count"],
+        "allow": lambda: detail["allow"],
+        "count_txns": lambda: _txns(detail["count"]),
+        "added_txns": lambda: _txns(detail["added"], "new "),
+        "source": lambda: detail["source"],
+        "fingerprint": lambda: detail["fingerprint"],
+        "from": lambda: detail["from"],
+        "to": lambda: detail["to"],
+        "name": lambda: detail["name"],
+        "tool": lambda: detail["tool"].replace("_", " "),
+        "why": lambda: detail["why"],
+        "files": lambda: f"{detail['files']:,}",
+        "shares": lambda: (": " + "; ".join(detail["shares"])) if detail.get("shares") else "",
+        "children": lambda: _children(detail.get("children") or []),
     }
     template = TEXT.get(a.kind, "{actor}: " + a.kind)
-    return template.format(**values)
+    return template.format(**{k: values[k]() for k in _named(template)})
+
+
+def _named(template: str) -> set[str]:
+    """The values a template names."""
+    return {name for _, name, _, _ in string.Formatter().parse(template) if name}
 
 
 def _visible(s, c: Caller):
