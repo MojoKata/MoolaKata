@@ -177,7 +177,14 @@ def _as_of(change: dict) -> dt.datetime | None:
 def apply(srv, link_id: str) -> int:
     """Apply the inbox to the unlocked copy: every change opened and its signature checked,
     then all of them in one transaction; applied files are deleted. A change that fails stops
-    the apply and is reported on the link."""
+    the apply and is reported on the link. One apply of a copy at a time: an unlock's and a
+    pull's may start together, and the second waits, then finds the first's changes applied
+    and gone, so none is applied twice (S11.9.5.3)."""
+    with srv.copies.applying(link_id):
+        return _apply(srv, link_id)
+
+
+def _apply(srv, link_id: str) -> int:
     o = srv.copies.get(link_id, for_person=False)
     if o is None:
         return 0

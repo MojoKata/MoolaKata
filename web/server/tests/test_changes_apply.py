@@ -10,7 +10,7 @@ from test_changes_inbox import _keyed, _peer
 from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
-from moolakata import checkpoints, clock
+from moolakata import checkpoints, clock, exactjson
 from moolakata.links import changes, copydb, keys
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link, LinkFile
@@ -286,25 +286,41 @@ def test_the_sequence_recorded_is_the_sources(server, locked):
         changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
 
 
-def test_a_second_apply_meanwhile_leaves_the_first_nothing_to_fault(server, locked, monkeypatch):
-    # S17.5.10: an unlock's apply and a pull's can run at once on one inbox; the one that
-    # finishes second finds the inbox's files already deleted, and that is no failure.
+def test_two_applies_started_together_apply_each_change_once(server, locked, monkeypatch):
+    # S11.9.5.3, S17.5.10: an unlock's apply and a pull's can start together on one inbox; the
+    # second waits for the first, then finds its changes applied and gone, so an appended
+    # piece is never applied twice.
+    import threading
+
     link_id, peer, open_copy = locked
-    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
+    log = {"itemId": "Acct_1", "path": "log", "viewer": ""}
+    for seq, body in ((1, {**log, "body": {"items": ["a"]}}),
+                      (2, {**log, "append": True, "body": {"items": ["b"]}})):  # fmt: skip
+        changes.enqueue(
+            server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM], docs=[body])
+        )
     o = open_copy()
-    ran = []
+    second: list = []
+    waited: list[bool] = []
 
-    def second():
-        if not ran:
-            ran.append(None)  # once: the second apply passes this point too
-            ran[0] = changes.apply(server, link_id)
+    def start_another():
+        if second:
+            return  # the other apply passes this point too
+        t = threading.Thread(target=lambda: second.append(changes.apply(server, link_id)))
+        second.append(t)
+        t.start()
+        t.join(timeout=0.5)
+        waited.append(t.is_alive())  # still waiting on this apply
 
-    monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", second)
-    assert changes.apply(server, link_id) == 1
-    assert ran == [1]
+    monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", start_another)
+    assert changes.apply(server, link_id) == 2
+    second[0].join()
+    assert waited == [True] and second[1:] == [0]
+    with o.engine.connect() as conn:
+        body = conn.execute(select(copydb.Doc.c.body)).scalar_one()
+    assert exactjson.loads(body)["items"] == ["b", "a"]
     assert changes.waiting(server.config.data_dir, link_id) == []
-    assert list(changes.inbox(server.config.data_dir, link_id).iterdir()) == []
-    assert _items(o) == ["Acct_1"] and _link(server, link_id).lastError is None
+    assert _link(server, link_id).lastError is None
 
 
 # Every part a change can carry, each in its shape: what `_shape` lets through.

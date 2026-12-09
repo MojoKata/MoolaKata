@@ -125,6 +125,7 @@ class Copies:
     waiting: dict[tuple[str, str], float] = field(default_factory=dict)
     tries: dict[str, deque] = field(default_factory=lambda: defaultdict(deque))
     lock: threading.RLock = field(default_factory=threading.RLock)
+    applies: dict[str, threading.Lock] = field(default_factory=dict)
 
     def _check_limits(self, link_id: str, user_id: str) -> None:
         now = self.clock()
@@ -194,6 +195,11 @@ class Copies:
             self._open(data_dir, link_id, key, user_id, at)
             self.release(link_id)
         return public_of(key), words, NAMES[link_id]
+
+    def applying(self, link_id: str) -> threading.Lock:
+        """The lock an apply of this copy's inbox holds: one at a time (S11.9.5.3)."""
+        with self.lock:
+            return self.applies.setdefault(link_id, threading.Lock())
 
     def get(self, link_id: str, for_person: bool = True) -> Open | None:
         with self.lock:
