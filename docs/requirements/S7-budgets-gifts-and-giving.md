@@ -314,8 +314,7 @@
       comes later, [F#563](https://github.com/MojoKata/MoolaKata/issues/563)), a **contribution to a donor-advised fund**
       (to no organisation yet, and named by its fund: a deleted one keeps its name, marked
       *(deleted)*), or a **grant** from one. Each type takes its own details alone (R3.11):
-      shares name the lot they come from, which their transaction lists as a sale lists its
-      picks (S2.3); cash, a QCD, shares and a contribution may name the
+      shares name the lot they come from; cash, a QCD, shares and a contribution may name the
       account they were paid from, while goods are given and a grant is paid by its fund; only
       a contribution and a grant name a fund, only goods are described, and only a grant is
       marked paid later.
