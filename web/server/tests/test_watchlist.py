@@ -13,6 +13,7 @@ from edits import change, create, remove, saved
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata.errors import Problem
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import Instrument
 from moolakata.store.entities.prices import Price, PriceSource, Quote, WatchedInstrument
@@ -161,8 +162,16 @@ def test_an_entry_is_never_changed(admin_client):
     entry = saved(add(admin_client, "AAPL"))
     r = change(admin_client, "Watch", entry, symbol="MSFT")
     assert r.status_code == 422, r.text
-    assert "remove it and add another" in r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (None, "watch-fixed", "An entry isn't changed: remove it and add another.")
+    ]
     assert [x["symbol"] for x in items(admin_client)] == ["AAPL"]
+
+
+def not_found(r) -> None:
+    """The save answered that the entry isn't there to change (S13.8.11)."""
+    assert r.status_code == 404, r.text
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [("not-found", "Not found")]
 
 
 def test_a_watchlist_is_its_users_alone(admin_client, server):
@@ -170,10 +179,35 @@ def test_a_watchlist_is_its_users_alone(admin_client, server):
     jane = sign_in(server, "jane")
     entry = saved(add(admin_client, "AAPL"))
     assert items(jane) == []
-    assert remove(jane, "Watch", entry).status_code == 404
+    not_found(remove(jane, "Watch", entry))
+    not_found(remove(admin_client, "Watch", {**entry, "id": ids.new_id("Watch")}))  # never made
     saved(add(jane, "AAPL"))  # her own, beside the admin's
     assert [x["symbol"] for x in items(jane)] == ["AAPL"]
     assert len(items(admin_client)) == 1
+
+
+def test_only_its_adders_live_entry_is_theirs_to_remove_even_read_as_the_server(
+    admin_client, server
+):
+    """S12.2.12: another user's entry, or one already removed, isn't there to remove, also in a
+    session that isn't scoped to the one removing (schema.md §7.6)."""
+    from moolakata.store.entities.users import User
+    from moolakata.ui import save, watchlist
+    from moolakata.ui.deps import Caller
+
+    jane = make_user(server, "jane")
+    his = saved(add(admin_client, "AAPL"))
+    mine = saved(add(sign_in(server, "jane"), "MSFT"))
+    gone = saved(add(sign_in(server, "jane"), "IBM"))
+    assert remove(sign_in(server, "jane"), "Watch", gone).status_code == 200
+    with server.db.tx(unscoped="test") as s:
+        ctx = save.Ctx(s, Caller(s.get(User, jane.id), s, False), None, frozenset())
+        assert watchlist._editable(ctx, mine["id"]).id == mine["id"]
+        for other in (his, gone):
+            with pytest.raises(Problem) as refused:
+                watchlist._editable(ctx, other["id"])
+            assert (refused.value.status, refused.value.code, refused.value.detail) == (
+                404, "not-found", "Not found")  # fmt: skip
 
 
 def test_adding_asks_the_refresh_and_the_quotes_for_it(admin_client, server, monkeypatch):
@@ -236,6 +270,9 @@ def test_a_quote_on_the_day_of_the_last_close_gives_way_to_it(admin_client, serv
     saved(add(admin_client, "AAPL"))
     [x] = items(admin_client)
     assert x["priceKind"] == "close" and x["price"] == D(500)
+    # Nothing of the quote shows: neither its time and delay nor a point on the line.
+    assert (x["quotedAt"], x["delayMinutes"], x["closeDate"]) == (None, None, TODAY.isoformat())
+    assert D(str(x["spark"][-1])) == D(500)
 
 
 def test_a_quote_older_than_its_interval_and_delay_is_stale(admin_client, server, fixed):
@@ -372,3 +409,170 @@ def test_the_quote_interval_is_taken_in_its_steps(admin_client, minutes):
     r = create(admin_client, "Setng", key="watchlistQuoteMinutes", value=minutes)
     assert r.status_code == 200, r.text
     assert admin_client.get("/ui/api/watchlist").json()["quoteMinutes"] == minutes
+
+
+def test_a_change_is_a_percentage_of_its_base_and_none_from_a_base_of_nothing():
+    """S12.2.12: the day's and year's change are the price's move as a percentage of the close
+    it is measured from, to the cent; a close of 1 is a base like any other, and none (or 0)
+    gives no change rather than a division by it."""
+    from moolakata.ui.watchlist import _change
+
+    assert _change(D("1.10"), D("1")) == D("10.00")
+    assert _change(D("0.75"), D("0.50")) == D("50.00")
+    assert (_change(D("5"), D("0")), _change(D("5"), None)) == (None, None)
+
+
+def test_a_quote_without_a_close_shows_its_source_by_name_and_no_change(
+    admin_client, server, fixed
+):
+    """S12.2.12: a quote is shown with its source's name, and the instrument with its own; with
+    no close before it there is nothing to change from. A source no longer known shows by the
+    name it was kept under."""
+    aapl = closes(server, "AAPL", "equity", [])
+    msft = closes(server, "MSFT", "equity", [])
+    quote(server, aapl, "200.00", NOW - dt.timedelta(minutes=20))
+    quote(server, msft, "300.00", NOW - dt.timedelta(minutes=20), source="gone")
+    saved(add(admin_client, "AAPL"))
+    saved(add(admin_client, "MSFT"))
+    # Both are added at the clock's one instant, so their order is their ids': sorted here.
+    got = sorted(
+        (x["symbol"], x["name"], x["priceKind"], x["source"], x["dayChange"], x["yearChange"])
+        for x in items(admin_client)
+    )
+    assert got == [
+        ("AAPL", "AAPL Inc.", "quote", "CBOE delayed quotes", None, None),
+        ("MSFT", "MSFT Inc.", "quote", "gone", None, None),
+    ]
+
+
+def test_two_closes_give_a_days_change(admin_client, server, fixed):
+    """S12.2.12: the day's change is against the close before the last, the first one there is."""
+    yesterday = TODAY - dt.timedelta(days=1)
+    closes(server, "AAPL", "equity", [(yesterday, "100.00"), (TODAY, "110.00")])
+    saved(add(admin_client, "AAPL"))
+    [x] = items(admin_client)
+    assert (x["price"], x["dayChange"]) == (D("110.00"), D("10.00"))
+
+
+def test_a_coins_quote_is_dated_and_aged_by_utc_and_its_close_by_calendar_days(
+    admin_client, server
+):
+    """S4.3, S4.7: a coin trades every day. Its quote belongs to the UTC day its daily candle
+    closes on, so one taken after midnight UTC shows over the close of the day before, even
+    while it is still that day in New York; it is stale by the clock, weekends too. Its close is
+    stale after two calendar days, not trading days."""
+    saturday = dt.datetime(2026, 11, 21, 17, 0, tzinfo=dt.UTC)  # noon in New York
+    btc = closes(server, "BTC", "crypto", [(dt.date(2026, 11, 20), "90000")], source="coinbase")
+    quote(server, btc, "91000", dt.datetime(2026, 11, 21, 0, 30, tzinfo=dt.UTC),
+          source="coinbase", delay=0)  # fmt: skip
+    closes(server, "ETH", "crypto", [(dt.date(2026, 11, 18), "3000")], source="coinbase")
+    clock.fix(saturday)
+    try:
+        saved(add(admin_client, "BTC", coin=True))
+        saved(add(admin_client, "ETH", coin=True))
+        got = sorted((x["symbol"], x["priceKind"], x["stale"]) for x in items(admin_client))
+    finally:
+        clock.fix(None)
+    assert got == [("BTC", "quote", True), ("ETH", "close", True)]
+
+
+def _read_both_ways(s, read):
+    """`read()` in both of the orders SQLite may give unordered rows in (it promises none):
+    `reverse_unordered_selects` turns the order round."""
+    out = []
+    try:
+        for reverse in ("OFF", "ON"):
+            s.connection().exec_driver_sql(f"PRAGMA reverse_unordered_selects = {reverse}")
+            out.append(read())
+    finally:
+        s.connection().exec_driver_sql("PRAGMA reverse_unordered_selects = OFF")
+    return out
+
+
+def test_a_closes_source_is_its_live_close_of_that_day_whatever_the_row_order(server, fixed):
+    """S12.2.12: a close shows the source that gave that day's close: not an earlier day's
+    source, not a close deleted that day, not another instrument's."""
+    from moolakata.ui import watchlist
+
+    yesterday = TODAY - dt.timedelta(days=1)
+    jane = make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        aapl = repo.instrument(s, "AAPL", "Apple", "equity")
+        msft = repo.instrument(s, "MSFT", "Microsoft", "equity")
+        for inst, day, source, deleted in (
+            (aapl, yesterday, "tiingo", False),
+            (aapl, TODAY, "massive", True),
+            (aapl, TODAY, "cboe", False),
+            (msft, TODAY, "coinbase", False),
+        ):
+            p = Price(id=ids.new_id("Price"), instrumentId=inst.id, date=day, close=D("100"),
+                      source=source)  # fmt: skip
+            s.add(p)
+            s.flush()
+            if deleted:
+                p.mark_deleted(None)
+                s.flush()
+        s.add(WatchedInstrument(id=ids.new_id("Watch"), userId=jane.id, instrumentId=aapl.id))
+        s.flush()
+        reads = _read_both_ways(s, lambda: [x.source for x in watchlist.rows(s, jane.id, {})])
+        s.rollback()
+    assert reads == [["CBOE delayed quotes"], ["CBOE delayed quotes"]]
+
+
+def test_a_watchlist_is_its_users_live_entries_in_the_order_added_even_read_as_the_server(server):
+    """S12.2.12: a Watchlist lists its user's entries in the order they were added, the earlier
+    id first among those added at once, also in a session that isn't scoped to them
+    (schema.md §7.6): not another user's, not one removed."""
+    from moolakata.ui import watchlist
+
+    jane, john = make_user(server, "jane"), make_user(server, "john")
+    t0 = dt.datetime(2026, 11, 1, 12, 0, tzinfo=dt.UTC)
+    lo, hi, tie_lo, tie_hi = sorted(ids.new_id("Watch") for _ in range(4))
+    with server.db.tx(unscoped="test") as s:
+        inst = {x: repo.instrument(s, x, x, "equity").id for x in ("AAA", "BBB", "CCC", "DDD")}
+        inst |= {x: repo.instrument(s, x, x, "equity").id for x in ("GONE", "HIS")}
+        for wid, who, sym, at in (
+            (hi, jane, "AAA", t0),  # added first, with the later id
+            (lo, jane, "BBB", t0 + dt.timedelta(hours=1)),
+            # Added at once: the one stored first, on the earlier instrument, has the later id.
+            (tie_hi, jane, "CCC", t0 + dt.timedelta(hours=2)),
+            (tie_lo, jane, "DDD", t0 + dt.timedelta(hours=2)),
+            (ids.new_id("Watch"), jane, "GONE", t0),
+            (ids.new_id("Watch"), john, "HIS", t0),
+        ):
+            s.add(WatchedInstrument(id=wid, userId=who.id, instrumentId=inst[sym], createdAt=at))
+        s.flush()
+        gone = s.scalars(
+            select(WatchedInstrument).where(WatchedInstrument.instrumentId == inst["GONE"])
+        ).one()
+        gone.mark_deleted(jane.id)
+        s.flush()
+        reads = _read_both_ways(s, lambda: [x.symbol for x in watchlist.rows(s, jane.id, {})])
+        s.rollback()
+    assert reads == [["AAA", "BBB", "DDD", "CCC"]] * 2
+
+
+def test_a_symbol_is_taken_only_by_its_adders_own_live_entry_even_read_as_the_server(
+    admin_client, server
+):
+    """S12.2.12: a symbol on another user's Watchlist, or one removed from one's own, is free to
+    add, also in a session that isn't scoped to the one adding (schema.md §7.6)."""
+    from types import SimpleNamespace
+
+    from moolakata.store.entities.users import User
+    from moolakata.ui import save, watchlist
+    from moolakata.ui.deps import Caller
+
+    jane = make_user(server, "jane")
+    saved(add(admin_client, "AAPL"))
+    mine = saved(add(sign_in(server, "jane"), "AAPL"))
+    assert remove(sign_in(server, "jane"), "Watch", mine).status_code == 200
+    # The request stands in only for the server the save hands its after-work to.
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(server=server)))
+    with server.db.tx(unscoped="test") as s:
+        ctx = save.Ctx(s, Caller(s.get(User, jane.id), s, False), request, frozenset())
+        new = ids.new_id("Watch")
+        watchlist._create(ctx, new, watchlist.WatchRecord(symbol="aapl"))
+        s.flush()
+        assert s.get(WatchedInstrument, new).userId == jane.id
+        s.rollback()

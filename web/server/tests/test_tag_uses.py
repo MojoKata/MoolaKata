@@ -4,7 +4,7 @@ count."""
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, new_id, remove, share, tag
+from edits import change, make, new_id, remove, saved, share, tag
 from test_accounts import add, new_account
 
 
@@ -167,3 +167,84 @@ def test_a_tag_name_is_its_owners_once_and_only_its_owner_changes_it(server):
     assert set(_mine(jane)) == {"espresso", "work"}
     kinds = [x["kind"] for x in jane.get("/ui/api/activity").json()["items"]]
     assert kinds.count("tag.renamed") == 1
+
+
+def test_a_receipt_carrying_a_tag_counts_and_a_new_tag_counts_none(server):
+    """S12.18.12: a tag's uses count the receipts carrying it as well as the transactions and
+    rules; a tag just made is carried by nothing, in the save's answer too."""
+    from edits import edit
+    from test_receipts import png, upload
+
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    op = {"op": "create", "entity": "Tag", "id": new_id("Tag"), "fields": {"name": "work"}}
+    r = jane.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 200, r.text
+    assert r.json()["saved"][0]["record"]["uses"] == 0
+    rid = upload(jane, png()).json()["id"]
+    r = edit(jane, "Rcpt", f"/ui/api/receipts/{rid}", tagIds=[op["id"]])
+    assert r.status_code == 200, r.text
+    assert uses(jane) == {"work": 1}
+
+
+def test_a_rename_is_in_activity_by_who_made_it_and_a_delete_records_who_did_it(server):
+    """S10.8: a tag renamed is in its owner's Activity, named for who renamed it; schema.md's
+    who-columns: a tag deleted, and each link it is taken off, keep who deleted it."""
+    from moolakata.store.entities.accounts import RuleTag, Tag, TransactionTag
+
+    u = make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    own = new_account(jane)
+    t = make(jane, "Txn", accountId=own["id"], date="2026-09-01", amount="-4.00", tags=["work"])
+    assert t.status_code == 200, t.text
+    assert make(jane, "Rule", payeeMatch="blue bottle", tags=["work"]).status_code == 200
+    [work] = _tags(jane)
+    work = {**work, **saved(change(jane, "Tag", work, name="Office"))}
+    texts = [x["text"] for x in jane.get("/ui/api/activity").json()["items"]]
+    assert "Jane renamed a tag" in texts, texts
+    assert remove(jane, "Tag", work).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Tag, work["id"]).deletedById == u.id
+        links = [*s.query(TransactionTag).filter_by(tagId=work["id"]),
+                 *s.query(RuleTag).filter_by(tagId=work["id"])]  # fmt: skip
+        assert [(x.deleted, x.deletedById) for x in links] == [(True, u.id)] * 2
+
+
+def test_only_its_owner_changes_a_live_tag_even_read_as_the_server(server):
+    """S2.6: a tag is changed only by its owner, and not once deleted, also in a session that
+    isn't scoped to them (schema.md §7.6)."""
+    from moolakata.errors import Problem
+    from moolakata.store.entities.users import User
+    from moolakata.ui import save
+    from moolakata.ui import tags as tag_routes
+    from moolakata.ui.deps import Caller
+
+    u = {n: make_user(server, n) for n in ("jane", "john")}
+    jane, john = sign_in(server, "jane"), sign_in(server, "john")
+    tag(jane, "gone")
+    [gone] = _tags(jane)
+    assert remove(jane, "Tag", gone).status_code == 200
+    johns = tag(john, "his")
+    with server.db.tx(unscoped="test") as s:
+        ctx = save.Ctx(s, Caller(s.get(User, u["jane"].id), s, False), None, frozenset())
+        for tag_id in (gone["id"], johns):
+            with pytest.raises(Problem) as refused:
+                tag_routes._editable(ctx, tag_id)
+            assert (refused.value.status, refused.value.code, refused.value.detail) == (
+                404, "not-found", "Not found")  # fmt: skip
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: a renamed tag's save answer says uses 0 (#850)"
+)
+def test_a_renamed_tags_save_answer_counts_what_carries_it(server):
+    """S12.18.12: the save's answer for a renamed tag carries its uses as the tag list counts
+    them, not 0."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    own = new_account(jane)
+    t = make(jane, "Txn", accountId=own["id"], date="2026-09-01", amount="-4.00", tags=["work"])
+    assert t.status_code == 200, t.text
+    assert make(jane, "Rule", payeeMatch="blue bottle", tags=["work"]).status_code == 200
+    [work] = _tags(jane)
+    assert saved(change(jane, "Tag", work, name="office"))["uses"] == 2

@@ -1,0 +1,151 @@
+"""The words of an Activity entry (S10.8): the fields a change touched, listed as a sentence,
+and a count of transactions with its plural. Plain entries, no database: render reads only
+the entry and the names it is given."""
+
+import json
+
+import pytest
+
+from moolakata.store.entities.core import Activity
+from moolakata.ui.activity import render
+
+NAMES = {("user", "usr_jane"): "Jane", ("account", "acc_1"): "Checking"}
+
+
+def _say(kind: str, **detail) -> str:
+    a = Activity(id="act_1", kind=kind, actorId="usr_jane", subjectKind="account",
+                 subjectId="acc_1", detail=json.dumps(detail))  # fmt: skip
+    return render(a, NAMES)
+
+
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        # None recorded: the entry still reads as a sentence.
+        ([], "details"),
+        # A field with a name of its own is said by that name.
+        (["displayName"], "the name"),
+        # A field without one is said as recorded.
+        (["terms"], "terms"),
+        (["payee", "terms"], "the payee and terms"),
+        (["displayName", "memo", "plan"], "the name, the memo and plan"),
+        (["date", "amount", "payee", "memo"], "the date, the amount, the payee and the memo"),
+    ],
+)
+def test_changed_fields_are_listed_as_a_sentence(fields, said):
+    """The fields are named in their order, the last joined by "and", the rest by commas."""
+    assert _say("account.updated", fields=fields) == f"Jane changed {said} of Checking"
+
+
+def test_no_fields_recorded_says_details():
+    """An entry recording no fields at all names "details" rather than nothing."""
+    assert _say("account.updated") == "Jane changed details of Checking"
+
+
+@pytest.mark.parametrize(
+    ("added", "said"),
+    [(0, "0 new transactions"), (1, "1 new transaction"), (2, "2 new transactions")],
+)
+def test_a_count_of_transactions_is_plural_except_for_one(added, said):
+    """One transaction is singular; none and more than one are plural."""
+    assert _say("account.imported", added=added) == f"Jane imported {said} into Checking"
+
+
+@pytest.mark.parametrize(("count", "said"), [(1, "1 transaction"), (3, "3 transactions")])
+def test_a_count_without_an_adjective_reads_plainly(count, said):
+    """A count with no adjective has a single space between the number and the noun."""
+    assert _say("transaction.categorised", count=count) == (
+        f"Jane changed the category of {said} in Checking"
+    )
+
+
+WHO = {
+    ("user", "usr_jane"): "Jane",
+    ("account", "acc_1"): "Checking",
+    ("group", "grp_1"): "Family",
+    ("link", "lnk_1"): "Oak Street",
+}
+
+
+def _entry(kind: str, actor=None, via=None, kind_of=None, about=None, **detail) -> str:
+    a = Activity(id="act_1", kind=kind, actorId=actor, via=via, subjectKind=kind_of,
+                 subjectId=about, detail=json.dumps(detail))  # fmt: skip
+    return render(a, WHO)
+
+
+@pytest.mark.parametrize(
+    ("actor", "via", "said"),
+    [
+        ("usr_jane", None, "Jane"),
+        ("usr_jane", "host", "Jane"),
+        # No person made it: the server did, or the host's commands when it came from there.
+        (None, None, "MoolaKata"),
+        (None, "mcp", "MoolaKata"),
+        (None, "host", "The host"),
+    ],
+)
+def test_an_entry_names_who_made_it_or_the_server_or_the_host(actor, via, said):
+    """Each entry names who made it (S10.8): a user by name, else the server or the host."""
+    assert _entry("backups.started", actor=actor, via=via) == f"{said} started a backup"
+
+
+@pytest.mark.parametrize(
+    ("about", "grantee", "allow", "said"),
+    [
+        ("acc_1", "grp_1", "write", "Jane shared Checking with Family (write)"),
+        # Deleted since, or never known here: still a sentence, naming no id.
+        ("acc_gone", "grp_gone", "read", "Jane shared something with someone (read)"),
+    ],
+)
+def test_a_share_names_its_item_and_grantee_or_something_and_someone(about, grantee, allow, said):
+    """A share's entry names the item and who it is shared with, as they are named here; what
+    is not known reads as "something" and "someone"."""
+    got = _entry("share.given", actor="usr_jane", kind_of="account", about=about,
+                 granteeKind="group", granteeId=grantee, allow=allow)  # fmt: skip
+    assert got == said
+
+
+@pytest.mark.parametrize(
+    ("count", "shares", "said"),
+    [
+        (
+            3,
+            ["Jane's Checking", "Family's budget"],
+            "3 changed items: Jane's Checking; Family's budget",
+        ),
+        (2, ["Jane's Checking"], "2 changed items: Jane's Checking"),
+        # No share changed: nothing follows the count.
+        (2, [], "2 changed items"),
+    ],
+)
+def test_a_link_exchange_says_how_many_items_and_which_shares(count, shares, said):
+    """A pull says how many items came over and the shares they changed, joined by "; "."""
+    got = _entry("link.pulled", kind_of="link", about="lnk_1", count=count, shares=shares)
+    assert got == f"Oak Street sent {said}"
+
+
+def test_a_price_source_is_named_as_recorded():
+    """A price source's entry names the source it recorded."""
+    got = _entry("prices.source-added", actor="usr_jane", source="Tiingo")
+    assert got == "Jane added the price source Tiingo"
+
+
+def test_an_unlock_names_the_master_keys_fingerprint():
+    """An unlock names the fingerprint of the key it opened with (S15.6.5)."""
+    got = _entry("key.unlocked", fingerprint="ab12 cd34")
+    assert got == "The server was unlocked with the recovery phrase (ab12 cd34)"
+
+
+def test_a_kind_without_words_reads_as_its_actor_and_kind():
+    """An entry of a kind with no words of its own still says who and what."""
+    assert _entry("ledger.mended", actor="usr_jane") == "Jane: ledger.mended"
+
+
+@pytest.mark.xfail(
+    strict=True, reason="mutation bug: email.opened says 'something' for the email's subject"
+)
+def test_an_opened_email_names_its_subject_line():
+    """Opening a written email names whom it is to and its subject line, as recorded: the
+    entry is about no item, so {subject} there is the email's, not an item's name."""
+    got = _entry("email.opened", actor="usr_jane", to="bob@example.com", subject="Welcome")
+    assert got == "Jane opened a written email to bob@example.com: Welcome"

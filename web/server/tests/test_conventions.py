@@ -1,6 +1,7 @@
 """The API conventions every route keeps (requirements S13.8), checked on the routes themselves
 so a new route can't drift from them."""
 
+import datetime as dt
 import json
 import re
 
@@ -298,10 +299,292 @@ def test_an_idempotency_key_is_forgotten_after_a_day():
     """S13.8.8: a repeat within 24 hours gets the first answer; after, none."""
     from moolakata.ui.conventions import Idempotency
 
-    now = [0.0]
+    # Kept from an instant past the clock's start, as a monotonic clock's are: the day runs
+    # from when it was kept.
+    now = [1000.0]
     seen = Idempotency(clock=lambda: now[0])
     seen.remember("User_a", "k1", 201, {"id": "x"}, {})
-    now[0] = Idempotency.TTL
+    now[0] = 1000 + Idempotency.TTL
     assert seen.lookup("User_a", "k1") == (201, {"id": "x"}, {})
-    now[0] = Idempotency.TTL + 1
+    now[0] = 1000 + Idempotency.TTL + 1
     assert seen.lookup("User_a", "k1") is None
+
+
+def test_a_quantity_keeps_up_to_eighteen_places():
+    """S13.8.2: a quantity (shares, coins) is exact to 18 places; one more is refused."""
+    from decimal import Decimal
+
+    from pydantic import TypeAdapter, ValidationError
+
+    from moolakata.ui.conventions import Quantity
+
+    t = TypeAdapter(Quantity)
+    assert t.validate_python("0.000000000000000001") == Decimal("1e-18")
+    with pytest.raises(ValidationError, match="at most 18 decimal places"):
+        t.validate_python("0.0000000000000000001")
+
+
+def test_an_id_field_documents_its_table_and_its_one_spelling():
+    """schema.md §2, S17.3.9.2: an id field's schema is a string of its table's prefix and an
+    id's one spelling, and names the prefix (`x-prefix`) for the browser's fields."""
+    from pydantic import TypeAdapter
+
+    from moolakata import ids
+    from moolakata.ui.conventions import IdOf
+
+    schema = TypeAdapter(IdOf("Orgzn")).json_schema()
+    assert set(schema) == {"type", "pattern", "x-prefix"}
+    assert (schema["type"], schema["x-prefix"]) == ("string", "Orgzn")
+    good = ids.new_id("Orgzn")
+    assert re.fullmatch(schema["pattern"], good)
+    tail = good.split("_", 1)[1]
+    for wrong in (
+        ids.new_id("Dnatn"),  # another table's
+        f"Orgzn_8{tail[1:]}",  # more than 128 bits
+        f"Orgzn_{tail[:-1]}u",  # a letter an id never spells
+        f"Orgzn_{tail[:-1]}",  # one short
+        f"Orgzn_{tail}0",  # one long
+    ):
+        assert not re.fullmatch(schema["pattern"], wrong), wrong
+
+
+def test_a_list_answered_to_a_get_is_paged_and_no_other_list_is():
+    """S13.8.5: every GET that answers a list takes ?offset= and ?limit= and answers a Page,
+    a path's own parameters kept; a list answered to anything but a GET is answered whole."""
+    from fastapi import APIRouter, FastAPI
+    from fastapi.testclient import TestClient
+
+    from moolakata.ui.conventions import ExactRoute, Page
+
+    router = APIRouter(route_class=ExactRoute)
+
+    @router.get("/rows", response_model=list[int])
+    def rows():
+        return [1, 2, 3]
+
+    @router.get("/upto/{n}", response_model=list[int])
+    def upto(n: int):
+        return list(range(n))
+
+    @router.post("/rows", response_model=list[int])
+    def made():
+        return [1, 2, 3]
+
+    def plain():
+        return [4, 5]
+
+    # A route added with no methods named is a GET.
+    router.add_api_route("/plain", plain, response_model=list[int])
+    app = FastAPI()
+    app.include_router(router)
+    models = {(r.path, *sorted(r.methods)): r.response_model for r in router.routes}
+    assert models == {
+        ("/rows", "GET"): Page[int],
+        ("/upto/{n}", "GET"): Page[int],
+        ("/rows", "POST"): list[int],
+        ("/plain", "GET"): Page[int],
+    }
+    c = TestClient(app)
+    page = {"items": [2], "total": 3, "offset": 1, "limit": 1}
+    assert c.get("/rows", params={"offset": 1, "limit": 1}).json() == page
+    assert c.get("/upto/4", params={"offset": 2}).json()["items"] == [2, 3]
+    assert c.get("/plain").json()["items"] == [4, 5]
+    assert c.post("/rows").json() == [1, 2, 3]
+
+
+def test_words_written_out_for_a_printed_export():
+    """S12.3: words that name no amount are written out as they are; words that name amounts
+    with the amounts written in."""
+    from decimal import Decimal
+
+    from moolakata.ui.conventions import SaidOut, plain
+
+    assert plain("Rent") == "Rent"
+    out = SaidOut(text="{0} left", amounts=[Decimal("5.00")])
+    assert plain(out) == out.plain() != out.text
+
+
+def test_a_page_of_a_select_counts_every_row_and_none_is_zero(server):
+    """S13.8.5: a page of a SELECT holds its part of the rows, in order, and how many there
+    are in all; a SELECT with none counts 0."""
+    from conftest import make_user
+    from sqlalchemy import false, select
+
+    from moolakata.store.entities.users import User
+    from moolakata.ui.conventions import Paging
+
+    make_user(server, "jane")
+    make_user(server, "john")
+    with server.db.read(unscoped="test") as s:
+        everyone = s.scalars(select(User).order_by(User.id)).all()
+        q = select(User).order_by(User.id)
+        assert Paging(offset=1, limit=1).query(s, q) == ([everyone[1]], len(everyone))
+        assert Paging(offset=0, limit=5).query(s, q.where(false())) == ([], 0)
+
+
+def test_everything_is_a_whole_list_from_its_first_row():
+    """A list route called by the server itself (MCP, a linked server) takes the whole list."""
+    from moolakata.ui.conventions import MAX_LIMIT, everything
+
+    assert everything().page([1, 2, 3]) == {
+        "items": [1, 2, 3], "total": 3, "offset": 0, "limit": MAX_LIMIT
+    }  # fmt: skip
+
+
+def _if_match(value: str | None) -> int:
+    from starlette.requests import Request
+
+    headers = [] if value is None else [(b"if-match", value.encode())]
+    return if_match(Request({"type": "http", "headers": headers}))
+
+
+def test_if_match_reads_an_entity_tag_strong_or_weak_and_refuses_one_not_a_number():
+    """S13.8.6: If-Match carries the version as an entity tag, quoted as the browser sends it,
+    weak (`W/"3"`) or bare; missing is 428, not a whole number 400."""
+    from moolakata.errors import Problem
+
+    for value, version in (('"3"', 3), ('W/"3"', 3), ("3", 3), (' "12" ', 12), ('"0"', 0)):
+        assert _if_match(value) == version, value
+    for value, status in ((None, 428), ("", 428), ('""', 428), ('"two"', 400), ('w/"3"', 400)):
+        with pytest.raises(Problem) as got:
+            _if_match(value)
+        assert (got.value.status, got.value.code) == (status, "version-required"), value
+
+
+def test_a_stale_change_is_answered_with_the_record_as_it_is_and_its_version():
+    """S13.8.6: a change made against another version is refused 412 `stale-version`, carrying
+    the record as it is now (`current`) and its version; a create (version 0) matches only
+    when there is no record yet."""
+    from types import SimpleNamespace
+
+    from moolakata.errors import Problem
+    from moolakata.ui.conventions import check
+
+    def refused(record, version, current) -> dict:
+        with pytest.raises(Problem) as got:
+            check(record, version, current)
+        assert (got.value.status, got.value.code) == (412, "stale-version")
+        return got.value.extra
+
+    record = SimpleNamespace(version=3)
+    check(record, 3, None)
+    check(None, 0, None)
+    # The record's own version, whatever the answer holds; `current` given or made.
+    assert refused(record, 2, lambda: {"id": "Acct_1"}) == {
+        "current": {"id": "Acct_1"}, "version": 3
+    }  # fmt: skip
+    assert refused(record, 0, "as it is") == {"current": "as it is", "version": 3}
+    # Made against a version where there is no record: none now, at version 0.
+    assert refused(None, 2, None) == {"current": None, "version": 0}
+
+
+def test_a_stale_answer_carries_the_version_given_else_the_records_own():
+    """S13.8.6: `stale` answers with the record as it is now and the version to make the
+    change again against: the one given, else the record's own, else none at all."""
+    from moolakata.ui.conventions import Gone, stale
+
+    def extra(*args) -> dict:
+        p = stale(*args)
+        assert (p.status, p.code) == (412, "stale-version")
+        return p.extra
+
+    assert extra({"id": "Acct_1", "version": 4}) == {
+        "current": {"id": "Acct_1", "version": 4}, "version": 4
+    }  # fmt: skip
+    assert extra({"id": "Acct_1", "version": 4}, 5) == {
+        "current": {"id": "Acct_1", "version": 4}, "version": 5
+    }  # fmt: skip
+    assert extra({"id": "Acct_1"}, 3) == {"current": {"id": "Acct_1"}, "version": 3}
+    assert extra({"id": "Acct_1"}) == {"current": {"id": "Acct_1"}}
+    assert extra(["Acct_1"]) == {"current": ["Acct_1"]}
+    assert extra(Gone(id="Acct_1", version=2)) == {
+        "current": {"id": "Acct_1", "deletedAt": None, "version": 2}, "version": 2
+    }  # fmt: skip
+
+
+def test_the_version_of_records_replaced_together_sums_them_deleted_ones_too(server):
+    """S13.8.6: the version of what is made of many records is the sum of theirs, deleted
+    ones counted though the reader can't see them; of none, 0 (what a create sends)."""
+    from conftest import make_user, sign_in
+    from test_accounts import new_account
+
+    from moolakata.store.entities.accounts import Account
+    from moolakata.ui.conventions import version_of
+
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    kept, gone = new_account(c, name="Kept"), new_account(c, name="Gone")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Account, kept["id"]).version = 4
+        s.get(Account, gone["id"]).version = 7
+        s.get(Account, gone["id"]).deletedAt = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
+    with server.db.read(unscoped="test") as s:
+        versions = [s.get(Account, a["id"]).version for a in (kept, gone)]
+    with server.db.read(user=jane.id) as s:
+        assert s.get(Account, gone["id"]) is None  # not the reader's to see
+        assert version_of(s, Account, Account.ownerId == jane.id) == sum(versions) > versions[0]
+        assert version_of(s, Account, Account.ownerId == "User_nobody") == 0
+
+
+def test_a_request_without_a_body_has_no_json():
+    """An empty body reads as no JSON (None), never as a refusal to parse it."""
+    import asyncio
+
+    from moolakata.ui.conventions import ExactRequest
+
+    sent = [{"type": "http.request", "body": b"", "more_body": False}]
+
+    async def receive():
+        return sent.pop(0)
+
+    async def scenario():
+        return await ExactRequest({"type": "http", "method": "POST", "headers": []}, receive).json()
+
+    assert asyncio.run(scenario()) is None
+
+
+def _exact_app(route):
+    from fastapi import APIRouter, FastAPI
+    from fastapi.testclient import TestClient
+
+    from moolakata.ui.conventions import ExactRoute
+
+    router = APIRouter(route_class=ExactRoute)
+    route(router)
+    app = FastAPI()
+    app.include_router(router)
+    return TestClient(app)
+
+
+def test_an_exact_answer_declares_the_length_of_its_body_as_sent():
+    """S13.8.2: an amount is written as a number literal, the mark that carried it taken off;
+    the answer's Content-Length is that of the body sent, or a client reads it short."""
+    from decimal import Decimal
+
+    from moolakata.ui.conventions import Model, Money, Quantity
+
+    class Out(Model):
+        amount: Money
+        shares: Quantity
+
+    def route(router):
+        @router.get("/one", response_model=Out)
+        def one():
+            return Out(amount=Decimal("1234.5"), shares=Decimal("2.125"))
+
+    r = _exact_app(route).get("/one")
+    assert r.content == b'{"amount":1234.50,"shares":2.125}'
+    assert r.headers.get_list("content-length") == [str(len(r.content))]
+
+
+def test_a_streamed_answer_passes_through_whatever_its_type():
+    """A streamed answer has no body to take marks off, JSON or not: it is sent as it is."""
+    from fastapi.responses import StreamingResponse
+
+    def route(router):
+        @router.get("/stream", response_class=StreamingResponse)
+        def stream():
+            return StreamingResponse(iter([b'{"amount": 1.50}']), media_type="application/json")
+
+    r = _exact_app(route).get("/stream")
+    assert (r.status_code, r.content) == (200, b'{"amount": 1.50}')

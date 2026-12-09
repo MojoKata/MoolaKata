@@ -9,6 +9,7 @@ import uuid
 from typing import Literal
 
 import pytest
+from pydantic import ValidationError
 
 from moolakata import clock, ids
 from moolakata.errors import Problem, refuse
@@ -46,6 +47,8 @@ def _org_values(ctx, body: OrgIn) -> dict:
         ctx.ask("test-ask", "Name it Ask?")
     if body.name == "Verify":
         ctx.verify("test-verify", lambda: AFTER.append("verify"))
+    if body.name == "Verify and ask":
+        ctx.verify("test-verify-ask", lambda: ctx.ask("test-ask", "Asked across records?"))
     return {"name": body.name, "notes": body.notes, "causes": json.dumps(body.causes)}
 
 
@@ -282,21 +285,85 @@ def test_questions_are_asked_together_and_confirmed_by_name(admin_client):
     assert r.status_code == 200, r.text
 
 
-def test_ids_made_in_the_browser_are_checked(admin_client):
-    def code_of(r):
-        return [(e["field"], e["code"]) for e in r.json()["errors"]]
+def test_a_check_across_records_asks_for_the_record_that_asked_for_it(admin_client):
+    """S13.8.11.5: a question a check that spans records raises is named by the record whose op
+    asked for the check, not by whichever op went in last, and is confirmed by that name."""
+    asker, last = new("Orgzn"), new("Orgzn")
+    ops = [create("Orgzn", asker, name="Verify and ask"), create("Orgzn", last, name="Plain")]
+    r = post(admin_client, ops)
+    assert r.status_code == 409, r.text
+    assert [(x["code"], x["id"]) for x in r.json()["asks"]] == [("test-ask", asker)]
+    r = post(admin_client, ops, confirm=[{"code": "test-ask", "id": asker}])
+    assert r.status_code == 200, r.text
 
+
+def test_ids_made_in_the_browser_are_checked(admin_client):
+    """S13.8.11.2: each refusal of a browser-made id at the id, with the words it shows."""
+
+    def code_of(r):
+        return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
+
+    invalid = [("id", "id-invalid", "Not an id of Orgzn.")]
     r = post(admin_client, [create("Orgzn", new("Dnatn"), name="Wrong table")])
-    assert code_of(r) == [("id", "id-invalid")]
+    assert code_of(r) == invalid
     r = post(admin_client, [create("Orgzn", "Orgzn_not-an-id", name="Bad form")])
-    assert code_of(r) == [("id", "id-invalid")]
+    assert code_of(r) == invalid
     off = made_at("Orgzn", clock.now() - dt.timedelta(days=2))
     r = post(admin_client, [create("Orgzn", off, name="Old clock")])
-    assert code_of(r) == [("id", "id-clock")]
+    assert code_of(r) == [("id", "id-clock", "This computer's clock is off by more than a day.")]
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="First")]).is_success
     r = post(admin_client, [create("Orgzn", org, name="Again")])
-    assert r.status_code == 409 and code_of(r) == [("id", "id-taken")]
+    assert r.status_code == 409
+    assert code_of(r) == [("id", "id-taken", "This id is already taken.")]
+
+
+def _model_words(model, values) -> dict[str, str]:
+    """Each refusal's words as the request model itself words them, by its field's path."""
+    with pytest.raises(ValidationError) as e:
+        model.model_validate(values)
+    return {".".join(str(x) for x in err["loc"]): err["msg"] for err in e.value.errors()}
+
+
+def test_a_field_not_accepted_is_refused_at_its_path_with_words(admin_client):
+    """R3.7: a value the request model refuses is refused at its field, a list's item at the
+    item (`causes.1`), coded by the refusal's kind, with words to show there."""
+    org = new("Orgzn")
+    r = post(admin_client, [create("Orgzn", org, name=5, causes=["a", 7])])
+    assert r.status_code == 422, r.text
+    errors = r.json()["errors"]
+    assert [(e["id"], e["field"], e["code"]) for e in errors] == [
+        (org, "name", "invalid-string-type"),
+        (org, "causes.1", "invalid-string-type"),
+    ]
+    assert all(isinstance(e["message"], str) and e["message"] for e in errors)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="walk: a refused field gets MoolaKata's fixed words for its kind of refusal, else "
+    "'Not accepted.', never the model's own (#840)",
+)
+def test_a_field_not_accepted_is_refused_in_moolakatas_words_never_the_models(admin_client):
+    """R3.7 (#840 item 2): a field the request model refuses is said in MoolaKata's words, the
+    same for every refusal of its kind, never in the words of the library that checks it."""
+    org = new("Orgzn")
+    values = {"name": 5, "causes": ["a", 7]}
+    words = _model_words(OrgIn, values)
+    r = post(admin_client, [create("Orgzn", org, **values)])
+    assert r.status_code == 422, r.text
+    said = {e["field"]: e["message"] for e in r.json()["errors"]}
+    assert set(said) == {"name", "causes.1"}
+    assert all(said[f] != words[f] for f in said), said
+
+
+def test_a_models_refusals_are_each_named_by_their_record():
+    """S13.8.11.4: every refusal of a save is named by the record it is about."""
+    with pytest.raises(Problem) as e:
+        save._fields(ORG, {"name": None}, "Orgzn_rec")
+    assert [(x.field, x.code, x.id) for x in e.value.errors] == [
+        ("name", "invalid-string-type", "Orgzn_rec")
+    ]
 
 
 def test_a_reference_is_checked_for_its_table_and_at_the_commit(admin_client, server):
@@ -320,12 +387,20 @@ def test_a_repeat_with_the_same_key_gets_the_first_answer(admin_client, server):
     assert count(server, Organisation) == 1
 
 
-def test_a_delete_answers_what_went(admin_client, server):
+def test_a_delete_answers_what_went(admin_client, server, monkeypatch):
+    """S13.8.11.7, S13.8.1.1: a delete answers what went: its id, when it went and the version
+    it went at, and no record."""
+    at = clock.now()
+    monkeypatch.setattr(clock, "_fixed", at)
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="Gone soon")]).is_success
     r = post(admin_client, [{"op": "delete", "entity": "Orgzn", "id": org, "version": 1}])
     assert r.status_code == 200, r.text
-    assert r.json()["saved"][0]["deleted"]["id"] == org
+    (went,) = r.json()["saved"]
+    gone = went.pop("deleted")
+    assert went == {"entity": "Orgzn", "id": org, "version": None, "record": None}
+    assert (gone["id"], gone["version"]) == (org, 2)
+    assert dt.datetime.fromisoformat(gone["deletedAt"]) == at
     assert count(server, Organisation) == 0
 
 
@@ -353,11 +428,41 @@ def test_another_users_record_isnt_found(admin_client, server):
 
 
 def test_one_change_per_record_and_known_kinds_only(admin_client):
+    """S13.8.11.4: a second change to one record, or a kind no dialog saves, is refused at its
+    field, named by its record, as a refusal (422)."""
+
+    def refusals(r):
+        return [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
+
     org = new("Orgzn")
     r = post(admin_client, [create("Orgzn", org, name="A"), create("Orgzn", org, name="B")])
-    assert ("id", "id-repeated") in {(e["field"], e["code"]) for e in r.json()["errors"]}
+    assert r.status_code == 422, r.text
+    assert refusals(r) == [("id", "id-repeated", "One change per record.", org)]
     r = post(admin_client, [create("Xyz", "Xyz_x", name="?")])
-    assert r.json()["errors"][0]["code"] == "entity-unknown"
+    assert r.status_code == 422, r.text
+    assert refusals(r) == [
+        ("entity", "entity-unknown", "Not a kind of record a dialog saves.", "Xyz_x")
+    ]
+
+
+def test_a_refusal_before_the_ops_checks_leaves_the_ops_after_it_checked(admin_client):
+    """S13.8.11.4: every op is checked and every refusal gathered: a kind no dialog saves and a
+    second change to one record are refused each on its own, and the ops after them are still
+    checked."""
+    org, blank = new("Orgzn"), new("Orgzn")
+    ops = [
+        create("Xyz", "Xyz_x", name="?"),
+        create("Orgzn", org, name="A"),
+        create("Orgzn", org, name="B"),
+        create("Orgzn", blank, name=" "),
+    ]
+    r = post(admin_client, ops)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["id"]) for e in r.json()["errors"]] == [
+        ("entity", "entity-unknown", "Xyz_x"),
+        ("id", "id-repeated", org),
+        ("name", "name-required", blank),
+    ]
 
 
 def test_a_kind_registers_only_under_a_prefix_of_five():
@@ -384,6 +489,73 @@ def test_a_record_only_the_server_makes_is_refused(admin_client, monkeypatch):
     assert r.json()["errors"][0]["message"] == "Only MoolaKata itself makes these."
 
 
+def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, server, monkeypatch):
+    """schema.md §7.9: a table only admins make (a correction of a tax-table figure, S16.11)
+    is refused at a save to anyone else, named by its record, and made by an admin."""
+    import dataclasses
+
+    from conftest import make_user, sign_in
+
+    from moolakata.store.entities.projections import TaxFigure
+
+    def made(ctx, record_id, body):
+        row = TaxFigure(id=record_id, year=2026, key=body.name, value="1", changedById=None)
+        ctx.s.add(row)
+
+    def read(ctx, record_id):
+        return {"id": record_id, "version": ctx.s.get(TaxFigure, record_id).version}
+
+    kind = dataclasses.replace(ORG, prefix="TaxFg", entity=TaxFigure, create=made, read=read)
+    monkeypatch.setitem(save.KINDS, "TaxFg", kind)
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    rec = new("TaxFg")
+    r = post(john, [create("TaxFg", rec, name="A figure")])
+    assert r.status_code == 403, r.text
+    got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
+    assert got == [(None, "admins-only", "Only admins can do this.", rec)]
+    r = post(admin_client, [create("TaxFg", new("TaxFg"), name="A figure")])
+    assert r.status_code == 200, r.text
+
+
+def test_a_kind_of_no_table_is_left_to_the_records_own_checks():
+    """schema.md §7.9: a receipt's link names what it is attached to by a kind and an id; a
+    kind of none of its tables names no record to ask about, so the create's check lets it by
+    for the record's own checks to refuse, rather than failing the save."""
+    import dataclasses
+
+    from moolakata.store.entities.receipts import ReceiptLink
+
+    kind = dataclasses.replace(ORG, entity=ReceiptLink)
+    # No receipt is named, so only the kind's rule is asked; neither needs the caller.
+    assert save.may_create(None, kind, {"kind": "nonsense", "itemId": new("Txn")}) is None
+
+
+def test_an_ops_own_refusals_are_named_by_its_record(server):
+    """S13.8.11.4: a create's or an update's fields its model refuses are named by that
+    record, by the op itself, whoever runs it."""
+    from types import SimpleNamespace
+
+    from conftest import make_user
+
+    jane = make_user(server, "jane")
+    org, other = new("Orgzn"), new("Orgzn")
+    with server.db.tx(user=jane.id) as s:
+        ctx = save.Ctx(s, SimpleNamespace(id=jane.id, admin=False), None, frozenset())
+        save._apply(ctx, save.Op(op="create", entity="Orgzn", id=org, fields={"name": "M"}), ORG)
+        s.flush()
+        ops = [
+            save.Op(op="create", entity="Orgzn", id=other, fields={"name": 5}),
+            save.Op(op="update", entity="Orgzn", id=org, version=1, fields={"name": 5}),
+        ]
+        for op in ops:
+            with pytest.raises(Problem) as e:
+                save._apply(ctx, op, ORG)
+            assert [(x.field, x.code, x.id) for x in e.value.errors] == [
+                ("name", "invalid-string-type", op.id)
+            ]
+
+
 def test_a_change_names_its_record_by_its_id_and_version(admin_client):
     """S13.8.11: an update or a delete names a record of its kind, and the version it was read
     at."""
@@ -395,14 +567,26 @@ def test_a_change_names_its_record_by_its_id_and_version(admin_client):
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"], e["message"]) == ("id", "id-invalid", "Not an id of Orgzn.")
     r = post(admin_client, [{**upd, "id": org}])
-    assert r.status_code == 428 and r.json()["errors"][0]["code"] == "version-required"
+    assert r.status_code == 428
+    got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
+    assert got == [(None, "version-required", "Send the record's version.", org)]
 
 
 def test_a_save_holds_at_most_a_thousand_changes(admin_client):
+    """S13.8.11.1: a save holds at most 1000 ops: a thousand are taken, one more is not."""
     ops = [create("Orgzn", new("Orgzn"), name=f"O{i}") for i in range(save.MAX_OPS + 1)]
     r = post(admin_client, ops)
     assert r.status_code == 413 and r.json()["code"] == "too-many-ops"
     assert r.json()["detail"] == "A save holds at most 1000 changes."
+    # Exactly a thousand go in, each refused only for its own kind; changes of a kind no dialog
+    # saves stop at their kind, so the thousand cost no records.
+    ops = [
+        {"op": "update", "entity": "Xyz", "id": f"Xyz_{i}", "version": 1, "fields": {}}
+        for i in range(save.MAX_OPS)
+    ]
+    r = post(admin_client, ops)
+    assert r.status_code == 422, r.text
+    assert [e["code"] for e in r.json()["errors"]] == ["entity-unknown"] * save.MAX_OPS
 
 
 def test_a_filed_years_check_that_fails_otherwise_fails_the_save(admin_client, monkeypatch):

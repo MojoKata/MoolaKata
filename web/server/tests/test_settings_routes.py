@@ -2,7 +2,7 @@
 refuses at its key, and the sections' own routes' refusals, each with its code and words."""
 
 from conftest import make_user, sign_in
-from edits import save_settings
+from edits import remove, save_settings
 from test_save import create, new, post
 
 from moolakata.keys import master
@@ -35,7 +35,39 @@ def test_a_setting_is_saved_once_by_its_key_and_keeps_it(admin_client):
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-fixed",
                                                      "A setting keeps its key.")  # fmt: skip
     e = _error(post(admin_client, [{**op, "id": new("Setng")}]), 404)
-    assert e["code"] == "not-found"
+    assert (e["code"], e["message"]) == ("not-found", "Not found")
+
+
+def test_a_setting_the_server_keeps_is_refused_at_its_key(admin_client):
+    """S1.6.2.4: a node's certificate pin is written by its own route, never by a save."""
+    r = post(admin_client, [create("Setng", new("Setng"), key="bitcoinNodeCert", value="ab")])
+    e = _error(r, 422)
+    assert (e["field"], e["code"], e["message"]) == ("key", "setting-internal",
+                                                     "The server keeps this itself.")  # fmt: skip
+
+
+def _answered(r) -> dict:
+    assert r.status_code == 200, r.text
+    rec = r.json()["saved"][0]["record"]
+    return {"key": rec["key"], "value": rec["value"]}
+
+
+def test_a_save_answers_a_setting_as_it_now_stands(admin_client):
+    """S13.8.11: the save's answer is each record as saved; a password is never read back
+    (S14.4), so its value answers null."""
+    assert _answered(save_settings(admin_client, {"serverName": "doe-home"})) == {
+        "key": "serverName",
+        "value": "doe-home",
+    }
+    # Changed by an update sending only its value: the key is the record's own.
+    assert _answered(save_settings(admin_client, {"serverName": "doe-away"})) == {
+        "key": "serverName",
+        "value": "doe-away",
+    }
+    assert _answered(save_settings(admin_client, {"smtpPassword": "app password"})) == {
+        "key": "smtpPassword",
+        "value": None,
+    }
 
 
 def test_a_password_setting_is_text_or_none(admin_client):
@@ -44,6 +76,158 @@ def test_a_password_setting_is_text_or_none(admin_client):
         e = _error(save_settings(admin_client, {"smtpPassword": bad}), 422)
         assert (e["field"], e["code"], e["message"]) == ("value", "password-invalid",
                                                          "A password, or none.")  # fmt: skip
+
+
+def _row(server, key: str):
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Setting
+
+    with server.db.read(unscoped="test") as s:
+        row = s.scalars(select(Setting).where(Setting.key == key)).one()
+        s.expunge(row)
+        return row
+
+
+def test_a_password_settings_row_holds_no_copy_of_it(server, admin_client):
+    """S14.4: a secret is kept encrypted on its own, apart from the record, so a password
+    setting's row holds no value (JSON null), never the password nor a placeholder; and its
+    record never answers one, whatever its row held."""
+    from moolakata.store.entities.core import Setting
+    from moolakata.ui import settings as settings_ui
+
+    assert save_settings(admin_client, {"smtpPassword": "app password"}).status_code == 200
+    row = _row(server, "smtpPassword")
+    assert row.value == "null"
+    assert not any("app password" in str(v) for v in vars(row).values())
+    held = Setting(id=row.id, key="smtpPassword", value='"app password"')
+    assert settings_ui._setting_current(None, held) == {"key": "smtpPassword", "value": None}
+
+
+def test_a_password_of_500_characters_is_kept(admin_client):
+    """S14.4: 500 characters is the longest a password may be, and it is kept."""
+    assert save_settings(admin_client, {"smtpPassword": "x" * 500}).status_code == 200
+
+
+def test_a_setting_records_who_saved_it(server, admin_client):
+    """schema.md: a setting's updatedById is who last saved it, a password included (its
+    value kept apart, S14.4)."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.users import User
+
+    with server.db.read(unscoped="test") as s:
+        admin = s.scalars(select(User.id).where(User.username == "admin")).one()
+    assert save_settings(admin_client, {"smtpPassword": "app password"}).status_code == 200
+    assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
+    assert _row(server, "smtpPassword").updatedById == admin
+    assert _row(server, "serverName").updatedById == admin
+
+
+def test_the_stub_bitcoin_source_is_only_for_dev_modes_stubs(server, admin_client):
+    """S1.6: the stub source answers made-up chains, so only a server started with --stubs
+    takes it."""
+    assert not server.config.stubs
+    e = _error(save_settings(admin_client, {"bitcoinSource": "stub"}), 422)
+    assert (e["field"], e["code"]) == ("value", "source-unknown")
+    assert e["message"] == "Only with dev mode's stubs (--stubs)."
+
+
+def test_a_network_setting_needs_the_password_again(server, admin_client):
+    """S13.7.2, S16.14: who may reach the app, a link or the connector is changed only with
+    the password given in the last 10 minutes."""
+    from conftest import stale
+
+    stale(server)
+    e = _error(save_settings(admin_client, {"networkLinkRanges": ["10.0.0.0/8"]}), 403)
+    assert (e["code"], e["message"]) == ("reauth-required",
+                                         "Enter your password again to do this.")  # fmt: skip
+
+
+def test_sign_up_without_email_is_refused_at_the_record_that_turned_it_on(admin_client):
+    """S10.1.4, S13.8.11.4: sign-up sends links by email, so turning it on without SMTP and
+    the public URL is refused at the record of the setting that did it, not at the first
+    record of the save."""
+    name, signup = new("Setng"), new("Setng")
+    ops = [create("Setng", name, key="serverName", value="doe-home"),
+           create("Setng", signup, key="signupEnabled", value=True)]  # fmt: skip
+    e = _error(post(admin_client, ops), 422)
+    assert (e["field"], e["code"], e["id"]) == ("signupEnabled", "signup-needs-email", signup)
+    assert e["message"] == "Sign-up sends links by email: set up SMTP and the public URL first."
+
+
+def test_sign_in_over_none_is_refused_at_the_record_that_chose_none(admin_client):
+    """S16.2, S13.8.11.4: a password never goes to the mail server unencrypted, so security
+    None with a username is refused at the record of the setting that chose None, not at the
+    first record of the save."""
+    name, user, security = new("Setng"), new("Setng"), new("Setng")
+    ops = [create("Setng", name, key="serverName", value="doe-home"),
+           create("Setng", user, key="smtpUsername", value="money@home.lan"),
+           create("Setng", security, key="smtpSecurity", value="none")]  # fmt: skip
+    e = _error(post(admin_client, ops), 422)
+    assert (e["field"], e["code"], e["id"]) == ("smtpSecurity", "sign-in-needs-tls", security)
+    assert e["message"] == "Sign-in needs STARTTLS or TLS."
+
+
+def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(server, admin_client):
+    """S16, S16.2: one Activity entry per save that changes settings, by its admin, shown to
+    admins, naming every field changed, a password a new mail server cleared among them."""
+    import json
+
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Activity
+    from moolakata.store.entities.users import User
+
+    first = {"smtpHost": "smtp.home.lan", "smtpPassword": "app password"}
+    assert save_settings(admin_client, first).status_code == 200
+    moved = {"smtpHost": "mail.home.lan", "serverName": "doe-home"}
+    assert save_settings(admin_client, moved).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        admin = s.scalars(select(User.id).where(User.username == "admin")).one()
+        rows = s.scalars(select(Activity).where(Activity.kind == "settings.changed")).all()
+        entries = sorted((json.loads(a.detail)["fields"], a.actorId, a.forAdmins) for a in rows)
+    assert entries == [
+        (["serverName", "smtpHost", "smtpPassword"], admin, True),
+        (["smtpHost", "smtpPassword"], admin, True),
+    ]
+
+
+def test_the_hosts_the_server_may_reach_follow_a_saved_host_or_bitcoin_setting(
+    server, admin_client
+):
+    """S13.5: the egress guard allows what Settings name, from the save that names it: the
+    mail server, and, once a wallet exists, the bitcoin explorer an admin chose."""
+    from test_accounts import new_account
+
+    assert save_settings(admin_client, {"smtpHost": "smtp.home.lan"}).status_code == 200
+    assert "smtp.home.lan" in server.guard.snapshot()[0]
+    new_account(admin_client, name="Cold storage", type="crypto-wallet")
+    assert "esplora.home.lan" not in server.guard.snapshot()[0]
+    url = {"bitcoinEsploraUrl": "https://esplora.home.lan/api"}
+    assert save_settings(admin_client, url).status_code == 200
+    hosts, named = server.guard.snapshot()
+    assert "esplora.home.lan" in hosts and named["bitcoin"] == {"esplora.home.lan"}
+
+
+def test_reading_jobs_changed_while_reading_is_off_resize_the_reader_and_queue_nothing(
+    server, admin_client, monkeypatch
+):
+    """S9.8.7: Jobs at a time is taken up by the reader from the save on; with Read receipts
+    off nothing is queued. The reader, a worker process, is a stand-in."""
+    assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
+    seen = []
+
+    class Reader:
+        def resize(self):
+            seen.append("resize")
+
+        def queue(self, rid):
+            seen.append(rid)
+
+    monkeypatch.setattr(server, "reader", Reader())
+    assert save_settings(admin_client, {"receiptReadJobs": 2}).status_code == 200
+    assert seen == ["resize"]
 
 
 def _no_email(server, username: str) -> None:
@@ -196,6 +380,65 @@ def test_key_storage_shows_a_restore_a_scheduled_and_a_last_re_encryption(
     assert admin_client.get("/ui/api/settings/keys").json()["lastRestore"]["at"] is None
 
 
+def test_key_storage_shows_every_part_of_the_restore_schedule_and_re_encryption_files(
+    server, admin_client
+):
+    """S15.7.2, S14.6: Key Storage shows all a restore's report, a scheduled re-encryption's
+    reason and copies' choices, and the last run's report says, each list and outcome as the
+    host's files hold it: what was set aside or couldn't be opened, and a rotation that didn't
+    finish."""
+    import json
+
+    from moolakata.store import maintenance, reencrypt
+
+    # The files as the unlock's restore check and the re-encryption's run write them.
+    maintenance.write_restore_report(
+        server.config,
+        {
+            "at": "2026-10-01T03:00:00+00:00",
+            "source": "b1.db",
+            "receiptsSetAside": ["r1.mkr"],
+            "receiptsUnopened": ["r2.mkr"],
+            "secretsUnopened": ["Setting/smtpPassword"],
+        },
+    )
+    reencrypt.schedule(server.config, {"b2.db": "delete"}, None, "host")
+    (server.config.data_dir / reencrypt.REPORT).write_text(
+        json.dumps(
+            {
+                "why": "rotation",
+                "finishedAt": "2026-10-03T03:00:00+00:00",
+                "backup": "b3.db",
+                "receiptsSetAside": ["r3.mkr"],
+                "secretsSetAside": ["Setting/smtpPassword"],
+                "copies": {"b3.db": "reencrypted"},
+                "rotationUnfinished": "e5f6-a7b8",
+            }
+        )
+    )
+    v = admin_client.get("/ui/api/settings/keys").json()
+    assert v["lastRestore"] == {
+        "at": "2026-10-01T03:00:00Z",
+        "source": "b1.db",
+        "receiptsSetAside": ["r1.mkr"],
+        "receiptsUnopened": ["r2.mkr"],
+        "secretsUnopened": ["Setting/smtpPassword"],
+    }
+    assert {k: v["scheduled"][k] for k in ("why", "copies", "started")} == {
+        "why": "host",
+        "copies": {"b2.db": "delete"},
+        "started": False,
+    }
+    assert v["lastReencryption"] == {
+        "finishedAt": "2026-10-03T03:00:00Z",
+        "why": "rotation",
+        "receiptsSetAside": ["r3.mkr"],
+        "secretsSetAside": ["Setting/smtpPassword"],
+        "copies": {"b3.db": "reencrypted"},
+        "rotationUnfinished": "e5f6-a7b8",
+    }
+
+
 def test_verify_key_waits_out_a_failing_names_slowing(server, admin_client, monkeypatch):
     """S13.7.5.1: a login that keeps failing is slowed before its phrase is checked."""
     waited = []
@@ -324,3 +567,237 @@ def test_re_read_all_needs_reading_on(admin_client):
     r = admin_client.post("/ui/api/settings/receipts/reread")
     assert r.status_code == 409 and r.json()["code"] == "reading-off"
     assert r.json()["detail"] == "Turn on Read receipts first."
+
+
+def test_a_setting_put_back_to_its_default_records_who_did(server, admin_client):
+    """schema.md: a deleted setting's deletedById is the admin who put it back to its
+    default (S16)."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.core import Setting
+    from moolakata.store.entities.users import User
+
+    assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
+    ref = admin_client.get("/ui/api/settings").json()["records"]["serverName"]
+    gone = {"op": "delete", "entity": "Setng", "id": ref["id"], "version": ref["version"]}
+    assert post(admin_client, [gone]).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        admin = s.scalars(select(User.id).where(User.username == "admin")).one()
+        assert s.get(Setting, ref["id"]).deletedById == admin
+
+
+def _task_runs_and_an_unnamed_password(server, secret: tuple) -> dict:
+    """The mail and bitcoin tasks' last runs, each its own, as the server records them, and a
+    password stored with no one recorded as setting it."""
+    import datetime as dt
+
+    from moolakata.store.entities.core import TaskRun
+    from moolakata.store.repos import secrets as secret_repo
+
+    at = {
+        "mail": dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC),
+        "bitcoin": dt.datetime(2026, 10, 14, 9, 30, tzinfo=dt.UTC),
+    }
+    with server.db.tx(unscoped="test") as s:
+        for name, when in at.items():
+            s.add(TaskRun(name=name, startedAt=when, finishedAt=when, error=f"{name} failed"))
+        secret_repo.put(s, server.keys.secrets, *secret, "a password", None)
+    return at
+
+
+def _when(text: str):
+    import datetime as dt
+
+    at = dt.datetime.fromisoformat(text)
+    return at if at.tzinfo else at.replace(tzinfo=dt.UTC)
+
+
+def test_email_shows_the_mail_tasks_last_run_and_a_password_set_by_no_one_named(
+    server, admin_client
+):
+    """S16.2: Settings › Email shows the mail task's last run and its error, never another
+    task's, nothing before it has run; and a password no one is recorded as setting shows
+    as set, by no one named."""
+    from moolakata.mail import SMTP_SECRET
+
+    v = admin_client.get("/ui/api/settings/email").json()
+    assert (v["lastRun"], v["lastError"]) == (None, None)
+    at = _task_runs_and_an_unnamed_password(server, SMTP_SECRET)
+    v = admin_client.get("/ui/api/settings/email").json()
+    assert (_when(v["lastRun"]), v["lastError"]) == (at["mail"], "mail failed")
+    assert v["password"]["setBy"] is None and v["password"]["setAt"]
+
+
+def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates(
+    server, admin_client
+):
+    """S16.7, S1.6.2.4: Settings › Bitcoin shows the bitcoin task's last run and its error,
+    never another task's; counts the household's wallets not deleted, no other account; and
+    shows the trusted certificate beside another one offered since. A password no one is
+    recorded as setting shows as set, by no one named."""
+    from test_accounts import new_account
+
+    from moolakata import settings
+    from moolakata.bitcoin.sync import PASSWORD
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    new_account(c)
+    new_account(c, name="Savings", type="savings")
+    new_account(c, name="Cold storage", type="crypto-wallet")
+    old = new_account(c, name="Old wallet", type="crypto-wallet")
+    assert remove(c, "Acct", c.get(f"/ui/api/accounts/{old['id']}").json()).status_code == 200
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "bitcoinNodeCert", "a" * 64, None)
+        settings.put(s, "bitcoinNodeCertOffered", "b" * 64, None)
+    at = _task_runs_and_an_unnamed_password(server, PASSWORD)
+    v = admin_client.get("/ui/api/settings/bitcoin").json()
+    assert v["wallets"] == 1
+    assert (_when(v["lastRun"]), v["lastError"]) == (at["bitcoin"], "bitcoin failed")
+    assert (v["certificate"], v["certificateOffered"]) == ("a" * 64, "b" * 64)
+    assert v["password"]["setBy"] is None and v["password"]["setAt"]
+
+
+def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_last_read(
+    server, admin_client
+):
+    """S16.10: Settings › Receipts' reading queue counts every user's receipts, not only the
+    admin's, each state its own, none deleted, zero for a state none is in; and the reader's
+    last run is the latest moment a receipt was read, a deleted one's too, none before any
+    was."""
+    import datetime as dt
+
+    from test_receipts import png, upload
+
+    from moolakata.store.entities.receipts import Receipt
+
+    def queue() -> dict:
+        q = admin_client.get("/ui/api/settings/receipts").json()
+        return {k: q[k] for k in ("waiting", "reading", "failed", "read", "lastRun")}
+
+    assert queue() == {"waiting": 0, "reading": 0, "failed": 0, "read": 0, "lastRun": None}
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    ids = [upload(jane, png((10 * n, 20, 30))).json()["id"] for n in range(7)]
+    first = dt.datetime(2026, 10, 13, 8, 0, tzinfo=dt.UTC)
+    last = dt.datetime(2026, 10, 14, 9, 30, 15, tzinfo=dt.UTC)
+    # The reader's writes, by hand: each receipt's state, when it was read, whether deleted.
+    rows = [
+        ("waiting", None, False),
+        ("reading", None, False),
+        ("reading", None, False),
+        ("failed", first, False),
+        ("read", last, False),
+        ("read", first, True),
+        ("waiting", None, True),
+    ]
+    with server.db.tx(unscoped="test") as s:
+        for rid, (state, at, deleted) in zip(ids, rows, strict=True):
+            r = s.get(Receipt, rid)
+            r.readStatus, r.readAt = state, at
+            if deleted:
+                r.mark_deleted(None)
+    got = queue()
+    assert dt.datetime.fromisoformat(got.pop("lastRun")) == last
+    assert got == {"waiting": 1, "reading": 2, "failed": 1, "read": 1}
+    # The reader last ran when it last read any receipt, one deleted since included: it did
+    # read it then.
+    with server.db.tx(unscoped="test") as s:
+        s.get(Receipt, ids[4]).mark_deleted(None)
+    assert dt.datetime.fromisoformat(queue()["lastRun"]) == last
+
+
+def test_each_copy_is_re_encrypted_unless_chosen_otherwise_and_another_choice_is_refused(
+    server, admin_client
+):
+    """S15.7.2: Re-encrypt now lists the copies on the host, each re-encrypted by default,
+    deleted or left as chosen; a choice that is none of these is refused at the copies, with
+    its code and words."""
+    import datetime as dt
+
+    from moolakata.store import maintenance
+
+    a = maintenance.backup(server.config, server.store, dt.datetime(2026, 10, 1, tzinfo=dt.UTC))
+    b = maintenance.backup(server.config, server.store, dt.datetime(2026, 10, 2, tzinfo=dt.UTC))
+    path = "/ui/api/settings/keys/reencrypt"
+    e = _error(admin_client.post(path, json={"copies": {a.name: "keep"}}), 422)
+    assert (e["field"], e["code"]) == ("copies", "choice-invalid")
+    assert e["message"] == "Each copy: reencrypt, delete or leave."
+    assert not server.restarting, "nothing scheduled"
+    r = admin_client.post(path, json={"copies": {a.name: "leave"}})
+    assert r.status_code == 200, r.text
+    assert r.json()["copies"] == {a.name: "leave", b.name: "reencrypt"}
+
+
+def test_key_storage_lists_each_copy_with_what_it_is_its_size_and_the_key_it_opens_with(
+    server, admin_client, master_key
+):
+    """S15.7, S16.13: every copy on the host, each with its name, kind, what it is, when it
+    was made, its size, the master key its keyring is under and how it opens; one with no
+    keyring has no master key and opens with none known."""
+    import datetime as dt
+    import os
+
+    from moolakata.store import maintenance
+
+    made = dt.datetime(2026, 10, 1, 3, 0, tzinfo=dt.UTC)
+    b = maintenance.backup(server.config, server.store, made)
+    aside = server.config.data_dir / "before-restore-20261002-030000"
+    aside.mkdir()
+    (aside / "moolakata.db").write_bytes(b"12345")
+    then = dt.datetime(2026, 10, 2, 3, 0, tzinfo=dt.UTC).timestamp()
+    os.utime(aside, (then, then))
+    v = admin_client.get("/ui/api/settings/keys/copies").json()
+    assert v["copies"] == [
+        {
+            "name": b.name,
+            "kind": "backup",
+            "what": "a backup",
+            "made": "2026-10-01T03:00:00Z",
+            "bytes": sum(p.stat().st_size for p in b.rglob("*") if p.is_file()),
+            "masterKey": master.fingerprint(master_key),
+            "opens": "current",
+        },
+        {
+            "name": aside.name,
+            "kind": "before-restore",
+            "what": "what a restore replaced",
+            "made": "2026-10-02T03:00:00Z",
+            "bytes": 5,
+            "masterKey": None,
+            "opens": "unknown",
+        },
+    ]
+
+
+def test_copies_kept_takes_the_phrase_only_below_both_the_days_kept_now_and_the_backups_there(
+    server, admin_client
+):
+    """S16.12, S16.13: *Copies kept* saved below what it is and below the days that have a
+    backup deletes some at the next backup, so the save is refused at its value for the
+    phrase; on either bound, or above either, it deletes none and saves."""
+    import datetime as dt
+
+    from moolakata.store import maintenance
+
+    def backups(*days):
+        for d in days:
+            maintenance.backup(server.config, server.store, dt.datetime(2026, 10, d, tzinfo=dt.UTC))
+
+    def copies():
+        return admin_client.get("/ui/api/settings").json()["records"]["backupCopies"]
+
+    backups(1, 2, 3)
+    assert save_settings(admin_client, {"backupCopies": 3}).status_code == 200  # = the days
+    backups(4, 5)
+    assert save_settings(admin_client, {"backupCopies": 3}).status_code == 200  # = what it is
+    assert save_settings(admin_client, {"backupCopies": 4}).status_code == 200  # above it
+    r = save_settings(admin_client, {"backupCopies": 3})  # below both: 4, and 5 days
+    e = _error(r, 403)
+    assert {k: e[k] for k in ("field", "code", "message", "id")} == {
+        "field": "value",
+        "code": "phrase-needed",
+        "message": "Fewer days than the backups kept deletes some: that takes the recovery phrase.",
+        "id": copies()["id"],
+    }
+    assert admin_client.get("/ui/api/settings").json()["values"]["backupCopies"] == 4
