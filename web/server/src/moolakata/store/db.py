@@ -112,7 +112,14 @@ class Database:
 
     @contextmanager
     def tx(self, user: str | None = None, unscoped: str | None = None) -> Iterator[Session]:
-        """A write: BEGIN IMMEDIATE, committed on leaving, rolled back on an exception."""
+        """A write: BEGIN IMMEDIATE, committed on leaving, rolled back on an exception. It is
+        for a user or names why it is the server's own; one that names neither writes nothing
+        (S14.1.4)."""
+        if user is None and unscoped is None:
+            raise scoping.Unscoped(
+                "a write is for a user (db.tx(user=…)) or names why it writes as the server "
+                "(db.tx(unscoped=…))"
+            )
         with Session(self.engine, expire_on_commit=False, autoflush=True) as s:
             self._scope(s, user, unscoped)
             s.connection(execution_options={"mk_mode": "write"})

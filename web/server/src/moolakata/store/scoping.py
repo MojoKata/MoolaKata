@@ -20,8 +20,8 @@ KEY = "access"
 
 
 class Unscoped(Exception):
-    """A query of a table with an access view in a session that names neither a user nor why
-    it reads as the server."""
+    """A query of a table with an access view, or a write, in a session that names neither a
+    user nor why it is the server's."""
 
 
 def scope_user(s: Session, user_id: str) -> None:
