@@ -313,17 +313,20 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
     return len(fetched)
 
 
-def place_arrived(srv, link_id: str) -> int:
+def place_arrived(srv, link_id: str) -> None:
     """Receipts fetched after their change: put into the open copy, where its rows wait for
-    them as not arrived. A copy that is locked gets them when it is next unlocked."""
+    them as not arrived. One whose record already holds its file counts as placed, and the
+    file fetched for it goes (S11.9.5.2). A copy that is locked gets them when it is next
+    unlocked."""
     from sqlalchemy import update
 
     from . import copydb
+    from .copies import receipt_files
     from .copy import folder
 
     o = srv.copies.get(link_id, for_person=False)
     if o is None:
-        return 0
+        return
     with srv.db.read(unscoped="links.receive: place arrived") as s:
         rows = list(
             s.scalars(
@@ -331,29 +334,38 @@ def place_arrived(srv, link_id: str) -> int:
             )
         )
     if not rows:
-        return 0
+        return
     from .changes import received_type
 
     d = folder(srv.config.data_dir, link_id) / "receipts"
-    placed = []
+    placed, spare = [], []
     with o.engine.begin() as conn:
         for r in rows:
-            done = conn.execute(
-                update(copydb.File)
-                .where(copydb.File.c.id == r.fileId, copydb.File.c.fileName == "")
-                .values(
-                    fileName=r.fileName,
-                    contentType=received_type(srv, o, link_id, r.fileId, d / r.fileName),
+            held = conn.execute(
+                select(copydb.File.c.fileName).where(copydb.File.c.id == r.fileId)
+            ).scalar()
+            if held == "":
+                conn.execute(
+                    update(copydb.File)
+                    .where(copydb.File.c.id == r.fileId)
+                    .values(
+                        fileName=r.fileName,
+                        contentType=received_type(srv, o, link_id, r.fileId, d / r.fileName),
+                    )
                 )
-            ).rowcount
-            if done:
-                placed.append(r.fileId)
+            elif held is None:
+                continue  # no record waits for it yet: it waits for its change
+            elif held != r.fileName:
+                spare.append(r.fileName)
+            placed.append(r.fileId)
     with srv.db.tx(unscoped="links.receive: place arrived") as s:
         for fid in placed:
             row = _missing(s, link_id, fid)
             if row is not None:
                 s.delete(row)
-    return len(placed)
+    store = receipt_files(srv, link_id)
+    for name in spare:
+        store.remove(name)
 
 
 def keep_delivered(srv, link_id: str, chunks) -> str:

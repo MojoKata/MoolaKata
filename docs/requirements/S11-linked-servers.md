@@ -306,7 +306,8 @@ preparer.
          public key, so the receiving server never holds a change in the clear.
       2. Receipts arrive sealed the same way and are written straight into `receipts/`. They
          never wait in the inbox; one that arrives after its change (S11.4) reaches the copy
-         as soon as it is open.
+         as soon as it is open. One whose record in the copy already holds its file counts as
+         arrived, and the file fetched for it is deleted.
       3. The inbox is **applied** in order, in one transaction, as soon as the copy is
          unlocked. Each change's signature is checked first. Where it starts is in its
          registry, which the signature covers and which waits beside it sealed to the copy's

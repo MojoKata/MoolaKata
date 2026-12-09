@@ -716,9 +716,12 @@ def _fetched(srv, link_id: str, *names: tuple[str, str | None]) -> None:
 def test_a_receipt_fetched_is_placed_in_its_own_record_of_the_open_copy_alone(server, monkeypatch):
     """S11.9.5.2: a receipt fetched after its change reaches the copy as soon as it is open,
     in the one record of the copy that waits for it, and stops waiting. A record that already
-    has its file keeps it, one still waiting for another receipt stays waiting, and another
-    link's receipts are its own. Placing them is no use of the copy by a person, so it doesn't
-    put off when the copy locks (S11.9.4)."""
+    has its file keeps it, and the receipt fetched for it counts as placed, its file deleted
+    (the owner's walk, #839); one still waiting for another receipt stays waiting, as does one
+    no record names yet, and another link's receipts are its own. Placing them is no use of the
+    copy by a person, so it doesn't put off when the copy locks (S11.9.4)."""
+    from moolakata.links import copy as lcopy
+
     now = [100.0]
     monkeypatch.setattr(server.copies, "clock", lambda: now[0])
     link_id, _ = _link(server)
@@ -727,10 +730,15 @@ def test_a_receipt_fetched_is_placed_in_its_own_record_of_the_open_copy_alone(se
     try:
         _fetched(server, other, ("Rcpt_2", "theirs.mkr"))
         _fetched(server, link_id, ("Rcpt_1", "k1.mkr"), ("Rcpt_3", "k3.mkr"), ("Rcpt_4", None))
+        _fetched(server, link_id, ("Rcpt_5", "k5.mkr"))
+        d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+        for name in ("k1.mkr", "k3.mkr", "had.mkr", "k5.mkr"):
+            (d / name).write_bytes(b"sealed")
         now[0] = 1000.0
-        assert receive.place_arrived(server, link_id) == 1
+        assert receive.place_arrived(server, link_id) is None
         assert _copy_names(o) == {"Rcpt_1": "k1.mkr", "Rcpt_2": "", "Rcpt_3": "had.mkr"}
-        assert "Rcpt_1" not in _files(server, link_id)
+        assert set(_files(server, link_id)) == {"Rcpt_4", "Rcpt_5"}
+        assert sorted(p.name for p in d.iterdir()) == ["had.mkr", "k1.mkr", "k5.mkr"]
         assert _files(server, other) == {"Rcpt_2": (0, None, True)}
         assert o.used == 100.0
     finally:
@@ -742,14 +750,15 @@ def test_nothing_is_placed_while_the_copy_is_locked_or_no_receipt_has_been_fetch
     none fetched there is nothing to place."""
     locked, _ = _link(server)
     _fetched(server, locked, ("Rcpt_1", "k1.mkr"))
-    assert receive.place_arrived(server, locked) == 0
+    receive.place_arrived(server, locked)
     assert _files(server, locked) == {"Rcpt_1": (0, None, True)}
     link_id, _ = _link(server)
     o = _opened(server, link_id, ("Rcpt_1", ""))
     try:
         _fetched(server, link_id, ("Rcpt_1", None))
-        assert receive.place_arrived(server, link_id) == 0
+        receive.place_arrived(server, link_id)
         assert _copy_names(o) == {"Rcpt_1": ""}
+        assert _files(server, link_id) == {"Rcpt_1": (0, None, False)}
     finally:
         server.copies.release(link_id)
 
