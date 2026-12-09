@@ -462,6 +462,8 @@ class BookDetail(BookRow):
     carryoverShareLong: Money | None
     magi: Money | None  # the return's modified AGI, typed (S8.6)
     dependents: list[DependentOut]
+    # Last year's dependents this book left out, past a qualifying child's age (S8.14.5.4).
+    dependentsLeftOut: list[str]
     form8615: list[Form8615Out]  # dependent children past the year's threshold
     claimedElsewhere: list[str]  # the book's filers claimed on another book of the year
     accounts: list[AccountRef]
@@ -621,6 +623,7 @@ def _detail(s, c: Caller, b: TaxBook, held: Perms) -> BookDetail:
         carryoverShareLong=b.carryoverShareLong,
         magi=b.magi,
         dependents=[_dependent(d) for d in deps],
+        dependentsLeftOut=dependents.left_out(s, b),
         form8615=[
             Form8615Out(**f.__dict__) for f in dependents.form_8615(s, b, deps, cnt.accounts)
         ],

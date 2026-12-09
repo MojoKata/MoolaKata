@@ -21,6 +21,7 @@ from ..store.entities.taxes import (
     TaxBookFiler,
     TaxDependentAccount,
 )
+from . import books
 
 CLAIMS = ("qualifying child", "qualifying relative")
 CHILD_AGE = 19  # a qualifying child is under 19, or under 24 and a full-time student
@@ -352,6 +353,17 @@ def past_child_age(age: int | None, student: bool) -> bool:
     return age is not None and (age >= STUDENT_AGE or (age >= CHILD_AGE and not student))
 
 
+def _a_year_on(s: Session, d: TaxBookDependent, book: TaxBook) -> tuple[Person, bool] | None:
+    """Last year's dependent in `book`'s year: none once gone (deleted, or died before the
+    year), else their person and whether a new book leaves them out, past a qualifying child's
+    age and not claimed as a relative (S8.14.5.4)."""
+    p = s.get(Person, d.personId)
+    if p is None or p.deleted or (p.diedOn is not None and p.diedOn.year < book.year):
+        return None
+    past = past_child_age(age_on_dec_31(p, book.year), d.student)
+    return p, d.claimedAs == "qualifying child" and past
+
+
 def carry_over(s: Session, prev: TaxBook, book: TaxBook, now: dt.datetime) -> list[str]:
     """Last year's dependents, a year older, with their accounts in their name: anyone past a
     qualifying child's age who isn't claimed as a relative is left out, and named."""
@@ -361,14 +373,11 @@ def carry_over(s: Session, prev: TaxBook, book: TaxBook, now: dt.datetime) -> li
     # before the copy is all there is to look up.
     have = {d.personId for d in of_book(s, book)}
     for d in of_book(s, prev):
-        p = s.get(Person, d.personId)
-        if p is None or p.deleted or (p.diedOn is not None and p.diedOn.year < book.year):
+        on = _a_year_on(s, d, book)
+        if on is None or d.personId in have:
             continue
-        if d.personId in have:
-            continue
-        if d.claimedAs == "qualifying child" and past_child_age(
-            age_on_dec_31(p, book.year), d.student
-        ):
+        p, out = on
+        if out:
             left.append(p.name)
             continue
         new = TaxBookDependent(
@@ -385,3 +394,20 @@ def carry_over(s: Session, prev: TaxBook, book: TaxBook, now: dt.datetime) -> li
         s.flush()
         set_accounts(s, new, account_ids(s, d), now)
     return left
+
+
+def left_out(s: Session, book: TaxBook) -> list[str]:
+    """The names of last year's dependents a book started from last year left out, past a
+    qualifying child's age (S8.14.5.4), oldest first: worked out from last year's books each
+    time, nothing stored. None while its copy waits, nor anyone the book claims since. Read as
+    the server: last year's books are each filer's own."""
+    if not book.fromLastYear or book.copyPending:
+        return []
+    have = {d.personId for d in of_book(s, book)}
+    out: dict[str, Person] = {}
+    for ly in books.last_years(s, book):
+        for d in of_book(s, ly.book):
+            on = _a_year_on(s, d, book)
+            if on is not None and on[1] and d.personId not in have:
+                out[d.personId] = on[0]
+    return [p.name for p in sorted(out.values(), key=order.oldest_first_key)]

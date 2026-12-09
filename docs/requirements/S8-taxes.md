@@ -150,7 +150,10 @@ produces worksheets and exports. It never files, and says so (R1.16).
           income (interest, dividends and gains) in the accounts in their name flagged when it
           passes the year's threshold for Form 8615, from the tax tables (S16.11).
        4. **A new tax book** copies them a year older, and leaves out anyone past a
-          qualifying child's age who isn't claimed as a relative, saying whom.
+          qualifying child's age who isn't claimed as a relative, saying whom: its Dependents
+          card names them to every filer (*Left out from last year: Sam Doe and Tom Doe, past a
+          qualifying child's age*), worked out from last year's books, until the book claims
+          them.
        5. **Their relation** to the filers on Dec 31 is one word, the same in the list and
           when choosing: the first filer's, unless only the other filer's is a descendant (a
           stepdaughter of one filer and a daughter of the other is a *daughter*).

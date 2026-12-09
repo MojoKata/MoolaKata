@@ -1085,17 +1085,47 @@ def test_a_copy_from_last_year_names_the_dependents_it_left_out_from_each_book(s
         ]
 
 
-@pytest.mark.xfail(strict=True, reason="walk: a joint book's answer names last year's "
-                   "dependents it left out, as a single filer's does (#842)")  # fmt: skip
-def test_a_joint_books_answer_names_last_years_dependents_it_left_out(server, couple):
-    # S8.14.4: a joint book copies last year's when its second filer accepts, so the accept's
-    # answer names the dependents past a qualifying child's age that it left out, as a single
-    # filer's new book does.
-    _, john, *_ = couple
-    joint, _, _ = _filed_separately(server, couple)
-    r = john.post(f"/ui/api/tax-books/{joint['id']}/accept")
-    assert r.status_code == 200, r.text
-    assert sorted(r.json().get("dependentsLeftOut", [])) == ["Sam Doe", "Tom Doe"]
+def test_a_joint_books_dependents_name_last_years_it_left_out_to_every_filer(server, couple):
+    # S8.14.5.4 (#842 item 3): a joint book copies last year's when its second filer accepts;
+    # its Dependents card names, to every filer, those past a qualifying child's age it left
+    # out, worked out from last year's books, oldest first; none while the copy waits, nor one
+    # the book claims since.
+    from sqlalchemy import select
+
+    from moolakata.store.entities.education import Person
+
+    jane, john, *_ = couple
+    joint, *_ = _filed_separately(server, couple)
+    d = jane.get(f"/ui/api/tax-books/{joint['id']}").json()
+    assert d["dependentsLeftOut"] == []
+    assert john.post(f"/ui/api/tax-books/{joint['id']}/accept").status_code == 200
+    for c in (jane, john):
+        d = c.get(f"/ui/api/tax-books/{joint['id']}").json()
+        assert d["dependentsLeftOut"] == ["Sam Doe", "Tom Doe"]
+    with server.db.read(unscoped="test: Sam") as s:
+        sam = s.scalars(select(Person.id).where(Person.name == "Sam Doe")).one()
+    claim = {"claimedAs": "qualifying relative"}
+    assert dependent(jane, joint["id"], sam, **claim).status_code == 200
+    d = john.get(f"/ui/api/tax-books/{joint['id']}").json()
+    assert d["dependentsLeftOut"] == ["Tom Doe"]
+
+
+def test_a_single_filers_book_names_last_years_dependents_it_left_out_only_if_copied(couple):
+    # S8.14.4, S8.14.5.4: a book not started from last year copies nothing and leaves no one
+    # out; one started from it names them on its Dependents card, as its Create answer does.
+    jane, _, a_id, _ = couple
+    pa = jane.get("/ui/api/profile").json()["personId"]
+    sam = person(jane, "Sam Doe", "male", birthYear=2006)
+    child_of(jane, pa, sam)
+    last = book(jane, 2025, [a_id])
+    assert dependent(jane, last["id"], sam).status_code == 200
+    b = book(jane, 2026, [a_id], fromLastYear=False)
+    d = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    assert d["dependentsLeftOut"] == []
+    assert remove(jane, "TaxBk", d).status_code == 200
+    b = book(jane, 2026, [a_id], fromLastYear=True)
+    assert b["dependentsLeftOut"] == ["Sam Doe"]
+    assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["dependentsLeftOut"] == ["Sam Doe"]
 
 
 def test_a_filings_label_and_its_results_payment_read_as_written(couple):

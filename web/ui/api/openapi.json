@@ -2301,6 +2301,13 @@
             "title": "Dependents",
             "type": "array"
           },
+          "dependentsLeftOut": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependentsleftout",
+            "type": "array"
+          },
           "expected": {
             "items": {
               "$ref": "#/components/schemas/ExpectedOut"
@@ -2409,6 +2416,7 @@
           "carryoverShareLong",
           "magi",
           "dependents",
+          "dependentsLeftOut",
           "form8615",
           "claimedElsewhere",
           "accounts",
@@ -20036,6 +20044,7 @@
               "file-empty",
               "file-pruned",
               "file-refused",
+              "filed-before-original",
               "filed-on-missing",
               "filer-has-a-book",
               "filer-unknown",
@@ -20604,6 +20613,7 @@
                   "file-empty",
                   "file-pruned",
                   "file-refused",
+                  "filed-before-original",
                   "filed-on-missing",
                   "filer-has-a-book",
                   "filer-unknown",

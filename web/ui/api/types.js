@@ -409,6 +409,7 @@
  * @property {(import('../kit/dec.js').Dec | null)} carryoverShareLong
  * @property {(import('../kit/dec.js').Dec | null)} magi
  * @property {Array<DependentOut>} dependents
+ * @property {Array<string>} dependentsLeftOut
  * @property {Array<Form8615Out>} form8615
  * @property {Array<string>} claimedElsewhere
  * @property {Array<AccountRef>} accounts
@@ -3562,6 +3563,7 @@
  *   | "file-empty"
  *   | "file-pruned"
  *   | "file-refused"
+ *   | "filed-before-original"
  *   | "filed-on-missing"
  *   | "filer-has-a-book"
  *   | "filer-unknown"
@@ -4091,6 +4093,7 @@
  *       | "file-empty"
  *       | "file-pruned"
  *       | "file-refused"
+ *       | "filed-before-original"
  *       | "filed-on-missing"
  *       | "filer-has-a-book"
  *       | "filer-unknown"

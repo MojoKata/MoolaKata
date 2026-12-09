@@ -349,6 +349,8 @@ function elsewhere(d) {
   return html`${' '}<${StatePill} tone="warn" why=${why}>claimed elsewhere</${StatePill}>`;
 }
 
+const AND = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+
 /** @param {{ b: any, done: (out: any) => void }} p */
 function Dependents({ b, done }) {
   const open = (/** @type {any} */ d) =>
@@ -380,6 +382,13 @@ function Dependents({ b, done }) {
           `
         )
         : html`<${Empty}>No dependents</${Empty}>`}
+      ${b.dependentsLeftOut.length
+        ? html`
+          <div class="small dim mt">Left out from last year: ${AND.format(
+            b.dependentsLeftOut,
+          )}, past a qualifying child's age</div>
+        `
+        : null}
       ${b.form8615.map((/** @type {any} */ f) =>
         html`
           <div class="mt">
