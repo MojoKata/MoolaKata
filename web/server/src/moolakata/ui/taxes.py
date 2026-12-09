@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, people, receipts
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import order
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
@@ -93,14 +93,14 @@ def _filers(s, b: TaxBook) -> list[Filer]:
     return [Filer(id=f.userId, name=nm[f.userId], accepted=f.acceptedAt is not None) for f in fs]
 
 
-def _book_label(s, b: TaxBook, fs: list[Filer]) -> str:
+def _book_label(b: TaxBook, fs: list[Filer]) -> str:
     who = " & ".join(f.name.split(" ")[0] for f in fs)
     return f"{b.year} · {who}" + (" (joint)" if len(fs) > 1 else "")
 
 
 def _row(s, b: TaxBook, held: Perms) -> BookRow:
     fs = _filers(s, b)
-    label = _book_label(s, b, fs)
+    label = _book_label(b, fs)
     return BookRow(
         id=b.id, year=b.year, filers=fs, access=Access.of(held), label=label, version=b.version
     )
@@ -144,9 +144,7 @@ def list_books(request: Request, c: Caller = Depends(caller)):
                     select(TaxBook).where(TaxBook.id.in_(waiting), TaxBook.deleted == false())
                 ):
                     fs = _filers(srv, b)
-                    book = WaitingBook(
-                        id=b.id, year=b.year, filers=fs, label=_book_label(srv, b, fs)
-                    )
+                    book = WaitingBook(id=b.id, year=b.year, filers=fs, label=_book_label(b, fs))
                     out.append((b.year, b.createdAt, book))
         out.sort(key=lambda r: (-r[0], r[1]))
         return BooksView(books=held, waiting=[r[2] for r in out])
@@ -497,8 +495,8 @@ def _dependent(d: dependents.Dependent) -> DependentOut:
     )
 
 
-def _acct(s, a: Account, book_id: str | None = None) -> AccountRef:
-    row = by_key(s, TaxBookAccount, bookId=book_id, accountId=a.id) if book_id else None
+def _acct(s, a: Account, book_id: str) -> AccountRef:
+    row = by_key(s, TaxBookAccount, bookId=book_id, accountId=a.id)
     live = row is not None and not row.deleted
     return AccountRef(
         id=a.id,
@@ -583,11 +581,7 @@ def _filing(s, f: Filing, docs: list[TaxDocument], today: dt.date) -> FilingOut:
             for p in pays
         ],
         carried=CarriedView(
-            **{
-                k: v
-                for k, v in exactjson.loads(f.carried or "{}").items()
-                if k in Carried.model_fields
-            }
+            **{k: v for k, v in exactjson.loads(f.carried).items() if k in Carried.model_fields}
         ),
         documents=[_doc(s, d) for d in docs if d.filingId == f.id],
         version=f.version,
@@ -788,8 +782,7 @@ def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str |
         e.append(FieldError("claimedAs", "claimed-as-invalid", "Qualifying child or relative."))
     if not 0 <= body.months <= 12:
         e.append(FieldError("months", "months-invalid", "From 0 to 12."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     try:
         p = people.get(s, c.id, body.personId)
     except Problem:
@@ -832,7 +825,8 @@ STATUSES = (
 
 def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
     e: list[FieldError] = []
-    if body.jurisdiction != "federal" and not (body.place or "").strip():
+    place = (body.place or "").strip()
+    if body.jurisdiction != "federal" and not place:
         e.append(FieldError("place", "place-missing", "Which state or locality."))
     if not body.form.strip():
         e.append(FieldError("form", "form-missing", "The form: Form 1040, IT-201…"))
@@ -862,8 +856,7 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
             e.append(FieldError("carried.basis8606", "filer-unknown", "One of the book's filers."))
         elif v < 0:
             e.append(FieldError("carried.basis8606", "amount-invalid", "Zero or more."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     if body.amendsId:
         amended = s.get(Filing, body.amendsId)
         if amended is None or amended.deleted or amended.bookId != b.id:
@@ -882,7 +875,7 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
         access.account(s, c.id, t.accountId)
     return {
         "jurisdiction": body.jurisdiction,
-        "place": (body.place or "").strip() or None if body.jurisdiction != "federal" else None,
+        "place": place if body.jurisdiction != "federal" else None,
         "form": body.form.strip(),
         "amendsId": body.amendsId or None,
         "filingStatus": body.filingStatus or None,
@@ -937,8 +930,7 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
         e.append(FieldError("form", "form-missing", "Which document."))
     if body.direction == "filed" and not body.filingId:
         e.append(FieldError("filingId", "filing-missing", "The filing it belongs to."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     if body.filingId:
         f = s.get(Filing, body.filingId)
         if f is None or f.deleted or f.bookId != b.id:
@@ -1032,9 +1024,7 @@ def _filing_editable(ctx, record_id: str) -> Filing:
 
 
 def _filing_current(ctx, f: Filing) -> dict:
-    carried = {
-        k: v for k, v in exactjson.loads(f.carried or "{}").items() if k in Carried.model_fields
-    }
+    carried = {k: v for k, v in exactjson.loads(f.carried).items() if k in Carried.model_fields}
     return {"bookId": f.bookId, "carried": carried, **{k: getattr(f, k) for k in FILING_FIELDS}}
 
 
@@ -1070,8 +1060,7 @@ def _payment_values(ctx, body: PaymentRecord) -> dict:
         e.append(FieldError("quarter", "quarter-invalid", "1 to 4."))
     if body.amount < 0:
         e.append(FieldError("amount", "amount-invalid", "Zero or more."))
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     if body.transactionId:
         t = ctx.s.get(Transaction, body.transactionId)
         if t is None or t.deleted:

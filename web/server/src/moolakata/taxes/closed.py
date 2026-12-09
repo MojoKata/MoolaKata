@@ -58,7 +58,7 @@ def book_gains(s: Session, book: TaxBook) -> dict[str, Decimal]:
     them."""
     from . import panels
 
-    rows, _ = panels.form_8949(s, book, panels.spouse_accounts(s, book))
+    rows, _ = panels.form_8949(s, book)
     out: dict[str, Decimal] = {}
     for r in rows:  # every row is of an account, a sale's or an item's
         out[r.accountId] = out.get(r.accountId, ZERO) + (r.gain or ZERO)
@@ -80,7 +80,7 @@ def _keep_them(account_deleted: bool) -> str:
     )
 
 
-def question(moves: dict[int, Decimal], account_deleted: bool = False) -> Said:
+def question(moves: dict[int, Decimal], account_deleted: bool) -> Said:
     """The save's question (S2.8.2), naming each year's move."""
     named, amounts = _named(moves)
     return said(
@@ -91,7 +91,7 @@ def question(moves: dict[int, Decimal], account_deleted: bool = False) -> Said:
     )
 
 
-def refusal(moves: dict[int, Decimal], account_deleted: bool = False) -> Said:
+def refusal(moves: dict[int, Decimal], account_deleted: bool) -> Said:
     """A route's refusal, until the request says it is confirmed (S2.8.2)."""
     named, amounts = _named(moves)
     return said(

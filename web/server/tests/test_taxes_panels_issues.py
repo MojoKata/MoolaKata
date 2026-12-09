@@ -52,7 +52,7 @@ def test_an_option_expired_in_the_year_and_before_today_is_listed(db, today, lis
                 symbol[expiry] = put.symbol
                 _txn(s, brk, d(2025, 12, 1), "buy-to-open", "-100", instrumentId=put.id,
                      quantity=D(1))  # fmt: skip
-            got = [(i.text, i.link) for i in panels.issues(s, _book(s, u), [])
+            got = [(i.text.plain(), i.link) for i in panels.issues(s, _book(s, u), [])
                    if i.kind == "option-unresolved"]  # fmt: skip
     finally:
         clock.fix(None)

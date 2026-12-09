@@ -769,8 +769,8 @@ def test_a_books_label_is_its_year_and_its_filers_first_names_joint_for_two():
     b = TaxBook(id="TaxBk_1", ownerId="User_1", year=2026)
     john = Filer(id="User_2", name="John Q Doe", accepted=False)
     jane = Filer(id="User_1", name="Jane Doe", accepted=True)
-    assert _book_label(None, b, [john, jane]) == "2026 · John & Jane (joint)"
-    assert _book_label(None, b, [jane]) == "2026 · Jane"
+    assert _book_label(b, [john, jane]) == "2026 · John & Jane (joint)"
+    assert _book_label(b, [jane]) == "2026 · Jane"
 
 
 def test_an_amended_return_filed_before_its_original_is_refused_at_its_filing_day(couple):

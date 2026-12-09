@@ -878,7 +878,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 owner.displayName,
                 counted,
                 limit,
-                said(note, *amounts) if amounts else note,
+                said(note, *amounts),
                 group=LIMIT_GROUPS[a.type],
                 ownerId=owner.id,
                 rothAllowed=allowed if a.type == "roth-ira" else None,
@@ -1375,7 +1375,7 @@ class Issue:
         # A contract it names reads as people are shown it (S2.1), whichever line wrote it.
         w = words(self.text)
         shown = options.shown(w.text)
-        self.text = Said(shown, w.amounts) if w.amounts else shown
+        self.text = Said(shown, w.amounts)
 
 
 # What a possible wash sale left for review is near (S3.8.5), by its rule.

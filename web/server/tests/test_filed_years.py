@@ -475,9 +475,9 @@ def test_a_closed_years_question_names_each_years_move_and_why_to_close_an_accou
         "anyway? The return may need amending, and the tax book will list the change."
     )
     keep = " To keep them, close the account instead: a closed account keeps its history."
-    assert closed.question(moves) == closed.question(moves, False) == Said(asked, amounts)
+    assert closed.question(moves, False) == Said(asked, amounts)
     assert closed.question(moves, True) == Said(asked + keep, amounts)
-    assert closed.refusal(moves) == closed.refusal(moves, False) == Said(refused, amounts)
+    assert closed.refusal(moves, False) == Said(refused, amounts)
     assert closed.refusal(moves, True) == Said(refused + keep, amounts)
 
 
