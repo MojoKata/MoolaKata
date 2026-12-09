@@ -1540,6 +1540,7 @@ def _reinvested(ctx, t: Transaction) -> None:
         raise refuse("amount", "amount-sign", "A reinvestment is money out: a negative amount.")
     inst = s.get(Instrument, t.instrumentId) if t.instrumentId else None
     interest = inst is not None and inst.instrumentClass == "cash"
+    kind = "interest" if interest else "dividend"
     if income is None:
         income = Transaction(
             id=ids.new_id("Txn"),
@@ -1551,15 +1552,13 @@ def _reinvested(ctx, t: Transaction) -> None:
             cleared=t.cleared,
             createdById=ctx.caller.id,
             date=t.date,
-            kind="dividend",
-            amount=Decimal(0),
+            kind=kind,
+            amount=-t.amount,
         )
         s.add(income)
     else:
         _reconciled(ctx, income)
-    income.date = t.date
-    income.kind = "interest" if interest else "dividend"
-    income.amount = -t.amount
+        income.date, income.kind, income.amount = t.date, kind, -t.amount
     income.instrumentId = t.instrumentId
     income.dividendType = None if interest else t.dividendType
     s.flush()
