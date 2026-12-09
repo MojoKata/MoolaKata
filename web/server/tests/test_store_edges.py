@@ -786,6 +786,23 @@ def test_a_restore_stopped_at_the_receipts_is_finished_by_the_next_with_the_phra
     assert reencrypt.opens(keyed_config.receipts_dir / "kept.mkr", target.receipts, "kept")
 
 
+def test_a_restore_of_what_is_neither_a_backup_nor_a_copy_is_refused_by_its_path(
+    tmp_path, keyed_config, master_key
+):
+    """S15.6.8 (#847): `db restore` takes a backup folder or a pre-upgrade copy's `.db`; any
+    other path (a keyring, a manifest, nothing at all) is refused naming it, and nothing is
+    moved aside."""
+    ring = tmp_path / "keyring"
+    ring.write_text("a keyring")
+    for path in (ring, tmp_path / "gone"):
+        with pytest.raises(RefuseStart) as e:
+            maintenance.restore(keyed_config, path, master_key)
+        assert str(e.value) == (
+            f"{path} is not a backup folder or a pre-upgrade copy's .db file"
+        )
+    assert not list(keyed_config.data_dir.glob("before-restore-*"))
+
+
 def test_a_restore_refused_says_why_in_full(keyed_config, master_key):
     """S15.6.8: the words `db restore` prints when it refuses: the server still running, a
     backup from a newer release, and the current phrase kept when its question is declined."""

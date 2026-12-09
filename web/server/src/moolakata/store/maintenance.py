@@ -384,6 +384,8 @@ def _source(path: Path) -> tuple[Path, Path, dict | None]:
     with the `.keyring` beside it (S15.6.8, S16.13)."""
     if path.is_file() and path.suffix == ".db":
         return path, path.with_suffix(".keyring"), None
+    if not path.is_dir():
+        raise RefuseStart(f"{path} is not a backup folder or a pre-upgrade copy's .db file")
     return path / "moolakata.db", path / "keyring", json.loads((path / "manifest.json").read_text())
 
 
