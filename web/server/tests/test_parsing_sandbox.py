@@ -293,8 +293,8 @@ def test_a_csv_proposal_guesses_trade_columns_only_when_asked_by_a_fresh_worker_
 def test_a_csv_proposal_is_at_most_500_headers_and_8_rows_of_500_cells_or_out_of_turn(piped):
     """S9.8.4.2: the worker's proposal is checked here field by field: at most 500 headers of
     200 characters, 8 sample rows of 500 cells of 500 characters, and mapping values of 200;
-    one out of shape fails in the words the import's job shows. One that names no trailer has
-    none."""
+    one out of shape fails in the words the import's job shows, one that names no trailer
+    among them (0 for none, R3.11; GH #755)."""
     from moolakata.importers.parsed import ReadError
 
     good = {
@@ -309,9 +309,10 @@ def test_a_csv_proposal_is_at_most_500_headers_and_8_rows_of_500_cells_or_out_of
         return parsing.propose_csv(b"Date,Amount", user="User_a")
 
     assert proposed(good) == good
-    unnamed = {k: v for k, v in good.items() if k != "trailer"}
-    assert proposed(unnamed) == {**unnamed, "trailer": 0}
+    assert proposed({**good, "trailer": 0})["trailer"] == 0
     for bad in (
+        {k: v for k, v in good.items() if k != "trailer"},
+        {**good, "trailer": "2"},
         {**good, "headers": ["h"] * 501},
         {**good, "headers": ["h" * 201]},
         {**good, "headers": [7]},  # not text

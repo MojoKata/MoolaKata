@@ -169,7 +169,9 @@ def propose_csv(data: bytes, trades: bool = False, *, user: str) -> dict:
             and all(isinstance(c, str) and len(c) <= 500 for c in r)
             for r in p["sample"]
         )
-        and isinstance(p.get("trailer", 0), int)
+        # Every proposal names its trailer, 0 for none: one that doesn't is out of turn
+        # (S9.8.4.2, R3.11).
+        and isinstance(p.get("trailer"), int)
         and isinstance(p.get("mapping"), dict)
         and all(
             k in MAPPING_KEYS
@@ -184,5 +186,5 @@ def propose_csv(data: bytes, trades: bool = False, *, user: str) -> dict:
         "headers": p["headers"],
         "sample": p["sample"],
         "mapping": p["mapping"],
-        "trailer": p.get("trailer", 0),
+        "trailer": p["trailer"],
     }
