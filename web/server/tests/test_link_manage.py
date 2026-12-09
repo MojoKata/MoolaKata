@@ -258,6 +258,36 @@ def test_an_announcement_of_no_new_certificate_key_changes_nothing(server):
 OWN = "dd" * 32
 
 
+def test_a_removed_link_is_never_asked_to_hear_a_new_certificate(server, peer, monkeypatch):
+    """link-protocol.md §4.5: a removed link is told nothing. Kept as a second guard behind
+    the call's own refusal of a removed link: only the links the run asks for show it."""
+    monkeypatch.setattr(certs, "own_key_read", lambda srv, use="link": OWN)
+    removed = _link(server, address="https://removed.test")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Link, removed).mark_deleted(None, EARLIER)
+    asked: list[str] = []
+    real = manage.call
+    monkeypatch.setattr(
+        manage, "call", lambda srv, link_id, *a: asked.append(link_id) or real(srv, link_id, *a)
+    )
+    assert manage.announce_certificate(server) == 0
+    assert asked == []
+
+
+def test_a_link_ended_answer_to_this_sides_own_end_ends_nothing_more(server, peer):
+    """S11.6: this side's `end` answered `link-ended` is its own end echoed, never the peer
+    ending the link. Kept as a second guard behind the lifecycle (an ended link takes no new
+    end): shown on a link still active, which only a hand-made row is at that call."""
+    link_id = _link(server)
+    peer.answer = _refusing(client.LinkError("link-ended", client.refusal("link-ended", 403)))
+    with pytest.raises(client.LinkError):
+        manage.call(server, link_id, "/link/v1/end")
+    assert _row(server, link_id).state == "active"
+    with pytest.raises(client.LinkError):
+        manage.call(server, link_id, "/link/v1/ping")
+    assert _row(server, link_id).state == "ended"
+
+
 def test_a_new_certificate_is_told_to_each_active_or_paused_link_not_yet_told_it(
     server, peer, monkeypatch
 ):
