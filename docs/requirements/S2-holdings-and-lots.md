@@ -36,7 +36,9 @@
    again as fewer lots) or leaves it less than was picked asks first, naming the sale;
    confirmed, the sale's picks go and it takes its lots by its method. The method in force at the sale is recorded on it, however the sale arrives
    (typed, imported or synced); changing an account's method applies to the sales after the
-   change, and the wash sales are worked out again (S3.8.4).
+   change, and the wash sales are worked out again (S3.8.4). A sale's transaction lists its
+   picks (each lot, when it was bought, its basis and how many it took); a gift of shares'
+   (S7.9.3) lists the lot it gave the same way, to read only, since its donation names it.
 4. **Corporate actions**: splits, reverse splits, symbol changes, spin-offs (manual basis
    allocation), mergers (cash and/or stock) and return of capital adjust lots, never history.
    Return of capital is spread over every lot of the holding by quantity, a lot without a basis
@@ -72,8 +74,9 @@
       one of its transactions, undoes it whole. One read from a broker's file is its
       transaction alone.
 5. **Dividends and interest**: qualified and ordinary dividends, reinvestment (the income
-   plus a buy: interest reinvested, a sweep's or a money market's, is interest, and any other
-   income a dividend), and capital-gain distributions, with the classification the 1099 will use. A
+   plus a buy: a sweep's income reinvested is interest, as a bank money market account's is,
+   and any other income a dividend, a money market fund's an ordinary one), and capital-gain
+   distributions, with the classification the 1099 will use. A
    capital-gain distribution is an investing account's alone: only a fund pays one, into the
    account that holds it.
    1. **A reinvestment's income** is its income row, counted once; the buy carries none.

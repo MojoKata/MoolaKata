@@ -1602,11 +1602,32 @@ def test_a_typed_reinvestment_is_its_dividend_and_the_buy_and_its_cash_nets_to_n
     assert _lots_made(server, t["id"]) == [("2026-09-04", Decimal(1), Decimal(50), False, False)]
 
 
-def test_a_typed_reinvestment_untyped_is_an_untyped_dividend_and_a_money_markets_is_interest(
-    server,
-):
+def test_a_typed_reinvestment_untyped_is_an_untyped_dividend_and_a_sweeps_is_interest(server):
     """S2.5: the dividend keeps the type chosen, none when none is; interest reinvested, a
-    money market's, is interest."""
+    sweep's, is interest."""
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Instrument
+
+    c, a = _reinvesting(server)
+    with server.db.tx(unscoped="test") as s:
+        sweep = Instrument(id=ids.new_id("Instr"), symbol="SWEEP", instrumentClass="cash")
+        s.add(sweep)
+    add(c, a, "-20.00", "2026-09-04", kind="reinvest", symbol="SCHD", quantity="1", price="20",
+        fees="0")  # fmt: skip
+    add(c, a, "-12.40", "2026-09-30", kind="reinvest", instrumentId=sweep.id, quantity="12.4",
+        price="1", fees="0", dividendType="qualified")  # fmt: skip
+    got = [r[1:5] for r in _rows(c, a) if r[1] != "deposit"]
+    assert got == [
+        ("dividend", "20.00", "SCHD", None),
+        ("reinvest", "-20.00", "SCHD", None),
+        ("interest", "12.40", "SWEEP", None),
+        ("reinvest", "-12.40", "SWEEP", "qualified"),
+    ]
+
+
+def test_a_money_market_funds_reinvested_income_is_an_ordinary_dividend(server):
+    """S2.5 (#842 item 2): a money market fund's reinvested income is a dividend, an ordinary
+    one; only a bank money market account's or a sweep's is interest."""
     from moolakata import ids
     from moolakata.store.entities.accounts import Instrument
 
@@ -1614,16 +1635,12 @@ def test_a_typed_reinvestment_untyped_is_an_untyped_dividend_and_a_money_markets
     with server.db.tx(unscoped="test") as s:
         mm = Instrument(id=ids.new_id("Instr"), symbol="SWVXX", instrumentClass="money-market")
         s.add(mm)
-    add(c, a, "-20.00", "2026-09-04", kind="reinvest", symbol="SCHD", quantity="1", price="20",
-        fees="0")  # fmt: skip
     add(c, a, "-12.40", "2026-09-30", kind="reinvest", instrumentId=mm.id, quantity="12.4",
-        price="1", fees="0", dividendType="qualified")  # fmt: skip
+        price="1", fees="0", dividendType="ordinary")  # fmt: skip
     got = [r[1:5] for r in _rows(c, a) if r[1] != "deposit"]
     assert got == [
-        ("dividend", "20.00", "SCHD", None),
-        ("reinvest", "-20.00", "SCHD", None),
-        ("interest", "12.40", "SWVXX", None),
-        ("reinvest", "-12.40", "SWVXX", "qualified"),
+        ("dividend", "12.40", "SWVXX", "ordinary"),
+        ("reinvest", "-12.40", "SWVXX", "ordinary"),
     ]
 
 
@@ -2005,3 +2022,194 @@ def test_an_account_is_made_with_every_field_sent_each_kept_or_refused(server):
     # An HSA's coverage on another type is refused, never kept on the wrong account.
     r = make(c, "Acct", type="checking", name="x", hsaCoverage="family")
     assert [e["code"] for e in r.json()["errors"]] == ["coverage-invalid"]
+
+
+def test_an_account_with_no_transactions_reads_no_change_over_30_days(server):
+    """S12.2.2: an account's change since 30 days ago is over its transactions; one with none
+    has no change to read, though its opening balance is its balance."""
+    import datetime as dt
+
+    from moolakata import clock
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    opened = (clock.today() - dt.timedelta(days=100)).isoformat()
+    a = new_account(c, openingBalance="1000.00", openingDate=opened)["id"]
+    (row,) = c.get("/ui/api/accounts").json()["items"]
+    assert (row["id"], row["balance"], row["change"]) == (a, "1000.00", None)
+
+
+def test_a_receivers_count_in_my_totals_read_on_each_account_is_that_accounts_own(server):
+    """S10.7: one counting two accounts shared with them reads, on each, the record of their
+    count on that account, never the other's."""
+    from edits import share
+
+    make_user(server, "jane")
+    john = make_user(server, "john").id
+    c, j = sign_in(server, "jane"), sign_in(server, "john")
+    first, second = new_account(c), new_account(c, name="Savings", mask="1111")
+    counted = {}
+    for a in (first, second):
+        saved(share(c, "account", a["id"], users={john: "read"}))
+        counted[a["id"]] = saved(create(j, "CntAc", accountId=a["id"], counted=True))["id"]
+    got = {a: j.get(f"/ui/api/accounts/{a}").json()["countedId"] for a in counted}
+    assert got == counted
+
+
+def _connected(server, owner_id: str, label: str, *, deleted: bool = False) -> str:
+    """A connection of the owner's, through a paired connector (S18.6.2)."""
+    from moolakata import ids
+    from moolakata.store.entities.connector import Connection, Connector
+
+    with server.db.tx(unscoped="test") as s:
+        row = Connector(id=ids.new_id("Cnctr"), state="paired")
+        s.add(row)
+        s.flush()
+        conn = Connection(id=ids.new_id("Conn"), ownerId=owner_id, connectorId=row.id,
+                          driver="ofx-direct", label=label, state="ok")  # fmt: skip
+        if deleted:
+            conn.mark_deleted(owner_id)
+        s.add(conn)
+        return conn.id
+
+
+# Fields a save of a savings account's may leave unsent, each with a value it could send.
+UNSENT = {
+    "withdrawalsAMonth": 6,
+    "hsaCoverage": "family",
+    "statementInterval": "quarterly",
+    "statementIntervalDismissed": "quarterly",
+}
+
+
+def _changed(server, user_id: str, account_id: str, sent: set, **fields) -> dict:
+    """`_change` called directly, as a save of the owner's calls it, with `sent` naming the
+    fields the save sent and `fields` the rest of the record as it came."""
+    from moolakata.access import OWNER
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.users import User
+    from moolakata.ui import accounts
+    from moolakata.ui.deps import Caller
+
+    with server.db.tx(user=user_id) as s:
+        a = s.get(Account, account_id)
+        body = accounts.AccountRecord(name=a.name, type=a.type, **fields)
+        accounts._change(s, Caller(s.get(User, user_id), s, False), a, OWNER, body, sent)
+        return {f: getattr(a, f) for f in (*UNSENT, "connectionId", "syncAccount")}
+
+
+def test_a_change_sets_only_the_fields_its_save_sent(server):
+    """S12.15: a save changes the fields it sent and no others: a record's other fields, even
+    where they differ from the account's, are left as they are (a save sends every field that
+    differs, so no save of today's makes the two disagree; the change still asks which were
+    sent). A sync's connection or institution account, one sent alone, keeps the other."""
+    from moolakata.store.entities.accounts import Account
+
+    jane = make_user(server, "jane").id
+    c = sign_in(server, "jane")
+    a = new_account(c, type="savings", name="Savings")["id"]
+    mine, other = _connected(server, jane, "Bank login"), _connected(server, jane, "Card login")
+    with server.db.tx(unscoped="test") as s:
+        acct = s.get(Account, a)
+        acct.connectionId, acct.syncAccount = mine, "Savings ••4417"
+    kept = dict.fromkeys(UNSENT)
+    got = _changed(
+        server, jane, a, set(), connectionId=mine, syncAccount="Savings ••4417", **UNSENT
+    )
+    assert got == {**kept, "connectionId": mine, "syncAccount": "Savings ••4417"}
+    got = _changed(server, jane, a, {"syncAccount"}, syncAccount="Savings ••9001")
+    assert got == {**kept, "connectionId": mine, "syncAccount": "Savings ••9001"}
+    got = _changed(server, jane, a, {"connectionId"}, connectionId=other, syncAccount="Other")
+    assert got == {**kept, "connectionId": other, "syncAccount": "Savings ••9001"}
+
+
+def test_a_sync_names_only_the_owners_own_live_connection_whatever_session_reads_it(server):
+    """S18.6.2: an account syncs through a connection of its owner's own. Their session hides
+    another's and a deleted one; the change refuses both itself, so a session that reads every
+    row (the server's) refuses them too, at the connection."""
+    from moolakata.access import OWNER
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.users import User
+    from moolakata.ui import accounts
+    from moolakata.ui.deps import Caller
+
+    jane, john = make_user(server, "jane").id, make_user(server, "john").id
+    c = sign_in(server, "jane")
+    a = new_account(c)["id"]
+    johns, gone = (
+        _connected(server, john, "Bank login"),
+        _connected(server, jane, "Old", deleted=True),
+    )
+    for conn in (johns, gone):
+        with server.db.tx(unscoped="test") as s:
+            acct = s.get(Account, a)
+            body = accounts.AccountRecord(
+                name=acct.name, type=acct.type, connectionId=conn, syncAccount="Checking ••4417"
+            )
+            sent = {"connectionId", "syncAccount"}
+            with pytest.raises(Problem) as e:
+                accounts._change(s, Caller(s.get(User, jane), s, False), acct, OWNER, body, sent)
+            assert [(x.field, x.code) for x in e.value.errors] == [("connectionId", "not-found")]
+            assert (acct.connectionId, acct.syncAccount) == (None, None)
+
+
+def test_an_accounts_save_is_refused_to_one_who_only_reads_it_by_the_update_itself(server):
+    """S10.3: one an account is shared with to read changes nothing on it, its notes included.
+    The save's read of the record refuses them first; the update asks for write access again
+    itself, so it never changes an account on a read alone."""
+    from edits import share
+
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.users import User
+    from moolakata.ui import accounts, save
+    from moolakata.ui.deps import Caller
+
+    make_user(server, "jane")
+    john = make_user(server, "john").id
+    c = sign_in(server, "jane")
+    a = new_account(c, notes="Jane's.")["id"]
+    saved(share(c, "account", a, users={john: "read"}))
+    with server.db.tx(user=john) as s:
+        ctx = save.Ctx(s, Caller(s.get(User, john), s, False), None, frozenset())
+        acct = s.get(Account, a)
+        body = accounts.AccountRecord(
+            **{**accounts._account_current(ctx, acct), "notes": "John's."}
+        )
+        with pytest.raises(Problem) as e:
+            accounts._account_update(ctx, acct, body)
+        assert (e.value.status, e.value.code) == (403, "share-read-only")
+    assert c.get(f"/ui/api/accounts/{a}").json()["notes"] == "Jane's."
+
+
+def test_a_save_changing_only_a_wallets_keys_moves_its_version_whatever_the_clock_reads(
+    server, monkeypatch
+):
+    """S1.6.1, schema.md §2: a wallet's keys are its account's, and every save moves its
+    record's version, whatever the clock reads: under a stopped clock, keys replaced in the
+    moment of the account's last save still move it."""
+    import datetime as dt
+
+    from edits import wallet
+    from test_bitcoin_keys import P2PKH, ZPUB
+
+    from moolakata import clock
+
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    monkeypatch.setattr(clock, "_fixed", dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC))
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    # The first keys also name the wallet's node wallet, a field of the account's own, which
+    # moves the version once, not twice; the second save changes the keys alone.
+    saved(wallet(jane, w["id"], ZPUB))
+    before = jane.get(f"/ui/api/accounts/{w['id']}").json()["version"]
+    assert before == w["version"] + 1
+    saved(wallet(jane, w["id"], P2PKH))
+    got = jane.get(f"/ui/api/accounts/{w['id']}").json()
+    assert (got["walletKeys"], got["version"]) == (P2PKH, before + 1)
+    # With the clock running, once too.
+    monkeypatch.setattr(clock, "_fixed", None)
+    saved(wallet(jane, w["id"], ZPUB))
+    got = jane.get(f"/ui/api/accounts/{w['id']}").json()
+    assert (got["walletKeys"], got["version"]) == (ZPUB, before + 2)

@@ -1058,15 +1058,48 @@ def _account_update(ctx, a: Account, body: AccountRecord) -> None:
     from . import wallets
 
     current = _account_current(ctx, a)
+    version = a.version
     sent = {f for f in AccountRecord.model_fields if getattr(body, f) != current[f]}
     if "type" in sent:
         raise refuse("type", "type-fixed", "An account keeps its type.")
     refuse_all(_check(body, sent))
     p = access.account(ctx.s, ctx.caller.id, a.id, "write")[1]
     _change(ctx.s, ctx.caller, a, p, body, sent - set(WALLET_FIELDS))
+    if "closedOn" in sent and body.closedOn is not None:
+        _closed_after_its_transactions(ctx, a)
     if sent & set(WALLET_FIELDS):
         wallets.replace(ctx, a, body.walletKeys, body.gapLimit)
-        a.updatedAt = clock.now()  # its keys are the account's: its version moves with them
+        # Its keys are the account's, rows of their own: with nothing of the account itself
+        # changed (its node wallet named, a field sent), its stamp is set by hand so its
+        # version moves with them. A stamp set to the instant it already holds (a stopped
+        # clock, S12.9) moves nothing, so then the version is moved by hand.
+        ctx.s.flush()
+        if a.version == version:
+            now = clock.now()
+            if a.updatedAt == now:
+                a.version += 1
+            a.updatedAt = now
+
+
+def _closed_after_its_transactions(ctx, a: Account) -> None:
+    """Once every op is in: a closed account has no money moving after the day it closed, so
+    a closing day before its latest live transaction is refused, naming that one's date
+    (S1.2)."""
+
+    def check() -> None:
+        latest = ctx.s.scalar(
+            select(func.max(Transaction.date)).where(
+                Transaction.accountId == a.id, Transaction.deleted == false()
+            )
+        )
+        if a.closedOn is not None and latest is not None and latest > a.closedOn:
+            raise refuse(
+                "closedOn",
+                "closed-before-transaction",
+                f"It closed on or after its latest transaction ({latest:%b %-d, %Y}).",
+            )
+
+    ctx.verify(f"closed-after:{a.id}", check)
 
 
 def _account_delete(ctx, a: Account) -> None:

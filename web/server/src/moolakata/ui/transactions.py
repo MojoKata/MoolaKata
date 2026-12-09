@@ -143,7 +143,8 @@ class TxnOut(Model):
     transferLots: list[TransferLot] | None = None  # a transfer-in's, lot by lot (S2.2)
     leftOutOf: list[str] | None = None  # the budgets it is left out of: on one read alone
     splits: list[SplitOut]
-    picks: list[PickOut] = Field(default_factory=list)  # a sale's lots, picked (S2.3)
+    # A sale's lots, picked (S2.3), or a gift of shares' lots, given (S7.9.3).
+    picks: list[PickOut] = Field(default_factory=list)
     tags: list[str]  # the reader's own, by name
     tagIds: list[str]
     receipts: int
@@ -233,25 +234,29 @@ def shape(
             .order_by(Split.id)
         ):
             splits.setdefault(sp.transactionId, []).append(sp)
+    # A sale's lots picked, and a gift of shares' lots given (S2.3, S7.9.3), in the order picked.
     picked: dict[str, list[LotPick]] = {}
-    sales = [t.id for t in rows if t.kind == "sell"]
-    if sales:
+    if ids_:
         for p in s.scalars(
             select(LotPick)
-            .where(LotPick.saleId.in_(sales), LotPick.deleted == false())
+            .where(LotPick.saleId.in_(ids_), LotPick.deleted == false())
             .order_by(LotPick.id)
         ):
             picked.setdefault(p.saleId, []).append(p)
     tagged = _tags(s, user_id, ids_)
     paid = reimbursements.paid_back(s, ids_)
     moved_in = [t.id for t in rows if t.kind == "transfer-in"]
-    # Shares moved in: their basis is their lots' together, missing while any lot's is (S2.2).
-    by_move: dict[str, list] = {}
+    # Shares moved in: their basis is their lots' together, missing while any lot's is, and
+    # their lots as typed, which the dialog edits (S2.2).
+    by_move: dict[str, list[Lot]] = {}
     for lot in s.scalars(
         select(Lot).where(Lot.transactionId.in_(moved_in), Lot.deleted == false())
     ):
-        by_move.setdefault(lot.transactionId, []).append(lot.costBasis)
-    bases = {k: None if None in v else sum(v) for k, v in by_move.items()}
+        by_move.setdefault(lot.transactionId, []).append(lot)
+    bases = {
+        k: None if any(x.costBasis is None for x in v) else sum(x.costBasis for x in v)
+        for k, v in by_move.items()
+    }
     from .. import receipts as receipt_store
 
     attached = receipt_store.receipts_of(s, ids_)
@@ -299,6 +304,7 @@ def shape(
                 deductible=t.deductible,
                 paidBack=paid.get(t.id, Decimal(0)),
                 costBasis=bases.get(t.id),
+                transferLots=_typed_lots(by_move.get(t.id, [])),
                 splits=[_split_read(x) for x in splits.get(t.id, [])],
                 picks=[_pick_read(x) for x in picked.get(t.id, [])],
                 tags=[x.name for x in tagged.get(t.id, [])],
@@ -993,6 +999,13 @@ def delete_txn(s: Session, c: Caller, t: Transaction, a: Account) -> None:
         # The other half, free again, pairs with another that matches it (S1.7).
         s.flush()
         _match(s, freed, s.get(Account, freed.accountId).ownerId)
+    elif t.instrumentId and t.kind in ("transfer-in", "transfer-out"):
+        # A pair proposed goes with either side, and the side left is proposed with another
+        # that matches it, as it would have been had this one never been (S1.7.1).
+        from ..bitcoin import transfers as pairs
+
+        s.flush()
+        pairs.propose(s, a.ownerId)
     if t.instrumentId:
         s.flush()
         washes.recompute(s, a.ownerId)
@@ -1306,6 +1319,7 @@ def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
         _transfer_with(ctx, t, body.transferWithId)
     _parts_add_up(ctx, t)
     _within_loan(ctx, t)
+    _within_open(ctx, t)
 
 
 def _within_loan(ctx, t: Transaction) -> None:
@@ -1321,6 +1335,24 @@ def _within_loan(ctx, t: Transaction) -> None:
         raise refuse("date", "date-before-loan", loans.before_start(what, row.startDate))
 
     ctx.verify(f"within-loan:{t.id}", check)
+
+
+def _within_open(ctx, t: Transaction) -> None:
+    """Once every op is in: a closed account has no money moving after the day it closed, so
+    a transaction dated later is refused at its date (S1.2)."""
+
+    def check() -> None:
+        closed = ctx.s.get(Account, t.accountId).closedOn
+        if t.deleted or closed is None or t.date <= closed:
+            return
+        raise refuse("date", "date-after-closing", closed_after(closed))
+
+    ctx.verify(f"within-open:{t.id}", check)
+
+
+def closed_after(closed: dt.date) -> str:
+    """The words refusing a transaction dated after its account closed (S1.2)."""
+    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
 
 
 def _stays_given(ctx, t: Transaction) -> None:
@@ -1378,11 +1410,19 @@ def _txn_editable(ctx, record_id: str) -> Transaction:
 
 def _lots_of(s: Session, t: Transaction) -> list[TransferLot] | None:
     """A transfer-in's lots as typed; none while its day bought is missing."""
-    rows = list(s.scalars(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false())))
+    return _typed_lots(
+        s.scalars(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false()))
+    )
+
+
+def _typed_lots(rows) -> list[TransferLot] | None:
+    """Shares moved in, lot by lot as typed (S2.2), oldest first and then in the order made;
+    none while their day bought is missing (none typed)."""
+    rows = list(rows)
     if not rows or any(x.acquiredMissing for x in rows):
         return None
     return [TransferLot(acquiredOn=x.acquiredOn, quantity=x.quantity, costBasis=x.costBasis)
-            for x in sorted(rows, key=lambda x: x.acquiredOn)]  # fmt: skip
+            for x in sorted(rows, key=lambda x: (x.acquiredOn, x.id))]  # fmt: skip
 
 
 def _basis_moved_in(s: Session, t: Transaction) -> Decimal | None:
@@ -1444,6 +1484,8 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
     _parts_add_up(ctx, t)
     if "date" in sent or "amount" in sent:
         _within_loan(ctx, t)
+    if "date" in sent:
+        _within_open(ctx, t)
     if "amount" in sent:
         _stays_given(ctx, t)
 
@@ -1482,8 +1524,9 @@ def _reinvested(ctx, t: Transaction) -> None:
     """A typed reinvestment is its income plus the buy (S2.5), kept as the one action typed
     (S2.4.8): its income row, cash in, of its day, holding and dividend type, made with it and
     changed with it, so its cash nets to none; gone once it is no longer a reinvestment.
-    Interest reinvested, a sweep's or a money market's, is interest. One read from a broker's
-    file is its transaction alone: the file brings its income."""
+    A sweep's income reinvested is interest; a money market fund's, as any other fund's, a
+    dividend. One read from a broker's file is its transaction alone: the file brings its
+    income."""
     s = ctx.s
     income = _income_of(s, t)
     if t.kind != "reinvest" or t.importId is not None:
@@ -1496,7 +1539,8 @@ def _reinvested(ctx, t: Transaction) -> None:
         # would be income below none (R3.11).
         raise refuse("amount", "amount-sign", "A reinvestment is money out: a negative amount.")
     inst = s.get(Instrument, t.instrumentId) if t.instrumentId else None
-    interest = inst is not None and inst.instrumentClass in ("cash", "money-market")
+    interest = inst is not None and inst.instrumentClass == "cash"
+    kind = "interest" if interest else "dividend"
     if income is None:
         income = Transaction(
             id=ids.new_id("Txn"),
@@ -1508,15 +1552,13 @@ def _reinvested(ctx, t: Transaction) -> None:
             cleared=t.cleared,
             createdById=ctx.caller.id,
             date=t.date,
-            kind="dividend",
-            amount=Decimal(0),
+            kind=kind,
+            amount=-t.amount,
         )
         s.add(income)
     else:
         _reconciled(ctx, income)
-    income.date = t.date
-    income.kind = "interest" if interest else "dividend"
-    income.amount = -t.amount
+        income.date, income.kind, income.amount = t.date, kind, -t.amount
     income.instrumentId = t.instrumentId
     income.dividendType = None if interest else t.dividendType
     s.flush()

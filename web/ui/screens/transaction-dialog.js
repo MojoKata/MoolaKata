@@ -430,6 +430,9 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
             ${kind === 'sell' && type.investing && draft
               ? html`<${LotPicks} t=${t} draft=${draft} saleId=${editing ? txn.id : null} />`
               : null}
+            ${kind === 'transfer-out' && type.investing && draft
+              ? html`<${GivenLots} t=${t} draft=${draft} />`
+              : null}
             <div class="row">
               <${RecField} rec=${t} name="amount" label="Amount" disabled=${!!fixed} why=${fixed} />
               ${trade
@@ -645,6 +648,60 @@ function LotPicks({ t, draft, saleId }) {
         ? "None picked: the account's lot method chooses."
         : `${qty(taken)} of ${sold != null ? qty(sold) : '?'} picked. ` +
           (over ? 'More than the sale.' : "What isn't picked goes oldest first.")}</div>
+    </fieldset>
+  `;
+}
+
+/**
+ * A gift of shares' lots (S7.9.3), listed as a sale lists its picks: each lot it gave, when it
+ * was bought, how many were held, their cost and term on the day, and how many were given.
+ * The donation names them, so they are read here, never changed.
+ * @param {{ t: Txn, draft: any }} p
+ */
+function GivenLots({ t, draft }) {
+  const fmt = useFormats();
+  const btc = isBitcoin(t);
+  /** @param {Dec | string} q */
+  const qty = (q) => (btc ? fmt.bitcoin(String(q)) : String(q));
+  const picks =
+    /** @type {Pick[]} */ (draft.records.filter((/** @type {any} */ r) =>
+      r instanceof Pick && r.get('saleId') === t.id
+    ));
+  const res = useList(
+    picks.length ? `/accounts/${t.get('accountId')}/lots` : null,
+    { date: t.get('date'), saleId: t.id },
+  );
+  const lots = /** @type {any[]} */ (res.data) || [];
+  const given = picks.map((p) => [p, lots.find((l) => l.lotId === p.get('lotId'))])
+    .filter(([, l]) => l);
+  if (!given.length) return null;
+  return html`
+    <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
+      <legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots given</legend>
+      <table class="t">
+        <thead>
+          <tr>
+            <th>Bought</th>
+            <th class="num">Held</th>
+            <th class="num">Cost</th>
+            <th>Term</th>
+            <th class="num">Given</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${given.map(([p, l]) =>
+            html`
+              <tr key=${l.lotId}>
+                <td>${l.acquiredOn}</td>
+                <td class="num">${qty(l.quantity)}</td>
+                <td class="num">${l.basis == null ? 'missing' : html`<${Amt} v=${l.basis} />`}</td>
+                <td>${l.longTerm ? 'long' : 'short'}</td>
+                <td class="num">${qty(p.get('quantity'))}</td>
+              </tr>
+            `
+          )}
+        </tbody>
+      </table>
     </fieldset>
   `;
 }

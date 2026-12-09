@@ -35,8 +35,10 @@ The day the opening balance applies to.
 ## Closed on
 
 The day the account closed; empty while it is open. A closed account counts in your figures up
-to that day, budgets and returns included, and stays for history and taxes, marked closed. To
-remove one made by mistake, delete it instead.
+to that day, budgets and returns included, and stays for history and taxes, marked closed. It
+closed on or after its latest transaction: an earlier day is refused, and once it is closed, a
+transaction or an imported row dated later is refused too. To remove one made by mistake,
+delete it instead.
 
 ## Count in net worth
 

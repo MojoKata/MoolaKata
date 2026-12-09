@@ -54,14 +54,22 @@ def test_an_uncategorised_transfer_to_a_deleted_account_is_listed_as_moved(serve
 
 
 def test_a_closed_account_counts_up_to_the_month_it_closed(server, frozen):
+    """S1.2: a closed account counts up to the day it closed. No save dates its money later
+    (#863); a row dated later all the same, made by hand, still counts nowhere after it."""
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Transaction
+
     c, acct, cat, b = setup_budget(server)
     card = new_account(c, name="Visa", type="credit-card", mask="1111")
     assert budget_accounts(c, b, [acct["id"], card["id"]]).status_code == 200
     add(c, card["id"], "-80.00", "2026-09-03", payee="Kroger", categoryId=cat["Food › Groceries"])
-    add(c, card["id"], "-20.00", "2026-11-03", payee="Late fee", categoryId=cat["Food › Groceries"])
     before = _figures(c, b, "2026-09")
     r = edit(c, "Acct", f"/ui/api/accounts/{card['id']}", closedOn="2026-10-15")
     assert r.status_code == 200, r.text
+    with server.db.tx(unscoped="test: a row no save makes, dated after the account closed") as s:
+        s.add(Transaction(id=ids.new_id("Txn"), accountId=card["id"], date=dt.date(2026, 11, 3),
+                          kind="withdrawal", amount=-20, payee="Late fee",
+                          categoryId=cat["Food › Groceries"]))  # fmt: skip
     assert _figures(c, b, "2026-09") == before
     assert month(c, b, "2026-11")["spent"] == "0.00"  # after the month it closed
 

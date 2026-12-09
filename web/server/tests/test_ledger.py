@@ -427,6 +427,15 @@ def test_needs_an_anchor_once_the_next_statement_is_overdue():
     assert reconcile.needs_anchor(acct, [], d(2027, 1, 1)) is False
 
 
+def test_an_account_is_reconciled_on_its_reconcile_tab_and_a_loan_on_its_overview():
+    """S1.11, S1.9.4: the Dashboard's and the alerts' link to where an account's balance is
+    checked: a checking account's Reconcile tab, a mortgage's Overview."""
+    bank = SimpleNamespace(id="Acct1", type="checking")
+    loan = SimpleNamespace(id="Acct2", type="mortgage")
+    assert reconcile.page(bank) == "/ui/accounts/Acct1/reconcile"
+    assert reconcile.page(loan) == "/ui/accounts/Acct2"
+
+
 def test_calculations_never_import_sqlalchemy():
     """Business logic stays apart from the tables (requirements S14.1.2)."""
     for folder in ("ledger",):

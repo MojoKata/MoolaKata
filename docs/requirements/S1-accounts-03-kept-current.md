@@ -35,7 +35,8 @@
       symbol is five letters ending in X, a listed share when it is any other ticker, and in an
       exchange's or a wallet's file a coin ([G#576](https://github.com/MojoKata/MoolaKata/issues/576): correcting one). Imports are idempotent: a
       re-imported file adds only what is new, matched by the file's transaction id (an OFX
-      file's `FITID`) or by date, amount and payee, amounts compared in cents as stored. A row
+      file's `FITID`) or by date, amount and payee, amounts compared in cents as stored and
+      payees with their case aside. A row
       whose id isn't here yet still matches, by date, amount and payee, a row that has none (one
       typed by hand, or from a file without ids), which takes the id; failing that, a half of a
       transfer typed by hand (a loan payment recorded from the account, a move to savings) of
@@ -43,7 +44,8 @@
       matched too, and stay deleted: no file, nor the connector's overlapping downloads, brings
       one back. An id a file repeats is another row, kept beside the first and flagged with it
       as a duplicate suspect (S1.11.5). A loan's payment or draw dated before the loan starts
-      is left out and kept on the import, as S1.9.3 says. An OFX file holds one account's statement: one with
+      is left out and kept on the import, as S1.9.3 says. A new row dated after the account
+      closed refuses the file, naming its day and the closing (S1.2). An OFX file holds one account's statement: one with
       several is refused, asking for one account at a time. A split in a broker's file whose
       ratio has a 0 or a blank in it refuses the file, naming its security and the ratio as
       written (*XYZ's split gives 2:0*), to be recorded on Positions or the file fixed. A broker's file's positions are a
