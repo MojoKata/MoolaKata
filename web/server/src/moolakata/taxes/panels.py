@@ -963,14 +963,16 @@ def _phase_out(s: Session, book: TaxBook, figures: dict) -> tuple[Decimal, Decim
 
 def roth_allowed(limit: Decimal, magi: Decimal, start: Decimal, end: Decimal) -> Decimal:
     """The most a Roth IRA may take at a modified AGI (S8.6, IRS Pub. 590-A, worksheet 2-2):
-    the whole limit below the phase-out, none from its end, and in it the limit cut in
-    proportion, raised to the next $10, and to $200 when less."""
-    if magi < start:
+    the whole limit up to the phase-out's start, none from its end, and in it the limit cut
+    in proportion, raised to the next $10, and to $200 when less, never past the limit (a
+    limit corrected to no multiple of $10)."""
+    if magi <= start:
         return limit
     if magi >= end:
         return ZERO
     cut = limit * (end - magi) / (end - start)
-    return max((cut / 10).to_integral_value(rounding=ROUND_CEILING) * 10, Decimal(200))
+    raised = (cut / 10).to_integral_value(rounding=ROUND_CEILING) * 10
+    return min(max(raised, Decimal(200)), limit)
 
 
 def _roth_reading(
