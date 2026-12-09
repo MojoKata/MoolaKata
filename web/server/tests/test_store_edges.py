@@ -1777,6 +1777,47 @@ def test_live_with_the_deleted_reads_every_row():
     assert str(live(User, users.User, include_deleted=True)) == str(select(User))
 
 
+def test_every_stamp_one_save_writes_is_the_saves_one_moment(db, monkeypatch):
+    """schema.md §2 (#841 item 1): one save, one moment. Under a clock a microsecond on at
+    each reading, every stamp a save writes (rows made, changed and deleted, its Activity
+    entry, a time the save's own code reads) is the moment the save began; the next save's
+    is later. A read holds no moment."""
+    from moolakata import activity, clock
+    from moolakata.store.entities.core import Activity
+    from moolakata.store.entities.education import Person
+
+    t0 = dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC)
+    ticks = iter(t0 + dt.timedelta(microseconds=i) for i in range(10**6))
+    monkeypatch.setattr(clock, "_read", lambda: next(ticks))
+    with db.tx(unscoped="test") as s:
+        jane = new_user(s)
+        bart = new_user(s, "bart")
+        s.flush()
+        jane.displayName = "Jane Doe"
+        bart.mark_deleted(jane.id)
+        entry = activity.record(s, "test.noted", actor=jane.id)
+        s.flush()
+        stamps = {
+            "jane made": jane.createdAt,
+            "jane changed": jane.updatedAt,
+            "bart deleted": bart.deletedAt,
+            "bart changed": bart.updatedAt,
+            "person made": s.get(Person, jane.personId).createdAt,
+            "activity made": entry.createdAt,
+            "activity at": entry.at,
+            "read in the save": clock.now(),
+        }
+        moment = stamps["jane made"]
+    assert moment == t0  # the clock's first reading: the save's beginning
+    assert stamps == dict.fromkeys(stamps, moment)
+    with db.tx(unscoped="test") as s:
+        later = s.get(Activity, entry.id)
+        later.detail = '{"again": true}'
+        s.flush()
+        assert later.updatedAt > moment
+    assert clock.now() < clock.now()  # outside a save, each reading is its own
+
+
 def test_a_session_that_names_neither_a_user_nor_why_is_refused_at_its_opening(db):
     """schema.md §7.6 (#849): every session names its user or why it reads as the server, a
     write too, though a table checked only on read (an Activity entry, §7.7) would take its

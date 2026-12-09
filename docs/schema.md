@@ -50,8 +50,10 @@ answers keep the API's camelCase fields.
   ```
   The length is the prefix's length + 1 + 26.
 - **Record fields.** Each table with an `id` also has `version`, an integer that starts at 1
-  and goes up with every save of a field it governs (below), `createdAt` and `updatedAt`. What
-  the version does depends on who writes the table:
+  and goes up with every save of a field it governs (below), `createdAt` and `updatedAt`.
+  **One save, one moment**: every stamp one save (`db.tx`) writes, a row's `createdAt`,
+  `updatedAt` and `deletedAt`, its Activity entry's time, any time its code reads, is the
+  moment the save began. What the version does depends on who writes the table:
   - **Locked** are the tables written only within a person's save: what a person edits
     through a draft (requirements S12.15, S13.8.11), what the server works out with it, and
     what a person's own action writes, such as an access token they make: every table with
