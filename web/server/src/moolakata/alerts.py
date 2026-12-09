@@ -889,7 +889,7 @@ def share_asked(s: Session, server) -> Iterable[Cause]:
 
     since = clock.now() - dt.timedelta(days=KEEP_RESOLVED_DAYS)
     for a in s.scalars(
-        select(Activity).where(Activity.kind == "person.share-asked", Activity.at >= since)
+        select(Activity).where(Activity.kind == "person.share-asked", Activity.at > since)
     ):
         p = s.get(Person, a.subjectId)
         asker = s.get(User, a.actorId) if a.actorId else None
@@ -1126,7 +1126,7 @@ def visible(s: Session, user_id: str, admin: bool):
         .where(
             who,
             Alert.openedAt.is_not(None),
-            or_(Alert.resolvedAt.is_(None), Alert.resolvedAt >= cutoff),
+            or_(Alert.resolvedAt.is_(None), Alert.resolvedAt > cutoff),
         )
         .order_by(Alert.openedAt.desc())
     )

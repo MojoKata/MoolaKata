@@ -7,10 +7,11 @@ import time
 import pytest
 from conftest import make_user, sign_in
 from edits import make
+from sqlalchemy import delete as sa_delete
 
 from moolakata import alerts, clock, ids, settings
 from moolakata.store.entities.accounts import Account, Import
-from moolakata.store.entities.core import TaskRun
+from moolakata.store.entities.core import Activity, TaskRun
 from moolakata.store.entities.prices import PriceSource
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
@@ -563,6 +564,34 @@ def test_a_share_asked_of_a_person_since_gone_alerts_nobody(server, frozen):
     assert _causes(server, alerts.share_asked) == []
 
 
+def test_a_share_asked_90_days_ago_is_no_longer_raised(server, frozen):
+    """S10.10.3, S12.11.2: an ask to share counts for 90 days, and like every span kept and
+    then gone, it ends at its instant: asked a minute less than 90 days ago it is raised, to
+    whoever added the person and to the admins; asked exactly 90 days ago, not."""
+    from moolakata import activity
+
+    jane = make_user(server, "jane")
+    john = make_user(server, "john")
+    c = sign_in(server, "jane")
+    r = make(c, "Persn", name="Ruth Lee", sex="female", private=True)
+    assert r.status_code == 200, r.text
+    ruth = r.json()["id"]
+
+    def asked(**ago):
+        with server.db.tx(unscoped="test") as s:
+            entry = activity.record(
+                s, "person.share-asked", actor=john.id, subject_kind="person", subject_id=ruth,
+                owner=jane.id,
+            )  # fmt: skip
+            entry.at = T0 - dt.timedelta(**ago)
+        return sorted(str(x.user_id) for x in _causes(server, alerts.share_asked))
+
+    assert asked(days=89, hours=23, minutes=59) == sorted([jane.id, "None"])
+    with server.db.tx(unscoped="test") as s:
+        s.execute(sa_delete(Activity).where(Activity.kind == "person.share-asked"))
+    assert asked(days=90) == []
+
+
 def test_a_failure_is_told_in_hours_below_two_days_and_in_whole_days_from_then():
     """S12.11.1.1: *not reached for 30 hours*, *for 2 days*: hours below 48, whole days from
     48 on, each counted down to the last one begun."""
@@ -1064,11 +1093,6 @@ def test_a_resolved_alert_stays_listed_for_90_days_and_an_open_one_while_it_last
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a resolved alert is still listed at exactly 90 days; a span kept "
-    "and then gone ends at its instant (S12.11.2) (See GH #812)",
-)
 def test_a_resolved_alert_is_gone_from_the_list_at_exactly_90_days(server, frozen):
     """S12.11.2: resolved alerts stay listed for 90 days, and like every span kept and then
     gone, it ends at its instant: at exactly 90 days the alert is no longer listed."""
