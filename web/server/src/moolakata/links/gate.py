@@ -36,12 +36,25 @@ log = logging.getLogger("moolakata.links")
 
 STATUS = {
     "protocol-unsupported": 426,
+    "type-unsupported": 415,
     "limit": 429,
     "busy": 429,
     "not-found": 404,
     "too-large": 413,
     "server-error": 500,
 }
+
+
+# A call's body by its type (link-protocol.md §1.4, connector-protocol.md §1.4): JSON, but
+# where a route takes a receipt's sealed bytes or a file post.
+JSON = "application/json"
+SEALED = "application/octet-stream"
+MULTIPART = "multipart/form-data"
+
+
+def media(headers) -> str:
+    """A body's media type, as HTTP reads it: without its parameters, in any case."""
+    return (headers.get("content-type") or "").partition(";")[0].strip().lower()
 
 
 @dataclass(frozen=True)
@@ -162,7 +175,12 @@ class Gate:
         return int(spoken)
 
     async def admit(
-        self, request: Request, find: Finder | None, files: bool, max_body: int | None
+        self,
+        request: Request,
+        find: Finder | None,
+        files: bool,
+        max_body: int | None,
+        body: tuple[str, ...] = (JSON,),
     ) -> Call:
         srv = request.app.state.server
         kind = self.kind
@@ -190,6 +208,11 @@ class Gate:
                 digest=digest,
             )
             found, counted = find(srv, caller) if find is not None else (None, None)
+            takes = (*body, SEALED) if files else body
+            if media(request.headers) not in takes:
+                raise signing.Refused(
+                    "type-unsupported", f"This call's body is {' or '.join(takes)}."
+                )
         except signing.Refused:
             unknown.hit(address)  # never against the key the call names
             raise
@@ -208,7 +231,7 @@ class Gate:
         asked = signing.Asked(caller.nonce, signing.fingerprint(caller.public), digest)
         call = Call(srv, request, caller, found, b"", protocol, asked)
         h = hashlib.sha256()
-        if files and request.headers.get("content-type", "").startswith("application/octet-stream"):
+        if files and media(request.headers) == SEALED:
             call.file = await _to_file(srv, request, h)
         else:
             chunks, size = [], 0
@@ -227,19 +250,26 @@ class Gate:
             raise signing.Refused("bad-signature", "The body isn't the one the call signed.")
         return call
 
-    def route(self, find: Finder | None = None, files: bool = False, max_body: int | None = None):
+    def route(
+        self,
+        find: Finder | None = None,
+        files: bool = False,
+        max_body: int | None = None,
+        body: tuple[str, ...] = (JSON,),
+    ):
         """A route through the gate: `fn(call, **path)` gives a dict to answer, a Response of
         its own, or raises Refused; it runs on the thread pool. `find` gives the caller and the
         key its calls count under (None: a stranger, counted by address); `files` lets a body
         of sealed bytes be written to a file as it comes; `max_body` caps the body below what
-        the request limits allow, checked on its headers and as it is read."""
+        the request limits allow, checked on its headers and as it is read; `body` the types
+        its body may be, any other refused."""
 
         def wrap(fn):
             params = [p for n, p in inspect.signature(fn).parameters.items() if n != "call"]
 
             async def run(request: Request, **path):
                 try:
-                    call = await self.admit(request, find, files, max_body)
+                    call = await self.admit(request, find, files, max_body, body)
                 except signing.Refused as e:
                     return self.refusal(request, e)
                 try:

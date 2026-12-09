@@ -423,6 +423,7 @@ def test_calls_are_signed_and_answers_are_signed_back(server, paired, client):
         paired.key, "POST", "/connector/v1/report", b"{}", paired.fp, scheme=signing.CONN
     )
     h = {**signed.headers, "MK-Conn-Body-SHA256": signed.body_hash, "MK-Conn-Protocol": "1"}
+    h["Content-Type"] = "application/json"
     r = client.post("/connector/v1/report", content=b'{"locked":false}', headers=h)
     assert r.status_code == 403 and r.json()["code"] == "bad-signature"
 
@@ -1283,11 +1284,13 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
 
     meta = json.dumps({"connectionId": cid}).encode()
     mp, end = "multipart/form-data; boundary=b", b"--b--\r\n"
-    not_multipart = "A file post is multipart, with a file part and a meta part."
     not_both = "A file post carries a file part and a meta part."
+    # A post that isn't multipart is refused by the gate before its body is read
+    # (connector-protocol.md §1.4).
+    for ctype in ("application/x-ofx", ""):
+        r = post(OFX, ctype)
+        assert (r.status_code, r.json()["code"]) == (415, "type-unsupported"), ctype
     for body, ctype, words in (
-        (OFX, "application/x-ofx", not_multipart),
-        (OFX, "", not_multipart),
         (part("file", OFX) + part("meta", b"{not json") + end, mp, "The meta part isn't JSON."),
         (part("file", OFX) + end, mp, not_both),
         (part("file", OFX) + part("meta", b"[1]") + end, mp, not_both),

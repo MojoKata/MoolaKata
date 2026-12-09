@@ -19,7 +19,10 @@ document is the protocol's statement; the code that speaks it is `web/server/src
    even a proxy in front of the peer reads it.
 3. Everything but `hello` is signed, and every answer to a signed call is signed back, but for
    the refusals §7 marks unsigned, which come before the answering server can sign to the call.
-4. Bodies are JSON, UTF-8, at most 20 MB. A caller waits 10 seconds to connect and 20 seconds
+4. Calls and answers are `application/json`, UTF-8, at most 20 MB, but for a receipt's
+   sealed bytes, `application/octet-stream` (below). The receiver refuses a call of any other
+   type, or of none, with `type-unsupported`, and the caller treats an answer of any other type
+   as a failed call. A caller waits 10 seconds to connect and 20 seconds
    for each read, and cuts off an answer past 20 MB as it decodes (a caller asks for gzip or
    deflate at most, and refuses any other content coding). A receipt's sealed bytes (a `deliver`
    body, the receipt named in the path's `file`, a `file` answer) are read as they arrive, never whole in memory,
@@ -411,6 +414,7 @@ and never when it is anything else, a tag left by the stripping among them (sect
 | `not-linked` | the key has no link here, refused on the call's headers before its body is read |
 | `link-<state>` | the link exists here but its state doesn't allow the call |
 | `limit` | (429, with `Retry-After`) the 60 calls a minute of S13.7.5.4: signed when they are the link's, unsigned when they are an address's, refused before the call is checked; the caller tries again at its next exchange |
+| `type-unsupported` | (415) the call's body isn't `application/json`, or, for a receipt's `deliver`, `application/octet-stream` |
 | `too-large` | (413) a `join` over 16 KB, signed; unsigned, a body past the hard limit (20 MB of JSON, the largest sealed receipt), refused before it is read |
 | `server-error` | (500) a fault in the route, logged on the answering side |
 | `busy` | (429, with `Retry-After`) the answering server is making its own exchange of this link (section 4.3); the caller tries again at its next exchange, and isn't alerted |

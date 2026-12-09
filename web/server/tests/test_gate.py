@@ -24,7 +24,16 @@ from moolakata.store.entities.links import Link
 from moolakata.store.tables._base import metadata
 
 RECEIPT = "Rcpt_" + "0" * 26  # a delivered receipt's id, named in the signed path
-ATTACKS = ("unsigned", "bad-signature", "unknown-key", "replayed", "stale", "too-large", "mismatch")
+ATTACKS = (
+    "unsigned",
+    "bad-signature",
+    "unknown-key",
+    "replayed",
+    "stale",
+    "too-large",
+    "mismatch",
+    "wrong-type",
+)
 KINDS = (("link", "json"), ("link", "file"), ("connector", "json"), ("connector", "multipart"))
 EXPECTED = {
     "unsigned": "unsigned",
@@ -33,6 +42,7 @@ EXPECTED = {
     "stale": "clock-skew",
     "too-large": "too-large",
     "mismatch": "bad-signature",
+    "wrong-type": "type-unsupported",
 }
 
 
@@ -196,6 +206,10 @@ def attack(side: Side, kind: str, how: str):
     if how == "mismatch":
         h = side.headers(path, body, body_kind=kind)
         return side.client.post(path, content=body[:-1] + b"!", headers=h)
+    if how == "wrong-type":
+        h = side.headers(path, body, body_kind=kind)
+        h["Content-Type"] = "text/plain"
+        return side.client.post(path, content=body, headers=h)
     raise AssertionError(how)
 
 
@@ -220,7 +234,7 @@ def test_a_call_that_fails_the_gate_leaves_no_trace(side, kind, how, reads):
         assert code == ("not-linked" if side.protocol == "link" else "not-paired")
     else:
         assert code == EXPECTED[how], r.text
-    assert r.status_code in (403, 413), r.text
+    assert r.status_code in (403, 413, 415), r.text
     if how == "mismatch":
         # Signed by the real key over another body: counted against it, read, and refused.
         assert after["limit"] == before["limit"] + 1
@@ -588,14 +602,34 @@ def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
 
 def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a_file(link_side):
     # link-protocol.md §4.3: only `application/octet-stream` is a receipt's sealed bytes,
-    # written to a file as they come; a delivery with no type at all is a change, read as the
-    # call's body and answered as one (here, one with no change: the sequence this side has).
+    # written to a file as they come; a delivery sent as JSON is a change, read as the call's
+    # body and answered as one (here, one with no change: the sequence this side has).
     path, body = f"/link/v1/deliver?file={RECEIPT}", b"{}"
-    h = link_side.headers(path, body)
-    del h["Content-Type"]
-    r = link_side.client.post(path, content=body, headers=h)
+    r = link_side.client.post(path, content=body, headers=link_side.headers(path, body))
     assert r.status_code == 200 and r.json() == {"have": 0}, r.text
     assert not list((link_side.srv.config.data_dir / "links-in").glob("*"))
+
+
+@pytest.mark.parametrize(("side", "kind"), KINDS, indirect=["side"])
+def test_a_call_is_taken_only_as_a_type_its_route_takes_named_in_any_case(side, kind):
+    # link-protocol.md §1.4, connector-protocol.md §1.4 (the owner's walk, #839): a call is
+    # application/json, but a receipt's sealed bytes (deliver) and a file post (multipart);
+    # one naming no type, or another, is refused `type-unsupported` (415), signed. A media
+    # type is the same in any case and with its parameters (RFC 9110 §8.3.1).
+    path, body = side.path(kind), side.body(kind)
+    others = {"json": "multipart/form-data", "file": "text/plain", "multipart": "application/json"}
+    for ctype in (None, "application/json-seq", others[kind]):
+        h = side.headers(path, body, body_kind=kind)
+        if ctype is None:
+            del h["Content-Type"]
+        else:
+            h["Content-Type"] = ctype
+        r = side.client.post(path, content=body, headers=h)
+        assert (r.status_code, r.json()["code"]) == (415, "type-unsupported"), ctype
+    h = side.headers(path, body, body_kind=kind)
+    h["Content-Type"] = h["Content-Type"].upper().replace("BOUNDARY=B", "boundary=b")
+    r = side.client.post(path, content=body, headers=h)
+    assert r.json().get("code") != "type-unsupported", r.text
 
 
 def test_a_receipts_sealed_bytes_are_held_in_its_file_and_none_in_the_calls_body(link_side):
@@ -707,8 +741,9 @@ def test_a_routes_sealed_bytes_go_to_a_file_only_where_it_takes_files_and_go_onc
     link_side,
 ):
     # The gate's step 4: sealed bytes (`application/octet-stream`) are written to a file as they
-    # come only on a route made to take files (a receipt's delivery); any other route reads
-    # them as its body. The file is the route's to read while it works, and gone once answered.
+    # come only on a route made to take files (a receipt's delivery); any other route refuses
+    # them as a type it doesn't take (link-protocol.md §1.4). The file is the route's to read
+    # while it works, and gone once answered.
     gate, seen = link_routes.gate, {}
 
     def held(call):
@@ -720,10 +755,10 @@ def test_a_routes_sealed_bytes_go_to_a_file_only_where_it_takes_files_and_go_onc
     routes = {"/plain": gate.route(find)(held), "/files": gate.route(find, files=True)(held)}
     body = b"s" * 1000
     with _made_now(link_side.srv, routes) as c:
-        for path in routes:
+        for path, status in (("/plain", 415), ("/files", 200)):
             h = link_side.headers(path, body, body_kind="file")
-            assert c.post(path, content=body, headers=h).status_code == 200, path
-    assert seen["/plain"] == (None, None, body)
+            assert c.post(path, content=body, headers=h).status_code == status, path
+    assert "/plain" not in seen
     file, kept, in_memory = seen["/files"]
     assert kept == body and in_memory == b""
     assert not file.exists()

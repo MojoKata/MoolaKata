@@ -57,8 +57,10 @@ to: the one sealed with it, fixed when it is filed. Requirements S18 defines the
    (section 3), checked against the link key whose fingerprint the code carried, proves who
    wrote it. The connector follows no redirect, and reads at most 25 MB of an answer.
 3. Everything but `hello` is signed, and every answer to a signed call is signed back.
-4. JSON bodies are UTF-8, at most 1 MB; a file post is multipart, the file up to Settings ›
-   Imports' size (S16.8), the one statements are held to (S13.7.6).
+4. Calls and answers are `application/json`, UTF-8, at most 1 MB; a file post is
+   `multipart/form-data`, the file up to Settings › Imports' size (S16.8), the one statements
+   are held to (S13.7.6). MoolaKata refuses a call of any other type, or of none, with
+   `type-unsupported`.
 5. Only addresses in Settings › Network's **Allowed to connect** ranges reach `/connector`
    (S16.14); others get 404, as for `/ui`.
 
@@ -365,9 +367,9 @@ institution with nothing to fetch from has no driver: its files are uploaded by 
 
 ## 7. Refusals
 
-A refusal is JSON `{code, message}` with HTTP 403 (426 for a protocol, 429 for a limit, 404
-for an account or Connection that doesn't exist or isn't this connector's, 413 for a file too
-large, 500 for a fault), signed as section 3 says when the call carried a nonce. Four are made
+A refusal is JSON `{code, message}` with HTTP 403 (426 for a protocol, 415 for a type, 429
+for a limit, 404 for an account or Connection that doesn't exist or isn't this connector's, 413
+for a file too large, 500 for a fault), signed as section 3 says when the call carried a nonce. Four are made
 before the call's signature is checked, on its headers or as its body arrives, and are
 **unsigned**, as JSON with `code`: `locked`, `uploads-in-flight`, `limit` for an address past
 the 60 a minute of its calls that failed their checks and its `hello`s (S13.7.5.4), and
@@ -389,6 +391,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `not-confirmed` | an admin has not yet confirmed the pairing (S18.4.2); the file is kept for a later run |
 | `code-used` | the pairing code was used, expired or withdrawn |
 | `protocol-unsupported` | the call's protocol isn't one this server answers |
+| `type-unsupported` | the call's body isn't `application/json`, or, for a file post, `multipart/form-data` |
 | `account-not-synced` | the account's sync doesn't name this Connection |
 | `mapping-missing` | a CSV for an account with no saved mapping |
 | `file-refused` | the file's content isn't a type MoolaKata imports, or the reader can't read it (its message says why) |

@@ -9,7 +9,7 @@ from sqlalchemy import false, select
 
 from .. import ratelimit
 from ..links import keys, signing
-from ..links.gate import Call, Gate, Kind, Unsigned
+from ..links.gate import MULTIPART, Call, Gate, Kind, Unsigned
 from ..links.routes import own
 from ..store.entities.accounts import Account
 from . import PROTOCOL, SUPPORTED, manage
@@ -146,7 +146,7 @@ def unpaired(call: Call):
 
 
 @router.post("/accounts/{account_id}/files")
-@gate.route(paired())
+@gate.route(paired(), body=(MULTIPART,))
 def post_file(call: Call, account_id: str):
     """A driver's file for one account, through the same import as an upload (S18.8,
     protocol §4.4): multipart, one `file` part and a `meta` part."""

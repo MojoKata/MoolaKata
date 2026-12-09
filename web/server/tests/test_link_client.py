@@ -13,6 +13,7 @@ from moolakata import net
 from moolakata.links import PROTOCOL, client, keys, signing
 
 ADDRESS = "https://peer.test"
+JSON = "application/json"
 # The certificate key the stand-in peer presents.
 PRESENTED = hashlib.sha256(b"peer.test").hexdigest()
 
@@ -155,13 +156,13 @@ PEER_PUBLIC = keys.raw_public(PEER.public_key())
 @pytest.fixture
 def linked(wire):
     """This server, with peer.test named for links, and
-    `answer(status, body, now=None, then=None, heard=None)`: the peer's answer signed by its key
-    to the call it answers, at `now`; `then` runs as its body is read, and `heard` gets the
-    call."""
+    `answer(status, body, now=None, then=None, heard=None, ctype=JSON)`: the peer's answer
+    signed by its key to the call it answers, at `now`, of type `ctype`; `then` runs as its body
+    is read, and `heard` gets the call."""
     srv, answer = wire
     srv.guard.allow(["peer.test"], {"link": ["peer.test"]})
 
-    def signed(status: int, body: bytes, now=None, then=None, heard=None):
+    def signed(status: int, body: bytes, now=None, then=None, heard=None, ctype=JSON):
         def handle(request: httpx.Request) -> httpx.Response:
             if heard is not None:
                 heard.append(request)
@@ -180,7 +181,10 @@ def linked(wire):
             return httpx.Response(
                 status,
                 content=content(),
-                headers=signing.sign_answer(PEER, status, body, asked, now=now),
+                headers={
+                    **signing.sign_answer(PEER, status, body, asked, now=now),
+                    "Content-Type": ctype,
+                },
             )
 
         answer(handle)
@@ -311,6 +315,19 @@ def test_a_signed_answer_that_isnt_json_is_a_refusal_in_this_servers_words(linke
         "not-moolakata",
         "https://peer.test answered with a body that isn't JSON.",
     )
+
+
+@pytest.mark.parametrize("ctype", ["text/plain", "", "application/jsonx"])
+def test_a_signed_answer_of_a_type_other_than_json_is_refused(linked, ctype):
+    # link-protocol.md §1.4 (the owner's walk, #839): answers are application/json; one of any
+    # other type, its body JSON or not, is the peer not answering as a MoolaKata server does.
+    srv, answer = linked
+    answer(200, b"{}", ctype=ctype)
+    with pytest.raises(client.LinkError) as e:
+        client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
+    assert e.value.code == "not-moolakata"
+    answer(200, b'{"a":1}', ctype="Application/JSON; charset=utf-8")
+    assert client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping") == {"a": 1}
 
 
 def test_a_signed_answer_with_no_body_is_one_with_no_fields(linked):

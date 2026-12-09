@@ -103,6 +103,9 @@ def peer(server, monkeypatch):
     return server, k, keys.raw_public(k.public_key()), answer
 
 
+JSON = {"Content-Type": "application/json"}  # a JSON answer's type (link-protocol.md §1.4)
+
+
 def _signed_answer(k, request, status: int, body: bytes, digest=None) -> dict:
     """The answer's signature headers, over the call it answers."""
     h = {name.lower(): v for name, v in request.headers.items()}
@@ -197,7 +200,9 @@ def test_a_peers_reason_for_refusing_a_change_is_kept_tags_stripped_as_one_short
     def refusing(code, said):
         def fn(r):
             body = json.dumps({"code": code, "message": said}).encode()
-            return httpx.Response(403, content=body, headers=_signed_answer(k, r, 403, body))
+            return httpx.Response(
+                403, content=body, headers={**_signed_answer(k, r, 403, body), **JSON}
+            )
 
         return fn
 
@@ -317,7 +322,9 @@ def test_a_receipt_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refused
     def kept(r):
         seen.append(r.url.params.get_list("file"))
         body = b'{"ok":true}'
-        return httpx.Response(200, content=body, headers=_signed_answer(k, r, 200, body))
+        return httpx.Response(
+            200, content=body, headers={**_signed_answer(k, r, 200, body), **JSON}
+        )
 
     answer(kept)
     client.send_file(srv, ADDRESS, public, "Rcpt_x", sealed, digest)

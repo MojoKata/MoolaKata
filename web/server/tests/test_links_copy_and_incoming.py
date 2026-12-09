@@ -177,10 +177,10 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
 ):
     """S11.7, S11.3: what flows out over a link, as its admin sees it: one entry per item shared
     with the link's people who aren't removed there, its kind, its owner here ("?" for an item
-    no one owns, as it crosses), when it was first shared with them, those people by name, and whether any of
-    their shares includes receipts; the oldest share first. A share with someone here, with
-    another link's people or with someone the peer removed isn't sent, nor one of an item since
-    deleted, wherever it falls among the others."""
+    no one owns, as it crosses), when it was first shared with them, those people by name, and
+    whether any of their shares includes receipts; the oldest share first. A share with
+    someone here, with another link's people or with someone the peer removed isn't sent, nor
+    one of an item since deleted, wherever it falls among the others."""
     from moolakata.store.entities.accounts import Account
     from moolakata.store.entities.education import Person
 
