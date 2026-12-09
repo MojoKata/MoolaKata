@@ -316,7 +316,13 @@ def test_a_peers_directory_is_kept_within_its_bounds():
             "household": {"serverName": "doe-parents", "name": "x" * 60},
             "users": [
                 {"id": "u" * 64, "username": "n" * 70, "displayName": "d" * 130, "sex": "other"},
-                {"id": "v", "email": "e" * 254, "sex": "female"},
+                {
+                    "id": "v",
+                    "username": "v",
+                    "displayName": "V",
+                    "email": "e" * 254,
+                    "sex": "female",
+                },
             ],
         }
     )
@@ -329,10 +335,11 @@ def test_a_peers_directory_is_kept_within_its_bounds():
             "email": None,
             "sex": "male",
         },
-        {"id": "v", "username": None, "displayName": None, "email": "e" * 254, "sex": "female"},
+        {"id": "v", "username": "v", "displayName": "V", "email": "e" * 254, "sex": "female"},
     ]
     assert manage._checked({}) == (None, None), "no directory: nothing to keep"
-    _, users = manage._checked({"users": [{"id": f"u{n}"} for n in range(200)]})
+    named = [{"id": f"u{n}", "username": f"u{n}", "displayName": f"U{n}"} for n in range(200)]
+    _, users = manage._checked({"users": named})
     assert len(users) == 200, "200 users are kept"
 
 

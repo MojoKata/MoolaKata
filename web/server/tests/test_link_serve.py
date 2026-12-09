@@ -30,7 +30,7 @@ def _directory(s, link_id: str, *names: str) -> dict[str, User]:
     from moolakata.links import manage
     from moolakata.store.entities.links import Link
 
-    users = [{"id": n.lower(), "displayName": n} for n in names]
+    users = [{"id": n.lower(), "username": n.lower(), "displayName": n} for n in names]
     manage.apply_directory(s, s.get(Link, link_id), {"users": users})
     return {u.displayName: u for u in s.scalars(select(User).where(User.linkId == link_id))}
 

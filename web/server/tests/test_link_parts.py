@@ -708,7 +708,9 @@ def test_what_is_shared_from_here_leaves_out_an_item_since_deleted(server, admin
     link_id = _a_link(server)
     with server.db.tx(unscoped="test") as s:
         manage.apply_directory(
-            s, s.get(Link, link_id), {"users": [{"id": "u1", "displayName": "Bart"}]}
+            s,
+            s.get(Link, link_id),
+            {"users": [{"id": "u1", "username": "bart", "displayName": "Bart"}]},
         )
         bart = s.scalars(select(User.id).where(User.linkId == link_id)).one()
     make_user(server, "jane")

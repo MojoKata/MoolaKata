@@ -156,8 +156,8 @@ its bound:
 | `avatar` | as requirements S16.1 holds it: `{"kind": "initials", "initials", "color"}`, one to three letters and a colour `#rrggbb`, or `{"kind": "image", "image"}`, a PNG, JPEG or WebP image of up to 192 KB, as a base64 `data:` URL (up to 256 KB of text) |
 | `users` | a list of at most 200 objects |
 | `id` | text of up to 64 characters, never absent |
-| `username`, `displayName` | text, cut as above |
-| `email` | text of up to 254 characters |
+| `username`, `displayName` | text, cut as above, never absent or empty |
+| `email` | text of 1 to 254 characters |
 
 A directory that doesn't fit is refused whole: the receiver keeps the household and users it
 had, the link shows *refusing* with why (section 4.3.5), and the exchange goes on.

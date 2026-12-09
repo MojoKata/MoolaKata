@@ -345,15 +345,18 @@ class BadDirectory(ValueError):
     """A peer's directory that doesn't fit link-protocol.md §4.2: none of it is kept."""
 
 
-def _text(v, field: str, most: int, cut: bool = False) -> str | None:
-    """A directory's text field: absent, or text of up to `most` characters (or cut there)."""
-    if v is None or v == "":
+def _text(v, field: str, most: int, cut: bool = False, least: int = 0) -> str | None:
+    """A directory's text field: absent (or empty, where it may be), or text of `least` to
+    `most` characters (or cut at `most`)."""
+    if v is None:
         return None
     if not isinstance(v, str):
         raise BadDirectory(f"{field} isn't text")
+    if len(v) < least:
+        raise BadDirectory(f"{field} is empty")
     if len(v) > most and not cut:
         raise BadDirectory(f"{field} is longer than {most} characters")
-    return v[:most]
+    return v[:most] or None
 
 
 def _name(v, field: str, most: int, cut: bool = False) -> str | None:
@@ -395,13 +398,15 @@ def _checked(payload: dict) -> tuple[dict | None, list[dict] | None]:
                 "id": _text(r.get("id"), "a user's id", 64),
                 "username": _name(r.get("username"), "a username", 64, cut=True),
                 "displayName": _name(r.get("displayName"), "a display name", 120, cut=True),
-                "email": _text(r.get("email"), "an email", 254),
+                "email": _text(r.get("email"), "an email", 254, least=1),
                 "sex": r.get("sex") if r.get("sex") in people.SEXES else "male",
             }
             for r in users
         ]
         if not all(r["id"] for r in users):
             raise BadDirectory("a user has no id")
+        if not all(r["username"] and r["displayName"] for r in users):
+            raise BadDirectory("a user has no username or no display name")
     return h, users
 
 
@@ -424,7 +429,7 @@ def apply_directory(s, link: Link, payload: dict) -> None:
             continue
         seen.add(rid)
         u = have.get(rid)
-        name = r["displayName"] or r["username"] or "?"
+        name = r["displayName"]
         # A remote user's person is its own, filled from its server, for gifts; it is joined
         # to a person here only when someone who may change that one confirms it (S10.10.1).
         sex = r["sex"]
@@ -432,7 +437,7 @@ def apply_directory(s, link: Link, payload: dict) -> None:
             u = User(
                 id=ids.new_id("User"),
                 personId=people.make(s, name, sex).id,
-                username=r["username"] or rid,
+                username=r["username"],
                 displayName=name,
                 email=r["email"],
                 linkId=link.id,
@@ -441,8 +446,7 @@ def apply_directory(s, link: Link, payload: dict) -> None:
             )
             s.add(u)
             continue
-        u.username = r["username"] or u.username
-        u.displayName = r["displayName"] or u.displayName
+        u.username, u.displayName = r["username"], name
         p = s.get(Person, u.personId)
         if p is not None and p.ownerId is None:  # its own person, never one joined to it here
             people.change(s, p, {"name": u.displayName, "sex": sex})

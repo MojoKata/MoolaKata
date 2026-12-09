@@ -640,14 +640,34 @@ def test_a_peers_server_name_is_held_to_60_characters(server):
         assert link.peerName == "x" * 60
 
 
-def test_a_peers_user_with_an_empty_email_is_kept_with_none(server):
-    """§4.2: a field sent empty is absent: a remote user whose email is "" has no email."""
+@pytest.mark.parametrize(
+    ("sent", "why"),
+    [
+        ({"email": ""}, "an email is empty"),
+        ({"username": None}, "a user has no username or no display name"),
+        ({"username": ""}, "a user has no username or no display name"),
+        ({"displayName": None}, "a user has no username or no display name"),
+        ({"displayName": " "}, "a user has no username or no display name"),
+    ],
+)
+def test_a_peers_user_without_both_names_or_with_an_empty_email_refuses_the_directory(
+    server, sent, why
+):
+    """§4.2 (the owner's walk, #839): a user's username and display name are both required,
+    and an email is absent, null or 1 to 254 characters; a user sent otherwise refuses the
+    whole directory, and the users kept before stay as they were."""
     link_id = _link(server)
+    user = {"id": "u1", "username": "kim", "displayName": "Kim Lee", "email": "kim@peer.test"}
     with server.db.tx(unscoped="test") as s:
         link = s.get(Link, link_id)
-        manage.apply_directory(s, link, {"users": [{"id": "u1", "username": "kim", "email": ""}]})
-        u = s.scalars(select(User).where(User.linkId == link_id)).one()
-        assert (u.remoteId, u.username, u.email) == ("u1", "kim", None)
+        manage.apply_directory(s, link, {"users": [user]})
+        with pytest.raises(manage.BadDirectory) as e:
+            manage.apply_directory(s, link, {"users": [{**user, "id": "u2"}, {**user, **sent}]})
+        assert str(e.value) == why
+        kept = s.scalars(select(User).where(User.linkId == link_id)).all()
+        assert [(u.remoteId, u.username, u.displayName, u.email, u.deleted) for u in kept] == [
+            ("u1", "kim", "Kim Lee", "kim@peer.test", False)
+        ]
 
 
 def _remote_users(srv, link_id: str) -> dict[str, dict]:
@@ -684,35 +704,29 @@ KIM = {
 
 
 def test_a_peers_new_users_are_kept_as_remote_users_each_with_a_person_of_its_own(server):
-    """§4.2, S10.10.1: each user a peer lists is kept once, by its id there, named by its display
-    name, else its username, else "?" (its username then its id); it gets no alert emails here
-    (S12.11.1), and has a person of its own, owned by no one here, with its name and sex. A
-    user listed twice is kept as first listed, and the users after it are kept all the same."""
+    """§4.2, S10.10.1: each user a peer lists is kept once, by its id there, with its username
+    and display name; it gets no alert emails here (S12.11.1), and has a person of its own,
+    owned by no one here, with its name and sex (a sex not sent: male). A user listed twice is
+    kept as first listed, and the users after it are kept all the same."""
     link_id = _link(server)
-    _apply(
-        server,
-        link_id,
-        [KIM, {**KIM, "username": "twice"}, {"id": "u2", "username": "lou"}, {"id": "u3"}],
-    )
+    lou = {"id": "u2", "username": "lou", "displayName": "Lou Ray"}
+    _apply(server, link_id, [KIM, {**KIM, "username": "twice"}, lou])
     got = _remote_users(server, link_id)
     fields = {k: {f: v for f, v in u.items() if f not in ("id", "person")} for k, u in got.items()}
     common = {"active": True, "alertEmails": "none", "deletedAt": None}
     assert fields == {
         "u1": {"username": "kim", "displayName": "Kim Lee", "email": "kim@peer.test", **common},
-        "u2": {"username": "lou", "displayName": "lou", "email": None, **common},
-        "u3": {"username": "u3", "displayName": "?", "email": None, **common},
+        "u2": {"username": "lou", "displayName": "Lou Ray", "email": None, **common},
     }
     assert {k: u["person"][1:] for k, u in got.items()} == {
         "u1": ("Kim Lee", "female", None),
-        "u2": ("lou", "male", None),
-        "u3": ("?", "male", None),
+        "u2": ("Lou Ray", "male", None),
     }
 
 
 def test_a_peers_user_is_updated_in_place_its_own_person_with_it(server):
     """§4.2: a user listed again is the same remote user, with what the peer now sends: its
-    names (one not sent keeps the one kept before), its email (none sent: none), and its own
-    person's name and sex (S10.10.1)."""
+    names, its email (none sent: none), and its own person's name and sex (S10.10.1)."""
     link_id = _link(server)
     _apply(server, link_id, [KIM])
     was = _remote_users(server, link_id)["u1"]
@@ -726,7 +740,11 @@ def test_a_peers_user_is_updated_in_place_its_own_person_with_it(server):
         new["email"],
     )
     assert now["person"][1:] == ("Kim Park", "male", None)
-    _apply(server, link_id, [{"id": "u1", "sex": "female"}])
+    _apply(
+        server,
+        link_id,
+        [{"id": "u1", "username": "kimmy", "displayName": "Kim Park", "sex": "female"}],
+    )
     now = _remote_users(server, link_id)["u1"]
     assert (now["username"], now["displayName"], now["email"]) == ("kimmy", "Kim Park", None)
     assert now["person"][1:] == ("Kim Park", "female", None)
@@ -756,7 +774,7 @@ def test_ending_a_link_removes_its_users_now_and_one_gone_before_stays_gone_sinc
     removed when it left the peer's directory keeps when that was."""
     link_id = _link(server)
     monkeypatch.setattr(clock, "_fixed", EARLIER)
-    _apply(server, link_id, [KIM, {"id": "u2", "username": "lou"}])
+    _apply(server, link_id, [KIM, {"id": "u2", "username": "lou", "displayName": "Lou Ray"}])
     _apply(server, link_id, [KIM])
     monkeypatch.setattr(clock, "_fixed", NOW)
     manage.set_state(server, link_id, _admin(server), "ended")
