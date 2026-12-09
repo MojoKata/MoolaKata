@@ -773,8 +773,8 @@ def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
     with pytest.raises(changes.ChangeError, match=r"^the peer's copy has no access key yet$"):
         serve.sealed_receipt(server, link, receipt)
     copy, way = _paired(server, link)
-    # The route refuses it as not shared (S11.5.1), whatever the error's words.
-    with pytest.raises(changes.ChangeError):
+    # Its words say what happened; the route refuses it as not shared (S11.5.1).
+    with pytest.raises(changes.ChangeError, match=r"^this server has no such receipt$"):
         serve.sealed_receipt(server, link, "Rcpt_00000000000000000000000000")
 
     path, digest = serve.sealed_receipt(server, link, receipt)
