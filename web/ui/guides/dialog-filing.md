@@ -53,7 +53,7 @@ A state's or a locality's is typed.
 
 ## Date filed {#filed-on}
 
-The day it was filed.
+The day it was filed. An amended return's is on or after the day the return it amends was filed.
 
 ## Confirmation number {#confirmation}
 

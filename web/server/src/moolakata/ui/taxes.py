@@ -865,6 +865,13 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
         amended = s.get(Filing, body.amendsId)
         if amended is None or amended.deleted or amended.bookId != b.id:
             raise refuse("amendsId", "filing-unknown", "One of this book's filings.")
+        # An amendment follows the return it amends (S8.15, S2.8.1): never filed before it.
+        if body.filedOn and amended.filedOn and body.filedOn < amended.filedOn:
+            raise refuse(
+                "filedOn",
+                "filed-before-original",
+                "On or after the day the return it amends was filed.",
+            )
     if body.resultTransactionId:
         t = s.get(Transaction, body.resultTransactionId)
         if t is None or t.deleted:

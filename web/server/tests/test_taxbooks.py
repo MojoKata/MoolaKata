@@ -773,12 +773,9 @@ def test_a_books_label_is_its_year_and_its_filers_first_names_joint_for_two():
     assert _book_label(None, b, [jane]) == "2026 · Jane"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="walk: an amended return dated before its original is refused at its filing day (#842)",
-)
 def test_an_amended_return_filed_before_its_original_is_refused_at_its_filing_day(couple):
-    # S2.8: an amendment follows the return it amends; one filed the same day or later saves.
+    # S2.8, S8.15 (#842): an amendment follows the return it amends; one filed the same day or
+    # later saves, as does one not filed yet.
     jane, _, a_id, _ = couple
     b = book(jane, 2025, [a_id])
     federal = {"bookId": b["id"], "jurisdiction": "federal", "progress": "filed"}
@@ -787,8 +784,15 @@ def test_an_amended_return_filed_before_its_original_is_refused_at_its_filing_da
     amends = {**federal, "form": "1040-X", "amendsId": original["id"]}
     bad = make(jane, "Filng", **amends, filedOn="2026-04-09")
     assert bad.status_code == 422, bad.text
-    assert bad.json()["errors"][0]["field"] == "filedOn"
+    e = bad.json()["errors"][0]
+    assert (e["field"], e["code"], e["message"]) == (
+        "filedOn",
+        "filed-before-original",
+        "On or after the day the return it amends was filed.",
+    )
     assert make(jane, "Filng", **amends, filedOn="2026-04-10").status_code == 200
+    preparing = {**amends, "progress": "in progress", "form": "1040-X (2)"}
+    assert make(jane, "Filng", **preparing).status_code == 200
 
 
 def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
