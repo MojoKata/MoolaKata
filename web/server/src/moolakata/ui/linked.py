@@ -77,7 +77,9 @@ def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
 
     chosen = {
         r.linkId: r.colour
-        for r in s.scalars(select(LinkColour).where(LinkColour.userId == user_id))
+        for r in s.scalars(
+            select(LinkColour).where(LinkColour.userId == user_id, LinkColour.deleted == false())
+        )
     }
     out, used = {}, set(chosen.values())
     for lid in sorted(link_ids):

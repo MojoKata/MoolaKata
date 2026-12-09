@@ -335,3 +335,23 @@ def test_who_viewed_a_copy_is_recorded_again_from_the_hours_end_on(server, monke
         linked._note_viewed(server, me, link_id)
         counts.append(recorded())
     assert counts == [1, 1, 2]
+
+
+def test_a_colour_taken_back_is_no_households_colour_whatever_session_reads_it(server):
+    """S12.10.3.2: a choice taken back leaves its household the next free colour, and frees
+    its colour for the others. Kept as a second guard behind the access view, which hides it
+    from the chooser's own session: read here without that scoping, only the filter stands."""
+    from moolakata.ui import linked
+
+    from moolakata.store.entities.users import User
+
+    make_user(server, "jane")
+    with server.db.read(unscoped="test") as s:
+        me = s.scalars(select(User.id).where(User.username == "jane")).one()
+    first, second = _households(server, 2, {0: [[me]], 1: [[me]]})
+    with server.db.tx(unscoped="test") as s:
+        gone = LinkColour(id=ids.new_id("LkCol"), userId=me, linkId=first, colour="amber")
+        gone.mark_deleted(me)
+        s.add(gone)
+    with server.db.read(unscoped="test: a choice taken back, read as the server") as s:
+        assert linked._colours(s, me, [first, second]) == {first: "teal", second: "violet"}
