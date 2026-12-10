@@ -144,10 +144,11 @@ this server.
 
 ## Sale
 
-The day it was sold, the proceeds and the fees, recorded when you save the item; **Undo the Sale**
-takes it back, also when you save. The gain or loss is realized and shown in Taxes. A sale of metals
-or collectables is marked **collectable**: taxed as a collectable, flagged on Form 8949. One of
-property you used yourself is marked **personal**: a loss on it isn't deductible.
+The day it was sold, the proceeds and the fees (0 for none), each needed, recorded when you save
+the item; **Undo the Sale** takes it back, also when you save. The gain or loss is realized and
+shown in Taxes. A sale of metals or collectables is marked **collectable**: taxed as a collectable,
+flagged on Form 8949. One of property you used yourself is marked **personal**: a loss on it isn't
+deductible.
 
 ## Notes
 

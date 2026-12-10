@@ -3048,7 +3048,7 @@ DIALOGS.taxDoc = (d) => {
   const filed = !!d.filed, fl = FILINGS[taxBook().id] || [], f = fl[+(d.i || 0)];
   return { title: filed ? 'Add a Filed Document' : 'Add a Tax Document', body: `<div class="field"><label>Kind</label><div class="seg"><button class="${filed ? '' : 'on'}" data-act="seg">Received</button><button class="${filed ? 'on' : ''}" data-act="seg">Filed</button></div></div>
     <div class="row">${field('Document', sel(filed ? ['Return as filed', 'E-file acknowledgement', 'Extension', 'Notice or letter', 'Reply', 'Transcript', 'Preparer’s worksheets', 'Other'] : ['W-2', '1099-B', '1099-DIV', '1099-INT', '1099-R', '1099-Q', '1098', '1098-E', '1095', 'K-1', '5498', 'Property-tax bill', 'Other'], filed ? 'Return as filed' : 'W-2'))}${field('Issued by', inp(filed ? (f && f.j === 'Federal' ? 'IRS' : 'Utah State Tax Commission') : 'Acme Corp', ''))}</div>
-    ${filed ? field('Filing', sel(fl.map((x) => `${x.j} · ${x.form}`), f ? `${f.j} · ${f.form}` : '')) : field('Account', sel(['None', ...visibleAccounts().filter((a) => !a.linked).slice(0, 8).map((a) => a.name)], 'None'))}
+    ${filed ? field('Filing', sel(fl.map((x) => `${x.j} · ${x.form}`), f ? `${f.j} · ${f.form}` : '')) : ''}${field('Account', sel(['None', ...visibleAccounts().filter((a) => !a.linked).slice(0, 8).map((a) => a.name)], 'None'))}
     <div class="field"><label>File</label><div class="drop" data-act="dlg" data-v="upload" style="padding:14px">${icon('upload')} <b>Drop the PDF</b> or a photo</div></div>
     ${field('Notes', '<textarea class="in" rows="2"></textarea>')}`, ok: 'Add' };
 };
@@ -3852,7 +3852,7 @@ const GUIDES = {
     <h2 ${hid('Issued by')}>Issued by</h2><p>The employer, broker, bank or tax authority.</p>
     <h2>Statement Values</h2><p>A brokerage statement’s ending value against what MoolaKata says the account was worth that day, cash and holdings at that day’s prices; within half a percent or $1, whichever is more, counts as a match.</p>
     <h2>Holdings check</h2><p>The positions of the latest brokerage statement or broker’s file against what MoolaKata holds that day: a quantity that differs is shown with the difference, a missed split or a reinvestment not entered yet. Positions never change the lots; a transaction does.</p>
-    <h2 ${hid('Account')}>Account</h2><p>The account a received form reports on. A 1099-B is reconciled against it.</p>
+    <h2 ${hid('Account')}>Account</h2><p>The account it is for, if any: the one a received form reports on, a 1099-B reconciled against it, or the one a notice is about.</p>
     <h2 ${hid('Filing')}>Filing</h2><p>The return a filed document belongs to.</p>
     <h2 ${hid('File')}>File</h2><p>The PDF or a photo. It is kept with your receipts, with the same protection.</p>
     <h2 ${hid('Notes')}>Notes</h2><p>What it says, and what you did about it.</p>

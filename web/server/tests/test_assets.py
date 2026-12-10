@@ -431,7 +431,9 @@ def test_a_period_outside_both_ends_is_refused_at_both_at_once(jane):
     home = item(jane, homes["id"], name="Elm St", acquiredOn="2015-03-01", costBasis="1")
     p = _made(_period(jane, home["id"], _me(jane), fromDate="2015-03-01", toDate="2020-12-31"))
     path = f"/ui/api/items/{home['id']}"
-    r = edit(jane, "Item", path, acquiredOn="2015-06-01", soldOn="2020-06-30", proceeds="1")
+    r = edit(
+        jane, "Item", path, acquiredOn="2015-06-01", soldOn="2020-06-30", proceeds="1", saleFees="0"
+    )
     assert refused(r) == [
         (
             "acquiredOn",
@@ -440,7 +442,7 @@ def test_a_period_outside_both_ends_is_refused_at_both_at_once(jane):
         ),
         ("soldOn", "periods-outside", "The residence period from Mar 1, 2015 ends after this."),
     ]
-    saved(edit(jane, "Item", path, soldOn="2021-06-30", proceeds="1"))
+    saved(edit(jane, "Item", path, soldOn="2021-06-30", proceeds="1", saleFees="0"))
     r = change(
         jane, "RsPrd", {**p, "itemId": home["id"]}, fromDate="2015-01-01", toDate="2021-12-31"
     )
@@ -475,11 +477,11 @@ def test_a_homes_dates_are_refused_where_a_period_falls_outside_them(jane):
     r = edit(jane, "Item", path, acquiredOn="2015-06-01")
     why = "The residence period from Mar 1, 2015 starts before this."
     assert refused(r) == [("acquiredOn", "periods-outside", why)]
-    r = edit(jane, "Item", path, soldOn="2020-06-30", proceeds="1")
+    r = edit(jane, "Item", path, soldOn="2020-06-30", proceeds="1", saleFees="0")
     assert refused(r) == [
         ("soldOn", "periods-outside", "The residence period from Mar 1, 2015 ends after this.")
     ]
-    r = edit(jane, "Item", path, soldOn="2014-06-30", proceeds="1")
+    r = edit(jane, "Item", path, soldOn="2014-06-30", proceeds="1", saleFees="0")
     assert refused(r)[0][:2] == ("soldOn", "sold-before-bought")
     # Changed in the same save as the period that fits them, the dates go in.
     now = jane.get(path).json()
@@ -496,7 +498,7 @@ def test_a_homes_dates_are_refused_where_a_period_falls_outside_them(jane):
     now, p = jane.get(path).json(), jane.get(path).json()["residencePeriods"][0]
     ops = [
         {"op": "update", "entity": "Item", "id": home["id"], "version": now["version"],
-         "fields": {"soldOn": "2018-01-01", "proceeds": "1"}},
+         "fields": {"soldOn": "2018-01-01", "proceeds": "1", "saleFees": "0"}},
         {"op": "delete", "entity": "RsPrd", "id": p["id"], "version": p["version"]},
     ]  # fmt: skip
     r = jane.post("/ui/api/save", json={"ops": ops})
@@ -1038,8 +1040,17 @@ def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(serv
         ("soldOn", "date-ahead", "Not after today.")
     ]
     assert saved(sell(jane, coin["id"], TODAY, "0", "0"))["sale"]["soldOn"] == TODAY
-    # Without its amounts, a sale is for nothing, with no fees.
-    out = saved(edit(jane, "Item", path, soldOn="2024-01-10", proceeds=None, saleFees=None))
+    # Without its amounts, a sale is refused at each, never read as for nothing with no fees
+    # (R3.11); a sale of nothing, with no fees, says so.
+    blank = edit(jane, "Item", path, soldOn="2024-01-10", proceeds=None, saleFees=None)
+    assert refused(blank) == [
+        ("proceeds", "required", "What it sold for."),
+        ("saleFees", "required", "The fees: 0 for none."),
+    ]
+    assert refused(edit(jane, "Item", path, soldOn="2024-01-10", proceeds="5", saleFees=None)) == [
+        ("saleFees", "required", "The fees: 0 for none.")
+    ]
+    out = saved(edit(jane, "Item", path, soldOn="2024-01-10", proceeds="0", saleFees="0"))
     assert out["sale"] == {"soldOn": "2024-01-10", "proceeds": "0.00", "fees": "0.00",
                            "gain": "-1000.00", "collectable": True, "deductible": True}  # fmt: skip
     # Taken away, its amounts go with it and the item is held again: sent without the day,

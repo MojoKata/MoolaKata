@@ -191,10 +191,11 @@ produces worksheets and exports. It never files, and says so (R1.16).
     amended one filed): a difference from them that no change recorded here explains (a rule
     corrected since, a backup restored) is listed in the Issues on its own, with the accounts
     it is in, so the return can be checked.
-16. **Tax documents**: each has its form, who issued it, the account it is for, notes, and
-    its file, which is kept as a receipt (S9) with the same storage and protection. One kept
-    opens to change any of these, its file given later among them, or to remove it; a filer
-    or a helper with write changes one another filer attached a file to.
+16. **Tax documents**: each has its form, who issued it, the account it is for (if any, a
+    filed one's too), notes, and its file, which is kept as a receipt (S9) with the same
+    storage and protection. One kept opens to change any of these, its file given later among
+    them, or to remove it; a filer or a helper with write changes one another filer attached
+    a file to.
     1. **Received**, kept in the tax book: W-2s, 1099s, 1098s, 1095s, K-1s, 5498s and
        property-tax bills. They make up the checklist of S8.8, expected from the accounts
        held and last year's documents, each received or missing.

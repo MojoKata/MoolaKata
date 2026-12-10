@@ -12,7 +12,8 @@
       the rest is a gift in its own year.
    3. **Withdrawals** are matched with **qualified expenses** (tuition and fees, room and
       board, books, a computer, K-12 tuition, apprenticeships, student-loan repayment), each
-      with its receipts (S9). Each year shows distributions (from Form 1099-Q, rollovers
+      with its receipts (S9) and counted in the tax year it was paid, unless another year is
+      given for it (spring tuition paid in December). Each year shows distributions (from Form 1099-Q, rollovers
       included) against the qualified expenses and what was **rolled over** (moved to the
       beneficiary's Roth IRA, or to another 529), and the part neither covers, whose earnings
       may be taxable (S8.10). A rollover's limits are the preparer's to apply.

@@ -849,6 +849,7 @@ def test_an_items_valuation_and_sale_are_saved_with_it(browser, household):
     page.click('.dialog button:has-text("Add")')
     page.click('.dialog button:has-text("Record the Sale…")')
     page.fill("#x-proceeds", "6100")
+    page.fill("#x-sale-fees", "0")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     it = h.c.get(f"/ui/api/items/{watch['id']}").json()

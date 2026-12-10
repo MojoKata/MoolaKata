@@ -367,6 +367,19 @@ def test_a_split_names_a_category_for_each_part_and_whole_keeps_them_as_they_are
     assert UL._check(whole, "mortgage") == []
 
 
+@pytest.mark.parametrize("type_", ["auto-loan", "student-loan", "personal-loan", "heloc", "loan"])
+def test_only_a_mortgages_split_names_escrow_and_pmi_categories(type_):
+    # S1.9.7.1, R3.11: escrow and PMI are a mortgage's; another loan's split needs no category
+    # for them, left blank or kept in the shipped ones, and still needs its other parts'.
+    principal = D(0) if type_ == "heloc" else D(10000)
+    blank = {"escrowCategoryId": None, "pmiCategoryId": None}
+    assert UL._check(_body(principal=principal, **blank), type_) == []
+    assert UL._check(_body(principal=principal), type_) == []
+    assert [e.field for e in UL._check(_body(principal=principal, feesCategoryId=None), type_)] == [
+        "feesCategoryId"
+    ]
+
+
 def test_the_payments_setting_is_automatic_recorded_or_assumed_and_nothing_else():
     # S1.9.3: Automatic is the setting left unset, so its name is no value of its own.
     for mode in (None, "recorded", "assumed"):

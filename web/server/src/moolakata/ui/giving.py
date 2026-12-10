@@ -310,8 +310,9 @@ def _org_values(body: OrganisationIn) -> dict:
         len(body.ein.replace("-", "")) == 9 and body.ein.replace("-", "").isdigit()
     ):
         e.append(FieldError("ein", "ein-invalid", "Nine digits, such as 36-2167053."))
-    if body.pledge is not None and body.pledge < 0:
-        e.append(FieldError("pledge", "amount-invalid", "Zero or more."))
+    if body.pledge is not None and body.pledge <= 0:
+        # A pledge is an amount promised; none is left blank, and 0 is refused (R3.11).
+        e.append(FieldError("pledge", "amount-invalid", "More than zero."))
     if body.pledge and body.pledgeEvery not in ("month", "year"):
         e.append(FieldError("pledgeEvery", "every-invalid", "A month or a year."))
     if body.pledge is None:
@@ -323,7 +324,7 @@ def _org_values(body: OrganisationIn) -> dict:
         "ein": (body.ein or "").strip() or None,
         "deductible": body.deductible,
         "causes": exactjson.dumps(sorted({x.strip() for x in body.causes if x.strip()})),
-        "pledge": body.pledge or None,
+        "pledge": body.pledge,
         "pledgeEvery": body.pledgeEvery if body.pledge else None,
         "notes": body.notes or None,
     }

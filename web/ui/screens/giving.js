@@ -844,7 +844,7 @@ function OrganisationDialog({ close, o, shown }) {
           <${RecField} rec=${rec} name="deductible" label="Deductible" />
           <${RecField} rec=${rec} name="causes" label="Causes" />
           <div class="row">
-            <${RecField} rec=${rec} name="pledge" label="Pledge" />
+            <${RecField} rec=${rec} name="pledge" label="Pledge" placeholder="none" />
             <${RecField} rec=${rec} name="pledgeEvery" label="Every" id="pledge-every"
               options=${[['month', 'Month'], ['year', 'Year']]} />
           </div>

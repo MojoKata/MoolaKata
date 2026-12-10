@@ -39,10 +39,10 @@
        of the date acquired or the sale day that leaves a period outside the days owned is
        refused at that date, naming the period. Its sale shows each person's time lived in
        within the five years before it (S8.13).
-    5. **Selling** an item records the date, proceeds and fees, and realizes a gain or loss,
-       flagged on Form 8949 as a **collectable** where it is one (metals included), which the
-       tax tables tax at the collectables rate. A loss on personal-use property (a car, a
-       home) is shown as not deductible (S8.13).
+    5. **Selling** an item records the date, proceeds and fees (each needed: no fees is 0,
+       R3.11), and realizes a gain or loss, flagged on Form 8949 as a **collectable** where
+       it is one (metals included), which the tax tables tax at the collectables rate. A loss
+       on personal-use property (a car, a home) is shown as not deductible (S8.13).
     6. **An account's chart** is its items' total value over time. The Items tab lists the
        items with cost basis, value, gain and age, and opens each one in three tabs:
        **General**, its fields; **Valuation**, a chart of its value at each month's end since

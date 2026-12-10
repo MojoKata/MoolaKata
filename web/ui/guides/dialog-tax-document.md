@@ -19,7 +19,7 @@ For a filed document: the filing it belongs to.
 
 ## Account
 
-For a received document: the account it reports on, if any, which marks the expected one
+The account it is for, if any. A received one's marks the expected document from that account
 received.
 
 ## File

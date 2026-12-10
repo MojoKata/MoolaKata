@@ -603,7 +603,19 @@ def _sale_values(body: ItemRecord) -> dict:
         # Proceeds and fees are a sale's (S1.10.5): sent with none, refused at them (R3.11).
         refuse_all(not_of_kind({"proceeds": body.proceeds, "saleFees": body.saleFees}))
         return {"soldOn": None, "proceeds": None, "saleFees": None}
-    proceeds, fees = body.proceeds or Decimal(0), body.saleFees or Decimal(0)
+    # A sale records its proceeds and fees (S1.10.5): a blank is refused, never read as 0
+    # (R3.11).
+    refuse_all(
+        [
+            FieldError(f, "required", words)
+            for f, words in (
+                ("proceeds", "What it sold for."),
+                ("saleFees", "The fees: 0 for none."),
+            )
+            if getattr(body, f) is None
+        ]
+    )
+    proceeds, fees = body.proceeds, body.saleFees
     if proceeds < 0 or fees < 0:
         raise refuse("proceeds" if proceeds < 0 else "saleFees", "amount-invalid", "Zero or more.")
     if body.soldOn < body.acquiredOn:

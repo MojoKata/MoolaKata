@@ -1150,9 +1150,8 @@ class DocumentRec extends Rec {
   };
   /** @override */
   static rules = {
-    // A filed document belongs to a filing; a received one may report on an account.
+    // A filed document belongs to a filing; every document may name its account (S8.16).
     filingId: { when: (/** @type {DocumentRec} */ r) => r.get('direction') === 'filed' },
-    accountId: { when: (/** @type {DocumentRec} */ r) => r.get('direction') !== 'filed' },
   };
 }
 

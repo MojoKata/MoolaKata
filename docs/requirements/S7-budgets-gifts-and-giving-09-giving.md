@@ -39,7 +39,8 @@
       contribution is never counted twice.
    5. **Organisations**: the name, EIN (optional), whether gifts to it are **deductible**
       (a 501(c)(3) charity, or not, such as a political campaign or a person), causes (tags),
-      and **pledges** (an amount a month or a year, shown as expected donations). A pledge
+      and **pledges** (an amount, more than zero, a month or a year, shown as expected
+      donations). A pledge
       is counted from the month or year it was set in: each month's is **due** from its 25th,
       a yearly one's from December 1, and is met by what has been given to the organisation
       since (S7.9.3), a late gift meeting the oldest period first. A due pledge raises an

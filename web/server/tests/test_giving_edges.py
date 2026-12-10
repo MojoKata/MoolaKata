@@ -145,7 +145,7 @@ def test_a_plan_chosen_that_isnt_there_is_not_found(jane):
         ({"name": "  "}, "name", "name-missing", "The organisation's name."),
         ({"ein": "36-21670"}, "ein", "ein-invalid", "Nine digits, such as 36-2167053."),
         ({"ein": "36-216705X"}, "ein", "ein-invalid", "Nine digits, such as 36-2167053."),
-        ({"pledge": "-1"}, "pledge", "amount-invalid", "Zero or more."),
+        ({"pledge": "-1"}, "pledge", "amount-invalid", "More than zero."),
         ({"pledge": "25"}, "pledgeEvery", "every-invalid", "A month or a year."),
         (
             {"pledge": "25", "pledgeEvery": "week"},
@@ -161,9 +161,19 @@ def test_an_organisations_name_ein_and_pledge_are_refused_at_their_field(
     refused(make(jane, "Orgzn", **{"name": "Food Bank", **fields}), field, code, words)
 
 
+def test_a_pledge_of_zero_is_refused_never_read_as_no_pledge(jane):
+    """S7.9.5, R3.11: a pledge is an amount promised, more than zero; none is left blank."""
+    refused(make(jane, "Orgzn", name="Food Bank", pledge="0", pledgeEvery="month"), "pledge",
+            "amount-invalid", "More than zero.")  # fmt: skip
+    o = org(jane, "Food Bank", pledge="0.01", pledgeEvery="month")
+    assert (o["pledge"], o["pledgeEvery"]) == ("0.01", "month")
+    refused(change(jane, "Orgzn", o, pledge="0"), "pledge", "amount-invalid", "More than zero.")
+    o = saved(change(jane, "Orgzn", o, pledge=None, pledgeEvery=None))
+    assert (o["pledge"], o["pledgeEvery"]) == (None, None)
+
+
 def test_an_organisation_keeps_its_ein_causes_and_pledge_tidy(jane):
-    o = org(jane, " Food Bank ", ein="362167053", causes=["Hunger", " ", "Hunger "],
-            pledge="0", pledgeEvery="month")  # fmt: skip
+    o = org(jane, " Food Bank ", ein="362167053", causes=["Hunger", " ", "Hunger "])
     assert (o["name"], o["ein"], o["causes"], o["pledge"], o["pledgeEvery"]) == (
         "Food Bank",
         "362167053",

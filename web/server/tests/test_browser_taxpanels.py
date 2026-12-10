@@ -717,13 +717,18 @@ def test_attach_opens_an_expected_document_filled_in(browser, world):
     assert page.input_value("#f-issuer") == "TP Coinbase"
     assert page.input_value("#f-account") == world.accounts["exchange"]["id"]
     assert page.locator("#f-filing").count() == 0, "a received document has no filing"
+    # Every document names the account it is for (S8.16): made a filed one, it keeps it.
+    page.click('.dialog [role="radio"]:has-text("Filed")')
+    wait(page, ".dialog #f-filing", problems)
+    assert page.input_value("#f-account") == world.accounts["exchange"]["id"]
     _close_dialog(page, problems)
     assert problems == []
     page.close()
 
 
 def test_add_a_filed_document_starts_on_the_first_filing(browser, world):
-    """S8.16: a filed document is the return as filed, for one of the book's filings."""
+    """S8.16: a filed document is the return as filed, for one of the book's filings, and like
+    every document names the account it is for, none until one is chosen."""
     page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
     page.click('button:has-text("Add a Filed Document")')
     wait(page, ".dialog #f-filing", problems)
@@ -733,7 +738,7 @@ def test_add_a_filed_document_starts_on_the_first_filing(browser, world):
     first = world.book(YEAR)["filings"][0]["id"]
     assert page.input_value("#f-filing") == first
     assert page.get_attribute("#f-issuer", "placeholder") is None, "a name is no placeholder"
-    assert page.locator("#f-account").count() == 0, "a filed document reports on no account"
+    assert page.input_value("#f-account") == "", "a filed document names its account too"
     _close_dialog(page, problems)
     assert problems == []
     page.close()

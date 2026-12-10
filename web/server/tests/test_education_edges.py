@@ -171,6 +171,17 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
             "transactionId", "tagged", "It is tagged: change its tag.", 409)  # fmt: skip
 
 
+def test_a_qualified_expense_counts_in_the_year_paid_unless_another_is_given(jane):
+    """S1.8.3: an expense with no year given counts in the tax year it was paid, as the
+    requirement says a blank means; one given another year counts there."""
+    acct, _, _ = plan(jane)
+    paid = made(make(jane, "QExpn", accountId=acct["id"], date="2026-12-28", kind="tuition",
+                     amount="4000"))  # fmt: skip
+    given = made(make(jane, "QExpn", accountId=acct["id"], date="2026-12-28", kind="tuition",
+                      amount="4000", year=2027))  # fmt: skip
+    assert (paid["year"], given["year"]) == (2026, 2027)
+
+
 def test_a_qualified_expense_is_changed_and_stays_with_its_529(jane):
     """S1.8.3: an expense is changed in place, its kind one of the qualified ones and its
     amount more than zero; it never moves to another 529."""

@@ -109,7 +109,7 @@ class Made:
         if it.rate is not None:
             body["depreciationRate"] = str(it.rate)
         if it.sold:
-            body |= {"soldOn": it.sold.isoformat(), "proceeds": str(it.cost)}
+            body |= {"soldOn": it.sold.isoformat(), "proceeds": str(it.cost), "saleFees": "0"}
         made = _ok(make(c, "Item", **body)).json()
         for d, v in it.valuations:
             _ok(make(c, "Valtn", itemId=made["id"], date=d.isoformat(), value=str(v),

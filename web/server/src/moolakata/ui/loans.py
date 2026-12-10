@@ -371,7 +371,8 @@ def _equity(s, row: Loan, terms, owed, rows, today) -> Equity | None:
     )
 
 
-# A split payment's parts, as a refusal names each (S1.9.7.1).
+# A split payment's parts, as a refusal names each (S1.9.7.1), and those only a mortgage has.
+MORTGAGE_PARTS = ("escrowCategoryId", "pmiCategoryId")
 PART_NAMES = {
     "interestCategoryId": "interest",
     "escrowCategoryId": "escrow",
@@ -411,10 +412,12 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
             )
         )
     if body.budgetCounting == "split":
+        # Escrow and PMI are a mortgage's: another loan's split names no category for them
+        # (S1.9.7.1, R3.11).
         e += [
             FieldError(f, "category-missing", f"The category {what} counts in.")
             for f, what in PART_NAMES.items()
-            if not getattr(body, f)
+            if not getattr(body, f) and (account_type == "mortgage" or f not in MORTGAGE_PARTS)
         ]
     if body.paymentsMode is not None and body.paymentsMode not in loans.MODES:
         e.append(
