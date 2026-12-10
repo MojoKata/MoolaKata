@@ -29,7 +29,8 @@ FILINGS = [
     ({"payments": [{"quarter": 5, "amount": "100"}]}, "quarter-invalid"),
     ({"payments": [{"quarter": 1, "amount": "-1"}]}, "amount-invalid"),
     ({"amendsId": UNKNOWN_FILING}, "filing-unknown"),
-    ({"resultTransactionId": UNKNOWN_TXN}, "not-found"),
+    ({"resultKind": "refund", "resultTransactionId": UNKNOWN_TXN}, "not-found"),
+    ({"resultTransactionId": UNKNOWN_TXN}, "not-of-kind"),  # no refund or amount owed: none
 ]
 BOOKS = [
     ({"year": 1990}, "year-invalid"),
