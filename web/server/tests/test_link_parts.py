@@ -587,7 +587,7 @@ def test_a_linked_items_owner_name_is_kept_on_one_line_within_its_bound(server):
     key, link_id = _key(), _a_link(server)
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).peerKey = keys.b64(keys.raw_public(key.public_key()))
-    item = {"id": "Acct_1", "kind": "account", "ownerName": OWNER, "viewers": []}
+    item = {"id": "Acct_1", "kind": "account", "ownerName": OWNER, "viewers": [], "version": 1}
     change = {"seq": 1, "asOf": "2026-11-01T00:00:00", "removed": [], "items": [item]}
     assert receive.take(server, link_id, changes.sign(key, change)) == set()
     with server.db.read(unscoped="test") as s:
@@ -608,9 +608,9 @@ def test_a_linked_items_owner_name_is_one_line_in_the_copy():
 
     engine = create_engine("sqlite://")
     copydb.metadata.create_all(engine)
-    item = {"id": "Acct_1", "kind": "account", "ownerName": OWNER, "viewers": []}
+    item = {"id": "Acct_1", "kind": "account", "ownerName": OWNER, "viewers": [], "version": 1}
     with engine.begin() as conn:
-        changes._apply_one(conn, {"items": [item]}, {}, {})
+        changes._apply_one(conn, {"asOf": "2026-11-01T00:00:00", "items": [item]}, {}, {})
         kept = conn.execute(select(copydb.Item.c.ownerName)).scalar_one()
     assert kept == OWNER_KEPT
 
@@ -627,12 +627,14 @@ def test_a_linked_items_own_name_is_one_line_within_a_local_items_bound():
     copydb.metadata.create_all(engine)
     name = "Mom's\r\nRoth\tIRA \x1b[2J " + "y" * 100
     items = [
-        {"id": "Acct_1", "kind": "account", "name": name, "viewers": []},
-        {"id": "Acct_2", "kind": "account", "name": 42, "viewers": []},
-        {"id": "Acct_3", "kind": "account", "viewers": []},
+        {"id": "Acct_1", "kind": "account", "name": name},
+        {"id": "Acct_2", "kind": "account", "name": 42},
+        {"id": "Acct_3", "kind": "account"},
     ]
+    whole = {"ownerName": "Kim Lee", "viewers": [], "version": 1}
     with engine.begin() as conn:
-        changes._apply_one(conn, {"items": items}, {}, {})
+        change = {"asOf": "2026-11-01T00:00:00", "items": [{**it, **whole} for it in items]}
+        changes._apply_one(conn, change, {}, {})
         kept = dict(conn.execute(select(copydb.Item.c.id, copydb.Item.c.name)).all())
     assert kept == {
         "Acct_1": ("Mom's Roth IRA [2J " + "y" * 100)[:80],

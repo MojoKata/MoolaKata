@@ -140,7 +140,7 @@ def test_a_change_out_of_sequence_is_not_taken_and_the_next_exchange_asks_for_ev
     """S11.4: a change that isn't the one after the last taken (ahead of it, the same again,
     or naming no sequence) is left whole, and the link asks for everything at its next
     exchange; a full change is taken whatever its sequence, and asks for nothing more after."""
-    item = {"id": "r1", "kind": "account", "ownerName": "Kim Lee", "viewers": []}
+    item = {"id": "r1", "kind": "account", "ownerName": "Kim Lee", "viewers": [], "version": 1}
     ahead, again = _link(server, gotSeq=3), _link(server, gotSeq=3)
     unnumbered = _link(server)
     for (link_id, src), seq in ((ahead, 5), (again, 3), (unnumbered, None)):
@@ -164,12 +164,12 @@ def test_a_change_touches_only_its_own_links_items(server, fixed):
     (a, src), (b, _) = _link(server), _link(server)
     _add_items(server, a, "r1", "r2", "r3")
     _add_items(server, b, "r1", "r2", "r3")
-    changed = {"id": "r2", "kind": "tax-book", "ownerName": "Kim Lee", "viewers": []}
+    changed = {"id": "r2", "kind": "tax-book", "ownerName": "Kim Lee", "viewers": [], "version": 1}
     receive.take(server, a, src.change(1, removed=["r1"], items=[changed]))
     assert _items(server, a) == {"r2": "tax-book", "r3": "account"}
     assert _items(server, b) == {"r1": "account", "r2": "account", "r3": "account"}
 
-    new = {"id": "r4", "kind": "gift-plan", "ownerName": "Kim Lee", "viewers": []}
+    new = {"id": "r4", "kind": "gift-plan", "ownerName": "Kim Lee", "viewers": [], "version": 7}
     receive.take(server, a, src.change(7, full=True, items=[new]))
     assert _items(server, a) == {"r4": "gift-plan"}
     assert _items(server, b) == {"r1": "account", "r2": "account", "r3": "account"}
@@ -188,9 +188,17 @@ def test_a_shared_item_is_kept_with_what_the_peer_sent_of_it_within_its_bounds(s
             "sharedAt": "2026-01-05T10:00:00+00:00",
             "viewers": [],
             "includeReceipts": True,
+            "version": 1,
         },
-        {"id": "bare", "kind": "person"},
-        {"id": "long", "kind": "k" * 25, "sharedAt": "not a time", "includeReceipts": False},
+        {"id": "bare", "kind": "person", "ownerName": "Kim Lee", "version": 1},
+        {
+            "id": "long",
+            "kind": "k" * 25,
+            "ownerName": "Kim Lee",
+            "version": 1,
+            "sharedAt": "not a time",
+            "includeReceipts": False,
+        },
     ]
     receive.take(server, link_id, src.change(1, items=items))
     with server.db.read(unscoped="test") as s:
@@ -206,14 +214,54 @@ def test_a_shared_item_is_kept_with_what_the_peer_sent_of_it_within_its_bounds(s
     }
 
 
+WHOLE = {"id": "whole", "kind": "account", "ownerName": "Kim Lee", "viewers": [], "version": 1}
+
+
 @pytest.mark.parametrize("item", [{"id": "bare"}, {"id": "odd", "kind": 7}, "r1"])
 def test_a_change_with_an_item_without_its_kind_is_refused_and_nothing_kept(server, fixed, item):
     """R3.11, S11.9.5.3: an item comes with its kind; one without, or not one, refuses the
     change before any of it is kept, never stored as a kind of none."""
     link_id, src = _link(server)
-    whole = {"id": "whole", "kind": "account", "ownerName": "Kim Lee", "viewers": []}
     with pytest.raises(changes.ChangeError, match="an item without its kind"):
-        receive.take(server, link_id, src.change(1, items=[whole, item]))
+        receive.take(server, link_id, src.change(1, items=[WHOLE, item]))
+    assert _items(server, link_id) == {}
+    assert _row(server, link_id).gotSeq == 0
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"id": "r1", "kind": "account", "ownerName": "Kim Lee"},
+        {"id": "r1", "kind": "account", "ownerName": "Kim Lee", "version": None},
+        {"id": "r1", "kind": "account", "ownerName": "Kim Lee", "version": "3"},
+        {"id": "r1", "kind": "account", "ownerName": "Kim Lee", "version": True},
+        {"id": "r1", "kind": "account", "version": 1},
+        {"id": "r1", "kind": "account", "ownerName": None, "version": 1},
+        {"id": "r1", "kind": "account", "ownerName": "   ", "version": 1},
+        {"id": "r1", "kind": "account", "ownerName": 7, "version": 1},
+    ],
+)
+def test_a_change_with_an_item_without_its_version_or_owner_is_refused_whole(server, fixed, item):
+    """Link protocol §4.4, R3.11: each item comes with its version and its owner's name; a
+    change with one that hasn't either (left out, blank, or not one) is refused before any of
+    it is kept, never filled in (GH #890)."""
+    link_id, src = _link(server)
+    with pytest.raises(changes.ChangeError, match="an item without its version or owner"):
+        receive.take(server, link_id, src.change(1, items=[WHOLE, item]))
+    assert _items(server, link_id) == {}
+    assert _row(server, link_id).gotSeq == 0
+
+
+@pytest.mark.parametrize("as_of", [None, "", "not a time", 1700000000])
+def test_a_change_without_when_it_was_read_is_refused_whole(server, fixed, as_of):
+    """Link protocol §4.4, R3.11: a change says when it was read (`asOf`); one without it, or
+    with one that isn't a time, is refused before any of it is kept (GH #890)."""
+    link_id, src = _link(server)
+    body = {"seq": 1, "full": False, "items": [WHOLE], "removed": []}
+    if as_of is not None:
+        body["asOf"] = as_of
+    with pytest.raises(changes.ChangeError, match="without when it was read"):
+        receive.take(server, link_id, changes.sign(src.key, body))
     assert _items(server, link_id) == {}
     assert _row(server, link_id).gotSeq == 0
 
@@ -250,7 +298,10 @@ def test_a_change_taken_says_to_admins_how_many_items_it_added_changed_or_remove
 
     link_id, src = _link(server)
     _add_items(server, link_id, "gone")
-    items = [{"id": f"r{i}", "kind": "account", "ownerName": "Kim", "viewers": []} for i in (1, 2)]
+    items = [
+        {"id": f"r{i}", "kind": "account", "ownerName": "Kim", "viewers": [], "version": 1}
+        for i in (1, 2)
+    ]
     receive.take(server, link_id, src.change(1, items=items, removed=["gone"]))
     with server.db.read(unscoped="test") as s:
         details = [
@@ -290,42 +341,6 @@ def test_a_receipt_taken_stops_waiting_and_one_that_cant_be_fetched_waits_once_m
         "Rcpt_3": (1, "peer.test didn't answer.", now),
     }
     assert _waiting(server, b) == {"Rcpt_1": (1, None, early), "Rcpt_2": (2, "x", early)}
-
-
-def test_an_item_sent_with_no_owner_is_kept_as_unknown_and_said_to_be_someones(server, fixed):
-    """Link protocol §4.2: an item whose owner the peer didn't name (none, or nothing but
-    spaces) is kept as owned by "?" in the registry, and Activity's line for the pull says
-    whose it is as "someone's" (S11.8)."""
-    import json
-
-    from moolakata.store.entities.core import Activity
-
-    link_id, src = _link(server)
-    items = [
-        {"id": "none", "kind": "account", "viewers": []},
-        {"id": "blank", "kind": "account", "ownerName": " \t ", "viewers": []},
-        {"id": "named", "kind": "account", "ownerName": "Kim Lee", "viewers": []},
-    ]
-    receive.take(server, link_id, src.change(1, items=items))
-    with server.db.read(unscoped="test") as s:
-        owners = dict(
-            s.execute(
-                select(LinkedItem.remoteId, LinkedItem.ownerName).where(
-                    LinkedItem.linkId == link_id
-                )
-            ).all()
-        )
-        (detail,) = s.scalars(
-            select(Activity.detail).where(
-                Activity.kind == "link.pulled", Activity.subjectId == link_id
-            )
-        )
-    assert owners == {"none": "?", "blank": "?", "named": "Kim Lee"}
-    assert json.loads(detail)["shares"] == [
-        "someone's account",
-        "someone's account",
-        "Kim Lee's account",
-    ]
 
 
 # ---------- a paused link's change: removals and narrowings alone (S11.4; §4.3.6)

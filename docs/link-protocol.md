@@ -293,7 +293,9 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    usable up to a date while the rest arrives, and the receiver shows how far it has come
    (*Up to Jul 1, 2024 (47 MB of 2 GB)*, S11.7.1).
 4. The receiver checks the signature and that `from` is its `have` (or that the change is
-   `full`); otherwise it asks for everything at its next exchange. It applies a row only when
+   `full`); otherwise it asks for everything at its next exchange. A change without its
+   `asOf`, or with an item without its `kind`, `ownerName` or `version`, is refused whole
+   before any of it is kept, never filled in; the copy checks the same again as it applies. It applies a row only when
    its `changeSeq` is above the one its copy holds for that row, so nothing steps back. It
    keeps the registry in its main database and writes `sealed` into the link's copy's inbox
    as it came (S11.9.5), its registry beside it sealed to the copy's key (S11.9.1), where it

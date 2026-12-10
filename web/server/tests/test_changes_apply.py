@@ -15,7 +15,7 @@ from moolakata.links import changes, copydb, keys
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link, LinkFile
 
-ITEM = {"id": "Acct_1", "kind": "account", "name": "Mom's IRA"}
+ITEM = {"id": "Acct_1", "kind": "account", "name": "Mom's IRA", "ownerName": "Jane", "version": 1}
 PREFIX = "A pulled change can't be applied, so everything is asked for: "
 
 
@@ -264,7 +264,7 @@ def test_a_change_after_a_paused_links_removals_is_applied_with_them(server, loc
     link_id, peer, open_copy = locked
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]), {"registryOnly": True})
-    two = {"id": "Acct_2", "kind": "account", "name": "Dad's IRA"}
+    two = {**ITEM, "id": "Acct_2", "name": "Dad's IRA", "version": 2}
     changes.enqueue(server, link_id, signed_change(peer, 2, server, link_id, items=[two]))
     o = open_copy()
     assert changes.apply(server, link_id) == 3
@@ -326,9 +326,10 @@ def test_two_applies_started_together_apply_each_change_once(server, locked, mon
 # Every part a change can carry, each in its shape: what `_shape` lets through.
 WELL_FORMED = {
     "seq": 7,
+    "asOf": "2026-03-02T09:00:00+00:00",
     "removed": ["Acct_0"],
     "narrowed": [{"id": "Acct_1", "viewers": ["Per_1"]}],
-    "items": [{"id": "Acct_1", "kind": "account", "version": 3}],
+    "items": [{"id": "Acct_1", "kind": "account", "ownerName": "Jane", "version": 3}],
     "docsRemoved": [{"itemId": "Acct_1", "path": "notes", "viewer": "Per_1"}],
     "docs": [
         {"itemId": "Acct_1", "path": "plan", "viewer": "Per_1", "body": {"x": 1}},
@@ -343,7 +344,8 @@ FILE = {"id": "File_1", "itemId": "Acct_1", "sha256": "ab"}
 
 def test_a_change_with_every_part_in_its_shape_is_let_through():
     assert changes._shape(WELL_FORMED) is None
-    assert changes._shape({"seq": None}) is None, "every part may be left out"
+    every_but_its_time = {"seq": None, "asOf": WELL_FORMED["asOf"]}
+    assert changes._shape(every_but_its_time) is None, "every part but its time may be left out"
 
 
 @pytest.mark.parametrize(
@@ -433,7 +435,8 @@ def test_a_full_change_replaces_everything_and_its_files_go():
     _put(e, copydb.Doc, _doc("Acct_1", "", "Per_1"))
     _put(e, copydb.File, _file("F1", "Acct_1", "r1"), _file("F2", "Acct_1", "r2"))
     _put(e, copydb.File, _file("F3", "Acct_1", ""))
-    gone = _one(e, {"full": True, "items": [{"id": "Acct_2", "kind": "account"}]})
+    whole = {"id": "Acct_2", "kind": "account", "ownerName": "Jane", "version": 1}
+    gone = _one(e, {"full": True, "asOf": "2026-03-02T09:00:00+00:00", "items": [whole]})
     assert sorted(gone) == ["r1", "r2"]
     assert [r["id"] for r in _rows(e, copydb.Item)] == ["Acct_2"]
     assert _rows(e, copydb.Doc) == [] and _rows(e, copydb.File) == []
@@ -466,32 +469,43 @@ def test_people_taken_off_an_item_lose_its_docs_alone():
     assert docs == [("Acct_1", "Per_2"), ("Acct_2", "Per_1")]
 
 
-def test_an_item_is_kept_as_it_came_its_missing_parts_blank():
-    # S11.4, link-protocol.md §4.2: an item's row is what the change names; a part it leaves
-    # out is blank (no name, no owner, no one, version 0), and its time is its own, else the
-    # change's, else none.
+def test_an_item_is_kept_as_it_came_at_its_changes_time():
+    # S11.4, link-protocol.md §4.2, §4.4: an item's row is what the change names, its owner
+    # and version among them, at the time the change was read; a name left out is blank.
     e = _copydb()
     c = {
         "asOf": "2026-03-02T09:00:00+00:00",
         "items": [
-            {"id": "Acct_1", "kind": "account"},
-            {"id": "Acct_2", "kind": "plan", "version": 3, "asOf": "2026-03-01T08:00:00+00:00"},
+            {"id": "Acct_1", "kind": "account", "ownerName": "Jane", "version": 0},
+            {"id": "Acct_2", "kind": "plan", "name": "Plan", "ownerName": "Jo", "version": 3,
+             "viewers": ["Per_1"]},
         ],
-    }
+    }  # fmt: skip
     _one(e, c)
-    _one(e, {"items": [{"id": "Acct_3", "kind": "account"}]})
-    blank = {"name": "", "ownerName": "", "viewers": "[]"}
     assert _rows(e, copydb.Item) == [
-        {"id": "Acct_1", "kind": "account", **blank, "version": 0, "asOf": c["asOf"]},
-        {
-            "id": "Acct_2",
-            "kind": "plan",
-            **blank,
-            "version": 3,
-            "asOf": "2026-03-01T08:00:00+00:00",
-        },
-        {"id": "Acct_3", "kind": "account", **blank, "version": 0, "asOf": ""},
-    ]
+        {"id": "Acct_1", "kind": "account", "name": "", "ownerName": "Jane", "viewers": "[]",
+         "version": 0, "asOf": c["asOf"]},
+        {"id": "Acct_2", "kind": "plan", "name": "Plan", "ownerName": "Jo",
+         "viewers": '["Per_1"]', "version": 3, "asOf": c["asOf"]},
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "c",
+    [
+        {"items": [{"id": "Acct_1", "kind": "account", "ownerName": "Jane", "version": 1}]},
+        {"asOf": "2026-03-02T09:00:00+00:00", "items": [{"id": "Acct_1", "kind": "account",
+                                                         "version": 1}]},
+        {"asOf": "2026-03-02T09:00:00+00:00", "items": [{"id": "Acct_1", "kind": "account",
+                                                         "ownerName": "Jane"}]},
+    ],
+    ids=["no time", "no owner", "no version"],
+)  # fmt: skip
+def test_a_change_missing_its_time_or_an_items_owner_or_version_is_refused_by_the_copy(c):
+    # link-protocol.md §4.4, R3.11: the copy checks again what the receiver checked: none of
+    # them is filled in (GH #890).
+    with pytest.raises(changes.ChangeError, match=r"without when it was read|version or owner"):
+        changes._shape({"seq": 7, **c})
 
 
 def test_a_removed_doc_is_the_one_named_by_item_path_and_viewer():

@@ -53,6 +53,29 @@ PAUSED = frozenset({"seq", "asOf", "removed", "narrowed", "signature"})
 CONTENTS = ("names", "docs", "docsRemoved", "files", "filesRemoved")
 
 
+def _named(v) -> bool:
+    return isinstance(v, str) and bool(one_line(v))
+
+
+def _whole(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def required(change: dict) -> None:
+    """What every change carries (link-protocol.md §4.4): when it was read, and each item's
+    kind, owner's name and version. A change without any of them is refused whole, before any
+    of it is kept, never filled in (R3.11, S11.9.5.3)."""
+    try:
+        dt.datetime.fromisoformat(change.get("asOf"))
+    except TypeError, ValueError:
+        raise ChangeError(f"change {seq_of(change)} comes without when it was read") from None
+    items = change.get("items") or []
+    if not all(isinstance(it, dict) and isinstance(it.get("kind"), str) for it in items):
+        raise ChangeError(f"change {seq_of(change)} has an item without its kind")
+    if not all(_named(it.get("ownerName")) and _whole(it.get("version")) for it in items):
+        raise ChangeError(f"change {seq_of(change)} has an item without its version or owner")
+
+
 def _canonical(change: dict) -> bytes:
     body = {k: v for k, v in change.items() if k not in ("signature", "sealed")}
     if change.get("sealed"):
@@ -327,6 +350,7 @@ def _shape(c: dict) -> None:
     )
     if not ok:
         raise ChangeError(f"change {seq_of(c)} isn't in the shape of a change")
+    required(c)
 
 
 def _type_of(private, way: str, file_id: str, path) -> str:
@@ -393,10 +417,10 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
                 "id": it["id"],
                 "kind": it["kind"],
                 "name": one_line(str(it.get("name") or ""))[:ITEM_NAME_MOST],  # §4.4
-                "ownerName": one_line(str(it.get("ownerName") or ""))[:120],  # §4.2
+                "ownerName": one_line(it["ownerName"])[:120],  # §4.2
                 "viewers": json.dumps(it.get("viewers") or []),
-                "version": int(it.get("version") or 0),
-                "asOf": it.get("asOf") or c.get("asOf") or "",
+                "version": it["version"],
+                "asOf": c["asOf"],
             },
         )
     for d in c.get("docsRemoved") or []:
