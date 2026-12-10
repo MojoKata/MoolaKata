@@ -5,6 +5,7 @@ import pytest
 from moolakata import runtime
 from moolakata.app import Server
 from moolakata.config import RefuseStart
+from moolakata.dev import waits
 from moolakata.runtime import build
 from moolakata.store import maintenance
 
@@ -950,7 +951,7 @@ def test_an_unlock_with_a_reencryption_pending_runs_it_held_by_the_server_and_wa
     async def unlock():
         await runtime.unlock(server, b"key", seed=True)
         ended = (list(seen), server.reencrypting)
-        await asyncio.sleep(0)  # the run's own callbacks
+        await waits.turn()  # the run's own callbacks
         return ended, set(server.background)
 
     assert asyncio.run(unlock()) == (
@@ -1076,7 +1077,7 @@ def test_a_dev_server_starts_unlocked_with_its_own_phrase_holding_its_data_direc
             found["held"] = True
         sub = server.events.subscribe("Usr1", "hash")
         await asyncio.to_thread(server.events.publish, "task", {"name": "prices"})
-        await asyncio.sleep(0)  # the loop's turn to hand it on
+        await waits.turn()  # the loop's turn to hand it on
         found["news"] = None if sub.queue.empty() else sub.queue.get_nowait().kind
 
     monkeypatch.setattr(listener, "run", serve)

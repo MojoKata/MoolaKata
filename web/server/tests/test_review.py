@@ -218,7 +218,7 @@ def test_cash_before_payday(server, frozen):
         add(c, acct["id"], "2000.00", f"2026-{m:02d}-01", payee="Acme Payroll")
     for m in (7, 8, 9):
         add(c, acct["id"], "-1000.00", f"2026-{m:02d}-25", payee="Oak Street Apts")
-    add(c, acct["id"], "-5900.00", "2026-10-05", payee="Car repair")
+    add(c, acct["id"], "-4900.00", "2026-10-05", payee="Car repair")
     opened = alerts.evaluate(server)
     (a,) = [x for x in opened if x.kind == "cash-short"]
     assert a.title == "Checking dips below zero on the 25th"
@@ -250,7 +250,7 @@ def test_cash_before_payday_goes_to_each_who_follows_the_budget(server, frozen):
         add(c, acct["id"], "2000.00", f"2026-{m:02d}-01", payee="Acme Payroll")
     for m in (7, 8, 9):
         add(c, acct["id"], "-1000.00", f"2026-{m:02d}-25", payee="Oak Street Apts")
-    add(c, acct["id"], "-5900.00", "2026-10-05", payee="Car repair")
+    add(c, acct["id"], "-4900.00", "2026-10-05", payee="Car repair")
     alerts.evaluate(server)
     for who in (c, john):
         (a,) = [x for x in who.get("/ui/api/alerts").json()["open"] if x["kind"] == "cash-short"]
@@ -268,7 +268,7 @@ def test_cash_before_payday_names_no_account_not_shared_with_its_follower(server
         add(c, acct["id"], "2000.00", f"2026-{m:02d}-01", payee="Acme Payroll")
     for m in (7, 8, 9):
         add(c, acct["id"], "-1000.00", f"2026-{m:02d}-25", payee="Oak Street Apts")
-    add(c, acct["id"], "-5900.00", "2026-10-05", payee="Car repair")
+    add(c, acct["id"], "-4900.00", "2026-10-05", payee="Car repair")
     alerts.evaluate(server)
 
     def opened(who):
