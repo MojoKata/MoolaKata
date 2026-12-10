@@ -15,8 +15,9 @@
    buy to open while the account is short it, or a sell to open while it is long, is refused
    at its action, naming the close to record (*This account is short 2 of these: record Buy
    to Close.*), as is a trade or a move dated earlier that would leave a later trade to open
-   meeting it so; a file's rows that would do either refuse the file, naming the trade and
-   its day.
+   meeting it so, and a delete that would, naming that trade's action and day (*This would
+   leave the account long when it sells these to open on Sep 3, 2026.*); a file's rows that
+   would do either refuse the file, naming the trade and its day.
    1. **From a broker's file**: an OFX file's trades of options (`BUYOPT`, `SELLOPT`) are the four
       trades by their `OPTBUYTYPE` and `OPTSELLTYPE`, and its `CLOSUREOPT` is the option's
       end by its `OPTACTION`. A contract is named by its OCC ticker (its root padded,
