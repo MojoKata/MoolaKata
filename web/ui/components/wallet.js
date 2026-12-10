@@ -115,10 +115,12 @@ export function WalletCard({ a, rec }) {
   const v = /** @type {any} */ (res.data);
   const check = useSubmit(async () => {
     const r = await api.post(`/accounts/${a.id}/wallet/sync`);
+    // A closed wallet records nothing dated after it closed (S1.2): the check says so.
+    const late = r.afterClosing ? ` · ${r.afterClosing} dated after it closed left out` : '';
     toast(
-      r.recorded
+      (r.recorded
         ? `${r.recorded} transaction${r.recorded === 1 ? '' : 's'} recorded`
-        : 'Checked: nothing new',
+        : 'Checked: nothing new') + late,
     );
     res.reload();
   });

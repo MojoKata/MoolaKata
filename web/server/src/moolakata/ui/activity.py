@@ -53,7 +53,6 @@ TEXT = {
     "prices.source-added": "{actor} added the price source {source}",
     "prices.source-changed": "{actor} changed {fields} of the price source {source}",
     "prices.source-removed": "{actor} removed the price source {source}",
-    "key.made": "A master key was made on the host ({fingerprint})",
     "key.made-welcome": "The welcome made the master key ({fingerprint})",
     "key.fingerprint-shown": "The master key's fingerprint was read on the host",
     "key.unlocked": "The server was unlocked with the recovery phrase ({fingerprint})",

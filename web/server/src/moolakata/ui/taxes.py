@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
-from sqlalchemy import false, select
+from sqlalchemy import false, func, select
 
 from .. import access, activity, clock, exactjson, people, receipts
 from ..access import Perms
@@ -1066,7 +1066,21 @@ def _filing_update(ctx, f: Filing, body: FilingRecord) -> None:
         raise refuse("amendsId", "amends-itself", "A filing can't amend itself.")
     b, _ = books.get(s, c.id, f.bookId, "write")
     was = f.jurisdiction == "federal" and f.amendsId is not None
-    for k, v in _filing_values(s, c, b, body).items():
+    values = _filing_values(s, c, b, body)
+    # The return an amendment amends was filed first (S8.15, S2.8.1): its filing day moves no
+    # later than the earliest of its amendments filed.
+    amended_on = s.scalar(
+        select(func.min(Filing.filedOn)).where(
+            Filing.amendsId == f.id, Filing.deleted == false(), Filing.filedOn.is_not(None)
+        )
+    )
+    if body.filedOn and amended_on and body.filedOn > amended_on:
+        raise refuse(
+            "filedOn",
+            "filed-after-amendment",
+            f"On or before the day its amended return was filed ({amended_on:%b %-d, %Y}).",
+        )
+    for k, v in values.items():
         setattr(f, k, v)
     if not was:
         _amending(s, c, b, f)

@@ -102,6 +102,9 @@ def record(
                     "newPrice", "price-missing", "A new share's price that day, for the gain."
                 )
             )
+    if repo.after_closing(account, day):
+        # A closed account has no money moving after the day it closed (S1.2).
+        e.append(FieldError("date", "date-after-closing", repo.closed_after(account.closedOn)))
     refuse_all(e)
     word = WORDS[kind]
     if kind == "split":

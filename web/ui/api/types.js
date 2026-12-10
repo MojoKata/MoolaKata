@@ -3607,6 +3607,7 @@
  *   | "file-empty"
  *   | "file-pruned"
  *   | "file-refused"
+ *   | "filed-after-amendment"
  *   | "filed-before-original"
  *   | "filed-on-missing"
  *   | "filer-has-a-book"
@@ -3964,6 +3965,7 @@
  *   | "total-check-fixed"
  *   | "trade-incomplete"
  *   | "transaction-fixed"
+ *   | "transaction-not-out"
  *   | "transaction-unknown"
  *   | "transfer-taken"
  *   | "two-step-expired"
@@ -4156,6 +4158,7 @@
  *       | "file-empty"
  *       | "file-pruned"
  *       | "file-refused"
+ *       | "filed-after-amendment"
  *       | "filed-before-original"
  *       | "filed-on-missing"
  *       | "filer-has-a-book"
@@ -4513,6 +4516,7 @@
  *       | "total-check-fixed"
  *       | "trade-incomplete"
  *       | "transaction-fixed"
+ *       | "transaction-not-out"
  *       | "transaction-unknown"
  *       | "transfer-taken"
  *       | "two-step-expired"
@@ -5598,6 +5602,7 @@
 /**
  * @typedef {Object} SyncOut
  * @property {number} recorded
+ * @property {number} afterClosing
  * @property {WalletView} wallet
  */
 

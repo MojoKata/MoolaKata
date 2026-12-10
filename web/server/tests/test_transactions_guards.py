@@ -8,6 +8,7 @@ import pytest
 from conftest import make_user, sign_in
 from edits import asked, change, edit, make, new_id, remove, saved, share
 from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from test_accounts import _reinvesting, add, new_account
 from test_budgets import setup_budget
 
@@ -96,10 +97,10 @@ def test_a_budgets_leave_out_is_set_as_asked_whatever_was_read_before(server, fr
     assert set_left_out([b["id"]], []).deleted is True, "counted again, it stays counted"
 
 
-def test_a_sale_with_no_method_of_its_own_is_named_by_its_accounts(server, frozen):
-    """S2.3: a sale takes its lots by its own method, or its account's when it has none, and
-    the question about its picks going says that method. Every sale is made with a method of
-    its own; one without is made here by hand."""
+def test_a_sale_is_named_by_the_method_it_was_made_with(server, frozen):
+    """S2.3: a sale takes its lots by the method in force when it was made, recorded on it, and
+    the question about its picks going says that method, whatever its account's is since. A
+    sale without one is refused by the table (`ck_Transaction_sale_method`)."""
     from test_taxpanels import lots_on
 
     make_user(server, "jane")
@@ -116,7 +117,10 @@ def test_a_sale_with_no_method_of_its_own_is_named_by_its_accounts(server, froze
                 picks=[{"lotId": lot, "quantity": "3"}])  # fmt: skip
     assert sale.status_code == 200, sale.text
     saved(edit(c, "Acct", f"/ui/api/accounts/{a}", lotMethod="hifo"))
-    with server.db.tx(unscoped="test: a sale without a method of its own") as s:
+    with (
+        pytest.raises(IntegrityError, match="ck_Transaction_sale_method"),
+        server.db.tx(unscoped="test: a sale without a method") as s,
+    ):
         s.execute(
             update(Transaction).where(Transaction.id == sale.json()["id"]).values(lotMethod=None)
         )
@@ -124,7 +128,7 @@ def test_a_sale_with_no_method_of_its_own_is_named_by_its_accounts(server, froze
     assert asked(r) == ["picks-dropped"]
     assert r.json()["asks"][0]["message"] == (
         "The sale of 3 KO on Mar 2, 2026 picks lots of this trade: its picks go, and it takes"
-        " its lots highest cost first."
+        " its lots first in, first out."
     )
 
 

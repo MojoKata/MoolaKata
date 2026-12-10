@@ -123,14 +123,19 @@ def test_a_wallet_without_keys_cant_be_checked_and_its_addresses_list_by_chain(b
 
 
 def test_check_now_says_what_it_recorded(browser, household):
-    """S1.6.4: one transaction, several, or nothing new, each in its own words."""
+    """S1.6.4: one transaction, several, or nothing new, each in its own words; a closed
+    wallet's check says how many it left out as dated after it closed (S1.2)."""
     h = household
     w = a_wallet(h, "Cov checked", ZPUB)
     page, problems = signed_in(browser, h, f"/ui/accounts/{w['id']}/settings", CARD)
-    answers = [{"recorded": 1}, {"recorded": 3}, {"recorded": 0}]
+    answers = [{"recorded": 1, "afterClosing": 0}, {"recorded": 3, "afterClosing": 0},
+               {"recorded": 0, "afterClosing": 0}, {"recorded": 1, "afterClosing": 2},
+               {"recorded": 0, "afterClosing": 1}]  # fmt: skip
     page.route("**/wallet/sync", lambda route: route.fulfill(json=answers.pop(0)))
     check = page.locator(CARD).get_by_role("button", name="Check Now")
-    for words in ("1 transaction recorded", "3 transactions recorded", "Checked: nothing new"):
+    for words in ("1 transaction recorded", "3 transactions recorded", "Checked: nothing new",
+                  "1 transaction recorded · 2 dated after it closed left out",
+                  "Checked: nothing new · 1 dated after it closed left out"):  # fmt: skip
         check.click()
         expect(page.locator(f'.toast:has-text("{words}")')).to_be_visible()
     assert problems == []

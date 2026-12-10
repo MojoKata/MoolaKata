@@ -4,7 +4,7 @@ import httpx
 import pytest
 from browser import RESET_RETRIES, open_page, start, stop, unlocked
 
-from moolakata.dev.waits import TIMEOUT, until
+from moolakata.dev.waits import until
 from moolakata.keys import phrase
 
 pytestmark = pytest.mark.browser
@@ -111,9 +111,9 @@ def test_rotate_restarts_the_server_and_it_opens_with_the_new_phrase(tmp_path, b
     base, proc, key = start(tmp_path, keyed=True)
     try:
         old = " ".join(phrase.to_words(key))
-        # The tests' generous time: a busy runner answers the unlock slower, never wrongly.
+        # An unlock opens the store and brings it up to date: as long as `unlocked` waits for one.
         r = httpx.post(
-            base + "/ui/api/unlock", json={"phrase": old}, headers={"Origin": base}, timeout=TIMEOUT
+            base + "/ui/api/unlock", json={"phrase": old}, headers={"Origin": base}, timeout=60
         )
         assert r.status_code == 200, r.text
         page, problems = open_page(browser, base + "/ui/")

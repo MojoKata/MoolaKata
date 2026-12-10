@@ -18,8 +18,10 @@ from ..store.entities.users import User
 
 SEXES = ("male", "female")
 # A name is one line of printable text: a line break would break an email's subject, and any
-# control character shows oddly wherever the name does (S10.1.1, S10.10.1).
-CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# control character shows oddly wherever the name does (S10.1.1, S10.10.1). Every control
+# character (category Cc: C0, DEL and C1, next line among them) and the line and paragraph
+# separators (Zl, Zp), which break a line as a newline does.
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 ONE_LINE = "Enter a name on one line, without tabs or control characters."
 
 

@@ -163,7 +163,7 @@ def test_one_back_on_the_chain_after_a_reorganisation_keeps_its_first_moment(ser
 
     def read(*txs) -> int:
         with server.db.tx(unscoped="test: a read") as s:
-            made = sync.record(s, w, list(txs))
+            made = sync.record(s, w, list(txs)).made
             sync.mark_gone(s, w, list(txs))
             return made
 

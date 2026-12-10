@@ -60,7 +60,8 @@ to: the one sealed with it, fixed when it is filed. Requirements S18 defines the
 4. Calls and answers are `application/json`, UTF-8, at most 1 MB; a file post is
    `multipart/form-data`, the file up to Settings › Imports' size (S16.8), the one statements
    are held to (S13.7.6). MoolaKata refuses a call of any other type, or of none, with
-   `type-unsupported`.
+   `type-unsupported`, and the connector refuses an answer with a body of any other type, or
+   of none, as not MoolaKata's (`not-moolakata`).
 5. Only addresses in Settings › Network's **Allowed to connect** ranges reach `/connector`
    (S16.14); others get 404, as for `/ui`.
 
@@ -405,6 +406,7 @@ which it treats as a failed call (`answer-unsigned`).
 | `locked` | (503, unsigned) MoolaKata is locked (S13.6); the connector tries again at its next report |
 
 The connector refuses on its own side, sending nothing further: `not-moolakata` (the address
-doesn't answer `hello` as MoolaKata), `fingerprint-mismatch` (the server's fingerprint isn't the
+doesn't answer `hello` as MoolaKata, or an answer's body isn't `application/json`),
+`fingerprint-mismatch` (the server's fingerprint isn't the
 code's or the pairing's), `answer-unsigned` (an answer without its signature) and
 `code-invalid` (not a pairing code, or a damaged one).
