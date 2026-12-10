@@ -78,6 +78,28 @@ def test_a_new_item_starts_as_its_accounts_type_has_one(
     page.close()
 
 
+def test_a_vehicle_valued_otherwise_drops_its_depreciation(browser, household):
+    """S1.10.2, R3.11: a rate is a depreciation's: a vehicle switched to its valuations
+    leaves none behind, so the save refuses none and keeps none."""
+    h = household
+    a = made(make(h.c, "Acct", name="Cov valued otherwise", type="vehicle"))
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add an Item")
+    page.click('button:has-text("Add an Item")')
+    wait(page, ".dialog #f-depreciation-rate", problems)
+    page.fill("#f-name", "Cov wagon")
+    page.fill("#f-acquired-on", "2024-02-01")
+    page.fill("#f-cost-basis", "1000")
+    page.select_option("#f-valuation", "valuations")
+    wait(page, ".dialog #f-depreciation-rate", problems, state="detached")
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    [row] = h.c.get(f"/ui/api/accounts/{a['id']}/items").json()["items"]
+    it = h.c.get(f"/ui/api/items/{row['id']}").json()
+    assert (it["valuation"], it["depreciationRate"]) == ("valuations", None)
+    assert problems == []
+    page.close()
+
+
 def test_a_homes_valuation_tab_names_the_loan_it_secures_and_its_equity(browser, household):
     """S1.10.3, S1.10.6: the home the mortgage is secured by names it, with what is owed, and
     its equity; its valuations and improvements are listed, nothing saved."""

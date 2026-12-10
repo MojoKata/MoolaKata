@@ -84,6 +84,16 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
     wait(page, f'{DIALOG}:has-text("Add a Relationship")', problems)
     assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "I am the"
+    # Only family has a label (S10.10.4): it shows once chosen, and goes, cleared, when
+    # another relation is (R3.11).
+    label = page.locator(DIALOG).get_by_label("Label", exact=True)
+    expect(label).to_have_count(0)
+    page.select_option("#f-relation", "family")
+    label.fill("Godfather")
+    page.select_option("#f-relation", "child-of")
+    expect(label).to_have_count(0)
+    page.select_option("#f-relation", "family")
+    expect(label).to_have_value("")
     page.select_option("#f-relation", "child-of")
     page.select_option("#f-other-person", label="John Doe")
     page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()

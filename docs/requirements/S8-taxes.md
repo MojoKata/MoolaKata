@@ -169,7 +169,8 @@ produces worksheets and exports. It never files, and says so (R1.16).
        §7503; others typed), an **extension** (date filed, new due date), the date filed,
        and the confirmation or submission number;
     4. the **result**: the refund or the amount owed, matched to the transaction that paid or
-       received it, and any overpayment applied to the next year;
+       received it (nothing due, or not known yet, has neither), and any overpayment applied
+       to the next year;
     5. the **estimated payments** for its jurisdiction, by quarter, matched to transactions
        (S8.7);
     6. its **documents** (S8.16.2): the forms as filed, and what the tax authority sent.

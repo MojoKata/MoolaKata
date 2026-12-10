@@ -32,7 +32,7 @@ relationship.
 
 ## Label
 
-For family: godmother, aunt by marriage.
+For family: godmother, aunt by marriage. Only family has one: shown once **Family of** is chosen.
 
 ## Remove
 

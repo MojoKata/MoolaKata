@@ -117,11 +117,25 @@ export class Txn extends Record {
   };
   /** @override */
   static rules = {
-    // A transfer-in's basis is typed with it (S2.6); the one paid back is named (S2.9).
+    // A transfer-in's basis and lots are typed with it (S2.6); the one paid back is named
+    // (S2.9). What a kind doesn't have goes when it is switched: the save refuses it (R3.11).
     costBasis: { when: (/** @type {Txn} */ r) => r.get('kind') === 'transfer-in' },
+    transferLots: { when: (/** @type {Txn} */ r) => r.get('kind') === 'transfer-in' },
     owedBy: { when: (/** @type {Txn} */ r) => r.get('reimbursable') != null },
-    // A trade's fees are typed, 0 for none; other money has none (R3.11).
+    // A trade's shares, price and fees, 0 for none; other money has none (R3.11).
+    quantity: { when: (/** @type {Txn} */ r) => TRADE.includes(r.get('kind')) },
+    price: { when: (/** @type {Txn} */ r) => TRADE.includes(r.get('kind')) },
     fees: { when: (/** @type {Txn} */ r) => TRADE.includes(r.get('kind')) },
+    // A dividend's type (S2.5), and money paid in as a contribution (S8.6).
+    dividendType: {
+      when: (/** @type {Txn} */ r) => ['dividend', 'reinvest'].includes(r.get('kind')),
+    },
+    contributionYear: {
+      when: (/** @type {Txn} */ r) => ['deposit', 'transfer'].includes(r.get('kind')),
+    },
+    contributionSource: {
+      when: (/** @type {Txn} */ r) => ['deposit', 'transfer'].includes(r.get('kind')),
+    },
     // Only a contribution to a traditional IRA is deductible or not (S8.6).
     deductible: { when: contributes },
   };

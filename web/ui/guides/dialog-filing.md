@@ -8,7 +8,7 @@ Federal, a state, or a locality.
 
 ## State {#place}
 
-Which state or locality: Utah, New York City.
+Which state or locality: Utah, New York City. A federal return has none.
 
 ## Form
 
@@ -61,15 +61,17 @@ The e-file submission ID or the mailing receipt.
 
 ## Result {#result-kind}
 
-A refund, an amount owed, or nothing due.
+A refund, an amount owed, or nothing due. Not known yet, or nothing due, it has no amount and no
+transaction.
 
 ## Amount {#result-amount}
 
-The refund or the amount owed.
+The refund or the amount owed. Only a refund or an amount owed has one.
 
 ## Paid or received in {#result-transaction}
 
-The transaction that paid it or received it, matched with this result.
+The transaction that paid it or received it, matched with this result. Only a refund or an amount
+owed has one.
 
 ## Estimated Payments
 

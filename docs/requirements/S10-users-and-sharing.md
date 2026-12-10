@@ -164,10 +164,12 @@
       3. **Settings › Linked Servers** lists each link's users, read only.
 4. **The Share dialog** lists every active user, then every active group but the built-in
    Admins group, then the people on each linked server, each list alphabetical under a heading
-   with a line on what sharing gives. Local users and groups have a three-way switch **None ·
+   with a line on what sharing gives; a list with no one in it has no heading (no groups, no
+   *Groups*). Admins is never a grantee: a share to it is refused at the group. Local users and groups have a three-way switch **None ·
    Read · Write**. People on a linked server have **None · Read**, under the server's name,
    which notes that it confirms who they are. Each linked server with anyone set to Read has
-   **Include receipts** (off by default, S11.5). A user who has access only through a group is
+   **Include receipts** (off by default, S11.5); a grant to a local user or a group has none,
+   and one sent with it is refused at it (R3.11). A user who has access only through a group is
    shown *via* it. Nothing changes until **Save** (with **Cancel** beside it): each grant is a
    record of the dialog's draft (S12.15), made, changed or removed by its switch, and Include
    receipts is set on the grants of that server's people. When a share is removed, the

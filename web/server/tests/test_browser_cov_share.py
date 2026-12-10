@@ -97,3 +97,28 @@ def test_a_linked_servers_people_read_and_include_receipts(browser, household):
     assert problems == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()
+
+
+def test_with_no_groups_to_show_the_share_dialog_has_no_groups_heading(browser, household):
+    """S10.4: each list is under a heading, and a list with no one in it has none: with no
+    groups to show, no Groups."""
+    h = household
+    a = made(make(h.c, "Acct", name="Cov groupless checking", type="checking"))
+
+    def groupless(route):
+        got = pass_on(route)
+        body = got.json()
+        body["groups"] = []
+        route.fulfill(response=got, body=json.dumps(body))
+
+    page, problems = signed_in(
+        browser, h, "/ui/accounts", f'button[aria-label="Share {a["name"]}"]'
+    )
+    page.route(f"**/ui/api/shares/account/{a['id']}", groupless)
+    page.click(f'button[aria-label="Share {a["name"]}"]')
+    wait(page, '[aria-label="Access for John Doe"]', problems)
+    heads = page.locator(".dialog .share-list h4").all_inner_texts()
+    assert "Groups" not in heads and heads[0] == "People"
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()

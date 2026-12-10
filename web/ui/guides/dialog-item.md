@@ -54,6 +54,7 @@ How many of them. Fine weight counts them all.
 ## Depreciation per year {#depreciation-rate}
 
 A percentage of the value lost each year; about 12% suits most cars. A valuation replaces it.
+Only an item valued by depreciation has one: valued otherwise, it is cleared.
 
 ## Date acquired {#acquired-on}
 
@@ -67,7 +68,7 @@ at death.
 
 ## Held since {#held-from}
 
-For a gift kept at the giver's basis: the day the giver's holding began, from their records. A
+Only for a gift kept at the giver's basis: the day the giver's holding began, from their records. A
 sale's term counts from it, so a gift sold soon after it was given can still be long-term. Blank:
 the day acquired. Its value over time still starts on the day acquired.
 

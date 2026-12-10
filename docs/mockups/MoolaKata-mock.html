@@ -2536,11 +2536,13 @@ DIALOGS.share = (d) => {
   const users = Object.values(USERS).filter((u) => u.username !== state.user && !(tb && taxBook().filers.includes(u.username)));
   const lvl = tb ? { dave: 'Write' } : { john: 'Read', dave: 'Read' };
   const pf = d.kind === 'portfolio';
+  // Every active group but Admins, which is never a grantee; none, no Groups heading (S10.4).
+  const shareGroups = d.noGroups ? [] : GROUPS.filter((g) => g.name !== 'Admins');
   return { title: `Share “${d.name || 'Individual Brokerage'}”`, note: 'When someone loses access, it ends on their next request.', body: `${pf ? `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div><b>Household</b> and <b>Candace Doe</b> can’t see 2 accounts in this portfolio: <b>Rollover IRA</b> and <b>HSA</b>.<div class="toolbar mt" style="margin-bottom:0"><button class="btn sm primary" data-act="toast" data-v="Rollover IRA and HSA shared with Household and Candace (read)">Share These Accounts Too</button><button class="btn sm" data-act="toast" data-v="They stay hidden from Household and Candace">Keep Them Hidden</button></div></div></div>` : ''}<div class="share-list">
     <h4>People</h4>
     ${users.map((u) => `<div class="list-item"><span class="avatar av-${u.username}">${u.initials}</span><div class="grow">${u.name}<div class="small dim">${u.username}</div></div>${segLevel(lvl[u.username] || 'None')}</div>`).join('')}
-    <h4>Groups</h4>
-    ${GROUPS.filter((g) => g.name !== 'Admins').map((g) => `<div class="list-item"><div class="tile t-other">${icon('users')}</div><div class="grow">${g.name}<div class="small dim">${g.members.length} member${g.members.length > 1 ? 's' : ''}</div></div>${segLevel(pf && g.name === 'Household' ? 'Read' : 'None')}</div>`).join('')}
+    ${shareGroups.length ? '<h4>Groups</h4>' : ''}
+    ${shareGroups.map((g) => `<div class="list-item"><div class="tile t-other">${icon('users')}</div><div class="grow">${g.name}<div class="small dim">${g.members.length} member${g.members.length > 1 ? 's' : ''}</div></div>${segLevel(pf && g.name === 'Household' ? 'Read' : 'None')}</div>`).join('')}
     <h4>People on Linked Servers</h4>
     ${Object.entries(REMOTE).map(([srv, ps]) => `<div class="small dim" style="margin:10px 0 2px">${icon('server')} <b>${srv}</b> · ${srv === 'doe-parents' ? 'active · pulled 41 min ago' : 'unreachable since 08:10'}</div>
     ${ps.map((r) => `<div class="list-item"><span class="avatar av-remote">${r.name.split(' ').map((w) => w[0]).join('')}</span><div class="grow">${r.name}<div class="small dim">${r.email}</div></div>${segLevel(r.lvl, true)}</div>`).join('')}
@@ -2845,6 +2847,8 @@ DIALOGS.makeBudgetActive = () => ({ title: 'Make This Budget Active?', body: `<p
 DIALOGS.copyScenario = () => ({ title: 'Copy as Scenario', body: `${field('Name', inp('Household, envelope'))}${field('Method', sel(['Tracking: a plan against what is spent', 'Envelope: hand out the money you have'], 'Envelope: hand out the money you have'))}<div class="list-item"><span class="grow">Bring October’s moves</span>${sw(true)}</div>`, ok: 'Copy' });
 DIALOGS.reimbursePair = () => ({ title: 'Pair a Payback', body: `<p style="margin-top:0">Delta Air Lines, Sep 18 · Travel · ${money(412.6)} awaited from Acme Corp.</p><div class="field"><label>Deposits that may pay it back</label>${[['ACME CORP EXPENSE RPT', 'Oct 9 · Everyday Checking', 412.6, true], ['ACME CORP PAYROLL', 'Oct 15 · Everyday Checking', 4820, false]].map(([p, w, a, c]) => `<label class="list-item" style="cursor:pointer"><input type="radio" name="payback" ${c ? 'checked' : ''}> <span class="grow">${p}<div class="small dim">${w}</div></span>${money(a)}</label>`).join('')}</div>${field('Pays back', inp('412.60'))}`, ok: 'Pair' });
 DIALOGS.sharePortfolio = () => DIALOGS.share({ name: 'Retirement', kind: 'portfolio' });
+// With no groups to show, the list has no Groups heading (S10.4).
+DIALOGS.shareNoGroups = () => DIALOGS.share({ name: 'Everyday Checking', noGroups: true });
 DIALOGS.newToken = () => ({ title: 'New Access Token', body: `${field('Token name', inp(''))}${field('Can read', sel(['Everything I can see', 'Chosen items…'], 'Everything I can see'))}${field('Expires', sel(['In 30 days', 'In 90 days', 'In a year'], 'In 90 days'))}`, ok: 'Create Token' });
 DIALOGS.tokenShown = () => ({ title: 'Your New Access Token', note: 'It is shown once and can’t be shown again.', body: `<div class="field"><label>Token</label><code style="display:block;padding:10px 12px;background:var(--bg-3);border-radius:8px;word-break:break-all">mkt_01k7ab4vstfggspkjt3my8wzr2.Yb3QnR8xT2vL0pW6sK9dF4hJ7mZ1cA5e</code></div><div class="list-item"><span class="grow dim">MCP endpoint</span><code>https://money.doe.ts.net/mcp</code></div>`, ok: null });
 DIALOGS.copyKey = (d) => {
@@ -3030,7 +3034,7 @@ DIALOGS.filing = (d) => {
     <div class="field"><label>Progress</label><div class="seg">${Object.values(prog).map((l) => `<button class="${prog[st] === l ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div></div>
     <div class="row">${field('Due date', f && f.j === 'Federal' ? withReset(inp(f.due, '', 'date'), `Apr 15, ${+taxBook().year + 1}`, `Apr 15, ${+taxBook().year + 1}`) : inp(f ? f.due : '', '', 'date'))}${field('Extension filed', inp('', '', 'date'))}${field('Extended to', f && f.j === 'Federal' ? withReset(inp('', '', 'date'), `Oct 15, ${+taxBook().year + 1}`, `Oct 15, ${+taxBook().year + 1}`) : inp('', '', 'date'))}${field('Date filed', inp(f && f.filed ? f.filed : '', '', 'text'))}</div>
     ${field('Confirmation number', inp(f && f.conf ? f.conf : ''))}
-    <div class="row">${field('Result', sel(['Not known yet', 'Refund', 'Amount owed', 'Nothing due'], f && f.result ? f.result[0].replace('Owed', 'Amount owed') : 'Not known yet'))}${field('Amount', inp(f && f.result ? nf.format(f.result[1]) : ''))}${field('Paid or received in', sel(['Not yet', 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00', 'Everyday Checking · Mar 2 · UT STATE TAX −$310.00'], cf ? 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00' : 'Not yet'))}</div>
+    <div class="row">${field('Result', sel(['Not known yet', 'Refund', 'Amount owed', 'Nothing due'], f && f.result ? f.result[0].replace('Owed', 'Amount owed') : 'Not known yet'))}${f && f.result ? `${field('Amount', inp(nf.format(f.result[1])))}${field('Paid or received in', sel(['Not yet', 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00', 'Everyday Checking · Mar 2 · UT STATE TAX −$310.00'], cf ? 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00' : 'Not yet'))}` : ''}</div>
     <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated payments</b><span class="spacer"></span><button class="btn sm">${icon('plus')} Add a Payment</button></div>
     ${(f && f.j === 'Federal' ? [['1', 'Apr 15', '2,500.00', 'Apr 14', 'Apr 14 · IRS USATAXPYMT −$2,500.00'], ['2', 'Jun 15', '2,500.00', '', 'Not matched yet']] : []).map((r) => { const pf = (label, input) => `<div class="field" data-help="estimated-payments"${label === 'Paid in' ? ' style="flex:2.5;min-width:0"' : ''}><label>${label}</label>${input.replace(/<(input|select)/, `<$1 aria-label="${label}"`)}</div>`; return `<div class="row">${pf('Quarter', sel(['1', '2', '3', '4'], r[0]))}${pf('Due', inp(r[1]))}${pf('Amount', inp(r[2]))}${pf('Paid on', inp(r[3]))}${pf('Paid in', sel(['Not matched yet', 'Apr 14 · IRS USATAXPYMT −$2,500.00'], r[4]))}<button class="icon-btn" aria-label="Remove the payment">${icon('x')}</button></div>`; }).join('')}
     <h4 style="margin:6px 0 2px">Carried Forward to Next Year</h4>
@@ -3542,7 +3546,7 @@ const GUIDES = {
     <h2 ${hid('Who')}>Who</h2><p>The household’s people whose main home it was over the period: you, until you choose others. Each gets a period of their own.</p>
     <h2 ${hid('Cost basis')}>Cost basis</h2><p>What you paid, plus premium, fees and shipping. A gift carries over the giver’s basis; an inherited item takes its value at death.</p>
     <h2 ${hid('How acquired')}>How acquired</h2><p>Bought, received as a gift, or inherited. It decides the basis, and an inherited item is long-term whenever it’s sold.</p>
-    <h2 ${hid('Held since')}>Held since</h2><p>For a gift kept at the giver’s basis: the day the giver’s holding began. A sale’s term counts from it. Blank: the day acquired.</p>
+    <h2 ${hid('Held since')}>Held since</h2><p>Only for a gift kept at the giver’s basis: the day the giver’s holding began. A sale’s term counts from it. Blank: the day acquired.</p>
     <h2 ${hid('Value')}>Valuations</h2><p>Dated values with their source. The latest counts, and one over a year old is marked stale.</p>
     <h2 id="h-institution">Institution</h2><p>The bank, broker or other firm that holds the account.</p>
     <h2 id="h-last-4">Last 4</h2><p>The last four digits of the account number, to tell accounts apart. Never the full number.</p>
@@ -3643,7 +3647,7 @@ const GUIDES = {
     <h2 ${hid('Owed by')}>Owed by</h2><p>Who pays it back, as you want to see it: <i>Acme Corp</i>, <i>Sam</i>.</p>
     <h2 id="h-in-budgets">In budgets</h2><p>Each budget that counts this transaction and what it counts as there. The category is the transaction’s: changing it changes every budget that counts it. <b>Leave out</b> is that budget’s own, for a one-off such as a car bought outright: it counts nowhere in that budget, and Activity records it.</p>
     <h2 id="h-saving">Saving</h2><p>Nothing is saved until <b>Save</b>, and then all of it or none. If the save needs to ask something first, every question is listed together, and going ahead confirms just those. If the transaction changed since you opened it, nothing is saved: the bar under the title says so, and <b>Reload</b> shows the latest. A refusal that no field shows is said in that bar too. Closing the dialog with changes asks before discarding them.</p>
-    <h2 id="h-kind">Kind</h2><p>What it is: money in or out, a transfer, interest, a fee; or for an investing account a buy, a sale, a dividend, shares moved in or out, coins received as income, or foreign tax a fund paid.</p><p>A <b>Reinvested dividend</b> is the dividend and the shares it bought, typed once: it records both, the dividend coming in and the buy going out, so don’t type the dividend separately. A sweep’s is recorded as interest; a money market fund’s is a dividend, as any fund’s is. Its amount is what it bought, money out. Changing it changes its dividend, and deleting either deletes both.</p>
+    <h2 id="h-kind">Kind</h2><p>What it is: money in or out, a transfer, interest, a fee; or for an investing account a buy, a sale, a dividend, shares moved in or out, coins received as income, or foreign tax a fund paid.</p><p>A <b>Reinvested dividend</b> is the dividend and the shares it bought, typed once: it records both, the dividend coming in and the buy going out, so don’t type the dividend separately. A sweep’s is recorded as interest; a money market fund’s is a dividend, as any fund’s is. Its amount is what it bought, money out. Changing it changes its dividend, and deleting either deletes both.</p><p>Each kind has its own fields: a trade its quantity, price and fees; shares moved in their lots and basis; money in its contribution year and source. Switching the kind clears what the new one doesn’t have.</p>
     <h2 id="h-symbol">Symbol</h2><p>The share, fund or coin, as its ticker.</p>
     <h2 id="h-quantity">Quantity</h2><p>How many shares or coins.</p>
     <h2 id="h-price">Price</h2><p>A share’s or coin’s price on the day.</p>
@@ -3826,9 +3830,9 @@ const GUIDES = {
     <h2 ${hid('Extended to')}>Extended to</h2><p>The new due date, needed once an extension is filed. A federal extension runs to Oct 15 of the year after, moved past a weekend or a legal holiday as the due date is: <b>default</b> fills it in. A state’s or a locality’s is typed.</p>
     <h2 ${hid('Date filed')}>Date filed</h2><p>When it was sent or postmarked. An amended return’s is on or after the day the return it amends was filed.</p>
     <h2 ${hid('Confirmation number')}>Confirmation number</h2><p>The e-file submission ID, or the mailing receipt for paper.</p>
-    <h2 ${hid('Result')}>Result</h2><p>A refund, an amount owed, or nothing due.</p>
-    <h2 ${hid('Amount')}>Amount</h2><p>The refund or the amount owed, as on the return.</p>
-    <h2 ${hid('Paid or received in')}>Paid or received in</h2><p>The transaction that paid it or received the refund.</p>
+    <h2 ${hid('Result')}>Result</h2><p>A refund, an amount owed, or nothing due. Not known yet, or nothing due, it has no amount and no transaction.</p>
+    <h2 ${hid('Amount')}>Amount</h2><p>The refund or the amount owed, as on the return. Only a refund or an amount owed has one.</p>
+    <h2 ${hid('Paid or received in')}>Paid or received in</h2><p>The transaction that paid it or received the refund. Only a refund or an amount owed has one.</p>
     <h2 id="h-estimated-payments">Estimated payments</h2><p>Each quarter’s estimated payment for this jurisdiction: its due date, amount, the day it was paid, and <b>Paid in</b>, the transaction that paid it, matched as the result is.</p>
     <h2>Carried Forward to Next Year</h2><p>Typed from the return as filed. The next tax book shows them under <b>From Last Year</b>.</p>
     <h2 id="h-from-last-year">From Last Year</h2><p>Figures typed from last year’s filed return that this year’s preparation needs, with each filing’s result: the refund or the amount owed. The capital-loss carryover is applied to the Summary’s net capital gain or loss, the amount carried named under it. Nothing is carried forward until the previous tax book’s filings are filed.</p>
@@ -4043,7 +4047,7 @@ const GUIDES = {
     <h2 id="h-code-from-the-app">Code from the app</h2><p>The six digits the app shows. If they’re refused, check the phone’s clock is set automatically.</p>
     <h2 id="h-current-password">Current password</h2><p>Needed to change it.</p>
     <h2 id="h-new-password">New password</h2><p>At least the minimum length an admin sets. Common passwords are refused.</p>`,
-  share: `<h1>Share</h1><p>Give people, groups or people on linked servers access to this item. They see it in their lists. When someone loses access, it ends on their next request.</p><h2>Read</h2><p>They see everything about it and can’t change it.</p><h2>Write</h2><p>They can also change what it holds: add and import transactions, categorise, and attach receipts. They can’t delete it, share it on, or see its keys.</p><h2>Groups</h2><p>The same, for every member while they are in the group.</p><h2>What can be shared</h2><p>Accounts, portfolios, budgets, people, giving plans, tax books and projections, each shared on its own. A gift plan isn’t shared: its givers plan it together, and it names its own linked readers.</p><h2>People on Linked Servers</h2><p>Read only, always. You choose the people; their server confirms who they are, keeps it encrypted, opened with that copy’s access key, and shows it in a window of its own.</p><h2>Include receipts</h2><p>Off by default. When on, the item’s files go to that server too, stored there as encrypted files. For an account: its receipts, their images and the text read from them. For a giving plan: its donations’ receipts. For a tax book: its documents’ files (a W-2, a 1099) and the text read from them.</p>
+  share: `<h1>Share</h1><p>Give people, groups or people on linked servers access to this item. They see it in their lists. When someone loses access, it ends on their next request.</p><h2>Read</h2><p>They see everything about it and can’t change it.</p><h2>Write</h2><p>They can also change what it holds: add and import transactions, categorise, and attach receipts. They can’t delete it, share it on, or see its keys.</p><h2>Groups</h2><p>The same, for every member while they are in the group. Admins is never one of them: an admin’s reach comes from being one. Shown when there are groups.</p><h2>What can be shared</h2><p>Accounts, portfolios, budgets, people, giving plans, tax books and projections, each shared on its own. A gift plan isn’t shared: its givers plan it together, and it names its own linked readers.</p><h2>People on Linked Servers</h2><p>Read only, always. You choose the people; their server confirms who they are, keeps it encrypted, opened with that copy’s access key, and shows it in a window of its own.</p><h2>Include receipts</h2><p>Off by default, and only for a linked server’s people: a user here or a group has none. When on, the item’s files go to that server too, stored there as encrypted files. For an account: its receipts, their images and the text read from them. For a giving plan: its donations’ receipts. For a tax book: its documents’ files (a W-2, a 1099) and the text read from them.</p>
     <h2>Sharing a portfolio</h2><p>People see only the accounts in it that are shared with them; the rest are hidden and left out of its value. The dialog names them and offers to share them too, at Read, with the group or person the portfolio is shared with: a group’s members hold them while they are in it.</p><h2>A tax book</h2><p>The filers own it; give <b>Write</b> to someone who helps prepare the return: a helper can edit filings, attach documents and resolve issues.</p>`,
 };
 const HELP_ALIAS = {
@@ -4137,6 +4141,7 @@ const HELP_ALIAS = {
   newToken: 'profile',
   tokenShown: 'profile',
   sharePortfolio: 'share',
+  shareNoGroups: 'share',
   householdColour: 'linked',
   copyKey: 'settings',
   person: 'gifts',
@@ -4625,6 +4630,7 @@ const MOCK_DIALOGS= [
   ['copyKey', 'Linked copy access key (admin)'],
   ['householdColour', 'Colour for a linked household'],
   ['sharePortfolio', 'Share a portfolio (some accounts hidden)'],
+  ['shareNoGroups', 'Share, with no groups yet'],
   ['newProjection', 'New projection'],
   ['btcModels', 'Bitcoin models'],
   ['btcModelsNoPrice', 'Bitcoin models: no bitcoin price yet'],

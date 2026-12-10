@@ -875,9 +875,18 @@ class FilingRec extends Rec {
   };
   /** @override */
   static rules = {
-    // A federal return has no place of its own.
+    // A federal return has no place of its own; only a refund or an amount owed has an
+    // amount and the transaction it was paid or received in (S8.15). The save refuses what
+    // the choice leaves behind (R3.11).
     place: { when: (/** @type {FilingRec} */ r) => r.get('jurisdiction') !== 'federal' },
+    resultAmount: { when: hasResult },
+    resultTransactionId: { when: hasResult },
   };
+}
+
+/** Whether a filing's result is a refund or an amount owed, which have an amount (S8.15). */
+function hasResult(/** @type {FilingRec} */ r) {
+  return ['refund', 'owed'].includes(r.get('resultKind'));
 }
 
 /** An estimated payment of a filing, matched to its transaction. */
@@ -1050,9 +1059,13 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
                 ['owed', 'Amount owed'],
                 ['none', 'Nothing due'],
               ]} />
-            <${RecField} rec=${rec} name="resultAmount" label="Amount" id="result-amount" />
-            <${RecField} rec=${rec} name="resultTransactionId" label="Paid or received in"
-              id="result-transaction" options=${txnOptions('Not yet')} />
+            ${rec.applies('resultAmount')
+              ? html`
+                <${RecField} rec=${rec} name="resultAmount" label="Amount" id="result-amount" />
+                <${RecField} rec=${rec} name="resultTransactionId" label="Paid or received in"
+                  id="result-transaction" options=${txnOptions('Not yet')} />
+              `
+              : null}
           </div>
           <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated
               payments</b><span class="spacer"></span><${Action} class="btn sm"

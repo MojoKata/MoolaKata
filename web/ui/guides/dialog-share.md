@@ -13,7 +13,8 @@ Someone with access through a group is shown with the group's name.
 
 ## Groups
 
-The same, for every member while they're in the group.
+The same, for every member while they're in the group. Admins is never one of them: an admin's
+reach comes from being one. Shown when there are groups.
 
 ## A gift plan's person
 
@@ -32,7 +33,7 @@ name or figures, and it can't be shared on from there.
 Off by default: receipts are large and personal. On, the item's receipts (an account's, a gift
 plan's, a giving plan's, or a tax book's document files) cross to that server with the text read
 from them; off, they see only how many receipts a transaction has. Shown only for what has files
-to send.
+to send, and only for a linked server's people: a user here or a group has none.
 
 ## Share These Accounts Too
 

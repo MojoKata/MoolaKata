@@ -249,7 +249,7 @@ export function ShareDialog({ close, kind, id, name }) {
                 `
               )
               : html`<${Empty}>No one else uses this server yet</${Empty}>`}
-            <h4>Groups</h4>
+            ${view.groups.length ? html`<h4>Groups</h4>` : null}
             ${view.groups.map((/** @type {any} */ g) =>
               html`
                 <div class="list-item">

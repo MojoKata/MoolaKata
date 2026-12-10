@@ -24,6 +24,10 @@ the dividend coming in and the buy going out, so don't type the dividend separat
 is recorded as interest; a money market fund's is a dividend, as any fund's is. Changing it
 changes its dividend, and deleting either deletes both.
 
+Each kind has its own fields: a trade its quantity, price and fees; shares moved in their lots
+and basis; money in its contribution year and source. Switching the kind clears what the new one
+doesn't have.
+
 ## Symbol
 
 The instrument traded, such as `VTI`.

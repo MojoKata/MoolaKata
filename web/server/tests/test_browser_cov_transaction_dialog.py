@@ -117,3 +117,31 @@ def test_shares_moved_in_take_lots_added_and_removed(browser, household):
     escaped(page, page.locator(".dialog"))
     assert problems == []
     page.close()
+
+
+def test_a_trade_made_cash_drops_its_shares_price_and_fees(browser, household):
+    """S2.2, R3.11: a kind switched leaves behind none of what the new kind doesn't have: a
+    buy made cash in loses its shares, price and fees, so the save refuses none and keeps
+    none."""
+    h = household
+    brk = account(h, "Cov kind switched", "brokerage")
+    made(make(h.c, "Txn", accountId=brk["id"], date="2026-09-14", kind="buy", symbol="VTI",
+              quantity="2", price="10", fees="0", amount="-20.00",
+              payee="Cov switched VTI"))  # fmt: skip
+    page, problems = opened(browser, h, brk, "Cov switched VTI")
+    dialog = page.locator(".dialog")
+    expect(dialog.locator("#f-quantity")).to_have_count(1)
+    dialog.locator("#f-kind").select_option("deposit")
+    expect(dialog.locator("#f-quantity")).to_have_count(0)
+    expect(dialog.locator("#f-fees")).to_have_count(0)
+    dialog.locator("footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+    [txn] = h.c.get("/ui/api/transactions", params={"account": [brk["id"]]}).json()["items"]
+    assert (txn["kind"], txn["quantity"], txn["price"], txn["fees"]) == (
+        "deposit",
+        None,
+        None,
+        None,
+    )
+    assert problems == []
+    page.close()

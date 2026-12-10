@@ -209,6 +209,44 @@ def test_a_filing_added_is_deleted_again_and_says_so(browser, household):
     page.close()
 
 
+def test_a_filings_amount_shows_only_with_a_result_that_has_one(browser, household):
+    """S8.15, R3.11: only a refund or an amount owed has an amount and the transaction that
+    paid or received it: chosen, they show; switched to nothing due, they go, cleared, so the
+    save never refuses them and keeps none."""
+    h = household
+    page, problems = on_tab(browser, h, "filings", "button:has-text('Add a Filing')")
+    page.get_by_role("button", name="Add a Filing").click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-result-kind", problems)
+    expect(dialog.locator("#f-result-amount")).to_have_count(0)
+    dialog.locator("#f-result-kind").select_option("refund")
+    dialog.locator("#f-result-amount").fill("120")
+    dialog.locator("#f-result-kind").select_option("none")
+    expect(dialog.locator("#f-result-amount")).to_have_count(0)
+    expect(dialog.locator("#f-result-transaction")).to_have_count(0)
+    dialog.locator("#f-result-kind").select_option("owed")
+    expect(dialog.locator("#f-result-amount")).to_have_value("")
+    dialog.locator("#f-result-kind").select_option("none")
+    dialog.locator("#f-jurisdiction").select_option("state")
+    dialog.locator("#f-place").fill("Idaho")
+    dialog.locator("#f-form").fill("ID 40")
+    dialog.locator("#f-due-date").fill("Apr 15, 2026")
+    dialog.locator("footer button.primary").click()
+    page.locator(SAVED_TOAST, has_text="Filing saved").wait_for()
+    book = h.c.get(f"/ui/api/tax-books/{h.extra['book']['id']}").json()
+    [f] = [f for f in book["filings"] if f.get("form") == "ID 40"]
+    try:
+        assert (f["resultKind"], f["resultAmount"], f["resultTransactionId"]) == (
+            "none",
+            None,
+            None,
+        )
+    finally:
+        remove(h.c, "Filng", f, confirm=True)
+    assert problems == []
+    page.close()
+
+
 def test_a_document_added_with_its_file_is_removed_again_and_says_so(browser, household):
     """S8.14.6: a received document is kept with its file, uploaded at once; Remove asks
     first, and the toast names what was done."""

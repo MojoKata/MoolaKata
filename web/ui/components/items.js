@@ -271,8 +271,15 @@ class ItemRec extends Record {
   };
   /** @override */
   static rules = {
-    // The giver's holding counts only for a gift (S1.10.1).
+    // The giver's holding counts only for a gift (S1.10.1); a rate is a depreciation's, a
+    // metal's weight and purity are valued at spot (S1.10.2); proceeds and fees are a sale's
+    // (S1.10.5). What its choices leave behind goes: the save refuses it (R3.11).
     heldFrom: { when: (/** @type {ItemRec} */ r) => r.get('acquiredHow') === 'gift' },
+    depreciationRate: {
+      when: (/** @type {ItemRec} */ r) => r.get('valuation') === 'depreciation',
+    },
+    proceeds: { when: (/** @type {ItemRec} */ r) => r.get('soldOn') != null },
+    saleFees: { when: (/** @type {ItemRec} */ r) => r.get('soldOn') != null },
   };
 }
 

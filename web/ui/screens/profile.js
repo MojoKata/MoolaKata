@@ -381,7 +381,9 @@ function RelationshipDialog({ close, me, r }) {
       <div class="row">
         <${Field} label=${f.who === me ? 'I am the' : 'They are the'} id="relation"
           error=${errAt(e, 'relation')}>
-          <${Select} value=${f.relation} onChange=${set('relation')} options=${KINDS} />
+          <${Select} value=${f.relation} onChange=${(/** @type {string} */ v) =>
+            // Only family has a label (S10.10.4): switched away, it goes; the save refuses it.
+            setF({ ...f, relation: v, label: v === 'family' ? f.label : '' })} options=${KINDS} />
         </${Field}>
         <${Field} label="Other person" id="other-person" error=${errAt(e, 'person2Id') ||
           errAt(e, 'person1Id')}>
@@ -399,9 +401,13 @@ function RelationshipDialog({ close, me, r }) {
           <${TypedInput} kind="date" value=${f.toDate} onInput=${set('toDate')}
             placeholder="still holds" />
         </${Field}>
-        <${Field} label="Label" error=${errAt(e, 'label')}>
-          <${Input} value=${f.label} onInput=${set('label')} />
-        </${Field}>
+        ${f.relation === 'family'
+          ? html`
+            <${Field} label="Label" error=${errAt(e, 'label')}>
+              <${Input} value=${f.label} onInput=${set('label')} />
+              </${Field}>
+          `
+          : null}
       </div>
       <${FormError} error=${e} shown=${[
         'relation',
