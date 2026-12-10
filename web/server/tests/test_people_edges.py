@@ -86,6 +86,23 @@ def test_a_persons_fields_are_refused_at_their_field(two, fields, field, code, w
     refused(make(jane, "Persn", **body), field, code, words)
 
 
+@pytest.mark.parametrize(
+    "ch",
+    ["\x80", "\x85", "\x9f", "\u2028", "\u2029"],
+    ids=["C1 first", "next line", "C1 last", "line separator", "paragraph separator"],
+)
+def test_a_name_holding_a_unicode_line_break_or_c1_control_is_not_one_line(two, ch):
+    """S10.1.1: a name is one line without control characters: a C1 control (U+0080 to
+    U+009F, next line among them) or a line or paragraph separator, which break a line
+    wherever the name shows, is refused as an ASCII one is; a name another server sent takes
+    a space for it. A no-break space, just past the C1 controls, is no line break."""
+    jane, _ = two
+    refused(make(jane, "Persn", name=f"Ruth{ch}Doe", sex="female"), "name", "name-invalid",
+            people.ONE_LINE)  # fmt: skip
+    assert people.one_line(f"Ruth{ch}{ch}Doe") == "Ruth Doe"
+    assert people.CONTROL.search("Ruth\xa0Doe") is None
+
+
 def test_a_persons_fields_refused_together_lead_with_the_first():
     """A person's fields are checked all at once, each refusal at its field, and the refusal's
     own code and words are the first field's."""
