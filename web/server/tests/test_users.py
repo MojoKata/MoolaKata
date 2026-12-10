@@ -17,6 +17,7 @@ from moolakata.ids import SYSTEM
 from moolakata.people import ONE_LINE
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.users import OneTimeToken, Session, User
+from moolakata.store.sortings import ordered
 
 PW = "a long user passphrase"
 
@@ -1634,7 +1635,7 @@ def _new_activity(server, before: set[str]) -> list[tuple]:
     with server.db.read(unscoped="test") as s:
         return [
             (a.kind, a.actorId, a.subjectKind, a.subjectId, a.ownerId, a.forAdmins, a.detail)
-            for a in s.scalars(select(Activity))
+            for a in s.scalars(ordered(select(Activity), "oldest first"))
             if a.id not in before
         ]
 

@@ -182,7 +182,7 @@ def _load(s: Session, account: Account, raw: bool, _depth: int) -> Ledger:
                     select(Transaction.id, Transaction.date, Transaction.createdAt).where(
                         Transaction.id.in_(wanted)
                     ),
-                    "default",
+                    "oldest first",
                     model=Transaction,
                 )
             )
@@ -232,7 +232,7 @@ def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
                 Transaction.deleted == false(),
                 Transaction.kind == "transfer-out",
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     out: dict = {}
@@ -485,7 +485,7 @@ def match_transfer(s: Session, txn: Transaction, owner_id: str) -> Transaction |
                 Transaction.date >= lo,
                 Transaction.date <= hi,
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     other = transfers.best(txn, list(others))
@@ -723,7 +723,7 @@ def _apply_import(
                 select(Transaction).where(
                     Transaction.accountId == account.id, Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         ).all(),
     )

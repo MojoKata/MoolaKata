@@ -286,7 +286,7 @@ def held_in(
                     Transaction.date >= since,
                     Transaction.date <= end,
                 ),
-                "default",
+                "oldest first",
             )
         ).all()
         others = {

@@ -363,6 +363,9 @@ def test_every_ordering_goes_through_a_declared_sorting():
                 wrong.append(f"{line}: order_by itself")
             if name == "listing" and not any(k.arg == "sorting" for k in call.keywords):
                 wrong.append(f"{line}: a listing without its sorting")
+            first = call.args[0] if call.args else None
+            if name == "query" and isinstance(first, ast.Name) and first.id[0].isupper():
+                wrong.append(f"{line}: a Session.query of its own, never a sorted SELECT")
             if name in ("ordered", "sort_key", "listing"):
                 given = [k.value for k in call.keywords if k.arg == "sorting"]
                 given += call.args[1:2] if name in ("ordered", "sort_key") else []
@@ -391,7 +394,7 @@ def _unordered_reads(tree) -> list[int]:
         arg = call.args[0]
         names = {n for n, _ in _calls(arg)}
 
-        if "select" not in names or names & NO_ORDER:
+        if "select" not in names or names & NO_ORDER or _by_key(arg):
             continue
         if any(
             isinstance(c.func, ast.Attribute) and c.func.attr in TOTALS
@@ -412,6 +415,20 @@ def _unordered_reads(tree) -> list[int]:
             continue
         out.append(call.lineno)
     return out
+
+
+def _by_key(arg) -> bool:
+    """A read of the row one id names: `X.id == value`, never a join's `X.id == Y.xId`."""
+    for x in ast.walk(arg):
+        if isinstance(x, ast.Compare) and [type(o) for o in x.ops] == [ast.Eq]:
+            left, right = x.left, x.comparators[0]
+            if (
+                isinstance(left, ast.Attribute)
+                and left.attr == "id"
+                and not (isinstance(right, ast.Attribute) and ast.unparse(right)[0].isupper())
+            ):
+                return True
+    return False
 
 
 def test_no_listing_leaves_its_sorting_out():
@@ -439,8 +456,10 @@ g = s.execute(select(A.id, func.count(A.id)).group_by(A.id)).all()
 for x in s.scalars(select(A)):
     pass
 h = s.execute(select(func.count()).select_from(A)).all()
+i = s.execute(select(A.name).where(A.id == given)).scalars()
+j = s.execute(select(A).join(B, B.id == A.bId)).all()
 """
-    assert sorted(_unordered_reads(ast.parse(code))) == [2, 9]
+    assert sorted(_unordered_reads(ast.parse(code))) == [2, 9, 13]
 
 
 def _none(call: ast.Call) -> bool:

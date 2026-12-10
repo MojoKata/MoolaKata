@@ -343,8 +343,8 @@ def test_the_workflows_parts_say_which_checks_each_runs_beside_its_tests():
 
 def test_every_part_of_a_run_splits_by_the_one_file_the_first_job_hands_them():
     """S17.10.1: the timings job writes the times and keeps them as the run's artifact; each of
-    the server's and the browser's parts waits for it, downloads it and splits by it
-    (MK_TIMINGS), so all make the same split; the check fails if it does."""
+    the server's parts, their reversed run's and the browser's waits for it, downloads it and
+    splits by it (MK_TIMINGS), so all make the same split; the check fails if it does."""
     workflow = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "check.yml").read_text())
     jobs = workflow["jobs"]
     first = jobs["timings"]
@@ -357,7 +357,7 @@ def test_every_part_of_a_run_splits_by_the_one_file_the_first_job_hands_them():
     assert "/web/server/src/moolakata/" in sparse and "/web/server/tests/durations.json" in sparse
     kept = next(s for s in first["steps"] if s.get("uses", "").startswith("actions/upload"))
     assert kept["with"]["name"] == "timings" and kept["with"]["if-no-files-found"] == "error"
-    for name in ("tests", "browser"):
+    for name in ("tests", "reversed", "browser"):
         job = jobs[name]
         assert job["needs"] == "timings", name
         steps = job["steps"]
@@ -366,5 +366,14 @@ def test_every_part_of_a_run_splits_by_the_one_file_the_first_job_hands_them():
         assert got["uses"].startswith("actions/download-artifact@"), name
         assert got["with"] == {"name": "timings", "path": "${{ runner.temp }}/timings"}
         assert steps[at]["env"]["MK_TIMINGS"] == "${{ runner.temp }}/timings/durations.json"
-    assert [n for n, j in jobs.items() if "MK_TIMINGS" in str(j)] == ["tests", "browser"]
-    assert "timings" in jobs["check"]["needs"]
+    assert [n for n, j in jobs.items() if "MK_TIMINGS" in str(j)] == [
+        "tests",
+        "reversed",
+        "browser",
+    ]
+    assert {"timings", "reversed"} <= set(jobs["check"]["needs"])
+    # The reversed run (docs/schema.md §9.7): each part splits as the first run's parts do.
+    reversed_ = jobs["reversed"]
+    parts = reversed_["strategy"]["matrix"]["part"]
+    assert reversed_["env"]["MK_TEST_PART"] == f"${{{{ matrix.part }}}}/{len(parts)}"
+    assert parts == list(range(1, len(parts) + 1))

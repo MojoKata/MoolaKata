@@ -733,7 +733,7 @@ def _reconciliation_row(s, r: Reconciliation) -> ReconciliationRow:
                         Transaction.date <= r.statementDate,
                         (Transaction.cleared) | (Transaction.reconciliationId.is_not(None)),
                     ),
-                    "default",
+                    "oldest first",
                 )
             )
         ),
@@ -1003,7 +1003,7 @@ def _finish(ctx, r: Reconciliation) -> None:
                 Transaction.date <= r.statementDate,
                 Transaction.reconciliationId.is_(None),
             ),
-            "default",
+            "oldest first",
         )
     ):
         t.reconciliationId = r.id

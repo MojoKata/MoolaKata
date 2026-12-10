@@ -52,14 +52,12 @@
   },
   "modules": [
     "moolakata/people/__init__.py",
-    "moolakata/people/order.py",
     "moolakata/people/owners.py",
     "moolakata/people/tree.py",
     "moolakata/ui/people.py"
   ],
   "first_content": {
     "moolakata/people/__init__.py": "3fcc8b17a80ed102c9f3d6eca8aee4800f3882fd",
-    "moolakata/people/order.py": "3e94de5a69b6eaaaaac8a37bdb001bc987aa6745",
     "moolakata/people/owners.py": "4c44e9ece079c7bc5ef4d3eff2550fdce48e6296",
     "moolakata/people/tree.py": "223e8f1f43d4808bc45f254838bcf09c8da6de67",
     "moolakata/ui/people.py": "41191d0223c74794bfa379b3d22335bdd33c29ea"

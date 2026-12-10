@@ -267,7 +267,9 @@ def parts(
     out = [
         Part(t, t.amount)
         for t in s.scalars(
-            ordered(select(Transaction).where(*within, Transaction.categoryId.in_(cats)), "default")
+            ordered(
+                select(Transaction).where(*within, Transaction.categoryId.in_(cats)), "oldest first"
+            )
         )
     ]
     for sp, t in s.execute(

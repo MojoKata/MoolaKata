@@ -22,7 +22,7 @@ from moolakata.store.db import Database, live, make_engine
 from moolakata.store.entities.core import Secret
 from moolakata.store.entities.users import User
 from moolakata.store.repos import secrets as secret_repo
-from moolakata.store.sortings import By, Sorting
+from moolakata.store.sortings import By, Sorting, ordered
 from moolakata.store.tables import metadata
 from moolakata.store.tables._base import Seen, pairs, record
 from moolakata.store.tables.receipts import is_search_table
@@ -806,8 +806,9 @@ def test_live_leaves_out_deleted_records(db):
     from moolakata.store.tables.users import User as UserTable
 
     with db.read(unscoped="test") as s:
-        names = [u.username for u in s.scalars(live(User, UserTable))]
-    assert names == ["system", "b"]  # System is seeded, and sorts first (S10.1.10)
+        names = [u.username for u in s.scalars(ordered(live(User, UserTable), "default"))]
+    # System is seeded (S10.1.10); users by display name (docs/schema.md §9).
+    assert names == ["b", "system"]
 
 
 def test_a_newer_database_refuses_the_unlock(store, keyed_config, master_key):

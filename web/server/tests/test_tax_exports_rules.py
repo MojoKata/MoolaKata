@@ -33,6 +33,7 @@ from moolakata.store.entities.taxes import (
 )
 from moolakata.store.maintenance import open_store
 from moolakata.store.repos.ledger import ensure_categories
+from moolakata.store.sortings import ordered
 from moolakata.taxes import books, exports
 from moolakata.taxes.panels import Row, ScheduleD
 
@@ -890,7 +891,8 @@ def test_last_years_books_wait_for_every_filer_to_accept_this_one(st):
     last = st.book(2025)
     b = st.book(2026, filers={"jane": True, "john": False})
     assert books.last_years(st.s, b) == []
-    st.s.scalars(select(TaxBookFiler).where(TaxBookFiler.bookId == b.id)).all()[1].acceptedAt = T
+    john = ordered(select(TaxBookFiler).where(TaxBookFiler.bookId == b.id), "default")
+    st.s.scalars(john).all()[1].acceptedAt = T  # made after Jane's (docs/schema.md §9)
     st.s.flush()
     got = books.last_years(st.s, b)
     assert [(ly.book.id, ly.filers, ly.joint) for ly in got] == [(last.id, [st.u["jane"]], False)]

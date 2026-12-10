@@ -335,7 +335,7 @@ def _adjusted(s: Session, account_id: str) -> dict[str, tuple[str, Decimal]]:
                 Transaction.splitRatio.is_not(None),
                 Transaction.deleted == false(),
             ),
-            "default",
+            "oldest first",
         )
     )
     out = {}

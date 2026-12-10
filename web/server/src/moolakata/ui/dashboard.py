@@ -202,7 +202,7 @@ def _upcoming(s, mine: list, today: dt.date) -> list[Upcoming]:
                     Transaction.deleted == false(),
                     Transaction.date >= recurring.since(today),
                 ),
-                "default",
+                "oldest first",
             )
         ).all()
         seen = [recurring.WithTransfers(t) for t in txns] if cash else txns

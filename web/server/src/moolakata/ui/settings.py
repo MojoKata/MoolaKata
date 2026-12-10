@@ -654,8 +654,11 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
         if not settings.get(s, "readReceipts"):
             raise Problem(409, "reading-off", "Turn on Read receipts first.")
         ids = []
-        for r in s.query(Receipt).filter(
-            Receipt.deleted.is_(False), Receipt.filePrunedAt.is_(None)
+        for r in s.scalars(
+            ordered(
+                select(Receipt).where(Receipt.deleted == false(), Receipt.filePrunedAt.is_(None)),
+                "oldest first",
+            )
         ):
             r.readStatus, r.readError = "waiting", None
             ids.append(r.id)

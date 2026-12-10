@@ -372,13 +372,7 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
     for n in c.get("narrowed") or []:
         # People taken off an item still shared (S11.4): hidden from them, their documents
         # gone; nothing else about it changes until the next full change.
-        had = conn.execute(
-            ordered(
-                select(copydb.Item.c.viewers).where(copydb.Item.c.id == n["id"]),
-                "default",
-                model=copydb.Item,
-            )
-        )
+        had = conn.execute(select(copydb.Item.c.viewers).where(copydb.Item.c.id == n["id"]))
         for (viewers,) in had.all():
             left = [v for v in json.loads(viewers) if v not in n["viewers"]]
             conn.execute(
@@ -437,26 +431,14 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
         )
     for fid in c.get("filesRemoved") or []:
         gone += list(
-            conn.execute(
-                ordered(
-                    select(copydb.File.c.fileName).where(copydb.File.c.id == fid),
-                    "default",
-                    model=copydb.File,
-                )
-            ).scalars()
+            conn.execute(select(copydb.File.c.fileName).where(copydb.File.c.id == fid)).scalars()
         )
         conn.execute(delete(copydb.File).where(copydb.File.c.id == fid))
     for f in c.get("files") or []:
         if f["id"] not in names:
             # Not arrived (S11.4): its row waits for the file, which is asked for again at each
             # exchange; one already here stays as it is.
-            had = conn.execute(
-                ordered(
-                    select(copydb.File.c.id).where(copydb.File.c.id == f["id"]),
-                    "default",
-                    model=copydb.File,
-                )
-            )
+            had = conn.execute(select(copydb.File.c.id).where(copydb.File.c.id == f["id"]))
             if had.first() is None:
                 conn.execute(
                     copydb.File.insert(),
@@ -474,11 +456,7 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
             continue
         gone += list(
             conn.execute(
-                ordered(
-                    select(copydb.File.c.fileName).where(copydb.File.c.id == f["id"]),
-                    "default",
-                    model=copydb.File,
-                )
+                select(copydb.File.c.fileName).where(copydb.File.c.id == f["id"])
             ).scalars()
         )
         conn.execute(

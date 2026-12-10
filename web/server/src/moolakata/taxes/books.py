@@ -368,7 +368,9 @@ def last_years(s: Session, book: TaxBook) -> list[LastYear]:
 
 def _last_years(s: Session, book: TaxBook) -> list[LastYear]:
     by: dict[str, tuple[TaxBook, list[str]]] = {}
-    for f in filers(s, book):
+    # Each book's filers in the order a couple is named, as its carried-over names read
+    # (S10.10.7).
+    for f in in_couple_order(s, filers(s, book)):
         b = accepted_on(s, f.userId, book.year - 1)
         if b is not None:
             by.setdefault(b.id, (b, []))[1].append(f.userId)

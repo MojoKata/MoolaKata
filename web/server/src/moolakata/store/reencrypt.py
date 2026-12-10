@@ -182,12 +182,15 @@ def rewrap_files(folder: Path, old_key, new_key, progress: Progress | None = Non
 def _rewrap_secrets(db: Database, old_key: bytes, new_key: bytes) -> list[str]:
     """Each secret under a fresh data key and nonce, wrapped under the new secrets key; one
     already done is left, and one that opens under neither key is named, not fatal."""
+    from sqlalchemy import select
+
     from ..keys import secrets as sealing
     from .entities.core import Secret
+    from .sortings import ordered
 
     aside = []
     with db.tx(unscoped="re-encryption: the secrets") as s:
-        for row in s.query(Secret):
+        for row in s.scalars(ordered(select(Secret), "default")):
             sealed = sealing.Sealed(row.ciphertext, row.nonce, row.wrappedKey)
             try:
                 sealing.open_sealed(new_key, sealed, row.recordType, row.recordId, row.field)

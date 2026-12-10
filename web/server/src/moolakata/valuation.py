@@ -170,7 +170,7 @@ def _tiers(
                         Transaction.price.is_not(None),
                         Transaction.date <= last,
                     ),
-                    "default",
+                    "oldest first",
                 )
             ):
                 # A trade's price is as old as the trade, and stale as a close would be (S4.7).

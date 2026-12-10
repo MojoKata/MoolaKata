@@ -391,7 +391,7 @@ def prunable(
     the deleted receipts whose file no live one needs."""
     ctx = Context(s, today)
     out = []
-    for r in s.scalars(ordered(select(Receipt).where(Receipt.deleted == false()), "default")):
+    for r in s.scalars(ordered(select(Receipt).where(Receipt.deleted == false()), "oldest first")):
         rt = retention(ctx, r)
         if rt.state == "expired" and (categories is None or rt.category in categories):
             out.append(r)

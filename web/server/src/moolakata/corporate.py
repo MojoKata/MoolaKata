@@ -159,7 +159,7 @@ def undo(s: Session, by: str, txn: Transaction) -> None:
                     Transaction.kind.in_(lots.CORPORATE),
                     Transaction.deleted == false(),
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

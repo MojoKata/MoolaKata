@@ -1942,11 +1942,13 @@ def test_a_statement_read_as_the_server_in_a_users_session_selects_columns_only(
 
     from moolakata.store import scoping
     from moolakata.store.entities.users import User
+    from moolakata.store.sortings import ordered
 
     with db.tx(unscoped="test") as s:
         uid = new_user(s).id
     with db.read(user=uid) as s:
-        assert s.scalars(scoping.unscoped(select(User.id), "test")).all() == [SYSTEM, uid]
+        q = ordered(select(User.id), "default", model=User)  # Jane before System, by name
+        assert s.scalars(scoping.unscoped(q, "test")).all() == [uid, SYSTEM]
         with pytest.raises(scoping.Unscoped, match="selects columns, never records"):
             s.scalars(scoping.unscoped(select(User), "test")).all()
 

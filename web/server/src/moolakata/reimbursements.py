@@ -71,7 +71,7 @@ def marked(s: Session, accounts: list[str]) -> list[Awaiting]:
                 Transaction.deleted == false(),
                 Transaction.reimbursable.is_not(None),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     split_rows = s.execute(
@@ -152,7 +152,7 @@ def offers(s: Session, item: Awaiting, accounts: list[str]) -> list[tuple[Transa
                 Transaction.date >= item.date,
                 Transaction.date <= item.date + WINDOW,
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     used = paired_out(s, [t.id for t in rows])

@@ -44,13 +44,14 @@ def _transfers_in(s: Session, account_id: str, since: dt.date) -> Counter:
                 Transaction.deleted == false(),
                 Transaction.date >= since,
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     out: Counter = Counter()
     for o in s.scalars(
         ordered(
-            select(Transaction).where(Transaction.id.in_([t.transferId for t in ins])), "default"
+            select(Transaction).where(Transaction.id.in_([t.transferId for t in ins])),
+            "oldest first",
         )
     ):
         out[o.accountId] += 1
@@ -186,7 +187,7 @@ def estimate(
                     # Three years back: a yearly bill needs three payments to be a series.
                     Transaction.date >= today - dt.timedelta(days=3 * 366 + 15),
                 ),
-                "default",
+                "oldest first",
             )
         )
         # One the budget leaves out counts nowhere in it, a bill's series included (S7.3.5).

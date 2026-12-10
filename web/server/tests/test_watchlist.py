@@ -19,6 +19,7 @@ from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import Instrument
 from moolakata.store.entities.prices import Price, PriceSource, Quote, WatchedInstrument
 from moolakata.store.repos import ledger as repo
+from moolakata.store.sortings import ordered
 
 # A Wednesday at 2:00 PM Eastern, the market open.
 NOW = dt.datetime(2026, 11, 18, 19, 0, tzinfo=dt.UTC)
@@ -381,7 +382,9 @@ def test_settings_names_only_the_viewers_own_watchlist_among_symbols_priced(admi
     mine = saved(add(admin_client, "AAPL"))["instrumentId"]
     hers = saved(add(jane, "MSFT"))["instrumentId"]
     with server.db.read(unscoped="test") as s:
-        admin_id = s.scalars(select(WatchedInstrument.userId)).first()
+        # The first entry made is the admin's (docs/schema.md §9).
+        first = ordered(select(WatchedInstrument.userId), "default", model=WatchedInstrument)
+        admin_id = s.scalars(first).first()
         seen = pricing.priced_seen(s, admin_id)
     assert mine in seen and hers not in seen
 

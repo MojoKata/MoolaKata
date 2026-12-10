@@ -278,7 +278,7 @@ def _stored_washes(
     txns = {
         t.id: t
         for t in s.scalars(
-            ordered(select(Transaction).where(Transaction.id.in_(wanted)), "default")
+            ordered(select(Transaction).where(Transaction.id.in_(wanted)), "oldest first")
         )
     }
     lots_by = {
@@ -688,7 +688,7 @@ def income(s: Session, book: TaxBook) -> Income:
                     Transaction.date >= first,
                     Transaction.date <= last,
                 ),
-                "default",
+                "oldest first",
             )
         ):
             if t.kind == "foreign-tax":
@@ -832,7 +832,7 @@ def retirement(s: Session, book: TaxBook) -> Retirement:
                 select(Transaction).where(
                     Transaction.accountId == a.id, Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         ):
             what = moves.classify(s, t, a)
@@ -1134,7 +1134,7 @@ def deductions(s: Session, book: TaxBook) -> tuple[list[TagTotal], list[tuple[st
                     Transaction.date >= first,
                     Transaction.date <= last,
                 ),
-                "default",
+                "oldest first",
             )
         ).all()
         by_id = {t.id: t for t in txns}
@@ -1608,7 +1608,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
                 Transaction.date <= last,
                 Transaction.transferId.is_not(None),
             ),
-            "default",
+            "oldest first",
         )
     ):
         other = s.get(Transaction, t.transferId)

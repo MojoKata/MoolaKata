@@ -302,7 +302,7 @@ def unearned(s: Session, accounts: list[Account], year: int, gains: Decimal) -> 
                     Transaction.date >= first,
                     Transaction.date <= last,
                 ),
-                "default",
+                "oldest first",
             )
         ):
             if not (t.kind == "dividend" and t.dividendType == "return-of-capital"):

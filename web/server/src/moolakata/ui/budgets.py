@@ -521,7 +521,7 @@ def left_out(
                     Transaction.deleted == false(),
                     Transaction.date >= since,
                 ),
-                "default",
+                "oldest first",
             )
         ).all()
         counts: dict[str, int] = {}
@@ -530,7 +530,7 @@ def left_out(
                 select(Transaction).where(
                     Transaction.id.in_([x.transferId for x in outs]), Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         ):
             a = visible.get(o.accountId)
@@ -1318,7 +1318,7 @@ def _card_month(s, a: Account, month: dt.date) -> dict:
                 Transaction.date >= month,
                 Transaction.date <= end,
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     fees = {
@@ -1863,7 +1863,7 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
                 Transaction.deleted == false(),
                 Transaction.date >= recurring.since(today),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     # An entry names its account only to someone the account is shared with too; the owner's

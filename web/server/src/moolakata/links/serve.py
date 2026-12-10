@@ -352,7 +352,7 @@ def receipt_files(srv, account_id: str) -> list[dict]:
                     select(Transaction.id).where(
                         Transaction.accountId == account_id, Transaction.deleted == false()
                     ),
-                    "default",
+                    "oldest first",
                     model=Transaction,
                 )
             )

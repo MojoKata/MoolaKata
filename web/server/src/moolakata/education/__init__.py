@@ -223,7 +223,7 @@ def _taken(s: Session, account: Account) -> list[tuple[Transaction, str | None]]
                 Transaction.kind.not_in(NOT_MONEY_IN_OR_OUT),
                 Transaction.instrumentId.is_(None),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     others = other_halves(s, [t.transferId for t in txns if t.transferId])

@@ -8,11 +8,13 @@ import pytest
 from conftest import make_user, new_client
 from devmode import set_public_url
 from edits import make, save_settings
+from sqlalchemy import select
 from told import kinds, mails
 
 from moolakata import settings
 from moolakata.ids import SYSTEM
 from moolakata.mail import smtp_settings, written
+from moolakata.store.sortings import ordered
 
 PW = "a long user passphrase"
 
@@ -158,7 +160,9 @@ def test_emails_wait_in_the_database_until_sent_or_their_link_expires(admin_clie
     smtp.fail = smtplib.SMTPRecipientsRefused({"dave@x.lan": (550, b"no such user")})
     assert server.services.mailer.send_waiting(_smtp(server), server.guard) == 0
     with server.db.read(unscoped="test") as s:
-        refused = s.query(QueuedEmail).filter(QueuedEmail.refusedAt.is_not(None)).all()
+        refused = s.scalars(
+            ordered(select(QueuedEmail).where(QueuedEmail.refusedAt.is_not(None)), "default")
+        ).all()
         assert [(r.recipient, r.message) for r in refused] == [
             ("dave@x.lan", None),
             ("erin@x.lan", None),

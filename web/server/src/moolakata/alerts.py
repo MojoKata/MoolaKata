@@ -702,7 +702,7 @@ def cash_short(s: Session, server) -> Iterable[Cause]:
                         Transaction.deleted == false(),
                         Transaction.date >= recurring.since(today),
                     ),
-                    "default",
+                    "oldest first",
                 )
             ).all()
             # Transfers count here: a regular top-up is money in, a card payment money out.

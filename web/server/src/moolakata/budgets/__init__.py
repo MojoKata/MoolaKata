@@ -255,7 +255,7 @@ def amounts(
                 Transaction.date >= start,
                 Transaction.date <= end,
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     others = other_halves(s, [t.transferId for t in txns if t.transferId])
@@ -438,7 +438,7 @@ def uncategorised(
                 Transaction.date <= end,
                 needs_category(),
             ),
-            "default",
+            "oldest first",
             model=Transaction,
         )
     )

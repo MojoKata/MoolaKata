@@ -1918,9 +1918,12 @@ def _logged(server, projection_id: str) -> list[tuple]:
     from sqlalchemy import select
 
     from moolakata.store.entities.core import Activity
+    from moolakata.store.sortings import ordered
 
     with server.db.read(unscoped="test") as s:
-        rows = s.scalars(select(Activity).where(Activity.subjectId == projection_id)).all()
+        rows = s.scalars(
+            ordered(select(Activity).where(Activity.subjectId == projection_id), "oldest first")
+        ).all()
         return [(x.kind, x.actorId, x.subjectKind, x.subjectId, x.ownerId, json.loads(x.detail))
                 for x in rows]  # fmt: skip
 

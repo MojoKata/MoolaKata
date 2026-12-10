@@ -89,7 +89,7 @@ def _recompute(s: Session, user_id: str) -> int:
                 Transaction.kind.in_(("buy", "reinvest")),
                 Transaction.instrumentId.in_(list(classes)),
             ),
-            "default",
+            "oldest first",
         )
     ):
         if t.quantity and t.optionTransactionId not in through_options:

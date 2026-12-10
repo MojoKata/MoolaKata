@@ -233,7 +233,7 @@ def _payments(s: Session, card_ids: list[str], inside: set[str], m: dt.date) -> 
                 Transaction.date >= m,
                 Transaction.date <= month_end(m),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     others = {k: o.accountId for k, o in other_halves(s, [t.transferId for t in ins]).items()}

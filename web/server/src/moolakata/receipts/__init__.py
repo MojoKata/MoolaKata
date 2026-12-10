@@ -590,7 +590,7 @@ def matches(s: Session, user_id: str, r: Receipt, limit: int = 3) -> list[Match]
                 Transaction.date >= day - dt.timedelta(days=MATCH_DAYS),
                 Transaction.date <= day + dt.timedelta(days=MATCH_DAYS),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     linked = {ln.itemId for ln in links(s, r.id)}

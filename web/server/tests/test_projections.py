@@ -756,9 +756,12 @@ def _tax_activity(server) -> list[tuple]:
     from sqlalchemy import select
 
     from moolakata.store.entities.core import Activity
+    from moolakata.store.sortings import ordered
 
     with server.db.read(unscoped="test: the tax tables' activity") as s:
-        rows = s.scalars(select(Activity).where(Activity.kind == "settings.tax-tables")).all()
+        rows = s.scalars(
+            ordered(select(Activity).where(Activity.kind == "settings.tax-tables"), "oldest first")
+        ).all()
         return sorted(
             ((x.actorId, x.forAdmins, x.subjectId, x.ownerId, json.loads(x.detail)) for x in rows),
             key=lambda x: x[4]["year"],

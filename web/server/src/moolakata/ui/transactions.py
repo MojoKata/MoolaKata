@@ -202,7 +202,7 @@ def shape(
                                             [t.transferId for t in rows if t.transferId]
                                         )
                                     ),
-                                    "default",
+                                    "oldest first",
                                 )
                             )
                         }
@@ -219,7 +219,7 @@ def shape(
                 select(Transaction).where(
                     Transaction.id.in_([t.transferId for t in rows if t.transferId])
                 ),
-                "default",
+                "oldest first",
             )
         )
     }
@@ -1034,7 +1034,7 @@ def delete_txn(s: Session, c: Caller, t: Transaction, a: Account) -> None:
                 select(Transaction).where(
                     Transaction.optionTransactionId == t.id, Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         ):
             repo.unlink_transfer(s, leg)
@@ -1084,7 +1084,7 @@ def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
                 select(Transaction).where(
                     Transaction.id.in_(body.ids), Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         ):
             a, _ = access.account(s, c.id, t.accountId, "write")
@@ -1125,7 +1125,7 @@ def both_real(txn_id: str, request: Request, c: Caller = Depends(caller)):
                     select(Transaction).where(
                         Transaction.accountId == t.accountId, Transaction.deleted == false()
                     ),
-                    "default",
+                    "oldest first",
                 )
             )
         )

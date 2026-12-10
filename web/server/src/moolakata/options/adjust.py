@@ -171,7 +171,7 @@ def undo(s: Session, by: str, txn: Transaction) -> None:
                     Transaction.kind == "option-adjust",
                     Transaction.deleted == false(),
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

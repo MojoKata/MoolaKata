@@ -628,7 +628,7 @@ def candidates(account_id: str, request: Request, c: Caller = Depends(caller)):
                         Transaction.categoryId == _categories(s).get("transfer.loan"),
                     ),
                 ),
-                "default",
+                "oldest first",
             )
         ).all()
         unpaired = _unpaired_payments(s, a)
@@ -686,7 +686,7 @@ def halves(
                     Transaction.date >= lo,
                     Transaction.date <= hi,
                 ),
-                "default",
+                "oldest first",
             )
         ).all()
         me = SimpleNamespace(id=None, accountId=account_id, amount=amount, date=date)
@@ -712,7 +712,7 @@ def _unpaired_payments(s, a: Account) -> list[Transaction]:
                     Transaction.transferId.is_(None),
                     Transaction.amount > 0,
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

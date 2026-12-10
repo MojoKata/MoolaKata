@@ -193,7 +193,7 @@ def revalue_fees(s, account_id: str) -> None:
                 Transaction.amount == 0,
                 Transaction.deleted == false(),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     for t in rows:
@@ -277,7 +277,7 @@ def _keep_moments(s, account_id: str, txs: list[sources.Tx]) -> None:
                 Transaction.fitId.in_(moments),
                 Transaction.confirmedAt.is_(None),
             ),
-            "default",
+            "oldest first",
         )
     ):
         r.confirmedAt = moments[r.fitId]
@@ -294,7 +294,7 @@ def link_keys(s, account_id: str, txs: list[sources.Tx]) -> None:
             select(Transaction.id, Transaction.fitId).where(
                 Transaction.accountId == account_id, Transaction.fitId.in_(by_fit)
             ),
-            "default",
+            "oldest first",
             model=Transaction,
         )
     ).all()
@@ -334,7 +334,7 @@ def mark_gone(s, account_id: str, txs: list[sources.Tx]) -> None:
                 select(Transaction).where(
                     Transaction.accountId == account_id, read, Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

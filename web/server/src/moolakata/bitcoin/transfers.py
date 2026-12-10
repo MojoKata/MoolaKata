@@ -68,7 +68,7 @@ def propose(s: Session, owner_id: str) -> int:
                     Transaction.transferId.is_(None),
                     Transaction.deleted == false(),
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

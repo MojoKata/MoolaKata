@@ -107,7 +107,7 @@ def _uncategorised(s, user_id: str) -> list[Transaction]:
                     Transaction.instrumentId.is_(None),
                     Transaction.transferId.is_(None),
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

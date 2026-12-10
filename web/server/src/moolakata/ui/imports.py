@@ -420,7 +420,7 @@ def _present(s, account_id: str | None) -> Counter:
                 select(Transaction).where(
                     Transaction.accountId == account_id, Transaction.deleted == false()
                 ),
-                "default",
+                "oldest first",
             )
         )
     )

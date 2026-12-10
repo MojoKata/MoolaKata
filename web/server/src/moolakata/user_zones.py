@@ -113,7 +113,7 @@ def _redate(
                 Transaction.confirmedAt >= begins,
                 Transaction.deleted == false(),
             ),
-            "default",
+            "oldest first",
         )
     ).all()
     new = zone(name)
@@ -135,7 +135,7 @@ def _redate(
                     Transaction.fitId.in_((f"btcfee:{txid}", f"btcfeecash:{txid}")),
                     Transaction.deleted == false(),
                 ),
-                "default",
+                "oldest first",
             )
         ):
             # The fee's sale is at its new day's price: valued again below, as one waiting.
