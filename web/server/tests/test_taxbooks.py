@@ -795,6 +795,38 @@ def test_an_amended_return_filed_before_its_original_is_refused_at_its_filing_da
     assert make(jane, "Filng", **preparing).status_code == 200
 
 
+def test_an_original_returns_filing_day_moved_after_its_amendments_is_refused_naming_it(couple):
+    # S2.8, S8.15 (#842, #874): the other way round, an original return's filing day moved
+    # after the day its amendment was filed is refused at it, naming that day; the day itself
+    # saves, and an amendment not filed yet, or deleted, holds it to nothing.
+    jane, _, a_id, _ = couple
+    b = book(jane, 2025, [a_id])
+    federal = {"bookId": b["id"], "jurisdiction": "federal", "progress": "filed"}
+    r = make(jane, "Filng", **federal, form="1040", filedOn="2026-04-10")
+    original = next(f for f in r.parent()["filings"] if f["form"] == "1040")
+    amends = {**federal, "amendsId": original["id"]}
+    later = make(jane, "Filng", **amends, form="1040-X (2)", filedOn="2026-06-20").json()
+    make(jane, "Filng", **amends, form="1040-X", filedOn="2026-04-15")
+    make(jane, "Filng", **{**amends, "progress": "in progress"}, form="1040-X (3)")
+    bad = change(jane, "Filng", original, filedOn="2026-04-16")
+    assert bad.status_code == 422, bad.text
+    e = bad.json()["errors"][0]
+    assert (e["field"], e["code"], e["message"]) == (
+        "filedOn",
+        "filed-after-amendment",
+        "On or before the day its amended return was filed (Apr 15, 2026).",
+    )
+    original = saved(change(jane, "Filng", original, filedOn="2026-04-15"))
+    first = next(f for f in r.parent()["filings"] if f["form"] == "1040-X")
+    assert remove(jane, "Filng", first).status_code == 200
+    bad = change(jane, "Filng", original, filedOn="2026-06-21")
+    assert bad.json()["errors"][0]["message"] == (
+        "On or before the day its amended return was filed (Jun 20, 2026)."
+    )
+    assert later["filedOn"] == "2026-06-20"
+    saved(change(jane, "Filng", original, filedOn="2026-06-20"))
+
+
 def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
     # S8.14.1: a book is of a recent tax year, ten years back to next year; its maker is one of
     # its filers, a second filer is their spouse, and a filer is on one book a year.
