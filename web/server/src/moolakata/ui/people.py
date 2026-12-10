@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, gifts, people
-from ..errors import Problem, refuse
+from ..errors import Problem, not_of_kind, refuse, refuse_all
 from ..people import tree
 from ..store import scoping
 from ..store.entities.education import Person, Relationship
@@ -310,9 +310,12 @@ def _apply(s, c: Caller, r: Relationship, body: RelationshipIn) -> None:
         people.get(s, c.id, i)
     if not people.may_relate(s, c.id, body.person1Id, body.person2Id):
         raise Problem(403, "not-in-it", "You add relationships you are in; an admin adds any.")
+    if body.relation != "family":
+        # Only family has a label (S10.10.4): another relation sent one refuses it (R3.11).
+        refuse_all(not_of_kind({"label": body.label}))
     a, b = people.ordered(body.relation, body.person1Id, body.person2Id)
     r.person1Id, r.person2Id, r.relation = a, b, body.relation
-    r.label = (body.label or "").strip() or None if body.relation == "family" else None
+    r.label = (body.label or "").strip() or None
     r.fromDate, r.toDate = body.fromDate, body.toDate
     people.check(s, r)
     dup = s.scalars(

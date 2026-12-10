@@ -921,10 +921,7 @@ def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, froz
     trade = {"accountId": brk, "date": "2026-10-02", "amount": "-100.00", "symbol": "VTI",
              "quantity": "5", "price": "20", "fees": "0"}  # fmt: skip
     r = make(c, "Txn", **trade, kind="buy", splitRatio="2")
-    assert _errors(r) == [
-        ("splitRatio", "ratio-not-for-kind", "Only a split has a ratio: record it as a corporate"
-         " action.")
-    ]  # fmt: skip
+    assert _errors(r) == [("splitRatio", "not-of-kind", "Not a field of the kind chosen.")]
     r = make(c, "Txn", **{**trade, "amount": "0.00"}, kind="split", splitRatio="2")
     assert _errors(r)[0] == (
         "kind",
@@ -961,12 +958,14 @@ def test_a_trades_lots_follow_its_kind_changed_and_back(server, frozen):
     typed = [{"acquiredOn": "2020-01-02", "quantity": "2", "costBasis": "100"},
              {"acquiredOn": "2021-01-04", "quantity": "3", "costBasis": "300"}]  # fmt: skip
     saved(edit(c, "Txn", path, transferLots=typed))
-    saved(edit(c, "Txn", path, kind="transfer-out", fees="0"))
+    # Shares moved out have no lots or basis typed: the change clears them (R3.11).
+    saved(edit(c, "Txn", path, kind="transfer-out", fees="0", costBasis=None, transferLots=None))
     assert _lots_made(server, t["id"]) == []
     saved(edit(c, "Txn", path, kind="transfer-in", date="2026-09-12"))
     assert _lots_made(server, t["id"]) == [("2026-09-12", 5, None, True, True)]
     saved(edit(c, "Txn", path, transferLots=typed))
-    saved(edit(c, "Txn", path, kind="buy", amount="-500.00", price="100", fees="0"))
+    saved(edit(c, "Txn", path, kind="buy", amount="-500.00", price="100", fees="0",
+               costBasis=None, transferLots=None))  # fmt: skip
     assert _lots_made(server, t["id"]) == [("2026-09-12", 5, 500, False, False)]
     saved(edit(c, "Txn", path, kind="sell", amount="500.00"))
     assert _lots_made(server, t["id"]) == []
@@ -1035,7 +1034,7 @@ def test_a_picked_lot_that_goes_or_holds_less_asks_and_its_picks_go(server, froz
     saved(edit(c, "Acct", f"/ui/api/accounts/{a}", lotMethod="lifo"))
     for change_ in ({"transferLots": [typed[0], {**typed[1], "quantity": "1"}], "quantity": "3"},
                     {"transferLots": [{**typed[0], "quantity": "5"}]},
-                    {"kind": "transfer-out"}):  # fmt: skip
+                    {"kind": "transfer-out", "costBasis": None, "transferLots": None}):  # fmt: skip
         r = edit(c, "Txn", path, **change_)
         assert asked(r) == ["picks-dropped"], change_
         assert r.json()["asks"][0]["message"] == told

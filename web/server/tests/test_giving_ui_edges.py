@@ -248,7 +248,7 @@ def test_only_a_grant_from_a_fund_is_paid_or_not(jane):
     d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
                   amount="30"))  # fmt: skip
     refused(change(jane, "Dnatn", d, granted=True), "granted", "not-of-kind",
-            "This type of donation doesn't have it.")  # fmt: skip
+            "Not a field of the kind chosen.")  # fmt: skip
     fund = new_account(jane, name="Giving fund", type="daf")
     g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organisationId=food["id"],
                   dafAccountId=fund["id"], amount="300", granted=True))  # fmt: skip
@@ -273,7 +273,7 @@ def test_a_contribution_into_a_fund_is_given_to_no_organisation(jane):
     fund = new_account(jane, name="Giving fund", type="daf")
     bank = new_account(jane, name="Checking")
     into = {"kind": "daf-contribution", "dafAccountId": fund["id"], "amount": "400"}
-    words = "This type of donation doesn't have it."
+    words = "Not a field of the kind chosen."
     r = make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"],
              organisationId=food["id"], **into)  # fmt: skip
     refused(r, "organisationId", "not-of-kind", words)

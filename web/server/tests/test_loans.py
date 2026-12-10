@@ -263,7 +263,7 @@ def test_a_mortgages_points_are_kept_whole_on_its_terms(server, frozen):
     ("kind", "sent", "field", "code"),
     [
         ("auto-loan", {"points": "100", "pointsPaidOn": "2026-01-01",
-                       "pointsPurpose": "purchase"}, "points", "points-not-for-loan"),
+                       "pointsPurpose": "purchase"}, "points", "not-of-kind"),
         ("mortgage", {"points": "0", "pointsPaidOn": "2026-01-01",
                       "pointsPurpose": "purchase"}, "points", "amount-invalid"),
         ("mortgage", {"points": "100", "pointsPurpose": "purchase"}, "pointsPaidOn", "required"),

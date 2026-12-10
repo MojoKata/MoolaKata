@@ -193,8 +193,8 @@ def test_a_givers_holding_is_refused_off_a_gift_and_after_the_day_given_in_its_w
         return _raised(lambda: UI._values(body, "collectables"))
 
     assert refused(heldFrom=d(2001, 5, 1)) == (
-        422, "held-from-not-gift", "Only for a gift.",
-        [("heldFrom", "held-from-not-gift", "Only for a gift.")],
+        422, "not-of-kind", "Not a field of the kind chosen.",
+        [("heldFrom", "not-of-kind", "Not a field of the kind chosen.")],
     )  # fmt: skip
     assert refused(heldFrom=d(2024, 1, 11), acquiredHow="gift") == (
         422, "held-from-after", "On or before the day acquired.",

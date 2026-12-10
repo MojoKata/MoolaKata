@@ -7,7 +7,7 @@ import pytest
 from edits import edit, make, saved
 from sqlalchemy import select
 from test_accounts import add
-from test_budgets import month, plan, row, setup_budget
+from test_budgets import month, plan, row, save_plan, setup_budget
 from test_reserves import reserves_on
 from test_save import made_at
 
@@ -161,7 +161,7 @@ def test_a_line_checked_as_the_plans_own_route_checks_it(server, frozen):
     assert r.status_code == 422
     got = {(e["id"], e["field"], e["code"]) for e in r.json()["errors"]}
     assert (line["id"], "amount", "amount-negative") in got
-    assert (line["id"], "target", "target-invalid") in got
+    assert (line["id"], "target", "not-of-kind") in got
     r = save(c, [update(line, amount="1.00", fromMonth="2026-11-01")])
     assert r.json()["errors"][0]["code"] == "month-earlier"
 
@@ -207,12 +207,15 @@ def test_a_plan_line_is_read_with_every_field_as_stored(server, frozen):
 
 
 def test_only_a_reserve_is_held_in_an_account(server, frozen):
-    """S7.10.4: a line with no target is no reserve, so an account sent with it isn't kept."""
+    """S7.10.4, R3.11: a line with no target is no reserve, so an account sent with it is
+    refused at it, never taken and dropped."""
     c, acct, cat, b = setup_budget(server)
     reserves_on(c, b)
     dining = cat["Food › Dining out"]
-    plan(c, b, "2026-12-01", [{"categoryId": dining, "amount": "300.00", "heldInId": acct["id"]}])
-    assert lines(c, b, "2026-12")[dining]["heldInId"] is None
+    r = save_plan(c, b, "2026-12-01", [{"categoryId": dining, "amount": "300.00",
+                                        "heldInId": acct["id"]}])  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [e["code"] for e in r.json()["errors"]] == ["not-of-kind"]
 
 
 def test_a_taking_out_gives_way_to_a_line_planned_from_its_month_deleted_by_its_saver(

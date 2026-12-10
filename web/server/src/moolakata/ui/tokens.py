@@ -9,7 +9,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, tokens
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store.entities.sharing import Portfolio
 from ..store.entities.users import AccessToken, User
 from . import save
@@ -101,9 +101,9 @@ def _made(s, c: Caller, body: NewToken, token_id: str | None = None) -> TokenMad
         e.append(FieldError("days", "days-invalid", "30 days, 90 days or a year."))
     if body.scope == "chosen" and not body.items:
         e.append(FieldError("items", "items-missing", "Choose at least one account or portfolio."))
-    if body.scope == "all" and body.items:
+    if body.scope == "all":
         # A token for everything has no items: sent with some, refused at them (R3.11).
-        e.append(FieldError("items", "not-of-kind", "A token for everything has no chosen items."))
+        e += not_of_kind({"items": body.items})
     refuse_all(e)
     names = _names(s, c.id)
     items = []

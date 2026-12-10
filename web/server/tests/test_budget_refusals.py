@@ -190,17 +190,15 @@ def test_gifts_planned_by_a_gift_plan_are_refused_at_the_lines_category(server, 
 
 def test_a_target_is_a_monthly_lines_in_a_budget_with_reserves_aiming_above_zero(server, frozen):
     """S7.10.1: a reserve is a monthly line with a target, in a budget with reserves (S7.1.4).
-    A target without reserves, on a yearly line or of nothing is refused at the target; a
-    dollar is a target."""
+    A target without reserves or on a yearly line is not of the line's kind, and one of nothing
+    is refused, each at the target (R3.11); a dollar is a target."""
     c, _, cat, b = setup_budget(server)
-    words = "A monthly line in a budget with reserves, aiming above zero."
+    words = "Not a field of the kind chosen."
     roof = cat["Housing › Maintenance"]
-    refused(save(c, _line(b, roof, target="500")), "target", "target-invalid", words)
+    refused(save(c, _line(b, roof, target="500")), "target", "not-of-kind", words)
     reserves_on(c, b)
-    refused(
-        save(c, _line(b, roof, target="500", cadence="year")), "target", "target-invalid", words
-    )
-    refused(save(c, _line(b, roof, target="0")), "target", "target-invalid", words)
+    refused(save(c, _line(b, roof, target="500", cadence="year")), "target", "not-of-kind", words)
+    refused(save(c, _line(b, roof, target="0")), "target", "target-invalid", "Aiming above zero.")
     assert save(c, _line(b, roof, target="1.00")).status_code == 200
 
 
@@ -216,6 +214,19 @@ def test_a_reserve_is_held_in_one_of_the_budgets_accounts(server, frozen):
         "account-unknown",
         "One of the budget's accounts.",
     )
+
+
+def test_what_only_a_reserve_or_a_savings_line_has_is_refused_at_it_on_another(server, frozen):
+    """S7.10.4, S7.1.2, R3.11: an account to hold it in is a reserve's, a projection a savings
+    category's; sent with any other line, each is refused at its field, never taken and
+    dropped."""
+    c, _, cat, b = setup_budget(server)
+    ally = new_account(c, name="Ally", type="savings", mask="2222")
+    words = "Not a field of the kind chosen."
+    held = _line(b, cat["Housing › Maintenance"], heldInId=ally["id"])
+    refused(save(c, held), "heldInId", "not-of-kind", words)
+    followed = _line(b, cat["Food"], projectionId=new_id("Prjct"))
+    refused(save(c, followed), "projectionId", "not-of-kind", words)
 
 
 def test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next():

@@ -411,7 +411,8 @@ def test_every_kind_of_refusal_with_words_is_tried():
     """Each kind the save words is one a test here tries (a field not in the record, below),
     so none goes unchecked."""
     tried = [k for _, _, k in KINDS_REFUSED] + ["extra_forbidden"]
-    assert sorted(REFUSED) == sorted(tried)
+    # A field not of its record's kind is the kinds' own checks' to refuse (test_not_of_kind).
+    assert sorted(set(REFUSED) - {"not-of-kind"}) == sorted(tried)
 
 
 def test_a_field_not_in_the_record_and_any_other_kind_of_refusal_say_their_words():

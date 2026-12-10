@@ -370,6 +370,13 @@ def test_reencrypt_now_schedules_it_and_restarts_never_running_while_serving(ser
     admin_client.post("/ui/api/session/reauth", json={"password": "a long admin passphrase"})
     r = admin_client.post("/ui/api/settings/keys/reencrypt", json={"copies": {"x": "bogus"}})
     assert r.status_code == 422
+    # A choice for a copy the host doesn't keep is refused at the copies, never dropped (R3.11).
+    r = admin_client.post("/ui/api/settings/keys/reencrypt", json={"copies": {"x": "leave"}})
+    assert (r.status_code, r.json()["errors"][0]["field"], r.json()["code"]) == (
+        422,
+        "copies",
+        "copy-unknown",
+    )
     r = admin_client.post("/ui/api/settings/keys/reencrypt", json={"copies": {}})
     assert r.status_code == 200 and r.json()["restarting"] is True, r.text
     assert r.json()["copies"] == {b.name: "reencrypt"}, "re-encrypt, the default"

@@ -1000,7 +1000,11 @@ def _copies_choices(srv, chosen: dict[str, str]) -> dict[str, str]:
 
     if any(v not in reencrypt.CHOICES for v in chosen.values()):
         raise refuse("copies", "choice-invalid", "Each copy: reencrypt, delete or leave.")
-    return {c.name: chosen.get(c.name, "reencrypt") for c in copies.copies(srv.config)}
+    kept = [c.name for c in copies.copies(srv.config)]
+    if set(chosen) - set(kept):
+        # A choice for a copy the host doesn't keep is refused, never dropped (R3.11).
+        raise refuse("copies", "copy-unknown", "Only the copies this server keeps.")
+    return {name: chosen.get(name, "reencrypt") for name in kept}
 
 
 @router.post("/settings/keys/reencrypt", response_model=Restarting)

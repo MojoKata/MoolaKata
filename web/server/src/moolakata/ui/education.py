@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, education, exactjson, ids, people, projections, receipts
 from ..access import Perms
-from ..errors import Problem, refuse
+from ..errors import Problem, not_of_kind, refuse, refuse_all
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Contribution, EducationPlan, Person, QualifiedExpense
 from ..store.entities.projections import Projection
@@ -351,6 +351,13 @@ def _contribution_create(ctx, record_id: str, body: ContributionRecord) -> None:
     if body.transactionId is None:
         txn = _new_deposit(s, c, a, body)
     else:
+        # A deposit already there is tagged as it is: its day, amount and source are its own
+        # (S1.8.2), so a new deposit's sent with it is refused at each (R3.11).
+        refuse_all(
+            not_of_kind(
+                {"date": body.date, "amount": body.amount, "fromAccountId": body.fromAccountId}
+            )
+        )
         txn = s.get(Transaction, body.transactionId)
         if txn is None or txn.deleted or txn.accountId != a.id or txn.amount <= 0:
             raise refuse("transactionId", "not-found", "No such contribution.")

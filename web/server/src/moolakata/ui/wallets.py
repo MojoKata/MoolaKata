@@ -164,10 +164,6 @@ def checked(text: str, gap_limit: int) -> list:
 
 def replace(ctx, a, text: str | None, gap_limit: int) -> None:
     """A wallet's keys and addresses, replaced whole as its account's draft saves them."""
-    if a.type != "crypto-wallet":
-        raise refuse(
-            "walletKeys", "not-a-wallet", "Only a self-custody wallet holds keys and addresses."
-        )
     entries = checked(text or "", gap_limit)
     wallet.replace(ctx.s, a.id, entries, gap_limit, ctx.caller.id)
     activity.record(ctx.s, "wallet.changed", actor=ctx.caller.id, subject_kind="account",

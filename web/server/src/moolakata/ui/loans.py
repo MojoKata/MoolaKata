@@ -12,7 +12,7 @@ from sqlalchemy import false, or_, select
 
 from .. import access, activity, assets, clock, exactjson, loans
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, not_of_kind, refuse
 from ..ledger import transfers
 from ..loans import payoff
 from ..projections import assumptions
@@ -394,15 +394,9 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
         e.append(
             FieldError("budgetCounting", "counting-invalid", "Split by the schedule, or whole.")
         )
-    elif body.budgetCounting == "split" and body.budgetCategoryId:
+    elif body.budgetCounting == "split":
         # Split, each part counts in its own category (S1.9.7): one sent is refused, not dropped.
-        e.append(
-            FieldError(
-                "budgetCategoryId",
-                "category-not-for-split",
-                "A category is named only when payments count whole.",
-            )
-        )
+        e += not_of_kind({"budgetCategoryId": body.budgetCategoryId})
     elif body.budgetCounting == "whole" and not body.budgetCategoryId:
         # A blank is refused, never read as Loan payments (R3.11): the form offers that default.
         e.append(
@@ -426,17 +420,34 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
         v = getattr(body, f)
         if v is not None and v < 0:
             e.append(FieldError(f, "amount-invalid", "Zero or more."))
-    return e + _check_points(body, account_type)
+    # What the loan's type doesn't have is refused at it (R3.11): escrow, PMI, points and the
+    # home's original value are a mortgage's, a draw period a HELOC's (S1.9.1); a student or
+    # personal loan is secured by nothing (S1.9.5).
+    has = set()
+    if account_type == "mortgage":
+        has |= set(MORTGAGE_FIELDS)
+    if account_type == "heloc":
+        has.add("drawMonths")
+    if account_type in SECURED:
+        has.add("securedById")
+    e += not_of_kind(
+        {f: getattr(body, f) for f in (*MORTGAGE_FIELDS, "drawMonths", "securedById")}, has
+    )
+    return e + (_check_points(body) if account_type == "mortgage" else [])
 
 
-def _check_points(body: TermsIn, account_type: str) -> list[FieldError]:
+# What only a mortgage has, and the types a loan may be secured by an item for (S1.9.5).
+MORTGAGE_FIELDS = ("escrowTax", "escrowInsurance", "pmi", "originalValue", "points",
+                   "pointsPaidOn", "pointsPurpose")  # fmt: skip
+SECURED = ("mortgage", "heloc", "auto-loan", "loan")
+
+
+def _check_points(body: TermsIn) -> list[FieldError]:
     """A mortgage's points come whole: the amount, the day paid, and what they paid for
     (S1.9.6); none is blank, never read as none (R3.11)."""
     given = (body.points, body.pointsPaidOn, body.pointsPurpose)
     if all(v is None for v in given):
         return []
-    if account_type != "mortgage":
-        return [FieldError("points", "points-not-for-loan", "Points belong to a mortgage.")]
     e = []
     if body.points is None:
         e.append(

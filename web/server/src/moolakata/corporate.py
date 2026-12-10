@@ -10,7 +10,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from . import ids
-from .errors import FieldError, refuse_all
+from .errors import FieldError, not_of_kind, refuse_all
 from .ledger import lots
 from .store.entities.accounts import Account, Instrument, Transaction
 from .store.repos import ledger as repo
@@ -80,9 +80,7 @@ def record(
         has.discard("newSymbol")
     sent = {"ratio": ratio, "newSymbol": new_symbol, "basisShare": basis_share,
             "cashPerShare": cash_per_share, "newPrice": new_price}  # fmt: skip
-    for f, v in sent.items():
-        if v is not None and f not in has:
-            e.append(FieldError(f, "not-of-kind", f"A {WORDS[kind].lower()} doesn't have it."))
+    e += not_of_kind(sent, has)
     if kind == "merger":
         # Asked of every merger, so cash left out is never read as none (R3.11).
         if all_cash and not cash_per_share:

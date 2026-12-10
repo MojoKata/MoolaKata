@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .. import access, activity, budgets, clock, ids
 from ..access import Perms
 from ..budgets import plan, recurring
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..money import grouped
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
@@ -713,19 +713,32 @@ def _line_errors(s, b: Budget, ln, cats: dict, elsewhere: set, at: str = "") -> 
                 "Carried negative, or from next month's To Budget.",
             )
         )
-    if ln.target is not None and (not b.reserves or ln.cadence != "month" or ln.target <= 0):
-        errors.append(
-            FieldError(
-                f"{at}target",
-                "target-invalid",
-                "A monthly line in a budget with reserves, aiming above zero.",
-            )
+    # A reserve is a monthly line in a budget with reserves, its money held in one of the
+    # budget's accounts; a projection follows a savings category (S7.10, S7.1.2). Any other
+    # line sent one is refused at it (R3.11).
+    reserve = b.reserves and ln.cadence == "month"
+    savings = ln.categoryId in cats and cats[ln.categoryId].kind == "savings"
+    errors += [
+        FieldError(f"{at}{e.field}", e.code, e.message)
+        for e in not_of_kind(
+            {
+                "target": None if reserve else ln.target,
+                "heldInId": None if ln.target is not None else ln.heldInId,
+                "projectionId": None if savings else ln.projectionId,
+            }
         )
-    if ln.heldInId and ln.heldInId not in _budget_accounts(s, b, ln.fromMonth):
+    ]
+    if ln.target is not None and reserve and ln.target <= 0:
+        errors.append(FieldError(f"{at}target", "target-invalid", "Aiming above zero."))
+    if (
+        ln.heldInId
+        and ln.target is not None
+        and ln.heldInId not in _budget_accounts(s, b, ln.fromMonth)
+    ):
         errors.append(
             FieldError(f"{at}heldInId", "account-unknown", "One of the budget's accounts.")
         )
-    if ln.projectionId and not _projection_ok(s, b, ln.projectionId):
+    if ln.projectionId and savings and not _projection_ok(s, b, ln.projectionId):
         errors.append(FieldError(f"{at}projectionId", "projection-unknown", "Choose a projection."))
     return errors
 
@@ -874,7 +887,7 @@ def _values(body: LineIn) -> dict:
         "overspend": body.overspend,
         "projectionId": body.projectionId,
         "target": body.target,
-        "heldInId": body.heldInId if body.target is not None else None,
+        "heldInId": body.heldInId,
     }
 
 

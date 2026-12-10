@@ -501,8 +501,9 @@ def test_a_relationship_is_added_by_one_in_it_or_an_admin_and_changed_by_either_
 
 
 def test_only_a_family_keeps_a_label_trimmed_and_a_blank_one_is_none(two):
-    """S10.10.4: a family relationship takes a label of its own (*Godmother*), kept without
-    the spaces around it, none when blank or not given; the other relations have none."""
+    """S10.10.4, R3.11: a family relationship takes a label of its own (*Godmother*), kept
+    without the spaces around it, none when blank or not given; the other relations have none,
+    and one sent with them is refused at it, never taken and dropped."""
     jane, _ = two
     a = me(jane)
     ids = [add(jane, n)["id"] for n in ("Abe Doe", "Bea Doe", "Cy Doe", "Di Doe")]
@@ -510,9 +511,12 @@ def test_only_a_family_keeps_a_label_trimmed_and_a_blank_one_is_none(two):
         relate(jane, a, ids[0], "family", label="  Godmother "),
         relate(jane, a, ids[1], "family", label="   "),
         relate(jane, a, ids[2], "family"),
-        relate(jane, a, ids[3], "friend", label="Pal"),
+        relate(jane, a, ids[3], "friend", label=None),
     ]
     assert [x["label"] for x in made] == ["Godmother", None, None, None]
+    for relation in ("friend", "spouse", "child", "colleague", "couple"):
+        r = make(jane, "Rltn", person1Id=a, person2Id=ids[3], relation=relation, label="Pal")
+        assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("label", "not-of-kind")]
 
 
 def test_a_relationship_is_entered_once_per_pair_relation_and_start(two):

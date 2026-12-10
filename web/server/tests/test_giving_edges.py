@@ -768,7 +768,8 @@ def test_a_plan_takes_any_target_and_typed_income_more_than_zero(jane):
     from the least above it: 1 is taken."""
     p = saved(_new_plan(jane, year=2026, percent="1", incomeBasis="gross", income="1"))
     assert (p["percent"], p["income"]) == ("1.00", "1.00")
-    p = saved(change(jane, "GvPln", p, targetKind="amount", amount="1"))
+    # An amount's plan has no percentage: switched, the change clears it (R3.11).
+    p = saved(change(jane, "GvPln", p, targetKind="amount", amount="1", percent=None))
     assert (p["targetKind"], p["amount"]) == ("amount", "1.00")
 
 
@@ -1129,7 +1130,7 @@ def test_a_gift_of_shares_to_an_organisation_names_no_fund(jane):
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organisationId=food["id"],
              dafAccountId=fund["id"], fromAccountId=brk["id"], lotId=lot["lotId"],
              quantity="2", amount="600")  # fmt: skip
-    refused(r, "dafAccountId", "not-of-kind", "This type of donation doesn't have it.")
+    refused(r, "dafAccountId", "not-of-kind", "Not a field of the kind chosen.")
 
 
 # ---- What recording a donation takes and makes (S7.9.1, S7.9.2, S7.9.3, R3.11) ----
@@ -1250,7 +1251,7 @@ def test_only_a_grant_says_whether_it_was_paid(jane):
     food = org(jane, "Food Bank")
     r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
              amount="50", granted=True)  # fmt: skip
-    refused(r, "granted", "not-of-kind", "This type of donation doesn't have it.")
+    refused(r, "granted", "not-of-kind", "Not a field of the kind chosen.")
 
 
 @pytest.mark.parametrize(
@@ -1278,7 +1279,7 @@ def test_a_field_a_donations_type_doesnt_have_is_refused_at_it(jane, kind, field
             "quantity": "2", "description": "A sofa"}[field]  # fmt: skip
     r = make(jane, "Dnatn", date="2026-04-01", kind=kind, amount="50",
              **{**own, field: sent})  # fmt: skip
-    refused(r, field, "not-of-kind", "This type of donation doesn't have it.")
+    refused(r, field, "not-of-kind", "Not a field of the kind chosen.")
     assert [e["field"] for e in r.json()["errors"]] == [field]
 
 
@@ -1293,5 +1294,63 @@ def test_goods_and_a_grant_name_no_account_they_were_paid_from(jane, kind):
     own = {"description": "A sofa"} if kind == "goods" else {"dafAccountId": fund["id"]}
     r = make(jane, "Dnatn", date="2026-04-01", kind=kind, organisationId=food["id"],
              fromAccountId=bank["id"], amount="300", **own)  # fmt: skip
-    refused(r, "fromAccountId", "not-of-kind", "This type of donation doesn't have it.")
+    refused(r, "fromAccountId", "not-of-kind", "Not a field of the kind chosen.")
     assert jane.get(f"/ui/api/transactions?account={bank['id']}").json()["items"] == []
+
+
+@pytest.mark.parametrize("kind", ["goods", "securities", "qcd", "daf-contribution", "daf-grant"])
+def test_a_transaction_recorded_elsewhere_is_cash_given_alone(jane, kind):
+    """R3.11 (GH #755): a transaction recorded elsewhere is recorded as cash given (S7.3.1):
+    sent with any other type, it is refused at it, never taken and dropped."""
+    food = org(jane, "Food Bank")
+    bank = new_account(jane, name="Checking")
+    fund = new_account(jane, name="Giving fund", type="daf")
+    t = add(jane, bank["id"], "-75.00", "2026-04-01")
+    own = {"organisationId": food["id"]} if kind != "daf-contribution" else {}
+    if kind.startswith("daf-"):
+        own["dafAccountId"] = fund["id"]
+    if kind == "goods":
+        own["description"] = "A sofa"
+    r = make(jane, "Dnatn", date="2026-04-01", kind=kind, amount="75", transactionId=t["id"],
+             **own)  # fmt: skip
+    assert ("transactionId", "not-of-kind") in [
+        (e["field"], e["code"]) for e in r.json()["errors"]
+    ], r.text
+
+
+def test_cash_from_a_transaction_names_no_account_it_was_paid_from(jane):
+    """R3.11: cash recorded from a transaction is paid as that transaction was (S7.3.1): an
+    account sent with it is refused at it, and nothing more is drawn."""
+    food = org(jane, "Food Bank")
+    bank = new_account(jane, name="Checking")
+    t = add(jane, bank["id"], "-75.00", "2026-04-01")
+    r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+             transactionId=t["id"], fromAccountId=bank["id"])  # fmt: skip
+    refused(r, "fromAccountId", "not-of-kind", "Not a field of the kind chosen.")
+    assert len(jane.get(f"/ui/api/transactions?account={bank['id']}").json()["items"]) == 1
+
+
+@pytest.mark.parametrize("amount", ["0", "-5"])
+def test_an_amount_typed_with_a_transaction_is_more_than_zero(jane, amount):
+    """R3.11: a transaction recorded gives its own amount when none is typed; one typed is
+    more than zero, never read as the transaction's."""
+    food = org(jane, "Food Bank")
+    bank = new_account(jane, name="Checking")
+    t = add(jane, bank["id"], "-75.00", "2026-04-01")
+    r = make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+             transactionId=t["id"], amount=amount)  # fmt: skip
+    refused(r, "amount", "amount-invalid", "More than zero.")
+    given = make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+                 transactionId=t["id"])  # fmt: skip
+    assert given.status_code == 200, given.text
+    assert given.json()["amount"] in ("75.00", 75)
+
+
+def test_shares_given_at_a_typed_value_of_nothing_are_refused_at_it(jane):
+    """R3.11: shares from a lot give their market value when none is typed; one typed is more
+    than zero, never taken as a gift of nothing."""
+    food = org(jane, "Food Bank")
+    brk, _, lot = _bought(jane)
+    r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organisationId=food["id"],
+             fromAccountId=brk["id"], lotId=lot["lotId"], quantity="1", amount="0")  # fmt: skip
+    refused(r, "amount", "amount-invalid", "More than zero.")

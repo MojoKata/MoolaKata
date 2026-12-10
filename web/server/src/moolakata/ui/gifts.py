@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, gifts, people, receipts, webaddress
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
@@ -815,15 +815,9 @@ def _plan_values(s, body: PlanRecord) -> dict:
         if body.year is not None and not 1900 <= body.year <= last:
             e.append(FieldError("year", "year-invalid", f"A year from 1900 to {last}."))
     # What the occasion doesn't have is refused at it, never taken and dropped (R3.11).
-    others = {
-        "holiday": ("name", "month", "day", "year"),
-        "custom": ("holiday",),
-    }.get(kind, ("holiday", "name", "month", "day", "year"))
-    e += [
-        FieldError(f, "not-of-kind", "This occasion doesn't have it.")
-        for f in others
-        if getattr(body, f) not in (None, "")
-    ]
+    has = {"holiday": ("holiday",), "custom": ("name", "month", "day", "year")}.get(kind, ())
+    own = ("holiday", "name", "month", "day", "year")
+    e += not_of_kind({f: getattr(body, f) for f in own}, has)
     if not 0 <= body.leadDays <= 120:
         e.append(FieldError("leadDays", "lead-invalid", "0 to 120 days."))
     refuse_all(e)
@@ -1338,24 +1332,22 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     # (S7.8.2).
     if body.status not in gifts.STATUSES:
         pass
-    elif body.status == "idea" and body.occasionYear is not None:
-        e.append(FieldError("occasionYear", "not-of-kind", "An idea has no year: plan it."))
-    elif body.status != "idea" and body.occasionYear is None:
+    elif body.status == "idea":
+        e += not_of_kind({"occasionYear": body.occasionYear})
+    elif body.occasionYear is None:
         e.append(FieldError("occasionYear", "year-missing", "The year it is for."))
     elif body.occasionYear is not None and not 1900 <= body.occasionYear <= last:
         e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
-    if body.thankYou and body.status != "received":
-        e.append(FieldError("thankYou", "not-of-kind", "Only a gift received has a thank-you."))
-    if body.status != "received" and body.receivers:
-        e.append(FieldError("receivers", "not-of-kind", "Only a gift received has receivers."))
+    if body.status != "received":
+        # Only a gift received has a thank-you and receivers (S7.8.2).
+        e += not_of_kind({"thankYou": body.thankYou or None, "receivers": body.receivers})
     link = (body.link or "").strip()
     if link and (why := webaddress.why_not(link)):
         e.append(FieldError("link", "link-invalid", why))
     if body.planId:
         # Within a plan: for its receivers, its occasion the plan's, never received (S7.8.1).
         x = _plan_for_gift(ctx, body.planId)
-        if body.occasion or body.occasionName:
-            e.append(FieldError("occasion", "not-of-kind", "Its occasion is the plan's."))
+        e += not_of_kind({"occasion": body.occasion, "occasionName": body.occasionName})
         if body.status == "received":
             e.append(FieldError("status", "received-direct", "A gift received is a direct one."))
         others = [p for p in body.people if p not in x.receivers]
@@ -1372,8 +1364,8 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     else:
         if body.occasion and (why := _occasion_ok(body)):
             e.append(FieldError("occasion", "occasion-invalid", why))
-        if body.occasionName and body.occasion != "custom":
-            e.append(FieldError("occasionName", "not-of-kind", "Only a named occasion has one."))
+        if body.occasion != "custom":
+            e += not_of_kind({"occasionName": body.occasionName})
     refuse_all(e)
     # Moving it: only its maker takes it out of its plan (S7.8.1).
     if g is not None and g.planId and body.planId != g.planId and g.ownerId != c.id:

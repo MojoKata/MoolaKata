@@ -8,7 +8,7 @@ from pydantic import create_model
 from sqlalchemy import false, select
 
 from .. import access, activity, ids, sharing
-from ..errors import Problem, refuse
+from ..errors import Problem, not_of_kind, refuse, refuse_all
 from ..store import scoping
 from ..store.entities.sharing import SHARE_ENTITIES, CountedAccount, ItemShare
 from ..store.entities.users import Group, User, UserGroup
@@ -308,7 +308,7 @@ def _grantee(s, c: Caller, body: ShareFields):
         return s.get(User, u.id)
     g = s.execute(
         scoping.unscoped(
-            select(Group.id, Group.deletedAt, Group.active, Group.name).where(
+            select(Group.id, Group.deletedAt, Group.active, Group.name, Group.builtIn).where(
                 Group.id == body.groupId
             ),
             "the group a share is for",
@@ -316,9 +316,19 @@ def _grantee(s, c: Caller, body: ShareFields):
     ).first()
     if g is None or g.deletedAt is not None:
         raise refuse("groupId", "group-unknown", "Choose a group.")
+    if g.builtIn == "admins":
+        # Admins is never a grantee (S10.4): an admin's reach comes from being one.
+        raise refuse("groupId", "group-admins", "Nothing is shared with Admins.")
     if not g.active:
         raise refuse("groupId", "group-inactive", f"{g.name} is not active and can't be added.")
     return s.get(Group, g.id)
+
+
+def _receipts_for(body: ShareFields, grantee) -> None:
+    """Include receipts is a linked server's person's (S11.5.1): sent with a grant to a local
+    user or a group, refused at it (R3.11)."""
+    if not (isinstance(grantee, User) and grantee.linkId):
+        refuse_all(not_of_kind({"includeReceipts": body.includeReceipts or None}))
 
 
 def _reaches(ctx, grantee) -> None:
@@ -379,6 +389,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
             "It is shared with them: change what it allows.",
             409,
         )
+    _receipts_for(body, grantee)
     _reaches(ctx, grantee)
     row = entity(
         id=record_id,
@@ -387,7 +398,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
         userId=body.userId,
         groupId=body.groupId,
         createdById=c.id,
-        includeReceipts=body.includeReceipts and bool(body.userId),
+        includeReceipts=body.includeReceipts,
     )
     s.add(row)
     s.flush()
@@ -419,9 +430,10 @@ def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
     if fixed:
         raise refuse(fixed[0], "share-fixed", "A grant stays with its item and its grantee.")
     grantee = _grantee(ctx.s, ctx.caller, body)
+    _receipts_for(body, grantee)
     if body.includeReceipts and not row.includeReceipts:
         _reaches(ctx, grantee)
-    row.includeReceipts = body.includeReceipts and bool(body.userId)
+    row.includeReceipts = body.includeReceipts
     if body.allow != was["allow"]:
         row.accessClassId = sharing.class_of(body.allow)
         _given(ctx, row, "changed", body.allow)

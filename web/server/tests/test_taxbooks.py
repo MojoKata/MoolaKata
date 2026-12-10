@@ -1596,8 +1596,6 @@ def test_a_filings_last_choices_and_blank_words_save_as_given(couple):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="mutation bug (#755): a place sent with a federal return "
-                   "is taken and dropped, not refused (R3.11)")  # fmt: skip
 def test_a_place_sent_with_a_federal_return_is_refused_at_it(couple):
     # R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field; a
     # federal return has no state or locality (S8.15).
@@ -1606,6 +1604,36 @@ def test_a_place_sent_with_a_federal_return_is_refused_at_it(couple):
     r = make(jane, "Filng", bookId=b["id"], place="Utah")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("place", "not-of-kind")]
+
+
+@pytest.mark.parametrize("result", [None, "none"])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("resultAmount", "0"),
+        ("resultAmount", "120"),
+        ("resultTransactionId", "Txn_01m8ma166yeaaaaaaaaaaaaaaa"),
+    ],
+)
+def test_an_amount_sent_with_a_result_that_has_none_is_refused_at_it(couple, result, field, value):
+    # R3.11: a save sending a field its kind doesn't have is refused at that field; only a
+    # refund or an amount owed has an amount and its transaction (S8.15).
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    r = make(jane, "Filng", bookId=b["id"], dueDate="2027-04-15", resultKind=result,
+             **{field: value})  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "not-of-kind")]
+
+
+@pytest.mark.parametrize("result", ["refund", "owed"])
+def test_a_refund_or_an_amount_owed_keeps_its_amount(couple, result):
+    jane, _, a_id, _ = couple
+    b = book(jane, 2026, [a_id])
+    f = make(jane, "Filng", bookId=b["id"], dueDate="2027-04-15", resultKind=result,
+             resultAmount="120")  # fmt: skip
+    assert f.status_code == 200, f.text
+    assert (f.json()["resultKind"], f.json()["resultAmount"]) == (result, 120)
 
 
 def test_only_an_amended_federal_return_settles_the_edits_made_anyway_by_who_made_it(
@@ -1724,8 +1752,6 @@ def test_a_documents_filing_and_file_are_checked_and_kept_as_given(server, coupl
     assert tuple(doc[k] for k in keys) == (f["id"], bank["id"], None, None)
 
 
-@pytest.mark.xfail(strict=True, reason="mutation bug (#755): a filing sent with a received "
-                   "document is taken and dropped, not refused (R3.11)")  # fmt: skip
 def test_a_filing_sent_with_a_received_document_is_refused_at_it(couple):
     # R3.11 (GH #755): a save sending a field its kind doesn't have is refused at that field; a
     # received document belongs to no filing (S8.16).

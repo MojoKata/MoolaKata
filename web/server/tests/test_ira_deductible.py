@@ -22,9 +22,8 @@ def ann(server):
 
 
 SAID = {
-    "deductible-not-a-contribution": (
-        "Only a contribution to a traditional IRA is deductible or not."
-    ),
+    # Not a contribution to a traditional IRA, it has no mark (S8.6, R3.11).
+    "not-of-kind": "Not a field of the kind chosen.",
     "deductible-on-parts": "Split, each part is marked instead.",
 }
 
@@ -59,14 +58,14 @@ def test_a_mark_on_anything_but_ones_own_traditional_ira_contribution_is_refused
     acct = new_account(ann, name="Acct", type=type_)["id"]
     r = make(ann, "Txn", accountId=acct, date="2026-01-10", kind="deposit", amount="7000.00",
              deductible=True, **fields)  # fmt: skip
-    _refused(r, "deductible-not-a-contribution")
+    _refused(r, "not-of-kind")
 
 
 def test_a_withdrawal_from_an_ira_is_not_deductible_or_not(ann):
     ira = new_account(ann, name="IRA", type="ira")["id"]
     r = make(ann, "Txn", accountId=ira, date="2026-01-10", kind="withdrawal",
              amount="-100.00", deductible=False)  # fmt: skip
-    _refused(r, "deductible-not-a-contribution")
+    _refused(r, "not-of-kind")
 
 
 def test_a_split_contribution_is_marked_part_by_part(ann):
@@ -90,7 +89,7 @@ def test_a_part_of_a_checking_deposit_is_not_deductible_or_not(ann):
     parts = [{"amount": "60.00", "deductible": False}, {"amount": "40.00"}]
     r = make(ann, "Txn", accountId=bank, date="2026-01-10", kind="deposit", amount="100.00",
              splits=parts)  # fmt: skip
-    _refused(r, "deductible-not-a-contribution")
+    _refused(r, "not-of-kind")
 
 
 def test_a_contribution_moved_in_from_the_bank_is_marked(server, ann):
@@ -110,4 +109,4 @@ def test_money_moved_in_from_a_401k_is_a_rollover_not_deductible_or_not(ann):
     out = add(ann, plan, "-7000.00", "2026-01-10", kind="transfer")
     r = make(ann, "Txn", accountId=ira, date="2026-01-10", kind="transfer", amount="7000.00",
              transferWithId=out["id"], deductible=False)  # fmt: skip
-    _refused(r, "deductible-not-a-contribution")
+    _refused(r, "not-of-kind")

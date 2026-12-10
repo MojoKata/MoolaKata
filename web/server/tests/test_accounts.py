@@ -719,12 +719,12 @@ REFUSED_WORDS = {
             "statementIntervalDismissed",
             INTERVAL,
         ),
-        ("checking", {"withdrawalsAMonth": 6}, "withdrawalsAMonth", "limit-invalid"),
+        ("checking", {"withdrawalsAMonth": 6}, "withdrawalsAMonth", "not-of-kind"),
         ("savings", {"withdrawalsAMonth": 0}, "withdrawalsAMonth", "limit-invalid"),
         ("savings", {"withdrawalsAMonth": 100}, "withdrawalsAMonth", "limit-invalid"),
         ("savings", {"withdrawalsAMonth": 99}, None, None),
         ("money-market", {"withdrawalsAMonth": 1}, None, None),
-        ("checking", {"hsaCoverage": "self"}, "hsaCoverage", "coverage-invalid"),
+        ("checking", {"hsaCoverage": "self"}, "hsaCoverage", "not-of-kind"),
         ("hsa", {"hsaCoverage": "both"}, "hsaCoverage", "coverage-invalid"),
         ("hsa", {"hsaCoverage": "family"}, None, None),
         ("checking", {"type": "savings"}, "type", "type-fixed"),
@@ -753,7 +753,7 @@ def test_an_accounts_settings_are_refused_on_their_own_field(server, kind, field
         return
     assert r.status_code == 422, r.text
     refused = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert refused == [(field, code, REFUSED_WORDS[field])]
+    assert refused == [(field, code, W if code == "not-of-kind" else REFUSED_WORDS[field])]
 
 
 def logged(server, account_id: str) -> list[tuple]:
@@ -951,7 +951,11 @@ def test_a_statement_counts_and_reconciles_its_accounts_ticked_transactions_to_i
 
 
 # Each refusal of a transaction's fields, in its own words (R3.7).
+# What every field its record's kind doesn't have is refused in (R3.11).
+W = "Not a field of the kind chosen."
+
 TXN_REFUSED_WORDS = {
+    "not-of-kind": W,
     "kind-invalid": "Choose a kind of transaction.",
     "note-required": "Say why the balance is adjusted.",
     "corporate-kind": "Record it as a corporate action on Positions.",
@@ -1000,7 +1004,8 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
             "fees",
             "fees-invalid",
         ),
-        ("checking", {"fees": "-0.01"}, "fees", "fees-invalid"),
+        ("brokerage", {**TRADE, "symbol": "VTI", "fees": "-0.01"}, "fees", "fees-invalid"),
+        ("checking", {"fees": "0"}, "fees", "not-of-kind"),
         (
             "checking",
             {"kind": "deposit", "amount": "10.00", "reimbursable": "5.00"},
@@ -1011,8 +1016,9 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
         ("checking", {"reimbursable": "10.01"}, "reimbursable", "reimbursable-invalid"),
         ("checking", {"reimbursable": "10.00"}, None, None),
         ("checking", {"reimbursable": "1.00"}, None, None),
-        ("checking", {"owedBy": "x" * 81}, "owedBy", "owed-by-too-long"),
-        ("checking", {"owedBy": "x" * 80}, None, None),
+        ("checking", {"reimbursable": "1.00", "owedBy": "x" * 81}, "owedBy", "owed-by-too-long"),
+        ("checking", {"reimbursable": "1.00", "owedBy": "x" * 80}, None, None),
+        ("checking", {"owedBy": "Acme"}, "owedBy", "not-of-kind"),
         ("checking", {"payee": "x" * 201}, "payee", "payee-too-long"),
         ("checking", {"payee": "x" * 200}, None, None),
         (
@@ -1415,7 +1421,10 @@ def test_every_kind_in_an_account_of_every_group_is_taken_or_refused_by_its_rule
             f = {"accountId": aid, "date": "2026-09-01", "amount": "-10.00", "kind": kind,
                  "memo": "why"}  # fmt: skip
             if kind in HOLDING_KINDS or kind in ("dividend", "capital-gain"):
-                f |= {"symbol": "VTI", "quantity": "1", "price": "10"}
+                f |= {"symbol": "VTI"}
+            if kind in tx.QUANTITY_KINDS:
+                # Shares and a price are a trade's (R3.11).
+                f |= {"quantity": "1", "price": "10"}
             if kind == "split":
                 f |= {"splitRatio": "2", "amount": "0.00"}
             if kind in ("buy-to-open", "sell-to-open", "buy-to-close", "sell-to-close"):
@@ -1678,7 +1687,12 @@ def test_a_typed_reinvestment_changed_changes_its_dividend_which_keeps_its_figur
     assert r.status_code == 422, r.text
     assert [e["code"] for e in r.json()["errors"]] == ["made-by-an-action"]
     assert saved(change(c, "Txn", income, memo="SEP"))["memo"] == "SEP"
-    t = saved(change(c, "Txn", t, kind="buy"))
+    # A buy has no dividend type: switched, the change clears it, as the dialog does (R3.11).
+    r = change(c, "Txn", t, kind="buy")
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("dividendType", "not-of-kind")
+    ]
+    t = saved(change(c, "Txn", t, kind="buy", dividendType=None))
     assert [r[1] for r in _rows(c, a)] == ["deposit", "buy"]
     assert _cash(c, a) == "940.00"
     saved(change(c, "Txn", t, kind="reinvest"))
@@ -2022,7 +2036,7 @@ def test_an_account_is_made_with_every_field_sent_each_kept_or_refused(server):
             assert [e["field"] for e in r.json()["errors"]] == [field], field
     # An HSA's coverage on another type is refused, never kept on the wrong account.
     r = make(c, "Acct", type="checking", name="x", hsaCoverage="family")
-    assert [e["code"] for e in r.json()["errors"]] == ["coverage-invalid"]
+    assert [e["code"] for e in r.json()["errors"]] == ["not-of-kind"]
 
 
 def test_an_account_with_no_transactions_reads_no_change_over_30_days(server):

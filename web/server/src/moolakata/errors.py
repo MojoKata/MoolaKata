@@ -3,8 +3,10 @@ the log (S13.7.8). An error never carries a stack trace, SQL, a host path or a s
 
 import logging
 import secrets
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -98,11 +100,26 @@ REFUSED = {
     "list_type": "A list is needed.",
     "too_short": "Too few.",
     "too_long": "Too many.",
+    # A field the record's chosen kind doesn't have (R3.11), refused at it by the kind's own
+    # checks (`not_of_kind`).
+    "not-of-kind": "Not a field of the kind chosen.",
 }
 
 
 def refused_words(kind: str) -> str:
     return REFUSED.get(kind, "Not accepted.")
+
+
+def not_of_kind(sent: dict[str, Any], has: Collection[str] = ()) -> list[FieldError]:
+    """Each field in `sent` that isn't one of `has`, the fields the record's chosen kind has
+    (none: every one sent is another kind's), refused at it, never taken and dropped (R3.11).
+    A field left out, null, "" or an empty list isn't sent: an update's draft holds another
+    kind's fields so."""
+    return [
+        FieldError(f, "not-of-kind", REFUSED["not-of-kind"])
+        for f, v in sent.items()
+        if f not in has and v is not None and v != "" and v != []
+    ]
 
 
 def refuse_all(errors: list[FieldError]) -> None:

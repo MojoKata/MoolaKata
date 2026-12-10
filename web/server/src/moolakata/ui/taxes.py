@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, people, receipts
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..people import order
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
@@ -838,6 +838,21 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
         e.append(FieldError("sentBy", "sent-invalid", "E-file or paper."))
     if body.resultKind and body.resultKind not in ("refund", "owed", "none"):
         e.append(FieldError("resultKind", "result-invalid", "A refund, an amount owed, nothing."))
+    # A federal return has no state or locality; only a refund or an amount owed has an
+    # amount and the transaction it was paid or received in (S8.15). Sent, refused (R3.11).
+    e += not_of_kind(
+        {
+            "place": body.place if body.jurisdiction == "federal" else None,
+            **(
+                {}
+                if body.resultKind in ("refund", "owed")
+                else {
+                    "resultAmount": body.resultAmount,
+                    "resultTransactionId": body.resultTransactionId,
+                }
+            ),
+        }
+    )
     if body.progress in ("filed", "accepted") and not body.filedOn:
         e.append(FieldError("filedOn", "filed-on-missing", "The day it was filed."))
     # An extension is judged by its new due date, which is typed, never read from a blank
@@ -875,7 +890,7 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
         access.account(s, c.id, t.accountId)
     return {
         "jurisdiction": body.jurisdiction,
-        "place": place if body.jurisdiction != "federal" else None,
+        "place": place or None,
         "form": body.form.strip(),
         "amendsId": body.amendsId or None,
         "filingStatus": body.filingStatus or None,
@@ -930,6 +945,10 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
         e.append(FieldError("form", "form-missing", "Which document."))
     if body.direction == "filed" and not body.filingId:
         e.append(FieldError("filingId", "filing-missing", "The filing it belongs to."))
+    # A document filed is kept in a filing; one received, in the tax book (S8.16): a filing
+    # sent with it is refused at it (R3.11).
+    if body.direction == "received":
+        e += not_of_kind({"filingId": body.filingId})
     refuse_all(e)
     if body.filingId:
         f = s.get(Filing, body.filingId)
@@ -944,7 +963,7 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
         "form": body.form.strip(),
         "issuer": (body.issuer or "").strip() or None,
         "accountId": body.accountId or None,
-        "filingId": body.filingId if body.direction == "filed" else None,
+        "filingId": body.filingId,
         "receiptId": body.receiptId or None,
         "notes": body.notes or None,
     }

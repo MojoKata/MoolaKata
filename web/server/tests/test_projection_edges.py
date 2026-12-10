@@ -410,7 +410,8 @@ def test_an_until_age_of_0_is_taken(jane):
 )  # fmt: skip
 def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     """The API's convention (extra fields refused): a key the projection's goal type doesn't
-    read, unknown or another goal's, is refused at its field, never kept unread."""
+    read is refused at its field, never kept unread: another goal's as not of the goal chosen
+    (R3.11), one no goal reads as not of the record."""
     given = {
         "retirement": RETIRE,
         "savings": {"target": 1000, "date": "2030-01-01", **SPENT},
@@ -423,8 +424,12 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
     r = make(jane, "Prjct", name="Extra", goal=goal, builtOn=TYPED, inputs=inputs)
     assert r.status_code == 422, r.text
     extra = [e for e in r.json()["errors"] if e["field"] == f"inputs.{key}"]
-    assert extra and extra[0]["code"] == "invalid-extra-forbidden"
-    assert extra[0]["message"] == "Not a field of this record."
+    unknown = key in ("targetDate", "nonsense")
+    assert extra and (extra[0]["code"], extra[0]["message"]) == (
+        ("invalid-extra-forbidden", "Not a field of this record.")
+        if unknown
+        else ("not-of-kind", "Not a field of the kind chosen.")
+    )
 
 
 def test_a_retirement_age_is_whole_years(jane):
@@ -2856,7 +2861,7 @@ def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     assert got == [("inputs.people", BAD, "One person, or a couple.")]
 
 
-EXTRA = ("invalid-extra-forbidden", "Not a field of this record.")
+EXTRA = ("not-of-kind", "Not a field of the kind chosen.")
 
 
 @pytest.mark.parametrize(

@@ -235,12 +235,11 @@ def test_a_field_the_actions_kind_doesnt_have_is_refused_at_it(jane, kind, field
     """R3.11 (GH #755), S2.4: a ratio with a symbol change or an all-cash merger, a new
     share's price with anything but a merger paid in cash and shares, the basis share with
     anything but a spin-off, a new symbol with a split: each refused at its field, in the
-    kind's own words, never taken and dropped."""
+    words every field not of its record's kind has, never taken and dropped."""
     a, fb = _holding(jane)
     r = _action(jane, a, fb, kind, **fields, **extra)
-    word = {"symbol-change": "symbol change", "spin-off": "spin-off"}.get(kind, kind)
     [field] = extra
-    assert _refused(r) == [(field, "not-of-kind", f"A {word} doesn't have it.")]
+    assert _refused(r) == [(field, "not-of-kind", "Not a field of the kind chosen.")]
 
 
 def test_undoing_an_action_deletes_its_live_leg_and_no_other_row_pointing_at_it(server, jane):

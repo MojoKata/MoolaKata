@@ -67,6 +67,11 @@ def take(
         link = s.get(Link, link_id)
         peer, got = unb64(link.peerKey), link.gotSeq
     changes.verify(peer, change)
+    # A shared item comes with its kind: one without is refused before any of the change is
+    # kept, as any other field a change's shape asks for (R3.11, S11.9.5.3).
+    items = change.get("items") or []
+    if not all(isinstance(it, dict) and isinstance(it.get("kind"), str) for it in items):
+        raise changes.ChangeError(f"change {changes.seq_of(change)} has an item without its kind")
     if registry_only:
         _take_removals(srv, link_id, change)
         return set()
@@ -113,7 +118,7 @@ def take(
                     id=ids.new_id("LItem"),
                     linkId=link_id,
                     remoteId=it["id"],
-                    kind=str(it.get("kind") or "?")[:20],
+                    kind=it["kind"][:20],
                     ownerName=owner_name(it),
                     sharedAt=shared,
                     viewers=json.dumps([v for v in it.get("viewers") or [] if v in local]),

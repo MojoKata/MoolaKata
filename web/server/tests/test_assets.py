@@ -252,7 +252,7 @@ def test_a_gifts_held_from_day_is_kept_and_refused_off_a_gift_or_after_it(jane):
     refused_at = lambda r: {(e["field"], e["code"]) for e in r.json()["errors"]}  # noqa: E731
     r = make(jane, "Item", accountId=coll["id"], name="Cup", acquiredOn="2024-01-10",
              costBasis="1", heldFrom="2001-05-01")  # fmt: skip
-    assert r.status_code == 422 and refused_at(r) == {("heldFrom", "held-from-not-gift")}
+    assert r.status_code == 422 and refused_at(r) == {("heldFrom", "not-of-kind")}
     r = make(jane, "Item", accountId=coll["id"], name="Cup", acquiredOn="2024-01-10",
              costBasis="1", acquiredHow="gift", heldFrom="2024-01-11")  # fmt: skip
     assert r.status_code == 422 and refused_at(r) == {("heldFrom", "held-from-after")}
@@ -824,12 +824,13 @@ def test_an_items_form_is_refused_at_every_field_at_once(jane):
         ("costBasis", "amount-invalid", "Zero or more."),
         ("quantity", "quantity-invalid", "More than zero."),
         ("insuredValue", "amount-invalid", "Zero or more."),
-        ("closingCosts", "amount-invalid", "Zero or more."),
         ("metal", "metal-invalid", "Gold, silver, platinum or palladium."),
         ("unitWeight", "weight-invalid", "The weight of one unit."),
         ("weightUnit", "unit-invalid", "Troy ounces, grams or kilograms."),
         ("purity", "purity-invalid", "Such as .9999, .925 or 22k."),
         ("sellPremium", "premium-invalid", "Between −50% and 100%."),
+        # A property's closing costs, on metals: not of its kind (R3.11).
+        ("closingCosts", "not-of-kind", "Not a field of the kind chosen."),
     ]
 
 
@@ -853,7 +854,7 @@ PURITY = ("purity", "purity-invalid", "Such as .9999, .925 or 22k.")
         ({"acquiredOn": TODAY}, None),
         ({"acquiredHow": "gift"}, None),
         ({"acquiredHow": "inherited"}, None),
-        ({"costBasis": "0", "insuredValue": "0", "closingCosts": "0"}, None),
+        ({"costBasis": "0", "insuredValue": "0"}, None),
         ({"quantity": "0.0001"}, None),
         ({"valuation": "worth"}, VALUATION),
         ({**SPOT, "sellPremium": "-50"}, None),
@@ -869,9 +870,11 @@ PURITY = ("purity", "purity-invalid", "Such as .9999, .925 or 22k.")
         ({**DEPRECIATED, "depreciationRate": "0"}, RATE),
         ({**DEPRECIATED, "depreciationRate": "100"}, RATE),
         (DEPRECIATED, RATE),
-        # What spot and depreciation ask is asked of nothing else.
-        ({"metal": "tin", "unitWeight": "0", "sellPremium": "500",
-          "depreciationRate": "100"}, None),
+        # What spot and depreciation ask is asked of nothing else: sent with another
+        # valuation, each is refused as not of its kind, whatever it holds (R3.11).
+        ({"metal": "tin", "unitWeight": "0", "sellPremium": "500", "depreciationRate": "100"},
+         [(f, "not-of-kind", "Not a field of the kind chosen.")
+          for f in ("metal", "unitWeight", "sellPremium", "depreciationRate")]),
     ],
 )  # fmt: skip
 def test_an_item_on_a_bound_is_kept_and_past_it_refused(jane, kw, refused):
@@ -881,17 +884,18 @@ def test_an_item_on_a_bound_is_kept_and_past_it_refused(jane, kw, refused):
     if refused is None:
         assert r.status_code == 200, r.text
     else:
-        assert refusals(r) == [refused]
+        assert refusals(r) == (refused if isinstance(refused, list) else [refused])
 
 
 def test_an_item_keeps_its_words_trimmed_and_only_what_its_valuation_and_account_use(jane):
     coll = new_account(jane, name="Coll", type="collectables")
     every = {"name": "  Watch  ", "category": " Watch ", "description": "  ", "location": " Safe ",
              "serial": "", "condition": " Mint ", "policy": " P-1 ", "notes": "  as typed ",
-             "acquiredHow": "gift", "quantity": "2", "insuredValue": "50", "metal": "gold",
-             "unitWeight": "1", "weightUnit": "ozt", "purity": ".999", "sellPremium": "5",
-             "depreciationRate": "10", "address": " 1 Main St ", "closingCosts": "100",
+             "acquiredHow": "gift", "quantity": "2", "insuredValue": "50",
              "personalUse": True}  # fmt: skip
+    spot = {"metal": "gold", "unitWeight": "1", "weightUnit": "ozt", "purity": ".999",
+            "sellPremium": "5"}  # fmt: skip
+    home = {"address": " 1 Main St ", "closingCosts": "100"}
     keys = ("name", "category", "description", "location", "serial", "condition", "policy",
             "notes", "acquiredHow", "quantity", "insuredValue", "metal", "unitWeight",
             "weightUnit", "purity", "sellPremium", "depreciationRate", "address", "closingCosts",
@@ -913,21 +917,27 @@ def test_an_item_keeps_its_words_trimmed_and_only_what_its_valuation_and_account
         "category": None,
         "personalUse": False,
     }
-    assert kept(coll, valuation="depreciation") == {
+    assert kept(coll, valuation="depreciation", depreciationRate="10") == {
         **plain,
         "valuation": "depreciation",
         "depreciationRate": "10.00",
     }
-    assert kept(coll, valuation="spot") == {
+    assert kept(coll, valuation="spot", **spot) == {
         **plain, "valuation": "spot", "metal": "gold", "unitWeight": "1.0", "weightUnit": "ozt",
         "purity": "0.999", "sellPremium": "5.00",
     }  # fmt: skip
     homes = new_account(jane, name="Home", type="real-estate")
-    assert kept(homes) == {
+    assert kept(homes, **home) == {
         **plain,
         "address": "1 Main St",
         "closingCosts": "100.00",
     }
+    # What its valuation and account don't use is refused at each, never kept (R3.11).
+    r = make(jane, "Item", accountId=coll["id"], acquiredOn="2024-01-10", costBasis="1",
+             **every, **spot, depreciationRate="10", **home)  # fmt: skip
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        (f, "not-of-kind") for f in (*spot, "depreciationRate", *home)
+    ]
 
 
 def refused(r, status: int = 422) -> list[tuple[str | None, str, str]]:
@@ -1031,8 +1041,14 @@ def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(serv
     out = saved(edit(jane, "Item", path, soldOn="2024-01-10", proceeds=None, saleFees=None))
     assert out["sale"] == {"soldOn": "2024-01-10", "proceeds": "0.00", "fees": "0.00",
                            "gain": "-1000.00", "collectable": True, "deductible": True}  # fmt: skip
-    # Taken away, its amounts go with it and the item is held again.
-    out = saved(edit(jane, "Item", path, soldOn=None, proceeds="5", saleFees="5"))
+    # Taken away, its amounts go with it and the item is held again: sent without the day,
+    # they are a sale's no longer, refused at each (R3.11).
+    words = "Not a field of the kind chosen."
+    assert refused(edit(jane, "Item", path, soldOn=None, proceeds="5", saleFees="5")) == [
+        ("proceeds", "not-of-kind", words),
+        ("saleFees", "not-of-kind", words),
+    ]
+    out = saved(edit(jane, "Item", path, soldOn=None, proceeds=None, saleFees=None))
     assert out["sale"] is None and out["value"] == "1000.00"
     with server.db.read(unscoped="test") as s:
         it = s.get(Item, coin["id"])

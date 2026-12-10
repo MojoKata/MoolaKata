@@ -12,7 +12,7 @@ from sqlalchemy import false, func, select
 
 from .. import access, activity, clock, exactjson, valuation
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..ledger import expected, holdingcheck, reconcile
 from ..ledger import types as atypes
 from ..ledger.lots import long_term
@@ -297,6 +297,21 @@ def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError
         )
     if body.notes and len(body.notes) > 20000:
         errors.append(FieldError("notes", "notes-too-long", "Notes are up to 20,000 characters."))
+    # What only some types have, sent with another, is refused at it (R3.11): a savings
+    # account's withdrawal limit (S1.2), an HSA's coverage (S8.6), a self-custody wallet's keys
+    # and gap limit (S1.6.1).
+    has = {"withdrawalsAMonth"} if body.type in ("savings", "money-market") else set()
+    if body.type == "hsa":
+        has.add("hsaCoverage")
+    if body.type == "crypto-wallet":
+        has |= set(WALLET_FIELDS)
+    kinds = {
+        "withdrawalsAMonth": body.withdrawalsAMonth,
+        "hsaCoverage": body.hsaCoverage,
+        "walletKeys": body.walletKeys,
+        "gapLimit": None if body.gapLimit == 20 else body.gapLimit,
+    }
+    errors += not_of_kind({f: v for f, v in kinds.items() if new or f in sent}, has)
     if (body.openingBalance is None) != (body.openingDate is None) and (
         new or {"openingBalance", "openingDate"} & sent
     ):
@@ -538,9 +553,7 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
         a.keptBy = exactjson.dumps(body.keptBy)
         changed.append("keptBy")
     if "withdrawalsAMonth" in sent and a.withdrawalsAMonth != body.withdrawalsAMonth:
-        if body.withdrawalsAMonth is not None and (
-            a.type not in ("savings", "money-market") or not 1 <= body.withdrawalsAMonth <= 99
-        ):
+        if body.withdrawalsAMonth is not None and not 1 <= body.withdrawalsAMonth <= 99:
             raise refuse(
                 "withdrawalsAMonth",
                 "limit-invalid",
@@ -549,9 +562,7 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
         a.withdrawalsAMonth = body.withdrawalsAMonth
         changed.append("withdrawalsAMonth")
     if "hsaCoverage" in sent and a.hsaCoverage != body.hsaCoverage:
-        if body.hsaCoverage is not None and (
-            a.type != "hsa" or body.hsaCoverage not in ("self", "family")
-        ):
+        if body.hsaCoverage is not None and body.hsaCoverage not in ("self", "family"):
             raise refuse(
                 "hsaCoverage", "coverage-invalid", "An HSA's coverage: self-only or family."
             )

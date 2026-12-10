@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 
 from .. import activity, clock
 from ..connector import manage, sealed
-from ..errors import FieldError, Problem, refuse
+from ..errors import FieldError, Problem, not_of_kind, refuse, refused_words
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection
@@ -113,7 +113,16 @@ def _address_refused(address: str) -> str | None:
 def _check_settings(driver: str, settings: dict) -> dict:
     shape = SETTINGS[driver]
     out = {}
-    errors = []
+    # A setting the driver doesn't read is refused at it, never kept unread (R3.11): another
+    # driver's as not of the kind chosen, one no driver reads as not a field of the record.
+    known = set().union(*SETTINGS.values())
+    others = [k for k in settings if k not in shape]
+    errors = not_of_kind({f"settings.{k}": settings[k] for k in others if k in known})
+    errors += [
+        FieldError(f"settings.{k}", "invalid-extra-forbidden", refused_words("extra_forbidden"))
+        for k in others
+        if k not in known
+    ]
     for key, kind in shape.items():
         v = settings.get(key)
         if kind is int:  # an optional whole number of days

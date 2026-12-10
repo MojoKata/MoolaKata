@@ -463,6 +463,24 @@ def test_share_these_accounts_too_gives_a_group_what_each_member_cant_see():
     assert [(x.groupId, x.userId, x.accountIds) for x in got] == [("hh", None, ["a", "b", "c"])]
 
 
+def test_a_share_to_the_admins_group_is_refused_at_the_group(server):
+    """S10.4: Admins is never a grantee (GH #865): a share to it is refused at its field, in
+    MoolaKata's words."""
+    _, c = setup(server)
+    from sqlalchemy import select
+
+    from moolakata.store.entities.users import Group
+
+    with server.db.read(unscoped="test") as s:
+        admins = s.scalar(select(Group.id).where(Group.builtIn == "admins"))
+    a = new_account(c["jane"])
+    r = create(c["jane"], "AcShr", targetId=a["id"], allow="read", groupId=admins)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("groupId", "group-admins", "Nothing is shared with Admins.")
+    ]
+
+
 def test_the_share_dialog_offers_no_admins_group(server):
     """S10.4: the built-in Admins group is not among the groups the Share dialog offers
     (GH #840)."""
@@ -472,9 +490,6 @@ def test_the_share_dialog_offers_no_admins_group(server):
     assert "Admins" not in [g["name"] for g in v["groups"]]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="walk: Include receipts only on a linked server's person (#755)"
-)
 def test_include_receipts_on_a_share_to_a_local_user_or_a_group_is_refused_at_it(
     server, admin_client
 ):

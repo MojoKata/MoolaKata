@@ -170,9 +170,9 @@ def test_a_change_touches_only_its_own_links_items(server, fixed):
 
 
 def test_a_shared_item_is_kept_with_what_the_peer_sent_of_it_within_its_bounds(server, fixed):
-    """Link protocol §4.2: of each item its kind, up to 20 characters ("?" when none came),
-    when it was shared (the time it was taken when none came, or none that reads as a time),
-    and whether its receipts are shared with it (not unless it says so)."""
+    """Link protocol §4.2: of each item its kind, up to 20 characters, when it was shared (the
+    time it was taken when none came, or none that reads as a time), and whether its receipts
+    are shared with it (not unless it says so)."""
     link_id, src = _link(server)
     items = [
         {
@@ -183,7 +183,7 @@ def test_a_shared_item_is_kept_with_what_the_peer_sent_of_it_within_its_bounds(s
             "viewers": [],
             "includeReceipts": True,
         },
-        {"id": "bare"},
+        {"id": "bare", "kind": "person"},
         {"id": "long", "kind": "k" * 25, "sharedAt": "not a time", "includeReceipts": False},
     ]
     receive.take(server, link_id, src.change(1, items=items))
@@ -195,9 +195,21 @@ def test_a_shared_item_is_kept_with_what_the_peer_sent_of_it_within_its_bounds(s
     now = NOW.replace(tzinfo=None)
     assert kept == {
         "whole": ("account", dt.datetime(2026, 1, 5, 10), True),
-        "bare": ("?", now, False),
+        "bare": ("person", now, False),
         "long": ("k" * 20, now, False),
     }
+
+
+@pytest.mark.parametrize("item", [{"id": "bare"}, {"id": "odd", "kind": 7}, "r1"])
+def test_a_change_with_an_item_without_its_kind_is_refused_and_nothing_kept(server, fixed, item):
+    """R3.11, S11.9.5.3: an item comes with its kind; one without, or not one, refuses the
+    change before any of it is kept, never stored as a kind of none."""
+    link_id, src = _link(server)
+    whole = {"id": "whole", "kind": "account", "ownerName": "Kim Lee", "viewers": []}
+    with pytest.raises(changes.ChangeError, match="an item without its kind"):
+        receive.take(server, link_id, src.change(1, items=[whole, item]))
+    assert _items(server, link_id) == {}
+    assert _row(server, link_id).gotSeq == 0
 
 
 @pytest.mark.parametrize(

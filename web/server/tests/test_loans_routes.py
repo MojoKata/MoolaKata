@@ -398,7 +398,10 @@ def _points(**kw) -> UL.TermsIn:
                     **kw})  # fmt: skip
 
 
-NOT_FOR_LOAN = _refused("points", "points-not-for-loan", "Points belong to a mortgage.")
+NOT_FOR_LOAN = [
+    FieldError(f, "not-of-kind", "Not a field of the kind chosen.")
+    for f in ("points", "pointsPaidOn", "pointsPurpose")
+]
 NO_POINTS = _refused("points", "points-missing", "The points paid, or clear their day and purpose.")
 NONE_PAID = _refused("points", "amount-invalid", "More than zero.")
 NO_DAY = _refused("pointsPaidOn", "required", "The day they were paid.")
@@ -536,9 +539,7 @@ def test_a_split_payment_is_refused_a_budget_category(book):
     s, uid = book
     body = _body(budgetCounting="split", budgetCategoryId=_category(s).id)
     assert _terms_refused(s, uid, body) == _problem(
-        "budgetCategoryId",
-        "category-not-for-split",
-        "A category is named only when payments count whole.",
+        "budgetCategoryId", "not-of-kind", "Not a field of the kind chosen."
     )
     body = _body(budgetCounting="split", budgetCategoryId=None, **_parts(s))
     assert UL._terms(s, _caller(uid), _account(s, uid), body)["budgetCategoryId"] is None

@@ -3,6 +3,7 @@ the Dashboard's Plans card (S6.8) and Settings › Tax Tables (S16.11)."""
 
 import datetime as dt
 import json
+from collections.abc import Collection
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -13,7 +14,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, projections
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all, refused_words
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, refused_words
 from ..projections import assumptions, bitcoin, taxtables
 from ..store.entities.projections import AssumptionSet, Projection, ShownProjection, TaxFigure
 from ..store.entities.users import User
@@ -158,9 +159,12 @@ def _get(s, user_id: str, pid: str, need: str = "read") -> tuple[Projection, Per
 BUILT_ON = {"accounts": {"ids"}, "portfolio": {"id"}, "typed": {"amount", "allocation"}}
 
 
-def _extra(field: str) -> FieldError:
-    """A field the input's kind doesn't read, refused as the save refuses one its model doesn't
-    know, never kept unread (R3.11)."""
+def _extra(field: str, others: Collection[str] = ()) -> FieldError:
+    """A field the input's kind doesn't read, refused at it, never kept unread (R3.11): one of
+    `others`, the fields its other kinds read, as not of the kind chosen; any other as the save
+    refuses one its model doesn't know."""
+    if field.rsplit(".", 1)[-1] in others:
+        return not_of_kind({field: True})[0]
     return FieldError(field, "invalid-extra-forbidden", refused_words("extra_forbidden"))
 
 
@@ -181,7 +185,8 @@ def _check(
         if kind in BUILT_ON:
             # A field its kind doesn't have is refused at it, never kept unread (R3.11).
             errors += [
-                _extra(f"builtOn.{k}") for k in sorted(built.keys() - {"kind"} - BUILT_ON[kind])
+                _extra(f"builtOn.{k}", set().union(*BUILT_ON.values()))
+                for k in sorted(built.keys() - {"kind"} - BUILT_ON[kind])
             ]
         if kind not in BUILT_ON:
             errors.append(FieldError("builtOn", "built-on-invalid", "Choose what it is built on."))
@@ -458,7 +463,7 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         return
     if "date" in until:
         # A date names no one: whose age is read only beside an age (R3.11).
-        e += [_extra(f"{at}.{k}") for k in sorted(set(until) - {"date"})]
+        e += [_extra(f"{at}.{k}", allowed) for k in sorted(set(until) - {"date"})]
     year = clock.today().year
     if "age" in until:
         age = until["age"]
@@ -511,7 +516,7 @@ KEYS = {
 
 def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     unread = [k for k in inputs if goal in KEYS and k not in KEYS[goal]]
-    extra = [_extra(f"inputs.{k}") for k in unread]
+    extra = [_extra(f"inputs.{k}", set().union(*KEYS.values())) for k in unread]
     # Refused whole: what an unread key holds isn't judged too.
     inputs = {k: v for k, v in inputs.items() if k not in unread}
     e: list[FieldError] = []
@@ -537,7 +542,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
         e.append(FieldError("inputs.costBasis", "input-invalid", "Public, private or typed."))
     if basis in ("public", "private") and "cost" in inputs:
         # A shipped average reads no typed cost (R3.11).
-        e.append(_extra("inputs.cost"))
+        e.append(_extra("inputs.cost", {"cost"}))
     else:
         _num(inputs, "cost", 0, 1_000_000, e, "Zero or more.", asked=basis == "typed")
     # People that aren't a list are refused whole below, nothing in them read; each in a list
@@ -615,7 +620,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
         if w not in WITHDRAWALS:
             e.append(FieldError("inputs.withdrawal.method", "input-invalid", "Choose a rule."))
         else:
-            e += [_extra(f"inputs.withdrawal.{k}")
+            e += [_extra(f"inputs.withdrawal.{k}", set().union(*WITHDRAWALS.values()))
                   for k in sorted(withdrawal.keys() - {"method"} - WITHDRAWALS[w])]  # fmt: skip
         if w == "fixed":
             _num(inputs, "withdrawal.amount", 0, 10_000_000, e, "Zero or more.", asked=True)

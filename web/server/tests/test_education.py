@@ -410,3 +410,19 @@ def test_a_school_under_way_and_funded_needs_no_more_saving(server, jane):
     p = saved(change(jane, "Prjct", p, inputs={**p["inputs"], "firstYear": 2026}))
     a = p["result"]["answer"]
     assert a["funded"] == 100 and a["neededMonthly"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("date", "2026-09-02"), ("amount", "0"), ("amount", "1000"), ("fromAccountId", None)],
+)
+def test_a_deposit_tagged_as_it_is_refuses_a_new_ones_fields_at_each(server, jane, field, value):
+    """S1.8.2, R3.11: a deposit already there is tagged as it is, so the day, amount and
+    source of a new deposit sent with it are refused at each, never taken and dropped."""
+    acct, _, _ = plan(jane)
+    t = add(jane, acct["id"], "1000.00", "2026-09-01")
+    if field == "fromAccountId":
+        value = new_account(jane, name="Checking")["id"]
+    r = make(jane, "Cntrb", accountId=acct["id"], transactionId=t["id"], **{field: value})
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "not-of-kind")]

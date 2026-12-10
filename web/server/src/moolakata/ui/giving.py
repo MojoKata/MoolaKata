@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, giving, ids, receipts
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..ledger.lots import long_term as held_long
 from ..store.entities.accounts import (
     Account,
@@ -230,6 +230,17 @@ def _plan_checked(body: PlanIn) -> dict:
         e.append(FieldError("income", "income-missing", "The income, typed."))
     if body.dafCounted not in ("funded", "granted"):
         e.append(FieldError("dafCounted", "daf-invalid", "When funded, or when it grants."))
+    # A target is a percentage or an amount, never both; take-home income is the budget's
+    # (S7.9.1): what the plan doesn't read is refused at it (R3.11), the percentage when sent,
+    # not when it is the default an amount's plan leaves out.
+    sent_percent = "percent" in body.model_fields_set
+    e += not_of_kind(
+        {
+            "percent": body.percent if body.targetKind == "amount" and sent_percent else None,
+            "amount": body.amount if body.targetKind == "percent" else None,
+            "income": body.income if body.incomeBasis == "take-home" else None,
+        }
+    )
     refuse_all(e)
     return PlanIn.model_validate(body.model_dump(include=set(PlanIn.model_fields))).model_dump()
 
@@ -302,6 +313,9 @@ def _org_values(body: OrganisationIn) -> dict:
         e.append(FieldError("pledge", "amount-invalid", "Zero or more."))
     if body.pledge and body.pledgeEvery not in ("month", "year"):
         e.append(FieldError("pledgeEvery", "every-invalid", "A month or a year."))
+    if body.pledge is None:
+        # How often is a pledge's alone (R3.11).
+        e += not_of_kind({"pledgeEvery": body.pledgeEvery})
     refuse_all(e)
     return {
         "name": body.name.strip(),
@@ -560,11 +574,13 @@ def _shares_given(
 # The fields a kind of donation has beyond those every kind has (S7.9.3): a contribution goes
 # to no organisation yet; only it and a grant name a fund; goods are given, not paid for, and
 # a grant is paid by its fund; shares come from a lot, given or put into the fund; only goods
-# are described, and only a grant is paid later (S7.9.2).
+# are described, and only a grant is paid later (S7.9.2); a transaction recorded elsewhere is
+# recorded as cash given (S7.3.1).
 KIND_FIELDS = {
     "organisationId": ("cash", "goods", "securities", "qcd", "daf-grant"),
     "dafAccountId": ("daf-contribution", "daf-grant"),
     "fromAccountId": ("cash", "securities", "qcd", "daf-contribution"),
+    "transactionId": ("cash",),
     "lotId": ("securities", "daf-contribution"),
     "quantity": ("securities", "daf-contribution"),
     "description": ("goods",),
@@ -572,16 +588,15 @@ KIND_FIELDS = {
 }
 
 
-def _not_of_kind(body: DonationIn, kind: str) -> list[FieldError]:
-    """Each field sent that the donation's kind doesn't have: refused at it, never taken and
-    dropped (R3.11), when recorded and when changed."""
+def _not_of_kind(body: DonationIn, kind: str, fields=tuple(KIND_FIELDS)) -> list[FieldError]:
+    """Each of `fields` sent that the donation's kind doesn't have: refused at it, never taken
+    and dropped (R3.11), when recorded and when changed."""
     if kind not in giving.KINDS:
         return []
-    return [
-        FieldError(f, "not-of-kind", "This type of donation doesn't have it.")
-        for f, kinds in KIND_FIELDS.items()
-        if kind not in kinds and getattr(body, f) not in (None, "")
-    ]
+    return not_of_kind(
+        {f: getattr(body, f) for f in fields},
+        [f for f, kinds in KIND_FIELDS.items() if kind in kinds],
+    )
 
 
 def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
@@ -596,13 +611,17 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     # Appreciated shares come from a lot (S7.9.3): without one no shares are given.
     if body.kind == "securities" and not body.lotId:
         e.append(FieldError("lotId", "lot-missing", "The lot the shares come from."))
-    # Shares and a transaction recorded give their own amount; anything else is typed, and a
-    # blank is never read as $0 (R3.11).
-    if not body.lotId and not body.transactionId and (body.amount is None or body.amount <= 0):
+    # Shares and a transaction recorded give their own amount when it is left out; anything
+    # else is typed, a blank never read as $0, and one typed is more than zero (R3.11).
+    given = body.lotId or body.transactionId
+    if (body.amount is None and not given) or (body.amount is not None and body.amount <= 0):
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
         e.append(FieldError("description", "description-missing", "What was given."))
     e += _not_of_kind(body, body.kind)
+    # Cash recorded from a transaction is paid as that transaction was (S7.3.1).
+    if body.kind == "cash" and body.transactionId:
+        e += not_of_kind({"fromAccountId": body.fromAccountId})
     refuse_all(e)
     org = None
     owner = _adding_to(s, c, body.planId, body.date.year)
@@ -648,7 +667,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
             "A transaction in one of the plan owner's accounts you can change.",
         )
         values["transactionId"] = t.id
-        values["amount"] = body.amount or -t.amount
+        values["amount"] = -t.amount if body.amount is None else body.amount
         # An uncategorised one is filed under Giving; a split one keeps its parts (S7.3.1).
         if not t.categoryId and body.kind == "cash" and not _split(s, t.id):
             t.categoryId = _giving_category(s)
@@ -828,7 +847,8 @@ def _donation_update(ctx, d: Donation, body: DonationRecord) -> None:
         raise refuse(
             fixed[0], "donation-fixed", "Recorded, a donation changes only after the fact."
         )
-    refuse_all(_not_of_kind(body, d.kind))
+    # The rest is fixed, the transaction it made among it.
+    refuse_all(_not_of_kind(body, d.kind, [f for f in KIND_FIELDS if f in AFTER]))
     d.acknowledged = body.acknowledged
     if body.granted is not None:
         d.granted = body.granted

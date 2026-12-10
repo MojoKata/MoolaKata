@@ -23,7 +23,7 @@ from .. import (
     washes,
 )
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..ledger import lots
 from ..ledger import types as atypes
 from ..store import scoping
@@ -442,6 +442,26 @@ def newer_transactions(
 # Trades of shares or coins: each names what it trades and how much (S2.2, R3.11).
 QUANTITY_KINDS = ("buy", "sell", "reinvest", "transfer-in", "transfer-out", "reward")
 
+# The fields only some kinds have (S2.2, S2.5, S8.6): a trade's shares, price and fees; shares
+# moved in, their lots and basis; a dividend's type; money paid in, its contribution's year
+# and source. An option's contract is an option trade's, made with it (S3.2), and a split's
+# ratio a corporate action's (S2.4.1): no kind saved here has them.
+KIND_FIELDS = {
+    "quantity": QUANTITY_KINDS,
+    "price": QUANTITY_KINDS,
+    "fees": lots.FEE_KINDS,
+    "costBasis": ("transfer-in",),
+    "transferLots": ("transfer-in",),
+    "dividendType": ("dividend", "reinvest"),
+    "contributionYear": ("deposit", "transfer"),
+    "contributionSource": ("deposit", "transfer"),
+    "splitRatio": (),
+    "right": (),
+    "strike": (),
+    "expiry": (),
+    "multiplier": (),
+}
+
 
 def _check(
     s: Session,
@@ -451,11 +471,13 @@ def _check(
     fees_sent: bool = True,
     trade_sent: bool = True,
     kind_sent: bool = True,
+    sent: set[str] | None = None,
 ) -> list[FieldError]:
     """What's wrong with a transaction made or changed, as it would be: `fees_sent` when its
     fees or kind are typed (a change that leaves them keeps a trade imported without fees as
     it is), `trade_sent` when its kind or quantity is, `kind_sent` when its kind is (where a
-    kind may be, checked only when it is chosen)."""
+    kind may be, checked only when it is chosen); `sent` the fields a change sets, none for a
+    new one's every field."""
     errors = []
     investing = atypes.investing(account_type)
     if kind not in TXN_KINDS:
@@ -512,14 +534,13 @@ def _check(
         elif body.quantity < 0:
             # A count of shares: the kind says which way they go.
             errors.append(FieldError("quantity", "quantity-invalid", "More than none."))
-    if kind_sent and body.splitRatio is not None:
-        # Only a split has a ratio, and a split is a corporate action (S2.4.1).
-        errors.append(
-            FieldError(
-                "splitRatio",
-                "ratio-not-for-kind",
-                "Only a split has a ratio: record it as a corporate action.",
-            )
+    # A field its kind doesn't have is refused at it, never taken and dropped (R3.11); a
+    # change's when it sets it or the kind, so one an import gave stays while the kind does.
+    if kind in TXN_KINDS:
+        every = sent is None or "kind" in sent
+        errors += not_of_kind(
+            {f: getattr(body, f) for f in KIND_FIELDS if every or f in sent},
+            [f for f, kinds in KIND_FIELDS.items() if kind in kinds],
         )
     if kind == "foreign-tax" and body.amount is not None and body.amount > 0:
         errors.append(
@@ -562,6 +583,9 @@ def _check_reimbursable(body: TxnRecord | SplitRecord) -> list[FieldError]:
         )
     if body.owedBy is not None and len(body.owedBy) > 80:
         errors.append(FieldError("owedBy", "owed-by-too-long", "At most 80 characters."))
+    if r is None:
+        # Who owes it is spending's to be paid back (S2.9).
+        errors += not_of_kind({"owedBy": body.owedBy})
     return errors
 
 
@@ -871,6 +895,7 @@ def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) ->
             bool({"fees", "kind"} & sent),
             bool({"kind", "quantity"} & sent),
             kind_sent,
+            sent,
         )
     )
     changed = []
@@ -1279,11 +1304,7 @@ def _deductible_fits(s: Session, t: Transaction, parts: list[Split]) -> None:
         return
     a = s.get(Account, t.accountId)
     if a.type != "ira" or moves.classify(s, t, a) != "employee":
-        raise refuse(
-            "deductible",
-            "deductible-not-a-contribution",
-            "Only a contribution to a traditional IRA is deductible or not.",
-        )
+        refuse_all(not_of_kind({"deductible": True}))
     if parts and t.deductible is not None:
         raise refuse("deductible", "deductible-on-parts", "Split, each part is marked instead.")
 

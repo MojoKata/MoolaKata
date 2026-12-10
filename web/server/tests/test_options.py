@@ -960,6 +960,23 @@ def test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else(jane):
             ("instrumentId", "not-an-option", "That isn't an option.")], iid  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("symbol", "msft"), ("right", "call"), ("strike", "500"), ("expiry", "2026-12-18"),
+     ("multiplier", 100), ("costBasis", "10"), ("dividendType", "qualified")],
+)  # fmt: skip
+def test_a_contract_named_by_id_is_traded_as_it_is_its_terms_refused(jane, field, value):
+    """S3.2, R3.11: a trade in a contract named by its id takes its terms as they are, and an
+    option trade has nothing of another kind's: each sent is refused at it, never dropped."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    iid = saved(_trade(jane, brk))["instrumentId"]
+    named = {"symbol": None, "right": None, "strike": None, "expiry": None,
+             "kind": "buy-to-close", "instrumentId": iid, "amount": "-640.65"}  # fmt: skip
+    r = _trade(jane, brk, **{**named, field: value})
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [(field, "not-of-kind")]
+    assert saved(_trade(jane, brk, **named))["instrumentId"] == iid
+
+
 def test_an_option_trade_is_saved_with_its_contract_payee_and_who_made_it(server, jane):
     """Its payee the trade and contract unless typed, its fees none when there are none, the
     trade in the account's activity."""

@@ -292,7 +292,9 @@ def test_a_donor_advised_fund_counts_once(jane):
     v = jane.get("/ui/api/giving").json()
     assert v["given"] == "4000.00"
     assert v["funds"][0]["balance"] == "3000.00" and v["funds"][0]["granted"] == "1000.00"
-    saved(giving_plan(jane, 2026, targetKind="amount", amount="5000", dafCounted="granted"))
+    # An amount's target has no percentage: the change clears it (R3.11).
+    saved(giving_plan(jane, 2026, targetKind="amount", amount="5000", percent=None,
+                      dafCounted="granted"))  # fmt: skip
     assert jane.get("/ui/api/giving").json()["given"] == "1000.00"
 
 

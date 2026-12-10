@@ -11,7 +11,7 @@ from pydantic import BeforeValidator, WithJsonSchema
 from sqlalchemy import select
 
 from .. import access, activity, money, options, washes
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..ledger import types as atypes
 from ..said import said
 from ..store.entities.accounts import Account, CorporateAction, Instrument, Transaction
@@ -68,6 +68,12 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     multiplier = 100 if body.multiplier is None else body.multiplier
     if given is None and not 1 <= multiplier <= 10000:
         e.append(FieldError("multiplier", "multiplier-invalid", "Shares a contract: 100."))
+    # A contract named by its id is traded as it is, its terms not asked; what only another
+    # kind of transaction has is no option trade's (S3.2). Sent, each is refused (R3.11).
+    others = ("costBasis", "transferLots", "dividendType", "contributionYear",
+              "contributionSource", "splitRatio")  # fmt: skip
+    terms = ("symbol", "right", "strike", "expiry", "multiplier") if given is not None else ()
+    e += not_of_kind({f: getattr(body, f) for f in (*terms, *others)})
     refuse_all(e)
     # The save asked for write on the account before this ran (`save.may_create`).
     a, _ = access.account(s, c.id, body.accountId)

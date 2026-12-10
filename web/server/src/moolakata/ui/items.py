@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, assets, clock, loans, people, receipts, valuation
 from ..access import Perms
-from ..errors import FieldError, Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store import scoping
 from ..store.entities.accounts import Account, Loan
 from ..store.entities.assets import Improvement, Item, ItemValuation, ResidencePeriod
@@ -393,6 +393,11 @@ def _clean(v: str | None) -> str | None:
     return v or None
 
 
+# The fields only some items have (`_values`).
+KIND_FIELDS = ("heldFrom", "metal", "unitWeight", "weightUnit", "purity", "sellPremium",
+               "depreciationRate", "address", "closingCosts")  # fmt: skip
+
+
 def _values(body: ItemIn, account_type: str) -> dict:
     """The item's columns from the form, or every refusal at once."""
     e: list[FieldError] = []
@@ -404,9 +409,7 @@ def _values(body: ItemIn, account_type: str) -> dict:
     if body.acquiredOn > clock.today():
         e.append(FieldError("acquiredOn", "date-ahead", "Not after today."))
     # The giver's holding counts only for a gift, and began before it was given (S1.10.1).
-    if body.heldFrom is not None and body.acquiredHow != "gift":
-        e.append(FieldError("heldFrom", "held-from-not-gift", "Only for a gift."))
-    elif body.heldFrom is not None and body.heldFrom > body.acquiredOn:
+    if body.heldFrom is not None and body.acquiredHow == "gift" and body.heldFrom > body.acquiredOn:
         e.append(FieldError("heldFrom", "held-from-after", "On or before the day acquired."))
     if body.costBasis < 0:
         e.append(FieldError("costBasis", "amount-invalid", "Zero or more."))
@@ -414,7 +417,10 @@ def _values(body: ItemIn, account_type: str) -> dict:
         e.append(FieldError("quantity", "quantity-invalid", "More than zero."))
     if body.valuation not in VALUATIONS:
         e.append(FieldError("valuation", "valuation-invalid", "Spot, valuations or depreciation."))
-    for f in ("insuredValue", "closingCosts"):
+    # Closing costs are a property's (`has` below): another's are refused as not of its kind.
+    for f in (
+        ("insuredValue", "closingCosts") if account_type == "real-estate" else ("insuredValue",)
+    ):
         v = getattr(body, f)
         if v is not None and v < 0:
             e.append(FieldError(f, "amount-invalid", "Zero or more."))
@@ -439,8 +445,21 @@ def _values(body: ItemIn, account_type: str) -> dict:
         body.depreciationRate is not None and 0 < body.depreciationRate < 100
     ):
         e.append(FieldError("depreciationRate", "rate-invalid", "A yearly percentage."))
-    refuse_all(e)
+    # What its acquisition, valuation and account don't have is refused at it (R3.11): a
+    # giver's holding is a gift's (S1.10.1), a metal's weight and purity are valued at spot, a
+    # rate is a depreciation's (S1.10.2), an address and closing costs a property's.
     spot = body.valuation == "spot"
+    has = {"heldFrom"} if body.acquiredHow == "gift" else set()
+    if spot:
+        has |= {"metal", "unitWeight", "weightUnit", "purity", "sellPremium"}
+    if body.valuation == "depreciation":
+        has.add("depreciationRate")
+    if account_type == "real-estate":
+        has |= {"address", "closingCosts"}
+    sent = {f: getattr(body, f) for f in KIND_FIELDS}
+    sent["sellPremium"] = body.sellPremium or None  # 0 is no premium: what any item has
+    e += not_of_kind(sent, has)
+    refuse_all(e)
     return {
         "name": name,
         "category": _clean(body.category),
@@ -457,14 +476,14 @@ def _values(body: ItemIn, account_type: str) -> dict:
         "policy": _clean(body.policy),
         "notes": body.notes or None,
         "valuation": body.valuation,
-        "metal": body.metal if spot else None,
-        "unitWeight": body.unitWeight if spot else None,
-        "weightUnit": body.weightUnit if spot else None,
+        "metal": body.metal,
+        "unitWeight": body.unitWeight,
+        "weightUnit": body.weightUnit,
         "purity": purity,
-        "sellPremium": body.sellPremium if spot else Decimal(0),
-        "depreciationRate": body.depreciationRate if body.valuation == "depreciation" else None,
-        "address": _clean(body.address) if account_type == "real-estate" else None,
-        "closingCosts": body.closingCosts if account_type == "real-estate" else None,
+        "sellPremium": body.sellPremium,
+        "depreciationRate": body.depreciationRate,
+        "address": _clean(body.address),
+        "closingCosts": body.closingCosts,
         "personalUse": body.personalUse,
     }
 
@@ -575,6 +594,8 @@ def _sale_values(body: ItemRecord) -> dict:
     """Recorded, the gain or loss is realized and the item leaves the account's value from
     that day (S1.10.5); taken away, it is held again."""
     if body.soldOn is None:
+        # Proceeds and fees are a sale's (S1.10.5): sent with none, refused at them (R3.11).
+        refuse_all(not_of_kind({"proceeds": body.proceeds, "saleFees": body.saleFees}))
         return {"soldOn": None, "proceeds": None, "saleFees": None}
     proceeds, fees = body.proceeds or Decimal(0), body.saleFees or Decimal(0)
     if proceeds < 0 or fees < 0:

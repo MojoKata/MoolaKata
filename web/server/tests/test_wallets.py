@@ -247,16 +247,16 @@ def test_a_seed_phrase_or_private_key_is_refused_and_never_repeated(jane, caplog
 
 
 def test_only_a_wallet_holds_keys(jane):
-    """S1.6.1: keys sent for any other account are refused at its keys' field, in words the
-    user reads (R3.7)."""
+    """S1.6.1: keys sent for any other account are refused at its keys' field as not of its
+    type (R3.11), in words the user reads (R3.7)."""
     b = new_account(jane, name="Brokerage", type="brokerage")
     r = wallet(jane, b["id"], ZPUB)
     assert r.status_code == 422
     err = r.json()["errors"][0]
     assert (err["field"], err["code"], err["message"]) == (
         "walletKeys",
-        "not-a-wallet",
-        "Only a self-custody wallet holds keys and addresses.",
+        "not-of-kind",
+        "Not a field of the kind chosen.",
     )
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     r = wallet(jane, w["id"], ZPUB[:-1] + "a")
