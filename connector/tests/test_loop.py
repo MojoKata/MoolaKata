@@ -31,6 +31,7 @@ class MoolaKata(client.Transport):
         self.answer = answer or (lambda path, data: (200, {}))
         self.hello = lambda: (200, {"key": keys.b64(self.public)})
         self.cert = cert
+        self.ctype = "application/json"  # what every answer is sent as (protocol §1.4)
         self.calls: list[tuple[str, object, bytes]] = []  # path, what it carried, its key
         self.hellos = 0
 
@@ -39,7 +40,8 @@ class MoolaKata(client.Transport):
         if path.endswith("/hello"):
             self.hellos += 1
             status, out = self.hello()
-            return client.Answer(status, {}, json.dumps(out).encode(), self.cert)
+            typed = {"content-type": self.ctype}
+            return client.Answer(status, typed, json.dumps(out).encode(), self.cert)
         caller = keys.unb64(headers["MK-Conn-Key"])
         json_body = headers["Content-Type"] == "application/json"
         self.calls.append((path, json.loads(body) if json_body else body, caller))
@@ -56,7 +58,8 @@ class MoolaKata(client.Transport):
             headers["MK-Conn-Body-SHA256"],
         )
         sig = keys.b64(self.link.sign(signed))
-        return client.Answer(status, {"MK-Conn-Time": t, "MK-Conn-Signature": sig}, raw, self.cert)
+        signed_by = {"MK-Conn-Time": t, "MK-Conn-Signature": sig, "Content-Type": self.ctype}
+        return client.Answer(status, signed_by, raw, self.cert)
 
     def paths(self) -> list[str]:
         return [p for p, _, _ in self.calls]
@@ -257,6 +260,35 @@ def test_a_lock_that_lands_mid_round_collects_runs_and_posts_nothing(tmp_path):
     assert moola.paths() == ["/connector/v1/report"], "nothing taken, posted or reported after"
     core.unlock(phrase)
     assert core.vault.get("Conn_1") == {"token": "t"}, "the box waits for an unlocked report"
+
+
+def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
+    """Protocol §1.4: MoolaKata's answers are `application/json`, its parameters and case
+    aside; one of any other type, or of none, is no answer of MoolaKata's: a hello, or a
+    signed answer, whatever its body reads as."""
+    moola = MoolaKata(lambda path, data: (200, {"connections": []}))
+    core, _ = paired(tmp_path, moola)
+    server = client.Server(core.pairing, moola, moola.public)
+    key = Ed25519PrivateKey.generate()
+    for ctype in ("application/json", "Application/JSON; charset=utf-8"):
+        moola.ctype = ctype
+        assert client.hello(moola, ADDRESS)["key"] == keys.b64(moola.public)
+        assert server.call("/connector/v1/report", {}, key=key) == {"connections": []}
+    for ctype in ("text/html", "application/problem+json", ""):
+        moola.ctype = ctype
+        with pytest.raises(client.ServerError) as e:
+            client.hello(moola, ADDRESS)
+        assert (e.value.code, str(e.value)) == (
+            "not-moolakata",
+            f"{ADDRESS} doesn't answer as a MoolaKata server.",
+        )
+        with pytest.raises(client.ServerError) as e:
+            server.call("/connector/v1/report", {}, key=key)
+        assert (e.value.code, str(e.value), e.value.status) == (
+            "not-moolakata",
+            f"{ADDRESS} answered with a body that isn't JSON.",
+            200,
+        )
 
 
 def test_a_box_that_doesnt_open_here_is_named_and_files_nothing(tmp_path):
