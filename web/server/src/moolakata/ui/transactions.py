@@ -1365,8 +1365,20 @@ def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
     else:
         from .options import moved
 
-        t, _, _ = _make(ctx, body, record_id)
+        t, a, _ = _make(ctx, body, record_id)
         moved(ctx, t)
+        if t.kind == "adjustment":
+            # A difference accepted as an adjustment shows as such in Activity, with its note
+            # and never its amount (S1.11.4, R3.8).
+            activity.record(
+                ctx.s,
+                "account.balance-adjusted",
+                actor=ctx.caller.id,
+                subject_kind="account",
+                subject_id=a.id,
+                owner=a.ownerId,
+                detail={"note": (t.memo or "").strip()},
+            )
     ctx.notes.setdefault("transactions-made", set()).add(t.id)
     if body.leftOutOf:
         _set_left_out(ctx.s, ctx.caller, t, [], body.leftOutOf)

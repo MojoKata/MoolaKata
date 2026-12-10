@@ -377,6 +377,25 @@ def test_typed_balance_mismatch_and_adjustment(server):
     assert c.get(f"/ui/api/accounts/{a['id']}/reconcile").json()["checks"][-1]["ok"]
 
 
+def test_an_accepted_adjustment_is_in_activity_with_its_note_and_no_amount(server):
+    """S1.11.4: a difference accepted as a balance adjustment shows as such in Activity, by
+    whoever accepted it and with its note trimmed, its amount left out (R3.8); a transaction
+    of another kind made the same way is not an adjustment."""
+    jane = make_user(server, "jane").id
+    c = sign_in(server, "jane")
+    a = new_account(c, openingBalance="1000.00", openingDate="2026-08-31")
+    add(c, a["id"], "-20.00", "2026-09-05", payee="Cafe")
+    fix = {"accountId": a["id"], "date": "2026-09-10", "amount": "20.00", "kind": "adjustment",
+           "payee": "Balance adjustment"}  # fmt: skip
+    saved(create(c, "Txn", **fix, memo="  Bank fee refunded "))
+    adjusted = ("account.balance-adjusted", jane, "account", jane, {"note": "Bank fee refunded"})
+    assert logged(server, a["id"]) == [adjusted]
+    said = c.get("/ui/api/activity", params={"account": a["id"]}).json()["items"]
+    assert [x["text"] for x in said if x["kind"] == "account.balance-adjusted"] == [
+        "Jane adjusted the balance of Checking: Bank fee refunded"
+    ]
+
+
 def test_brokerage_ofx_makes_holdings(server):
     make_user(server, "jane")
     c = sign_in(server, "jane")

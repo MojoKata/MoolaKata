@@ -192,7 +192,7 @@
    (S10.1.10), and what it is about,
    to the people concerned (the owner, the receivers of any of the seven kinds, a gift plan's
    givers (S7.8.8), and admins for users, groups and links): shares given or taken away,
-   accounts created, closed or deleted, imports,
+   accounts created, closed or deleted, imports, balance adjustments with their notes (S1.11.4),
    rule changes, links made or ended, a written email opened (S10.2), changes to the
    categories (to every local user, S7.2.5), and who did each. What a user did through
    something else names that too: *Jane, via MoolaKata Connector (Jane's Schwab login)*, *Jane,

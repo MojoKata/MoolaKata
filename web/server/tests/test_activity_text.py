@@ -148,7 +148,8 @@ RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "finger
             "from": "Food", "to": "Groceries", "name": "Rent", "tool": "list_accounts",
             "why": "restart", "files": 1200, "key": "cd34", "receipts": 2, "secrets": 1,
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
-            "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]]}  # fmt: skip
+            "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
+            "note": "Bank fee refunded"}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))
@@ -208,3 +209,18 @@ def test_only_the_welcome_makes_the_master_key_so_only_its_making_has_words():
     the host has no command that makes one, so no words name a key made on the host."""
     assert "key.made-welcome" in TEXT
     assert "key.made" not in TEXT
+
+
+def test_a_balance_adjustment_names_its_note_and_never_its_amount():
+    """S1.11.4: a difference accepted as a balance adjustment shows in Activity with its note;
+    its amount is never named (R3.8)."""
+    got = _entry("account.balance-adjusted", actor="usr_jane", kind_of="account", about="acc_1",
+                 note="Bank fee refunded", amount="42.18")  # fmt: skip
+    assert got == "Jane adjusted the balance of Checking: Bank fee refunded"
+
+
+@pytest.mark.parametrize("kind", ["keys.reencrypt-cancelled", "loan.payment"])
+def test_entries_nothing_records_have_no_words(kind):
+    """A scheduled re-encryption is never cancelled (S15), and a loan payment is a transaction,
+    which is not an Activity entry (S10.8): neither kind has words (GH #884)."""
+    assert kind not in TEXT
