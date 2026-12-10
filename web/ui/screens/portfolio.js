@@ -154,7 +154,9 @@ function Performance({ p }) {
                     <td class="num">
                       <${Pct}
                         v=${r.periods[k]}
-                        why=${r.empty.includes(k) ? 'Nothing was invested in this period' : undefined}
+                        why=${r.empty.includes(k)
+                          ? 'Nothing was invested in this period'
+                          : undefined}
                       />
                     </td>
                   `
