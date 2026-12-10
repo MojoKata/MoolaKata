@@ -26809,6 +26809,10 @@
       "SyncOut": {
         "additionalProperties": false,
         "properties": {
+          "afterClosing": {
+            "title": "Afterclosing",
+            "type": "integer"
+          },
           "recorded": {
             "title": "Recorded",
             "type": "integer"
@@ -26819,6 +26823,7 @@
         },
         "required": [
           "recorded",
+          "afterClosing",
           "wallet"
         ],
         "title": "SyncOut",

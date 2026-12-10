@@ -116,7 +116,7 @@ def test_a_wallet_syncs_from_the_fake_esplora_through_the_server(server, mocks):
     assert r.status_code == 200, r.text
     wid = r.json()["id"]
     assert wallet(c, wid, TEST_ZPUB).status_code == 200
-    assert sync.sync_account(server, wid) == 3
+    assert sync.sync_account(server, wid).made == 3
     rows = c.get("/ui/api/transactions", params={"account": wid}).json()["items"]
     assert len(rows) >= 3
     from decimal import Decimal
@@ -150,5 +150,5 @@ def test_a_wallet_syncs_from_the_fake_node_through_the_server(server, mocks, kin
     server.guard.allow(["127.0.0.1"], {"bitcoin": ["127.0.0.1"]})
     wid = make(c, "Acct", name="Cold storage", type="crypto-wallet").json()["id"]
     assert wallet(c, wid, TEST_ZPUB).status_code == 200
-    assert sync.sync_account(server, wid) == 3
+    assert sync.sync_account(server, wid).made == 3
     assert c.get(f"/ui/api/accounts/{wid}/wallet").json()["used"] == 3

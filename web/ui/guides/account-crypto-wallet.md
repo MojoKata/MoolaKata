@@ -37,7 +37,8 @@ Reads the wallet from the explorer or node in Settings › Bitcoin now, rather t
 hourly check. Each confirmed transaction is recorded once: bitcoin received as a transfer in
 (enter its cost basis from the Transactions tab, or Taxes shows it as missing), and bitcoin sent
 as a transfer out, and its network fee as a sale of its own (below). A transfer out that was a sale
-or a payment can be changed to one.
+or a payment can be changed to one. A closed wallet records nothing dated after the day it
+closed: the check leaves it out and says how many.
 
 ## What is recorded
 

@@ -185,6 +185,7 @@ def current(s, a) -> dict:
 
 class SyncOut(Model):
     recorded: int  # transactions added
+    afterClosing: int  # dated after the wallet closed: left out (S1.2)
     wallet: WalletView
 
 
@@ -209,7 +210,7 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
     except SourceError as e:
         raise Problem(502, "source-failed", str(e)) from None
     with srv.db.read(user=c.id) as s:
-        return SyncOut(recorded=made, wallet=_view(s, a.id))
+        return SyncOut(recorded=made.made, afterClosing=made.afterClosing, wallet=_view(s, a.id))
 
 
 # ---- Bitcoin moved between the owner's accounts (S1.7.1) ----

@@ -441,6 +441,8 @@ def _split(s, txn_id: str) -> bool:
 
 
 def _txn(s, c: Caller, account_id: str, day, kind, amount, payee, **kw) -> Transaction:
+    # A closed account has no money moving after the day it closed (S1.2).
+    repo.within_open(s.get(Account, account_id), day)
     t = Transaction(
         id=ids.new_id("Txn"),
         accountId=account_id,

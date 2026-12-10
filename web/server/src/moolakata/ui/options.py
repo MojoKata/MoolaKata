@@ -361,7 +361,13 @@ def adjust_contracts(body: Adjustment, request: Request, c: Caller = Depends(cal
     moved = 0
     touched: set[str] = set()
     with server(request).db.tx(user=c.id) as s:
-        mine = [a for a, p in access.accounts(s, c.id) if p.writable and atypes.investing(a.type)]
+        # An account closed before the adjustment's day is passed by: nothing moves in it
+        # after it closed (S1.2).
+        mine = [
+            a
+            for a, p in access.accounts(s, c.id)
+            if p.writable and atypes.investing(a.type) and not repo.after_closing(a, body.date)
+        ]
         for i, x in enumerate(body.contracts):
             oc = options.contract_of(s, x.instrumentId)
             if oc is None:

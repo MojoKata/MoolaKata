@@ -5603,6 +5603,7 @@
 /**
  * @typedef {Object} SyncOut
  * @property {number} recorded
+ * @property {number} afterClosing
  * @property {WalletView} wallet
  */
 

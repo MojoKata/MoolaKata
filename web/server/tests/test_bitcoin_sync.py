@@ -146,7 +146,7 @@ def test_a_bitcoin_node_is_given_each_keys_descriptors_and_its_history_read(
     w = _wallet(jane, f"{ZPUB}\n{LONE}")
     node = Node()
     monkeypatch.setattr(sync, "source", lambda srv, s: node)
-    assert sync.sync_account(server, w) == 1
+    assert sync.sync_account(server, w).made == 1
     (name, wanted), *_ = node.imported
     with server.db.tx(unscoped="test") as s:
         assert name == s.get(Account, w).bitcoinNodeWallet, (
@@ -178,7 +178,7 @@ def test_a_read_extends_the_gap_at_most_ten_rounds(server, jane, monkeypatch):
     w = _wallet(jane, gap=1)  # one address more a round, so the rounds are quick
     src = Growing()
     monkeypatch.setattr(sync, "source", lambda srv, s: src)
-    assert sync.sync_account(server, w) == 0, "nothing confirmed"
+    assert sync.sync_account(server, w).made == 0, "nothing confirmed"
     assert src.asked == sync.ROUNDS
 
 
@@ -312,7 +312,7 @@ def test_each_address_counts_the_transactions_that_touched_it(server, jane, monk
     monkeypatch.setattr(
         sync, "source", lambda srv, s: Explorer(both, sources.Tx("b" * 64, None, 1, 0, {FIRST}))
     )
-    assert sync.sync_account(server, w) == 0, "nothing confirmed"
+    assert sync.sync_account(server, w).made == 0, "nothing confirmed"
     counts = {
         r["address"]: r["txCount"]
         for r in jane.get(f"/ui/api/accounts/{w}/wallet").json()["addresses"]
@@ -331,7 +331,7 @@ def test_a_read_proposes_the_coins_moved_between_the_owners_wallets(server, jane
     monkeypatch.setattr(
         sync, "source", lambda srv, s: Explorer(deep("a" * 64, T1, 10_000_000, 0, {FIRST}))
     )
-    assert sync.sync_account(server, cold) == 1
+    assert sync.sync_account(server, cold).made == 1
     [pair] = jane.get("/ui/api/transfers/bitcoin").json()["items"]
     assert (pair["fromAccount"], pair["toAccount"], pair["sats"]) == (
         "Hot wallet",
@@ -366,7 +366,7 @@ def test_the_first_coins_recorded_ask_for_bitcoins_price_history(
     monkeypatch.setattr(
         sync, "source", lambda srv, s: Explorer(deep("a" * 64, confirmed, 50_000, 0, {FIRST}))
     )
-    assert sync.sync_account(server, w) == (0 if confirmed is None else 1)
+    assert sync.sync_account(server, w).made == (0 if confirmed is None else 1)
     assert ran == asked
 
 
@@ -397,7 +397,7 @@ def test_the_first_coins_ask_for_a_refresh_though_a_price_was_typed_and_it_stays
     monkeypatch.setattr(
         sync, "source", lambda srv, s: Explorer(deep("a" * 64, T1, 50_000, 0, {FIRST}))
     )
-    assert sync.sync_account(server, w) == 1
+    assert sync.sync_account(server, w).made == 1
     assert ran == ["prices"]
     with server.db.read(unscoped="test") as s:
         p = valuation.prices(s, [btc.id], T1.date(), owner=me)[btc.id]
@@ -532,13 +532,13 @@ def test_a_fee_with_only_an_older_price_waits_for_its_own_days(server, jane):
         before = T1.date() - dt.timedelta(1)
         s.add(Price(instrumentId=btc.id, date=before, close=D("80000"), source="test"))
         s.flush()
-        assert sync.record(s, w, [paid]) == 1
-        assert sync.record(s, w, [paid]) == 0
+        assert sync.record(s, w, [paid]).made == 1
+        assert sync.record(s, w, [paid]).made == 0
     assert _fees(server, w) == {T1.date(): (D(0), None, D(0))}
     with server.db.tx(unscoped="test: the day's close, and the next read") as s:
         s.add(Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test"))
         s.flush()
-        assert sync.record(s, w, [paid]) == 0
+        assert sync.record(s, w, [paid]).made == 0
     assert _fees(server, w) == {T1.date(): (D("1.00"), D("100000"), D("-1.00"))}
 
 
@@ -632,5 +632,5 @@ def test_each_read_values_the_fees_that_waited(server, jane):
         btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
         s.add(Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test"))
         s.flush()
-        assert sync.record(s, w, [paid]) == 0
+        assert sync.record(s, w, [paid]).made == 0
     assert _fees(server, w) == {T1.date(): (D("1.00"), D("100000"), D("-1.00"))}

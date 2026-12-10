@@ -755,6 +755,26 @@ def _apply_import(
 OPTION_ENDS = ("expire", "assign", "exercise")
 
 
+def after_closing(account: Account, day: dt.date) -> bool:
+    """Whether a transaction dated `day` would move money in its account after the day the
+    account closed, which a closed account never has (S1.2)."""
+    return account.closedOn is not None and day > account.closedOn
+
+
+def closed_after(closed: dt.date) -> str:
+    """The words refusing a transaction dated after its account closed (S1.2)."""
+    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
+
+
+def within_open(account: Account, day: dt.date, field: str = "date") -> None:
+    """A transaction a path would make dated after its account closed, refused at `field` in
+    the transaction save's words (S1.2)."""
+    if after_closing(account, day):
+        from ...errors import refuse
+
+        raise refuse(field, "date-after-closing", closed_after(account.closedOn))
+
+
 def loan_start(s: Session, account: Account) -> dt.date | None:
     """The day a loan starts, before which it has no payment or draw (S1.9.3); None for an
     account that isn't a loan, or a loan without terms yet."""
@@ -845,6 +865,7 @@ def add_left_out(s: Session, account: Account, user_id: str, imp: Import, which:
         for n, i in enumerate(which):
             if start is not None and kept[i].date < start:
                 raise refuse(f"rows.{n}", "date-before-loan", _before_start(kept[i].amount, start))
+            within_open(account, kept[i].date, f"rows.{n}")
         added = []
         for i in which:
             x = kept[i]

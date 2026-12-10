@@ -8,6 +8,7 @@ deleted. Nothing is sent to the explorer or node but the addresses or the public
 import datetime as dt
 import logging
 from decimal import Decimal
+from typing import NamedTuple
 
 from sqlalchemy import false, select
 
@@ -90,8 +91,15 @@ def _scan(src, account_id: str, s) -> tuple[list[sources.Tx], set[str]]:
     return txs, {a for t in txs for a in t.addresses}
 
 
-def sync_account(server, account_id: str) -> int:
-    """Read one wallet now; returns the transactions recorded. Raises SourceError."""
+class Recorded(NamedTuple):
+    """What a read recorded, and what it left out as dated after the wallet closed (S1.2)."""
+
+    made: int
+    afterClosing: int
+
+
+def sync_account(server, account_id: str) -> Recorded:
+    """Read one wallet now; returns what it recorded. Raises SourceError."""
     with server.db.read(unscoped="bitcoin.sync: sync account") as s:
         if not chosen(s):
             raise SourceError("no wallet is read until an admin saves Settings › Bitcoin")
@@ -124,7 +132,7 @@ def sync_account(server, account_id: str) -> int:
 
         btcmatch.propose(s, a.ownerId)
         unpriced = (
-            made
+            made.made
             and not s.scalars(
                 select(Price.instrumentId)
                 .join(Instrument, Instrument.id == Price.instrumentId)
@@ -204,10 +212,11 @@ def revalue_fees(s, account_id: str) -> None:
         cash.amount = -value
 
 
-def record(s, account_id: str, txs: list[sources.Tx]) -> int:
+def record(s, account_id: str, txs: list[sources.Tx]) -> Recorded:
     """Each transaction of the read deep enough recorded once, by its txid (S1.6.2.6), dated by
     its moment in the time zone in effect for its owner then (S1.6.2.6.1); a moment kept for
-    those recorded without one, and fees valued that waited."""
+    those recorded without one, and fees valued that waited. One dated after the wallet closed
+    is left out and counted: a closed account has no money moving after then (S1.2)."""
     a = s.get(Account, account_id)
     have = set(
         s.scalars(
@@ -218,12 +227,15 @@ def record(s, account_id: str, txs: list[sources.Tx]) -> int:
     )
     zones = user_zones.Bitcoin(s, a.ownerId)
     btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
-    made = 0
+    made = late = 0
     for t in sorted(txs, key=lambda x: x.confirmedAt or dt.datetime.max.replace(tzinfo=dt.UTC)):
         if t.confirmedAt is None or not t.net or f"btc:{t.txid}" in have:
             continue
         if t.confirmations is None or t.confirmations < CONFIRMATIONS:
             continue  # waits until a read says it is deep enough (R3.11)
+        if repo.after_closing(a, zones.day(t.confirmedAt)):
+            late += 1
+            continue
         sent = t.net < 0
         # Sent: what left for others; the fee is a sale of its own (S8.19). In a transaction
         # others put inputs into too (a coinjoin), the wallet's share of the fee is at most
@@ -253,7 +265,7 @@ def record(s, account_id: str, txs: list[sources.Tx]) -> int:
     s.flush()
     _keep_moments(s, account_id, txs)
     revalue_fees(s, account_id)
-    return made
+    return Recorded(made, late)
 
 
 def _keep_moments(s, account_id: str, txs: list[sources.Tx]) -> None:

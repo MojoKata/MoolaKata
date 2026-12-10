@@ -17,6 +17,7 @@ from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Contribution, EducationPlan, Person, QualifiedExpense
 from ..store.entities.projections import Projection
 from ..store.entities.users import User
+from ..store.repos import ledger as repo
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -299,9 +300,12 @@ def _new_deposit(s, c: Caller, a: Account, body) -> Transaction:
         raise refuse("amount", "amount-invalid", "More than zero.")
     if body.date is None:
         raise refuse("date", "date-missing", "The day it was paid in.")
+    # A closed account has no money moving after the day it closed (S1.2).
+    repo.within_open(a, body.date)
     other = None
     if body.fromAccountId:
-        access.account(s, c.id, body.fromAccountId, "write")
+        bank, _ = access.account(s, c.id, body.fromAccountId, "write")
+        repo.within_open(bank, body.date)
         other = Transaction(
             id=ids.new_id("Txn"),
             accountId=body.fromAccountId,

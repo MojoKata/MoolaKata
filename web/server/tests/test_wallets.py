@@ -5,7 +5,7 @@ import logging
 
 import pytest
 from conftest import make_user, sign_in
-from edits import save_settings, saved, wallet
+from edits import edit, save_settings, saved, wallet
 from test_accounts import new_account
 
 from moolakata.bitcoin import keys
@@ -376,6 +376,22 @@ def test_a_sync_records_each_transaction_once_and_extends_the_gap(server, jane, 
     assert held["cost"] is None, "coins received carry no basis until it is entered"
 
 
+def test_a_closed_wallets_check_leaves_out_what_came_after_it_closed_and_says_so(
+    server, jane, monkeypatch
+):
+    """S1.2, S1.6.2.6: a closed wallet has no money moving after the day it closed: a check
+    records what was confirmed up to that day and leaves out, counted, what came after."""
+    w = new_account(jane, name="Cold storage", type="crypto-wallet")
+    saved(wallet(jane, w["id"], ZPUB))
+    saved(edit(jane, "Acct", f"/ui/api/accounts/{w['id']}", closedOn="2026-03-02"))
+    monkeypatch.setattr(sync, "source", lambda srv, s: Fake(keys.extended(ZPUB).address(0, 19)))
+    r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
+    assert r.status_code == 200, r.text
+    assert (r.json()["recorded"], r.json()["afterClosing"]) == (1, 2), "March's; June's two"
+    items = jane.get("/ui/api/transactions", params={"account": w["id"]}).json()["items"]
+    assert [(t["kind"], t["date"]) for t in items] == [("transfer-in", "2026-03-02")]
+
+
 def test_a_coinjoins_fee_is_the_wallets_share_never_the_whole(server, jane):
     # Others' inputs paid most of the 12,000-sat fee; the wallet put in 1,500 net, so its
     # share is 1,500, and nothing else left it.
@@ -708,7 +724,7 @@ def test_a_wallet_with_no_keys_ever_has_no_bitcoin_node_wallet(server, jane, mon
     w = new_account(jane, name="Empty", type="crypto-wallet")
     node: dict[str, list] = {}
     monkeypatch.setattr(sync, "source", lambda srv, s: Node(node))
-    assert sync.sync_account(server, w["id"]) == 0 and node == {}
+    assert sync.sync_account(server, w["id"]).made == 0 and node == {}
 
 
 def test_a_bitcoin_node_gets_the_keys_as_watch_only_descriptors():
@@ -1067,7 +1083,7 @@ def test_taking_a_key_out_never_marks_its_transactions_off_the_chain(server, jan
     saved(wallet(jane, w["id"], ZPUB))
     fake = Fake(keys.extended(ZPUB).address(0, 19))
     monkeypatch.setattr(sync, "source", lambda srv, s: fake)
-    assert sync.sync_account(server, w["id"]) == 3
+    assert sync.sync_account(server, w["id"]).made == 3
     saved(wallet(jane, w["id"], YPUB))
     sync.sync_account(server, w["id"])
     sync.sync_account(server, w["id"])

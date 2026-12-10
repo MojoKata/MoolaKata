@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, loan_payment, make, remove, saved, share, terms
+from edits import change, edit, loan_payment, make, remove, saved, share, terms
 from sqlalchemy import select
 from test_accounts import add, logged, new_account
 
@@ -1422,6 +1422,24 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     assert _left_out_alert(server, c) is None
     resolved = c.get("/ui/api/alerts").json()["resolved"]
     assert [x["resolution"] for x in resolved] == ["the rows were added"]
+
+
+def test_a_row_left_out_dated_after_the_loan_closed_is_refused_at_its_place(server, frozen):
+    """S1.2, S1.9.3: a loan closed has no money moving after the day it closed: a row left
+    out dated later is refused at its place when added, in the transaction save's words;
+    one up to that day is added."""
+    from test_accounts import upload
+
+    c, _, loan = _mortgage_and_checking(server)
+    imp = upload(c, loan["id"], "home.ofx", loan_ofx(*BEFORE))["result"]["importId"]
+    payment, draw = _kept(c, imp)
+    saved(terms(c, loan["id"], startDate="2025-12-01"))
+    saved(edit(c, "Acct", f"/ui/api/accounts/{loan['id']}", closedOn="2025-12-16"))
+    path = f"/ui/api/imports/{imp}/left-out"
+    r = c.post(path, json={"rows": [payment["id"], draw["id"]]})
+    words = "A closed account's transaction can't be dated after it closed (Dec 16, 2025)."
+    assert _refused_at(r) == (422, [("rows.1", "date-after-closing", words)])
+    assert [x["id"] for x in c.post(path, json={"rows": [payment["id"]]}).json()] == [draw["id"]]
 
 
 def test_leave_them_out_lets_the_rows_go_and_ends_the_alert(server, frozen):

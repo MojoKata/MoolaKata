@@ -1336,14 +1336,9 @@ def _within_open(ctx, t: Transaction) -> None:
         closed = ctx.s.get(Account, t.accountId).closedOn
         if t.deleted or closed is None or t.date <= closed:
             return
-        raise refuse("date", "date-after-closing", closed_after(closed))
+        raise refuse("date", "date-after-closing", repo.closed_after(closed))
 
     ctx.verify(f"within-open:{t.id}", check)
-
-
-def closed_after(closed: dt.date) -> str:
-    """The words refusing a transaction dated after its account closed (S1.2)."""
-    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
 
 
 def _stays_given(ctx, t: Transaction) -> None:
