@@ -192,15 +192,17 @@ def _load(s: Session, account: Account, raw: bool, _depth: int) -> Ledger:
         list(washes),
         averaged,
         sale_at,
-        _carried_in(s, txns, raw, _depth),
+        _carried_in(s, account, txns, raw, _depth),
     )
 
 
-def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
+def _carried_in(s: Session, account: Account, txns, raw: bool, depth: int) -> dict:
     """For each transfer in paired with a transfer out of the same instrument in another
     account, the lots that one took, worked out by replaying its account: days held,
     basis and wash-sale adjustments go with the shares, as bitcoin's pairs and corporate
-    actions carry them. Chains of pairs are followed a few accounts deep."""
+    actions carry them. Chains of pairs are followed a few accounts deep. Raw stops at the
+    household's edge: an account outside it keeps the wash sales its own household's were
+    worked out with (S3.8.4)."""
     ins = {t.transferId: t for t in txns if t.kind == "transfer-in" and t.transferId}
     if not ins:
         return {}
@@ -221,11 +223,19 @@ def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
     for o in outs:
         if o.instrumentId == ins[o.id].instrumentId and o.accountId != ins[o.id].accountId:
             by_account.setdefault(o.accountId, []).append(o)
+    household: list[str] | None = None
     for account_id, pairs in by_account.items():
         src = s.get(Account, account_id)
         if src is None or src.deleted:
             continue
-        moved = load(s, src, raw, deeper).replay().moved
+        src_raw = raw
+        if raw and src.ownerId != account.ownerId:
+            from ... import washes  # washes reads ledgers through this module
+
+            if household is None:
+                household = washes.household(s, account.ownerId)
+            src_raw = src.ownerId in household
+        moved = load(s, src, src_raw, deeper).replay().moved
         for o in pairs:
             if o.id in moved:
                 out[ins[o.id].id] = moved[o.id]

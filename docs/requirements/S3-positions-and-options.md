@@ -144,7 +144,10 @@
       replacement (Rev. Rul. 2008-5).
    4. The household's wash sales are worked out again whenever a trade in it is added,
       changed, deleted or imported, so a later purchase that replaces an earlier loss, or a
-      deleted one that no longer does, takes effect at once.
+      deleted one that no longer does, takes effect at once. Only the household's own trades
+      are worked out again: shares moved in from an account outside it (another owner's,
+      shared with the user) keep the wash-sale adjustments that account's own household's
+      were worked out with.
    5. **Flagged for review, never adjusted**: where the rules are unsettled or depend on
       facts MoolaKata can't see, a possible wash sale is listed among the tax book's issues
       (S8.4) with the trades involved, and no basis is changed:
