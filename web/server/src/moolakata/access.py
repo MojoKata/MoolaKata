@@ -100,15 +100,15 @@ def _want(want: str) -> str | None:
 
 def account(s: Session, user_id: str, account_id: str, want: str = "read") -> tuple[Any, Perms]:
     """An account the user reads, and what they may do with it."""
-    return need(s, Account, account_id, user_id, _want(want), "account")
+    return need(s, Account, account_id, user_id, _want(want))
 
 
 def portfolio(s: Session, user_id: str, portfolio_id: str, want: str = "read") -> tuple[Any, Perms]:
-    return need(s, Portfolio, portfolio_id, user_id, _want(want), "portfolio")
+    return need(s, Portfolio, portfolio_id, user_id, _want(want))
 
 
 def budget(s: Session, user_id: str, budget_id: str, want: str = "read") -> tuple[Any, Perms]:
-    return need(s, Budget, budget_id, user_id, _want(want), "budget")
+    return need(s, Budget, budget_id, user_id, _want(want))
 
 
 def accounts(s: Session, user_id: str, *where) -> list[tuple[Any, Perms]]:

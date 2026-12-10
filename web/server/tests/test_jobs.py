@@ -15,7 +15,7 @@ def test_a_job_is_named_by_an_id_of_its_own_kind():
     """schema.md §1.4: an id is its kind's prefix, an underscore and a UUIDv7; a job's is `Job`,
     as `/ui/api/jobs/{id}` carries it."""
     job = Jobs().create("import", "User_a")
-    assert ids.prefix_of(job.id) == "Job" and ids.is_id(job.id, "Job")
+    assert ids.is_id(job.id, "Job")
 
 
 def test_a_started_job_runs_its_work_on_its_own_thread_and_ends_with_the_dict_it_returns():

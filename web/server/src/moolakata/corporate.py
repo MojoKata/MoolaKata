@@ -10,7 +10,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from . import ids
-from .errors import FieldError, Problem
+from .errors import FieldError, refuse_all
 from .ledger import lots
 from .store.entities.accounts import Account, Instrument, Transaction
 from .store.repos import ledger as repo
@@ -103,8 +103,7 @@ def record(
                     "newPrice", "price-missing", "A new share's price that day, for the gain."
                 )
             )
-    if e:
-        raise Problem(422, e[0].code, e[0].message, e)
+    refuse_all(e)
     word = WORDS[kind]
     if kind == "split":
         t = _txn(account, user_id, day, "split", inst.id, f"{word} {ratio.normalize():f} for 1")

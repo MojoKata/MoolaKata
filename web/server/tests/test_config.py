@@ -5,6 +5,7 @@ import pytest
 from moolakata.config import CONFIG_ENV, DEFAULT_CONFIG, RefuseStart, configured, load, parse
 from moolakata.main import main
 
+LOCAL = "127.0.0.1"  # dev mode's --listen default
 BASE = {
     "server": {"name": "home", "mode": "proxy", "trusted_proxies": ["10.0.0.2"]},
     "paths": {"data": "/var/lib/moolakata", "backups": "/var/backups/moolakata"},
@@ -112,7 +113,7 @@ def test_a_connection_is_not_closed_after_a_thousand_requests(tmp_path):
     from moolakata.listener import hypercorn_config
     from moolakata.main import dev_config
 
-    hc = hypercorn_config(dev_config(37373, stubs=False, peer=False, base=tmp_path))
+    hc = hypercorn_config(dev_config(37373, stubs=False, peer=False, base=tmp_path, listen=LOCAL))
     assert hc.keep_alive_max_requests >= 1_000_000
 
 
@@ -121,7 +122,7 @@ def test_dev_hostnames_join_the_self_signed_certificate_which_is_remade_to_cover
     from moolakata.listener import _covers, hypercorn_config
     from moolakata.main import dev_config
 
-    hypercorn_config(dev_config(37373, stubs=False, peer=False, base=tmp_path))
+    hypercorn_config(dev_config(37373, stubs=False, peer=False, base=tmp_path, listen=LOCAL))
     cert = tmp_path / "data" / "tls" / "self-signed.crt"
     assert _covers(cert) == {"localhost", "127.0.0.1"}
     first = cert.read_bytes()
@@ -135,7 +136,7 @@ def test_dev_hostnames_join_the_self_signed_certificate_which_is_remade_to_cover
     second = cert.read_bytes()
     assert second != first
 
-    hypercorn_config(dev_config(37373, stubs=False, peer=False, base=tmp_path))
+    hypercorn_config(dev_config(37373, stubs=False, peer=False, base=tmp_path, listen=LOCAL))
     assert cert.read_bytes() == second  # a certificate that covers more is kept
 
 
@@ -507,12 +508,12 @@ def test_dev_mode_refuses_root_and_an_installed_servers_data(tmp_path, monkeypat
 
     from moolakata.main import dev_config, refuse_dev
 
-    refuse_dev(dev_config(37373, stubs=False, peer=False, base=tmp_path))
+    refuse_dev(dev_config(37373, stubs=False, peer=False, base=tmp_path, listen=LOCAL))
     with pytest.raises(RefuseStart, match="dev mode does not run on an installed server's data"):
-        refuse_dev(dev_config(37373, False, False, Path("/var/lib/moolakata/dev")))
+        refuse_dev(dev_config(37373, False, False, Path("/var/lib/moolakata/dev"), listen=LOCAL))
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     with pytest.raises(RefuseStart, match="dev mode does not run as root"):
-        refuse_dev(dev_config(37373, stubs=False, peer=False, base=tmp_path))
+        refuse_dev(dev_config(37373, stubs=False, peer=False, base=tmp_path, listen=LOCAL))
 
 
 def test_a_frozen_dev_server_has_a_fixed_clock_repeatable_ids_and_no_landlock(

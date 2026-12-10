@@ -36,7 +36,6 @@ class Config:
     tls_key: Path | None = None
     dev: bool = False
     stubs: bool = False
-    path: Path | None = None
     mail_folder: Path | None = None
     cert_names: tuple[str, ...] = ()  # more names for the self-signed certificate
     socket_path: Path = DEFAULT_SOCKET
@@ -129,7 +128,7 @@ def load(path: Path) -> Config:
         raise RefuseStart(f"config file {path} cannot be read by this account") from None
     except tomllib.TOMLDecodeError as e:
         raise RefuseStart(f"config file {path} is not valid TOML: {e}") from None
-    return parse(raw, str(path), path)
+    return parse(raw, str(path))
 
 
 def _proxy(entry, where: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
@@ -147,7 +146,7 @@ def _proxy(entry, where: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     return net.network_address
 
 
-def parse(raw: dict, where: str, path: Path | None = None) -> Config:
+def parse(raw: dict, where: str) -> Config:
     if "keys" in raw:
         raise RefuseStart(
             f"{where}: [keys] is not used: the master key is a recovery phrase entered when "
@@ -210,7 +209,6 @@ def parse(raw: dict, where: str, path: Path | None = None) -> Config:
         tls_cert=Path(cert) if cert else None,
         tls_key=Path(key) if key else None,
         cert_names=tuple(n.strip() for n in names),
-        path=path,
         socket_path=socket,
     )
 

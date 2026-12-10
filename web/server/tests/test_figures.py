@@ -1,7 +1,6 @@
 import datetime as dt
 from decimal import Decimal as D
 
-import pytest
 from conftest import make_user, sign_in
 from edits import change, edit, make, new_id, remove, saved
 from sqlalchemy import text

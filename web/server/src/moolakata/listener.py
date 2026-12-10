@@ -97,13 +97,16 @@ def self_signed(directory: Path, names: list[str]) -> tuple[Path, Path]:
             alt.append(x509.IPAddress(ipaddress.ip_address(n)))
         except ValueError:
             alt.append(x509.DNSName(n))
+    # Good from a few minutes back, so a client whose clock is a little behind takes it: an
+    # allowance no requirement names.
+    skew = dt.timedelta(minutes=5)  # pragma: no mutate
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
         .issuer_name(subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_before(now - skew)
         .not_valid_after(now + dt.timedelta(days=VALID_DAYS))
         .add_extension(x509.SubjectAlternativeName(alt), critical=False)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
@@ -163,7 +166,9 @@ def hypercorn_config(config: Config) -> HypercornConfig:
     # Over HTTP/2 a browser sends everything on one connection, the live stream included; the
     # default cap of 1,000 requests a connection would end it every few minutes of use and
     # strand the requests in flight.
-    hc.keep_alive_max_requests = 1_000_000
+    # How far past the browser's needs is a tuning value: at least a million (the rule, its
+    # test).
+    hc.keep_alive_max_requests = 1_000_000  # pragma: no mutate
     hc.h11_max_incomplete_size = HEADER_LIMIT
     hc.h2_max_header_list_size = HEADER_LIMIT
     hc.accesslog = None
@@ -203,8 +208,9 @@ async def run(app, config: Config, on_stop: Callable[[], Awaitable[None]], host_
     def on_signal(signum: int) -> None:
         if stopping.is_set():
             # A launcher (uv run, a terminal's process group) can deliver one Ctrl-C twice;
-            # a repeat within a second is the same request.
-            if loop.time() - first[0] > 1.0:
+            # a repeat within a second is the same request: an allowance S13.6 doesn't name.
+            same = 1.0  # pragma: no mutate
+            if loop.time() - first[0] > same:
                 log.warning("second signal: stopping now")
                 os._exit(1)
             return

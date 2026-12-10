@@ -29,7 +29,9 @@ def first_day(range_: str, today: dt.date, earliest: dt.date | None) -> dt.date:
 
 def step_for(first: dt.date, last: dt.date) -> int:
     days = (last - first).days
-    return 1 if days <= 400 else max(1, days // 365)
+    # A point a day up to two years, then about 365 points whatever the range: a chart's
+    # density, a tuning value no requirement names.
+    return max(1, days // 365)  # pragma: no mutate
 
 
 @dataclass
@@ -50,7 +52,7 @@ def combine(
         led = repo.load(s, a)
         series = valuation.series(s, led, atypes.investing(a.type), first, last, step)
         flows = valuation.flows(s, led, atypes.investing(a.type), first, last)
-        closed = getattr(a, "closedOn", None)
+        closed = a.closedOn
         gone = closed + dt.timedelta(days=1) if closed is not None else None
         if gone is not None:
             # A closed account counts up to the day it closed (R3.10); its value then leaves as
@@ -59,8 +61,9 @@ def combine(
             before = [(d, v) for d, v in series if d < gone]
             series = before + [(d, ZERO) for d, v in series if d >= gone]
             flows = {d: v for d, v in flows.items() if d < gone}
-            if before and before[-1][1] and first <= gone <= last:
-                flows[gone] = flows.get(gone, ZERO) - before[-1][1]
+            # Its flows end before it leaves, and a day before the range leaves no point in it.
+            if before and before[-1][1] and gone <= last:
+                flows[gone] = -before[-1][1]
         by[a.id] = series
         for d, v in flows.items():
             flow[d] = flow.get(d, ZERO) + v
@@ -109,8 +112,9 @@ def benchmark_index(
         ).first()
         if inst is None:
             return []
-        pts = valuation.market_points(s, [inst.id], first, last).get(inst.id, [])
-        return [(d, p) for d, p in pts if d >= first - dt.timedelta(days=7)]
+        pts = valuation.market_points(s, [inst.id], first, last)[inst.id]
+        # A week back for the close the range starts from: a look-back no requirement names.
+        return [(d, p) for d, p in pts if d >= first - dt.timedelta(days=7)]  # pragma: no mutate
 
     if name == "60-40":
         return perf.mix([(Decimal("0.6"), closes("VT")), (Decimal("0.4"), closes("BND"))])

@@ -31,7 +31,9 @@ def uuid7() -> uuid.UUID:
             if counter > 0xFFF:
                 ms, counter = last_ms + 1, 0
         else:
-            counter = int.from_bytes(os.urandom(2)) & 0x3FF
+            # A new millisecond's counter starts at chance below 1024, leaving room to count
+            # up: how much is a tuning value no requirement names.
+            counter = int.from_bytes(os.urandom(2)) & 0x3FF  # pragma: no mutate
         _last = (ms, counter)
     rand = int.from_bytes(os.urandom(8)) & ((1 << 62) - 1)
     value = (ms << 80) | (0x7 << 76) | (counter << 64) | (0b10 << 62) | rand
@@ -70,7 +72,9 @@ def _counted(prefix: str) -> uuid.UUID:
         assert _counts is not None
         n = _counts[prefix] = _counts.get(prefix, 0) + 1
     ms = int(clock.now().timestamp() * 1000)
-    rand = int.from_bytes(hashlib.sha256(f"{prefix}{n}".encode()).digest()[:8]) & ((1 << 62) - 1)
+    # Which bytes of the hash fill the 62 random bits only has to be the same each run.
+    digest = hashlib.sha256(f"{prefix}{n}".encode()).digest()[:8]  # pragma: no mutate
+    rand = int.from_bytes(digest) & ((1 << 62) - 1)
     value = (ms << 80) | (0x7 << 76) | ((n & 0xFFF) << 64) | (0b10 << 62) | rand
     return uuid.UUID(int=value)
 
@@ -79,10 +83,6 @@ def new_id(prefix: str) -> str:
     if not PREFIX.match(prefix):
         raise ValueError(f"bad prefix {prefix!r}")
     return f"{prefix}_{encode(_counted(prefix) if _counts is not None else uuid7())}"
-
-
-def prefix_of(record_id: str) -> str:
-    return record_id.split("_", 1)[0]
 
 
 def is_id(value: str, prefix: str) -> bool:

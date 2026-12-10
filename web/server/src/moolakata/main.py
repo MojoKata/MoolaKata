@@ -15,14 +15,17 @@ EX_CONFIG = 78
 log = logging.getLogger("moolakata")
 
 
-def setup_logging(verbose: bool = False) -> None:
+def setup_logging(verbose: bool) -> None:
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         stream=sys.stderr,
     )
-    for noisy in ("httpx", "httpcore", "hpack", "hypercorn.access", "alembic"):
+    for noisy in ("httpx", "httpcore", "hpack", "hypercorn.access"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    # Migrations' own notes are noise too: a choice no requirement names (S13.7.9 keeps the
+    # libraries above out of the log, as they decode what a request carries).
+    logging.getLogger("alembic").setLevel(logging.WARNING)  # pragma: no mutate
 
 
 def dev_config(
@@ -30,7 +33,8 @@ def dev_config(
     stubs: bool,
     peer: bool,
     base: Path | None = None,
-    listen: str = "127.0.0.1",
+    *,
+    listen: str,
     hostnames: tuple[str, ...] = (),
 ) -> Config:
     """Dev mode (requirements S17.7): the whole server from a checkout, as the current user."""

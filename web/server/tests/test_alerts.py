@@ -1032,7 +1032,7 @@ def test_seen_and_dismissed_mark_each_persons_own_state_of_that_alert(server, fr
         shown = {
             name: [
                 (a.title, st.seenAt, st.dismissedAt)
-                for a, st in s.execute(alerts.visible(s, uid, True)).all()
+                for a, st in s.execute(alerts.visible(uid, True)).all()
             ]
             for uid, name in users.items()
         }
@@ -1052,7 +1052,7 @@ def _shown(server, user_id: str, admin: bool) -> list[str]:
     """The titles of the alerts `user_id` sees, read unscoped as the daily summary reads them
     (S12.11.5): only `visible`'s own filters choose them."""
     with server.db.read(unscoped="test") as s:
-        return [a.title for a, _ in s.execute(alerts.visible(s, user_id, admin)).all()]
+        return [a.title for a, _ in s.execute(alerts.visible(user_id, admin)).all()]
 
 
 def test_each_person_sees_their_own_alerts_and_an_admin_the_admins_but_those_they_own(
@@ -1093,7 +1093,7 @@ def test_a_persons_alerts_come_newest_opened_first(server, frozen):
         try:
             for reverse in (0, 1):
                 s.execute(text(f"PRAGMA reverse_unordered_selects = {reverse}"))
-                orders.append([a.title for a, _ in s.execute(alerts.visible(s, jane.id, False))])
+                orders.append([a.title for a, _ in s.execute(alerts.visible(jane.id, False))])
         finally:
             s.execute(text("PRAGMA reverse_unordered_selects = 0"))
     assert orders == [["today", "a day", "two days"]] * 2

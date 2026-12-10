@@ -125,7 +125,7 @@ def test_ids_made_repeatable_hold_the_clocks_millisecond_and_each_kinds_own_coun
         assert u.version == 7 and u.variant == uuid.RFC_4122
         assert u.int >> 80 == int(when.timestamp()) * 1000 + 125
         assert ids.time_of(record_id) == when
-        counted.append((ids.prefix_of(record_id), (u.int >> 64) & 0xFFF))
+        counted.append((record_id.split("_", 1)[0], (u.int >> 64) & 0xFFF))
     assert counted == [
         ("Acct", 1),
         ("Txn", 1),
@@ -148,13 +148,6 @@ def test_ids_made_repeatable_spread_their_count_over_all_62_bits_of_chance():
         every |= n & ((1 << 62) - 1)
         none &= n
     assert (every, none) == ((1 << 62) - 1, 0)
-
-
-def test_an_ids_prefix_is_what_comes_before_its_first_underscore():
-    """schema.md §2: a prefix holds no underscore, so the first one ends it, as `is_id` reads it."""
-    assert ids.prefix_of("Acct_01m87csva1frytapg0xjcvx7cw") == "Acct"
-    assert ids.prefix_of("Acct_a_b") == "Acct"
-    assert ids.prefix_of("nothing") == "nothing"
 
 
 def test_amounts_refuse_floats_and_excess_places():

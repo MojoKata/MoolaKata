@@ -192,10 +192,9 @@ def test_upcoming_finds_a_series_in_the_last_fifteen_months_of_live_transactions
     the account's transactions, deleted ones aside. A payment older counts toward nothing,
     so not toward the usual amount either. Read as the server, where only `_upcoming`'s own
     filter keeps a deleted transaction out."""
+    from moolakata.budgets import recurring
     from moolakata.store.entities.accounts import Transaction
     from moolakata.ui import dashboard
-
-    from moolakata.budgets import recurring
 
     today = T0.date()
     edge = recurring.since(today)

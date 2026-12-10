@@ -29,7 +29,10 @@ def test_a_dev_server_keeps_everything_it_writes_under_its_folder_and_listens_wh
         cert_names=("box.lan",),
         socket_path=tmp_path / "run" / "sock",
     )
-    assert main.dev_config(37373, stubs=False, peer=False, base=tmp_path).stubs is False
+    assert (
+        main.dev_config(37373, stubs=False, peer=False, base=tmp_path, listen="127.0.0.1").stubs
+        is False
+    )
 
 
 @pytest.mark.parametrize(
@@ -40,7 +43,7 @@ def test_with_no_folder_given_a_dev_server_and_its_peer_each_use_their_own_in_we
 ):
     """S17.7 and web/dev.md: `web/.dev` by default, `web/.dev-peer` for the second server that
     links are tried against, each named for itself; both are folders git ignores."""
-    config = main.dev_config(37373, stubs=False, peer=peer)
+    config = main.dev_config(37373, stubs=False, peer=peer, listen="127.0.0.1")
     base = paths.WEB / folder
     assert config.name == name
     assert (config.data_dir, config.backup_dir, config.mail_dir, config.socket_path) == (
@@ -63,9 +66,11 @@ def test_dev_mode_refuses_root_the_image_and_an_installed_servers_data_saying_wh
             main.refuse_dev(config)
         return str(refused.value)
 
-    installed = main.dev_config(37373, False, False, Path("/var/lib/moolakata/dev"))
+    installed = main.dev_config(
+        37373, False, False, Path("/var/lib/moolakata/dev"), listen="127.0.0.1"
+    )
     assert refusal(installed) == "dev mode does not run on an installed server's data directory"
-    ours = main.dev_config(37373, stubs=False, peer=False, base=tmp_path)
+    ours = main.dev_config(37373, stubs=False, peer=False, base=tmp_path, listen="127.0.0.1")
     with monkeypatch.context() as m:
         m.setattr(paths, "WEB", tmp_path)  # no dev.sh: the image
         assert refusal(ours) == (
@@ -158,7 +163,7 @@ def test_with_no_options_a_dev_server_keeps_its_data_in_web_and_starts_with_the_
     127.0.0.1 only, its certificate naming no more than the defaults."""
     assert main.cmd_dev(main.parser().parse_args(["dev"])) == 0
     # dev_config's own layout is pinned above; these are the command line's defaults.
-    assert started == [(main.dev_config(37373, stubs=False, peer=False), False)]
+    assert started == [(main.dev_config(37373, stubs=False, peer=False, listen="127.0.0.1"), False)]
     assert started[0][0].data_dir == paths.WEB / ".dev" / "data"
 
 

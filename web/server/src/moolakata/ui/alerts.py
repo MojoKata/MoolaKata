@@ -61,7 +61,7 @@ def list_alerts(request: Request, c: Caller = Depends(caller)):
                 forAdmins=a.userId is None,
                 seen=st is not None and st.seenAt is not None,
             )
-            for a, st in s.execute(alerts.visible(s, c.id, c.admin)).all()
+            for a, st in s.execute(alerts.visible(c.id, c.admin)).all()
             if st is None or st.dismissedAt is None or a.resolvedAt is not None
         ]
         emails = s.get(User, c.id).alertEmails

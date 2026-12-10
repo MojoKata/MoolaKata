@@ -172,9 +172,7 @@ def test_an_all_cash_merger_records_the_lot_method_in_force(server, jane):
         assert s.get(Transaction, old["id"]).lotMethod == "hifo"
 
 
-def test_an_all_cash_merger_sells_by_the_accounts_lot_method_average_cost_included(
-    server, jane
-):
+def test_an_all_cash_merger_sells_by_the_accounts_lot_method_average_cost_included(server, jane):
     """S2.3: a merger paid all in cash sells every lot by the method in force: in an account
     at average cost, a fund's shares each take the pool's average ($1,500 for 10 of 20 bought
     at $100 and $200), as a sale of them would; a listed share still goes first in."""

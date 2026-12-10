@@ -63,11 +63,6 @@ def test_a_prefix_not_of_the_schemas_form_makes_no_id(prefix):
         ids.new_id(prefix)
 
 
-def test_an_ids_prefix_is_what_comes_before_its_underscore():
-    assert ids.prefix_of("Acct_01m87csva1frytapg0xjcvx7cw") == "Acct"
-    assert ids.prefix_of("nothing") == "nothing"
-
-
 def test_no_quantity_is_written_as_none():
     assert money.quantity_str(None) is None
     assert money.quantity_str(Decimal("-0.000")) == "0"

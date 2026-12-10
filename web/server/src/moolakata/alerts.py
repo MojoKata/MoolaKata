@@ -1116,7 +1116,7 @@ def _state(s: Session, alert_id: str, user_id: str) -> AlertState:
 # ---------- what a user sees ----------
 
 
-def visible(s: Session, user_id: str, admin: bool):
+def visible(user_id: str, admin: bool):
     """The alerts for one user: their own, and the admins' when they are one, but for those
     they have as the owner of what failed (S12.11.2)."""
     who = Alert.userId == user_id
@@ -1155,7 +1155,7 @@ def _owned(user_id: str):
 def unseen(s: Session, user_id: str, admin: bool) -> int:
     return sum(
         1
-        for a, st in s.execute(visible(s, user_id, admin))
+        for a, st in s.execute(visible(user_id, admin))
         if a.resolvedAt is None and (st is None or (st.seenAt is None and st.dismissedAt is None))
     )
 
@@ -1164,13 +1164,13 @@ def mark_seen(s: Session, user_id: str, admin: bool) -> None:
     """Opening the Alerts screen marks every alert it lists seen, resolved ones too, each at
     the first opening (S12.11.3)."""
     now = clock.now()
-    for a, st in s.execute(visible(s, user_id, admin)).all():
+    for a, st in s.execute(visible(user_id, admin)).all():
         if st is None or st.seenAt is None:
             _state(s, a.id, user_id).seenAt = now
 
 
 def dismiss(s: Session, user_id: str, admin: bool, alert_id: str) -> bool:
-    for a, st in s.execute(visible(s, user_id, admin)).all():
+    for a, st in s.execute(visible(user_id, admin)).all():
         if a.id == alert_id and a.resolvedAt is None and (st is None or st.dismissedAt is None):
             st = _state(s, a.id, user_id)
             st.dismissedAt = st.seenAt = clock.now()
@@ -1212,7 +1212,7 @@ def daily_summaries(server) -> int:
             since = u.alertSummaryAt or now - dt.timedelta(days=1)
             fresh = [
                 a
-                for a, st in s.execute(visible(s, u.id, is_admin(s, u.id))).all()
+                for a, st in s.execute(visible(u.id, is_admin(s, u.id))).all()
                 if a.openedAt > since and (st is None or st.dismissedAt is None)
             ]
             u.alertSummaryAt = now
