@@ -543,7 +543,7 @@ def _month_view(
     moved_by = reserves.net_moves(move_rows)
     env = None
     # An envelope budget has no To Budget before the month it starts in (S7.13.1).
-    if budget.method == "envelope" and month >= (budget.startMonth or month):
+    if budget.method == "envelope" and month >= budget.startMonth:
         from . import envelope
 
         env = envelope.month(s, budget, mem, tr, every, move_rows, month)

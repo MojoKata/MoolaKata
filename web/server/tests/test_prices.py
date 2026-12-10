@@ -238,6 +238,7 @@ def test_only_what_is_held_is_priced(server):
                 id=ids.new_id("Txn"),
                 accountId=account_id,
                 date=TODAY - dt.timedelta(days=2),
+                lotMethod="fifo",
                 kind="sell",
                 amount=D("1100.00"),
                 instrumentId=inst_id,
@@ -628,6 +629,7 @@ class Rows:
         buy = kind == "buy"
         t = self.add(Transaction(createdById=SYSTEM,
                                  id=ids.new_id("Txn"), accountId=acct.id, date=day, kind=kind,
+                                 lotMethod="fifo" if kind in ("sell", "transfer-out") else None,
                                  amount=D("-10.00") if buy else D("1.00"), instrumentId=inst.id,
                                  quantity=D(1) if buy else None, price=price if buy else None,
                                  deletedAt=MONDAY if deleted else None,

@@ -501,10 +501,12 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
     with server.db.tx(unscoped="test") as s:
         changed = Link(createdById=SYSTEM,
                        id=ids.new_id("Link"), state="active", role="inviter", copyPublicKey="k",
+                       address="https://peer.test",
                        peerName="Grandma", peerCertOffered="ab" * 32, failingSince=since,
                        lastError="certificate-changed")  # fmt: skip
         failing = Link(createdById=SYSTEM,
                        id=ids.new_id("Link"), state="active", role="joiner", copyPublicKey="k",
+                       address="https://peer.test",
                        failingSince=since, lastError="unreachable")  # fmt: skip
         s.add_all([changed, failing])
     causes = {c.key: c for c in _causes(server, alerts.linked_servers)}
@@ -806,7 +808,13 @@ def test_a_users_alert_reaches_them_only_while_they_are_an_active_local_user(ser
     with server.db.tx(unscoped="test") as s:
         s.get(User, made["ivy"].id).active = False
         s.get(User, made["rex"].id).mark_deleted(SYSTEM, T0)
-        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add(link)
         s.flush()
         lin = s.get(User, made["lin"].id)
@@ -1287,7 +1295,13 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
     made = {n: make_user(server, n) for n in order}
     earlier = T0 - dt.timedelta(hours=2)
     with server.db.tx(unscoped="test") as s:
-        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add(link)
         s.flush()
         users = {n: s.get(User, u.id) for n, u in made.items()}

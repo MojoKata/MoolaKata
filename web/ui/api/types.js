@@ -546,7 +546,7 @@
  * @property {string} method
  * @property {boolean} reserves
  * @property {boolean} moves
- * @property {(string | null)} startMonth
+ * @property {string} startMonth
  * @property {Array<RoleOut>} roles
  * @property {boolean} active
  * @property {number} version

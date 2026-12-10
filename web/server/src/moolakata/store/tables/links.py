@@ -86,6 +86,16 @@ Link = record(
         "state IN ('invited', 'requested', 'pending', 'active', 'paused', 'ended')", name="state"
     ),
     CheckConstraint("role IN ('inviter', 'joiner')", name="role"),
+    # The peer's address arrives with the join (S11.1.1): only an invitation no server
+    # answered, waiting or ended, has none.
+    CheckConstraint(
+        "address IS NOT NULL OR (role = 'inviter' AND state IN ('invited', 'ended'))",
+        name="address",
+    ),
+    # An invitation's code lives only while it waits, and nothing removes a waiting one: the
+    # join that answers it, or its end, forgets the code.
+    CheckConstraint("\"codeHash\" IS NULL OR state = 'invited'", name="code"),
+    CheckConstraint("state != 'invited' OR \"deletedAt\" IS NULL", name="invited_kept"),
     done_by("approvedAt", "approvedById", "approved_by"),
     done_by("copyKeyAt", "copyKeyById", "copy_key_by"),
     seen=Seen.rule(),

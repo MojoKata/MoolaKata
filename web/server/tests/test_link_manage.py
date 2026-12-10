@@ -631,33 +631,15 @@ def test_a_code_is_refused_from_the_instant_it_expires(server, invited, monkeypa
     assert _row(server, link_id).state == "requested"
 
 
-def test_a_code_answers_only_its_own_invitation_while_it_waits(server, invited):
-    """A code that is no invitation's is refused, with an invitation waiting; so is one whose
-    link no longer waits or was removed, though its hash were still kept (nothing keeps one:
-    ending or answering an invitation forgets its code). The waiting invitation is untouched."""
+def test_a_code_answers_only_its_own_invitation(server, invited):
+    """A code that is no invitation's is refused, with an invitation waiting, which is
+    untouched. Only a waiting invitation holds a code, and none is removed (the table's
+    checks: test_store_shapes)."""
     link_id, secret = invited
-    later = NOW + dt.timedelta(hours=1)
-    ended = _link(
-        server, "ended", codeHash=hashlib.sha256(b"ended").hexdigest(), codeExpiresAt=later
-    )
-    removed = _link(
-        server,
-        "invited",
-        peerKey=None,
-        codeHash=hashlib.sha256(b"removed").hexdigest(),
-        codeExpiresAt=later,
-    )
-    with server.db.tx(unscoped="test") as s:
-        s.get(Link, removed).mark_deleted(SYSTEM)
-    for code in ("no invitation's", "ended", "removed"):
-        body = {"code": code, "address": "https://joiner.test"}
-        assert manage.answer_join(server, _new_key(), body) == CODE_USED, code
-    assert [_row(server, i).state for i in (link_id, ended, removed)] == [
-        "invited",
-        "ended",
-        "invited",
-    ]
-    assert _row(server, link_id).codeHash == hashlib.sha256(secret.encode()).hexdigest()
+    body = {"code": "no invitation's", "address": "https://joiner.test"}
+    assert manage.answer_join(server, _new_key(), body) == CODE_USED
+    row = _row(server, link_id)
+    assert (row.state, row.codeHash) == ("invited", hashlib.sha256(secret.encode()).hexdigest())
 
 
 # ---------- a peer's directory, checked before any is kept (S11.3, link-protocol.md §4.2)

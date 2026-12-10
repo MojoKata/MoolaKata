@@ -39,6 +39,11 @@ Projection = record(
     Column("baseline", Text),
     Column("baselineAt", UtcTimestamp),
     CheckConstraint("goal IN ('retirement', 'savings', 'education')", name="goal"),
+    # Made active, it takes its baseline and the time it was set; turned off or replaced, it
+    # drops both (S6.7).
+    CheckConstraint(
+        'active = (baseline IS NOT NULL) AND active = ("baselineAt" IS NOT NULL)', name="baseline"
+    ),
     Index("ix_Projection_ownerId", "ownerId"),
     seen=Seen.root("projection", "PjShr", settings=("active", "baseline", "baselineAt")),
 )

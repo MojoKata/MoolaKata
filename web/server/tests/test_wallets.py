@@ -811,6 +811,7 @@ def test_a_transfer_between_the_owners_wallets_carries_its_lots(server, jane, mo
                     id=ids.new_id("Txn"),
                     accountId=acct["id"],
                     date=dt.date(2026, 6, day),
+                    lotMethod="fifo" if kind in ("sell", "transfer-out") else None,
                     kind=kind,
                     amount=0,
                     instrumentId=btc.id,

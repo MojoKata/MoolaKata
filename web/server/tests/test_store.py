@@ -329,6 +329,7 @@ def _a_transfer_match(s):
     out, in_ = (
         Transaction(createdById=SYSTEM,
                     id=ids.new_id("Txn"), accountId=acct, date=dt.date(2026, 3, 2), kind=k,
+                    lotMethod="fifo" if k in ("sell", "transfer-out") else None,
                     amount=a)
         for k, a in (("transfer-out", -1), ("transfer-in", 1))
     )  # fmt: skip
@@ -649,7 +650,13 @@ def test_a_stale_answer_to_a_transfer_match_is_still_refused(server, admin_clien
 def _a_link(s) -> str:
     from moolakata.store.entities.links import Link
 
-    link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+    link = Link(
+        createdById=SYSTEM,
+        id=ids.new_id("Link"),
+        state="active",
+        address="https://peer.test",
+        role="inviter",
+    )
     s.add(link)
     s.flush()
     return link.id
@@ -1566,6 +1573,7 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
             createdById=SYSTEM,
             id=ids.new_id("Link"),
             state="active",
+            address="https://peer.test",
             role="inviter",
             copyPublicKey="k",
         )

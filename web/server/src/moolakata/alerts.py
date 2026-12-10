@@ -730,7 +730,7 @@ def projections_behind(s: Session, server) -> Iterable[Cause]:
 
     month_end = clock.today().replace(day=1) - dt.timedelta(days=1)
     for p in s.scalars(select(Projection).where(Projection.active, Projection.deleted == false())):
-        if p.baselineAt is None or p.baselineAt.date() >= month_end:
+        if p.baselineAt.date() >= month_end:
             continue
         track = projections.tracking(s, p, p.ownerId, upto=month_end)
         if track and track["status"] == "behind":

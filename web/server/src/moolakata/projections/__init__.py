@@ -839,7 +839,8 @@ def tracking(s: Session, p: Projection, viewer: str, upto: dt.date | None = None
     the end of the last month). A viewer who isn't shared every account it is built on sees
     the status, and the balance of only the accounts shared with them, with no band (S6.1):
     worked out as the server over the owner's accounts."""
-    if not p.active or not p.baseline or p.baselineAt is None:
+    # An active one holds its baseline and when it was set (the table's check).
+    if not p.active:
         return None
     with scoping.as_server(s, "a projection's tracking, over its owner's accounts") as srv:
         return _tracking(srv, srv.get(Projection, p.id), viewer, upto)

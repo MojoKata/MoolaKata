@@ -392,7 +392,7 @@ def _transaction(
                         lot.instrumentId,
                         lot.acquiredOn,
                         lot.quantity,
-                        None if lot.basisMissing else lot.costBasis,
+                        lot.costBasis,  # none exactly when marked missing (the table's check)
                         acquiredMissing=lot.acquiredMissing,
                     )
                 )

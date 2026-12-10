@@ -559,6 +559,7 @@ def test_a_copys_sweep_keeps_a_receipt_its_copy_or_its_own_links_late_files_name
             createdById=SYSTEM,
             id=ids.new_id("Link"),
             state="active",
+            address="https://peer.test",
             role="joiner",
             peerName="other",
         )

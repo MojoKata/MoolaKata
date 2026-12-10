@@ -33,6 +33,7 @@ def _account(s, uid: str, name: str) -> Account:
 def _txn(s, a: Account, day: dt.date, kind: str, amount, inst, qty, price=None) -> Transaction:
     t = Transaction(createdById=SYSTEM,
                     id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
+                    lotMethod=a.lotMethod if kind in ("sell", "transfer-out") else None,
                     instrumentId=inst.id, quantity=D(qty), price=price)  # fmt: skip
     s.add(t)
     s.flush()

@@ -61,7 +61,7 @@ class BudgetRow(Model):
     method: str  # tracking or envelope (S7.1.3)
     reserves: bool  # its options (S7.1.4)
     moves: bool
-    startMonth: dt.date | None
+    startMonth: dt.date
     roles: list[RoleOut]
     active: bool  # the one the caller follows; the others are scenarios (S7.12)
     version: int

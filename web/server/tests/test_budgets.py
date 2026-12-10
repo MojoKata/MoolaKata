@@ -1263,7 +1263,12 @@ def test_a_month_counts_what_still_needs_a_category_in_its_accounts_and_dates(un
 
 
 def _budget(s, owner):
-    b = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Household")
+    b = Budget(
+        id=ids.new_id("Bdgt"),
+        ownerId=owner,
+        name="Household",
+        startMonth=clock.today().replace(day=1),
+    )
     s.add(b)
     s.flush()
     return b

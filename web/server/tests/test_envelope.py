@@ -604,21 +604,6 @@ def test_an_envelope_budget_counts_from_its_first_month_and_each_account_from_it
     )
 
 
-def test_a_budget_without_a_start_month_starts_at_its_first_line_else_the_month_asked(unscoped):
-    """With no start month of its own, an envelope budget counts from its earliest line's
-    month, and with no line from the month asked."""
-    s, owner = unscoped
-    e = _Envelopes(s, owner, start=None)
-    chk = e.account("Checking")
-    e.txn(chk, AUG, "1000")
-    assert e.month(OCT) == EnvelopeMonth(Decimal(1000), Decimal(0), Decimal(0))
-    food, fun = e.category("Food"), e.category("Fun")
-    e.line(fun, SEP, "50")
-    e.line(food, AUG, "100")
-    got = e.month(OCT)
-    assert {k: v.start for k, v in got.envelopes.items()} == {food: 200, fun: 50}
-
-
 def test_a_months_moves_add_up_into_a_category_out_of_another_and_into_a_cards_line(unscoped):
     """S7.11, S7.13.1, S7.13.2: each of a month's moves adds to where it goes and takes from
     where it comes from, a category, To Budget, or into a card's payment line."""

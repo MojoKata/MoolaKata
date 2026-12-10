@@ -320,10 +320,12 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 brokenAt=T0 - hour / 2)  # fmt: skip
     ended = Link(createdById=SYSTEM,
                  id=ids.new_id("Link"), state="ended", role="joiner", createdAt=T0 - 9 * day,
+                 address="https://peer.test",
                  endedAt=T0 - day)  # fmt: skip
     invited = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="invited", role="inviter",
                    codeExpiresAt=T0 + day, createdAt=T0)  # fmt: skip
     joined = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="requested", role="inviter",
+    address="https://peer.test",
                   codeExpiresAt=T0 + day, createdAt=T0)  # fmt: skip
     with server.db.tx(unscoped="test") as s:
         _rows(s, live, ended, invited, joined)
@@ -371,13 +373,13 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
             },
             "incoming": [], "outgoing": [],
         },
-        ended.id: {**nothing, "id": ended.id, "state": "ended", "role": "joiner",
+        ended.id: {**nothing, "id": ended.id, "state": "ended", "role": "joiner", "address": "https://peer.test",
                    "createdAt": _iso(T0 - 9 * day), "endedAt": _iso(T0 - day), "users": [],
                    "incoming": [], "outgoing": []},
         invited.id: {**nothing, "id": invited.id, "state": "invited", "role": "inviter",
                      "codeExpiresAt": _iso(T0 + day), "createdAt": _iso(T0), "users": [],
                      "incoming": [], "outgoing": []},
-        joined.id: {**nothing, "id": joined.id, "state": "requested", "role": "inviter",
+        joined.id: {**nothing, "id": joined.id, "state": "requested", "role": "inviter", "address": "https://peer.test",
                     "createdAt": _iso(T0), "users": [], "incoming": [], "outgoing": []},
     }  # fmt: skip
     for reverse in ("ON", "OFF"):

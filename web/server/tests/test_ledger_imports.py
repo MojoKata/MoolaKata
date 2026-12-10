@@ -211,6 +211,7 @@ def test_lots_carried_in_from_an_account_deleted_since_are_not_read(book):
     s.add(bought)
     out = Transaction(createdById=SYSTEM,
                       id=ids.new_id("Txn"), accountId=other.id, date=DAY, kind="transfer-out",
+                      lotMethod="fifo",
                       amount=D(0), instrumentId=stock.id, quantity=D(-10))  # fmt: skip
     into = Transaction(createdById=SYSTEM,
                        id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
@@ -222,6 +223,7 @@ def test_lots_carried_in_from_an_account_deleted_since_are_not_read(book):
     other_stock = ledger.instrument(s, "MSFT", None, "equity")
     out2 = Transaction(createdById=SYSTEM,
                        id=ids.new_id("Txn"), accountId=other.id, date=DAY, kind="transfer-out",
+                       lotMethod="fifo",
                        amount=D(0), instrumentId=other_stock.id, quantity=D(-1))  # fmt: skip
     into2 = Transaction(createdById=SYSTEM,
                         id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",

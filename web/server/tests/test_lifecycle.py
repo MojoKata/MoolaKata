@@ -236,7 +236,14 @@ NOW = dt.datetime(2026, 3, 2, 10, 30, tzinfo=dt.UTC)
 
 
 def _row(state: str, broken_at: dt.datetime | None = None) -> Link:
-    return Link(createdById=SYSTEM, id="Link_1", state=state, role="inviter", brokenAt=broken_at)
+    return Link(
+        createdById=SYSTEM,
+        id="Link_1",
+        state=state,
+        address="https://peer.test",
+        role="inviter",
+        brokenAt=broken_at,
+    )
 
 
 def test_a_links_broken_mark_keeps_when_it_was_first_found_until_a_good_call(monkeypatch):

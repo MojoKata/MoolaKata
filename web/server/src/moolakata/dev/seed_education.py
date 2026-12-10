@@ -92,6 +92,6 @@ def seed_education(s, people: dict) -> None:
     )
     s.add(p)
     s.flush()
-    p.active = True
-    p.baseline = exactjson.dumps(projections.make_baseline(projections.compute(s, p, jane.id)))
-    p.baselineAt = clock.now()
+    # Active with its baseline, set together (the table's check).
+    base = exactjson.dumps(projections.make_baseline(projections.compute(s, p, jane.id)))
+    p.active, p.baseline, p.baselineAt = True, base, clock.now()

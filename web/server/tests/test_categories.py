@@ -387,7 +387,13 @@ def test_every_change_goes_to_activity_for_every_user(people, server):
         from moolakata.store.entities.links import Link
         from moolakata.store.entities.users import User
 
-        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add(link)
         s.flush()
         apply_directory(

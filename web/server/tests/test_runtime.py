@@ -339,6 +339,7 @@ def test_each_links_copy_folder_is_known_by_its_name_at_the_unlock(server):
             createdById=SYSTEM,
             id=ids.new_id("Link"),
             state="active",
+            address="https://peer.test",
             role="inviter",
             copyPublicKey="k",
         )

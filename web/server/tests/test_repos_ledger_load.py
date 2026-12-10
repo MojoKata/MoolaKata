@@ -27,7 +27,7 @@ DAY = dt.date(2026, 10, 1)
 
 def _lot(s, a: Account, txn: Transaction, qty) -> Lot:
     lot = Lot(id=ids.new_id("Lot"), accountId=a.id, instrumentId=txn.instrumentId,
-              transactionId=txn.id, acquiredOn=DAY, quantity=D(qty))  # fmt: skip
+              transactionId=txn.id, acquiredOn=DAY, quantity=D(qty), basisMissing=True)  # fmt: skip
     s.add(lot)
     s.flush()
     return lot
@@ -119,7 +119,7 @@ def test_a_ledger_reads_its_own_live_picks_snapshots_anchors_and_imports_in_orde
                       amount=D(-100), instrumentId=aapl.id, quantity=D(1))  # fmt: skip
     sale = Transaction(createdById=SYSTEM,
                        id=ids.new_id("Txn"), accountId=a.id, date=DAY + dt.timedelta(days=1),
-                       kind="sell", amount=D(120), instrumentId=aapl.id,
+                       lotMethod="fifo", kind="sell", amount=D(120), instrumentId=aapl.id,
                        quantity=D(-1))  # fmt: skip
     s.add_all([buy, sale])
     s.flush()

@@ -974,6 +974,7 @@ def test_shares_moved_in_from_another_users_account_in_the_year_keep_its_basis(s
         for n, day in enumerate(days):
             out = Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=theirs["id"],
                               date=dt.date.fromisoformat(day), kind="transfer-out",
+                              lotMethod="fifo",
                               amount=D(-100 - n))  # fmt: skip
             into = Transaction(createdById=SYSTEM,
                                id=ids.new_id("Txn"), accountId=mine["id"], date=out.date,
@@ -986,7 +987,7 @@ def test_shares_moved_in_from_another_users_account_in_the_year_keep_its_basis(s
         # Money moved out to John's, and in from nowhere linked: not a gift's basis.
         out = Transaction(createdById=SYSTEM,
                           id=ids.new_id("Txn"), accountId=mine["id"], date=dt.date(2026, 3, 2),
-                          kind="transfer-out", amount=D(-5))  # fmt: skip
+                          lotMethod="fifo", kind="transfer-out", amount=D(-5))  # fmt: skip
         into = Transaction(createdById=SYSTEM,
                            id=ids.new_id("Txn"), accountId=theirs["id"], date=out.date,
                            kind="transfer-in", amount=D(5))  # fmt: skip

@@ -120,6 +120,7 @@ def _txn(s, account: str, day, kind: str, amount, **kw) -> Transaction:
         id=ids.new_id("Txn"),
         accountId=account,
         date=day,
+        lotMethod="fifo" if kind in ("sell", "transfer-out") else None,
         kind=kind,
         amount=D(amount),
         **{"createdById": SYSTEM, **kw},
@@ -765,7 +766,7 @@ def _reward(s, account: str, iid: str, day, value) -> None:
     """Coins received as income, and the lot they make at their value (its basis), if known."""
     t = _txn(s, account, day, "reward", "0", instrumentId=iid, quantity=D("0.01"))
     s.add(Lot(id=ids.new_id("Lot"), accountId=account, instrumentId=iid, acquiredOn=day,
-              quantity=D("0.01"), transactionId=t.id,
+              quantity=D("0.01"), transactionId=t.id, basisMissing=value is None,
               costBasis=None if value is None else D(value)))  # fmt: skip
     s.flush()
 

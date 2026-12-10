@@ -153,8 +153,20 @@ def test_an_ended_links_shares_go_and_only_theirs(server):
     none."""
     u, c = people_of(server, "jane", "john")
     with server.db.tx(unscoped="test") as s:
-        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
-        empty = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
+        empty = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add_all([link, empty])
         s.flush()
         ann, bob = _linked(s, link.id, "Ann"), _linked(s, link.id, "Bob")
@@ -177,8 +189,20 @@ def test_a_deleted_link_is_not_live_though_its_state_says_active(server):
     whatever its state says (a row made by hand: the lifecycle ends a link before deleting
     it)."""
     with server.db.tx(unscoped="test") as s:
-        live = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
-        gone = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        live = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
+        gone = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add_all([live, gone])
         s.flush()
         gone.mark_deleted(SYSTEM)

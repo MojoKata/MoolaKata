@@ -391,8 +391,9 @@ def test_each_accounts_role_is_its_budgets_latest_choice_else_learned_from_its_t
     for day in (dt.date(2026, 7, 1), dt.date(2026, 8, 1)):
         w.txn(sav, day, "50", frm=ext)  # most often, but from outside the budget
     w.txn(card, dt.date(2026, 9, 3), "400", frm=chk)
-    b = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Household")
-    other = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Trip")
+    month = clock.today().replace(day=1)
+    b = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Household", startMonth=month)
+    other = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Trip", startMonth=month)
     w.s.add_all([b, other])
     w.s.flush()
 
@@ -439,8 +440,10 @@ def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_do
     s, owner = unscoped
 
     def projection(goal, inputs, active=True, gone=False):
+        # Active with its baseline (the table's check).
+        base = {"baseline": "{}", "baselineAt": clock.now()} if active else {}
         p = Projection(id=ids.new_id("Prjct"), ownerId=owner, name=goal.title(), goal=goal,
-                       inputs=json.dumps(inputs), active=active)  # fmt: skip
+                       inputs=json.dumps(inputs), active=active, **base)  # fmt: skip
         s.add(p)
         s.flush()
         if gone:
@@ -466,7 +469,13 @@ def _estimate(w, accounts, *, reserves=False, left_out=()):
     """`estimate` over six months to TODAY for a budget over `accounts`, leaving out the
     transactions given, each proposal as (label, amount, cadence, source, detail written out,
     target), in the order proposed."""
-    b = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Estimated", reserves=reserves)
+    b = Budget(
+        id=ids.new_id("Bdgt"),
+        ownerId=w.owner,
+        name="Estimated",
+        reserves=reserves,
+        startMonth=clock.today().replace(day=1),
+    )
     w.s.add(b)
     w.s.flush()
     for t in left_out:

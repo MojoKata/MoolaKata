@@ -318,11 +318,8 @@ def answer_join(srv, caller_key: bytes, body: dict, protocol: int | None = None)
     speaks `protocol`."""
     code = body.get("code") or ""
     with srv.db.tx(unscoped="links.manage: answer join") as s:
-        link = s.scalars(
-            select(Link).where(
-                Link.codeHash == _hash(code), Link.state == "invited", Link.deleted == false()
-            )
-        ).first()
+        # Only a waiting invitation holds a code, and none is removed (the table's checks).
+        link = s.scalars(select(Link).where(Link.codeHash == _hash(code))).first()
         if link is None or link.codeExpiresAt <= clock.now():
             return {"error": ("code-used", "That link code was used, expired or withdrawn.")}
         try:

@@ -73,6 +73,7 @@ class Book:
             instrumentId=inst.id,
             quantity=qty,
             price=price,
+            lotMethod=a.lotMethod if kind == "sell" else None,  # a sale's method (S2.3)
         )
         self.s.flush()
         if kind == "buy":

@@ -203,7 +203,13 @@ def _linked_user(server, name, state="active"):
     from moolakata.store.entities.users import User
 
     with server.db.tx(unscoped="test") as s:
-        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state=state, role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state=state,
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add(link)
         s.flush()
         u = User(id=ids.new_id("User"), personId=people.make(s, name, "female", owner_id=SYSTEM).id,
@@ -377,6 +383,7 @@ def _link_with(server, peer, household, *people, inactive=()):
     with server.db.tx(unscoped="test") as s:
         link = Link(createdById=SYSTEM,
                     id=ids.new_id("Link"), state="active", role="inviter", peerName=peer,
+                    address="https://peer.test",
                     householdName=household)  # fmt: skip
         s.add(link)
         s.flush()

@@ -104,8 +104,7 @@ def month(
     from .plan import planned_elsewhere
 
     every_account = list(s.scalars(select(Account).where(Account.id.in_(mem.ever()))))
-    first = b.startMonth or (every[0].fromMonth if every else target)
-    first = min(first, target)
+    first = min(b.startMonth, target)
     bal: dict[str, Decimal] = defaultdict(lambda: ZERO)
     line: dict[str, Decimal] = defaultdict(lambda: ZERO)
     elsewhere: dict[int, dict[str, Decimal]] = {}

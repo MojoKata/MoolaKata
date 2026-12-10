@@ -14,7 +14,7 @@ class Budget(Record):
     method: str = "tracking"
     reserves: bool = False
     moves: bool = False
-    startMonth: dt.date | None = None
+    startMonth: dt.date
 
 
 @dataclass(kw_only=True, eq=False)

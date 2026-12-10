@@ -21,7 +21,12 @@ def _link(s, name: str) -> str:
     from moolakata.store.entities.links import Link
 
     row = Link(
-        createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter", peerName=name
+        createdById=SYSTEM,
+        id=ids.new_id("Link"),
+        state="active",
+        address="https://peer.test",
+        role="inviter",
+        peerName=name,
     )
     s.add(row)
     s.flush()

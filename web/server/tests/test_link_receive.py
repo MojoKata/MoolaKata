@@ -22,7 +22,13 @@ def test_a_receipt_not_yet_arrived_is_found_by_its_link_and_its_id_together(serv
     link's receipt of the same id, or another receipt of the link, is not it."""
     with server.db.tx(unscoped="test") as s:
         a, b = (
-            Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+            Link(
+                createdById=SYSTEM,
+                id=ids.new_id("Link"),
+                state="active",
+                address="https://peer.test",
+                role="inviter",
+            )
             for _ in "ab"
         )
         s.add_all([a, b])

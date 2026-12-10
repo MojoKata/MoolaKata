@@ -148,6 +148,7 @@ def test_a_marriage_removed_leaves_its_wash_sales_off_shares_moved_since(server,
         day = dt.date(2026, 7, 1)
         out = Transaction(createdById=SYSTEM,
                           id=ids.new_id("Txn"), accountId=here, date=day, kind="transfer-out",
+                          lotMethod="fifo",
                           amount=D(0), instrumentId=stock, quantity=D(-10))  # fmt: skip
         into = Transaction(createdById=SYSTEM,
                            id=ids.new_id("Txn"), accountId=there, date=day, kind="transfer-in",
@@ -183,6 +184,7 @@ def _moved(server, here: str, there: str, bought: str, day: dt.date) -> None:
         stock = s.get(Transaction, bought).instrumentId
         out = Transaction(createdById=SYSTEM,
                           id=ids.new_id("Txn"), accountId=here, date=day, kind="transfer-out",
+                          lotMethod="fifo",
                           amount=D(0), instrumentId=stock, quantity=D(-10))  # fmt: skip
         into = Transaction(createdById=SYSTEM,
                            id=ids.new_id("Txn"), accountId=there, date=day, kind="transfer-in",

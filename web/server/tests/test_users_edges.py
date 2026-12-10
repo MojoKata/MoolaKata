@@ -49,7 +49,13 @@ def test_a_linked_servers_user_is_not_one_an_admin_manages(server, admin_client)
     """S10.4: a linked server's users are listed for sharing, but managed on their own server:
     an admin's actions here find no such user."""
     with server.db.tx(unscoped="test") as s:
-        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add(link)
         s.flush()
         ann = User(id=ids.new_id("User"), personId=people.make(s, "Ann", "female", SYSTEM).id,

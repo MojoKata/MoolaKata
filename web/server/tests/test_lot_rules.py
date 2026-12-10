@@ -467,16 +467,6 @@ def test_an_assignments_premium_is_spread_over_its_stock_trades_by_their_cash():
 # -- Rules the replay states itself, whatever its callers already make sure of -----------------
 
 
-def test_a_lot_marked_basis_missing_opens_without_one_whatever_cost_it_holds():
-    """S2.2: a lot's basis is missing or it is its cost. The saves never keep both (a cost
-    clears the mark); a row that did would still open with its basis missing, never the cost
-    taken for it."""
-    buy = Txn(d(2026, 1, 5), "buy", D(-100), "VTI", D(1))
-    made = [L("M", "VTI", d(2026, 1, 5), D(1), D(100), transactionId=buy.id, basisMissing=True)]
-    r = lots.replay("fifo", [buy], made, [], [], by_snapshots=False)
-    assert [(x.lotId, x.quantity, x.basis) for x in r.open] == [("M", D(1), None)]
-
-
 def test_a_merger_is_paired_only_by_its_new_leg_never_by_another_kinds_link():
     """S2.4: a merger no new leg follows was paid all in cash, a sale of every lot. A link to it
     from a transaction of another kind (a transfer's pair) makes it no share-for-share merger:

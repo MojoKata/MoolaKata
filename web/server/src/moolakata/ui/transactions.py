@@ -707,10 +707,9 @@ def _picks_dropped(ctx, held: dict[str, Decimal], gone: set[str], t: Transaction
     if not dropped:
         return
     sale = ctx.s.get(Transaction, dropped[0].saleId)
-    account = ctx.s.get(Account, sale.accountId)
     inst = ctx.s.get(Instrument, sale.instrumentId)
     when = f"{sale.date:%b} {sale.date.day}, {sale.date.year}"
-    method = METHOD_WORDS[sale.lotMethod or account.lotMethod]
+    method = METHOD_WORDS[sale.lotMethod]  # a sale carries its method (the table's check)
     ctx.ask(
         "picks-dropped",
         f"The sale of {abs(sale.quantity).normalize():f} {options.shown(inst.symbol)} on {when} "

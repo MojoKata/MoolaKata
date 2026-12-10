@@ -283,6 +283,17 @@ Records are never removed from the database: they are marked deleted. The except
 
 ## 5. Checks
 
+What a record can't be, the database refuses. A column every save sets is `NOT NULL`
+(`Budget.startMonth`), and columns a save sets together, or a value only some records hold,
+are tied by a `CHECK` named for the rule: `ck_Projection_baseline` (a projection is active
+exactly when it holds its baseline and when it was set), `ck_Lot_basis` (a lot is marked
+basis missing exactly when it has no cost), `ck_Transaction_sale_method` (a sale and shares
+moved out carry their lot method), and `ck_Link_address`, `ck_Link_code`
+and `ck_Link_invited_kept` (a link has its peer's address unless it is an invitation no server
+answered; only a waiting invitation holds a code; none is removed). Code reading a record
+relies on these and guards no shape its table refuses; a rule a `CHECK` can't state (between
+two rows, or of what a file holds) is kept where the records are made.
+
 A test fails when:
 
 1. a table or field name breaks §1;

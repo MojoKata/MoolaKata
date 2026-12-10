@@ -3086,16 +3086,9 @@
             "type": "integer"
           },
           "startMonth": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Startmonth"
+            "format": "date",
+            "title": "Startmonth",
+            "type": "string"
           },
           "version": {
             "title": "Version",

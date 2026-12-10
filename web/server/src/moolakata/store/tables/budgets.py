@@ -25,7 +25,8 @@ Budget = record(
     Column("reserves", Boolean, nullable=False, server_default=text("0")),
     Column("moves", Boolean, nullable=False, server_default=text("0")),
     # The month it starts in: an envelope budget's first To Budget is that day's cash (S7.13.1).
-    Column("startMonth", Day),
+    # Every budget is made with one.
+    Column("startMonth", Day, nullable=False),
     CheckConstraint("method IN ('tracking', 'envelope')", name="method"),
     Index("ix_Budget_ownerId", "ownerId"),
     seen=Seen.root("budget", "BdShr"),

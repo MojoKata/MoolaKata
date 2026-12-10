@@ -48,9 +48,10 @@ class RemoteUser(Model):
 def _remote(s, u: User) -> RemoteUser:
     from ..store.entities.links import Link
 
-    # A linked server's user is offered only while its link holds (S10.3.3).
+    # A linked server's user is offered only while its link holds (S10.3.3), and a link that
+    # holds has its peer's address (the table's check).
     link = s.get(Link, u.linkId)
-    return RemoteUser(id=u.id, name=u.displayName, server=link.peerName or link.address or "")
+    return RemoteUser(id=u.id, name=u.displayName, server=link.peerName or link.address)
 
 
 class PersonRef(Model):
@@ -277,12 +278,13 @@ def plan_choices(request: Request, c: Caller = Depends(caller)):
         ):
             members[m.groupId].append(m.userId)
         # A linked server's users while its link holds (S10.3.3): its name read as the
-        # server, as the Share dialog names it.
+        # server, as the Share dialog names it, else its address, which a link that holds has
+        # (the table's check).
         q = select(Link.id, Link.peerName, Link.address).where(
             Link.deleted == false(), Link.state.in_(("active", "paused"))
         )
         live = {
-            r.id: r.peerName or r.address or "a linked server"
+            r.id: r.peerName or r.address
             for r in s.execute(scoping.unscoped(q, "the linked servers a plan's readers are on"))
         }
         return PlanChoices(

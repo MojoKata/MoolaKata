@@ -246,7 +246,13 @@ def _user(s, name: str, username: str, person_id: str | None = None, remote: boo
     its own (no creator, as a linked server's user is given) unless one is named."""
     link = None
     if remote:
-        link = Link(createdById=SYSTEM, id=new_id("Link"), state="active", role="inviter")
+        link = Link(
+            createdById=SYSTEM,
+            id=new_id("Link"),
+            state="active",
+            address="https://peer.test",
+            role="inviter",
+        )
         s.add(link)
         s.flush()
     u = User(id=new_id("User"), personId=person_id or people.make(s, name, "male", SYSTEM).id,

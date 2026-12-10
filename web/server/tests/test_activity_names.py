@@ -44,6 +44,7 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
             Link(
                 id=ids.new_id("Link"),
                 state=state,
+                address="https://peer.test",
                 role="inviter",
                 **{"createdById": SYSTEM, **names},
             ),
@@ -66,7 +67,15 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
         )
 
     def budget(name):
-        return add("budget", Budget(id=ids.new_id("Bdgt"), ownerId=owner, name=name))
+        return add(
+            "budget",
+            Budget(
+                id=ids.new_id("Bdgt"),
+                ownerId=owner,
+                name=name,
+                startMonth=clock.today().replace(day=1),
+            ),
+        )
 
     def giving_plan(year, deleted=False):
         return add(

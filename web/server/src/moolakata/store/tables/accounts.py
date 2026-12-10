@@ -400,6 +400,10 @@ Transaction = record(
         "\"lotMethod\" IS NULL OR \"lotMethod\" IN ('fifo', 'lifo', 'hifo', 'specific', 'average')",
         name="lot_method",
     ),
+    # A sale, and shares moved out, carry the method in force when made (S2.3).
+    CheckConstraint(
+        "\"lotMethod\" IS NOT NULL OR kind NOT IN ('sell', 'transfer-out')", name="sale_method"
+    ),
     CheckConstraint(
         '"contributionSource" IS NULL OR "contributionSource" IN '
         "('employee', 'employer', 'rollover', 'conversion')",
@@ -486,10 +490,12 @@ Lot = record(
     Column("acquiredOn", Day, nullable=False),
     Column("quantity", Dec, nullable=False),
     Column("costBasis", Cents),
+    # Marked missing exactly when it has no cost (S2.2).
     Column("basisMissing", Boolean, nullable=False, server_default=text("0")),
     # Shares moved in whose day bought isn't known yet: `acquiredOn` is the day they arrived,
     # their term unknown until it is typed (S2.2).
     Column("acquiredMissing", Boolean, nullable=False, server_default=text("0")),
+    CheckConstraint('"basisMissing" = ("costBasis" IS NULL)', name="basis"),
     Index("ix_Lot_account_instrument", "accountId", "instrumentId"),
     seen=Seen.child("accountId"),
 )
