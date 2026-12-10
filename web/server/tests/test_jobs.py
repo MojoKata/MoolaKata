@@ -4,8 +4,6 @@ ends, its result, and how long it is kept (schema.md §4.4)."""
 import datetime as dt
 import threading
 
-import pytest
-
 from moolakata import clock, ids
 from moolakata.dev.waits import eventually
 from moolakata.jobs import KEEP, Jobs
@@ -65,7 +63,6 @@ def test_a_finished_job_is_kept_until_a_day_after_it_ended():
     assert jobs.get(job.id, "User_a") is job
 
 
-@pytest.mark.xfail(strict=True, reason="walk: an expiry counts from its instant on")
 def test_a_finished_job_is_gone_from_the_instant_its_day_is_up():
     """schema.md §4.4: a job is kept a day; like every expiry, it counts from its instant on."""
     jobs = Jobs()

@@ -90,5 +90,5 @@ class Jobs:
 
     def _prune(self) -> None:
         cutoff = clock.now() - KEEP
-        for k in [k for k, j in self._jobs.items() if j.finished and j.finished < cutoff]:
+        for k in [k for k, j in self._jobs.items() if j.finished and j.finished <= cutoff]:
             del self._jobs[k]
