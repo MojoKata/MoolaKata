@@ -289,6 +289,21 @@ def test_transfers_match_the_closest_and_refuse_ties():
     assert transfers.best(t, [Txn(d(2026, 9, 25), "deposit", D(500), accountId="B")]) is None
 
 
+def test_the_closest_half_is_the_same_whichever_way_the_rows_come():
+    """S1.7, #778: the candidates are put in a declared order (nearest first, then oldest
+    first, ending on the id), never left as the rows came: the closest is found either way,
+    and two equally close are none either way."""
+    t = Txn(d(2026, 9, 15), "withdrawal", D(-500), accountId="A")
+    near = Txn(d(2026, 9, 16), "deposit", D(500), accountId="B")
+    far = Txn(d(2026, 9, 12), "deposit", D(500), accountId="C")
+    also_far = Txn(d(2026, 9, 18), "deposit", D(500), accountId="B")
+    rows = [far, also_far, near]
+    assert transfers.best(t, rows) is near and transfers.best(t, rows[::-1]) is near
+    before = Txn(d(2026, 9, 14), "deposit", D(500), accountId="C")
+    rows = [near, far, before]
+    assert transfers.best(t, rows) is None and transfers.best(t, rows[::-1]) is None
+
+
 @dataclass
 class Imp:
     id: str

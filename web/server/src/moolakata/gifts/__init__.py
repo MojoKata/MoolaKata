@@ -545,17 +545,19 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
                 money[plan.beneficiaryId] += education.counted_years(s, r).get(year, ZERO)
     limit = Decimal(str(taxtables.figures(s, year)["giftExclusion"]))
     whom = named(s, set(by_person) | set(money))
+    # People by name, folded as every name order is (#778).
+    by_name = sort_key(Person, of=lambda x: x[0])
     return Spending(
         year=year,
         byPerson=sorted(
             ((whom[pid], amt) for pid, amt in by_person.items()),
-            key=lambda x: (x[0].name, x[0].id),
+            key=by_name,
         ),
         byOccasion=sorted(by_occasion.items(), key=lambda x: (-x[1], x[0])),
         byYear=sorted(by_year.items()),
         flagged=sorted(
             ((whom[pid], amt, limit) for pid, amt in money.items() if amt > limit),
-            key=lambda x: (x[0].name, x[0].id),
+            key=by_name,
         ),
     )
 

@@ -156,8 +156,14 @@ def test_the_level_payment_holds_between_the_days_that_change_it(
 
 
 def _txn(i, account, amount, day, paired=False):
-    return SimpleNamespace(id=f"t{i}", accountId=account, amount=amount, date=day,
-                           transferId="x" if paired else None)  # fmt: skip
+    return SimpleNamespace(
+        id=f"t{i}",
+        accountId=account,
+        amount=amount,
+        date=day,
+        createdAt=dt.datetime(2026, 1, 1),
+        transferId="x" if paired else None,
+    )
 
 
 @st.composite

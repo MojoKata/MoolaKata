@@ -393,6 +393,18 @@ def test_spending_by_plan_person_occasion_and_year_shares_a_gift_out(doe):
                             {"label": "2026", "amount": "50.00"}]  # fmt: skip
 
 
+def test_spending_lists_people_by_name_folded_as_every_name_order_is(doe):
+    """S7.8.7, #778: the spending summary's people, and those given more than the exclusion,
+    are in name order with case folded, as every list of names is: *amy* before *Bart*."""
+    amy = person(doe.jane, "amy Doe")
+    for whom in (doe.bart, amy):
+        gift(doe.jane, people=[whom], description="Cash", status="given", cash=True,
+             cost="20000", occasionYear=2026)  # fmt: skip
+    sp = doe.jane.get("/ui/api/gifts/spending", params={"year": 2026}).json()
+    assert [x["person"]["name"] for x in sp["byPerson"]] == ["amy Doe", "Bart Doe"]
+    assert [x["person"]["name"] for x in sp["flagged"]] == ["amy Doe", "Bart Doe"]
+
+
 def test_money_given_is_the_users_own_cash_across_plans_and_direct_gifts(doe):
     """S7.8.7: per person, across plans and direct gifts: the user's own cash gifts and 529
     contributions; never another giver's cash gift in a plan they share."""
