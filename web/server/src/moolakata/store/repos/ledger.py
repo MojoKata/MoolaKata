@@ -1096,9 +1096,14 @@ def latest_activity(s: Session, account_ids: list[str]) -> dict[str, dt.datetime
     """When each account was last updated: its newest import or transaction."""
     if not account_ids:
         return {}
-    rows = s.execute(
-        select(Transaction.accountId, func.max(Transaction.updatedAt))
-        .where(Transaction.accountId.in_(account_ids), Transaction.deleted == false())
-        .group_by(Transaction.accountId)
-    ).all()
-    return dict(rows)
+    out: dict[str, dt.datetime] = {}
+    # An import that added nothing (every row here already) still brought the account up to
+    # date (S12.2.2).
+    for entity, at in ((Transaction, Transaction.updatedAt), (Import, Import.createdAt)):
+        for aid, when in s.execute(
+            select(entity.accountId, func.max(at))
+            .where(entity.accountId.in_(account_ids), entity.deleted == false())
+            .group_by(entity.accountId)
+        ):
+            out[aid] = max(out.get(aid, when), when)
+    return out
