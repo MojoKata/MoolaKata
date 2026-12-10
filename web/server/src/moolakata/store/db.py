@@ -11,13 +11,22 @@ from sqlalchemy import Engine, and_, create_engine, event, false, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
+from .. import clock
 from . import commit_checks, scoping, views
 
 BUSY_MS = 10_000
+# How many connections the pool keeps open: a size chosen here, which no requirement names;
+# with its overflow it lends more than the server has worker threads (40).
+POOL_SIZE = 16  # pragma: no mutate
 
 
 class WrongKey(Exception):
     """The database does not open with this key."""
+
+
+class Locked(Exception):
+    """The database is held locked by another process past the busy timeout, so whether the
+    key opens it is not known."""
 
 
 def connect(path: Path, key: str | None) -> sqlcipher3.Connection:
@@ -30,8 +39,10 @@ def connect(path: Path, key: str | None) -> sqlcipher3.Connection:
         conn.execute(f'PRAGMA key = "{key}"')
     try:
         conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
-    except sqlcipher3.DatabaseError:
+    except sqlcipher3.DatabaseError as e:
         conn.close()
+        if e.sqlite_errorcode in (sqlcipher3.SQLITE_BUSY, sqlcipher3.SQLITE_LOCKED):
+            raise Locked(f"{path.name} is locked by another process") from None
         raise WrongKey(f"{path.name} does not open with this key") from None
     conn.execute(f"PRAGMA busy_timeout = {BUSY_MS}")
     conn.execute("PRAGMA foreign_keys = ON")
@@ -70,9 +81,8 @@ def make_engine(path: Path, key: str | HeldKey | None) -> Engine:
         poolclass=QueuePool,
         # More connections than the server has worker threads (40), so a thread never waits
         # for one; SQLite in WAL mode serves many readers at once.
-        pool_size=16,
+        pool_size=POOL_SIZE,
         max_overflow=32,
-        pool_timeout=30,
         # A failed statement's error names no value it was given, so the log holds none
         # (S13.7.9).
         hide_parameters=True,
@@ -104,23 +114,24 @@ class Database:
     @staticmethod
     def _scope(s: Session, user: str | None, unscoped: str | None) -> None:
         """A user's request reads only what their access views give them; the server's own
-        work names why it reads everything (schema.md §7.6)."""
+        work names why it reads everything (schema.md §7.6). A session that names neither is
+        refused at its opening, so its writes, which a table checked only on read lets
+        through (an Activity entry, §7.7), go nowhere unnoticed."""
         if user is not None:
             scoping.scope_user(s, user)
         elif unscoped is not None:
             scoping.scope_server(s, unscoped)
+        else:
+            raise scoping.Unscoped(
+                "a session reads for a user (db.read(user=…)) or names why it reads as the "
+                "server (db.read(unscoped=…))"
+            )
 
     @contextmanager
     def tx(self, user: str | None = None, unscoped: str | None = None) -> Iterator[Session]:
-        """A write: BEGIN IMMEDIATE, committed on leaving, rolled back on an exception. It is
-        for a user or names why it is the server's own; one that names neither writes nothing
-        (S14.1.4)."""
-        if user is None and unscoped is None:
-            raise scoping.Unscoped(
-                "a write is for a user (db.tx(user=…)) or names why it writes as the server "
-                "(db.tx(unscoped=…))"
-            )
-        with Session(self.engine, expire_on_commit=False, autoflush=True) as s:
+        """A write: BEGIN IMMEDIATE, committed on leaving, rolled back on an exception. Its
+        stamps all read one moment, the one it began at (schema.md §2)."""
+        with clock.one_moment(), Session(self.engine, expire_on_commit=False, autoflush=True) as s:
             self._scope(s, user, unscoped)
             s.connection(execution_options={"mk_mode": "write"})
             commit_checks.reset(s)

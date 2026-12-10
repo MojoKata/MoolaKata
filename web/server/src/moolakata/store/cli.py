@@ -55,7 +55,9 @@ def _backup(args) -> int:
 
     config = configured(args.config)
     try:
-        with host.client(config, timeout=600) as c:
+        # How long a backup through the running server may take is a wait chosen here, which
+        # no requirement names.
+        with host.client(config, timeout=600) as c:  # pragma: no mutate
             r = c.post("/host/backup")
     except host.NotRunning:
         r = None
@@ -91,9 +93,8 @@ def _verify_backup(args) -> int:
     config = configured(args.config)
     path = verify_backup(config, read_phrase(), Path(args.path) if args.path else None)
     queue_host_event(config, "db.verify-backup", {"name": path.name})
-    made = made_of(path)
-    when = f", made {made:%Y-%m-%d %H:%M:%S} UTC" if made else ""
-    print(f"{path.name}{when}: whole, and opens with that phrase")
+    made = made_of(path)  # never None: verify_backup has checked its manifest
+    print(f"{path.name}, made {made:%Y-%m-%d %H:%M:%S} UTC: whole, and opens with that phrase")
     return 0
 
 

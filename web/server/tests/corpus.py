@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
+from edits import instrument
+
 HERE = Path(__file__).parent / "fixtures" / "imports"
 SUFFIXES = (".ofx", ".qfx", ".csv", ".statement.txt", ".pdf")
 
@@ -208,8 +210,7 @@ def state(c, account_id: str) -> dict[str, object]:
     symbols = set(ids)
     classes = {}
     for sym, iid in ids.items():
-        found = c.get("/ui/api/instruments", params={"q": sym[:40]}).json()["items"]
-        classes[sym] = next((i["instrumentClass"] for i in found if i["id"] == iid), "?")
+        classes[sym] = instrument(c, instrument_id=iid)["instrumentClass"]
     return {
         "covered": [min(starts), max(ends)] if starts else [],
         "transactions": sorted(lines),

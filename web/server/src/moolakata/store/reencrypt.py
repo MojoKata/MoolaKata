@@ -35,6 +35,9 @@ REPORT = "reencrypt-report.json"
 OLD = "keyring.old"
 SET_ASIDE = "receipts-set-aside"
 CHOICES = ("reencrypt", "delete", "leave")
+# How often the receipts' count moves on the locked screen while they are re-wrapped: an
+# interval chosen here, which no requirement names (S15.7.2 has the count move).
+COUNT_EVERY = 25  # pragma: no mutate
 
 
 @dataclass
@@ -152,7 +155,7 @@ def rewrap_files(folder: Path, old_key, new_key, progress: Progress | None = Non
         return aside
     paths = sorted(folder.glob("*.mkr"))
     for i, path in enumerate(paths):
-        if progress is not None and i % 25 == 0:
+        if progress is not None and i % COUNT_EVERY == 0:
             progress.set("receipts", i, len(paths))
         name = path.stem
         if opens(path, new_key, name):
@@ -248,15 +251,18 @@ def run(config: Config, master_key: bytes, progress: Progress | None = None) -> 
         # A rotation whose keyring never reached the new phrase: the run
         # re-encrypts under the phrase given, and the report says the rotation didn't finish.
         _step(config, j, "unrotated", None if ring.master_id == j["to"] else ring.master_id)
-    if not steps.get("keyring") and steps.get("next") and ring.data_key_id == steps["next"]:
+    in_place = steps.get("keyring") or (steps.get("next") and ring.data_key_id == steps["next"])
+    if in_place and not old_ring_path.exists():
+        # With the new keyring in place, keyring.old holds the only wrap of the data key the
+        # database may still be under: without it the way back is the run's backup (#858).
+        raise RefuseStart(
+            f"{config.keyring_path} holds the re-encryption's new data key but "
+            f"{old_ring_path.name} is missing: set {JOURNAL} aside and restore the backup "
+            f"{steps.get('backup') or 'made before it'}"
+        )
+    if in_place and not steps.get("keyring"):
         # The keyring was put in place and the run stopped before the journal said so:
         # the step is done, and keyring.old holds the key it replaced.
-        if not old_ring_path.exists():
-            raise RefuseStart(
-                f"{config.keyring_path} holds the re-encryption's new data key but "
-                f"{old_ring_path.name} is missing: set {JOURNAL} aside and restore the backup "
-                f"{steps.get('backup') or 'made before it'}"
-            )
         _step(config, j, "keyring", True)
     if steps.get("keyring"):
         old_ring = master.read_keyring(old_ring_path)
@@ -396,7 +402,12 @@ def _copy(c: copies.Copy, choice: str, master_key: bytes, old: bytes, new: bytes
         held = master.unwrap(master_key, c.ring)  # this phrase, an earlier data key
     else:
         return f"left: needs the phrase of {master.fingerprint(c.ring.master_id)}"
-    copies.reencrypt_with(c, held, new, master_key)
+    try:
+        copies.reencrypt_with(c, held, new, master_key)
+    except WrongKey:
+        # Never fatal, as a receipt or a secret under neither key isn't: the copy stays as it
+        # is, and the report says so.
+        return "left: its database doesn't open under its keyring"
     return "re-encrypted"
 
 

@@ -941,7 +941,7 @@ def key_test(request: Request, c: Caller = Depends(admin)):
     from ..config import RefuseStart
     from ..keys import master
     from ..keys import secrets as sealing
-    from ..store.db import WrongKey, connect
+    from ..store.db import Locked, WrongKey, connect
     from ..store.entities.core import Secret
 
     srv = server(request)
@@ -964,7 +964,7 @@ def key_test(request: Request, c: Caller = Depends(admin)):
         conn = connect(cfg.db_path, srv.store.keys.keys.sqlcipher_key)
         conn.close()
         checks.append(CheckOut(name="Database", ok=True, detail="opens with the data key"))
-    except (RefuseStart, ValueError, WrongKey) as e:
+    except (RefuseStart, ValueError, WrongKey, Locked) as e:
         checks.append(CheckOut(name="Key storage", ok=False, detail=str(e)))
     with srv.db.read(user=c.id) as s:
         row = s.scalars(select(Secret)).first()

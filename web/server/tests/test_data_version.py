@@ -50,6 +50,26 @@ def test_every_table_moves_the_version_or_says_why(server):
             assert not ours, t.name
 
 
+def test_only_the_generated_triggers_are_dropped(tmp_path):
+    """schema.md §8.4: the triggers dropped before a migration are the generated ones, named
+    by their prefix as written; a trigger whose name differs from it anywhere is left."""
+    from moolakata.store.db import make_engine
+
+    engine = make_engine(tmp_path / "plain.db", None)
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE t (x)")
+            for name in ("dataVersion_t_insert", "dataVersionXt_mine"):
+                conn.exec_driver_sql(
+                    f'CREATE TRIGGER "{name}" AFTER INSERT ON t BEGIN SELECT 1; END'
+                )
+            assert data_version.drop_all_sql(conn) == [
+                'DROP TRIGGER IF EXISTS "dataVersion_t_insert"'
+            ]
+    finally:
+        engine.dispose()
+
+
 def test_a_write_moves_the_version_when_it_commits(server, frozen):
     c, acct, _, _ = setup_budget(server)
     t = add(c, acct["id"], "-50.00", "2026-10-03", payee="Kroger")

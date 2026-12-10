@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from sqlalchemy import Join, Select, Table, event, exists, inspect, or_, select
 from sqlalchemy.orm import ORMExecuteState, Session
 from sqlalchemy.sql import visitors
+from sqlalchemy.sql.selectable import FromGrouping
 
 from . import access_views
 from .tables import metadata
@@ -20,8 +21,9 @@ KEY = "access"
 
 
 class Unscoped(Exception):
-    """A query of a table with an access view, or a write, in a session that names neither a
-    user nor why it is the server's."""
+    """A session that names neither a user nor why it reads as the server: refused at its
+    opening (`Database`), or, in one made otherwise, at its query of a table with an access
+    view."""
 
 
 def scope_user(s: Session, user_id: str) -> None:
@@ -54,6 +56,8 @@ def _froms(f, outer: bool = False):
     if isinstance(f, Join):
         yield from _froms(f.left, outer or f.full)
         yield from _froms(f.right, outer or f.isouter or f.full)
+    elif isinstance(f, FromGrouping):  # a join nested in brackets: `A JOIN (B JOIN C)`
+        yield from _froms(f.element, outer)
     else:
         yield f, outer
 

@@ -72,10 +72,10 @@ def _map(entity, table, **kw) -> None:
     )
 
 
-def _versioned(entity, table, **kw) -> None:
+def _versioned(entity, table) -> None:
     """A table written only within a person's save (schema.md §2): its version is the lock a
     save is checked against. `_touch` moves it, only when a field it governs changes."""
-    _map(entity, table, version_id_col=table.c.version, version_id_generator=False, **kw)
+    _map(entity, table, version_id_col=table.c.version, version_id_generator=False)
 
 
 # The tables the server writes in the background, outside a person's save (schema.md §2): the
@@ -83,10 +83,10 @@ def _versioned(entity, table, **kw) -> None:
 COUNTED: set[type] = set()
 
 
-def _counted(entity, table, **kw) -> None:
+def _counted(entity, table) -> None:
     COUNTED.add(entity)
     # The count is read back with the save, so a record held after its session has it.
-    _map(entity, table, eager_defaults=True, **kw)
+    _map(entity, table, eager_defaults=True)
 
 
 def map_all() -> None:

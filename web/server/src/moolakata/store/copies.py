@@ -17,6 +17,7 @@ from pathlib import Path
 from ..config import Config
 from ..keys import master
 from . import copy
+from .db import WrongKey
 
 BACKUP_PREFIX = "moolakata-"
 PRE_UPGRADE = "pre-upgrade"
@@ -149,9 +150,9 @@ def opens_with(c: Copy, current: master.Unlocked) -> str:
 
 def remove(c: Copy) -> None:
     if c.kind == "keyring":
-        c.path.unlink(missing_ok=True)
+        c.path.unlink()
     elif c.kind == "pre-upgrade":
-        c.path.unlink(missing_ok=True)
+        c.path.unlink()
         c.keyring.unlink(missing_ok=True)
     else:
         shutil.rmtree(c.path)
@@ -173,11 +174,9 @@ def _refresh_manifest(c: Copy, ring: master.Keyring, data_key: bytes) -> None:
     for name in ("keyring", "moolakata.db"):
         f = c.path / name
         if f.exists():
-            h = hashlib.sha256()
             with open(f, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b""):
-                    h.update(chunk)
-            files[name] = {"bytes": f.stat().st_size, "sha256": h.hexdigest()}
+                digest = hashlib.file_digest(fh, "sha256").hexdigest()
+            files[name] = {"bytes": f.stat().st_size, "sha256": digest}
     m["masterKey"] = master.fingerprint(ring.master_id)
     write_manifest(p, m, data_key)
 
@@ -185,18 +184,24 @@ def _refresh_manifest(c: Copy, ring: master.Keyring, data_key: bytes) -> None:
 def reencrypt_with(c: Copy, old_data_key: bytes, new_data_key: bytes, master_key: bytes) -> None:
     """Rewrite a copy that holds the data key a re-encryption replaced under the new one, and
     wrap its keyring under this phrase (S15.7.2), whatever phrase it was under before. Its new
-    keyring is written aside first, so a crash between the two leaves a copy that opens: on a
-    second run the database, already re-keyed, only takes its keyring."""
+    keyring is written aside first, under a name no other file of a copy takes, so a crash
+    between the two leaves a copy that opens: on a second run the database, already re-keyed,
+    only takes its keyring. A database that opens under neither key is left as it is, and so
+    is its keyring (`WrongKey`)."""
     assert c.ring is not None
     old_keys, new_keys = master.DataKeys.derive(old_data_key), master.DataKeys.derive(new_data_key)
     ring = master.wrap(master_key, new_data_key, master.now(), master.now(), (*c.ring.previous,))
-    aside = c.keyring.with_name(c.keyring.name + ".next")
+    aside = c.keyring.with_name(c.keyring.name + ".rewrap")
     master.write_keyring(aside, ring)
     if c.db_path.exists():
         try:
             copy.verify(c.db_path, new_keys.sqlcipher_key)
         except Exception:
-            copy.rekey(c.db_path, old_keys.sqlcipher_key, new_keys.sqlcipher_key)
+            try:
+                copy.rekey(c.db_path, old_keys.sqlcipher_key, new_keys.sqlcipher_key)
+            except WrongKey:
+                aside.unlink()
+                raise
     receipts = c.path / "receipts" if c.kind == "before-restore" else None
     if receipts is not None and receipts.is_dir():
         from .reencrypt import rewrap_files

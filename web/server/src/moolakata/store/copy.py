@@ -10,7 +10,7 @@ from .db import connect
 
 
 def export(engine: Engine, dest: Path, key: str | None) -> None:
-    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dest.parent.mkdir(mode=0o700, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
     tmp.unlink(missing_ok=True)
     with engine.connect() as conn:

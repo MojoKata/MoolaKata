@@ -22,8 +22,22 @@ from moolakata.store.entities.core import Secret
 from moolakata.store.entities.users import User
 from moolakata.store.repos import secrets as secret_repo
 from moolakata.store.tables import metadata
-from moolakata.store.tables._base import Seen, record
+from moolakata.store.tables._base import Seen, pairs, record
 from moolakata.store.tables.receipts import is_search_table
+
+
+def reencrypted(config, store, master_key, choices=None):
+    """A re-encryption now, on the host, for a store nothing else serves (S15.7.2): its
+    database closed, the journal run, and the store opened again under the new data key."""
+    from moolakata.store import reencrypt as journaled
+
+    if master.key_id(master_key) != store.keys.master_id:
+        raise master.WrongPhrase("those words are not this server's key")
+    store.db.dispose()
+    if journaled.journal(config) is None:
+        journaled.schedule(config, choices or {}, None, "host")
+    journaled.run(config, master_key)
+    return maintenance.open_store(config, master_key)
 
 
 def new_user(s, name="jane"):
@@ -796,6 +810,64 @@ def test_secrets_are_bound_to_their_record_and_field(store):
         assert secret_repo.use(s, key, "PriceSource", "Src_a", "apiKey") is None
 
 
+def test_a_secret_is_its_record_types_its_records_and_its_fields_alone(store):
+    """S14.4: a secret is found, replaced and removed by its record's type and id and its
+    field, all three. The same id under two types is a shape ids never make (each carries its
+    type's prefix), so it is made here by hand: the type is still part of the key."""
+    key = store.keys.keys.secrets
+    kept = {
+        ("PriceSource", "Src_a", "apiKey"): "a-key",
+        ("PriceSource", "Src_b", "apiKey"): "b-key",
+        ("PriceSource", "Src_a", "login"): "a-login",
+        ("Smtp", "Src_a", "apiKey"): "smtp-key",
+    }
+    with store.db.tx(unscoped="test") as s:
+        for where, value in kept.items():
+            secret_repo.put(s, key, *where, value, None)
+        assert {w: secret_repo.use(s, key, *w) for w in kept} == kept
+        assert secret_repo.info(s, "PriceSource", "Src_c", "apiKey") is None
+        secret_repo.remove(s, "PriceSource", "Src_a", "apiKey")
+        del kept["PriceSource", "Src_a", "apiKey"]
+        assert {w: secret_repo.use(s, key, *w) for w in kept} == kept
+        assert secret_repo.use(s, key, "PriceSource", "Src_a", "apiKey") is None
+
+
+def test_a_record_by_its_keys_is_the_live_one_else_the_latest_deleted(db):
+    """schema.md §4.3: of the rows on one set of keys, the live one; with none live, the one
+    deleted last, whichever order the database returns them in (#778)."""
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.sharing import CountedAccount
+    from moolakata.store.rows import by_key
+
+    day = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
+    with db.tx(unscoped="test") as s:
+        acct, _ = _an_account_and_instrument(s)
+        uid = s.get(Account, acct).ownerId
+        rows = {}
+        for name, hours in (("later", 2), ("earlier", 1), ("latest", 3), ("first", 0)):
+            rows[name] = CountedAccount(userId=uid, accountId=acct)
+            s.add(rows[name])
+            s.flush()
+            rows[name].mark_deleted(None, day + dt.timedelta(hours=hours))
+        s.flush()
+
+        def found():
+            got = []
+            try:
+                for on in (0, 1):
+                    s.execute(text(f"PRAGMA reverse_unordered_selects = {on}"))
+                    got.append(by_key(s, CountedAccount, userId=uid, accountId=acct).id)
+            finally:
+                s.execute(text("PRAGMA reverse_unordered_selects = 0"))
+            return got
+
+        assert found() == [rows["latest"].id] * 2
+        live = CountedAccount(userId=uid, accountId=acct)
+        s.add(live)
+        s.flush()
+        assert found() == [live.id] * 2
+
+
 def test_settings_have_defaults_and_are_checked(db):
     from moolakata.errors import Problem
 
@@ -854,8 +926,8 @@ def test_reencrypt_changes_the_data_key_and_keeps_everything(store, keyed_config
         secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", None)
     old_db_key = store.keys.keys.database
     with pytest.raises(master.WrongPhrase):
-        maintenance.reencrypt(keyed_config, store, os.urandom(16))
-    store2 = maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, os.urandom(16))
+    store2 = reencrypted(keyed_config, store, master_key)
     assert store2.keys.keys.database != old_db_key
     with store2.db.read(unscoped="test") as s:
         assert (
@@ -884,7 +956,7 @@ def test_an_interrupted_reencrypt_is_finished_at_start(
 
     monkeypatch.setattr(journaled, "rewrap_files", crash)
     with pytest.raises(KeyboardInterrupt):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, master_key)
     monkeypatch.undo()
     assert maintenance.next_keyring(keyed_config).exists()
     steps = journaled.journal(keyed_config)["steps"]
@@ -917,7 +989,7 @@ def test_a_file_or_secret_under_neither_key_is_set_aside_not_fatal(store, keyed_
 
         row = s.query(Secret).one()
         row.nonce = bytes(len(row.nonce))  # a secret that opens under no key
-    again = maintenance.reencrypt(keyed_config, store, master_key)
+    again = reencrypted(keyed_config, store, master_key)
     done = journaled.report(keyed_config)
     assert done["receiptsSetAside"] == ["broken.mkr"]
     assert done["secretsSetAside"] == ["Smtp/Smtp_x/password"]
@@ -958,7 +1030,7 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
 
     monkeypatch.setattr(journaled, "_step", stop_before_recording)
     with pytest.raises(KeyboardInterrupt):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, master_key)
     monkeypatch.undo()
     named = journaled.journal(keyed_config)["steps"].get("next")
     again = maintenance.open_store(keyed_config, master_key)
@@ -996,7 +1068,7 @@ def test_a_receipt_damaged_past_its_first_part_is_set_aside_with_no_half_file(
     data[files.HEADER + files.CHUNK + files.TAG + 10] ^= 1  # a byte in the second chunk
     path.write_bytes(bytes(data))
     assert journaled.opens(path, store.keys.keys.receipts, "big")
-    again = maintenance.reencrypt(keyed_config, store, master_key)
+    again = reencrypted(keyed_config, store, master_key)
     assert journaled.report(keyed_config)["receiptsSetAside"] == ["big.mkr"]
     assert (keyed_config.data_dir / journaled.SET_ASIDE / "big.mkr").exists()
     assert not list(keyed_config.receipts_dir.glob("*.tmp"))
@@ -1192,7 +1264,7 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
             )
         }
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
@@ -1413,7 +1485,7 @@ def test_a_pending_reencryption_under_another_phrase_is_refused_by_name(
 
     monkeypatch.setattr(journaled, "_rewrap_secrets", crash)
     with pytest.raises(KeyboardInterrupt):
-        maintenance.reencrypt(keyed_config, store, master_key)
+        reencrypted(keyed_config, store, master_key)
     monkeypatch.undo()
     other = os.urandom(16)
     ring = master.read_keyring(keyed_config.keyring_path)
@@ -1447,7 +1519,7 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
         s.add(link)
     made = maintenance.backup(keyed_config, store)
     old_receipts = store.keys.keys.receipts
-    store = maintenance.reencrypt(keyed_config, store, master_key, {made.name: "leave"})
+    store = reencrypted(keyed_config, store, master_key, {made.name: "leave"})
     assert not journaled.opens(keyed_config.receipts_dir / "r1.mkr", old_receipts, "r1")
     store.db.dispose()
     maintenance.restore(keyed_config, made, master_key)
@@ -1598,7 +1670,7 @@ def test_0017_writes_money_in_cents_and_leaves_the_premium_to_the_replay(tmp_pat
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1638,7 +1710,7 @@ def test_0056_leaves_no_close_to_the_manual_source_and_refuses_one(tmp_path):
                stamp, stamp))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1675,7 +1747,7 @@ def test_0057_clears_a_label_on_any_relation_but_family_and_refuses_one(tmp_path
               (rid, a, b, relation, stamp, stamp))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1717,7 +1789,7 @@ def test_0065_counts_a_pledge_from_the_period_it_was_last_changed_in(tmp_path):
               (oid, uid, oid, pledge, every, stamp, changed))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1766,7 +1838,7 @@ def test_0066_gives_each_row_its_version_and_times_from_its_own(tmp_path):
         conn.commit()
 
     before = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         row = lambda t, i: tuple(  # noqa: E731
@@ -1803,7 +1875,7 @@ def test_0070_gives_a_receipt_the_scans_total_and_whether_it_was_checked(tmp_pat
           "'application/pdf', 3, 'h', 'f', 7234, ?, ?)", (rid, uid, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1849,7 +1921,7 @@ def test_0071_names_each_keyed_wallets_bitcoin_node_wallet_at_random(tmp_path):
           (txn, keyed, "btc:" + "a" * 64, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         got = dict(conn.exec_driver_sql('SELECT id, "bitcoinNodeWallet" FROM "Account"').all())
@@ -1893,7 +1965,7 @@ def test_0072_gives_every_instrument_no_price_miss(tmp_path):
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1935,7 +2007,7 @@ def test_0073_gives_every_tax_book_no_magi(tmp_path):
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         got = conn.exec_driver_sql(
@@ -1980,7 +2052,7 @@ def test_0074_keeps_every_sign_up_request_and_lets_its_hash_go(tmp_path):
         )
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2028,7 +2100,7 @@ def test_0075_names_each_loans_parts_in_the_shipped_categories_they_counted_in(t
                made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         parts = ", ".join(f'"{f}"' for f in L.BUDGET_PARTS)
@@ -2067,7 +2139,7 @@ def test_0076_marks_every_account_link_a_statement_and_no_other(tmp_path):
               (lid, rid, kind, acct if kind == "account" else txn, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2098,7 +2170,7 @@ def test_0077_keeps_a_loans_rows_an_import_left_out_beside_the_imports_made_befo
           (imp, acct, uid, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2133,7 +2205,7 @@ def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
         before = q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all()
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2185,7 +2257,7 @@ def test_0079_names_each_projection_person_by_their_household_person(tmp_path):
               (pids[key], uid, key, goal, json.dumps(inputs), made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2232,7 +2304,7 @@ def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path
               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2266,7 +2338,7 @@ def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transact
           (buy, acct, made, made))  # fmt: skip
         conn.commit()
 
-    assert migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, tmp_path / "old.db", None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2320,3 +2392,594 @@ def test_a_backup_renamed_to_another_time_is_refused(store, keyed_config, master
     made.rename(renamed)
     with pytest.raises(RefuseStart, match="not when its name says"):
         maintenance.verify_backup(keyed_config, master_key, renamed)
+
+
+def test_seens_shorthands_make_each_kind_with_its_parts_and_defaults():
+    """schema.md §7: a root names its share kind, its share table's prefix and the fields that
+    ask `configurable`; a child its parent key, with `writable` by default and made as the
+    parent's rule says unless given; a hand-written rule is made by the route's own code
+    unless given. A share table names its item's kind and keys on `targetId`; a per-user table
+    names its user column and holds no secrets unless said; household data is made as given;
+    a relation, admin data and the server's own are each their kind alone."""
+    assert Seen.root("account", "AcShr", ("name",)) == Seen(
+        how="root", share="account", share_prefix="AcShr", settings=("name",)
+    )
+    assert Seen.root("account", "AcShr").settings == ()
+    assert Seen.child("accountId") == Seen(
+        how="child", key="accountId", writes="writable", creates=None
+    )
+    assert Seen.child("accountId", "configurable", "own") == Seen(
+        how="child", key="accountId", writes="configurable", creates="own"
+    )
+    assert Seen.rule() == Seen(how="rule", share=None, share_prefix=None, creates="code")
+    assert Seen.rule("person", "PeShr", "anyone") == Seen(
+        how="rule", share="person", share_prefix="PeShr", creates="anyone"
+    )
+    assert Seen.shares("account") == Seen(how="share", share="account", key="targetId")
+    assert Seen.per_user("userId") == Seen(how="per-user", key="userId", configurable=False)
+    assert Seen.per_user("userId", True) == Seen(how="per-user", key="userId", configurable=True)
+    assert Seen.household("anyone") == Seen(how="household", creates="anyone")
+    assert [Seen.relation(), Seen.admin(), Seen.server()] == [
+        Seen(how="relation"),
+        Seen(how="admin"),
+        Seen(how="server"),
+    ]
+
+
+def test_a_soft_deleting_tables_deleted_is_virtual_from_its_time_and_who_needs_the_time():
+    """schema.md §4.1: `deleted` is a virtual column generated from `deletedAt`, `deletedById`
+    a key to `User`, and a CHECK keeps `deletedById` null while `deletedAt` is, under the name
+    the revisions give it (`ck_<Table>_deleted_by`)."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError
+
+    from moolakata.store.tables._base import NAMING, soft_delete
+
+    md = MetaData(naming_convention=NAMING)
+    Table("User", md, Column("id", Text, primary_key=True))
+    Table("Thing", md, Column("id", Text, primary_key=True), *soft_delete())
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    with engine.begin() as c:
+        # hidden 2 is a virtual generated column, 3 a stored one.
+        assert [
+            (r.name, r.type, r.hidden) for r in c.execute(text("PRAGMA table_xinfo('Thing')"))
+        ] == [
+            ("id", "TEXT", 0),
+            ("deleted", "BOOLEAN", 2),
+            ("deletedAt", "TEXT", 0),
+            ("deletedById", "TEXT", 0),
+        ]
+        assert [
+            (r.table, r[3], r.to) for r in c.execute(text("PRAGMA foreign_key_list('Thing')"))
+        ] == [("User", "deletedById", "id")]
+        made = c.scalar(text("SELECT sql FROM sqlite_master WHERE name = 'Thing'"))
+        assert 'CONSTRAINT "ck_Thing_deleted_by" CHECK' in made
+        c.execute(text("INSERT INTO User (id) VALUES ('u')"))
+        c.execute(
+            text(
+                "INSERT INTO Thing (id, deletedAt, deletedById) VALUES"
+                " ('kept', NULL, NULL), ('gone', '2026-03-02 10:00:00', 'u')"
+            )
+        )
+        assert c.execute(text("SELECT id, deleted FROM Thing ORDER BY id")).all() == [
+            ("gone", 1),
+            ("kept", 0),
+        ]
+    with pytest.raises(IntegrityError, match="deleted_by"), engine.begin() as c:
+        c.execute(text("INSERT INTO Thing (id, deletedById) VALUES ('who', 'u')"))
+
+
+def test_a_fields_counter_is_its_declaration_else_the_rows_version_and_none_without_one():
+    """schema.md §2: a write of a field moves the counter it declares (none for a field nothing
+    watches), else the row's `version`; a counter is never governed, and a table without a
+    `version` has none to move."""
+    from sqlalchemy import Integer
+
+    from moolakata.store.tables._base import counter_of, versioned
+
+    md = MetaData()
+    kept = Table(
+        "Kept",
+        md,
+        Column("id", Text, primary_key=True),
+        Column("version", Integer),
+        Column("versionBackEnd", Integer),
+        Column("name", Text),
+        Column("hash", Text, info=versioned(None)),
+        Column("scan", Text, info=versioned("versionBackEnd")),
+    )
+    bare = Table("Bare", md, Column("aId", Text), Column("bId", Text))
+    assert {c.name: counter_of(c) for c in kept.c} == {
+        "id": "version",
+        "version": None,
+        "versionBackEnd": None,
+        "name": "version",
+        "hash": None,
+        "scan": "versionBackEnd",
+    }
+    assert {c.name: counter_of(c) for c in bare.c} == {"aId": None, "bId": None}
+
+
+def test_a_joins_tables_may_be_missing_only_on_an_outer_joins_optional_side():
+    """schema.md §7.6: a table read at the top or inner-joined always has its row, so it is
+    read only where the user may; on the optional side of an outer join (either side of a
+    full one) it may be missing."""
+    from sqlalchemy import join, outerjoin, true
+
+    from moolakata.store.scoping import _froms
+
+    acct, inst, person = (metadata.tables[n] for n in ("Account", "Instrument", "Person"))
+
+    def missing(f):
+        return [(t.name, outer) for t, outer in _froms(f)]
+
+    assert missing(acct) == [("Account", False)]
+    assert missing(join(inst, acct, true())) == [("Instrument", False), ("Account", False)]
+    assert missing(outerjoin(inst, acct, true())) == [("Instrument", False), ("Account", True)]
+    assert missing(join(inst, acct, true(), full=True)) == [("Instrument", True), ("Account", True)]
+    assert missing(outerjoin(outerjoin(inst, acct, true()), person, true())) == [
+        ("Instrument", False),
+        ("Account", True),
+        ("Person", True),
+    ]
+    assert missing(join(join(inst, acct, true(), full=True), person, true())) == [
+        ("Instrument", True),
+        ("Account", True),
+        ("Person", False),
+    ]
+
+
+def test_a_statement_holds_a_select_inside_it_only_with_a_subquery():
+    """schema.md §7.6: a plain select is guarded as it is; one with a select inside (here in
+    its WHERE) has each inner select guarded too."""
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.scoping import _nested
+
+    assert not _nested(select(Account.name))
+    assert _nested(select(Account.name).where(Account.id.in_(select(Account.id))))
+
+
+def test_a_users_read_guards_every_table_of_a_join_whatever_comes_before_it(db):
+    """schema.md §7.6: each table with an access view a select reads is read only where the
+    user may, though the join starts at a table with no view or at a subquery."""
+    from sqlalchemy import literal, true
+
+    from moolakata.store.entities.accounts import Account
+
+    with db.tx(unscoped="test") as s:
+        acct, _ = _an_account_and_instrument(s)
+        jane = s.get(Account, acct).ownerId
+        bart = new_user(s, "bart").id
+        s.add(Account(id=ids.new_id("Acct"), ownerId=bart, name="Bart's", type="checking"))
+    sub = select(literal(1).label("one")).subquery()
+    with db.read(user=jane) as s:
+        assert s.scalars(
+            select(Account.name).select_from(metadata.tables["Instrument"]).join(Account, true())
+        ).all() == ["Brokerage"]
+        assert s.scalars(select(Account.name).select_from(sub).join(Account, true())).all() == [
+            "Brokerage"
+        ]
+
+
+def test_a_users_read_guards_a_join_nested_on_a_joins_right_side(db):
+    """schema.md §7.6: every select is guarded however its tables are joined, nested to any
+    depth: `Instrument LEFT JOIN (Account JOIN User)` reads only the user's accounts."""
+    from sqlalchemy import join, outerjoin, true
+
+    from moolakata.store.entities.accounts import Account, Instrument
+
+    with db.tx(unscoped="test") as s:
+        acct, _ = _an_account_and_instrument(s)
+        jane = s.get(Account, acct).ownerId
+        bart = new_user(s, "bart").id
+        s.add(Account(id=ids.new_id("Acct"), ownerId=bart, name="Bart's", type="checking"))
+    nested = outerjoin(Instrument, join(Account, User, Account.ownerId == User.id), true())
+    with db.read(user=jane) as s:
+        assert s.scalars(select(Account.name).select_from(nested)).all() == ["Brokerage"]
+
+
+def test_a_change_the_users_access_doesnt_allow_is_refused_by_name(db):
+    """schema.md §7.6: a user who reads an account through a read share changes or deletes
+    it only to be told what the change needs."""
+    from moolakata.errors import Problem
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.sharing import SHARE_ENTITIES, AccessClass
+
+    with db.tx(unscoped="test") as s:
+        acct, _ = _an_account_and_instrument(s)
+        read = s.scalar(select(AccessClass.id).where(AccessClass.name == "read"))
+        bart = new_user(s, "bart").id
+        s.add(
+            SHARE_ENTITIES["account"](
+                id=ids.new_id("AcShr"), targetId=acct, accessClassId=read, userId=bart
+            )
+        )
+    for change, wants in (
+        (lambda a: setattr(a, "notes", "mine now"), "writable"),
+        (lambda a: a.mark_deleted(bart), "deletable"),
+    ):
+        with pytest.raises(Problem) as e, db.tx(user=bart) as s:
+            change(s.get(Account, acct))
+        assert (e.value.status, e.value.code, e.value.detail) == (
+            403,
+            "write-refused",
+            f"This change needs {wants} on a Account the user can't.",
+        )
+
+
+def test_a_record_table_has_its_prefixed_id_its_counters_from_1_its_times_and_no_rowid(
+    monkeypatch,
+):
+    """schema.md §2: a record's id is its prefix, `_` and 26 characters, held by a CHECK under
+    the name the revisions give it (`ck_<Table>_id`), in a WITHOUT ROWID table; `version` and
+    each other counter start at 1, and none of them nor `createdAt` and `updatedAt` is ever
+    empty. Its `info` names its prefix, soft deletes and how it is seen (§7)."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError, OperationalError
+
+    from moolakata.store.tables import _base
+
+    md = MetaData(naming_convention=_base.NAMING)
+    monkeypatch.setattr(_base, "metadata", md)  # a table of its own, out of the app's schema
+    Table("User", md, Column("id", Text, primary_key=True))
+    thing = record(
+        "Thing", "Thng", Column("name", Text), seen=Seen.server(), counters=("versionBackEnd",)
+    )
+    assert thing.metadata is md
+    assert thing.info == {"prefix": "Thng", "softDelete": True, "seen": Seen.server()}
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    good = "Thng_" + "0" * 26
+    with engine.begin() as c:
+        # (name, type, notnull, default) of each column the record keeps (schema.md §2).
+        kept = {"version", "versionBackEnd", "createdAt", "updatedAt"}
+        assert [
+            (r.name, r.type, r.notnull, r.dflt_value)
+            for r in c.execute(text("PRAGMA table_xinfo('Thing')"))
+            if r.name in kept
+        ] == [
+            ("version", "INTEGER", 1, "1"),
+            ("versionBackEnd", "INTEGER", 1, "1"),
+            ("createdAt", "TEXT", 1, None),
+            ("updatedAt", "TEXT", 1, None),
+        ]
+        made = c.scalar(text("SELECT sql FROM sqlite_master WHERE name = 'Thing'"))
+        assert """CONSTRAINT "ck_Thing_id" CHECK (id GLOB 'Thng_*' AND length(id) = 31)""" in made
+        c.execute(
+            text(
+                'INSERT INTO Thing (id, "createdAt", "updatedAt") VALUES'
+                " (:id, '2026-03-02T10:00:00.000000Z', '2026-03-02T10:00:00.000000Z')"
+            ),
+            {"id": good},
+        )
+        assert c.execute(text('SELECT version, "versionBackEnd" FROM Thing')).one() == (1, 1)
+    with pytest.raises(OperationalError, match="no such column: rowid"), engine.begin() as c:
+        c.execute(text("SELECT rowid FROM Thing"))
+    for bad in ("Thng_" + "0" * 25, "Thng_" + "0" * 27, "Othr_" + "0" * 26, "Thng-" + "0" * 26):
+        with pytest.raises(IntegrityError, match="ck_Thing_id"), engine.begin() as c:
+            c.execute(
+                text(
+                    'INSERT INTO Thing (id, "createdAt", "updatedAt") VALUES'
+                    " (:id, '2026-03-02T10:00:00.000000Z', '2026-03-02T10:00:00.000000Z')"
+                ),
+                {"id": bad},
+            )
+
+
+def test_a_pairs_table_is_its_keys_its_soft_deletes_and_createdat_seen_as_a_relation(monkeypatch):
+    """schema.md §1.2: a many-to-many table is its pair of keys as its primary key; it carries
+    the soft-delete fields (§4.1) and `createdAt`, never empty, and nothing else of a record's
+    (no id, version or `updatedAt`). Its `info` says it soft deletes, is a pair table (named
+    plural, `schema_check`) and is seen as a relation, through its sides' views (§7)."""
+    from sqlalchemy import PrimaryKeyConstraint, create_engine
+    from sqlalchemy.exc import IntegrityError
+
+    from moolakata.store.tables import _base
+
+    md = MetaData(naming_convention=_base.NAMING)
+    monkeypatch.setattr(_base, "metadata", md)  # a table of its own, out of the app's schema
+    Table("User", md, Column("id", Text, primary_key=True))
+    Table("Thing", md, Column("id", Text, primary_key=True))
+    things = pairs(
+        "ThingUsers",
+        Column("thingId", Text, ForeignKey("Thing.id"), nullable=False),
+        Column("userId", Text, ForeignKey("User.id"), nullable=False),
+        PrimaryKeyConstraint("thingId", "userId"),
+    )
+    assert things.name == "ThingUsers"
+    assert things.metadata is md
+    assert md.tables["ThingUsers"] is things
+    assert things.info == {"softDelete": True, "pairs": True, "seen": Seen.relation()}
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    with engine.begin() as c:
+        # (name, type, NOT NULL, part of the key, hidden: 2 is generated) of every column.
+        assert [
+            (r.name, r.type, r.notnull, r.pk, r.hidden)
+            for r in c.execute(text("PRAGMA table_xinfo('ThingUsers')"))
+        ] == [
+            ("thingId", "TEXT", 1, 1, 0),
+            ("userId", "TEXT", 1, 2, 0),
+            ("deleted", "BOOLEAN", 0, 0, 2),
+            ("deletedAt", "TEXT", 0, 0, 0),
+            ("deletedById", "TEXT", 0, 0, 0),
+            ("createdAt", "TEXT", 1, 0, 0),
+        ]
+        c.execute(
+            text(
+                'INSERT INTO "ThingUsers" ("thingId", "userId", "createdAt", "deletedAt")'
+                " VALUES ('t', 'u', '2026-03-02T10:00:00.000000Z', '2026-03-03T10:00:00.000000Z')"
+            )
+        )
+        assert c.execute(text('SELECT deleted FROM "ThingUsers"')).scalar_one() == 1
+    with (
+        pytest.raises(IntegrityError, match=r"NOT NULL constraint failed: ThingUsers\.createdAt"),
+        engine.begin() as c,
+    ):
+        c.execute(text("""INSERT INTO "ThingUsers" ("thingId", "userId") VALUES ('t', 'v')"""))
+
+
+def test_an_exception_table_is_its_own_columns_and_with_a_prefix_a_records_id_and_times(
+    monkeypatch,
+):
+    """schema.md §4.4: a table removed outright says why in its `info` and is no soft-deleting
+    table; one that says why no figure reads it is left out of the data version (§8). With a
+    prefix it has a record's id under the CHECK the revisions name `ck_<Table>_id`, in a WITHOUT
+    ROWID table, and `version` from 1, `createdAt` and `updatedAt` (§2), a field it declares
+    itself kept as declared; without one it is its own columns alone."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError, OperationalError
+
+    from moolakata.store.tables import _base
+
+    md = MetaData(naming_convention=_base.NAMING)
+    monkeypatch.setattr(_base, "metadata", md)  # tables of their own, out of the app's schema
+    gone = _base.exception(
+        "Gone",
+        "removed when used (§4.4.1)",
+        Column("token", Text, nullable=False),
+        Column("createdAt", Text),  # its own, kept as declared: no NOT NULL
+        prefix="Gne",
+        seen=Seen.server(),
+        not_figures="sign-ins",
+    )
+    plain = _base.exception(
+        "Plain", "a counter (§4.4.4)", Column("name", Text, primary_key=True), seen=Seen.admin()
+    )
+    assert (gone.name, plain.name) == ("Gone", "Plain")
+    assert md.tables["Gone"] is gone and md.tables["Plain"] is plain
+    assert gone.info == {
+        "softDelete": False,
+        "exception": "removed when used (§4.4.1)",
+        "seen": Seen.server(),
+        "notFigures": "sign-ins",
+        "prefix": "Gne",
+    }
+    assert plain.info == {
+        "softDelete": False,
+        "exception": "a counter (§4.4.4)",
+        "seen": Seen.admin(),
+    }
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    good = "Gne_" + "0" * 26
+    insert = text("INSERT INTO \"Gone\" (id, token, \"updatedAt\") VALUES (:id, 't', '2026-03-02')")
+    with engine.begin() as c:
+        # Each column's (type, NOT NULL, place in the key, default); the order is no rule.
+        assert {
+            r.name: (r.type, r.notnull, r.pk, r.dflt_value)
+            for r in c.execute(text("PRAGMA table_xinfo('Gone')"))
+        } == {
+            "id": ("TEXT", 1, 1, None),
+            "token": ("TEXT", 1, 0, None),
+            "createdAt": ("TEXT", 0, 0, None),
+            "version": ("INTEGER", 1, 0, "1"),
+            "updatedAt": ("TEXT", 1, 0, None),
+        }
+        assert [r.name for r in c.execute(text("PRAGMA table_xinfo('Plain')"))] == ["name"]
+        made = c.scalar(text("SELECT sql FROM sqlite_master WHERE name = 'Gone'"))
+        assert """CONSTRAINT "ck_Gone_id" CHECK (id GLOB 'Gne_*' AND length(id) = 30)""" in made
+        c.execute(insert, {"id": good})
+        assert c.execute(text('SELECT id, version FROM "Gone"')).one() == (good, 1)
+        c.execute(text("""INSERT INTO "Plain" (name) VALUES ('n')"""))
+        assert c.execute(text('SELECT rowid FROM "Plain"')).scalar_one() == 1
+    with pytest.raises(OperationalError, match="no such column: rowid"), engine.begin() as c:
+        c.execute(text('SELECT rowid FROM "Gone"'))
+    for bad in ("Gne_" + "0" * 25, "Gne_" + "0" * 27, "Gnx_" + "0" * 26):
+        with pytest.raises(IntegrityError, match="ck_Gone_id"), engine.begin() as c:
+            c.execute(insert, {"id": bad})
+
+
+def test_a_unique_index_ignores_deleted_records_under_the_name_the_revisions_give_it():
+    """schema.md §4.3: uniqueness ignores deleted records: the index is unique and partial,
+    `WHERE NOT deleted`, so a deleted value can be used again. It covers the columns given and
+    is named as every revision creates it, `ux_<Table>_<columns>`, unless a name is given."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError
+
+    from moolakata.store.tables import _base
+
+    md = MetaData(naming_convention=_base.NAMING)
+    Table("User", md, Column("id", Text, primary_key=True))
+    thing = Table(
+        "Thing",
+        md,
+        Column("id", Text, primary_key=True),
+        *(Column(c, Text) for c in "abc"),
+        *_base.soft_delete(),
+    )
+    pair = _base.unique_live(thing, "a", "b")
+    named = _base.unique_live(thing, "c", name="ux_Thing_own")
+    assert (pair.name, named.name) == ("ux_Thing_a_b", "ux_Thing_own")
+    assert thing.indexes == {pair, named}
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    insert = text('INSERT INTO "Thing" (id, a, b, c, "deletedAt") VALUES (:id, :a, :b, :c, :gone)')
+    with engine.begin() as c:
+        # (name, unique, partial) of each index made by CREATE INDEX, and the columns of each.
+        assert sorted(
+            (r.name, r.unique, r.partial)
+            for r in c.execute(text("PRAGMA index_list('Thing')"))
+            if r.origin == "c"
+        ) == [("ux_Thing_a_b", 1, 1), ("ux_Thing_own", 1, 1)]
+        assert [
+            [r.name for r in c.execute(text(f"PRAGMA index_info('{i}')"))]
+            for i in ("ux_Thing_a_b", "ux_Thing_own")
+        ] == [["a", "b"], ["c"]]
+        c.execute(insert, {"id": "1", "a": "x", "b": "y", "c": "1", "gone": None})
+    for row, columns in (
+        ({"id": "2", "a": "x", "b": "y", "c": "2"}, r"failed: Thing\.a, Thing\.b\n"),
+        ({"id": "2", "a": "x", "b": "z", "c": "1"}, r"failed: Thing\.c\n"),
+    ):
+        with pytest.raises(IntegrityError, match=columns), engine.begin() as c:
+            c.execute(insert, {**row, "gone": None})
+    with engine.begin() as c:
+        c.execute(text("""UPDATE "Thing" SET "deletedAt" = '2026-03-02' WHERE id = '1'"""))
+        # The deleted row's values are free again, and a second deleted one takes them too.
+        c.execute(insert, {"id": "2", "a": "x", "b": "y", "c": "1", "gone": None})
+        c.execute(insert, {"id": "3", "a": "x", "b": "y", "c": "1", "gone": "2026-03-03"})
+        assert c.execute(text('SELECT count(*) FROM "Thing"')).scalar_one() == 3
+
+
+def test_who_may_make_a_record_is_its_tables_declaration_else_its_kinds_default():
+    """schema.md §7.9: a table's own `creates` wins; else a root is made by anyone signed in,
+    a child with what changing it asks of the parent its key names, a share with `shareable`
+    on its item, a per-user row as the caller's own, admin data by admins, the server's own
+    by nobody, and a relation, or a kind with no default of its own, by its own code."""
+    from moolakata.store.tables._base import Via, creates_of
+
+    def made(seen: Seen):
+        return creates_of(Table("Thing", MetaData(), info={"seen": seen}))
+
+    assert made(Seen.root("account", "AcShr")) == "anyone"
+    assert made(Seen.child("accountId", "configurable")) == Via("accountId", "configurable")
+    assert made(Seen.child("accountId", creates="own")) == "own"
+    assert made(Seen.shares("account")) == Via("targetId", "shareable")
+    assert made(Seen.per_user("userId")) == "own"
+    assert made(Seen.admin()) == "admin"
+    assert made(Seen.server()) == "never"
+    assert made(Seen.relation()) == "code"
+    assert made(Seen.rule()) == "code"
+    assert made(Seen.rule(creates="anyone")) == "anyone"
+    assert made(Seen.household("never")) == "never"
+    assert [made(Seen("rule")), made(Seen("household"))] == ["code", "code"]
+
+
+def test_a_share_table_grants_its_item_to_one_user_or_group_once_at_a_class(monkeypatch):
+    """schema.md §7.8, S10.3: a shareable kind's `<Table>Share` table is a record under the
+    kind's share prefix, seen as that kind's shares. Its item (`targetId`) and class are never
+    empty; it names exactly one grantee, a user or a group, and holds one live grant of an item
+    to each; it is deleted with its item, user or group (§4.2), keeps who made it, and
+    `includeReceipts` is false unless given (S11.5.1). Its keys are indexed under the names the
+    revisions give them."""
+    from sqlalchemy import Boolean, create_engine
+    from sqlalchemy.exc import IntegrityError
+
+    from moolakata.store.tables import _base, shares
+
+    md = MetaData(naming_convention=_base.NAMING)
+    monkeypatch.setattr(_base, "metadata", md)  # a table of its own, out of the app's schema
+    for parent in ("User", "Group", "AccessClass"):
+        Table(parent, md, Column("id", Text, primary_key=True))
+    thing = Table(
+        "Thing",
+        md,
+        Column("id", Text, primary_key=True),
+        info={"seen": Seen.root("thing", "ThShr")},
+    )
+    share = shares._share_table(thing)
+    assert share.name == "ThingShare"
+    assert md.tables["ThingShare"] is share
+    assert share.info == {"prefix": "ThShr", "softDelete": True, "seen": Seen.shares("thing")}
+    assert isinstance(share.c.includeReceipts.type, Boolean)
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    own = ("targetId", "userId", "groupId", "accessClassId", "createdById", "includeReceipts")
+    with engine.begin() as c:
+        # Each of the share's own columns: (type, NOT NULL, default).
+        assert {
+            r.name: (r.type, r.notnull, r.dflt_value)
+            for r in c.execute(text("PRAGMA table_xinfo('ThingShare')"))
+            if r.name in own
+        } == {
+            "targetId": ("TEXT", 1, None),
+            "userId": ("TEXT", 0, None),
+            "groupId": ("TEXT", 0, None),
+            "accessClassId": ("TEXT", 1, None),
+            "createdById": ("TEXT", 0, None),
+            "includeReceipts": ("BOOLEAN", 1, "0"),
+        }
+        assert {
+            (r.table, r[3], r.to, r.on_delete)
+            for r in c.execute(text("PRAGMA foreign_key_list('ThingShare')"))
+        } == {
+            ("Thing", "targetId", "id", "CASCADE"),
+            ("User", "userId", "id", "CASCADE"),
+            ("Group", "groupId", "id", "CASCADE"),
+            ("AccessClass", "accessClassId", "id", "NO ACTION"),
+            ("User", "createdById", "id", "NO ACTION"),
+            ("User", "deletedById", "id", "NO ACTION"),
+        }
+        # Each index made by CREATE INDEX: its columns, whether unique and whether partial.
+        assert {
+            r.name: (
+                [i.name for i in c.execute(text(f"PRAGMA index_info('{r.name}')"))],
+                r.unique,
+                r.partial,
+            )
+            for r in c.execute(text("PRAGMA index_list('ThingShare')"))
+            if r.origin == "c"
+        } == {
+            "ix_ThingShare_userId": (["userId"], 0, 0),
+            "ix_ThingShare_groupId": (["groupId"], 0, 0),
+            "ux_ThingShare_targetId_userId": (["targetId", "userId"], 1, 1),
+            "ux_ThingShare_targetId_groupId": (["targetId", "groupId"], 1, 1),
+        }
+        made = c.scalar(text("SELECT sql FROM sqlite_master WHERE name = 'ThingShare'"))
+        assert 'CONSTRAINT "ck_ThingShare_one_grantee" CHECK' in made
+        c.execute(text("""INSERT INTO "User" (id) VALUES ('u'), ('v')"""))
+        c.execute(text("""INSERT INTO "Group" (id) VALUES ('g')"""))
+        c.execute(text("""INSERT INTO "AccessClass" (id) VALUES ('r')"""))
+        c.execute(text("""INSERT INTO "Thing" (id) VALUES ('t1'), ('t2')"""))
+    insert = text(
+        'INSERT INTO "ThingShare" (id, "targetId", "userId", "groupId", "accessClassId",'
+        " \"createdAt\", \"updatedAt\") VALUES (:id, :t, :u, :g, 'r', '2026-03-02', '2026-03-02')"
+    )
+
+    def grant(n: int, t: str, u: str | None, g: str | None) -> None:
+        with engine.begin() as c:
+            c.execute(insert, {"id": f"ThShr_{n:026d}", "t": t, "u": u, "g": g})
+
+    for n, (t, u, g) in enumerate((("t1", "u", None), ("t1", None, "g"), ("t2", "u", None)), 1):
+        grant(n, t, u, g)
+    with engine.begin() as c:
+        given = c.execute(text('SELECT "includeReceipts" FROM "ThingShare"')).scalars().all()
+        assert given == [0, 0, 0]
+    for t, u, g, refused in (
+        ("t1", "u", "g", "ck_ThingShare_one_grantee"),
+        ("t1", None, None, "ck_ThingShare_one_grantee"),
+        ("t1", "u", None, r"failed: ThingShare\.targetId, ThingShare\.userId\n"),
+        ("t1", None, "g", r"failed: ThingShare\.targetId, ThingShare\.groupId\n"),
+    ):
+        with pytest.raises(IntegrityError, match=refused):
+            grant(9, t, u, g)
+    grant(9, "t1", "v", None)  # another user of the same item
+
+
+def test_a_moment_is_stored_in_utc_whatever_the_servers_time_zone(monkeypatch):
+    """S14.9.1: every timestamp is stored in UTC. A moment given in another time zone is
+    written as its UTC time, never the server's local one: here hours behind UTC, so a moment
+    turned to local time would show."""
+    import time
+
+    from moolakata.store.types import UtcTimestamp
+
+    monkeypatch.setenv("TZ", "America/Chicago")
+    time.tzset()
+    try:
+        moment = dt.datetime(2026, 3, 2, 10, 0, 0, 5, tzinfo=dt.timezone(dt.timedelta(hours=2)))
+        assert UtcTimestamp().process_bind_param(moment, None) == "2026-03-02T08:00:00.000005Z"
+    finally:
+        monkeypatch.undo()
+        time.tzset()

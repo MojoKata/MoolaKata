@@ -50,8 +50,10 @@ answers keep the API's camelCase fields.
   ```
   The length is the prefix's length + 1 + 26.
 - **Record fields.** Each table with an `id` also has `version`, an integer that starts at 1
-  and goes up with every save of a field it governs (below), `createdAt` and `updatedAt`. What
-  the version does depends on who writes the table:
+  and goes up with every save of a field it governs (below), `createdAt` and `updatedAt`.
+  **One save, one moment**: every stamp one save (`db.tx`) writes, a row's `createdAt`,
+  `updatedAt` and `deletedAt`, its Activity entry's time, any time its code reads, is the
+  moment the save began. What the version does depends on who writes the table:
   - **Locked** are the tables written only within a person's save: what a person edits
     through a draft (requirements S12.15, S13.8.11), what the server works out with it, and
     what a person's own action writes, such as an access token they make: every table with
@@ -408,9 +410,9 @@ ever read for them.
    statement, wherever it sits and to any depth: a union's, intersect's or except's parts, a
    subquery in FROM, in WHERE (`IN`, `EXISTS`, a scalar subquery) and in the column list, so
    nothing nested reads or counts a row the user can't. A session that names neither a user
-   nor why refuses a table with a view read anywhere in the statement, and a write session
-   that names neither is refused before it begins. Reloading a record
-   already in the session is not scoped again.
+   nor why is refused at its opening, before it reads or writes anything (a session made
+   outside the store refuses a table with a view read anywhere in the statement). Reloading
+   a record already in the session is not scoped again.
    Code that needs the permissions joins the view itself.
    The server's own work opens a session unscoped, naming why (`db.tx(unscoped="…")`): a
    sweep, a job, sign-in, a link's pull. Inside a user's session, one statement may read as

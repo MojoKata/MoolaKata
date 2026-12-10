@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, create, remove, saved
+from edits import change, create, instrument, remove, saved
 from test_accounts import add, new_account
 
 from moolakata import clock
@@ -380,8 +380,7 @@ def test_a_spin_off_recorded_after_the_shares_were_sold_moves_their_basis(server
     assert offered("2026-03-02") == [("XYZ", "Brokerage", "long")]
     assert offered("2026-10-13") == []
     assert jane.get("/ui/api/corporate-actions/holdings").status_code == 422
-    xyz = next(i for i in jane.get("/ui/api/instruments", params={"q": "XYZ"}).json()["items"]
-               if i["symbol"] == "XYZ")["id"]  # fmt: skip
+    xyz = instrument(jane, "XYZ")["id"]
     _ca(jane, a, xyz, kind="spin-off", date="2026-03-02", newSymbol="NEWCO", ratio="0.5",
         basisShare="13.65")  # fmt: skip
     lots, disposals = _lots(server, a)

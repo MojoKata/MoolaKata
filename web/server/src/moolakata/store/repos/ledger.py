@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from sqlalchemy import false, func, or_, select
+from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
 from ... import activity, ids, money
@@ -85,14 +85,10 @@ class Ledger:
         return lots.replay(
             self.account.lotMethod,
             txns,
-            [
-                x
-                for x in self.lots
-                if x.transactionId in used or (x.transactionId is None and x.acquiredOn <= day)
-            ],
+            [x for x in self.lots if x.transactionId in used],
             [p for p in self.picks if p.saleId in used],
             [h for h in self.snapshots if h.asOf <= day],
-            [w for w in self.washes if self.sale_at.get(w.saleId, (dt.date.max,))[0] <= day],
+            [w for w in self.washes if self.sale_at[w.saleId][0] <= day],
             # Kept by snapshots or not, as the whole account is.
             by_snapshots=lots.kept_by_snapshots(self.transactions),
             basis_added=lots.adds_basis(self.account.type),
@@ -206,8 +202,13 @@ def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
     basis and wash-sale adjustments go with the shares, as bitcoin's pairs and corporate
     actions carry them. Chains of pairs are followed a few accounts deep."""
     ins = {t.transferId: t for t in txns if t.kind == "transfer-in" and t.transferId}
-    if not ins or depth > 4:
+    if not ins:
         return {}
+    # How many accounts deep a chain of pairs is followed is a limit chosen here, against a
+    # cycle, which no requirement names.
+    if depth > 4:  # pragma: no mutate
+        return {}
+    deeper = depth + 1  # pragma: no mutate
     outs = s.scalars(
         select(Transaction).where(
             Transaction.id.in_(list(ins)),
@@ -224,7 +225,7 @@ def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
         src = s.get(Account, account_id)
         if src is None or src.deleted:
             continue
-        moved = load(s, src, raw, depth + 1).replay().moved
+        moved = load(s, src, raw, deeper).replay().moved
         for o in pairs:
             if o.id in moved:
                 out[ins[o.id].id] = moved[o.id]
@@ -234,16 +235,14 @@ def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
 # ---------- categories ----------
 
 
-def ensure_categories(s: Session) -> int:
+def ensure_categories(s: Session) -> None:
     """Add any shipped category this database lacks, found by its key."""
     have = {c.builtIn: c for c in s.scalars(select(Category).where(Category.builtIn.is_not(None)))}
-    added = 0
     for key, name, kind, tag, children in DEFAULTS:
         parent = have.get(key)
         if parent is None:
             parent = Category(id=ids.new_id("Cat"), name=name, kind=kind, taxTag=tag, builtIn=key)
             s.add(parent)
-            added += 1
         for ckey, cname, ctag, *ckind in children:
             if ckey not in have:
                 s.add(
@@ -256,9 +255,7 @@ def ensure_categories(s: Session) -> int:
                         parentId=parent.id,
                     )
                 )
-                added += 1
     s.flush()
-    return added
 
 
 # ---------- instruments ----------
@@ -592,7 +589,7 @@ def _apply_import(
     # A loan's payment or draw dated before it starts is left out and kept with why, as the
     # transaction save refuses it (S1.9.3); one an earlier import keeps already is that row.
     start = loan_start(s, account)
-    kept_out = Counter(_left_key(x) for x in _keeping(s, account.id, imp.id))
+    kept_out = Counter(_left_key(x) for x in _keeping(s, account.id))
 
     # An option's end in the file is settled after the trades that opened it, and the stock
     # trade the broker reports with an assignment or exercise is the one settling makes.
@@ -704,7 +701,7 @@ def _apply_import(
             imp.id,
             pos.asOf,
             inst.id,
-            (inst.symbol or inst.name or "")[:200],
+            inst.symbol[:200],
             check=bool(checked),
             quantity=pos.quantity,
             marketValue=pos.marketValue,
@@ -733,7 +730,7 @@ def _apply_import(
             "format": parsed.format,
         },
     )
-    if any(r.instrumentId for r in txns_made(s, imp.id)):
+    if any(t.instrumentId for t in added):
         from ... import washes
 
         s.flush()
@@ -807,11 +804,9 @@ def left_out_of(s: Session, import_ids: list[str]) -> list[ImportLeftOut]:
     )
 
 
-def _keeping(s: Session, account_id: str, but: str) -> list[ImportLeftOut]:
-    """The rows the account's other live imports keep left out."""
-    others = select(Import.id).where(
-        Import.accountId == account_id, Import.deleted == false(), Import.id != but
-    )
+def _keeping(s: Session, account_id: str) -> list[ImportLeftOut]:
+    """The rows the account's live imports keep left out."""
+    others = select(Import.id).where(Import.accountId == account_id, Import.deleted == false())
     return list(
         s.scalars(
             select(ImportLeftOut).where(
@@ -987,33 +982,36 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     into the stock's basis or proceeds, and the broker's own stock trade, when the file has
     it, gives its cash and its id. One that can't be settled is named in a warning."""
     from ...errors import Problem
-    from ...options import settle
+    from ...options import settle, shown
 
     inst = instruments.get(row.security) if row.security else None
     word = {"expire": "expired", "assign": "assigned", "exercise": "exercised"}[row.kind]
-    try:
-        if inst is None:
-            raise Problem(422, "not-an-option", "The file doesn't describe the option.")
-        made = settle(
-            s,
-            user_id,
-            account,
-            inst,
-            "expired" if row.kind == "expire" else row.kind,
-            row.date,
-            row.quantity,
-        )
-    except Problem as e:
-        name = inst.symbol if inst is not None else "An option"
+    why = "The file doesn't describe the option." if inst is None else None
+    if inst is not None:
+        try:
+            made = settle(
+                s,
+                user_id,
+                account,
+                inst,
+                "expired" if row.kind == "expire" else row.kind,
+                row.date,
+                row.quantity,
+            )
+        except Problem as e:
+            why = e.detail
+    if why is not None:
+        name = shown(inst.symbol) if inst is not None else "An option"
         result.warnings.append(
-            f"{name} {word} on {row.date:%b %-d, %Y} wasn't recorded: {e.detail} Settle it on "
-            "Positions."
+            f"{name} {word} on {row.date:%b %-d, %Y} wasn't recorded: {why} Settle it on Positions."
         )
         if leg is None:
             return []
         return [_add_row(s, account, user_id, imp, leg, instruments.get(leg.security))]
     end = made[0]
-    end.fitId, end.importId, end.memo = row.fitId, imp.id, row.memo
+    end.fitId, end.memo = row.fitId, row.memo
+    for x in made:  # what the file's end brought is the import's, its stock trade too (S1.3)
+        x.importId = imp.id
     stock = next((t for t in made[1:] if t.kind in ("buy", "sell")), None)
     if leg is not None and stock is not None:
         # The broker's cash, fees included, in place of the strike's: a buy's fees go into
@@ -1021,23 +1019,12 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
         diff = leg.amount - stock.amount
         stock.amount, stock.fitId = leg.amount, leg.fitId
         stock.fees = leg.fees if leg.fees is not None else Decimal(0)
-        stock.importId = imp.id
         if stock.kind == "buy" and diff:
-            lot = s.scalars(select(Lot).where(Lot.transactionId == stock.id)).first()
-            if lot is not None and lot.costBasis is not None:
-                lot.costBasis -= diff
+            # Settling a buy always makes its lot, with a basis.
+            lot = s.scalars(select(Lot).where(Lot.transactionId == stock.id)).one()
+            lot.costBasis -= diff
     s.flush()
     return made
-
-
-def txns_made(s: Session, import_id: str) -> list[Transaction]:
-    return list(
-        s.scalars(
-            select(Transaction).where(
-                Transaction.importId == import_id, Transaction.deleted == false()
-            )
-        )
-    )
 
 
 def _typed_half(halves: list[Transaction], row) -> Transaction | None:
@@ -1084,18 +1071,3 @@ def latest_activity(s: Session, account_ids: list[str]) -> dict[str, dt.datetime
         .group_by(Transaction.accountId)
     ).all()
     return dict(rows)
-
-
-def search_instruments(s: Session, query: str, limit: int = 20) -> list[Instrument]:
-    q = f"%{query.strip().upper()}%"
-    return list(
-        s.scalars(
-            select(Instrument)
-            .where(
-                Instrument.deleted == false(),
-                or_(Instrument.symbol.like(q), func.upper(Instrument.name).like(q)),
-            )
-            .order_by(Instrument.symbol)
-            .limit(limit)
-        )
-    )

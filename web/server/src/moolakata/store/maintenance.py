@@ -1,6 +1,7 @@
 """Opening the database at start, backups (requirements S14.6), restoring one (S15.6.8), the
 data directory's lock, and the maintenance shell (S14.7)."""
 
+import contextlib
 import datetime as dt
 import fcntl
 import hashlib
@@ -16,7 +17,8 @@ from .. import clock
 from ..config import Config, RefuseStart
 from ..keys import master
 from . import copy, mapping, migrate
-from .db import Database, WrongKey, connect, make_engine
+from .copies import PRE_UPGRADE
+from .db import Database, Locked, WrongKey, connect, make_engine
 
 log = logging.getLogger("moolakata.store")
 BACKUP_PREFIX = "moolakata-"
@@ -81,7 +83,6 @@ def open_store(
     from . import reencrypt
 
     mapping.map_all()
-    config.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if read_only:
         if reencrypt.pending(config):
             raise RefuseStart(
@@ -99,6 +100,8 @@ def open_store(
         raise RefuseStart(
             f"{config.db_path} does not open with the data key from {config.keyring_path.name}"
         ) from None
+    except Locked:
+        raise RefuseStart(f"{config.db_path} is locked by another process") from None
     except Exception as e:
         raise RefuseStart(f"{config.db_path} cannot be opened: {type(e).__name__}") from None
     if read_only:
@@ -113,22 +116,6 @@ def open_store(
         config.keyring_path,
     )
     return Store(Database(engine), unlocked)
-
-
-def reencrypt(
-    config: Config, store: Store, master_key: bytes, choices: dict[str, str] | None = None
-) -> Store:
-    """A re-encryption now (S15.7.2), for a store nothing else is serving: its database closed,
-    the journal run, and the store opened again under the new data key."""
-    from . import reencrypt as journaled
-
-    if master.key_id(master_key) != store.keys.master_id:
-        raise master.WrongPhrase("those words are not this server's key")
-    store.db.dispose()
-    if journaled.journal(config) is None:
-        journaled.schedule(config, choices or {}, None, "host")
-    journaled.run(config, master_key)
-    return open_store(config, master_key)
 
 
 HOST_EVENTS = "host-events.jsonl"
@@ -190,11 +177,8 @@ def host_events_taken(config: Config) -> None:
 
 
 def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def backup(config: Config, store: Store, now: dt.datetime | None = None) -> Path:
@@ -239,14 +223,27 @@ def backup(config: Config, store: Store, now: dt.datetime | None = None) -> Path
 
 
 def clear_parts(config: Config) -> None:
-    """A backup cut off part-way (a stop, a full disk) is removed: at the next backup and at
-    the server's start, never listed nor kept under an old key. Only one process
+    """A backup, or a copy before a migration, cut off part-way (a stop, a full disk) is
+    removed: at the next backup and at the server's start, never listed nor kept under an old
+    key. One the server's account can't remove (a `db backup` run as root left it) stops
+    neither, is named in the log as left, and is tried again at each of them. Only one process
     makes backups at a time, under the data directory's lock or the maintenance lock."""
-    if not config.backup_dir.is_dir():
-        return
-    for p in config.backup_dir.glob(BACKUP_PREFIX + "*.part"):
-        shutil.rmtree(p, ignore_errors=True)
-        log.info("backup %s, cut off part-way, removed", p.name)
+    parts: list[Path] = []
+    if config.backup_dir.is_dir():
+        parts += config.backup_dir.glob(BACKUP_PREFIX + "*.part")
+    older = config.data_dir / PRE_UPGRADE
+    if older.is_dir():
+        parts += older.glob("moolakata-before-*.db.part")
+    for p in parts:
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                p.unlink(missing_ok=True)
+        if p.exists():
+            log.warning("%s, cut off part-way, could not be removed: left as it is", p)
+        else:
+            log.info("%s, cut off part-way, removed", p.name)
 
 
 def backups(config: Config) -> list[Path]:
@@ -369,6 +366,8 @@ def _source(path: Path) -> tuple[Path, Path, dict | None]:
     with the `.keyring` beside it (S15.6.8, S16.13)."""
     if path.is_file() and path.suffix == ".db":
         return path, path.with_suffix(".keyring"), None
+    if not path.is_dir():
+        raise RefuseStart(f"{path} is not a backup folder or a pre-upgrade copy's .db file")
     return path / "moolakata.db", path / "keyring", json.loads((path / "manifest.json").read_text())
 
 
@@ -445,11 +444,36 @@ def _copy_in(config: Config, backup_path: Path, master_key: bytes, now, confirm)
     for name in RESTORED:
         if (config.data_dir / name).exists():
             os.replace(config.data_dir / name, aside / name)
+    _keyring_its_database_is_under(aside)
     shutil.copy2(db, config.db_path)
     shutil.copy2(ring_path, config.keyring_path)
     for p in (config.db_path, config.keyring_path):
         os.chmod(p, 0o600)
     return aside
+
+
+def _pending_steps(aside: Path) -> dict | None:
+    """The steps of the re-encryption the replaced database had pending, when it had one."""
+    try:
+        steps = json.loads((aside / "reencrypt.json").read_text())["steps"]
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+    return steps if isinstance(steps, dict) else None
+
+
+def _keyring_its_database_is_under(aside: Path) -> None:
+    """A re-encryption pending past its re-keying, before its keyring was put in place, left
+    the database under the run's new data key, wrapped in `keyring.next` alone: the folder set
+    aside takes that keyring as its own and keeps the one it replaced as `keyring.old`, as the
+    run's own keyring step does, so the copy opens, is listed and is re-encrypted by its
+    keyring (S15.6.8, S15.7.2; #844)."""
+    steps = _pending_steps(aside)
+    nxt = aside / "keyring.next"
+    if steps is None or not steps.get("rekeyed") or steps.get("keyring") or not nxt.exists():
+        return
+    if not (aside / "keyring.old").exists():
+        os.replace(aside / "keyring", aside / "keyring.old")
+    os.replace(nxt, aside / "keyring")
 
 
 def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> list[str]:
@@ -466,6 +490,11 @@ def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> lis
     if all(reencrypt.opens(p, target.receipts, p.stem) for p in files):
         return []
     replaced_path = aside / "keyring"
+    steps = _pending_steps(aside)
+    if steps is not None and "receipts" not in steps and (aside / "keyring.old").exists():
+        # The replaced run hadn't re-wrapped the receipt files: they are under the key its
+        # keyring replaced.
+        replaced_path = aside / "keyring.old"
     if not replaced_path.exists():
         return reencrypt.rewrap_files(folder, target.receipts, target.receipts)
     replaced = master.read_keyring(replaced_path)
@@ -494,7 +523,7 @@ def after_restore(config: Config) -> dict | None:
 
 
 def restore_checked(config: Config) -> None:
-    (config.data_dir / RESTORED_MARK).unlink(missing_ok=True)
+    (config.data_dir / RESTORED_MARK).unlink()
 
 
 def restore_report(config: Config) -> dict | None:
@@ -520,7 +549,7 @@ def shell(config: Config, master_key: bytes) -> int:
         raise RefuseStart(str(e)) from None
     try:
         conn = connect(config.db_path, unlocked.keys.sqlcipher_key)
-    except WrongKey as e:
+    except (WrongKey, Locked) as e:
         raise RefuseStart(str(e)) from None
     print(f"{config.db_path} ({master.fingerprint(unlocked.master_id)}). End with Ctrl-D.")
     buf = ""

@@ -1772,14 +1772,6 @@
  */
 
 /**
- * @typedef {Object} InstrumentOut
- * @property {string} id
- * @property {string} symbol
- * @property {(string | null)} name
- * @property {string} instrumentClass
- */
-
-/**
  * @typedef {Object} InvestedOut
  * @property {string} assetClass
  * @property {import('../kit/dec.js').Dec} rate
@@ -2799,14 +2791,6 @@
 /**
  * @typedef {Object} Page_InBudget_
  * @property {Array<InBudget>} items
- * @property {number} total
- * @property {number} offset
- * @property {number} limit
- */
-
-/**
- * @typedef {Object} Page_InstrumentOut_
- * @property {Array<InstrumentOut>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit

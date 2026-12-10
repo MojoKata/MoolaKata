@@ -15,9 +15,7 @@ A few base views hold what every rule uses once: `AccessUser` (the active, live 
 permissions are its access class's (`AccessClass`), read through `_grants`.
 """
 
-import re
 from collections.abc import Callable
-from graphlib import TopologicalSorter
 
 from sqlalchemy import Boolean, Column, MetaData, Table, Text
 
@@ -104,9 +102,9 @@ def _grants(table: str) -> str:
     )
 
 
-def _root(table: Table, share: str) -> str:
+def _root(table: Table) -> str:
     """S10.3: the owner holds everything; a share gives what its access class allows."""
-    return _collapse(_root_body(table.name, share))
+    return _collapse(_root_body(table.name))
 
 
 # What a child holds of its parent's row: its parent's `writable` for changing and deleting it,
@@ -176,7 +174,7 @@ def _access_admin() -> str:
 
 def _tax_book() -> str:
     """S8.14.1: the plain rule, and its accepted filers, who hold it as its owners."""
-    body = _root_body("TaxBook", "tax-book")
+    body = _root_body("TaxBook")
     filers = (
         f"SELECT {_cols('b.id', 'f."userId"', '1', '1', '1', '1', '1')}\n"
         'FROM "TaxBookEffective" AS b\n'
@@ -188,7 +186,7 @@ def _tax_book() -> str:
     return _collapse(f"{body}\nUNION ALL\n{filers}")
 
 
-def _root_body(table: str, share: str) -> str:
+def _root_body(table: str) -> str:
     """The plain rule (S10.3): the owner's row, all four and theirs; and each grant of it,
     as its access class allows."""
     owner = (
@@ -824,7 +822,7 @@ def select_sql(table: Table) -> str:
     """The SELECT a table's view is made of."""
     how = seen(table)
     if how.how == "root":
-        return _root(table, how.share)
+        return _root(table)
     if how.how == "child":
         fk = next(f for f in table.foreign_keys if f.parent.name == how.key)
         return _child(table, fk.column.table, how.key)
@@ -849,19 +847,6 @@ def all_sql(metadata: MetaData) -> dict[str, str]:
     return out
 
 
-_NAMES = re.compile(r'"([A-Za-z]+(?:Access|Target)|AccessUser|AccessMember|AccessAdmin)"')
-
-
-def ordered(metadata: MetaData) -> list[tuple[str, str]]:
-    """The views with each after the views it reads."""
-    sql = all_sql(metadata)
-    graph = {
-        name: {n for n in _NAMES.findall(text.split(" AS\n", 1)[1]) if n in sql and n != name}
-        for name, text in sql.items()
-    }
-    return [(n, sql[n]) for n in TopologicalSorter(graph).static_order()]
-
-
 def drop_all_sql(connection) -> list[str]:
     names = set(BASES)
     rows = connection.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'view'")
@@ -873,4 +858,6 @@ def drop_all_sql(connection) -> list[str]:
 
 
 def create_all_sql(metadata: MetaData) -> list[str]:
-    return [text for _, text in ordered(metadata)]
+    # In any order: SQLite makes a view before what it reads exists, and reads it only when
+    # it is queried.
+    return list(all_sql(metadata).values())
