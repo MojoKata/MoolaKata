@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..said import Said, esc, said
 from ..store.entities.accounts import Account, Split, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount
+from ..store.sortings import ordered
 from . import ZERO, Tree, add_months, amounts, month_end, month_of, recurring
 
 YEAR = dt.timedelta(days=365)
@@ -78,10 +79,12 @@ def roles(s: Session, b: Budget, accounts: list[Account], today: dt.date) -> lis
     chosen = {
         m.accountId: m
         for m in s.scalars(
-            select(BudgetAccount)
-            .where(BudgetAccount.budgetId == b.id, BudgetAccount.deleted == false())
-            # An account counted more than once: its latest record holds its roles.
-            .order_by(BudgetAccount.fromMonth)
+            ordered(
+                select(BudgetAccount).where(
+                    BudgetAccount.budgetId == b.id, BudgetAccount.deleted == false()
+                ),
+                "default",
+            )
         )
     }
     fallback = main_account(s, ids, today)

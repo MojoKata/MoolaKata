@@ -7,14 +7,13 @@ from sqlalchemy.orm import Session
 from ... import tags
 from ...ledger import rules as match
 from ..entities.accounts import Category, Rule, Transaction
+from ..sortings import ordered
 
 
 def of_user(s: Session, user_id: str) -> list[Rule]:
     return list(
         s.scalars(
-            select(Rule)
-            .where(Rule.ownerId == user_id, Rule.deleted == false())
-            .order_by(Rule.position, Rule.createdAt)
+            ordered(select(Rule).where(Rule.ownerId == user_id, Rule.deleted == false()), "default")
         )
     )
 

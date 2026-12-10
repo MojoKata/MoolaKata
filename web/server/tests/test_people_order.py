@@ -1,11 +1,15 @@
-"""The order people are named in (requirements S10.10.7): a couple by (sex, name), men first;
-a person's children oldest first."""
+"""The order people are named in (requirements S10.10.7), as Person's sortings declare it
+(docs/schema.md §9): a couple by (sex, name), men first; a person's children oldest first."""
 
-from dataclasses import dataclass
+import itertools
+from dataclasses import dataclass, field
 
 import pytest
 
-from moolakata.people import order
+from moolakata.store.entities.education import Person
+from moolakata.store.sortings import sort_key
+
+_n = itertools.count(1)
 
 
 @dataclass
@@ -14,10 +18,13 @@ class P:
     birthYear: int | None = None
     birthMonth: int | None = None
     birthDay: int | None = None
+    sex: str | None = None
+    id: str = field(default_factory=lambda: f"Prson_{next(_n)}")
 
 
 def named(couple: list[tuple[str, str]]) -> list[str]:
-    return [n for _, n in sorted(couple, key=lambda x: order.couple_key(*x))]
+    people = [P(n, sex=sex) for sex, n in couple]
+    return [p.name for p in sorted(people, key=sort_key(Person, "couple"))]
 
 
 @pytest.mark.parametrize(
@@ -45,7 +52,7 @@ def test_children_are_listed_oldest_first():
         P("Twin A", 2015, 6, 1),
         P("March 4th", 2012, 3, 4),
     ]
-    got = [k.name for k in sorted(kids, key=order.oldest_first_key)]
+    got = [k.name for k in sorted(kids, key=sort_key(Person, "oldest first"))]
     assert got == [
         "Bart",  # 2012-03-03
         "March 4th",  # a day later

@@ -24,21 +24,26 @@ from ..store.entities.taxes import (
     TaxDocument,
 )
 from ..store.entities.users import User
+from ..store.sortings import ordered, sort_key
+from ..store.tables import people as tp
 
 
 def filers(s: Session, book: TaxBook) -> list[TaxBookFiler]:
     return list(
         s.scalars(
-            select(TaxBookFiler)
-            .where(TaxBookFiler.bookId == book.id, TaxBookFiler.deleted == false())
-            .order_by(TaxBookFiler.createdAt)
+            ordered(
+                select(TaxBookFiler).where(
+                    TaxBookFiler.bookId == book.id, TaxBookFiler.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
 
 def visible(s: Session, user_id: str) -> list[tuple[TaxBook, access.Perms]]:
     """The books the user holds or helps with (TaxBookAccess), newest first."""
-    return access.listing(s, TaxBook, user_id, order_by=(TaxBook.year.desc(), TaxBook.createdAt))
+    return access.listing(s, TaxBook, user_id, sorting="default")
 
 
 def get(s: Session, user_id: str, book_id: str, need: str = "read") -> tuple[TaxBook, access.Perms]:
@@ -84,9 +89,10 @@ def counted(s: Session, book: TaxBook) -> Counted:
     who = [f.userId for f in filers(s, book) if f.acceptedAt is not None]
     own = list(
         s.scalars(
-            select(Account)
-            .where(Account.ownerId.in_(who), Account.deleted == false())
-            .order_by(Account.name)
+            ordered(
+                select(Account).where(Account.ownerId.in_(who), Account.deleted == false()),
+                "default",
+            )
         )
     )
     rows = overrides(s, book)
@@ -129,9 +135,9 @@ def federal_extended_due(year: int) -> dt.date:
 def filings(s: Session, book: TaxBook) -> list[Filing]:
     return list(
         s.scalars(
-            select(Filing)
-            .where(Filing.bookId == book.id, Filing.deleted == false())
-            .order_by(Filing.jurisdiction, Filing.createdAt)
+            ordered(
+                select(Filing).where(Filing.bookId == book.id, Filing.deleted == false()), "default"
+            )
         )
     )
 
@@ -154,9 +160,12 @@ def overdue(f: Filing, today: dt.date) -> bool:
 def documents(s: Session, book: TaxBook) -> list[TaxDocument]:
     return list(
         s.scalars(
-            select(TaxDocument)
-            .where(TaxDocument.bookId == book.id, TaxDocument.deleted == false())
-            .order_by(TaxDocument.createdAt)
+            ordered(
+                select(TaxDocument).where(
+                    TaxDocument.bookId == book.id, TaxDocument.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
@@ -363,7 +372,7 @@ def _last_years(s: Session, book: TaxBook) -> list[LastYear]:
         # split.
         on = [x for x in filers(s, b) if x.acceptedAt is not None]
         out.append(LastYear(b, who, joint=len(who) < len(on)))
-    return sorted(out, key=lambda ly: ly.book.createdAt)
+    return sorted(out, key=sort_key(TaxBook, of=lambda ly: ly.book))
 
 
 def carried_from_last_year(s: Session, book: TaxBook) -> list[tuple[Filing, dict, LastYear]]:
@@ -427,10 +436,12 @@ def names(s: Session, ids: list[str]) -> dict[str, str]:
     return dict(s.execute(scoping.unscoped(stmt, "the users a tax book names (R3.14)")).all())
 
 
-def sexes(s: Session, ids: list[str]) -> dict[str, str]:
-    """Each user's sex, which a couple is named by (S10.10.7), however the reader reaches them."""
-    stmt = select(User.id, Person.sex).join(Person, Person.id == User.personId)
-    stmt = stmt.where(User.id.in_(ids))
-    return dict(
-        s.execute(scoping.unscoped(stmt, "the order a tax book's filers are named in")).all()
-    )
+def in_couple_order(s: Session, fs: list[TaxBookFiler]) -> list[TaxBookFiler]:
+    """The filers in the order a couple is named (S10.10.7): by their people's sex and name,
+    men first (a user's name is their person's, S10.10.1), however the reader reaches them."""
+    stmt = select(User.id.label("userId"), Person.id, Person.sex, Person.name)
+    stmt = stmt.join(Person, Person.id == User.personId)
+    stmt = stmt.where(User.id.in_([f.userId for f in fs]))
+    stmt = scoping.unscoped(stmt, "the order a tax book's filers are named in")
+    who = {r.userId: r for r in s.execute(stmt)}
+    return sorted(fs, key=sort_key(tp.Person, "couple", of=lambda f: who[f.userId]))

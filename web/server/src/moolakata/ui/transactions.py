@@ -41,6 +41,7 @@ from ..store.entities.accounts import (
     TransactionTag,
 )
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered, sort_key
 from ..store.tables.accounts import TXN_KINDS
 from ..store.types import Cents
 from . import save
@@ -222,18 +223,20 @@ def shape(
     splits: dict[str, list[Split]] = {}
     if ids_:
         for sp in s.scalars(
-            select(Split)
-            .where(Split.transactionId.in_(ids_), Split.deleted == false())
-            .order_by(Split.id)
+            ordered(
+                select(Split).where(Split.transactionId.in_(ids_), Split.deleted == false()),
+                "default",
+            )
         ):
             splits.setdefault(sp.transactionId, []).append(sp)
     # A sale's lots picked, and a gift of shares' lots given (S2.3, S7.9.3), in the order picked.
     picked: dict[str, list[LotPick]] = {}
     if ids_:
         for p in s.scalars(
-            select(LotPick)
-            .where(LotPick.saleId.in_(ids_), LotPick.deleted == false())
-            .order_by(LotPick.id)
+            ordered(
+                select(LotPick).where(LotPick.saleId.in_(ids_), LotPick.deleted == false()),
+                "default",
+            )
         ):
             picked.setdefault(p.saleId, []).append(p)
     tagged = _tags(s, user_id, ids_)
@@ -336,6 +339,17 @@ def _size_bounds(least: str | None, most: str | None) -> tuple[Decimal | None, D
     return lo, hi
 
 
+# The orders a list of transactions is asked for in, each a declared sorting (docs/schema.md §9).
+SORTS = {
+    "-date": "default",
+    "date": "oldest first",
+    "amount": "by amount",
+    "-amount": "by amount, largest first",
+    "payee": "by payee",
+    "-payee": "by payee, Z to A",
+}
+
+
 @router.get("/transactions", response_model=Page[TxnOut])
 def list_transactions(
     request: Request,
@@ -403,13 +417,7 @@ def list_transactions(
                     )
                 )
             )
-        field = sort.lstrip("-")
-        desc = sort.startswith("-")
-        col = {"date": Transaction.date, "amount": Transaction.amount, "payee": Transaction.payee}[
-            field
-        ]
-        order = [col.desc(), Transaction.id.desc()] if desc else [col.asc(), Transaction.id]
-        rows, total = paging.query(s, q.order_by(*order))
+        rows, total = paging.query(s, ordered(q, SORTS[sort]))
         return paging.wrap(shape(s, c.id, rows, visible), total)
 
 
@@ -868,9 +876,7 @@ def _fixed_by_action(s: Session, t: Transaction) -> str | None:
 def _live_lots(s: Session, t: Transaction) -> list[Lot]:
     return list(
         s.scalars(
-            select(Lot)
-            .where(Lot.transactionId == t.id, Lot.deleted == false())
-            .order_by(Lot.acquiredOn, Lot.id)
+            ordered(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false()), "default")
         )
     )
 
@@ -1202,7 +1208,7 @@ def _left_out_of(s: Session, c: Caller, t: Transaction) -> list[str]:
     """The budgets the caller sees that leave the transaction out."""
     from ..store.entities.budgets import Budget, BudgetLeaveOut
 
-    seen = {b.id for b, _ in access.listing(s, Budget, c.id)}
+    seen = {b.id for b, _ in access.listing(s, Budget, c.id, sorting="default")}
     return sorted(
         x.budgetId
         for x in s.scalars(
@@ -1428,7 +1434,7 @@ def _typed_lots(rows) -> list[TransferLot] | None:
     if not rows or any(x.acquiredMissing for x in rows):
         return None
     return [TransferLot(acquiredOn=x.acquiredOn, quantity=x.quantity, costBasis=x.costBasis)
-            for x in sorted(rows, key=lambda x: (x.acquiredOn, x.id))]  # fmt: skip
+            for x in sorted(rows, key=sort_key(Lot))]  # fmt: skip
 
 
 def _basis_moved_in(s: Session, t: Transaction) -> Decimal | None:
@@ -1614,7 +1620,11 @@ def _split_values(body: SplitRecord) -> dict:
 def _split_create(ctx, record_id: str, body: SplitRecord) -> None:
     t, _ = _split_checked(ctx, body)
     _reconciled(ctx, t)
-    ctx.s.add(Split(id=record_id, transactionId=t.id, **_split_values(body)))
+    # After every part the transaction has had, so a save's parts keep the order they came in
+    # (S2.6): its creates are made in the order the browser sent them.
+    last = ctx.s.scalar(select(func.max(Split.position)).where(Split.transactionId == t.id))
+    position = 0 if last is None else last + 1
+    ctx.s.add(Split(id=record_id, transactionId=t.id, position=position, **_split_values(body)))
     _parts_add_up(ctx, t)
 
 

@@ -15,6 +15,7 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import folded, ranked, unknown_last
 from ..types import Cents, Day, UtcTimestamp
 from ._base import Seen, pairs, record, unique_live
 
@@ -39,6 +40,17 @@ Person = record(
     CheckConstraint('"birthDay" IS NULL OR "birthDay" BETWEEN 1 AND 31', name="birth_day"),
     Index("ix_Person_name", "name"),
     seen=Seen.rule("person", "PnShr"),
+    sortings={
+        "default": (folded("name"), "id"),
+        "couple": (ranked("sex", "male", "female"), folded("name"), "id"),
+        "oldest first": (
+            unknown_last("birthYear"),
+            unknown_last("birthMonth"),
+            unknown_last("birthDay"),
+            folded("name"),
+            "id",
+        ),
+    },
 )
 
 # A dated link between two people (S10.10.4). A child runs from the parent (person1) to the
@@ -69,6 +81,7 @@ Relationship = record(
     CheckConstraint("label IS NULL OR relation = 'family'", name="label"),
     Index("ix_Relationship_person2Id", "person2Id"),
     seen=Seen.rule(),
+    sortings={"default": ("relation", "fromDate", "id"), "entered first": ("createdAt", "id")},
 )
 unique_live(Relationship, "person1Id", "person2Id", "relation", "fromDate")
 
@@ -98,6 +111,7 @@ GiftPlan = record(
     ),
     CheckConstraint('"leadDays" BETWEEN 0 AND 120', name="lead_days"),
     seen=Seen.rule(creates="anyone"),
+    sortings={"default": ("createdAt", "id")},
 )
 
 # A plan's givers (S7.7.5): local users, and groups whose members give while in them.
@@ -107,6 +121,7 @@ GiftPlanGivers = pairs(
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("planId", "userId"),
     Index("ix_GiftPlanGivers_userId", "userId"),
+    sortings={"default": ("createdAt", "planId", "userId")},
 )
 GiftPlanGroups = pairs(
     "GiftPlanGroups",
@@ -114,6 +129,7 @@ GiftPlanGroups = pairs(
     Column("groupId", Text, ForeignKey("Group.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("planId", "groupId"),
     Index("ix_GiftPlanGroups_groupId", "groupId"),
+    sortings={"default": ("createdAt", "planId", "groupId")},
 )
 
 # The people a plan is for (S7.7.1); a deleted person leaves it (S7.8.6).
@@ -123,6 +139,7 @@ GiftPlanReceivers = pairs(
     Column("personId", Text, ForeignKey("Person.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("planId", "personId"),
     Index("ix_GiftPlanReceivers_personId", "personId"),
+    sortings={"default": ("createdAt", "planId", "personId")},
 )
 
 # Users of a linked server who read a plan (S7.8.5, S11.5).
@@ -132,6 +149,7 @@ GiftPlanReaders = pairs(
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("planId", "userId"),
     Index("ix_GiftPlanReaders_userId", "userId"),
+    sortings={"default": ("createdAt", "planId", "userId")},
 )
 
 # A plan's budget from a year, or one receiver's within it (`personId`), until a later one for
@@ -147,6 +165,7 @@ GiftBudget = record(
     Index("ix_GiftBudget_planId", "planId"),
     Index("ix_GiftBudget_personId", "personId"),
     seen=Seen.child("planId"),
+    sortings={"default": ("year", "createdAt", "id")},
 )
 Index(
     "ux_GiftBudget_planId_person_year",
@@ -190,6 +209,7 @@ Gift = record(
     Index("ix_Gift_ownerId", "ownerId"),
     Index("ix_Gift_planId", "planId"),
     seen=Seen.rule(),
+    sortings={"default": ("createdAt", "id"), "by description": (folded("description"), "id")},
 )
 
 # Who a gift is for, or for a received one, who it came from.
@@ -199,6 +219,7 @@ GiftPersons = pairs(
     Column("personId", Text, ForeignKey("Person.id"), nullable=False),
     PrimaryKeyConstraint("giftId", "personId"),
     Index("ix_GiftPersons_personId", "personId"),
+    sortings={"default": ("createdAt", "giftId", "personId")},
 )
 
 # The users a received gift came to (S7.8.3): its recorder and any who got it with them.
@@ -208,4 +229,5 @@ GiftReceivers = pairs(
     Column("userId", Text, ForeignKey("User.id"), nullable=False),
     PrimaryKeyConstraint("giftId", "userId"),
     Index("ix_GiftReceivers_userId", "userId"),
+    sortings={"default": ("createdAt", "giftId", "userId")},
 )

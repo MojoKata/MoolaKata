@@ -13,6 +13,7 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import folded
 from ..types import Cents, Day, Dec, UtcTimestamp
 from ._base import AllOf, Seen, Via, done_by, pairs, record, unique_live, versioned
 
@@ -123,6 +124,7 @@ Category = record(
         '"keepReceiptsYears" IS NULL OR "keepReceiptsYears" >= 1', name="keep_receipts_years"
     ),
     seen=Seen.household(creates="anyone"),
+    sortings={"default": (folded("name"), "id"), "oldest first": ("createdAt", "id")},
 )
 unique_live(Category, "parentId", "name")
 
@@ -193,6 +195,7 @@ Account = record(
             "hsaCoverage",
         ),
     ),
+    sortings={"default": (folded("name"), "id"), "oldest first": ("createdAt", "id")},
 )
 # One node wallet per account, deleted ones' too: the node keeps a deleted account's wallet, so
 # no other account is ever read under its name (S1.6.2.3).
@@ -216,6 +219,7 @@ Instrument = record(
     Column("priceMissedAt", UtcTimestamp, info=versioned(None)),
     _in("instrumentClass", INSTRUMENT_CLASSES, "instrument_class"),
     seen=Seen.household(creates="code"),  # as files and typed trades name them
+    sortings={"default": ("symbol", "id")},
 )
 # A coin and a listed share may share a ticker (SOL, LINK): a symbol is one instrument among the
 # coins and one among the rest (S2.1).
@@ -234,6 +238,7 @@ ImportMapping = record(
     Column("institution", Text, nullable=False),
     Column("columns", Text, nullable=False),
     seen=Seen.rule(),
+    sortings={"default": (folded("institution"), "id")},
 )
 unique_live(ImportMapping, "ownerId", "institution")
 
@@ -255,6 +260,7 @@ Rule = record(
     CheckConstraint("direction IN ('any', 'in', 'out')", name="direction"),
     Index("ix_Rule_owner", "ownerId", "position"),
     seen=Seen.per_user("ownerId"),
+    sortings={"default": ("position", "createdAt", "id")},
 )
 
 # The tags a rule sets on what it matches, its owner's (Tag).
@@ -263,6 +269,7 @@ RuleTags = pairs(
     Column("ruleId", Text, ForeignKey("Rule.id", ondelete="CASCADE"), nullable=False),
     Column("tagId", Text, ForeignKey("Tag.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("ruleId", "tagId"),
+    sortings={"default": ("createdAt", "ruleId", "tagId")},
 )
 
 # What statement import has learned of one institution's layout (S1.3.3): which section
@@ -274,6 +281,7 @@ StatementLayout = record(
     Column("institution", Text, nullable=False),
     Column("layout", Text, nullable=False, server_default=text("'{}'")),
     seen=Seen.rule(),
+    sortings={"default": (folded("institution"), "id")},
 )
 unique_live(StatementLayout, "ownerId", "institution")
 
@@ -294,6 +302,7 @@ Import = record(
     _in("format", ("ofx", "csv", "statement", "kept"), "format"),
     Index("ix_Import_accountId", "accountId"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("-createdAt", "-id"), "oldest first": ("createdAt", "id")},
 )
 
 # A loan's row an import left out, dated before the loan starts (S1.9.3), with why: kept until
@@ -311,6 +320,7 @@ ImportLeftOut = record(
     Column("reason", Text, nullable=False),
     Index("ix_ImportLeftOut_importId", "importId"),
     seen=Seen.child("importId"),
+    sortings={"default": ("createdAt", "id")},
 )
 
 # A corporate action on a holding (S2.4): a split, a symbol change, a spin-off or a merger, as
@@ -331,6 +341,7 @@ CorporateAction = record(
     _in("kind", ("split", "symbol-change", "spin-off", "merger"), "kind"),
     Index("ix_CorporateAction_accountId", "accountId"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("date", "createdAt", "id")},
 )
 
 Transaction = record(
@@ -417,6 +428,19 @@ Transaction = record(
     Index("ix_Transaction_instrument", "instrumentId"),
     Index("ix_Transaction_reinvestmentId", "reinvestmentId"),
     seen=Seen.child("accountId"),
+    sortings={
+        "default": ("-date", "-createdAt", "-id"),
+        "oldest first": ("date", "createdAt", "id"),
+        "by amount": ("amount", "id"),
+        "by amount, largest first": ("-amount", "-id"),
+        "by payee": (folded("payee"), "id"),
+        "by payee, Z to A": (folded("-payee"), "-id"),
+        # In the order they were made: an action's (S2.4).
+        "as made": ("createdAt", "id"),
+        # Deleted ones first, so a live one with the same identity, read after, is the one
+        # an import finds (S1.3).
+        "deleted first": ("-deleted", "date", "createdAt", "id"),
+    },
 )
 unique_live(Transaction, "accountId", "fitId")
 
@@ -430,8 +454,12 @@ Split = record(
     Column("reimbursable", Cents),  # as a transaction's (S2.9)
     Column("owedBy", Text),
     Column("deductible", Boolean),  # as a transaction's (S8.6)
+    # Where it stands among its transaction's parts: the order they were added in, which a
+    # save's parts keep (S2.6), so the parts come back as they were typed.
+    Column("position", Integer, nullable=False),
     Index("ix_Split_transactionId", "transactionId"),
     seen=Seen.child("transactionId"),
+    sortings={"default": ("position", "id")},
 )
 
 # A deposit paired with reimbursable spending, or one split of it (S2.9): how much of the
@@ -456,6 +484,7 @@ Reimbursement = record(
             )
         )
     ),
+    sortings={"default": ("createdAt", "id")},
 )
 
 # A user's own tag (S2.6): its name, lower case, once a user; transactions, receipts and the
@@ -466,6 +495,7 @@ Tag = record(
     Column("ownerId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("name", Text, nullable=False),
     seen=Seen.per_user("ownerId"),
+    sortings={"default": ("name", "id")},
 )
 unique_live(Tag, "ownerId", "name")
 
@@ -476,6 +506,7 @@ TransactionTags = pairs(
     Column("tagId", Text, ForeignKey("Tag.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("transactionId", "tagId"),
     Index("ix_TransactionTags_tag", "tagId"),
+    sortings={"default": ("createdAt", "transactionId", "tagId")},
 )
 
 Lot = record(
@@ -498,6 +529,7 @@ Lot = record(
     CheckConstraint('"basisMissing" = ("costBasis" IS NULL)', name="basis"),
     Index("ix_Lot_account_instrument", "accountId", "instrumentId"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("acquiredOn", "createdAt", "id")},
 )
 
 LotPick = record(
@@ -507,6 +539,7 @@ LotPick = record(
     Column("lotId", Text, ForeignKey("Lot.id", ondelete="CASCADE"), nullable=False),
     Column("quantity", Dec, nullable=False),
     seen=Seen.child("lotId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(LotPick, "saleId", "lotId")
 
@@ -521,6 +554,7 @@ Holding = record(
     Column("importId", Text, ForeignKey("Import.id")),
     Index("ix_Holding_account_asOf", "accountId", "asOf"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("asOf", "createdAt", "id")},
 )
 
 Anchor = record(
@@ -538,6 +572,10 @@ Anchor = record(
     _in("source", ("running-balance", "ofx", "statement", "typed", "statement-value"), "source"),
     Index("ix_Anchor_account_date", "accountId", "date"),
     seen=Seen.child("accountId"),
+    sortings={
+        "default": ("date", "createdAt", "id"),
+        "newest first": ("-date", "-createdAt", "-id"),
+    },
 )
 
 # A bitcoin transfer out of one of the owner's accounts and in to another, proposed as a pair
@@ -552,6 +590,7 @@ TransferMatch = record(
     _in("state", ("proposed", "confirmed", "rejected"), "state"),
     Index("ix_TransferMatch_owner", "ownerId", "state"),
     seen=Seen.rule(),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(TransferMatch, "outId", "inId")
 
@@ -572,6 +611,7 @@ HoldingCheck = record(
     Column("cash", Boolean, nullable=False, server_default=text("0")),
     Index("ix_HoldingCheck_account_asOf", "accountId", "asOf"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("asOf", "cash", folded("label"), "id")},
 )
 
 Reconciliation = record(
@@ -584,4 +624,5 @@ Reconciliation = record(
     Column("finishedById", Text, ForeignKey("User.id")),
     done_by("finishedAt", "finishedById", "finished_by"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("statementDate", "id")},
 )

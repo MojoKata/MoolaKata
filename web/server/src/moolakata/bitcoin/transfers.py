@@ -10,6 +10,7 @@ from .. import ids
 from ..store.db import live
 from ..store.entities.accounts import Account, Instrument, Lot, Transaction, TransferMatch
 from ..store.repos import ledger as repo
+from ..store.sortings import sort_key
 from ..store.tables import accounts as tables
 
 DAYS = 3
@@ -78,8 +79,12 @@ def propose(s: Session, owner_id: str) -> int:
     # A line of no quantity moved nothing to pair (S1.7.1).
     outs = [t for t in rows if t.kind == "transfer-out" and t.quantity and t.id not in taken]
     ins = [t for t in rows if t.kind == "transfer-in" and t.quantity and t.id not in taken]
-    for o in sorted(outs, key=lambda t: t.date):
-        for i in sorted(ins, key=lambda t: (_chain(t) != _chain(o), abs((t.date - o.date).days))):
+    oldest = sort_key(Transaction, "oldest first")
+    for o in sorted(outs, key=oldest):
+        near = sorted(
+            ins, key=lambda t: (_chain(t) != _chain(o), abs((t.date - o.date).days), oldest(t))
+        )
+        for i in near:
             if (
                 i.id in taken
                 or i.accountId == o.accountId

@@ -909,4 +909,4 @@ def _tracking(s: Session, p: Projection, viewer: str, upto: dt.date | None) -> d
 
 def visible(s: Session, user_id: str) -> list[tuple[Projection, access.Perms]]:
     """The projections the user reads (ProjectionAccess), by name, with what they hold."""
-    return access.listing(s, Projection, user_id, order_by=Projection.name)
+    return access.listing(s, Projection, user_id, sorting="default")

@@ -19,6 +19,7 @@ from .. import ids
 from ..errors import refuse
 from ..store.entities.accounts import Instrument, OptionContract, Transaction
 from ..store.repos import ledger as repo
+from ..store.sortings import sort_key
 from . import contract_of, symbol
 
 ADJUSTED_ROOT = re.compile(r"^[A-Z.]+\d+$")
@@ -148,7 +149,7 @@ def with_split(s: Session, user_id: str, account, split: Transaction) -> int:
     # already, and that one's own contracts move on before these arrive, so none is adjusted
     # twice. Each is still held at its turn: only its own turn takes it.
     contracts = open_contracts(s, account, split.instrumentId, split.date)
-    for c in sorted(contracts, key=lambda c: c.strike):
+    for c in sorted(contracts, key=sort_key(OptionContract, "by strike")):
         if not splits_whole(c):
             continue
         old = s.get(Instrument, c.instrumentId)

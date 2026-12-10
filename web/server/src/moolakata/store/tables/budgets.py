@@ -12,8 +12,12 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import folded, grouping
 from ..types import Cents, Day
 from ._base import Seen, pairs, record, unique_live
+
+# Why a sorting gathers rows by their budget (docs/schema.md §9).
+_EVERY_BUDGET = "a category's uses list every budget's lines and moves, each budget's together"
 
 Budget = record(
     "Budget",
@@ -30,6 +34,7 @@ Budget = record(
     CheckConstraint("method IN ('tracking', 'envelope')", name="method"),
     Index("ix_Budget_ownerId", "ownerId"),
     seen=Seen.root("budget", "BdShr"),
+    sortings={"default": (folded("name"), "id")},
 )
 
 BudgetAccount = record(
@@ -55,6 +60,7 @@ BudgetAccount = record(
         name="months",
     ),
     seen=Seen.child("budgetId", writes="configurable"),
+    sortings={"default": ("fromMonth", "id")},
 )
 
 # One category's plan from a month on. A change to the plan starts a new line from the month
@@ -82,6 +88,10 @@ BudgetLine = record(
     CheckConstraint("strftime('%d', \"fromMonth\") = '01'", name="from_month"),
     Index("ix_BudgetLine_budgetId", "budgetId"),
     seen=Seen.child("budgetId"),
+    sortings={
+        "default": ("fromMonth", "id"),
+        "by budget": grouping(_EVERY_BUDGET, "budgetId", "fromMonth", "id"),
+    },
 )
 unique_live(BudgetLine, "budgetId", "categoryId", "fromMonth")
 
@@ -94,6 +104,7 @@ BudgetReview = record(
     Column("reviewedById", Text, ForeignKey("User.id"), nullable=False),
     CheckConstraint("strftime('%d', month) = '01'", name="month"),
     seen=Seen.child("budgetId"),
+    sortings={"default": ("month", "id")},
 )
 unique_live(BudgetReview, "budgetId", "month")
 
@@ -107,6 +118,7 @@ BudgetReviewViewer = record(
     Column("userId", Text, ForeignKey("User.id"), nullable=False),
     Column("figures", Text, nullable=False),
     seen=Seen.per_user("userId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(BudgetReviewViewer, "reviewId", "userId")
 
@@ -116,6 +128,7 @@ BudgetLeaveOuts = pairs(
     Column("budgetId", Text, ForeignKey("Budget.id", ondelete="CASCADE"), nullable=False),
     Column("transactionId", Text, ForeignKey("Transaction.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("budgetId", "transactionId"),
+    sortings={"default": ("createdAt", "budgetId", "transactionId")},
 )
 
 # An amount put into a category for one month (S7.11): from another category, a reserve among
@@ -144,4 +157,8 @@ BudgetMove = record(
     ),
     Index("ix_BudgetMove_budgetId", "budgetId"),
     seen=Seen.child("budgetId"),
+    sortings={
+        "default": ("month", "createdAt", "id"),
+        "by budget": grouping(_EVERY_BUDGET, "budgetId", "month", "createdAt", "id"),
+    },
 )

@@ -21,6 +21,7 @@ from .store import scoping
 from .store.entities.accounts import Account, Tag, Transaction, TransactionTag
 from .store.entities.sharing import SHARE_ENTITIES, ItemShare, Portfolio, PortfolioAccount
 from .store.entities.users import User
+from .store.sortings import ordered
 from .store.tables.shares import CLASS_NAMES, CLASSES, SHARES
 
 ALLOWS = ("none", "read", "write")
@@ -113,14 +114,16 @@ def grants(s: Session, kind: str, item_id: str) -> list[ItemShare]:
 def portfolio_accounts(s: Session, portfolio_id: str) -> list[Account]:
     return list(
         s.scalars(
-            select(Account)
-            .join(PortfolioAccount, PortfolioAccount.accountId == Account.id)
-            .where(
-                PortfolioAccount.portfolioId == portfolio_id,
-                PortfolioAccount.deleted == false(),
-                Account.deleted == false(),
+            ordered(
+                select(Account)
+                .join(PortfolioAccount, PortfolioAccount.accountId == Account.id)
+                .where(
+                    PortfolioAccount.portfolioId == portfolio_id,
+                    PortfolioAccount.deleted == false(),
+                    Account.deleted == false(),
+                ),
+                "default",
             )
-            .order_by(Account.name)
         )
     )
 

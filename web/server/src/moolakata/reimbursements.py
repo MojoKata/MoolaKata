@@ -11,6 +11,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from .store.entities.accounts import Reimbursement, Split, Transaction
+from .store.sortings import sort_key
 
 ZERO = Decimal(0)
 WINDOW = dt.timedelta(days=90)  # a payback arrives within this after the spending
@@ -142,5 +143,6 @@ def offers(s: Session, item: Awaiting, accounts: list[str]) -> list[tuple[Transa
     used = paired_out(s, [t.id for t in rows])
     free = [(t, t.amount - used.get(t.id, ZERO)) for t in rows]
     free = [(t, f) for t, f in free if f > 0]
-    free.sort(key=lambda x: (x[1] != item.awaited, x[1] > item.awaited, x[0].date))
+    oldest = sort_key(Transaction, "oldest first")
+    free.sort(key=lambda x: (x[1] != item.awaited, x[1] > item.awaited, oldest(x[0])))
     return free[:OFFERED]

@@ -17,6 +17,7 @@ from ..store.entities.accounts import Instrument, Transaction
 from ..store.entities.prices import Price, PriceSource
 from ..store.entities.prices import TypedPrice as Typed
 from ..store.repos import secrets as secret_repo
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model, Quantity
 from .deps import Caller, admin, caller, recent_auth, server
@@ -129,12 +130,15 @@ def _view(s, dev: bool, viewer: str) -> SourcesView:
     from .. import settings
 
     rows = s.scalars(
-        select(PriceSource).where(PriceSource.deleted == false()).order_by(PriceSource.createdAt)
+        ordered(select(PriceSource).where(PriceSource.deleted == false()), "default")
     ).all()
     missed = s.scalars(
-        select(Instrument)
-        .where(Instrument.priceMissedAt.is_not(None), Instrument.deleted == false())
-        .order_by(Instrument.symbol)
+        ordered(
+            select(Instrument).where(
+                Instrument.priceMissedAt.is_not(None), Instrument.deleted == false()
+            ),
+            "default",
+        )
     ).all()
     # What an account holds is for those who see it (R1.6): a symbol is named only where the
     # viewer sees an account it is priced for, or it is a benchmark.

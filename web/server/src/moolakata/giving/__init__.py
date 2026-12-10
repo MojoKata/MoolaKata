@@ -37,7 +37,7 @@ APPRAISAL_AT = Decimal(5000)  # an item over this needs an appraisal
 
 def plans(s: Session, user_id: str) -> list[tuple[GivingPlan, access.Perms]]:
     """The giving plans the user reads (GivingPlanAccess), with what they hold."""
-    return access.listing(s, GivingPlan, user_id)
+    return access.listing(s, GivingPlan, user_id, sorting="default")
 
 
 def plan_for(

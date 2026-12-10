@@ -33,6 +33,7 @@ from sqlalchemy import text
 from .. import clock, settings
 from ..store.entities.accounts import Account
 from ..store.entities.receipts import Receipt, ReceiptLink
+from ..store.sortings import ordered
 from . import parser
 
 log = logging.getLogger("moolakata.receipts")
@@ -276,12 +277,14 @@ class Reader:
             pending = [
                 rid
                 for (rid,) in s.execute(
-                    sa.select(Receipt.id)
-                    .where(
-                        Receipt.readStatus.in_(("waiting", "reading")),
-                        Receipt.deletedAt.is_(None),
+                    ordered(
+                        sa.select(Receipt.id).where(
+                            Receipt.readStatus.in_(("waiting", "reading")),
+                            Receipt.deletedAt.is_(None),
+                        ),
+                        "oldest first",
+                        model=Receipt,
                     )
-                    .order_by(Receipt.createdAt)
                 )
             ]
         self.resize()
@@ -398,22 +401,20 @@ def _payees(s, owner_id: str) -> list[str]:
     """The payees of the transactions in the owner's own accounts, the most used first."""
     from ..store.entities.accounts import Transaction
 
-    used = sa.func.count(Transaction.id)
-    return list(
-        s.scalars(
-            sa.select(Transaction.payee)
-            .join(Account, Account.id == Transaction.accountId)
-            .where(
-                Account.ownerId == owner_id,
-                Account.deleted == sa.false(),
-                Transaction.deleted == sa.false(),
-                # A null payee is left out too: NULL != '' is never true.
-                Transaction.payee != "",
-            )
-            .group_by(Transaction.payee)
-            .order_by(used.desc(), Transaction.payee)
+    counted = s.execute(
+        sa.select(Transaction.payee, sa.func.count(Transaction.id))
+        .join(Account, Account.id == Transaction.accountId)
+        .where(
+            Account.ownerId == owner_id,
+            Account.deleted == sa.false(),
+            Transaction.deleted == sa.false(),
+            # A null payee is left out too: NULL != '' is never true.
+            Transaction.payee != "",
         )
-    )
+        .group_by(Transaction.payee)
+    ).all()
+    # Counts, not rows: each payee once, so the order is whole (docs/schema.md §9).
+    return [p for p, _ in sorted(counted, key=lambda x: (-x[1], x[0]))]
 
 
 def save_reading(
@@ -536,13 +537,14 @@ def turned_on(s) -> list[str]:
     order they came, for the reader once the change is saved."""
     ids = []
     for r in s.scalars(
-        sa.select(Receipt)
-        .where(
-            Receipt.readStatus == "off",
-            Receipt.deletedAt.is_(None),
-            Receipt.filePrunedAt.is_(None),
+        ordered(
+            sa.select(Receipt).where(
+                Receipt.readStatus == "off",
+                Receipt.deletedAt.is_(None),
+                Receipt.filePrunedAt.is_(None),
+            ),
+            "oldest first",
         )
-        .order_by(Receipt.createdAt)
     ):
         read_again(r)
         ids.append(r.id)

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from . import activity, clock, ids, timezones
 from .store.entities.accounts import Account, Transaction
 from .store.entities.users import User, UserTimeZone
+from .store.sortings import ordered
 
 # The date the time zone a user had before their first change is kept from, and the earliest
 # a change may be from (R3.11): as far back as a birthday's year goes (S12.2.16).
@@ -32,9 +33,12 @@ def entries(s: Session, user_id: str) -> list[UserTimeZone]:
     """The user's live entries, oldest first."""
     return list(
         s.scalars(
-            select(UserTimeZone)
-            .where(UserTimeZone.userId == user_id, UserTimeZone.deleted == false())
-            .order_by(UserTimeZone.since)
+            ordered(
+                select(UserTimeZone).where(
+                    UserTimeZone.userId == user_id, UserTimeZone.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 

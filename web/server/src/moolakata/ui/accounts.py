@@ -27,6 +27,7 @@ from ..store.entities.accounts import (
     Transaction,
 )
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 from ..store.tables.accounts import ACCOUNT_TYPES, LOT_METHODS
 from . import save
 from .conventions import (
@@ -748,9 +749,12 @@ def account_reconcile(account_id: str, request: Request, c: Caller = Depends(cal
         start = ledger.opening()
         checks = reconcile.checks(start, ledger.transactions, ledger.anchors, cover)
         recs = s.scalars(
-            select(Reconciliation)
-            .where(Reconciliation.accountId == a.id, Reconciliation.deleted == false())
-            .order_by(Reconciliation.statementDate)
+            ordered(
+                select(Reconciliation).where(
+                    Reconciliation.accountId == a.id, Reconciliation.deleted == false()
+                ),
+                "default",
+            )
         ).all()
         asof = s.scalar(
             select(func.max(HoldingCheck.asOf)).where(
@@ -759,13 +763,14 @@ def account_reconcile(account_id: str, request: Request, c: Caller = Depends(cal
         )
         rows = (
             s.scalars(
-                select(HoldingCheck)
-                .where(
-                    HoldingCheck.accountId == a.id,
-                    HoldingCheck.deleted == false(),
-                    HoldingCheck.asOf == asof,
+                ordered(
+                    select(HoldingCheck).where(
+                        HoldingCheck.accountId == a.id,
+                        HoldingCheck.deleted == false(),
+                        HoldingCheck.asOf == asof,
+                    ),
+                    "default",
                 )
-                .order_by(HoldingCheck.cash, HoldingCheck.label)
             ).all()
             if asof
             else []

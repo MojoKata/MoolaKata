@@ -15,6 +15,7 @@ from .. import valuation
 from ..store.entities.accounts import Account, Instrument
 from ..store.entities.assets import Improvement, Item, ItemValuation, ResidencePeriod
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered, sort_key
 
 TYPES = ("precious-metals", "collectables", "real-estate", "vehicle", "other-asset")
 ZERO = Decimal(0)
@@ -92,15 +93,19 @@ def details(s: Session, items: list[Item]) -> dict[str, Detail]:
     if not ids:
         return out
     for v in s.scalars(
-        select(ItemValuation)
-        .where(ItemValuation.itemId.in_(ids), ItemValuation.deleted == false())
-        .order_by(ItemValuation.date, ItemValuation.createdAt)
+        ordered(
+            select(ItemValuation).where(
+                ItemValuation.itemId.in_(ids), ItemValuation.deleted == false()
+            ),
+            "default",
+        )
     ):
         out[v.itemId].valuations.append(v)
     for m in s.scalars(
-        select(Improvement)
-        .where(Improvement.itemId.in_(ids), Improvement.deleted == false())
-        .order_by(Improvement.date)
+        ordered(
+            select(Improvement).where(Improvement.itemId.in_(ids), Improvement.deleted == false()),
+            "default",
+        )
     ):
         out[m.itemId].improvements.append(m)
     return out
@@ -110,9 +115,12 @@ def periods_of(s: Session, item_id: str) -> list[ResidencePeriod]:
     """A home's residence periods, everyone's (S1.10.4), in order of their start."""
     return list(
         s.scalars(
-            select(ResidencePeriod)
-            .where(ResidencePeriod.itemId == item_id, ResidencePeriod.deleted == false())
-            .order_by(ResidencePeriod.fromDate, ResidencePeriod.id)
+            ordered(
+                select(ResidencePeriod).where(
+                    ResidencePeriod.itemId == item_id, ResidencePeriod.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
@@ -132,7 +140,7 @@ def years_lived_in(item: Item, sold: dt.date, periods: list[ResidencePeriod]) ->
     start = max(five_years_before(sold), item.acquiredOn)
     days = 0
     edge = start  # the days before it are counted, so overlaps count once
-    for p in sorted(periods, key=lambda p: p.fromDate):
+    for p in sorted(periods, key=sort_key(ResidencePeriod)):
         lo = max(p.fromDate, edge)
         hi = min(p.toDate or sold, sold)
         if hi > lo:
@@ -144,9 +152,10 @@ def years_lived_in(item: Item, sold: dt.date, periods: list[ResidencePeriod]) ->
 def items_of(s: Session, account: Account) -> list[Item]:
     return list(
         s.scalars(
-            select(Item)
-            .where(Item.accountId == account.id, Item.deleted == false())
-            .order_by(Item.acquiredOn, Item.name)
+            ordered(
+                select(Item).where(Item.accountId == account.id, Item.deleted == false()),
+                "by acquired",
+            )
         )
     )
 

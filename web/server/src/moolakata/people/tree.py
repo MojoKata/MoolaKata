@@ -9,7 +9,8 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from ..store.entities.education import Person, Relationship
-from . import holds_on, order
+from ..store.sortings import sort_key
+from . import holds_on
 
 # The relations that are a person's children, listed oldest first.
 CHILDREN = ("child", "grandchild", "step-child")
@@ -219,18 +220,16 @@ class Graph:
         for x in self._joined(ego):
             put(x, 10, "relative")
 
+        oldest_first, by_name = sort_key(Person, "oldest first"), sort_key(Person)
+
         def in_order(r: Relation) -> tuple:
             # Nearest first, as near the younger generation first; a person's children oldest
-            # first, anyone else by name; then by id, so two otherwise alike keep one order
-            # whatever order the rows came in (S10.10.7).
+            # first, anyone else by name; each ends on the id, so two otherwise alike keep one
+            # order whatever order the rows came in (S10.10.7).
             rank, key, _ = found.get(r.personId, (99, "", 0))
             p = self.people[r.personId]
-            near = (
-                order.oldest_first_key(p)
-                if key in CHILDREN
-                else (False, 0, 0, 0, p.name.casefold())
-            )
-            return (rank, PLACE.get(key, len(PLACE)), near, p.id)
+            near = oldest_first(p) if key in CHILDREN else by_name(p)
+            return (rank, PLACE.get(key, len(PLACE)), near)
 
         out = [
             Relation(pid, key, word(key, self.people[pid].sex, depth), False)
@@ -239,7 +238,7 @@ class Graph:
         known = set(found)
         # One entered twice (a friend and a colleague) is named by the relationship entered
         # first, whatever order the rows came in (See GH #748).
-        for r in sorted(self.stored, key=lambda r: (r.createdAt, r.id)):
+        for r in sorted(self.stored, key=sort_key(Relationship, "entered first")):
             if ego not in (r.person1Id, r.person2Id):
                 continue
             pid = r.person2Id if r.person1Id == ego else r.person1Id

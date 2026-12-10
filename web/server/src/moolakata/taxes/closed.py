@@ -24,6 +24,7 @@ from ..said import Said, said
 from ..store import commit_checks, scoping
 from ..store.entities.accounts import Account
 from ..store.entities.taxes import Filing, TaxBook, TaxBookChange
+from ..store.sortings import ordered, sort_key
 from . import books
 
 FILED = ("filed", "accepted")
@@ -117,7 +118,8 @@ def closing_filing(s: Session, book: TaxBook) -> Filing | None:
     )
     amended = [f for f in filed if f.amendsId]
     pick = amended or filed
-    return max(pick, key=lambda f: (f.filedOn or f.createdAt.date(), f.createdAt), default=None)
+    made = sort_key(Filing)
+    return max(pick, key=lambda f: (f.filedOn or f.createdAt.date(), made(f)), default=None)
 
 
 def as_filed(s: Session, book: TaxBook) -> tuple[dict[str, Decimal], set[str]] | None:
@@ -372,7 +374,10 @@ def check(s: Session) -> None:
     by = scoping.actor_of(s)
     # The book's own record of it, whoever wrote: the server's work, not the writer's own row.
     with scoping.as_server(s, "closed years: a move recorded on its book", expire=False) as srv:
-        for (book, account), change in sorted(moved.items(), key=lambda x: (x[0][0].id, x[0][1])):
+        by_book = sort_key(TaxBook)
+        for (book, account), change in sorted(
+            moved.items(), key=lambda x: (by_book(x[0][0]), x[0][1])
+        ):
             srv.add(
                 TaxBookChange(
                     id=ids.new_id("TxChg"),
@@ -392,13 +397,14 @@ def unsettled(s: Session, book: TaxBook) -> list[TaxBookChange]:
     """The edits made anyway since the book's federal return was filed, not yet settled."""
     return list(
         s.scalars(
-            select(TaxBookChange)
-            .where(
-                TaxBookChange.bookId == book.id,
-                TaxBookChange.settled.is_(None),
-                TaxBookChange.deleted == false(),
+            ordered(
+                select(TaxBookChange).where(
+                    TaxBookChange.bookId == book.id,
+                    TaxBookChange.settled.is_(None),
+                    TaxBookChange.deleted == false(),
+                ),
+                "default",
             )
-            .order_by(TaxBookChange.createdAt)
         )
     )
 

@@ -16,6 +16,7 @@ from ..links.client import LinkError
 from ..people import owners
 from ..store.entities.links import Link
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from .conventions import ExactRoute, Model
 from .deps import Caller, admin, server
 from .imports import JobOut, accepted
@@ -147,9 +148,7 @@ def _incoming(s, link: Link) -> list[Incoming]:
     from ..store.entities.links import LinkedItem
 
     out = []
-    for it in s.scalars(
-        select(LinkedItem).where(LinkedItem.linkId == link.id).order_by(LinkedItem.sharedAt)
-    ):
+    for it in s.scalars(ordered(select(LinkedItem).where(LinkedItem.linkId == link.id), "default")):
         ids_ = json.loads(it.viewers)
         names = [u.displayName for u in s.scalars(select(User).where(User.id.in_(ids_)))]
         out.append(
@@ -187,9 +186,7 @@ def _outgoing(srv, link: Link) -> list[Incoming]:
 
 def _out(s, link: Link, srv) -> LinkOut:
     users = s.scalars(
-        select(User)
-        .where(User.linkId == link.id, User.deleted == false())
-        .order_by(User.displayName)
+        ordered(select(User).where(User.linkId == link.id, User.deleted == false()), "default")
     )
     return LinkOut(
         id=link.id,
@@ -242,9 +239,7 @@ def list_links(request: Request, c: Caller = Depends(admin)):
     own_cert = certs.own_key(srv)
     with srv.db.tx(user=c.id) as s:
         fp = keys.fingerprint(keys.public_of(s, srv.keys.secrets))
-        rows = s.scalars(
-            select(Link).where(Link.deleted == false()).order_by(Link.createdAt.desc())
-        ).all()
+        rows = s.scalars(ordered(select(Link).where(Link.deleted == false()), "newest first")).all()
         return LinksView(
             fingerprint=keys.short(fp),
             address=manage.own_address(s),

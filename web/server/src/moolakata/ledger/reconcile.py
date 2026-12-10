@@ -10,6 +10,8 @@ import itertools
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from ..store.entities.accounts import Anchor, Transaction
+from ..store.sortings import sort_key
 from . import balances, expected
 
 ZERO = Decimal(0)
@@ -104,7 +106,7 @@ def duplicates(transactions: list) -> list[list[str]]:
 def first_parting(start: balances.Opening, transactions: list) -> str | None:
     """With a running-balance column, the first row where the balances part (S1.11.3)."""
     running = start.balance
-    for t in sorted(transactions, key=lambda t: (t.date, t.createdAt, t.id)):
+    for t in sorted(transactions, key=sort_key(Transaction, "oldest first")):
         running += t.amount
         if t.runningBalance is not None and t.runningBalance != running:
             return t.id
@@ -202,6 +204,6 @@ def value_checks(s, ledger, anchors: list) -> list[ValueCheck]:
     investing = atypes.investing(ledger.account.type)
     return [
         ValueCheck(a.date, a.balance, valuation.account_value(s, ledger, investing, a.date))
-        for a in sorted(anchors, key=lambda a: a.date)
+        for a in sorted(anchors, key=sort_key(Anchor))
         if a.source == "statement-value"
     ]

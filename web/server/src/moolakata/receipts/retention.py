@@ -43,6 +43,7 @@ from ..store.entities.education import Gift, QualifiedExpense
 from ..store.entities.giving import Donation
 from ..store.entities.receipts import Receipt, ReceiptLink
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 from . import file_path
 
 log = logging.getLogger("moolakata.receipts")
@@ -358,13 +359,14 @@ def deleted_only(s: Session) -> list[Receipt]:
     )
     return list(
         s.scalars(
-            select(Receipt)
-            .where(
-                Receipt.deleted == true(),
-                Receipt.filePrunedAt.is_(None),
-                Receipt.fileId.not_in(needed),
+            ordered(
+                select(Receipt).where(
+                    Receipt.deleted == true(),
+                    Receipt.filePrunedAt.is_(None),
+                    Receipt.fileId.not_in(needed),
+                ),
+                "oldest first",
             )
-            .order_by(Receipt.id)
         )
     )
 

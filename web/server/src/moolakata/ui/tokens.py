@@ -12,6 +12,7 @@ from .. import access, activity, clock, tokens
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store.entities.sharing import Portfolio
 from ..store.entities.users import AccessToken, User
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, Model
 from .deps import Caller, caller, recent_auth, server
@@ -54,7 +55,10 @@ class TokenMade(Model):
 
 def _names(s, user_id: str) -> dict[tuple[str, str], str]:
     out = {("account", a.id): a.name for a, _ in access.accounts(s, user_id)}
-    out |= {("portfolio", p.id): p.name for p, _ in access.listing(s, Portfolio, user_id)}
+    out |= {
+        ("portfolio", p.id): p.name
+        for p, _ in access.listing(s, Portfolio, user_id, sorting="default")
+    }
     return out
 
 
@@ -81,9 +85,12 @@ def list_tokens(request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         names = _names(s, c.id)
         rows = s.scalars(
-            select(AccessToken)
-            .where(AccessToken.userId == c.id, AccessToken.deleted == false())
-            .order_by(AccessToken.createdAt.desc())
+            ordered(
+                select(AccessToken).where(
+                    AccessToken.userId == c.id, AccessToken.deleted == false()
+                ),
+                "default",
+            )
         )
         return [_out(t, names) for t in rows]
 

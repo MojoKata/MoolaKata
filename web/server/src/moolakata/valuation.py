@@ -21,6 +21,7 @@ from .money import CENT
 from .store.db import read_once
 from .store.entities.accounts import Account, Holding, Instrument, Transaction
 from .store.entities.prices import TypedPrice
+from .store.sortings import ordered
 
 ZERO = Decimal(0)
 TYPED_STALE_DAYS = 90  # a typed price (S4.7)
@@ -88,7 +89,7 @@ def typed(s: Session, owner: str, instrument_ids: list[str], first: dt.date | No
     )
     if first is not None:
         q = q.where(TypedPrice.date > first)
-    return list(s.scalars(q.order_by(TypedPrice.date)))
+    return list(s.scalars(ordered(q, "default")))
 
 
 # The order of a price's sources (S4, S4.10): a stored close, or a later price the owner

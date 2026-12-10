@@ -236,7 +236,9 @@ def test_another_short_sale_in_another_of_the_books_accounts_flags_the_loss(jane
 def test_each_loss_sale_near_a_cover_is_a_review_of_its_own():
     """S3.8.5.5, S3.8.5: two sales at a loss near shares bought to close a short are two
     possible wash sales, one a sale, each carrying its own row."""
-    covers = [(A2, SimpleNamespace(instrumentId="XYZ", date=d(2026, 8, 20)), D(5))]
+    made = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+    buy = SimpleNamespace(instrumentId="XYZ", date=d(2026, 8, 20), createdAt=made, id="Txn_1")
+    covers = [(A2, buy, D(5))]
     rows = [closed(sale_id="S1", short=False), closed(sale_id="S2", short=False)]
     got = panels._one_per_sale(panels._cover_reviews(rows, covers, XYZ))
     assert [(w.rules, w.row) for w in got] == [

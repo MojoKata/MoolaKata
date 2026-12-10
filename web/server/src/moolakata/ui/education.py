@@ -17,6 +17,7 @@ from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Contribution, EducationPlan, Person, QualifiedExpense
 from ..store.entities.projections import Projection
 from ..store.entities.users import User
+from ..store.sortings import sort_key
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -564,7 +565,7 @@ def _goals(s, c: Caller, b: education.Beneficiary) -> list[Projection]:
         who = json.loads(p.inputs).get("beneficiary") or {}
         if who.get("kind") == b.kind and who.get("id") == b.id:
             out.append(p)
-    return sorted(out, key=lambda p: (not p.active, p.createdAt))
+    return sorted(out, key=sort_key(Projection, "active first"))
 
 
 @router.get("/accounts/{account_id}/goal", response_model=GoalView)

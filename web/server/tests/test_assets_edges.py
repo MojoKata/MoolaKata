@@ -145,7 +145,9 @@ def test_the_years_lived_in_count_from_none_in_years_of_365_25_days():
 
     def lived(days):
         return assets.years_lived_in(
-            home, sold, [NS(fromDate=d(2022, 1, 1), toDate=d(2022, 1, 1) + dt.timedelta(days=days))]
+            home,
+            sold,
+            [NS(id="p1", fromDate=d(2022, 1, 1), toDate=d(2022, 1, 1) + dt.timedelta(days=days))],
         )
 
     assert [lived(n) for n in (18, 19, 420, 421)] == [0.0, 0.1, 1.1, 1.2]

@@ -9,6 +9,7 @@ from .. import activity, tags
 from ..errors import Problem, refuse
 from ..store import views
 from ..store.entities.accounts import Tag
+from ..store.sortings import ordered
 from ..store.tables.accounts import Rule, RuleTags, Transaction, TransactionTags
 from ..store.tables.receipts import Receipt, ReceiptTags
 from . import save
@@ -72,7 +73,7 @@ def list_tags(request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         rows = list(
             s.scalars(
-                select(Tag).where(Tag.ownerId == c.id, Tag.deleted == false()).order_by(Tag.name)
+                ordered(select(Tag).where(Tag.ownerId == c.id, Tag.deleted == false()), "default")
             )
         )
         n = uses(s)

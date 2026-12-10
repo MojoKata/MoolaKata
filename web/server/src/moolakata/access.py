@@ -16,6 +16,7 @@ from .store.access_views import COLUMNS, PERMISSIONS
 from .store.entities.accounts import Account
 from .store.entities.budgets import Budget
 from .store.entities.sharing import Portfolio
+from .store.sortings import ordered
 
 
 @dataclass(frozen=True)
@@ -79,18 +80,17 @@ def need(s: Session, entity, item_id: str, user_id: str, permission: str | None 
     raise Problem(403, "owner-only", f"Only the {what}'s owner can do this.")
 
 
-def listing(s: Session, entity, user_id: str, *where, order_by=None) -> list[tuple[Any, Perms]]:
+def listing(s: Session, entity, user_id: str, *where, sorting: str) -> list[tuple[Any, Perms]]:
     """The records of a kind the user reads, with their permissions, joined to the kind's
-    view: the same in a user's session and in the server's."""
+    view: the same in a user's session and in the server's; in the order of one of the kind's
+    sortings (docs/schema.md §9)."""
     v = _view(entity)
     q = (
         select(entity, *(v.c[p] for p in COLUMNS))
         .join(v, and_(v.c.targetId == entity.id, v.c.userId == user_id))
         .where(*where)
     )
-    if order_by is not None:
-        q = q.order_by(*(order_by if isinstance(order_by, tuple) else (order_by,)))
-    return [(r[0], Perms(*(bool(x) for x in r[1:]))) for r in s.execute(q)]
+    return [(r[0], Perms(*(bool(x) for x in r[1:]))) for r in s.execute(ordered(q, sorting))]
 
 
 def _want(want: str) -> str | None:
@@ -113,7 +113,7 @@ def budget(s: Session, user_id: str, budget_id: str, want: str = "read") -> tupl
 
 def accounts(s: Session, user_id: str, *where) -> list[tuple[Any, Perms]]:
     """The accounts the user reads, by name, with their permissions."""
-    return listing(s, Account, user_id, *where, order_by=Account.name)
+    return listing(s, Account, user_id, *where, sorting="default")
 
 
 def entity_of(kind: str):

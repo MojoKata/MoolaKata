@@ -22,6 +22,7 @@ from moolakata.store.db import Database, live, make_engine
 from moolakata.store.entities.core import Secret
 from moolakata.store.entities.users import User
 from moolakata.store.repos import secrets as secret_repo
+from moolakata.store.sortings import By, Sorting
 from moolakata.store.tables import metadata
 from moolakata.store.tables._base import Seen, pairs, record
 from moolakata.store.tables.receipts import is_search_table
@@ -750,12 +751,13 @@ def test_effective_views_follow_what_records_belong_to(tmp_path):
             Column("id", Text, primary_key=True),
             info={"softDelete": False, "exception": "§4.4"},
         )
-        parent = record("Thing", "Thng", seen=Seen.server())
+        parent = record("Thing", "Thng", seen=Seen.server(), sortings={"default": ("id",)})
         child = record(
             "Part",
             "Part",
             Column("thingId", Text, ForeignKey("Thing.id", ondelete="CASCADE"), nullable=False),
             seen=Seen.server(),
+            sortings={"default": ("id",)},
         )
     finally:
         _base.metadata = saved
@@ -2692,10 +2694,20 @@ def test_a_record_table_has_its_prefixed_id_its_counters_from_1_its_times_and_no
     monkeypatch.setattr(_base, "metadata", md)  # a table of its own, out of the app's schema
     Table("User", md, Column("id", Text, primary_key=True))
     thing = record(
-        "Thing", "Thng", Column("name", Text), seen=Seen.server(), counters=("versionBackEnd",)
+        "Thing",
+        "Thng",
+        Column("name", Text),
+        seen=Seen.server(),
+        sortings={"default": ("name", "id")},
+        counters=("versionBackEnd",),
     )
     assert thing.metadata is md
-    assert thing.info == {"prefix": "Thng", "softDelete": True, "seen": Seen.server()}
+    assert thing.info == {
+        "prefix": "Thng",
+        "softDelete": True,
+        "seen": Seen.server(),
+        "sortings": {"default": Sorting((By("name"), By("id")))},
+    }
     engine = create_engine("sqlite://")
     md.create_all(engine)
     good = "Thng_" + "0" * 26
@@ -2754,11 +2766,17 @@ def test_a_pairs_table_is_its_keys_its_soft_deletes_and_createdat_seen_as_a_rela
         Column("thingId", Text, ForeignKey("Thing.id"), nullable=False),
         Column("userId", Text, ForeignKey("User.id"), nullable=False),
         PrimaryKeyConstraint("thingId", "userId"),
+        sortings={"default": ("thingId", "userId")},
     )
     assert things.name == "ThingUsers"
     assert things.metadata is md
     assert md.tables["ThingUsers"] is things
-    assert things.info == {"softDelete": True, "pairs": True, "seen": Seen.relation()}
+    assert things.info == {
+        "softDelete": True,
+        "pairs": True,
+        "seen": Seen.relation(),
+        "sortings": {"default": Sorting((By("thingId"), By("userId")))},
+    }
     engine = create_engine("sqlite://")
     md.create_all(engine)
     with engine.begin() as c:
@@ -2811,10 +2829,15 @@ def test_an_exception_table_is_its_own_columns_and_with_a_prefix_a_records_id_an
         Column("createdAt", Text),  # its own, kept as declared: no NOT NULL
         prefix="Gne",
         seen=Seen.server(),
+        sortings={"default": ("id",)},
         not_figures="sign-ins",
     )
     plain = _base.exception(
-        "Plain", "a counter (§4.4.4)", Column("name", Text, primary_key=True), seen=Seen.admin()
+        "Plain",
+        "a counter (§4.4.4)",
+        Column("name", Text, primary_key=True),
+        seen=Seen.admin(),
+        sortings={"default": ("name",)},
     )
     assert (gone.name, plain.name) == ("Gone", "Plain")
     assert md.tables["Gone"] is gone and md.tables["Plain"] is plain
@@ -2822,6 +2845,7 @@ def test_an_exception_table_is_its_own_columns_and_with_a_prefix_a_records_id_an
         "softDelete": False,
         "exception": "removed when used (§4.4.1)",
         "seen": Seen.server(),
+        "sortings": {"default": Sorting((By("id"),))},
         "notFigures": "sign-ins",
         "prefix": "Gne",
     }
@@ -2829,6 +2853,7 @@ def test_an_exception_table_is_its_own_columns_and_with_a_prefix_a_records_id_an
         "softDelete": False,
         "exception": "a counter (§4.4.4)",
         "seen": Seen.admin(),
+        "sortings": {"default": Sorting((By("name"),))},
     }
     engine = create_engine("sqlite://")
     md.create_all(engine)
@@ -2965,7 +2990,12 @@ def test_a_share_table_grants_its_item_to_one_user_or_group_once_at_a_class(monk
     share = shares._share_table(thing)
     assert share.name == "ThingShare"
     assert md.tables["ThingShare"] is share
-    assert share.info == {"prefix": "ThShr", "softDelete": True, "seen": Seen.shares("thing")}
+    assert share.info == {
+        "prefix": "ThShr",
+        "softDelete": True,
+        "seen": Seen.shares("thing"),
+        "sortings": {"default": Sorting((By("createdAt"), By("id")))},
+    }
     assert isinstance(share.c.includeReceipts.type, Boolean)
     engine = create_engine("sqlite://")
     md.create_all(engine)

@@ -11,6 +11,7 @@ from ..auth import signup, twostep
 from ..auth import users as accounts
 from ..errors import Problem, refuse
 from ..store.entities.users import Group, User
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model
 from .deps import Caller, admin, recent_auth, server
@@ -98,9 +99,7 @@ def _group(s, group_id: str) -> Group:
 def list_users(request: Request, c: Caller = Depends(admin)):
     with server(request).db.read(user=c.id) as s:
         users = s.scalars(
-            select(User)
-            .where(User.deleted == false(), User.linkId.is_(None))
-            .order_by(User.displayName)
+            ordered(select(User).where(User.deleted == false(), User.linkId.is_(None)), "default")
         ).all()
         return [user_row(s, u) for u in users]
 
@@ -191,7 +190,7 @@ def reject_signup(request_id: str, request: Request, c: Caller = Depends(admin))
 @router.get("/groups", response_model=list[GroupRow])
 def list_groups(request: Request, c: Caller = Depends(admin)):
     with server(request).db.read(user=c.id) as s:
-        groups = s.scalars(select(Group).where(Group.deleted == false()).order_by(Group.name)).all()
+        groups = s.scalars(ordered(select(Group).where(Group.deleted == false()), "default")).all()
         return [group_row(s, g) for g in groups]
 
 

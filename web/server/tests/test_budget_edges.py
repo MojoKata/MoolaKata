@@ -290,6 +290,7 @@ def _txns(*amounts, start=dt.date(2026, 1, 5)):
     return [
         SimpleNamespace(
             id=f"t{i}",
+            createdAt=dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
             date=start + dt.timedelta(days=30 * i),
             amount=Decimal(a),
             payee="Gym",

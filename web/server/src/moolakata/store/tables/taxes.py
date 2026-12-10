@@ -38,6 +38,7 @@ TaxBook = record(
     CheckConstraint("\"bitcoinFees\" IN ('sale', 'not-taxed')", name="bitcoin_fees"),
     Index("ix_TaxBook_owner", "ownerId", "year"),
     seen=Seen.rule("tax-book", "TbShr", creates="anyone"),
+    sortings={"default": ("-year", "createdAt", "id")},
 )
 
 # Its filers: one user, or two who are married; one named by someone else accepts first.
@@ -49,6 +50,7 @@ TaxBookFiler = record(
     Column("acceptedAt", UtcTimestamp),
     Index("ix_TaxBookFiler_user", "userId"),
     seen=Seen.rule(),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(TaxBookFiler, "bookId", "userId")
 
@@ -70,6 +72,7 @@ TaxBookAccount = record(
             refused=("filers-only", "Only its filers add or leave out accounts."),
         ),
     ),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(TaxBookAccount, "bookId", "accountId")
 
@@ -89,6 +92,7 @@ TaxBookDependent = record(
     CheckConstraint("months BETWEEN 0 AND 12", name="months"),
     Index("ix_TaxBookDependent_bookId", "bookId"),
     seen=Seen.child("bookId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(TaxBookDependent, "bookId", "personId")
 
@@ -103,6 +107,7 @@ TaxDependentAccounts = pairs(
     ),
     Column("accountId", Text, ForeignKey("Account.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("dependentId", "accountId"),
+    sortings={"default": ("createdAt", "dependentId", "accountId")},
 )
 
 # One return: federal, a state's or a locality's; an amended return names the one it amends.
@@ -144,6 +149,7 @@ Filing = record(
     ),
     Index("ix_Filing_bookId", "bookId"),
     seen=Seen.child("bookId"),
+    sortings={"default": ("jurisdiction", "createdAt", "id")},
 )
 
 # An edit made anyway to a year whose federal return was filed (S2.8.3, S8.15): the account,
@@ -164,6 +170,7 @@ TaxBookChange = record(
     done_by("settledAt", "settledById", "settled_by"),
     Index("ix_TaxBookChange_bookId", "bookId"),
     seen=Seen.child("bookId"),
+    sortings={"default": ("createdAt", "id")},
 )
 
 # A filing's estimated payment for a quarter, matched to the transaction that paid it.
@@ -179,6 +186,7 @@ EstimatedPayment = record(
     CheckConstraint("quarter BETWEEN 1 AND 4", name="quarter"),
     Index("ix_EstimatedPayment_filingId", "filingId"),
     seen=Seen.child("filingId"),
+    sortings={"default": ("quarter", "id")},
 )
 
 # A tax document: received (a W-2, a 1099) in the book, or filed (the return as filed, a
@@ -198,4 +206,5 @@ TaxDocument = record(
     CheckConstraint("direction = 'received' OR \"filingId\" IS NOT NULL", name="filed_in"),
     Index("ix_TaxDocument_bookId", "bookId"),
     seen=Seen.child("bookId"),
+    sortings={"default": ("createdAt", "id")},
 )

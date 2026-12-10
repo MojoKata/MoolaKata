@@ -40,6 +40,7 @@ from ..store.entities.assets import Item
 from ..store.entities.education import QualifiedExpense
 from ..store.entities.receipts import Receipt, ReceiptLink
 from ..store.rows import by_key
+from ..store.sortings import ordered
 from .ocr import MAX_PIXELS
 
 log = logging.getLogger("moolakata.receipts")
@@ -368,7 +369,7 @@ def to_attach(s: Session, user_id: str, receipt_id: str, field: str = "receiptId
 def visible(s: Session, user_id: str) -> list[tuple[Receipt, access.Perms]]:
     """The receipts the user reads (ReceiptAccess): their own, and those kept with what they
     read, in no order (the Receipts list sorts them)."""
-    return access.listing(s, Receipt, user_id)
+    return access.listing(s, Receipt, user_id, sorting="default")
 
 
 # What a link of each kind names, by the prefix of its id (schema.md §3).
@@ -477,15 +478,17 @@ def detach_item(s: Session, user_id: str, r: Receipt, item, kind: str = "item") 
 def of_item(s: Session, item_id: str, kind: str = "item") -> list[Receipt]:
     return list(
         s.scalars(
-            select(Receipt)
-            .join(ReceiptLink, ReceiptLink.receiptId == Receipt.id)
-            .where(
-                ReceiptLink.kind == kind,
-                ReceiptLink.itemId == item_id,
-                ReceiptLink.deleted == false(),
-                Receipt.deleted == false(),
+            ordered(
+                select(Receipt)
+                .join(ReceiptLink, ReceiptLink.receiptId == Receipt.id)
+                .where(
+                    ReceiptLink.kind == kind,
+                    ReceiptLink.itemId == item_id,
+                    ReceiptLink.deleted == false(),
+                    Receipt.deleted == false(),
+                ),
+                "oldest first",
             )
-            .order_by(Receipt.createdAt)
         )
     )
 

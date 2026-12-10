@@ -15,6 +15,7 @@ from ..store.entities.accounts import Account
 from ..store.entities.core import Activity
 from ..store.entities.sharing import Portfolio
 from ..store.entities.users import Group, User
+from ..store.sortings import ordered
 from .conventions import ExactRoute, Model, Page, Paging
 from .deps import Caller, caller, server
 
@@ -345,7 +346,7 @@ def list_activity(
 ):
     with server(request).db.read(user=c.id) as s:
         q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
-        page, total = paging.query(s, q.order_by(Activity.at.desc(), Activity.id.desc()))
+        page, total = paging.query(s, ordered(q, "default"))
         names = _names(s, page)
         avatars = dict(s.execute(select(User.id, User.avatar)).all())
         return paging.wrap(

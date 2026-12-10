@@ -504,7 +504,13 @@ def test_cash_flow_and_trends(server, frozen):
 
 def _t(day, amount, payee, account="a"):
     return SimpleNamespace(
-        date=day, amount=Decimal(amount), payee=payee, accountId=account, transferId=None
+        date=day,
+        amount=Decimal(amount),
+        payee=payee,
+        accountId=account,
+        transferId=None,
+        createdAt=dt.datetime(2026, 1, 1, tzinfo=dt.UTC),
+        id=f"Txn_{day}_{payee}_{account}",
     )
 
 

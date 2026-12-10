@@ -1225,7 +1225,8 @@ def test_a_cover_review_takes_a_loss_sale_and_the_nearest_cover_of_its_stock_wit
         return r
 
     def buy(inst, day):
-        return SimpleNamespace(instrumentId=inst, date=day)
+        made = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+        return SimpleNamespace(instrumentId=inst, date=day, createdAt=made, id=f"Txn_{inst}_{day}")
 
     covers = [
         (A1, buy("XYZ", dt.date(2026, 9, 24)), D(30)),  # 30 days after: in

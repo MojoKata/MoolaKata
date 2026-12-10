@@ -30,6 +30,7 @@ from ..store.entities.receipts import ReceiptLink
 from ..store.entities.taxes import EstimatedPayment, TaxBook
 from ..store.entities.users import User
 from ..store.repos import ledger as repo
+from ..store.sortings import sort_key
 from . import books, closed, dependents
 
 ZERO = Decimal(0)
@@ -491,6 +492,8 @@ def _cover_reviews(rows: list[Row], covers: list, insts) -> list[Wash]:
     either side: whether they replace it is unsettled, so it is flagged for the preparer,
     never adjusted (S3.8.5.5). `covers` are the counted accounts' buys that closed a short,
     with the shares that did."""
+    # Of two as near, the earlier, then the one made first.
+    oldest = sort_key(Transaction, "oldest first")
     out = []
     for r in rows:
         if r.short or r.gain is None or r.gain >= 0 or not r.saleId:
@@ -501,7 +504,7 @@ def _cover_reviews(rows: list[Row], covers: list, insts) -> list[Wash]:
             if t.instrumentId == r.instrumentId and abs((t.date - r.sold).days) <= WASH_DAYS
         ]
         if near:
-            a, t, qty = min(near, key=lambda x: abs((x[1].date - r.sold).days))
+            a, t, qty = min(near, key=lambda x: (abs((x[1].date - r.sold).days), oldest(x[1])))
             out.append(
                 Wash(
                     r.sold,

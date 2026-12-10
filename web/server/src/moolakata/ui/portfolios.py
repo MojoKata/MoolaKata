@@ -168,7 +168,7 @@ def list_portfolios(request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         return [shape(s, c.user, None, IMPLICIT)] + [
             shape(s, c.user, p, perms)
-            for p, perms in access.listing(s, Portfolio, c.id, order_by=Portfolio.name)
+            for p, perms in access.listing(s, Portfolio, c.id, sorting="default")
         ]
 
 

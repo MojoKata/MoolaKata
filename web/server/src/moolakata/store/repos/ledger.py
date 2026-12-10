@@ -32,6 +32,7 @@ from ..entities.accounts import (
     Transaction,
     WashSale,
 )
+from ..sortings import ordered
 from ..tables import accounts as t
 
 
@@ -114,9 +115,10 @@ def load(s: Session, account: Account, raw: bool = False, _depth: int = 0) -> Le
 def _load(s: Session, account: Account, raw: bool, _depth: int) -> Ledger:
     aid = account.id
     txns = s.scalars(
-        select(Transaction)
-        .where(Transaction.accountId == aid, Transaction.deleted == false())
-        .order_by(Transaction.date, Transaction.createdAt)
+        ordered(
+            select(Transaction).where(Transaction.accountId == aid, Transaction.deleted == false()),
+            "oldest first",
+        )
     ).all()
     if account.deletedAt is None:
         lot_rows = s.scalars(live(Lot, t.Lot).where(Lot.accountId == aid)).all()
@@ -143,14 +145,12 @@ def _load(s: Session, account: Account, raw: bool, _depth: int) -> Ledger:
         select(Holding).where(Holding.accountId == aid, Holding.deleted == false())
     ).all()
     anchors = s.scalars(
-        select(Anchor)
-        .where(Anchor.accountId == aid, Anchor.deleted == false())
-        .order_by(Anchor.date)
+        ordered(select(Anchor).where(Anchor.accountId == aid, Anchor.deleted == false()), "default")
     ).all()
     imports = s.scalars(
-        select(Import)
-        .where(Import.accountId == aid, Import.deleted == false())
-        .order_by(Import.createdAt)
+        ordered(
+            select(Import).where(Import.accountId == aid, Import.deleted == false()), "oldest first"
+        )
     ).all()
     ids_ = [x.id for x in txns]
     washes = (
@@ -575,9 +575,7 @@ def _apply_import(
 
     # Deleted rows first, so a live row with the same identity is the one found.
     existing = s.scalars(
-        select(Transaction)
-        .where(Transaction.accountId == account.id)
-        .order_by(Transaction.deleted.desc())
+        ordered(select(Transaction).where(Transaction.accountId == account.id), "deleted first")
     ).all()
     # What is here already, by the file's id, and by date, amount and payee for the rows
     # without one; rows the owner deleted too, so a file never brings one back (S1.3.2). A
@@ -806,9 +804,12 @@ def left_out_of(s: Session, import_ids: list[str]) -> list[ImportLeftOut]:
     """The live rows these imports keep left out, in the order they were kept."""
     return list(
         s.scalars(
-            select(ImportLeftOut)
-            .where(ImportLeftOut.importId.in_(import_ids), ImportLeftOut.deleted == false())
-            .order_by(ImportLeftOut.id)
+            ordered(
+                select(ImportLeftOut).where(
+                    ImportLeftOut.importId.in_(import_ids), ImportLeftOut.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 

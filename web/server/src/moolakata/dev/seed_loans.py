@@ -87,7 +87,7 @@ def seed_loans(s, people: dict) -> None:
         s.add_all([out, into])
         s.flush()
         out.transferId, into.transferId = into.id, out.id
-        for part, key in loans.PARTS.items():
+        for n, (part, key) in enumerate(loans.PARTS.items()):
             if getattr(p, part):
                 s.add(
                     Split(
@@ -95,6 +95,7 @@ def seed_loans(s, people: dict) -> None:
                         transactionId=into.id,
                         amount=getattr(p, part),
                         categoryId=cats.get(key),
+                        position=n,
                     )
                 )
         p.transactionId = into.id

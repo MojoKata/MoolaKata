@@ -17,12 +17,13 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, false, or_, select
+from sqlalchemy import and_, false, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from . import clock, ids, settings, timezones
 from .store.entities.alerts import Alert, AlertState
 from .store.entities.users import User
+from .store.sortings import ordered
 
 log = logging.getLogger("moolakata.alerts")
 
@@ -453,9 +454,7 @@ def break_glass(s: Session, server) -> Iterable[Cause]:
     so one nobody asked for is noticed."""
     from .store.entities.core import Activity
 
-    at = s.scalars(
-        select(Activity.at).where(Activity.kind == "keys.break-glass").order_by(Activity.at.desc())
-    ).first()
+    at = s.scalar(select(func.max(Activity.at)).where(Activity.kind == "keys.break-glass"))
     if at is not None and clock.now() < at + dt.timedelta(days=BREAK_GLASS_DAYS):
         yield Cause(
             key="keys:break-glass",
@@ -475,13 +474,13 @@ def recovery_phrase(s: Session, server) -> Iterable[Cause]:
     """The yearly check of the master key's recovery phrase (S15.6.5)."""
     from .store.entities.core import Activity
 
-    last = s.scalars(
+    last = s.scalar(
         # Verify key, `keys verify` on the host, or any unlock: each opened the keyring
         # (S15.6.5).
-        select(Activity.at)
-        .where(Activity.kind.in_(("key.verified", "key.checked", "key.unlocked")))
-        .order_by(Activity.at.desc())
-    ).first()
+        select(func.max(Activity.at)).where(
+            Activity.kind.in_(("key.verified", "key.checked", "key.unlocked"))
+        )
+    )
     since = last or server.store.keys.ring.master_created
     due = since + dt.timedelta(days=PHRASE_CHECK_DAYS)
     if clock.now() >= due:
@@ -1125,15 +1124,15 @@ def visible(user_id: str, admin: bool):
     if admin:
         who = or_(who, and_(Alert.userId.is_(None), ~_owned(user_id)))
     cutoff = clock.now() - dt.timedelta(days=KEEP_RESOLVED_DAYS)
-    return (
+    return ordered(
         select(Alert, AlertState)
         .outerjoin(AlertState, and_(AlertState.alertId == Alert.id, AlertState.userId == user_id))
         .where(
             who,
             Alert.openedAt.is_not(None),
             or_(Alert.resolvedAt.is_(None), Alert.resolvedAt > cutoff),
-        )
-        .order_by(Alert.openedAt.desc())
+        ),
+        "default",
     )
 
 

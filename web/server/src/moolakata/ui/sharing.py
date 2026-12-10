@@ -13,6 +13,7 @@ from ..store import scoping
 from ..store.entities.sharing import SHARE_ENTITIES, CountedAccount, ItemShare
 from ..store.entities.users import Group, User, UserGroup
 from ..store.rows import by_key
+from ..store.sortings import ordered
 from ..store.tables.shares import SHARES
 from . import save
 from .conventions import ExactRoute, IdOf, Model
@@ -109,17 +110,21 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
 
     # The built-in Admins group is not offered (S10.4).
     groups = s.scalars(
-        select(Group)
-        .where(Group.deleted == false(), Group.active, Group.builtIn.is_(None))
-        .order_by(Group.name)
+        ordered(
+            select(Group).where(Group.deleted == false(), Group.active, Group.builtIn.is_(None)),
+            "default",
+        )
     ).all()
     members: dict[str, list[str]] = {}
     for m in s.scalars(select(UserGroup).where(UserGroup.deleted == false())):
         members.setdefault(m.groupId, []).append(m.userId)
     users = s.scalars(
-        select(User)
-        .where(User.deleted == false(), User.active, User.id != owner.id, User.linkId.is_(None))
-        .order_by(User.displayName)
+        ordered(
+            select(User).where(
+                User.deleted == false(), User.active, User.id != owner.id, User.linkId.is_(None)
+            ),
+            "default",
+        )
     ).all()
     out_users = []
     for u in users:
@@ -209,14 +214,16 @@ def _linked(s, current) -> list[LinkedPeople]:
     direct = {g.userId: g for g in current if g.userId}
     out = []
     for link in s.scalars(
-        select(Link)
-        .where(Link.deleted == false(), Link.state.in_(("active", "paused")))
-        .order_by(Link.peerName)
+        ordered(
+            select(Link).where(Link.deleted == false(), Link.state.in_(("active", "paused"))),
+            "default",
+        )
     ):
         people = s.scalars(
-            select(User)
-            .where(User.linkId == link.id, User.deleted == false(), User.active)
-            .order_by(User.displayName)
+            ordered(
+                select(User).where(User.linkId == link.id, User.deleted == false(), User.active),
+                "default",
+            )
         ).all()
         if not people:
             continue

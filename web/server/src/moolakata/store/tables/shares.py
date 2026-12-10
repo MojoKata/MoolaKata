@@ -9,6 +9,7 @@ module first.
 
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Table, Text, text
 
+from ..sortings import folded
 from . import (  # noqa: F401 - every table a share table may follow, first
     accounts,
     activity,
@@ -53,6 +54,7 @@ AccessClass = record(
         "writable OR NOT (deletable OR shareable OR configurable)", name="implies_writable"
     ),
     seen=Seen.household(creates="never"),  # fixed rows, made by a migration
+    sortings={"default": (folded("name"), "id")},
 )
 unique_live(AccessClass, "name")
 
@@ -77,6 +79,7 @@ def _share_table(target: Table) -> Table:
         Index(f"ix_{name}_userId", "userId"),
         Index(f"ix_{name}_groupId", "groupId"),
         seen=Seen.shares(how.share),
+        sortings={"default": ("createdAt", "id")},
     )
     # One grant of an item to each grantee (a NULL key never clashes).
     unique_live(table, "targetId", "userId")

@@ -15,6 +15,7 @@ from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection, Connector
 from ..store.entities.users import User
+from ..store.sortings import ordered
 
 CODE_HOURS = 24
 SILENT_MINUTES = 15  # not heard from for this long: the alert of S18.5.2
@@ -61,9 +62,12 @@ def decode_code(code: str) -> dict:
 def current(s) -> Connector | None:
     """The connector paired now, or the pairing that waits for its code to be used."""
     return s.scalars(
-        select(Connector)
-        .where(Connector.deleted == false(), Connector.state.in_(("paired", "pairing")))
-        .order_by(Connector.createdAt.desc())
+        ordered(
+            select(Connector).where(
+                Connector.deleted == false(), Connector.state.in_(("paired", "pairing"))
+            ),
+            "default",
+        )
     ).first()
 
 

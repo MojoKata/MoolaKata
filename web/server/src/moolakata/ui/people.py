@@ -14,6 +14,7 @@ from ..people import tree
 from ..store import scoping
 from ..store.entities.education import Person, Relationship
 from ..store.entities.users import User
+from ..store.sortings import sort_key
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model
 from .deps import Caller, caller, server
@@ -58,7 +59,7 @@ def _rows(s, c: Caller) -> list[PersonRow]:
     words = tree.relation_to(s, me.personId)
     users = people.users_by_person(s)
     out = []
-    for p, held in access.listing(s, Person, c.id, order_by=Person.name):
+    for p, held in access.listing(s, Person, c.id, sorting="default"):
         u = users.get(p.id)
         creator = s.get(User, p.ownerId) if p.ownerId else None
         rel = words.get(p.id)
@@ -301,7 +302,7 @@ def list_relationships(request: Request, person: str | None = None, c: Caller = 
                 for i in (r.person1Id, r.person2Id)
             )
         ]
-        rows.sort(key=lambda r: (r.relation, r.fromDate or dt.date.min))
+        rows.sort(key=sort_key(Relationship))
         return [_rel_out(s, c, r) for r in rows]
 
 

@@ -162,7 +162,7 @@ def visible(s: Session, user_id: str) -> list[tuple[Person, str]]:
     *read* for the rest."""
     return [
         (p, "owner" if perms.writable else "read")
-        for p, perms in access.listing(s, Person, user_id, order_by=Person.name)
+        for p, perms in access.listing(s, Person, user_id, sorting="default")
     ]
 
 

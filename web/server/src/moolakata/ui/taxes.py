@@ -4,7 +4,7 @@ carry forward, and tax documents received and filed, against the documents expec
 
 import datetime as dt
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field
@@ -13,7 +13,6 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, exactjson, people, receipts
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
-from ..people import order
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.taxes import (
@@ -27,6 +26,7 @@ from ..store.entities.taxes import (
 )
 from ..store.entities.users import User
 from ..store.rows import by_key
+from ..store.sortings import ordered, sort_key
 from ..taxes import books, closed, dependents
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money, SaidText
@@ -85,11 +85,9 @@ class BookRow(Model):
 
 def _filers(s, b: TaxBook) -> list[Filer]:
     """The book's filers as they are named (S10.10.7): by (sex, name), men first."""
-    fs = books.filers(s, b)
     # By name and sex though a filer is made inactive since (R3.14).
+    fs = books.in_couple_order(s, books.filers(s, b))
     nm = books.names(s, [f.userId for f in fs])
-    sex = books.sexes(s, [f.userId for f in fs])
-    fs = sorted(fs, key=lambda f: order.couple_key(sex[f.userId], nm[f.userId]))
     return [Filer(id=f.userId, name=nm[f.userId], accepted=f.acceptedAt is not None) for f in fs]
 
 
@@ -125,7 +123,7 @@ class BooksView(Model):
 def list_books(request: Request, c: Caller = Depends(caller)):
     """The books the user holds or helps with, and those they are named in, to accept."""
     with server(request).db.read(user=c.id) as s:
-        found = access.listing(s, TaxBook, c.id)
+        found = access.listing(s, TaxBook, c.id, sorting="default")
         waiting = s.scalars(
             select(TaxBookFiler.bookId).where(
                 TaxBookFiler.userId == c.id,
@@ -133,9 +131,9 @@ def list_books(request: Request, c: Caller = Depends(caller)):
                 TaxBookFiler.deleted == false(),
             )
         ).all()
-        rows = sorted(found, key=lambda r: (-r[0].year, r[0].createdAt))
+        rows = sorted(found, key=sort_key(TaxBook, of=lambda r: r[0]))
         held = [_row(s, b, p) for b, p in rows]
-        out: list[tuple[int, Any, WaitingBook]] = []
+        out: list[tuple[TaxBook, WaitingBook]] = []
         if waiting:
             # A book they are named in shows its year and filers, to accept, and nothing more
             # until they do (S8.14.1): read as the server.
@@ -145,9 +143,9 @@ def list_books(request: Request, c: Caller = Depends(caller)):
                 ):
                     fs = _filers(srv, b)
                     book = WaitingBook(id=b.id, year=b.year, filers=fs, label=_book_label(b, fs))
-                    out.append((b.year, b.createdAt, book))
-        out.sort(key=lambda r: (-r[0], r[1]))
-        return BooksView(books=held, waiting=[r[2] for r in out])
+                    out.append((b, book))
+        out.sort(key=sort_key(TaxBook, of=lambda r: r[0]))
+        return BooksView(books=held, waiting=[r[1] for r in out])
 
 
 class NewBookOut(BookRow):
@@ -543,9 +541,12 @@ def _paid(s, t_id: str | None) -> str | None:
 
 def _filing(s, f: Filing, docs: list[TaxDocument], today: dt.date) -> FilingOut:
     pays = s.scalars(
-        select(EstimatedPayment)
-        .where(EstimatedPayment.filingId == f.id, EstimatedPayment.deleted == false())
-        .order_by(EstimatedPayment.quarter)
+        ordered(
+            select(EstimatedPayment).where(
+                EstimatedPayment.filingId == f.id, EstimatedPayment.deleted == false()
+            ),
+            "default",
+        )
     )
     return FilingOut(
         id=f.id,

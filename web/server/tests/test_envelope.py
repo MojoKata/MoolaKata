@@ -670,14 +670,32 @@ def test_a_card_charge_moves_what_its_envelope_still_holds_to_the_cards_line(uns
         fees: Envelope(d(0), d(0), d(0), d(0), d("0.75")),
         books: Envelope(d(0), d(100), d(0), d(-20), d(0)),
     }
-    # Which card's charge to Fun its money covers first is the cards' order, so only their
-    # payment lines' total is fixed: 40 + 150 − 20 charged less the 100 paid.
-    assert sorted((c.accountId, c.owed, c.paid) for c in got.cards) == sorted(
-        [(visa.id, d("79.50"), d(100)), (amex.id, d("50.25"), d(0))]
+    # Fun's 150 covers Amex's 70 first, both charged the same day (by the card's name), then 80
+    # of Visa's 90: Visa's line 40 + 80 less the 100 paid, Amex's 70 − 20.
+    assert sorted((c.accountId, c.setAside, c.owed, c.paid) for c in got.cards) == sorted(
+        [(visa.id, d(20), d("79.50"), d(100)), (amex.id, d(50), d("50.25"), d(0))]
     )
-    assert sum(c.setAside for c in got.cards) == 70
     # The cash, 2000 − 60 − 100 − 7, less Books' 120 and the lines' 70.
     assert (got.toBudget, got.assigned, got.movedIn) == (1643, 300, 50)
+
+
+def test_a_categorys_money_covers_the_card_charged_first_in_the_month_first(unscoped):
+    """S7.13.2: charges on two cards beyond what their category holds: the card charged first
+    in the month is covered first, whatever the cards' names or the order the rows come in;
+    cards charged on the same day, by name."""
+    e = _Envelopes(*unscoped, start=OCT)
+    chk = e.account("Checking")
+    visa, amex = e.account("Visa", "credit-card"), e.account("Amex", "credit-card")
+    fun = e.category("Fun")
+    e.line(fun, OCT, "100")
+    e.txn(chk, OCT, "1000")
+    e.txn(amex, dt.date(2026, 10, 9), "-30", fun)
+    e.txn(visa, dt.date(2026, 10, 3), "-80", fun)
+    e.txn(amex, dt.date(2026, 10, 12), "-40", fun)
+    got = e.month(OCT)
+    # Visa's 80 (the 3rd) first, then 20 of Amex's 70 (its first the 9th): 50 not backed.
+    assert {c.accountId: c.setAside for c in got.cards} == {visa.id: 80, amex.id: 20}
+    assert got.envelopes[fun].unbacked == 50
 
 
 def test_at_a_months_end_an_envelope_keeps_cents_and_one_out_of_the_plan_holds_nothing(unscoped):

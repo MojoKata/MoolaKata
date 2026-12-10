@@ -18,6 +18,7 @@ from ..prices import refresh as pricing
 from ..store.entities.accounts import Instrument
 from ..store.entities.prices import Price, WatchedInstrument
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, Model, Quantity, Ratio
 from .deps import Caller, caller, server
@@ -91,9 +92,12 @@ def rows(s, user_id: str, words: dict) -> list[WatchedOut]:
     is SPY's word on the days the market may have been shut (prices.quotes.reference)."""
     entries = list(
         s.scalars(
-            select(WatchedInstrument)
-            .where(WatchedInstrument.userId == user_id, WatchedInstrument.deleted == false())
-            .order_by(WatchedInstrument.createdAt, WatchedInstrument.id)
+            ordered(
+                select(WatchedInstrument).where(
+                    WatchedInstrument.userId == user_id, WatchedInstrument.deleted == false()
+                ),
+                "default",
+            )
         )
     )
     ids = [w.instrumentId for w in entries]

@@ -4,6 +4,7 @@ keys and these records, never a credential (S18.2.3)."""
 
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, Text, text
 
+from ..sortings import folded
 from ..types import UtcTimestamp
 from ._base import Seen, done_by, record, unique_live
 
@@ -51,6 +52,7 @@ Connector = record(
     done_by("confirmedAt", "confirmedById", "confirmed_by"),
     done_by("endedAt", "endedById", "ended_by"),
     seen=Seen.rule(),
+    sortings={"default": ("-createdAt", "-id")},
 )
 unique_live(Connector, "actionKey")
 unique_live(Connector, "statusKey")
@@ -80,5 +82,6 @@ Connection = record(
     CheckConstraint("state IN ('new', 'ok', 'needs-sign-in', 'failing', 'removed')", name="state"),
     CheckConstraint("driver IN ('folder', 'ofx-direct', 'schwab')", name="driver"),
     seen=Seen.rule(creates="own"),
+    sortings={"default": (folded("label"), "id"), "oldest first": ("createdAt", "id")},
 )
 unique_live(Connection, "ownerId", "label")

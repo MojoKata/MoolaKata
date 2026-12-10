@@ -22,6 +22,7 @@ from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount, BudgetLine, BudgetMove
 from ..store.entities.users import User
+from ..store.sortings import ordered, sort_key
 from . import save
 from .conventions import (
     Access,
@@ -490,7 +491,7 @@ def list_budgets(request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         return [
             shape(s, b, perms, c.id)
-            for b, perms in access.listing(s, Budget, c.id, order_by=Budget.name)
+            for b, perms in access.listing(s, Budget, c.id, sorting="default")
         ]
 
 
@@ -825,7 +826,8 @@ def get_plan(
         b, _ = access.budget(s, c.id, budget_id, "read")
         lines = budgets.in_force(budgets.lines(s, b), m)
         tr = budgets.tree(s)
-        ordered = sorted(lines.values(), key=lambda ln: tr.label(ln.categoryId))
+        tie = sort_key(BudgetLine)
+        ordered = sorted(lines.values(), key=lambda ln: (tr.label(ln.categoryId), tie(ln)))
         seen = _seen(s, c.id, (ln.heldInId for ln in ordered))
         return PlanOut(month=m, lines=[_line_out(ln, seen) for ln in ordered])
 
@@ -1035,13 +1037,14 @@ def _moves_out(s, b: Budget, month: dt.date, viewer: str) -> list[MoveOut]:
     (S7.1.1)."""
     tr = budgets.tree(s)
     rows = s.scalars(
-        select(BudgetMove)
-        .where(
-            BudgetMove.budgetId == b.id,
-            BudgetMove.month == month,
-            BudgetMove.deleted == false(),
+        ordered(
+            select(BudgetMove).where(
+                BudgetMove.budgetId == b.id,
+                BudgetMove.month == month,
+                BudgetMove.deleted == false(),
+            ),
+            "default",
         )
-        .order_by(BudgetMove.createdAt)
     ).all()
     users = _user_names(s, {m.createdById for m in rows})
     cards = _names(s, viewer, {m.cardId for m in rows})
@@ -1147,7 +1150,7 @@ def in_budgets(txn_id: str, request: Request, c: Caller = Depends(caller)):
         )
         counts_as = ", ".join(sorted(tr.label(x) for x in cats if x in tr.by_id)) or None
         out = []
-        for b, perms in access.listing(s, Budget, c.id, order_by=Budget.name):
+        for b, perms in access.listing(s, Budget, c.id, sorting="default"):
             if t.accountId not in budgets.account_ids(s, b, c.id, t.date):
                 continue
             left = s.get(BudgetLeaveOut, (b.id, t.id))
@@ -2022,9 +2025,12 @@ def _ba_out(m: BudgetAccount) -> BudgetAccountOut:
 def _ba_rows(s, b: Budget) -> list[BudgetAccount]:
     return list(
         s.scalars(
-            select(BudgetAccount)
-            .where(BudgetAccount.budgetId == b.id, BudgetAccount.deleted == false())
-            .order_by(BudgetAccount.fromMonth)
+            ordered(
+                select(BudgetAccount).where(
+                    BudgetAccount.budgetId == b.id, BudgetAccount.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 

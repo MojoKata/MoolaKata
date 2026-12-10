@@ -16,6 +16,7 @@ EducationPlan = record(
     Column("openedOn", Day),
     Column("stateDeduction", Cents),  # what the owner expects a year, typed (S8.18)
     seen=Seen.child("accountId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(EducationPlan, "accountId")
 
@@ -28,6 +29,7 @@ Contribution = record(
     Column("fromPersonId", Text, ForeignKey("Person.id")),
     Column("fiveYear", Boolean, nullable=False, server_default=text("0")),
     seen=Seen.child("transactionId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(Contribution, "transactionId")
 
@@ -50,4 +52,5 @@ QualifiedExpense = record(
     CheckConstraint("amount > 0", name="amount"),
     Index("ix_QualifiedExpense_account", "accountId", "year"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("-date", "-createdAt", "-id")},
 )

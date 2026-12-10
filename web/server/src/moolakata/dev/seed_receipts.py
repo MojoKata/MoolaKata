@@ -11,6 +11,7 @@ from sqlalchemy import select
 from ..receipts import prepared, record
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.receipts import ReceiptLink
+from ..store.sortings import ordered
 
 
 def _font(size: int):
@@ -50,9 +51,12 @@ def seed_receipts(server, s, people: dict) -> None:
     jane = people["jane"]
     card = s.scalars(select(Account).where(Account.name == "Travel Visa")).one()
     shop = s.scalars(
-        select(Transaction)
-        .where(Transaction.accountId == card.id, Transaction.payee == "Kroger")
-        .order_by(Transaction.date.desc())
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == card.id, Transaction.payee == "Kroger"
+            ),
+            "default",
+        )
     ).first()
     amount = -shop.amount if shop else Decimal("62.40")
     grocery = (amount * Decimal("0.6")).quantize(Decimal("0.01"))

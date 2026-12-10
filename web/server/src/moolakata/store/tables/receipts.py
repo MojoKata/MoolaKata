@@ -74,6 +74,7 @@ Receipt = record(
     # Moved by the reader's writes, so a person's draft saved against `version` isn't made
     # stale by a reading that keeps what they typed (S9.8.4, S13.8.6).
     counters=("versionBackEnd",),
+    sortings={"default": ("-createdAt", "-id"), "oldest first": ("createdAt", "id")},
 )
 
 # A receipt's tags (S9.1), each its tagger's own (Tag).
@@ -82,6 +83,7 @@ ReceiptTags = pairs(
     Column("receiptId", Text, ForeignKey("Receipt.id", ondelete="CASCADE"), nullable=False),
     Column("tagId", Text, ForeignKey("Tag.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("receiptId", "tagId"),
+    sortings={"default": ("createdAt", "receiptId", "tagId")},
 )
 
 # What a receipt is attached to (S9.3): transactions, an account (a statement kept as a
@@ -134,6 +136,7 @@ ReceiptLink = record(
             )
         )
     ),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(ReceiptLink, "receiptId", "kind", "itemId")
 

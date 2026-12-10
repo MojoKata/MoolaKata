@@ -30,6 +30,7 @@ Alert = exception(
     prefix="Alert",
     seen=Seen.rule(),
     not_figures="raised from figures by the alert sweeps; no figure reads it",
+    sortings={"default": ("-openedAt", "-id")},
 )
 
 # Each person's own state of an alert: seen (for the badge), dismissed, emailed.
@@ -46,4 +47,5 @@ AlertState = exception(
     prefix="AlSt",
     seen=Seen.per_user("userId"),
     not_figures="a user's read and dismissed marks on alerts",
+    sortings={"default": ("createdAt", "id")},
 )

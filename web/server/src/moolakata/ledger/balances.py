@@ -6,6 +6,9 @@ import datetime as dt
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..store.entities.accounts import Transaction
+from ..store.sortings import sort_key
+
 ZERO = Decimal(0)
 
 
@@ -22,7 +25,7 @@ def points(anchors: list, transactions: list) -> list[tuple[dt.date, Decimal, st
     # A statement's ending value is cash and holdings together: checked apart (S1.3.3.8.1).
     out = [(a.date, a.balance, a.source, a.id) for a in anchors if a.source != "statement-value"]
     by_day: dict[dt.date, tuple] = {}
-    for t in sorted(transactions, key=lambda t: (t.date, t.createdAt, t.id)):
+    for t in sorted(transactions, key=sort_key(Transaction, "oldest first")):
         if t.runningBalance is not None:
             by_day[t.date] = (t.date, t.runningBalance, "running-balance", t.id)
     out += list(by_day.values())

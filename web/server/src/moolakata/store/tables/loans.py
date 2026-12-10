@@ -66,6 +66,7 @@ Loan = record(
         name="points",
     ),
     seen=Seen.child("accountId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(Loan, "accountId")
 
@@ -81,4 +82,5 @@ PayoffPlan = record(
     Column("followingSince", Day),
     Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.child("accountId"),
+    sortings={"default": ("createdAt", "id")},
 )

@@ -184,6 +184,45 @@ jobs:
         if: failure()
         run: python3 web/check-failures.py "$RUNNER_TEMP/check.log"
 
+  # The server's tests again with every read the code leaves unordered turned round
+  # (MK_REVERSED_READS, docs/schema.md §9.7), so an order that rests on how the rows came back
+  # fails its test: in eight parts side by side, split by the same times, and not measured (the
+  # first run's coverage is the one kept).
+  reversed:
+    name: server tests reversed ${{ matrix.part }} of 8
+    needs: timings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      MK_TEST_PART: ${{ matrix.part }}/8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+        run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
+      - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
+        run: web/dev.sh setup
+      - name: the run's times, the same in every part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: timings
+          path: ${{ runner.temp }}/timings
+      - name: web/check reversed
+        env:
+          MK_TIMINGS: ${{ runner.temp }}/timings/durations.json
+        run: |
+          set -o pipefail
+          web/check reversed 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - name: say what failed
+        if: failure()
+        run: python3 web/check-failures.py "$RUNNER_TEMP/check.log"
+
   # The browser tests in eight parts side by side, each on four workers.
   browser:
     name: browser tests ${{ matrix.part }} of 8
@@ -542,7 +581,7 @@ jobs:
   # The status the rulesets require (docs/GENESIS.md): passing only when every part did.
   check:
     name: check
-    needs: [changes, timings, tests, browser, ui-kit, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
+    needs: [changes, timings, tests, reversed, browser, ui-kit, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -555,7 +594,7 @@ jobs:
           PREFLIGHT: ${{ needs.mutation-preflight.result }}
           MUTATION_CHANGED: ${{ needs.changes.outputs.mutation }}
         run: |
-          echo "changes, timings, tests, browser, ui-kit, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
+          echo "changes, timings, tests, reversed, browser, ui-kit, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
           # The ui-kit's job is skipped only where the kit is unchanged, and the mutation
           # preflight only where neither the tests nor the mutation tooling changed: those skips
           # pass; anything else that isn't a success fails the check.

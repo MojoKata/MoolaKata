@@ -53,15 +53,16 @@ def test_the_years_lived_in_count_the_five_years_before_the_sale_once():
     assert assets.five_years_before(sold) == d(2019, 2, 28)
     assert assets.years_lived_in(home, sold, []) == 0.0
     periods = [
-        NS(fromDate=d(2018, 1, 1), toDate=d(2020, 2, 28)),  # before it was owned, then a year
-        NS(fromDate=d(2019, 6, 1), toDate=d(2019, 12, 31)),  # inside the first: once
-        NS(fromDate=d(2023, 2, 28), toDate=None),  # open: to the sale
-        NS(fromDate=d(2024, 2, 29), toDate=d(2030, 1, 1)),  # from the sale: nothing
+        NS(id="p1", fromDate=d(2018, 1, 1), toDate=d(2020, 2, 28)),  # before owned, then a year
+        NS(id="p2", fromDate=d(2019, 6, 1), toDate=d(2019, 12, 31)),  # inside the first: once
+        NS(id="p3", fromDate=d(2023, 2, 28), toDate=None),  # open: to the sale
+        NS(id="p4", fromDate=d(2024, 2, 29), toDate=d(2030, 1, 1)),  # from the sale: nothing
     ]
     # 365 days (Feb 28 2019 to Feb 28 2020) and 366 (Feb 28 2023 to Feb 29 2024).
     assert assets.years_lived_in(home, sold, periods) == round(731 / 365.25, 1) == 2.0
     late = NS(acquiredOn=d(2023, 2, 28))
-    assert assets.years_lived_in(late, sold, [NS(fromDate=d(2020, 1, 1), toDate=None)]) == 1.0
+    open_ = [NS(id="p1", fromDate=d(2020, 1, 1), toDate=None)]
+    assert assets.years_lived_in(late, sold, open_) == 1.0
 
 
 def test_purity_is_read_as_people_write_it():

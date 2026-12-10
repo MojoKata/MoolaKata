@@ -15,6 +15,7 @@ from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import owners
 from ..store import scoping
 from ..store.entities.core import Setting
+from ..store.sortings import ordered
 from . import save
 from .conventions import Deleted, ExactRoute, Model
 from .deps import Caller, admin, server
@@ -774,21 +775,21 @@ def key_storage(request: Request, c: Caller = Depends(admin)):
                 else "verify",
             )
             for a in s.scalars(
-                select(Activity)
                 # An unlock counts as a confirmation, as Verify key and `keys verify` do (S15.6.5).
-                .where(
-                    Activity.kind.in_(
-                        (
-                            "key.verified",
-                            "key.checked",
-                            "key.unlocked",
-                            "key.verify-failed",
-                            "key.check-failed",
+                ordered(
+                    select(Activity).where(
+                        Activity.kind.in_(
+                            (
+                                "key.verified",
+                                "key.checked",
+                                "key.unlocked",
+                                "key.verify-failed",
+                                "key.check-failed",
+                            )
                         )
-                    )
-                )
-                .order_by(Activity.at.desc())
-                .limit(10)
+                    ),
+                    "default",
+                ).limit(10)
             )
         ]
         secrets = s.scalar(select(func.count()).select_from(Secret))

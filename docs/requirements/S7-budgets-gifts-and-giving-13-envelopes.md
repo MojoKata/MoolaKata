@@ -21,7 +21,9 @@
        adds to *To Budget*; that part, and a balance owed when the budget began, are **owed,
        not backed**, shown on the card's line until a move into the line covers them (from a
        category, *To Budget*, or a *Card payoff* reserve whose target is the amount owed).
-       Interest and fees are spending in their category.
+       When a category's charges on two cards in a month are more than it holds, the card
+       charged first in the month is covered first, cards charged on the same day by the
+       card's name. Interest and fees are spending in their category.
     3. **A category's balance** always carries into the next month. One overspent at the
        month's end is carried negative (the default), or taken from the next month's *To
        Budget* when its line says so.

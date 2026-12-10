@@ -15,6 +15,7 @@ from ..links.copy import CopyError
 from ..store.entities.links import Link, LinkedItem
 from ..store.entities.users import User
 from ..store.rows import by_key
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model
 from .deps import Caller, caller, server
@@ -324,9 +325,7 @@ def items(link_id: str, request: Request, c: Caller = Depends(caller)):
                 select(copydb.Doc).where(copydb.Doc.c.path == "", copydb.Doc.c.viewer == c.id)
             )
         }
-        for it in conn.execute(
-            select(copydb.Item).order_by(copydb.Item.c.kind, copydb.Item.c.name)
-        ):
+        for it in conn.execute(ordered(select(copydb.Item), "default", model=copydb.Item)):
             if c.id not in json.loads(it.viewers or "[]"):
                 continue
             out.append(

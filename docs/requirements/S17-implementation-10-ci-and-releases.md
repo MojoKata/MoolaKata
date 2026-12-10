@@ -11,7 +11,10 @@
        project downloads from (the installer ISOs among them) aren't probed, and one that is
        slow or down fails only a step that uses it. It runs `web/check`'s parts as jobs
        side by side (the server's tests in nine parts (`MK_TEST_PART`), the first with the
-       static checks and the last with the connector's tests; the browser tests in eight parts
+       static checks and the last with the connector's tests; the server's tests a second time
+       in eight parts, unmeasured, with every read the code leaves unordered turned round
+       (`MK_REVERSED_READS`, docs/schema.md §9.7), so an order that rests on how the rows came
+       back fails; the browser tests in eight parts
        the same way; the parts split by measured time, each test weighing the mean of what it
        took in `main`'s last five passing runs (the times each part keeps as its run's
        artifact; a failed run's timed-out tests would skew the mean), which a first job gathers and hands every part of the run alike, so each makes

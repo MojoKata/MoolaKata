@@ -30,6 +30,7 @@ from ..store.entities.education import (
     Person,
 )
 from ..store.entities.users import Group, User, UserGroup
+from ..store.sortings import ordered
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -259,15 +260,11 @@ def plan_choices(request: Request, c: Caller = Depends(caller)):
 
     with server(request).db.read(user=c.id) as s:
         users = list(
-            s.scalars(
-                select(User)
-                .where(User.deleted == false(), User.active)
-                .order_by(User.displayName, User.id)
-            )
+            s.scalars(ordered(select(User).where(User.deleted == false(), User.active), "default"))
         )
         groups = list(
             s.scalars(
-                select(Group).where(Group.deleted == false(), Group.active).order_by(Group.name)
+                ordered(select(Group).where(Group.deleted == false(), Group.active), "default")
             )
         )
         members: dict[str, list[str]] = {g.id: [] for g in groups}
@@ -562,17 +559,17 @@ def purchases(request: Request, c: Caller = Depends(caller)):
             return []
         cats = {x.id: x.name for x in s.scalars(select(Category))}
         rows = s.scalars(
-            select(Transaction)
-            .where(
-                Transaction.accountId.in_(list(accts)),
-                Transaction.deleted == false(),
-                Transaction.amount < 0,
-                Transaction.transferId.is_(None),
-                Transaction.instrumentId.is_(None),
-                Transaction.date >= clock.today() - dt.timedelta(days=90),
-            )
-            .order_by(Transaction.date.desc())
-            .limit(200)
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId.in_(list(accts)),
+                    Transaction.deleted == false(),
+                    Transaction.amount < 0,
+                    Transaction.transferId.is_(None),
+                    Transaction.instrumentId.is_(None),
+                    Transaction.date >= clock.today() - dt.timedelta(days=90),
+                ),
+                "default",
+            ).limit(200)
         )
         return [
             Purchase(
@@ -1064,9 +1061,13 @@ def _ask_leaving(ctx, gp: GiftPlan) -> None:
     stay with the plan, and the leaver no longer sees them (S7.8.5)."""
     mine = list(
         ctx.s.scalars(
-            select(Gift.description)
-            .where(Gift.planId == gp.id, Gift.ownerId == ctx.caller.id, Gift.deleted == false())
-            .order_by(Gift.description)
+            ordered(
+                select(Gift.description).where(
+                    Gift.planId == gp.id, Gift.ownerId == ctx.caller.id, Gift.deleted == false()
+                ),
+                "by description",
+                model=Gift,
+            )
         )
     )
     if mine:

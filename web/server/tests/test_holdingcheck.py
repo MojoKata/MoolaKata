@@ -135,9 +135,10 @@ def test_a_statement_value_is_held_to_the_accounts_value_on_its_day(monkeypatch)
         return D(7)
 
     monkeypatch.setattr(valuation, "account_value", value)
-    anchors = [NS(date=D2, balance=D(9), source="statement-value"),
-               NS(date=D1, balance=D(5), source="statement-value"),
-               NS(date=D3, balance=D(1), source="typed")]  # fmt: skip
+    made = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+    anchors = [NS(date=D2, balance=D(9), source="statement-value", createdAt=made, id="An2"),
+               NS(date=D1, balance=D(5), source="statement-value", createdAt=made, id="An1"),
+               NS(date=D3, balance=D(1), source="typed", createdAt=made, id="An3")]  # fmt: skip
     for type_, investing in (("brokerage", True), ("checking", False)):
         seen.clear()
         got = reconcile.value_checks(None, NS(account=NS(type=type_)), anchors)

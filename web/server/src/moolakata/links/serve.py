@@ -18,6 +18,7 @@ from .. import clock, exactjson
 from ..errors import Problem
 from ..store.entities.links import Link, LinkSent
 from ..store.entities.users import User
+from ..store.sortings import ordered, sort_key
 from ..store.tables.shares import CLASSES
 from . import changes, keys
 
@@ -83,12 +84,13 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
         out: dict[str, Item] = {}
         if not people:
             return out, people
-        # The oldest share first, so an item is shared since its first share with them.
+        # The oldest share first, so an item is shared since its first share with them: each
+        # share table's default, alike for every kind (`createdAt`, `id`).
         shares = sorted(
             sharing.every_share(
                 s, lambda e: [e.userId.in_(list(people)), e.accessClassId == CLASSES["read"]]
             ),
-            key=lambda g: (g.createdAt, g.id),
+            key=lambda g: sort_key(type(g))(g),
         )
         for g in shares:
             try:
@@ -125,9 +127,12 @@ def _plans_read(s, people: dict[str, User], out: dict[str, Item]) -> None:
     from ..store.entities.education import GiftPlan, GiftPlanReader
 
     rows = s.scalars(
-        select(GiftPlanReader)
-        .where(GiftPlanReader.userId.in_(list(people)), GiftPlanReader.deleted == false())
-        .order_by(GiftPlanReader.createdAt)
+        ordered(
+            select(GiftPlanReader).where(
+                GiftPlanReader.userId.in_(list(people)), GiftPlanReader.deleted == false()
+            ),
+            "default",
+        )
     )
     for r in rows:
         if access.perms(s, GiftPlan, r.planId, r.userId) is None:
@@ -343,13 +348,18 @@ def receipt_files(srv, account_id: str) -> list[dict]:
                 )
             )
         )
+        # A receipt attached twice crosses once, named by the link made first (docs/schema.md
+        # §9).
         links = s.scalars(
-            select(ReceiptLink).where(
-                ReceiptLink.deleted == false(),
-                or_(
-                    (ReceiptLink.kind == "transaction") & ReceiptLink.itemId.in_(txns),
-                    (ReceiptLink.kind == "account") & (ReceiptLink.itemId == account_id),
+            ordered(
+                select(ReceiptLink).where(
+                    ReceiptLink.deleted == false(),
+                    or_(
+                        (ReceiptLink.kind == "transaction") & ReceiptLink.itemId.in_(txns),
+                        (ReceiptLink.kind == "account") & (ReceiptLink.itemId == account_id),
+                    ),
                 ),
+                "default",
             )
         ).all()
         out = {}

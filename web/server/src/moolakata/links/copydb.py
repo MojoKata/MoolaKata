@@ -10,6 +10,8 @@ from sqlalchemy import (
     Text,
 )
 
+from ..store.sortings import declare, folded
+
 metadata = MetaData()
 
 # Each shared item as it arrived: its kind, owner, the people here it names, and its version.
@@ -23,6 +25,7 @@ Item = Table(
     Column("viewers", Text, nullable=False),  # JSON: local user ids it names
     Column("version", Integer, nullable=False),
     Column("asOf", Text, nullable=False),
+    info={"sortings": declare({"default": ("kind", folded("name"), "id")})},
 )
 
 # What its screens show, worked out at its source (S11.3.1): one document a screen request, as
@@ -34,6 +37,7 @@ Doc = Table(
     Column("path", Text, primary_key=True),  # the screen's API path, with its query
     Column("viewer", Text, primary_key=True),  # the local user it was worked out for
     Column("body", Text, nullable=False),  # JSON, as the source's API answered it
+    info={"sortings": declare({"default": ("itemId", "path", "viewer")})},
 )
 
 # A receipt or a tax book's document file that crossed (S11.9.6): its sealed file's name and
@@ -49,6 +53,7 @@ File = Table(
     Column("sha256", Text, nullable=False),
     Column("thumbnail", Text),  # data URL
     Column("meta", Text, nullable=False),  # JSON: date, amount, payee, text read
+    info={"sortings": declare({"default": ("id",)})},
 )
 
 # The changes applied, in order (S11.9.5).
@@ -57,9 +62,15 @@ Applied = Table(
     metadata,
     Column("seq", Integer, primary_key=True),
     Column("appliedAt", Text, nullable=False),
+    info={"sortings": declare({"default": ("seq",)})},
 )
 
-Revision = Table("Revision", metadata, Column("n", Integer, primary_key=True))
+Revision = Table(
+    "Revision",
+    metadata,
+    Column("n", Integer, primary_key=True),
+    info={"sortings": declare({"default": ("n",)})},
+)
 
 # Each revision of the copy's schema, in order; the copy records the last one applied.
 REVISIONS = [lambda conn: metadata.create_all(conn)]

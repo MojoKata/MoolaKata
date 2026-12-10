@@ -3,6 +3,7 @@ valuations, and a property's improvements."""
 
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Text, text
 
+from ..sortings import folded
 from ..types import Cents, Day, Dec
 from ._base import Seen, record
 
@@ -68,6 +69,10 @@ Item = record(
     CheckConstraint('("soldOn" IS NULL) = (proceeds IS NULL)', name="sale"),
     Index("ix_Item_accountId", "accountId"),
     seen=Seen.child("accountId"),
+    sortings={
+        "default": (folded("name"), "id"),
+        "by acquired": ("acquiredOn", folded("name"), "id"),
+    },
 )
 
 ItemValuation = record(
@@ -82,6 +87,7 @@ ItemValuation = record(
     CheckConstraint("source IN ('appraisal', 'sale', 'guide', 'estimate')", name="source"),
     Index("ix_ItemValuation_item", "itemId", "date"),
     seen=Seen.child("itemId"),
+    sortings={"default": ("date", "createdAt", "id")},
 )
 
 # A span one person lived in a home as their main home (S1.10.4): whether a home is anyone's
@@ -99,6 +105,7 @@ ResidencePeriod = record(
     Index("ix_ResidencePeriod_item", "itemId", "fromDate"),
     Index("ix_ResidencePeriod_person", "personId", "fromDate"),
     seen=Seen.child("itemId"),
+    sortings={"default": ("fromDate", "id")},
 )
 
 Improvement = record(
@@ -111,4 +118,5 @@ Improvement = record(
     Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     Index("ix_Improvement_item", "itemId"),
     seen=Seen.child("itemId"),
+    sortings={"default": ("date", "createdAt", "id")},
 )

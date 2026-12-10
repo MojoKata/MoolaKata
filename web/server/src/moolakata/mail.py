@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from . import clock, ids, settings
 from .config import Config
 from .errors import refuse
+from .store.sortings import ordered
 
 log = logging.getLogger("moolakata.mail")
 
@@ -321,9 +322,12 @@ class Mailer:
             return []
         with db.read(unscoped="mail: the emails waiting") as s:
             rows = s.scalars(
-                select(QueuedEmail)
-                .where(QueuedEmail.refusedAt.is_(None), QueuedEmail.expiresAt > clock.now())
-                .order_by(QueuedEmail.queuedAt)
+                ordered(
+                    select(QueuedEmail).where(
+                        QueuedEmail.refusedAt.is_(None), QueuedEmail.expiresAt > clock.now()
+                    ),
+                    "default",
+                )
             ).all()
             return [
                 Waiting(

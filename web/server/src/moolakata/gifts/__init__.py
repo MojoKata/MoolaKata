@@ -29,6 +29,7 @@ from ..store.entities.education import (
     Person,
 )
 from ..store.entities.users import User
+from ..store.sortings import ordered, sort_key
 from . import holidays
 
 ZERO = Decimal(0)
@@ -47,9 +48,9 @@ def _pairs(s: Session, entity, column: str, plan_ids: list[str]) -> dict[str, li
     if not plan_ids:
         return out
     for x in s.scalars(
-        select(entity)
-        .where(entity.planId.in_(plan_ids), entity.deleted == false())
-        .order_by(entity.createdAt)
+        ordered(
+            select(entity).where(entity.planId.in_(plan_ids), entity.deleted == false()), "default"
+        )
     ):
         out[x.planId].append(getattr(x, column))
     return out
@@ -80,11 +81,12 @@ def former_of(s: Session, plan_ids: list[str]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {i: [] for i in plan_ids}
     if not plan_ids:
         return out
-    q = (
+    q = ordered(
         select(GiftPlanReceiver.planId, GiftPlanReceiver.personId)
         .join(Person, Person.id == GiftPlanReceiver.personId)
-        .where(GiftPlanReceiver.planId.in_(plan_ids), Person.deletedAt.is_not(None))
-        .order_by(GiftPlanReceiver.createdAt)
+        .where(GiftPlanReceiver.planId.in_(plan_ids), Person.deletedAt.is_not(None)),
+        "default",
+        model=GiftPlanReceiver,
     )
     # One row per plan and person (the pair is the key).
     for plan_id, pid in s.execute(scoping.unscoped(q, "a past plan's deleted receivers")):
@@ -147,7 +149,7 @@ def _plans(s: Session, rows: list[tuple[GiftPlan, access.Perms]]) -> list[Plan]:
 
 def visible_plans(s: Session, user_id: str) -> list[Plan]:
     """The plans the user gives in, and for a linked server's user those they read."""
-    return _plans(s, access.listing(s, GiftPlan, user_id, order_by=GiftPlan.createdAt))
+    return _plans(s, access.listing(s, GiftPlan, user_id, sorting="default"))
 
 
 def plan_by_id(
@@ -309,9 +311,12 @@ def budgets_of(s: Session, plan_ids: list[str]) -> dict[str, list[GiftBudget]]:
     if not plan_ids:
         return out
     for b in s.scalars(
-        select(GiftBudget)
-        .where(GiftBudget.planId.in_(plan_ids), GiftBudget.deleted == false())
-        .order_by(GiftBudget.year)
+        ordered(
+            select(GiftBudget).where(
+                GiftBudget.planId.in_(plan_ids), GiftBudget.deleted == false()
+            ),
+            "default",
+        )
     ):
         out[b.planId].append(b)
     return out
@@ -321,7 +326,7 @@ def budget_in(rows: list[GiftBudget], year: int, person_id: str | None = None) -
     """The plan's budget for a year (or a receiver's, `person_id`): the latest set in that year
     or before, which holds until changed; none when none was set, or the latest is empty."""
     held = [b for b in rows if b.personId == person_id and b.year <= year]
-    return max(held, key=lambda b: b.year).amount if held else None
+    return max(held, key=sort_key(GiftBudget)).amount if held else None
 
 
 # ---- Gifts (S7.8) ----
@@ -332,9 +337,12 @@ def people_of_gifts(s: Session, gift_ids: list[str]) -> dict[str, list[str]]:
     if not gift_ids:
         return out
     for gp in s.scalars(
-        select(GiftPerson)
-        .where(GiftPerson.giftId.in_(gift_ids), GiftPerson.deleted == false())
-        .order_by(GiftPerson.createdAt)
+        ordered(
+            select(GiftPerson).where(
+                GiftPerson.giftId.in_(gift_ids), GiftPerson.deleted == false()
+            ),
+            "default",
+        )
     ):
         out[gp.giftId].append(gp.personId)
     return out
@@ -346,9 +354,12 @@ def receivers_of_gifts(s: Session, gift_ids: list[str]) -> dict[str, list[str]]:
     if not gift_ids:
         return out
     for r in s.scalars(
-        select(GiftReceiver)
-        .where(GiftReceiver.giftId.in_(gift_ids), GiftReceiver.deleted == false())
-        .order_by(GiftReceiver.createdAt)
+        ordered(
+            select(GiftReceiver).where(
+                GiftReceiver.giftId.in_(gift_ids), GiftReceiver.deleted == false()
+            ),
+            "default",
+        )
     ):
         out[r.giftId].append(r.userId)
     return out
@@ -356,7 +367,7 @@ def receivers_of_gifts(s: Session, gift_ids: list[str]) -> dict[str, list[str]]:
 
 def readable(s: Session, user_id: str, *where) -> list[tuple[Gift, list[str]]]:
     """The gifts the user reads, with their people (GiftAccess)."""
-    rows = [g for g, _ in access.listing(s, Gift, user_id, *where, order_by=Gift.createdAt)]
+    rows = [g for g, _ in access.listing(s, Gift, user_id, *where, sorting="default")]
     whom = people_of_gifts(s, [g.id for g in rows])
     return [(g, whom[g.id]) for g in rows]
 

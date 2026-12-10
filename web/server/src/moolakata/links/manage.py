@@ -21,6 +21,7 @@ from ..checkpoints import checkpoint
 from ..store.entities.education import Person
 from ..store.entities.links import Link
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from . import client, keys, lifecycle
 from .changes import ChangeError
 from .client import LinkError
@@ -45,14 +46,15 @@ def household(s) -> dict:
 def directory(s) -> dict:
     """What this server tells a peer about itself at every exchange (S11.3)."""
     users = s.scalars(
-        select(User)
-        .where(
-            User.deleted == false(),
-            User.active,
-            User.linkId.is_(None),
-            User.id != ids.SYSTEM,  # no one's to choose (S10.1.10)
+        ordered(
+            select(User).where(
+                User.deleted == false(),
+                User.active,
+                User.linkId.is_(None),
+                User.id != ids.SYSTEM,  # no one's to choose (S10.1.10)
+            ),
+            "default",
         )
-        .order_by(User.displayName)
     )
     return {
         "household": household(s),

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import Field
-from sqlalchemy import false, or_, select
+from sqlalchemy import false, func, or_, select
 
 from .. import access, activity, assets, clock, exactjson, loans
 from ..access import Perms
@@ -25,6 +25,7 @@ from ..store.entities.accounts import (
     Transaction,
 )
 from ..store.entities.assets import Item
+from ..store.sortings import ordered, sort_key
 from . import save
 from .conventions import (
     ExactRoute,
@@ -676,12 +677,13 @@ def halves(
         ).all()
         me = SimpleNamespace(id=None, accountId=account_id, amount=amount, date=date)
         found = transfers.candidates(me, rows)
+        oldest = sort_key(Transaction, "oldest first")
         return [
             Candidate(
                 transactionId=t.id, accountName=bank.name, date=t.date, amount=-t.amount,
                 payee=t.payee,
             )
-            for t in sorted(found, key=lambda t: abs((t.date - date).days))
+            for t in sorted(found, key=lambda t: (abs((t.date - date).days), oldest(t)))
         ]  # fmt: skip
 
 
@@ -911,9 +913,12 @@ def plan_payoff(account_id: str, body: PlanIn, request: Request, c: Caller = Dep
 def _plans(s, a: Account) -> list[PayoffPlan]:
     return list(
         s.scalars(
-            select(PayoffPlan)
-            .where(PayoffPlan.accountId == a.id, PayoffPlan.deleted == false())
-            .order_by(PayoffPlan.createdAt)
+            ordered(
+                select(PayoffPlan).where(
+                    PayoffPlan.accountId == a.id, PayoffPlan.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
@@ -1031,15 +1036,13 @@ def _start_fits(ctx, row: Loan) -> None:
     start after one refused at the start, naming that day."""
 
     def check() -> None:
-        first = ctx.s.scalars(
-            select(Transaction.date)
-            .where(
+        first = ctx.s.scalar(
+            select(func.min(Transaction.date)).where(
                 Transaction.accountId == row.accountId,
                 Transaction.deleted == false(),
                 Transaction.amount != 0,
             )
-            .order_by(Transaction.date)
-        ).first()
+        )
         if first is not None and first < row.startDate:
             raise refuse(
                 "startDate",

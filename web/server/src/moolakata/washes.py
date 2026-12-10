@@ -16,6 +16,7 @@ from .ledger import types as atypes
 from .store import scoping
 from .store.entities.accounts import Account, Instrument, Lot, Transaction, WashSale
 from .store.repos import ledger as repo
+from .store.sortings import sort_key
 
 DAYS = 30
 CENT = Decimal("0.01")
@@ -164,13 +165,16 @@ def _round(ledgers, rows, classes, buys, lot_txn, by_id, counts, now) -> list[Wa
     # §1.1091-1(c), S3.8.2).
     losses.sort(key=lambda x: (x[1].soldOn, x[1].saleId, x[1].acquiredOn))
     remaining = {id(b): b.remaining for group in buys.values() for b in group}
+    # Of two as near, the earlier, then the one made first.
+    oldest = sort_key(Transaction, "oldest first")
     out = []
     for a, d in losses:
         own = lot_txn.get(d.lotId) if d.lotId else None
         left = d.quantity
         loss = -d.raw_gain
         for b in sorted(
-            buys.get(d.instrumentId, []), key=lambda b: abs((b.txn.date - d.soldOn).days)
+            buys.get(d.instrumentId, []),
+            key=lambda b: (abs((b.txn.date - d.soldOn).days), oldest(b.txn)),
         ):
             if left <= 0:
                 break

@@ -12,6 +12,7 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import folded
 from ..types import Day, UtcTimestamp
 from ._base import Seen, done_by, exception, record, unique_live
 
@@ -99,6 +100,7 @@ Link = record(
     done_by("approvedAt", "approvedById", "approved_by"),
     done_by("copyKeyAt", "copyKeyById", "copy_key_by"),
     seen=Seen.rule(),
+    sortings={"default": (folded("peerName"), "id"), "newest first": ("-createdAt", "-id")},
 )
 unique_live(Link, "peerKey")
 
@@ -118,6 +120,7 @@ LinkedItem = exception(
     Column("createdAt", UtcTimestamp, nullable=False),
     prefix="LItem",
     seen=Seen.rule(),
+    sortings={"default": ("sharedAt", "id")},
 )
 Index("ux_LinkedItem_link_remote", LinkedItem.c.linkId, LinkedItem.c.remoteId, unique=True)
 
@@ -136,6 +139,7 @@ LinkSent = exception(
     prefix="LkSnt",
     seen=Seen.admin(),
     not_figures="what was last sent a peer",
+    sortings={"default": ("createdAt", "id")},
 )
 
 # A receipt a change named that hasn't reached the copy yet (S11.4): asked for again at each
@@ -154,6 +158,7 @@ LinkFile = exception(
     prefix="LkFil",
     seen=Seen.admin(),
     not_figures="receipts waiting to reach a copy",
+    sortings={"default": ("missedAt", "id")},
 )
 
 # The colour each user chose for a linked household's window (S12.10.3.2), from a fixed palette.
@@ -167,5 +172,6 @@ LinkColour = record(
         "colour IN ('teal', 'violet', 'amber', 'rose', 'green', 'blue')", name="colour"
     ),
     seen=Seen.per_user("userId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(LinkColour, "userId", "linkId")

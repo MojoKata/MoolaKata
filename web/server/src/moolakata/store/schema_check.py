@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy import MetaData, Table
 
 from .. import paths
-from . import access_views, views
+from . import access_views, sortings, views
 from .tables._base import COUNTER, DELETED, DELETED_BY, Seen
 
 SCHEMA_MD = paths.ROOT / "docs" / "schema.md"
@@ -79,10 +79,91 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
         problems += _check_who(t)
         problems += _check_seen(t)
         problems += _check_counters(t)
+        problems += check_sortings(t)
     for r in rows:
         if r.table not in metadata.tables:
             problems.append(f"schema.md §3 names {r.table}, which is not a table")
+    problems += _check_defaults_written(metadata, text)
     return problems
+
+
+def default_rows(text: str | None = None) -> dict[str, str]:
+    """schema.md §9's table: each table's default sorting, as `sortings.describe` writes it."""
+    text = text if text is not None else SCHEMA_MD.read_text()
+    section = text.partition("## 9. Sortings")[2].split("\n## ", 1)[0]
+    rows = {}
+    for line in section.splitlines():
+        m = re.match(r"^\|\s*([A-Z][A-Za-z]*)\s*\|\s*(.*?)\s*\|\s*$", line)
+        if m and m.group(1) != "Table":
+            rows[m.group(1)] = m.group(2)
+    return rows
+
+
+def _check_defaults_written(metadata: MetaData, text: str | None) -> list[str]:
+    rows = default_rows(text)
+    out = []
+    names = list(rows)
+    if names != sorted(names):
+        out.append("schema.md §9: the tables are not sorted by name")
+    for t in metadata.sorted_tables:
+        if t.name in INFRA or "sortings" not in t.info:
+            continue
+        said = sortings.describe(t.info["sortings"].get(sortings.DEFAULT, sortings.Sorting(())))
+        if t.name not in rows:
+            out.append(f"{t.name} has no row in schema.md §9")
+        elif rows[t.name] != said:
+            out.append(f"{t.name}: its default is {said} but schema.md §9 says {rows[t.name]}")
+    for name in rows:
+        if name not in metadata.tables:
+            out.append(f"schema.md §9 names {name}, which is not a table")
+    return out
+
+
+def _keys(t: Table) -> list[set[str]]:
+    """The column sets a row is known by: its primary key, and each set declared unique for
+    every row, deleted ones too (a unique index of live rows alone ties among deleted ones)."""
+    out = [{c.name for c in t.primary_key.columns}]
+    for c in t.constraints:
+        if type(c).__name__ == "UniqueConstraint":
+            out.append({x.name for x in c.columns})
+    for ix in t.indexes:
+        if ix.unique and ix.dialect_options["sqlite"]["where"] is None:
+            out.append({x.name for x in ix.columns})
+    out += [{c.name} for c in t.columns if c.unique]
+    return out
+
+
+def check_sortings(t: Table) -> list[str]:
+    """schema.md §9: a table declares its sortings, a `default` among them; each names its own
+    columns and ends on a key, so rows alike in all else still come back one way; a key to
+    another table sorts only in a grouping, which says why (or as the key it ends on)."""
+    declared = t.info.get("sortings")
+    if declared is None:
+        return [f"{t.name}: declare its sortings (schema.md §9)"]
+    out = []
+    if sortings.DEFAULT not in declared:
+        out.append(f"{t.name}: its sortings have no {sortings.DEFAULT!r} (schema.md §9)")
+    keys = _keys(t)
+    fks = {f.parent.name for f in t.foreign_keys}
+    for name, sorting in declared.items():
+        cols = list(sorting.columns)
+        if unknown := [c for c in cols if c not in t.c]:
+            out.append(f"{t.name} sorting {name!r}: no column {unknown[0]}")
+            continue
+        ending = next(
+            (len(k) for k in sorted(keys, key=len) if set(cols[len(cols) - len(k) :]) == k), 0
+        )
+        if not ending:
+            out.append(f"{t.name} sorting {name!r} doesn't end on a key (schema.md §9)")
+        grouped = [c for c in cols[: len(cols) - ending] if c in fks]
+        if sorting.grouping is None and grouped:
+            out.append(
+                f"{t.name} sorting {name!r} sorts by {grouped[0]}, a key to another table: "
+                "declare it a grouping, with why (schema.md §9)"
+            )
+        if sorting.grouping is not None and not (grouped and sorting.grouping.strip()):
+            out.append(f"{t.name} sorting {name!r}: a grouping gathers by a key, and says why")
+    return out
 
 
 def _check_names(t: Table) -> list[str]:

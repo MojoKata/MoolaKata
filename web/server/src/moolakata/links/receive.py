@@ -14,6 +14,7 @@ from ..checkpoints import checkpoint
 from ..people import one_line
 from ..store.entities.links import Link, LinkedItem, LinkFile
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from . import changes
 from .keys import unb64
 
@@ -298,14 +299,14 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
     with srv.db.read(unscoped="links.receive: fetch missing") as s:
         rows = list(
             s.scalars(
-                select(LinkFile)
-                .where(
-                    LinkFile.linkId == link_id,
-                    LinkFile.fileName.is_(None),
-                    LinkFile.fileId.not_in(tried),
-                )
-                .order_by(LinkFile.missedAt)
-                .limit(MISSING_PER_EXCHANGE)
+                ordered(
+                    select(LinkFile).where(
+                        LinkFile.linkId == link_id,
+                        LinkFile.fileName.is_(None),
+                        LinkFile.fileId.not_in(tried),
+                    ),
+                    "default",
+                ).limit(MISSING_PER_EXCHANGE)
             )
         )
     if not rows:

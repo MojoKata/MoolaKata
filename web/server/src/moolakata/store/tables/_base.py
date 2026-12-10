@@ -23,6 +23,7 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import declare
 from ..types import UtcTimestamp
 
 
@@ -196,9 +197,17 @@ def _kept(counters: tuple[str, ...] = ()) -> list[Column]:
     ]
 
 
-def record(name: str, prefix: str, *columns, seen: Seen, counters: tuple[str, ...] = ()) -> Table:
+def record(
+    name: str,
+    prefix: str,
+    *columns,
+    seen: Seen,
+    sortings: dict,
+    counters: tuple[str, ...] = (),
+) -> Table:
     """A table of records with a prefixed id (schema.md §2) and soft deletes (§4); `counters`
-    are its counters besides `version`, each named for what it counts."""
+    are its counters besides `version`, each named for what it counts; `sortings` the orders
+    it is listed in, a `default` among them (§9)."""
     length = len(prefix) + 1 + 26
     return Table(
         name,
@@ -209,19 +218,25 @@ def record(name: str, prefix: str, *columns, seen: Seen, counters: tuple[str, ..
         *soft_delete(),
         CheckConstraint(f"id GLOB '{prefix}_*' AND length(id) = {length}", name="id"),
         sqlite_with_rowid=False,
-        info={"prefix": prefix, "softDelete": True, "seen": seen},
+        info={"prefix": prefix, "softDelete": True, "seen": seen, "sortings": declare(sortings)},
     )
 
 
-def pairs(name: str, *columns) -> Table:
-    """A many-to-many table: plural name, the pair of keys as its primary key (schema.md §1.2)."""
+def pairs(name: str, *columns, sortings: dict) -> Table:
+    """A many-to-many table: plural name, the pair of keys as its primary key (schema.md §1.2),
+    its default sorting ending on them (§9)."""
     return Table(
         name,
         metadata,
         *columns,
         *soft_delete(),
         Column("createdAt", UtcTimestamp, nullable=False),
-        info={"softDelete": True, "pairs": True, "seen": Seen.relation()},
+        info={
+            "softDelete": True,
+            "pairs": True,
+            "seen": Seen.relation(),
+            "sortings": declare(sortings),
+        },
     )
 
 
@@ -230,6 +245,7 @@ def exception(
     reason: str,
     *columns,
     seen: Seen,
+    sortings: dict,
     prefix: str | None = None,
     not_figures: str | None = None,
     **kw,
@@ -238,7 +254,7 @@ def exception(
     `not_figures` says why no figure is worked out from it, so a write to it leaves the data
     version where it is (schema.md §8)."""
     cols = list(columns)
-    info = {"softDelete": False, "exception": reason, "seen": seen}
+    info = {"softDelete": False, "exception": reason, "seen": seen, "sortings": declare(sortings)}
     if not_figures:
         info["notFigures"] = not_figures
     if prefix:

@@ -25,6 +25,7 @@ from ..store.entities.accounts import (
 )
 from ..store.entities.giving import Donation, GivingPlan, Organisation
 from ..store.repos import ledger as repo
+from ..store.sortings import sort_key
 from . import save
 from .conventions import (
     Access,
@@ -297,7 +298,7 @@ def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganisationOut
     given = _given_to(s, who)
     return [
         _org_out(s, c, o, given)
-        for o in sorted(giving.organisations(s, who).values(), key=lambda o: o.name.lower())
+        for o in sorted(giving.organisations(s, who).values(), key=sort_key(Organisation))
     ]
 
 

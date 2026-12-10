@@ -15,6 +15,7 @@ from ..ledger import types as atypes
 from ..money import CENT
 from ..store.entities.accounts import Instrument, Transaction
 from ..store.repos import ledger as repo
+from ..store.sortings import sort_key
 from .conventions import ExactRoute, Model, Money, Quantity, Ratio
 from .deps import Caller, caller, server
 
@@ -533,8 +534,15 @@ def _account_trades(s, a, led, positions) -> list[OptionTradeRow]:
     txns = [t for t in led.transactions if t.kind in OPTION_KINDS + ENDS + MOVES]
     # In the order the lots take them: an adjustment's pair after the other trades of its day,
     # one typed later too (S3.10), the old contract's half before the new one's.
+    made = sort_key(Transaction, "oldest first")
     txns.sort(
-        key=lambda t: (t.date, t.kind == "option-adjust", t.createdAt, t.splitRatio is not None)
+        key=lambda t: (
+            t.date,
+            t.kind == "option-adjust",
+            t.createdAt,
+            t.splitRatio is not None,
+            made(t),
+        )
     )
     by_id = {t.id: t for t in txns}
     # Contracts an adjustment joins are one trade: an adjusted contract's trade is the one it

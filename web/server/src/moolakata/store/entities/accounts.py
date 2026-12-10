@@ -179,6 +179,7 @@ class Split(Record):
     reimbursable: Decimal | None = None
     owedBy: str | None = None
     deductible: bool | None = None  # as a transaction's (S8.6)
+    position: int = 0
 
 
 @dataclass(kw_only=True, eq=False)

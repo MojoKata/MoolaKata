@@ -13,6 +13,7 @@ Setting = record(
     Column("value", Text, nullable=False),
     Column("updatedById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.admin(),
+    sortings={"default": ("key", "id")},
 )
 unique_live(Setting, "key")
 
@@ -31,6 +32,7 @@ Secret = exception(
     prefix="Secr",
     seen=Seen.server(),
     not_figures="credentials; no figure reads them",
+    sortings={"default": ("createdAt", "id")},
 )
 
 TaskRun = exception(
@@ -42,6 +44,7 @@ TaskRun = exception(
     Column("error", Text),
     seen=Seen.server(),
     not_figures="the background tasks' work state",
+    sortings={"default": ("name",)},
 )
 
 # The data version (docs/schema.md §8): one row, moved on by a trigger on every write to a table
@@ -54,6 +57,7 @@ DataVersion = exception(
     Column("version", Integer, nullable=False),
     seen=Seen.server(),
     not_figures="the counter itself",
+    sortings={"default": ("name",)},
 )
 
 # An email waiting to go out through SMTP (S16.2), in the database, which is encrypted: removed
@@ -73,4 +77,5 @@ QueuedEmail = exception(
     prefix="Email",
     seen=Seen.admin(),
     not_figures="emails waiting to go out",
+    sortings={"default": ("queuedAt", "id")},
 )

@@ -35,6 +35,11 @@ OptionContract = record(
     CheckConstraint("multiplier > 0", name="multiplier"),
     Index("ix_OptionContract_underlying", "underlyingId", "expiry"),
     seen=Seen.household(creates="code"),  # with the option a trade names
+    sortings={
+        "default": ("expiry", "strike", "id"),
+        # The lowest strike first, as a split adjusts them (S3.10.1).
+        "by strike": ("strike", "expiry", "id"),
+    },
 )
 unique_live(OptionContract, "instrumentId")
 
@@ -53,6 +58,7 @@ Strategy = record(
     Column("dismissed", Boolean, nullable=False, server_default=text("0")),
     Index("ix_Strategy_accountId", "accountId"),
     seen=Seen.child("accountId"),
+    sortings={"default": ("openedOn", "createdAt", "id")},
 )
 
 # A strategy's legs: each an instrument held in its account (an option contract, or the
@@ -65,6 +71,7 @@ StrategyLeg = record(
     Column("quantity", Dec),  # shares, for a stock leg; none: the whole position
     Column("addedOn", Day, nullable=False),
     seen=Seen.child("strategyId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(StrategyLeg, "strategyId", "instrumentId")
 
@@ -85,6 +92,7 @@ WashSale = exception(
     Column("createdAt", UtcTimestamp, nullable=False),
     prefix="WashS",
     seen=Seen.rule(),
+    sortings={"default": ("createdAt", "id")},
 )
 Index("ix_WashSale_owner", WashSale.c.ownerId)
 Index("ix_WashSale_sale", WashSale.c.saleId)

@@ -24,6 +24,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..store.entities.accounts import Transaction
+from ..store.sortings import sort_key
+
 INTERVALS = [  # (days, label, tolerance in days)
     (7, "week", 1),
     (14, "2 weeks", 1),
@@ -152,6 +155,7 @@ class WithTransfers:
 
     def __init__(self, t):
         self.payee, self.amount, self.accountId, self.date = t.payee, t.amount, t.accountId, t.date
+        self.createdAt, self.id = t.createdAt, t.id  # sorted as its transaction is (detect)
         self.transferId = None
         self.instrumentId = t.instrumentId
 
@@ -171,7 +175,8 @@ def detect(transactions, today: dt.date) -> list[Series]:
     for txns in groups.values():
         if len(txns) < 2:
             continue
-        txns.sort(key=lambda t: t.date)
+        # A day's in the order made, so a series' last amount is one way every time.
+        txns.sort(key=sort_key(Transaction, "oldest first"))
         found = _series(txns, today)
         if found:
             out.append(found)

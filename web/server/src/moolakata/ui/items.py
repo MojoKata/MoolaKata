@@ -17,6 +17,7 @@ from ..store import scoping
 from ..store.entities.accounts import Account, Loan
 from ..store.entities.assets import Improvement, Item, ItemValuation, ResidencePeriod
 from ..store.entities.education import Person
+from ..store.sortings import ordered
 from . import save
 from .conventions import (
     Access,
@@ -213,10 +214,12 @@ def _secured(s, item_ids: list[str], day: dt.date) -> dict[str, list[SecuredLoan
     # A loan's terms are never deleted on their own (`_loan_delete` refuses): only with its
     # account, so a live account's are live. In the order they were made.
     rows = s.execute(
-        select(Loan, Account)
-        .join(Account, Account.id == Loan.accountId)
-        .where(Loan.securedById.in_(item_ids), Account.deleted == false())
-        .order_by(Loan.id)
+        ordered(
+            select(Loan, Account)
+            .join(Account, Account.id == Loan.accountId)
+            .where(Loan.securedById.in_(item_ids), Account.deleted == false()),
+            "default",
+        )
     )
     for row, a in rows:
         owed = -loans.value(s, a, day)
@@ -540,9 +543,12 @@ def securable(request: Request, c: Caller = Depends(caller)):
         if not accts:
             return []
         rows = s.scalars(
-            select(Item)
-            .where(Item.accountId.in_(list(accts)), Item.deleted == false(), Item.soldOn.is_(None))
-            .order_by(Item.name)
+            ordered(
+                select(Item).where(
+                    Item.accountId.in_(list(accts)), Item.deleted == false(), Item.soldOn.is_(None)
+                ),
+                "default",
+            )
         )
         return [
             Securable(
@@ -829,7 +835,7 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
     household, shared with the saver or not, never overlap (S1.10.4); different people's may.
     Refused at the period's start, or at the sale day of the home `sold` when its sale moved its
     open periods on into another, naming the other home (R3.14)."""
-    stmt = (
+    stmt = ordered(
         select(
             ResidencePeriod.id,
             ResidencePeriod.itemId,
@@ -843,8 +849,9 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
             ResidencePeriod.personId == person_id,
             ResidencePeriod.deleted == false(),
             Item.deleted == false(),
-        )
-        .order_by(ResidencePeriod.fromDate, ResidencePeriod.id)
+        ),
+        "default",
+        model=ResidencePeriod,
     )
     rows = list(ctx.s.execute(scoping.unscoped(stmt, "a person's main homes (S1.10.4)")))
     for p, q in itertools.pairwise(rows):

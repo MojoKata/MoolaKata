@@ -16,6 +16,7 @@ from ..ledger import types as atypes
 from ..said import said
 from ..store.entities.accounts import Account, CorporateAction, Instrument, Transaction
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 from ..taxes import closed
 from . import save
 from .conventions import ExactRoute, IdOf, Model, Money, Quantity
@@ -533,9 +534,9 @@ def _made_from(s, action_id: str) -> list[Transaction]:
     live action's is deleted: deleting one deletes the action (S2.4)."""
     return list(
         s.scalars(
-            select(Transaction)
-            .where(Transaction.corporateActionId == action_id)
-            .order_by(Transaction.id)
+            ordered(
+                select(Transaction).where(Transaction.corporateActionId == action_id), "as made"
+            )
         )
     )
 

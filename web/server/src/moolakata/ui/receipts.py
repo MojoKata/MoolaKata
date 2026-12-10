@@ -24,6 +24,7 @@ from ..store.entities.assets import Item
 from ..store.entities.education import QualifiedExpense
 from ..store.entities.receipts import Receipt, ReceiptLink
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -678,14 +679,15 @@ def account_documents(account_id: str, request: Request, c: Caller = Depends(cal
     with server(request).db.read(user=c.id) as s:
         access.account(s, c.id, account_id)
         found = s.scalars(
-            select(ReceiptLink)
-            .where(
-                ReceiptLink.kind == "account",
-                ReceiptLink.itemId == account_id,
-                ReceiptLink.statement == false(),
-                ReceiptLink.deleted == false(),
+            ordered(
+                select(ReceiptLink).where(
+                    ReceiptLink.kind == "account",
+                    ReceiptLink.itemId == account_id,
+                    ReceiptLink.statement == false(),
+                    ReceiptLink.deleted == false(),
+                ),
+                "default",
             )
-            .order_by(ReceiptLink.createdAt, ReceiptLink.id)
         )
         out = []
         for ln in found:

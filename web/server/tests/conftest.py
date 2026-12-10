@@ -18,6 +18,8 @@ from devapp import dev_server, page  # noqa: F401
 from fastapi.testclient import TestClient
 from jscoverage import install as measure_the_browser_app
 from playwright.sync_api import expect
+from sqlalchemy import event
+from sqlalchemy.pool import Pool
 
 from moolakata import exactjson
 from moolakata.app import Server, create_app
@@ -38,6 +40,14 @@ expect.set_options(timeout=TIMEOUT * 1000)
 # Every kept budget month is worked out again on a hit and compared (S7.3.10): each test that
 # reads a month twice also proves the cache answers what the data says.
 month_cache.CHECK = True
+
+if os.environ.get("MK_REVERSED_READS"):
+    # CI's second run of the tests (docs/schema.md §9.7): every read the code doesn't order
+    # comes back the other way round, so an order resting on how rows came back fails. Set at
+    # each checkout, as a test that turns it off for its own reads leaves it off.
+    @event.listens_for(Pool, "checkout")
+    def _reversed(dbapi_connection, record, proxy):
+        dbapi_connection.execute("PRAGMA reverse_unordered_selects = ON")
 
 
 @pytest.fixture(autouse=True, scope="session")

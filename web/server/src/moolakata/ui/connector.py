@@ -17,6 +17,7 @@ from ..store import scoping
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from .conventions import ExactRoute, Model
 from .deps import Caller, admin, recent_auth, server
 
@@ -119,9 +120,13 @@ def connection_out(s, c: Connection, mine: bool = False) -> ConnectionOut:
             SyncedAccount(id=a.id, name=a.name, syncAccount=a.syncAccount)
             for a in s.execute(
                 scoping.unscoped(
-                    select(Account.id, Account.name, Account.syncAccount)
-                    .where(Account.connectionId == c.id, Account.deleted == false())
-                    .order_by(Account.name),
+                    ordered(
+                        select(Account.id, Account.name, Account.syncAccount).where(
+                            Account.connectionId == c.id, Account.deleted == false()
+                        ),
+                        "default",
+                        model=Account,
+                    ),
                     "the accounts a connection keeps current",
                 )
             )
@@ -164,13 +169,14 @@ def view(s, srv) -> ConnectorOut:
     confirmed_by = owners.name(s, row.confirmedById) if row.confirmedById else None
     silent = manage.silent_for(row)
     connections = s.scalars(
-        select(Connection)
-        .where(
-            Connection.connectorId == row.id,
-            Connection.deleted == false(),
-            Connection.state != "removed",
+        ordered(
+            select(Connection).where(
+                Connection.connectorId == row.id,
+                Connection.deleted == false(),
+                Connection.state != "removed",
+            ),
+            "oldest first",
         )
-        .order_by(Connection.createdAt)
     ).all()
     return ConnectorOut(
         state=row.state,

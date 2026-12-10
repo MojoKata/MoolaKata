@@ -16,10 +16,14 @@ from moolakata.budgets.recurring import LAST, Schedule
 d = dt.date
 
 
+MADE = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)  # a stand-in's, sorted as a transaction is
+
+
 def _t(day, amount, payee, **more):
     return SimpleNamespace(**{"date": day, "amount": Decimal(amount), "payee": payee,
                               "accountId": "a", "transferId": None, "instrumentId": None,
-                              "categoryId": None, **more})  # fmt: skip
+                              "categoryId": None, "createdAt": MADE,
+                              "id": f"Txn_{day}_{payee}_{amount}", **more})  # fmt: skip
 
 
 # ---------- the generator ----------

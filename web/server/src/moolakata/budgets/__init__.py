@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..store.entities.accounts import Account, Category, Split, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount, BudgetLine
+from ..store.sortings import ordered
 
 ZERO = Decimal(0)
 WARN_AT = Decimal("0.9")
@@ -88,15 +89,17 @@ def members(s: Session, budget: Budget, viewer: str | None = None) -> Members:
     from ..loans import TYPES
 
     rows = s.execute(
-        select(BudgetAccount, Account)
-        .join(Account, BudgetAccount.accountId == Account.id)
-        .where(
-            BudgetAccount.budgetId == budget.id,
-            BudgetAccount.deleted == false(),
-            Account.deleted == false(),
-            Account.type.not_in(TYPES),
+        ordered(
+            select(BudgetAccount, Account)
+            .join(Account, BudgetAccount.accountId == Account.id)
+            .where(
+                BudgetAccount.budgetId == budget.id,
+                BudgetAccount.deleted == false(),
+                Account.deleted == false(),
+                Account.type.not_in(TYPES),
+            ),
+            "default",
         )
-        .order_by(BudgetAccount.fromMonth)
     ).all()
     others = [a.id for _, a in rows if a.ownerId != budget.ownerId]
     if others:
@@ -226,16 +229,19 @@ def amounts(
     *,
     tr: Tree,
     inside: set[str] | None = None,
+    first: dict[str, dt.date] | None = None,
 ) -> dict[str, Decimal]:
     """The signed total per category over the accounts, between two dates inclusive. Transfers
     that leave or enter the accounts with no category to count them by go to `moved`.
     `inside`: every account the budget counts then, when `accounts` are only some of them (an
     envelope budget's cards, each on its own): a transfer to another moves no money (S7.3.2).
-    `tr`: the budget's tree, with what it leaves out and the loans its viewer sees."""
+    `tr`: the budget's tree, with what it leaves out and the loans its viewer sees. `first`,
+    when given, takes the first day each category was counted on (a card's first charge to it,
+    S7.13.2)."""
     if not accounts:
         return {}
     inside = set(accounts) | (inside or set())
-    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    out = _Totals(first)
     txns = s.scalars(
         select(Transaction).where(
             Transaction.accountId.in_(accounts),
@@ -260,6 +266,7 @@ def amounts(
     paying = reimbursements.paired_out(s, ids)
     loans_seen: dict[str, dict] = {}
     for t in txns:
+        out.day = t.date
         if t.id in tr.skip:
             continue  # left out of this budget (S7.3.5)
         other = others.get(t.transferId)
@@ -299,6 +306,22 @@ def amounts(
                 Moved(t.id, t.date, t.accountId, other.accountId, t.amount, t.payee, other.deleted)
             )
     return dict(out)
+
+
+class _Totals(defaultdict):
+    """Totals per category, from nothing; with `first` given, it takes the first day each was
+    counted on: the day of the transaction being counted when it is set (`day`)."""
+
+    def __init__(self, first: dict[str, dt.date] | None) -> None:
+        super().__init__(lambda: ZERO)
+        self.first = first
+        self.day: dt.date | None = None
+
+    def __setitem__(self, key, value) -> None:
+        super().__setitem__(key, value)
+        day, first = self.day, self.first
+        if first is not None and day is not None and (key not in first or day < first[key]):
+            first[key] = day
 
 
 def _counted(amount: Decimal, reimbursable: Decimal | None) -> Decimal:
@@ -410,9 +433,12 @@ def uncategorised(
 def lines(s: Session, budget: Budget) -> list[BudgetLine]:
     return list(
         s.scalars(
-            select(BudgetLine)
-            .where(BudgetLine.budgetId == budget.id, BudgetLine.deleted == false())
-            .order_by(BudgetLine.fromMonth)
+            ordered(
+                select(BudgetLine).where(
+                    BudgetLine.budgetId == budget.id, BudgetLine.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 

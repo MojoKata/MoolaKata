@@ -17,6 +17,7 @@ from .. import activity, clock, ids, settings
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..mail import Email, link
 from ..store.entities.users import SignupRequest, User, UserGroup
+from ..store.sortings import ordered
 from . import passwords
 from .tokens import digest, new_token
 from .users import (
@@ -200,9 +201,12 @@ def confirm(s: Db, token: str, username: str | None = None) -> SignupRequest:
 def waiting(s: Db) -> list[SignupRequest]:
     return list(
         s.scalars(
-            select(SignupRequest)
-            .where(SignupRequest.status == "waiting", SignupRequest.deleted == false())
-            .order_by(SignupRequest.confirmedAt)
+            ordered(
+                select(SignupRequest).where(
+                    SignupRequest.status == "waiting", SignupRequest.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 

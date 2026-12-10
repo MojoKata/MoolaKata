@@ -21,6 +21,7 @@ from .loans import BUDGET_PARTS, PARTS
 from .store.db import live as live_rows
 from .store.entities.accounts import Category, Loan, Rule, Split, Transaction
 from .store.entities.budgets import BudgetLine, BudgetMove
+from .store.sortings import ordered, sort_key
 from .store.tables import accounts as ta
 from .store.tables import budgets as tb
 from .store.tables import loans as tl
@@ -155,7 +156,7 @@ def uses(s: Session, cat_id: str) -> Uses:
     )
     # A user's rules come in their list's order by their index (ownerId, position) as it is:
     # the order is said all the same, and no test can tell it from none.
-    rules = _rows(Rule, ta.Rule).order_by(Rule.position)  # pragma: no mutate
+    rules = ordered(_rows(Rule, ta.Rule), "default")  # pragma: no mutate
     return Uses(
         transactions=len(set(s.scalars(named))),  # each once, by its id
         rules=list(
@@ -164,16 +165,20 @@ def uses(s: Session, cat_id: str) -> Uses:
         ),
         lines=list(
             s.scalars(
-                _rows(BudgetLine, tb.BudgetLine)
-                .where(BudgetLine.categoryId == cat_id)
-                .order_by(BudgetLine.budgetId, BudgetLine.fromMonth)
+                ordered(
+                    _rows(BudgetLine, tb.BudgetLine).where(BudgetLine.categoryId == cat_id),
+                    "by budget",
+                )
             )
         ),
         moves=list(
             s.scalars(
-                _rows(BudgetMove, tb.BudgetMove)
-                .where(or_(BudgetMove.fromCategoryId == cat_id, BudgetMove.toCategoryId == cat_id))
-                .order_by(BudgetMove.budgetId, BudgetMove.month)
+                ordered(
+                    _rows(BudgetMove, tb.BudgetMove).where(
+                        or_(BudgetMove.fromCategoryId == cat_id, BudgetMove.toCategoryId == cat_id)
+                    ),
+                    "by budget",
+                )
             )
         ),
         loans=list(
@@ -183,7 +188,7 @@ def uses(s: Session, cat_id: str) -> Uses:
                 )
             )
         ),
-        children=sorted(children(s, cat_id), key=lambda x: x.name.lower()),
+        children=sorted(children(s, cat_id), key=sort_key(Category)),
     )
 
 
@@ -327,7 +332,7 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
         raise Refused(
             None, "category-kept", "MoolaKata counts in this category by its own rules: it stays."
         )
-    kids = sorted(children(s, source.id), key=lambda c: c.id)
+    kids = sorted(children(s, source.id), key=sort_key(Category, "oldest first"))
     if kids and target.parentId:
         raise Refused(
             "into", "merge-level", "Categories have two levels: merge it into a top-level one."

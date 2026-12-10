@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from .. import ids, people
-from ..people import order, tree
+from ..people import tree
 from ..projections import taxtables
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Person
@@ -21,6 +21,7 @@ from ..store.entities.taxes import (
     TaxBookFiler,
     TaxDependentAccount,
 )
+from ..store.sortings import ordered, sort_key
 from . import books
 
 CLAIMS = ("qualifying child", "qualifying relative")
@@ -57,9 +58,12 @@ def suggest(descendant: bool, age: int | None, student: bool) -> str:
 def of_book(s: Session, book: TaxBook) -> list[TaxBookDependent]:
     return list(
         s.scalars(
-            select(TaxBookDependent)
-            .where(TaxBookDependent.bookId == book.id, TaxBookDependent.deleted == false())
-            .order_by(TaxBookDependent.createdAt)
+            ordered(
+                select(TaxBookDependent).where(
+                    TaxBookDependent.bookId == book.id, TaxBookDependent.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
@@ -154,7 +158,7 @@ def candidates(s: Session, user_id: str, book: TaxBook) -> list[Candidate]:
 
 def _in_order(p: Person, descendant: bool) -> tuple:
     """Children and grandchildren oldest first, anyone else by name (S10.10.7)."""
-    return order.oldest_first_key(p) if descendant else (False, 0, 0, 0, p.name.casefold())
+    return sort_key(Person, "oldest first" if descendant else "default")(p)
 
 
 def is_descendant(s: Session, book: TaxBook, person_id: str) -> bool:
@@ -412,4 +416,4 @@ def left_out(s: Session, book: TaxBook) -> list[str]:
             on = _a_year_on(s, d, book)
             if on is not None and on[1] and d.personId not in have:
                 out[d.personId] = on[0]
-    return [p.name for p in sorted(out.values(), key=order.oldest_first_key)]
+    return [p.name for p in sorted(out.values(), key=sort_key(Person, "oldest first"))]

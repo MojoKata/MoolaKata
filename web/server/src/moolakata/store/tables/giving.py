@@ -3,6 +3,7 @@ organisations given to, and donations of every type."""
 
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, Text, text
 
+from ..sortings import folded
 from ..types import Cents, Day, Dec
 from ._base import Seen, record
 
@@ -26,6 +27,7 @@ GivingPlan = record(
     CheckConstraint("\"dafCounted\" IN ('funded', 'granted')", name="daf_counted"),
     Index("ix_GivingPlan_owner", "ownerId", "year"),
     seen=Seen.root("giving-plan", "GvShr"),
+    sortings={"default": ("-year", "-createdAt", "-id")},
 )
 
 # An organisation given to (S7.9.5).
@@ -50,6 +52,7 @@ Organisation = record(
     CheckConstraint('("pledge" IS NULL) = ("pledgeFrom" IS NULL)', name="pledge_from"),
     Index("ix_Organisation_ownerId", "ownerId"),
     seen=Seen.rule(),
+    sortings={"default": (folded("name"), "id")},
 )
 
 # A donation (S7.9.3): to an organisation, into a donor-advised fund, or a grant from one.
@@ -82,4 +85,5 @@ Donation = record(
     CheckConstraint("amount >= 0", name="amount"),
     Index("ix_Donation_owner", "ownerId", "date"),
     seen=Seen.rule(),
+    sortings={"default": ("-date", "-createdAt", "-id")},
 )

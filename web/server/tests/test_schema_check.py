@@ -18,7 +18,9 @@ def _prefixes(*rows: str) -> str:
 
 
 def _problems(md: MetaData, text: str = _prefixes()) -> list[str]:
-    return schema_check.check_metadata(md, text)
+    """What the checks find, but for the sortings (§9), whose checks have tests of their own:
+    the tables here declare none."""
+    return [p for p in schema_check.check_metadata(md, text) if "sorting" not in p]
 
 
 def _soft(name: str, md: MetaData, *columns, **info) -> Table:

@@ -511,3 +511,159 @@ requirements S7.3.10) are kept under it, and a write makes them unreachable.
    receiver last took (S11.4), so each such table has an index on it. A soft delete (§4) is a
    write like any other, so a deletion crosses as its row's change; the tables §4.4 lets
    remove rows outright never cross.
+
+## 9. Sortings
+
+Rows a query lists come back in an order their table declares, never in whatever order the
+database happens to read them.
+
+1. **Declared.** Each table declares its `sortings` (`sortings=` on `record()`, `pairs()` and
+   `exception()`): named orders, each a list of its columns, ascending or descending
+   (`-date`). A name sorts by its case-folded text (*alice* beside *Alice*, not after *Zed*);
+   a column of a few known values in the order given (`sex` as male, female, requirements
+   S10.10.7); and a column's unknown values (null) first ascending and last descending, as
+   SQLite has them, or last either way where that is wanted.
+2. **A default.** Every table has a `default`: the order a person expects, by name for named
+   things, newest first for events, by position for ordered lists, the id last. A many-to-many
+   table's ends on its two keys. Every soft-deleting table has `live first` too, for the
+   record its unique keys name (§4.3): the live one, else the one deleted last.
+3. **Ends on a key.** Each sorting ends on the primary key or on columns declared unique for
+   every row, so rows alike in all else still come back one way every time. A unique index of
+   live rows alone (§4.3) doesn't count: deleted rows may share its values.
+4. **A key to another table** sorts only in a sorting declared a *grouping*, which says why
+   (`grouping(reason, ...)`), or as the key a sorting ends on. Today: a category's uses read
+   every budget's lines and moves, each budget's together (`BudgetLine` and `BudgetMove`,
+   `by budget`); a wallet's addresses, each key's together in the order it derives them
+   (`WalletAddress`, `by key`).
+5. **Named by every listing.** A query that lists rows names its sorting:
+   `ordered(select(Account), "default")`, and the access helper's
+   `listing(..., sorting="default")`. No query passes columns to `order_by` itself. A query
+   reading one row, or totalling rows (`max`, `count`), needs none. A sort of rows in Python
+   sorts by the same: `sorted(rows, key=sort_key(Person, "oldest first"))`. A test reads the
+   code for any ordering that goes another way, and another checks each declaration against
+   these rules and its default against the table below.
+6. **Folded the same everywhere.** A name's case-folded text is Python's `str.casefold`, in a
+   query too: each connection has it as the SQL function `casefold`.
+7. **Checked with the order turned round.** CI runs the server's tests a second time with
+   SQLite's `PRAGMA reverse_unordered_selects` on (`MK_REVERSED_READS=1`), so an order that
+   rests on how the rows came back comes out the other way and fails its test.
+
+Each table's default, by the table's name:
+
+| Table                 | Default                                     |
+|-----------------------|---------------------------------------------|
+| AccessClass           | `name` folded, `id`                         |
+| AccessToken           | `-createdAt`, `-id`                         |
+| Account               | `name` folded, `id`                         |
+| AccountShare          | `createdAt`, `id`                           |
+| Activity              | `-at`, `-id`                                |
+| Alert                 | `-openedAt`, `-id`                          |
+| AlertState            | `createdAt`, `id`                           |
+| Anchor                | `date`, `createdAt`, `id`                   |
+| AssumptionSet         | `createdAt`, `id`                           |
+| Budget                | `name` folded, `id`                         |
+| BudgetAccount         | `fromMonth`, `id`                           |
+| BudgetLeaveOuts       | `createdAt`, `budgetId`, `transactionId`    |
+| BudgetLine            | `fromMonth`, `id`                           |
+| BudgetMove            | `month`, `createdAt`, `id`                  |
+| BudgetReview          | `month`, `id`                               |
+| BudgetReviewViewer    | `createdAt`, `id`                           |
+| BudgetShare           | `createdAt`, `id`                           |
+| Category              | `name` folded, `id`                         |
+| Connection            | `label` folded, `id`                        |
+| Connector             | `-createdAt`, `-id`                         |
+| Contribution          | `createdAt`, `id`                           |
+| CorporateAction       | `date`, `createdAt`, `id`                   |
+| CountedAccount        | `createdAt`, `id`                           |
+| DataVersion           | `name`                                      |
+| Donation              | `-date`, `-createdAt`, `-id`                |
+| EducationPlan         | `createdAt`, `id`                           |
+| EstimatedPayment      | `quarter`, `id`                             |
+| Filing                | `jurisdiction`, `createdAt`, `id`           |
+| Gift                  | `createdAt`, `id`                           |
+| GiftBudget            | `year`, `createdAt`, `id`                   |
+| GiftPersons           | `createdAt`, `giftId`, `personId`           |
+| GiftPlan              | `createdAt`, `id`                           |
+| GiftPlanGivers        | `createdAt`, `planId`, `userId`             |
+| GiftPlanGroups        | `createdAt`, `planId`, `groupId`            |
+| GiftPlanReaders       | `createdAt`, `planId`, `userId`             |
+| GiftPlanReceivers     | `createdAt`, `planId`, `personId`           |
+| GiftReceivers         | `createdAt`, `giftId`, `userId`             |
+| GivingPlan            | `-year`, `-createdAt`, `-id`                |
+| GivingPlanShare       | `createdAt`, `id`                           |
+| Group                 | `name` folded, `id`                         |
+| Holding               | `asOf`, `createdAt`, `id`                   |
+| HoldingCheck          | `asOf`, `cash`, `label` folded, `id`        |
+| Import                | `-createdAt`, `-id`                         |
+| ImportLeftOut         | `createdAt`, `id`                           |
+| ImportMapping         | `institution` folded, `id`                  |
+| Improvement           | `date`, `createdAt`, `id`                   |
+| Instrument            | `symbol`, `id`                              |
+| Item                  | `name` folded, `id`                         |
+| ItemValuation         | `date`, `createdAt`, `id`                   |
+| Link                  | `peerName` folded, `id`                     |
+| LinkColour            | `createdAt`, `id`                           |
+| LinkFile              | `missedAt`, `id`                            |
+| LinkSent              | `createdAt`, `id`                           |
+| LinkedItem            | `sharedAt`, `id`                            |
+| Loan                  | `createdAt`, `id`                           |
+| Lot                   | `acquiredOn`, `createdAt`, `id`             |
+| LotPick               | `createdAt`, `id`                           |
+| OneTimeToken          | `createdAt`, `id`                           |
+| OptionContract        | `expiry`, `strike`, `id`                    |
+| Organisation          | `name` folded, `id`                         |
+| PayoffPlan            | `createdAt`, `id`                           |
+| Person                | `name` folded, `id`                         |
+| PersonShare           | `createdAt`, `id`                           |
+| Portfolio             | `name` folded, `id`                         |
+| PortfolioAccounts     | `createdAt`, `portfolioId`, `accountId`     |
+| PortfolioShare        | `createdAt`, `id`                           |
+| Price                 | `date`, `id`                                |
+| PriceSource           | `createdAt`, `id`                           |
+| Projection            | `name` folded, `id`                         |
+| ProjectionShare       | `createdAt`, `id`                           |
+| QualifiedExpense      | `-date`, `-createdAt`, `-id`                |
+| QueuedEmail           | `queuedAt`, `id`                            |
+| Quote                 | `quotedAt`, `id`                            |
+| Receipt               | `-createdAt`, `-id`                         |
+| ReceiptLink           | `createdAt`, `id`                           |
+| ReceiptTags           | `createdAt`, `receiptId`, `tagId`           |
+| Reconciliation        | `statementDate`, `id`                       |
+| RecoveryCode          | `createdAt`, `id`                           |
+| Reimbursement         | `createdAt`, `id`                           |
+| Relationship          | `relation`, `fromDate`, `id`                |
+| ResidencePeriod       | `fromDate`, `id`                            |
+| Rule                  | `position`, `createdAt`, `id`               |
+| RuleTags              | `createdAt`, `ruleId`, `tagId`              |
+| Secret                | `createdAt`, `id`                           |
+| Session               | `-lastSeenAt`, `-id`                        |
+| Setting               | `key`, `id`                                 |
+| ShownProjections      | `createdAt`, `userId`, `projectionId`       |
+| SignupRequest         | `confirmedAt`, `id`                         |
+| Split                 | `position`, `id`                            |
+| StatementLayout       | `institution` folded, `id`                  |
+| Strategy              | `openedOn`, `createdAt`, `id`               |
+| StrategyLeg           | `createdAt`, `id`                           |
+| Tag                   | `name`, `id`                                |
+| TaskRun               | `name`                                      |
+| TaxBook               | `-year`, `createdAt`, `id`                  |
+| TaxBookAccount        | `createdAt`, `id`                           |
+| TaxBookChange         | `createdAt`, `id`                           |
+| TaxBookDependent      | `createdAt`, `id`                           |
+| TaxBookFiler          | `createdAt`, `id`                           |
+| TaxBookShare          | `createdAt`, `id`                           |
+| TaxDependentAccounts  | `createdAt`, `dependentId`, `accountId`     |
+| TaxDocument           | `createdAt`, `id`                           |
+| TaxFigure             | `year`, `key`, `id`                         |
+| Transaction           | `-date`, `-createdAt`, `-id`                |
+| TransactionTags       | `createdAt`, `transactionId`, `tagId`       |
+| TransactionWalletKeys | `createdAt`, `transactionId`, `walletKeyId` |
+| TransferMatch         | `createdAt`, `id`                           |
+| TypedPrice            | `date`, `id`                                |
+| User                  | `displayName` folded, `id`                  |
+| UserGroups            | `createdAt`, `userId`, `groupId`            |
+| UserTimeZone          | `since`, `id`                               |
+| WalletAddress         | `chain`, `idx`, `id`                        |
+| WalletKey             | `createdAt`, `id`                           |
+| WashSale              | `createdAt`, `id`                           |
+| WatchedInstrument     | `createdAt`, `id`                           |

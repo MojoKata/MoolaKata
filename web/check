@@ -4,7 +4,8 @@
 #
 #   web/check                    every part, in turn
 #   web/check <part> [<part>…]   those parts only: static, kit, app-mockup, hand-mockup, server,
-#                                browser, connector, coverage (mockups: both mockups). CI runs
+#                                reversed, browser, connector, coverage (mockups: both
+#                                mockups). CI runs
 #                                them as jobs side by side (S17.10.1); the coverage part reads
 #                                what the test parts measured.
 set -uo pipefail
@@ -37,7 +38,7 @@ step() {
   esac
 }
 
-PARTS=(static kit app-mockup hand-mockup server browser connector coverage)
+PARTS=(static kit app-mockup hand-mockup server reversed browser connector coverage)
 parts=()
 for p in "$@"; do
   if [[ $p == mockups ]]; then parts+=(app-mockup hand-mockup); else parts+=("$p"); fi
@@ -113,6 +114,10 @@ fi
 # Chromium; a module whose tests share one page keeps to one worker (its xdist_group).
 want server &&
   step "pytest (server, schema)" py coverage run -m pytest -n auto -m "not browser and not audit" --durations=30
+# The server's tests again with every read the code leaves unordered turned round (docs/schema.md
+# §9.7), not measured: an order that rests on how the rows came back fails.
+want reversed &&
+  step "pytest (server, unordered reads reversed)" py env MK_REVERSED_READS=1 python -m pytest -n auto -m "not browser and not audit"
 want browser &&
   step "pytest (browser)" py coverage run -m pytest -n 4 --dist loadgroup -m "browser and not mockup"
 if want connector; then

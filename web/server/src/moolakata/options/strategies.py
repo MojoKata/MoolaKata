@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from .. import clock, valuation
 from ..store.entities.accounts import Instrument, OptionContract, Strategy, StrategyLeg
+from ..store.sortings import ordered
 from . import contract_of
 
 ZERO = Decimal(0)
@@ -344,13 +345,14 @@ def _adjusted(s: Session, account_id: str) -> dict[str, tuple[str, Decimal]]:
 def of_account(s: Session, account_id: str, dismissed: bool = False) -> list[Strategy]:
     return list(
         s.scalars(
-            select(Strategy)
-            .where(
-                Strategy.accountId == account_id,
-                Strategy.deleted == false(),
-                Strategy.dismissed == dismissed,
+            ordered(
+                select(Strategy).where(
+                    Strategy.accountId == account_id,
+                    Strategy.deleted == false(),
+                    Strategy.dismissed == dismissed,
+                ),
+                "default",
             )
-            .order_by(Strategy.openedOn, Strategy.createdAt)
         )
     )
 

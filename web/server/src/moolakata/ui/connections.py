@@ -15,6 +15,7 @@ from ..errors import FieldError, Problem, not_of_kind, refuse, refused_words
 from ..links import keys
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection
+from ..store.sortings import ordered
 from . import save
 from .connector import ConnectionOut, connection_out
 from .conventions import ExactRoute, Model
@@ -168,13 +169,14 @@ def _mine(s, c: Caller, connection_id: str) -> Connection:
 def list_connections(request: Request, c: Caller = Depends(caller)):
     with server(request).db.read(user=c.id) as s:
         rows = s.scalars(
-            select(Connection)
-            .where(
-                Connection.ownerId == c.id,
-                Connection.deleted == false(),
-                Connection.state != "removed",
+            ordered(
+                select(Connection).where(
+                    Connection.ownerId == c.id,
+                    Connection.deleted == false(),
+                    Connection.state != "removed",
+                ),
+                "oldest first",
             )
-            .order_by(Connection.createdAt)
         )
         return [connection_out(s, r, mine=True) for r in rows]
 

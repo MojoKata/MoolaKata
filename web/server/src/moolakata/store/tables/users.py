@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 
 from ... import ids
+from ..sortings import folded
 from ..types import Day, UtcTimestamp
 from ._base import Seen, done_by, exception, pairs, record, unique_live, versioned
 
@@ -89,6 +90,7 @@ User = record(
         name="system",
     ),
     seen=Seen.rule(),
+    sortings={"default": (folded("displayName"), "id")},
 )
 # Usernames and emails are unique among this server's own users; a linked server's users are
 # told apart by their link (S10.3.3.1).
@@ -122,6 +124,7 @@ Group = record(
     Column("builtIn", Text),
     CheckConstraint('"builtIn" IS NULL OR "builtIn" = \'admins\'', name="built_in"),
     seen=Seen.rule(),
+    sortings={"default": (folded("name"), "id")},
 )
 unique_live(Group, "name")
 
@@ -130,6 +133,7 @@ UserGroups = pairs(
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("groupId", Text, ForeignKey("Group.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("userId", "groupId"),
+    sortings={"default": ("createdAt", "userId", "groupId")},
 )
 
 Session = exception(
@@ -148,6 +152,7 @@ Session = exception(
     prefix="Sessn",
     seen=Seen.server(),
     not_figures="sign-ins, written on every request",
+    sortings={"default": ("-lastSeenAt", "-id")},
 )
 
 OneTimeToken = exception(
@@ -166,6 +171,7 @@ OneTimeToken = exception(
     prefix="OTTkn",
     seen=Seen.server(),
     not_figures="one-time sign-in and invitation tokens",
+    sortings={"default": ("createdAt", "id")},
 )
 
 # Ten per user, each usable once in place of a two-step code (S10.1.6).
@@ -179,6 +185,7 @@ RecoveryCode = exception(
     prefix="RCode",
     seen=Seen.server(),
     not_figures="two-step recovery codes",
+    sortings={"default": ("createdAt", "id")},
 )
 
 # A person's request for an account (S10.1.4): confirmed by an emailed link, then approved or
@@ -205,6 +212,7 @@ SignupRequest = record(
     done_by("decidedAt", "decidedById", "decided_by"),
     Index("ix_SignupRequest_confirmTokenHash", "confirmTokenHash"),
     seen=Seen.admin(),
+    sortings={"default": ("confirmedAt", "id")},
 )
 
 # A user's read-only token for the MCP endpoint (S10.9.1): shown once, kept as a hash of its
@@ -219,6 +227,7 @@ UserTimeZone = record(
     Column("timeZone", Text, nullable=False),  # a zone's name, or "auto": the server's
     Column("since", Day, nullable=False),
     seen=Seen.per_user("userId"),
+    sortings={"default": ("since", "id")},
 )
 unique_live(UserTimeZone, "userId", "since")
 
@@ -235,4 +244,5 @@ AccessToken = record(
     CheckConstraint("scope IN ('all', 'chosen')", name="scope"),
     Index("ix_AccessToken_userId", "userId"),
     seen=Seen.per_user("userId"),
+    sortings={"default": ("-createdAt", "-id")},
 )

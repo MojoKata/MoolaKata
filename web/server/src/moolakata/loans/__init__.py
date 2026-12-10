@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from .. import clock
 from ..store.entities.accounts import Account, Anchor, Category, Loan, Split, Transaction
+from ..store.sortings import ordered
 
 ZERO = Decimal(0)
 RECORDED, ASSUMED = "recorded", "assumed"
@@ -254,9 +255,12 @@ def history(
     keys = _category_keys(s)
     by_part = {v: k for k, v in PARTS.items()}
     txns = s.scalars(
-        select(Transaction)
-        .where(Transaction.accountId == account.id, Transaction.deleted == false())
-        .order_by(Transaction.date, Transaction.createdAt)
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == account.id, Transaction.deleted == false()
+            ),
+            "oldest first",
+        )
     ).all()
     splits: dict[str, list[Split]] = {}
     ids = [t.id for t in txns]
@@ -585,9 +589,12 @@ def servicer_check(
     """The loan's servicer check (S1.9.4): none before a balance is typed or the terms are.
     `history_` is the loan's (payments, draws), when the caller has them."""
     anchor = s.scalars(
-        select(Anchor)
-        .where(Anchor.accountId == account.id, Anchor.deleted == false(), Anchor.source == "typed")
-        .order_by(Anchor.date.desc())
+        ordered(
+            select(Anchor).where(
+                Anchor.accountId == account.id, Anchor.deleted == false(), Anchor.source == "typed"
+            ),
+            "newest first",
+        )
     ).first()
     row = loan_of(s, account)
     if anchor is None or row is None:

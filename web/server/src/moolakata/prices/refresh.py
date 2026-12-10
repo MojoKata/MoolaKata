@@ -23,6 +23,7 @@ from ..store.entities.assets import Item
 from ..store.entities.prices import Price, PriceSource, WatchedInstrument
 from ..store.entities.users import User
 from ..store.repos import secrets as secret_repo
+from ..store.sortings import ordered, sort_key
 from ..store.tables import prices as prices_table
 from ..tasks import Later, Stopping, TaskContext
 from .base import SOURCES, NotListed, Ref, SourceError, TickerSource
@@ -68,14 +69,15 @@ def close_history(
 ) -> dict[str, list[tuple[dt.date, Decimal]]]:
     out: dict[str, list[tuple[dt.date, Decimal]]] = {}
     for p in s.scalars(
-        select(Price)
-        .where(
-            Price.instrumentId.in_(instrument_ids),
-            Price.date > first,
-            Price.date <= last,
-            Price.deleted == false(),
+        ordered(
+            select(Price).where(
+                Price.instrumentId.in_(instrument_ids),
+                Price.date > first,
+                Price.date <= last,
+                Price.deleted == false(),
+            ),
+            "default",
         )
-        .order_by(Price.date)
     ):
         out.setdefault(p.instrumentId, []).append((p.date, p.close))
     return out
@@ -117,7 +119,8 @@ def for_class(sources: list[PriceSource], cls: str) -> list[PriceSource]:
     """The sources that serve a class, in its order of preference: those not ranked for it
     after every one ranked, oldest first."""
     serving = [r for r in sources if cls in SOURCES[r.name].classes and SOURCES[r.name].fetches]
-    return sorted(serving, key=lambda r: (preference(r).get(cls, math.inf), r.createdAt))
+    oldest = sort_key(PriceSource)
+    return sorted(serving, key=lambda r: (preference(r).get(cls, math.inf), oldest(r)))
 
 
 # ---------- what needs a price ----------

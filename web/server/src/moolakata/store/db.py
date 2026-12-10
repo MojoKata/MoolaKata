@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
 from .. import clock
-from . import commit_checks, scoping, views
+from . import commit_checks, scoping, sortings, views
 
 BUSY_MS = 10_000
 # How many connections the pool keeps open: a size chosen here, which no requirement names;
@@ -48,6 +48,8 @@ def connect(path: Path, key: str | None) -> sqlcipher3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
+    # A name sorts by its case-folded text, the same in a query as in Python (schema.md §9).
+    conn.create_function("casefold", 1, sortings.casefold, deterministic=True)
     return conn
 
 

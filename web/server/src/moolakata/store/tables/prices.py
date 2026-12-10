@@ -28,6 +28,7 @@ PriceSource = record(
     Column("lastError", Text),
     Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.admin(),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(PriceSource, "name")
 
@@ -45,6 +46,7 @@ Price = record(
     CheckConstraint("source <> 'manual'", name="source"),
     Index("ix_Price_date", "date"),
     seen=Seen.household(creates="never"),  # the price sources' closes
+    sortings={"default": ("date", "id")},
 )
 unique_live(Price, "instrumentId", "date")
 
@@ -58,6 +60,7 @@ TypedPrice = record(
     Column("date", Day, nullable=False),
     Column("close", Dec, nullable=False),
     seen=Seen.per_user("userId"),
+    sortings={"default": ("date", "id")},
 )
 unique_live(TypedPrice, "userId", "instrumentId", "date")
 
@@ -69,6 +72,7 @@ WatchedInstrument = record(
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("instrumentId", Text, ForeignKey("Instrument.id", ondelete="CASCADE"), nullable=False),
     seen=Seen.per_user("userId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(WatchedInstrument, "userId", "instrumentId")
 
@@ -88,4 +92,5 @@ Quote = exception(
     prefix="Quote",
     seen=Seen.household(creates="never"),  # the quote task's
     not_figures="a Watchlist's quote: nothing is valued by it (S4.1)",
+    sortings={"default": ("quotedAt", "id")},
 )

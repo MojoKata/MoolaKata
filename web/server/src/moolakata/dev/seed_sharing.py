@@ -6,6 +6,7 @@ from .. import activity, clock, ids, sharing
 from ..store.entities.accounts import Account, Import, Transaction
 from ..store.entities.sharing import CountedAccount, Portfolio, PortfolioAccount
 from ..store.entities.users import Group
+from ..store.sortings import ordered
 
 
 def seed_sharing(s, people: dict) -> None:
@@ -50,7 +51,7 @@ def seed_sharing(s, people: dict) -> None:
 
 def _history(s) -> None:
     """Activity for what the seed made, so the Activity screen has something to show."""
-    for a in s.scalars(select(Account).order_by(Account.createdAt)):
+    for a in s.scalars(ordered(select(Account), "oldest first")):
         activity.record(
             s,
             "account.created",
@@ -59,7 +60,7 @@ def _history(s) -> None:
             subject_id=a.id,
             owner=a.ownerId,
         )
-    for i in s.scalars(select(Import).order_by(Import.createdAt)):
+    for i in s.scalars(ordered(select(Import), "oldest first")):
         a = s.get(Account, i.accountId)
         added = s.scalar(
             select(func.count()).select_from(Transaction).where(Transaction.importId == i.id)

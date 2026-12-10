@@ -9,15 +9,19 @@ from sqlalchemy.orm import Session
 
 from .. import clock, ids
 from ..store.entities.accounts import Account, WalletAddress, WalletKey
+from ..store.sortings import ordered
 from . import keys as bk
 
 
 def keys_of(s: Session, account_id: str) -> list[WalletKey]:
     return list(
         s.scalars(
-            select(WalletKey)
-            .where(WalletKey.accountId == account_id, WalletKey.deleted == false())
-            .order_by(WalletKey.createdAt, WalletKey.id)
+            ordered(
+                select(WalletKey).where(
+                    WalletKey.accountId == account_id, WalletKey.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
@@ -25,9 +29,7 @@ def keys_of(s: Session, account_id: str) -> list[WalletKey]:
 def addresses_of(s: Session, account_id: str) -> list[WalletAddress]:
     return list(
         s.scalars(
-            select(WalletAddress)
-            .where(WalletAddress.accountId == account_id)
-            .order_by(WalletAddress.keyId, WalletAddress.chain, WalletAddress.idx)
+            ordered(select(WalletAddress).where(WalletAddress.accountId == account_id), "by key")
         )
     )
 

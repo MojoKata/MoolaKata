@@ -12,6 +12,7 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import folded
 from ..types import UtcTimestamp
 from ._base import Seen, pairs, record, unique_live
 
@@ -22,6 +23,7 @@ AssumptionSet = record(
     Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
     Column("figures", Text, nullable=False, server_default=text("'{}'")),
     seen=Seen.per_user("ownerId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(AssumptionSet, "ownerId")
 
@@ -46,6 +48,7 @@ Projection = record(
     ),
     Index("ix_Projection_ownerId", "ownerId"),
     seen=Seen.root("projection", "PjShr", settings=("active", "baseline", "baselineAt")),
+    sortings={"default": (folded("name"), "id"), "active first": ("-active", "createdAt", "id")},
 )
 
 # A receiver's "Show on my Dashboard" on an active projection shared with them (S6.8.3).
@@ -54,6 +57,7 @@ ShownProjections = pairs(
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("projectionId", Text, ForeignKey("Projection.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("userId", "projectionId"),
+    sortings={"default": ("createdAt", "userId", "projectionId")},
 )
 
 # An admin's correction of a shipped tax-table figure for a year (S16.11).
@@ -65,5 +69,6 @@ TaxFigure = record(
     Column("value", Text, nullable=False),
     Column("changedById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.household(creates="admin"),
+    sortings={"default": ("year", "key", "id")},
 )
 unique_live(TaxFigure, "year", "key")

@@ -14,8 +14,12 @@ from sqlalchemy import (
     text,
 )
 
+from ..sortings import grouping
 from ..types import UtcTimestamp
 from ._base import Seen, exception, pairs, record, unique_live
+
+# Why a sorting gathers a wallet's addresses by their key (docs/schema.md §9).
+_ONE_WALLET = "a wallet's addresses, each key's together in the order it derives them"
 
 # An extended public key (xpub, ypub, zpub) or one address, as entered (S1.6.1).
 WalletKey = record(
@@ -29,6 +33,7 @@ WalletKey = record(
     CheckConstraint("kind IN ('xpub', 'descriptor', 'address')", name="kind"),
     CheckConstraint('"gapLimit" BETWEEN 1 AND 200', name="gapLimit"),  # S1.6.1.2
     seen=Seen.child("accountId"),
+    sortings={"default": ("createdAt", "id")},
 )
 unique_live(WalletKey, "accountId", "value")
 
@@ -51,6 +56,10 @@ WalletAddress = exception(
     CheckConstraint("chain IS NULL OR chain IN (0, 1)", name="chain"),
     prefix="WAddr",
     seen=Seen.child("accountId"),
+    sortings={
+        "default": ("chain", "idx", "id"),
+        "by key": grouping(_ONE_WALLET, "keyId", "chain", "idx", "id"),
+    },
 )
 Index(
     "ux_WalletAddress_account_address",
@@ -70,4 +79,5 @@ TransactionWalletKeys = pairs(
     Column("walletKeyId", Text, ForeignKey("WalletKey.id", ondelete="CASCADE"), nullable=False),
     PrimaryKeyConstraint("transactionId", "walletKeyId"),
     Index("ix_TransactionWalletKeys_walletKeyId", "walletKeyId"),
+    sortings={"default": ("createdAt", "transactionId", "walletKeyId")},
 )
