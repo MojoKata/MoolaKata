@@ -45,8 +45,7 @@
    5. **Estimate from history**: making a budget, or later from its plan, offers a plan line
       per category from its average over the last 3, 6 or 12 months, as the user picks:
       monthly where it was spent in most months, yearly otherwise. The recurring transactions
-      of S7.5 are looked for three years back, so a yearly bill has the three payments a
-      series needs. A category with yearly or quarterly bills is proposed at those bills
+      of S7.5 are looked for three years back, a yearly bill's payments among them. A category with yearly or quarterly bills is proposed at those bills
       summed plus the average of the rest of its spending, monthly bills included, its detail
       naming each bill (*Housing › Insurance $7,140 a year: Allstate $2,400 a year, Geico
       $1,140 a year, and $300 a month besides*). With reserves on, an expense or savings

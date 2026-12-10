@@ -478,9 +478,9 @@ def _estimate(w, accounts, *, reserves=False, left_out=()):
 
 def test_an_estimate_looks_for_bills_three_years_back_in_the_budgets_live_transactions(unscoped):
     """S7.1.5: bills are looked for three years back and a fortnight, in the live transactions
-    of the budget's own accounts: a yearly bill whose first payment falls on that day has the
-    three a series needs, one a day earlier only two; one paid from an account outside the
-    budget, or deleted, is none of its."""
+    of the budget's own accounts: a yearly bill whose first payment falls on that day is found;
+    one paid twice, the first a day earlier, has only one of them, and a yearly series is two
+    (S7.5.1); one paid from an account outside the budget, or deleted, is none of its."""
     w = _Money(*unscoped)
     chk, ext = w.account("Checking"), w.account("John's checking")
     home, tax = w.category("Home cover", "expense"), w.category("Land tax", "expense")
@@ -489,7 +489,8 @@ def test_an_estimate_looks_for_bills_three_years_back_in_the_budgets_live_transa
     for i in range(3):
         on = back + dt.timedelta(days=365 * i)
         w.txn(chk, on, "-2400", home, payee="Allstate")
-        w.txn(chk, on - dt.timedelta(days=1), "-900", tax, payee="County")
+        if i < 2:
+            w.txn(chk, on - dt.timedelta(days=1), "-900", tax, payee="County")
         w.txn(ext, on + dt.timedelta(days=30), "-120", dues, payee="Golf club")
         w.txn(chk, on + dt.timedelta(days=60), "-50", fees, payee="Bank", gone=True)
     assert _estimate(w, [chk]) == [
@@ -668,15 +669,13 @@ def test_an_estimates_amounts_and_the_bills_it_names_are_whole_dollars_rounded_h
 
 def test_a_bill_payment_left_out_of_the_budget_counts_nowhere_in_its_estimate(unscoped):
     """S7.3.5: a transaction left out of a budget counts nowhere in it, its estimate included:
-    Geico's left-out payment neither makes a series of its two others nor is taken out of
-    what the category spent besides, so the category is proposed from its history alone; and
-    a series made only of left-out payments is none (See GH #711)."""
+    Geico's left-out payment neither makes a yearly series of the two (S7.5.1) with its other
+    nor is taken out of what the category spent besides, so the category is proposed from its
+    history alone; and a series made only of left-out payments is none (See GH #711)."""
     w = _Money(*unscoped)
     chk = w.account("Checking")
     cover = w.category("Car cover", "expense")
-    geico = [
-        w.txn(chk, dt.date(y, 8, 20), "-1140", cover, payee="Geico") for y in (2024, 2025, 2026)
-    ]
+    geico = [w.txn(chk, dt.date(y, 8, 20), "-1140", cover, payee="Geico") for y in (2025, 2026)]
     for m in (4, 5, 6, 7, 9):
         w.txn(chk, dt.date(2026, m, 5), "-300", cover, payee="Acme Health")
     alone = [("Car cover", 250, "month", "history", "spent in 5 of 6 months", None)]

@@ -30,7 +30,7 @@ def named(keyed_config, master_key, tmp_path, monkeypatch):
     monkeypatch.setattr(db_cli, "read_phrase", lambda prompt=None: master_key)
     opened: list[tuple] = []
     monkeypatch.setattr(
-        maintenance, "shell", lambda config, key: opened.append((config.path, key)) or 0
+        maintenance, "shell", lambda config, key: opened.append((config.data_dir, key)) or 0
     )
     return argparse.Namespace(config=str(path)), opened
 
@@ -59,7 +59,7 @@ def test_db_shell_as_the_containers_first_process_goes_on_once_told(
     asked = _first_process(monkeypatch, answer)
     assert db_cli._shell(args) == 0
     assert asked == [ASKED]
-    assert opened == [(keyed_config.data_dir.parent / "moolakata.toml", master_key)]
+    assert opened == [(keyed_config.data_dir, master_key)]
     assert _queued(keyed_config) == [("db.shell", {})]
 
 
