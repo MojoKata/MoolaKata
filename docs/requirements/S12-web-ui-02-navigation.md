@@ -9,7 +9,8 @@
       valuations, or sources and imports that need attention;
    2. **Accounts**: every account the user owns or holds a share of, grouped (Banking,
       Investing, Retirement, Education, Crypto, Giving, Liabilities, Physical assets), each with its type icon,
-      institution, balance, change, when it was last updated, and sharing marks. **New account** offers a
+      institution, balance, change, when it was last updated (its newest import, even one
+      that added nothing, or transaction), and sharing marks. **New account** offers a
       type picker, then the account form. An **account page** has the tabs *Overview*
       (balance chart), *Holdings* (investing only), *Positions* (investing, but not a 529 or
       a DAF: the Positions screen's open and closed positions, of this account alone),

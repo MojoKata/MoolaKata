@@ -981,9 +981,14 @@ def _made_by(s: Session, end: Transaction, what: str) -> str:
     return f"This trade came with the {word} of {contract} on {when}: {what} that{end_}"
 
 
-def delete_txn(s: Session, c: Caller, t: Transaction, a: Account) -> None:
+def delete_txn(ctx, t: Transaction, a: Account) -> None:
     """A transaction deleted, with what goes with it: an assignment's stock trades, a split's
-    or a corporate action's adjustments undone, the action it was made from."""
+    or a corporate action's adjustments undone, the action it was made from. One that would
+    leave a later trade to open meeting its contract held the other way is refused (S3.2)."""
+    from .options import kept_one_way
+
+    s, c = ctx.s, ctx.caller
+    kept_one_way(ctx, t)
     if t.kind in ("split", "option-adjust"):
         from ..options import adjust
 
@@ -1351,14 +1356,9 @@ def _within_open(ctx, t: Transaction) -> None:
         closed = ctx.s.get(Account, t.accountId).closedOn
         if t.deleted or closed is None or t.date <= closed:
             return
-        raise refuse("date", "date-after-closing", closed_after(closed))
+        raise refuse("date", "date-after-closing", repo.closed_after(closed))
 
     ctx.verify(f"within-open:{t.id}", check)
-
-
-def closed_after(closed: dt.date) -> str:
-    """The words refusing a transaction dated after its account closed (S1.2)."""
-    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
 
 
 def _stays_given(ctx, t: Transaction) -> None:
@@ -1505,7 +1505,7 @@ def _txn_delete(ctx, t: Transaction) -> None:
         _reconciled(ctx, x)
         _picks_dropped(ctx, {}, {lot.id for lot in _live_lots(ctx.s, x)}, x)
     for x in both:
-        delete_txn(ctx.s, ctx.caller, x, a)
+        delete_txn(ctx, x, a)
 
 
 def _income_of(s: Session, t: Transaction) -> Transaction | None:

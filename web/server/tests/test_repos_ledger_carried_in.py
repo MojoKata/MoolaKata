@@ -1,16 +1,18 @@
 """Lots carried in by a transfer pair (store/repos/ledger.py `_carried_in`, S1.7, S2.3): a
 transfer in paired with a transfer out of the same instrument in another account takes the
 lots that one took, worked out from that account's own ledger, raw when the ledger asked for
-is raw."""
+is raw and the account is the household's own (S3.8.4)."""
 
 import datetime as dt
 from decimal import Decimal as D
 
 import pytest
 
-from moolakata import ids, washes
+from moolakata import ids, people, washes
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Transaction
+from moolakata.store.entities.education import Relationship
+from moolakata.store.entities.users import User
 from moolakata.store.repos import ledger
 
 DAY = dt.date(2026, 10, 1)
@@ -21,6 +23,15 @@ def book(unscoped):
     """A session, its user and the brokerage account shares are moved into."""
     s, uid = unscoped
     return s, uid, _account(s, uid, "Into")
+
+
+def _user(s, name: str) -> str:
+    """A user of the server outside the test household: no marriage to its admin."""
+    u = User(id=ids.new_id("User"), personId=people.make(s, name, "female", SYSTEM).id,
+             username=name.lower(), displayName=name)  # fmt: skip
+    s.add(u)
+    s.flush()
+    return u.id
 
 
 def _account(s, uid: str, name: str) -> Account:
@@ -100,6 +111,47 @@ def test_a_raw_ledger_carries_its_pairs_lots_raw_too(book):
     raw ledger of that account sees the basis they were bought at."""
     s, uid, into_acct = book
     src = _account(s, uid, "From")
+    aapl = ledger.instrument(s, "AAPL", None, "equity")
+    _txn(s, src, DAY - dt.timedelta(days=20), "buy", -1000, aapl, 10, D(100))
+    _txn(s, src, DAY - dt.timedelta(days=15), "sell", 800, aapl, -10, D(80))
+    _txn(s, src, DAY - dt.timedelta(days=10), "buy", -850, aapl, 10, D(85))
+    into = _pair(s, src, into_acct, DAY, aapl, aapl, 10)
+    assert washes.recompute(s, uid) == 1
+    assert _carried(s, into_acct) == {into.id: [(D(10), D(1050))]}
+    assert _carried(s, into_acct, raw=True) == {into.id: [(D(10), D(850))]}
+
+
+def test_lots_carried_in_from_outside_the_household_keep_that_accounts_wash_sales(book):
+    """S3.8.4: the household's wash sales are worked out from its own trades; shares moved in
+    from an account outside it (another owner's, shared with the user) keep the wash-sale
+    adjustments that account's household worked out, raw or not. Ann's loss is deferred into
+    the shares she bought back; moved into the household's account, they carry that basis
+    into its raw ledger too, and working out the household's wash sales leaves Ann's alone."""
+    s, uid, into_acct = book
+    ann = _user(s, "Ann")
+    src = _account(s, ann, "Ann's")
+    aapl = ledger.instrument(s, "AAPL", None, "equity")
+    _txn(s, src, DAY - dt.timedelta(days=20), "buy", -1000, aapl, 10, D(100))
+    _txn(s, src, DAY - dt.timedelta(days=15), "sell", 800, aapl, -10, D(80))
+    _txn(s, src, DAY - dt.timedelta(days=10), "buy", -850, aapl, 10, D(85))
+    into = _pair(s, src, into_acct, DAY, aapl, aapl, 10)
+    assert washes.recompute(s, ann) == 1
+    assert washes.recompute(s, uid) == 0
+    assert _carried(s, into_acct) == {into.id: [(D(10), D(1050))]}
+    assert _carried(s, into_acct, raw=True) == {into.id: [(D(10), D(1050))]}
+
+
+def test_lots_carried_in_from_a_spouses_account_are_carried_raw(book):
+    """S3.8.4: a spouse's account is the household's own, worked out with it, so its lots
+    come into a raw ledger raw, as the user's own accounts' do."""
+    s, uid, into_acct = book
+    ann = _user(s, "Ann")
+    at = dt.datetime(2020, 1, 1, tzinfo=dt.UTC)
+    s.add(Relationship(id=ids.new_id("Rltn"), person1Id=people.of_user(s, uid).id,
+                       person2Id=people.of_user(s, ann).id, relation="spouse",
+                       confirmed1At=at, confirmed2At=at))  # fmt: skip
+    s.flush()
+    src = _account(s, ann, "Ann's")
     aapl = ledger.instrument(s, "AAPL", None, "equity")
     _txn(s, src, DAY - dt.timedelta(days=20), "buy", -1000, aapl, 10, D(100))
     _txn(s, src, DAY - dt.timedelta(days=15), "sell", 800, aapl, -10, D(80))

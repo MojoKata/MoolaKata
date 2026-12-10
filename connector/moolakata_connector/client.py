@@ -85,6 +85,12 @@ class Answer:
     def json(self) -> dict:
         return json.loads(self.body) if self.body else {}
 
+    def typed_json(self) -> bool:
+        """Whether it was sent as `application/json`, as every answer of MoolaKata's is
+        (protocol §1.4): its type without its parameters, in any case."""
+        ctype = next((v for k, v in self.headers.items() if k.lower() == "content-type"), "")
+        return ctype.partition(";")[0].strip().lower() == "application/json"
+
 
 class CertificateRefused(Exception):
     def __init__(self, fingerprint: str):
@@ -240,6 +246,10 @@ class Server:
         signing.verify_answer(self.server_public, r.status, r.body, nonce, r.headers, me, call)
         if r.cert is not None and r.cert == p.cert_next and self.on_cert:
             self.on_cert(r.cert, None)  # the announced key is in use now
+        if r.body and not r.typed_json():
+            raise ServerError(
+                "not-moolakata", f"{p.address} answered with a body that isn't JSON.", r.status
+            )
         out = r.json()
         new = out.get("certificate") if isinstance(out, dict) else None
         if p.cert and isinstance(new, str) and new not in (p.cert, p.cert_next) and self.on_cert:
@@ -289,11 +299,11 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
     except CertificateRefused as e:
         raise ServerError("certificate-changed", str(e)) from None
     try:
-        out = r.json() if r.status == 200 else None
+        out = r.json() if r.status == 200 and r.typed_json() else None
     except ValueError:
         out = None
-    # MoolaKata's hello is a JSON object naming its key (protocol §4); anything else, at any
-    # status, is some other server.
+    # MoolaKata's hello is a JSON object naming its key, sent as `application/json` (protocol
+    # §1.4, §4); anything else, at any status, is some other server.
     if not isinstance(out, dict) or not isinstance(out.get("key"), str):
         raise ServerError("not-moolakata", f"{address} doesn't answer as a MoolaKata server.")
     return out

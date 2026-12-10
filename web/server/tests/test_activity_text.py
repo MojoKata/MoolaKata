@@ -201,3 +201,10 @@ def test_a_gift_plans_entry_names_the_plan_and_what_each_field_was_and_became():
     assert _entry("gift-plan.changed", actor="usr_jane", plan="X", changes=[]) == (
         "Jane changed nothing of the gift plan X"
     )
+
+
+def test_only_the_welcome_makes_the_master_key_so_only_its_making_has_words():
+    """S12.14, S15: the master key is made by the welcome, which records `key.made-welcome`;
+    the host has no command that makes one, so no words name a key made on the host."""
+    assert "key.made-welcome" in TEXT
+    assert "key.made" not in TEXT

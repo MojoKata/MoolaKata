@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 from conftest import make_user, sign_in
-from edits import make, option_trade
+from edits import make, option_trade, remove, saved
 from test_accounts import add, new_account
 from test_adjusted import _split_msft
 from test_positions import T0, _option, trade
@@ -215,6 +215,27 @@ def test_a_move_in_that_leaves_a_later_open_against_it_is_refused(jane):
     assert _refused(r) == [("quantity", "held-other-way",
                             "This would leave the account long when it sells these to open on "
                             "Sep 5, 2026.")]  # fmt: skip
+
+
+def test_a_delete_that_leaves_a_later_open_against_the_contract_is_refused(jane):
+    """S3.2: a contract is held one way at a time, a delete as much as a save: deleting the
+    sale that closed a long put would leave a later sale to open meeting it, so it is refused,
+    naming that sale; deleting the sale to open first, then the close, is accepted."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    _option(jane, brk, "buy-to-open", "2026-09-01", "1.00")
+    close = saved(option_trade(jane, brk, "2026-09-02", "sell-to-close", "msft", "put", "480",
+                               "2026-11-20", "1", "2.00", "0"))  # fmt: skip
+    later = saved(option_trade(jane, brk, "2026-09-03", "sell-to-open", "msft", "put", "480",
+                               "2026-11-20", "1", "3.00", "0"))  # fmt: skip
+    r = remove(jane, "Txn", close)
+    assert _refused(r) == [(None, "held-other-way",
+                            "This would leave the account long when it sells these to open on "
+                            "Sep 3, 2026.")]  # fmt: skip
+    assert remove(jane, "Txn", later).status_code == 200
+    close = jane.get(f"/ui/api/transactions/{close['id']}").json()
+    assert remove(jane, "Txn", close).status_code == 200
+    [row] = _trades(jane)
+    assert row[1:5] == ("long", "1.0", "2026-09-01", None)
 
 
 # ---- Through an adjustment (S3.10.4) ----
