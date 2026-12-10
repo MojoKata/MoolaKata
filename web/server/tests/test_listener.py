@@ -31,8 +31,8 @@ def test_proxy_mode_names_its_trusted_proxies(server, admin_client):
 def test_tls_mode_says_whose_certificate(server, admin_client, given, certificate):
     nets = (ipaddress.ip_address("172.30.37.10"),)
     got = listener(
-        server, admin_client, mode="tls", port=8443, trusted_proxies=nets, tls_cert=given,
-        tls_key=given,
+        server, admin_client, mode="tls", port=8443, trusted_proxies=nets,
+        tls_given=given and (given, given),
     )  # fmt: skip
     assert got == {"mode": "tls", "port": 8443, "trustedProxies": [], "certificate": certificate}
 

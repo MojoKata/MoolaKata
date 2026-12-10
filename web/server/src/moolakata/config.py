@@ -32,8 +32,8 @@ class Config:
     host: str = "0.0.0.0"  # noqa: S104 - all of the container's interfaces (S13.3)
     port: int = DEFAULT_PORT
     trusted_proxies: tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, ...] = ()
-    tls_cert: Path | None = None
-    tls_key: Path | None = None
+    # The certificate and key `[tls]` names, given together or not at all (S13.3).
+    tls_given: tuple[Path, Path] | None = None
     dev: bool = False
     stubs: bool = False
     mail_folder: Path | None = None
@@ -206,8 +206,7 @@ def parse(raw: dict, where: str) -> Config:
         trusted_proxies=tuple(proxies),
         data_dir=data_dir,
         backup_dir=backup_dir,
-        tls_cert=Path(cert) if cert else None,
-        tls_key=Path(key) if key else None,
+        tls_given=(Path(cert), Path(key)) if cert else None,
         cert_names=tuple(n.strip() for n in names),
         socket_path=socket,
     )

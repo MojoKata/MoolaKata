@@ -348,7 +348,7 @@ def test_renewal_leaves_a_proxys_and_an_admins_certificate_alone(config, tmp_pat
     from moolakata import listener
 
     assert not listener.renew(config)
-    named = _tls(config, tls_cert=tmp_path / "a.crt", tls_key=tmp_path / "a.key")
+    named = _tls(config, tls_given=(tmp_path / "a.crt", tmp_path / "a.key"))
     assert not listener.renew(named)
     assert not (named.tls_dir / "self-signed.crt").exists()
     monkeypatch.setattr(listener, "_serving", None)
@@ -366,16 +366,16 @@ def test_the_listener_serves_the_named_pair_and_refuses_one_missing_or_unloadabl
     hc = hypercorn_config(config)
     assert hc.certfile is None and hc.bind == [config.bind]
     cert, key = self_signed(tmp_path / "pair", ["money.lan"])
-    hc = hypercorn_config(_tls(config, tls_cert=cert, tls_key=key))
+    hc = hypercorn_config(_tls(config, tls_given=(cert, key)))
     assert (hc.certfile, hc.keyfile) == (str(cert), str(key))
     assert hc.alpn_protocols == ["h2", "http/1.1"]
     gone = tmp_path / "gone.key"
     with pytest.raises(RefuseStart, match=f"TLS file {gone} does not exist"):
-        hypercorn_config(_tls(config, tls_cert=cert, tls_key=gone))
+        hypercorn_config(_tls(config, tls_given=(cert, gone)))
     bad = tmp_path / "bad.key"
     bad.write_text("not a key")
     with pytest.raises(RefuseStart, match="the TLS certificate or key cannot be loaded: "):
-        hypercorn_config(_tls(config, tls_cert=cert, tls_key=bad))
+        hypercorn_config(_tls(config, tls_given=(cert, bad)))
 
 
 def _serving_until(monkeypatch, what):
@@ -717,9 +717,4 @@ def test_what_the_file_leaves_out_takes_its_default():
         37373,
         (),
     )
-    assert (c.socket_path, c.tls_cert, c.tls_key, c.cert_names) == (
-        Path("/run/moolakata/sock"),
-        None,
-        None,
-        (),
-    )
+    assert (c.socket_path, c.tls_given, c.cert_names) == (Path("/run/moolakata/sock"), None, ())

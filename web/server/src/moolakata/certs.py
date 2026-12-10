@@ -153,7 +153,8 @@ def own_key_read(srv, use: Use = "link") -> str | None:
         config = srv.config
         if config.mode != "tls":
             raise
-        return _from_file(config.tls_cert or config.tls_dir / "self-signed.crt")
+        given = config.tls_given
+        return _from_file(given[0] if given else config.tls_dir / "self-signed.crt")
 
 
 def _at(guard: net.Guard, address: str) -> str | None:

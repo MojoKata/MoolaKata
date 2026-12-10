@@ -128,7 +128,9 @@ def test_in_tls_mode_with_its_address_unread_the_key_is_read_from_the_certificat
     made = x509.load_pem_x509_certificate(cert.read_bytes())
     server.config = tls
     assert certs.own_key_read(server) == _fingerprint(made)
-    server.config = dataclasses.replace(tls, tls_cert=tmp_path / "gone.crt")
+    server.config = dataclasses.replace(
+        tls, tls_given=(tmp_path / "gone.crt", tmp_path / "gone.key")
+    )
     with pytest.raises(certs.Unread):
         certs.own_key_read(server)
     assert certs.own_key(server) is None

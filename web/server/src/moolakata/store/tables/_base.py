@@ -270,9 +270,10 @@ def creates_of(table) -> Creates:
     how: Seen = table.info["seen"]
     if how.creates is not None:
         return how.creates
+    if how.how == "child":
+        return Via(how.key, how.writes)  # a child's key is its NOT NULL foreign key
     return {
         "root": "anyone",
-        "child": Via(how.key or "", how.writes),
         "share": Via("targetId", "shareable"),
         "per-user": "own",
         "admin": "admin",

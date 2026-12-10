@@ -101,7 +101,7 @@ def get_listener(request: Request, c: Caller = Depends(admin)):
         mode=cfg.mode,
         port=cfg.port,
         trustedProxies=[] if tls else [str(a) for a in cfg.trusted_proxies],
-        certificate=("given" if cfg.tls_cert else "own") if tls else None,
+        certificate=("given" if cfg.tls_given else "own") if tls else None,
     )
 
 

@@ -385,10 +385,10 @@ def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
                     consts["data_path"],
                     consts["backups_path"],
                 )
-                assert (given.tls_cert, given.tls_key) == (
+                assert given.tls_given == (
                     (Path(consts["ssl_cert_path"]), Path(consts["ssl_key_path"]))
                     if certificate
-                    else (None, None)
+                    else None
                 )
         if name == "moolakata-connector":
             # MoolaKata links to the page at its first address, so the install needs one.

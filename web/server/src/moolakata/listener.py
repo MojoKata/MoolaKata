@@ -147,7 +147,7 @@ def renew(config: Config, call: Callable[..., object] | None = None) -> bool:
     a start, and loaded into the running listener, so the next connection gets it with no
     restart. `call` runs the load where the listener runs (its event loop). A certificate
     named in `[tls]` is the admin's to renew."""
-    if config.mode != "tls" or (config.tls_cert and config.tls_key):
+    if config.mode != "tls" or config.tls_given:
         return False
     names = _names(config)
     if _fits(config.tls_dir, names):
@@ -175,8 +175,8 @@ def hypercorn_config(config: Config) -> HypercornConfig:
     hc.errorlog = logging.getLogger("hypercorn.error")
     hc.include_server_header = False
     if config.mode == "tls":
-        if config.tls_cert and config.tls_key:
-            cert, key = config.tls_cert, config.tls_key
+        if config.tls_given:
+            cert, key = config.tls_given
         else:
             cert, key = self_signed(config.tls_dir, _names(config))
         for p in (cert, key):
