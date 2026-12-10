@@ -9,7 +9,7 @@ import signal
 
 from sqlalchemy import delete, select
 
-from . import clock, figures, listener, settings, timezones
+from . import clock, figures, ids, listener, settings, timezones
 from .app import Server, create_app
 from .auth import sessions, signup, users
 from .config import Config, RefuseStart
@@ -325,7 +325,7 @@ def check_restored(server: Server, restored: dict) -> None:
         activity.record(
             s,
             "db.restore-checked",
-            actor=None,
+            actor=ids.SYSTEM,
             for_admins=True,
             detail={
                 "receipts": len(unopened),
@@ -347,7 +347,7 @@ def record_reencryption(server: Server) -> None:
         activity.record(
             s,
             "keys.reencrypted",
-            actor=None,
+            actor=ids.SYSTEM,
             for_admins=True,
             detail={
                 "why": done.get("why"),
@@ -386,8 +386,8 @@ def take_host_events(server: Server) -> set[str]:
             entry = activity.record(
                 s,
                 str(e.get("kind", "host")),
-                actor=None,
-                via="host",
+                actor=ids.SYSTEM,
+                via=activity.HOST,
                 for_admins=True,
                 detail={**(e.get("detail") or {}), "at": e.get("at")},
             )
@@ -469,7 +469,7 @@ async def _serve(server: Server, seed: bool) -> None:
         activity.record(
             s,
             "key.unlocked",
-            actor=None,
+            actor=ids.SYSTEM,
             for_admins=True,
             detail={"fingerprint": master.fingerprint(server.store.keys.master_id)},
         )

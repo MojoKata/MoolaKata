@@ -11,9 +11,10 @@ from email.policy import HTTP
 
 from fastapi import Request
 
-from .. import activity, clock, parsing, receipts, settings
+from .. import activity, clock, ids, parsing, receipts, settings
 from ..importers import csvfile, ofx, statements
 from ..importers.parsed import ReadError
+from ..store import scoping
 from ..store.entities.accounts import Account, Import
 from ..store.entities.connector import Connection
 from ..store.repos import ledger as repo
@@ -83,6 +84,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     # refused (S2.8), as an upload read in the background is.
     try:
         with srv.db.tx(unscoped="connector.files: post") as s:
+            scoping.act_for(s, c.ownerId)
             account = s.get(Account, a.id)
             applied = repo.apply_import(
                 s, account, c.ownerId, parsed, name, hashlib.sha256(data).hexdigest()
@@ -164,8 +166,6 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
         from ..receipts import reading
 
         reading.kept_unread(s, r, lines, "text")
-        from .. import ids
-
         s.add(
             Import(
                 id=ids.new_id("Imprt"),
@@ -184,14 +184,15 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
 
 
 def _record(s, c: Connection, a: Account, what: str, detail: dict) -> None:
-    """Activity: *by MoolaKata Connector, Jane's Schwab login* (S18.8)."""
+    """Activity: *Jane, via MoolaKata Connector (Jane's Schwab login)*: a Connection acts as the
+    user who made it (S18.8, S10.8)."""
     activity.record(
         s,
         f"import.{what}",
-        actor=None,
+        actor=c.ownerId,
         subject_kind="account",
         subject_id=a.id,
         owner=c.ownerId,
-        via=f"{VIA}, {c.label}",
+        via=f"{VIA} ({c.label})",
         detail={**detail, "connection": c.label, "at": clock.now().isoformat()},
     )

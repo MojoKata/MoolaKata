@@ -6,6 +6,7 @@ import datetime as dt
 import pytest
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.links import keys, routes, signing
 from moolakata.store.entities.links import Link
 
@@ -30,12 +31,14 @@ def _link(
     `until`, the end of its pause."""
     with srv.db.tx(unscoped="test") as s:
         row = Link(
+            createdById=SYSTEM,
             id=ids.new_id("Link"),
             state=state,
             role="inviter",
             address="https://peer.test",
             peerKey=keys.b64(peer),
             deletedAt=dt.datetime(2026, 3, 1, tzinfo=dt.UTC) if deleted else None,
+            deletedById=SYSTEM if deleted else None,
             pausedUntil=until,
         )
         s.add(row)

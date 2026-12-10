@@ -8,6 +8,7 @@ from background import BACKGROUND, OTHER, WRONG, write_labels
 from test_store import new_user
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.store import scoping
 
 
@@ -36,7 +37,7 @@ def test_a_background_write_of_a_field_a_draft_is_saved_against_is_caught(db):
     background.install()
     with db.tx(unscoped="test") as s:
         u = new_user(s)
-        cat = Category(id=ids.new_id("Cat"), name="Coffee", kind="expense")
+        cat = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Coffee", kind="expense")
         book = TaxBook(id=ids.new_id("TaxBk"), ownerId=u.id, year=2025)
         s.add_all([cat, book])
         s.flush()
@@ -47,7 +48,7 @@ def test_a_background_write_of_a_field_a_draft_is_saved_against_is_caught(db):
         s.get(Category, cat.id).name = "Cafés"
         s.get(Filing, f.id).filedGains = "{}"
         s.get(User, u.id).displayName = "Jane Doe"
-        tea = Category(id=ids.new_id("Cat"), name="Tea", kind="expense")
+        tea = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Tea", kind="expense")
         s.add(tea)
     assert _taken() == [("prices.refresh: refresh", "Category", "name")]
     with db.tx(unscoped="prices.refresh: refresh") as s:

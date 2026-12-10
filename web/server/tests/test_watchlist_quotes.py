@@ -16,6 +16,7 @@ from conftest import make_user
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.prices import quotes
 from moolakata.prices.base import SOURCES, Intraday, Ref, SourceError, TickerSource, register
 from moolakata.prices.cboe import Cboe
@@ -724,7 +725,13 @@ def enable(server, name, cls_order=1):
     with server.db.tx(unscoped="test") as s:
         prefs = {c: cls_order for c in ("equity", "etf", "crypto")}
         s.add(
-            PriceSource(id=ids.new_id("Src"), name=name, enabled=True, preference=json.dumps(prefs))
+            PriceSource(
+                createdById=SYSTEM,
+                id=ids.new_id("Src"),
+                name=name,
+                enabled=True,
+                preference=json.dumps(prefs),
+            )
         )
 
 
@@ -806,7 +813,7 @@ def test_no_source_that_quotes_with_no_key_means_no_quote(market):
     server = market
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        s.add(PriceSource(id=ids.new_id("Src"), name="tiingo", enabled=True))
+        s.add(PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True))
     watch(server, jane, "AAPL")
     assert quotes.refresh(server) == {"quoted": 0, "removed": 0}
     assert kept(server) == {}
@@ -826,7 +833,7 @@ def test_only_a_source_that_quotes_with_a_delay_and_no_key_is_asked_through_the_
         name, label, needs_key, quote_delay = "keyed-quotes-test", "Keyed quotes", True, 0
 
     def source(name):
-        return PriceSource(id=ids.new_id("Src"), name=name, enabled=True)
+        return PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name=name, enabled=True)
 
     register(Closes)
     register(KeyedQuotes)
@@ -848,8 +855,8 @@ def test_only_a_live_users_watch_of_a_live_instrument_is_quoted(market):
     with server.db.read(unscoped="test") as s:
         assert set(quotes.watched(s)[aapl]) == {jane.id, bart.id}
     with server.db.tx(unscoped="test") as s:
-        s.get(User, bart.id).mark_deleted(None)
-        s.get(Instrument, gone).mark_deleted(None)
+        s.get(User, bart.id).mark_deleted(SYSTEM)
+        s.get(Instrument, gone).mark_deleted(SYSTEM)
     with server.db.read(unscoped="test") as s:
         assert quotes.watched(s) == {aapl: {jane.id}}
 

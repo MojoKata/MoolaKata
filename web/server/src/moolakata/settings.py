@@ -400,7 +400,7 @@ def saved(s: Session, key: str) -> bool:
     )
 
 
-def put(s: Session, key: str, value: Any, by: str | None) -> Any:
+def put(s: Session, key: str, value: Any, by: str) -> Any:
     value = coerce(key, value)
     row = row_of(s, key)
     text = json.dumps(value, sort_keys=True)

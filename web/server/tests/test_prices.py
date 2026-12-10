@@ -9,6 +9,7 @@ from edits import change, create, make, remove, saved
 from sqlalchemy import func, select
 
 from moolakata import clock, figures, ids, valuation
+from moolakata.ids import SYSTEM
 from moolakata.ledger.types import investing
 from moolakata.prices import SOURCES, SourceError, TickerSource, register
 from moolakata.prices import refresh as pricing
@@ -139,6 +140,7 @@ def _book(server, user):
         from moolakata.store.entities.accounts import Lot, Transaction
 
         t = Transaction(
+            createdById=SYSTEM,
             id=ids.new_id("Txn"),
             accountId=a.id,
             date=TODAY - dt.timedelta(days=20),
@@ -168,7 +170,11 @@ def _source(server, name, pref):
     with server.db.tx(unscoped="test") as s:
         s.add(
             PriceSource(
-                id=ids.new_id("Src"), name=name, enabled=True, preference=json.dumps({"etf": pref})
+                createdById=SYSTEM,
+                id=ids.new_id("Src"),
+                name=name,
+                enabled=True,
+                preference=json.dumps({"etf": pref}),
             )
         )
 
@@ -228,6 +234,7 @@ def test_only_what_is_held_is_priced(server):
     with server.db.tx(unscoped="test") as s:
         s.add(
             Transaction(
+                createdById=SYSTEM,
                 id=ids.new_id("Txn"),
                 accountId=account_id,
                 date=TODAY - dt.timedelta(days=2),
@@ -468,7 +475,8 @@ def test_a_days_price_is_its_ranges_last_point_and_never_another_users(server):
                 ids_[shape] = inst.id
                 for who, base in (("jane", 100), ("mallory", 7)):
                     day0 = first - dt.timedelta(days=20)
-                    s.add(Transaction(id=ids.new_id("Txn"), accountId=accts[who], date=day0,
+                    s.add(Transaction(createdById=SYSTEM,
+                                      id=ids.new_id("Txn"), accountId=accts[who], date=day0,
                                       kind="buy", amount=-D(base), instrumentId=inst.id,
                                       quantity=D(1), price=D(base)))  # fmt: skip
                     s.flush()
@@ -604,22 +612,26 @@ class Rows:
     def account(self, deleted=False):
         gone = MONDAY if deleted else None
         return self.add(Account(id=ids.new_id("Acct"), ownerId=self.owner, name="B",
-                                type="brokerage", deletedAt=gone))  # fmt: skip
+                                type="brokerage", deletedAt=gone,
+                                deletedById=SYSTEM if gone is not None else None))  # fmt: skip
 
     def inst(self, symbol, cls="equity", deleted=False):
         from moolakata.store.entities.accounts import Instrument
 
         return self.add(Instrument(id=ids.new_id("Instr"), symbol=symbol, instrumentClass=cls,
-                                   deletedAt=MONDAY if deleted else None))  # fmt: skip
+                                   deletedAt=MONDAY if deleted else None,
+                                   deletedById=SYSTEM if deleted else None))  # fmt: skip
 
     def txn(self, acct, inst, day, kind="buy", deleted=False, price=D(10)):
         from moolakata.store.entities.accounts import Lot, Transaction
 
         buy = kind == "buy"
-        t = self.add(Transaction(id=ids.new_id("Txn"), accountId=acct.id, date=day, kind=kind,
+        t = self.add(Transaction(createdById=SYSTEM,
+                                 id=ids.new_id("Txn"), accountId=acct.id, date=day, kind=kind,
                                  amount=D("-10.00") if buy else D("1.00"), instrumentId=inst.id,
                                  quantity=D(1) if buy else None, price=price if buy else None,
-                                 deletedAt=MONDAY if deleted else None))  # fmt: skip
+                                 deletedAt=MONDAY if deleted else None,
+                                 deletedById=SYSTEM if deleted else None))  # fmt: skip
         if buy:
             self.add(Lot(id=ids.new_id("Lot"), accountId=acct.id, instrumentId=inst.id,
                          transactionId=t.id, acquiredOn=day, quantity=D(1),
@@ -631,12 +643,14 @@ class Rows:
 
         return self.add(Holding(id=ids.new_id("Hold"), accountId=acct.id, instrumentId=inst.id,
                                 asOf=day, quantity=D(1), marketValue=D(10),
-                                deletedAt=MONDAY if deleted else None))  # fmt: skip
+                                deletedAt=MONDAY if deleted else None,
+                                deletedById=SYSTEM if deleted else None))  # fmt: skip
 
     def price(self, inst, day, close=10, source="recorder-test", deleted=False):
         return self.add(Price(id=ids.new_id("Price"), instrumentId=inst.id, date=day,
                               close=D(close), source=source, fetchedAt=MONDAY,
-                              deletedAt=MONDAY if deleted else None))  # fmt: skip
+                              deletedAt=MONDAY if deleted else None,
+                              deletedById=SYSTEM if deleted else None))  # fmt: skip
 
     def typed(self, inst, day, close=10):
         from moolakata.store.entities.prices import TypedPrice
@@ -652,20 +666,25 @@ class Rows:
                                        underlyingId=under.id, right="put", strike=D(50),
                                        expiry=expiry, root=root,
                                        deliverable=deliverable if parts else None,
-                                       deletedAt=MONDAY if deleted else None))  # fmt: skip
+                                       deletedAt=MONDAY if deleted else None,
+                                       deletedById=SYSTEM if deleted else None))  # fmt: skip
 
     def item(self, acct, metal, day, valuation="spot", deleted=False):
         from moolakata.store.entities.assets import Item
 
-        return self.add(Item(id=ids.new_id("Item"), accountId=acct.id, name=metal,
+        return self.add(Item(createdById=SYSTEM,
+                             id=ids.new_id("Item"), accountId=acct.id, name=metal,
                              acquiredOn=day, costBasis=D(100), valuation=valuation, metal=metal,
                              unitWeight=D(1), weightUnit="ozt", purity=D("0.9999"),
-                             deletedAt=MONDAY if deleted else None))  # fmt: skip
+                             deletedAt=MONDAY if deleted else None,
+                             deletedById=SYSTEM if deleted else None))  # fmt: skip
 
     def source(self, name, preference=None, enabled=True, deleted=False, **kw):
         return self.add(PriceSource(id=ids.new_id("Src"), name=name, enabled=enabled,
                                     preference=json.dumps(preference or {}),
-                                    deletedAt=MONDAY if deleted else None, **kw))  # fmt: skip
+                                    deletedAt=MONDAY if deleted else None,
+                                    deletedById=SYSTEM if deleted else None,
+                                    **{"createdById": SYSTEM, **kw}))  # fmt: skip
 
 
 def test_a_days_close_is_the_latest_live_one_and_says_how_old_it_is(server, monday):
@@ -1012,7 +1031,7 @@ def test_a_source_is_built_with_its_key_its_client_and_its_tasks_limits(server, 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
         keyed, plain = r.source("keyed-test"), r.source("recorder-test")
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k-123", None)
+        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k-123", SYSTEM)
     built = pricing.build(server, plain, None)
     assert built.key is None and built.client is None
     built.wait()
@@ -1045,7 +1064,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
         idle = r.source("idle-test")  # serves nothing held: never run
         keyed = r.source("keyed-test", {"etf": 1})
         rec = r.source("recorder-test")
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", None)
+        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", SYSTEM)
         acct = r.account()
         e0, e1, e2, e3, e4 = (r.inst(f"E{k}") for k in range(5))
         for e in (e0, e1, e2, e3):
@@ -1202,7 +1221,7 @@ def test_a_symbol_is_unknown_only_once_every_source_serving_it_was_asked_and_kne
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
         keyed = r.source("keyed-test", {"etf": 1})
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", None)
+        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", SYSTEM)
         r.source("recorder-test", {"etf": 3})  # knows no close of anything
         acct = r.account()
         for symbol, cls in (("E0", "etf"), ("E1", "etf"), ("EQ", "equity")):
@@ -1303,7 +1322,7 @@ def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_ke
                             lastError="Recorder answered HTTP 500")  # fmt: skip
         keyed = r.source("keyed-test", createdAt=MONDAY - 2 * day)
         tiingo = r.source("tiingo", createdAt=MONDAY - 4 * day)
-        for src, by in ((keyed, r.owner), (tiingo, None)):
+        for src, by in ((keyed, r.owner), (tiingo, SYSTEM)):
             secret_repo.put(s, server.keys.secrets, "PriceSource", src.id, "apiKey", "k", by)
     view = sign_in(server, "admin", ADMIN_PW).get("/ui/api/price-sources").json()
     fields = ("id", "enabled", "preference", "key", "lastRunAt", "lastOkAt", "lastError")
@@ -1311,7 +1330,7 @@ def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_ke
     never = {"lastRunAt": None, "lastOkAt": None, "lastError": None}
     assert shown == [
         {"id": tiingo.id, "enabled": True, "preference": {},
-         "key": {"setAt": at(MONDAY), "setBy": None}, **never},
+         "key": {"setAt": at(MONDAY), "setBy": "System"}, **never},
         {"id": recorder.id, "enabled": True, "preference": {"equity": 2, "etf": 1}, "key": None,
          "lastRunAt": at(MONDAY), "lastOkAt": at(MONDAY - day),
          "lastError": "Recorder answered HTTP 500"},
@@ -1349,11 +1368,11 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
         r = Rows(s)
         for name in ("keyed-test", "dev-hosted-test", "idle-test"):
             r.source(name)
-        r.add(Link(id=ids.new_id("Link"), state="active", role="inviter",
+        r.add(Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter",
                    address="https://peer.test:37375"))  # fmt: skip
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
-        settings.put(s, "linkAddress", "https://link.test", None)
-        settings.put(s, "connectorAddress", "https://money.lan:37373", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
+        settings.put(s, "linkAddress", "https://link.test", SYSTEM)
+        settings.put(s, "connectorAddress", "https://money.lan:37373", SYSTEM)
     reached = {"keyed.test", "smtp.home.lan", "peer.test", "link.test", "money.lan"}
     apply_egress(server)
     assert server.guard.snapshot() == (
@@ -1383,7 +1402,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
         keyed = r.source("keyed-test", {"etf": 1})
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", None)
+        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", SYSTEM)
         acct = r.account()
         etfs = [r.inst(f"E{k}", "etf") for k in range(3)]
         for e in etfs:

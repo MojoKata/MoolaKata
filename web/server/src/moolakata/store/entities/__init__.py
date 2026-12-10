@@ -22,7 +22,7 @@ class SoftDeleted:
     def deleted(self) -> bool:
         return self.deletedAt is not None
 
-    def mark_deleted(self, by: str | None, at: dt.datetime | None = None) -> None:
+    def mark_deleted(self, by: str, at: dt.datetime | None = None) -> None:
         self.deletedAt = at or _now()
         self.deletedById = by
 

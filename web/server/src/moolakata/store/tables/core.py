@@ -11,7 +11,7 @@ Setting = record(
     "Setng",
     Column("key", Text, nullable=False),
     Column("value", Text, nullable=False),
-    Column("updatedById", Text, ForeignKey("User.id")),
+    Column("updatedById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.admin(),
 )
 unique_live(Setting, "key")
@@ -26,7 +26,7 @@ Secret = exception(
     Column("nonce", LargeBinary, nullable=False),
     Column("wrappedKey", LargeBinary, nullable=False),
     Column("setAt", UtcTimestamp, nullable=False),
-    Column("setById", Text, ForeignKey("User.id")),
+    Column("setById", Text, ForeignKey("User.id"), nullable=False),
     UniqueConstraint("recordType", "recordId", "field"),
     prefix="Secr",
     seen=Seen.server(),

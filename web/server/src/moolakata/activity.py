@@ -8,12 +8,15 @@ from sqlalchemy.orm import Session
 from . import ids
 from .store.entities.core import Activity
 
+# What a host command's entry is done through: System acts, at the host's terminal (S10.8).
+HOST = "the host"
+
 
 def record(
     s: Session,
     kind: str,
     *,
-    actor: str | None,
+    actor: str,
     subject_kind: str | None = None,
     subject_id: str | None = None,
     owner: str | None = None,

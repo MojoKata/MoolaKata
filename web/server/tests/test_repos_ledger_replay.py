@@ -8,6 +8,7 @@ from decimal import Decimal as D
 import pytest
 
 from moolakata import ids, washes
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Holding, Lot, LotPick, Transaction
 from moolakata.store.repos import ledger
 
@@ -26,7 +27,8 @@ def _account(s, uid: str, name: str, type_: str = "brokerage", method: str = "fi
 
 
 def _txn(s, a: Account, day: dt.date, kind: str, amount, inst, qty) -> Transaction:
-    t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
+    t = Transaction(createdById=SYSTEM,
+                    id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
                     instrumentId=inst.id, quantity=D(qty))  # fmt: skip
     s.add(t)
     s.flush()

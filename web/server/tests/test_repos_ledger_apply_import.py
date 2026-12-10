@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, Position, Row, Security
 from moolakata.options import contract_of
 from moolakata.store.entities.accounts import (
@@ -66,7 +67,7 @@ def _apply(s, uid, a, *rows, fmt="ofx", securities=(), positions=(), balances=()
 def _txn(s, a: Account, amount, *, deleted_by=None, day=DAY, **kw) -> Transaction:
     """A row typed by hand, deleted by its owner when `deleted_by` is given."""
     t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kw.pop("kind", "fee"),
-                    amount=D(amount), **kw)  # fmt: skip
+                    amount=D(amount), **{"createdById": SYSTEM, **kw})  # fmt: skip
     if deleted_by:
         t.mark_deleted(deleted_by)
     s.add(t)

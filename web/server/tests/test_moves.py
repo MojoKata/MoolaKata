@@ -11,6 +11,7 @@ from test_reserves import landed, reserves_on
 from test_save import made_at
 
 from moolakata import clock
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category
 
 T0 = dt.datetime(2026, 10, 20, 15, 0, tzinfo=dt.UTC)
@@ -214,7 +215,7 @@ def test_a_move_whose_category_is_gone_still_shows_in_its_month(server, frozen):
     r = move(c, b, month="2026-10-01", fromCategoryId=fun, toCategoryId=food, amount="40.00")
     assert r.status_code == 200, r.text
     with server.db.tx(unscoped="test: a category gone though a move names it") as s:
-        s.get(Category, fun).mark_deleted(None)
+        s.get(Category, fun).mark_deleted(SYSTEM)
     moves = month(c, b, "2026-10")["moves"]
     assert [(m["id"], m["fromCategoryId"], m["toLabel"]) for m in moves] == [
         (r.json()["id"], fun, "Food")

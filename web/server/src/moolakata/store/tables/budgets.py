@@ -90,7 +90,7 @@ BudgetReview = record(
     "BdgRv",
     Column("budgetId", Text, ForeignKey("Budget.id", ondelete="CASCADE"), nullable=False),
     Column("month", Day, nullable=False),
-    Column("reviewedById", Text, ForeignKey("User.id")),
+    Column("reviewedById", Text, ForeignKey("User.id"), nullable=False),
     CheckConstraint("strftime('%d', month) = '01'", name="month"),
     seen=Seen.child("budgetId"),
 )
@@ -133,7 +133,7 @@ BudgetMove = record(
     Column("transactionId", Text, ForeignKey("Transaction.id", ondelete="CASCADE")),
     # In an envelope budget, a card whose payment line the move puts money into (S7.13.2).
     Column("cardId", Text, ForeignKey("Account.id")),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     CheckConstraint("amount > 0", name="amount"),
     CheckConstraint("strftime('%d', month) = '01'", name="month"),
     CheckConstraint(

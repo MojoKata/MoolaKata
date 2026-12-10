@@ -25,6 +25,7 @@ from moolakata.budgets.reserves import (
     net_moves,
     reserve,
 )
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Split, Transaction
 from moolakata.store.entities.budgets import BudgetAccount, BudgetLeaveOut, BudgetLine, BudgetMove
 
@@ -329,10 +330,11 @@ def test_a_budgets_moves_are_its_own_and_never_a_deleted_one(unscoped):
     b, other = _budget(s, owner), _budget(s, owner)
 
     def move(budget, gone=False):
-        m = BudgetMove(id=ids.new_id("BdgMv"), budgetId=budget.id, month=dt.date(2026, 10, 1),
+        m = BudgetMove(createdById=SYSTEM,
+                       id=ids.new_id("BdgMv"), budgetId=budget.id, month=dt.date(2026, 10, 1),
                        amount=Decimal(40), toCategoryId=groceries)  # fmt: skip
         if gone:
-            m.mark_deleted(None)
+            m.mark_deleted(SYSTEM)
         s.add(m)
         return m
 
@@ -438,10 +440,11 @@ def test_each_part_is_a_reserves_by_its_line_else_landed_when_money_in_else_the_
 
 def _in(s, account, amount, day, payee, kind, category=None, parts=(), gone=False):
     """A transaction in `account`, `parts` its splits (category id, amount); `gone` deletes it."""
-    t = Transaction(id=ids.new_id("Txn"), accountId=account, date=day, kind=kind,
+    t = Transaction(createdById=SYSTEM,
+                    id=ids.new_id("Txn"), accountId=account, date=day, kind=kind,
                     amount=Decimal(amount), payee=payee, categoryId=category)  # fmt: skip
     if gone:
-        t.mark_deleted(None)
+        t.mark_deleted(SYSTEM)
     s.add(t)
     s.flush()  # the transaction before its parts, which name it
     for cat, part in parts:
@@ -462,7 +465,8 @@ def _moved(s, frm, to, amount, day):
 
 def _given(b, month_, txn, amount, to=None):
     """Landed money given to a reserve's category (`to`), or kept as the account's own."""
-    return BudgetMove(id=ids.new_id("BdgMv"), budgetId=b.id, month=month_, amount=Decimal(amount),
+    return BudgetMove(createdById=SYSTEM,
+                      id=ids.new_id("BdgMv"), budgetId=b.id, month=month_, amount=Decimal(amount),
                       toCategoryId=to, transactionId=txn.id)  # fmt: skip
 
 
@@ -498,7 +502,7 @@ def test_each_account_reserves_are_held_in_counts_its_transactions_to_the_months
     w, b = _reserves_world(s, owner)
     repair, ef = w.cat["transport.maintenance"], w.cat["savings.emergency"]
     s.get(Account, w.Savings).withdrawalsAMonth = 6
-    s.get(Account, w.Wallet).mark_deleted(None)
+    s.get(Account, w.Wallet).mark_deleted(SYSTEM)
     dec = dt.date(2026, 12, 1)
     every = [
         _line(b, w.cat["housing.rent"], 50, 1000, w.Wallet),  # held in a deleted account
@@ -658,7 +662,7 @@ def test_each_transactions_parts_are_read_once_however_many_are_asked_never_a_de
                 parts=((repair, "10.00"), (groceries, "20.00")))  # fmt: skip
     gone = Split(id=ids.new_id("Split"), transactionId=first.id, categoryId=repair,
                  amount=Decimal(5))  # fmt: skip
-    gone.mark_deleted(None)
+    gone.mark_deleted(SYSTEM)
     s.add(gone)
     late = _in(s, w.Savings, "7.00", day, "Refund", "deposit", parts=((repair, "7.00"),))
     whole = _in(s, w.Savings, "4.00", day, "Interest", "interest")

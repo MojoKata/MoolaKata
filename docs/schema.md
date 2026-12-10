@@ -94,6 +94,16 @@ answers keep the API's camelCase fields.
   with the table's prefix. The server accepts it only in exactly this form, with the prefix of
   the table it goes in, a time within a day of the server's clock, and not already taken
   (requirements S13.8.11.2); `createdAt` is the server's time. Every other ID is made by the server.
+- **System's ID** is the `User` prefix followed by 26 zeros, `User_00000000000000000000000000`:
+  it fits the form, and sorts before every other user. Every database has the System user from
+  its making (requirements S10.1.10).
+- **Who did it.** A column that names who did something (a key to a user ending in `ById`, such
+  as `createdById`, `deletedById` and `linkedById`, an Activity entry's `actorId`, and a
+  person's `ownerId`) always names a user: System for what the server does on its own, and the
+  user a connector or an access token acts for (requirements S10.1.10). One set with its record
+  is `NOT NULL`; one of an event (`deletedById`, `confirmedById`, `endedById`, …) is set
+  exactly when the event's time is (`deletedAt`, `confirmedAt`, `endedAt`), by a `CHECK`. No
+  reader treats one as empty.
 - **IDs reveal when a row was created.** File names and anything else visible on disk,
   such as receipt files, a linked copy's files (requirements S11.9) and a wallet account's
   Bitcoin node wallet (`Account.bitcoinNodeWallet`, S1.6.2.3), use separate random names and never
@@ -203,7 +213,7 @@ and each prefix is unique.
 | TxDoc  | TaxDocument      | A tax document received (W-2, 1099) or filed (a return, a notice), with its file.                     |
 | Txn    | Transaction      | One dated movement in an account.                                                                     |
 | TyPrc  | TypedPrice       | A price a user typed for an instrument on a day: it values their own accounts only.                   |
-| User   | User             | A person who signs in here, or a user of a linked server (with `linkId`).                             |
+| User   | User             | A person who signs in here, a user of a linked server (with `linkId`), or System, the server's own.   |
 | UsrTz  | UserTimeZone     | A time zone in effect for a user from a date: their bitcoin is dated in the one in effect then.       |
 | Valtn  | ItemValuation    | A dated value of an item, with its source.                                                            |
 | WAddr  | WalletAddress    | An address a bitcoin wallet watches, typed or derived from its key; worked out again.                 |
@@ -223,12 +233,12 @@ Records are never removed from the database: they are marked deleted. The except
    |---------------|-----------|----------------------------------------------------------|
    | `deleted`     | boolean   | the record itself was deleted: `deletedAt IS NOT NULL`   |
    | `deletedAt`   | timestamp | when; null while the record is not deleted               |
-   | `deletedById` | `User` FK | who; null when the server deleted it (a sync, a job)     |
+   | `deletedById` | `User` FK | who; System when the server deleted it (a sync, a job)   |
 
    `deletedAt` is the fact; `deleted` is a virtual generated column computed from it, so the
    two can't disagree and nothing writes `deleted`. It is there for reading: the
    `<Table>Effective` views and the partial unique indexes (§4.3) use it. A `CHECK` keeps
-   `deletedById` null while `deletedAt` is. Restoring a record clears `deletedAt` and
+   `deletedById` set exactly while `deletedAt` is (§2). Restoring a record clears `deletedAt` and
    `deletedById`. Re-adding a row that a many-to-many table already holds as deleted restores
    it. A copy of rows between tables names its columns and leaves `deleted` out, since a
    generated column takes no value.
@@ -280,7 +290,9 @@ A test fails when:
    twice, or §3 is not sorted by prefix;
 3. a table with an `id` lacks the `WITHOUT ROWID` option or the ID's `CHECK` constraint.
 4. a table outside the exceptions of §4.4 lacks the fields of §4.1 or their `CHECK`, or its
-   `<Table>Effective` view is missing or does not match its cascading foreign keys;
+   `<Table>Effective` view is missing or does not match its cascading foreign keys; or a
+   column naming who did something may be empty: neither `NOT NULL` nor set with its time
+   (§2);
 5. a table doesn't say how it is seen (§7), a child's key is not a `NOT NULL` foreign key to
    a table with an access view, a table needing an access view has none or one that differs
    from what its declaration makes now, or an access view lacks the seven columns of §7.2.

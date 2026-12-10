@@ -97,7 +97,7 @@ export function ConnectorSection() {
               <div
                 class="list-item"><span class="grow dim">Confirmed</span>${fmt.moment(
                   v.confirmedAt,
-                )}${v.confirmedBy ? ` by ${v.confirmedBy}` : ''}</div>
+                )} by ${v.confirmedBy}</div>
             `
             : html`<${Attention} icon=${html`<${Icon} name="alert" />`} actions=${html`
               <button
@@ -124,9 +124,9 @@ export function ConnectorSection() {
           <div class="list-item"><span class="grow dim">Last report</span>${v.lastReportAt
             ? html`${ago(v.lastReportAt)}${
               v.pairedAt
-                ? html`${' '}<span class="small dim">· paired ${fmt.moment(v.pairedAt)}${
-                  v.pairedBy ? ` by ${v.pairedBy}` : ''
-                }</span>`
+                ? html`${' '}<span class="small dim">· paired ${
+                  fmt.moment(v.pairedAt)
+                } by ${v.pairedBy}</span>`
                 : null
             }`
             : 'never'}</div>

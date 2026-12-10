@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from moolakata import net
 from moolakata.app import Server, create_app
 from moolakata.config import Config
+from moolakata.ids import SYSTEM
 from moolakata.keys import master
 from moolakata.store.maintenance import open_store
 from moolakata.store.repos.ledger import ensure_categories
@@ -118,7 +119,7 @@ def admin_of(srv: Server, base: str) -> TestClient:
     from moolakata.ui.prices import apply_egress
 
     with srv.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", base, None)
+        settings.put(s, "publicUrl", base, SYSTEM)
     apply_egress(srv)  # as Settings does on a change: its own address may be read (S13.5)
     c = TestClient(
         create_app(srv), base_url=base, headers={"Origin": base}, client=("127.0.0.1", 50000)

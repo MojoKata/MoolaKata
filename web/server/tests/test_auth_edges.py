@@ -18,6 +18,7 @@ from moolakata.auth import passwords, sessions, signup
 from moolakata.auth import users as accounts
 from moolakata.auth.tokens import digest, new_token
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.education import Person
 from moolakata.store.entities.users import SignupRequest, User, UserGroup
@@ -675,13 +676,13 @@ def test_sign_up_is_open_only_on_and_ready_and_names_its_domains_only_then(serve
     """S10.1.4: on, with SMTP and the public URL its links are built from, or in dev mode,
     which writes its emails to the folder; its domains only while it is open."""
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "signupDomains", ["shaw.family"], None)
+        settings.put(s, "signupDomains", ["shaw.family"], SYSTEM)
         assert signup.open_to(s, dev=True) == (False, []), "off"
-        settings.put(s, "signupEnabled", True, None)
+        settings.put(s, "signupEnabled", True, SYSTEM)
         assert signup.open_to(s, dev=True) == (True, ["shaw.family"])
-        settings.put(s, "smtpHost", "mail.home.lan", None)
+        settings.put(s, "smtpHost", "mail.home.lan", SYSTEM)
         assert signup.open_to(s, dev=False) == (False, []), "no public URL"
-        settings.put(s, "publicUrl", "https://mk.home.lan", None)
+        settings.put(s, "publicUrl", "https://mk.home.lan", SYSTEM)
         assert signup.open_to(s, dev=False) == (True, ["shaw.family"])
 
 
@@ -689,7 +690,7 @@ def test_a_sign_up_while_it_is_closed_is_refused_and_dev_mode_needs_no_mail(serv
     """S10.1.4: a request while sign-up is closed is refused with the words the person sees;
     in dev mode it is open without SMTP, so the request gets its domains."""
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "signupDomains", ["shaw.family"], None)
+        settings.put(s, "signupDomains", ["shaw.family"], SYSTEM)
         with pytest.raises(Problem) as closed:
             signup.must_be_open(s, dev=True)
         assert (closed.value.status, closed.value.code, closed.value.detail) == (
@@ -697,7 +698,7 @@ def test_a_sign_up_while_it_is_closed_is_refused_and_dev_mode_needs_no_mail(serv
             "signup-off",
             "Sign-up is not open on this server.",
         )
-        settings.put(s, "signupEnabled", True, None)
+        settings.put(s, "signupEnabled", True, SYSTEM)
         assert signup.must_be_open(s, dev=True) == ["shaw.family"]
 
 
@@ -712,6 +713,7 @@ def _request(s, email: str, status: str, confirm_by: dt.datetime, deleted=False)
         status=status,
         confirmBy=confirm_by,
         deletedAt=T0 if deleted else None,
+        deletedById=SYSTEM if deleted else None,
     )
     s.add(req)
     s.flush()
@@ -793,8 +795,8 @@ def test_a_sign_up_refuses_each_field_at_its_own_with_the_words_shown(server, fi
     """S10.1.4, R3.7: every refusal at once, each at its field; a blank username is refused,
     never read as another, and the domains are named as Settings has them."""
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "signupEnabled", True, None)
-        settings.put(s, "signupDomains", ["shaw.family", "home.lan"], None)
+        settings.put(s, "signupEnabled", True, SYSTEM)
+        settings.put(s, "signupDomains", ["shaw.family", "home.lan"], SYSTEM)
         with pytest.raises(Problem) as refused:
             _sign_up(s, dev_services(server), **fields)
     assert refused.value.status == 422
@@ -806,8 +808,8 @@ def test_a_sign_up_mails_its_link_once_while_its_request_waits(server, frozen):
     name; asking again while that request waits is answered the same and sends nothing."""
     svc = dev_services(server)
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "signupEnabled", True, None)
-        settings.put(s, "householdName", "Shaw", None)
+        settings.put(s, "signupEnabled", True, SYSTEM)
+        settings.put(s, "householdName", "Shaw", SYSTEM)
         _sign_up(s, svc)
     with server.db.tx(unscoped="test") as s:
         _sign_up(s, svc, email=" Erin@Shaw.Family ")
@@ -884,7 +886,7 @@ def test_a_sign_up_link_confirms_its_address_once_and_tells_the_admins(server, f
         (a,) = s.scalars(select(Activity).where(Activity.kind == "signup.requested")).all()
         assert (a.kind, a.actorId, a.forAdmins, json.loads(a.detail)) == (
             "signup.requested",
-            None,
+            SYSTEM,  # no user asked: the person isn't one yet (S10.1.10.1)
             True,
             {"name": "Erin Shaw"},
         )
@@ -1038,7 +1040,7 @@ def test_a_rejected_request_tells_the_admins_and_the_person_in_the_households_na
     """S10.1.4.2: the request is decided now by the admin; the activity, the admins' alone,
     names who asked; the email says the household's MoolaKata did not approve it."""
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "householdName", "Shaw", None)
+        settings.put(s, "householdName", "Shaw", SYSTEM)
         by = _deciding(s)
         req = _request(s, "erin@shaw.family", "waiting", T0)
         signup.reject(s, dev_services(server), by, req.id)

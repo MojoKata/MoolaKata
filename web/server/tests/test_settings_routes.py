@@ -5,6 +5,7 @@ from conftest import make_user, sign_in
 from edits import remove, save_settings
 from test_save import create, new, post
 
+from moolakata.ids import SYSTEM
 from moolakata.keys import master
 
 
@@ -100,7 +101,7 @@ def test_a_password_settings_row_holds_no_copy_of_it(server, admin_client):
     row = _row(server, "smtpPassword")
     assert row.value == "null"
     assert not any("app password" in str(v) for v in vars(row).values())
-    held = Setting(id=row.id, key="smtpPassword", value='"app password"')
+    held = Setting(updatedById=SYSTEM, id=row.id, key="smtpPassword", value='"app password"')
     assert settings_ui._setting_current(None, held) == {"key": "smtpPassword", "value": None}
 
 
@@ -336,8 +337,8 @@ def test_a_sign_in_over_none_saved_before_lets_other_settings_save(server, admin
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpSecurity", "none", None)
-        settings.put(s, "smtpUsername", "money@home.lan", None)
+        settings.put(s, "smtpSecurity", "none", SYSTEM)
+        settings.put(s, "smtpUsername", "money@home.lan", SYSTEM)
     assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
     e = _error(save_settings(admin_client, {"smtpUsername": "m@home.lan"}), 422)
     assert e["code"] == "sign-in-needs-tls"
@@ -586,9 +587,9 @@ def test_a_setting_put_back_to_its_default_records_who_did(server, admin_client)
         assert s.get(Setting, ref["id"]).deletedById == admin
 
 
-def _task_runs_and_an_unnamed_password(server, secret: tuple) -> dict:
+def _task_runs_and_a_password_the_server_set(server, secret: tuple) -> dict:
     """The mail and bitcoin tasks' last runs, each its own, as the server records them, and a
-    password stored with no one recorded as setting it."""
+    password stored as set by System."""
     import datetime as dt
 
     from moolakata.store.entities.core import TaskRun
@@ -601,7 +602,7 @@ def _task_runs_and_an_unnamed_password(server, secret: tuple) -> dict:
     with server.db.tx(unscoped="test") as s:
         for name, when in at.items():
             s.add(TaskRun(name=name, startedAt=when, finishedAt=when, error=f"{name} failed"))
-        secret_repo.put(s, server.keys.secrets, *secret, "a password", None)
+        secret_repo.put(s, server.keys.secrets, *secret, "a password", SYSTEM)
     return at
 
 
@@ -612,20 +613,20 @@ def _when(text: str):
     return at if at.tzinfo else at.replace(tzinfo=dt.UTC)
 
 
-def test_email_shows_the_mail_tasks_last_run_and_a_password_set_by_no_one_named(
+def test_email_shows_the_mail_tasks_last_run_and_a_password_the_server_set_by_system(
     server, admin_client
 ):
     """S16.2: Settings › Email shows the mail task's last run and its error, never another
-    task's, nothing before it has run; and a password no one is recorded as setting shows
-    as set, by no one named."""
+    task's, nothing before it has run; and a password the server set shows set by
+    System (S10.1.10)."""
     from moolakata.mail import SMTP_SECRET
 
     v = admin_client.get("/ui/api/settings/email").json()
     assert (v["lastRun"], v["lastError"]) == (None, None)
-    at = _task_runs_and_an_unnamed_password(server, SMTP_SECRET)
+    at = _task_runs_and_a_password_the_server_set(server, SMTP_SECRET)
     v = admin_client.get("/ui/api/settings/email").json()
     assert (_when(v["lastRun"]), v["lastError"]) == (at["mail"], "mail failed")
-    assert v["password"]["setBy"] is None and v["password"]["setAt"]
+    assert v["password"]["setBy"] == "System" and v["password"]["setAt"]
 
 
 def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates(
@@ -633,8 +634,8 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
 ):
     """S16.7, S1.6.2.4: Settings › Bitcoin shows the bitcoin task's last run and its error,
     never another task's; counts the household's wallets not deleted, no other account; and
-    shows the trusted certificate beside another one offered since. A password no one is
-    recorded as setting shows as set, by no one named."""
+    shows the trusted certificate beside another one offered since. A password the server
+    set shows set by System (S10.1.10)."""
     from test_accounts import new_account
 
     from moolakata import settings
@@ -648,14 +649,14 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
     old = new_account(c, name="Old wallet", type="crypto-wallet")
     assert remove(c, "Acct", c.get(f"/ui/api/accounts/{old['id']}").json()).status_code == 200
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "bitcoinNodeCert", "a" * 64, None)
-        settings.put(s, "bitcoinNodeCertOffered", "b" * 64, None)
-    at = _task_runs_and_an_unnamed_password(server, PASSWORD)
+        settings.put(s, "bitcoinNodeCert", "a" * 64, SYSTEM)
+        settings.put(s, "bitcoinNodeCertOffered", "b" * 64, SYSTEM)
+    at = _task_runs_and_a_password_the_server_set(server, PASSWORD)
     v = admin_client.get("/ui/api/settings/bitcoin").json()
     assert v["wallets"] == 1
     assert (_when(v["lastRun"]), v["lastError"]) == (at["bitcoin"], "bitcoin failed")
     assert (v["certificate"], v["certificateOffered"]) == ("a" * 64, "b" * 64)
-    assert v["password"]["setBy"] is None and v["password"]["setAt"]
+    assert v["password"]["setBy"] == "System" and v["password"]["setAt"]
 
 
 def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_last_read(
@@ -696,14 +697,14 @@ def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_las
             r = s.get(Receipt, rid)
             r.readStatus, r.readAt = state, at
             if deleted:
-                r.mark_deleted(None)
+                r.mark_deleted(SYSTEM)
     got = queue()
     assert dt.datetime.fromisoformat(got.pop("lastRun")) == last
     assert got == {"waiting": 1, "reading": 2, "failed": 1, "read": 1}
     # The reader last ran when it last read any receipt, one deleted since included: it did
     # read it then.
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, ids[4]).mark_deleted(None)
+        s.get(Receipt, ids[4]).mark_deleted(SYSTEM)
     assert dt.datetime.fromisoformat(queue()["lastRun"]) == last
 
 

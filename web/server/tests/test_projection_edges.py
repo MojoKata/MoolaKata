@@ -12,6 +12,7 @@ from edits import change, make, new_id, saved
 from test_projections import T0
 
 from moolakata import clock
+from moolakata.ids import SYSTEM
 
 
 @pytest.fixture
@@ -1025,8 +1026,16 @@ def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
     from moolakata.store.entities.projections import TaxFigure
 
     with server.db.tx(unscoped="test: a correction of a dropped figure") as s:
-        s.add(TaxFigure(id=ids.new_id("TaxFg"), year=2026, key="oldFigure", value="5"))
-        s.add(TaxFigure(id=ids.new_id("TaxFg"), year=2026, key="iraLimit", value="7600"))
+        s.add(
+            TaxFigure(
+                changedById=SYSTEM, id=ids.new_id("TaxFg"), year=2026, key="oldFigure", value="5"
+            )
+        )
+        s.add(
+            TaxFigure(
+                changedById=SYSTEM, id=ids.new_id("TaxFg"), year=2026, key="iraLimit", value="7600"
+            )
+        )
         s.flush()
         got = taxtables.figures(s, 2026)
     assert "oldFigure" not in got and got["iraLimit"] == 7600
@@ -1645,7 +1654,7 @@ def _coins(server, account_id: str, btc: str) -> None:
     day = dt.date(2026, 10, 1)
     with server.db.tx(unscoped="test: coins held") as s:
         coin = repo.instrument(s, "BTC", "Bitcoin", "crypto")
-        got = Transaction(id=ids.new_id("Txn"), accountId=account_id, date=day,
+        got = Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=account_id, date=day,
                           kind="transfer-in", amount=Decimal(0), instrumentId=coin.id,
                           quantity=Decimal(btc))  # fmt: skip
         s.add(got)

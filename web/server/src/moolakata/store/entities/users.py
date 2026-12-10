@@ -16,7 +16,7 @@ class User(Record):
     passwordChangedAt: dt.datetime | None = None
     avatar: str | None = None
     timeZone: str = "auto"
-    personId: str
+    personId: str | None  # none for System alone (S10.1.10)
     alertEmails: str = "daily"
     bitcoinUnit: str = "btc"
     lastSignInAt: dt.datetime | None = None

@@ -11,6 +11,7 @@ from edits import make, save_settings
 from told import kinds, mails
 
 from moolakata import settings
+from moolakata.ids import SYSTEM
 from moolakata.mail import smtp_settings, written
 
 PW = "a long user passphrase"
@@ -432,7 +433,7 @@ def test_written_emails_are_listed_for_admins_and_expire(admin_client, server, t
     from moolakata import mail, settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", ORIGIN, None)
+        settings.put(s, "publicUrl", ORIGIN, SYSTEM)
     make_user(server, "bart")
     r = make(
         admin_client,
@@ -1066,7 +1067,7 @@ def test_a_queued_email_starts_the_mail_task_once_its_transaction_has_committed(
     from moolakata.mail import Email
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
     mailer = server.services.mailer
     started = []
     mailer.notify = lambda: started.append(len(mailer.waiting()))

@@ -12,6 +12,7 @@ from edits import plain
 from sqlalchemy import select
 
 from moolakata import clock, ids, valuation
+from moolakata.ids import SYSTEM
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import (
     Account,
@@ -77,7 +78,7 @@ def db(tmp_path_factory):
 def _user(s, name: str, born: int | None = None) -> str:
     from moolakata import people
 
-    p = people.make(s, name, "female", birth_year=born)
+    p = people.make(s, name, "female", birth_year=born, owner_id=SYSTEM)
     uid = ids.new_id("User")
     u = User(id=uid, username=uid.lower(), displayName=name, personId=p.id)
     s.add(u)
@@ -103,7 +104,7 @@ def _book(s, *filers: str, year: int = YEAR, pending=()) -> TaxBook:
 
 
 def _leave_out(s, book: TaxBook, account_id: str) -> None:
-    s.add(TaxBookAccount(bookId=book.id, accountId=account_id, counted=False))
+    s.add(TaxBookAccount(addedById=SYSTEM, bookId=book.id, accountId=account_id, counted=False))
     s.flush()
 
 
@@ -116,7 +117,12 @@ def _acct(s, owner: str, name: str, type_: str, **kw) -> str:
 
 def _txn(s, account: str, day, kind: str, amount, **kw) -> Transaction:
     t = Transaction(
-        id=ids.new_id("Txn"), accountId=account, date=day, kind=kind, amount=D(amount), **kw
+        id=ids.new_id("Txn"),
+        accountId=account,
+        date=day,
+        kind=kind,
+        amount=D(amount),
+        **{"createdById": SYSTEM, **kw},
     )
     s.add(t)
     s.flush()
@@ -218,7 +224,15 @@ def test_the_hsa_catch_up_is_the_years_figure_as_corrected(db):
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 2024 - 60)
         _acct(s, u, "HSA", "hsa", hsaCoverage="self")
-        s.add(TaxFigure(id=ids.new_id("TaxFg"), year=2024, key="hsaCatchUp", value="1250"))
+        s.add(
+            TaxFigure(
+                changedById=SYSTEM,
+                id=ids.new_id("TaxFg"),
+                year=2024,
+                key="hsaCatchUp",
+                value="1250",
+            )
+        )
         b = _book(s, u, year=2024)
     [c] = _retirement(db, b).contributions
     assert c.limit == D("5400"), "2024's self-only 4,150 and the corrected 1,250"
@@ -346,7 +360,7 @@ def test_what_counts_is_the_contribution_years_and_the_owners_alone_but_in_an_hs
         _txn(s, k, d(2026, 3, 1), "deposit", "250")
         _txn(s, k, d(2027, 3, 1), "deposit", "400", contributionYear=2026)
         _txn(s, k, d(2026, 1, 15), "deposit", "700", contributionYear=2025)
-        _txn(s, k, d(2026, 5, 1), "deposit", "8000", deletedAt=ACCEPTED)
+        _txn(s, k, d(2026, 5, 1), "deposit", "8000", deletedAt=ACCEPTED, deletedById=SYSTEM)
         _txn(s, k, d(2026, 4, 1), "deposit", "5000", contributionSource="employer")
         h = _acct(s, u, "B HSA", "hsa", hsaCoverage="self")
         _txn(s, h, d(2026, 2, 1), "deposit", "1000")
@@ -770,7 +784,7 @@ def test_interest_is_summed_by_payer_largest_first_over_the_years_days(db):
         _txn(s, ally, d(2026, 12, 31), "interest", "5.00")
         _txn(s, ally, d(2025, 12, 31), "interest", "1000")
         _txn(s, ally, d(2027, 1, 1), "interest", "1000")
-        _txn(s, ally, d(2026, 6, 1), "interest", "1000", deletedAt=ACCEPTED)
+        _txn(s, ally, d(2026, 6, 1), "interest", "1000", deletedAt=ACCEPTED, deletedById=SYSTEM)
         _txn(s, own, d(2026, 6, 1), "interest", "20.00")
         _txn(s, none, d(2026, 6, 1), "interest", "7.00")
         _txn(s, none, d(2026, 7, 1), "interest", "-7.00")
@@ -843,7 +857,7 @@ def _category(s, key: str) -> str:
 
 
 def _custom_category(s, name: str, tag: str | None) -> str:
-    c = Category(id=ids.new_id("Cat"), name=name, kind="expense", taxTag=tag)
+    c = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name=name, kind="expense", taxTag=tag)
     s.add(c)
     s.flush()
     return c.id
@@ -851,7 +865,8 @@ def _custom_category(s, name: str, tag: str | None) -> str:
 
 def _split(s, txn: Transaction, category: str | None, amount, deleted=False) -> None:
     s.add(Split(id=ids.new_id("Split"), transactionId=txn.id, categoryId=category,
-                amount=D(amount), deletedAt=ACCEPTED if deleted else None))  # fmt: skip
+                amount=D(amount), deletedAt=ACCEPTED if deleted else None,
+                deletedById=SYSTEM if deleted else None))  # fmt: skip
     s.flush()
 
 
@@ -860,8 +875,9 @@ def _receipt(s, owner: str, item: str, kind="transaction", deleted=False) -> Non
                 mediaType="application/pdf", size=1, sha256="0" * 64, fileId="f")  # fmt: skip
     s.add(r)
     s.flush()
-    s.add(ReceiptLink(receiptId=r.id, kind=kind, itemId=item,
-                      deletedAt=ACCEPTED if deleted else None))  # fmt: skip
+    s.add(ReceiptLink(linkedById=SYSTEM, receiptId=r.id, kind=kind, itemId=item,
+                      deletedAt=ACCEPTED if deleted else None,
+                      deletedById=SYSTEM if deleted else None))  # fmt: skip
     s.flush()
 
 
@@ -880,7 +896,16 @@ def test_a_tagged_categorys_spending_counts_positive_over_the_years_days(db):
         _txn(s, card, d(2026, 12, 31), "deposit", "40", categoryId=doctor)
         _txn(s, card, d(2025, 12, 31), "withdrawal", "-1000", categoryId=doctor)
         _txn(s, card, d(2027, 1, 1), "withdrawal", "-1000", categoryId=doctor)
-        _txn(s, card, d(2026, 6, 1), "withdrawal", "-1000", categoryId=doctor, deletedAt=ACCEPTED)
+        _txn(
+            s,
+            card,
+            d(2026, 6, 1),
+            "withdrawal",
+            "-1000",
+            categoryId=doctor,
+            deletedAt=ACCEPTED,
+            deletedById=SYSTEM,
+        )
         g = _txn(s, card, d(2026, 6, 1), "withdrawal", "-300", categoryId=gifts)
         _txn(s, card, d(2026, 6, 2), "withdrawal", "-5", categoryId=odd)
         _txn(s, card, d(2026, 6, 3), "withdrawal", "-77", categoryId=plain)
@@ -975,7 +1000,8 @@ def _payments(s, book) -> None:
         (st, 1, "10", False),
     ):
         s.add(EstimatedPayment(id=ids.new_id("EstPy"), filingId=f.id, quarter=q,
-                               amount=D(amount), deletedAt=ACCEPTED if gone else None))  # fmt: skip
+                               amount=D(amount), deletedAt=ACCEPTED if gone else None,
+                               deletedById=SYSTEM if gone else None))  # fmt: skip
     s.flush()
 
 
@@ -1128,7 +1154,7 @@ def test_a_529_and_its_student_as_stored(db):
 
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
-        kid = people.make(s, "Kid", "male", birth_year=2006).id
+        kid = people.make(s, "Kid", "male", birth_year=2006, owner_id=SYSTEM).id
         a = _acct(s, u, "Kid 529", "529")
         s.add(EducationPlan(id=ids.new_id("EdPln"), accountId=a, beneficiaryId=kid,
                             stateDeduction=D("500")))  # fmt: skip
@@ -1194,7 +1220,7 @@ def test_gifts_over_the_exclusion_and_the_five_year_elections_still_running(db, 
     with db.tx(unscoped="test") as s:
         ann, john = _user(s, "Ann", 1980), _user(s, "John", 1980)
         _acct(s, ann, "Ann 529", "529")
-        _acct(s, ann, "Gone 529", "529", deletedAt=ACCEPTED)
+        _acct(s, ann, "Gone 529", "529", deletedAt=ACCEPTED, deletedById=SYSTEM)
         _acct(s, ann, "Brokerage", "brokerage")
         _acct(s, john, "John 529", "529")
         b = _book(s, john, ann, pending={john})
@@ -1228,7 +1254,7 @@ def test_a_loans_row_sums_the_years_recorded_payments_and_names_what_secures_it(
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
         house = _acct(s, u, "House", "real-estate")
-        it = Item(id=ids.new_id("Item"), accountId=house, name="12 Elm St",
+        it = Item(createdById=SYSTEM, id=ids.new_id("Item"), accountId=house, name="12 Elm St",
                   acquiredOn=d(2020, 1, 1), costBasis=D(1))  # fmt: skip
         s.add(it)
         for name, type_ in (("Mortgage", "mortgage"), ("HELOC", "heloc"),
@@ -1322,7 +1348,7 @@ def test_a_spouse_at_any_time_in_the_year_brings_their_accounts(db):
         for who, name in ((jan, "Jan"), (dec, "Dec"), (mid, "Mid"), (old, "Old"),
                           (new, "New"), (unconfirmed, "Unconfirmed")):  # fmt: skip
             accounts[name] = _acct(s, who, f"{name} brokerage", "brokerage")
-            _acct(s, who, f"{name} closed", "brokerage", deletedAt=ACCEPTED)
+            _acct(s, who, f"{name} closed", "brokerage", deletedAt=ACCEPTED, deletedById=SYSTEM)
         _acct(s, dec, "Dec IRA", "ira")
         b = _book(s, ann)
         got = [a.name for a in panels.spouse_accounts(s, b)]
@@ -1431,8 +1457,8 @@ def test_the_panels_name_each_dependents_relation_and_age(db):
 
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
-        kid = people.make(s, "Kid", "male", birth_year=2014).id
-        pat = people.make(s, "Pat", "female").id
+        kid = people.make(s, "Kid", "male", birth_year=2014, owner_id=SYSTEM).id
+        pat = people.make(s, "Pat", "female", owner_id=SYSTEM).id
         s.add(Relationship(id=ids.new_id("Rltn"), person1Id=people.of_user(s, u).id,
                            person2Id=kid, relation="child", confirmed1At=ACCEPTED,
                            confirmed2At=ACCEPTED))  # fmt: skip
@@ -1510,7 +1536,7 @@ def test_the_panels_name_what_secures_a_loan_and_its_points_purpose(db):
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
         house = _acct(s, u, "House", "real-estate")
-        it = Item(id=ids.new_id("Item"), accountId=house, name="12 Elm St",
+        it = Item(createdById=SYSTEM, id=ids.new_id("Item"), accountId=house, name="12 Elm St",
                   acquiredOn=d(2026, 1, 1), costBasis=D(1))  # fmt: skip
         s.add(it)
         m = _acct(s, u, "Mortgage", "mortgage")

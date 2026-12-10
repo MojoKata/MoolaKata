@@ -5,6 +5,7 @@ from conftest import make_user, sign_in
 from test_accounts import new_account
 
 from moolakata import activity, clock
+from moolakata.ids import SYSTEM
 
 
 def test_activity_filtered_by_person_lists_only_what_they_did(server):
@@ -56,12 +57,12 @@ def test_an_entry_names_a_person_until_they_are_deleted(server):
 
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        kept = people.make(s, "Kept", "female")
-        gone = people.make(s, "Gone", "male")
+        kept = people.make(s, "Kept", "female", owner_id=SYSTEM)
+        gone = people.make(s, "Gone", "male", owner_id=SYSTEM)
         for p in (kept, gone):
             activity.record(s, "person.share-asked", actor=jane.id, subject_kind="person",
                             subject_id=p.id, owner=jane.id)  # fmt: skip
-        gone.deletedAt = clock.now()
+        gone.mark_deleted(SYSTEM, clock.now())
     with server.db.read(unscoped="test") as s:
         names = _names(s, list(s.query(Activity).filter(Activity.subjectKind == "person")))
     assert names[("person", kept.id)] == "Kept"
@@ -80,7 +81,7 @@ def test_an_entry_is_its_peoples_and_reaches_admins_only_when_recorded_for_them(
     with server.db.tx(unscoped="test") as s:
         admin = s.scalars(select(User.id).where(User.username == "admin")).one()
         hers = activity.record(s, "profile.changed", actor=jane.id, owner=jane.id)
-        theirs = activity.record(s, "db.backup", actor=None, for_admins=True)
+        theirs = activity.record(s, "db.backup", actor=SYSTEM, for_admins=True)
     assert (hers.forAdmins, theirs.forAdmins) == (False, True)
     with server.db.read(user=admin) as s:
         assert set(s.scalars(select(Activity.id))) >= {theirs.id}

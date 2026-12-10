@@ -26,9 +26,12 @@ def host_socket(h: Household, tmp_path_factory) -> str:
     raise AssertionError(f"no config for {h.base}")
 
 
-def test_who_an_entry_names_a_person_moolakata_or_the_host(browser, household, tmp_path_factory):
+def test_who_an_entry_names_a_person_or_system_and_what_it_was_done_through(
+    browser, household, tmp_path_factory
+):
+    """S10.8, S10.1.10: a sign-in that fails is System's; a backup made on the host is System's,
+    through the host; each shown as the System pill, the host after it."""
     h = household
-    # A sign-in that fails is MoolaKata's own entry; a backup made on the host, the host's.
     with client(h.base) as anon:
         r = anon.post("/ui/api/session", json={"login": "nobody-here", "password": "wrong one"})
         assert r.status_code == 401, r.text
@@ -37,9 +40,11 @@ def test_who_an_entry_names_a_person_moolakata_or_the_host(browser, household, t
         assert host.post("/host/backup").status_code == 200
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
     host_row = page.locator(ROWS, has_text="A backup was made on the host")
-    assert host_row.first.locator(".pill").inner_text() == "On the host"
+    assert host_row.first.locator(".pill").inner_text() == "System"
+    assert host_row.first.locator("td").nth(1).inner_text() == "System, via the host"
     failed = page.locator(ROWS, has_text="A sign-in as something failed")
-    assert failed.first.locator(".pill").inner_text() == "MoolaKata"
+    assert failed.first.locator(".pill").inner_text() == "System"
+    assert failed.first.locator("td").nth(1).inner_text() == "System"
     # A person's entry carries their avatar and name, never a pill.
     mine = page.locator(ROWS, has_text="Admin").first
     assert mine.locator(".mark").inner_text().split() == ["A", "Admin"]

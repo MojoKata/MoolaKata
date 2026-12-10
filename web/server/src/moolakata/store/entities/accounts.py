@@ -14,7 +14,7 @@ class Category(Record):
     parentId: str | None = None
     taxTag: str | None = None
     builtIn: str | None = None
-    createdById: str | None = None
+    createdById: str
     keepReceiptsYears: int | None = None
 
 
@@ -142,7 +142,7 @@ class Transaction(Record):
     reconciliationId: str | None = None
     proceedsAdjustment: Decimal | None = None
     optionTransactionId: str | None = None
-    createdById: str | None = None
+    createdById: str
     offChainAt: dt.datetime | None = None
     offChainMissedAt: dt.datetime | None = None
     offChainKeptAt: dt.datetime | None = None
@@ -166,7 +166,7 @@ class CorporateAction(Record):
     basisShare: Decimal | None = None
     cashPerShare: Decimal | None = None
     newPrice: Decimal | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -188,7 +188,7 @@ class Reimbursement(Record):
     paybackId: str
     amount: Decimal
     splitId: str | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -281,7 +281,7 @@ class Anchor(Record):
     source: str
     importId: str | None = None
     note: str | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -334,7 +334,7 @@ class PayoffPlan(Record):
     inputs: str
     following: bool = False
     followingSince: dt.date | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)

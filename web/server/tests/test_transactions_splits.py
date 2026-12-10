@@ -10,6 +10,7 @@ from sqlalchemy import select
 from test_transactions_picks import in_both_orders
 
 from moolakata import access, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Split, Transaction
 from moolakata.ui import transactions as T
 
@@ -23,6 +24,7 @@ def test_a_transactions_parts_are_listed_in_the_order_made(server):
         s.add(Account(id=a, ownerId=u, name="Checking", type="checking"))
         txns = [
             Transaction(
+                createdById=SYSTEM,
                 id=ids.new_id("Txn"),
                 accountId=a,
                 date=dt.date(2026, 3, 2),

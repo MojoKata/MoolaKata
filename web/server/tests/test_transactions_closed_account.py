@@ -18,6 +18,7 @@ from test_education import plan
 from test_positions import _option
 
 from moolakata import clock, ids, options
+from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, ReadError, Row
 from moolakata.store.entities.accounts import Account, Transaction
 from moolakata.store.repos import ledger
@@ -111,7 +112,8 @@ def test_a_files_new_line_dated_after_the_account_closed_refuses_the_import(clos
         "file, or the day it closed."
     )
     # Here already (a row the owner deleted, kept so no file brings it back): matched.
-    gone = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day + dt.timedelta(days=1),
+    gone = Transaction(createdById=SYSTEM,
+                       id=ids.new_id("Txn"), accountId=a.id, date=day + dt.timedelta(days=1),
                        kind="deposit", amount=D("0.00"), fitId="F2")  # fmt: skip
     s.add(gone)
     gone.mark_deleted(uid)

@@ -89,6 +89,7 @@ def seed_budgets(s, people: dict) -> None:
             Transaction(
                 id=ids.new_id("Txn"),
                 accountId=acct[account].id,
+                createdById=acct[account].ownerId,
                 date=today - dt.timedelta(days=days),
                 kind="deposit" if amount[0] != "-" else "withdrawal",
                 amount=D(amount),

@@ -9,6 +9,7 @@ from conftest import make_user
 
 from moolakata import settings
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 
 LONG = "x" * 61
 PREFIX = "data:image/png;base64,"
@@ -358,7 +359,7 @@ def test_a_setting_reads_its_live_row_and_stands_at_its_default_once_that_is_del
     # R3.7: a change applies to the very next read; a deleted row is the setting put back to
     # its default (Settings' Reset), and another key's row is no row of this one.
     s, admin = unscoped
-    settings.put(s, "smtpHost", "mail.home.lan", None)
+    settings.put(s, "smtpHost", "mail.home.lan", SYSTEM)
     settings.put(s, "smtpPort", 2525, admin)
     s.flush()
     assert settings.saved(s, "smtpPort") and not settings.saved(s, "smtpUsername")
@@ -374,7 +375,7 @@ def test_a_setting_reads_its_live_row_and_stands_at_its_default_once_that_is_del
 def test_a_save_names_who_made_it_on_a_new_row_and_on_a_changed_one(unscoped):
     s, admin = unscoped
     settings.put(s, "smtpPort", 2525, admin)
-    settings.put(s, "smtpHost", "mail.home.lan", None)
+    settings.put(s, "smtpHost", "mail.home.lan", SYSTEM)
     settings.put(s, "smtpHost", "smtp.home.lan", admin)
     s.flush()
     assert settings.row_of(s, "smtpPort").updatedById == admin
@@ -386,13 +387,13 @@ def test_a_section_is_read_for_whoever_s_request_it_serves(server):
     # request: a member's session reads what an admin saved.
     bea = make_user(server, "bea")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpPort", 2525, None)
+        settings.put(s, "smtpPort", 2525, SYSTEM)
     with server.db.read(user=bea.id) as s:
         assert settings.section(s, "email") == EMAIL | {"smtpPort": 2525}
 
 
 def test_a_time_of_day_is_read_to_the_minute(unscoped):
     s, _ = unscoped
-    settings.put(s, "backupTime", "06:45", None)
+    settings.put(s, "backupTime", "06:45", SYSTEM)
     s.flush()
     assert settings.time_of(s, "backupTime") == dt.time(6, 45)

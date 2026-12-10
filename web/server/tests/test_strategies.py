@@ -7,6 +7,7 @@ from types import SimpleNamespace as NS
 
 from edits import change, create, make, option_trade, remove, saved, split
 
+from moolakata.ids import SYSTEM
 from moolakata.options.strategies import Leg, capital_at_risk, figures, shape
 
 EXP = dt.date(2026, 11, 20)
@@ -1020,7 +1021,7 @@ def test_an_accounts_strategies_and_legs_are_its_own_and_not_deleted(server, jan
         assert strat.of_account(s, "Acct_none") == []
         assert [r.instrumentId for r in strat.legs_of(s, s.get(Strategy, other))] == [held["480"]]
         for x in s.scalars(select(StrategyLeg).where(StrategyLeg.strategyId == same_day[0])):
-            x.mark_deleted(None)
+            x.mark_deleted(SYSTEM)
     with server.db.tx(unscoped="test") as s:
         assert strat.legs_of(s, s.get(Strategy, same_day[0])) == []
 

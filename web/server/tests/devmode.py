@@ -6,6 +6,7 @@ import dataclasses
 
 from moolakata import settings
 from moolakata.auth import users as accounts
+from moolakata.ids import SYSTEM
 
 
 def dev_services(server) -> accounts.Services:
@@ -17,4 +18,4 @@ def dev_services(server) -> accounts.Services:
 def set_public_url(server):
     """A public URL set in Settings, which links in emails are built on in place of localhost."""
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)

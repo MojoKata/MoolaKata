@@ -18,6 +18,7 @@ from test_bitcoin_sync import deep
 
 from moolakata import clock, ids
 from moolakata.bitcoin import sync
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Lot, Transaction
 from moolakata.store.entities.prices import Price
 from moolakata.store.repos import ledger as repo
@@ -49,7 +50,8 @@ def test_a_network_fee_is_a_sale_unless_the_book_reads_own_transfers_as_not_taxe
         acquired = dt.date(2024, 3, 1) if term == "long" else dt.date(2025, 3, 1)
         with server.db.tx(unscoped="test: coins held, and their price") as s:
             btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
-            got = Transaction(id=ids.new_id("Txn"), accountId=hot, date=acquired,
+            got = Transaction(createdById=SYSTEM,
+                              id=ids.new_id("Txn"), accountId=hot, date=acquired,
                               kind="transfer-in", amount=D(0), instrumentId=btc.id,
                               quantity=D(1))  # fmt: skip
             s.add(got)

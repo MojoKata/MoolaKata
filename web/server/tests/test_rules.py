@@ -14,6 +14,7 @@ from sqlalchemy import text as sql
 from test_accounts import FIX, add, new_account, upload
 from test_receipts import upload as upload_receipt
 
+from moolakata.ids import SYSTEM
 from moolakata.ledger import rules as match
 
 
@@ -712,7 +713,7 @@ def _rows(s, owner: str):
     account = add(Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking"))
 
     def category(name, gone=False):
-        c = add(Category(id=ids.new_id("Cat"), name=name, kind="expense"))
+        c = add(Category(createdById=SYSTEM, id=ids.new_id("Cat"), name=name, kind="expense"))
         if gone:
             c.mark_deleted(owner)
         return c.id
@@ -733,7 +734,7 @@ def _rows(s, owner: str):
     def txn(payee_raw, payee=None, split=None, **kw):
         t = add(Transaction(id=ids.new_id("Txn"), accountId=account.id, date=dt.date(2026, 9, 1),
                             kind="withdrawal", amount=D("-5"), payeeRaw=payee_raw, payee=payee,
-                            **kw))  # fmt: skip
+                            **{"createdById": SYSTEM, **kw}))  # fmt: skip
         if split is not None:
             part = add(Split(id=ids.new_id("Split"), transactionId=t.id, amount=D("-5")))
             if split == "gone":
@@ -748,7 +749,8 @@ def _other_user(s) -> str:
     from moolakata import ids, people
     from moolakata.store.entities.users import User
 
-    u = User(id=ids.new_id("User"), personId=people.make(s, "John", "male").id, username="john",
+    u = User(id=ids.new_id("User"), personId=people.make(s, "John", "male", SYSTEM).id,
+             username="john",
              displayName="John")  # fmt: skip
     s.add(u)
     s.flush()

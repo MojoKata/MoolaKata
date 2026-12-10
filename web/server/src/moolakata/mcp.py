@@ -345,7 +345,7 @@ def _call(srv, w: Who, params: dict) -> dict:
             "mcp.called",
             actor=w.caller.id,
             owner=w.caller.id,
-            via="mcp",
+            via=f"access token {w.token.name}",
             detail={"name": w.token.name, "tool": name},
         )
     try:

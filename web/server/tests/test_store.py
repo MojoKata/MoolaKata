@@ -14,6 +14,7 @@ from sqlalchemy import Column, ForeignKey, MetaData, Table, Text, select, text
 from moolakata import ids, paths, settings
 from moolakata import loans as L
 from moolakata.config import RefuseStart
+from moolakata.ids import SYSTEM
 from moolakata.keys import master
 from moolakata.keys import secrets as sealing
 from moolakata.store import copy, maintenance, migrate, schema_check, views
@@ -45,7 +46,7 @@ def new_user(s, name="jane"):
 
     u = User(
         id=ids.new_id("User"),
-        personId=people.make(s, name.title(), "female").id,
+        personId=people.make(s, name.title(), "female", owner_id=SYSTEM).id,
         username=name,
         displayName=name.title(),
     )
@@ -71,7 +72,7 @@ def test_read_refuses_writes_and_tx_commits(db):
     with db.tx(unscoped="test") as s:
         new_user(s)
     with db.read(unscoped="test") as s:
-        assert s.scalars(select(User)).one().username == "jane"
+        assert s.scalars(select(User).where(User.id != SYSTEM)).one().username == "jane"
         with pytest.raises(Exception, match=r"readonly|query_only|attempt to write"):
             s.execute(text("UPDATE User SET displayName = 'x'"))
 
@@ -172,7 +173,7 @@ def test_a_set_that_changes_nothing_while_its_stamp_stands_moves_no_counter(db):
     clock.fix(t0)
     try:
         with db.tx(unscoped="test") as s:
-            cat = Category(id=ids.new_id("Cat"), name="Coffee", kind="expense")
+            cat = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Coffee", kind="expense")
             s.add(cat)
         with db.tx(unscoped="test") as s:
             row = s.get(Category, cat.id)
@@ -220,7 +221,12 @@ def _a_lot(s):
 
     acct, inst = _an_account_and_instrument(s)
     txn = Transaction(
-        id=ids.new_id("Txn"), accountId=acct, date=dt.date(2026, 3, 2), kind="buy", amount=-100
+        createdById=SYSTEM,
+        id=ids.new_id("Txn"),
+        accountId=acct,
+        date=dt.date(2026, 3, 2),
+        kind="buy",
+        amount=-100,
     )
     s.add(txn)
     s.flush()
@@ -271,7 +277,12 @@ def _a_transaction(s):
 
     acct, _ = _an_account_and_instrument(s)
     txn = Transaction(
-        id=ids.new_id("Txn"), accountId=acct, date=dt.date(2026, 3, 2), kind="buy", amount=-100
+        createdById=SYSTEM,
+        id=ids.new_id("Txn"),
+        accountId=acct,
+        date=dt.date(2026, 3, 2),
+        kind="buy",
+        amount=-100,
     )
     return txn, "memo", ("expired", "synced")
 
@@ -292,7 +303,7 @@ def _an_anchor(s):
     from moolakata.store.entities.accounts import Anchor
 
     acct, _ = _an_account_and_instrument(s)
-    anchor = Anchor(
+    anchor = Anchor(createdById=SYSTEM,
         id=ids.new_id("Anchr"), accountId=acct, date=dt.date(2026, 3, 2), balance=100,
         source="ofx",
     )  # fmt: skip
@@ -316,7 +327,8 @@ def _a_transfer_match(s):
     acct, _ = _an_account_and_instrument(s)
     owner = s.get(Account, acct).ownerId
     out, in_ = (
-        Transaction(id=ids.new_id("Txn"), accountId=acct, date=dt.date(2026, 3, 2), kind=k,
+        Transaction(createdById=SYSTEM,
+                    id=ids.new_id("Txn"), accountId=acct, date=dt.date(2026, 3, 2), kind=k,
                     amount=a)
         for k, a in (("transfer-out", -1), ("transfer-in", 1))
     )  # fmt: skip
@@ -329,7 +341,7 @@ def _a_transfer_match(s):
 def _a_price_source(s):
     from moolakata.store.entities.prices import PriceSource
 
-    src = PriceSource(id=ids.new_id("Src"), name="counted-test", enabled=True)
+    src = PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="counted-test", enabled=True)
     return src, "lastError", ("refused", "timed out")
 
 
@@ -342,7 +354,11 @@ def _a_link_row(s):
 def _a_connector(s):
     from moolakata.store.entities.connector import Connector
 
-    return Connector(id=ids.new_id("Cnctr"), state="paired"), "connectorVersion", ("1.1", "1.2")
+    return (
+        Connector(pairedById=SYSTEM, id=ids.new_id("Cnctr"), state="paired"),
+        "connectorVersion",
+        ("1.1", "1.2"),
+    )
 
 
 def _a_connection(s):
@@ -361,7 +377,9 @@ def _a_connection(s):
 def _a_setting(s):
     from moolakata.store.entities.core import Setting
 
-    row = Setting(id=ids.new_id("Setng"), key="bitcoinNodeCertOffered", value='"a"')
+    row = Setting(
+        updatedById=SYSTEM, id=ids.new_id("Setng"), key="bitcoinNodeCertOffered", value='"a"'
+    )
     return row, "value", ('"b"', "null")
 
 
@@ -393,7 +411,11 @@ def _a_user(s):
 def _a_person(s):
     from moolakata.store.entities.education import Person
 
-    return Person(id=ids.new_id("Persn"), name="Bart", sex="male"), "name", ("Bartholomew", "B")
+    return (
+        Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name="Bart", sex="male"),
+        "name",
+        ("Bartholomew", "B"),
+    )
 
 
 def _an_account(s):
@@ -410,7 +432,7 @@ def _a_share(s):
     read = s.scalar(select(AccessClass.id).where(AccessClass.name == "read"))
     bart, lisa = new_user(s, "bart").id, new_user(s, "lisa").id
     row = SHARE_ENTITIES["account"](
-        id=ids.new_id("AcShr"), targetId=acct, accessClassId=read, userId=bart
+        id=ids.new_id("AcShr"), targetId=acct, accessClassId=read, userId=bart, createdById=SYSTEM
     )
     return row, "createdById", (bart, lisa)
 
@@ -444,7 +466,12 @@ def _a_receipt_link(s):
     s.add(receipt)
     s.flush()
     row = ReceiptLink(
-        id=ids.new_id("RcLnk"), receiptId=receipt.id, kind="account", itemId=acct, statement=True
+        linkedById=SYSTEM,
+        id=ids.new_id("RcLnk"),
+        receiptId=receipt.id,
+        kind="account",
+        itemId=acct,
+        statement=True,
     )
     return row, "linkedById", (receipt.ownerId, new_user(s, "lisa").id)
 
@@ -456,7 +483,9 @@ def _a_tax_book_change(s):
     book = TaxBook(id=ids.new_id("TaxBk"), ownerId=new_user(s, "bart").id, year=2025)
     s.add(book)
     s.flush()
-    row = TaxBookChange(id=ids.new_id("TxChg"), bookId=book.id, accountId=acct, gains=100)
+    row = TaxBookChange(
+        madeById=SYSTEM, id=ids.new_id("TxChg"), bookId=book.id, accountId=acct, gains=100
+    )
     return row, "gains", (200, 300)
 
 
@@ -537,13 +566,17 @@ def _persons(s, owner: str, prefix: str):
     from moolakata.store.entities.prices import PriceSource
 
     if prefix == "Src":
-        return PriceSource(id=ids.new_id("Src"), name="tiingo", enabled=True), "lastError"
+        return PriceSource(
+            createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True
+        ), "lastError"
     if prefix == "Setng":
-        return Setting(id=ids.new_id("Setng"), key="householdName", value='"Home"'), "value"
+        return Setting(
+            updatedById=SYSTEM, id=ids.new_id("Setng"), key="householdName", value='"Home"'
+        ), "value"
     if prefix == "Rcpt":
         return _a_receipt(s, owner)[0], "payee"
     if prefix == "Conn":
-        connector = Connector(id=ids.new_id("Cnctr"), state="paired")
+        connector = Connector(pairedById=SYSTEM, id=ids.new_id("Cnctr"), state="paired")
         s.add(connector)
         s.flush()
         row = Connection(
@@ -555,12 +588,12 @@ def _persons(s, owner: str, prefix: str):
     s.add(acct)
     s.flush()
     if prefix == "Anchr":
-        row = Anchor(
+        row = Anchor(createdById=SYSTEM,
             id=ids.new_id("Anchr"), accountId=acct.id, date=dt.date(2026, 3, 2), balance=100,
             source="typed",
         )  # fmt: skip
         return row, "note"
-    row = Transaction(
+    row = Transaction(createdById=SYSTEM,
         id=ids.new_id("Txn"), accountId=acct.id, date=dt.date(2026, 3, 2), kind="withdrawal",
         amount=-100,
     )  # fmt: skip
@@ -616,7 +649,7 @@ def test_a_stale_answer_to_a_transfer_match_is_still_refused(server, admin_clien
 def _a_link(s) -> str:
     from moolakata.store.entities.links import Link
 
-    link = Link(id=ids.new_id("Link"), state="active", role="inviter")
+    link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
     s.add(link)
     s.flush()
     return link.id
@@ -625,7 +658,7 @@ def _a_link(s) -> str:
 def test_partial_unique_index_ignores_deleted(db):
     with db.tx(unscoped="test") as s:
         a = new_user(s)
-        a.mark_deleted(None)
+        a.mark_deleted(SYSTEM)
     with db.tx(unscoped="test") as s:
         new_user(s)  # the name can be used again
     with pytest.raises(Exception, match="UNIQUE"), db.tx(unscoped="test") as s:
@@ -741,13 +774,15 @@ def test_effective_views_follow_what_records_belong_to(tmp_path):
         )
         row = conn.exec_driver_sql('SELECT "effectiveDeleted" FROM "PartEffective"').one()
         assert row[0] == 0
-        conn.exec_driver_sql(f"""UPDATE "Thing" SET "deletedAt" = '{later}'""")
-        conn.exec_driver_sql(f"""UPDATE "Part" SET "deletedAt" = '{now}'""")
+        conn.exec_driver_sql("""INSERT INTO "User" (id) VALUES ('u')""")
+        by = "\"deletedById\" = 'u'"
+        conn.exec_driver_sql(f"""UPDATE "Thing" SET "deletedAt" = '{later}', {by}""")
+        conn.exec_driver_sql(f"""UPDATE "Part" SET "deletedAt" = '{now}', {by}""")
         row = conn.exec_driver_sql(
             'SELECT "effectiveDeleted", "effectiveDeletedAt" FROM "PartEffective"'
         ).one()
         assert row == (1, now)  # the earliest along the chain
-        conn.exec_driver_sql("""UPDATE "Part" SET "deletedAt" = NULL""")
+        conn.exec_driver_sql("""UPDATE "Part" SET "deletedAt" = NULL, "deletedById" = NULL""")
         row = conn.exec_driver_sql(
             'SELECT "effectiveDeleted", "effectiveDeletedAt" FROM "PartEffective"'
         ).one()
@@ -758,12 +793,12 @@ def test_live_leaves_out_deleted_records(db):
     with db.tx(unscoped="test") as s:
         a = new_user(s, "a")
         new_user(s, "b")
-        a.mark_deleted(None)
+        a.mark_deleted(SYSTEM)
     from moolakata.store.tables.users import User as UserTable
 
     with db.read(unscoped="test") as s:
         names = [u.username for u in s.scalars(live(User, UserTable))]
-    assert names == ["b"]
+    assert names == ["system", "b"]  # System is seeded, and sorts first (S10.1.10)
 
 
 def test_a_newer_database_refuses_the_unlock(store, keyed_config, master_key):
@@ -794,7 +829,7 @@ def test_a_wrong_phrase_does_not_unlock(store, keyed_config):
 def test_secrets_are_bound_to_their_record_and_field(store):
     key = store.keys.keys.secrets
     with store.db.tx(unscoped="test") as s:
-        secret_repo.put(s, key, "PriceSource", "Src_a", "apiKey", "tiingo-123", None)
+        secret_repo.put(s, key, "PriceSource", "Src_a", "apiKey", "tiingo-123", SYSTEM)
         assert secret_repo.use(s, key, "PriceSource", "Src_a", "apiKey") == "tiingo-123"
         assert secret_repo.info(s, "PriceSource", "Src_a", "apiKey") is not None
         row = s.scalars(select(Secret)).one()
@@ -804,7 +839,7 @@ def test_secrets_are_bound_to_their_record_and_field(store):
             sealing.open_sealed(key, sealed, "PriceSource", "Src_b", "apiKey")
         with pytest.raises(sealing.SecretError):
             sealing.open_sealed(key, sealed, "PriceSource", "Src_a", "otherField")
-        secret_repo.put(s, key, "PriceSource", "Src_a", "apiKey", "tiingo-456", None)
+        secret_repo.put(s, key, "PriceSource", "Src_a", "apiKey", "tiingo-456", SYSTEM)
         assert len(s.scalars(select(Secret)).all()) == 1  # the old ciphertext is gone
         secret_repo.remove(s, "PriceSource", "Src_a", "apiKey")
         assert secret_repo.use(s, key, "PriceSource", "Src_a", "apiKey") is None
@@ -823,7 +858,7 @@ def test_a_secret_is_its_record_types_its_records_and_its_fields_alone(store):
     }
     with store.db.tx(unscoped="test") as s:
         for where, value in kept.items():
-            secret_repo.put(s, key, *where, value, None)
+            secret_repo.put(s, key, *where, value, SYSTEM)
         assert {w: secret_repo.use(s, key, *w) for w in kept} == kept
         assert secret_repo.info(s, "PriceSource", "Src_c", "apiKey") is None
         secret_repo.remove(s, "PriceSource", "Src_a", "apiKey")
@@ -848,7 +883,7 @@ def test_a_record_by_its_keys_is_the_live_one_else_the_latest_deleted(db):
             rows[name] = CountedAccount(userId=uid, accountId=acct)
             s.add(rows[name])
             s.flush()
-            rows[name].mark_deleted(None, day + dt.timedelta(hours=hours))
+            rows[name].mark_deleted(SYSTEM, day + dt.timedelta(hours=hours))
         s.flush()
 
         def found():
@@ -873,13 +908,13 @@ def test_settings_have_defaults_and_are_checked(db):
 
     with db.tx(unscoped="test") as s:
         assert settings.get(s, "passwordMinLength") == 12
-        settings.put(s, "passwordMinLength", 16, None)
+        settings.put(s, "passwordMinLength", 16, SYSTEM)
         assert settings.get(s, "passwordMinLength") == 16
         with pytest.raises(Problem) as e:
-            settings.put(s, "passwordMinLength", 6, None)
+            settings.put(s, "passwordMinLength", 6, SYSTEM)
         assert e.value.errors[0].field == "passwordMinLength"
         with pytest.raises(Problem):
-            settings.put(s, "backupTime", "25:00", None)
+            settings.put(s, "backupTime", "25:00", SYSTEM)
         assert settings.section(s, "backups") == {"backupTime": "02:30", "backupCopies": 14}
 
 
@@ -912,7 +947,7 @@ def test_backup_is_verified_restorable_and_pruned(store, keyed_config, tmp_path,
     shutil.copy(made[-1] / "keyring", restored.keyring_path)
     again = maintenance.open_store(restored, master_key)
     with again.db.read(unscoped="test") as s:
-        assert s.scalars(select(User)).one().username == "jane"
+        assert s.scalars(select(User).where(User.id != SYSTEM)).one().username == "jane"
     again.db.dispose()
 
     (made[-1] / "keyring").write_text((made[-1] / "keyring").read_text().replace("a", "b", 1))
@@ -923,7 +958,7 @@ def test_backup_is_verified_restorable_and_pruned(store, keyed_config, tmp_path,
 def test_reencrypt_changes_the_data_key_and_keeps_everything(store, keyed_config, master_key):
     with store.db.tx(unscoped="test") as s:
         new_user(s)
-        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", None)
+        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", SYSTEM)
     old_db_key = store.keys.keys.database
     with pytest.raises(master.WrongPhrase):
         reencrypted(keyed_config, store, os.urandom(16))
@@ -936,7 +971,7 @@ def test_reencrypt_changes_the_data_key_and_keeps_everything(store, keyed_config
     store2.db.dispose()
     store3 = maintenance.open_store(keyed_config, master_key)
     with store3.db.read(unscoped="test") as s:
-        assert s.scalars(select(User)).one().username == "jane"
+        assert s.scalars(select(User).where(User.id != SYSTEM)).one().username == "jane"
     store3.db.dispose()
 
 
@@ -948,7 +983,7 @@ def test_an_interrupted_reencrypt_is_finished_at_start(
     from moolakata.store import reencrypt as journaled
 
     with store.db.tx(unscoped="test") as s:
-        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", None)
+        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", SYSTEM)
     old_db_key = store.keys.keys.database
 
     def crash(*a, **k):
@@ -984,7 +1019,7 @@ def test_a_file_or_secret_under_neither_key_is_set_aside_not_fatal(store, keyed_
     files.write(keyed_config.receipts_dir / "good.mkr", [b"ok"], public, "good")
     (keyed_config.receipts_dir / "broken.mkr").write_bytes(b"not sealed at all")
     with store.db.tx(unscoped="test") as s:
-        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", None)
+        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", SYSTEM)
         from moolakata.store.entities.core import Secret
 
         row = s.query(Secret).one()
@@ -1019,7 +1054,7 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
     )
     with store.db.tx(unscoped="test") as s:
         new_user(s)
-        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", None)
+        secret_repo.put(s, store.keys.keys.secrets, "Smtp", "Smtp_x", "password", "hunter2", SYSTEM)
     maintenance.backup(keyed_config, store, dt.datetime(2026, 1, 1, tzinfo=dt.UTC))
     real = journaled._step
 
@@ -1039,7 +1074,7 @@ def test_a_reencryption_stopped_after_any_step_and_before_its_record_resumes(
         assert ring.data_key_id == named  # the journal's new key, never a third
     assert ring.data_key_id != store.keys.ring.data_key_id
     with again.db.read(unscoped="test") as s:
-        assert s.scalars(select(User)).one().username == "jane"
+        assert s.scalars(select(User).where(User.id != SYSTEM)).one().username == "jane"
         assert (
             secret_repo.use(s, again.keys.keys.secrets, "Smtp", "Smtp_x", "password") == "hunter2"
         )
@@ -1270,13 +1305,26 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
         assert conn.exec_driver_sql("PRAGMA integrity_check").scalar() == "ok"
+        # System is seeded (S10.1.10); every other table keeps its rows.
         for name, count in before.items():
             if name in metadata.tables:
-                assert conn.exec_driver_sql(f'SELECT count(*) FROM "{name}"').scalar() == count
+                seeded = name == "User"
+                assert conn.exec_driver_sql(f'SELECT count(*) FROM "{name}"').scalar() == (
+                    count + seeded
+                )
         users = conn.exec_driver_sql(
-            'SELECT username, "effectiveDeleted" FROM "UserEffective" ORDER BY 1'
+            'SELECT username, "effectiveDeleted", "deletedById" FROM "UserEffective" ORDER BY 1'
         ).all()
-        assert [tuple(u) for u in users] == [("jane", 0), ("john", 1)]
+        assert [tuple(u) for u in users] == [
+            ("jane", 0, None),
+            ("john", 1, uid),
+            ("system", 0, None),
+        ]
+        # A who written before System, left empty, names System; one named stays.
+        made = conn.exec_driver_sql(f'SELECT "createdById" FROM "Transaction" WHERE id = \'{tid}\'')
+        assert made.scalar_one() == ids.SYSTEM
+        owners = conn.exec_driver_sql('SELECT DISTINCT "ownerId" FROM "Person"').all()
+        assert owners == [(ids.SYSTEM,)]
         closed = conn.exec_driver_sql(f'SELECT "closedOn" FROM "Account" WHERE id = \'{aid}\'')
         assert closed.scalar_one() == "2026-10-01"
         txn = conn.exec_driver_sql(f'SELECT "importId" FROM "Transaction" WHERE id = \'{tid}\'')
@@ -1345,7 +1393,7 @@ def test_restore_puts_a_backup_back_and_keeps_what_it_replaced(store, keyed_conf
     assert sorted(p.name for p in keyed_config.receipts_dir.iterdir()) == ["abc.mkr", "later.mkr"]
     again = maintenance.open_store(keyed_config, master_key)
     with again.db.read(unscoped="test") as s:
-        assert [u.username for u in s.scalars(select(User))] == ["jane"]
+        assert [u.username for u in s.scalars(select(User).where(User.id != SYSTEM))] == ["jane"]
         # A file no record names is counted, for Settings › Storage to offer removing.
         from moolakata.receipts import retention
 
@@ -1514,7 +1562,13 @@ def test_a_restore_after_a_reencryption_rewraps_the_receipts_and_resets_the_link
     public = store.keys.keys.receipts.public_key()
     files.write(keyed_config.receipts_dir / "r1.mkr", [b"one"], public, "r1")
     with store.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter", copyPublicKey="k")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            role="inviter",
+            copyPublicKey="k",
+        )
         link.copyFolder = "f"
         s.add(link)
     made = maintenance.backup(keyed_config, store)
@@ -1571,7 +1625,7 @@ def test_a_pre_upgrade_copy_restores_like_a_backup(store, keyed_config, master_k
     maintenance.restore(keyed_config, older / "moolakata-before-0009-t.db", master_key)
     again = maintenance.open_store(keyed_config, master_key)
     with again.db.read(unscoped="test") as s:
-        assert [u.username for u in s.scalars(select(User))] == ["jane"]
+        assert [u.username for u in s.scalars(select(User).where(User.id != SYSTEM))] == ["jane"]
     again.db.dispose()
 
 
@@ -2211,8 +2265,9 @@ def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
         q = conn.exec_driver_sql
         cols = [r[1] for r in q('PRAGMA table_xinfo("User")').all()]
         assert "theme" not in cols and "bitcoinUnit" in cols
-        assert q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all() == (
-            before)  # fmt: skip
+        # Everyone kept as they were, beside System, seeded since (S10.1.10).
+        assert q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User" '
+                 f"WHERE id != '{SYSTEM}'").all() == before  # fmt: skip
         indexes = {r[0] for r in q("SELECT name FROM sqlite_master WHERE type = 'index' "
                                    "AND tbl_name = 'User'").all()}  # fmt: skip
         assert {"ux_User_username", "ux_User_email", "ux_User_personId"} <= indexes
@@ -2311,7 +2366,7 @@ def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path
         for table in ("User", "Session"):
             cols = [r[1] for r in q(f'PRAGMA table_xinfo("{table}")').all()]
             assert "needsSetup" not in cols, table
-        hashes = dict(q('SELECT id, "passwordHash" FROM "User"').all())
+        hashes = dict(q(f'SELECT id, "passwordHash" FROM "User" WHERE id != \'{SYSTEM}\'').all())
         assert hashes == {jane: "hers", waiting: None}
         assert [r[0] for r in q('SELECT "userId" FROM "Session"').all()] == [jane]
         assert q("PRAGMA foreign_key_check").fetchall() == []
@@ -2346,8 +2401,9 @@ def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transact
         assert tuple(got) == (buy, "reinvest", -5000, "1", None)
         income = ids.new_id("Txn")
         q('INSERT INTO "Transaction" (id, "accountId", date, kind, amount, "reinvestmentId", '
-          "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-09-04', 'dividend', 5000, ?, ?, ?)",
-          (income, acct, buy, made, made))  # fmt: skip
+          "\"createdAt\", \"updatedAt\", \"createdById\") "
+          "VALUES (?, ?, '2026-09-04', 'dividend', 5000, ?, ?, ?, ?)",
+          (income, acct, buy, made, made, SYSTEM))  # fmt: skip
         assert q("PRAGMA foreign_key_check").fetchall() == []
         with pytest.raises(Exception, match="FOREIGN KEY"):
             q('UPDATE "Transaction" SET "reinvestmentId" = ? WHERE id = ?',
@@ -2592,7 +2648,11 @@ def test_a_change_the_users_access_doesnt_allow_is_refused_by_name(db):
         bart = new_user(s, "bart").id
         s.add(
             SHARE_ENTITIES["account"](
-                id=ids.new_id("AcShr"), targetId=acct, accessClassId=read, userId=bart
+                id=ids.new_id("AcShr"),
+                targetId=acct,
+                accessClassId=read,
+                userId=bart,
+                createdById=SYSTEM,
             )
         )
     for change, wants in (
@@ -2708,8 +2768,9 @@ def test_a_pairs_table_is_its_keys_its_soft_deletes_and_createdat_seen_as_a_rela
         ]
         c.execute(
             text(
-                'INSERT INTO "ThingUsers" ("thingId", "userId", "createdAt", "deletedAt")'
-                " VALUES ('t', 'u', '2026-03-02T10:00:00.000000Z', '2026-03-03T10:00:00.000000Z')"
+                'INSERT INTO "ThingUsers" ("thingId", "userId", "createdAt", "deletedAt", '
+                '"deletedById") VALUES '
+                "('t', 'u', '2026-03-02T10:00:00.000000Z', '2026-03-03T10:00:00.000000Z', 'u')"
             )
         )
         assert c.execute(text('SELECT deleted FROM "ThingUsers"')).scalar_one() == 1
@@ -2815,7 +2876,11 @@ def test_a_unique_index_ignores_deleted_records_under_the_name_the_revisions_giv
     assert thing.indexes == {pair, named}
     engine = create_engine("sqlite://")
     md.create_all(engine)
-    insert = text('INSERT INTO "Thing" (id, a, b, c, "deletedAt") VALUES (:id, :a, :b, :c, :gone)')
+    # Who deleted a row is named exactly when it is deleted (schema.md §4.1).
+    insert = text(
+        'INSERT INTO "Thing" (id, a, b, c, "deletedAt", "deletedById") '
+        "VALUES (:id, :a, :b, :c, :gone, CASE WHEN :gone IS NULL THEN NULL ELSE 'u' END)"
+    )
     with engine.begin() as c:
         # (name, unique, partial) of each index made by CREATE INDEX, and the columns of each.
         assert sorted(
@@ -2835,7 +2900,8 @@ def test_a_unique_index_ignores_deleted_records_under_the_name_the_revisions_giv
         with pytest.raises(IntegrityError, match=columns), engine.begin() as c:
             c.execute(insert, {**row, "gone": None})
     with engine.begin() as c:
-        c.execute(text("""UPDATE "Thing" SET "deletedAt" = '2026-03-02' WHERE id = '1'"""))
+        gone = """UPDATE "Thing" SET "deletedAt" = '2026-03-02', "deletedById" = 'u'"""
+        c.execute(text(gone + " WHERE id = '1'"))
         # The deleted row's values are free again, and a second deleted one takes them too.
         c.execute(insert, {"id": "2", "a": "x", "b": "y", "c": "1", "gone": None})
         c.execute(insert, {"id": "3", "a": "x", "b": "y", "c": "1", "gone": "2026-03-03"})
@@ -2907,7 +2973,7 @@ def test_a_share_table_grants_its_item_to_one_user_or_group_once_at_a_class(monk
             "userId": ("TEXT", 0, None),
             "groupId": ("TEXT", 0, None),
             "accessClassId": ("TEXT", 1, None),
-            "createdById": ("TEXT", 0, None),
+            "createdById": ("TEXT", 1, None),  # who shared it, System for the server (S10.1.10)
             "includeReceipts": ("BOOLEAN", 1, "0"),
         }
         assert {
@@ -2944,7 +3010,8 @@ def test_a_share_table_grants_its_item_to_one_user_or_group_once_at_a_class(monk
         c.execute(text("""INSERT INTO "Thing" (id) VALUES ('t1'), ('t2')"""))
     insert = text(
         'INSERT INTO "ThingShare" (id, "targetId", "userId", "groupId", "accessClassId",'
-        " \"createdAt\", \"updatedAt\") VALUES (:id, :t, :u, :g, 'r', '2026-03-02', '2026-03-02')"
+        ' "createdById", "createdAt", "updatedAt") '
+        "VALUES (:id, :t, :u, :g, 'r', 'v', '2026-03-02', '2026-03-02')"
     )
 
     def grant(n: int, t: str, u: str | None, g: str | None) -> None:

@@ -5,6 +5,7 @@ S1.7), the closest; none when two are as close."""
 import datetime as dt
 from decimal import Decimal as D
 
+from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import Row
 from moolakata.ledger import transfers
 from moolakata.store.entities.accounts import Transaction
@@ -14,7 +15,7 @@ DAY = dt.date(2026, 10, 10)
 
 
 def _half(name: str, days: int, amount: str = "-250.00") -> Transaction:
-    return Transaction(id=name, accountId="Acct_home", kind="transfer",
+    return Transaction(createdById=SYSTEM, id=name, accountId="Acct_home", kind="transfer",
                        date=DAY + dt.timedelta(days=days), amount=D(amount))  # fmt: skip
 
 

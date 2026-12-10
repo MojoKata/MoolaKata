@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.store import scoping
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
 from moolakata.store.entities.education import Person, Relationship
@@ -92,7 +93,7 @@ def test_a_due_date_moves_past_weekends_and_legal_holidays(due, moved):
 
 
 def test_the_age_on_dec_31_is_the_year_less_the_birth_year():
-    lisa = Person(id="Persn_x", name="Lisa", sex="female", birthYear=2010)
+    lisa = Person(ownerId=SYSTEM, id="Persn_x", name="Lisa", sex="female", birthYear=2010)
     assert dependents.age_on_dec_31(lisa, 2026) == 16
     lisa.birthYear = None
     assert dependents.age_on_dec_31(lisa, 2026) is None
@@ -157,13 +158,18 @@ class Store:
 def acct(id_: str, type_: str, deleted: bool = False) -> Account:
     a = Account(id=id_, ownerId="User_x", name=id_, type=type_)
     if deleted:
-        a.mark_deleted(None)
+        a.mark_deleted(SYSTEM)
     return a
 
 
 def txn(id_: str, account: Account, amount: str, kind: str = "transfer", **kw) -> Transaction:
     return Transaction(
-        id=id_, accountId=account.id, date=D(2025, 3, 1), kind=kind, amount=Decimal(amount), **kw
+        id=id_,
+        accountId=account.id,
+        date=D(2025, 3, 1),
+        kind=kind,
+        amount=Decimal(amount),
+        **{"createdById": SYSTEM, **kw},
     )
 
 
@@ -262,11 +268,11 @@ def test_an_unmatched_or_vanished_other_half_leaves_no_other_account():
     b = txn("Txn_b", there, "-100", transferId="Txn_a")
     assert retirement.other_account(Store(here, there, a, b), a) is there
     assert retirement.other_account(Store(here, there, a), a) is None  # half not there
-    b.mark_deleted(None)
+    b.mark_deleted(SYSTEM)
     assert retirement.other_account(Store(here, there, a, b), a) is None  # half deleted
     b.restore()
     assert retirement.other_account(Store(here, a, b), a) is None  # its account not there
-    there.mark_deleted(None)
+    there.mark_deleted(SYSTEM)
     assert retirement.other_account(Store(here, there, a, b), a) is None  # account deleted
     assert retirement.classify(Store(here, there, a, b), a, here) == "employee"
     unmatched = txn("Txn_c", here, "100")
@@ -292,7 +298,7 @@ class Home:
         filers = filers or (self.jane,)
         b = TaxBook(id=ids.new_id("TaxBk"), ownerId=filers[0].id, year=year)
         if deleted:
-            b.mark_deleted(None)
+            b.mark_deleted(SYSTEM)
         self.s.add(b)
         for u in filers:
             self.s.add(TaxBookFiler(bookId=b.id, userId=u.id))
@@ -300,9 +306,11 @@ class Home:
         return b
 
     def person(self, name: str, born=None, died=None, sex="female", deleted=False) -> Person:
-        p = Person(id=ids.new_id("Persn"), name=name, sex=sex, birthYear=born, diedOn=died)
+        p = Person(
+            ownerId=SYSTEM, id=ids.new_id("Persn"), name=name, sex=sex, birthYear=born, diedOn=died
+        )
         if deleted:
-            p.mark_deleted(None)
+            p.mark_deleted(SYSTEM)
         self.s.add(p)
         self.s.flush()
         return p
@@ -325,7 +333,7 @@ class Home:
             createdAt=created, **kw,
         )  # fmt: skip
         if deleted:
-            d.mark_deleted(None)
+            d.mark_deleted(SYSTEM)
         self.s.add(d)
         self.s.flush()
         return d
@@ -339,10 +347,10 @@ class Home:
     def txn(self, account, day, kind, amount, deleted=False, **kw) -> Transaction:
         t = Transaction(
             id=ids.new_id("Txn"), accountId=account.id, date=day, kind=kind,
-            amount=Decimal(amount), **kw,
+            amount=Decimal(amount), **{"createdById": SYSTEM, **kw},
         )  # fmt: skip
         if deleted:
-            t.mark_deleted(None)
+            t.mark_deleted(SYSTEM)
         self.s.add(t)
         self.s.flush()
         return t
@@ -385,26 +393,26 @@ def test_a_dependents_accounts_are_its_own_live_rows_set_restored_and_left_out(h
     def held(d):
         return sorted(dependents.account_ids(h.s, d))
 
-    dependents.set_accounts(h.s, one, [a1.id, a2.id], T1)
-    dependents.set_accounts(h.s, two, [a1.id], T1)
+    dependents.set_accounts(h.s, one, [a1.id, a2.id], T1, SYSTEM)
+    dependents.set_accounts(h.s, two, [a1.id], T1, SYSTEM)
     h.s.flush()
     assert held(one) == sorted([a1.id, a2.id]) and held(two) == [a1.id]
     assert rows(one)[a1.id].createdAt == T1
 
-    dependents.set_accounts(h.s, one, [a2.id, a3.id], T2)
+    dependents.set_accounts(h.s, one, [a2.id, a3.id], T2, SYSTEM)
     h.s.flush()
     assert held(one) == sorted([a2.id, a3.id])
     assert rows(one)[a1.id].deletedAt == T2 and rows(one)[a3.id].createdAt == T2
     assert held(two) == [a1.id]  # another dependent's rows untouched
 
     # One already left out keeps the time it was left out.
-    dependents.set_accounts(h.s, one, [a3.id], T3)
+    dependents.set_accounts(h.s, one, [a3.id], T3, SYSTEM)
     h.s.flush()
     assert (rows(one)[a1.id].deletedAt, rows(one)[a2.id].deletedAt) == (T2, T3)
     assert held(one) == [a3.id]
 
     # Taken back, its own row is restored: no second row for the same account.
-    dependents.set_accounts(h.s, one, [a1.id, a3.id], T4)
+    dependents.set_accounts(h.s, one, [a1.id, a3.id], T4, SYSTEM)
     h.s.flush()
     assert held(one) == sorted([a1.id, a3.id])
     assert len(rows(one)) == 3 and rows(one)[a1.id].createdAt == T1
@@ -419,7 +427,7 @@ def test_a_books_filers_are_its_live_filers_people(home):
     johns = h.s.scalars(
         select(TaxBookFiler).where(TaxBookFiler.bookId == book.id, TaxBookFiler.userId == h.john.id)
     ).one()
-    johns.mark_deleted(None)
+    johns.mark_deleted(SYSTEM)
     h.s.flush()
     assert dependents.filer_people(h.s, book) == [h.jane.personId]
 
@@ -509,7 +517,7 @@ def test_childcare_paid_in_a_split_is_a_live_split_of_a_live_payment_in_the_year
         x = Split(id=ids.new_id("Split"), transactionId=t.id, amount=Decimal("-80"),
                   categoryId=category)  # fmt: skip
         if deleted:
-            x.mark_deleted(None)
+            x.mark_deleted(SYSTEM)
         h.s.add(x)
         h.s.flush()
 
@@ -650,7 +658,7 @@ def test_a_books_dependents_are_listed_with_relation_age_and_the_lines_they_cros
     for i, (key, person, claimed, student) in enumerate(rows):
         made[key] = h.dep(book, person, claimed, created=T1 + dt.timedelta(hours=i),
                           student=student)  # fmt: skip
-    dependents.set_accounts(h.s, made["bea"], [a1.id, a2.id], T1)
+    dependents.set_accounts(h.s, made["bea"], [a1.id, a2.id], T1, SYSTEM)
     h.dep(h.book(2025, h.john), p["Fay"], "qualifying relative")
     h.s.flush()
     got = dependents.listed(h.s, book)
@@ -743,8 +751,8 @@ def test_next_years_dependents_are_last_years_a_year_older_with_their_accounts(h
     }
     h.dep(prev, h.person("Unclaimed", 2012), deleted=True)
     kept = h.dep(book, ppl["have"], "qualifying relative", months=3)
-    dependents.set_accounts(h.s, old["kid"], [a1.id, a2.id], T1)
-    dependents.set_accounts(h.s, old["kid"], [a1.id], T2)
+    dependents.set_accounts(h.s, old["kid"], [a1.id, a2.id], T1, SYSTEM)
+    dependents.set_accounts(h.s, old["kid"], [a1.id], T2, SYSTEM)
     h.s.flush()
 
     assert dependents.carry_over(h.s, prev, book, T3) == ["N19", "S24"]
@@ -796,7 +804,15 @@ def test_form_8615_is_a_dependent_childs_unearned_income_past_the_years_threshol
     from moolakata.taxes import panels
 
     h = home
-    h.s.add(TaxFigure(id=ids.new_id("TaxFg"), year=2025, key="form8615Threshold", value="2500"))
+    h.s.add(
+        TaxFigure(
+            changedById=SYSTEM,
+            id=ids.new_id("TaxFg"),
+            year=2025,
+            key="form8615Threshold",
+            value="2500",
+        )
+    )
     book = h.book(2025)
     utma, sav, ira = (
         h.account("UTMA"),

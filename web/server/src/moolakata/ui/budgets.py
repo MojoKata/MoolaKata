@@ -210,7 +210,7 @@ class ToMoveOut(Model):
 class ReviewedOut(Model):
     month: dt.date
     at: dt.datetime
-    byName: str | None
+    byName: str
     changes: list[str]  # what changed since it was reviewed, none when nothing did
 
 
@@ -275,7 +275,7 @@ class MoveOut(Model):
     toLabel: str
     amount: Money
     note: str | None
-    byName: str | None
+    byName: str
     createdAt: dt.datetime
     landed: bool  # landed money given (S7.10.5), deleted from Where the money is too
     version: int
@@ -1051,7 +1051,7 @@ def _moves_out(s, b: Budget, month: dt.date, viewer: str) -> list[MoveOut]:
             toLabel=label(m.toCategoryId, bool(m.transactionId), "to", m.cardId),
             amount=m.amount,
             note=m.note,
-            byName=users.get(m.createdById),
+            byName=users[m.createdById],
             createdAt=m.createdAt,
             landed=bool(m.transactionId),
             version=m.version,
@@ -1597,7 +1597,7 @@ def _reviewed(
     return ReviewedOut(
         month=month,
         at=r.updatedAt,
-        byName=_user_names(s, [r.reviewedById]).get(r.reviewedById),
+        byName=_user_names(s, [r.reviewedById])[r.reviewedById],
         changes=changes,
     )
 

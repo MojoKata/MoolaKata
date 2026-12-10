@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from moolakata import ids, people
 from moolakata.auth import users as accounts
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.links import Link
 from moolakata.store.entities.users import User
 
@@ -48,10 +49,10 @@ def test_a_linked_servers_user_is_not_one_an_admin_manages(server, admin_client)
     """S10.4: a linked server's users are listed for sharing, but managed on their own server:
     an admin's actions here find no such user."""
     with server.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
         s.add(link)
         s.flush()
-        ann = User(id=ids.new_id("User"), personId=people.make(s, "Ann", "female").id,
+        ann = User(id=ids.new_id("User"), personId=people.make(s, "Ann", "female", SYSTEM).id,
                    username="ann", displayName="Ann", linkId=link.id, remoteId="ann")  # fmt: skip
         s.add(ann)
         ann_id = ann.id

@@ -12,6 +12,7 @@ from sqlalchemy import false, func, select, text
 
 from .. import activity, clock, settings, timezones
 from ..errors import FieldError, Problem, refuse, refuse_all
+from ..people import owners
 from ..store import scoping
 from ..store.entities.core import Setting
 from . import save
@@ -348,7 +349,7 @@ class SecretSet(Model):
     """A stored secret as the UI shows it: set, when and by whom."""
 
     setAt: dt.datetime
-    setBy: str | None
+    setBy: str
 
 
 class EmailView(Model):
@@ -366,16 +367,13 @@ class TestEmail(Model):
 def _email_view(srv, s) -> EmailView:
     from ..mail import SMTP_SECRET
     from ..store.entities.core import TaskRun
-    from ..store.entities.users import User
     from ..store.repos import secrets as secret_repo
 
     info = secret_repo.info(s, *SMTP_SECRET)
-    by = s.get(User, info.setById) if info and info.setById else None
+    by = owners.name(s, info.setById) if info else None
     run = s.get(TaskRun, "mail")
     return EmailView(
-        password=SecretSet(setAt=info.setAt, setBy=by.displayName if by else None)
-        if info
-        else None,
+        password=SecretSet(setAt=info.setAt, setBy=by) if info else None,
         waiting=len(srv.services.mailer.waiting()),
         setAside=srv.services.mailer.set_aside(),
         lastRun=run.finishedAt if run else None,
@@ -467,16 +465,13 @@ def _bitcoin_view(s) -> BitcoinView:
     from ..bitcoin.sync import PASSWORD
     from ..store.entities.accounts import Account
     from ..store.entities.core import TaskRun
-    from ..store.entities.users import User
     from ..store.repos import secrets as secret_repo
 
     info = secret_repo.info(s, *PASSWORD)
-    by = s.get(User, info.setById) if info and info.setById else None
+    by = owners.name(s, info.setById) if info else None
     run = s.get(TaskRun, "bitcoin")
     return BitcoinView(
-        password=SecretSet(setAt=info.setAt, setBy=by.displayName if by else None)
-        if info
-        else None,
+        password=SecretSet(setAt=info.setAt, setBy=by) if info else None,
         # How many wallets the household's settings read: counted as the server (S16.7).
         wallets=s.scalar(
             scoping.unscoped(

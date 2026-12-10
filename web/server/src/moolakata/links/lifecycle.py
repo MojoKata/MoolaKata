@@ -10,7 +10,7 @@ place."""
 
 from dataclasses import dataclass
 
-from .. import clock
+from .. import clock, ids
 from .client import LinkError
 
 STATES = ("invited", "requested", "pending", "active", "paused", "ended")
@@ -94,10 +94,10 @@ def start(event: str) -> str:
     return step(None, False, event).state
 
 
-def apply(link, event: str, by: str | None = None) -> Step:
+def apply(link, event: str, by: str = ids.SYSTEM) -> Step:
     """Move a link row by `event`: its state, its broken mark, when it ended, and, put aside
-    for a new link, its row soft-deleted (by `by`). The caller does what an end means beyond
-    the row."""
+    for a new link, its row soft-deleted (by `by`, the server's own unless said). The caller
+    does what an end means beyond the row."""
     got = step(link.state, link.brokenAt is not None, event)
     link.state = got.state
     if got.broken and link.brokenAt is None:

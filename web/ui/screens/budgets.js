@@ -436,9 +436,9 @@ function ThisMonth({ b, month, reloadList }) {
               html`
                 <div class="list-item">
                   <div class="grow">${shownMoney(m.amount)} from ${m.fromLabel} to ${m.toLabel}<div
-                    class="small dim">${date(m.createdAt.slice(0, 10))}${m.byName
-                      ? ` · ${m.byName}`
-                      : ''}${m.note ? ` · “${m.note}”` : ''}</div></div>
+                    class="small dim">${date(m.createdAt.slice(0, 10))} · ${m.byName}${m.note
+                      ? ` · “${m.note}”`
+                      : ''}</div></div>
                   <${Action} class="icon-btn" why=${whyRead(b)} aria-label="Delete the move"
                     onClick=${() => unmove(m).catch((e) => toast(e.message))}>
                     <${Icon}
@@ -581,9 +581,9 @@ function Review({ b }) {
         <div style=${{ marginBottom: '12px' }}>${v.reviewed.changes.length
           ? html`<${Attention} icon=${html`<${Icon} name="alert" />`}>Changed since reviewed:${' '}
             ${v.reviewed.changes.join('; ')}</${Attention}>`
-          : html`<${StatePill} tone="ok" why=${`Reviewed ${date(v.reviewed.at.slice(0, 10))}${
-            v.reviewed.byName ? ` by ${v.reviewed.byName}` : ''
-          }`}><${Icon} name="check" /> Reviewed</${StatePill}>`}</div>
+          : html`<${StatePill} tone="ok" why=${`Reviewed ${
+            date(v.reviewed.at.slice(0, 10))
+          } by ${v.reviewed.byName}`}><${Icon} name="check" /> Reviewed</${StatePill}>`}</div>
       `
       : null}
     <div class="card"><h3>${monthLabel(month)}</h3>
@@ -649,9 +649,8 @@ function Review({ b }) {
                   class="grow">${monthLabel(h.month.slice(0, 7))}${h
                       .changes.length
                     ? html`${' '}<${StatePill} tone="warn" why="It changed after it was reviewed.">changed</${StatePill}>`
-                    : null}<div class="small dim">reviewed ${date(h.at.slice(0, 10))}${h.byName
-                    ? ` by ${h.byName}`
-                    : ''}${h.changes.length ? ` · ${h.changes.join('; ')}` : ''}</div></div>
+                    : null}<div class="small dim">reviewed ${date(h.at.slice(0, 10))} by ${h
+                    .byName}${h.changes.length ? ` · ${h.changes.join('; ')}` : ''}</div></div>
               </div>
             `
           )}

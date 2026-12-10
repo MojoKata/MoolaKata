@@ -9,6 +9,7 @@ from decimal import Decimal as D
 import pytest
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Holding, HoldingCheck, Import
 from moolakata.store.repos import ledger
 
@@ -109,8 +110,8 @@ def test_a_deleted_check_or_holding_is_not_found_again(book):
     keep(10)
     old_check = s.query(HoldingCheck).filter_by(accountId=a.id).one()
     old_held = s.query(Holding).filter_by(accountId=a.id).one()
-    old_check.mark_deleted(None)
-    old_held.mark_deleted(None)
+    old_check.mark_deleted(SYSTEM)
+    old_held.mark_deleted(SYSTEM)
     s.flush()
     keep(7)
     assert _checks(s, a) == [(DAY, vti.id, "VTI", D(7), False, imp.id)]

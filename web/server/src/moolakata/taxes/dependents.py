@@ -74,7 +74,9 @@ def account_ids(s: Session, d: TaxBookDependent) -> list[str]:
     )
 
 
-def set_accounts(s: Session, d: TaxBookDependent, ids: list[str], now: dt.datetime) -> None:
+def set_accounts(
+    s: Session, d: TaxBookDependent, ids: list[str], now: dt.datetime, by: str
+) -> None:
     rows = {
         r.accountId: r
         for r in s.scalars(
@@ -83,7 +85,7 @@ def set_accounts(s: Session, d: TaxBookDependent, ids: list[str], now: dt.dateti
     }
     for acct, r in rows.items():
         if acct not in ids and not r.deleted:
-            r.mark_deleted(None, now)
+            r.mark_deleted(by, now)
     for acct in ids:
         r = rows.get(acct)
         if r is None:
@@ -392,7 +394,7 @@ def carry_over(s: Session, prev: TaxBook, book: TaxBook, now: dt.datetime) -> li
         )
         s.add(new)
         s.flush()
-        set_accounts(s, new, account_ids(s, d), now)
+        set_accounts(s, new, account_ids(s, d), now, ids.SYSTEM)  # a new book's copy: none removed
     return left
 
 

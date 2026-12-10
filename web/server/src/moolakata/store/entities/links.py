@@ -17,7 +17,7 @@ class Link(Record):
     peerKey: str | None = None
     codeHash: str | None = None
     codeExpiresAt: dt.datetime | None = None
-    createdById: str | None = None
+    createdById: str
     approvedById: str | None = None
     approvedAt: dt.datetime | None = None
     lastOkAt: dt.datetime | None = None

@@ -76,6 +76,7 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
             if KEPT - set(t.c.keys()):
                 problems.append(f"{t.name} lacks {sorted(KEPT - set(t.c.keys()))} (schema.md §2)")
         problems += _check_soft_delete(t)
+        problems += _check_who(t)
         problems += _check_seen(t)
         problems += _check_counters(t)
     for r in rows:
@@ -169,6 +170,26 @@ def _check_soft_delete(t: Table) -> list[str]:
         texts = {str(getattr(c, "sqltext", "")) for c in t.constraints}
         if DELETED_BY not in texts:
             out.append(f"{t.name} lacks the soft-delete CHECK")
+    return out
+
+
+# The columns naming who did something whose names don't end in `ById` (schema.md §2).
+WHO_NAMED = {("Activity", "actorId"), ("Person", "ownerId")}
+
+
+def _check_who(t: Table) -> list[str]:
+    """schema.md §2: a column naming who did something (a key to a user ending in `ById`, and
+    those named above) is never empty: NOT NULL, or, for an event's, set exactly when its time
+    is, by the CHECK `done_by` makes."""
+    out = []
+    texts = {str(getattr(c, "sqltext", "")) for c in t.constraints}
+    for c in t.columns:
+        to_user = any(fk.column.table.name == "User" for fk in c.foreign_keys)
+        if not to_user or not (c.name.endswith("ById") or (t.name, c.name) in WHO_NAMED):
+            continue
+        at = c.name.removesuffix("ById") + "At"
+        if c.nullable and f'("{at}" IS NULL) = ("{c.name}" IS NULL)' not in texts:
+            out.append(f"{t.name}.{c.name} names who did something: NOT NULL, or set with {at}")
     return out
 
 

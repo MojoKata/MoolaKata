@@ -9,6 +9,7 @@ from decimal import Decimal as D
 import pytest
 
 from moolakata import ids, people, washes
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Transaction
 from moolakata.store.entities.education import Relationship
 from moolakata.store.entities.users import User
@@ -26,7 +27,7 @@ def book(unscoped):
 
 def _user(s, name: str) -> str:
     """A user of the server outside the test household: no marriage to its admin."""
-    u = User(id=ids.new_id("User"), personId=people.make(s, name, "female").id,
+    u = User(id=ids.new_id("User"), personId=people.make(s, name, "female", SYSTEM).id,
              username=name.lower(), displayName=name)  # fmt: skip
     s.add(u)
     s.flush()
@@ -41,7 +42,8 @@ def _account(s, uid: str, name: str) -> Account:
 
 
 def _txn(s, a: Account, day: dt.date, kind: str, amount, inst, qty, price=None) -> Transaction:
-    t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
+    t = Transaction(createdById=SYSTEM,
+                    id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
                     instrumentId=inst.id, quantity=D(qty), price=price)  # fmt: skip
     s.add(t)
     s.flush()
@@ -94,7 +96,7 @@ def test_a_deleted_source_account_carries_nothing_and_the_others_still_carry(boo
     assert _carried(s, into_acct) == both
     # Each deleted in turn, so the deleted one is read first in one of the two.
     for gone, kept in ((first, from_second), (second, from_first)):
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         s.flush()
         assert _carried(s, into_acct) == {kept.id: both[kept.id]}
         gone.restore()

@@ -44,6 +44,7 @@ from moolakata.budgets import (
     trends,
     uncategorised,
 )
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
 from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLeaveOut, BudgetLine
 from moolakata.ui.budgets import _card_month, _change_budget, _recurring
@@ -602,11 +603,12 @@ def test_recurring_payments_are_found_in_the_last_15_months_live_transactions(un
     s.add(BudgetAccount(budgetId=b.id, accountId=chk.id))
 
     def paid(payee, days_ago, gone=False):
-        t = Transaction(id=ids.new_id("Txn"), accountId=chk.id, kind="withdrawal",
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=chk.id, kind="withdrawal",
                         date=today - dt.timedelta(days=days_ago), amount=Decimal("-60.00"),
                         payee=payee)  # fmt: skip
         if gone:
-            t.mark_deleted(None)
+            t.mark_deleted(SYSTEM)
         s.add(t)
 
     for k in range(6):  # quarterly, 91 days apart
@@ -1051,11 +1053,13 @@ def _txn(s, w, amount, day=dt.date(2026, 9, 10), category=None, to=None, parts=(
     its splits (category key, amount, deleted), `gone` deletes it."""
     amount = Decimal(amount)
     kind = "transfer" if to else "withdrawal" if amount <= 0 else "deposit"
-    t = Transaction(id=ids.new_id("Txn"), accountId=w.Checking, date=day, kind=kind,
+    t = Transaction(createdById=SYSTEM,
+                    id=ids.new_id("Txn"), accountId=w.Checking, date=day, kind=kind,
                     amount=amount, categoryId=category and w.cat[category])  # fmt: skip
     s.add(t)
     if to:
-        o = Transaction(id=ids.new_id("Txn"), accountId=to, date=day, kind="transfer",
+        o = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=to, date=day, kind="transfer",
                         amount=-amount)  # fmt: skip
         s.add(o)
         s.flush()
@@ -1065,10 +1069,10 @@ def _txn(s, w, amount, day=dt.date(2026, 9, 10), category=None, to=None, parts=(
         sp = Split(id=ids.new_id("Split"), transactionId=t.id, categoryId=w.cat[key],
                    amount=Decimal(part))  # fmt: skip
         if deleted:
-            sp.mark_deleted(None)
+            sp.mark_deleted(SYSTEM)
         s.add(sp)
     if gone:
-        t.mark_deleted(None)
+        t.mark_deleted(SYSTEM)
     s.flush()
     return t
 
@@ -1191,8 +1195,8 @@ def test_a_transfers_other_half_is_read_by_its_id_however_many_and_none_deleted(
     to_savings = _txn(s, w, "-10", to=w.Savings)
     to_wallet = _txn(s, w, "-20", to=w.Wallet)
     gone = _txn(s, w, "-30", to=w.Home)
-    s.get(Transaction, gone.transferId).mark_deleted(None)
-    s.get(Account, w.Wallet).mark_deleted(None)
+    s.get(Transaction, gone.transferId).mark_deleted(SYSTEM)
+    s.get(Account, w.Wallet).mark_deleted(SYSTEM)
     _txn(s, w, "-40", category="food.groceries")
     s.flush()
     asked = [f"Txn_none{i}" for i in range(1000)]
@@ -1248,7 +1252,8 @@ def test_a_month_counts_what_still_needs_a_category_in_its_accounts_and_dates(un
     _txn(s, w, "-5", dt.date(2026, 10, 1))
     _txn(s, w, "-6", gone=True)
     _txn(s, w, "-7", category="food.groceries")
-    elsewhere = Transaction(id=ids.new_id("Txn"), accountId=w.Savings, date=SEP1,
+    elsewhere = Transaction(createdById=SYSTEM,
+                            id=ids.new_id("Txn"), accountId=w.Savings, date=SEP1,
                             kind="withdrawal", amount=Decimal("-8"))  # fmt: skip
     s.add(elsewhere)
     s.flush()
@@ -1274,7 +1279,7 @@ def test_a_budgets_plan_lines_are_its_own_by_month_and_never_a_deleted_one(unsco
         ln = BudgetLine(id=ids.new_id("BdgLn"), budgetId=budget.id, fromMonth=month,
                         categoryId=w.cat["food.groceries"], amount=Decimal(100))  # fmt: skip
         if gone:
-            ln.mark_deleted(None)
+            ln.mark_deleted(SYSTEM)
         s.add(ln)
         return ln
 
@@ -1293,7 +1298,7 @@ def test_an_account_taken_out_by_a_deleted_row_counts_in_no_month(unscoped):
     b = _budget(s, owner)
     s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=SEP1))
     gone = BudgetAccount(budgetId=b.id, accountId=w.Savings, fromMonth=SEP1)
-    gone.mark_deleted(None)
+    gone.mark_deleted(SYSTEM)
     s.add(gone)
     s.flush()
     assert members(s, b).ever() == [w.Checking]
@@ -1483,7 +1488,7 @@ def _yearly_savings_world(s, owner):
     a time from September, and nothing else that counts: no transaction, no move."""
     w = _figures_world(s, owner)
     b = _budget(s, owner)
-    rainy = Category(id=ids.new_id("Cat"), name="Rainy day", kind="savings")
+    rainy = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Rainy day", kind="savings")
     s.add(rainy)
     s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=dt.date(2026, 8, 1)))
     s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=rainy.id, fromMonth=SEP1,
@@ -1511,8 +1516,8 @@ def test_a_line_whose_category_is_gone_shows_no_row_and_the_lines_after_it_still
     since shows nothing, and every other line still shows."""
     s, owner = unscoped
     b, rainy = _yearly_savings_world(s, owner)
-    gone = Category(id=ids.new_id("Cat"), name="Old", kind="expense")
-    gone.mark_deleted(None)
+    gone = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Old", kind="expense")
+    gone.mark_deleted(SYSTEM)
     s.add(gone)
     s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=gone.id,
                      fromMonth=dt.date(2026, 8, 1), amount=Decimal(100)))  # fmt: skip
@@ -1561,7 +1566,9 @@ def test_a_months_cash_flow_runs_from_each_income_to_each_top_category_largest_f
     w = _figures_world(s, owner)
     b = _budget(s, owner)
     s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=SEP1))
-    mine = Category(id=ids.new_id("Cat"), name="Interest", kind="income")  # as Income › Interest
+    mine = Category(
+        createdById=SYSTEM, id=ids.new_id("Cat"), name="Interest", kind="income"
+    )  # as Income › Interest
     s.add(mine)
     s.flush()
     w.cat["mine.interest"] = mine.id
@@ -1665,7 +1672,7 @@ def test_a_category_gone_since_counts_in_no_figure_and_every_other_still_does(se
     saved(loan_payment(c, car["id"], "2026-10-02", "386.66", from_account=acct["id"]))
     add(c, acct["id"], "-50.00", "2026-10-03", categoryId=cat["Food › Groceries"])
     with server.db.tx(unscoped="test") as s:
-        s.get(Category, parking).mark_deleted(None)
+        s.get(Category, parking).mark_deleted(SYSTEM)
     with server.db.read(unscoped="test") as s:
         budget = s.get(Budget, b["id"])
         f = cash_flow(s, budget, OCT1)
@@ -1767,7 +1774,7 @@ def test_a_cards_month_is_what_it_owes_at_the_end_its_payments_and_its_interest_
     figure is money, a Decimal, even when nothing counts."""
     s, owner = unscoped
     fees = s.scalars(select(Category.id).where(Category.builtIn == "fees")).one()
-    dining = Category(id=ids.new_id("Cat"), name="Dining", kind="expense")
+    dining = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Dining", kind="expense")
     s.add(dining)
     acct = {}
     for name in ("Checking", "Visa", "Amex", "Discover"):
@@ -1781,17 +1788,19 @@ def test_a_cards_month_is_what_it_owes_at_the_end_its_payments_and_its_interest_
         """A transaction; `paid` makes it a transfer from Checking, its other half there."""
         amount = Decimal(amount)
         kind = kind or ("transfer" if paid else "withdrawal" if amount < 0 else "deposit")
-        t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind,
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind,
                         amount=amount, categoryId=category)  # fmt: skip
         s.add(t)
         if paid:
-            o = Transaction(id=ids.new_id("Txn"), accountId=chk.id, date=day, kind="transfer",
+            o = Transaction(createdById=SYSTEM,
+                            id=ids.new_id("Txn"), accountId=chk.id, date=day, kind="transfer",
                             amount=-amount)  # fmt: skip
             s.add(o)
             s.flush()
             t.transferId, o.transferId = o.id, t.id
         if gone:
-            t.mark_deleted(None)
+            t.mark_deleted(SYSTEM)
         s.flush()
 
     oct_ = lambda d: dt.date(2026, 10, d)  # noqa: E731

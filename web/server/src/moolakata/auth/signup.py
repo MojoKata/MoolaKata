@@ -27,6 +27,7 @@ from .users import (
     _username_shape,
     admins_group,
     by_login,
+    username_held,
 )
 
 CONFIRM_HOURS = 24
@@ -150,7 +151,7 @@ def request(
 
 def _username_taken(s: Db, username: str, req: SignupRequest) -> bool:
     """A user has it, or another request already waiting for the admins does."""
-    if by_login(s, username) is not None:
+    if username_held(s, username):
         return True
     return (
         s.scalar(
@@ -189,7 +190,7 @@ def confirm(s: Db, token: str, username: str | None = None) -> SignupRequest:
     activity.record(
         s,
         "signup.requested",
-        actor=None,
+        actor=ids.SYSTEM,
         for_admins=True,
         detail={"name": req.displayName},
     )

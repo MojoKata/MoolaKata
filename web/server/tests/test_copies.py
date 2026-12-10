@@ -10,6 +10,7 @@ from sqlalchemy import select
 from test_accounts import wait_job
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link, LinkedItem
 
@@ -22,6 +23,7 @@ def setup(server, admin_client):
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
     with server.db.tx(unscoped="test") as s:
         link = Link(
+            createdById=SYSTEM,
             id=ids.new_id("Link"),
             state="active",
             role="joiner",
@@ -103,7 +105,7 @@ def test_a_restart_records_the_release_of_each_copy_with_a_key(server, setup):
         copies.record_restart(s)
     items = admin.get("/ui/api/activity").json()["items"]
     [entry] = [e for e in items if "(restart)" in e["text"]]
-    assert entry["text"] == "MoolaKata locked the linked copy from doe-parents (restart)"
+    assert entry["text"] == "System locked the linked copy from doe-parents (restart)"
     assert (entry["subjectKind"], entry["subjectId"]) == ("link", link_id)
 
 
@@ -506,6 +508,7 @@ def test_a_restart_records_a_release_only_for_a_live_links_copy_with_a_key(serve
     def link(state: str, *, deleted: bool = False) -> str:
         with server.db.tx(unscoped="test") as s:
             row = Link(
+                createdById=SYSTEM,
                 id=ids.new_id("Link"),
                 state=state,
                 role="joiner",
@@ -514,7 +517,7 @@ def test_a_restart_records_a_release_only_for_a_live_links_copy_with_a_key(serve
                 copyPublicKey="p" * 43,
             )
             if deleted:
-                row.mark_deleted(None)
+                row.mark_deleted(SYSTEM)
             s.add(row)
             return row.id
 
@@ -552,7 +555,13 @@ def test_a_copys_sweep_keeps_a_receipt_its_copy_or_its_own_links_late_files_name
             )
         )
     with server.db.tx(unscoped="test") as s:
-        other = Link(id=ids.new_id("Link"), state="active", role="joiner", peerName="other")
+        other = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            role="joiner",
+            peerName="other",
+        )
         s.add(other)
         s.flush()
         for on, name in ((link_id, "late.mkr"), (other.id, "elsewhere.mkr"), (link_id, None)):
@@ -649,9 +658,9 @@ def test_a_sweep_clears_an_open_copys_leftovers_and_records_each_lock_as_unused(
     with server.db.read(unscoped="test") as s:
         [row] = s.scalars(select(Activity).where(Activity.kind == "link.copy-locked")).all()
         got = (row.actorId, row.subjectKind, row.subjectId, row.forAdmins, json.loads(row.detail))
-    assert got == (None, "link", link_id, True, {"why": "unused"})
+    assert got == (SYSTEM, "link", link_id, True, {"why": "unused"})
     texts = [e["text"] for e in admin.get("/ui/api/activity").json()["items"]]
-    assert "MoolaKata locked the linked copy from doe-parents (unused)" in texts
+    assert "System locked the linked copy from doe-parents (unused)" in texts
 
 
 def test_a_copys_size_counts_every_file_in_its_folder_and_its_receipts_alone(server, setup):

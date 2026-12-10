@@ -58,7 +58,10 @@ def ids(srv) -> dict[str, str]:
         ).first()
         item = s.scalars(select(Item).where(Item.accountId == acct["collectables"])).first()
         kid = s.scalars(
-            select(Person).where(Person.id.not_in([u.personId for u in users.values()]))
+            # System has no person (S10.1.10).
+            select(Person).where(
+                Person.id.not_in([u.personId for u in users.values() if u.personId])
+            )
         ).first()
         book = s.scalars(select(TaxBook).where(TaxBook.ownerId == jane.id)).first()
         from moolakata.store.entities.accounts import Category

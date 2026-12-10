@@ -5,7 +5,7 @@ keys and these records, never a credential (S18.2.3)."""
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Integer, Text, text
 
 from ..types import UtcTimestamp
-from ._base import Seen, record, unique_live
+from ._base import Seen, done_by, record, unique_live
 
 # The paired connector (S18.4). One is paired at a time: pairing another replaces it, as
 # Unpair does, and the replaced one ends (endedAt). While a pairing code is out, the row holds
@@ -21,7 +21,8 @@ Connector = record(
     Column("actionKey", Text),
     Column("sealingKey", Text),  # its X25519 public key, base64url (S18.7.1)
     Column("pairedAt", UtcTimestamp),
-    Column("pairedById", Text, ForeignKey("User.id")),
+    # The admin who made the pairing code, before the connector introduces itself with it.
+    Column("pairedById", Text, ForeignKey("User.id"), nullable=False),
     # An admin compared the fingerprints and confirmed the pairing (S18.4.3): until then no
     # sealed credential is handed over and no file is taken.
     Column("confirmedAt", UtcTimestamp),
@@ -47,6 +48,8 @@ Connector = record(
     Column("pageAddress", Text),
     Column("statusKey", Text),
     CheckConstraint("state IN ('pairing', 'paired', 'ended')", name="state"),
+    done_by("confirmedAt", "confirmedById", "confirmed_by"),
+    done_by("endedAt", "endedById", "ended_by"),
     seen=Seen.rule(),
 )
 unique_live(Connector, "actionKey")

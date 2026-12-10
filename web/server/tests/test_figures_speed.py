@@ -14,6 +14,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Lot, Transaction
 from moolakata.store.repos import ledger as repo
 
@@ -63,7 +64,8 @@ def _trades(server, accts: list[str], count: int) -> None:
             a, inst = accts[i % len(accts)], insts[i % len(insts)]
             day = dt.date(2025, 1, 2) + dt.timedelta(days=(i * 7) % 600)
             price = Decimal(50 + i % 31)
-            buy = Transaction(id=ids.new_id("Txn"), accountId=a, date=day, kind="buy",
+            buy = Transaction(createdById=SYSTEM,
+                              id=ids.new_id("Txn"), accountId=a, date=day, kind="buy",
                               amount=-price * 5, instrumentId=inst.id, quantity=Decimal(5),
                               price=price)  # fmt: skip
             s.add(buy)

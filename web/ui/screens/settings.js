@@ -493,9 +493,9 @@ function Prices() {
                     ? html`<span class="dim">none needed</span>`
                     : src.key
                     ? html`
-                      <span class="pill ok" data-tip=${`set ${fmt.moment(src.key.setAt)}${
-                        src.key.setBy ? ' by ' + src.key.setBy : ''
-                      }`}><${Icon} name="lock" /> set</span>
+                      <span class="pill ok" data-tip=${`set ${
+                        fmt.moment(src.key.setAt)
+                      } by ${src.key.setBy}`}><${Icon} name="lock" /> set</span>
                       <button type="button" class="linklike small" onClick=${() =>
                         openDialog(SetKey, { src }).then((x) => x && res.reload())}>change</button>
                     `
@@ -928,9 +928,7 @@ function EmailSection() {
                   </${Field}>
                   <${Field} label="Password" id="smtp-password" error=${errAt(e, 'password')}
                     hint=${v.password
-                      ? `Set ${fmt.day(v.password.setAt)}${
-                        v.password.setBy ? ' by ' + v.password.setBy : ''
-                      }.`
+                      ? `Set ${fmt.day(v.password.setAt)} by ${v.password.setBy}.`
                       : 'Not set.'}>
                     <${Input} type="password" value=${password} onInput=${setPassword}
                       autocomplete="new-password" placeholder=${v.password ? '••••••••' : ''} />
@@ -1111,9 +1109,7 @@ function BitcoinSection() {
               </${Field}>
               <${Field} label="Node password" id="node-password" error=${errAt(e, 'password')}
                 hint=${v.password
-                  ? `Set ${fmt.day(v.password.setAt)}${
-                    v.password.setBy ? ' by ' + v.password.setBy : ''
-                  }.`
+                  ? `Set ${fmt.day(v.password.setAt)} by ${v.password.setBy}.`
                   : 'Not set.'}>
                 <${Input} type="password" value=${password} onInput=${setPassword}
                   autocomplete="new-password" placeholder=${v.password ? '••••••••' : ''} />

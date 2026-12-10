@@ -49,7 +49,7 @@ class BudgetReview(Record):
     id: str
     budgetId: str
     month: dt.date
-    reviewedById: str | None = None
+    reviewedById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -80,4 +80,4 @@ class BudgetMove(Record):
     note: str | None = None
     transactionId: str | None = None
     cardId: str | None = None
-    createdById: str | None = None
+    createdById: str

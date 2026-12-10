@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI, Request
 from hypercorn.config import Config as HypercornConfig
 
-from . import errors
+from . import errors, ids
 from .config import Config, RefuseStart
 from .errors import Problem
 from .ui.conventions import ExactRoute, Model
@@ -60,8 +60,8 @@ def break_glass(request: Request):
         activity.record(
             s,
             "keys.break-glass",
-            actor=None,
-            via="host",
+            actor=ids.SYSTEM,
+            via=activity.HOST,
             for_admins=True,
             detail={"until": until.isoformat()},
         )
@@ -87,7 +87,12 @@ def backup(request: Request):
         maintenance.prune(srv.config, keep)
     with srv.db.tx(unscoped="host: backup") as s:
         activity.record(
-            s, "db.backup", actor=None, via="host", for_admins=True, detail={"name": path.name}
+            s,
+            "db.backup",
+            actor=ids.SYSTEM,
+            via=activity.HOST,
+            for_admins=True,
+            detail={"name": path.name},
         )
     return {"name": path.name, "path": str(path)}
 

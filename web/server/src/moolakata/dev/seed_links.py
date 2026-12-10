@@ -46,11 +46,12 @@ def seed_links(server, s, people: dict) -> None:
         server.keys.secrets,
         *keys.SECRET,
         keys.b64(own.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())),
-        None,
+        ids.SYSTEM,
     )
     peer = _fixed(b"moolakata dev doe-parents link key")
     link = Link(
         id=ids.new_id("Link"),
+        createdById=people["admin"].id,
         state="active",
         role="inviter",
         peerName="doe-parents",
@@ -59,11 +60,13 @@ def seed_links(server, s, people: dict) -> None:
         address="https://money.parents.example",
         peerKey=keys.b64(keys.raw_public(peer.public_key())),
         approvedAt=clock.now(),
+        approvedById=people["admin"].id,
         lastOkAt=clock.now(),
         pulledAt=clock.now(),
         peerVersion="0.1.0",
         copyPublicKey=public_of(DEV_COPY_KEY),
         copyKeyAt=clock.now(),
+        copyKeyById=people["admin"].id,
         gotSeq=1,
     )
     s.add(link)

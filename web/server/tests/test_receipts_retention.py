@@ -14,6 +14,7 @@ from test_receipts import png, upload
 from test_retention import _linked, _reauth, cat, kept, receipt_on
 
 from moolakata import clock
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.receipts import Receipt
 
 T0 = dt.datetime(2033, 3, 1, 12, tzinfo=dt.UTC)
@@ -168,7 +169,11 @@ def test_links_kept_as_long_are_named_by_a_stated_order_whatever_order_the_rows_
         ids = sorted((new_id("RcLnk") for _ in links), reverse=True)
         with server.db.tx(unscoped="test") as s:
             for link_id, (kind, item) in zip(ids, links, strict=True):
-                s.add(ReceiptLink(id=link_id, receiptId=rid, kind=kind, itemId=item))
+                s.add(
+                    ReceiptLink(
+                        linkedById=SYSTEM, id=link_id, receiptId=rid, kind=kind, itemId=item
+                    )
+                )
         return rid, ids
 
     later = receipt((9, 1, 1), ("transaction", txn("2029-01-10", fuel)),
@@ -593,7 +598,8 @@ def test_a_prune_removes_every_file_no_live_receipt_needs_whichever_it_meets_fir
     # The first the removal meets (it goes in order) is named again before it.
     again = min(files)
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, own_files[again]).filePrunedAt = None
+        back = s.get(Receipt, own_files[again])
+        back.filePrunedAt = back.filePrunedById = None
     folder = server.config.receipts_dir
     rest = files - {again}
     sizes = [os.path.getsize(file_path(folder, f)) for f in rest]

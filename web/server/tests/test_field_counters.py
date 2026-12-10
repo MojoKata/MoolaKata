@@ -8,6 +8,7 @@ import pytest
 from conftest import make_user, sign_in
 
 from moolakata import alerts, clock, settings
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 
 T0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)  # 08:00 in New York, past 07:00
@@ -25,7 +26,7 @@ def test_the_daily_summary_never_makes_an_open_profile_stale(server, frozen):
     nothing watches; a Profile read before it is saved as it was read."""
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         s.get(User, jane.id).timeZone = "America/New_York"
     c = sign_in(server, "jane")
     version = c.get("/ui/api/profile").json()["version"]

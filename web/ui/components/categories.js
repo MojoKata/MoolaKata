@@ -378,11 +378,7 @@ export function MergeDialog({ close, cat }) {
 /** A category's row in the tree. @param {{ c: any, child?: boolean }} p */
 function CategoryRow({ c, child }) {
   const me = session.value?.user?.id;
-  const by = c.shipped
-    ? 'shipped'
-    : c.createdById === me
-    ? 'you'
-    : c.createdByName || 'a former user';
+  const by = c.shipped ? 'shipped' : c.createdById === me ? 'you' : c.createdByName;
   return html`
     <tr>
       <td class=${child ? 'child' : ''}>${child

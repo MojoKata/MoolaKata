@@ -10,6 +10,7 @@ from conftest import make_user, sign_in
 from sqlalchemy import event, select
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.links import copies
 from moolakata.store.entities.links import Link, LinkedItem
 from moolakata.store.entities.users import User
@@ -38,7 +39,8 @@ def _link(server, items: list[tuple[dt.datetime, list[str]]], state: str = "acti
     made in the order given."""
     link_id = ids.new_id("Link")
     with server.db.tx(unscoped="test") as s:
-        s.add(Link(id=link_id, state=state, role="joiner", peerName=f"peer-{link_id[-6:]}",
+        s.add(Link(createdById=SYSTEM,
+                   id=link_id, state=state, role="joiner", peerName=f"peer-{link_id[-6:]}",
                    householdName="Jeremy & Candace", address="https://parents.test",
                    peerKey=link_id[-26:].ljust(43, "k")))  # fmt: skip
         s.flush()
@@ -169,15 +171,15 @@ def _share(s, kind: str, target: str, user: User, at: dt.datetime, receipts=Fals
 
     s.add(SHARE_ENTITIES[kind](id=ids.new_id(SHARES[kind].info["prefix"]), targetId=target,
                                accessClassId=CLASSES["read"], userId=user.id, createdAt=at,
-                               includeReceipts=receipts))  # fmt: skip
+                               includeReceipts=receipts, createdById=SYSTEM))  # fmt: skip
 
 
 def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
     server, admin_client, fixed
 ):
     """S11.7, S11.3: what flows out over a link, as its admin sees it: one entry per item shared
-    with the link's people who aren't removed there, its kind, its owner here ("?" for an item
-    no one owns, as it crosses), when it was first shared with them, those people by name, and
+    with the link's people who aren't removed there, its kind, its owner here (System for a person
+    System made, as it crosses), when it was first shared with them, those people by name, and
     whether any of their shares includes receipts; the oldest share first. A share with
     someone here, with another link's people or with someone the peer removed isn't sent, nor
     one of an item since deleted, wherever it falls among the others."""
@@ -200,13 +202,13 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
         def account(name: str, deleted: bool = False) -> str:
             a = Account(id=ids.new_id("Acct"), ownerId=jane.id, name=name, type="checking")
             if deleted:
-                a.mark_deleted(None)
+                a.mark_deleted(SYSTEM)
             s.add(a)
             return a.id
 
         checking, savings = account("Checking"), account("Savings")
         # A person no user owns, as a user's own person is (S10.10.1).
-        abe = Person(id=ids.new_id("Persn"), name="Abe", sex="male")
+        abe = Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name="Abe", sex="male")
         s.add(abe)
         s.flush()
         _share(s, "account", account("Closed", deleted=True), bart, T0 - 4 * hour)
@@ -223,7 +225,7 @@ def test_what_a_link_sends_is_one_entry_per_item_naming_its_live_people_there(
          "names": ["Bart", "Lisa"], "includeReceipts": True},
         {"kind": "account", "ownerName": "Jane", "sharedAt": _iso(T0 - hour),
          "names": ["Bart"], "includeReceipts": False},
-        {"kind": "person", "ownerName": "?", "sharedAt": _iso(T0),
+        {"kind": "person", "ownerName": "System", "sharedAt": _iso(T0),
          "names": ["Lisa"], "includeReceipts": False},
     ]  # fmt: skip
 
@@ -306,7 +308,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
 
     day, hour = dt.timedelta(days=1), dt.timedelta(hours=1)
     key = bytes(range(32))
-    live = Link(id=ids.new_id("Link"), state="active", role="inviter", peerName="doe-parents",
+    live = Link(createdById=SYSTEM,
+                id=ids.new_id("Link"), state="active", role="inviter", peerName="doe-parents",
                 householdName="Jeremy & Candace", householdAvatar=json.dumps({"emoji": "🏡"}),
                 address="https://parents.test", peerKey=keys.b64(key), peerVersion="0.4.1",
                 peerProtocol=1, codeExpiresAt=T0 - 29 * day,  # its code's, joined since
@@ -315,11 +318,12 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
                 syncThrough=dt.date(2026, 5, 1), syncBytes=1200, syncTotal=5000,
                 brokenAt=T0 - hour / 2)  # fmt: skip
-    ended = Link(id=ids.new_id("Link"), state="ended", role="joiner", createdAt=T0 - 9 * day,
+    ended = Link(createdById=SYSTEM,
+                 id=ids.new_id("Link"), state="ended", role="joiner", createdAt=T0 - 9 * day,
                  endedAt=T0 - day)  # fmt: skip
-    invited = Link(id=ids.new_id("Link"), state="invited", role="inviter",
+    invited = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="invited", role="inviter",
                    codeExpiresAt=T0 + day, createdAt=T0)  # fmt: skip
-    joined = Link(id=ids.new_id("Link"), state="requested", role="inviter",
+    joined = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="requested", role="inviter",
                   codeExpiresAt=T0 + day, createdAt=T0)  # fmt: skip
     with server.db.tx(unscoped="test") as s:
         _rows(s, live, ended, invited, joined)
@@ -459,7 +463,7 @@ def test_a_link_gone_by_the_time_a_change_answers_is_not_found(server, fixed):
 
     gone = _link(server, [])
     with server.db.tx(unscoped="test") as s:
-        s.get(Link, gone).mark_deleted(None)
+        s.get(Link, gone).mark_deleted(SYSTEM)
         admin = s.scalars(select(User).where(User.username == "admin")).one()
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(server=server)))
     caller = SimpleNamespace(id=admin.id)

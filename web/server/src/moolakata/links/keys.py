@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
 )
 
+from .. import ids
 from ..store.repos import secrets as secret_repo
 
 SECRET = ("Setting", "link", "privateKey")
@@ -40,8 +41,9 @@ def short(fp: str) -> str:
     return " ".join(fp[i : i + 4] for i in range(0, 16, 4))
 
 
-def private_key(s, secrets_key: bytes, by: str | None = None) -> Ed25519PrivateKey:
-    """This server's link key, made and sealed the first time."""
+def private_key(s, secrets_key: bytes, by: str = ids.SYSTEM) -> Ed25519PrivateKey:
+    """This server's link key, made and sealed the first time: by whoever needed it, or System
+    (S10.1.10)."""
     raw = secret_repo.use(s, secrets_key, *SECRET)
     if raw is None:
         key = Ed25519PrivateKey.generate()

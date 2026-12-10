@@ -6,6 +6,7 @@ from moolakata import runtime
 from moolakata.app import Server
 from moolakata.config import RefuseStart
 from moolakata.dev import waits
+from moolakata.ids import SYSTEM
 from moolakata.runtime import build
 from moolakata.store import maintenance
 
@@ -130,8 +131,8 @@ def test_the_mail_task_sends_what_waits_with_smtp_as_settings_have_it(server, mo
     _task(server, "mail")
     assert sent == [], "nothing waiting"
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
-        secret_repo.put(s, server.keys.secrets, *SMTP_SECRET, "an smtp password", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
+        secret_repo.put(s, server.keys.secrets, *SMTP_SECRET, "an smtp password", SYSTEM)
     monkeypatch.setattr(mailer, "waiting", lambda: ["an email"])
     stop = _task(server, "mail")
     [(smtp, guard, given)] = sent
@@ -181,13 +182,13 @@ def test_the_first_unlock_after_a_restore_reports_what_its_keys_cant_open(server
     from moolakata.store.repos import secrets as secret_repo
 
     with server.db.tx(unscoped="test") as s:
-        admin = s.query(User).one()
+        admin = s.query(User).filter(User.id != SYSTEM).one()
         receipt = Receipt(
             id=ids.new_id("Rcpt"), ownerId=admin.id, fileName="r.pdf", mediaType="application/pdf",
             size=3, sha256="0" * 64, fileId="gone",
         )  # fmt: skip
         s.add(receipt)
-        secret_repo.put(s, b"k" * 32, "Setting", "smtp", "password", "pw", None)
+        secret_repo.put(s, b"k" * 32, "Setting", "smtp", "password", "pw", SYSTEM)
     runtime.check_restored(server, {"at": "2026-11-01T00:00:00Z", "source": "b.db"})
     report = maintenance.restore_report(server.config)
     assert report["receiptsUnopened"] == [receipt.id]
@@ -212,7 +213,7 @@ def _restored_household(server):
     folder.mkdir(parents=True, exist_ok=True)
     files.write(folder / "opens.mkr", [b"one"], keys.receipts.public_key(), "opens")
     with server.db.tx(unscoped="test") as s:
-        admin = s.query(User).one()
+        admin = s.query(User).filter(User.id != SYSTEM).one()
 
         def receipt(file_id):
             r = Receipt(
@@ -225,9 +226,10 @@ def _restored_household(server):
         receipt("opens")
         gone = receipt("gone")
         receipt("deleted").mark_deleted(admin.id)
-        receipt("pruned").filePrunedAt = dt.datetime(2026, 10, 1, tzinfo=dt.UTC)
-        secret_repo.put(s, keys.secrets, "Setting", "smtp", "password", "pw", None)
-        secret_repo.put(s, b"k" * 32, "Link", "l1", "token", "t", None)
+        pruned = receipt("pruned")
+        pruned.filePrunedAt, pruned.filePrunedById = dt.datetime(2026, 10, 1, tzinfo=dt.UTC), SYSTEM
+        secret_repo.put(s, keys.secrets, "Setting", "smtp", "password", "pw", SYSTEM)
+        secret_repo.put(s, b"k" * 32, "Link", "l1", "token", "t", SYSTEM)
         return gone.id
 
 
@@ -267,7 +269,7 @@ def test_a_restores_check_is_in_activity_for_the_admins_with_what_doesnt_open(se
                                     "receiptsSetAside": ["a.mkr", "b.mkr"]})  # fmt: skip
     with server.db.read(unscoped="test") as s:
         entry = s.query(Activity).filter(Activity.kind == "db.restore-checked").one()
-        assert entry.actorId is None and entry.forAdmins is True
+        assert entry.actorId == SYSTEM and entry.forAdmins is True
         detail = json.loads(entry.detail)
     assert detail == {"receipts": 1, "secrets": 1, "setAside": 2}
 
@@ -308,10 +310,10 @@ def test_a_reencryption_the_unlock_ran_is_in_activity_for_the_admins(server):
     )  # fmt: skip
     runtime.record_reencryption(server)
     with server.db.read(unscoped="test") as s:
-        admin = s.query(User).one().id
+        admin = s.query(User).filter(User.id != SYSTEM).one().id
     with server.db.read(user=admin) as s:
         entry = s.query(Activity).filter_by(kind="keys.reencrypted").one()
-        assert entry.actorId is None
+        assert entry.actorId == SYSTEM
         # The audit record, whole (S10.8): why, how many receipts and secrets were set aside,
         # and what became of each copy.
         assert json.loads(entry.detail) == {
@@ -333,7 +335,13 @@ def test_each_links_copy_folder_is_known_by_its_name_at_the_unlock(server):
     from moolakata.store.entities.links import Link
 
     with server.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter", copyPublicKey="k")
+        link = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            role="inviter",
+            copyPublicKey="k",
+        )
         link.copyFolder = "f1a2"
         s.add(link)
     runtime.load_copy_folders(server)
@@ -559,10 +567,10 @@ def test_each_task_resumes_from_its_last_run_on_the_schedule_its_requirement_nam
             s.add(
                 TaskRun(name=name, startedAt=run.started, finishedAt=run.finished, error=run.error)
             )
-        settings.put(s, "backupTime", "04:15", None)
-        settings.put(s, "priceRefreshTime", "18:05", None)
-        settings.put(s, "priceRefreshZone", "America/Chicago", None)
-        settings.put(s, "watchlistQuoteMinutes", 45, None)
+        settings.put(s, "backupTime", "04:15", SYSTEM)
+        settings.put(s, "priceRefreshTime", "18:05", SYSTEM)
+        settings.put(s, "priceRefreshZone", "America/Chicago", SYSTEM)
+        settings.put(s, "watchlistQuoteMinutes", 45, SYSTEM)
     runtime.register_tasks(server)
     tasks = server.tasks._tasks
     assert {name: task.last for name, task in tasks.items()} == runs
@@ -622,7 +630,7 @@ def test_a_backup_run_makes_one_of_this_store_and_keeps_the_days_settings_say(se
     monkeypatch.setattr(maintenance, "backup", backup)
     with server.db.tx(unscoped="test") as s:
         # Neither the default 14 nor the least kept, 3: only the setting gives 4.
-        settings.put(s, "backupCopies", 4, None)
+        settings.put(s, "backupCopies", 4, SYSTEM)
     _task(server, "backups")
     assert made == [(config, server.store)]
     assert [p.name for p in backups(config)] == [*older[-3:], today]
@@ -642,7 +650,7 @@ def test_the_hourly_prune_removes_one_time_tokens_from_their_expiry_on(server):
     clock.fix(now)
     try:
         with server.db.tx(unscoped="test") as s:
-            admin = s.scalars(select(User.id)).one()
+            admin = s.scalars(select(User.id).where(User.id != SYSTEM)).one()
             for seconds in (-1, 0, 1):
                 s.add(
                     OneTimeToken(
@@ -841,23 +849,23 @@ def _host_entries(server, *kinds):
     from moolakata.ui.activity import render
 
     with server.db.read(unscoped="test") as s:
-        admin = s.query(User).one().id
+        admin = s.query(User).filter(User.id != SYSTEM).one().id
     with server.db.read(user=admin) as s:
         rows = s.query(Activity).filter(Activity.kind.in_(kinds)).order_by(Activity.kind)
-        return [(a.kind, a.actorId, a.via, render(a, {})) for a in rows]
+        return [(a.kind, a.actorId, a.via, render(a, {("user", SYSTEM): "System"})) for a in rows]
 
 
 def test_what_a_host_command_did_is_in_activity_on_the_host_for_the_admins(server):
     """S15.4.7, S15.7.4: what a one-off command on the host did reaches Activity from its
-    queue: done by no one, shown as on the host, for the admins, its text naming what it did.
+    queue: done by System, through the host, for the admins, its text naming what it did.
     The kinds taken are returned (a phrase checked on the host reruns the alerts), and a queue
     taken is gone."""
     maintenance.queue_host_event(server.config, "db.backup", {"name": "moolakata-20261204.db"})
     maintenance.queue_host_event(server.config, "key.unlock-refused", {})
     assert runtime.take_host_events(server) == {"db.backup", "key.unlock-refused"}
     assert _host_entries(server, "db.backup", "key.unlock-refused") == [
-        ("db.backup", None, "host", "A backup was made on the host (moolakata-20261204.db)"),
-        ("key.unlock-refused", None, "host", "An unlock from the host was refused"),
+        ("db.backup", SYSTEM, "the host", "A backup was made on the host (moolakata-20261204.db)"),
+        ("key.unlock-refused", SYSTEM, "the host", "An unlock from the host was refused"),
     ]
     assert runtime.take_host_events(server) == set()
 
@@ -871,7 +879,7 @@ def test_a_queued_line_naming_no_kind_still_reaches_activity_as_the_hosts(server
         json.dumps({"at": "2026-12-01T09:30:00+00:00", "detail": {}}) + "\n"
     )
     runtime.take_host_events(server)
-    assert _host_entries(server, "host") == [("host", None, "host", "The host: host")]
+    assert _host_entries(server, "host") == [("host", SYSTEM, "the host", "System: host")]
 
 
 def test_a_host_commands_entry_is_dated_when_the_host_ran_it(server, monkeypatch):
@@ -909,7 +917,7 @@ def test_a_queued_line_without_a_time_of_its_own_is_dated_when_taken(server, mon
     )  # fmt: skip
     runtime.take_host_events(server)
     with server.db.read(unscoped="test") as s:
-        ats = [a.at for a in s.query(Activity).filter(Activity.via == "host")]
+        ats = [a.at for a in s.query(Activity).filter(Activity.via == "the host")]
     assert [a.replace(tzinfo=a.tzinfo or dt.UTC) for a in ats] == [taken, taken]
 
 
@@ -1007,7 +1015,7 @@ def test_every_unlock_is_in_activity_for_the_admins_as_a_check_of_the_phrase(ser
     assert _host_entries(server, "key.unlocked") == [
         (
             "key.unlocked",
-            None,
+            SYSTEM,
             None,
             f"The server was unlocked with the recovery phrase ({fingerprint})",
         )

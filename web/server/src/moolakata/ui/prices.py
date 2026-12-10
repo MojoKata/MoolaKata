@@ -10,12 +10,12 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, settings
 from ..errors import FieldError, Problem, refuse
+from ..people import owners
 from ..prices import SOURCES
 from ..prices import refresh as pricing
 from ..store.entities.accounts import Instrument, Transaction
 from ..store.entities.prices import Price, PriceSource
 from ..store.entities.prices import TypedPrice as Typed
-from ..store.entities.users import User
 from ..store.repos import secrets as secret_repo
 from . import save
 from .conventions import ExactRoute, IdOf, Model, Quantity
@@ -46,7 +46,7 @@ class SourceKind(Model):
 
 class SecretSet(Model):
     setAt: dt.datetime
-    setBy: str | None
+    setBy: str
 
 
 class SourceRow(SourceKind):
@@ -111,8 +111,7 @@ def _row(s, src: PriceSource) -> SourceRow:
     info = secret_repo.info(s, "PriceSource", src.id, "apiKey")
     key = None
     if info:
-        by = s.get(User, info.setById) if info.setById else None
-        key = SecretSet(setAt=info.setAt, setBy=by.displayName if by else None)
+        key = SecretSet(setAt=info.setAt, setBy=owners.name(s, info.setById))
     return SourceRow(
         **_kind(cls).model_dump(),
         id=src.id,

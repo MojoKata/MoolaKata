@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from moolakata import clock, ids
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import Instrument
 from moolakata.store.entities.prices import Price, PriceSource, Quote, WatchedInstrument
@@ -353,10 +354,10 @@ def test_the_view_says_how_often_quotes_are_taken_and_whether_any_source_quotes(
     v = admin_client.get("/ui/api/watchlist").json()
     assert v["quoteMinutes"] == 120 and v["quoting"] is False
     with server.db.tx(unscoped="test") as s:
-        s.add(PriceSource(id=ids.new_id("Src"), name="tiingo", enabled=True))
+        s.add(PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True))
     assert admin_client.get("/ui/api/watchlist").json()["quoting"] is False  # needs a key
     with server.db.tx(unscoped="test") as s:
-        s.add(PriceSource(id=ids.new_id("Src"), name="coinbase", enabled=True))
+        s.add(PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="coinbase", enabled=True))
     assert admin_client.get("/ui/api/watchlist").json()["quoting"] is True
 
 
@@ -510,7 +511,7 @@ def test_a_closes_source_is_its_live_close_of_that_day_whatever_the_row_order(se
             s.add(p)
             s.flush()
             if deleted:
-                p.mark_deleted(None)
+                p.mark_deleted(SYSTEM)
                 s.flush()
         s.add(WatchedInstrument(id=ids.new_id("Watch"), userId=jane.id, instrumentId=aapl.id))
         s.flush()

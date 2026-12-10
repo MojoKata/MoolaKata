@@ -31,3 +31,9 @@ def of(s: Session, user_ids: set[str]) -> dict[str, Owner]:
             u.id: Owner(u.displayName, u.avatar, u.active)
             for u in srv.scalars(select(User).where(User.id.in_(list(user_ids))))
         }
+
+
+def name(s: Session, user_id: str) -> str:
+    """The name of whoever a record says did something, as the server reads it: System for
+    the server's own work (S10.1.10), an inactive or remote user as named, whoever reads it."""
+    return of(s, {user_id})[user_id].name

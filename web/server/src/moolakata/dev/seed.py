@@ -43,7 +43,7 @@ def seed(server) -> None:
         people = seed_users(s)
         # An address of its own, so what builds links and codes from it works (S16.1): the dev
         # default's, whatever port this run has, so the generated mockup records the same.
-        settings.put(s, "publicUrl", "https://localhost:37373", None)
+        settings.put(s, "publicUrl", "https://localhost:37373", people["admin"].id)
         seed_accounts(s, people)
         seed_rules(s, people)
         seed_loans(s, people)
@@ -56,7 +56,7 @@ def seed(server) -> None:
         seed_wallets(s, people)
         if server.config.stubs:
             # Settings › Bitcoin saved, so the wallets are read (S16.7, S17.7).
-            settings.put(s, "bitcoinSource", "stub", None)
+            settings.put(s, "bitcoinSource", "stub", people["admin"].id)
         seed_links(server, s, people)
         seed_connector(s, people)
         seed_sharing(s, people)
@@ -72,9 +72,12 @@ def seed(server) -> None:
 
 
 def seed_users(s) -> dict[str, User]:
-    settings.put(s, "householdName", "John & Jane", None)
+    settings.put(s, "householdName", "John & Jane", ids.SYSTEM)
     settings.put(
-        s, "householdAvatar", {"kind": "initials", "initials": "JJ", "color": "#3b7a57"}, None
+        s,
+        "householdAvatar",
+        {"kind": "initials", "initials": "JJ", "color": "#3b7a57"},
+        ids.SYSTEM,
     )
     # The first admin, as the welcome makes it (S10.1.2), with the seed users' password.
     admin = s.scalars(select(User).where(User.username == "admin")).one_or_none()
@@ -88,6 +91,7 @@ def seed_users(s) -> dict[str, User]:
     ):
         p = Person(
             id=ids.new_id("Persn"),
+            ownerId=admin.id,  # invited by the admin (S10.1.10)
             name=name,
             sex=sex,
             birthMonth=born.month,

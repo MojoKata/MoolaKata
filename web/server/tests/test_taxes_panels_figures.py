@@ -12,6 +12,7 @@ from sqlalchemy import text
 from test_taxpanels_savings import _acct, _book, _txn, _user, db  # noqa: F401
 
 from moolakata import clock, ids, people
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Loan
 from moolakata.store.entities.assets import Item, ResidencePeriod
 from moolakata.taxes import panels
@@ -77,7 +78,8 @@ def test_a_mortgages_points_are_read_from_its_own_loans_terms(db):  # noqa: F811
         with db.tx(unscoped="test") as s:
             u = _user(s, "Ann", 1980)
             house = _acct(s, u, "House", "real-estate")
-            home = Item(id=ids.new_id("Item"), accountId=house, name="12 Elm St",
+            home = Item(createdById=SYSTEM,
+                        id=ids.new_id("Item"), accountId=house, name="12 Elm St",
                         acquiredOn=d(2026, 1, 1), costBasis=D(400000))  # fmt: skip
             s.add(home)
             mortgage = _acct(s, u, "Mortgage", "mortgage")
@@ -104,14 +106,16 @@ def test_every_sold_home_lived_in_is_listed_past_one_never_lived_in(db):  # noqa
         u = _user(s, "Ann", 1980)
         homes = _acct(s, u, "Homes", "real-estate")
         for name in ("Rental", "Elm St"):
-            s.add(Item(id=ids.new_id("Item"), accountId=homes, name=name, acquiredOn=d(2020, 1, 1),
+            s.add(Item(createdById=SYSTEM,
+                       id=ids.new_id("Item"), accountId=homes, name=name, acquiredOn=d(2020, 1, 1),
                        costBasis=D(100000), soldOn=d(2026, 6, 1), proceeds=D(150000)))  # fmt: skip
         s.flush()
         elm = s.scalars(
             panels.select(Item).where(Item.accountId == homes, Item.name == "Elm St")
         ).one()
-        me = people.make(s, "Ann Doe", "female", birth_year=1980).id
-        s.add(ResidencePeriod(id=ids.new_id("RsPrd"), itemId=elm.id, personId=me,
+        me = people.make(s, "Ann Doe", "female", birth_year=1980, owner_id=SYSTEM).id
+        s.add(ResidencePeriod(createdById=SYSTEM,
+                              id=ids.new_id("RsPrd"), itemId=elm.id, personId=me,
                               fromDate=d(2020, 1, 1)))  # fmt: skip
         s.flush()
         book = _book(s, u)

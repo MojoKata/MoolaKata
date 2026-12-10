@@ -6,6 +6,7 @@ import datetime as dt
 from decimal import Decimal as D
 
 from moolakata import ids, people
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Transaction
 from moolakata.store.entities.users import User
 from moolakata.store.repos import ledger
@@ -23,7 +24,7 @@ def _account(s, owner: str, name: str) -> Account:
 def _cash(s, a: Account, amount, days: int = 0, kind: str = "", **kw) -> Transaction:
     kind = kind or ("deposit" if D(amount) > 0 else "withdrawal")
     t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY + dt.timedelta(days=days),
-                    kind=kind, amount=D(amount), **kw)  # fmt: skip
+                    kind=kind, amount=D(amount), **{"createdById": SYSTEM, **kw})  # fmt: skip
     s.add(t)
     s.flush()
     return t
@@ -67,7 +68,7 @@ def test_only_cash_in_the_owners_other_live_accounts_is_the_other_half(unscoped)
     bought), another user's, in a deleted account, or itself deleted; with only those, nothing
     is linked."""
     s, uid = unscoped
-    jane = User(id=ids.new_id("User"), personId=people.make(s, "Jane", "female").id,
+    jane = User(id=ids.new_id("User"), personId=people.make(s, "Jane", "female", SYSTEM).id,
                 username="jane", displayName="Jane", email="jane@home.lan",
                 passwordHash="unused")  # fmt: skip
     s.add(jane)

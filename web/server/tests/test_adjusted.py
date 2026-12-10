@@ -14,6 +14,7 @@ from test_options import opt
 
 from moolakata import clock, ids
 from moolakata.errors import FieldError, Problem
+from moolakata.ids import SYSTEM
 from moolakata.options import adjust, contract_of
 from moolakata.options.adjust import parse_occ
 from moolakata.store.entities.accounts import (
@@ -603,7 +604,8 @@ def test_deleting_a_split_undoes_only_the_adjustments_it_made(server, jane):
         mine = [p for p in _pairs(s, a) if p != memo]
         before = mine[0][1]
         before.mark_deleted(uid, T1)
-        other = Transaction(id=ids.new_id("Txn"), accountId=a, date=split.date, kind="deposit",
+        other = Transaction(createdById=SYSTEM,
+                            id=ids.new_id("Txn"), accountId=a, date=split.date, kind="deposit",
                             amount=D(1), optionTransactionId=split.id)  # fmt: skip
         s.add(other)
         s.flush()
@@ -625,11 +627,13 @@ def test_deleting_one_half_of_a_pair_deletes_the_other_once(server, jane):
         [(out, into)] = _pairs(s, a)
         into.mark_deleted(uid, T1)
         adjust.undo(s, uid, out)
-        sent = Transaction(id=ids.new_id("Txn"), accountId=a, date=T0.date(), kind="withdrawal",
+        sent = Transaction(createdById=SYSTEM,
+                           id=ids.new_id("Txn"), accountId=a, date=T0.date(), kind="withdrawal",
                            amount=D(-5))  # fmt: skip
         s.add(sent)
         s.flush()
-        came = Transaction(id=ids.new_id("Txn"), accountId=a, date=T0.date(), kind="deposit",
+        came = Transaction(createdById=SYSTEM,
+                           id=ids.new_id("Txn"), accountId=a, date=T0.date(), kind="deposit",
                            amount=D(5), transferId=sent.id)  # fmt: skip
         s.add(came)
         s.flush()

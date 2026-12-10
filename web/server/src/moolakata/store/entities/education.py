@@ -10,7 +10,7 @@ class Person(Record):
     id: str
     name: str
     sex: str
-    ownerId: str | None = None
+    ownerId: str
     birthMonth: int | None = None
     birthDay: int | None = None
     birthYear: int | None = None

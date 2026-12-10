@@ -2,6 +2,7 @@
 CUSIP is found by it, whatever symbol a file gives, and a deleted one is never found."""
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Instrument
 from moolakata.store.repos import ledger
 
@@ -36,7 +37,7 @@ def test_a_deleted_instrument_is_not_found_by_its_cusip(unscoped):
                      cusip=CUSIP)  # fmt: skip
     s.add(old)
     s.flush()
-    old.mark_deleted(None)
+    old.mark_deleted(SYSTEM)
     s.flush()
     made = ledger.instrument(s, "NEW", "New Co", "equity", CUSIP)
     assert made is not old and not made.deleted
@@ -54,7 +55,7 @@ def test_a_deleted_instrument_is_not_found_by_its_symbol(unscoped):
     old = Instrument(id=ids.new_id("Instr"), symbol="OLD", instrumentClass="equity")
     s.add(old)
     s.flush()
-    old.mark_deleted(None)
+    old.mark_deleted(SYSTEM)
     s.flush()
     made = ledger.instrument(s, "old", "Old Co", "equity")
     assert made is not old and not made.deleted

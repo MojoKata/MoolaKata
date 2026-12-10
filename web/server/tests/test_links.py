@@ -8,6 +8,7 @@ from linkpair import Wire, make_server
 from sqlalchemy import select
 
 from moolakata import alerts, clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.links import client, keys, signing
 from moolakata.store.entities.alerts import Alert
 from moolakata.store.entities.links import Link
@@ -38,6 +39,7 @@ def public(srv) -> bytes:
 def link(srv, peer_url, peer_key, state="active", role="inviter") -> str:
     with srv.db.tx(unscoped="test") as s:
         row = Link(
+            createdById=SYSTEM,
             id=ids.new_id("Link"),
             state=state,
             role=role,
@@ -247,8 +249,12 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     assert before["householdAvatar"]["kind"] == "initials"
     # A peer's avatar that isn't an object, written past b's own check.
     with b.db.tx(unscoped="test") as s:
-        s.add(Setting(id=ids.new_id("Setng"), key="householdAvatar", value='["x"]'))
-        settings.put(s, "householdName", "Not kept", None)
+        s.add(
+            Setting(
+                updatedById=SYSTEM, id=ids.new_id("Setng"), key="householdAvatar", value='["x"]'
+            )
+        )
+        settings.put(s, "householdName", "Not kept", SYSTEM)
     make_user(b, "dave")
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
     # Refusing, never unreachable: it answered (S11.7).
@@ -1095,7 +1101,7 @@ def test_an_own_certificate_that_cant_be_read_is_not_announced_as_public(pair, m
     told = "aa" * 32
     with a.db.tx(unscoped="test") as s:
         s.get(Link, a_id).ownCertTold = told
-        settings.put(s, "linkAddress", "https://127.0.0.1:8443", None)
+        settings.put(s, "linkAddress", "https://127.0.0.1:8443", SYSTEM)
     monkeypatch.setattr(certs, "_cached", {})
     assert certs.own_key(a) is None
     assert manage.announce_certificate(a) == 0
@@ -1153,7 +1159,7 @@ def test_no_invitation_while_this_servers_own_certificate_cant_be_read(admins, m
     monkeypatch.setattr(certs, "_probe", unread)
     monkeypatch.setattr(certs, "_cached", {})
     with a.db.tx(unscoped="test") as s:
-        settings.put(s, "linkAddress", "https://a.test", None)
+        settings.put(s, "linkAddress", "https://a.test", SYSTEM)
     assert a.config.mode == "proxy", "behind a proxy, whose certificate is read nowhere else"
     r = ca.post("/ui/api/settings/links/invitations")
     assert r.status_code == 422 and r.json()["code"] == "certificate-unread"
@@ -1203,7 +1209,7 @@ def test_an_invitation_pins_the_certificate_read_at_its_link_address(admins, mon
     monkeypatch.setattr(certs, "_probe", probe)
     _serving_tls_itself(a)
     with a.db.tx(unscoped="test") as s:
-        settings.put(s, "linkAddress", "https://a.test", None)
+        settings.put(s, "linkAddress", "https://a.test", SYSTEM)
     assert _invited_pin(ca) == at_address
     assert read == ["https://a.test"]
 
@@ -1224,7 +1230,7 @@ def test_an_invitation_pins_the_listeners_own_certificate_when_its_address_cant_
     monkeypatch.setattr(certs, "_probe", unread)
     own = _serving_tls_itself(a)
     with a.db.tx(unscoped="test") as s:
-        settings.put(s, "linkAddress", "https://a.test", None)
+        settings.put(s, "linkAddress", "https://a.test", SYSTEM)
     assert _invited_pin(ca) == own
 
 
@@ -1236,7 +1242,7 @@ def test_a_link_at_the_smtp_servers_loopback_address_is_still_refused(pair):
 
     a, b, _, _ = pair
     with a.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "127.0.0.1", None)
+        settings.put(s, "smtpHost", "127.0.0.1", SYSTEM)
     link(a, "https://127.0.0.1:2019", public(b))
     apply_egress(a)
     with pytest.raises(client.LinkError, match=r"didn't answer \(EgressRefused\)"):

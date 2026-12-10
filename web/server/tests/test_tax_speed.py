@@ -14,6 +14,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 from moolakata import clock, ids, washes
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Lot, Transaction
 from moolakata.store.repos import ledger as repo
 
@@ -47,7 +48,8 @@ def _trades(server, me: str, accts: list[str], start: int, end: int) -> None:
             inst = insts[i % len(insts)]
             day = first + dt.timedelta(days=(i * 29) % 700)  # every year, small or large
             price = Decimal(50 + i % 37)
-            buy = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind="buy",
+            buy = Transaction(createdById=SYSTEM,
+                              id=ids.new_id("Txn"), accountId=a.id, date=day, kind="buy",
                               amount=-price * 10, instrumentId=inst.id, quantity=Decimal(10),
                               price=price)  # fmt: skip
             s.add(buy)
@@ -56,7 +58,7 @@ def _trades(server, me: str, accts: list[str], start: int, end: int) -> None:
                       transactionId=buy.id, acquiredOn=day, quantity=Decimal(10),
                       costBasis=price * 10))  # fmt: skip
             sold = Decimal(45 + i % 41)
-            s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id,
+            s.add(Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=a.id,
                               date=day + dt.timedelta(days=60), kind="sell", amount=sold * 4,
                               instrumentId=inst.id, quantity=Decimal(-4), price=sold,
                               lotMethod="fifo"))  # fmt: skip

@@ -15,6 +15,7 @@ from test_bitcoin_sync import deep
 
 from moolakata import clock, ids, timezones, user_zones, valuation
 from moolakata.bitcoin import sync
+from moolakata.ids import SYSTEM
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import Account, Transaction
 from moolakata.store.entities.core import Activity
@@ -229,7 +230,8 @@ def test_a_correction_dates_again_its_users_live_wallet_records_alone(server):
         s.flush()
         other = checking.id
         for account_id, fit in ((other, "btc:" + "c" * 64), (hers, None)):
-            s.add(Transaction(id=ids.new_id("Txn"), accountId=account_id, date=DEC30,
+            s.add(Transaction(createdById=SYSTEM,
+                              id=ids.new_id("Txn"), accountId=account_id, date=DEC30,
                               kind="transfer-in", amount=D(0), fitId=fit,
                               confirmedAt=paid))  # fmt: skip
     assert _correct(server, jane, "Asia/Tokyo", DEC31) == 1

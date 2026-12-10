@@ -12,6 +12,7 @@ from test_accounts import add, new_account
 from test_store import reencrypted
 
 from moolakata import receipts
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.receipts import Receipt
 
 
@@ -236,9 +237,10 @@ def test_a_reader_sees_only_the_links_they_read_and_how_many_more(server, jane):
     from moolakata.store.entities.accounts import Category
 
     with server.db.tx(unscoped="test") as s:
-        jewels = Category(id=ids.new_id("Cat"), name="Jewellery", kind="expense",
+        jewels = Category(createdById=SYSTEM,
+                          id=ids.new_id("Cat"), name="Jewellery", kind="expense",
                           keepReceiptsYears=7)  # fmt: skip
-        coffee = Category(id=ids.new_id("Cat"), name="Coffee", kind="expense",
+        coffee = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Coffee", kind="expense",
                           keepReceiptsYears=2)  # fmt: skip
         s.add_all([jewels, coffee])
     joint, private = new_account(jane, name="Joint"), new_account(jane, name="Jane private")

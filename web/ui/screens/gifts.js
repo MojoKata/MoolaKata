@@ -400,7 +400,7 @@ function PlanPage({ id }) {
       : items.length
       ? items.map((a) =>
         html`
-          <div class="list-item"><span class="mark">${a.actorName || 'MoolaKata'}</span><span
+          <div class="list-item"><span class="mark">${a.actorName}</span><span
             class="grow">${a.text}</span><span class="small dim">${fmt.moment(a.at)}</span></div>
         `
       )

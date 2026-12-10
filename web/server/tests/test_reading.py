@@ -13,6 +13,7 @@ from PIL import Image
 from test_receipts import png, upload
 
 from moolakata.dev.seed_receipts import draw
+from moolakata.ids import SYSTEM
 from moolakata.receipts import ocr, parser
 from moolakata.receipts.reading import Reader, Worker
 
@@ -947,7 +948,10 @@ def test_a_receipt_whose_file_was_pruned_is_never_left_reading(server, admin_cli
     c = sign_in(server, "jane")
     rid = upload(c, _png(draw(["TOTAL 1.00"]))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, rid).filePrunedAt = dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC)
+        s.get(Receipt, rid).filePrunedAt, s.get(Receipt, rid).filePrunedById = (
+            dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC),
+            SYSTEM,
+        )
     r = c.post(f"/ui/api/receipts/{rid}/read")
     assert (r.status_code, r.json()["code"]) == (409, "file-pruned")
     assert r.json()["detail"] == "Its file was pruned on Oct 1, 2026."
@@ -992,8 +996,11 @@ def test_turning_reading_on_reads_what_came_in_while_it_was_off(server, admin_cl
     pruned = upload(jane, _png(draw(["TOTAL 3.00"]))).json()["id"]
     deleted = upload(jane, _png(draw(["TOTAL 4.00"]))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, pruned).filePrunedAt = clock.now()
-        s.get(Receipt, deleted).mark_deleted(None)
+        s.get(Receipt, pruned).filePrunedAt, s.get(Receipt, pruned).filePrunedById = (
+            clock.now(),
+            SYSTEM,
+        )
+        s.get(Receipt, deleted).mark_deleted(SYSTEM)
     server.reader = _Queue()
     try:
         assert save_settings(admin_client, {"readReceipts": True}).status_code == 200

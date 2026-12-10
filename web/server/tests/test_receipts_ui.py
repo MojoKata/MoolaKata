@@ -10,6 +10,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import access, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.receipts import Receipt, ReceiptLink
 from moolakata.store.entities.users import User
 from moolakata.ui import receipts as ui_receipts
@@ -53,7 +54,8 @@ def _kept_with(server, rid: str, *links: tuple[str, str], statement=()) -> None:
     an account's a statement when its id is in `statement`."""
     with server.db.tx(unscoped="test") as s:
         for kind, item_id in links:
-            s.add(ReceiptLink(id=ids.new_id("RcLnk"), receiptId=rid, kind=kind, itemId=item_id,
+            s.add(ReceiptLink(linkedById=SYSTEM,
+                              id=ids.new_id("RcLnk"), receiptId=rid, kind=kind, itemId=item_id,
                               statement=item_id in statement))  # fmt: skip
 
 
@@ -179,7 +181,7 @@ def test_a_link_to_a_deleted_record_or_one_in_a_deleted_account_is_left_out(serv
     with server.db.tx(unscoped="test") as s:
         for x in (s.get(Item, watch["id"]), s.get(QualifiedExpense, fees.id),
                   s.get(Account, gone["id"]), s.get(Account, closed["id"])):  # fmt: skip
-            x.mark_deleted(None)
+            x.mark_deleted(SYSTEM)
         assert not s.get(Item, vase["id"]).deleted, "the item itself is not deleted"
     with server.db.read(unscoped="test") as s:
         links = ui_receipts.row(s, s.get(Receipt, rid), access.READ, jane.id).links

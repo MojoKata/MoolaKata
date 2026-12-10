@@ -41,7 +41,8 @@ def money(server, admin_client, client):
     """A MoolaKata whose address is known, so it makes pairing codes; with an admin's client
     and a user's."""
     from moolakata import settings
+    from moolakata.ids import SYSTEM
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", server_conftest.ORIGIN, None)
+        settings.put(s, "publicUrl", server_conftest.ORIGIN, SYSTEM)
     return server, admin_client, client

@@ -10,6 +10,7 @@ from test_accounts import add, new_account
 
 from moolakata import ids
 from moolakata.categories import SERVER_KEYS
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category
 
 FIELDS = ("name", "parentId", "kind", "taxTag", "keepReceiptsYears")
@@ -386,7 +387,7 @@ def test_every_change_goes_to_activity_for_every_user(people, server):
         from moolakata.store.entities.links import Link
         from moolakata.store.entities.users import User
 
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
         s.add(link)
         s.flush()
         apply_directory(
@@ -697,7 +698,8 @@ def test_a_row_names_its_maker_and_the_save_answers_with_the_row(people):
     admin, jane = people["admin"], people["jane"]
     mine = new(jane, "Named")
     assert row(admin, mine["id"])["createdByName"] == "Jane"
-    assert rows(admin)["Food"]["createdByName"] is None and rows(admin)["Food"]["shipped"]
+    # A shipped one is System's (S10.1.10).
+    assert rows(admin)["Food"]["createdByName"] == "System" and rows(admin)["Food"]["shipped"]
     _use(people, mine["id"])
     renamed = saved(change(admin, "Cat", row(admin, mine["id"]), name="Named again"))
     assert renamed["inUse"] is True and renamed["createdByName"] == "Jane"
@@ -1208,7 +1210,8 @@ def test_only_a_transaction_of_no_transfer_or_trade_needs_a_category(unscoped):
     fund = Instrument(id=ids.new_id("Instr"), symbol="VTI", instrumentClass="etf")
     s.add(fund)
     s.flush()
-    trade = Transaction(id=ids.new_id("Txn"), accountId=w.Checking, date=moved.date, kind="buy",
+    trade = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=w.Checking, date=moved.date, kind="buy",
                         amount=Decimal("-300"), instrumentId=fund.id,
                         quantity=Decimal("1"))  # fmt: skip
     s.add(trade)
@@ -1228,7 +1231,7 @@ def test_a_new_loans_parts_start_in_the_live_shipped_categories_only(unscoped):
     shipped = {
         c.builtIn: c for c in s.scalars(select(Category).where(Category.builtIn.like("loans.%")))
     }
-    shipped["loans.pmi"].mark_deleted(None)
+    shipped["loans.pmi"].mark_deleted(SYSTEM)
     s.flush()
     assert loan_parts(s) == {
         "interestCategoryId": shipped["loans.interest"].id,

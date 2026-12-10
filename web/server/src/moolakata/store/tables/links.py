@@ -13,7 +13,7 @@ from sqlalchemy import (
 )
 
 from ..types import Day, UtcTimestamp
-from ._base import Seen, exception, record, unique_live
+from ._base import Seen, done_by, exception, record, unique_live
 
 # A link with another server (S11.1). On the inviting side it starts as an invitation (its
 # code kept as a hash), becomes a request when the other side answers, and is active once an
@@ -31,7 +31,7 @@ Link = record(
     Column("peerKey", Text),  # its Ed25519 public key, base64url
     Column("codeHash", Text),  # an invitation's code
     Column("codeExpiresAt", UtcTimestamp),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     Column("approvedById", Text, ForeignKey("User.id")),
     Column("approvedAt", UtcTimestamp),
     Column("lastOkAt", UtcTimestamp),  # the last exchange that worked, either way
@@ -86,6 +86,8 @@ Link = record(
         "state IN ('invited', 'requested', 'pending', 'active', 'paused', 'ended')", name="state"
     ),
     CheckConstraint("role IN ('inviter', 'joiner')", name="role"),
+    done_by("approvedAt", "approvedById", "approved_by"),
+    done_by("copyKeyAt", "copyKeyById", "copy_key_by"),
     seen=Seen.rule(),
 )
 unique_live(Link, "peerKey")

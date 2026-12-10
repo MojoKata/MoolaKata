@@ -13,6 +13,7 @@ from test_accounts import add, new_account
 
 from moolakata import clock, ids, people, sharing
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Tag, TransactionTag
 from moolakata.store.entities.links import Link
 from moolakata.store.entities.sharing import SHARE_ENTITIES
@@ -52,7 +53,7 @@ def test_an_unknown_kind_or_a_missing_or_deleted_item_is_not_found(server):
         assert sharing.item(s, "account", a["id"]).id == a["id"]
         assert not_found(lambda: sharing.item(s, "vault", a["id"])) == GONE
         assert not_found(lambda: sharing.item(s, "account", ids.new_id("Acct"))) == GONE
-        s.get(Account, a["id"]).mark_deleted(None)
+        s.get(Account, a["id"]).mark_deleted(SYSTEM)
         s.flush()
         assert not_found(lambda: sharing.item(s, "account", a["id"])) == GONE
 
@@ -62,14 +63,14 @@ def test_a_share_made_outside_the_save_names_who_made_it_and_its_receipts_only_w
     trail) and carries the receiver's receipts only when asked to."""
     admin = "User_a"
     plain = sharing.new_share("budget", "Bdgt_x", "read", user_id=admin, by=admin)
-    receipts = sharing.new_share("account", "Acct_x", "write", group_id="Group_x",
+    receipts = sharing.new_share("account", "Acct_x", "write", group_id="Group_x", by=admin,
                                  include_receipts=True)  # fmt: skip
     assert type(plain) is SHARE_ENTITIES["budget"]
     assert (plain.targetId, sharing.allow_of(plain), plain.userId, plain.groupId) == (
         "Bdgt_x", "read", admin, None)  # fmt: skip
     assert (plain.createdById, plain.includeReceipts) == (admin, False)
     assert (receipts.groupId, sharing.allow_of(receipts), receipts.createdById) == (
-        "Group_x", "write", None)  # fmt: skip
+        "Group_x", "write", admin)  # fmt: skip
     assert receipts.includeReceipts is True
 
 
@@ -97,7 +98,7 @@ def test_a_portfolios_accounts_are_its_live_members_by_name_in_any_row_order(ser
     saved(change(c["jane"], "Portf", p, accountIds=[zeta["id"], alpha["id"], gone["id"]]))
     reads = []
     with server.db.tx(unscoped="test") as s:
-        s.get(Account, gone["id"]).mark_deleted(None)
+        s.get(Account, gone["id"]).mark_deleted(SYSTEM)
         s.flush()
         try:
             for reverse in ("OFF", "ON"):
@@ -139,7 +140,7 @@ def test_a_removed_receivers_own_live_tags_on_the_account_are_deleted_as_theirs(
 
 def _linked(s, link_id, name):
     """A user of the linked server at the other end of `link_id`."""
-    user = User(id=ids.new_id("User"), personId=people.make(s, name, "female").id,
+    user = User(id=ids.new_id("User"), personId=people.make(s, name, "female", owner_id=SYSTEM).id,
                 username=name.lower(), displayName=name, linkId=link_id,
                 remoteId=name.lower(), alertEmails="none")  # fmt: skip
     s.add(user)
@@ -152,8 +153,8 @@ def test_an_ended_links_shares_go_and_only_theirs(server):
     none."""
     u, c = people_of(server, "jane", "john")
     with server.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter")
-        empty = Link(id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        empty = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
         s.add_all([link, empty])
         s.flush()
         ann, bob = _linked(s, link.id, "Ann"), _linked(s, link.id, "Bob")
@@ -161,7 +162,7 @@ def test_an_ended_links_shares_go_and_only_theirs(server):
     grant(c["jane"], "account", checking["id"], {ann: "read", u["john"].id: "read"})
     grant(c["jane"], "account", savings["id"], {bob: "read"})
     with server.db.tx(unscoped="test") as s:
-        assert sharing.remove_link_shares(s, empty.id) == 0
+        assert sharing.remove_link_shares(s, empty.id, u["jane"].id) == 0
         assert sharing.remove_link_shares(s, link.id, by=u["jane"].id) == 2
         s.flush()
         left = {(sh.userId, sh.deleted, sh.deletedById) for e in SHARE_ENTITIES.values()
@@ -176,11 +177,11 @@ def test_a_deleted_link_is_not_live_though_its_state_says_active(server):
     whatever its state says (a row made by hand: the lifecycle ends a link before deleting
     it)."""
     with server.db.tx(unscoped="test") as s:
-        live = Link(id=ids.new_id("Link"), state="active", role="inviter")
-        gone = Link(id=ids.new_id("Link"), state="active", role="inviter")
+        live = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+        gone = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
         s.add_all([live, gone])
         s.flush()
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         s.flush()
         assert sharing.link_live(s, live.id) is True
         assert sharing.link_live(s, gone.id) is False

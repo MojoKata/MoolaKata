@@ -18,6 +18,7 @@ from test_connector import FakeConnector, admin, pair_code, paired  # noqa: F401
 
 from moolakata import exactjson, ids, middleware
 from moolakata.connector import routes as connector_routes
+from moolakata.ids import SYSTEM
 from moolakata.links import keys, signing
 from moolakata.links import routes as link_routes
 from moolakata.store.entities.links import Link
@@ -106,6 +107,7 @@ def link_side(server):
     key = Ed25519PrivateKey.generate()
     with server.db.tx(unscoped="test") as s:
         row = Link(
+            createdById=SYSTEM,
             id=ids.new_id("Link"),
             state="active",
             role="inviter",

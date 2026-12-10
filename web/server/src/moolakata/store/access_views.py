@@ -19,6 +19,7 @@ from collections.abc import Callable
 
 from sqlalchemy import Boolean, Column, MetaData, Table, Text
 
+from .. import ids
 from .tables._base import Seen
 from .views import define_once, view_name
 
@@ -144,11 +145,12 @@ def _admin(table: Table) -> str:
 
 def _access_user() -> str:
     """The users who hold anything: live and active (S10.1.7; a linked server's user deactivated
-    there is inactive here, S10.3.3)."""
+    there is inactive here, S10.3.3), never System, which holds nothing and reads nothing
+    (S10.1.10)."""
     return (
         'SELECT u.id AS "userId", u."linkId" IS NULL AS local, u."linkId" AS "linkId", '
         'u."personId" AS "personId"\nFROM "UserEffective" AS u\n'
-        'WHERE NOT u."effectiveDeleted" AND u.active'
+        f"WHERE NOT u.\"effectiveDeleted\" AND u.active AND u.id != '{ids.SYSTEM}'"
     )
 
 
@@ -674,10 +676,11 @@ def _user() -> str:
         f"SELECT {_cols('x."userId"', 'u."userId"', *zero)}\n"
         'FROM "AccessUser" AS x\nJOIN "AccessUser" AS u ON NOT x.local AND u.local'
     )
+    # System is no one's to read or change, an admin's either: it is never listed (S10.1.10).
     admins = (
         f"SELECT {_cols('x.id', 'm."userId"', '1', '1', '0', '0', '0')}\n"
         'FROM "UserEffective" AS x\nCROSS JOIN "AccessAdmin" AS m\n'
-        'WHERE NOT x."effectiveDeleted"'
+        f"WHERE NOT x.\"effectiveDeleted\" AND x.id != '{ids.SYSTEM}'"
     )
     own = (
         f"SELECT {_cols('u."userId"', 'u."userId"', 'u.local', '0', '0', '0', '1')}\n"

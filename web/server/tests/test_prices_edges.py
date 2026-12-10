@@ -10,6 +10,7 @@ from edits import change, create, make, remove, saved
 
 from moolakata import clock, ids
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Lot, OptionContract, Transaction
 from moolakata.store.entities.prices import TypedPrice
 from moolakata.store.repos import ledger as repo
@@ -105,7 +106,8 @@ def _held(server, user) -> str:
         s.add(a)
         s.flush()
         inst = repo.instrument(s, "VTI", "Total market", "etf")
-        t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=TODAY - dt.timedelta(days=20),
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=a.id, date=TODAY - dt.timedelta(days=20),
                         kind="buy", amount=D("-1000.00"), instrumentId=inst.id, quantity=D(4),
                         price=D(250))  # fmt: skip
         s.add(t)
@@ -170,12 +172,15 @@ def test_a_typed_price_is_for_what_the_typer_trades_or_an_option_they_trade_rest
             s.add(OptionContract(id=ids.new_id("OptCt"), instrumentId=made[option].id,
                                  underlyingId=made[under].id, right="call", strike=D(50),
                                  expiry=TODAY + dt.timedelta(days=30),
-                                 deletedAt=clock.now() if gone else None))  # fmt: skip
+                                 deletedAt=clock.now() if gone else None,
+                                 deletedById=SYSTEM if gone else None))  # fmt: skip
         # Jane bought both options; her one trade of VTI is removed.
         for sym, gone in (("AAPL C", False), ("MSFT P", False), ("VTI", True)):
-            s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind="buy",
+            s.add(Transaction(createdById=SYSTEM,
+                              id=ids.new_id("Txn"), accountId=a.id, date=day, kind="buy",
                               amount=D("-100.00"), instrumentId=made[sym].id, quantity=D(1),
-                              price=D(100), deletedAt=clock.now() if gone else None))  # fmt: skip
+                              price=D(100), deletedAt=clock.now() if gone else None,
+                              deletedById=SYSTEM if gone else None))  # fmt: skip
         s.flush()
         inst = {sym: i.id for sym, i in made.items()}
     jane = sign_in(server, "jane")
@@ -195,7 +200,7 @@ def _trades(server, user, *symbols) -> dict[str, str]:
         s.flush()
         made = {sym: repo.instrument(s, sym, sym, "equity") for sym in symbols}
         for i in made.values():
-            s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id,
+            s.add(Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=a.id,
                               date=TODAY - dt.timedelta(days=20), kind="buy",
                               amount=D("-100.00"), instrumentId=i.id, quantity=D(1),
                               price=D(100)))  # fmt: skip

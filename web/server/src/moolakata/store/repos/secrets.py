@@ -18,11 +18,11 @@ class SecretInfo:
     """What the UI shows of a secret: that it is set, when and by whom."""
 
     setAt: dt.datetime
-    setById: str | None
+    setById: str
 
 
 def put(
-    s: Session, key: bytes, record_type: str, record_id: str, field: str, value: str, by: str | None
+    s: Session, key: bytes, record_type: str, record_id: str, field: str, value: str, by: str
 ) -> None:
     remove(s, record_type, record_id, field)
     sealed = sealing.seal(key, value, record_type, record_id, field)

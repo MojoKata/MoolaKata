@@ -49,5 +49,5 @@ class ReceiptLink(Record):
     receiptId: str
     kind: str
     itemId: str
-    linkedById: str | None = None
+    linkedById: str
     statement: bool = False  # on an account: one of its statements (S14.10.1.2)

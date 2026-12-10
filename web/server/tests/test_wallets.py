@@ -9,6 +9,7 @@ from edits import edit, save_settings, saved, wallet
 from test_accounts import new_account
 
 from moolakata.bitcoin import keys
+from moolakata.ids import SYSTEM
 
 # The BIP84, BIP49 and BIP44 test wallets ("abandon abandon … about"), whose addresses are
 # published with those standards.
@@ -187,7 +188,7 @@ def bitcoin_saved(request):
 
     srv = request.getfixturevalue("server")
     with srv.db.tx(unscoped="test") as s:
-        settings.put(s, "bitcoinSource", "esplora", None)
+        settings.put(s, "bitcoinSource", "esplora", SYSTEM)
 
 
 @pytest.fixture
@@ -712,7 +713,7 @@ def test_no_two_accounts_share_a_bitcoin_node_wallet(server, jane):
     ):
         s.get(Account, two["id"]).bitcoinNodeWallet = name
     with server.db.tx(unscoped="test: the first deleted") as s:
-        s.get(Account, one["id"]).mark_deleted(None)
+        s.get(Account, one["id"]).mark_deleted(SYSTEM)
     with (
         pytest.raises(IntegrityError, match="UNIQUE"),
         server.db.tx(unscoped="test: its name again") as s,
@@ -797,6 +798,7 @@ def test_a_transfer_between_the_owners_wallets_carries_its_lots(server, jane, mo
     with server.db.tx(unscoped="test") as s:
         btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
         buy = Transaction(
+            createdById=SYSTEM,
             id=ids.new_id("Txn"),
             accountId=one["id"],
             date=dt.date(2025, 1, 5),
@@ -821,6 +823,7 @@ def test_a_transfer_between_the_owners_wallets_carries_its_lots(server, jane, mo
         for acct, kind, day in ((one, "transfer-out", 10), (two, "transfer-in", 11)):
             s.add(
                 Transaction(
+                    createdById=SYSTEM,
                     id=ids.new_id("Txn"),
                     accountId=acct["id"],
                     date=dt.date(2026, 6, day),
@@ -964,7 +967,7 @@ def test_a_node_certificate_is_trusted_once_confirmed(server, admin_client):
     from moolakata import alerts, settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "bitcoinNodeCertOffered", "ab" * 32, None)
+        settings.put(s, "bitcoinNodeCertOffered", "ab" * 32, SYSTEM)
     alerts.evaluate(server)
     titles = [a["title"] for a in admin_client.get("/ui/api/alerts").json()["open"]]
     assert "The bitcoin node's certificate changed" in titles
@@ -986,7 +989,7 @@ def test_what_the_server_keeps_for_itself_is_no_setting_a_save_writes(server, ad
     r = save_settings(admin_client, {key: "ab" * 32})
     assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-internal"), r.text
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, key, "cd" * 32, None)
+        settings.put(s, key, "cd" * 32, SYSTEM)
         s.flush()
         row = settings.row_of(s, key)
         ref = {"id": row.id, "version": row.version}
@@ -1015,7 +1018,7 @@ def test_no_wallet_is_read_until_settings_bitcoin_is_saved(server, jane):
     assert r.status_code == 409 and r.json()["code"] == "bitcoin-not-set"
     assert sync.sync_all(server) is None
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "bitcoinSource", "esplora", None)
+        settings.put(s, "bitcoinSource", "esplora", SYSTEM)
     with server.db.read(unscoped="test") as s:
         assert sync.chosen(s)
 
@@ -1232,7 +1235,7 @@ def test_a_deleted_link_brings_a_transaction_no_key(server, jane, monkeypatch):
     sync.sync_account(server, w["id"])
     saved(wallet(jane, w["id"], TYPED))  # the key that read it taken out
     with server.db.tx(unscoped="test") as s:
-        s.execute(update(TransactionWalletKey).values(deletedAt=clock.now()))
+        s.execute(update(TransactionWalletKey).values(deletedAt=clock.now(), deletedById=SYSTEM))
     chain.on.clear()
     sync.sync_account(server, w["id"])
     sync.sync_account(server, w["id"])
@@ -1261,11 +1264,11 @@ def test_a_read_judges_only_its_own_wallets_live_transactions(server, jane, monk
         s.execute(
             update(Transaction)
             .where(Transaction.fitId == "btc:" + "8" * 64)
-            .values(deletedAt=clock.now())
+            .values(deletedAt=clock.now(), deletedById=SYSTEM)
         )
     chain.on.discard("8" * 64)
     with server.db.tx(unscoped="test") as s:
-        s.execute(update(TransactionWalletKey).values(deletedAt=clock.now()))
+        s.execute(update(TransactionWalletKey).values(deletedAt=clock.now(), deletedById=SYSTEM))
     for _ in range(3):
         sync.sync_account(server, hot["id"])
     with server.db.read(unscoped="test") as s:

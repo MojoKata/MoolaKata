@@ -29,6 +29,7 @@ from edits import change, create, make, plain, remove, saved
 from test_accounts import upload
 
 from moolakata import clock
+from moolakata.ids import SYSTEM
 
 T0 = dt.datetime(2026, 6, 15, 15, 0, tzinfo=dt.UTC)
 
@@ -615,13 +616,15 @@ def test_a_difference_from_the_gains_as_filed_is_by_account_after_the_books_own_
         other = TaxBook(id=ids.new_id("TaxBk"), ownerId=book.ownerId, year=2024)
         s.add(other)
         s.flush()
-        gone = TaxBookChange(id=ids.new_id("TxChg"), bookId=book.id, accountId=brokerage,
+        gone = TaxBookChange(madeById=SYSTEM,
+                             id=ids.new_id("TxChg"), bookId=book.id, accountId=brokerage,
                              gains=Decimal(1000))  # fmt: skip
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         s.add_all([
-            TaxBookChange(id=ids.new_id("TxChg"), bookId=book.id, accountId=second,
+            TaxBookChange(madeById=SYSTEM, id=ids.new_id("TxChg"), bookId=book.id, accountId=second,
                           gains=Decimal(10)),
-            TaxBookChange(id=ids.new_id("TxChg"), bookId=other.id, accountId=brokerage,
+            TaxBookChange(madeById=SYSTEM,
+                          id=ids.new_id("TxChg"), bookId=other.id, accountId=brokerage,
                           gains=Decimal(7)),
             gone,
         ])  # fmt: skip
@@ -739,7 +742,8 @@ def test_a_books_unsettled_changes_are_its_own_live_ones_in_the_order_made(world
         def change(name: str, minutes: int, b: TaxBook = book, **kw) -> TaxBookChange:
             c = TaxBookChange(id=ids.new_id("TxChg"), bookId=b.id, accountId=brokerage,
                               gains=Decimal(minutes),
-                              createdAt=T0 + dt.timedelta(minutes=minutes), **kw)  # fmt: skip
+                              createdAt=T0 + dt.timedelta(minutes=minutes),
+                              **{"madeById": SYSTEM, **kw})  # fmt: skip
             made[c.id] = name
             s.add(c)
             s.flush()
@@ -748,8 +752,8 @@ def test_a_books_unsettled_changes_are_its_own_live_ones_in_the_order_made(world
         change("later", 3)
         change("earlier", 1)
         change("another book's", 2, other)
-        change("settled", 0, settled="not-needed", settledAt=T0)
-        change("deleted", 4).mark_deleted(None)
+        change("settled", 0, settled="not-needed", settledAt=T0, settledById=SYSTEM)
+        change("deleted", 4).mark_deleted(SYSTEM)
         s.flush()
         assert [made[c.id] for c in closed.unsettled(s, book)] == ["earlier", "later"]
         s.rollback()

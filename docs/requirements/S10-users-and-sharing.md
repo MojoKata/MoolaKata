@@ -87,6 +87,25 @@
       changed, two-step turned on or off, a sign-in with a recovery
       code, an access token made (S10.9.1), reactivated, and alerts (S12.11). In dev mode they
       are written to a folder (S17.7).
+   10. **System.** Every record that says who did something names a user: what the server
+       does on its own is done by **System**, a user every database has from its making. Its
+       id is the user prefix followed by zeros, so it sorts first (`schema.md` §2). System
+       never signs in: it has no password, email address, two-step, keys or sessions, and no
+       person. It cannot be shared with, chosen, added to a group, made inactive, renamed or
+       deleted; it is left out of every list of users, the counts of users and admins
+       included, and of what a linked server is sent (S11.3); wherever it is named it reads
+       *System*.
+       1. **What System does**: the first admin's setup, whose person System makes (an invited
+          user's person is made by the admin who invites them, an approved one's by the admin
+          who approves), the shipped categories, what a linked server does here (its users and
+          their people, a link it asks for or ends, and the shares and users a link's end
+          removes), the wallets' syncs, a link's pause that runs out, the scheduled tasks
+          (pruning, expiries, sweeps), a sign-in that failed or a request for an account,
+          before anyone is known, and what the host's commands do (S15.4.7).
+       2. **Acting for a user**: a Connection of the MoolaKata Connector acts as the user who
+          made it, and the connector itself as the admin who paired it (S18); an access token
+          acts as the user who made it (S10.9). There are no service users: Activity names the
+          user and what they acted through (S10.8).
 2. **Admins are trusted operators.** An admin manages users, groups and Settings, and the app
    shows them only what is shared with them: another user's money stays off their screens. It
    cannot keep them out: an admin holds the recovery phrase and the host (S15), opens the
@@ -167,12 +186,15 @@
    then count once, and a parent's shared accounts don't inflate a child's net worth. What a
    linked server shares never counts in this household's totals: it is shown only in its
    own window (S12.10).
-8. **Activity** lists the changes worth showing, each naming who made it and what it is about,
+8. **Activity** lists the changes worth showing, each naming who made it, a user or System
+   (S10.1.10), and what it is about,
    to the people concerned (the owner, the receivers of any of the seven kinds, a gift plan's
    givers (S7.8.8), and admins for users, groups and links): shares given or taken away,
    accounts created, closed or deleted, imports,
    rule changes, links made or ended, a written email opened (S10.2), changes to the
-   categories (to every local user, S7.2.5), and who did each. A
+   categories (to every local user, S7.2.5), and who did each. What a user did through
+   something else names that too: *Jane, via MoolaKata Connector (Jane's Schwab login)*, *Jane,
+   via access token Claude*, and *System, via the host* for a host command. A
    receiver whose share is removed keeps the entry that says so. Deleting a record is a
    cleanup at a point in time, and Activity records what happened before it: a deleted item's
    entries stay for those who saw them, its owner included. Amounts are never named (R3.8).
@@ -194,8 +216,8 @@
       (S11.9).
    4. A token works only at `/mcp`, never at `/ui/api`. It stops when it is revoked or expires,
       when its user is made inactive, and when its user's password is changed or reset. Each
-      call is recorded in Activity under the token's name, and calls are limited to 60 a minute
-      per token.
+      call is recorded in Activity as its user's, via the token, by name (S10.8), and calls are
+      limited to 60 a minute per token.
    5. **The tools**: `list_accounts`, `get_account_holdings`, `list_transactions` (one
       account or all, between dates, by payee, at most 500), `list_positions`,
       `list_portfolios`, `get_portfolio` (value, holdings and returns), `list_budgets`,

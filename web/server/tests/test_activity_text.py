@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.core import Activity
 from moolakata.ui.activity import TEXT, render
 
@@ -61,13 +62,14 @@ def test_a_count_without_an_adjective_reads_plainly(count, said):
 
 WHO = {
     ("user", "usr_jane"): "Jane",
+    ("user", SYSTEM): "System",
     ("account", "acc_1"): "Checking",
     ("group", "grp_1"): "Family",
     ("link", "lnk_1"): "Oak Street",
 }
 
 
-def _entry(kind: str, actor=None, via=None, kind_of=None, about=None, **detail) -> str:
+def _entry(kind: str, actor="usr_jane", via=None, kind_of=None, about=None, **detail) -> str:
     a = Activity(id="act_1", kind=kind, actorId=actor, via=via, subjectKind=kind_of,
                  subjectId=about, detail=json.dumps(detail))  # fmt: skip
     return render(a, WHO)
@@ -77,15 +79,15 @@ def _entry(kind: str, actor=None, via=None, kind_of=None, about=None, **detail) 
     ("actor", "via", "said"),
     [
         ("usr_jane", None, "Jane"),
-        ("usr_jane", "host", "Jane"),
-        # No person made it: the server did, or the host's commands when it came from there.
-        (None, None, "MoolaKata"),
-        (None, "mcp", "MoolaKata"),
-        (None, "host", "The host"),
+        ("usr_jane", "access token Claude", "Jane"),
+        # The server's own, and the host's commands: System by name (S10.1.10). What it was
+        # done through is the entry's via, beside the sentence, never in it.
+        (SYSTEM, None, "System"),
+        (SYSTEM, "the host", "System"),
     ],
 )
-def test_an_entry_names_who_made_it_or_the_server_or_the_host(actor, via, said):
-    """Each entry names who made it (S10.8): a user by name, else the server or the host."""
+def test_an_entry_names_who_made_it_a_user_or_system(actor, via, said):
+    """Each entry names who made it (S10.8): a user by name, or System (S10.1.10)."""
     assert _entry("backups.started", actor=actor, via=via) == f"{said} started a backup"
 
 

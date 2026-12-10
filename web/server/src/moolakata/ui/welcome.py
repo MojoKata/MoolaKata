@@ -9,7 +9,7 @@ import logging
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from .. import activity
+from .. import activity, ids
 from ..auth import sessions
 from ..auth import users as accounts
 from ..errors import FieldError, Problem
@@ -109,7 +109,7 @@ async def make_key(body: Confirm, request: Request):
             activity.record(
                 s,
                 "key.made-welcome",
-                actor=None,
+                actor=ids.SYSTEM,
                 for_admins=True,
                 detail={"fingerprint": master.fingerprint(made.key)},
             )

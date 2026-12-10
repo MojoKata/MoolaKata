@@ -74,6 +74,7 @@ def enable_stub_prices(server) -> None:
                     id=ids.new_id("Src"),
                     name="stub",
                     enabled=True,
+                    createdById=ids.SYSTEM,
                     preference=json.dumps({c: 0 for c in sorted(cls.classes)}),
                 )
             )

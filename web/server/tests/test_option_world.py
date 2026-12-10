@@ -20,6 +20,7 @@ from test_accounts import new_account
 from worlds import options as ow
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.prices import TickerSource, register
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import Instrument
@@ -58,7 +59,8 @@ class Made:
         self.c = {u: sign_in(server, u) for u in ("jane", "john")}
         jane = self.c["jane"]
         with server.db.tx(unscoped="test") as s:
-            s.add(PriceSource(id=ids.new_id("Src"), name="world-test", enabled=True,
+            s.add(PriceSource(createdById=SYSTEM,
+                              id=ids.new_id("Src"), name="world-test", enabled=True,
                               preference='{"equity": 1}'))  # fmt: skip
         ANSWERS.clear()
         self.accounts, self.instruments = {}, {}

@@ -166,9 +166,10 @@
  * @property {string} id
  * @property {string} at
  * @property {string} kind
- * @property {(string | null)} actorId
- * @property {(string | null)} actorName
+ * @property {string} actorId
+ * @property {string} actorName
  * @property {(string | null)} actorAvatar
+ * @property {boolean} system
  * @property {(string | null)} via
  * @property {(string | null)} subjectKind
  * @property {(string | null)} subjectId
@@ -655,8 +656,8 @@
  * @property {boolean} shipped
  * @property {(string | null)} builtIn
  * @property {boolean} serverNamed
- * @property {(string | null)} createdById
- * @property {(string | null)} createdByName
+ * @property {string} createdById
+ * @property {string} createdByName
  * @property {boolean} inUse
  * @property {Allowed} allowed
  * @property {number} version
@@ -2394,7 +2395,7 @@
  * @property {string} toLabel
  * @property {import('../kit/dec.js').Dec} amount
  * @property {(string | null)} note
- * @property {(string | null)} byName
+ * @property {string} byName
  * @property {string} createdAt
  * @property {boolean} landed
  * @property {number} version
@@ -5088,7 +5089,7 @@
  * @typedef {Object} ReviewedOut
  * @property {string} month
  * @property {string} at
- * @property {(string | null)} byName
+ * @property {string} byName
  * @property {Array<string>} changes
  */
 
@@ -6458,7 +6459,7 @@
 /**
  * @typedef {Object} moolakata__ui__prices__SecretSet
  * @property {string} setAt
- * @property {(string | null)} setBy
+ * @property {string} setBy
  */
 
 /**
@@ -6508,7 +6509,7 @@
  * A stored secret as the UI shows it: set, when and by whom.
  * @typedef {Object} moolakata__ui__settings__SecretSet
  * @property {string} setAt
- * @property {(string | null)} setBy
+ * @property {string} setBy
  */
 
 /**

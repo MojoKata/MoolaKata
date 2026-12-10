@@ -16,6 +16,7 @@ from pydantic import Field, ValidationError, create_model
 
 from moolakata import clock, ids
 from moolakata.errors import REFUSED, Problem, refuse
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.giving import Donation, Organisation
 from moolakata.ui import save
 from moolakata.ui.conventions import IdOf, Model, Money
@@ -574,7 +575,7 @@ def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, serve
     from moolakata.store.entities.projections import TaxFigure
 
     def made(ctx, record_id, body):
-        row = TaxFigure(id=record_id, year=2026, key=body.name, value="1", changedById=None)
+        row = TaxFigure(id=record_id, year=2026, key=body.name, value="1", changedById=SYSTEM)
         ctx.s.add(row)
 
     def read(ctx, record_id):

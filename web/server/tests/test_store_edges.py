@@ -13,6 +13,7 @@ import pytest
 from test_store import new_user, reencrypted
 
 from moolakata.config import RefuseStart
+from moolakata.ids import SYSTEM
 from moolakata.keys import files, master
 from moolakata.store import copies, copy, maintenance
 
@@ -1312,7 +1313,7 @@ def test_each_secret_is_left_rewrapped_or_named_and_the_run_goes_on_past_each(st
     made = (("o1", old), ("n", new), ("o2", old), ("x", old), ("o3", old))
     with store.db.tx(unscoped="test") as s:
         for name, key in made:
-            secret_repo.put(s, key, "Smtp", "Smtp_x", name, f"value {name}", None)
+            secret_repo.put(s, key, "Smtp", "Smtp_x", name, f"value {name}", SYSTEM)
         broken = s.query(Secret).filter_by(field="x").one()
         broken.nonce = bytes(len(broken.nonce))  # a secret that opens under no key
     before = {name: _secret_row(store, name) for name, _ in made}
@@ -1622,7 +1623,10 @@ def test_a_shareable_kind_has_its_own_share_record_equal_only_to_itself():
     made = _share("NoteShare", "note")
     assert issubclass(made, ItemShare)
     assert (made.__name__, made.kind) == ("NoteShare", "note")
-    a, b = (made(id="NoteShr_1", targetId="Note_1", accessClassId="read") for _ in range(2))
+    a, b = (
+        made(id="NoteShr_1", targetId="Note_1", accessClassId="read", createdById=SYSTEM)
+        for _ in range(2)
+    )
     assert a != b and len({a, b}) == 2
 
 
@@ -1942,7 +1946,7 @@ def test_a_statement_read_as_the_server_in_a_users_session_selects_columns_only(
     with db.tx(unscoped="test") as s:
         uid = new_user(s).id
     with db.read(user=uid) as s:
-        assert s.scalars(scoping.unscoped(select(User.id), "test")).all() == [uid]
+        assert s.scalars(scoping.unscoped(select(User.id), "test")).all() == [SYSTEM, uid]
         with pytest.raises(scoping.Unscoped, match="selects columns, never records"):
             s.scalars(scoping.unscoped(select(User), "test")).all()
 

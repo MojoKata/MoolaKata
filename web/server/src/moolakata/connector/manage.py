@@ -118,7 +118,7 @@ def pair_code(srv, by: str) -> tuple[Connector, str]:
         return row, encode_code(address, fp, secret, cert)
 
 
-def _end(s, row: Connector, by: str | None, reason: str) -> None:
+def _end(s, row: Connector, by: str, reason: str, via: str | None = None) -> None:
     """Unpair (S18.4.4), or a replaced pairing: every Connection stops and every account's sync
     turns off."""
     row.state = "ended"
@@ -134,7 +134,7 @@ def _end(s, row: Connector, by: str | None, reason: str) -> None:
         for a in s.scalars(select(Account).where(Account.connectionId == c.id)):
             a.connectionId = None
             a.syncAccount = None
-    activity.record(s, f"connector.{reason}", actor=by, for_admins=True)
+    activity.record(s, f"connector.{reason}", actor=by, via=via, for_admins=True)
 
 
 # What a pairing's keys sign of one another (S18.4.2, S18.4.5): the action key signs the
@@ -280,9 +280,9 @@ def accept_address(srv, by: str) -> bool:
 
 
 def unpair(srv, by: str | None, reason: str = "unpaired") -> bool:
-    """Settings › Connector › Unpair, or the connector's own `unpaired` call: the paired
-    connector ends, and so does any code still out, which a thief could otherwise use
-    (S18.4.4)."""
+    """Settings › Connector › Unpair by the admin `by`, or the connector's own `unpaired` call
+    (None), which acts as the admin who paired it (S10.8): the paired connector ends, and so
+    does any code still out, which a thief could otherwise use (S18.4.4)."""
     with srv.db.tx(unscoped="connector.manage: unpair") as s:
         rows = list(
             s.scalars(
@@ -295,7 +295,7 @@ def unpair(srv, by: str | None, reason: str = "unpaired") -> bool:
             return False
         for row in rows:
             row.newAddress = None
-            _end(s, row, by, reason)
+            _end(s, row, by or row.pairedById, reason, None if by else VIA)
         return True
 
 
@@ -434,7 +434,9 @@ def _heard(s, row: Connector, version: str | None, protocol: int | None, address
             activity.record(
                 s,
                 "connector.address-changed",
-                actor=None,
+                # The connector acts as the admin who paired it (S10.8).
+                actor=row.pairedById,
+                via=VIA,
                 for_admins=True,
                 detail={"from": row.lastAddress, "to": address},
             )

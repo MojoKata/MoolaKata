@@ -10,6 +10,7 @@ from edits import attach, giving_plan, make, remove, saved
 from sqlalchemy import select
 
 from moolakata import clock, exactjson, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 from moolakata.store.tables.shares import CLASSES
 
@@ -19,7 +20,9 @@ READ = CLASSES["read"]
 def _link(s, name: str) -> str:
     from moolakata.store.entities.links import Link
 
-    row = Link(id=ids.new_id("Link"), state="active", role="inviter", peerName=name)
+    row = Link(
+        createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter", peerName=name
+    )
     s.add(row)
     s.flush()
     return row.id
@@ -46,7 +49,7 @@ def _share(s, kind: str, target: str, user: User, at: dt.datetime, **kw) -> None
             accessClassId=kw.pop("access", READ),
             userId=user.id,
             createdAt=at,
-            **kw,
+            **{"createdById": SYSTEM, **kw},
         )
     )
 
@@ -69,10 +72,10 @@ def _sent(srv, link_id: str) -> tuple[dict, set[str]]:
 def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_shown(server):
     """S11.3, S11.5: an item crosses when it is shared at Read with a person of this link who is
     neither removed nor inactive, as one item naming each of them, shared since its share was
-    made; a giving plan is named as the Share dialog names it, and an item with no owner is owned
-    by "?". A gift plan crosses to the linked readers it names, named by its occasion and
-    receivers and owned by its givers, since it named them; one for one of that server's own
-    people never crosses (S7.8.5)."""
+    made; a giving plan is named as the Share dialog names it, and a person System made is
+    owned by System (S10.1.10). A gift plan crosses to the linked readers it names, named by
+    its occasion and receivers and owned by its givers, since it named them; one for one of
+    that server's own people never crosses (S7.8.5)."""
     from moolakata import people
     from moolakata.store.entities.accounts import Account
     from moolakata.store.entities.education import (
@@ -113,7 +116,7 @@ def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_sh
         giving = GivingPlan(id=ids.new_id("GvPln"), ownerId=jane.id, year=2025)
         grandma = people.make(s, "Grandma", "female", jane.id)
         # A person no user owns, as a user's own person is (S10.10.1).
-        abe = Person(id=ids.new_id("Persn"), name="Abe", sex="male")
+        abe = Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name="Abe", sex="male")
         s.add_all([giving, abe])
         s.flush()
 
@@ -147,7 +150,7 @@ def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_sh
             {"bart"},
             False,
         ),
-        abe: ("person", "Abe", "?", _at(12).isoformat(), {"bart"}, False),
+        abe: ("person", "Abe", "System", _at(12).isoformat(), {"bart"}, False),
     }
     assert names == {"bart", "lisa"}
 
@@ -165,7 +168,7 @@ def test_an_item_since_deleted_is_never_sent_even_if_handed_over(server, monkeyp
         bart = _directory(s, ours, "Bart")["Bart"]
         kept = Account(id=ids.new_id("Acct"), ownerId=jane.id, name="Checking", type="checking")
         gone = Account(id=ids.new_id("Acct"), ownerId=jane.id, name="Savings", type="savings")
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         s.add_all([kept, gone])
         _share(s, "account", kept.id, bart, _at(9))
         _share(s, "account", gone.id, bart, _at(9))
@@ -713,7 +716,7 @@ def _unshare(server, kind: str, item_id: str, remote_id: str) -> None:
         user = s.scalars(select(User).where(User.remoteId == remote_id)).one()
         share = SHARE_ENTITIES[kind]
         s.scalars(select(share).where(share.targetId == item_id, share.userId == user.id)).one()\
-            .mark_deleted(None)  # fmt: skip
+            .mark_deleted(SYSTEM)  # fmt: skip
 
 
 def test_a_link_sends_each_change_once_naming_the_items_it_touches(server, jane):

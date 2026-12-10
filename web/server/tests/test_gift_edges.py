@@ -9,6 +9,7 @@ from sqlalchemy import select
 from test_gift_plan_save import doe, frozen, gift, person, plan, read, refused
 
 from moolakata import alerts, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import User
 
 __all__ = ["doe", "frozen"]  # the fixtures, used by name
@@ -192,7 +193,7 @@ def _linked(server, *names: str) -> dict[str, str]:
     from moolakata.store.entities.links import Link
 
     with server.db.tx(unscoped="test: a linked server's users") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter",
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter",
                     address="https://roe.example", peerName="roe")  # fmt: skip
         s.add(link)
         s.flush()

@@ -11,6 +11,7 @@ from edits import change, create, remove, saved
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.links import Link, LinkColour, LinkedItem
 from moolakata.ui.linked import PALETTE
 
@@ -20,7 +21,8 @@ def _households(server, n: int, items: dict[int, list[list[str]]]) -> list[str]:
     link_ids = sorted(ids.new_id("Link") for _ in range(n))
     with server.db.tx(unscoped="test") as s:
         for i, link_id in enumerate(link_ids):
-            s.add(Link(id=link_id, state="active", role="joiner", peerName=f"peer-{i}",
+            s.add(Link(createdById=SYSTEM,
+                       id=link_id, state="active", role="joiner", peerName=f"peer-{i}",
                        householdName=f"Home {i}", address=f"https://peer{i}.test",
                        peerKey=f"k{i}".ljust(43, "k")))  # fmt: skip
         s.flush()
@@ -83,7 +85,8 @@ def _link(server, viewers: list[str], state: str = "active", **fields) -> str:
     with server.db.tx(unscoped="test") as s:
         s.add(Link(id=link_id, state=state, role="joiner", peerName="doe-parents",
                    householdName="Jeremy & Candace", address="https://parents.test",
-                   peerKey=link_id[-26:].ljust(43, "k"), **fields))  # fmt: skip
+                   peerKey=link_id[-26:].ljust(43, "k"),
+                   **{"createdById": SYSTEM, **fields}))  # fmt: skip
         s.flush()
         s.add(LinkedItem(id=ids.new_id("LItem"), linkId=link_id, remoteId="Acct_x",
                          kind="account", ownerName="Candace Doe", sharedAt=clock.now(),

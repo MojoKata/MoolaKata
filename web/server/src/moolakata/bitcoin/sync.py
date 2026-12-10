@@ -171,6 +171,7 @@ def _fee(s, a, btc, out: Transaction, fee_sats: int, txid: str) -> None:
             Transaction(
                 id=ids.new_id("Txn"),
                 accountId=a.id,
+                createdById=ids.SYSTEM,  # the wallet's sync (S10.1.10)
                 date=out.date,
                 kind=kind,
                 amount=amount,
@@ -246,6 +247,7 @@ def record(s, account_id: str, txs: list[sources.Tx]) -> Recorded:
         row = Transaction(
             id=ids.new_id("Txn"),
             accountId=a.id,
+            createdById=ids.SYSTEM,  # the wallet's sync (S10.1.10)
             date=zones.day(t.confirmedAt),
             kind="transfer-out" if sent else "transfer-in",
             amount=Decimal(0),
@@ -374,7 +376,7 @@ def sync_all(server, ctx=None) -> str | None:
         except sources.CertificateChanged as e:
             # Kept for an admin to confirm, and alerted (S1.6.2.4).
             with server.db.tx(unscoped="bitcoin.sync: sync all") as s:
-                settings.put(s, "bitcoinNodeCertOffered", e.sha256, None)
+                settings.put(s, "bitcoinNodeCertOffered", e.sha256, ids.SYSTEM)
             error = error or str(e)
             log.warning("bitcoin: %s", e)
         except SourceError as e:

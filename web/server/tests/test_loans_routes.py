@@ -14,6 +14,7 @@ from test_accounts import add, logged, new_account
 from moolakata import assets, categories, clock, exactjson, ids
 from moolakata import loans as L
 from moolakata.errors import FieldError, Problem
+from moolakata.ids import SYSTEM
 from moolakata.loans import payoff as P
 from moolakata.store.entities.accounts import (
     Account,
@@ -61,14 +62,21 @@ def _loan(s, a, **kw) -> Loan:
 
 def _item(s, a, **kw) -> Item:
     kw = {"name": "House", "acquiredOn": d(2025, 6, 1), "costBasis": D(400000), **kw}
-    it = Item(id=ids.new_id("Item"), accountId=a.id, **kw)
+    it = Item(id=ids.new_id("Item"), accountId=a.id, **{"createdById": SYSTEM, **kw})
     s.add(it)
     s.flush()
     return it
 
 
 def _anchor(s, a, day, balance, source="typed") -> Anchor:
-    x = Anchor(id=ids.new_id("Anchr"), accountId=a.id, date=day, balance=D(balance), source=source)
+    x = Anchor(
+        createdById=SYSTEM,
+        id=ids.new_id("Anchr"),
+        accountId=a.id,
+        date=day,
+        balance=D(balance),
+        source=source,
+    )
     s.add(x)
     s.flush()
     return x
@@ -465,7 +473,10 @@ def test_a_loan_is_secured_only_by_a_live_item(book):
 
 
 def _category(s, **kw) -> Category:
-    cat = Category(id=ids.new_id("Cat"), **{"name": "Housing", "kind": "expense", **kw})
+    cat = Category(
+        id=ids.new_id("Cat"),
+        **{"createdById": SYSTEM, **{"name": "Housing", "kind": "expense", **kw}},
+    )
     s.add(cat)
     s.flush()
     return cat
@@ -763,7 +774,8 @@ def test_a_plan_reads_the_payments_as_the_loan_is_set_to(book):
     s, uid = book
     a = _account(s, uid)
     _loan(s, a)
-    s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=d(2026, 2, 1), kind="deposit",
+    s.add(Transaction(createdById=SYSTEM,
+                      id=ids.new_id("Txn"), accountId=a.id, date=d(2026, 2, 1), kind="deposit",
                       amount=D("1798.65")))  # fmt: skip
     s.flush()
     r = UL._compute(s, _caller(uid), a, P.Plan(monthly=D(100)))
@@ -785,7 +797,8 @@ def test_a_plan_charges_pmi_until_the_balance_reaches_78_percent_of_the_homes_ba
 
 
 def _saved_plan(s, a, name, made) -> PayoffPlan:
-    p = PayoffPlan(id=ids.new_id("Pyoff"), accountId=a.id, name=name, inputs="{}",
+    p = PayoffPlan(createdById=SYSTEM,
+                   id=ids.new_id("Pyoff"), accountId=a.id, name=name, inputs="{}",
                    createdAt=made)  # fmt: skip
     s.add(p)
     s.flush()
@@ -887,10 +900,11 @@ def _ctx(s, uid):
 
 
 def _plan_row(s, a, inputs="{}", following=False, since=None, deleted=False) -> PayoffPlan:
-    p = PayoffPlan(id=ids.new_id("Pyoff"), accountId=a.id, name="Extra", inputs=inputs,
+    p = PayoffPlan(createdById=SYSTEM,
+                   id=ids.new_id("Pyoff"), accountId=a.id, name="Extra", inputs=inputs,
                    following=following, followingSince=since, createdAt=T0)  # fmt: skip
     if deleted:
-        p.mark_deleted(None)
+        p.mark_deleted(SYSTEM)
     s.add(p)
     s.flush()
     return p

@@ -7,6 +7,7 @@ from sqlalchemy import text
 from test_accounts import add, new_account
 
 from moolakata import clock, figures
+from moolakata.ids import SYSTEM
 from moolakata.ledger import performance as perf
 
 d = dt.date
@@ -428,7 +429,8 @@ def test_a_closed_account_counts_to_its_closing_day_and_then_leaves_as_money_out
         if late:
             amount, day = late
             with server.db.tx(unscoped="test: a row no save makes, after the closing") as s:
-                s.add(Transaction(id=ids.new_id("Txn"), accountId=a["id"], date=day,
+                s.add(Transaction(createdById=SYSTEM,
+                                  id=ids.new_id("Txn"), accountId=a["id"], date=day,
                                   kind="deposit", amount=D(amount)))  # fmt: skip
         got = _combined(server, [a["id"]], first, last)
         return got.byAccount[a["id"]], got.flow
@@ -527,7 +529,7 @@ def test_a_benchmark_is_its_listed_funds_closes_never_a_coins_or_a_deleted_ones(
         spy = repo.instrument(s, "SPY", "SPDR S&P 500 ETF Trust", "etf")
         coin = repo.instrument(s, "VT", "A coin", "crypto")
         gone = repo.instrument(s, "VT", "Vanguard Total World Stock ETF", "etf")
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         s.flush()
         for inst in (spy, coin, gone):
             for day, close in zip(days, ("10", "11"), strict=True):
@@ -651,7 +653,8 @@ def test_a_read_over_an_owners_accounts_asks_their_prices_once(server):
     with server.db.tx(unscoped="test: trades") as s:
         for a, symbol in zip([*janes, *bobs], ("VTI", "AAPL", "KO", "MSFT"), strict=True):
             inst = repo.instrument(s, symbol, None, "equity")
-            buy = Transaction(id=ids.new_id("Txn"), accountId=a, date=d(2026, 7, 1), kind="buy",
+            buy = Transaction(createdById=SYSTEM,
+                              id=ids.new_id("Txn"), accountId=a, date=d(2026, 7, 1), kind="buy",
                               amount=D(-500), instrumentId=inst.id, quantity=D(5),
                               price=D(100))  # fmt: skip
             s.add(buy)

@@ -38,7 +38,7 @@ class TaxBookAccount(Record):
     bookId: str
     accountId: str
     counted: bool
-    addedById: str | None = None
+    addedById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -90,7 +90,7 @@ class TaxBookChange(Record):
     bookId: str
     accountId: str
     gains: Decimal
-    madeById: str | None = None
+    madeById: str
     settled: str | None = None
     settledAt: dt.datetime | None = None
     settledById: str | None = None

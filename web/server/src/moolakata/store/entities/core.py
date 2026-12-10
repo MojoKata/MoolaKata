@@ -9,7 +9,7 @@ class Setting(Record):
     id: str
     key: str
     value: str
-    updatedById: str | None = None
+    updatedById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -22,7 +22,7 @@ class Secret(Kept):
     nonce: bytes
     wrappedKey: bytes
     setAt: dt.datetime = field(default_factory=_now)
-    setById: str | None = None
+    setById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -50,7 +50,7 @@ class Activity(Kept):
     id: str
     kind: str
     at: dt.datetime = field(default_factory=_now)
-    actorId: str | None = None
+    actorId: str
     via: str | None = None
     subjectKind: str | None = None
     subjectId: str | None = None

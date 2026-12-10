@@ -45,8 +45,8 @@ class CategoryOut(Model):
     shipped: bool
     builtIn: str | None  # a shipped one's key: what a new loan's split parts start in (S1.9.7.1)
     serverNamed: bool  # a shipped one the server counts in by its own rules: it stays
-    createdById: str | None
-    createdByName: str | None  # the maker's name, as the owner's on a budget's row
+    createdById: str
+    createdByName: str  # the maker's name, as the owner's on a budget's row
     inUse: bool  # something names it: a transaction, split, rule, plan line, move, loan, child
     allowed: Allowed
     version: int
@@ -86,7 +86,10 @@ def _allowed(c: Caller, cat: Category, in_use: bool) -> Allowed:
 
 
 def _names(s) -> dict[str, str]:
-    return {u.id: u.displayName for u in s.scalars(select(User))}
+    """Who made each category, named as the server reads them: one made inactive since keeps
+    naming them (R3.14), and a shipped one names System (S10.1.10)."""
+    why = "who made the categories"
+    return dict(s.execute(scoping.unscoped(select(User.id, User.displayName), why)).all())
 
 
 def _out(
@@ -104,7 +107,7 @@ def _out(
         builtIn=cat.builtIn,
         serverNamed=cats.server_named(cat),
         createdById=cat.createdById,
-        createdByName=names.get(cat.createdById),
+        createdByName=names[cat.createdById],
         inUse=in_use,
         allowed=_allowed(c, cat, in_use),
         version=cat.version,
