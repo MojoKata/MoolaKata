@@ -182,6 +182,10 @@ def from_json(d) -> ParsedFile:
     for r in d["rows"]:
         if not isinstance(r, dict):
             raise Malformed("a row")
+        # Only a split carries a ratio (the OFX reader's), so a file's split alone takes the
+        # account's options with it (S3.10.1).
+        if r.get("splitRatio") is not None and r.get("kind") != "split":
+            raise Malformed("a row")
         rows.append(
             Row(
                 date=_day(r.get("date"), optional=False),

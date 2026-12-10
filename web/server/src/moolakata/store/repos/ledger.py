@@ -675,7 +675,8 @@ def _apply_import(
     result.added = len(added)
     s.flush()
     # A whole-number split imported takes the account's open options with it (S3.10.1).
-    splits = [t for t in added if t.kind == "split" and t.instrumentId and t.splitRatio]
+    # Of a file's rows, only a split carries a ratio (`parsed.from_json`).
+    splits = [t for t in added if t.instrumentId and t.splitRatio]
     if splits:
         from ...options import adjust
 

@@ -311,16 +311,6 @@ def test_a_whole_number_split_imported_takes_the_account_s_options_with_it(book)
     assert len(moved) == 2 and {x.createdById for x in moved} == {uid}
 
 
-def test_a_ratio_on_a_row_that_isnt_a_split_adjusts_no_option(book):
-    """S3.10.1: only a split takes the options with it."""
-    s, uid, a = book
-    _hold_one_call(s, uid, a)
-    buy = Row(DAY, "buy", D(-2000), fitId="SB1", security="AAPL", quantity=D(10),
-              price=D(200), splitRatio=D(2))  # fmt: skip
-    _apply(s, uid, a, buy, securities=[_equity("AAPL")], name="g.ofx")
-    assert _held_contracts(s, a) == [("call", D(250), D(1))]
-
-
 def test_an_ofx_file_s_balance_is_kept_as_the_file_s_with_its_import(book):
     """S1.11.2: an OFX file's balance is an anchor of the file's source, carrying its import."""
     s, uid, a = book

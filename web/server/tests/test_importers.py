@@ -1709,10 +1709,10 @@ def test_a_parsed_files_every_field_crosses_the_pipe_as_it_was():
                 price=D("500.00"),
                 fees=D("10.00"),
                 dividendType="ordinary",
-                splitRatio=D("1.5"),
                 runningBalance=D("1000.00"),
                 relFitId="F0",
-            )
+            ),
+            Row(dt.date(2026, 9, 2), "split", D(0), security="X", splitRatio=D("1.5")),
         ],
         securities={"X": Security("X", "XYZ", "Example Co", "option", "123456789", 100)},
         positions=[Position("X", dt.date(2026, 9, 30), D(1), D("10.50"))],
@@ -1749,6 +1749,7 @@ def test_a_field_exactly_at_its_bound_crosses_the_pipe():
         ({"rows": "none"}, "a parsed file"),
         ({"format": "pdf"}, "a parsed file"),
         ({"rows": ["x"]}, "a row"),
+        ({"rows": [ROW | {"splitRatio": "2"}]}, "a row"),
         ({"rows": [ROW | {"date": 20260901}]}, "a date"),
         ({"rows": [ROW | {"date": "2026-13-01"}]}, "a date"),
         ({"rows": [ROW | {"date": None}]}, "a date"),
@@ -1783,7 +1784,8 @@ def test_what_the_reader_answers_is_refused_unless_its_every_field_is_well_forme
 
 def test_a_parsed_file_with_every_field_set_crosses_the_pipe_unchanged():
     """S9.8.4.2: every field the reader's worker sends arrives as it sent it, none dropped on
-    the way: a row's memo, fees, dividend type, split ratio and related trade among them."""
+    the way: a row's memo, fees, dividend type and related trade among them, and a split's
+    ratio."""
     from moolakata.importers.parsed import ParsedFile, Position, Row, Security, from_json, to_json
 
     p = ParsedFile(
@@ -1801,10 +1803,10 @@ def test_a_parsed_file_with_every_field_set_crosses_the_pipe_unchanged():
                 price=D("8.2267"),
                 fees=D("0.25"),
                 dividendType="qualified",
-                splitRatio=D("2"),
                 runningBalance=D("1012.34"),
                 relFitId="F0",
-            )
+            ),
+            Row(date=dt.date(2026, 9, 3), kind="split", amount=D(0), security="X", splitRatio=D(2)),
         ],
         securities={"X": Security("X", "VTI", "Total market", "etf", "922908769", 100)},
         positions=[Position("X", dt.date(2026, 9, 30), D(1), D("10.50"))],
