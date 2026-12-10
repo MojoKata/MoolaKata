@@ -39,4 +39,4 @@ class TaxFigure(Record):
     year: int
     key: str
     value: str
-    changedById: str | None = None
+    changedById: str

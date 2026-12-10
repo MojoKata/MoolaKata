@@ -14,6 +14,7 @@ from test_people import me, relate
 from test_positions import trade
 
 from moolakata import clock, ids, washes
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Lot, Transaction, WashSale
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
@@ -76,7 +77,7 @@ def test_a_households_wash_sales_are_its_own_from_its_live_accounts_and_counted(
     assert rows(server, j) == [(sale, buy, D(4), D("200.00"))]
     assert rows(server, b) == bobs, "Jane's trades leave Bob's wash sale as it was"
     with server.db.tx(unscoped="test: the account deleted, its trades kept") as s:
-        s.get(Account, old).mark_deleted(None)
+        s.get(Account, old).mark_deleted(SYSTEM)
         s.flush()
         assert washes.recompute(s, j) == 0
         assert washes.recompute(s, k) == 0, "no accounts: none"
@@ -145,9 +146,11 @@ def test_a_marriage_removed_leaves_its_wash_sales_off_shares_moved_since(server,
     with server.db.tx(unscoped="test: the shares moved") as s:
         stock = s.get(Transaction, bought).instrumentId
         day = dt.date(2026, 7, 1)
-        out = Transaction(id=ids.new_id("Txn"), accountId=here, date=day, kind="transfer-out",
+        out = Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=here, date=day, kind="transfer-out",
                           amount=D(0), instrumentId=stock, quantity=D(-10))  # fmt: skip
-        into = Transaction(id=ids.new_id("Txn"), accountId=there, date=day, kind="transfer-in",
+        into = Transaction(createdById=SYSTEM,
+                           id=ids.new_id("Txn"), accountId=there, date=day, kind="transfer-in",
                            amount=D(0), instrumentId=stock, quantity=D(10))  # fmt: skip
         s.add_all([out, into])
         s.flush()
@@ -178,9 +181,11 @@ def _moved(server, here: str, there: str, bought: str, day: dt.date) -> None:
     """The ten shares of a buy moved from one account to another, a pair of transfers (S1.7)."""
     with server.db.tx(unscoped="test: the shares moved") as s:
         stock = s.get(Transaction, bought).instrumentId
-        out = Transaction(id=ids.new_id("Txn"), accountId=here, date=day, kind="transfer-out",
+        out = Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=here, date=day, kind="transfer-out",
                           amount=D(0), instrumentId=stock, quantity=D(-10))  # fmt: skip
-        into = Transaction(id=ids.new_id("Txn"), accountId=there, date=day, kind="transfer-in",
+        into = Transaction(createdById=SYSTEM,
+                           id=ids.new_id("Txn"), accountId=there, date=day, kind="transfer-in",
                            amount=D(0), instrumentId=stock, quantity=D(10))  # fmt: skip
         s.add_all([out, into])
         s.flush()

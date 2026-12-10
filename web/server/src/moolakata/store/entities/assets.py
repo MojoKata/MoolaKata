@@ -36,7 +36,7 @@ class Item(Record):
     soldOn: dt.date | None = None
     proceeds: Decimal | None = None
     saleFees: Decimal | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -47,7 +47,7 @@ class ItemValuation(Record):
     value: Decimal
     source: str = "estimate"
     note: str | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -57,7 +57,7 @@ class ResidencePeriod(Record):
     personId: str  # whose main home it was
     fromDate: dt.date
     toDate: dt.date | None = None  # lived in still, or until the sale
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)
@@ -67,4 +67,4 @@ class Improvement(Record):
     date: dt.date
     description: str
     amount: Decimal
-    createdById: str | None = None
+    createdById: str

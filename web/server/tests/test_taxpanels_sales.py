@@ -16,6 +16,7 @@ from test_taxpanels import book, trade
 from test_taxpanels import panels as read_panels
 
 from moolakata import clock
+from moolakata.ids import SYSTEM
 from moolakata.taxes import panels
 
 D = Decimal
@@ -971,25 +972,29 @@ def test_shares_moved_in_from_another_users_account_in_the_year_keep_its_basis(s
     days = ("2025-12-31", "2026-01-01", "2026-06-01", "2026-12-31", "2027-01-01")
     with server.db.tx(unscoped="test: transfers between two users' accounts") as s:
         for n, day in enumerate(days):
-            out = Transaction(id=ids.new_id("Txn"), accountId=theirs["id"],
+            out = Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=theirs["id"],
                               date=dt.date.fromisoformat(day), kind="transfer-out",
                               amount=D(-100 - n))  # fmt: skip
-            into = Transaction(id=ids.new_id("Txn"), accountId=mine["id"], date=out.date,
+            into = Transaction(createdById=SYSTEM,
+                               id=ids.new_id("Txn"), accountId=mine["id"], date=out.date,
                                kind="transfer-in", amount=D(100 + n))  # fmt: skip
             if day == "2026-06-01":
-                into.mark_deleted(None)
+                into.mark_deleted(SYSTEM)
             s.add_all([out, into])
             s.flush()
             out.transferId, into.transferId = into.id, out.id
         # Money moved out to John's, and in from nowhere linked: not a gift's basis.
-        out = Transaction(id=ids.new_id("Txn"), accountId=mine["id"], date=dt.date(2026, 3, 2),
+        out = Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=mine["id"], date=dt.date(2026, 3, 2),
                           kind="transfer-out", amount=D(-5))  # fmt: skip
-        into = Transaction(id=ids.new_id("Txn"), accountId=theirs["id"], date=out.date,
+        into = Transaction(createdById=SYSTEM,
+                           id=ids.new_id("Txn"), accountId=theirs["id"], date=out.date,
                            kind="transfer-in", amount=D(5))  # fmt: skip
         s.add_all([out, into])
         s.flush()
         out.transferId, into.transferId = into.id, out.id
-        s.add(Transaction(id=ids.new_id("Txn"), accountId=mine["id"], date=dt.date(2026, 3, 3),
+        s.add(Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=mine["id"], date=dt.date(2026, 3, 3),
                           kind="transfer-in", amount=D(7)))  # fmt: skip
     got = [
         plain(i["text"])

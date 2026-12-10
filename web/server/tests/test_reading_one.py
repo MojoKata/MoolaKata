@@ -13,6 +13,7 @@ import pytest
 from conftest import make_user, sign_in
 from test_receipts import png, upload
 
+from moolakata.ids import SYSTEM
 from moolakata.receipts import ocr, reading
 from moolakata.receipts.reading import Reader, Worker
 from moolakata.store.entities.receipts import Receipt
@@ -335,7 +336,7 @@ def test_reading_turned_on_queues_what_came_in_while_off_in_the_order_it_came(se
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "readReceipts", False, None)
+        settings.put(s, "readReceipts", False, SYSTEM)
     rids = sorted(upload(jane, png((151 + i, 152, 153))).json()["id"] for i in range(3))
     start = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
     with server.db.tx(unscoped="test") as s:

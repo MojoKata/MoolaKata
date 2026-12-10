@@ -241,7 +241,14 @@ def ensure_categories(s: Session) -> None:
     for key, name, kind, tag, children in DEFAULTS:
         parent = have.get(key)
         if parent is None:
-            parent = Category(id=ids.new_id("Cat"), name=name, kind=kind, taxTag=tag, builtIn=key)
+            parent = Category(
+                id=ids.new_id("Cat"),
+                name=name,
+                kind=kind,
+                taxTag=tag,
+                builtIn=key,
+                createdById=ids.SYSTEM,  # shipped (S10.1.10)
+            )
             s.add(parent)
         for ckey, cname, ctag, *ckind in children:
             if ckey not in have:
@@ -253,6 +260,7 @@ def ensure_categories(s: Session) -> None:
                         taxTag=ctag,
                         builtIn=ckey,
                         parentId=parent.id,
+                        createdById=ids.SYSTEM,
                     )
                 )
     s.flush()
@@ -333,7 +341,7 @@ def keep_anchor(
     balance: Decimal,
     source: str,
     import_id: str | None,
-    created_by: str | None = None,
+    created_by: str,
 ) -> None:
     """A balance a file or statement reports, kept once for its account, day and source: the
     same file again adds nothing, and a balance that differs replaces the one kept."""
@@ -679,7 +687,7 @@ def _apply_import(
     source = "statement" if parsed.format == "statement" else "ofx"
     for day, balance in parsed.balances:
         if day:
-            keep_anchor(s, account.id, day, balance, source, imp.id)
+            keep_anchor(s, account.id, day, balance, source, imp.id, user_id)
     # The file's positions: the holdings of an account kept by snapshots, and otherwise a
     # holdings check on Reconcile, the lots changing only through transactions (S1.3.3.8.2).
     s.flush()

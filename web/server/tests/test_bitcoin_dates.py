@@ -19,6 +19,7 @@ from test_bitcoin_sync import deep
 
 from moolakata import clock, ids, timezones, user_zones
 from moolakata.bitcoin import sync
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Lot, Transaction
 from moolakata.store.entities.prices import Price
 from moolakata.store.entities.taxes import TaxBookChange
@@ -90,7 +91,8 @@ def _held(server, account_id) -> None:
     refresh.install()  # stored closes value the fee, as the running server reads them
     with server.db.tx(unscoped="test: coins held, and their price") as s:
         btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
-        got = Transaction(id=ids.new_id("Txn"), accountId=account_id, date=dt.date(2025, 3, 1),
+        got = Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=account_id, date=dt.date(2025, 3, 1),
                           kind="transfer-in", amount=D(0), instrumentId=btc.id,
                           quantity=D(1))  # fmt: skip
         s.add(got)

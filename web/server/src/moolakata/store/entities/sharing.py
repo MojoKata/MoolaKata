@@ -47,7 +47,7 @@ class ItemShare(Record):
     accessClassId: str
     userId: str | None = None
     groupId: str | None = None
-    createdById: str | None = None
+    createdById: str
     includeReceipts: bool = False
 
 

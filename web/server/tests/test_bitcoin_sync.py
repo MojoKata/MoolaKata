@@ -15,6 +15,7 @@ from test_accounts import new_account
 
 from moolakata import clock, settings
 from moolakata.bitcoin import sources, sync
+from moolakata.ids import SYSTEM
 from moolakata.prices import refresh
 from moolakata.store.entities.accounts import Account, Instrument, Transaction
 from moolakata.store.entities.prices import Price, TypedPrice
@@ -37,7 +38,7 @@ def deep(*args, **fields) -> sources.Tx:
 
 def _source(server, kind: str) -> None:
     with server.db.tx(unscoped="test: Settings › Bitcoin saved") as s:
-        settings.put(s, "bitcoinSource", kind, None)
+        settings.put(s, "bitcoinSource", kind, SYSTEM)
 
 
 @pytest.fixture
@@ -74,8 +75,8 @@ def _node_settings(server) -> None:
             "bitcoinNodeTls": False,
             "bitcoinRpcUser": "rpc-user",
         }.items():
-            settings.put(s, key, value, None)
-        secret_repo.put(s, server.keys.secrets, *sync.PASSWORD, "rpc-pass", None)
+            settings.put(s, key, value, SYSTEM)
+        secret_repo.put(s, server.keys.secrets, *sync.PASSWORD, "rpc-pass", SYSTEM)
 
 
 def test_a_node_is_asked_with_every_setting_and_its_password_unsealed(server):
@@ -463,6 +464,8 @@ def test_a_network_fee_is_a_sale_of_its_sats_beside_a_fee_of_its_cash(
             k: tuple(getattr(t, f) for f in fields) for k, t in rows.items() if k != f"btc:{txid}"
         }
     sent, qty = rows[f"btc:{txid}"].id, D(sats) / sources.SAT
+    # The wallet's sync is the server's own: System made each row (S10.1.10.1).
+    assert {t.createdById for t in rows.values()} == {SYSTEM}
     assert fee == {
         f"btcfee:{txid}": (w, day, "sell", D(value), "Network fee: its sats sold",
                            btc.id, qty, D(typed), "hifo", sent),

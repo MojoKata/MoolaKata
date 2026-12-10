@@ -16,6 +16,7 @@ from test_giving import donate, org
 from test_taxpanels import lots_on, save_picks, trade
 
 from moolakata import access, clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Instrument, Lot, Transaction
 from moolakata.ui import transactions as T
 
@@ -92,7 +93,8 @@ def test_a_trades_live_lots_come_oldest_first_then_in_the_order_made(server):
         s.add(Account(id=a, ownerId=u, name="Brokerage", type="brokerage"))
         inst = ids.new_id("Instr")
         s.add(Instrument(id=inst, symbol=f"VTI.{inst[-8:]}", instrumentClass="equity"))
-        t = Transaction(id=ids.new_id("Txn"), accountId=a, date=dt.date(2026, 3, 2),
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=a, date=dt.date(2026, 3, 2),
                         kind="transfer-in", amount=D(0), instrumentId=inst,
                         quantity=D(3))  # fmt: skip
         s.add(t)

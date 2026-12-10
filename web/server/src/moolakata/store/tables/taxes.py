@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, UtcTimestamp
-from ._base import Seen, Via, pairs, record, unique_live, versioned
+from ._base import Seen, Via, done_by, pairs, record, unique_live, versioned
 
 TaxBook = record(
     "TaxBook",
@@ -60,7 +60,7 @@ TaxBookAccount = record(
     Column("accountId", Text, ForeignKey("Account.id", ondelete="CASCADE"), nullable=False),
     Column("counted", Boolean, nullable=False),
     # The filer who added it: an added account counts only while they can see it (S8.14.2).
-    Column("addedById", Text, ForeignKey("User.id")),
+    Column("addedById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.child(
         "bookId",
         writes="configurable",
@@ -155,12 +155,13 @@ TaxBookChange = record(
     Column("bookId", Text, ForeignKey("TaxBook.id", ondelete="CASCADE"), nullable=False),
     Column("accountId", Text, ForeignKey("Account.id", ondelete="CASCADE"), nullable=False),
     Column("gains", Cents, nullable=False),
-    Column("madeById", Text, ForeignKey("User.id")),
+    Column("madeById", Text, ForeignKey("User.id"), nullable=False),
     Column("settled", Text),  # amended, not-needed
     Column("settledAt", UtcTimestamp),
     Column("settledById", Text, ForeignKey("User.id")),
     CheckConstraint("settled IS NULL OR settled IN ('amended', 'not-needed')", name="settled"),
     CheckConstraint('(settled IS NULL) = ("settledAt" IS NULL)', name="settled_at"),
+    done_by("settledAt", "settledById", "settled_by"),
     Index("ix_TaxBookChange_bookId", "bookId"),
     seen=Seen.child("bookId"),
 )

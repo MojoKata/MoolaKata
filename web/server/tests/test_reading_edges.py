@@ -18,6 +18,7 @@ from conftest import make_user, sign_in
 from test_receipts import png, upload
 
 from moolakata import settings
+from moolakata.ids import SYSTEM
 from moolakata.receipts import reading
 from moolakata.receipts.reading import (
     MAX_ANSWER,
@@ -478,7 +479,7 @@ def test_starting_queues_what_waits_or_was_in_hand_oldest_first_and_nothing_else
         ):
             r = s.get(Receipt, rid[k])
             r.readStatus, r.createdAt = state, day + dt.timedelta(minutes=minutes)
-        s.get(Receipt, rid["g"]).mark_deleted(None)
+        s.get(Receipt, rid["g"]).mark_deleted(SYSTEM)
     reader = Reader(server, workers=1)
     monkeypatch.setattr(Reader, "resize", lambda self: None)  # no thread takes them
     reader.start()
@@ -567,7 +568,7 @@ def test_a_receipt_gone_or_read_already_is_passed_over(server, jane):
 def test_reading_turned_off_before_its_turn_leaves_it_off(server, jane):
     rid = upload(jane, png((5, 5, 5))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "readReceipts", False, None)
+        settings.put(s, "readReceipts", False, SYSTEM)
     Reader(server, workers=1).read_one(rid, None)
     assert status(server, rid) == ("off", None)
 
@@ -649,7 +650,7 @@ def test_a_receipt_deleted_or_pruned_mid_read_keeps_what_was_read_unsearched(ser
             with server.db.tx(unscoped="test") as s:
                 r = s.get(Receipt, rid)
                 if rid == gone:
-                    r.mark_deleted(None)
+                    r.mark_deleted(SYSTEM)
                 else:
                     files = retention.mark_pruned(s, [r], r.ownerId)
             retention.remove_pruned(server, files)

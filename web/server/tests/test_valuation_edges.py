@@ -14,6 +14,7 @@ from sqlalchemy import select
 from test_accounts import add, new_account
 
 from moolakata import clock, ids, valuation
+from moolakata.ids import SYSTEM
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import (
     Account,
@@ -71,28 +72,33 @@ def _instrument(s, symbol: str, cls: str = "equity") -> str:
 def _contract(s, iid: str, under: str, multiplier: int = 100, deleted: bool = False) -> None:
     s.add(OptionContract(id=ids.new_id("OptCt"), instrumentId=iid, underlyingId=under,
                          right="call", strike=D(480), expiry=d(2026, 12, 18),
-                         multiplier=multiplier, deletedAt=_gone(deleted)))  # fmt: skip
+                         multiplier=multiplier, deletedAt=_gone(deleted),
+                         deletedById=SYSTEM if _gone(deleted) is not None else None))  # fmt: skip
     s.flush()
 
 
 def _trade(s, account: str, iid: str, day, price, kind="buy", quantity=1, deleted=False):
-    s.add(Transaction(id=ids.new_id("Txn"), accountId=account, date=day, kind=kind,
+    s.add(Transaction(createdById=SYSTEM,
+                      id=ids.new_id("Txn"), accountId=account, date=day, kind=kind,
                       amount=-D(price) * quantity if kind == "buy" else D(0), instrumentId=iid,
                       quantity=D(quantity), price=None if price is None else D(price),
-                      deletedAt=_gone(deleted)))  # fmt: skip
+                      deletedAt=_gone(deleted),
+                      deletedById=SYSTEM if _gone(deleted) is not None else None))  # fmt: skip
     s.flush()
 
 
 def _statement(s, account: str, iid: str, day, quantity, value, deleted=False) -> None:
     s.add(Holding(id=ids.new_id("Hold"), accountId=account, instrumentId=iid, asOf=day,
                   quantity=D(quantity), marketValue=None if value is None else D(value),
-                  deletedAt=_gone(deleted)))  # fmt: skip
+                  deletedAt=_gone(deleted),
+                  deletedById=SYSTEM if _gone(deleted) is not None else None))  # fmt: skip
     s.flush()
 
 
 def _typed(s, owner: str, iid: str, day, close, deleted=False) -> None:
     s.add(TypedPrice(userId=owner, instrumentId=iid, date=day, close=D(close),
-                     deletedAt=_gone(deleted)))  # fmt: skip
+                     deletedAt=_gone(deleted),
+                     deletedById=SYSTEM if _gone(deleted) is not None else None))  # fmt: skip
     s.flush()
 
 

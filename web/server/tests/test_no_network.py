@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from moolakata.dev.audit import CANARY
+from moolakata.ids import SYSTEM
 
 pytestmark = pytest.mark.audit
 
@@ -35,7 +36,7 @@ def test_nothing_leaves_the_server_with_no_network(server, admin_client):
     assert _tracer(), "run by `web/dev.sh audit`, which traces it"
     _canary()
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "readReceipts", True, None)
+        settings.put(s, "readReceipts", True, SYSTEM)
     # A receipt read in the worker process (native OCR), a price refresh (the stub source
     # only), a backup, and every alert check.
     from test_reading import _png, draw

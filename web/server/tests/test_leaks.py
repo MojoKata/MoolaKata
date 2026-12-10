@@ -13,6 +13,7 @@ from test_access import household  # noqa: F401
 
 from moolakata import activity, contract
 from moolakata.dev.seed import PASSWORD
+from moolakata.ids import SYSTEM
 from moolakata.store import access_views
 from moolakata.store.entities.sharing import SHARE_ENTITIES
 from moolakata.store.entities.users import Group
@@ -126,6 +127,8 @@ def test_no_answer_names_what_its_reader_cant_read(household, who):  # noqa: F81
             for prefix, found in ids_in(r.text):
                 t = tables.get(prefix)
                 if t is None or t.name not in views or (who, t.name, path) in leaks:
+                    continue
+                if found == SYSTEM:  # no one's record: fixed, and named to all (S10.1.10)
                     continue
                 if not reads(srv, t.name, found, uid):
                     leaks[(who, t.name, path)] = found

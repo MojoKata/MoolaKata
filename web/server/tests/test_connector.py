@@ -9,13 +9,16 @@ import json
 import pytest
 from conftest import ADMIN_PW, ORIGIN, make_user, new_client, sign_in, stale
 from edits import save_settings
+from sqlalchemy import select
 
 from moolakata import alerts, clock, exactjson, ids, settings
 from moolakata.connector import PROTOCOL, manage
+from moolakata.ids import SYSTEM
 from moolakata.links import keys, signing
 from moolakata.links.signing import Ed25519PrivateKey
 from moolakata.store.entities.accounts import Account, Import, Transaction
 from moolakata.store.entities.connector import Connection, Connector
+from moolakata.store.entities.core import Activity
 
 OFX = b"""OFXHEADER:100
 DATA:OFXSGML
@@ -106,7 +109,7 @@ class FakeConnector:
 @pytest.fixture
 def admin(server, admin_client):
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", ORIGIN, None)
+        settings.put(s, "publicUrl", ORIGIN, SYSTEM)
     return admin_client
 
 
@@ -319,6 +322,16 @@ def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, a
     assert r.status_code == 200
     with server.db.read(unscoped="test") as s:
         assert manage.paired(s) is None
+        # The connector's own unpair acts as the admin who paired it (S10.1.10.2).
+        (row,) = s.scalars(select(Connector).where(Connector.state == "ended"))
+        (entry,) = s.scalars(
+            select(Activity).where(Activity.kind == "connector.unpaired-by-connector")
+        )
+        assert (row.endedById, entry.actorId, entry.via) == (
+            row.pairedById,
+            row.pairedById,
+            "MoolaKata Connector",
+        )
 
 
 def test_no_pairing_code_while_this_servers_own_certificate_cant_be_read(
@@ -356,8 +369,8 @@ def test_a_pairing_codes_pin_is_read_at_the_connector_address_it_carries(
     served = {"https://link.test": at_link, "https://money.lan:37373": at_connector}
     monkeypatch.setattr(certs, "_probe", lambda guard, address: served[address])
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "linkAddress", "https://link.test", None)
-        settings.put(s, "connectorAddress", "https://money.lan:37373", None)
+        settings.put(s, "linkAddress", "https://link.test", SYSTEM)
+        settings.put(s, "connectorAddress", "https://money.lan:37373", SYSTEM)
     apply_egress(server)
     assert {"link.test", "money.lan"} <= server.guard.snapshot()[0]
     code = pair_code(admin)
@@ -371,11 +384,11 @@ def test_a_pairing_codes_pin_is_read_at_the_connector_address_it_carries(
 
 def test_a_pairing_code_needs_the_address_and_expires(server, admin_client, admin, client):
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", None, None)
+        settings.put(s, "publicUrl", None, SYSTEM)
     r = admin.post("/ui/api/settings/connector/pairings")
     assert r.status_code == 422 and r.json()["code"] == "no-address"
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", ORIGIN, None)
+        settings.put(s, "publicUrl", ORIGIN, SYSTEM)
     code = pair_code(admin)
     clock.fix(dt.datetime.now(dt.UTC) + dt.timedelta(hours=25))
     try:
@@ -668,11 +681,17 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
         assert s.query(Transaction).filter_by(accountId=aid).count() == 2
         imp = s.query(Import).filter_by(accountId=aid).first()
         assert imp.userId == jane and imp.format == "ofx"
-    # Activity names the connector and the Connection (S18.8), never an amount.
+    # Activity names the Connection's owner, via the connector and the Connection (S18.8,
+    # S10.1.10.2): no service user, never System, and never an amount.
     c = sign_in(server, "jane")
     acts = c.get("/ui/api/activity").json()["items"]
     mine = [a for a in acts if a.get("via")]
-    assert mine and mine[0]["via"] == "MoolaKata Connector, Jane's Schwab login"
+    assert mine and {k: mine[0][k] for k in ("actorId", "actorName", "system", "via")} == {
+        "actorId": jane,
+        "actorName": "Jane",
+        "system": False,
+        "via": "MoolaKata Connector (Jane's Schwab login)",
+    }
     assert "42.37" not in json.dumps(acts)
     # An account whose sync doesn't name this Connection is refused.
     r = paired.call(
@@ -701,7 +720,7 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
     assert r.status_code == 403 and r.json()["code"] == "file-refused" and r.json()["message"]
     # A file over Settings › Imports' size is `too-large`, signed.
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "importMaxMb", 1, None)
+        settings.put(s, "importMaxMb", 1, SYSTEM)
     body, ctype = _multipart(OFX + b" " * (1024 * 1024), {"connectionId": cid})
     r = paired.call(
         f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
@@ -1007,7 +1026,7 @@ def test_the_pairing_code_carries_the_connectors_own_address_else_the_public_url
         return manage.decode_code(code)["a"]
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "linkAddress", "https://links.example.net", None)
+        settings.put(s, "linkAddress", "https://links.example.net", SYSTEM)
     assert carried() == ORIGIN
     r = save_settings(admin, {"connectorAddress": "money.lan"})
     assert r.status_code == 422
@@ -1396,6 +1415,11 @@ def test_a_posted_file_that_moves_a_filed_years_gains_is_kept_and_listed(server,
         assert r.status_code == 200, r.text
         assert r.json()["imported"]["added"] == 2
         assert w.gains() - before == 300 and w.listed() == 300
+        # Recorded on the book as made by the Connection's owner, not System (S10.1.10.2).
+        from moolakata.store.entities.taxes import TaxBookChange
+
+        with server.db.read(unscoped="test") as s:
+            assert {c.madeById for c in s.scalars(select(TaxBookChange))} == {jane}
     finally:
         clock.fix(None)
 

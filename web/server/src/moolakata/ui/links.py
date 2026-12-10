@@ -13,6 +13,7 @@ from .. import activity, clock, settings
 from ..errors import Problem, refuse
 from ..links import keys, manage
 from ..links.client import LinkError
+from ..people import owners
 from ..store.entities.links import Link
 from ..store.entities.users import User
 from .conventions import ExactRoute, Model
@@ -123,12 +124,12 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
 
     size, receipts = copies.size(srv, link.id)
     o = srv.copies.get(link.id, for_person=False)
-    by = s.get(User, link.copyKeyById) if link.copyKeyById else None
+    by = owners.name(s, link.copyKeyById) if link.copyKeyById else None
     who = s.get(User, o.by) if o else None
     left = srv.copies.locks_in(link.id, settings.get(s, "linkReleaseMinutes"))
     return CopyOut(
         keyMadeAt=link.copyKeyAt,
-        keyMadeBy=by.displayName if by else None,
+        keyMadeBy=by,
         sizeBytes=size,
         receipts=receipts,
         items=s.scalar(

@@ -11,6 +11,7 @@ from test_connector import FakeConnector, connection, pair_code
 
 from moolakata import ids
 from moolakata.connector import sealed
+from moolakata.ids import SYSTEM
 from moolakata.links import keys
 from moolakata.store.entities.accounts import Account
 
@@ -34,7 +35,7 @@ def admin(server, admin_client):
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", ORIGIN, None)
+        settings.put(s, "publicUrl", ORIGIN, SYSTEM)
     return admin_client
 
 

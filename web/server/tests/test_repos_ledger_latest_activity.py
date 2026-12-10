@@ -5,6 +5,7 @@ import datetime as dt
 from decimal import Decimal as D
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Transaction
 from moolakata.store.repos import ledger
 
@@ -24,9 +25,11 @@ def test_an_accounts_last_update_is_its_newest_live_transactions(unscoped):
     s.add_all([a, b, quiet])
     s.flush()
     for acct, hour, gone in ((a, 9, False), (a, 11, False), (a, 15, True), (b, 13, False)):
-        s.add(Transaction(id=ids.new_id("Txn"), accountId=acct.id, date=DAY, kind="deposit",
+        s.add(Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=acct.id, date=DAY, kind="deposit",
                           amount=D(1), createdAt=_at(8), updatedAt=_at(hour),
-                          deletedAt=_at(hour) if gone else None))  # fmt: skip
+                          deletedAt=_at(hour) if gone else None,
+                          deletedById=SYSTEM if gone else None))  # fmt: skip
     s.flush()
     assert ledger.latest_activity(s, [a.id, quiet.id]) == {a.id: _at(11)}
     assert ledger.latest_activity(s, [a.id, b.id]) == {a.id: _at(11), b.id: _at(13)}

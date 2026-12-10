@@ -7,7 +7,7 @@ import logging
 
 from sqlalchemy import false, select
 
-from .. import activity, clock, settings
+from .. import activity, clock, ids, settings
 from ..checkpoints import checkpoint
 from ..store.entities.links import Link, LinkedItem
 from .copy import CopyError, folder
@@ -124,7 +124,7 @@ def record_restart(s) -> None:
         activity.record(
             s,
             "link.copy-locked",
-            actor=None,
+            actor=ids.SYSTEM,
             **activity.about_link(link_id),
             detail={"why": "restart"},
         )
@@ -203,7 +203,7 @@ def sweep(srv) -> list[str]:
                 activity.record(
                     s,
                     "link.copy-locked",
-                    actor=None,
+                    actor=ids.SYSTEM,
                     **activity.about_link(link_id),
                     detail={"why": "unused"},
                 )

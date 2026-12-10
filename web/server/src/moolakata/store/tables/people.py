@@ -23,8 +23,9 @@ from ._base import Seen, pairs, record, unique_live
 Person = record(
     "Person",
     "Persn",
-    # Who added it; none for a user's own person, made with the user.
-    Column("ownerId", Text, ForeignKey("User.id")),
+    # Who added it: for a user's own person, who made the user (System for the first admin and
+    # a linked server's users, S10.1.10).
+    Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
     Column("name", Text, nullable=False),
     Column("sex", Text, nullable=False),
     # The birthday: the year is optional, for their age.

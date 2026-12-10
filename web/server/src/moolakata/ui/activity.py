@@ -9,6 +9,7 @@ import string
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, exists, or_, select
 
+from .. import ids
 from ..store import access_views, scoping
 from ..store.entities.accounts import Account
 from ..store.entities.core import Activity
@@ -212,9 +213,12 @@ class ActivityItem(Model):
     id: str
     at: dt.datetime
     kind: str
-    actorId: str | None
-    actorName: str | None
+    # Who did it, as they were named, System for the server's own work (S10.1.10), and what
+    # through: a connector or an access token acting as its user, or the host (S10.8).
+    actorId: str
+    actorName: str
     actorAvatar: str | None
+    system: bool
     via: str | None
     subjectKind: str | None
     subjectId: str | None
@@ -257,9 +261,7 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
     that names it records, so none needs a default."""
     detail = json.loads(a.detail)
     values = {
-        "actor": lambda: names.get(
-            ("user", a.actorId or ""), "MoolaKata" if a.via != "host" else "The host"
-        ),
+        "actor": lambda: names[("user", a.actorId)],
         # A gift plan's entries name it as it was named then (S7.8.8).
         "subject": lambda: names.get(
             (a.subjectKind or "", a.subjectId or ""), detail.get("plan") or "something"
@@ -345,7 +347,7 @@ def list_activity(
         q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
         page, total = paging.query(s, q.order_by(Activity.at.desc(), Activity.id.desc()))
         names = _names(s, page)
-        users = {u.id: u for u in s.scalars(select(User))}
+        avatars = dict(s.execute(select(User.id, User.avatar)).all())
         return paging.wrap(
             [
                 ActivityItem(
@@ -353,8 +355,9 @@ def list_activity(
                     at=a.at,
                     kind=a.kind,
                     actorId=a.actorId,
-                    actorName=users[a.actorId].displayName if a.actorId in users else None,
-                    actorAvatar=users[a.actorId].avatar if a.actorId in users else None,
+                    actorName=names[("user", a.actorId)],
+                    actorAvatar=avatars.get(a.actorId),
+                    system=a.actorId == ids.SYSTEM,
                     via=a.via,
                     subjectKind=a.subjectKind,
                     subjectId=a.subjectId,

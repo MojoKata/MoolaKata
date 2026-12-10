@@ -12,6 +12,7 @@ from test_accounts import new_account
 from test_positions import trade
 
 from moolakata import alerts, clock, people
+from moolakata.ids import SYSTEM
 from moolakata.people import tree
 from moolakata.store.entities.education import Person, Relationship
 
@@ -174,7 +175,9 @@ def family(s):
     """Three generations, a divorce, a remarriage and a death, made straight in the store."""
 
     def p(name, sex, died=None):
-        x = Person(id=f"Persn_{name.lower():0<26}"[:32], name=name, sex=sex, diedOn=died)
+        x = Person(
+            ownerId=SYSTEM, id=f"Persn_{name.lower():0<26}"[:32], name=name, sex=sex, diedOn=died
+        )
         s.add(x)
         return x
 
@@ -275,7 +278,13 @@ def test_a_death_keeps_the_in_laws_and_step_family_a_divorce_ends(db):
     with db.tx(unscoped="test") as s:
 
         def p(name, sex, died=None):
-            x = Person(id=f"Persn_{name.lower():0<26}"[:32], name=name, sex=sex, diedOn=died)
+            x = Person(
+                ownerId=SYSTEM,
+                id=f"Persn_{name.lower():0<26}"[:32],
+                name=name,
+                sex=sex,
+                diedOn=died,
+            )
             s.add(x)
             return x
 
@@ -574,7 +583,7 @@ def test_a_person_who_becomes_a_user_is_theirs_to_change(server, two):
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:  # invited under the same name, she becomes that person
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
         admin = s.query(User).filter(User.username == "admin").one()
         dana = accounts.invite(
             s, server.services, admin, "Dana Ortiz", "dana", "dana@home.lan", [], "female"

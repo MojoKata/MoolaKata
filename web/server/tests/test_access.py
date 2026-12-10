@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from moolakata import access, clock, ids
 from moolakata.app import Server
 from moolakata.config import Config
+from moolakata.ids import SYSTEM
 from moolakata.keys import master
 from moolakata.store import access_views
 from moolakata.store.maintenance import open_store
@@ -85,7 +86,7 @@ def edge_cases(s) -> dict[str, str]:
         from moolakata.auth import passwords
         from moolakata.dev.seed import PASSWORD
 
-        p = make_person(s, name.title(), "female")
+        p = make_person(s, name.title(), "female", SYSTEM)
         u = User(
             id=ids.new_id("User"),
             personId=p.id,
@@ -157,7 +158,7 @@ def edge_cases(s) -> dict[str, str]:
     s.add(invitation)
 
     household = s.scalars(select(Group).where(Group.name == "Household")).one()
-    pat = make_person(s, "Pat Roe", "female")
+    pat = make_person(s, "Pat Roe", "female", SYSTEM)
 
     def gift_plan(receiver):
         # Jane and the Household group give in it (S7.7.5).
@@ -221,7 +222,11 @@ def edge_cases(s) -> dict[str, str]:
     ).first()
     ours = txn(shared)
     reimbursement = Reimbursement(
-        id=ids.new_id("Rmbrs"), spendingId=mine.id, paybackId=ours.id, amount=Decimal("1.00")
+        createdById=SYSTEM,
+        id=ids.new_id("Rmbrs"),
+        spendingId=mine.id,
+        paybackId=ours.id,
+        amount=Decimal("1.00"),
     )
     match = TransferMatch(id=ids.new_id("XfrMt"), ownerId=jane.id, outId=mine.id, inId=ours.id)
     wash = WashSale(
@@ -673,7 +678,8 @@ def test_a_users_session_writes_only_what_their_views_allow(household):
 
     def add_to_read_only(s):
         a, t = first(s, "Everyday checking")
-        s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=t.date, kind=t.kind,
+        s.add(Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=a.id, date=t.date, kind=t.kind,
                           amount=t.amount))  # fmt: skip
 
     refused(add_to_read_only)

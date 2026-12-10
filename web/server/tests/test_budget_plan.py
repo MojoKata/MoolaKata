@@ -12,6 +12,7 @@ from test_budgets import month, plan, row, save_plan, setup_budget
 
 from moolakata import budgets, clock, ids
 from moolakata.budgets import plan as money_plan
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
 from moolakata.store.entities.budgets import Budget, BudgetAccount, BudgetLeaveOut
 from moolakata.store.entities.projections import Projection
@@ -312,7 +313,7 @@ class _Money:
         return a.id
 
     def category(self, name, kind):
-        c = Category(id=ids.new_id("Cat"), name=name, kind=kind)
+        c = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name=name, kind=kind)
         self.s.add(c)
         self.s.flush()
         return c.id
@@ -321,19 +322,21 @@ class _Money:
         """A transaction in `acct`; `frm` makes it a matched transfer with that account."""
         amount = Decimal(amount)
         kind = "transfer" if frm else "withdrawal" if amount < 0 else "deposit"
-        t = Transaction(id=ids.new_id("Txn"), accountId=acct, date=day, kind=kind, amount=amount,
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=acct, date=day, kind=kind, amount=amount,
                         categoryId=cat, payee=payee)  # fmt: skip
         self.s.add(t)
         if frm:
-            o = Transaction(id=ids.new_id("Txn"), accountId=frm, date=day, kind="transfer",
+            o = Transaction(createdById=SYSTEM,
+                            id=ids.new_id("Txn"), accountId=frm, date=day, kind="transfer",
                             amount=-amount)  # fmt: skip
             self.s.add(o)
             self.s.flush()
             t.transferId, o.transferId = o.id, t.id
             if gone:
-                o.mark_deleted(None)
+                o.mark_deleted(SYSTEM)
         if gone:
-            t.mark_deleted(None)
+            t.mark_deleted(SYSTEM)
         self.s.flush()
         return t
 
@@ -398,7 +401,7 @@ def test_each_accounts_role_is_its_budgets_latest_choice_else_learned_from_its_t
         w.s.add(r)
         w.s.flush()  # one at a time, so the rows are kept in this order
         if gone:
-            r.mark_deleted(None)
+            r.mark_deleted(SYSTEM)
             w.s.flush()
 
     # Checking counted twice, its later record kept first: the later one holds its roles.
@@ -441,7 +444,7 @@ def test_a_savings_lines_projection_assumes_its_monthly_contribution_in_whole_do
         s.add(p)
         s.flush()
         if gone:
-            p.mark_deleted(None)
+            p.mark_deleted(SYSTEM)
             s.flush()
         return p.id
 
@@ -640,7 +643,7 @@ def test_an_estimate_takes_out_only_a_bills_own_payments(unscoped):
               categoryId=repairs),
     ])  # fmt: skip
     w.s.flush()
-    gone.mark_deleted(None)
+    gone.mark_deleted(SYSTEM)
     w.s.flush()
     # Car cover's rest: $100 a month, $50 more in July, $0.99 back in June: $649.01 over six.
     assert _estimate(w, [chk]) == [

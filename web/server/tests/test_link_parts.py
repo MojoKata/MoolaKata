@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import select
 from test_gate import Side, link_side  # noqa: F401
 
+from moolakata.ids import SYSTEM
 from moolakata.links import keys, signing
 from moolakata.store.entities.users import User
 
@@ -395,6 +396,7 @@ def _a_link(srv, state="active") -> str:
 
     with srv.db.tx(unscoped="test") as s:
         row = Link(
+            createdById=SYSTEM,
             id=ids.new_id("Link"),
             state=state,
             role="inviter",
@@ -453,9 +455,9 @@ def test_no_invitation_or_join_without_this_servers_own_address(server, peer):
         "reach it.",
     )
     with srv.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", None, None)
-        settings.put(s, "linkAddress", None, None)
-        admin = s.scalars(select(User.id)).first()
+        settings.put(s, "publicUrl", None, SYSTEM)
+        settings.put(s, "linkAddress", None, SYSTEM)
+        admin = s.scalars(select(User.id).where(User.id != SYSTEM)).first()
     with pytest.raises(client.LinkError) as e:
         manage.invite(srv, admin)
     assert (e.value.code, e.value.message) == no_address
@@ -477,8 +479,8 @@ def test_an_invitation_answers_a_join_once_and_only_from_an_address_it_can_call(
     from moolakata.store.entities.links import Link
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://home.test", None)
-        admin = s.scalars(select(User.id)).first()
+        settings.put(s, "publicUrl", "https://home.test", SYSTEM)
+        admin = s.scalars(select(User.id).where(User.id != SYSTEM)).first()
     link, code = manage.invite(server, admin)
     secret = manage.decode_code(code)["c"]
     joiner = keys.raw_public(_key().public_key())
@@ -733,5 +735,5 @@ def test_what_is_shared_from_here_leaves_out_an_item_since_deleted(server, admin
 
     assert outgoing() == [("account", ["Bart"]), ("account", ["Bart"])]
     with server.db.tx(unscoped="test") as s:
-        s.get(Account, gone).mark_deleted(None)
+        s.get(Account, gone).mark_deleted(SYSTEM)
     assert outgoing() == [("account", ["Bart"])]

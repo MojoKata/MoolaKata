@@ -13,6 +13,7 @@ from moolakata.auth import passwords
 from moolakata.auth import users as accounts
 from moolakata.auth.tokens import digest
 from moolakata.errors import FieldError, Problem
+from moolakata.ids import SYSTEM
 from moolakata.people import ONE_LINE
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.users import OneTimeToken, Session, User
@@ -90,16 +91,16 @@ def test_failed_sign_ins_are_logged_for_admins_about_the_user_named_and_lock_by_
     Settings' minutes, here 3 failures for an hour, and is logged as the lockout."""
     john = make_user(server, "john")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "lockoutFailures", 3, None)
-        settings.put(s, "lockoutMinutes", 60, None)
+        settings.put(s, "lockoutFailures", 3, SYSTEM)
+        settings.put(s, "lockoutMinutes", 60, SYSTEM)
     before = _activity_ids(server)
     for login in ("john", "nobody", "john"):
         r = client.post("/ui/api/session", json={"login": login, "password": "wrong"})
         assert r.status_code == 401 and r.json()["code"] == "bad-credentials", login
     assert _new_activity(server, before) == [
-        ("signin.failed", None, "user", john.id, john.id, True, "{}"),
-        ("signin.failed", None, None, None, None, True, "{}"),
-        ("signin.locked", None, "user", john.id, john.id, True, "{}"),
+        ("signin.failed", SYSTEM, "user", john.id, john.id, True, "{}"),
+        ("signin.failed", SYSTEM, None, None, None, True, "{}"),
+        ("signin.locked", SYSTEM, "user", john.id, john.id, True, "{}"),
     ]
     r = client.post("/ui/api/session", json={"login": "john", "password": PW})
     assert r.status_code == 429 and 59 * 60 < int(r.headers["retry-after"]) <= 60 * 60 + 1
@@ -133,8 +134,8 @@ def test_the_session_lifetimes_are_read_in_minutes(server):
     from moolakata.auth import sessions
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "sessionIdleMinutes", 90, None)
-        settings.put(s, "sessionAbsoluteMinutes", 1500, None)
+        settings.put(s, "sessionIdleMinutes", 90, SYSTEM)
+        settings.put(s, "sessionAbsoluteMinutes", 1500, SYSTEM)
     assert server.session_max_age() == 1500 * 60
     make_user(server, "dan")
     c = sign_in(server, "dan")
@@ -479,8 +480,8 @@ def test_ten_reset_requests_lock_the_address_as_ten_failed_sign_ins_do(client, s
 def test_reset_requests_lock_the_address_by_settings_figures(client, server):
     # S16.3's lockout, as for failed sign-ins: here 3 requests lock for an hour.
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "lockoutFailures", 3, None)
-        settings.put(s, "lockoutMinutes", 60, None)
+        settings.put(s, "lockoutFailures", 3, SYSTEM)
+        settings.put(s, "lockoutMinutes", 60, SYSTEM)
     for _ in range(3):
         assert client.post("/ui/api/password-reset", json={"login": "nobody"}).status_code == 204
     r = client.post("/ui/api/password-reset", json={"login": "nobody"})
@@ -831,10 +832,11 @@ def test_admins_are_the_live_active_local_members_of_the_admins_group(server):
         [left] = s.scalars(
             select(UserGroup).where(UserGroup.userId == cat.id, UserGroup.groupId == admins)
         ).all()
-        left.mark_deleted(None)
+        left.mark_deleted(SYSTEM)
         s.get(User, dan.id).active = False
-        s.get(User, eve.id).mark_deleted(None)
+        s.get(User, eve.id).mark_deleted(SYSTEM)
         link = Link(
+            createdById=SYSTEM,
             id=ids.new_id("Link"),
             state="active",
             role="joiner",
@@ -1063,7 +1065,7 @@ def test_an_invitation_makes_a_user_the_admin_added_and_mails_a_link_for_seven_d
     from moolakata.store.entities.education import Person
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "householdName", "Shaw", None)
+        settings.put(s, "householdName", "Shaw", SYSTEM)
         by = accounts.by_login(s, "admin")
         u = accounts.invite(
             s, dev_services(server), by, " Eve Shaw ", " Eve ", " Eve@Home.LAN ", [], "female"
@@ -1216,7 +1218,7 @@ def test_a_link_of_a_user_removed_or_switched_off_opens_nothing(server, frozen, 
     gone, off = make_user(server, "gon"), make_user(server, "off")
     chosen = accounts.new_password(server.db, "a new long passphrase")
     with server.db.tx(unscoped="test") as s:
-        s.get(User, gone.id).mark_deleted(None)
+        s.get(User, gone.id).mark_deleted(SYSTEM)
         s.get(User, off.id).active = False
         tokens = [_plant(s, u, purpose, frozen + dt.timedelta(hours=1)) for u in (gone, off)]
     for u, token in zip((gone, off), tokens, strict=True):
@@ -1422,7 +1424,7 @@ def test_an_email_change_link_of_a_user_removed_or_switched_off_changes_nothing(
     gone, off = make_user(server, "gon"), make_user(server, "off")
     tokens = [_email_link(server, u, f"{u.username}@new.lan") for u in (gone, off)]
     with server.db.tx(unscoped="test") as s:
-        s.get(User, gone.id).mark_deleted(None)
+        s.get(User, gone.id).mark_deleted(SYSTEM)
         s.get(User, off.id).active = False
     for u, token in zip((gone, off), tokens, strict=True):
         with pytest.raises(Problem) as e, server.db.tx(unscoped="test") as s:
@@ -1574,8 +1576,8 @@ def test_a_rename_to_someone_here_is_refused_with_their_name_unless_birth_years_
 
     eve = make_user(server, "eve", born=1980)
     with server.db.tx(unscoped="test") as s:
-        people.make(s, "Zoe Park", "female", birth_year=1990)
-        people.make(s, "Max Ray", "male")
+        people.make(s, "Zoe Park", "female", birth_year=1990, owner_id=SYSTEM)
+        people.make(s, "Max Ray", "male", owner_id=SYSTEM)
     with pytest.raises(Problem) as e, server.db.tx(unscoped="test") as s:
         accounts.rename(s, s.get(User, eve.id), "max ray")
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
@@ -1830,9 +1832,10 @@ def test_a_group_member_is_a_live_local_user_or_refused_at_its_field(server, who
     other = make_user(server, "ben").id
     with server.db.tx(unscoped="test") as s:
         if who == "removed":
-            s.get(User, other).mark_deleted(None)
+            s.get(User, other).mark_deleted(SYSTEM)
         elif who == "linked":
             link = Link(
+                createdById=SYSTEM,
                 id=ids.new_id("Link"),
                 state="active",
                 role="joiner",

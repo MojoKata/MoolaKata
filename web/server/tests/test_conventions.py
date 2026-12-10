@@ -9,6 +9,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from moolakata.app import Server, create_app
+from moolakata.ids import SYSTEM
 from moolakata.ui.conventions import Deleted, if_match
 
 # Changes to what has no version of its own (S13.8.6): the key files outside the database
@@ -517,7 +518,7 @@ def test_the_version_of_records_replaced_together_sums_them_deleted_ones_too(ser
     with server.db.tx(unscoped="test") as s:
         s.get(Account, kept["id"]).version = 4
         s.get(Account, gone["id"]).version = 7
-        s.get(Account, gone["id"]).deletedAt = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
+        s.get(Account, gone["id"]).mark_deleted(SYSTEM, dt.datetime(2026, 9, 1, tzinfo=dt.UTC))
     with server.db.read(unscoped="test") as s:
         versions = [s.get(Account, a["id"]).version for a in (kept, gone)]
     with server.db.read(user=jane.id) as s:

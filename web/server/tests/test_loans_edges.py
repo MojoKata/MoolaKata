@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from moolakata import ids
 from moolakata import loans as L
+from moolakata.ids import SYSTEM
 from moolakata.loans import payoff as P
 from moolakata.store.entities.accounts import Account, Category, Loan, Split, Transaction
 from moolakata.store.entities.assets import Item
@@ -49,7 +50,8 @@ def _loan(s, a, **kw) -> Loan:
 def _txn(s, a, day, amount, **kw) -> Transaction:
     amount = D(amount)
     t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, amount=amount,
-                    kind="withdrawal" if amount < 0 else "deposit", **kw)  # fmt: skip
+                    kind="withdrawal" if amount < 0 else "deposit",
+                    **{"createdById": SYSTEM, **kw})  # fmt: skip
     s.add(t)
     s.flush()
     return t
@@ -82,7 +84,8 @@ def test_the_original_value_of_a_home_deleted_or_missing_is_none(book):
     # S1.9.5: the basis PMI reads is the secured item's, while it is there to read.
     s, uid = book
     a = _account(s, uid, type="real-estate")
-    home = Item(id=ids.new_id("Item"), accountId=a.id, name="House", acquiredOn=d(2026, 1, 1),
+    home = Item(createdById=SYSTEM,
+                id=ids.new_id("Item"), accountId=a.id, name="House", acquiredOn=d(2026, 1, 1),
                 costBasis=D(400000), closingCosts=D(5000))  # fmt: skip
     s.add(home)
     s.flush()
@@ -154,7 +157,7 @@ def test_without_terms_the_payments_are_read_whole_or_by_their_split_in_the_orde
     feb = _txn(s, a, d(2026, 2, 1), "100.00", createdAt=at + dt.timedelta(minutes=2))
     draw = _txn(s, a, d(2026, 2, 10), "-50.00")
     split = _txn(s, a, d(2026, 4, 1), "2000.00")
-    other = Category(id=ids.new_id("Cat"), name="Extra", kind="expense")
+    other = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Extra", kind="expense")
     s.add(other)
     s.flush()
     for key, amount in (("loans.interest", 1500), ("transfer.loan", 300),

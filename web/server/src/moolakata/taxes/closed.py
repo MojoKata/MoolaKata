@@ -369,7 +369,7 @@ def check(s: Session) -> None:
         said_ = refusal(by_year, gone)
         extra = {**extra, "amounts": [money.to_cent(a) for a in said_.amounts]}
         raise Problem(409, "closed-year", said_.text, extra=extra)
-    by = scoping.user_of(s)
+    by = scoping.actor_of(s)
     # The book's own record of it, whoever wrote: the server's work, not the writer's own row.
     with scoping.as_server(s, "closed years: a move recorded on its book", expire=False) as srv:
         for (book, account), change in sorted(moved.items(), key=lambda x: (x[0][0].id, x[0][1])):

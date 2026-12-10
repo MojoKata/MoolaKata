@@ -36,10 +36,12 @@ def make(
     s: Session,
     name: str,
     sex: str,
-    owner_id: str | None = None,
+    owner_id: str,
     birth_year: int | None = None,
 ) -> Person:
-    """A new person; a user's own is made with the user, before it (User.personId)."""
+    """A new person, added by `owner_id`; a user's own is made with the user, before it
+    (User.personId), by whoever made the user: System for the first admin and a linked
+    server's users (S10.1.10)."""
     if sex not in SEXES:
         raise Problem(
             422,
@@ -55,7 +57,7 @@ def make(
     return p
 
 
-def for_new_user(s: Session, name: str, sex: str, by: str | None = None) -> Person:
+def for_new_user(s: Session, name: str, sex: str, by: str) -> Person:
     """The person a new user is: one already here under that name who isn't a user yet (a
     child on someone's gift list who now signs in), else a new one (S10.10.1, S10.10.3)."""
     taken = set(s.scalars(select(User.personId).where(User.deleted == false())))
@@ -105,7 +107,8 @@ def may_join(s: Session, user_id: str, p: Person) -> list[User]:
         )
     ):
         own = s.get(Person, u.personId)
-        if own is not None and own.id != p.id and own.ownerId is None and _bare(s, own.id):
+        made = own is not None and own.ownerId == ids.SYSTEM  # with the user, by its link
+        if made and own.id != p.id and _bare(s, own.id):
             out.append(u)
     return out
 

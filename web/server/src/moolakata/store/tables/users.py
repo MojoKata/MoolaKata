@@ -12,8 +12,9 @@ from sqlalchemy import (
     text,
 )
 
+from ... import ids
 from ..types import Day, UtcTimestamp
-from ._base import Seen, exception, pairs, record, unique_live, versioned
+from ._base import Seen, done_by, exception, pairs, record, unique_live, versioned
 
 User = record(
     "User",
@@ -31,12 +32,12 @@ User = record(
     # The one in effect now, kept from the time zones' records (S14.9.2), which drafts hold:
     # watched by none (schema.md §2).
     Column("timeZone", Text, nullable=False, server_default=text("'auto'"), info=versioned(None)),
-    # Their person (S10.10.1): name, sex, birthday and relationships.
+    # Their person (S10.10.1): name, sex, birthday and relationships. System has none: it is
+    # no one in the household's life (S10.1.10).
     Column(
         "personId",
         Text,
         ForeignKey("Person.id", use_alter=True, name="fk_User_personId_Person"),
-        nullable=False,
     ),
     Column("alertEmails", Text, nullable=False, server_default=text("'daily'")),
     # How bitcoin amounts are shown to them: BTC or sats (S1.6.4).
@@ -79,6 +80,13 @@ User = record(
         '"linkId" IS NULL OR ("passwordHash" IS NULL AND "twoStepAt" IS NULL '
         'AND "remoteId" IS NOT NULL)',
         name="remote",
+    ),
+    # System never signs in: no password, two-step, email or link (S10.1.10).
+    CheckConstraint(
+        f"(id = '{ids.SYSTEM}') = (\"personId\" IS NULL) AND (id != '{ids.SYSTEM}' OR "
+        '("passwordHash" IS NULL AND "twoStepAt" IS NULL AND email IS NULL '
+        'AND "linkId" IS NULL))',
+        name="system",
     ),
     seen=Seen.rule(),
 )
@@ -194,6 +202,7 @@ SignupRequest = record(
     Column("userId", Text, ForeignKey("User.id")),
     CheckConstraint("status IN ('confirming', 'waiting', 'approved', 'rejected')", name="status"),
     CheckConstraint("sex IN ('male', 'female')", name="sex"),
+    done_by("decidedAt", "decidedById", "decided_by"),
     Index("ix_SignupRequest_confirmTokenHash", "confirmTokenHash"),
     seen=Seen.admin(),
 )

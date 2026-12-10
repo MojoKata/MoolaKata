@@ -12,6 +12,7 @@ from ..connector import manage
 from ..connector.manage import ConnectorError
 from ..errors import Problem, refuse
 from ..links import keys
+from ..people import owners
 from ..store import scoping
 from ..store.entities.accounts import Account
 from ..store.entities.connector import Connection
@@ -160,8 +161,7 @@ def view(s, srv) -> ConnectorOut:
             codeExpiresAt=None,
             connections=[],
         )
-    by = s.get(User, row.pairedById) if row.pairedById else None
-    confirmed_by = s.get(User, row.confirmedById) if row.confirmedById else None
+    confirmed_by = owners.name(s, row.confirmedById) if row.confirmedById else None
     silent = manage.silent_for(row)
     connections = s.scalars(
         select(Connection)
@@ -181,9 +181,9 @@ def view(s, srv) -> ConnectorOut:
         sealingKey=row.sealingKey,
         locked=row.locked,
         pairedAt=row.pairedAt,
-        pairedBy=by.displayName if by else None,
+        pairedBy=owners.name(s, row.pairedById),
         confirmedAt=row.confirmedAt,
-        confirmedBy=confirmed_by.displayName if confirmed_by else None,
+        confirmedBy=confirmed_by,
         lastAddress=row.lastAddress,
         knownAddress=row.knownAddress,
         newAddress=row.newAddress,

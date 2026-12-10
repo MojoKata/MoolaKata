@@ -9,6 +9,7 @@ from decimal import Decimal as D
 import pytest
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, Position, Row, Security
 from moolakata.options import adjust, contract, contract_of
 from moolakata.store.entities.accounts import Account, Instrument, Transaction
@@ -203,29 +204,34 @@ def test_lots_carried_in_from_an_account_deleted_since_are_not_read(book):
     s.add(other)
     s.flush()
     stock = ledger.instrument(s, "AAPL", None, "equity")
-    bought = Transaction(id=ids.new_id("Txn"), accountId=other.id, date=DAY - dt.timedelta(days=9),
+    bought = Transaction(createdById=SYSTEM,
+                         id=ids.new_id("Txn"), accountId=other.id, date=DAY - dt.timedelta(days=9),
                          kind="buy", amount=D(-1000), instrumentId=stock.id, quantity=D(10),
                          price=D(100))  # fmt: skip
     s.add(bought)
-    out = Transaction(id=ids.new_id("Txn"), accountId=other.id, date=DAY, kind="transfer-out",
+    out = Transaction(createdById=SYSTEM,
+                      id=ids.new_id("Txn"), accountId=other.id, date=DAY, kind="transfer-out",
                       amount=D(0), instrumentId=stock.id, quantity=D(-10))  # fmt: skip
-    into = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
+    into = Transaction(createdById=SYSTEM,
+                       id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
                        amount=D(0), instrumentId=stock.id, quantity=D(10))  # fmt: skip
     s.add_all([out, into])
     s.flush()
     out.transferId, into.transferId = into.id, out.id
     # A pair of two instruments carries nothing.
     other_stock = ledger.instrument(s, "MSFT", None, "equity")
-    out2 = Transaction(id=ids.new_id("Txn"), accountId=other.id, date=DAY, kind="transfer-out",
+    out2 = Transaction(createdById=SYSTEM,
+                       id=ids.new_id("Txn"), accountId=other.id, date=DAY, kind="transfer-out",
                        amount=D(0), instrumentId=other_stock.id, quantity=D(-1))  # fmt: skip
-    into2 = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
+    into2 = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
                         amount=D(0), instrumentId=stock.id, quantity=D(1))  # fmt: skip
     s.add_all([out2, into2])
     s.flush()
     out2.transferId, into2.transferId = into2.id, out2.id
     s.flush()
     assert list(ledger.load(s, a).carried_in) == [into.id]
-    other.mark_deleted(None)
+    other.mark_deleted(SYSTEM)
     s.flush()
     assert ledger.load(s, a).carried_in == {}
 

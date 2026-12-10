@@ -12,6 +12,7 @@ from edits import giving_plan, make, plain, saved, share
 from test_accounts import add, new_account
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Holding, Instrument
 from moolakata.store.entities.connector import Connection, Connector
 from moolakata.store.entities.prices import PriceSource
@@ -175,7 +176,8 @@ def test_a_cash_accounts_transfer_out_is_upcoming_and_the_cards_side_is_not(serv
     with server.db.tx(unscoped="test") as s:
         for m in (6, 7, 8, 9):
             pair = [
-                Transaction(id=ids.new_id("Txn"), accountId=aid, date=dt.date(2026, m, 12),
+                Transaction(createdById=SYSTEM,
+                            id=ids.new_id("Txn"), accountId=aid, date=dt.date(2026, m, 12),
                             kind="transfer", amount=amount, payee="Card payment")
                 for aid, amount in ((bank["id"], -300), (card["id"], 300))
             ]  # fmt: skip
@@ -202,9 +204,11 @@ def test_upcoming_finds_a_series_in_the_last_fifteen_months_of_live_transactions
              for n in ("Club", "Gym", "Pool")]  # fmt: skip
 
     def txn(acct, day, amount, payee, deleted=False):
-        return Transaction(id=ids.new_id("Txn"), accountId=acct["id"], date=day, kind="withdrawal",
+        return Transaction(createdById=SYSTEM,
+                           id=ids.new_id("Txn"), accountId=acct["id"], date=day, kind="withdrawal",
                            amount=Decimal(amount), payee=payee,
-                           deletedAt=T0 if deleted else None)  # fmt: skip
+                           deletedAt=T0 if deleted else None,
+                           deletedById=SYSTEM if deleted else None)  # fmt: skip
 
     with server.db.tx(unscoped="test") as s:
         for acct, oldest in zip(accts, (edge, edge - dt.timedelta(days=1), None), strict=True):
@@ -314,7 +318,7 @@ def test_to_categorise_and_a_missing_basis_leave_out_what_was_deleted(server, ja
     def txn(day, acct=bank, **kw):
         return Transaction(id=ids.new_id("Txn"), accountId=acct["id"], payee="Shop",
                            date=dt.date(2026, 9, day), kind="withdrawal", amount=Decimal("-10"),
-                           **kw)  # fmt: skip
+                           **{"createdById": SYSTEM, **kw})  # fmt: skip
 
     def lot(held, **kw):
         return Lot(id=ids.new_id("Lot"), accountId=held.accountId, instrumentId=held.instrumentId,
@@ -325,13 +329,23 @@ def test_to_categorise_and_a_missing_basis_leave_out_what_was_deleted(server, ja
         fund = Instrument(id=ids.new_id("Instr"), symbol="XDASHZ", instrumentClass="mutual-fund")
         s.add(fund)
         s.flush()
-        live, deleted, unsplit = txn(1), txn(2, deletedAt=gone), txn(3)
+        live, deleted, unsplit = (
+            txn(1),
+            txn(2, deletedAt=gone, deletedById=SYSTEM if gone is not None else None),
+            txn(3),
+        )
         held, elsewhere = txn(4, instrumentId=fund.id), txn(5, other, instrumentId=fund.id)
         s.add_all([live, deleted, unsplit, held, elsewhere])
         s.flush()
         s.add(Split(id=ids.new_id("Split"), transactionId=unsplit.id, amount=Decimal("-10"),
-                    deletedAt=gone))  # fmt: skip
-        s.add_all([lot(held), lot(held, deletedAt=gone), lot(elsewhere)])
+                    deletedAt=gone, deletedById=SYSTEM if gone is not None else None))  # fmt: skip
+        s.add_all(
+            [
+                lot(held),
+                lot(held, deletedAt=gone, deletedById=SYSTEM if gone is not None else None),
+                lot(elsewhere),
+            ]
+        )
         s.flush()
         caller = SimpleNamespace(id=jane_id, admin=False)
         got = dashboard._attention(s, caller, [], [bank["id"]], T0.date(), False)
@@ -689,7 +703,8 @@ def test_a_failing_dev_only_source_needs_the_admins_of_a_dev_server(server, admi
     admin_id = admin_client.get("/ui/api/session").json()["user"]["id"]
     with server.db.tx(unscoped="test") as s:
         ok = clock.now() - dt.timedelta(days=3)
-        s.add(PriceSource(id=ids.new_id("Src"), name="stub", enabled=True, lastOkAt=ok,
+        s.add(PriceSource(createdById=SYSTEM,
+                          id=ids.new_id("Src"), name="stub", enabled=True, lastOkAt=ok,
                           lastError="refused"))  # fmt: skip
     with server.db.read(user=admin_id) as s:
         admin = SimpleNamespace(id=admin_id, admin=True)
@@ -706,7 +721,7 @@ def test_a_failing_dev_only_source_needs_the_admins_of_a_dev_server(server, admi
 
 def _connection(server, owner_id: str, state: str, label: str) -> str:
     with server.db.tx(unscoped="test") as s:
-        row = Connector(id=ids.new_id("Cnctr"), state="paired")
+        row = Connector(pairedById=SYSTEM, id=ids.new_id("Cnctr"), state="paired")
         s.add(row)
         s.flush()
         conn = Connection(id=ids.new_id("Conn"), ownerId=owner_id, connectorId=row.id,
@@ -739,7 +754,8 @@ def test_a_price_source_failing_past_the_threshold_needs_the_admins(server, admi
     jane = sign_in(server, "jane")
     with server.db.tx(unscoped="test") as s:
         ok = clock.now() - dt.timedelta(hours=47)
-        s.add(PriceSource(id=ids.new_id("Src"), name="tiingo", enabled=True, lastOkAt=ok,
+        s.add(PriceSource(createdById=SYSTEM,
+                          id=ids.new_id("Src"), name="tiingo", enabled=True, lastOkAt=ok,
                           lastError="HTTP 401"))  # fmt: skip
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(hours=2))
@@ -755,7 +771,7 @@ def test_a_price_source_failing_for_exactly_the_threshold_needs_nothing_yet(
     (two days by default); for exactly the threshold it doesn't yet, and a second more it
     does, once."""
     with server.db.tx(unscoped="test") as s:
-        s.add(PriceSource(id=ids.new_id("Src"), name="tiingo", enabled=True,
+        s.add(PriceSource(createdById=SYSTEM, id=ids.new_id("Src"), name="tiingo", enabled=True,
                           lastOkAt=T0 - dt.timedelta(days=2), lastError="HTTP 401"))  # fmt: skip
     assert attention(admin_client, "source-failing") == []
     clock.fix(T0 + dt.timedelta(seconds=1))
@@ -784,9 +800,9 @@ def test_connections_needing_attention_are_the_readers_live_ones_by_label(server
     keeps_gone = _connection(server, john.id, "failing", "D keeps a deleted account")
     keeps_his = _connection(server, john.id, "failing", "E keeps John's")
     with server.db.tx(unscoped="test") as s:
-        s.get(Connection, deleted).deletedAt = T0
+        s.get(Connection, deleted).mark_deleted(SYSTEM, T0)
         s.get(Account, gone["id"]).connectionId = keeps_gone
-        s.get(Account, gone["id"]).deletedAt = T0
+        s.get(Account, gone["id"]).mark_deleted(SYSTEM, T0)
         s.get(Account, his["id"]).connectionId = keeps_his
 
     def order(conn):

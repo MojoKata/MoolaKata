@@ -6,6 +6,7 @@ from conftest import make_user, sign_in
 from edits import asked, change, create, edit, make, new_id, reconcile, remove, saved
 
 from moolakata.dev.waits import eventually
+from moolakata.ids import SYSTEM
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -2062,7 +2063,7 @@ def _connected(server, owner_id: str, label: str, *, deleted: bool = False) -> s
     from moolakata.store.entities.connector import Connection, Connector
 
     with server.db.tx(unscoped="test") as s:
-        row = Connector(id=ids.new_id("Cnctr"), state="paired")
+        row = Connector(pairedById=SYSTEM, id=ids.new_id("Cnctr"), state="paired")
         s.add(row)
         s.flush()
         conn = Connection(id=ids.new_id("Conn"), ownerId=owner_id, connectorId=row.id,

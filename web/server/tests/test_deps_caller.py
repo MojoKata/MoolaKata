@@ -15,6 +15,7 @@ from moolakata import clock, settings
 from moolakata.auth import sessions
 from moolakata.auth import users as accounts
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.users import Session, User
 from moolakata.ui import deps
 
@@ -136,7 +137,7 @@ def test_a_deleted_user_is_disabled_though_still_active(server):
     c = sign_in(server, "jane")
     with server.db.tx(unscoped="test") as s:
         u = s.get(User, jane.id)
-        u.deletedAt = clock.now()
+        u.mark_deleted(SYSTEM, clock.now())
         assert u.active
     problem(c.get("/ui/api/session"), 401, "account-disabled", "This account is disabled.")
     assert _sessions(server) == 0

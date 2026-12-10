@@ -69,7 +69,7 @@ def _share_table(target: Table) -> Table:
         Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE")),
         Column("groupId", Text, ForeignKey("Group.id", ondelete="CASCADE")),
         Column("accessClassId", Text, ForeignKey("AccessClass.id"), nullable=False),
-        Column("createdById", Text, ForeignKey("User.id")),
+        Column("createdById", Text, ForeignKey("User.id"), nullable=False),
         # A share with a linked server's user: whether its receipts (and a tax book's document
         # files) cross too (S11.5.1), the same for every user of that server.
         Column("includeReceipts", Boolean, nullable=False, server_default=text("0")),

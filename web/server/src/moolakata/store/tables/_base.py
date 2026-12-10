@@ -145,7 +145,13 @@ metadata = MetaData(naming_convention=NAMING)
 
 
 DELETED = '"deletedAt" IS NOT NULL'
-DELETED_BY = '"deletedAt" IS NOT NULL OR "deletedById" IS NULL'
+# Who deleted it is named whenever it is deleted, System for the server's own work (S10.1.10).
+DELETED_BY = '("deletedAt" IS NULL) = ("deletedById" IS NULL)'
+
+
+def done_by(at: str, by: str, name: str) -> CheckConstraint:
+    """An event's who beside its when: named exactly when it happened (schema.md §4.1)."""
+    return CheckConstraint(f'("{at}" IS NULL) = ("{by}" IS NULL)', name=name)
 
 
 def soft_delete() -> list:

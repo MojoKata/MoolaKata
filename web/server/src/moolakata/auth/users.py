@@ -15,6 +15,7 @@ from .. import activity, clock, ids, settings
 from ..config import Config
 from ..errors import FieldError, Problem, refuse, refuse_all
 from ..mail import Email, Mailer, base_url, link
+from ..store import scoping
 from ..store.entities.users import Group, OneTimeToken, User, UserGroup
 from . import passwords, sessions
 from .tokens import digest, new_token
@@ -108,8 +109,25 @@ def by_login(s: Db, login: str) -> User | None:
         return None
     col = User.email if "@" in login else User.username
     return s.scalars(
-        select(User).where(func.lower(col) == login, User.deleted == false(), User.linkId.is_(None))
+        select(User).where(
+            func.lower(col) == login,
+            User.deleted == false(),
+            User.linkId.is_(None),
+            User.id != ids.SYSTEM,  # never signs in (S10.1.10)
+        )
     ).first()
+
+
+def username_held(s: Db, username: str) -> bool:
+    """Whether a local user holds the username, System's `system` among them: no one signs in
+    as it, and no one else takes it (S10.1.10)."""
+    login = username.strip().lower()
+    held = select(func.count()).select_from(User)
+    held = held.where(
+        func.lower(User.username) == login, User.deleted == false(), User.linkId.is_(None)
+    )
+    # Read as the server: a user the asker can't read holds theirs all the same.
+    return s.scalar(scoping.unscoped(held, "whether a username is held")) > 0
 
 
 def invited(s: Db, user_id: str) -> bool:
@@ -131,7 +149,8 @@ def invited(s: Db, user_id: str) -> bool:
 
 
 def has_users(s: Db) -> bool:
-    return s.scalar(select(func.count()).select_from(User)) > 0
+    """Whether anyone has been made: System, seeded with the database, is no one (S10.1.10)."""
+    return s.scalar(select(func.count()).select_from(User).where(User.id != ids.SYSTEM)) > 0
 
 
 def make_first_admin(
@@ -157,7 +176,7 @@ def make_first_admin(
     at = now()
     u = User(
         id=ids.new_id("User"),
-        personId=people.make(s, name, sex).id,
+        personId=people.make(s, name, sex, ids.SYSTEM).id,
         username=DEFAULT_ADMIN,
         displayName=name,
         email=email.strip().lower(),
@@ -234,7 +253,7 @@ def _username_shape(username: str) -> list[FieldError]:
 def _username_problems(s: Db, username: str) -> list[FieldError]:
     if bad := _username_shape(username):
         return bad
-    if by_login(s, username) is not None:
+    if username_held(s, username):
         return [FieldError("username", "username-taken", "This username is taken.")]
     return []
 

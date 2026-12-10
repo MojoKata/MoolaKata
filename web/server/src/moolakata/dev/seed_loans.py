@@ -73,6 +73,7 @@ def seed_loans(s, people: dict) -> None:
             amount=-amount,
             payee="Example Home Loans",
             payeeRaw="EXAMPLE HOME LOANS PMT",
+            createdById=john.id,
         )
         into = Transaction(
             id=ids.new_id("Txn"),
@@ -81,6 +82,7 @@ def seed_loans(s, people: dict) -> None:
             kind="transfer",
             amount=amount,
             payee="Payment",
+            createdById=john.id,
         )
         s.add_all([out, into])
         s.flush()
@@ -106,6 +108,7 @@ def seed_loans(s, people: dict) -> None:
             date=end,
             balance=-loans.balance_on(t, paid, [], end),
             source="typed",
+            createdById=john.id,
         )
     )
     for name, inputs, since in (

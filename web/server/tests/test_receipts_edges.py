@@ -14,6 +14,7 @@ from test_receipts import png, upload
 
 from moolakata import receipts
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.receipts import Receipt, ReceiptLink
 
 
@@ -394,7 +395,8 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
         kinds += [("donation", d.id) for d in gifts]
         for kind, item_id in kinds:
             # The account's is a statement, as an import keeps one (S1.3.3).
-            s.add(ReceiptLink(id=new_id("RcLnk"), receiptId=rid, kind=kind, itemId=item_id,
+            s.add(ReceiptLink(linkedById=SYSTEM,
+                              id=new_id("RcLnk"), receiptId=rid, kind=kind, itemId=item_id,
                               statement=kind == "account"))  # fmt: skip
     # Kept with each of the nine links, of every kind; a tax document holds a receipt by its
     # own field, not a link.
@@ -417,12 +419,12 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
                     s.get(Account, statement["id"]), s.get(TaxBook, book.id),
                     s.get(QualifiedExpense, books.id),
                     *(s.get(Donation, d.id) for d in gifts)):  # fmt: skip
-            row.mark_deleted(None)
+            row.mark_deleted(SYSTEM)
     labels = [x["label"] for x in jane.get(f"/ui/api/receipts/{rid}").json()["links"]]
     assert labels == ["Ring in Collectables"]
     assert kept_with(server, rid) == 1
     with server.db.tx(unscoped="test") as s:
-        s.get(Account, coll["id"]).mark_deleted(None)
+        s.get(Account, coll["id"]).mark_deleted(SYSTEM)
     assert jane.get(f"/ui/api/receipts/{rid}").json()["links"] == []
     assert kept_with(server, rid) == 0
 
@@ -597,13 +599,13 @@ def test_a_links_account_is_the_live_one_its_live_transaction_is_in(server, jane
     held = add(jane, other["id"], "-5.00", "2026-10-02")
     rid = upload(jane, png((6, 4, 1))).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.get(Transaction, gone["id"]).mark_deleted(None)
-        s.get(Account, other["id"]).mark_deleted(None)
+        s.get(Transaction, gone["id"]).mark_deleted(SYSTEM)
+        s.get(Account, other["id"]).mark_deleted(SYSTEM)
 
     def account_of(item_id):
         with server.db.read(unscoped="test") as s:
             a = receipts._account_of(
-                s, ReceiptLink(receiptId=rid, kind="transaction", itemId=item_id)
+                s, ReceiptLink(linkedById=SYSTEM, receiptId=rid, kind="transaction", itemId=item_id)
             )
             return None if a is None else a.id
 

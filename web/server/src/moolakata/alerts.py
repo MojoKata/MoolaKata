@@ -865,7 +865,9 @@ def occasions(s: Session, server) -> Iterable[Cause]:
 
     today = clock.today()
     for u in s.scalars(
-        select(User).where(User.active, User.deleted == false(), User.linkId.is_(None))
+        select(User).where(
+            User.active, User.deleted == false(), User.linkId.is_(None), User.id != ids.SYSTEM
+        )
     ):
         for up in gifts.upcoming(s, u.id, today):
             if not up.due:
@@ -895,7 +897,7 @@ def share_asked(s: Session, server) -> Iterable[Cause]:
         select(Activity).where(Activity.kind == "person.share-asked", Activity.at > since)
     ):
         p = s.get(Person, a.subjectId)
-        asker = s.get(User, a.actorId) if a.actorId else None
+        asker = s.get(User, a.actorId)
         if p is None or p.deleted or not p.private or asker is None or not asker.active:
             continue
         if people.readable(s, asker.id, p.id):

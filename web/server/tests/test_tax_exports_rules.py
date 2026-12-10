@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from moolakata import ids
 from moolakata.config import Config
+from moolakata.ids import SYSTEM
 from moolakata.keys import master
 from moolakata.store.entities.accounts import Account, Category, Instrument, Transaction
 from moolakata.store.entities.education import Person
@@ -456,7 +457,7 @@ class Store:
         self.n += 1
         rec.createdAt = rec.updatedAt = T + dt.timedelta(seconds=self.n)
         if deleted:
-            rec.deletedAt = T
+            rec.mark_deleted(SYSTEM, T)
         self.s.add(rec)
         self.s.flush()
         return rec
@@ -473,12 +474,13 @@ class Store:
         for name, ok in (filers or {owner: True}).items():
             self.put(TaxBookFiler(bookId=b.id, userId=self.u[name], acceptedAt=T if ok else None))
         if deleted:
-            b.deletedAt = T
+            b.mark_deleted(SYSTEM, T)
             self.s.flush()
         return b
 
     def txn(self, account, day, amount, kind="deposit", instrument=None, **kw):
-        t = Transaction(id=ids.new_id("Txn"), accountId=account.id, date=day, kind=kind,
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=account.id, date=day, kind=kind,
                         amount=D(amount), instrumentId=instrument)  # fmt: skip
         return self.put(t, **kw)
 
@@ -498,7 +500,7 @@ class Store:
         return self.put(d, **kw)
 
     def counts(self, book, account, counted=True, by=None, **kw):
-        added = self.u[by] if by else None
+        added = self.u[by] if by else book.ownerId
         o = TaxBookAccount(bookId=book.id, accountId=account.id, counted=counted, addedById=added)
         return self.put(o, **kw)
 
@@ -506,10 +508,12 @@ class Store:
         read = self.s.scalar(select(AccessClass.id).where(AccessClass.name == "read"))
         cls = SHARE_ENTITIES["account"]
         self.put(cls(id=ids.new_id("AcShr"), targetId=account.id, accessClassId=read,
-                     userId=self.u[name]))  # fmt: skip
+                     userId=self.u[name], createdById=account.ownerId))  # fmt: skip
 
     def dependent(self, book, name, born, student=False):
-        p = self.put(Person(id=ids.new_id("Persn"), name=name, sex="female", birthYear=born))
+        p = self.put(
+            Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name=name, sex="female", birthYear=born)
+        )
         d = TaxBookDependent(id=ids.new_id("TxDep"), bookId=book.id, personId=p.id,
                              claimedAs="qualifying child", student=student)  # fmt: skip
         return self.put(d)
@@ -993,7 +997,8 @@ def test_a_book_is_got_by_who_holds_it_for_what_they_may_do(st):
     b = st.book(filers={"jane": True, "john": False})
     read = st.s.scalar(select(AccessClass.id).where(AccessClass.name == "read"))
     share = SHARE_ENTITIES["tax-book"]
-    st.put(share(id=ids.new_id("TbShr"), targetId=b.id, accessClassId=read, userId=st.u["bart"]))
+    st.put(share(id=ids.new_id("TbShr"), targetId=b.id, accessClassId=read, userId=st.u["bart"],
+                 createdById=st.u["jane"]))  # fmt: skip
     got, p = books.get(st.s, st.u["jane"], b.id, "deletable")
     assert got.id == b.id and p.mine
     assert books.get(st.s, st.u["jane"], b.id, "write")[0].id == b.id
@@ -1037,7 +1042,11 @@ def test_the_federal_due_date_is_the_books_own_years_with_an_admins_correction(s
     """An admin's correction of 2025's due date moves 2025's book only, whatever year it is."""
     from moolakata.store.entities.projections import TaxFigure
 
-    st.put(TaxFigure(id=ids.new_id("TaxFg"), year=2025, key="federalDue", value="[5, 1]"))
+    st.put(
+        TaxFigure(
+            changedById=SYSTEM, id=ids.new_id("TaxFg"), year=2025, key="federalDue", value="[5, 1]"
+        )
+    )
     assert books.federal_due(st.s, 2025) == dt.date(2026, 5, 1)  # a Friday
     assert books.federal_due(st.s, 2026) == dt.date(2027, 4, 15)
 
@@ -1061,7 +1070,9 @@ def test_a_relationship_of_someone_who_signs_in_nowhere_moves_no_ones_books(st):
     from moolakata.store.entities.education import Person
     from moolakata.taxes import closed
 
-    kid = st.put(Person(id=ids.new_id("Persn"), name="Lisa", sex="female", birthYear=2015))
+    kid = st.put(
+        Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name="Lisa", sex="female", birthYear=2015)
+    )
     assert closed._households(st.s, {("person", kid.id)}) == (set(), set())
 
 
@@ -1091,7 +1102,7 @@ def test_a_new_book_copies_an_account_both_last_years_books_changed_once(st):
     b = st.book(2026, filers={"jane": True, "john": True}, fromLastYear=True, copyPending=True)
     _from_last_year(st.s, b, T)
     rows = [o for o in books.overrides(st.s, b) if o.accountId == acct.id]
-    assert [(o.counted, o.addedById) for o in rows] == [(False, None)]
+    assert [(o.counted, o.addedById) for o in rows] == [(False, st.u["jane"])]
 
 
 def test_a_stand_in_lot_is_an_issue_crypto_first(st):

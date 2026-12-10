@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, Dec, UtcTimestamp
-from ._base import AllOf, Seen, Via, pairs, record, unique_live, versioned
+from ._base import AllOf, Seen, Via, done_by, pairs, record, unique_live, versioned
 
 ACCOUNT_TYPES = (
     "checking",
@@ -114,7 +114,7 @@ Category = record(
     Column("taxTag", Text),
     # Shipped categories carry a key, so a later release can find and correct them.
     Column("builtIn", Text),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     # Keep receipts for so many years after their record ended (S14.10.1.1); none: for ever,
     # or a subcategory takes its parent's.
     Column("keepReceiptsYears", Integer),
@@ -327,7 +327,7 @@ CorporateAction = record(
     Column("basisShare", Dec),  # a spin-off: the percent of basis that moves
     Column("cashPerShare", Cents),  # a merger's cash for each share held
     Column("newPrice", Dec),  # a new share's price that day, for a merger's cash
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     _in("kind", ("split", "symbol-change", "spin-off", "merger"), "kind"),
     Index("ix_CorporateAction_accountId", "accountId"),
     seen=Seen.child("accountId"),
@@ -368,7 +368,7 @@ Transaction = record(
     # names the option's assignment or exercise it came from.
     Column("proceedsAdjustment", Cents),
     Column("optionTransactionId", Text, ForeignKey("Transaction.id")),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     # A bitcoin transaction the explorer or node no longer has (S1.6.2.7): marked once two
     # reads in a row miss it (the first miss is kept), until its owner keeps or deletes it;
     # one kept is never marked again.
@@ -439,7 +439,7 @@ Reimbursement = record(
     Column("splitId", Text, ForeignKey("Split.id", ondelete="CASCADE")),
     Column("paybackId", Text, ForeignKey("Transaction.id", ondelete="CASCADE"), nullable=False),
     Column("amount", Cents, nullable=False),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     CheckConstraint("amount > 0", name="amount"),
     Index("ix_Reimbursement_spendingId", "spendingId"),
     Index("ix_Reimbursement_paybackId", "paybackId"),
@@ -526,7 +526,7 @@ Anchor = record(
     Column("source", Text, nullable=False),
     Column("importId", Text, ForeignKey("Import.id")),
     Column("note", Text),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     # statement-value: a brokerage statement's ending value, cash and holdings together,
     # checked against the account's value rather than its cash (S1.3.3.8.1).
     _in("source", ("running-balance", "ofx", "statement", "typed", "statement-value"), "source"),
@@ -576,5 +576,6 @@ Reconciliation = record(
     Column("statementBalance", Cents, nullable=False),
     Column("finishedAt", UtcTimestamp),
     Column("finishedById", Text, ForeignKey("User.id")),
+    done_by("finishedAt", "finishedById", "finished_by"),
     seen=Seen.child("accountId"),
 )

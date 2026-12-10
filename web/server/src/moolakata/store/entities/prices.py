@@ -15,7 +15,7 @@ class PriceSource(Record):
     lastRunAt: dt.datetime | None = None
     lastOkAt: dt.datetime | None = None
     lastError: str | None = None
-    createdById: str | None = None
+    createdById: str
 
 
 @dataclass(kw_only=True, eq=False)

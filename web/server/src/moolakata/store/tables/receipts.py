@@ -15,7 +15,7 @@ from sqlalchemy import (
 )
 
 from ..types import Cents, Day, UtcTimestamp
-from ._base import AllOf, ByKind, Seen, Via, pairs, record, unique_live, versioned
+from ._base import AllOf, ByKind, Seen, Via, done_by, pairs, record, unique_live, versioned
 
 BACK_END = versioned("versionBackEnd")
 
@@ -62,6 +62,7 @@ Receipt = record(
         "\"readStatus\" IN ('off', 'waiting', 'reading', 'read', 'failed')", name="read_status"
     ),
     CheckConstraint('"scanTotal" IS NULL OR "totalChecked" IS NOT NULL', name="scan_total"),
+    done_by("filePrunedAt", "filePrunedById", "file_pruned_by"),
     CheckConstraint(
         "\"mediaType\" IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp', "
         "'image/heic')",
@@ -94,7 +95,7 @@ ReceiptLink = record(
     Column("receiptId", Text, ForeignKey("Receipt.id", ondelete="CASCADE"), nullable=False),
     Column("kind", Text, nullable=False),
     Column("itemId", Text, nullable=False),
-    Column("linkedById", Text, ForeignKey("User.id")),
+    Column("linkedById", Text, ForeignKey("User.id"), nullable=False),
     # On an account: one of its statements, which an import or the connector keeps there, or
     # another document (a loan's closing disclosure), kept until the account closes
     # (S14.10.1.2).

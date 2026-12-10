@@ -99,14 +99,15 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
                 continue
             if g.kind not in KINDS:
                 continue
-            owner = s.get(User, obj.ownerId) if obj.ownerId else None
+            # Every item names its owner, a person System made among them (S10.1.10).
+            owner = s.get(User, obj.ownerId)
             it = out.setdefault(
                 g.targetId,
                 Item(
                     g.targetId,
                     g.kind,
                     obj.name,
-                    owner.displayName if owner else "?",
+                    owner.displayName,
                     g.createdAt.isoformat(),
                 ),
             )

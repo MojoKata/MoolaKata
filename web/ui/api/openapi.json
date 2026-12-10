@@ -1078,26 +1078,12 @@
             "title": "Actoravatar"
           },
           "actorId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Actorid"
+            "title": "Actorid",
+            "type": "string"
           },
           "actorName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Actorname"
+            "title": "Actorname",
+            "type": "string"
           },
           "at": {
             "format": "date-time",
@@ -1134,6 +1120,10 @@
             ],
             "title": "Subjectkind"
           },
+          "system": {
+            "title": "System",
+            "type": "boolean"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -1157,6 +1147,7 @@
           "actorId",
           "actorName",
           "actorAvatar",
+          "system",
           "via",
           "subjectKind",
           "subjectId",
@@ -3781,26 +3772,12 @@
             "title": "Builtin"
           },
           "createdById": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Createdbyid"
+            "title": "Createdbyid",
+            "type": "string"
           },
           "createdByName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Createdbyname"
+            "title": "Createdbyname",
+            "type": "string"
           },
           "id": {
             "title": "Id",
@@ -14694,15 +14671,8 @@
             "type": "number"
           },
           "byName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Byname"
+            "title": "Byname",
+            "type": "string"
           },
           "createdAt": {
             "format": "date-time",
@@ -24063,15 +24033,8 @@
             "type": "string"
           },
           "byName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Byname"
+            "title": "Byname",
+            "type": "string"
           },
           "changes": {
             "items": {
@@ -31655,15 +31618,8 @@
             "type": "string"
           },
           "setBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Setby"
+            "title": "Setby",
+            "type": "string"
           }
         },
         "required": [
@@ -31911,15 +31867,8 @@
             "type": "string"
           },
           "setBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Setby"
+            "title": "Setby",
+            "type": "string"
           }
         },
         "required": [

@@ -13,7 +13,7 @@ class Connector(Record):
     actionKey: str | None = None
     sealingKey: str | None = None
     pairedAt: dt.datetime | None = None
-    pairedById: str | None = None
+    pairedById: str
     endedAt: dt.datetime | None = None
     endedById: str | None = None
     lastReportAt: dt.datetime | None = None

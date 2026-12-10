@@ -14,6 +14,7 @@ from test_accounts import new_account
 
 from moolakata import assets, clock, ids
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Loan
 from moolakata.store.entities.assets import Item, ResidencePeriod
 from moolakata.store.entities.education import Person
@@ -51,7 +52,7 @@ def _account(s, uid, type="real-estate", name="Homes", id=None) -> Account:
 
 def _home(s, a, **kw) -> Item:
     kw = {"name": "Elm St", "acquiredOn": d(2015, 3, 1), "costBasis": D(1), **kw}
-    it = Item(id=ids.new_id("Item"), accountId=a.id, **kw)
+    it = Item(id=ids.new_id("Item"), accountId=a.id, **{"createdById": SYSTEM, **kw})
     s.add(it)
     s.flush()
     return it
@@ -66,7 +67,12 @@ def _person(s, uid, name="Ann Doe") -> Person:
 
 def _lived(s, home, who, start, end=None, id=None) -> ResidencePeriod:
     p = ResidencePeriod(
-        id=id or ids.new_id("RsPrd"), itemId=home.id, personId=who.id, fromDate=start, toDate=end
+        createdById=SYSTEM,
+        id=id or ids.new_id("RsPrd"),
+        itemId=home.id,
+        personId=who.id,
+        fromDate=start,
+        toDate=end,
     )
     s.add(p)
     s.flush()
@@ -172,7 +178,7 @@ def test_an_items_loans_are_listed_in_the_order_they_were_made(book):
 
 def test_a_period_names_its_person_whoever_reads_it():
     """S1.10.4, R3.14: a residence period carries its person's name, from the names read."""
-    p = ResidencePeriod(id="RsPrd_x", itemId="Item_x", personId="Persn_ann",
+    p = ResidencePeriod(createdById=SYSTEM, id="RsPrd_x", itemId="Item_x", personId="Persn_ann",
                         fromDate=d(2016, 1, 1), version=3)  # fmt: skip
     out = UI._period_out(p, {"Persn_bob": "Bob Doe", "Persn_ann": "Ann Doe"})
     assert (out.personId, out.personName, out.version) == ("Persn_ann", "Ann Doe", 3)
@@ -345,7 +351,7 @@ def test_a_period_on_a_home_deleted_in_the_same_save_is_not_checked(book):
     s, uid = book
     home = _home(s, _account(s, uid))
     p = _lived(s, home, _person(s, uid), d(2015, 2, 1))
-    home.mark_deleted(None)
+    home.mark_deleted(SYSTEM)
     s.flush()
     UI._period_owned(NS(s=s, notes={}), p.id)
     assert s.get(ResidencePeriod, p.id).fromDate == d(2015, 2, 1)
@@ -385,11 +391,11 @@ def test_only_live_periods_on_live_homes_hold_a_persons_main_home(book):
     assert _raised(lambda: UI._person_alone(ctx, ann.id)) == (
         422, "periods-overlap", why, [("fromDate", "periods-overlap", why)]
     )  # fmt: skip
-    gone.mark_deleted(None)
+    gone.mark_deleted(SYSTEM)
     s.flush()
     UI._person_alone(ctx, ann.id)
     gone.restore()
-    oak.mark_deleted(None)
+    oak.mark_deleted(SYSTEM)
     s.flush()
     UI._person_alone(ctx, ann.id)
 
@@ -429,7 +435,7 @@ def test_a_period_is_for_one_of_the_households_people_the_saver_reads(jane_book)
     hidden = Person(id=ids.new_id("Persn"), name="Bob Doe", sex="male", ownerId=admin,
                     private=True)  # fmt: skip
     gone = _person(s, jane, "Cy Doe")
-    gone.mark_deleted(None)
+    gone.mark_deleted(SYSTEM)
     s.add(hidden)
     s.flush()
     why = "One of the household's people."

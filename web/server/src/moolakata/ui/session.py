@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from .. import activity, settings, timezones
+from .. import activity, ids, settings, timezones
 from ..auth import passwords, sessions, signup, twostep
 from ..auth import users as accounts
 from ..auth.tokens import digest
@@ -327,7 +327,7 @@ def count_failure(s, guard, login: str, address: str, user: User | None) -> None
     activity.record(
         s,
         "signin.locked" if now_locked else "signin.failed",
-        actor=None,
+        actor=ids.SYSTEM,
         subject_kind="user" if user else None,
         subject_id=user.id if user else None,
         owner=user.id if user else None,

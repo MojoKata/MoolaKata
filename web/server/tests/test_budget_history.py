@@ -14,6 +14,7 @@ from test_accounts import add, new_account
 from test_budgets import month, setup_budget
 
 from moolakata import alerts, clock
+from moolakata.ids import SYSTEM
 
 T0 = dt.datetime(2026, 12, 20, 15, 0, tzinfo=dt.UTC)
 
@@ -67,7 +68,8 @@ def test_a_closed_account_counts_up_to_the_month_it_closed(server, frozen):
     r = edit(c, "Acct", f"/ui/api/accounts/{card['id']}", closedOn="2026-10-15")
     assert r.status_code == 200, r.text
     with server.db.tx(unscoped="test: a row no save makes, dated after the account closed") as s:
-        s.add(Transaction(id=ids.new_id("Txn"), accountId=card["id"], date=dt.date(2026, 11, 3),
+        s.add(Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=card["id"], date=dt.date(2026, 11, 3),
                           kind="withdrawal", amount=-20, payee="Late fee",
                           categoryId=cat["Food › Groceries"]))  # fmt: skip
     assert _figures(c, b, "2026-09") == before

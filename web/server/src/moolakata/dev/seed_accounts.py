@@ -55,7 +55,7 @@ class Book:
             payeeRaw=payee.upper() if payee else None,
             categoryId=self.cats.get(cat) if cat else None,
             importId=imp.id if imp else None,
-            **kw,
+            **{"createdById": a.ownerId, **kw},
         )
         self.s.add(t)
         return t
@@ -197,6 +197,7 @@ def seed_accounts(s, people: dict, today: dt.date | None = None) -> None:
             amount=D("4200.00"),
             payee="Opening deposit",
             importId=imp_check.id,
+            createdById=checking.ownerId,
         )
     )
     shops = [
@@ -295,6 +296,7 @@ def seed_accounts(s, people: dict, today: dt.date | None = None) -> None:
                 balance=led.balance(end),
                 source="ofx",
                 importId=imp_check.id,
+                createdById=checking.ownerId,
             )
         )
     # The card's latest statement charged one coffee where the import has two, so the
@@ -317,6 +319,7 @@ def seed_accounts(s, people: dict, today: dt.date | None = None) -> None:
             date=last,
             balance=repo.load(s, card).balance(last) + D("4.75"),
             source="statement",
+            createdById=card.ownerId,
         )
     )
 

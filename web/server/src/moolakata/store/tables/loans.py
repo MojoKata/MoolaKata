@@ -79,6 +79,6 @@ PayoffPlan = record(
     Column("inputs", Text, nullable=False),  # JSON: the plan's overpayments
     Column("following", Boolean, nullable=False, server_default=text("0")),
     Column("followingSince", Day),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.child("accountId"),
 )

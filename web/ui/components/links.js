@@ -492,9 +492,7 @@ function copies(live, values, reload, act, release, typed, fmt) {
                       ? `${c.waiting} change${c.waiting === 1 ? '' : 's'}`
                       : html`<span class="dim">none</span>`}</td>
                     <td class="small">${c.keyMadeAt
-                      ? html`${fmt.day(c.keyMadeAt)}<div class="dim">by ${
-                        c.keyMadeBy || 'an admin'
-                      }</div>`
+                      ? html`${fmt.day(c.keyMadeAt)}<div class="dim">by ${c.keyMadeBy}</div>`
                       : html`<span class="pill warn">not made</span>`}</td>
                     <td class="small">${c.unlocked
                       ? html`<span class="pill info">unlocked</span><div class="dim">by ${c.unlockedBy} · locks in ${

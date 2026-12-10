@@ -9,6 +9,7 @@ from conftest import make_user
 from sqlalchemy import select
 
 from moolakata import clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.links import changes, client, copy, keys, receive, signing
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
 from moolakata.store.entities.users import User
@@ -20,7 +21,10 @@ def test_a_receipt_not_yet_arrived_is_found_by_its_link_and_its_id_together(serv
     """S11.4: a receipt waiting to arrive is the one of that link with that id; another
     link's receipt of the same id, or another receipt of the link, is not it."""
     with server.db.tx(unscoped="test") as s:
-        a, b = (Link(id=ids.new_id("Link"), state="active", role="inviter") for _ in "ab")
+        a, b = (
+            Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
+            for _ in "ab"
+        )
         s.add_all([a, b])
         s.flush()
         waiting = {
@@ -78,7 +82,7 @@ def _link(srv, **fields) -> tuple[str, Source]:
             role="inviter",
             address="https://peer.test",
             peerKey=src.public,
-            **fields,
+            **{"createdById": SYSTEM, **fields},
         )
         s.add(row)
         return row.id, src
@@ -380,7 +384,7 @@ def test_a_paused_links_change_removes_and_narrows_its_own_links_items_alone(ser
         "named-no-one": [],
     }
     assert _row(server, a).gotSeq == 4
-    assert _pulls(server) == [(None, "link", a, True, {"count": 2, "shares": []})]
+    assert _pulls(server) == [(SYSTEM, "link", a, True, {"count": 2, "shares": []})]
 
     assert receive.take(server, a, change, registry_only=True) == set()
     assert len(_pulls(server)) == 1
@@ -394,7 +398,7 @@ def test_a_paused_links_change_with_removals_and_no_narrowings_is_taken(server, 
     change = _paused(src, 1, removed=["gone"])
     assert receive.take(server, link_id, change, registry_only=True) == set()
     assert set(_items(server, link_id)) == {"kept"}
-    assert _pulls(server) == [(None, "link", link_id, True, {"count": 1, "shares": []})]
+    assert _pulls(server) == [(SYSTEM, "link", link_id, True, {"count": 1, "shares": []})]
 
 
 # ---------- what Activity says a change carried (S11.8)

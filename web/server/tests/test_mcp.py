@@ -601,9 +601,10 @@ def test_a_call_missing_several_arguments_is_told_each_it_needs(jane, agent, mon
     assert out == {"content": [{"type": "text", "text": "needs_two needs a, b."}], "isError": True}
 
 
-def test_each_call_is_recorded_in_activity_as_the_users_own_through_mcp(server, jane, agent):
-    """S10.9.4, S10.8: each call is recorded in Activity under the token's name, done by the
-    token's user and theirs (the entry's owner), through MCP rather than a screen."""
+def test_each_call_is_recorded_in_activity_as_the_users_own_via_the_token(server, jane, agent):
+    """S10.9.4, S10.8, S10.1.10.2: each call is recorded in Activity under the token's name,
+    done by the token's user and theirs (the entry's owner), via the token by name: no
+    service user, and never System."""
     import json
 
     from sqlalchemy import select
@@ -613,10 +614,11 @@ def test_each_call_is_recorded_in_activity_as_the_users_own_through_mcp(server, 
     me = jane.get("/ui/api/session").json()["user"]["id"]
     call(agent, token(jane), "list_accounts")
     (item,) = [e for e in jane.get("/ui/api/activity").json()["items"] if e["kind"] == "mcp.called"]
-    assert {k: item[k] for k in ("actorId", "actorName", "via", "text")} == {
+    assert {k: item[k] for k in ("actorId", "actorName", "system", "via", "text")} == {
         "actorId": me,
         "actorName": "Jane",
-        "via": "mcp",
+        "system": False,
+        "via": "access token Claude",
         "text": "Jane's access token Claude read list accounts",
     }
     with server.db.tx(unscoped="test") as s:
@@ -624,6 +626,6 @@ def test_each_call_is_recorded_in_activity_as_the_users_own_through_mcp(server, 
         assert (a.actorId, a.ownerId, a.via, json.loads(a.detail)) == (
             me,
             me,
-            "mcp",
+            "access token Claude",
             {"name": "Claude", "tool": "list_accounts"},
         )

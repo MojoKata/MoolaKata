@@ -6,6 +6,8 @@ from edits import change, create, make, new_id, remove, saved, share_prefix, tag
 from edits import share as shared
 from test_accounts import add, new_account
 
+from moolakata.ids import SYSTEM
+
 
 def share(c, kind, item, users=None, groups=None, too=False):
     """Shared as the dialog shares it; the shares as read after, with how many accounts
@@ -201,10 +203,10 @@ def _linked_user(server, name, state="active"):
     from moolakata.store.entities.users import User
 
     with server.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state=state, role="inviter")
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state=state, role="inviter")
         s.add(link)
         s.flush()
-        u = User(id=ids.new_id("User"), personId=people.make(s, name, "female").id,
+        u = User(id=ids.new_id("User"), personId=people.make(s, name, "female", owner_id=SYSTEM).id,
                  username=name.lower(), displayName=name, linkId=link.id,
                  remoteId=name.lower(), alertEmails="none")  # fmt: skip
         s.add(u)
@@ -373,12 +375,13 @@ def _link_with(server, peer, household, *people, inactive=()):
 
     out = {}
     with server.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter", peerName=peer,
+        link = Link(createdById=SYSTEM,
+                    id=ids.new_id("Link"), state="active", role="inviter", peerName=peer,
                     householdName=household)  # fmt: skip
         s.add(link)
         s.flush()
         for name in people:
-            person = persons.make(s, name, "female")
+            person = persons.make(s, name, "female", SYSTEM)
             u = User(id=ids.new_id("User"), personId=person.id, username=name.lower(),
                      displayName=name, linkId=link.id, remoteId=name.lower(),
                      alertEmails="none", active=name not in inactive)  # fmt: skip

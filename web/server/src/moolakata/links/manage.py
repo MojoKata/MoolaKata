@@ -46,7 +46,12 @@ def directory(s) -> dict:
     """What this server tells a peer about itself at every exchange (S11.3)."""
     users = s.scalars(
         select(User)
-        .where(User.deleted == false(), User.active, User.linkId.is_(None))
+        .where(
+            User.deleted == false(),
+            User.active,
+            User.linkId.is_(None),
+            User.id != ids.SYSTEM,  # no one's to choose (S10.1.10)
+        )
         .order_by(User.displayName)
     )
     return {
@@ -151,8 +156,8 @@ def ended_by_peer(srv, link_id: str) -> None:
         if not lifecycle.apply(row, "link-ended").ended:
             return
         row.pausedUntil = None  # a link not paused has no pause end, as set_state leaves it
-        end_users(s, row)
-        activity.record(s, "link.ended-by-peer", actor=None, **activity.about_link(row.id))
+        end_users(s, row, ids.SYSTEM)
+        activity.record(s, "link.ended-by-peer", actor=ids.SYSTEM, **activity.about_link(row.id))
     receive.forget(srv, link_id)
 
 
@@ -322,7 +327,7 @@ def answer_join(srv, caller_key: bytes, body: dict, protocol: int | None = None)
             return {"error": ("code-used", "That link code was used, expired or withdrawn.")}
         try:
             address = client.checked_address(str(body.get("address") or ""))
-            gone = _link_again(s, caller_key)
+            gone = _link_again(s, caller_key, ids.SYSTEM)  # the peer asked: the server acts
         except LinkError as e:
             return {"error": (e.code, e.message)}
         lifecycle.apply(link, "join-arrives")
@@ -333,7 +338,9 @@ def answer_join(srv, caller_key: bytes, body: dict, protocol: int | None = None)
         link.peerProtocol = protocol
         link.lastOkAt = clock.now()
         s.flush()
-        activity.record(s, "link.request-received", actor=None, **activity.about_link(link.id))
+        activity.record(
+            s, "link.request-received", actor=ids.SYSTEM, **activity.about_link(link.id)
+        )
     if gone:
         from . import receive
 
@@ -441,7 +448,7 @@ def apply_directory(s, link: Link, payload: dict) -> None:
         if u is None:
             u = User(
                 id=ids.new_id("User"),
-                personId=people.make(s, name, sex).id,
+                personId=people.make(s, name, sex, ids.SYSTEM).id,
                 username=r["username"],
                 displayName=name,
                 email=r["email"],
@@ -453,7 +460,8 @@ def apply_directory(s, link: Link, payload: dict) -> None:
             continue
         u.username, u.displayName = r["username"], name
         p = s.get(Person, u.personId)
-        if p is not None and p.ownerId is None:  # its own person, never one joined to it here
+        # Its own person, made with it by System, never one joined to it here.
+        if p is not None and p.ownerId == ids.SYSTEM:
             people.change(s, p, {"name": u.displayName, "sex": sex})
         u.email = r["email"]
         u.active = True
@@ -461,7 +469,7 @@ def apply_directory(s, link: Link, payload: dict) -> None:
             u.restore()
     for rid, u in have.items():
         if rid not in seen and not u.deleted:
-            u.mark_deleted(None, now)
+            u.mark_deleted(ids.SYSTEM, now)
     s.flush()
 
 
@@ -486,14 +494,15 @@ def refused(srv, link_id: str, why: str) -> None:
         _get(s, link_id).refusal = why[:REFUSAL_MOST]
 
 
-def end_users(s, link: Link) -> None:
-    """A link ended: its users are removed here, with the shares that name them (S10.3.3)."""
+def end_users(s, link: Link, by: str) -> None:
+    """A link ended by `by`, System when the peer ended it: its users are removed here, with
+    the shares that name them (S10.3.3)."""
     from ..sharing import remove_link_shares
 
-    remove_link_shares(s, link.id)
+    remove_link_shares(s, link.id, by)
     now = clock.now()
     for u in s.scalars(select(User).where(User.linkId == link.id, User.deleted == false())):
-        u.mark_deleted(None, now)
+        u.mark_deleted(by, now)
 
 
 def _get(s, link_id: str) -> Link:
@@ -510,7 +519,7 @@ def _with_key(s, peer: bytes) -> Link | None:
     ).first()
 
 
-def _link_again(s, peer: bytes, by: str | None = None) -> str | None:
+def _link_again(s, peer: bytes, by: str) -> str | None:
     """Linking again with a server this one already had a link with (S11.6): an ended link is
     put aside for the new one, a broken one ended first, its copy deleted (the id returned,
     for the caller to forget once the transaction is done); any other is the link the two
@@ -520,7 +529,7 @@ def _link_again(s, peer: bytes, by: str | None = None) -> str | None:
         return None
     got = lifecycle.apply(old, "link-again", by)
     if got.ended:
-        end_users(s, old)
+        end_users(s, old, by)
         activity.record(s, "link.ended", actor=by, **activity.about_link(old.id))
     s.flush()  # put aside before the new link takes its key
     return old.id if got.ended else None
@@ -538,9 +547,7 @@ def approve(srv, link_id: str, by: str) -> Link:
     return link
 
 
-def set_state(
-    srv, link_id: str, by: str | None, state: str, until: dt.datetime | None = None
-) -> Link:
+def set_state(srv, link_id: str, by: str, state: str, until: dt.datetime | None = None) -> Link:
     """Reject a request, pause (until a time), resume or end a link on this side."""
     with srv.db.tx(unscoped="links.manage: set state") as s:
         link = _get(s, link_id)
@@ -555,7 +562,7 @@ def set_state(
         link.pausedUntil = until if state == "paused" else None
         if state == "ended":
             link.codeHash = None
-            end_users(s, link)
+            end_users(s, link, by)
         kind = {"paused": "link.paused", "active": "link.resumed", "ended": "link.ended"}[state]
         activity.record(s, kind, actor=by, **activity.about_link(link.id))
         peer = link.peerKey
@@ -825,7 +832,7 @@ def _served(srv, link_id: str, change: dict) -> None:
         activity.record(
             s,
             "link.served",
-            actor=None,
+            actor=ids.SYSTEM,
             subject_kind="link",
             subject_id=link_id,
             for_admins=True,
@@ -934,8 +941,10 @@ def answer_end(srv, link: Link) -> None:
         row = _get(s, link.id)
         if lifecycle.apply(row, "link-ended").ended:
             row.pausedUntil = None  # a link not paused has no pause end, as set_state leaves it
-            end_users(s, row)
-            activity.record(s, "link.ended-by-peer", actor=None, **activity.about_link(row.id))
+            end_users(s, row, ids.SYSTEM)
+            activity.record(
+                s, "link.ended-by-peer", actor=ids.SYSTEM, **activity.about_link(row.id)
+            )
     receive.forget(srv, link.id)
 
 
@@ -953,7 +962,7 @@ def resume_due(srv) -> int:
             )
         )
     for link_id in due:
-        set_state(srv, link_id, None, "active")
+        set_state(srv, link_id, ids.SYSTEM, "active")
     return len(due)
 
 

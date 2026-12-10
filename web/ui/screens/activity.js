@@ -12,6 +12,21 @@ import { Avatar, Empty, Failed, Loading } from '../kit/bits.js';
 import { offsetOf, Pager } from '../kit/pager.js';
 import { pageSize } from '../store/prefs.js';
 
+/**
+ * Who made an entry (S10.8): the user, System as a pill (S10.1.10), and what they acted
+ * through, a connector, an access token or the host.
+ * @param {{ a: any }} props
+ */
+function Who({ a }) {
+  return html`${
+    a.system ? html`<span class="pill">${a.actorName}</span>` : html`
+      <span
+        class="mark"><${Avatar} sm name=${a.actorName} image=${a.actorAvatar} id=${a
+          .actorId} /> ${a.actorName}</span>
+    `
+  }${a.via ? html`<span class="dim">, via ${a.via}</span>` : null}`;
+}
+
 export default function Activity() {
   const fmt = useFormats();
   useTitle('Activity');
@@ -65,15 +80,9 @@ export default function Activity() {
               html`
                 <tr>
                   <td class="dim small" style=${{ whiteSpace: 'nowrap' }}>${fmt.moment(a.at)}</td>
-                  <td>${a.actorName
-                    ? html`
-                      <span
-                        class="mark"><${Avatar} sm name=${a.actorName} image=${a.actorAvatar} id=${a
-                          .actorId} /> ${a.actorName}</span>
-                    `
-                    : html`<span class="pill">${
-                      a.via === 'host' ? 'On the host' : 'MoolaKata'
-                    }</span>`}</td>
+                  <td>
+                    <${Who} a=${a} />
+                  </td>
                   <td>${a.text}</td>
                 </tr>
               `

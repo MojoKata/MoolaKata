@@ -10,6 +10,7 @@ from edits import make
 from sqlalchemy import delete as sa_delete
 
 from moolakata import alerts, clock, ids, settings
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Import
 from moolakata.store.entities.core import Activity, TaskRun
 from moolakata.store.entities.prices import PriceSource
@@ -32,6 +33,7 @@ def failing_source(server, ok_hours_ago: float, error="Tiingo refused the key (H
     with server.db.tx(unscoped="test") as s:
         s.add(
             PriceSource(
+                createdById=SYSTEM,
                 id=ids.new_id("Src"),
                 name="tiingo",
                 enabled=True,
@@ -59,7 +61,7 @@ def listed(c) -> dict:
 
 def test_a_failing_source_alerts_admins_after_the_threshold(server, admin_client, frozen):
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "sessionIdleMinutes", 10080, None)
+        settings.put(s, "sessionIdleMinutes", 10080, SYSTEM)
     jane = make_user(server, "jane")
     failing_source(server, ok_hours_ago=10)
     assert alerts.evaluate(server) == []
@@ -85,7 +87,7 @@ def test_a_failing_source_alerts_admins_after_the_threshold(server, admin_client
 
 def test_the_threshold_is_a_setting(server, admin_client, frozen):
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "alertSourceMinutes", 360, None)
+        settings.put(s, "alertSourceMinutes", 360, SYSTEM)
     failing_source(server, ok_hours_ago=7)
     assert len(alerts.evaluate(server)) == 1
 
@@ -176,7 +178,7 @@ def test_the_phrase_check_comes_due_after_a_year(server, admin_client, frozen):
     from moolakata import activity
 
     with server.db.tx(unscoped="test") as s:
-        activity.record(s, "key.unlocked", actor=None, for_admins=True)
+        activity.record(s, "key.unlocked", actor=SYSTEM, for_admins=True)
     alerts.evaluate(server)
     from moolakata.store.entities.alerts import Alert
 
@@ -189,11 +191,11 @@ def test_the_rotation_reminder_follows_its_setting(server, admin_client, frozen)
     # Due after the period Settings › Key Storage sets (S15.8.4); off, never.
     created = server.store.keys.ring.master_created
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "keyReminderMonths", 6, None)
+        settings.put(s, "keyReminderMonths", 6, SYSTEM)
     clock.fix(created + dt.timedelta(days=190))
     assert [a.kind for a in alerts.evaluate(server)] == ["key-rotation"]
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "keyReminderMonths", 0, None)
+        settings.put(s, "keyReminderMonths", 0, SYSTEM)
     assert alerts.evaluate(server) == []
 
 
@@ -232,7 +234,7 @@ def test_each_alert_is_emailed_once_when_smtp_is_set(server, admin_client, froze
         s.get(TaskRun, "backups").error = None
     alerts.evaluate(server)
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         s.get(TaskRun, "backups").error = "disk full again"
     alerts.evaluate(server)
     alerts.evaluate(server)
@@ -242,7 +244,7 @@ def test_each_alert_is_emailed_once_when_smtp_is_set(server, admin_client, froze
 def test_the_daily_summary_goes_once_a_day_after_its_time(server, frozen):
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         a = Account(
             id=ids.new_id("Acct"),
             ownerId=jane.id,
@@ -497,10 +499,12 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
 
     since = T0 - dt.timedelta(hours=30)
     with server.db.tx(unscoped="test") as s:
-        changed = Link(id=ids.new_id("Link"), state="active", role="inviter", copyPublicKey="k",
+        changed = Link(createdById=SYSTEM,
+                       id=ids.new_id("Link"), state="active", role="inviter", copyPublicKey="k",
                        peerName="Grandma", peerCertOffered="ab" * 32, failingSince=since,
                        lastError="certificate-changed")  # fmt: skip
-        failing = Link(id=ids.new_id("Link"), state="active", role="joiner", copyPublicKey="k",
+        failing = Link(createdById=SYSTEM,
+                       id=ids.new_id("Link"), state="active", role="joiner", copyPublicKey="k",
                        failingSince=since, lastError="unreachable")  # fmt: skip
         s.add_all([changed, failing])
     causes = {c.key: c for c in _causes(server, alerts.linked_servers)}
@@ -544,7 +548,7 @@ def test_the_daily_summary_waits_for_its_time_in_the_users_zone(server, frozen):
 
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         u = s.get(User, jane.id)
         u.timeZone, u.alertEmails = "America/Los_Angeles", "daily"  # 05:00 there, before 07:00
     assert alerts.daily_summaries(server) == 0
@@ -801,8 +805,8 @@ def test_a_users_alert_reaches_them_only_while_they_are_an_active_local_user(ser
     made = {n: make_user(server, n) for n in names}
     with server.db.tx(unscoped="test") as s:
         s.get(User, made["ivy"].id).active = False
-        s.get(User, made["rex"].id).deletedAt = T0
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter")
+        s.get(User, made["rex"].id).mark_deleted(SYSTEM, T0)
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
         s.add(link)
         s.flush()
         lin = s.get(User, made["lin"].id)
@@ -937,8 +941,8 @@ def test_an_opened_alert_is_emailed_to_each_who_chose_each_alert_and_has_an_addr
 
     made = {n: make_user(server, n, admin=True) for n in ("bea", "cal", "dee")}
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
         # bea keeps the daily summary; cal chose each alert but has no address.
         cal = s.get(User, made["cal"].id)
         cal.alertEmails, cal.email = "each", None
@@ -988,7 +992,7 @@ def test_an_alert_email_links_its_fix_or_the_alerts_screen_from_the_public_url(s
         "See it: https://localhost:37999/ui/alerts\n\n",
     ]
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
     assert where() == [
         "Backups: https://money.home.lan/ui/settings/backups\n\n",
         "See it: https://money.home.lan/ui/alerts\n\n",
@@ -1226,7 +1230,7 @@ def test_a_daily_summary_lists_each_users_alerts_opened_in_one_email(server, fro
     pledge = _opened("Pledge due", jane.id, 1, "Food bank")
     dismissed = _opened("Option expiring", jane.id, 1, "SPY call")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         # 12:00 UTC is 07:00 in Chicago (CDT): the summary's time, to the second.
         for u in (jane, bea):
             s.get(User, u.id).timeZone = "America/Chicago"
@@ -1283,7 +1287,7 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
     made = {n: make_user(server, n) for n in order}
     earlier = T0 - dt.timedelta(hours=2)
     with server.db.tx(unscoped="test") as s:
-        link = Link(id=ids.new_id("Link"), state="active", role="inviter")
+        link = Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter")
         s.add(link)
         s.flush()
         users = {n: s.get(User, u.id) for n, u in made.items()}
@@ -1291,7 +1295,7 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
             u.timeZone = "UTC"
             if n != "nil":
                 s.add(_opened(f"For {n}", u.id, 1, n))
-        users["rex"].deletedAt = T0
+        users["rex"].mark_deleted(SYSTEM, T0)
         users["ivy"].active = False
         lin = users["lin"]
         lin.linkId, lin.remoteId, lin.passwordHash = link.id, "lin", None
@@ -1303,7 +1307,7 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
     assert alerts.daily_summaries(server) == 0, "no SMTP: nothing is sent"
     assert _outbox_subjects(server) == []
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
     assert alerts.daily_summaries(server) == len(sent)
     assert sorted(w.recipient for w in server.services.mailer.waiting()) == [
         f"{n}@home.lan" for n in sent
@@ -1326,7 +1330,7 @@ def test_a_daily_summary_goes_once_on_each_of_the_users_own_days(server, frozen)
 
     jane = make_user(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", None)
+        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         u = s.get(User, jane.id)
         # Oct 12, 23:00 UTC is Oct 13, 08:00 in Tokyo; now, 12:00 UTC, is 21:00 there.
         u.timeZone, u.alertSummaryAt = "Asia/Tokyo", T0 - dt.timedelta(hours=13)

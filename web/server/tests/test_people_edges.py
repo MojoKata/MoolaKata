@@ -12,6 +12,7 @@ from test_people import T0, add, me, relate
 
 from moolakata import clock, people, settings
 from moolakata.errors import FieldError, Problem
+from moolakata.ids import SYSTEM
 from moolakata.people import tree
 from moolakata.store.entities.education import (
     Gift,
@@ -129,7 +130,7 @@ def test_only_whoever_added_a_person_makes_them_private(two, admin_client):
 def test_a_new_persons_sex_is_one_of_the_two(db):
     """S10.10.1: the store's own maker refuses any other, at the field."""
     with db.tx(unscoped="test") as s, pytest.raises(Problem) as e:
-        people.make(s, "Ruth", "other")
+        people.make(s, "Ruth", "other", owner_id=SYSTEM)
     assert (e.value.status, [(x.field, x.code) for x in e.value.errors]) == (
         422,
         [("sex", "sex-invalid")],
@@ -230,7 +231,7 @@ def test_only_a_remote_user_is_joined_to_a_person(server, two):
 def test_a_user_not_offered_is_never_joined(db):
     """S10.10.1: only one of the users `may_join` offers is joined; any other is refused."""
     with db.tx(unscoped="test") as s:
-        p = people.make(s, "Ruth", "female")
+        p = people.make(s, "Ruth", "female", owner_id=SYSTEM)
         with pytest.raises(Problem) as e:
             people.join(s, "Usr_nobody", p, object())
     assert (e.value.status, e.value.code, e.value.detail) == (
@@ -245,10 +246,10 @@ def _user(s, name: str, username: str, person_id: str | None = None, remote: boo
     its own (no creator, as a linked server's user is given) unless one is named."""
     link = None
     if remote:
-        link = Link(id=new_id("Link"), state="active", role="inviter")
+        link = Link(createdById=SYSTEM, id=new_id("Link"), state="active", role="inviter")
         s.add(link)
         s.flush()
-    u = User(id=new_id("User"), personId=person_id or people.make(s, name, "male").id,
+    u = User(id=new_id("User"), personId=person_id or people.make(s, name, "male", SYSTEM).id,
              username=username, displayName=name, linkId=link and link.id,
              remoteId=link and username, alertEmails="none")  # fmt: skip
     s.add(u)
@@ -271,7 +272,7 @@ def test_a_person_is_offered_the_remote_users_of_their_name_whose_own_person_is_
             s.scalars(select(User.id).where(User.username == n)).one() for n in ("jane", "john")
         )
         offered = _user(s, "Bart Doe", "bart1")
-        _user(s, "Bart Doe", "bart2").mark_deleted(None)
+        _user(s, "Bart Doe", "bart2").mark_deleted(SYSTEM)
         named = _user(s, "Bart Doe", "bart3")
         s.add(_plan_for(s, named.personId))
         for private in (False, True):
@@ -346,7 +347,7 @@ def test_a_person_is_bare_until_a_live_gift_plan_gift_or_relationship_names_them
                 row = GiftPerson(giftId=gift.id, personId=person_id, createdAt=clock.now())
             else:
                 # A child runs from the parent, so either side can be the person's.
-                ends = (person_id, people.make(s, "Pat Doe", "female").id)
+                ends = (person_id, people.make(s, "Pat Doe", "female", owner_id=SYSTEM).id)
                 first, second = ends if kind == "first" else ends[::-1]
                 row = Relationship(
                     id=new_id("Rltn"), person1Id=first, person2Id=second, relation="child"
@@ -357,13 +358,13 @@ def test_a_person_is_bare_until_a_live_gift_plan_gift_or_relationship_names_them
             s.flush()
 
         kinds = ("plan", "gift", "first", "second")
-        sam, bare = (people.make(s, n, "male").id for n in ("Sam Doe", "Bart Doe"))
+        sam, bare = (people.make(s, n, "male", owner_id=SYSTEM).id for n in ("Sam Doe", "Bart Doe"))
         for kind in kinds:
             named_by(kind, sam)
             named_by(kind, bare, removed=True)
         assert people._bare(s, bare)
         for kind in kinds:
-            person = people.make(s, "Bart Doe", "male").id
+            person = people.make(s, "Bart Doe", "male", owner_id=SYSTEM).id
             named_by(kind, person)
             assert not people._bare(s, person), kind
 
@@ -376,7 +377,7 @@ def test_a_new_user_named_as_a_user_here_is_a_person_of_their_own_added_by_their
     whoever invited them."""
     jane, _ = two
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
     jane2 = make(admin_client, "User", displayName="Jane", username="jane2",
                  email="jane2@home.lan", sex="female")  # fmt: skip
     assert jane2.status_code == 200, jane2.text
@@ -396,14 +397,14 @@ def test_one_person_once_reads_everyone_of_the_name_but_the_removed_whoever_asks
         jane, _ = _ids(s, "jane", "john")
         theirs = people.make(s, "Ruth Doe", "female", jane, 1950)
         theirs.private = True
-        nobodys = people.make(s, "ruth doe", "female", None, 1960)
+        nobodys = people.make(s, "ruth doe", "female", SYSTEM, 1960)
         people.make(s, "RUTH DOE", "female", jane).mark_deleted(jane)
         s.flush()
         found = people.same_name(s, "  Ruth DOE ")
         but = people.same_name(s, "Ruth Doe", exclude=nobodys.id)
     assert sorted(found, key=lambda n: n.birthYear) == [
         people.Named(theirs.id, "Ruth Doe", 1950, True, jane, "Jane"),
-        people.Named(nobodys.id, "ruth doe", 1960, False, None, None),
+        people.Named(nobodys.id, "ruth doe", 1960, False, SYSTEM, "System"),
     ]
     assert [n.id for n in but] == [theirs.id]
 
@@ -714,7 +715,7 @@ def test_spouses_file_jointly_married_at_the_years_end_or_until_one_died_in_it(d
         assert people.joint_filers(s, a, "Usr_nobody", 2025) is False
         assert people.joint_filers(s, "Usr_nobody", b, 2025) is False
         # Bo is married to Cy, not to Ann, who is married to no one.
-        lo, hi = sorted(people.make(s, n, "male").id for n in ("Bo 12", "Cy 12"))
+        lo, hi = sorted(people.make(s, n, "male", owner_id=SYSTEM).id for n in ("Bo 12", "Cy 12"))
         ann = _user(s, "Ann 12", "ann12", remote=False)
         bo = _user(s, "Bo 12", "bo12", lo, remote=False)
         _rel(s, lo, hi, "spouse", confirmed1At=T0)
@@ -863,7 +864,7 @@ def _tree(s, ego: str, day=dt.date(2026, 1, 1)) -> dict[str, str]:
 def _people(s, *names_sexes) -> dict[str, str]:
     out = {}
     for name, sex in names_sexes:
-        p = Person(id=new_id("Persn"), name=name, sex=sex)
+        p = Person(ownerId=SYSTEM, id=new_id("Persn"), name=name, sex=sex)
         s.add(p)
         out[name] = p.id
     s.flush()
@@ -913,7 +914,7 @@ def test_the_tree_never_names_a_deleted_person_or_ego_themself(db):
         _rel(s, ids["Ann"], ids["Gone"], "friend")
         _rel(s, ids["Ann"], ids["Pal"], "family", label="Godmother")
         _rel(s, ids["Bo"], ids["Pal"], "colleague")
-        s.get(Person, ids["Gone"]).mark_deleted(None)
+        s.get(Person, ids["Gone"]).mark_deleted(SYSTEM)
         s.flush()
         named = tree.relations(s, ids["Ann"], dt.date(2026, 1, 1))
         assert {s.get(Person, r.personId).name: (r.word, r.stored) for r in named} == {
@@ -1107,8 +1108,8 @@ def test_relations_alike_but_for_the_person_keep_one_order_whatever_order_the_ro
         sams = sorted(new_id("Persn") for _ in range(2))
         pals = sorted(new_id("Persn") for _ in range(2))
         for i, (sam, pal) in enumerate(zip(sams, pals, strict=True)):
-            s.add(Person(id=sam, name="Sam", sex="male", birthYear=1990 + i))
-            s.add(Person(id=pal, name="Pal", sex="female", birthYear=1980 + i))
+            s.add(Person(ownerId=SYSTEM, id=sam, name="Sam", sex="male", birthYear=1990 + i))
+            s.add(Person(ownerId=SYSTEM, id=pal, name="Pal", sex="female", birthYear=1980 + i))
         s.flush()
         for parent, child in (("Gpa", "Dad"), ("Gpa", "Aunt"), ("Dad", "Ann")):
             _rel(s, ids[parent], ids[child], "child")

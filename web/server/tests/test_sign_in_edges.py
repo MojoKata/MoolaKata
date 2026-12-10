@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from moolakata import paths
 from moolakata.auth import passwords
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.ratelimit import SignInGuard
 
 PW = "a long user passphrase"
@@ -193,7 +194,7 @@ def test_a_sign_up_is_hashed_with_the_writer_free(client, server, monkeypatch):
     from moolakata.auth import signup
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
     got = _writes_meanwhile(server, monkeypatch, "hash_password")
     form = {"displayName": "Erin Shaw", "username": "erin", "email": "erin@shaw.family"}
     r = client.post("/ui/api/signup", json={**form, "password": NEW_PW, "sex": "female"})
@@ -387,7 +388,7 @@ def test_the_first_sign_in_after_accepting_an_invitation(admin_client, server):
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
     r = make(
         admin_client, "User", displayName="Hal", username="hal", email="hal@home.lan", sex="male"
     )
@@ -428,7 +429,7 @@ def test_an_admins_rename_to_someone_already_here_is_refused(admin_client, serve
 
     eve = make_user(server, "eve")
     with server.db.tx(unscoped="test") as s:
-        people.make(s, "Zoe Park", "female")
+        people.make(s, "Zoe Park", "female", owner_id=SYSTEM)
     r = change(admin_client, "User", _listed(admin_client, eve.id), displayName="zoe park")
     assert r.status_code == 409, r.text
     (e,) = r.json()["errors"]
@@ -446,7 +447,7 @@ def test_a_rename_in_profile_to_someone_already_here_is_refused(server):
 
     make_user(server, "ivy")
     with server.db.tx(unscoped="test") as s:
-        people.make(s, "Zoe Park", "female")
+        people.make(s, "Zoe Park", "female", owner_id=SYSTEM)
     c = sign_in(server, "ivy")
     p = c.get("/ui/api/profile").json()
     r = change(c, "User", p, displayName="Zoe Park")
@@ -491,7 +492,7 @@ def test_an_invitation_from_a_name_stored_with_a_line_break_still_goes(admin_cli
     from moolakata.store.entities.users import User
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.home.lan", None)
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
         admin = s.get(User, accounts.admin_ids(s)[0])
         admin.displayName = "Ada\nAdmin"
     r = make(admin_client, "User", displayName="Kay", username="kay", email="k@h.lan", sex="male")

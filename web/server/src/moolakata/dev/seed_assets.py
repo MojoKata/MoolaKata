@@ -51,6 +51,7 @@ def seed_assets(s, people: dict) -> None:
                 date=today - dt.timedelta(days=days_ago),
                 value=D(value),
                 source=source,
+                createdById=it.createdById,
             )
         )
 
@@ -155,6 +156,7 @@ def seed_assets(s, people: dict) -> None:
                 itemId=home.id,
                 personId=who.personId,
                 fromDate=home.acquiredOn + dt.timedelta(days=7),
+                createdById=home.createdById,
             )
         )
     s.add(
@@ -164,6 +166,7 @@ def seed_assets(s, people: dict) -> None:
             date=today - dt.timedelta(days=150),
             description="Roof replacement",
             amount=D(14200),
+            createdById=home.createdById,
         )
     )
     valued(home, 30, "372000", "estimate")

@@ -26,7 +26,7 @@ PriceSource = record(
     Column("lastRunAt", UtcTimestamp),
     Column("lastOkAt", UtcTimestamp),
     Column("lastError", Text),
-    Column("createdById", Text, ForeignKey("User.id")),
+    Column("createdById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.admin(),
 )
 unique_live(PriceSource, "name")

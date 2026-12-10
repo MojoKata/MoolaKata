@@ -13,6 +13,7 @@ from test_loans_edges import _account, _category, _loan, _txn
 from moolakata import ids
 from moolakata import loans as L
 from moolakata.errors import Problem
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Anchor, Split
 from moolakata.store.entities.assets import Item
 from moolakata.ui import loans as UL
@@ -76,13 +77,13 @@ def test_a_loan_secured_by_a_home_has_its_servicer_check(unscoped):
     PMI; its servicer's balance is still checked against the schedule's."""
     s, uid = unscoped
     estate = _account(s, uid, type="real-estate")
-    home = Item(id=ids.new_id("Item"), accountId=estate.id, name="House",
+    home = Item(createdById=SYSTEM, id=ids.new_id("Item"), accountId=estate.id, name="House",
                 acquiredOn=d(2026, 1, 1), costBasis=D(400000))  # fmt: skip
     s.add(home)
     s.flush()
     a = _account(s, uid)
     _loan(s, a, securedById=home.id, pmi=D(90))
-    s.add(Anchor(id=ids.new_id("Anchr"), accountId=a.id, date=d(2026, 1, 15),
+    s.add(Anchor(createdById=SYSTEM, id=ids.new_id("Anchr"), accountId=a.id, date=d(2026, 1, 15),
                  balance=D("-299000.00"), source="typed"))  # fmt: skip
     s.flush()
     check = L.servicer_check(s, a)

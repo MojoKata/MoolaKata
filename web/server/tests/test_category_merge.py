@@ -17,6 +17,7 @@ from test_categories import new, rows
 
 from moolakata import clock, ids
 from moolakata.categories import Line, merge_lines, per
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category, Loan, Rule, Split, Transaction
 from moolakata.store.entities.budgets import BudgetLine, BudgetMove
 
@@ -517,6 +518,7 @@ def test_a_merge_in_a_large_household_takes_moments(people, server):
                 "categoryId": pet["id"] if i % 2 else pets["id"],
                 "createdAt": T0,
                 "updatedAt": T0,
+                "createdById": SYSTEM,
             }
             for i in range(n)
         ]

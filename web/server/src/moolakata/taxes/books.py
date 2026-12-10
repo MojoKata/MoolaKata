@@ -98,17 +98,15 @@ def counted(s: Session, book: TaxBook) -> Counted:
     extra = [
         a
         for a in (s.get(Account, i) for i in added)
-        if a is not None and not a.deleted and _still_seen(s, a, adders.get(a.id), who)
+        if a is not None and not a.deleted and _still_seen(s, a, adders[a.id], who)
     ]
     return Counted(kept + extra, left, [a.id for a in extra])
 
 
-def _still_seen(s: Session, a: Account, adder: str | None, who: list[str]) -> bool:
+def _still_seen(s: Session, a: Account, adder: str, who: list[str]) -> bool:
     """An added account counts only while the filer who added it can still see it, and only
-    while they are an accepted filer (S8.14.2); one copied without its adder needs an accepted
-    filer who can."""
-    seers = [adder] if adder else who
-    return any(u in who and access.perms(s, Account, a.id, u) is not None for u in seers)
+    while they are an accepted filer (S8.14.2)."""
+    return adder in who and access.perms(s, Account, a.id, adder) is not None
 
 
 def federal_due(s: Session, year: int) -> dt.date:

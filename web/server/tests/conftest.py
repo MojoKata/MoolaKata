@@ -26,6 +26,7 @@ from moolakata.auth import users as accounts
 from moolakata.budgets import cache as month_cache
 from moolakata.config import Config
 from moolakata.dev.waits import TIMEOUT
+from moolakata.ids import SYSTEM
 from moolakata.keys import master
 from moolakata.store import mapping
 from moolakata.store.maintenance import open_store
@@ -303,7 +304,7 @@ def unscoped(server):
 
     try:
         with server.db.tx(unscoped="test") as s:
-            yield s, s.scalars(select(User.id)).first()
+            yield s, s.scalars(select(User.id).where(User.id != SYSTEM)).first()
             raise Undone
     except Undone:
         pass
@@ -396,7 +397,7 @@ def make_user(
     with srv.db.tx(unscoped="test") as s:
         u = User(
             id=ids.new_id("User"),
-            personId=people.make(s, username.title(), sex, birth_year=born).id,
+            personId=people.make(s, username.title(), sex, birth_year=born, owner_id=SYSTEM).id,
             username=username,
             displayName=username.title(),
             email=email or f"{username}@home.lan",

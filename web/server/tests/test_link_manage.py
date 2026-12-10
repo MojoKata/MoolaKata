@@ -15,6 +15,7 @@ from edits import attach, make, saved, share
 from sqlalchemy import select
 
 from moolakata import certs, clock, ids, people, settings
+from moolakata.ids import SYSTEM
 from moolakata.links import PROTOCOL, changes, client, keys, manage, serve, signing
 from moolakata.store.entities.core import Activity, Secret
 from moolakata.store.entities.education import Person
@@ -52,7 +53,7 @@ def test_a_directory_lists_this_servers_active_users_by_name_each_whole(server):
     with server.db.tx(unscoped="test") as s:
         s.get(User, cal.id).active = False
         # Nothing removes a user of this server's own; the query states it all the same.
-        s.get(User, dee.id).mark_deleted(None, clock.now())
+        s.get(User, dee.id).mark_deleted(SYSTEM, clock.now())
         household = manage.household(s)
         users = {u.username: u.id for u in s.scalars(select(User))}
     want = {
@@ -130,7 +131,13 @@ def _new_key() -> bytes:
 def _link(srv, state: str = "active", address: str = "https://peer.test", **fields) -> str:
     fields.setdefault("peerKey", keys.b64(_new_key()))
     with srv.db.tx(unscoped="test") as s:
-        row = Link(id=ids.new_id("Link"), state=state, role="inviter", address=address, **fields)
+        row = Link(
+            id=ids.new_id("Link"),
+            state=state,
+            role="inviter",
+            address=address,
+            **{"createdById": SYSTEM, **fields},
+        )
         s.add(row)
         return row.id
 
@@ -264,7 +271,7 @@ def test_a_removed_link_is_never_asked_to_hear_a_new_certificate(server, peer, m
     monkeypatch.setattr(certs, "own_key_read", lambda srv, use="link": OWN)
     removed = _link(server, address="https://removed.test")
     with server.db.tx(unscoped="test") as s:
-        s.get(Link, removed).mark_deleted(None, EARLIER)
+        s.get(Link, removed).mark_deleted(SYSTEM, EARLIER)
     asked: list[str] = []
     real = manage.call
     monkeypatch.setattr(
@@ -307,7 +314,7 @@ def test_a_new_certificate_is_told_to_each_active_or_paused_link_not_yet_told_it
     }
     removed = _link(server, address="https://removed.test")
     with server.db.tx(unscoped="test") as s:
-        s.get(Link, removed).mark_deleted(None, EARLIER)
+        s.get(Link, removed).mark_deleted(SYSTEM, EARLIER)
     assert manage.announce_certificate(server) == 2
     assert sorted(peer.calls) == [
         ("https://active.test", "/link/v1/certificate", {"fingerprint": OWN}),
@@ -353,7 +360,7 @@ def test_an_invitation_is_a_link_waiting_for_the_other_server_and_a_code_shown_o
     monkeypatch.setattr(clock, "_fixed", NOW)
     monkeypatch.setattr(certs, "own_key_read", lambda srv, use="link": OWN)
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://home.test", None)
+        settings.put(s, "publicUrl", "https://home.test", SYSTEM)
     admin, before = _admin(server), _activity_ids(server)
     link, code = manage.invite(server, admin)
     c = manage.decode_code(code)
@@ -409,7 +416,7 @@ def inviter(server, peer, monkeypatch) -> Inviter:
     monkeypatch.setattr(certs, "own_key_read", lambda srv, use="link": OWN)
     peer.answer = lambda path, data: {"version": "1.4.0"}
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://home.test", None)
+        settings.put(s, "publicUrl", "https://home.test", SYSTEM)
     return i
 
 
@@ -537,11 +544,11 @@ def test_joining_a_server_whose_old_link_was_put_aside_leaves_that_one_as_it_was
     link again, and the old one stays removed when and by whom it was."""
     old = _link(server, "ended", peerKey=keys.b64(inviter.key))
     with server.db.tx(unscoped="test") as s:
-        s.get(Link, old).mark_deleted(None, EARLIER)  # put aside by the peer's own join
+        s.get(Link, old).mark_deleted(SYSTEM, EARLIER)  # put aside by the peer's own join
     before = _activity_ids(server)
     link = manage.join(server, inviter.code(), _admin(server))
     row = _row(server, old)
-    assert (row.deleted, row.deletedAt, row.deletedById) == (True, EARLIER, None)
+    assert (row.deleted, row.deletedAt, row.deletedById) == (True, EARLIER, SYSTEM)
     assert _activity_since(server, before) == [
         ("link.requested", _admin(server), "link", link.id, True)
     ]
@@ -554,7 +561,7 @@ def test_linking_again_names_only_a_link_ended_now_for_its_copy_to_be_forgotten(
     ended = _link(server, "ended", peerKey=keys.b64(ended_key))
     broken = _link(server, "active", peerKey=keys.b64(broken_key), brokenAt=EARLIER)
     with server.db.tx(unscoped="test") as s:
-        got = [manage._link_again(s, k) for k in (key, ended_key, broken_key)]
+        got = [manage._link_again(s, k, SYSTEM) for k in (key, ended_key, broken_key)]
     assert got == [None, None, broken]
     assert [_row(server, i).deleted for i in (ended, broken)] == [True, True]
 
@@ -568,7 +575,7 @@ def invited(server, monkeypatch) -> tuple[str, str]:
     monkeypatch.setattr(clock, "_fixed", NOW)
     monkeypatch.setattr(certs, "own_key_read", lambda srv, use="link": OWN)
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://home.test", None)
+        settings.put(s, "publicUrl", "https://home.test", SYSTEM)
     link, code = manage.invite(server, _admin(server))
     return link.id, manage.decode_code(code)["c"]
 
@@ -606,7 +613,7 @@ def test_a_live_code_turns_its_invitation_into_a_request_from_the_joining_server
         "brokenAt": None,
     }
     assert _activity_since(server, before) == [
-        ("link.request-received", None, "link", link_id, True)
+        ("link.request-received", SYSTEM, "link", link_id, True)
     ]
     assert manage.answer_join(server, _new_key(), body) == CODE_USED
 
@@ -641,7 +648,7 @@ def test_a_code_answers_only_its_own_invitation_while_it_waits(server, invited):
         codeExpiresAt=later,
     )
     with server.db.tx(unscoped="test") as s:
-        s.get(Link, removed).mark_deleted(None)
+        s.get(Link, removed).mark_deleted(SYSTEM)
     for code in ("no invitation's", "ended", "removed"):
         body = {"code": code, "address": "https://joiner.test"}
         assert manage.answer_join(server, _new_key(), body) == CODE_USED, code
@@ -749,8 +756,8 @@ def test_a_peers_new_users_are_kept_as_remote_users_each_with_a_person_of_its_ow
         "u2": {"username": "lou", "displayName": "Lou Ray", "email": None, **common},
     }
     assert {k: u["person"][1:] for k, u in got.items()} == {
-        "u1": ("Kim Lee", "female", None),
-        "u2": ("Lou Ray", "male", None),
+        "u1": ("Kim Lee", "female", SYSTEM),  # made by System with its user (S10.1.10.1)
+        "u2": ("Lou Ray", "male", SYSTEM),
     }
 
 
@@ -769,7 +776,7 @@ def test_a_peers_user_is_updated_in_place_its_own_person_with_it(server):
         "Kim Park",
         new["email"],
     )
-    assert now["person"][1:] == ("Kim Park", "male", None)
+    assert now["person"][1:] == ("Kim Park", "male", SYSTEM)
     _apply(
         server,
         link_id,
@@ -777,7 +784,7 @@ def test_a_peers_user_is_updated_in_place_its_own_person_with_it(server):
     )
     now = _remote_users(server, link_id)["u1"]
     assert (now["username"], now["displayName"], now["email"]) == ("kimmy", "Kim Park", None)
-    assert now["person"][1:] == ("Kim Park", "female", None)
+    assert now["person"][1:] == ("Kim Park", "female", SYSTEM)
 
 
 def test_a_peers_user_joined_to_a_person_here_leaves_that_person_as_it_is(server):
@@ -1262,7 +1269,7 @@ def test_the_peer_gets_everything_when_it_asks_and_nothing_when_it_has_all_this_
         (1, None),
         (3, None),
     ]
-    assert _served(server, before) == [(None, "link", asks, True, 0)]
+    assert _served(server, before) == [(SYSTEM, "link", asks, True, 0)]
 
 
 def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monkeypatch):
@@ -1289,7 +1296,7 @@ def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monk
     row = _row(server, link_id)
     assert row.sentSeq > 2, "the parts after the one missed were made, and wait"
     assert row.peerRefusal is None
-    assert _served(server, before) == [(None, "link", link_id, True, 1)]
+    assert _served(server, before) == [(SYSTEM, "link", link_id, True, 1)]
 
 
 def test_a_first_part_the_peer_missed_is_never_recorded_as_sent(server, peer, monkeypatch):
@@ -1669,7 +1676,9 @@ def test_a_link_the_peer_ended_is_ended_here_and_said_so_to_admins(server, peer)
     before = _activity_ids(server)
     manage.answer_end(server, _row(server, link_id))
     assert _row(server, link_id).state == "ended"
-    assert _activity_since(server, before) == [("link.ended-by-peer", None, "link", link_id, True)]
+    assert _activity_since(server, before) == [
+        ("link.ended-by-peer", SYSTEM, "link", link_id, True)
+    ]
 
 
 @pytest.mark.parametrize("ending", ["answer_end", "ended_by_peer"])
@@ -1694,12 +1703,14 @@ def test_a_pause_ends_on_its_own_from_the_instant_it_runs_out(server, peer):
     later = _link(server, state="paused", pausedUntil=NOW + dt.timedelta(seconds=1))
     endless = _link(server, state="paused")
     ended = _link(server, state="ended", pausedUntil=EARLIER)
-    removed = _link(server, state="paused", pausedUntil=EARLIER, deletedAt=EARLIER)
+    removed = _link(
+        server, state="paused", pausedUntil=EARLIER, deletedAt=EARLIER, deletedById=SYSTEM
+    )
     before = _activity_ids(server)
     assert manage.resume_due(server) == 1
     states = [_row(server, i).state for i in (due, later, endless, ended, removed)]
     assert states == ["active", "paused", "paused", "ended", "paused"]
-    assert _activity_since(server, before) == [("link.resumed", None, "link", due, True)]
+    assert _activity_since(server, before) == [("link.resumed", SYSTEM, "link", due, True)]
 
 
 def test_the_hourly_run_exchanges_every_link_that_exchanges_and_no_other(server, peer, monkeypatch):
@@ -1711,7 +1722,7 @@ def test_the_hourly_run_exchanges_every_link_that_exchanges_and_no_other(server,
         state: _link(server, state=state, address=f"https://{state}.test")
         for state in ("active", "paused", "pending", "invited", "requested", "ended")
     }
-    _link(server, address="https://removed.test", deletedAt=EARLIER)
+    _link(server, address="https://removed.test", deletedAt=EARLIER, deletedById=SYSTEM)
     asked = []
     exchange = manage.exchange
 

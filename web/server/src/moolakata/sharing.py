@@ -50,7 +50,7 @@ def new_share(
     *,
     user_id: str | None = None,
     group_id: str | None = None,
-    by: str | None = None,
+    by: str,
     include_receipts: bool = False,
 ) -> ItemShare:
     """A new grant of an item, for code that makes shares outside the save (seeds, tests)."""
@@ -168,8 +168,9 @@ def link_live(s: Session, link_id: str) -> bool:
     return state in ("active", "paused")
 
 
-def remove_link_shares(s: Session, link_id: str, by: str | None = None) -> int:
-    """When a link ends, the shares naming its users go (S10.3.3)."""
+def remove_link_shares(s: Session, link_id: str, by: str) -> int:
+    """When a link ends, by `by` (System when its peer ended it), the shares naming its users
+    go (S10.3.3)."""
     ids_ = [u.id for u in s.scalars(select(User).where(User.linkId == link_id))]
     if not ids_:
         return 0

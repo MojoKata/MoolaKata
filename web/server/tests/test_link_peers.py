@@ -3,6 +3,7 @@
 import datetime as dt
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.links import peers
 from moolakata.store.entities.links import Link
 
@@ -29,11 +30,13 @@ def test_the_egress_guard_reaches_the_hosts_of_links_that_exchange_each_once_in_
         for state, address, removed in rows:
             s.add(
                 Link(
+                    createdById=SYSTEM,
                     id=ids.new_id("Link"),
                     state=state,
                     role="inviter",
                     address=address,
                     deletedAt=removed,
+                    deletedById=SYSTEM if removed is not None else None,
                 )
             )
     with server.db.read(unscoped="test") as s:

@@ -9,6 +9,7 @@ from decimal import Decimal as D
 import pytest
 
 from moolakata import ids, washes
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Transaction
 from moolakata.store.repos import ledger
 
@@ -30,7 +31,8 @@ def _account(s, uid: str, name: str) -> Account:
 
 
 def _txn(s, a: Account, day: dt.date, kind: str, amount, inst, qty, price=None) -> Transaction:
-    t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
+    t = Transaction(createdById=SYSTEM,
+                    id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=D(amount),
                     instrumentId=inst.id, quantity=D(qty), price=price)  # fmt: skip
     s.add(t)
     s.flush()
@@ -83,7 +85,7 @@ def test_a_deleted_source_account_carries_nothing_and_the_others_still_carry(boo
     assert _carried(s, into_acct) == both
     # Each deleted in turn, so the deleted one is read first in one of the two.
     for gone, kept in ((first, from_second), (second, from_first)):
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         s.flush()
         assert _carried(s, into_acct) == {kept.id: both[kept.id]}
         gone.restore()

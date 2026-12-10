@@ -137,7 +137,7 @@ def take(
         activity.record(
             s,
             "link.pulled",
-            actor=None,
+            actor=ids.SYSTEM,
             subject_kind="link",
             subject_id=link_id,
             for_admins=True,
@@ -186,7 +186,7 @@ def _take_removals(srv, link_id: str, change: dict) -> None:
             activity.record(
                 s,
                 "link.pulled",
-                actor=None,
+                actor=ids.SYSTEM,
                 subject_kind="link",
                 subject_id=link_id,
                 for_admins=True,

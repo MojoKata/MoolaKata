@@ -4,6 +4,7 @@ from Settings for the navigation, the uploads and the address ranges."""
 import datetime as dt
 
 from moolakata.app import Server
+from moolakata.ids import SYSTEM
 
 
 def test_a_job_that_ends_tells_its_user_alone_on_the_live_stream(config, monkeypatch):
@@ -62,12 +63,12 @@ def test_a_request_may_carry_a_file_of_the_largest_size_settings_allow(server):
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "importMaxMb", 3, None)
-        settings.put(s, "receiptMaxMb", 5, None)
+        settings.put(s, "importMaxMb", 3, SYSTEM)
+        settings.put(s, "receiptMaxMb", 5, SYSTEM)
     assert server.upload_cap() > 5 * MB
     assert server.import_cap() > 3 * MB
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "importMaxMb", 7, None)
+        settings.put(s, "importMaxMb", 7, SYSTEM)
     assert server.upload_cap() > 7 * MB
 
 
@@ -144,8 +145,8 @@ def test_the_connectors_upload_is_held_to_the_import_limit_not_the_receipts(serv
     from moolakata import settings
 
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "importMaxMb", 3, None)
-        settings.put(s, "receiptMaxMb", 5, None)
+        settings.put(s, "importMaxMb", 3, SYSTEM)
+        settings.put(s, "receiptMaxMb", 5, SYSTEM)
     cap = server.import_cap()
     headers = {"Content-Type": "multipart/form-data; boundary=x"}
     with new_client(server) as c:

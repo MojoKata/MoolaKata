@@ -12,6 +12,7 @@ from sqlalchemy import select
 from test_accounts import new_account
 
 from moolakata import assets, clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.prices import TickerSource, register
 from moolakata.prices import refresh as pricing
 from moolakata.store.entities.accounts import Account
@@ -101,7 +102,11 @@ def test_metals_at_spot_from_the_proxy_and_by_metal(server, jane):
     with server.db.tx(unscoped="test") as s:
         s.add(
             PriceSource(
-                id=ids.new_id("Src"), name="fixed-test", enabled=True, preference=json.dumps({})
+                createdById=SYSTEM,
+                id=ids.new_id("Src"),
+                name="fixed-test",
+                enabled=True,
+                preference=json.dumps({}),
             )
         )
     pricing.install()
@@ -506,17 +511,28 @@ d = dt.date
 def thing(**kw) -> Item:
     return Item(
         **{"id": ids.new_id("Item"), "accountId": "Acct_x", "name": "Thing",
-           "acquiredOn": d(2024, 1, 10), "costBasis": D(1000), **kw}
+           "acquiredOn": d(2024, 1, 10), "costBasis": D(1000), "createdById": SYSTEM, **kw}
     )  # fmt: skip
 
 
 def valued(day, value, item="Item_x", **kw) -> ItemValuation:
-    return ItemValuation(id=ids.new_id("Valtn"), itemId=item, date=day, value=D(value), **kw)
+    return ItemValuation(
+        id=ids.new_id("Valtn"),
+        itemId=item,
+        date=day,
+        value=D(value),
+        **{"createdById": SYSTEM, **kw},
+    )
 
 
 def improved(day, amount, item="Item_x") -> Improvement:
     return Improvement(
-        id=ids.new_id("Imprv"), itemId=item, date=day, description="Roof", amount=D(amount)
+        createdById=SYSTEM,
+        id=ids.new_id("Imprv"),
+        itemId=item,
+        date=day,
+        description="Roof",
+        amount=D(amount),
     )
 
 
@@ -676,7 +692,7 @@ def test_a_metals_spot_instrument_is_named_and_found_by_its_symbol(server, owner
         gold = assets.metal_instrument(s, "gold")
         assert (gold.symbol, gold.name, gold.instrumentClass) == ("XAU", "Gold spot", "metal")
         assert assets.find_metal(s, "gold") is gold and assets.find_metal(s, "silver") is silver
-        gold.mark_deleted(None)
+        gold.mark_deleted(SYSTEM)
         s.flush()
         assert assets.find_metal(s, "gold") is None
 
@@ -687,7 +703,7 @@ def test_an_accounts_items_and_their_history_in_order(server, owner):
         b = stored(s, a, name="B", acquiredOn=d(2024, 1, 1))
         first = stored(s, a, name="A", acquiredOn=d(2024, 1, 1))
         oldest = stored(s, a, name="C", acquiredOn=d(2023, 1, 1))
-        stored(s, a, name="Gone").mark_deleted(None)
+        stored(s, a, name="Gone").mark_deleted(SYSTEM)
         theirs = stored(s, other, name="Theirs")
         s.flush()
         assert assets.items_of(s, a) == [oldest, first, b]
@@ -696,10 +712,10 @@ def test_an_accounts_items_and_their_history_in_order(server, owner):
         earlier = valued(d(2025, 6, 1), 1200, b.id, createdAt=t0)
         oldest_v = valued(d(2025, 1, 1), 1100, b.id)
         gone = valued(d(2025, 2, 1), 1, b.id)
-        gone.mark_deleted(None)
+        gone.mark_deleted(SYSTEM)
         late_m, early_m = improved(d(2025, 9, 1), 20, b.id), improved(d(2025, 3, 1), 10, b.id)
         gone_m = improved(d(2025, 4, 1), 5, b.id)
-        gone_m.mark_deleted(None)
+        gone_m.mark_deleted(SYSTEM)
         s.add_all([later, earlier, oldest_v, gone, late_m, early_m, gone_m])
         s.add_all([valued(d(2025, 1, 1), 9, theirs.id), improved(d(2025, 1, 1), 9, theirs.id)])
         s.flush()

@@ -10,7 +10,7 @@ Activity = exception(
     "Activity",
     "never deleted at all: kept as it was written (§4.4)",
     Column("at", UtcTimestamp, nullable=False),
-    Column("actorId", Text, ForeignKey("User.id")),
+    Column("actorId", Text, ForeignKey("User.id"), nullable=False),
     Column("via", Text),
     Column("kind", Text, nullable=False),
     Column("subjectKind", Text),

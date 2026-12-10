@@ -9,6 +9,7 @@ from decimal import Decimal as D
 import pytest
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.importers.parsed import ParsedFile, Row, Security
 from moolakata.options import adjust, contract, contract_of
 from moolakata.store.entities.accounts import Account, Instrument, Transaction
@@ -42,7 +43,8 @@ def _option(key: str, multiplier: int | None = None) -> Security:
 def _hold(book, inst: Instrument) -> None:
     """One contract of it bought into the account."""
     s, _, a = book
-    s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="buy-to-open",
+    s.add(Transaction(createdById=SYSTEM,
+                      id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="buy-to-open",
                       amount=D(-300), instrumentId=inst.id, quantity=D(1), price=D(3)))  # fmt: skip
     s.flush()
 
@@ -89,7 +91,7 @@ def test_a_deleted_adjusted_contract_is_not_the_one_a_file_names(book):
     """S3.10.3: an adjusted contract deleted is gone: a file naming it trades another."""
     s, _, a = book
     gone, _ = contract(s, "AAPL1", "call", D(250), EXPIRY)
-    gone.mark_deleted(None)
+    gone.mark_deleted(SYSTEM)
     s.flush()
     row = Row(DAY, "sell", D(10), fitId="Z1", security="AAPL1261218C00250000", quantity=D(-1),
               price=D("0.1"))  # fmt: skip

@@ -10,6 +10,7 @@ from edits import change, create, make, option_trade, plain, remove, saved
 from test_accounts import add, new_account
 
 from moolakata import clock, money
+from moolakata.ids import SYSTEM
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -457,7 +458,7 @@ def test_a_contract_is_made_once_with_its_terms_and_named_for_people(server):
         again, same = options.contract(s, "MSFT", "put", D("480"), day)
         assert (again.id, same.id, again.name) == (put.id, pc.id, "The hedge")
         put_id = put.id
-        pc.mark_deleted(None)
+        pc.mark_deleted(SYSTEM)
     with server.db.tx(unscoped="test") as s:
         assert options.contract_of(s, put_id) is None, "a deleted contract is no contract"
 
@@ -806,7 +807,7 @@ def test_expiring_what_is_due_passes_over_the_rest_and_counts_each(server, jane)
     ]:
         opt(jane, brk, "sell-to-open", day, "1.00", strike=strike, expiry=expiry, fees="0")
     with server.db.tx(unscoped="test") as s:
-        s.get(Account, gone).mark_deleted(None)
+        s.get(Account, gone).mark_deleted(SYSTEM)
         msft = s.query(Instrument).filter_by(symbol="MSFT").one()
         for day in (dt.date(2026, 10, 9), dt.date(2026, 10, 13)):
             s.add(Price(instrumentId=msft.id, date=day, close=500, source="test",

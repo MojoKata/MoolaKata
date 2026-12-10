@@ -58,7 +58,7 @@ TaxFigure = record(
     Column("year", Integer, nullable=False),
     Column("key", Text, nullable=False),
     Column("value", Text, nullable=False),
-    Column("changedById", Text, ForeignKey("User.id")),
+    Column("changedById", Text, ForeignKey("User.id"), nullable=False),
     seen=Seen.household(creates="admin"),
 )
 unique_live(TaxFigure, "year", "key")

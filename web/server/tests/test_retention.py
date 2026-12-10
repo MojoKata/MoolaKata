@@ -12,6 +12,7 @@ from test_accounts import add, new_account
 from test_receipts import png, upload
 
 from moolakata import clock
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Category
 from moolakata.store.entities.receipts import Receipt
 
@@ -325,7 +326,8 @@ def test_a_file_needed_again_after_the_prune_commits_is_kept(server, frozen):
         path = file_path(server.config.receipts_dir, a.fileId)
     assert files == {a.fileId}
     with server.db.tx(unscoped="test") as s:
-        s.get(Receipt, first).filePrunedAt = None  # named again before the removal
+        again = s.get(Receipt, first)  # named again before the removal
+        again.filePrunedAt = again.filePrunedById = None
     assert retention.remove_pruned(server, files) == 0 and path.exists()
     assert c.get(f"/ui/api/receipts/{first}/file").status_code == 200
 
@@ -429,7 +431,7 @@ def test_a_file_only_a_deleted_receipt_names_is_pruned(server, frozen, other_del
         a, b = s.get(Receipt, first), s.get(Receipt, second)
         assert a.fileId == b.fileId, "one file for the same bytes"
         if other_deleted:
-            b.mark_deleted(None)
+            b.mark_deleted(SYSTEM)
         path = retention.file_path(server.config.receipts_dir, a.fileId)
         size = path.stat().st_size
         files = retention.mark_pruned(s, [a], a.ownerId)
@@ -623,7 +625,11 @@ def _linked(server, c, kind: str, item_id: str, color=(1, 2, 3)) -> str:
 
     rid = upload(c, png(color)).json()["id"]
     with server.db.tx(unscoped="test") as s:
-        s.add(ReceiptLink(id=new_id("RcLnk"), receiptId=rid, kind=kind, itemId=item_id))
+        s.add(
+            ReceiptLink(
+                linkedById=SYSTEM, id=new_id("RcLnk"), receiptId=rid, kind=kind, itemId=item_id
+            )
+        )
     return rid
 
 

@@ -14,6 +14,7 @@ from test_reading import text_pdf
 from test_statements import COMBINED, UMB, _body, _import
 
 from moolakata import clock, settings
+from moolakata.ids import SYSTEM
 from moolakata.ui import imports
 
 FIX = Path(__file__).parent / "fixtures"
@@ -49,7 +50,7 @@ def test_an_upload_too_large_empty_or_not_a_statement_is_refused(server, jane):
     anything but a PDF or a photo, by its content."""
     a = new_account(jane)
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "importMaxMb", 1, None)
+        settings.put(s, "importMaxMb", 1, SYSTEM)
     big = b"x" * (1024 * 1024 + 1)
     for path in (
         f"/ui/api/accounts/{a['id']}/imports",
@@ -1179,7 +1180,7 @@ def test_a_csv_is_read_with_the_mapping_saved_for_its_institution(server, jane, 
     assert not reads(new_account(jane, name="Other", institution="Other Bank"))
     with server.db.tx(unscoped="test") as s:
         for m in s.query(ImportMapping).all():
-            m.deletedAt = clock.now()
+            m.mark_deleted(SYSTEM, clock.now())
     assert not reads(new_account(jane, name="Third", institution="Credit Union"))
 
 

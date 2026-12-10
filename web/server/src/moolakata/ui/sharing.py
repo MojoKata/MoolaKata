@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import create_model
 from sqlalchemy import false, select
 
-from .. import access, activity, sharing
+from .. import access, activity, ids, sharing
 from ..errors import Problem, refuse
 from ..store import scoping
 from ..store.entities.sharing import SHARE_ENTITIES, CountedAccount, ItemShare
@@ -290,7 +290,8 @@ def _grantee(s, c: Caller, body: ShareFields):
                 "the user a share is for",
             )
         ).first()
-        if u is None or u.deletedAt is not None or u.id == c.id:
+        # System is no one to share with (S10.1.10).
+        if u is None or u.deletedAt is not None or u.id in (c.id, ids.SYSTEM):
             raise refuse("userId", "user-unknown", "Choose a user.")
         if u.linkId and body.allow == "write":
             raise refuse(

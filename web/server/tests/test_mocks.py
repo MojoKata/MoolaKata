@@ -8,6 +8,7 @@ from edits import make, wallet
 from moolakata import net
 from moolakata.bitcoin import sources
 from moolakata.dev.mocks import TIP, Mocks
+from moolakata.ids import SYSTEM
 
 
 @pytest.fixture(scope="module")
@@ -107,9 +108,9 @@ def test_a_wallet_syncs_from_the_fake_esplora_through_the_server(server, mocks):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "bitcoinSource", "esplora", None)
+        settings.put(s, "bitcoinSource", "esplora", SYSTEM)
         settings.put(
-            s, "bitcoinEsploraUrl", f"http://127.0.0.1:{mocks.ports()['esplora']}/api", None
+            s, "bitcoinEsploraUrl", f"http://127.0.0.1:{mocks.ports()['esplora']}/api", SYSTEM
         )
     server.guard.allow(["127.0.0.1"], {"bitcoin": ["127.0.0.1"]})
     r = make(c, "Acct", name="Cold storage", type="crypto-wallet")
@@ -146,7 +147,7 @@ def test_a_wallet_syncs_from_the_fake_node_through_the_server(server, mocks, kin
             ("bitcoinNodeTls", kind == "electrum"),
             ("bitcoinNodeCert", mocks.electrum.cert_sha256),
         ):
-            settings.put(s, k, v, None)
+            settings.put(s, k, v, SYSTEM)
     server.guard.allow(["127.0.0.1"], {"bitcoin": ["127.0.0.1"]})
     wid = make(c, "Acct", name="Cold storage", type="crypto-wallet").json()["id"]
     assert wallet(c, wid, TEST_ZPUB).status_code == 200

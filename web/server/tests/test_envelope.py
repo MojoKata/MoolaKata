@@ -14,6 +14,7 @@ from test_reserves import landed, put_plan, reserves_on
 from moolakata import clock, ids
 from moolakata.budgets import envelope, lines, members, reserves, tree
 from moolakata.budgets.envelope import Envelope, EnvelopeMonth, _cash
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Category, Transaction
 from moolakata.store.entities.budgets import (
     Budget,
@@ -492,7 +493,8 @@ def test_to_budget_starts_from_the_cash_at_the_days_end_and_none_after(unscoped)
     s.flush()
     for a, amount, day in ((chk, "100", dt.date(2026, 9, 10)), (chk, "50", dt.date(2026, 10, 1)),
                            (sav, "30", dt.date(2026, 9, 30))):  # fmt: skip
-        s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind="deposit",
+        s.add(Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=a.id, date=day, kind="deposit",
                           amount=Decimal(amount)))  # fmt: skip
     s.flush()
     assert _cash(s, [chk, sav], dt.date(2026, 9, 30)) == 130
@@ -541,7 +543,7 @@ class _Envelopes:
         return a
 
     def category(self, name):
-        c = Category(id=ids.new_id("Cat"), name=name, kind="expense")
+        c = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name=name, kind="expense")
         self.s.add(c)
         return c.id
 
@@ -551,17 +553,19 @@ class _Envelopes:
 
     def move(self, month, amount, **kw):
         self.s.add(BudgetMove(id=ids.new_id("BdgMv"), budgetId=self.b.id, month=month,
-                              amount=Decimal(amount), **kw))  # fmt: skip
+                              amount=Decimal(amount), **{"createdById": SYSTEM, **kw}))  # fmt: skip
 
     def txn(self, a, day, amount, cat=None, to=None, left_out=False):
         """A transaction in `a`; `to` makes it a matched transfer with that account."""
         amount = Decimal(amount)
         kind = "transfer" if to else "withdrawal" if amount < 0 else "deposit"
-        t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=amount,
+        t = Transaction(createdById=SYSTEM,
+                        id=ids.new_id("Txn"), accountId=a.id, date=day, kind=kind, amount=amount,
                         categoryId=cat)  # fmt: skip
         self.s.add(t)
         if to:
-            o = Transaction(id=ids.new_id("Txn"), accountId=to.id, date=day, kind="transfer",
+            o = Transaction(createdById=SYSTEM,
+                            id=ids.new_id("Txn"), accountId=to.id, date=day, kind="transfer",
                             amount=-amount)  # fmt: skip
             self.s.add(o)
             self.s.flush()
@@ -735,7 +739,7 @@ def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_mo
     e.txn(visa, dt.date(2026, 9, 30), "50", to=chk)
     e.txn(visa, NOV, "60", to=chk)
     e.txn(visa, day, "70", to=other)  # from outside the budget
-    e.txn(visa, day, "80", to=chk).mark_deleted(None)  # deleted from the card
+    e.txn(visa, day, "80", to=chk).mark_deleted(SYSTEM)  # deleted from the card
     e.txn(chk, day, "90", to=sav)  # into an account that isn't a card
     e.txn(amex, day, "20")  # a refund, no transfer
     e.s.flush()

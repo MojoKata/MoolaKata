@@ -13,11 +13,13 @@ from sqlalchemy.orm import ORMExecuteState, Session
 from sqlalchemy.sql import visitors
 from sqlalchemy.sql.selectable import FromGrouping
 
+from .. import ids
 from . import access_views
 from .tables import metadata
 from .tables._base import Seen
 
 KEY = "access"
+ACTOR = "actor"
 
 
 class Unscoped(Exception):
@@ -39,6 +41,18 @@ def scope_server(s: Session, why: str) -> None:
 def user_of(s: Session) -> str | None:
     """The user a session reads for, or None for the server's own."""
     return (s.info.get(KEY) or {}).get("user")
+
+
+def act_for(s: Session, user_id: str) -> None:
+    """The user an unscoped write is done for: a Connection's posts are its owner's
+    (S10.1.10.2)."""
+    s.info[ACTOR] = user_id
+
+
+def actor_of(s: Session) -> str:
+    """Who a session's writes are done by: its user, the user it acts for, else System, the
+    server's own work (S10.1.10)."""
+    return user_of(s) or s.info.get(ACTOR) or ids.SYSTEM
 
 
 def _base(f) -> Table | None:

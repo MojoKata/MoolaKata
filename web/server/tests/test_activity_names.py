@@ -5,6 +5,7 @@ of entries made by hand, one about each kind, beside records no entry is about."
 from conftest import make_user
 
 from moolakata import activity, clock, ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account
 from moolakata.store.entities.budgets import Budget
 from moolakata.store.entities.core import Activity
@@ -25,16 +26,28 @@ def _household(s, owner: str) -> tuple[dict[str, tuple[str, str]], set[tuple[str
 
     def add(kind, row, deleted=False):
         if deleted:
-            row.deletedAt = gone
+            row.mark_deleted(SYSTEM, gone)
         s.add(row)
         s.flush()
         return kind, row.id
 
     def person(name, deleted=False):
-        return add("person", Person(id=ids.new_id("Persn"), name=name, sex="female"), deleted)
+        return add(
+            "person",
+            Person(ownerId=SYSTEM, id=ids.new_id("Persn"), name=name, sex="female"),
+            deleted,
+        )
 
     def link(state="active", **names):
-        return add("link", Link(id=ids.new_id("Link"), state=state, role="inviter", **names))
+        return add(
+            "link",
+            Link(
+                id=ids.new_id("Link"),
+                state=state,
+                role="inviter",
+                **{"createdById": SYSTEM, **names},
+            ),
+        )
 
     def account(name, deleted=False):
         return add(

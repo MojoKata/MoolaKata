@@ -1222,7 +1222,7 @@ def _dep_create(ctx, record_id: str, body: DependentRecord) -> None:
     d = TaxBookDependent(id=record_id, bookId=b.id, **_dependent_values(s, c, b, body, record_id))
     s.add(d)
     s.flush()
-    dependents.set_accounts(s, d, list(body.accountIds), clock.now())
+    dependents.set_accounts(s, d, list(body.accountIds), clock.now(), c.id)
 
 
 def _dep_editable(ctx, record_id: str) -> TaxBookDependent:
@@ -1242,7 +1242,7 @@ def _dep_update(ctx, d: TaxBookDependent, body: DependentRecord) -> None:
     _, b, _ = _own_dependent(s, c, d.id)
     for k, v in _dependent_values(s, c, b, body, d.id).items():
         setattr(d, k, v)
-    dependents.set_accounts(s, d, list(body.accountIds), clock.now())
+    dependents.set_accounts(s, d, list(body.accountIds), clock.now(), c.id)
 
 
 def _dep_read(ctx, record_id: str) -> DependentOut:

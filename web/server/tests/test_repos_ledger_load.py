@@ -10,6 +10,7 @@ import pytest
 from test_repos_ledger_replay import _wash_bought_before_the_sale
 
 from moolakata import ids
+from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import (
     Account,
     Anchor,
@@ -41,7 +42,8 @@ def test_a_deleted_accounts_ledger_reads_only_its_own_live_lots(unscoped):
     s.add_all([a, b])
     s.flush()
     aapl = ledger.instrument(s, "AAPL", None, "equity")
-    into = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
+    into = Transaction(createdById=SYSTEM,
+                       id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="transfer-in",
                        amount=D(0), instrumentId=aapl.id, quantity=D(10))  # fmt: skip
     s.add(into)
     s.flush()
@@ -89,7 +91,8 @@ def test_a_ledgers_transactions_go_by_day_then_as_made(unscoped, reverse):
     made = {}
     for name, day, minute in (("next day", 1, 0), ("second", 0, 2), ("first", 0, 1)):
         on = DAY + dt.timedelta(days=day)
-        made[name] = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=on, kind="deposit",
+        made[name] = Transaction(createdById=SYSTEM,
+                                 id=ids.new_id("Txn"), accountId=a.id, date=on, kind="deposit",
                                  amount=D(1), createdAt=_made(minute))  # fmt: skip
         s.add(made[name])
         s.flush()
@@ -111,9 +114,11 @@ def test_a_ledger_reads_its_own_live_picks_snapshots_anchors_and_imports_in_orde
     s.add_all([a, b])
     s.flush()
     aapl = ledger.instrument(s, "AAPL", None, "equity")
-    buy = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="buy",
+    buy = Transaction(createdById=SYSTEM,
+                      id=ids.new_id("Txn"), accountId=a.id, date=DAY, kind="buy",
                       amount=D(-100), instrumentId=aapl.id, quantity=D(1))  # fmt: skip
-    sale = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY + dt.timedelta(days=1),
+    sale = Transaction(createdById=SYSTEM,
+                       id=ids.new_id("Txn"), accountId=a.id, date=DAY + dt.timedelta(days=1),
                        kind="sell", amount=D(120), instrumentId=aapl.id,
                        quantity=D(-1))  # fmt: skip
     s.add_all([buy, sale])
@@ -132,7 +137,8 @@ def test_a_ledger_reads_its_own_live_picks_snapshots_anchors_and_imports_in_orde
     holdings[0].mark_deleted(uid)
 
     def anchor(acct, days) -> Anchor:
-        x = Anchor(id=ids.new_id("Anchr"), accountId=acct.id, date=DAY + dt.timedelta(days=days),
+        x = Anchor(createdById=SYSTEM,
+                   id=ids.new_id("Anchr"), accountId=acct.id, date=DAY + dt.timedelta(days=days),
                    balance=D(5), source="typed")  # fmt: skip
         s.add(x)
         s.flush()
@@ -174,7 +180,8 @@ def test_a_sale_at_average_cost_averages_its_fund_in_an_account_going_first_in(u
         (1, "buy", -200, 10, None),
         (2, "sell", 160, -10, "average"),
     ):
-        s.add(Transaction(id=ids.new_id("Txn"), accountId=a.id, date=DAY + dt.timedelta(days=day),
+        s.add(Transaction(createdById=SYSTEM,
+                          id=ids.new_id("Txn"), accountId=a.id, date=DAY + dt.timedelta(days=day),
                           kind=kind, amount=D(amount), instrumentId=fund.id, quantity=D(qty),
                           lotMethod=method))  # fmt: skip
         s.flush()
