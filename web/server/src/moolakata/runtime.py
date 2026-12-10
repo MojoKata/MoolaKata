@@ -135,7 +135,9 @@ def register_tasks(server: Server) -> None:
         with server.db.tx(unscoped="runtime: expire options") as s:
             options.expire_due(s, clock.today())
 
-    server.tasks.register("options", expire_options, Every(3600), last.get("options"))
+    # Looked for hourly: S3.6 says only "the day after", so how often is tuning.
+    hourly = Every(3600)  # pragma: no mutate
+    server.tasks.register("options", expire_options, hourly, last.get("options"))
 
     def bitcoin(ctx: TaskContext) -> None:
         """Self-custody wallets read from the explorer or node (S1.6.2)."""
@@ -180,10 +182,12 @@ def register_tasks(server: Server) -> None:
             server.tasks.run_now("alerts")
 
     server.tasks.register("host-events", host_events, Every(900), last.get("host-events"))
+    # Whether a summary is due, every ten minutes: S12.11.5 names only the summary's time.
+    due_check = Every(600)  # pragma: no mutate
     server.tasks.register(
         "alert-summaries",
         lambda ctx: alerts.daily_summaries(server),
-        Every(600),
+        due_check,
         last.get("alert-summaries"),
     )
     server.services.mailer.notify = lambda: server.tasks.run_now("mail")
@@ -191,9 +195,12 @@ def register_tasks(server: Server) -> None:
 
 # What start() answers when the server stops in order to start again (main.py re-executes it).
 RESTART = 75
+# A second for the answer to go out before the stop: S15.7.2 says "at once", so how long is
+# tuning. Read at import, so no change to it runs.
+RESTART_WAIT = 1.0  # pragma: no mutate
 
 
-def restart(server: Server, after: float = 1.0) -> None:
+def restart(server: Server, after: float = RESTART_WAIT) -> None:
     """Stop cleanly, then start again in this same process, locked (S15.7.2): a re-encryption
     or a rotation, once scheduled, runs at the unlock that follows, with the phrase typed there.
     Nothing of a key crosses the restart. The answer to the request that asked for it goes out

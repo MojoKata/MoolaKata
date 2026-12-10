@@ -287,7 +287,7 @@ def test_a_csv_proposal_guesses_trade_columns_only_when_asked_by_a_fresh_worker_
     for user in ("User_a", "User_a", "User_b"):
         assert parsing.propose_csv(TRADES, True, user=user) == trades
     assert piped["starts"] == 2
-    assert parsing.propose_csv(TRADES, user="User_b") == plain, "unasked, no trade columns"
+    assert parsing.propose_csv(TRADES, False, user="User_b") == plain, "unasked, no trade columns"
 
 
 def test_a_csv_proposal_is_at_most_500_headers_and_8_rows_of_500_cells_or_out_of_turn(piped):
@@ -306,7 +306,7 @@ def test_a_csv_proposal_is_at_most_500_headers_and_8_rows_of_500_cells_or_out_of
 
     def proposed(p):
         piped["recv"] = lambda: {"proposal": p}
-        return parsing.propose_csv(b"Date,Amount", user="User_a")
+        return parsing.propose_csv(b"Date,Amount", False, user="User_a")
 
     assert proposed(good) == good
     assert proposed({**good, "trailer": 0})["trailer"] == 0

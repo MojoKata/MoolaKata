@@ -33,7 +33,8 @@ def make(
     token_id: str | None = None,
 ) -> tuple[AccessToken, str]:
     """A new token and the text shown once."""
-    secret = secrets.token_urlsafe(32)
+    # 32 random bytes: a size S10.9.1 doesn't name.
+    secret = secrets.token_urlsafe(32)  # pragma: no mutate
     t = AccessToken(
         id=token_id or ids.new_id("Token"),
         userId=user_id,

@@ -105,7 +105,9 @@ def prepare(config: Config) -> Path:
     or others may open it, since whoever opens the socket is trusted as the host."""
     folder = config.socket_path.parent
     try:
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Made 0700 so only this account opens the socket; the check below refuses a folder
+        # others may open, whatever made it, so no test sees the mode it is made with.
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)  # pragma: no mutate
         st = folder.stat()
     except OSError as e:
         raise RefuseStart(
@@ -123,7 +125,8 @@ def hypercorn_config(config: Config) -> HypercornConfig:
     hc = HypercornConfig()
     hc.bind = [f"unix:{prepare(config)}"]
     hc.umask = 0o177  # the socket itself 0600
-    hc.graceful_timeout = 5
+    # How long a host command's request may finish at a stop: a wait no requirement names.
+    hc.graceful_timeout = 5  # pragma: no mutate
     hc.accesslog = None
     hc.errorlog = logging.getLogger("hypercorn.error")
     hc.include_server_header = False

@@ -82,7 +82,8 @@ class Static:
         return any((self.ui / "guides" / "shots").glob("*.png"))
 
     def page(self) -> HTMLResponse:
-        nonce = secrets.token_urlsafe(18)
+        # 18 random bytes (144 bits): a size S17.3.3 doesn't name.
+        nonce = secrets.token_urlsafe(18)  # pragma: no mutate
         html = (
             self.template.replace("{{version}}", self.version)
             .replace("{{nonce}}", nonce)

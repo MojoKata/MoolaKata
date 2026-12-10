@@ -26,6 +26,11 @@ from .ui.conventions import Idempotency
 log = logging.getLogger("moolakata")
 
 
+# The room a request has beyond its file for the form around it, in MB: a tuning value no
+# requirement names (S13.7.6 names the file's limit). Read at import, so no change to it runs.
+FORM_MB = 1  # pragma: no mutate
+
+
 @dataclass
 class Server:
     """Everything a request may reach, built once at start (main.py) and kept on app.state."""
@@ -132,7 +137,8 @@ class Server:
         if self.store is None:
             return self.upload_limit
         with self.db.read(unscoped="app: import cap") as s:
-            return (settings.get(s, "importMaxMb") + 1) * 1024 * 1024
+            mb = settings.get(s, "importMaxMb")
+        return (mb + FORM_MB) * 1024 * 1024
 
     def session_user(self, token: str) -> str | None:
         """Whose live session a token is, read before an upload's body is."""
@@ -152,7 +158,7 @@ class Server:
         with self.db.read(unscoped="app: upload cap") as s:
             mb = max(settings.get(s, "importMaxMb"), settings.get(s, "receiptMaxMb"))
         # A file of the limit, with the form around it.
-        return (mb + 1) * 1024 * 1024
+        return (mb + FORM_MB) * 1024 * 1024
 
     def network_ranges(self) -> dict[str, list[str]]:
         """Settings › Network (S16.14), read for each request."""
@@ -191,7 +197,8 @@ def create_app(server: Server) -> FastAPI:
     # at Settings' size, at most 100 MB, well inside this.
     from starlette.formparsers import MultiPartParser
 
-    MultiPartParser.spool_max_size = 128 * 1024 * 1024
+    # How far above the largest upload is a tuning value no requirement names.
+    MultiPartParser.spool_max_size = 128 * 1024 * 1024  # pragma: no mutate
     app = FastAPI(
         title="MoolaKata",
         version=server.version,

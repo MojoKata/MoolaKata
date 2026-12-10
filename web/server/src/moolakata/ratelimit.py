@@ -138,8 +138,9 @@ class SignInGuard:
 
     def _sweep(self, now: float) -> None:
         # Once a window, as Window's: failures that no longer count, lockouts that have
-        # ended and the codes of pending sign-ins long expired.
-        if now - self._swept < self.WINDOW:
+        # ended and the codes of pending sign-ins long expired. How often is a cost choice no
+        # requirement names.
+        if now - self._swept < self.WINDOW:  # pragma: no mutate
             return
         self._swept = now
         for held in (self._failures, self._by_user):
@@ -229,7 +230,7 @@ class SignInGuard:
                 u.append(now)
             return self._count(address, now, threshold, lock_minutes)
 
-    def asked(self, address: str, threshold: int = 10, lock_minutes: int = 15) -> bool:
+    def asked(self, address: str, threshold: int, lock_minutes: int) -> bool:
         """A password-reset request, counted against its address alone, as a failure is
         (S13.7.5.1): it names no username to slow. True when it locks the address."""
         with self._lock:

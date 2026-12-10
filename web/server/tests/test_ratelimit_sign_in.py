@@ -40,12 +40,12 @@ def test_only_failures_inside_15_minutes_lock_an_address():
     assert [g.failed("ann", "192.0.2.1") for _ in range(5)] == [False] * 4 + [True]
 
 
-def test_ten_reset_requests_lock_the_address_for_15_minutes_by_default():
-    """S13.7.5.1: a password-reset request counts against its address as a failure does: by
-    default the tenth in 15 minutes locks it for 15 minutes, to the instant."""
+def test_ten_reset_requests_lock_the_address_for_15_minutes_as_settings_say_by_default():
+    """S13.7.5.1: a password-reset request counts against its address as a failure does: with
+    Settings' defaults the tenth in 15 minutes locks it for 15 minutes, to the instant."""
     now = [START]
     g = guard_at(now)
-    assert [g.asked("192.0.2.1") for _ in range(10)] == [False] * 9 + [True]
+    assert [g.asked("192.0.2.1", 10, 15) for _ in range(10)] == [False] * 9 + [True]
     assert g.locked("192.0.2.1") == WINDOW
     now[0] = START + WINDOW - 0.5
     assert g.locked("192.0.2.1") == 0.5

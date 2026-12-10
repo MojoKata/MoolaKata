@@ -99,7 +99,8 @@ def _probe(guard: net.Guard, address: str) -> str | None:
         return None
     try:
         with net.Client(guard, use="link") as c:
-            c.head(address, timeout=5)
+            # Five seconds for an address of its own: a wait no requirement names.
+            c.head(address, timeout=5)  # pragma: no mutate
         return None  # public
     except net.httpx.HTTPError as e:
         if not _verify_failed(e):
@@ -112,7 +113,7 @@ def _probe(guard: net.Guard, address: str) -> str | None:
     # Its own: the key, read in a handshake held to no pin, so nothing is sent.
     try:
         with net.Client(guard, use="link", pins=()) as c:
-            c.head(address, timeout=5)
+            c.head(address, timeout=5)  # pragma: no mutate
     except net.CertificateRefused as e:
         if e.fingerprint:
             return e.fingerprint

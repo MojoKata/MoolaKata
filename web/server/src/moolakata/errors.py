@@ -113,7 +113,8 @@ def refuse_all(errors: list[FieldError]) -> None:
 
 
 def new_error_id() -> str:
-    return "err_" + secrets.token_hex(6)
+    # Six random bytes tell a log's errors apart: a size no requirement names.
+    return "err_" + secrets.token_hex(6)  # pragma: no mutate
 
 
 class ProblemResponse(JSONResponse):

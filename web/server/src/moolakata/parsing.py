@@ -149,7 +149,7 @@ MAPPING_KEYS = frozenset(
 )
 
 
-def propose_csv(data: bytes, trades: bool = False, *, user: str) -> dict:
+def propose_csv(data: bytes, trades: bool, *, user: str) -> dict:
     """A CSV's headers, a sample and a guessed mapping, for the person to check; a trade
     history's columns too for an account that holds instruments."""
     out = _call("csv-propose", data, trades=trades, user=user)

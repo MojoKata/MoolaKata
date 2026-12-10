@@ -422,7 +422,8 @@ def price_points(
     if missing:
         # A read asks once for each: a portfolio's series over many accounts, all at once.
         book.update(_points(s, missing, first, last, owner))
-    return {i: book.get(i, []) for i in instrument_ids}
+    # `_points` answers every id it is asked, so the book holds each.
+    return {i: book[i] for i in instrument_ids}
 
 
 def _points(s: Session, instrument_ids: list[str], first: dt.date, last: dt.date, owner: str):

@@ -117,9 +117,12 @@ def marked(s: Session, accounts: list[str]) -> list[Awaiting]:
     return sorted(out, key=lambda a: (a.date, a.spendingId, a.splitId or ""))
 
 
-def offers(
-    s: Session, item: Awaiting, accounts: list[str], limit: int = 5
-) -> list[tuple[Transaction, Decimal]]:
+# Five deposits offered at most: a choice no requirement names (S2.9.2 names the order). Read
+# at import, so no change to it runs.
+OFFERED = 5  # pragma: no mutate
+
+
+def offers(s: Session, item: Awaiting, accounts: list[str]) -> list[tuple[Transaction, Decimal]]:
     """Deposits that may pay a mark back: money in, not a transfer, within 90 days after the
     spending, with some of it not yet pairing other spending. The amount awaited first, then
     the deposits no larger than it, then the larger ones (an expense report paying several)."""
@@ -140,4 +143,4 @@ def offers(
     free = [(t, t.amount - used.get(t.id, ZERO)) for t in rows]
     free = [(t, f) for t, f in free if f > 0]
     free.sort(key=lambda x: (x[1] != item.awaited, x[1] > item.awaited, x[0].date))
-    return free[:limit]
+    return free[:OFFERED]

@@ -1174,7 +1174,7 @@ def test_a_csv_proposal_carries_only_a_mappings_keys(monkeypatch):
     assert parsing.propose_csv(b"", trades=True, user="User_a")["mapping"] == good["mapping"]
     answer["proposal"] = {**good, "mapping": {**good["mapping"], "script": "x"}}
     with pytest.raises(parsed.ReadError):
-        parsing.propose_csv(b"", user="User_a")
+        parsing.propose_csv(b"", False, user="User_a")
 
 
 def test_the_server_can_be_made_non_dumpable():
@@ -1354,7 +1354,7 @@ def test_the_quick_worker_answering_an_error_or_nothing_is_told_as_the_reader_te
     for read in (
         lambda: parsing.as_jpeg(b"", user="User_a"),
         lambda: parsing.text_layer(b"", user="User_a"),
-        lambda: parsing.propose_csv(b"", user="User_a"),
+        lambda: parsing.propose_csv(b"", False, user="User_a"),
         lambda: parsing.read_csv(b"", {}, user="User_a"),
     ):
         with pytest.raises(parsed.ReadError, match="the file is damaged"):

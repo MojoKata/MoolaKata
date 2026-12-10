@@ -21,6 +21,10 @@ TICK_SECONDS = 15
 # The longest a task waits on a provider's limits: past it, the call ends with `Later`, so an
 # hourly window never holds a worker for most of an hour (S13.4).
 LONGEST_WAIT = 300.0
+# A wait for a provider's limit wakes at least once a minute to see whether the server stops;
+# and four runs at once: tuning values no requirement names, read at import.
+RECHECK = 60  # pragma: no mutate
+WORKERS = 4  # pragma: no mutate
 
 
 class Stopping(Exception):
@@ -166,7 +170,7 @@ class ProviderLimits:
                 return
             if wait > LONGEST_WAIT:
                 raise Later(provider, wait)
-            if stop.wait(min(wait, 60)):
+            if stop.wait(min(wait, RECHECK)):
                 raise Stopping
 
 
@@ -177,12 +181,13 @@ class Tasks:
     def __init__(
         self,
         record: RecordFn | None = None,
-        workers: int = 4,
+        workers: int = WORKERS,
         now: Callable[[], dt.datetime] = clock.now,
     ) -> None:
         self._tasks: dict[str, Task] = {}
         self._record = record
-        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="mk-task")
+        # The pool's size is tuning S13.4 doesn't name; its threads' name is read by no one.
+        self._pool = ThreadPoolExecutor(workers, "mk-task")  # pragma: no mutate
         self._stop = threading.Event()
         self._now = now
         self._started = now()
