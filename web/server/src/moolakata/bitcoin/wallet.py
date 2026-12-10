@@ -120,8 +120,11 @@ def extend(s: Session, k: WalletKey) -> int:
         mine = {
             r.idx: r.address
             for r in s.scalars(
-                select(WalletAddress).where(
-                    WalletAddress.keyId == k.id, WalletAddress.chain == chain
+                ordered(
+                    select(WalletAddress).where(
+                        WalletAddress.keyId == k.id, WalletAddress.chain == chain
+                    ),
+                    "default",
                 )
             )
         }

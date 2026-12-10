@@ -348,7 +348,9 @@ def list_activity(
         q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
         page, total = paging.query(s, ordered(q, "default"))
         names = _names(s, page)
-        avatars = dict(s.execute(select(User.id, User.avatar)).all())
+        avatars = dict(
+            s.execute(ordered(select(User.id, User.avatar), "default", model=User)).all()
+        )
         return paging.wrap(
             [
                 ActivityItem(

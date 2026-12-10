@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import clock, ids
 from .store.entities.users import AccessToken, User
+from .store.sortings import ordered
 
 PREFIX = "mkt_"
 DAYS = (30, 90, 365)
@@ -55,7 +56,12 @@ def revoke_all(s: Session, user_id: str) -> int:
 
     rows = list(
         s.scalars(
-            select(AccessToken).where(AccessToken.userId == user_id, AccessToken.deleted == false())
+            ordered(
+                select(AccessToken).where(
+                    AccessToken.userId == user_id, AccessToken.deleted == false()
+                ),
+                "default",
+            )
         )
     )
     for t in rows:

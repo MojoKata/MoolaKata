@@ -48,7 +48,7 @@ def view(s) -> SettingsView:
     sections: dict[str, list[str]] = {}
     for k, d in shown.items():
         sections.setdefault(d.section, []).append(k)
-    rows = s.scalars(select(Setting).where(Setting.deleted == false()))
+    rows = s.scalars(ordered(select(Setting).where(Setting.deleted == false()), "default"))
     return SettingsView(
         values=values,
         sections=sections,

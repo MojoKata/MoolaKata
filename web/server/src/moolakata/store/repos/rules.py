@@ -34,9 +34,12 @@ class Rules:
         self._cats = {
             c.id
             for c in s.scalars(
-                select(Category).where(
-                    Category.id.in_([r.categoryId for r in live if r.categoryId]),
-                    Category.deleted == false(),
+                ordered(
+                    select(Category).where(
+                        Category.id.in_([r.categoryId for r in live if r.categoryId]),
+                        Category.deleted == false(),
+                    ),
+                    "default",
                 )
             )
         }
@@ -94,6 +97,12 @@ class Rules:
 
         return list(
             self.s.scalars(
-                select(RuleTag.tagId).where(RuleTag.ruleId == rule_id, RuleTag.deleted == false())
+                ordered(
+                    select(RuleTag.tagId).where(
+                        RuleTag.ruleId == rule_id, RuleTag.deleted == false()
+                    ),
+                    "default",
+                    model=RuleTag,
+                )
             )
         )

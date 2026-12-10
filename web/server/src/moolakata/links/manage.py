@@ -194,10 +194,14 @@ def announce_certificate(srv) -> int:
     with srv.db.read(unscoped="links.manage: announce certificate") as s:
         ids_ = list(
             s.scalars(
-                select(Link.id).where(
-                    Link.deleted == false(),
-                    Link.state.in_(("active", "paused")),
-                    or_(Link.ownCertTold.is_(None), Link.ownCertTold != key),
+                ordered(
+                    select(Link.id).where(
+                        Link.deleted == false(),
+                        Link.state.in_(("active", "paused")),
+                        or_(Link.ownCertTold.is_(None), Link.ownCertTold != key),
+                    ),
+                    "default",
+                    model=Link,
                 )
             )
         )
@@ -433,7 +437,10 @@ def apply_directory(s, link: Link, payload: dict) -> None:
             link.householdAvatar = json.dumps(h["avatar"])
     seen = set()
     now = clock.now()
-    have = {u.remoteId: u for u in s.scalars(select(User).where(User.linkId == link.id))}
+    have = {
+        u.remoteId: u
+        for u in s.scalars(ordered(select(User).where(User.linkId == link.id), "default"))
+    }
     for r in users or []:
         rid = r["id"]
         if rid in seen:
@@ -500,7 +507,9 @@ def end_users(s, link: Link, by: str) -> None:
 
     remove_link_shares(s, link.id, by)
     now = clock.now()
-    for u in s.scalars(select(User).where(User.linkId == link.id, User.deleted == false())):
+    for u in s.scalars(
+        ordered(select(User).where(User.linkId == link.id, User.deleted == false()), "default")
+    ):
         u.mark_deleted(by, now)
 
 
@@ -952,11 +961,15 @@ def resume_due(srv) -> int:
     with srv.db.read(unscoped="links.manage: resume due") as s:
         due = list(
             s.scalars(
-                select(Link.id).where(
-                    Link.deleted == false(),
-                    Link.state == "paused",
-                    Link.pausedUntil.is_not(None),
-                    Link.pausedUntil <= clock.now(),
+                ordered(
+                    select(Link.id).where(
+                        Link.deleted == false(),
+                        Link.state == "paused",
+                        Link.pausedUntil.is_not(None),
+                        Link.pausedUntil <= clock.now(),
+                    ),
+                    "default",
+                    model=Link,
                 )
             )
         )
@@ -972,8 +985,12 @@ def exchange_all(srv, ctx=None) -> None:
     with srv.db.read(unscoped="links.manage: exchange all") as s:
         wanted = list(
             s.scalars(
-                select(Link.id).where(
-                    Link.deleted == false(), Link.state.in_(("active", "paused", "pending"))
+                ordered(
+                    select(Link.id).where(
+                        Link.deleted == false(), Link.state.in_(("active", "paused", "pending"))
+                    ),
+                    "default",
+                    model=Link,
                 )
             )
         )

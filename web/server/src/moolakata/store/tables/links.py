@@ -139,7 +139,7 @@ LinkSent = exception(
     prefix="LkSnt",
     seen=Seen.admin(),
     not_figures="what was last sent a peer",
-    sortings={"default": ("createdAt", "id")},
+    sortings={"default": ("linkId", "itemId", "path", "viewer")},
 )
 
 # A receipt a change named that hasn't reached the copy yet (S11.4): asked for again at each

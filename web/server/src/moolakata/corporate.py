@@ -14,6 +14,7 @@ from .errors import FieldError, not_of_kind, refuse_all
 from .ledger import lots
 from .store.entities.accounts import Account, Instrument, Transaction
 from .store.repos import ledger as repo
+from .store.sortings import ordered
 
 KINDS = ("split", "symbol-change", "spin-off", "merger")
 WORDS = {
@@ -152,10 +153,13 @@ def undo(s: Session, by: str, txn: Transaction) -> None:
     so the other is never deleted already."""
     others = list(
         s.scalars(
-            select(Transaction).where(
-                Transaction.transferId == txn.id,
-                Transaction.kind.in_(lots.CORPORATE),
-                Transaction.deleted == false(),
+            ordered(
+                select(Transaction).where(
+                    Transaction.transferId == txn.id,
+                    Transaction.kind.in_(lots.CORPORATE),
+                    Transaction.deleted == false(),
+                ),
+                "default",
             )
         )
     )

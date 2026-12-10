@@ -196,10 +196,13 @@ def _upcoming(s, mine: list, today: dt.date) -> list[Upcoming]:
         if not cash and a.type != "credit-card":
             continue
         txns = s.scalars(
-            select(Transaction).where(
-                Transaction.accountId == a.id,
-                Transaction.deleted == false(),
-                Transaction.date >= recurring.since(today),
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId == a.id,
+                    Transaction.deleted == false(),
+                    Transaction.date >= recurring.since(today),
+                ),
+                "default",
             )
         ).all()
         seen = [recurring.WithTransfers(t) for t in txns] if cash else txns

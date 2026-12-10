@@ -150,7 +150,10 @@ def _incoming(s, link: Link) -> list[Incoming]:
     out = []
     for it in s.scalars(ordered(select(LinkedItem).where(LinkedItem.linkId == link.id), "default")):
         ids_ = json.loads(it.viewers)
-        names = [u.displayName for u in s.scalars(select(User).where(User.id.in_(ids_)))]
+        names = [
+            u.displayName
+            for u in s.scalars(ordered(select(User).where(User.id.in_(ids_)), "default"))
+        ]
         out.append(
             Incoming(
                 kind=it.kind,

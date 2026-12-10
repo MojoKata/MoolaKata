@@ -20,6 +20,7 @@ from .store import maintenance
 from .store.entities.core import TaskRun
 from .store.entities.users import OneTimeToken
 from .store.repos import ledger
+from .store.sortings import ordered
 from .tasks import Daily, Every, Spaced, TaskContext, Tasks
 from .tasks import TaskRun as Run
 
@@ -50,7 +51,10 @@ def record_run(server: Server):
 
 def last_runs(server: Server) -> dict[str, Run]:
     with server.db.read(unscoped="runtime: last runs") as s:
-        return {r.name: Run(r.startedAt, r.finishedAt, r.error) for r in s.scalars(select(TaskRun))}
+        return {
+            r.name: Run(r.startedAt, r.finishedAt, r.error)
+            for r in s.scalars(ordered(select(TaskRun), "default"))
+        }
 
 
 def register_tasks(server: Server) -> None:
@@ -367,7 +371,11 @@ def load_copy_folders(server: Server) -> None:
 
     with server.db.read(unscoped="runtime: load copy folders") as s:
         for link_id, name in s.execute(
-            select(Link.id, Link.copyFolder).where(Link.copyFolder.is_not(None))
+            ordered(
+                select(Link.id, Link.copyFolder).where(Link.copyFolder.is_not(None)),
+                "default",
+                model=Link,
+            )
         ):
             linked.NAMES[link_id] = name
 

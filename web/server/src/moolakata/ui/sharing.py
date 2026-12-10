@@ -116,7 +116,7 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
         )
     ).all()
     members: dict[str, list[str]] = {}
-    for m in s.scalars(select(UserGroup).where(UserGroup.deleted == false())):
+    for m in s.scalars(ordered(select(UserGroup).where(UserGroup.deleted == false()), "default")):
         members.setdefault(m.groupId, []).append(m.userId)
     users = s.scalars(
         ordered(
@@ -353,8 +353,11 @@ def _told(ctx, kind: str, grantee) -> None:
         users |= {
             m.userId
             for m in ctx.s.scalars(
-                select(UserGroup).where(
-                    UserGroup.groupId == grantee.id, UserGroup.deleted == false()
+                ordered(
+                    select(UserGroup).where(
+                        UserGroup.groupId == grantee.id, UserGroup.deleted == false()
+                    ),
+                    "default",
                 )
             )
         }

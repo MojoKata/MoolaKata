@@ -438,7 +438,7 @@ def shape(s, b: Budget, held: Perms, viewer: str | None = None) -> BudgetRow:
     owner = s.get(User, b.ownerId)
     shared = len(access.holders_of(s, Budget, b.id)) - 1 if held.shareable else 0
     accts = _accounts_of(s, b, viewer)
-    rows = list(s.scalars(select(Account).where(Account.id.in_(accts))))
+    rows = list(s.scalars(ordered(select(Account).where(Account.id.in_(accts)), "default")))
     roles = plan.roles(s, b, rows, clock.today())
     if viewer is not None:
         # A role chosen by the owner may name an account the viewer can't see (S7.1.1).
@@ -513,18 +513,24 @@ def left_out(
         if not chosen:
             return []
         outs = s.scalars(
-            select(Transaction).where(
-                Transaction.accountId.in_(chosen),
-                Transaction.transferId.is_not(None),
-                Transaction.amount < 0,
-                Transaction.deleted == false(),
-                Transaction.date >= since,
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId.in_(chosen),
+                    Transaction.transferId.is_not(None),
+                    Transaction.amount < 0,
+                    Transaction.deleted == false(),
+                    Transaction.date >= since,
+                ),
+                "default",
             )
         ).all()
         counts: dict[str, int] = {}
         for o in s.scalars(
-            select(Transaction).where(
-                Transaction.id.in_([x.transferId for x in outs]), Transaction.deleted == false()
+            ordered(
+                select(Transaction).where(
+                    Transaction.id.in_([x.transferId for x in outs]), Transaction.deleted == false()
+                ),
+                "default",
             )
         ):
             a = visible.get(o.accountId)
@@ -857,7 +863,12 @@ def _line_checked(ctx, body: LineIn) -> tuple[Budget, dt.date]:
     """The budget, written by the caller, and the month, after the line's own checks."""
     b, _ = access.budget(ctx.s, ctx.caller.id, body.budgetId, "write")
     month = budgets.month_of(body.fromMonth)
-    cats = {x.id: x for x in ctx.s.scalars(select(Category).where(Category.deleted == false()))}
+    cats = {
+        x.id: x
+        for x in ctx.s.scalars(
+            ordered(select(Category).where(Category.deleted == false()), "default")
+        )
+    }
     # The owner's gift and giving plans set Gifts and Giving whoever writes the line, though
     # those plans aren't shared with them (S7.3.6, S7.1.1).
     why = "the plans a budget's owner keeps, for one who writes it"
@@ -1082,7 +1093,10 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
     month = budgets.month_of(body.month)
     if not b.moves:
         raise refuse("moves", "moves-off", "Turn on moves in the budget's settings.")
-    cats = {x.id: x for x in s.scalars(select(Category).where(Category.deleted == false()))}
+    cats = {
+        x.id: x
+        for x in s.scalars(ordered(select(Category).where(Category.deleted == false()), "default"))
+    }
     for f in ("fromCategoryId", "toCategoryId"):
         v = getattr(body, f)
         if v is not None and (v not in cats or cats[v].kind == "transfer"):
@@ -1143,7 +1157,10 @@ def in_budgets(txn_id: str, request: Request, c: Caller = Depends(caller)):
         access.account(s, c.id, t.accountId)
         tr = budgets.tree(s)
         parts = s.scalars(
-            select(Split).where(Split.transactionId == t.id, Split.deleted == false())
+            ordered(
+                select(Split).where(Split.transactionId == t.id, Split.deleted == false()),
+                "default",
+            )
         ).all()
         cats = {p.categoryId for p in parts if p.categoryId} or (
             {t.categoryId} if t.categoryId else set()
@@ -1186,7 +1203,9 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
         with _as_server(s, b) as (srv, sb):
             tr = budgets.tree(srv, sb, c.id)
             mem = budgets.members(srv, sb, c.id)
-            rows = list(srv.scalars(select(Account).where(Account.id.in_(mem.at(m)))))
+            rows = list(
+                srv.scalars(ordered(select(Account).where(Account.id.in_(mem.at(m))), "default"))
+            )
             roles = {r.accountId: r for r in plan.roles(srv, sb, rows, today)}
             held = reserves.held_in(
                 srv, mem, tr, budgets.lines(srv, sb), reserves.moves(srv, sb), m
@@ -1292,14 +1311,20 @@ def _card_month(s, a: Account, month: dt.date) -> dict:
 
     end = budgets.month_end(month)
     txns = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId == a.id,
-            Transaction.deleted == false(),
-            Transaction.date >= month,
-            Transaction.date <= end,
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == a.id,
+                Transaction.deleted == false(),
+                Transaction.date >= month,
+                Transaction.date <= end,
+            ),
+            "default",
         )
     ).all()
-    fees = {c.id for c in s.scalars(select(Category).where(Category.builtIn == "fees"))}
+    fees = {
+        c.id
+        for c in s.scalars(ordered(select(Category).where(Category.builtIn == "fees"), "default"))
+    }
     return {
         "owed": -ledger.load(s, a).balance(end),
         "paid": sum((t.amount for t in txns if t.amount > 0 and t.transferId), Decimal(0)),
@@ -1422,10 +1447,13 @@ def copy_budget(budget_id: str, body: CopyIn, request: Request, c: Caller = Depe
             )
         if body.withMoves:
             for m in s.scalars(
-                select(BudgetMove).where(
-                    BudgetMove.budgetId == src.id,
-                    BudgetMove.month == month,
-                    BudgetMove.deleted == false(),
+                ordered(
+                    select(BudgetMove).where(
+                        BudgetMove.budgetId == src.id,
+                        BudgetMove.month == month,
+                        BudgetMove.deleted == false(),
+                    ),
+                    "default",
                 )
             ):
                 if not _copies(s, m, b.method, counted):
@@ -1713,8 +1741,11 @@ def mark_reviewed(budget_id: str, body: ReviewIn, request: Request, c: Caller = 
                 for uid in access.holders_of(s, Budget, b.id)
             }
             for row in srv.scalars(
-                select(BudgetReviewViewer).where(
-                    BudgetReviewViewer.reviewId == r.id, BudgetReviewViewer.deleted == false()
+                ordered(
+                    select(BudgetReviewViewer).where(
+                        BudgetReviewViewer.reviewId == r.id, BudgetReviewViewer.deleted == false()
+                    ),
+                    "default",
                 )
             ):
                 if row.userId in figures:
@@ -1826,10 +1857,13 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
     today = clock.today()
     accts = budgets.account_ids(s, b, c.id, today)
     txns = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(accts),
-            Transaction.deleted == false(),
-            Transaction.date >= recurring.since(today),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(accts),
+                Transaction.deleted == false(),
+                Transaction.date >= recurring.since(today),
+            ),
+            "default",
         )
     ).all()
     # An entry names its account only to someone the account is shared with too; the owner's
@@ -1961,7 +1995,7 @@ def _budget_delete(ctx, b: Budget) -> None:
     # deleting the budget may not write, so it is the server's work.
     why = "a deleted budget's followers follow none (S7.12)"
     with scoping.as_server(ctx.s, why, False) as srv:
-        for u in srv.scalars(select(User).where(User.activeBudgetId == b.id)):
+        for u in srv.scalars(ordered(select(User).where(User.activeBudgetId == b.id), "default")):
             u.activeBudgetId = None
     activity.record(ctx.s, "budget.deleted", actor=ctx.caller.id, subject_kind="budget",
                     subject_id=b.id, owner=ctx.caller.id)  # fmt: skip

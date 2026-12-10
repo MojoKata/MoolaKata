@@ -10,6 +10,7 @@ from sqlalchemy import false, select
 from .. import activity, clock, ids, settings
 from ..checkpoints import checkpoint
 from ..store.entities.links import Link, LinkedItem
+from ..store.sortings import ordered
 from .copy import CopyError, folder
 
 log = logging.getLogger("moolakata.links")
@@ -17,7 +18,13 @@ log = logging.getLogger("moolakata.links")
 
 def named(s, link_id: str, user_id: str) -> bool:
     """Whether any item this link brought in names this user (S11.9.3.2)."""
-    for row in s.scalars(select(LinkedItem.viewers).where(LinkedItem.linkId == link_id)):
+    for row in s.scalars(
+        ordered(
+            select(LinkedItem.viewers).where(LinkedItem.linkId == link_id),
+            "default",
+            model=LinkedItem,
+        )
+    ):
         if user_id in json.loads(row):
             return True
     return False
@@ -114,10 +121,14 @@ def record_restart(s) -> None:
     """A restart locks every linked copy, its keys being held only in memory (S11.9.4): one
     release recorded for each copy with an access key, at the unlock after it (S11.8)."""
     keyed = s.scalars(
-        select(Link.id).where(
-            Link.deleted == false(),
-            Link.state.in_(("active", "paused")),
-            Link.copyPublicKey.is_not(None),
+        ordered(
+            select(Link.id).where(
+                Link.deleted == false(),
+                Link.state.in_(("active", "paused")),
+                Link.copyPublicKey.is_not(None),
+            ),
+            "default",
+            model=Link,
         )
     )
     for link_id in keyed:
@@ -153,7 +164,11 @@ def orphans(srv, link_id: str) -> int:
 
     def named() -> set[str]:
         with o.engine.connect() as conn:
-            kept = set(conn.execute(select(copydb.File.c.fileName)).scalars())
+            kept = set(
+                conn.execute(
+                    ordered(select(copydb.File.c.fileName), "default", model=copydb.File)
+                ).scalars()
+            )
         # Receipts delivered ahead of their change, and those fetched after it (S11.4).
         kept |= DELIVERED.names(link_id)
         with srv.db.read(unscoped="links.copies: named") as s:

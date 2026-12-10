@@ -18,6 +18,7 @@ from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, refus
 from ..projections import assumptions, bitcoin, taxtables
 from ..store.entities.projections import AssumptionSet, Projection, ShownProjection, TaxFigure
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from . import save
 from .conventions import (
     Access,
@@ -1008,7 +1009,10 @@ def _tables(s, year: int) -> TaxTables:
     rows = {
         r.key: r
         for r in s.scalars(
-            select(TaxFigure).where(TaxFigure.year == year, TaxFigure.deleted == false())
+            ordered(
+                select(TaxFigure).where(TaxFigure.year == year, TaxFigure.deleted == false()),
+                "default",
+            )
         )
     }
     return TaxTables(

@@ -10,7 +10,7 @@ from .. import ids
 from ..store.db import live
 from ..store.entities.accounts import Account, Instrument, Lot, Transaction, TransferMatch
 from ..store.repos import ledger as repo
-from ..store.sortings import sort_key
+from ..store.sortings import ordered, sort_key
 from ..store.tables import accounts as tables
 
 DAYS = 3
@@ -52,17 +52,23 @@ def propose(s: Session, owner_id: str) -> int:
     accounts = {
         a.id: a
         for a in s.scalars(
-            select(Account).where(Account.ownerId == owner_id, Account.deleted == false())
+            ordered(
+                select(Account).where(Account.ownerId == owner_id, Account.deleted == false()),
+                "default",
+            )
         )
     }
     rows = list(
         s.scalars(
-            select(Transaction).where(
-                Transaction.accountId.in_(list(accounts)),
-                Transaction.instrumentId.is_not(None),
-                Transaction.kind.in_(("transfer-in", "transfer-out")),
-                Transaction.transferId.is_(None),
-                Transaction.deleted == false(),
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId.in_(list(accounts)),
+                    Transaction.instrumentId.is_not(None),
+                    Transaction.kind.in_(("transfer-in", "transfer-out")),
+                    Transaction.transferId.is_(None),
+                    Transaction.deleted == false(),
+                ),
+                "default",
             )
         )
     )
@@ -70,8 +76,11 @@ def propose(s: Session, owner_id: str) -> int:
     rejected = {
         (m.outId, m.inId)
         for m in s.scalars(
-            select(TransferMatch).where(
-                TransferMatch.ownerId == owner_id, TransferMatch.state == "rejected"
+            ordered(
+                select(TransferMatch).where(
+                    TransferMatch.ownerId == owner_id, TransferMatch.state == "rejected"
+                ),
+                "default",
             )
         )
     }
@@ -105,10 +114,13 @@ def propose(s: Session, owner_id: str) -> int:
 def pending(s: Session, owner_id: str) -> list[TransferMatch]:
     return list(
         s.scalars(
-            select(TransferMatch).where(
-                TransferMatch.ownerId == owner_id,
-                TransferMatch.state == "proposed",
-                TransferMatch.deleted == false(),
+            ordered(
+                select(TransferMatch).where(
+                    TransferMatch.ownerId == owner_id,
+                    TransferMatch.state == "proposed",
+                    TransferMatch.deleted == false(),
+                ),
+                "default",
             )
         )
     )
@@ -122,7 +134,9 @@ def confirm(s: Session, user_id: str, m: TransferMatch) -> None:
     into = s.get(Transaction, m.inId)
     src = s.get(Account, out.accountId)
     moved = repo.load(s, src).replay().moved.get(out.id, [])
-    for lot in s.scalars(select(Lot).where(Lot.transactionId == into.id, Lot.deleted == false())):
+    for lot in s.scalars(
+        ordered(select(Lot).where(Lot.transactionId == into.id, Lot.deleted == false()), "default")
+    ):
         lot.mark_deleted(user_id)
     for lot in moved:
         s.add(

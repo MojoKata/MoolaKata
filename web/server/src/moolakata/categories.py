@@ -48,7 +48,10 @@ def loan_parts(s: Session) -> dict[str, str | None]:
     found = {
         c.builtIn: c.id
         for c in s.scalars(
-            select(Category).where(Category.builtIn.in_(keys), Category.deleted == false())
+            ordered(
+                select(Category).where(Category.builtIn.in_(keys), Category.deleted == false()),
+                "default",
+            )
         )
     }
     return {f: found.get(k) for f, k in BUDGET_PARTS.items()}
@@ -84,12 +87,17 @@ def needs_category():
 
 
 def live(s: Session) -> list[Category]:
-    return list(s.scalars(select(Category).where(Category.deleted == false())))
+    return list(s.scalars(ordered(select(Category).where(Category.deleted == false()), "default")))
 
 
 def children(s: Session, cat_id: str) -> list[Category]:
     return list(
-        s.scalars(select(Category).where(Category.parentId == cat_id, Category.deleted == false()))
+        s.scalars(
+            ordered(
+                select(Category).where(Category.parentId == cat_id, Category.deleted == false()),
+                "default",
+            )
+        )
     )
 
 
@@ -417,8 +425,11 @@ def apply(s: Session, p: Plan, actor: str) -> None:
 def _merge_plans(s: Session, gone: str, into: str, actor: str) -> None:
     """Each budget that plans `gone`: its plan for the two as one, on `into` (`merge_lines`)."""
     rows = s.scalars(
-        select(BudgetLine).where(
-            BudgetLine.categoryId.in_((gone, into)), BudgetLine.deleted == false()
+        ordered(
+            select(BudgetLine).where(
+                BudgetLine.categoryId.in_((gone, into)), BudgetLine.deleted == false()
+            ),
+            "default",
         )
     )
     by_budget: dict[str, tuple[list[BudgetLine], list[BudgetLine]]] = {}

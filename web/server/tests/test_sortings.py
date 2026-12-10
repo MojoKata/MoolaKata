@@ -373,6 +373,76 @@ def test_every_ordering_goes_through_a_declared_sorting():
     assert {"default", "oldest first", "by budget", "by key"} <= named
 
 
+# A read that keeps no order: one row, or rows gathered where order counts for nothing.
+ONE_ROW = {"first", "one", "one_or_none", "scalar", "scalar_one", "scalar_one_or_none"}
+GATHERED = {"set", "frozenset", "dict", "sum", "len", "any", "all", "max", "min", "sorted"}
+NO_ORDER = {"ordered", "order_by", "limit", "group_by", "update", "delete", "insert", "exists"}
+TOTALS = {"max", "min", "count", "sum", "total"}
+
+
+def _unordered_reads(tree) -> list[int]:
+    """The lines of each inline SELECT a session lists rows of with no sorting: neither one
+    row, nor a total, nor rows gathered into a set, a dict or a sum."""
+    parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+    out = []
+    for name, call in _calls(tree):
+        if name not in ("scalars", "execute") or not call.args:
+            continue
+        arg = call.args[0]
+        names = {n for n, _ in _calls(arg)}
+
+        if "select" not in names or names & NO_ORDER:
+            continue
+        if any(
+            isinstance(c.func, ast.Attribute) and c.func.attr in TOTALS
+            for _, c in _calls(arg)
+            if isinstance(c.func, ast.Attribute)
+            and isinstance(c.func.value, (ast.Name, ast.Attribute))
+            and ast.unparse(c.func.value).endswith("func")
+        ):
+            continue
+        up = parents.get(call)
+        if isinstance(up, ast.Attribute) and up.attr in ONE_ROW:
+            continue
+        if isinstance(up, ast.Call) and getattr(up.func, "id", None) in GATHERED:
+            continue
+        if isinstance(up, ast.comprehension) and isinstance(
+            parents.get(up), (ast.DictComp, ast.SetComp)
+        ):
+            continue
+        out.append(call.lineno)
+    return out
+
+
+def test_no_listing_leaves_its_sorting_out():
+    """§9.5: a query a session lists rows of names its sorting, whatever is done with them
+    after; reading one row, totalling rows or gathering them into a set or a dict needs none.
+    (The reading sees a SELECT written in the call; one built beforehand, CI's reversed run.)"""
+    wrong = [
+        f"{where}:{line}"
+        for where, tree in _modules()
+        if where.split("/")[0] != "dev"
+        for line in _unordered_reads(tree)
+    ]
+    assert wrong == []
+
+
+def test_the_reading_tells_a_listing_from_a_read_that_keeps_no_order():
+    code = """
+a = s.scalars(select(A).where(A.x == 1)).all()
+b = s.scalars(select(A)).first()
+c = {x.id: x for x in s.scalars(select(A))}
+d = set(s.scalars(select(A.id)))
+e = s.scalar(select(func.max(A.at)))
+f = s.scalars(ordered(select(A), "default")).all()
+g = s.execute(select(A.id, func.count(A.id)).group_by(A.id)).all()
+for x in s.scalars(select(A)):
+    pass
+h = s.execute(select(func.count()).select_from(A)).all()
+"""
+    assert sorted(_unordered_reads(ast.parse(code))) == [2, 9]
+
+
 def _none(call: ast.Call) -> bool:
     """`order_by(None)`: an order taken away."""
     first = call.args[0] if len(call.args) == 1 else None

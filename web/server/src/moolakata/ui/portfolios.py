@@ -20,6 +20,7 @@ from ..store.entities.accounts import Account
 from ..store.entities.sharing import Portfolio, PortfolioAccount
 from ..store.entities.users import User
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 from . import save
 from .conventions import (
     Access,
@@ -57,8 +58,13 @@ class PortfolioRow(Model):
 def member_ids(s, portfolio_id: str) -> list[str]:
     return list(
         s.scalars(
-            select(PortfolioAccount.accountId).where(
-                PortfolioAccount.portfolioId == portfolio_id, PortfolioAccount.deleted == false()
+            ordered(
+                select(PortfolioAccount.accountId).where(
+                    PortfolioAccount.portfolioId == portfolio_id,
+                    PortfolioAccount.deleted == false(),
+                ),
+                "default",
+                model=PortfolioAccount,
             )
         )
     )
@@ -149,7 +155,9 @@ def _check(s, user_id: str, body) -> list[FieldError]:
 def _set_members(s, p: Portfolio, wanted: list[str], by: str) -> None:
     current = {
         m.accountId: m
-        for m in s.scalars(select(PortfolioAccount).where(PortfolioAccount.portfolioId == p.id))
+        for m in s.scalars(
+            ordered(select(PortfolioAccount).where(PortfolioAccount.portfolioId == p.id), "default")
+        )
     }
     now = clock.now()
     for aid in dict.fromkeys(wanted):
@@ -486,7 +494,10 @@ def portfolio_holdings(portfolio_id: str, request: Request, c: Caller = Depends(
                 else:
                     h["basis"] += pos.costBasis
                 h["accounts"].append(a.name)
-        insts = {i.id: i for i in s.scalars(select(Instrument).where(Instrument.id.in_(by)))}
+        insts = {
+            i.id: i
+            for i in s.scalars(ordered(select(Instrument).where(Instrument.id.in_(by)), "default"))
+        }
         held = sum((h["value"] for h in by.values()), Decimal(0))
         owed = sum((p.value for p, _ in others if p.kind == "loan"), Decimal(0))
         items = sum((p.value for p, _ in others if p.kind == "item"), Decimal(0))

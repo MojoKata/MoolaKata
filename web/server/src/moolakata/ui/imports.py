@@ -416,8 +416,11 @@ def _present(s, account_id: str | None) -> Counter:
     return Counter(
         (x.date, x.amount)
         for x in s.scalars(
-            select(Transaction).where(
-                Transaction.accountId == account_id, Transaction.deleted == false()
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId == account_id, Transaction.deleted == false()
+                ),
+                "default",
             )
         )
     )
@@ -1452,7 +1455,13 @@ def list_imports(account_id: str, request: Request, c: Caller = Depends(caller))
         names = dict(
             s.execute(
                 scoping.unscoped(
-                    select(User.id, User.displayName).where(User.id.in_({i.userId for i in rows})),
+                    ordered(
+                        select(User.id, User.displayName).where(
+                            User.id.in_({i.userId for i in rows})
+                        ),
+                        "default",
+                        model=User,
+                    ),
                     "the names of an account's importers",
                 )
             ).all()

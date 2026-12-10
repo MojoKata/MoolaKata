@@ -26,6 +26,7 @@ from .. import clock, exactjson
 from ..checkpoints import checkpoint
 from ..people import one_line
 from ..store.entities.links import Link
+from ..store.sortings import ordered
 from . import copydb, sealed
 from .client import NOT_SHOWN, shown
 from .copy import folder, private, private_key
@@ -357,7 +358,11 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
     """Apply one change; returns the sealed files it leaves unnamed, to delete."""
     gone: list[str] = []
     if c.get("full"):
-        gone += list(conn.execute(select(copydb.File.c.fileName)).scalars())
+        gone += list(
+            conn.execute(
+                ordered(select(copydb.File.c.fileName), "default", model=copydb.File)
+            ).scalars()
+        )
         for t in (copydb.Doc, copydb.File, copydb.Item):
             conn.execute(delete(t))
     for item_id in c.get("removed") or []:
@@ -367,7 +372,13 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
     for n in c.get("narrowed") or []:
         # People taken off an item still shared (S11.4): hidden from them, their documents
         # gone; nothing else about it changes until the next full change.
-        had = conn.execute(select(copydb.Item.c.viewers).where(copydb.Item.c.id == n["id"]))
+        had = conn.execute(
+            ordered(
+                select(copydb.Item.c.viewers).where(copydb.Item.c.id == n["id"]),
+                "default",
+                model=copydb.Item,
+            )
+        )
         for (viewers,) in had.all():
             left = [v for v in json.loads(viewers) if v not in n["viewers"]]
             conn.execute(
@@ -426,14 +437,26 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
         )
     for fid in c.get("filesRemoved") or []:
         gone += list(
-            conn.execute(select(copydb.File.c.fileName).where(copydb.File.c.id == fid)).scalars()
+            conn.execute(
+                ordered(
+                    select(copydb.File.c.fileName).where(copydb.File.c.id == fid),
+                    "default",
+                    model=copydb.File,
+                )
+            ).scalars()
         )
         conn.execute(delete(copydb.File).where(copydb.File.c.id == fid))
     for f in c.get("files") or []:
         if f["id"] not in names:
             # Not arrived (S11.4): its row waits for the file, which is asked for again at each
             # exchange; one already here stays as it is.
-            had = conn.execute(select(copydb.File.c.id).where(copydb.File.c.id == f["id"]))
+            had = conn.execute(
+                ordered(
+                    select(copydb.File.c.id).where(copydb.File.c.id == f["id"]),
+                    "default",
+                    model=copydb.File,
+                )
+            )
             if had.first() is None:
                 conn.execute(
                     copydb.File.insert(),
@@ -451,7 +474,11 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
             continue
         gone += list(
             conn.execute(
-                select(copydb.File.c.fileName).where(copydb.File.c.id == f["id"])
+                ordered(
+                    select(copydb.File.c.fileName).where(copydb.File.c.id == f["id"]),
+                    "default",
+                    model=copydb.File,
+                )
             ).scalars()
         )
         conn.execute(

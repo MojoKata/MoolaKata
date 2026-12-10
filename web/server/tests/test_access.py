@@ -641,7 +641,7 @@ def test_need_answers_404_unread_and_403_without_the_permission(household):
         with pytest.raises(Problem) as e:
             access.need(s, Account, n["unshared"], n["john"])
         assert e.value.status == 404
-        listed = access.listing(s, Account, n["john"], order_by=Account.name)
+        listed = access.listing(s, Account, n["john"], sorting="default")
         assert {a.id for a, _ in listed} == {k[0] for k in rows(s, "Account") if k[1] == n["john"]}
     with srv.db.read(unscoped="test: holders") as s:
         held = access.holders_of(s, Account, shared.id)

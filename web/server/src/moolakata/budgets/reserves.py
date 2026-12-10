@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.budgets import Budget, BudgetLine, BudgetMove
+from ..store.sortings import ordered
 from . import (
     ZERO,
     Members,
@@ -34,7 +35,12 @@ MoveKey = tuple[dt.date, str]  # (month, category id)
 def moves(s: Session, b: Budget) -> list[BudgetMove]:
     return list(
         s.scalars(
-            select(BudgetMove).where(BudgetMove.budgetId == b.id, BudgetMove.deleted == false())
+            ordered(
+                select(BudgetMove).where(
+                    BudgetMove.budgetId == b.id, BudgetMove.deleted == false()
+                ),
+                "default",
+            )
         )
     )
 
@@ -273,11 +279,14 @@ def held_in(
         since = min(r.began for r in rs)
         cats = {r.categoryId for r in rs}
         txns = s.scalars(
-            select(Transaction).where(
-                Transaction.accountId == aid,
-                Transaction.deleted == false(),
-                Transaction.date >= since,
-                Transaction.date <= end,
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId == aid,
+                    Transaction.deleted == false(),
+                    Transaction.date >= since,
+                    Transaction.date <= end,
+                ),
+                "default",
             )
         ).all()
         others = {
@@ -355,8 +364,11 @@ def _parts(s: Session, ids: list[str]) -> dict[str, list[tuple[str | None, Decim
     out: dict[str, list[tuple[str | None, Decimal]]] = defaultdict(list)
     for chunk in range(0, len(ids), 500):
         for sp in s.scalars(
-            select(Split).where(
-                Split.transactionId.in_(ids[chunk : chunk + 500]), Split.deleted == false()
+            ordered(
+                select(Split).where(
+                    Split.transactionId.in_(ids[chunk : chunk + 500]), Split.deleted == false()
+                ),
+                "default",
             )
         ):
             out[sp.transactionId].append((sp.categoryId, sp.amount))

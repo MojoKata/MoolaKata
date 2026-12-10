@@ -10,6 +10,7 @@ from ..errors import FieldError, Problem, refuse, refuse_all
 from ..ledger import rules as match
 from ..store.entities.accounts import Account, Category, Rule, Transaction
 from ..store.repos import rules as repo
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -57,7 +58,7 @@ class Applied(Model):
 
 
 def _paths(s) -> dict[str, tuple[str, bool]]:
-    cats = list(s.scalars(select(Category)))
+    cats = list(s.scalars(ordered(select(Category), "default")))
     by = {c.id: c for c in cats}
     return {
         c.id: (f"{by[c.parentId].name} › {c.name}" if c.parentId in by else c.name, c.deleted)
@@ -98,12 +99,15 @@ def _uncategorised(s, user_id: str) -> list[Transaction]:
         return []
     return list(
         s.scalars(
-            select(Transaction).where(
-                Transaction.accountId.in_(ids_),
-                Transaction.deleted == false(),
-                Transaction.categoryId.is_(None),
-                Transaction.instrumentId.is_(None),
-                Transaction.transferId.is_(None),
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId.in_(ids_),
+                    Transaction.deleted == false(),
+                    Transaction.categoryId.is_(None),
+                    Transaction.instrumentId.is_(None),
+                    Transaction.transferId.is_(None),
+                ),
+                "default",
             )
         )
     )

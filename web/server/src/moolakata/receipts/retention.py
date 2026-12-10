@@ -96,7 +96,7 @@ class Context:
     def __init__(self, s: Session, today: dt.date | None = None):
         self.s = s
         self.today = today or clock.today()
-        self.cats = {c.id: c for c in s.scalars(select(Category))}
+        self.cats = {c.id: c for c in s.scalars(ordered(select(Category), "default"))}
         self.statements = settings.get(s, "keepStatementsYears")
         self._lot_ends: dict[str, dict[str, dt.date | None]] = {}
 
@@ -149,14 +149,19 @@ def _transaction(ctx: Context, t: Transaction | None) -> tuple[dt.date | None, i
     if t is None:
         return dt.date.min, None, ""
     end: dt.date | None = t.date
-    for lot in ctx.s.scalars(select(Lot).where(Lot.transactionId == t.id)):
+    for lot in ctx.s.scalars(ordered(select(Lot).where(Lot.transactionId == t.id), "default")):
         lot_end = ctx.lot_ends(t.accountId).get(lot.id, t.date)
         end = None if lot_end is None or end is None else max(end, lot_end)
     end = _deleted(ctx.s, t, end)
     if t.transferId is not None or t.kind.startswith("transfer"):
         return end, None, ""
     splits = list(
-        ctx.s.scalars(select(Split).where(Split.transactionId == t.id, Split.deleted == false()))
+        ctx.s.scalars(
+            ordered(
+                select(Split).where(Split.transactionId == t.id, Split.deleted == false()),
+                "default",
+            )
+        )
     )
     parts = [(x.categoryId, x.amount) for x in splits] if splits else [(t.categoryId, t.amount)]
     found = [(ctx.years(c), abs(amount)) for c, amount in parts]
@@ -215,7 +220,12 @@ def retention(ctx: Context, r: Receipt, ignore_keep: bool = False) -> Retention:
         return Retention("forever")
     links = list(
         ctx.s.scalars(
-            select(ReceiptLink).where(ReceiptLink.receiptId == r.id, ReceiptLink.deleted == false())
+            ordered(
+                select(ReceiptLink).where(
+                    ReceiptLink.receiptId == r.id, ReceiptLink.deleted == false()
+                ),
+                "default",
+            )
         )
     )
     if not links:
@@ -298,7 +308,7 @@ def storage(s: Session, receipts_dir: Path, today: dt.date | None = None) -> Sto
     seen_files: set[str] = set()
     pruned = select(sa.func.count()).select_from(Receipt).where(Receipt.filePrunedAt.is_not(None))
     out.pruned = s.scalar(pruned) or 0
-    for r in s.scalars(select(Receipt).where(Receipt.deleted == false())):
+    for r in s.scalars(ordered(select(Receipt).where(Receipt.deleted == false()), "default")):
         rt = retention(ctx, r)
         if rt.state == "pruned":
             continue
@@ -334,7 +344,10 @@ SWEPT = (".mkr", ".tmp")
 
 def _named(s: Session) -> set[str]:
     """The files' names receipt rows give, deleted rows included (S9.7)."""
-    return {f"{fid}.mkr" for (fid,) in s.execute(select(Receipt.fileId))}
+    return {
+        f"{fid}.mkr"
+        for (fid,) in s.execute(ordered(select(Receipt.fileId), "default", model=Receipt))
+    }
 
 
 def orphan_files(s: Session, receipts_dir: Path) -> list[Path]:
@@ -378,7 +391,7 @@ def prunable(
     the deleted receipts whose file no live one needs."""
     ctx = Context(s, today)
     out = []
-    for r in s.scalars(select(Receipt).where(Receipt.deleted == false())):
+    for r in s.scalars(ordered(select(Receipt).where(Receipt.deleted == false()), "default")):
         rt = retention(ctx, r)
         if rt.state == "expired" and (categories is None or rt.category in categories):
             out.append(r)
@@ -401,7 +414,10 @@ def mark_pruned(s: Session, rows: list[Receipt], by: str) -> set[str]:
         # Every receipt naming the file goes with it, deleted ones included, so none is left
         # counted as a deleted receipt's file that is gone (S14.10.4).
         for other in s.scalars(
-            select(Receipt).where(Receipt.fileId == file_id, Receipt.filePrunedAt.is_(None))
+            ordered(
+                select(Receipt).where(Receipt.fileId == file_id, Receipt.filePrunedAt.is_(None)),
+                "default",
+            )
         ):
             other.filePrunedAt, other.filePrunedById, other.thumbnail = now, by, None
         out.add(file_id)

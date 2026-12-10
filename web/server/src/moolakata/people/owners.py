@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..store import scoping
 from ..store.entities.users import User
+from ..store.sortings import ordered
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,9 @@ def of(s: Session, user_ids: set[str]) -> dict[str, Owner]:
     with scoping.as_server(s, why, expire=False) as srv:  # pragma: no mutate
         return {
             u.id: Owner(u.displayName, u.avatar, u.active)
-            for u in srv.scalars(select(User).where(User.id.in_(list(user_ids))))
+            for u in srv.scalars(
+                ordered(select(User).where(User.id.in_(list(user_ids))), "default")
+            )
         }
 
 

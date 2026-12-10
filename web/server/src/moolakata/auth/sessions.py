@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session as Db
 
 from .. import clock, settings
 from ..store.entities.users import Session
+from ..store.sortings import ordered
 from .tokens import digest, new_token
 
 COOKIE = "mk_session"
@@ -82,7 +83,13 @@ def end(s: Db, token_hash: str) -> None:
 
 
 def end_all(s: Db, user_id: str) -> list[str]:
-    hashes = list(s.scalars(select(Session.tokenHash).where(Session.userId == user_id)))
+    hashes = list(
+        s.scalars(
+            ordered(
+                select(Session.tokenHash).where(Session.userId == user_id), "default", model=Session
+            )
+        )
+    )
     s.execute(delete(Session).where(Session.userId == user_id))
     return hashes
 

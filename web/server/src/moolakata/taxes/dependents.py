@@ -71,8 +71,12 @@ def of_book(s: Session, book: TaxBook) -> list[TaxBookDependent]:
 def account_ids(s: Session, d: TaxBookDependent) -> list[str]:
     return list(
         s.scalars(
-            select(TaxDependentAccount.accountId).where(
-                TaxDependentAccount.dependentId == d.id, TaxDependentAccount.deleted == false()
+            ordered(
+                select(TaxDependentAccount.accountId).where(
+                    TaxDependentAccount.dependentId == d.id, TaxDependentAccount.deleted == false()
+                ),
+                "default",
+                model=TaxDependentAccount,
             )
         )
     )
@@ -84,7 +88,10 @@ def set_accounts(
     rows = {
         r.accountId: r
         for r in s.scalars(
-            select(TaxDependentAccount).where(TaxDependentAccount.dependentId == d.id)
+            ordered(
+                select(TaxDependentAccount).where(TaxDependentAccount.dependentId == d.id),
+                "default",
+            )
         )
     }
     for acct, r in rows.items():
@@ -100,8 +107,12 @@ def set_accounts(
 
 def filer_people(s: Session, book: TaxBook) -> list[str]:
     who = s.scalars(
-        select(TaxBookFiler.userId).where(
-            TaxBookFiler.bookId == book.id, TaxBookFiler.deleted == false()
+        ordered(
+            select(TaxBookFiler.userId).where(
+                TaxBookFiler.bookId == book.id, TaxBookFiler.deleted == false()
+            ),
+            "default",
+            model=TaxBookFiler,
         )
     )
     # Every user has their person, never kept private: the whole household sees it (S10.10.2).
@@ -173,8 +184,11 @@ def is_descendant(s: Session, book: TaxBook, person_id: str) -> bool:
 def _same_year_books(s: Session, book: TaxBook) -> list[TaxBook]:
     return list(
         s.scalars(
-            select(TaxBook).where(
-                TaxBook.year == book.year, TaxBook.deleted == false(), TaxBook.id != book.id
+            ordered(
+                select(TaxBook).where(
+                    TaxBook.year == book.year, TaxBook.deleted == false(), TaxBook.id != book.id
+                ),
+                "default",
             )
         )
     )
@@ -279,13 +293,16 @@ def unearned(s: Session, accounts: list[Account], year: int, gains: Decimal) -> 
     ids = [a.id for a in accounts]
     if ids:
         for t in s.scalars(
-            select(Transaction).where(
-                Transaction.accountId.in_(ids),
-                Transaction.deleted == false(),
-                # A reinvestment's income is its income row; the buy carries none (S2.5).
-                Transaction.kind.in_(("interest", "dividend", "capital-gain")),
-                Transaction.date >= first,
-                Transaction.date <= last,
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId.in_(ids),
+                    Transaction.deleted == false(),
+                    # A reinvestment's income is its income row; the buy carries none (S2.5).
+                    Transaction.kind.in_(("interest", "dividend", "capital-gain")),
+                    Transaction.date >= first,
+                    Transaction.date <= last,
+                ),
+                "default",
             )
         ):
             if not (t.kind == "dividend" and t.dividendType == "return-of-capital"):

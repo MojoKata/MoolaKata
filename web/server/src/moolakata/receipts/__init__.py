@@ -279,8 +279,11 @@ def whole(server, r: Receipt) -> bytes:
 def links(s: Session, receipt_id: str) -> list[ReceiptLink]:
     return list(
         s.scalars(
-            select(ReceiptLink).where(
-                ReceiptLink.receiptId == receipt_id, ReceiptLink.deleted == false()
+            ordered(
+                select(ReceiptLink).where(
+                    ReceiptLink.receiptId == receipt_id, ReceiptLink.deleted == false()
+                ),
+                "default",
             )
         )
     )
@@ -291,8 +294,11 @@ def on_tax_documents(s: Session, receipt_id: str) -> list:
 
     return list(
         s.scalars(
-            select(TaxDocument).where(
-                TaxDocument.receiptId == receipt_id, TaxDocument.deleted == false()
+            ordered(
+                select(TaxDocument).where(
+                    TaxDocument.receiptId == receipt_id, TaxDocument.deleted == false()
+                ),
+                "default",
             )
         )
     )
@@ -537,13 +543,16 @@ def receipts_of(s: Session, transaction_ids: list[str]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for chunk in range(0, len(transaction_ids), 500):
         for ln in s.scalars(
-            select(ReceiptLink)
-            .join(Receipt, Receipt.id == ReceiptLink.receiptId)
-            .where(
-                ReceiptLink.kind == "transaction",
-                ReceiptLink.itemId.in_(transaction_ids[chunk : chunk + 500]),
-                ReceiptLink.deleted == false(),
-                Receipt.deleted == false(),
+            ordered(
+                select(ReceiptLink)
+                .join(Receipt, Receipt.id == ReceiptLink.receiptId)
+                .where(
+                    ReceiptLink.kind == "transaction",
+                    ReceiptLink.itemId.in_(transaction_ids[chunk : chunk + 500]),
+                    ReceiptLink.deleted == false(),
+                    Receipt.deleted == false(),
+                ),
+                "default",
             )
         ):
             out.setdefault(ln.itemId, []).append(ln.receiptId)
@@ -574,11 +583,14 @@ def matches(s: Session, user_id: str, r: Receipt, limit: int = 3) -> list[Match]
     if not by_id:
         return []
     rows = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(list(by_id)),
-            Transaction.deleted == false(),
-            Transaction.date >= day - dt.timedelta(days=MATCH_DAYS),
-            Transaction.date <= day + dt.timedelta(days=MATCH_DAYS),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(list(by_id)),
+                Transaction.deleted == false(),
+                Transaction.date >= day - dt.timedelta(days=MATCH_DAYS),
+                Transaction.date <= day + dt.timedelta(days=MATCH_DAYS),
+            ),
+            "default",
         )
     ).all()
     linked = {ln.itemId for ln in links(s, r.id)}

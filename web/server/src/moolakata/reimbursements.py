@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from .store.entities.accounts import Reimbursement, Split, Transaction
-from .store.sortings import sort_key
+from .store.sortings import ordered, sort_key
 
 ZERO = Decimal(0)
 WINDOW = dt.timedelta(days=90)  # a payback arrives within this after the spending
@@ -21,8 +21,11 @@ def _sums(s: Session, column, ids: list[str]) -> dict[str, Decimal]:
     out: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for chunk in range(0, len(ids), 500):
         for r in s.scalars(
-            select(Reimbursement).where(
-                column.in_(ids[chunk : chunk + 500]), Reimbursement.deleted == false()
+            ordered(
+                select(Reimbursement).where(
+                    column.in_(ids[chunk : chunk + 500]), Reimbursement.deleted == false()
+                ),
+                "default",
             )
         ):
             out[getattr(r, column.key)] += r.amount
@@ -62,26 +65,35 @@ def marked(s: Session, accounts: list[str]) -> list[Awaiting]:
         return []
     out: list[Awaiting] = []
     txns = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(accounts),
-            Transaction.deleted == false(),
-            Transaction.reimbursable.is_not(None),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(accounts),
+                Transaction.deleted == false(),
+                Transaction.reimbursable.is_not(None),
+            ),
+            "default",
         )
     ).all()
     split_rows = s.execute(
-        select(Split, Transaction)
-        .join(Transaction, Transaction.id == Split.transactionId)
-        .where(
-            Transaction.accountId.in_(accounts),
-            Transaction.deleted == false(),
-            Split.deleted == false(),
-            Split.reimbursable.is_not(None),
+        ordered(
+            select(Split, Transaction)
+            .join(Transaction, Transaction.id == Split.transactionId)
+            .where(
+                Transaction.accountId.in_(accounts),
+                Transaction.deleted == false(),
+                Split.deleted == false(),
+                Split.reimbursable.is_not(None),
+            ),
+            "default",
         )
     ).all()
     pairs = s.scalars(
-        select(Reimbursement).where(
-            Reimbursement.spendingId.in_([t.id for t in txns] + [t.id for _, t in split_rows]),
-            Reimbursement.deleted == false(),
+        ordered(
+            select(Reimbursement).where(
+                Reimbursement.spendingId.in_([t.id for t in txns] + [t.id for _, t in split_rows]),
+                Reimbursement.deleted == false(),
+            ),
+            "default",
         )
     ).all()
     paid: dict[tuple[str, str | None], Decimal] = defaultdict(lambda: ZERO)
@@ -130,14 +142,17 @@ def offers(s: Session, item: Awaiting, accounts: list[str]) -> list[tuple[Transa
     if item.awaited <= 0 or not accounts:
         return []
     rows = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(accounts),
-            Transaction.deleted == false(),
-            Transaction.transferId.is_(None),
-            Transaction.amount > 0,
-            Transaction.instrumentId.is_(None),
-            Transaction.date >= item.date,
-            Transaction.date <= item.date + WINDOW,
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(accounts),
+                Transaction.deleted == false(),
+                Transaction.transferId.is_(None),
+                Transaction.amount > 0,
+                Transaction.instrumentId.is_(None),
+                Transaction.date >= item.date,
+                Transaction.date <= item.date + WINDOW,
+            ),
+            "default",
         )
     ).all()
     used = paired_out(s, [t.id for t in rows])

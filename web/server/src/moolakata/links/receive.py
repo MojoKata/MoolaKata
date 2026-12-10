@@ -171,16 +171,22 @@ def _take_removals(srv, link_id: str, change: dict) -> None:
     with srv.db.tx(unscoped="links.receive: take removals") as s:
         rows = list(
             s.scalars(
-                select(LinkedItem).where(
-                    LinkedItem.linkId == link_id, LinkedItem.remoteId.in_(change["removed"])
+                ordered(
+                    select(LinkedItem).where(
+                        LinkedItem.linkId == link_id, LinkedItem.remoteId.in_(change["removed"])
+                    ),
+                    "default",
                 )
             )
         )
         for row in rows:
             s.delete(row)
         for row in s.scalars(
-            select(LinkedItem).where(
-                LinkedItem.linkId == link_id, LinkedItem.remoteId.in_(list(narrowed))
+            ordered(
+                select(LinkedItem).where(
+                    LinkedItem.linkId == link_id, LinkedItem.remoteId.in_(list(narrowed))
+                ),
+                "default",
             )
         ):
             had = json.loads(row.viewers or "[]")
@@ -218,8 +224,12 @@ def shares_of(s, link_id: str, change: dict, here: bool) -> list[str]:
     server's users (a change taken); else the peer's (a change sent)."""
     key = User.id if here else User.remoteId
     rows = s.execute(
-        select(key, User.displayName).where(
-            User.linkId.is_(None) if here else User.linkId == link_id
+        ordered(
+            select(key, User.displayName).where(
+                User.linkId.is_(None) if here else User.linkId == link_id
+            ),
+            "default",
+            model=User,
         )
     )
     names = dict(rows.all())
@@ -340,7 +350,12 @@ def place_arrived(srv, link_id: str) -> None:
     with srv.db.read(unscoped="links.receive: place arrived") as s:
         rows = list(
             s.scalars(
-                select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileName.is_not(None))
+                ordered(
+                    select(LinkFile).where(
+                        LinkFile.linkId == link_id, LinkFile.fileName.is_not(None)
+                    ),
+                    "default",
+                )
             )
         )
     if not rows:

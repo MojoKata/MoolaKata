@@ -103,7 +103,10 @@ def pair_code(srv, by: str) -> tuple[Connector, str]:
         own = keys.private_key(s, srv.keys.secrets, by)
         fp = keys.fingerprint(keys.raw_public(own.public_key()))
         for old in s.scalars(
-            select(Connector).where(Connector.deleted == false(), Connector.state == "pairing")
+            ordered(
+                select(Connector).where(Connector.deleted == false(), Connector.state == "pairing"),
+                "default",
+            )
         ):
             old.state = "ended"
             old.endedAt = clock.now()
@@ -129,13 +132,18 @@ def _end(s, row: Connector, by: str, reason: str, via: str | None = None) -> Non
     row.endedAt = clock.now()
     row.endedById = by
     for c in s.scalars(
-        select(Connection).where(Connection.connectorId == row.id, Connection.deleted == false())
+        ordered(
+            select(Connection).where(
+                Connection.connectorId == row.id, Connection.deleted == false()
+            ),
+            "default",
+        )
     ):
         c.state = "removed"
         c.removedAt = clock.now()
         c.sealedCredential = None
         c.sealedAt = None
-        for a in s.scalars(select(Account).where(Account.connectionId == c.id)):
+        for a in s.scalars(ordered(select(Account).where(Account.connectionId == c.id), "default")):
             a.connectionId = None
             a.syncAccount = None
     activity.record(s, f"connector.{reason}", actor=by, via=via, for_admins=True)
@@ -221,7 +229,10 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
         if row is None or row.codeExpiresAt is None or row.codeExpiresAt < now:
             return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
         for old in s.scalars(
-            select(Connector).where(Connector.deleted == false(), Connector.state == "paired")
+            ordered(
+                select(Connector).where(Connector.deleted == false(), Connector.state == "paired"),
+                "default",
+            )
         ):
             _end(s, old, row.pairedById, "replaced")
         row.state = "paired"
@@ -290,8 +301,11 @@ def unpair(srv, by: str | None, reason: str = "unpaired") -> bool:
     with srv.db.tx(unscoped="connector.manage: unpair") as s:
         rows = list(
             s.scalars(
-                select(Connector).where(
-                    Connector.deleted == false(), Connector.state.in_(("paired", "pairing"))
+                ordered(
+                    select(Connector).where(
+                        Connector.deleted == false(), Connector.state.in_(("paired", "pairing"))
+                    ),
+                    "default",
                 )
             )
         )
@@ -324,7 +338,10 @@ STATES = ("new", "ok", "needs-sign-in", "failing")
 def _accounts_of(s, c: Connection) -> list[dict]:
     out = []
     for a in s.scalars(
-        select(Account).where(Account.connectionId == c.id, Account.deleted == false())
+        ordered(
+            select(Account).where(Account.connectionId == c.id, Account.deleted == false()),
+            "default",
+        )
     ):
         out.append(
             {"id": a.id, "syncAccount": a.syncAccount, "formats": ["ofx", "csv", "statement"]}
@@ -354,7 +371,10 @@ def apply_report(
         # answer while the pairing lasts: how the connector learns to delete its credentials,
         # however long it was locked.
         mine = {
-            c.id: c for c in s.scalars(select(Connection).where(Connection.connectorId == row.id))
+            c.id: c
+            for c in s.scalars(
+                ordered(select(Connection).where(Connection.connectorId == row.id), "default")
+            )
         }
         reps = body.get("connections")
         for rep in reps if isinstance(reps, list) else []:

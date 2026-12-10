@@ -17,6 +17,7 @@ from ..errors import FieldError, Problem, refuse, refuse_all
 from ..mail import Email, Mailer, base_url, link
 from ..store import scoping
 from ..store.entities.users import Group, OneTimeToken, User, UserGroup
+from ..store.sortings import ordered
 from . import passwords, sessions
 from .tokens import digest, new_token
 
@@ -54,10 +55,16 @@ def admins_group(s: Db) -> Group:
 def group_ids(s: Db, user_id: str) -> list[str]:
     return list(
         s.scalars(
-            select(UserGroup.groupId)
-            .join(Group, Group.id == UserGroup.groupId)
-            .where(
-                UserGroup.userId == user_id, UserGroup.deleted == false(), Group.deleted == false()
+            ordered(
+                select(UserGroup.groupId)
+                .join(Group, Group.id == UserGroup.groupId)
+                .where(
+                    UserGroup.userId == user_id,
+                    UserGroup.deleted == false(),
+                    Group.deleted == false(),
+                ),
+                "default",
+                model=UserGroup,
             )
         )
     )
@@ -89,14 +96,18 @@ def admin_ids(s: Db) -> list[str]:
     g = admins_group(s)
     return list(
         s.scalars(
-            select(User.id)
-            .join(UserGroup, UserGroup.userId == User.id)
-            .where(
-                UserGroup.groupId == g.id,
-                UserGroup.deleted == false(),
-                User.active,
-                User.deleted == false(),
-                User.linkId.is_(None),
+            ordered(
+                select(User.id)
+                .join(UserGroup, UserGroup.userId == User.id)
+                .where(
+                    UserGroup.groupId == g.id,
+                    UserGroup.deleted == false(),
+                    User.active,
+                    User.deleted == false(),
+                    User.linkId.is_(None),
+                ),
+                "default",
+                model=User,
             )
         )
     )
@@ -354,7 +365,9 @@ def invite(
     )
     if sex not in people.SEXES:
         errors.append(FieldError("sex", "sex-invalid", "Female or male."))
-    known = {g.id for g in s.scalars(select(Group).where(Group.deleted == false()))}
+    known = {
+        g.id for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
+    }
     if any(g not in known for g in groups):
         errors.append(FieldError("groupIds", "group-unknown", "Choose existing groups."))
     refuse_all(errors)
@@ -747,8 +760,12 @@ def update_user(
 def members(s: Db, group_id: str) -> list[str]:
     return list(
         s.scalars(
-            select(UserGroup.userId).where(
-                UserGroup.groupId == group_id, UserGroup.deleted == false()
+            ordered(
+                select(UserGroup.userId).where(
+                    UserGroup.groupId == group_id, UserGroup.deleted == false()
+                ),
+                "default",
+                model=UserGroup,
             )
         )
     )
@@ -813,12 +830,20 @@ def set_members(s: Db, by: User, g: Group, member_ids: list[str], record: bool =
     users = {
         u.id: u
         for u in s.scalars(
-            select(User).where(User.id.in_(wanted), User.deleted == false(), User.linkId.is_(None))
+            ordered(
+                select(User).where(
+                    User.id.in_(wanted), User.deleted == false(), User.linkId.is_(None)
+                ),
+                "default",
+            )
         )
     }
     if set(users) != wanted:
         raise refuse("memberIds", "user-unknown", "Choose existing users.")
-    current = {m.userId: m for m in s.scalars(select(UserGroup).where(UserGroup.groupId == g.id))}
+    current = {
+        m.userId: m
+        for m in s.scalars(ordered(select(UserGroup).where(UserGroup.groupId == g.id), "default"))
+    }
     added = [u for u in wanted if u not in current or current[u].deleted]
     removed = [u for u, m in current.items() if u not in wanted and not m.deleted]
     if g.builtIn == "admins" and removed:
@@ -853,7 +878,10 @@ def set_members(s: Db, by: User, g: Group, member_ids: list[str], record: bool =
 
 def set_user_groups(s: Db, by: User, user: User, group_ids_wanted: list[str]) -> None:
     """Set one user's groups from the user's side (Users and Groups)."""
-    groups = {g.id: g for g in s.scalars(select(Group).where(Group.deleted == false()))}
+    groups = {
+        g.id: g
+        for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
+    }
     if any(g not in groups for g in group_ids_wanted):
         raise refuse("groupIds", "group-unknown", "Choose existing groups.")
     have = set(group_ids(s, user.id))

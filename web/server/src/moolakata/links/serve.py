@@ -78,7 +78,12 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
         people = {
             u.id: u
             for u in s.scalars(
-                select(User).where(User.linkId == link_id, User.deleted == false(), User.active)
+                ordered(
+                    select(User).where(
+                        User.linkId == link_id, User.deleted == false(), User.active
+                    ),
+                    "default",
+                )
             )
         }
         out: dict[str, Item] = {}
@@ -343,8 +348,12 @@ def receipt_files(srv, account_id: str) -> list[dict]:
     with srv.db.read(unscoped="links.serve: receipt files") as s:
         txns = list(
             s.scalars(
-                select(Transaction.id).where(
-                    Transaction.accountId == account_id, Transaction.deleted == false()
+                ordered(
+                    select(Transaction.id).where(
+                        Transaction.accountId == account_id, Transaction.deleted == false()
+                    ),
+                    "default",
+                    model=Transaction,
                 )
             )
         )
@@ -395,10 +404,13 @@ def document_files(srv, book_id: str) -> list[dict]:
     with srv.db.read(unscoped="links.serve: tax document files") as s:
         out = {}
         for d in s.scalars(
-            select(TaxDocument).where(
-                TaxDocument.bookId == book_id,
-                TaxDocument.deleted == false(),
-                TaxDocument.receiptId.is_not(None),
+            ordered(
+                select(TaxDocument).where(
+                    TaxDocument.bookId == book_id,
+                    TaxDocument.deleted == false(),
+                    TaxDocument.receiptId.is_not(None),
+                ),
+                "default",
             )
         ):
             r = s.get(Receipt, d.receiptId)
@@ -450,7 +462,9 @@ def change_for(srv, link_id: str, have: int, full: bool) -> list[dict]:
         full = full or have != link.sentSeq
         sent = {
             (r.itemId, r.path, r.viewer): r.hash
-            for r in s.scalars(select(LinkSent).where(LinkSent.linkId == link_id))
+            for r in s.scalars(
+                ordered(select(LinkSent).where(LinkSent.linkId == link_id), "default")
+            )
         }
         if full:
             sent = {}
@@ -524,7 +538,9 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
     items, _ = shared_items(srv, link_id)
     with srv.db.tx(unscoped="links.serve: removals for") as s:
         link = s.get(Link, link_id)
-        rows = list(s.scalars(select(LinkSent).where(LinkSent.linkId == link_id)))
+        rows = list(
+            s.scalars(ordered(select(LinkSent).where(LinkSent.linkId == link_id), "default"))
+        )
         # A row's viewer is one the peer's person it was worked out for; "" is an item's file.
         lost = [
             r

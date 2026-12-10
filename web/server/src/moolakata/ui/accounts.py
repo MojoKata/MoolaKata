@@ -439,7 +439,12 @@ def _options_risk(s, a, ledger) -> dict:
 
 def imports_of(s, account_id: str) -> list[Import]:
     return list(
-        s.scalars(select(Import).where(Import.accountId == account_id, Import.deleted == false()))
+        s.scalars(
+            ordered(
+                select(Import).where(Import.accountId == account_id, Import.deleted == false()),
+                "default",
+            )
+        )
     )
 
 
@@ -658,7 +663,12 @@ def account_holdings(account_id: str, request: Request, c: Caller = Depends(call
         insts = {
             i.id: i
             for i in s.scalars(
-                select(Instrument).where(Instrument.id.in_([p.instrumentId for p in positions]))
+                ordered(
+                    select(Instrument).where(
+                        Instrument.id.in_([p.instrumentId for p in positions])
+                    ),
+                    "default",
+                )
             )
         }
         rows = []
@@ -716,11 +726,14 @@ def _reconciliation_row(s, r: Reconciliation) -> ReconciliationRow:
         (
             t.amount
             for t in s.scalars(
-                select(Transaction).where(
-                    Transaction.accountId == r.accountId,
-                    Transaction.deleted == false(),
-                    Transaction.date <= r.statementDate,
-                    (Transaction.cleared) | (Transaction.reconciliationId.is_not(None)),
+                ordered(
+                    select(Transaction).where(
+                        Transaction.accountId == r.accountId,
+                        Transaction.deleted == false(),
+                        Transaction.date <= r.statementDate,
+                        (Transaction.cleared) | (Transaction.reconciliationId.is_not(None)),
+                    ),
+                    "default",
                 )
             )
         ),
@@ -779,7 +792,10 @@ def account_reconcile(account_id: str, request: Request, c: Caller = Depends(cal
         symbols = {
             i.id: i.symbol
             for i in s.scalars(
-                select(Instrument).where(Instrument.id.in_([r.instrumentId for r in rows]))
+                ordered(
+                    select(Instrument).where(Instrument.id.in_([r.instrumentId for r in rows])),
+                    "default",
+                )
             )
         }
         return ReconcileView(
@@ -979,12 +995,15 @@ def _finish(ctx, r: Reconciliation) -> None:
     if _reconciliation_row(s, r).difference != 0:
         raise refuse("finished", "not-balanced", "Tick transactions until the difference is zero.")
     for t in s.scalars(
-        select(Transaction).where(
-            Transaction.accountId == r.accountId,
-            Transaction.deleted == false(),
-            Transaction.cleared,
-            Transaction.date <= r.statementDate,
-            Transaction.reconciliationId.is_(None),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == r.accountId,
+                Transaction.deleted == false(),
+                Transaction.cleared,
+                Transaction.date <= r.statementDate,
+                Transaction.reconciliationId.is_(None),
+            ),
+            "default",
         )
     ):
         t.reconciliationId = r.id

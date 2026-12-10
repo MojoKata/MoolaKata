@@ -16,7 +16,7 @@ from .ledger import types as atypes
 from .store import scoping
 from .store.entities.accounts import Account, Instrument, Lot, Transaction, WashSale
 from .store.repos import ledger as repo
-from .store.sortings import sort_key
+from .store.sortings import ordered, sort_key
 
 DAYS = 30
 CENT = Decimal("0.01")
@@ -54,14 +54,21 @@ def _recompute(s: Session, user_id: str) -> int:
     who = household(s, user_id)
     s.execute(delete(WashSale).where(WashSale.ownerId.in_(who)))
     accounts = list(
-        s.scalars(select(Account).where(Account.ownerId.in_(who), Account.deleted == false()))
+        s.scalars(
+            ordered(
+                select(Account).where(Account.ownerId.in_(who), Account.deleted == false()),
+                "default",
+            )
+        )
     )
     if not accounts:
         return 0
     by_id = {a.id: a for a in accounts}
     classes = {
         i.id: i.instrumentClass
-        for i in s.scalars(select(Instrument).where(Instrument.instrumentClass.in_(CLASSES)))
+        for i in s.scalars(
+            ordered(select(Instrument).where(Instrument.instrumentClass.in_(CLASSES)), "default")
+        )
     }
     # Shares that came through an option (a put assigned, a call exercised) are never taken
     # as a replacement: the rules leave that to the preparer, flagged for review (S3.8.5.3).
@@ -75,18 +82,21 @@ def _recompute(s: Session, user_id: str) -> int:
     )
     buys: dict[str, list[_Buy]] = {}
     for t in s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(list(by_id)),
-            Transaction.deleted == false(),
-            Transaction.kind.in_(("buy", "reinvest")),
-            Transaction.instrumentId.in_(list(classes)),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(list(by_id)),
+                Transaction.deleted == false(),
+                Transaction.kind.in_(("buy", "reinvest")),
+                Transaction.instrumentId.in_(list(classes)),
+            ),
+            "default",
         )
     ):
         if t.quantity and t.optionTransactionId not in through_options:
             buys.setdefault(t.instrumentId, []).append(_Buy(t, abs(t.quantity)))
     lot_txn = {
         lot.id: lot.transactionId
-        for lot in s.scalars(select(Lot).where(Lot.accountId.in_(list(by_id))))
+        for lot in s.scalars(ordered(select(Lot).where(Lot.accountId.in_(list(by_id))), "default"))
     }
     ledgers = [
         repo.load(s, a, raw=True)
@@ -239,12 +249,15 @@ def for_accounts(
     """The wash sales of the sales in these accounts between two days, whoever owns them."""
     return list(
         s.scalars(
-            select(WashSale)
-            .join(Transaction, Transaction.id == WashSale.saleId)
-            .where(
-                Transaction.accountId.in_(account_ids),
-                Transaction.date >= first,
-                Transaction.date <= last,
+            ordered(
+                select(WashSale)
+                .join(Transaction, Transaction.id == WashSale.saleId)
+                .where(
+                    Transaction.accountId.in_(account_ids),
+                    Transaction.date >= first,
+                    Transaction.date <= last,
+                ),
+                "default",
             )
         )
     )

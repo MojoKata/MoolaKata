@@ -36,16 +36,23 @@ class Role:
 def _transfers_in(s: Session, account_id: str, since: dt.date) -> Counter:
     """Where an account's matched transfers in came from, by account, over a year."""
     ins = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId == account_id,
-            Transaction.amount > 0,
-            Transaction.transferId.is_not(None),
-            Transaction.deleted == false(),
-            Transaction.date >= since,
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == account_id,
+                Transaction.amount > 0,
+                Transaction.transferId.is_not(None),
+                Transaction.deleted == false(),
+                Transaction.date >= since,
+            ),
+            "default",
         )
     ).all()
     out: Counter = Counter()
-    for o in s.scalars(select(Transaction).where(Transaction.id.in_([t.transferId for t in ins]))):
+    for o in s.scalars(
+        ordered(
+            select(Transaction).where(Transaction.id.in_([t.transferId for t in ins])), "default"
+        )
+    ):
         out[o.accountId] += 1
     return out
 
@@ -172,11 +179,14 @@ def estimate(
     txns = [
         t
         for t in s.scalars(
-            select(Transaction).where(
-                Transaction.accountId.in_(accounts),
-                Transaction.deleted == false(),
-                # Three years back: a yearly bill needs three payments to be a series.
-                Transaction.date >= today - dt.timedelta(days=3 * 366 + 15),
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId.in_(accounts),
+                    Transaction.deleted == false(),
+                    # Three years back: a yearly bill needs three payments to be a series.
+                    Transaction.date >= today - dt.timedelta(days=3 * 366 + 15),
+                ),
+                "default",
             )
         )
         # One the budget leaves out counts nowhere in it, a bill's series included (S7.3.5).
@@ -265,8 +275,11 @@ def _taken(
     parts: dict[str, list[Split]] = defaultdict(list)
     if own:
         for sp in s.scalars(
-            select(Split).where(
-                Split.transactionId.in_([t.id for t in own]), Split.deleted == false()
+            ordered(
+                select(Split).where(
+                    Split.transactionId.in_([t.id for t in own]), Split.deleted == false()
+                ),
+                "default",
             )
         ):
             parts[sp.transactionId].append(sp)

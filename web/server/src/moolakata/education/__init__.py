@@ -117,9 +117,12 @@ def contributions(s: Session, account: Account) -> list[ContributionRow]:
     tags = {
         c.transactionId: c
         for c in s.scalars(
-            select(Contribution).where(
-                Contribution.transactionId.in_([t.id for t in txns]),
-                Contribution.deleted == false(),
+            ordered(
+                select(Contribution).where(
+                    Contribution.transactionId.in_([t.id for t in txns]),
+                    Contribution.deleted == false(),
+                ),
+                "default",
             )
         )
     }
@@ -212,12 +215,15 @@ def _taken(s: Session, account: Account) -> list[tuple[Transaction, str | None]]
     from ..budgets import other_halves
 
     txns = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId == account.id,
-            Transaction.deleted == false(),
-            Transaction.amount < 0,
-            Transaction.kind.not_in(NOT_MONEY_IN_OR_OUT),
-            Transaction.instrumentId.is_(None),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == account.id,
+                Transaction.deleted == false(),
+                Transaction.amount < 0,
+                Transaction.kind.not_in(NOT_MONEY_IN_OR_OUT),
+                Transaction.instrumentId.is_(None),
+            ),
+            "default",
         )
     ).all()
     others = other_halves(s, [t.transferId for t in txns if t.transferId])
@@ -311,10 +317,14 @@ def accounts_for(s: Session, beneficiary_id: str, account_ids: list[str]) -> lis
     """Of these accounts, the 529s for this beneficiary."""
     return list(
         s.scalars(
-            select(EducationPlan.accountId).where(
-                EducationPlan.beneficiaryId == beneficiary_id,
-                EducationPlan.deleted == false(),
-                EducationPlan.accountId.in_(account_ids),
+            ordered(
+                select(EducationPlan.accountId).where(
+                    EducationPlan.beneficiaryId == beneficiary_id,
+                    EducationPlan.deleted == false(),
+                    EducationPlan.accountId.in_(account_ids),
+                ),
+                "default",
+                model=EducationPlan,
             )
         )
     )

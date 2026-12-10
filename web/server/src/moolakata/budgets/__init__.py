@@ -188,7 +188,12 @@ def tree(s: Session, budget: Budget | None = None, viewer: str | None = None) ->
         who = viewer or budget.ownerId
         loans = frozenset(a.id for a, _ in access.accounts(s, who, Account.type.in_(_loan_types())))
     return Tree(
-        {c.id: c for c in s.scalars(select(Category).where(Category.deleted == false()))},
+        {
+            c.id: c
+            for c in s.scalars(
+                ordered(select(Category).where(Category.deleted == false()), "default")
+            )
+        },
         skip,
         loans,
     )
@@ -243,11 +248,14 @@ def amounts(
     inside = set(accounts) | (inside or set())
     out = _Totals(first)
     txns = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(accounts),
-            Transaction.deleted == false(),
-            Transaction.date >= start,
-            Transaction.date <= end,
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(accounts),
+                Transaction.deleted == false(),
+                Transaction.date >= start,
+                Transaction.date <= end,
+            ),
+            "default",
         )
     ).all()
     others = other_halves(s, [t.transferId for t in txns if t.transferId])
@@ -255,8 +263,11 @@ def amounts(
     splits: dict[str, list[Split]] = defaultdict(list)
     for chunk in range(0, len(ids), 500):
         for sp in s.scalars(
-            select(Split).where(
-                Split.transactionId.in_(ids[chunk : chunk + 500]), Split.deleted == false()
+            ordered(
+                select(Split).where(
+                    Split.transactionId.in_(ids[chunk : chunk + 500]), Split.deleted == false()
+                ),
+                "default",
             )
         ):
             splits[sp.transactionId].append(sp)
@@ -419,12 +430,16 @@ def uncategorised(
     if not accounts:
         return 0
     ids = s.scalars(
-        select(Transaction.id).where(
-            Transaction.accountId.in_(accounts),
-            Transaction.deleted == false(),
-            Transaction.date >= start,
-            Transaction.date <= end,
-            needs_category(),
+        ordered(
+            select(Transaction.id).where(
+                Transaction.accountId.in_(accounts),
+                Transaction.deleted == false(),
+                Transaction.date >= start,
+                Transaction.date <= end,
+                needs_category(),
+            ),
+            "default",
+            model=Transaction,
         )
     )
     return sum(1 for x in ids if x not in skip)

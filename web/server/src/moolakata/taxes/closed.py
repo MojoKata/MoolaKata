@@ -47,8 +47,11 @@ def closing_books(s: Session) -> list[TaxBook]:
     )
     return list(
         s.scalars(
-            select(TaxBook).where(
-                TaxBook.id.in_(filed), TaxBook.id.not_in(amending), TaxBook.deleted == false()
+            ordered(
+                select(TaxBook).where(
+                    TaxBook.id.in_(filed), TaxBook.id.not_in(amending), TaxBook.deleted == false()
+                ),
+                "default",
             )
         )
     )
@@ -108,11 +111,14 @@ def closing_filing(s: Session, book: TaxBook) -> Filing | None:
     original (S8.15)."""
     filed = list(
         s.scalars(
-            select(Filing).where(
-                Filing.bookId == book.id,
-                Filing.jurisdiction == "federal",
-                Filing.deleted == false(),
-                Filing.progress.in_(FILED),
+            ordered(
+                select(Filing).where(
+                    Filing.bookId == book.id,
+                    Filing.jurisdiction == "federal",
+                    Filing.deleted == false(),
+                    Filing.progress.in_(FILED),
+                ),
+                "default",
             )
         )
     )
@@ -158,8 +164,11 @@ def unexplained(s: Session, book: TaxBook, live: dict[str, Decimal]) -> dict[str
 def _changes(s: Session, book: TaxBook) -> list[TaxBookChange]:
     return list(
         s.scalars(
-            select(TaxBookChange).where(
-                TaxBookChange.bookId == book.id, TaxBookChange.deleted == false()
+            ordered(
+                select(TaxBookChange).where(
+                    TaxBookChange.bookId == book.id, TaxBookChange.deleted == false()
+                ),
+                "default",
             )
         )
     )

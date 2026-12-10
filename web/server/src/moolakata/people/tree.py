@@ -9,7 +9,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from ..store.entities.education import Person, Relationship
-from ..store.sortings import sort_key
+from ..store.sortings import ordered, sort_key
 from . import holds_on
 
 # The relations that are a person's children, listed oldest first.
@@ -275,8 +275,13 @@ class Graph:
 def graph(s: Session, day: dt.date | None = None) -> Graph:
     from .. import clock
 
-    people = {p.id: p for p in s.scalars(select(Person).where(Person.deleted == false()))}
-    rels = list(s.scalars(select(Relationship).where(Relationship.deleted == false())))
+    people = {
+        p.id: p
+        for p in s.scalars(ordered(select(Person).where(Person.deleted == false()), "default"))
+    }
+    rels = list(
+        s.scalars(ordered(select(Relationship).where(Relationship.deleted == false()), "default"))
+    )
     return Graph(people, rels, day or clock.today())
 
 

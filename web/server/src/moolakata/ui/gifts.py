@@ -141,7 +141,10 @@ def _left_out(s, x: gifts.Plan) -> list[GroupLeftOut]:
     """Each giver group's members who receive in the plan, by name (S7.8.5)."""
     if not x.groups or not x.receivers:
         return []
-    users = {u.personId: u for u in s.scalars(select(User).where(User.personId.in_(x.receivers)))}
+    users = {
+        u.personId: u
+        for u in s.scalars(ordered(select(User).where(User.personId.in_(x.receivers)), "default"))
+    }
     out = []
     for gid in x.groups:
         members = set(
@@ -269,8 +272,11 @@ def plan_choices(request: Request, c: Caller = Depends(caller)):
         )
         members: dict[str, list[str]] = {g.id: [] for g in groups}
         for m in s.scalars(
-            select(UserGroup).where(
-                UserGroup.groupId.in_(list(members)), UserGroup.deleted == false()
+            ordered(
+                select(UserGroup).where(
+                    UserGroup.groupId.in_(list(members)), UserGroup.deleted == false()
+                ),
+                "default",
             )
         ):
             members[m.groupId].append(m.userId)
@@ -557,7 +563,7 @@ def purchases(request: Request, c: Caller = Depends(caller)):
         accts = {a.id: a for a, p in access.accounts(s, c.id) if p.writable}
         if not accts:
             return []
-        cats = {x.id: x.name for x in s.scalars(select(Category))}
+        cats = {x.id: x.name for x in s.scalars(ordered(select(Category), "default"))}
         rows = s.scalars(
             ordered(
                 select(Transaction).where(
@@ -866,7 +872,11 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
             list(
                 s.scalars(
                     scoping.unscoped(
-                        select(Gift.id).where(Gift.planId == plan_id, Gift.deletedAt.is_(None)),
+                        ordered(
+                            select(Gift.id).where(Gift.planId == plan_id, Gift.deletedAt.is_(None)),
+                            "default",
+                            model=Gift,
+                        ),
                         "the gifts in a plan, for its receivers taken away",
                     )
                 )
@@ -887,7 +897,10 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
     # Givers: active local users and groups; never a receiver (S7.8.5).
     receiving = set(rec)
     users = {
-        u.id: u for u in s.scalars(select(User).where(User.id.in_(body.givers + body.readers)))
+        u.id: u
+        for u in s.scalars(
+            ordered(select(User).where(User.id.in_(body.givers + body.readers)), "default")
+        )
     }
     # One the plan names already stays, though it has since gone (R3.14).
     for uid in body.givers:
@@ -941,7 +954,11 @@ def _married(s, rec: list[str]) -> bool:
 def _link_receives(s, u: User, receiving: set[str]) -> bool:
     on_link = s.execute(
         scoping.unscoped(
-            select(User.personId).where(User.linkId == u.linkId, User.deletedAt.is_(None)),
+            ordered(
+                select(User.personId).where(User.linkId == u.linkId, User.deletedAt.is_(None)),
+                "default",
+                model=User,
+            ),
             "the people a linked server's users are",
         )
     ).scalars()
@@ -963,7 +980,7 @@ def _givers_left(s, givers: list[str], groups: list[str], receiving: set[str]) -
         )
     return {
         u.id
-        for u in s.scalars(select(User).where(User.id.in_(list(members))))
+        for u in s.scalars(ordered(select(User).where(User.id.in_(list(members))), "default"))
         if u.active and not u.deleted and u.linkId is None and u.personId not in receiving
     }
 
@@ -971,7 +988,8 @@ def _givers_left(s, givers: list[str], groups: list[str], receiving: set[str]) -
 def _put_pairs(s, entity, plan_id: str, column: str, want: list[str], by: str) -> None:
     now = clock.now()
     have = {
-        getattr(x, column): x for x in s.scalars(select(entity).where(entity.planId == plan_id))
+        getattr(x, column): x
+        for x in s.scalars(ordered(select(entity).where(entity.planId == plan_id), "default"))
     }
     for key, x in have.items():
         if key not in want and not x.deleted:
@@ -1085,8 +1103,8 @@ def _named_sets(s, values: dict) -> dict:
     """A plan's sets by name, as Activity names them (S7.8.8): read as the server, since an
     entry names whoever the plan named."""
     out = dict(values)
-    users = {u.id: u.displayName for u in s.scalars(select(User))}
-    groups = {g.id: g.name for g in s.scalars(select(Group))}
+    users = {u.id: u.displayName for u in s.scalars(ordered(select(User), "default"))}
+    groups = {g.id: g.name for g in s.scalars(ordered(select(Group), "default"))}
     whom = gifts.named(s, values.get("receivers") or [])
     for f, names in (
         ("receivers", {k: v.name for k, v in whom.items()}),
@@ -1101,7 +1119,11 @@ def _named_sets(s, values: dict) -> dict:
 def _plan_delete(ctx, gp: GiftPlan) -> None:
     """Any giver deletes it, and its gifts go with it, asked first (S7.7.5)."""
     s, c = ctx.s, ctx.caller
-    inside = list(s.scalars(select(Gift).where(Gift.planId == gp.id, Gift.deleted == false())))
+    inside = list(
+        s.scalars(
+            ordered(select(Gift).where(Gift.planId == gp.id, Gift.deleted == false()), "default")
+        )
+    )
     if inside:
         n = len(inside)
         ctx.ask(
@@ -1438,7 +1460,8 @@ def _check_receivers(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> None:
 def _set_pairs(s, entity, key: str, g: Gift, column: str, ids_: list[str], by: str) -> None:
     now = clock.now()
     have = {
-        getattr(x, column): x for x in s.scalars(select(entity).where(getattr(entity, key) == g.id))
+        getattr(x, column): x
+        for x in s.scalars(ordered(select(entity).where(getattr(entity, key) == g.id), "default"))
     }
     for k, x in have.items():
         if k not in ids_ and not x.deleted:

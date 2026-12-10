@@ -218,7 +218,10 @@ def loan_of(s: Session, account: Account) -> Loan | None:
 def _category_keys(s: Session) -> dict[str, str]:
     """Category id → its shipped key, for the parts of a split."""
     return {
-        c.id: c.builtIn for c in s.scalars(select(Category).where(Category.builtIn.is_not(None)))
+        c.id: c.builtIn
+        for c in s.scalars(
+            ordered(select(Category).where(Category.builtIn.is_not(None)), "default")
+        )
     }
 
 
@@ -266,7 +269,10 @@ def history(
     ids = [t.id for t in txns]
     if ids:
         for sp in s.scalars(
-            select(Split).where(Split.transactionId.in_(ids), Split.deleted == false())
+            ordered(
+                select(Split).where(Split.transactionId.in_(ids), Split.deleted == false()),
+                "default",
+            )
         ):
             splits.setdefault(sp.transactionId, []).append(sp)
     row = loan_of(s, account)

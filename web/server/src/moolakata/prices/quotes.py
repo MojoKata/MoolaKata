@@ -20,6 +20,7 @@ from .. import clock, settings
 from ..store.entities.accounts import Instrument
 from ..store.entities.prices import PriceSource, Quote, WatchedInstrument
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from ..tasks import Later, Stopping, TaskContext
 from . import refresh as pricing
 from .base import SOURCES, Intraday, Ref, SourceError
@@ -102,9 +103,12 @@ def shut_days(s: Session, words: dict[dt.date, bool | None]) -> set[dt.date]:
     where it was asked (`reference`), else what the watched shares' quotes show (`closed_on`)."""
     kept = list(
         s.scalars(
-            select(Quote)
-            .join(Instrument, Instrument.id == Quote.instrumentId)
-            .where(Instrument.instrumentClass.in_(LISTED))
+            ordered(
+                select(Quote)
+                .join(Instrument, Instrument.id == Quote.instrumentId)
+                .where(Instrument.instrumentClass.in_(LISTED)),
+                "default",
+            )
         )
     )
     days = {day_of("equity", q.fetchedAt) for q in kept if shows_closed(q)}
@@ -162,13 +166,17 @@ def watched(s: Session) -> dict[str, set[str]]:
     """Each instrument on a live Watchlist of a live user, and who watches it."""
     out: dict[str, set[str]] = {}
     rows = s.execute(
-        select(WatchedInstrument.instrumentId, WatchedInstrument.userId)
-        .join(User, User.id == WatchedInstrument.userId)
-        .join(Instrument, Instrument.id == WatchedInstrument.instrumentId)
-        .where(
-            WatchedInstrument.deleted == false(),
-            User.deleted == false(),
-            Instrument.deleted == false(),
+        ordered(
+            select(WatchedInstrument.instrumentId, WatchedInstrument.userId)
+            .join(User, User.id == WatchedInstrument.userId)
+            .join(Instrument, Instrument.id == WatchedInstrument.instrumentId)
+            .where(
+                WatchedInstrument.deleted == false(),
+                User.deleted == false(),
+                Instrument.deleted == false(),
+            ),
+            "default",
+            model=WatchedInstrument,
         )
     )
     for iid, uid in rows:
@@ -224,8 +232,12 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
     with server.db.read(unscoped="prices.quotes: refresh") as s:
         sources = pricing.enabled(s, server.config.dev)
         watchers = watched(s)
-        insts = list(s.scalars(select(Instrument).where(Instrument.id.in_(list(watchers)))))
-        have = {q.instrumentId: q for q in s.scalars(select(Quote))}
+        insts = list(
+            s.scalars(
+                ordered(select(Instrument).where(Instrument.id.in_(list(watchers))), "default")
+            )
+        )
+        have = {q.instrumentId: q for q in s.scalars(ordered(select(Quote), "default"))}
     listed = {i.id for i in insts if i.instrumentClass in LISTED}
     taken: dict[str, tuple[Intraday, str, int]] = {}
     built: dict = {}
@@ -270,7 +282,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
                 taken[inst.id] = (q, src.name, delay)
                 break
     with server.db.tx(unscoped="prices.quotes: refresh") as s:
-        rows = {q.instrumentId: q for q in s.scalars(select(Quote))}
+        rows = {q.instrumentId: q for q in s.scalars(ordered(select(Quote), "default"))}
         for iid, (q, source, delay) in taken.items():
             row = rows.get(iid)
             if row is None:
@@ -299,5 +311,7 @@ def stored(s: Session, instrument_ids: list[str]) -> dict[str, Quote]:
         return {}
     return {
         q.instrumentId: q
-        for q in s.scalars(select(Quote).where(Quote.instrumentId.in_(instrument_ids)))
+        for q in s.scalars(
+            ordered(select(Quote).where(Quote.instrumentId.in_(instrument_ids)), "default")
+        )
     }

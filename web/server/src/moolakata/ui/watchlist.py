@@ -101,7 +101,10 @@ def rows(s, user_id: str, words: dict) -> list[WatchedOut]:
         )
     )
     ids = [w.instrumentId for w in entries]
-    insts = {i.id: i for i in s.scalars(select(Instrument).where(Instrument.id.in_(ids)))}
+    insts = {
+        i.id: i
+        for i in s.scalars(ordered(select(Instrument).where(Instrument.id.in_(ids)), "default"))
+    }
     now, today = clock.now(), clock.today()
     year_ago = today - dt.timedelta(days=365)
     history = pricing.close_history(s, ids, year_ago - CLOSE_REACH, today)

@@ -189,34 +189,48 @@ def shape(
     accounts = {
         a.id: a
         for a in s.scalars(
-            select(Account).where(
-                Account.id.in_(
-                    {t.accountId for t in rows}
-                    | {
-                        t2.accountId
-                        for t2 in s.scalars(
-                            select(Transaction).where(
-                                Transaction.id.in_([t.transferId for t in rows if t.transferId])
+            ordered(
+                select(Account).where(
+                    Account.id.in_(
+                        {t.accountId for t in rows}
+                        | {
+                            t2.accountId
+                            for t2 in s.scalars(
+                                ordered(
+                                    select(Transaction).where(
+                                        Transaction.id.in_(
+                                            [t.transferId for t in rows if t.transferId]
+                                        )
+                                    ),
+                                    "default",
+                                )
                             )
-                        )
-                    }
-                )
+                        }
+                    )
+                ),
+                "default",
             )
         )
     }
     other_acct = {
         t.id: t.accountId
         for t in s.scalars(
-            select(Transaction).where(
-                Transaction.id.in_([t.transferId for t in rows if t.transferId])
+            ordered(
+                select(Transaction).where(
+                    Transaction.id.in_([t.transferId for t in rows if t.transferId])
+                ),
+                "default",
             )
         )
     }
     insts = {
         i.id: i
         for i in s.scalars(
-            select(Instrument).where(
-                Instrument.id.in_({t.instrumentId for t in rows if t.instrumentId})
+            ordered(
+                select(Instrument).where(
+                    Instrument.id.in_({t.instrumentId for t in rows if t.instrumentId})
+                ),
+                "default",
             )
         )
     }
@@ -246,7 +260,9 @@ def shape(
     # their lots as typed, which the dialog edits (S2.2).
     by_move: dict[str, list[Lot]] = {}
     for lot in s.scalars(
-        select(Lot).where(Lot.transactionId.in_(moved_in), Lot.deleted == false())
+        ordered(
+            select(Lot).where(Lot.transactionId.in_(moved_in), Lot.deleted == false()), "default"
+        )
     ):
         by_move.setdefault(lot.transactionId, []).append(lot)
     bases = {
@@ -258,7 +274,9 @@ def shape(
     attached = receipt_store.receipts_of(s, ids_)
     finished = {
         r.id
-        for r in s.scalars(select(Reconciliation).where(Reconciliation.finishedAt.is_not(None)))
+        for r in s.scalars(
+            ordered(select(Reconciliation).where(Reconciliation.finishedAt.is_not(None)), "default")
+        )
     }
     out = []
     for t in rows:
@@ -707,9 +725,12 @@ def _picks_dropped(ctx, held: dict[str, Decimal], gone: set[str], t: Transaction
     it takes its lots by once its picks go (S2.3); confirmed, they are deleted, before their
     lot is."""
     picks = ctx.s.scalars(
-        select(LotPick)
-        .join(Lot, Lot.id == LotPick.lotId)
-        .where(Lot.transactionId == t.id, Lot.deleted == false(), LotPick.deleted == false())
+        ordered(
+            select(LotPick)
+            .join(Lot, Lot.id == LotPick.lotId)
+            .where(Lot.transactionId == t.id, Lot.deleted == false(), LotPick.deleted == false()),
+            "default",
+        )
     )
     dropped = [p for p in picks if p.lotId in gone or p.quantity > held[p.lotId]]
     if not dropped:
@@ -1009,8 +1030,11 @@ def delete_txn(s: Session, c: Caller, t: Transaction, a: Account) -> None:
     if t.kind in ("assign", "exercise"):
         # Its stock trades and the deliverable's cash go with it (S3.4); the dialog asks.
         for leg in s.scalars(
-            select(Transaction).where(
-                Transaction.optionTransactionId == t.id, Transaction.deleted == false()
+            ordered(
+                select(Transaction).where(
+                    Transaction.optionTransactionId == t.id, Transaction.deleted == false()
+                ),
+                "default",
             )
         ):
             repo.unlink_transfer(s, leg)
@@ -1056,7 +1080,12 @@ def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
                 raise refuse("categoryId", "category-unknown", "Choose a category.")
         per_account: dict[str, int] = {}
         for t in s.scalars(
-            select(Transaction).where(Transaction.id.in_(body.ids), Transaction.deleted == false())
+            ordered(
+                select(Transaction).where(
+                    Transaction.id.in_(body.ids), Transaction.deleted == false()
+                ),
+                "default",
+            )
         ):
             a, _ = access.account(s, c.id, t.accountId, "write")
             if t.categoryId != body.categoryId:
@@ -1092,8 +1121,11 @@ def both_real(txn_id: str, request: Request, c: Caller = Depends(caller)):
         a, held = access.account(s, c.id, t.accountId, "write")
         txns = list(
             s.scalars(
-                select(Transaction).where(
-                    Transaction.accountId == t.accountId, Transaction.deleted == false()
+                ordered(
+                    select(Transaction).where(
+                        Transaction.accountId == t.accountId, Transaction.deleted == false()
+                    ),
+                    "default",
                 )
             )
         )
@@ -1212,8 +1244,11 @@ def _left_out_of(s: Session, c: Caller, t: Transaction) -> list[str]:
     return sorted(
         x.budgetId
         for x in s.scalars(
-            select(BudgetLeaveOut).where(
-                BudgetLeaveOut.transactionId == t.id, BudgetLeaveOut.deleted == false()
+            ordered(
+                select(BudgetLeaveOut).where(
+                    BudgetLeaveOut.transactionId == t.id, BudgetLeaveOut.deleted == false()
+                ),
+                "default",
             )
         )
         if x.budgetId in seen
@@ -1278,7 +1313,10 @@ def _parts_add_up(ctx, t: Transaction) -> None:
             return
         parts = list(
             ctx.s.scalars(
-                select(Split).where(Split.transactionId == t.id, Split.deleted == false())
+                ordered(
+                    select(Split).where(Split.transactionId == t.id, Split.deleted == false()),
+                    "default",
+                )
             )
         )
         _deductible_fits(ctx.s, t, parts)
@@ -1423,7 +1461,9 @@ def _txn_editable(ctx, record_id: str) -> Transaction:
 def _lots_of(s: Session, t: Transaction) -> list[TransferLot] | None:
     """A transfer-in's lots as typed; none while its day bought is missing."""
     return _typed_lots(
-        s.scalars(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false()))
+        s.scalars(
+            ordered(select(Lot).where(Lot.transactionId == t.id, Lot.deleted == false()), "default")
+        )
     )
 
 
@@ -1709,7 +1749,12 @@ def _picks_fit(ctx, t: Transaction, a: Account) -> None:
         if t.deleted:
             return
         picks = list(
-            ctx.s.scalars(select(LotPick).where(LotPick.saleId == t.id, LotPick.deleted == false()))
+            ctx.s.scalars(
+                ordered(
+                    select(LotPick).where(LotPick.saleId == t.id, LotPick.deleted == false()),
+                    "default",
+                )
+            )
         )
         if sum((p.quantity for p in picks), Decimal(0)) > abs(t.quantity or 0):
             raise refuse("quantity", "picks-over", "The lots picked come to more than the sale.")
@@ -1801,7 +1846,12 @@ def lot_choices(
     symbols = {
         i.id: i.symbol
         for i in s.scalars(
-            select(Instrument).where(Instrument.id.in_({p[0].instrumentId for p in whole.values()}))
+            ordered(
+                select(Instrument).where(
+                    Instrument.id.in_({p[0].instrumentId for p in whole.values()})
+                ),
+                "default",
+            )
         )
     }
     out = []

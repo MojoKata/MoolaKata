@@ -13,6 +13,7 @@ from .. import ids
 from ..store.db import read_once
 from ..store.entities.accounts import Instrument, OptionContract
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 
 ACTIONS = ("buy-to-open", "sell-to-open", "buy-to-close", "sell-to-close")
 CENT = Decimal("0.01")
@@ -268,7 +269,11 @@ def expire_due(s: Session, today: dt.date) -> int:
 
     done = 0
     kinds = [t for t in atypes.GROUPS if atypes.investing(t)]  # only these hold options
-    for a in s.scalars(select(Account).where(Account.deleted == false(), Account.type.in_(kinds))):
+    for a in s.scalars(
+        ordered(
+            select(Account).where(Account.deleted == false(), Account.type.in_(kinds)), "default"
+        )
+    ):
         replay = repo.load(s, a).replay()
         for iid in replay.positions():
             c = contract_of(s, iid)

@@ -17,7 +17,7 @@ from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Contribution, EducationPlan, Person, QualifiedExpense
 from ..store.entities.projections import Projection
 from ..store.entities.users import User
-from ..store.sortings import sort_key
+from ..store.sortings import ordered, sort_key
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model, Money
 from .deps import Caller, caller, server
@@ -268,9 +268,12 @@ def contributions_view(s, a: Account) -> ContributionsView:
     tags = {
         t.transactionId: t
         for t in s.scalars(
-            select(Contribution).where(
-                Contribution.transactionId.in_([r.transactionId for r in rows]),
-                Contribution.deleted == false(),
+            ordered(
+                select(Contribution).where(
+                    Contribution.transactionId.in_([r.transactionId for r in rows]),
+                    Contribution.deleted == false(),
+                ),
+                "default",
             )
         )
     }

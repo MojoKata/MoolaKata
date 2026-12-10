@@ -14,6 +14,7 @@ from ..auth import users as accounts
 from ..errors import Problem, refuse
 from ..people import tree
 from ..store.entities.users import OneTimeToken, User, UserTimeZone
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, Model
 from .deps import Caller, caller, recent_auth, server, set_cookie
@@ -198,7 +199,9 @@ def _show(s, u: User, wanted: list[str]) -> None:
             )
     rows = {
         r.projectionId: r
-        for r in s.scalars(select(ShownProjection).where(ShownProjection.userId == u.id))
+        for r in s.scalars(
+            ordered(select(ShownProjection).where(ShownProjection.userId == u.id), "default")
+        )
     }
     for pid in wanted:
         if pid in rows:
@@ -230,8 +233,12 @@ def shown(s, user_id: str) -> list[str]:
     from ..store.entities.projections import ShownProjection
 
     rows = s.scalars(
-        select(ShownProjection.projectionId).where(
-            ShownProjection.userId == user_id, ShownProjection.deleted == false()
+        ordered(
+            select(ShownProjection.projectionId).where(
+                ShownProjection.userId == user_id, ShownProjection.deleted == false()
+            ),
+            "default",
+            model=ShownProjection,
         )
     )
     return sorted(rows)

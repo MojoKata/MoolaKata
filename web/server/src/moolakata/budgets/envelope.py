@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.budgets import Budget, BudgetLine, BudgetMove
-from ..store.sortings import sort_key
+from ..store.sortings import ordered, sort_key
 from . import (
     ZERO,
     Members,
@@ -105,7 +105,9 @@ def month(
 ) -> EnvelopeMonth:
     from .plan import planned_elsewhere
 
-    every_account = list(s.scalars(select(Account).where(Account.id.in_(mem.ever()))))
+    every_account = list(
+        s.scalars(ordered(select(Account).where(Account.id.in_(mem.ever())), "default"))
+    )
     first = min(b.startMonth, target)
     bal: dict[str, Decimal] = defaultdict(lambda: ZERO)
     line: dict[str, Decimal] = defaultdict(lambda: ZERO)
@@ -222,13 +224,16 @@ def _payments(s: Session, card_ids: list[str], inside: set[str], m: dt.date) -> 
     if not card_ids:
         return {}
     ins = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId.in_(card_ids),
-            Transaction.deleted == false(),
-            Transaction.transferId.is_not(None),
-            Transaction.amount > 0,
-            Transaction.date >= m,
-            Transaction.date <= month_end(m),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId.in_(card_ids),
+                Transaction.deleted == false(),
+                Transaction.transferId.is_not(None),
+                Transaction.amount > 0,
+                Transaction.date >= m,
+                Transaction.date <= month_end(m),
+            ),
+            "default",
         )
     ).all()
     others = {k: o.accountId for k, o in other_halves(s, [t.transferId for t in ins]).items()}

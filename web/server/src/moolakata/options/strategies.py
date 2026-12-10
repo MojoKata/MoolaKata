@@ -300,8 +300,11 @@ def legs_of(s: Session, st: Strategy) -> list[LegRow]:
     deleting the split or the action brings the leg back."""
     rows = list(
         s.scalars(
-            select(StrategyLeg).where(
-                StrategyLeg.strategyId == st.id, StrategyLeg.deleted == false()
+            ordered(
+                select(StrategyLeg).where(
+                    StrategyLeg.strategyId == st.id, StrategyLeg.deleted == false()
+                ),
+                "default",
             )
         )
     )
@@ -325,11 +328,14 @@ def _adjusted(s: Session, account_id: str) -> dict[str, tuple[str, Decimal]]:
     from ..store.entities.accounts import Transaction
 
     pairs = s.scalars(
-        select(Transaction).where(
-            Transaction.accountId == account_id,
-            Transaction.kind.in_(MOVES),
-            Transaction.splitRatio.is_not(None),
-            Transaction.deleted == false(),
+        ordered(
+            select(Transaction).where(
+                Transaction.accountId == account_id,
+                Transaction.kind.in_(MOVES),
+                Transaction.splitRatio.is_not(None),
+                Transaction.deleted == false(),
+            ),
+            "default",
         )
     )
     out = {}

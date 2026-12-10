@@ -19,6 +19,7 @@ from ..store import scoping
 from ..store.entities.accounts import Account, Category, Split, Transaction
 from ..store.entities.giving import Donation, GivingPlan, Organisation
 from ..store.repos import ledger as repo
+from ..store.sortings import ordered
 
 ZERO = Decimal(0)
 CHARITABLE = "charitable"  # the tax tag a donation's category carries (S7.2, S7.9.3)
@@ -101,8 +102,11 @@ def organisations(s: Session, owners: list[str]) -> dict[str, Organisation]:
     return {
         o.id: o
         for o in s.scalars(
-            select(Organisation).where(
-                Organisation.ownerId.in_(owners), Organisation.deleted == false()
+            ordered(
+                select(Organisation).where(
+                    Organisation.ownerId.in_(owners), Organisation.deleted == false()
+                ),
+                "default",
             )
         )
     }
@@ -166,11 +170,14 @@ def donations(s: Session, owners: list[str], year: int) -> list[Gift]:
     out: list[Gift] = []
     linked: set[str] = set()
     for d in s.scalars(
-        select(Donation).where(
-            Donation.ownerId.in_(owners),
-            Donation.deleted == false(),
-            Donation.date >= first,
-            Donation.date <= last,
+        ordered(
+            select(Donation).where(
+                Donation.ownerId.in_(owners),
+                Donation.deleted == false(),
+                Donation.date >= first,
+                Donation.date <= last,
+            ),
+            "default",
         )
     ):
         out.append(gift(s, d, orgs))
@@ -178,7 +185,12 @@ def donations(s: Session, owners: list[str], year: int) -> list[Gift]:
             linked.add(d.transactionId)
     # Spending in a category tagged charitable, wherever it sits, that no donation records yet
     # counts as cash, each split part a gift of its own (S7.9.3, S7.3.1), as Taxes counts it.
-    cats = {c.id for c in s.scalars(select(Category).where(Category.taxTag == CHARITABLE))}
+    cats = {
+        c.id
+        for c in s.scalars(
+            ordered(select(Category).where(Category.taxTag == CHARITABLE), "default")
+        )
+    }
     for p in parts(s, _accounts(s, owners), first, last, cats):
         t = p.transaction
         if p.amount >= 0 or t.id in linked:
@@ -209,7 +221,10 @@ def income(s: Session, plan: GivingPlan | None, owners: list[str], year: int) ->
 
 
 def _income(s: Session, owners: list[str], year: int) -> Decimal:
-    cats = {c.id for c in s.scalars(select(Category).where(Category.kind == "income"))}
+    cats = {
+        c.id
+        for c in s.scalars(ordered(select(Category).where(Category.kind == "income"), "default"))
+    }
     first, last = dt.date(year, 1, 1), dt.date(year, 12, 31)
     total = sum((p.amount for p in parts(s, _accounts(s, owners), first, last, cats)), ZERO)
     return max(total, ZERO)
@@ -219,7 +234,10 @@ def _accounts(s: Session, owners: list[str]) -> list[str]:
     return [
         a.id
         for a in s.scalars(
-            select(Account).where(Account.ownerId.in_(owners), Account.deleted == false())
+            ordered(
+                select(Account).where(Account.ownerId.in_(owners), Account.deleted == false()),
+                "default",
+            )
         )
     ]
 
@@ -248,12 +266,17 @@ def parts(
     )
     out = [
         Part(t, t.amount)
-        for t in s.scalars(select(Transaction).where(*within, Transaction.categoryId.in_(cats)))
+        for t in s.scalars(
+            ordered(select(Transaction).where(*within, Transaction.categoryId.in_(cats)), "default")
+        )
     ]
     for sp, t in s.execute(
-        select(Split, Transaction)
-        .join(Transaction, Transaction.id == Split.transactionId)
-        .where(*within, Split.deleted == false(), Split.categoryId.in_(cats))
+        ordered(
+            select(Split, Transaction)
+            .join(Transaction, Transaction.id == Split.transactionId)
+            .where(*within, Split.deleted == false(), Split.categoryId.in_(cats)),
+            "default",
+        )
     ):
         out.append(Part(t, sp.amount))
     return out
@@ -335,8 +358,11 @@ class Fund:
 def funds(s: Session, owners: list[str], year: int, gifts: list[Gift]) -> list[Fund]:
     out = []
     for a in s.scalars(
-        select(Account).where(
-            Account.ownerId.in_(owners), Account.type == "daf", Account.deleted == false()
+        ordered(
+            select(Account).where(
+                Account.ownerId.in_(owners), Account.type == "daf", Account.deleted == false()
+            ),
+            "default",
         )
     ):
         led = repo.load(s, a)

@@ -17,6 +17,7 @@ from . import duration, ids
 from .errors import FieldError, Problem
 from .store import scoping
 from .store.entities.core import Setting
+from .store.sortings import ordered
 
 
 class Invalid(ValueError):
@@ -377,8 +378,12 @@ def section(s: Session, name: str) -> dict[str, Any]:
     rows = dict(
         s.execute(
             scoping.unscoped(
-                select(Setting.key, Setting.value).where(
-                    Setting.key.in_(keys), Setting.deleted == false()
+                ordered(
+                    select(Setting.key, Setting.value).where(
+                        Setting.key.in_(keys), Setting.deleted == false()
+                    ),
+                    "default",
+                    model=Setting,
                 ),
                 "a section's settings, for the server",
             )

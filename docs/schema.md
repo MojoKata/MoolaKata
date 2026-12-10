@@ -540,8 +540,9 @@ database happens to read them.
    `listing(..., sorting="default")`. No query passes columns to `order_by` itself. A query
    reading one row, or totalling rows (`max`, `count`), needs none. A sort of rows in Python
    sorts by the same: `sorted(rows, key=sort_key(Person, "oldest first"))`. A test reads the
-   code for any ordering that goes another way, and another checks each declaration against
-   these rules and its default against the table below.
+   code for any ordering that goes another way and any listing that names none (rows
+   gathered into a set or a dict keep no order, and need none), and another checks each
+   declaration against these rules and its default against the table below.
 6. **Folded the same everywhere.** A name's case-folded text is Python's `str.casefold`, in a
    query too: each connection has it as the SQL function `casefold`.
 7. **Checked with the order turned round.** CI runs the server's tests a second time with
@@ -604,7 +605,7 @@ Each table's default, by the table's name:
 | Link                  | `peerName` folded, `id`                     |
 | LinkColour            | `createdAt`, `id`                           |
 | LinkFile              | `missedAt`, `id`                            |
-| LinkSent              | `createdAt`, `id`                           |
+| LinkSent              | `linkId`, `itemId`, `path`, `viewer`        |
 | LinkedItem            | `sharedAt`, `id`                            |
 | Loan                  | `createdAt`, `id`                           |
 | Lot                   | `acquiredOn`, `createdAt`, `id`             |

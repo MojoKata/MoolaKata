@@ -48,9 +48,14 @@ def stored_closes(
         .subquery()
     )
     rows = s.execute(
-        select(Price, Instrument.instrumentClass)
-        .join(latest, and_(latest.c.instrumentId == Price.instrumentId, latest.c.d == Price.date))
-        .join(Instrument)
+        ordered(
+            select(Price, Instrument.instrumentClass)
+            .join(
+                latest, and_(latest.c.instrumentId == Price.instrumentId, latest.c.d == Price.date)
+            )
+            .join(Instrument),
+            "default",
+        )
     ).all()
     today = clock.today()
     return {
@@ -106,7 +111,10 @@ def preference(src: PriceSource) -> dict[str, int]:
 
 def enabled(s: Session, dev: bool) -> list[PriceSource]:
     rows = s.scalars(
-        select(PriceSource).where(PriceSource.deleted == false(), PriceSource.enabled)
+        ordered(
+            select(PriceSource).where(PriceSource.deleted == false(), PriceSource.enabled),
+            "default",
+        )
     ).all()
     return [r for r in rows if r.name in SOURCES and (dev or not SOURCES[r.name].dev_only)]
 
@@ -132,14 +140,17 @@ def held(s: Session) -> set[str]:
     from ..store.repos import ledger as repo
 
     accounts = s.scalars(
-        select(Account).where(
-            Account.deleted == false(),
-            Account.id.in_(
-                select(Transaction.accountId).where(
-                    Transaction.instrumentId.is_not(None), Transaction.deleted == false()
+        ordered(
+            select(Account).where(
+                Account.deleted == false(),
+                Account.id.in_(
+                    select(Transaction.accountId).where(
+                        Transaction.instrumentId.is_not(None), Transaction.deleted == false()
+                    )
                 )
-            )
-            | Account.id.in_(select(Holding.accountId).where(Holding.deleted == false())),
+                | Account.id.in_(select(Holding.accountId).where(Holding.deleted == false())),
+            ),
+            "default",
         )
     ).all()
     return {
@@ -172,24 +183,35 @@ def priced_seen(s: Session, viewer: str) -> set[str]:
         lot.instrumentId for a in accounts for lot in repo.load(s, a).replay().open if lot.quantity
     }
     for c in s.scalars(
-        select(OptionContract).where(
-            OptionContract.instrumentId.in_(out), OptionContract.deleted == false()
+        ordered(
+            select(OptionContract).where(
+                OptionContract.instrumentId.in_(out), OptionContract.deleted == false()
+            ),
+            "default",
         )
     ):
         out.update(_parts(c))
     metals = s.scalars(
-        select(Item.metal).where(
-            Item.accountId.in_([a.id for a in accounts]),
-            Item.valuation == "spot",
-            Item.deleted == false(),
+        ordered(
+            select(Item.metal).where(
+                Item.accountId.in_([a.id for a in accounts]),
+                Item.valuation == "spot",
+                Item.deleted == false(),
+            ),
+            "default",
+            model=Item,
         )
     ).all()
     symbols = [METAL_SYMBOLS[m] for m in set(metals)] + list(BENCHMARKS)
     out.update(on_watchlists(s, viewer))
     out.update(
         s.scalars(
-            select(Instrument.id).where(
-                Instrument.symbol.in_(symbols), Instrument.deleted == false()
+            ordered(
+                select(Instrument.id).where(
+                    Instrument.symbol.in_(symbols), Instrument.deleted == false()
+                ),
+                "default",
+                model=Instrument,
             )
         )
     )
@@ -253,9 +275,12 @@ def priced(s: Session) -> list[tuple[Instrument, dt.date]]:
     # adjusted contract's deliverable parts, from the option's first trade, so its expiry is
     # decided by a close and its intrinsic value has one, held or not.
     for c in s.scalars(
-        select(OptionContract).where(
-            OptionContract.instrumentId.in_([i for i in holding if i in firsts]),
-            OptionContract.deleted == false(),
+        ordered(
+            select(OptionContract).where(
+                OptionContract.instrumentId.in_([i for i in holding if i in firsts]),
+                OptionContract.deleted == false(),
+            ),
+            "default",
         )
     ):
         day = firsts[c.instrumentId]
@@ -283,11 +308,19 @@ def priced(s: Session) -> list[tuple[Instrument, dt.date]]:
         day = today - dt.timedelta(days=WATCHED_DAYS)
         firsts[iid] = min(day, firsts.get(iid, day))
     for inst in s.scalars(
-        select(Instrument).where(Instrument.symbol.in_(BENCHMARKS), Instrument.deleted == false())
+        ordered(
+            select(Instrument).where(
+                Instrument.symbol.in_(BENCHMARKS), Instrument.deleted == false()
+            ),
+            "default",
+        )
     ):
         firsts.setdefault(inst.id, today - dt.timedelta(days=BACKFILL_DAYS))
     # Every id here is an instrument's: a key, or a contract's part, and none is ever removed.
-    insts = {i.id: i for i in s.scalars(select(Instrument).where(Instrument.id.in_(firsts)))}
+    insts = {
+        i.id: i
+        for i in s.scalars(ordered(select(Instrument).where(Instrument.id.in_(firsts)), "default"))
+    }
     return [
         (insts[i], firsts[i])
         for i in firsts
@@ -315,8 +348,11 @@ def store(
     have = {
         p.date: p
         for p in s.scalars(
-            select(Price).where(
-                Price.instrumentId == instrument_id, Price.date.in_([d for d, _ in closes])
+            ordered(
+                select(Price).where(
+                    Price.instrumentId == instrument_id, Price.date.in_([d for d, _ in closes])
+                ),
+                "default",
             )
         )
     }
@@ -474,7 +510,9 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         (misses if unknown else unsure).add(inst.id)
     now = clock.now()
     with server.db.tx(unscoped="prices.refresh: refresh") as s:
-        for src in s.scalars(select(PriceSource).where(PriceSource.id.in_(list(runs)))):
+        for src in s.scalars(
+            ordered(select(PriceSource).where(PriceSource.id.in_(list(runs))), "default")
+        ):
             run = runs[src.id]
             if not run["used"]:
                 continue

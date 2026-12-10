@@ -103,14 +103,17 @@ def _redate(
     s: Session, user_id: str, before: list[UserTimeZone], was: str, name: str, begins: dt.datetime
 ) -> int:
     rows = s.scalars(
-        select(Transaction)
-        .join(Account, Account.id == Transaction.accountId)
-        .where(
-            Account.ownerId == user_id,
-            Account.type == "crypto-wallet",
-            Transaction.fitId.like("btc:%"),
-            Transaction.confirmedAt >= begins,
-            Transaction.deleted == false(),
+        ordered(
+            select(Transaction)
+            .join(Account, Account.id == Transaction.accountId)
+            .where(
+                Account.ownerId == user_id,
+                Account.type == "crypto-wallet",
+                Transaction.fitId.like("btc:%"),
+                Transaction.confirmedAt >= begins,
+                Transaction.deleted == false(),
+            ),
+            "default",
         )
     ).all()
     new = zone(name)
@@ -126,10 +129,13 @@ def _redate(
         r.date = day
         txid = r.fitId.removeprefix("btc:")
         for f in s.scalars(
-            select(Transaction).where(
-                Transaction.accountId == r.accountId,
-                Transaction.fitId.in_((f"btcfee:{txid}", f"btcfeecash:{txid}")),
-                Transaction.deleted == false(),
+            ordered(
+                select(Transaction).where(
+                    Transaction.accountId == r.accountId,
+                    Transaction.fitId.in_((f"btcfee:{txid}", f"btcfeecash:{txid}")),
+                    Transaction.deleted == false(),
+                ),
+                "default",
             )
         ):
             # The fee's sale is at its new day's price: valued again below, as one waiting.

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import false, select
 
 from ..store.entities.links import Link
+from ..store.sortings import ordered
 
 
 def hosts(s) -> list[str]:
@@ -14,8 +15,12 @@ def hosts(s) -> list[str]:
     check)."""
     out = set()
     for addr in s.scalars(
-        select(Link.address).where(
-            Link.deleted == false(), Link.state.in_(("pending", "active", "paused"))
+        ordered(
+            select(Link.address).where(
+                Link.deleted == false(), Link.state.in_(("pending", "active", "paused"))
+            ),
+            "default",
+            model=Link,
         )
     ):
         host = urlsplit(addr).hostname

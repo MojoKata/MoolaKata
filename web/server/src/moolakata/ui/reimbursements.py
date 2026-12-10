@@ -11,6 +11,7 @@ from ..errors import Problem, refuse
 from ..store import scoping
 from ..store.entities.accounts import Account, Reimbursement, Split, Transaction
 from ..store.entities.budgets import Budget
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, Model, Money
 from .deps import Caller, caller, server
@@ -160,9 +161,12 @@ def _pair(s, c: Caller, body: PairIn, pair_id: str) -> Reimbursement:
         (
             r.amount
             for r in s.scalars(
-                select(Reimbursement).where(
-                    Reimbursement.spendingId == spent.id,
-                    Reimbursement.deleted == false(),
+                ordered(
+                    select(Reimbursement).where(
+                        Reimbursement.spendingId == spent.id,
+                        Reimbursement.deleted == false(),
+                    ),
+                    "default",
                 )
             )
             if r.splitId == body.splitId

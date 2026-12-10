@@ -109,7 +109,10 @@ def _tiers(
     out = {i: [[], [], []] for i in ids}
     if not ids:
         return out
-    insts = {i.id: i for i in s.scalars(select(Instrument).where(Instrument.id.in_(ids)))}
+    insts = {
+        i.id: i
+        for i in s.scalars(ordered(select(Instrument).where(Instrument.id.in_(ids)), "default"))
+    }
     fixed = {iid for iid, inst in insts.items() if inst.instrumentClass in ("cash", "money-market")}
     for iid in fixed:
         out[iid][0].append(Price(Decimal(1), dt.date.min, "fixed"))
@@ -129,18 +132,25 @@ def _tiers(
     if loose:
         held = list(
             s.scalars(
-                _owned(select(Holding), Holding, owner).where(
-                    Holding.instrumentId.in_(loose),
-                    Holding.deleted == false(),
-                    Holding.asOf <= last,
-                    Holding.marketValue.is_not(None),
+                ordered(
+                    _owned(select(Holding), Holding, owner).where(
+                        Holding.instrumentId.in_(loose),
+                        Holding.deleted == false(),
+                        Holding.asOf <= last,
+                        Holding.marketValue.is_not(None),
+                    ),
+                    "default",
                 )
             )
         )
         # A statement's value is stale once the statement after it is overdue (S4.3).
         accounts = {
             a.id: a
-            for a in s.scalars(select(Account).where(Account.id.in_({h.accountId for h in held})))
+            for a in s.scalars(
+                ordered(
+                    select(Account).where(Account.id.in_({h.accountId for h in held})), "default"
+                )
+            )
         }
         on = min(last, today)
         for h in held:
@@ -153,11 +163,14 @@ def _tiers(
         traded = [i for i in loose if i not in mult]
         if traded:
             for txn in s.scalars(
-                _owned(select(Transaction), Transaction, owner).where(
-                    Transaction.instrumentId.in_(traded),
-                    Transaction.deleted == false(),
-                    Transaction.price.is_not(None),
-                    Transaction.date <= last,
+                ordered(
+                    _owned(select(Transaction), Transaction, owner).where(
+                        Transaction.instrumentId.in_(traded),
+                        Transaction.deleted == false(),
+                        Transaction.price.is_not(None),
+                        Transaction.date <= last,
+                    ),
+                    "default",
                 )
             ):
                 # A trade's price is as old as the trade, and stale as a close would be (S4.7).
@@ -324,9 +337,12 @@ def multipliers(s: Session, instrument_ids: list[str]) -> dict[str, int]:
     return {
         o.instrumentId: o.multiplier
         for o in s.scalars(
-            select(OptionContract).where(
-                OptionContract.instrumentId.in_(instrument_ids),
-                OptionContract.deleted == false(),
+            ordered(
+                select(OptionContract).where(
+                    OptionContract.instrumentId.in_(instrument_ids),
+                    OptionContract.deleted == false(),
+                ),
+                "default",
             )
         )
     }

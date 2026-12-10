@@ -16,6 +16,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from ..store.entities.projections import TaxFigure
+from ..store.sortings import ordered
 
 
 @dataclass(frozen=True)
@@ -286,7 +287,9 @@ def figures(s: Session, year: int) -> dict[str, object]:
         **SHIPPED[y],
     }
     for row in s.scalars(
-        select(TaxFigure).where(TaxFigure.year == y, TaxFigure.deleted == false())
+        ordered(
+            select(TaxFigure).where(TaxFigure.year == y, TaxFigure.deleted == false()), "default"
+        )
     ):
         if row.key in BY_KEY:
             out[row.key] = json.loads(row.value)
@@ -297,7 +300,10 @@ def corrected(s: Session, year: int) -> set[str]:
     return {
         r.key
         for r in s.scalars(
-            select(TaxFigure).where(TaxFigure.year == year, TaxFigure.deleted == false())
+            ordered(
+                select(TaxFigure).where(TaxFigure.year == year, TaxFigure.deleted == false()),
+                "default",
+            )
         )
     }
 

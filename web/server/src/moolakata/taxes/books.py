@@ -69,8 +69,11 @@ def overrides(s: Session, book: TaxBook) -> list[TaxBookAccount]:
     whom."""
     return list(
         s.scalars(
-            select(TaxBookAccount).where(
-                TaxBookAccount.bookId == book.id, TaxBookAccount.deleted == false()
+            ordered(
+                select(TaxBookAccount).where(
+                    TaxBookAccount.bookId == book.id, TaxBookAccount.deleted == false()
+                ),
+                "default",
             )
         )
     )
@@ -324,14 +327,17 @@ def accepted_on(s: Session, user_id: str, year: int, but: str | None = None) -> 
     """The year's book the user is an accepted filer of, `but` one aside: a filer has one book
     a year (S8.14.1)."""
     for b in s.scalars(
-        select(TaxBook)
-        .join(TaxBookFiler)  # on its one foreign key, bookId
-        .where(
-            TaxBook.year == year,
-            TaxBook.deleted == false(),
-            TaxBookFiler.userId == user_id,
-            TaxBookFiler.deleted == false(),
-            TaxBookFiler.acceptedAt.is_not(None),
+        ordered(
+            select(TaxBook)
+            .join(TaxBookFiler)  # on its one foreign key, bookId
+            .where(
+                TaxBook.year == year,
+                TaxBook.deleted == false(),
+                TaxBookFiler.userId == user_id,
+                TaxBookFiler.deleted == false(),
+                TaxBookFiler.acceptedAt.is_not(None),
+            ),
+            "default",
         )
     ):
         if b.id != but:

@@ -16,6 +16,7 @@ from ..store import scoping
 from ..store.entities.accounts import Account, Category
 from ..store.entities.budgets import Budget, BudgetLine
 from ..store.entities.users import User
+from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, Model, if_match
 from .deps import Caller, caller, server
@@ -89,7 +90,11 @@ def _names(s) -> dict[str, str]:
     """Who made each category, named as the server reads them: one made inactive since keeps
     naming them (R3.14), and a shipped one names System (S10.1.10)."""
     why = "who made the categories"
-    return dict(s.execute(scoping.unscoped(select(User.id, User.displayName), why)).all())
+    return dict(
+        s.execute(
+            scoping.unscoped(ordered(select(User.id, User.displayName), "default", model=User), why)
+        ).all()
+    )
 
 
 def _out(
@@ -411,11 +416,17 @@ def category_uses(cat_id: str, request: Request, c: Caller = Depends(caller)):
                            moves=[], loans=[], categories=[])  # fmt: skip
         mine, unseen = _counts(s, cat_id)
         budget_ids = {x.budgetId for x in [*mine.lines, *mine.moves]}
-        budgets = {b.id: b.name for b in s.scalars(select(Budget).where(Budget.id.in_(budget_ids)))}
+        budgets = {
+            b.id: b.name
+            for b in s.scalars(ordered(select(Budget).where(Budget.id.in_(budget_ids)), "default"))
+        }
         accounts = {
             a.id: a.name
             for a in s.scalars(
-                select(Account).where(Account.id.in_({x.accountId for x in mine.loans}))
+                ordered(
+                    select(Account).where(Account.id.in_({x.accountId for x in mine.loans})),
+                    "default",
+                )
             )
         }
         return UsesOut(
@@ -476,7 +487,7 @@ def _merge_plan(s, c: Caller, cat_id: str, body: MergeIn) -> cats.Plan:
 def _visible_budgets(s, budget_ids: set[str]) -> list[str]:
     """The names of those the reader sees: the user's session reads no other (schema.md §7.6),
     and says nothing of the rest (S13.8.10)."""
-    rows = s.scalars(select(Budget).where(Budget.id.in_(budget_ids)))
+    rows = s.scalars(ordered(select(Budget).where(Budget.id.in_(budget_ids)), "default"))
     return sorted((b.name for b in rows), key=str.lower)
 
 

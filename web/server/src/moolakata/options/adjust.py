@@ -19,7 +19,7 @@ from .. import ids
 from ..errors import refuse
 from ..store.entities.accounts import Instrument, OptionContract, Transaction
 from ..store.repos import ledger as repo
-from ..store.sortings import sort_key
+from ..store.sortings import ordered, sort_key
 from . import contract_of, symbol
 
 ADJUSTED_ROOT = re.compile(r"^[A-Z.]+\d+$")
@@ -165,10 +165,13 @@ def undo(s: Session, by: str, txn: Transaction) -> None:
     deletes the other."""
     rows = list(
         s.scalars(
-            select(Transaction).where(
-                Transaction.optionTransactionId == txn.id,
-                Transaction.kind == "option-adjust",
-                Transaction.deleted == false(),
+            ordered(
+                select(Transaction).where(
+                    Transaction.optionTransactionId == txn.id,
+                    Transaction.kind == "option-adjust",
+                    Transaction.deleted == false(),
+                ),
+                "default",
             )
         )
     )

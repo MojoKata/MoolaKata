@@ -229,7 +229,9 @@ def _add(s, srv, c: Caller, name: str, source_id: str) -> PriceSource:
     ).first():
         raise refuse("name", "source-added", f"{cls.label} is already added.", 409)
     taken = {}
-    for r in s.scalars(select(PriceSource).where(PriceSource.deleted == false())):
+    for r in s.scalars(
+        ordered(select(PriceSource).where(PriceSource.deleted == false()), "default")
+    ):
         for k, v in json.loads(r.preference).items():
             taken[k] = max(taken.get(k, 0), v)
     pref = {k: taken.get(k, 0) + 1 for k in sorted(cls.classes)}
@@ -361,8 +363,12 @@ def _held_writable(s, user_id: str, instrument_id: str) -> bool:
     from ..store.entities.accounts import OptionContract
 
     options = s.scalars(
-        select(OptionContract.instrumentId).where(
-            OptionContract.underlyingId == instrument_id, OptionContract.deleted == false()
+        ordered(
+            select(OptionContract.instrumentId).where(
+                OptionContract.underlyingId == instrument_id, OptionContract.deleted == false()
+            ),
+            "default",
+            model=OptionContract,
         )
     )
     traded = [instrument_id, *options]

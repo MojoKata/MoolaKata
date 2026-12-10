@@ -306,7 +306,7 @@ def _connection_remove(ctx, row: Connection) -> None:
     row.removedAt = clock.now()
     row.sealedCredential = None
     row.sealedAt = None
-    for a in s.scalars(select(Account).where(Account.connectionId == row.id)):
+    for a in s.scalars(ordered(select(Account).where(Account.connectionId == row.id), "default")):
         a.connectionId = None
         a.syncAccount = None
     row.mark_deleted(c.id)

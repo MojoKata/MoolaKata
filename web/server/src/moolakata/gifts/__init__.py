@@ -529,10 +529,13 @@ def spending(s: Session, user_id: str, year: int) -> Spending:
     # Every 529 of the user's counts; a five-year election is a fifth of it in each of its
     # five years.
     for plan in s.scalars(
-        select(EducationPlan)
-        .join(Account, Account.id == EducationPlan.accountId)
-        # A 529's plan is never deleted alone: it goes with its account.
-        .where(Account.ownerId == user_id, Account.deleted == false())
+        ordered(
+            select(EducationPlan)
+            .join(Account, Account.id == EducationPlan.accountId)
+            # A 529's plan is never deleted alone: it goes with its account.
+            .where(Account.ownerId == user_id, Account.deleted == false()),
+            "default",
+        )
     ):
         if me is not None and plan.beneficiaryId == me.personId:
             continue
@@ -664,7 +667,12 @@ def delete_person(s: Session, p: Person, by: str) -> None:
     )
     links = list(
         s.scalars(
-            select(GiftPerson).where(GiftPerson.personId == p.id, GiftPerson.deleted == false())
+            ordered(
+                select(GiftPerson).where(
+                    GiftPerson.personId == p.id, GiftPerson.deleted == false()
+                ),
+                "default",
+            )
         )
     )
     whom = people_of_gifts(s, [x.giftId for x in links])
