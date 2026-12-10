@@ -1,0 +1,62 @@
+{
+ "moolakata.people.owners.x_of": {
+  "moolakata.people.owners.x_of__mutmut_10": "tests/test_options.py::test_an_option_trade_refused_names_its_field_and_says_why[changed12-error12]",
+  "moolakata.people.owners.x_of__mutmut_5": "tests/test_options.py::test_an_option_trade_refused_names_its_field_and_says_why[changed12-error12]"
+ },
+ "moolakata.people.tree.x_graph": {
+  "moolakata.people.tree.x_graph__mutmut_1": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_10": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_11": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_12": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_13": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_14": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_15": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_16": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_17": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_18": "tests/test_tax_dependents_rules.py::test_a_listed_dependents_relation_is_as_of_dec_31",
+  "moolakata.people.tree.x_graph__mutmut_2": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_3": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_4": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_5": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_6": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_7": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_8": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x_graph__mutmut_9": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree"
+ },
+ "moolakata.people.tree.x\u01c1Graph\u01c1_joined": {
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_10": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_11": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_12": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_13": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_15": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_16": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_3": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_5": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_6": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree",
+  "moolakata.people.tree.x\u01c1Graph\u01c1_joined__mutmut_9": "tests/test_people_edges.py::test_a_couple_and_a_siblings_spouse_in_the_tree"
+ },
+ "moolakata.people.tree.x\u01c1Graph\u01c1relations": {
+  "moolakata.people.tree.x\u01c1Graph\u01c1relations__mutmut_360": "tests/test_people_edges.py::test_the_tree_never_names_a_deleted_person_or_ego_themself"
+ },
+ "moolakata.people.x_live_relationships": {
+  "moolakata.people.x_live_relationships__mutmut_14": "tests/test_taxpanels_savings.py::test_a_loans_row_sums_the_years_recorded_payments_and_names_what_secures_it",
+  "moolakata.people.x_live_relationships__mutmut_6": "tests/test_taxpanels_savings.py::test_a_loans_row_sums_the_years_recorded_payments_and_names_what_secures_it"
+ },
+ "moolakata.people.x_make": {
+  "moolakata.people.x_make__mutmut_17": "tests/test_people_edges.py::test_a_new_persons_sex_is_one_of_the_two",
+  "moolakata.people.x_make__mutmut_20": "tests/test_people_edges.py::test_a_new_persons_sex_is_one_of_the_two",
+  "moolakata.people.x_make__mutmut_22": "tests/test_people_edges.py::test_a_new_persons_sex_is_one_of_the_two",
+  "moolakata.people.x_make__mutmut_23": "tests/test_people_edges.py::test_a_new_persons_sex_is_one_of_the_two",
+  "moolakata.people.x_make__mutmut_24": "tests/test_people_edges.py::test_a_new_persons_sex_is_one_of_the_two",
+  "moolakata.people.x_make__mutmut_39": "tests/test_taxpanels_savings.py::test_a_limit_takes_the_catch_up_its_owners_age_reaches[401k-60-35750-with the catch-up at 60\\u201363]",
+  "moolakata.people.x_make__mutmut_44": "tests/test_small_edges.py::test_a_token_whose_owner_has_no_email_is_told_nobody"
+ },
+ "moolakata.people.x_of_user": {
+  "moolakata.people.x_of_user__mutmut_3": "tests/test_taxpanels_savings.py::test_a_limit_takes_the_catch_up_its_owners_age_reaches[401k-60-35750-with the catch-up at 60\\u201363]",
+  "moolakata.people.x_of_user__mutmut_9": "tests/test_taxpanels_savings.py::test_a_limit_takes_the_catch_up_its_owners_age_reaches[401k-60-35750-with the catch-up at 60\\u201363]"
+ },
+ "moolakata.people.x_spouse_users_ever": {
+  "moolakata.people.x_spouse_users_ever__mutmut_23": "tests/test_taxpanels_savings.py::test_a_spouse_at_any_time_in_the_year_brings_their_accounts",
+  "moolakata.people.x_spouse_users_ever__mutmut_29": "tests/test_access.py::test_need_answers_404_unread_and_403_without_the_permission"
+ }
+}

@@ -1,0 +1,74 @@
+{
+ "moolakata.loans.x__effects": {
+  "moolakata.loans.x__effects__mutmut_10": "tests/test_loans_edges.py::test_what_a_payment_brings_beyond_the_balance_and_the_days_dues_is_fees",
+  "moolakata.loans.x__effects__mutmut_12": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_14": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_16": "tests/test_loans_edges.py::test_a_reset_in_the_first_month_or_the_last_works_out_the_next_payment_days_level",
+  "moolakata.loans.x__effects__mutmut_18": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_2": "tests/test_loans_edges.py::test_what_a_payment_brings_beyond_the_balance_and_the_days_dues_is_fees",
+  "moolakata.loans.x__effects__mutmut_20": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_22": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_24": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_28": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_30": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_32": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_34": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_36": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_38": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_4": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_6": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set",
+  "moolakata.loans.x__effects__mutmut_8": "tests/test_loans_edges.py::test_a_helocs_day_passed_has_the_level_a_draw_in_repayment_set"
+ },
+ "moolakata.loans.x_add_months": {
+  "moolakata.loans.x_add_months__mutmut_1": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_11": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_13": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_15": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_17": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_19": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_21": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_23": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_25": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_27": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_3": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_5": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_7": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end",
+  "moolakata.loans.x_add_months__mutmut_9": "tests/test_returns_and_payoff_edges.py::test_a_loan_without_a_draw_period_has_no_draw_end"
+ },
+ "moolakata.loans.x_cents": {
+  "moolakata.loans.x_cents__mutmut_2": "tests/test_loans_edges.py::test_a_level_payment_with_no_months_left_is_the_balance_and_with_one_adds_its_interest",
+  "moolakata.loans.x_cents__mutmut_4": "tests/test_loans_edges.py::test_a_level_payment_with_no_months_left_is_the_balance_and_with_one_adds_its_interest"
+ },
+ "moolakata.loans.x_is_loan": {
+  "moolakata.loans.x_is_loan__mutmut_1": "tests/test_account_types.py::test_a_module_agrees_with_the_server[precious-metals]"
+ },
+ "moolakata.loans.x_loan_of": {
+  "moolakata.loans.x_loan_of__mutmut_2": "tests/test_loans_routes.py::test_a_loans_terms_are_made_once_then_changed",
+  "moolakata.loans.x_loan_of__mutmut_4": "tests/test_loans_routes.py::test_equity_counts_every_live_loan_on_the_home_at_what_it_owes_today",
+  "moolakata.loans.x_loan_of__mutmut_6": "tests/test_loans_routes.py::test_a_loans_terms_are_made_once_then_changed",
+  "moolakata.loans.x_loan_of__mutmut_8": "tests/test_loans_routes.py::test_a_loans_terms_are_made_once_then_changed"
+ },
+ "moolakata.loans.x_servicer_check": {
+  "moolakata.loans.x_servicer_check__mutmut_10": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_12": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_14": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_16": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_18": "tests/test_loans_routes.py::test_a_recast_is_kept_with_its_day_and_fee",
+  "moolakata.loans.x_servicer_check__mutmut_20": "tests/test_loans_routes.py::test_a_recast_is_kept_with_its_day_and_fee",
+  "moolakata.loans.x_servicer_check__mutmut_22": "tests/test_loans_routes.py::test_a_recast_is_kept_with_its_day_and_fee",
+  "moolakata.loans.x_servicer_check__mutmut_24": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_26": "tests/test_loans.py::test_a_servicers_balance_left_off_for_a_week_alerts_and_leads_to_the_overview",
+  "moolakata.loans.x_servicer_check__mutmut_30": "tests/test_loans.py::test_a_servicers_balance_left_off_for_a_week_alerts_and_leads_to_the_overview",
+  "moolakata.loans.x_servicer_check__mutmut_32": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_34": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_36": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_38": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_40": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_42": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_44": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_46": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_48": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_50": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount",
+  "moolakata.loans.x_servicer_check__mutmut_6": "tests/test_loans_routes.py::test_the_servicers_balance_is_the_latest_typed_on_this_loan_owed_as_a_positive_amount"
+ }
+}

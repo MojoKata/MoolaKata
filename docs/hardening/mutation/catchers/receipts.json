@@ -1,0 +1,47 @@
+{
+ "moolakata.receipts.reading.x\u01c1Worker\u01c1call": {
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_47": "tests/test_reading.py::test_a_worker_that_stops_reading_its_job_is_stopped_at_the_jobs_deadline",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_49": "tests/test_reading.py::test_a_worker_that_stops_reading_its_job_is_stopped_at_the_jobs_deadline",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_50": "tests/test_reading_edges.py::test_a_worker_past_its_memory_is_stopped[sending]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_52": "tests/test_reading_edges.py::test_a_worker_past_its_memory_is_stopped[sending]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_54": "tests/test_reading_edges.py::test_an_answer_out_of_shape_stops_the_worker[cut short]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_56": "tests/test_reading_edges.py::test_an_answer_out_of_shape_stops_the_worker[cut short]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_58": "tests/test_reading.py::test_a_new_data_directory_stops_the_quick_worker_kept_out_of_the_old",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_61": "tests/test_reading_edges.py::test_an_answer_out_of_shape_stops_the_worker[not an object]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_63": "tests/test_reading_edges.py::test_a_workers_own_refusal_is_told_in_at_most_300_characters",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_65": "tests/test_reading.py::test_a_new_data_directory_stops_the_quick_worker_kept_out_of_the_old",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_67": "tests/test_reading_edges.py::test_a_workers_own_refusal_is_told_in_at_most_300_characters",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_69": "tests/test_reading_edges.py::test_a_workers_own_refusal_is_told_in_at_most_300_characters",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1call__mutmut_70": "tests/test_reading_edges.py::test_a_workers_own_refusal_is_told_in_at_most_300_characters"
+ },
+ "moolakata.receipts.reading.x\u01c1Worker\u01c1stop": {
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1stop__mutmut_1": "tests/test_reading.py::test_a_new_data_directory_stops_the_quick_worker_kept_out_of_the_old",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1stop__mutmut_2": "tests/test_reading_edges.py::test_a_worker_that_has_ended_is_not_killed_again",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1stop__mutmut_4": "tests/test_import_corpus.py::test_every_import_keeps[vanguard-ira.ofx-zones]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1stop__mutmut_6": "tests/test_import_corpus.py::test_every_import_keeps[bayside-one-day.csv-overlap]",
+  "moolakata.receipts.reading.x\u01c1Worker\u01c1stop__mutmut_8": "tests/test_reading_edges.py::test_a_worker_that_never_says_it_is_ready_couldnt_start"
+ },
+ "moolakata.receipts.x_receipts_of": {
+  "moolakata.receipts.x_receipts_of__mutmut_1": "tests/test_connector_corpus.py::test_what_the_institution_reported_is_what_moolakata_works_out[ofx/several-accounts.ofx-reported]",
+  "moolakata.receipts.x_receipts_of__mutmut_11": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_13": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_17": "tests/test_import_corpus.py::test_every_import_keeps[chase-card.csv-overlap]",
+  "moolakata.receipts.x_receipts_of__mutmut_19": "tests/test_connector_corpus.py::test_what_the_institution_reported_is_what_moolakata_works_out[ofx/several-accounts.ofx-reported]",
+  "moolakata.receipts.x_receipts_of__mutmut_24": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_26": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_27": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_28": "tests/test_connector_corpus.py::test_what_the_institution_reported_is_what_moolakata_works_out[ofx/several-accounts.ofx-reported]",
+  "moolakata.receipts.x_receipts_of__mutmut_29": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_3": "tests/test_connector_corpus.py::test_what_the_institution_reported_is_what_moolakata_works_out[ofx/several-accounts.ofx-reported]",
+  "moolakata.receipts.x_receipts_of__mutmut_31": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_32": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_33": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_34": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_35": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_36": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_37": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_5": "tests/test_receipts_edges.py::test_a_transactions_receipts_are_listed_for_who_reads_it",
+  "moolakata.receipts.x_receipts_of__mutmut_6": "tests/test_receipts.py::test_attach_suggest_and_share_through_the_transaction",
+  "moolakata.receipts.x_receipts_of__mutmut_7": "tests/test_connector_corpus.py::test_the_driver_s_file_makes_what_the_entry_says[schwab/short-sale-and-cover.ofx-strategies]"
+ }
+}

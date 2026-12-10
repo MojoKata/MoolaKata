@@ -1,0 +1,18 @@
+{
+ "moolakata.ui.wallets.x_current": {
+  "moolakata.ui.wallets.x_current__mutmut_10": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_14": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_16": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_17": "tests/test_options.py::test_options_belong_in_an_investing_account",
+  "moolakata.ui.wallets.x_current__mutmut_18": "tests/test_options.py::test_options_belong_in_an_investing_account",
+  "moolakata.ui.wallets.x_current__mutmut_19": "tests/test_options.py::test_options_belong_in_an_investing_account",
+  "moolakata.ui.wallets.x_current__mutmut_2": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_20": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_21": "tests/test_options.py::test_options_belong_in_an_investing_account",
+  "moolakata.ui.wallets.x_current__mutmut_22": "tests/test_wallets.py::test_no_two_accounts_share_a_bitcoin_node_wallet",
+  "moolakata.ui.wallets.x_current__mutmut_23": "tests/test_wallets.py::test_a_used_address_another_key_holds_counts_for_the_keys_gap",
+  "moolakata.ui.wallets.x_current__mutmut_5": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_8": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start",
+  "moolakata.ui.wallets.x_current__mutmut_9": "tests/test_wallets.py::test_a_wallet_made_with_its_keys_and_gap_limit_watches_them_from_the_start"
+ }
+}
