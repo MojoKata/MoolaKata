@@ -31,7 +31,9 @@
       shares name the lot they come from; cash, a QCD, shares and a contribution may name the
       account they were paid from, while goods are given and a grant is paid by its fund; only
       a contribution and a grant name a fund, only goods are described, and only a grant is
-      marked paid later.
+      marked paid later. Its amount is more than zero; one recorded from a transaction already
+      here gives what left the account, so a transaction of money coming in, or of nothing,
+      is refused.
    4. **What counts toward the target**: everything that left the user's hands, with a DAF
       counted when it is funded (the default) or when it grants, as the plan chooses. A DAF
       contribution is never counted twice.

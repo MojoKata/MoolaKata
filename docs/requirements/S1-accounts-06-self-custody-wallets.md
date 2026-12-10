@@ -55,10 +55,12 @@
          that later presents another certificate is refused, and admins alerted (*the node's
          certificate changed*), until an admin confirms the new one, as Sparrow does. Until
          one is confirmed, the server is only tested, never read.
-      5. **When**: every hour, and at once with the wallet's **Check now**. **Test** in
-         Settings › Bitcoin asks the saved explorer or node for the chain's height. A failure
-         lasting past the alert threshold alerts admins and each wallet's owner (S12.11); its
-         message never names an address or an amount.
+      5. **When**: every hour, and at once with the wallet's **Check now**. A closed wallet
+         is read only by its **Check now**, which records nothing dated after the day it
+         closed and says how many it left out (*1 transaction recorded · 2 dated after it
+         closed left out*, S1.2). **Test** in Settings › Bitcoin asks the saved explorer or
+         node for the chain's height. A failure lasting past the alert threshold alerts admins
+         and each wallet's owner (S12.11); its message never names an address or an amount.
       6. **What is recorded**: each transaction once, by its txid, once it has **6
          confirmations** (about an hour); until then it waits, as does one whose depth the
          explorer or node can't report, until a read reports 6 or more (R3.11). A

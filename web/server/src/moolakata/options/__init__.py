@@ -154,6 +154,7 @@ def settle(
         raise refuse("how", "short-exercise", "A short option is assigned, not exercised.")
     if how == "assign" and long:
         raise refuse("how", "long-assign", "A long option is exercised, not assigned.")
+    repo.within_open(account, day)
     made = []
     end = Transaction(
         id=ids.new_id("Txn"),
@@ -277,7 +278,9 @@ def expire_due(s: Session, today: dt.date) -> int:
             close = market_close(s, c, c.expiry)
             if close is None or close[1] != c.expiry:
                 continue  # only the expiry day's close decides (S3.6)
-            if in_the_money(c, close[0]):
+            if in_the_money(c, close[0]) or repo.after_closing(a, c.expiry):
+                # In the money, the user is asked; in an account closed before its expiry,
+                # nothing moves after it closed (S1.2).
                 continue
             settle(s, a.ownerId, a, s.get(Instrument, iid), "expired", c.expiry)
             done += 1

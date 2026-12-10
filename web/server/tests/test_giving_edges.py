@@ -255,6 +255,24 @@ def test_an_uncategorised_transaction_recorded_as_cash_is_filed_under_giving(jan
     assert jane.get("/ui/api/giving").json()["given"] == "75.00"
 
 
+def test_a_donation_recorded_from_money_coming_in_is_refused_at_the_transaction(jane):
+    """S7.9.3: a donation recorded from a transaction gives what left the account: one of
+    money coming in (a refund, a deposit), or of nothing, is refused at the transaction, and
+    an amount sent with it is more than zero, as a donation typed is."""
+    food = org(jane, "Food Bank")
+    bank = new_account(jane, name="Checking")
+    cash = {"date": "2026-04-01", "kind": "cash", "organisationId": food["id"]}
+    for amount in ("75.00", "0.00"):
+        t = add(jane, bank["id"], amount, "2026-04-01", payee="Food Bank")
+        refused(make(jane, "Dnatn", **cash, transactionId=t["id"]), "transactionId",
+                "transaction-not-out", "A transaction of money going out.")  # fmt: skip
+    out = add(jane, bank["id"], "-75.00", "2026-04-01", payee="Food Bank")
+    for amount in ("0", "-5"):
+        refused(make(jane, "Dnatn", **cash, transactionId=out["id"], amount=amount), "amount",
+                "amount-invalid", "More than zero.")  # fmt: skip
+    assert jane.get("/ui/api/giving").json()["given"] == "0.00"
+
+
 def _brokerage(c):
     brk = new_account(c, name="Brokerage", type="brokerage")
     bought = add(c, brk["id"], "-1000.00", "2024-01-05", kind="buy", symbol="VTI",

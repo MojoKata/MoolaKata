@@ -150,16 +150,41 @@ def held_one_way(ctx, t: Transaction, field: str = "kind") -> None:
             raise refuse(
                 field, "held-other-way", f"This account is {side} {count} of these: record {close}."
             )
-        later = next(x for x in led.transactions if x.id == tid)
-        verb = "buys" if later.kind == "buy-to-open" else "sells"
-        when = f"{later.date:%b} {later.date.day}, {later.date.year}"
-        raise refuse(
-            field,
-            "held-other-way",
-            f"This would leave the account {side} when it {verb} these to open on {when}.",
-        )
+        raise _left_against(field, led, tid, held)
 
     ctx.verify(f"held-one-way:{t.id}", check)
+
+
+def kept_one_way(ctx, t: Transaction) -> None:
+    """A delete leaves each contract held one way at a time (S3.2): once every op is in, a
+    trade to open that meets its contract held the other way, and didn't before the account's
+    first delete of the save, refuses it, naming that trade."""
+    if not t.instrumentId or options.contract_of(ctx.s, t.instrumentId) is None:
+        return
+    s, account = ctx.s, ctx.s.get(Account, t.accountId)
+    was = options.opened_against(repo.load(s, account))
+
+    def check() -> None:
+        led = repo.load(s, account)
+        made = [(i, held) for i, held in options.opened_against(led).items() if i not in was]
+        if made:
+            raise _left_against(None, led, *made[0])
+
+    ctx.verify(f"kept-one-way:{account.id}", check)
+
+
+def _left_against(field: str | None, led, tid: str, held: Decimal) -> Problem:
+    """The refusal of a change that leaves a later trade to open meeting its contract held
+    the other way, naming the trade by its action and day."""
+    _, side = options.against_words(held)
+    later = next(x for x in led.transactions if x.id == tid)
+    verb = "buys" if later.kind == "buy-to-open" else "sells"
+    when = f"{later.date:%b} {later.date.day}, {later.date.year}"
+    return refuse(
+        field,
+        "held-other-way",
+        f"This would leave the account {side} when it {verb} these to open on {when}.",
+    )
 
 
 def moved(ctx, t: Transaction) -> None:
@@ -342,7 +367,13 @@ def adjust_contracts(body: Adjustment, request: Request, c: Caller = Depends(cal
     moved = 0
     touched: set[str] = set()
     with server(request).db.tx(user=c.id) as s:
-        mine = [a for a, p in access.accounts(s, c.id) if p.writable and atypes.investing(a.type)]
+        # An account closed before the adjustment's day is passed by: nothing moves in it
+        # after it closed (S1.2).
+        mine = [
+            a
+            for a, p in access.accounts(s, c.id)
+            if p.writable and atypes.investing(a.type) and not repo.after_closing(a, body.date)
+        ]
         for i, x in enumerate(body.contracts):
             oc = options.contract_of(s, x.instrumentId)
             if oc is None:
@@ -550,7 +581,7 @@ def _action_delete(ctx, action: CorporateAction) -> None:
     for t in _made_from(ctx.s, action.id):
         # Deleting one of a pair deletes the other with it.
         if not t.deleted:
-            delete_txn(ctx.s, ctx.caller, t, a)
+            delete_txn(ctx, t, a)
 
 
 def _action_read(ctx, record_id: str) -> CorporateActionOut:

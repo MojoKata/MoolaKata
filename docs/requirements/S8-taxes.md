@@ -159,7 +159,8 @@ produces worksheets and exports. It never files, and says so (R1.16).
           stepdaughter of one filer and a daughter of the other is a *daughter*).
 15. **Filings**: one per return: federal (Form 1040), a state's or a locality's. An
     **amended return** is a filing of its own that names the one it amends, and is filed no
-    earlier than it. Each filing has:
+    earlier than it: an amendment's filing day before its original's is refused, and so is
+    an original's moved after its amendment's, naming that day. Each filing has:
     1. the jurisdiction, the form, and the **filing status** as typed (MoolaKata never
        chooses it);
     2. who prepared it, and how it was sent (e-file or paper);

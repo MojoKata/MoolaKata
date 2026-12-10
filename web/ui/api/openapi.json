@@ -20220,6 +20220,7 @@
               "file-empty",
               "file-pruned",
               "file-refused",
+              "filed-after-amendment",
               "filed-before-original",
               "filed-on-missing",
               "filer-has-a-book",
@@ -20577,6 +20578,7 @@
               "total-check-fixed",
               "trade-incomplete",
               "transaction-fixed",
+              "transaction-not-out",
               "transaction-unknown",
               "transfer-taken",
               "two-step-expired",
@@ -20808,6 +20810,7 @@
                   "file-empty",
                   "file-pruned",
                   "file-refused",
+                  "filed-after-amendment",
                   "filed-before-original",
                   "filed-on-missing",
                   "filer-has-a-book",
@@ -21165,6 +21168,7 @@
                   "total-check-fixed",
                   "trade-incomplete",
                   "transaction-fixed",
+                  "transaction-not-out",
                   "transaction-unknown",
                   "transfer-taken",
                   "two-step-expired",
@@ -26766,6 +26770,10 @@
       "SyncOut": {
         "additionalProperties": false,
         "properties": {
+          "afterClosing": {
+            "title": "Afterclosing",
+            "type": "integer"
+          },
           "recorded": {
             "title": "Recorded",
             "type": "integer"
@@ -26776,6 +26784,7 @@
         },
         "required": [
           "recorded",
+          "afterClosing",
           "wallet"
         ],
         "title": "SyncOut",

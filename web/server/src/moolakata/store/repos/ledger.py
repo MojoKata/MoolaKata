@@ -192,15 +192,17 @@ def _load(s: Session, account: Account, raw: bool, _depth: int) -> Ledger:
         list(washes),
         averaged,
         sale_at,
-        _carried_in(s, txns, raw, _depth),
+        _carried_in(s, account, txns, raw, _depth),
     )
 
 
-def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
+def _carried_in(s: Session, account: Account, txns, raw: bool, depth: int) -> dict:
     """For each transfer in paired with a transfer out of the same instrument in another
     account, the lots that one took, worked out by replaying its account: days held,
     basis and wash-sale adjustments go with the shares, as bitcoin's pairs and corporate
-    actions carry them. Chains of pairs are followed a few accounts deep."""
+    actions carry them. Chains of pairs are followed a few accounts deep. Raw stops at the
+    household's edge: an account outside it keeps the wash sales its own household's were
+    worked out with (S3.8.4)."""
     ins = {t.transferId: t for t in txns if t.kind == "transfer-in" and t.transferId}
     if not ins:
         return {}
@@ -221,11 +223,19 @@ def _carried_in(s: Session, txns, raw: bool, depth: int) -> dict:
     for o in outs:
         if o.instrumentId == ins[o.id].instrumentId and o.accountId != ins[o.id].accountId:
             by_account.setdefault(o.accountId, []).append(o)
+    household: list[str] | None = None
     for account_id, pairs in by_account.items():
         src = s.get(Account, account_id)
         if src is None or src.deleted:
             continue
-        moved = load(s, src, raw, deeper).replay().moved
+        src_raw = raw
+        if raw and src.ownerId != account.ownerId:
+            from ... import washes  # washes reads ledgers through this module
+
+            if household is None:
+                household = washes.household(s, account.ownerId)
+            src_raw = src.ownerId in household
+        moved = load(s, src, src_raw, deeper).replay().moved
         for o in pairs:
             if o.id in moved:
                 out[ins[o.id].id] = moved[o.id]
@@ -753,6 +763,26 @@ def _apply_import(
 OPTION_ENDS = ("expire", "assign", "exercise")
 
 
+def after_closing(account: Account, day: dt.date) -> bool:
+    """Whether a transaction dated `day` would move money in its account after the day the
+    account closed, which a closed account never has (S1.2)."""
+    return account.closedOn is not None and day > account.closedOn
+
+
+def closed_after(closed: dt.date) -> str:
+    """The words refusing a transaction dated after its account closed (S1.2)."""
+    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
+
+
+def within_open(account: Account, day: dt.date, field: str = "date") -> None:
+    """A transaction a path would make dated after its account closed, refused at `field` in
+    the transaction save's words (S1.2)."""
+    if after_closing(account, day):
+        from ...errors import refuse
+
+        raise refuse(field, "date-after-closing", closed_after(account.closedOn))
+
+
 def loan_start(s: Session, account: Account) -> dt.date | None:
     """The day a loan starts, before which it has no payment or draw (S1.9.3); None for an
     account that isn't a loan, or a loan without terms yet."""
@@ -843,6 +873,7 @@ def add_left_out(s: Session, account: Account, user_id: str, imp: Import, which:
         for n, i in enumerate(which):
             if start is not None and kept[i].date < start:
                 raise refuse(f"rows.{n}", "date-before-loan", _before_start(kept[i].amount, start))
+            within_open(account, kept[i].date, f"rows.{n}")
         added = []
         for i in which:
             x = kept[i]
@@ -1073,9 +1104,14 @@ def latest_activity(s: Session, account_ids: list[str]) -> dict[str, dt.datetime
     """When each account was last updated: its newest import or transaction."""
     if not account_ids:
         return {}
-    rows = s.execute(
-        select(Transaction.accountId, func.max(Transaction.updatedAt))
-        .where(Transaction.accountId.in_(account_ids), Transaction.deleted == false())
-        .group_by(Transaction.accountId)
-    ).all()
-    return dict(rows)
+    out: dict[str, dt.datetime] = {}
+    # An import that added nothing (every row here already) still brought the account up to
+    # date (S12.2.2).
+    for entity, at in ((Transaction, Transaction.updatedAt), (Import, Import.createdAt)):
+        for aid, when in s.execute(
+            select(entity.accountId, func.max(at))
+            .where(entity.accountId.in_(account_ids), entity.deleted == false())
+            .group_by(entity.accountId)
+        ):
+            out[aid] = max(out.get(aid, when), when)
+    return out

@@ -455,6 +455,8 @@ def _split(s, txn_id: str) -> bool:
 
 
 def _txn(s, c: Caller, account_id: str, day, kind, amount, payee, **kw) -> Transaction:
+    # A closed account has no money moving after the day it closed (S1.2).
+    repo.within_open(s.get(Account, account_id), day)
     t = Transaction(
         id=ids.new_id("Txn"),
         accountId=account_id,
@@ -612,7 +614,8 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     if body.kind == "securities" and not body.lotId:
         e.append(FieldError("lotId", "lot-missing", "The lot the shares come from."))
     # Shares and a transaction recorded give their own amount when it is left out; anything
-    # else is typed, a blank never read as $0, and one typed is more than zero (R3.11).
+    # else is typed, and a blank is never read as $0 (R3.11). An amount sent is more than zero,
+    # whatever it is of.
     given = body.lotId or body.transactionId
     if (body.amount is None and not given) or (body.amount is not None and body.amount <= 0):
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
@@ -658,6 +661,11 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
             raise refuse("transactionId", "not-found", "No such transaction.")
+        if t.amount >= 0:
+            # What it gives is what left the account: money coming in gives nothing (S7.9.3).
+            raise refuse(
+                "transactionId", "transaction-not-out", "A transaction of money going out."
+            )
         _paid_from(
             s,
             c,
