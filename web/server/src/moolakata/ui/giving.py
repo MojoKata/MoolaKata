@@ -599,8 +599,9 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     if body.kind == "securities" and not body.lotId:
         e.append(FieldError("lotId", "lot-missing", "The lot the shares come from."))
     # Shares and a transaction recorded give their own amount; anything else is typed, and a
-    # blank is never read as $0 (R3.11).
-    if not body.lotId and not body.transactionId and (body.amount is None or body.amount <= 0):
+    # blank is never read as $0 (R3.11). An amount sent is more than zero, whatever it is of.
+    typed = body.amount is not None
+    if not body.lotId and (body.amount <= 0 if typed else not body.transactionId):
         e.append(FieldError("amount", "amount-invalid", "More than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
         e.append(FieldError("description", "description-missing", "What was given."))
@@ -641,6 +642,11 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
             raise refuse("transactionId", "not-found", "No such transaction.")
+        if t.amount >= 0:
+            # What it gives is what left the account: money coming in gives nothing (S7.9.3).
+            raise refuse(
+                "transactionId", "transaction-not-out", "A transaction of money going out."
+            )
         _paid_from(
             s,
             c,
