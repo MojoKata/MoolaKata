@@ -505,9 +505,6 @@ def test_an_ofx_connections_days_are_1_to_90_and_its_settings_refused_all_at_onc
         assert (e.value.status, e.value.code, e.value.detail) == (422, *first)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="mutation bug: a blank number of days is read as not set (45)"
-)
 def test_a_blank_number_of_days_is_refused_not_read_as_the_default(server, paired):
     """R3.11: a blank is refused, never taken to mean the default; `days` not given at all is
     the connector's 45 (protocol §6)."""

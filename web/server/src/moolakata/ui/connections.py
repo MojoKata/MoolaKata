@@ -127,7 +127,9 @@ def _check_settings(driver: str, settings: dict) -> dict:
     for key, kind in shape.items():
         v = settings.get(key)
         if kind is int:  # an optional whole number of days
-            if v in (None, ""):
+            # Left out, the connector takes its own (protocol §6); a blank is refused, never
+            # read as that default (R3.11).
+            if v is None:
                 continue
             if isinstance(v, bool) or not str(v).strip().isdigit() or not 1 <= int(v) <= 90:
                 errors.append(FieldError(f"settings.{key}", "settings-invalid", "1 to 90 days."))
