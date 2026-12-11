@@ -522,27 +522,40 @@ def test_a_pairing_code_is_compact_json_carrying_t_only_for_its_own_certificate(
     )
 
 
-def test_a_replacement_code_shows_as_out_until_its_connector_pairs(server, admin, paired):
-    """S18.4.1, S16.18: Pair a Replacement makes a code while a connector is paired; Settings ›
-    Connector shows the newer pairing, its code out and when it expires."""
+def test_a_replacement_code_shows_beside_the_paired_connector_while_it_can_be_used(
+    server, admin, paired, frozen_clock
+):
+    """S18.4.1, S16.18 (#707): Pair a Replacement makes a code while a connector is paired;
+    Settings › Connector still shows the paired connector, its fingerprint and Connections,
+    with the replacement code's expiry beside it while the code can be used."""
+    before = admin.get("/ui/api/settings/connector").json()
     pair_code(admin)
     view = admin.get("/ui/api/settings/connector").json()
-    assert view["state"] == "pairing" and view["codeExpiresAt"]
+    with server.db.read(unscoped="test") as s:
+        (waiting,) = s.query(Connector).filter_by(state="pairing").all()
+        expires = waiting.codeExpiresAt
+    assert (view["state"], view["fingerprint"]) == ("paired", before["fingerprint"])
+    assert expires and _when(view["codeExpiresAt"]) == expires
+    assert {k: v for k, v in view.items() if k != "codeExpiresAt"} == {
+        k: v for k, v in before.items() if k != "codeExpiresAt"
+    }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an expired replacement code hides the paired connector in Settings",
-)
 def test_an_expired_replacement_code_leaves_the_paired_connector_shown(server, admin, paired):
-    """S18.4.1, S16.18: a code is valid 24 hours; once a replacement code has expired no pairing
-    waits for it, so Settings › Connector shows the connector still paired, its lock, its
-    reports and its Connections."""
+    """S18.4.1, S16.18 (#707): a code is valid 24 hours; from the instant a replacement code
+    expires no pairing waits for it, so Settings › Connector shows the connector still paired,
+    its lock, its reports and its Connections, and no code beside it."""
     pair_code(admin)
     with server.db.tx(unscoped="test") as s:
         (waiting,) = s.query(Connector).filter_by(state="pairing").all()
-        waiting.codeExpiresAt = clock.now() - dt.timedelta(minutes=1)
-    assert admin.get("/ui/api/settings/connector").json()["state"] == "paired"
+        at, wid = clock.now(), waiting.id
+        waiting.codeExpiresAt = at
+    view = admin.get("/ui/api/settings/connector").json()
+    assert (view["state"], view["codeExpiresAt"]) == ("paired", None)
+    with server.db.read(unscoped="test") as s:
+        assert manage.current(s).state == "paired"
+        assert manage.code_out(s, at - dt.timedelta(microseconds=1)).id == wid
+        assert manage.code_out(s, at) is None
 
 
 def test_a_deleted_connector_is_neither_paired_nor_current_in_any_session(server, paired):

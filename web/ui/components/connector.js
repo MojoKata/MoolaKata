@@ -85,6 +85,15 @@ export function ConnectorSection() {
                 : null}${v.connectorProtocol
                 ? html`${' '}<span class="small dim">· protocol ${v.connectorProtocol}</span>`
                 : null}</div>
+          ${v.codeExpiresAt
+            ? html`
+              <div class="list-item" data-help="pair"><span class="grow dim">Replacement
+                  code</span><${StatePill} tone="info" why=${`It expires ${
+                    fmt.moment(v.codeExpiresAt)
+                  }: pairing with it replaces this connector, and Unpair withdraws it.`}>code
+                  out</${StatePill}></div>
+            `
+            : null}
           ${v.page
             ? html`
               <div class="list-item" data-help="its-page"><span class="grow dim">Its page</span><a

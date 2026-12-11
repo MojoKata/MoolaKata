@@ -106,7 +106,8 @@ def test_confirm_and_accept_refused_say_why(page):
 
 
 def test_each_state_reads_as_its_pill(page):
-    """S18.5: silent past its 15 minutes, locked, a code out, or nothing paired."""
+    """S18.5: silent from its 15 minutes on, locked, a replacement code out beside the paired
+    connector, a code out with none paired, or nothing paired."""
     shown(page, silentForSeconds=1260)
     expect(pill(page)).to_contain_text("silent")
     expect(pill(page)).to_have_attribute("data-tip", "Not heard from for 21 min.")
@@ -114,6 +115,13 @@ def test_each_state_reads_as_its_pill(page):
     expect(pill(page)).to_contain_text("paired · locked")
     expect(page.locator(CARD)).to_contain_text("Last report")
     expect(page.locator(CARD)).to_contain_text("never")
+    # A replacement code out shows beside the paired connector, never in its place (#707).
+    shown(page, codeExpiresAt=NOW)
+    expect(pill(page)).to_contain_text("paired · unlocked")
+    expect(page.locator(CARD)).to_contain_text("aaaa bbbb cccc dddd")
+    expect(page.locator(CARD)).to_contain_text("Replacement code")
+    expect(page.locator(CARD).locator(".pill", has_text="code out")).to_be_visible()
+    expect(page.locator(CARD).get_by_role("button", name="Pair a Replacement…")).to_be_visible()
     shown(page, state="pairing", codeExpiresAt=NOW, fingerprint=None)
     expect(pill(page)).to_contain_text("pairing")
     expect(page.locator(CARD).locator(".pill", has_text="code out")).to_be_visible()

@@ -79,7 +79,8 @@ class ConnectorOut(Model):
     connectorVersion: str | None
     # The connector protocol it last spoke (connector-protocol.md §5).
     connectorProtocol: int | None = None
-    codeExpiresAt: dt.datetime | None  # while a pairing code is out
+    # While a pairing code is out: the one waiting, or a replacement beside the paired one.
+    codeExpiresAt: dt.datetime | None
     connections: list[ConnectionOut]
 
 
@@ -168,6 +169,8 @@ def view(s, srv) -> ConnectorOut:
         )
     confirmed_by = owners.name(s, row.confirmedById) if row.confirmedById else None
     silent = manage.silent_for(row)
+    # Beside the paired connector, a replacement code while it can be used (S16.18).
+    code = row if row.state == "pairing" else manage.code_out(s)
     connections = s.scalars(
         ordered(
             select(Connection).where(
@@ -198,7 +201,7 @@ def view(s, srv) -> ConnectorOut:
         silentForSeconds=int(silent.total_seconds()) if silent else None,
         connectorVersion=row.connectorVersion,
         connectorProtocol=row.protocol,
-        codeExpiresAt=row.codeExpiresAt if row.state == "pairing" else None,
+        codeExpiresAt=code.codeExpiresAt if code else None,
         connections=[connection_out(s, c) for c in connections],
     )
 

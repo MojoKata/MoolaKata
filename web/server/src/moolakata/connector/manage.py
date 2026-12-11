@@ -60,11 +60,27 @@ def decode_code(code: str) -> dict:
 
 
 def current(s) -> Connector | None:
-    """The connector paired now, or the pairing that waits for its code to be used."""
-    return s.scalars(
+    """The connector paired now, else the pairing that waits for its code to be used: a
+    replacement code out never hides the connector it would replace (S16.18)."""
+    rows = s.scalars(
         ordered(
             select(Connector).where(
                 Connector.deleted == false(), Connector.state.in_(("paired", "pairing"))
+            ),
+            "default",
+        )
+    ).all()
+    return next((r for r in rows if r.state == "paired"), rows[0] if rows else None)
+
+
+def code_out(s, now: dt.datetime | None = None) -> Connector | None:
+    """The pairing whose code can still be used: until it is, it expires or it is withdrawn."""
+    return s.scalars(
+        ordered(
+            select(Connector).where(
+                Connector.deleted == false(),
+                Connector.state == "pairing",
+                Connector.codeExpiresAt > (now or clock.now()),
             ),
             "default",
         )
