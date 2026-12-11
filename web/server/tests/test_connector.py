@@ -4,7 +4,9 @@ reports and what they are answered with, sealed credentials, file posts through 
 Settings › Connector, the address ranges of Settings › Network, and the alerts."""
 
 import datetime as dt
+import hashlib
 import json
+import time
 
 import pytest
 from conftest import ADMIN_PW, ORIGIN, make_user, new_client, sign_in, stale
@@ -216,6 +218,8 @@ def test_a_report_names_its_page_and_the_answer_says_whether_confirmed(server, a
     for bad in (
         "http://connector.lan:37374",
         "https://u:p@connector.lan",
+        "https://u@connector.lan",
+        f"https://{'c' * 287}:37374",  # 301 characters
         "https://connector.lan/somewhere",
         "https://connector.lan:37374/?next=x",
         "https://connector.lan:port",
@@ -225,6 +229,10 @@ def test_a_report_names_its_page_and_the_answer_says_whether_confirmed(server, a
     ):
         report(page=bad)
         assert admin.get("/ui/api/settings/connector").json()["page"] is None, bad
+    # Its root path is the page too, and an address of up to 300 characters is read.
+    for good, shown in ((page + "/", page), (f"https://{'c' * 286}:37374",) * 2):
+        report(page=good)
+        assert admin.get("/ui/api/settings/connector").json()["page"] == shown, good
     assert admin.post("/ui/api/settings/connector/confirm").status_code == 200
     assert report(page=page)["confirmed"] is True
     report()  # a connector that names no page any more
@@ -273,7 +281,108 @@ def test_a_pairing_whose_keys_dont_sign_each_other_is_refused(server, admin, cli
     ):
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-unsigned", broken
+        assert r.json()["message"] == (
+            "The status and action keys don't sign each other: update the connector."
+        )
     assert fake.call("/connector/v1/pair", body).status_code == 200
+
+
+def test_a_pairing_records_its_keys_and_when_for_admins_and_answers_with_this_server(
+    server, admin, client, frozen_clock
+):
+    """S18.4.2, protocol §4.1: a pairing keeps the connector's keys and the sealing key's
+    signature, which browsers check before they seal (S18.4.5); when it paired, which counts as
+    its first report (S18.5.2), and its version and protocol. It is recorded for admins, by the
+    admin who made the code, with the connector's fingerprint. The answer names this server's
+    fingerprint, the connector's and this server's name. Nothing was paired before, so nothing
+    is replaced."""
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "serverName", "Home books", SYSTEM)
+    by = _admin_id(server)
+    fake = FakeConnector(server, client)
+    body = fake.pair_body(pair_code(admin))
+    r = fake.call("/connector/v1/pair", body)
+    assert r.status_code == 200, r.text
+    action = keys.raw_public(fake.key.public_key())
+    assert r.json() == {
+        "fingerprint": fake.fp,
+        "connectorFingerprint": keys.fingerprint(action),
+        "serverName": "Home books",
+    }
+    with server.db.read(unscoped="test") as s:
+        (row,) = s.query(Connector).all()
+        assert (row.state, row.pairedById) == ("paired", by)
+        assert (row.sealingKey, row.sealingSignature) == (
+            body["sealingKey"],
+            body["sealingSignature"],
+        )
+        assert (row.pairedAt, row.lastReportAt) == (clock.now(), clock.now())
+        assert (row.connectorVersion, row.protocol) == ("0.1.0-test", PROTOCOL)
+        assert (row.codeHash, row.codeExpiresAt, row.endedAt, row.endedById) == (None,) * 4
+    recorded = [
+        (a.kind, a.actorId, a.forAdmins, json.loads(a.detail))
+        for a in activity_rows(server)
+        if a.kind.startswith("connector.") and a.kind != "connector.pairing"
+    ]
+    fp = keys.short(keys.fingerprint(action))
+    assert recorded == [("connector.paired", by, True, {"fingerprint": fp})]
+
+
+def test_a_pairing_code_pairs_only_by_its_own_secret_while_its_pairing_is_live(
+    server, admin, client
+):
+    """Protocol §4.1: only the secret's hash is kept, so a code pairs only the pairing whose
+    hash its secret matches; a code naming another secret, or a deleted pairing's code
+    (schema.md §4: a deleted record is gone), is refused as one that can't be used. The lookup
+    is unscoped, so it leaves the deleted pairing out itself."""
+    fake = FakeConnector(server, client)
+    code = pair_code(admin)
+    c = manage.decode_code(code)
+    other = manage.encode_code(c["a"], c["f"], c["c"] + "x")
+    r = fake.call("/connector/v1/pair", fake.pair_body(other))
+    assert r.status_code == 403 and r.json()["code"] == "code-used"
+    assert r.json()["message"] == "The pairing code was used, expired or withdrawn."
+    with server.db.tx(unscoped="test") as s:
+        (waiting,) = s.query(Connector).filter_by(state="pairing").all()
+        waiting.mark_deleted(SYSTEM)
+    r = fake.pair(code)
+    assert r.status_code == 403 and r.json()["code"] == "code-used"
+    with server.db.read(unscoped="test") as s:
+        assert s.query(Connector).filter_by(state="paired").count() == 0
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a connector pairing code still pairs at its expiry instant",
+)
+def test_a_pairing_code_is_refused_from_its_expiry_on(server, admin, client, frozen_clock):
+    """Protocol §4.1: a code is good for 24 hours; from the instant it expires it is refused,
+    as a link code, a sign-in link and an invitation are. Called directly, so the clock stands
+    still between the expiry set and the pairing."""
+    row, code = manage.pair_code(server, _admin_id(server))
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connector, row.id).codeExpiresAt = clock.now()
+    fake = FakeConnector(server, client)
+    action = keys.raw_public(fake.key.public_key())
+    out = manage.answer_pair(server, action, fake.pair_body(code), None, PROTOCOL)
+    assert out == {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
+
+
+def test_a_replacement_ends_the_live_paired_connector_and_not_a_deleted_one(
+    server, admin, client, paired
+):
+    """S18.4.3: a new pairing replaces the connector paired before; a deleted one is gone
+    (schema.md §4), so it is left as it was. The lookup is unscoped, so it leaves the deleted
+    connector out itself."""
+    with server.db.tx(unscoped="test") as s:
+        gone = manage.paired(s)
+        gone.mark_deleted(SYSTEM)
+        gone_id = gone.id
+    assert FakeConnector(server, client).pair(pair_code(admin)).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        row = s.get(Connector, gone_id)
+        assert (row.state, row.endedAt, row.endedById) == ("paired", None, None)
+    assert not [a for a in activity_rows(server) if a.kind == "connector.replaced"]
 
 
 def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, admin):
@@ -387,6 +496,10 @@ def test_a_pairing_code_needs_the_address_and_expires(server, admin_client, admi
         settings.put(s, "publicUrl", None, SYSTEM)
     r = admin.post("/ui/api/settings/connector/pairings")
     assert r.status_code == 422 and r.json()["code"] == "no-address"
+    assert r.json()["detail"] == (
+        "Set the address the connector reaches this server at (Settings › Connector), or the "
+        "public URL, first."
+    )
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "publicUrl", ORIGIN, SYSTEM)
     code = pair_code(admin)
@@ -396,6 +509,181 @@ def test_a_pairing_code_needs_the_address_and_expires(server, admin_client, admi
     finally:
         clock.fix(None)
     assert r.status_code == 403 and r.json()["code"] == "code-used"
+
+
+def test_a_pairing_code_is_compact_json_carrying_t_only_for_its_own_certificate():
+    """S18.4.1, connector-protocol.md §4.1: a pairing code is `mkp1.` and unpadded base64url
+    of the address, fingerprint and secret as JSON without spaces, as a link code is, so it is
+    as short to carry as it can be; `t`, the certificate key's fingerprint, only when the
+    certificate is MoolaKata's own."""
+    fp, cert = "ab" * 32, "cd" * 32
+    body = f'{{"a":"https://money.lan","f":"{fp}","c":"s3cret"'
+    assert manage.encode_code("https://money.lan", fp, "s3cret") == "mkp1." + keys.b64(
+        (body + "}").encode()
+    )
+    assert manage.encode_code("https://money.lan", fp, "s3cret", cert) == "mkp1." + keys.b64(
+        (body + f',"t":"{cert}"}}').encode()
+    )
+
+
+def test_a_replacement_code_shows_as_out_until_its_connector_pairs(server, admin, paired):
+    """S18.4.1, S16.18: Pair a Replacement makes a code while a connector is paired; Settings ›
+    Connector shows the newer pairing, its code out and when it expires."""
+    pair_code(admin)
+    view = admin.get("/ui/api/settings/connector").json()
+    assert view["state"] == "pairing" and view["codeExpiresAt"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: an expired replacement code hides the paired connector in Settings",
+)
+def test_an_expired_replacement_code_leaves_the_paired_connector_shown(server, admin, paired):
+    """S18.4.1, S16.18: a code is valid 24 hours; once a replacement code has expired no pairing
+    waits for it, so Settings › Connector shows the connector still paired, its lock, its
+    reports and its Connections."""
+    pair_code(admin)
+    with server.db.tx(unscoped="test") as s:
+        (waiting,) = s.query(Connector).filter_by(state="pairing").all()
+        waiting.codeExpiresAt = clock.now() - dt.timedelta(minutes=1)
+    assert admin.get("/ui/api/settings/connector").json()["state"] == "paired"
+
+
+def test_a_deleted_connector_is_neither_paired_nor_current_in_any_session(server, paired):
+    """schema.md §4: a deleted record is gone. The lookups leave a deleted connector out
+    themselves, since the server's own work reads them unscoped, where no access view does."""
+    with server.db.tx(unscoped="test") as s:
+        row = manage.paired(s)
+        assert manage.current(s) is row
+        row.mark_deleted(SYSTEM)
+    with server.db.read(unscoped="test") as s:
+        assert manage.paired(s) is None and manage.current(s) is None
+
+
+def test_a_deleted_connector_is_neither_heard_nor_unpaired(server, admin, paired):
+    """schema.md §4: a deleted connector is gone. Its keys find no pairing, and Unpair finds
+    nothing to end; both look it up unscoped, where no access view leaves it out."""
+    with server.db.tx(unscoped="test") as s:
+        row = manage.paired(s)
+        row.mark_deleted(SYSTEM)
+        gone = row.id
+    r = paired.call("/connector/v1/report", {"locked": False})
+    assert r.status_code == 403 and r.json()["code"] == "not-paired"
+    assert admin.post("/ui/api/settings/connector/unpair").status_code == 404
+    with server.db.read(unscoped="test") as s:
+        row = s.get(Connector, gone)
+        assert (row.state, row.endedAt, row.endedById) == ("paired", None, None)
+
+
+def test_a_paired_connectors_key_is_found_as_its_action_or_its_status_key(server, paired):
+    """S18.4.2: a call's key is the paired connector's action key or its status key, and which
+    one decides what the call may do; any other key finds no pairing."""
+    action = keys.raw_public(paired.key.public_key())
+    status = keys.raw_public(paired.status.public_key())
+    with server.db.read(unscoped="test") as s:
+        row = manage.paired(s)
+        assert manage.by_key(s, action) == (row, "action")
+        assert manage.by_key(s, status) == (row, "status")
+        assert manage.by_key(s, b"\x00" * 32) is None
+
+
+def test_a_paired_only_calls_finder_takes_the_status_key_only_where_its_route_allows(
+    server, paired
+):
+    """S18.4.2: a route only the paired connector calls finds that connector by the call's
+    key, and takes its status key only where the route says so (a report, `unpaired`): any
+    other call under it is refused `status-key`, telling the connector to unlock; a key of no
+    pairing is refused `not-paired`. The finder is made when the routes are, so it is called
+    here as each route makes it."""
+    from moolakata.connector import routes
+
+    action = keys.raw_public(paired.key.public_key())
+    status = keys.raw_public(paired.status.public_key())
+    with server.db.read(unscoped="test") as s:
+        row_id = manage.paired(s).id
+
+    def found(find, public):
+        (row, which), key = find(server, signing.Caller(public, "n"))
+        return row.id, which, key
+
+    only_action, either = routes.paired(), routes.paired(status=True)
+    assert found(only_action, action) == (row_id, "action", keys.b64(action))
+    assert found(either, action) == (row_id, "action", keys.b64(action))
+    assert found(either, status) == (row_id, "status", keys.b64(status))
+    with pytest.raises(signing.Refused) as e:
+        only_action(server, signing.Caller(status, "n"))
+    assert (e.value.code, e.value.message) == (
+        "status-key",
+        "Only the connector's action key makes this call: unlock it first.",
+    )
+    for find in (only_action, either):
+        with pytest.raises(signing.Refused) as e:
+            find(server, signing.Caller(b"\x00" * 32, "n"))
+        assert (e.value.code, e.value.message) == (
+            "not-paired",
+            "This server has no pairing with that connector.",
+        )
+
+
+def _admin_id(server) -> str:
+    from moolakata.store.entities.users import User
+
+    with server.db.read(unscoped="test") as s:
+        return s.query(User).filter_by(username="admin").one().id
+
+
+def test_a_new_pairing_code_withdraws_the_one_out_and_no_other_connector(
+    server, admin, paired, frozen_clock
+):
+    """S18.4.1: a code already out is withdrawn by the new one, ended by the admin who made the
+    new one and when; the paired connector stays paired until the new code is used, and a
+    deleted pairing is gone (schema.md §4), so it is left as it was. Each Pair is recorded for
+    admins, by the admin who made it."""
+    by = _admin_id(server)
+    gone, _ = manage.pair_code(server, by)
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connector, gone.id).mark_deleted(SYSTEM)
+    first, _ = manage.pair_code(server, by)
+    second, code = manage.pair_code(server, by)
+    with server.db.read(unscoped="test") as s:
+        rows = {r.id: r for r in s.query(Connector)}
+        assert manage.paired(s).state == "paired"
+    assert (rows[gone.id].state, rows[gone.id].endedAt, rows[gone.id].endedById) == (
+        "pairing",
+        None,
+        None,
+    )
+    assert (rows[first.id].state, rows[first.id].endedAt, rows[first.id].endedById) == (
+        "ended",
+        clock.now(),
+        by,
+    )
+    assert (rows[second.id].state, rows[second.id].pairedById) == ("pairing", by)
+    assert rows[second.id].codeExpiresAt == clock.now() + dt.timedelta(hours=24)
+    # The secret is 24 random bytes, 32 characters in the code; only its hash is kept.
+    secret = manage.decode_code(code)["c"]
+    assert len(secret) == 32 and len(keys.unb64(secret)) == 24
+    assert rows[second.id].codeHash == hashlib.sha256(secret.encode()).hexdigest()
+    made = [
+        (a.actorId, a.forAdmins, a.subjectKind, a.ownerId)
+        for a in activity_rows(server)
+        if a.kind == "connector.pairing"
+    ]
+    assert made == [(by, True, None, None)] * 4, "the paired fixture's Pair, then these three"
+
+
+def test_the_first_pairing_code_makes_the_link_key_set_by_its_admin(server, admin):
+    """connector-protocol.md §2.2: a server without a link yet makes its link key at the first
+    pairing; the sealed key records the admin who set it (S14.4)."""
+    from moolakata.store.entities.core import Secret
+
+    by = _admin_id(server)
+    with server.db.read(unscoped="test") as s:
+        assert s.query(Secret).filter_by(recordId="link").count() == 0
+    manage.pair_code(server, by)
+    with server.db.read(unscoped="test") as s:
+        (key,) = s.query(Secret).filter_by(recordType="Setting", recordId="link").all()
+    assert (key.field, key.setById) == ("privateKey", by)
 
 
 def test_the_hello_is_limited_by_address(server):
@@ -590,6 +878,135 @@ def test_a_report_updates_connections_and_answers_with_the_work_waiting(server, 
             assert s.get(Connection, cid).signInAddress == kept, address
 
 
+def test_a_reports_answer_lists_each_connections_own_live_accounts(server, paired):
+    """S18.5, protocol §4.2: each Connection is answered with the accounts it keeps current
+    and no other: not another Connection's, not one kept by hand, not a deleted one. The
+    report is read unscoped, where no access view leaves a deleted account out."""
+    jane = make_user(server, "jane").id
+    first = connection(server, jane)
+    second = connection(server, jane, label="Jane's other Schwab login")
+    mine = account(server, jane, first)
+    theirs = account(server, jane, second, name="Brokerage")
+    account(server, jane, name="By hand")
+    deleted = account(server, jane, first, name="Old Checking")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Account, deleted).mark_deleted(SYSTEM)
+    out = paired.call("/connector/v1/report", {"locked": False}).json()
+    got = {c["id"]: [a["id"] for a in c["accounts"]] for c in out["connections"]}
+    assert got == {first: [mine], second: [theirs]}
+
+
+def test_settings_connector_without_one_shows_none_locked_and_this_servers_fingerprint(
+    server, admin
+):
+    """S16.18: with no connector paired or waiting, Settings › Connector shows none, locked
+    (nothing has said otherwise), this server's fingerprint and nothing of a connector's."""
+    view = admin.get("/ui/api/settings/connector").json()
+    with server.db.read(unscoped="test") as s:
+        own = keys.short(keys.fingerprint(keys.public_of(s, server.keys.secrets)))
+    assert view == {
+        "state": "none",
+        "fingerprint": None,
+        "serverFingerprint": own,
+        "sealingKey": None,
+        "locked": True,
+        "pairedAt": None,
+        "pairedBy": None,
+        "confirmedAt": None,
+        "confirmedBy": None,
+        "lastAddress": None,
+        "knownAddress": None,
+        "newAddress": None,
+        "lastReportAt": None,
+        "page": None,
+        "silentForSeconds": None,
+        "connectorVersion": None,
+        "connectorProtocol": None,
+        "codeExpiresAt": None,
+        "connections": [],
+    }
+
+
+def _when(text: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(text)
+
+
+def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_in_order_made(
+    server, paired, admin
+):
+    """S16.18: Settings › Connector names who paired the connector and when, and lists the
+    paired connector's own live Connections, oldest first, each with its owner, state, last
+    run, the institution's accounts, the accounts it keeps current by name (not a deleted
+    one), its sign-in page and its host, never its settings or credentials."""
+    jane = make_user(server, "jane").id
+    later = connection(server, jane)
+    first = connection(server, jane, label="Jane's UMB login")
+    gone = connection(server, jane, label="Jane's old login")
+    elsewhere = connection(server, jane, label="Jane's login on an ended connector")
+    with server.db.tx(unscoped="test") as s:
+        # Made first, so only the order by when each was made puts it second.
+        s.get(Connection, later).createdAt = s.get(Connection, first).createdAt + dt.timedelta(
+            minutes=1
+        )
+        # Removed without being deleted, as an ended pairing leaves its own (S18.4.4).
+        s.get(Connection, gone).state = "removed"
+        ended = Connector(id=ids.new_id("Cnctr"), pairedById=SYSTEM, state="ended")
+        s.add(ended)
+        s.flush()
+        s.get(Connection, elsewhere).connectorId = ended.id
+    zeta = account(server, jane, later, name="Zeta Savings")
+    alpha = account(server, jane, later, name="Alpha Checking")
+    deleted = account(server, jane, later, name="Old Checking")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Account, deleted).mark_deleted(SYSTEM)
+        s.get(Account, zeta).syncAccount = "Savings ••0921"
+    page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY&state=s"
+    rep = {
+        "id": later,
+        "state": "needs-sign-in",
+        "message": "Sign in again",
+        "lastRunAt": "2026-10-15T05:40:12Z",
+        "lastRunAdded": 3,
+        "institutionAccounts": [{"name": "Individual", "last4": "4417"}],
+        "signInAddress": page,
+    }
+    r = paired.call("/connector/v1/report", {"locked": True, "connections": [rep]})
+    assert r.status_code == 200, r.text
+    view = admin.get("/ui/api/settings/connector").json()
+    with server.db.read(unscoped="test") as s:
+        row = manage.paired(s)
+        made = {cid: s.get(Connection, cid).createdAt for cid in (first, later)}
+        assert view["state"] == "paired"
+        assert (_when(view["pairedAt"]), view["pairedBy"]) == (row.pairedAt, "Ada Admin")
+        assert view["confirmedBy"] == "Ada Admin" and view["codeExpiresAt"] is None
+    assert [c["id"] for c in view["connections"]] == [first, later]
+    shown = view["connections"][1]
+    assert _when(shown.pop("createdAt")) == made[later]
+    assert shown.pop("version") >= 1
+    assert _when(shown.pop("lastRunAt")) == dt.datetime(2026, 10, 15, 5, 40, 12, tzinfo=dt.UTC)
+    assert shown == {
+        "id": later,
+        "ownerId": jane,
+        "ownerName": "Jane",
+        "driver": "schwab",
+        "label": "Jane's Schwab login",
+        "state": "needs-sign-in",
+        "message": "Sign in again",
+        "lastRunAdded": 3,
+        "institutionAccounts": [{"name": "Individual", "last4": "4417"}],
+        "accounts": [
+            {"id": alpha, "name": "Alpha Checking", "syncAccount": "Checking ••4417"},
+            {"id": zeta, "name": "Zeta Savings", "syncAccount": "Savings ••0921"},
+        ],
+        "credentialWaiting": True,
+        "signInAddress": page,
+        "signInHost": "api.schwabapi.com",
+        "host": "api.schwabapi.com",
+        "address": None,
+        "settings": None,
+    }
+
+
 def _multipart(file: bytes, meta: dict, name="schwab.ofx") -> tuple[bytes, str]:
     boundary = "mk-boundary"
     body = (
@@ -603,6 +1020,139 @@ def _multipart(file: bytes, meta: dict, name="schwab.ofx") -> tuple[bytes, str]:
         + f"\r\n--{boundary}--\r\n".encode()
     )
     return body, f"multipart/form-data; boundary={boundary}"
+
+
+def _request(ctype: str | None):
+    """A request carrying only its Content-Type, as `files.parts` reads it."""
+    from starlette.requests import Request
+
+    headers = [] if ctype is None else [(b"content-type", ctype.encode("latin-1"))]
+    return Request({"type": "http", "headers": headers})
+
+
+def test_a_file_post_refusal_carries_its_code_and_words():
+    """Protocol §7: a refusal is its code and the words the connector shows; the upload limit's
+    wait is whole seconds rounded up, never under one (S13.7.5.3)."""
+    from moolakata.connector import files
+
+    e = files.Refused("too-large", "Files are up to 1 MB.")
+    assert (e.code, e.message, str(e)) == (
+        "too-large",
+        "Files are up to 1 MB.",
+        "Files are up to 1 MB.",
+    )
+    words = "The owner's upload limit for this hour is reached."
+    waits = {}
+    for wait in (0.0, 0.2, 1.0, 1.01, 59.5):
+        e = files.Limit(wait)
+        assert (e.code, e.message, str(e)) == ("limit", words, words)
+        waits[wait] = e.retry_after
+    assert waits == {0.0: "1", 0.2: "1", 1.0: "1", 1.01: "2", 59.5: "60"}
+
+
+def test_a_file_post_without_a_content_type_is_refused_as_not_multipart():
+    from moolakata.connector import files
+
+    body, _ = _multipart(OFX, {"connectionId": "Conn_x"})
+    for ctype in (None, "", "application/octet-stream"):
+        with pytest.raises(ValueError, match="A file post is multipart"):
+            files.parts(_request(ctype), body)
+
+
+def test_a_file_posts_parts_are_read_through_their_transfer_encoding():
+    """A part sent base64 (RFC 2045) is read as the bytes it encodes, the meta's JSON too."""
+    import base64
+
+    from moolakata.connector import files
+
+    meta = {"connectionId": "Conn_x", "fileName": "schwab.ofx"}
+    boundary = "mk-boundary"
+    body = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="meta"\r\n'
+        "Content-Type: application/json\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        f"{base64.b64encode(json.dumps(meta).encode()).decode()}\r\n"
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="schwab.ofx"\r\n'
+        "Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        f"{base64.b64encode(OFX).decode()}\r\n--{boundary}--\r\n"
+    ).encode()
+    got = files.parts(_request(f"multipart/form-data; boundary={boundary}"), body)
+    assert got == (OFX, meta)
+
+
+def _posting(server, owner: str):
+    """A Connection as `files.post` reads it (its owner and label) and the owner's account the
+    file is for: the route has already matched the two, so no pairing is needed here."""
+    c = Connection(id=ids.new_id("Conn"), ownerId=owner, connectorId="Cntr_x", driver="schwab",
+                   label="Jane's Schwab login", state="new")  # fmt: skip
+    with server.db.read(unscoped="test") as s:
+        a = s.get(Account, account(server, owner))
+    return c, a
+
+
+def test_a_file_posts_refusals_say_the_size_the_hash_and_the_readers_words(server):
+    """Protocol §7, S18.8: a file is held to Settings › Imports' size (S16.8), a file of exactly
+    that size taken, and the refusal names the size in whole MB; a meta's hash that isn't the
+    file's, and a file the reader can't make out, are refused in words the connector shows."""
+    from moolakata.connector import files
+
+    jane = make_user(server, "jane").id
+    c, a = _posting(server, jane)
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "importMaxMb", 1, SYSTEM)
+    limit = 1024 * 1024
+    exact = OFX + b" " * (limit - len(OFX))
+    assert files.post(server, c, a, exact, {})["imported"]["added"] == 2
+    broken = OFX.replace(b"<TRNAMT>-42.37", b"<TRNAMT>lots")
+    for data, meta, code, words in (
+        (exact + b" ", {}, "too-large", "Files are up to 1 MB."),
+        (OFX, {"sha256": "0" * 64}, "file-refused",
+         "The file's hash isn't the one its meta names."),
+        (broken, {}, "file-refused",
+         "This is not an OFX or QFX file MoolaKata can read (InvalidOperation)."),
+    ):  # fmt: skip
+        with pytest.raises(files.Refused) as e:
+            files.post(server, c, a, data, meta)
+        assert (e.value.code, e.value.message) == (code, words)
+
+
+def test_a_posted_files_import_is_named_recorded_and_told_to_its_owner(
+    server, monkeypatch, frozen_clock
+):
+    """S18.8, S12.6: a posted file keeps its name to 200 characters, imported or kept as a
+    statement (S1.3.3.6); Activity records each on its account and for its owner, by the
+    owner via the Connection (S10.8), with what it added and matched and when, and only the
+    owner's streams are told the account changed."""
+    from moolakata.connector import files
+
+    jane = make_user(server, "jane").id
+    c, a = _posting(server, jane)
+    told = []
+    monkeypatch.setattr(server.events, "publish", lambda *args, **kw: told.append((args, kw)))
+    files.post(server, c, a, OFX, {"fileName": "n" * 201})
+    assert told == [(("import", {"accountId": a.id}), {"users": [jane]})]
+    with server.db.read(unscoped="test") as s:
+        (imp,) = s.query(Import).filter_by(accountId=a.id).all()
+    assert imp.fileName == "n" * 200
+    pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    assert files.post(server, c, a, pdf, {"fileName": "s" * 201})["kept"] is True
+    with server.db.read(unscoped="test") as s:
+        (kept,) = s.query(Import).filter_by(accountId=a.id, format="kept").all()
+    assert kept.fileName == "s" * 200
+    acts = {r.kind: r for r in activity_rows(server) if r.via}
+    assert sorted(acts) == ["import.import", "import.kept"]
+    at = {"connection": "Jane's Schwab login", "at": "2026-10-15T12:00:00+00:00"}
+    for act, detail in (
+        (acts["import.import"], {"added": 2, "matched": 0, **at}),
+        (acts["import.kept"], at),
+    ):
+        assert (act.actorId, act.subjectKind, act.subjectId, act.ownerId, act.via) == (
+            jane,
+            "account",
+            a.id,
+            jane,
+            "MoolaKata Connector (Jane's Schwab login)",
+        )
+        assert json.loads(act.detail) == detail
 
 
 def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(server, paired):
@@ -833,6 +1383,66 @@ def test_unpair_stops_every_connection_and_turns_sync_off(server, paired, admin,
         ]
 
 
+def test_an_ended_pairing_ends_its_own_connections_when_and_by_whom_it_ended(
+    server, admin, client, paired, frozen_clock
+):
+    """S18.4.3, S18.4.4: a replaced pairing and an Unpair each end the connector, by the admin
+    and when, and every live Connection of that connector: removed then, its credential gone,
+    its accounts' sync off with no institution account named. A Connection already removed,
+    of this connector or an earlier one, keeps when it was removed. Each end is recorded for
+    admins, by the admin who ended it."""
+    from edits import remove
+
+    by = _admin_id(server)
+    jane = make_user(server, "jane").id
+    with server.db.read(unscoped="test") as s:
+        first_id = manage.paired(s).id
+    kept = connection(server, jane)
+    synced = account(server, jane, kept)
+    gone = connection(server, jane, label="Gone")
+    c = sign_in(server, "jane")
+    (row,) = [x for x in c.get("/ui/api/profile/connections").json()["items"] if x["id"] == gone]
+    assert remove(c, "Conn", row).status_code == 200
+    removed_at = clock.now()
+
+    def later() -> dt.datetime:
+        clock.fix(clock.now() + dt.timedelta(hours=1))
+        return clock.now()
+
+    code = manage.pair_code(server, by)[1]
+    replaced_at = later()
+    second = FakeConnector(server, client)
+    assert second.pair(code).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        first = s.get(Connector, first_id)
+        assert (first.state, first.endedAt, first.endedById) == ("ended", replaced_at, by)
+        ended = s.get(Connection, kept)
+        assert (ended.state, ended.removedAt) == ("removed", replaced_at)
+        assert (ended.sealedCredential, ended.sealedAt) == (None, None)
+        a = s.get(Account, synced)
+        assert (a.connectionId, a.syncAccount) == (None, None)
+        assert s.get(Connection, gone).removedAt == removed_at, "removed before: kept as it was"
+        second_id = manage.paired(s).id
+    mine = connection(server, jane, label="On the second")
+    unpaired_at = later()
+    assert manage.unpair(server, by)
+    with server.db.read(unscoped="test") as s:
+        row = s.get(Connector, second_id)
+        assert (row.state, row.endedAt, row.endedById) == ("ended", unpaired_at, by)
+        assert (s.get(Connection, mine).state, s.get(Connection, mine).removedAt) == (
+            "removed",
+            unpaired_at,
+        )
+        assert s.get(Connection, kept).removedAt == replaced_at, "the first connector's"
+        assert s.get(Connection, gone).removedAt == removed_at
+    ends = sorted(
+        (a.kind, a.actorId, a.forAdmins)
+        for a in activity_rows(server)
+        if a.kind in ("connector.replaced", "connector.unpaired")
+    )
+    assert ends == [("connector.replaced", by, True), ("connector.unpaired", by, True)]
+
+
 def test_pairing_and_unpairing_need_the_password_again(server, admin, monkeypatch):
     from moolakata.ui import deps
 
@@ -972,6 +1582,9 @@ def test_a_sealing_key_its_identity_key_didnt_sign_is_refused(server, admin, cli
     fake = FakeConnector(server, client)
     r = fake.pair(pair_code(admin), signed=False)
     assert r.status_code == 403 and r.json()["code"] == "sealing-unsigned"
+    assert r.json()["message"] == (
+        "The sealing key isn't signed by the connector's action key: update it."
+    )
     assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"
 
 
@@ -983,6 +1596,31 @@ def test_unpair_ends_the_pairing_and_any_code_still_out(server, admin, client, p
     late = FakeConnector(server, client)
     assert late.pair(code).json()["code"] == "code-used"
     assert paired.call("/connector/v1/report", {"locked": False}).json()["code"] == "not-paired"
+
+
+def test_unpair_ends_every_live_pairing_and_drops_the_address_awaiting_accept(
+    server, admin, paired
+):
+    """S18.4.4, S18.5.4: Unpair ends the paired connector and the code still out; the new
+    address the paired one reported from, waiting on an admin's Accept, ends with it."""
+    with server.db.read(unscoped="test") as s:
+        first = manage.paired(s).id
+
+    def report(address):
+        with server.db.read(unscoped="test") as s:
+            row = manage.paired(s)
+        manage.apply_report(server, row, {"locked": False}, "0.1.0", 1, address=address)
+
+    report("192.0.2.10")
+    report("198.51.100.7")
+    pair_code(admin)
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Connector, first).newAddress == "198.51.100.7"
+    assert admin.post("/ui/api/settings/connector/unpair").status_code == 200
+    with server.db.read(unscoped="test") as s:
+        rows = list(s.query(Connector))
+    assert [(r.state, r.newAddress) for r in rows] == [("ended", None)] * 2
+    assert [r.knownAddress for r in rows if r.id == first] == ["192.0.2.10"]
 
 
 def test_a_new_address_stays_alerted_until_an_admin_accepts_it(server, admin, paired):
@@ -1015,6 +1653,67 @@ def test_a_new_address_stays_alerted_until_an_admin_accepts_it(server, admin, pa
     view = admin.get("/ui/api/settings/connector").json()
     assert view["knownAddress"] == "198.51.100.7" and view["newAddress"] is None
     assert not moved()
+
+
+def test_confirm_and_accept_are_recorded_for_admins_by_the_admin_who_did_them(
+    server, admin, paired
+):
+    """S18.4.3, S18.2.4.4: Confirm and Accept are each recorded for admins, by the admin who
+    did it; Accept's record names the address it took as the connector's own."""
+    by = _admin_id(server)
+
+    def report(address):
+        with server.db.read(unscoped="test") as s:
+            row = manage.paired(s)
+        manage.apply_report(server, row, {"locked": False}, "0.1.0", 1, address=address)
+
+    report("192.0.2.10")
+    report("198.51.100.7")
+    assert admin.post("/ui/api/settings/connector/accept-address").status_code == 200
+    done = sorted(
+        (a.kind, a.actorId, a.forAdmins, json.loads(a.detail))
+        for a in activity_rows(server)
+        if a.kind in ("connector.confirmed", "connector.address-accepted")
+    )
+    assert done == [
+        ("connector.address-accepted", by, True, {"to": "198.51.100.7"}),
+        ("connector.confirmed", by, True, {}),
+    ]
+
+
+def test_a_report_under_either_key_records_what_the_connector_runs_and_where_from(server, paired):
+    """S18.5, S18.2.4.4: every report, under the action key or the status key, records the
+    connector's version and protocol and the address it came from; one from no address keeps
+    the last, and only a move away from the known address is recorded, once, for admins, from
+    where to where, by the admin who paired the connector, via the connector (S10.8)."""
+    by = _admin_id(server)
+
+    def heard(locked: bool, version: str, protocol: int, address: str | None) -> tuple:
+        with server.db.read(unscoped="test") as s:
+            row = manage.paired(s)
+        if locked:
+            manage.apply_locked(server, row, version, protocol, address=address)
+        else:
+            manage.apply_report(server, row, {"locked": False}, version, protocol, address)
+        with server.db.read(unscoped="test") as s:
+            row = manage.paired(s)
+            return (row.connectorVersion, row.protocol, row.locked,
+                    row.lastAddress, row.knownAddress, row.newAddress)  # fmt: skip
+
+    def moves() -> list:
+        return [
+            (a.actorId, a.via, a.forAdmins, json.loads(a.detail))
+            for a in activity_rows(server)
+            if a.kind == "connector.address-changed"
+        ]
+
+    first, second = "192.0.2.10", "198.51.100.7"
+    assert heard(False, "0.2.0", 1, first) == ("0.2.0", 1, False, first, first, None)
+    assert heard(False, "0.2.1", 2, None) == ("0.2.1", 2, False, first, first, None)
+    assert moves() == []
+    assert heard(True, "0.2.2", 3, second) == ("0.2.2", 3, True, second, first, second)
+    assert heard(True, "0.2.3", 4, second) == ("0.2.3", 4, True, second, first, second)
+    assert moves() == [(by, manage.VIA, True, {"from": first, "to": second})]
 
 
 def test_the_pairing_code_carries_the_connectors_own_address_else_the_public_url(server, admin):
@@ -1159,6 +1858,14 @@ def test_a_report_keeps_only_what_each_field_can_hold(server, paired, admin):
     assert json.loads(kept().institutionAccounts) == [{"name": "", "last4": "4417"}]
     report({"institutionAccounts": [{"name": f"A{n}", "last4": "1234"} for n in range(60)]})
     assert len(json.loads(kept().institutionAccounts)) == 50
+    # Last four digits only where the number has four digits or more.
+    found = [
+        {"name": "A", "last4": "12"},
+        {"name": "B", "last4": "abcd"},
+        {"name": "C", "last4": " 51234 "},
+    ]
+    report({"institutionAccounts": found})
+    assert [x["last4"] for x in json.loads(kept().institutionAccounts)] == [None, None, "1234"]
     # A sign-in address that isn't one is kept as none.
     for address in ("https://[::1/v1/oauth/authorize", "https://api.schwabapi.com:x/v1/oauth/authorize",
                     "https://api.schwabapi.com/v1/oauth/authorize" + "x" * 2000, 7):  # fmt: skip
@@ -1170,6 +1877,59 @@ def test_a_report_keeps_only_what_each_field_can_hold(server, paired, admin):
         assert r.status_code == 200, (connections, r.text)
         assert r.json()["connections"][0]["id"] == cid
     assert kept().state == "needs-sign-in"
+
+
+def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered_whole(
+    server, paired
+):
+    """Protocol §4.2, S18.6.4: a report's entries are read one by one: one that isn't a
+    Connection's, or is a removed one's, is passed over and the rest still count. A removed
+    Connection is unchanged and named removed whether or not it is deleted; each live one is
+    answered with its owner's name, driver, label, settings, accounts and sealed box."""
+    jane = make_user(server, "jane").id
+    live = connection(server, jane)
+    gone = connection(server, jane, label="Jane's old Schwab login")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connection, live).settings = '{"appKey": "k"}'
+        s.get(Connection, gone).state = "removed"
+    reps = ["x", {"id": gone, "state": "ok"}, {"id": live, "state": "failing", "message": "no"}]
+    out = paired.call("/connector/v1/report", {"locked": False, "connections": reps}).json()
+    with server.db.read(unscoped="test") as s:
+        c = s.get(Connection, live)
+        assert (c.state, c.message) == ("failing", "no")
+        at = c.sealedAt.isoformat()
+        assert s.get(Connection, gone).state == "removed"
+    assert out == {
+        "connections": [
+            {
+                "id": live,
+                "ownerName": "Jane",
+                "driver": "schwab",
+                "label": "Jane's Schwab login",
+                "settings": {"appKey": "k"},
+                "accounts": [],
+                "sealed": {"ciphertext": "c2VhbGVk", "sealedAt": at},
+            }
+        ],
+        "removed": [gone],
+        "confirmed": True,
+    }
+
+
+def test_a_reported_message_keeps_200_characters_and_a_sign_in_address_under_2000(server, paired):
+    """Protocol §4.2, §7: a Connection's message is kept to its first 200 characters, and a
+    reported sign-in address only while under 2000 characters, as the sign-in call takes it."""
+    jane = make_user(server, "jane").id
+    cid = connection(server, jane)
+    page = "https://api.schwabapi.com/v1/oauth/authorize?state="
+    for length, kept in ((1999, True), (2000, False)):
+        address = page + "s" * (length - len(page))
+        rep = {"id": cid, "message": " " + "w" * 200 + "!", "signInAddress": address}
+        paired.call("/connector/v1/report", {"locked": False, "connections": [rep]})
+        with server.db.read(unscoped="test") as s:
+            c = s.get(Connection, cid)
+            assert c.message == "w" * 200
+            assert c.signInAddress == (address if kept else None), length
 
 
 def test_a_report_is_unlocked_only_when_it_says_locked_false(server, paired, admin):
@@ -1262,6 +2022,107 @@ def test_a_sign_in_address_is_for_a_connection_of_this_connector(server, paired)
     with server.db.read(unscoped="test") as s:
         assert s.get(Connection, cid).signInAddress is None
         assert s.get(Connection, other).signInAddress is None
+
+
+def test_credentials_taken_drop_the_box_and_a_connection_waiting_on_them_is_ok(server, paired):
+    """S18.7.1, protocol §4.3.2: a sign-in address puts its Connection in need of a sign-in,
+    saying where. Once the connector files a sealed credential, MoolaKata deletes its copy and
+    any sign-in address, and a Connection that waited on it (new, or needing a sign-in) is ok,
+    with credentials received; one in any other state keeps its state and words."""
+    jane = make_user(server, "jane").id
+    new, waiting, failing = (connection(server, jane, label=n) for n in ("A", "B", "C"))
+    page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
+    r = paired.call(f"/connector/v1/connections/{waiting}/sign-in", {"address": page})
+    assert r.status_code == 200, r.text
+    with server.db.tx(unscoped="test") as s:
+        c = s.get(Connection, failing)
+        c.state, c.message = "failing", "bad password"
+
+    def kept(cid: str) -> tuple:
+        with server.db.read(unscoped="test") as s:
+            c = s.get(Connection, cid)
+            return c.state, c.message, c.sealedCredential, c.sealedAt, c.signInAddress
+
+    state, message, _, at, address = kept(waiting)
+    assert (state, message, address) == ("needs-sign-in", "sign in at the institution's page", page)
+    for cid in (new, waiting, failing):
+        at = kept(cid)[3].isoformat()
+        r = paired.call(f"/connector/v1/connections/{cid}/credential/taken", {"sealedAt": at})
+        assert r.status_code == 200 and r.json() == {"ok": True}, r.text
+    assert kept(new) == ("ok", "credentials received", None, None, None)
+    assert kept(waiting) == ("ok", "credentials received", None, None, None)
+    assert kept(failing) == ("failing", "bad password", None, None, None)
+
+
+def test_a_connector_reaches_only_its_own_live_connections(server, paired):
+    """S18.6.4, S18.7.1: the credential and sign-in calls name a Connection of this connector
+    that is neither removed nor deleted; any other is no such Connection, and is left as it
+    was. Read unscoped, where no access view leaves the others out."""
+    jane = make_user(server, "jane").id
+    removed, deleted = (connection(server, jane, label=n) for n in ("Removed", "Deleted"))
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connection, removed).state = "removed"
+        s.get(Connection, deleted).mark_deleted(jane)
+    page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
+    for cid in (removed, deleted):
+        for call, body in (("credential/taken", {}), ("sign-in", {"address": page})):
+            r = paired.call(f"/connector/v1/connections/{cid}/{call}", body)
+            assert r.status_code == 404 and r.json()["message"] == "No such Connection.", call
+        with server.db.read(unscoped="test") as s:
+            c = s.get(Connection, cid)
+            assert (c.sealedCredential, c.signInAddress) == ("c2VhbGVk", None)
+    # Another connector's Connection isn't this one's, whatever its state.
+    mine = connection(server, jane)
+    with server.db.read(unscoped="test") as s:
+        assert manage.connection_of(s, manage.paired(s), mine).id == mine
+        other = Connector(id=ids.new_id("Cnctr"), pairedById=SYSTEM, state="paired")
+        assert manage.connection_of(s, other, mine) is None
+
+
+def test_only_a_paired_connector_heard_from_is_silent_and_only_past_15_minutes():
+    """S18.5.2, protocol §4.2: a paired connector not heard from for more than 15 minutes is
+    silent, for as long as it has been; one not paired, or not heard from yet, never is."""
+    heard = dt.datetime(2026, 10, 15, 12, 0, tzinfo=dt.UTC)
+    row = Connector(id="Cnctr_a", pairedById=SYSTEM, state="paired", lastReportAt=heard)
+    allowed = dt.timedelta(minutes=15)
+    assert manage.silent_for(row, heard + allowed) is None
+    late = allowed + dt.timedelta(microseconds=1)
+    assert manage.silent_for(row, heard + late) == late
+    hour = heard + dt.timedelta(hours=1)
+    for state in ("pairing", "ended"):
+        assert (
+            manage.silent_for(
+                Connector(id="Cnctr_a", pairedById=SYSTEM, state=state, lastReportAt=heard), hour
+            )
+            is None
+        )
+    assert (
+        manage.silent_for(Connector(id="Cnctr_a", pairedById=SYSTEM, state="paired"), hour) is None
+    )
+
+
+@pytest.fixture
+def host_in_chicago(monkeypatch):
+    """The host's own time zone hours behind UTC, so a time read in it rather than UTC shows."""
+    monkeypatch.setenv("TZ", "America/Chicago")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_a_runs_time_is_kept_in_utc_whatever_the_hosts_time_zone(host_in_chicago):
+    """Protocol §4.2: a run's time with an offset is the moment it names and one without is
+    read as UTC, never in the host's own time zone; either is kept in UTC. The year 1000 is
+    the first a timestamp's four-digit year keeps."""
+    for text, kept in (
+        ("2026-10-17T05:00:00", dt.datetime(2026, 10, 17, 5, 0, tzinfo=dt.UTC)),
+        ("2026-10-16T01:00:00-05:00", dt.datetime(2026, 10, 16, 6, 0, tzinfo=dt.UTC)),
+        ("1000-01-01T00:00:00Z", dt.datetime(1000, 1, 1, tzinfo=dt.UTC)),
+    ):
+        t = manage._when(text)
+        assert t == kept and t.utcoffset() == dt.timedelta(0), text
+    assert manage._when("0999-12-31T23:59:59Z") is None
 
 
 def test_where_a_connections_credentials_go_is_its_drivers_host_or_its_servers(
@@ -1367,6 +2228,164 @@ def test_a_posted_csv_is_read_with_the_owners_saved_mapping(server, paired):
     with server.db.read(unscoped="test") as s:
         (imp,) = s.query(Import).filter_by(accountId=aid).all()
         assert imp.format == "csv" and imp.fileName == "x" * 200
+
+
+def _reading(monkeypatch) -> list:
+    """The reader's jobs as they are asked for, each answered with a refusal: what is read, and
+    whose file it is, is what these tests look at, not the reading."""
+    from moolakata import parsing
+
+    jobs = []
+
+    def call(op, data, user=None, **params):
+        jobs.append((op, user, params.get("mapping")))
+        return {"error": "read"}
+
+    monkeypatch.setattr(parsing, "_call", call)
+    return jobs
+
+
+def test_a_posted_file_is_read_as_its_account_owners_file(server, monkeypatch):
+    """S9.8.4.2, S18.8: a connector's OFX or CSV file is read in the worker as the file of the
+    account's owner, so the worker is started fresh between one user's file and another's."""
+    from moolakata.connector import files
+    from moolakata.importers.parsed import ReadError
+    from moolakata.store.entities.accounts import ImportMapping
+
+    jane = make_user(server, "jane").id
+    _, a = _posting(server, jane)
+    jobs = _reading(monkeypatch)
+    csv = b"Date,Description,Amount\n2026-09-01,Pay,100.00\n"
+    with server.db.tx(unscoped="test") as s:
+        s.add(ImportMapping(id=ids.new_id("Map"), ownerId=jane, institution="UMB",
+                            columns='{"date": 0}'))  # fmt: skip
+    for data in (OFX, csv):
+        with pytest.raises(ReadError):
+            files._read(server, a, data)
+    assert jobs == [("ofx", jane, None), ("csv", jane, {"date": 0})]
+
+
+def test_a_posted_csvs_mapping_is_its_owners_live_one_for_a_blank_institution_too(
+    server, monkeypatch
+):
+    """S18.8, S1.3.2: the mapping a posted CSV is read with is its owner's, not another user's
+    for the same institution, and not one deleted; an account with no institution takes the
+    mapping saved with none."""
+    from moolakata.connector import files
+    from moolakata.importers.parsed import ReadError
+    from moolakata.store.entities.accounts import ImportMapping
+
+    jane, bob = make_user(server, "jane").id, make_user(server, "bob").id
+    with server.db.read(unscoped="test") as s:
+        a = s.get(Account, account(server, jane, institution=None))
+    jobs = _reading(monkeypatch)
+    csv = b"Date,Description,Amount\n2026-09-01,Pay,100.00\n"
+
+    def save(owner: str, columns: str, **kw) -> None:
+        with server.db.tx(unscoped="test") as s:
+            s.add(ImportMapping(id=ids.new_id("Map"), ownerId=owner, institution="",
+                                columns=columns, **kw))  # fmt: skip
+
+    for owner, columns, kw in (
+        (bob, '{"bob": 1}', {}),
+        (jane, '{"deleted": 1}', {"deletedAt": clock.now(), "deletedById": SYSTEM}),
+    ):
+        save(owner, columns, **kw)
+        with pytest.raises(files.Refused) as e:
+            files._read(server, a, csv)
+        assert e.value.code == "mapping-missing", columns
+    save(jane, '{"jane": 1}')
+    with pytest.raises(ReadError):
+        files._read(server, a, csv)
+    assert jobs == [("csv", jane, {"jane": 1})]
+
+
+STATEMENT = ["UMB Bank, N.A.", "Statement Period: Sep 1 - Sep 30, 2026", "Ending balance 12.00"]
+
+
+def _text_layer(monkeypatch) -> list:
+    """The reader's jobs as they are asked for: a PDF's text layer answered with `STATEMENT`,
+    anything else (its thumbnail) as one that can't be drawn."""
+    from moolakata import parsing
+
+    jobs = []
+
+    def call(op, data, user=None, **params):
+        jobs.append((op, user))
+        return {"lines": STATEMENT} if op == "text" else {"error": "draw"}
+
+    monkeypatch.setattr(parsing, "_call", call)
+    return jobs
+
+
+def test_a_kept_statement_is_named_dated_and_covered_by_its_period(server, monkeypatch):
+    """S1.3.3.6, S18.8: a posted PDF statement is read for its text layer and drawn as the
+    account owner's file (S9.8.4.2); kept as a receipt dated its period's end and named by its
+    institution and period, with the text layer's lines kept as read; recorded as a kept import
+    covering the period, by the Connection, and only the owner's streams are told."""
+    from moolakata.connector import files
+    from moolakata.store.entities.core import Activity
+    from moolakata.store.entities.receipts import Receipt
+
+    jane = make_user(server, "jane").id
+    c, a = _posting(server, jane)
+    jobs = _text_layer(monkeypatch)
+    told = []
+    monkeypatch.setattr(server.events, "publish", lambda *args, **kw: told.append((args, kw)))
+    pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    got = files.post(server, c, a, pdf, {"fileName": "umb.pdf"})
+    assert got == {"imported": None, "kept": True, "repeated": False}
+    assert sorted(set(jobs)) == [("text", jane), ("thumbnail", jane)]
+    assert told == [(("import", {"accountId": a.id}), {"users": [jane]})]
+    with server.db.read(unscoped="test") as s:
+        (r,) = s.query(Receipt).all()
+        (imp,) = s.query(Import).filter_by(accountId=a.id).all()
+        (act,) = s.query(Activity).filter(Activity.via.is_not(None)).all()
+    assert (r.date, r.payee) == (
+        dt.date(2026, 9, 30),
+        "UMB Bank, N.A. statement, Sep 1 – Sep 30, 2026",
+    )
+    assert (r.readStatus, r.readMethod, r.text) == ("read", "text", "\n".join(STATEMENT))
+    assert (imp.format, imp.coveredFrom, imp.coveredTo) == (
+        "kept",
+        dt.date(2026, 9, 1),
+        dt.date(2026, 9, 30),
+    )
+    assert (act.kind, act.subjectId, act.ownerId) == ("import.kept", a.id, jane)
+
+
+def test_a_statement_is_kept_once_per_account_while_its_import_is_live(server, monkeypatch):
+    """S1.3.3.6, S18.8: a statement is kept once on an account: the same file again adds
+    nothing and tells no one; a different file, the same file on another account, and the
+    same file after its import was deleted are each kept."""
+    from moolakata.connector import files
+
+    jane = make_user(server, "jane").id
+    c, a = _posting(server, jane)
+    with server.db.read(unscoped="test") as s:
+        b = s.get(Account, account(server, jane, name="Savings"))
+    _text_layer(monkeypatch)
+    told = []
+    monkeypatch.setattr(server.events, "publish", lambda *args, **kw: told.append(args))
+    pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    other = pdf + b"% another statement\n"
+    kept = {"imported": None, "kept": True, "repeated": False}
+    assert files.post(server, c, a, pdf, {}) == kept
+    assert files.post(server, c, a, pdf, {}) == {"imported": None, "kept": True, "repeated": True}
+    assert len(told) == 1
+    assert files.post(server, c, a, other, {}) == kept
+    assert files.post(server, c, b, pdf, {}) == kept
+    with server.db.tx(unscoped="test") as s:
+        digest = hashlib.sha256(pdf).hexdigest()
+        (first,) = s.query(Import).filter_by(accountId=a.id, fileHash=digest).all()
+        first.mark_deleted(SYSTEM)
+    assert files.post(server, c, a, pdf, {}) == kept
+    with server.db.read(unscoped="test") as s:
+        live = s.query(Import).filter(Import.deletedAt.is_(None)).all()
+    assert sorted((i.accountId == a.id, i.fileHash) for i in live) == sorted(
+        (on_a, hashlib.sha256(data).hexdigest())
+        for on_a, data in ((True, pdf), (True, other), (False, pdf))
+    )
 
 
 def test_a_posted_photo_is_kept_on_the_account_unread(server, paired):
