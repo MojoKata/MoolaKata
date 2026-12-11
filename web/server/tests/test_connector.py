@@ -351,10 +351,6 @@ def test_a_pairing_code_pairs_only_by_its_own_secret_while_its_pairing_is_live(
         assert s.query(Connector).filter_by(state="paired").count() == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a connector pairing code still pairs at its expiry instant",
-)
 def test_a_pairing_code_is_refused_from_its_expiry_on(server, admin, client, frozen_clock):
     """Protocol §4.1: a code is good for 24 hours; from the instant it expires it is refused,
     as a link code, a sign-in link and an invitation are. Called directly, so the clock stands
@@ -2079,13 +2075,15 @@ def test_a_connector_reaches_only_its_own_live_connections(server, paired):
         assert manage.connection_of(s, other, mine) is None
 
 
-def test_only_a_paired_connector_heard_from_is_silent_and_only_past_15_minutes():
-    """S18.5.2, protocol §4.2: a paired connector not heard from for more than 15 minutes is
-    silent, for as long as it has been; one not paired, or not heard from yet, never is."""
+def test_only_a_paired_connector_heard_from_is_silent_and_from_15_minutes_on():
+    """S18.5.2, protocol §4.2: a paired connector not heard from for 15 minutes is silent from
+    that instant on (#708), for as long as it has been; one not paired, or not heard from yet,
+    never is."""
     heard = dt.datetime(2026, 10, 15, 12, 0, tzinfo=dt.UTC)
     row = Connector(id="Cnctr_a", pairedById=SYSTEM, state="paired", lastReportAt=heard)
     allowed = dt.timedelta(minutes=15)
-    assert manage.silent_for(row, heard + allowed) is None
+    assert manage.silent_for(row, heard + allowed - dt.timedelta(microseconds=1)) is None
+    assert manage.silent_for(row, heard + allowed) == allowed
     late = allowed + dt.timedelta(microseconds=1)
     assert manage.silent_for(row, heard + late) == late
     hour = heard + dt.timedelta(hours=1)

@@ -226,7 +226,7 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
                 Connector.codeHash == _hash(c["c"]),
             )
         ).first()
-        if row is None or row.codeExpiresAt is None or row.codeExpiresAt < now:
+        if row is None or row.codeExpiresAt is None or row.codeExpiresAt <= now:
             return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
         for old in s.scalars(
             ordered(
@@ -597,8 +597,9 @@ def sign_in_address(srv, row: Connector, connection_id: str, address: str) -> bo
 
 
 def silent_for(row: Connector, now: dt.datetime | None = None) -> dt.timedelta | None:
-    """How long since the connector last reported, past the 15 minutes allowed."""
+    """How long since the connector last reported, once it hasn't been heard from for 15
+    minutes: silent from that instant on (S18.5.2)."""
     if row.state != "paired" or row.lastReportAt is None:
         return None
     gap = (now or clock.now()) - row.lastReportAt
-    return gap if gap > dt.timedelta(minutes=SILENT_MINUTES) else None
+    return gap if gap >= dt.timedelta(minutes=SILENT_MINUTES) else None

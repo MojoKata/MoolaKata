@@ -75,7 +75,7 @@ class ConnectorOut(Model):
     newAddress: str | None  # one it reported from that no admin has accepted (S18.5.4)
     lastReportAt: dt.datetime | None
     page: str | None  # the connector's own page, from its reports (S18.11.1)
-    silentForSeconds: int | None  # past the 15 minutes allowed
+    silentForSeconds: int | None  # from 15 minutes unheard on (S18.5.2)
     connectorVersion: str | None
     # The connector protocol it last spoke (connector-protocol.md §5).
     connectorProtocol: int | None = None
