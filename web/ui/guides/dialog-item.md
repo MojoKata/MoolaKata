@@ -78,6 +78,14 @@ What it cost: the price plus premium, fees and shipping, or for a property the p
 gift's carried-over basis, or an inherited item's value at death. For a property, its improvements
 add to it (Improvements, on the Valuation tab).
 
+## Closing costs
+
+A property's costs at purchase that add to its basis.
+
+## Insured value
+
+What it's insured for, to compare with what it's worth.
+
 ## Residence Periods {#residence-periods}
 
 When a home was someone's main home: each period, for each person, from the day they moved in to
@@ -90,14 +98,6 @@ owned; whether the sale's gain is excluded is the preparer's to decide. A person
 overlap, in this home or any other of the household's, yours or not (one main home at a time:
 a clash names the other home), and fall within the days you owned
 it; changing the date acquired or the sale day is refused while a period falls outside them.
-
-## Closing costs
-
-A property's costs at purchase that add to its basis.
-
-## Insured value
-
-What it's insured for, to compare with what it's worth.
 
 ## Selling premium {#sell-premium}
 

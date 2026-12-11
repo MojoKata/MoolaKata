@@ -410,6 +410,22 @@ def test_one_main_home_at_a_time_across_the_households_homes_seen_or_not(server,
     assert ok.status_code == 200, ok.text
 
 
+def test_a_home_deleted_with_its_account_is_no_ones_main_home(jane):
+    """S1.10.4, schema.md §4.2: a home's periods go with its account; once the account is
+    deleted, its home is no longer the household's, so the span it held is free for another."""
+    me = _me(jane)
+    old = new_account(jane, name="Old homes", type="real-estate")
+    cottage = item(jane, old["id"], name="Cottage", acquiredOn="2015-01-01", costBasis="1")
+    _made(_period(jane, cottage["id"], me, fromDate="2015-06-01"))
+    homes = new_account(jane, name="Homes", type="real-estate")
+    elm = item(jane, homes["id"], name="Elm St", acquiredOn="2019-01-01", costBasis="1")
+    assert refused(_period(jane, elm["id"], me, fromDate="2019-01-01")) == [
+        ("fromDate", "periods-overlap", "Jane's main home then was Cottage (from Jun 1, 2015).")
+    ]
+    _made(remove(jane, "Acct", jane.get(f"/ui/api/accounts/{old['id']}").json(), confirm=True))
+    assert _made(_period(jane, elm["id"], me, fromDate="2019-01-01"))["fromDate"] == "2019-01-01"
+
+
 def test_a_dates_refusal_names_the_first_period_outside_it_once(jane):
     """S1.10.4: when several residence periods start before a home's new date acquired, the
     date is refused once, naming the earliest of them."""

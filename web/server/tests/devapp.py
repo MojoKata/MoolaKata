@@ -202,9 +202,12 @@ GUIDE_CHECK = r"""(scope) => {
 
 def check_guide(page, scope: str, where: str) -> None:
     """The guide shown has a heading for each field, in the fields' order, each reading as what
-    it names (S12.7.4). Asked again until it does or 30 s pass, as a field drawn late (its
-    record still loading) gets its heading once it is there; the last answer is the one
-    judged, by what it lacks."""
+    it names (S12.7.4). Judged once what the screen or dialog loads has arrived (S17.5.8): a
+    form still waiting on its record draws none of its fields, and a guide judged against no
+    fields can't be wrong, so the check would pass or fail by how fast the record came. Asked
+    again until it is right or 30 s pass, for a field an effect draws after that; the last
+    answer is the one judged, by what it lacks."""
+    settle(page, where)
     answers = []
 
     def right() -> bool:
@@ -232,13 +235,18 @@ def visit(page, path: str) -> None:
     except Exception:
         page.screenshot(path=str(Path(__file__).parent.parent / ".pytest_cache" / "stuck.png"))
         raise AssertionError(f"{path} drew nothing in 60 s") from None
-    # Settled, so the next screen never tears this one down half-loaded (S17.5.8). A generous
-    # wait on the condition, never a fixed one: a slow runner takes longer, not a wrong turn.
+    # Settled, so the next screen never tears this one down half-loaded (S17.5.8).
+    settle(page, path)
+
+
+def settle(page, where: str) -> None:
+    """Wait until what the page asked for has arrived and is drawn (S17.5.8). A generous wait
+    on the condition, never a fixed one: a slow runner takes longer, not a wrong turn."""
     try:
         page.wait_for_function(SETTLED, timeout=60000)
     except Exception:
         waiting = page.evaluate(WAITING)
-        raise AssertionError(f"{path} didn't settle in 60 s, waiting on {waiting}") from None
+        raise AssertionError(f"{where} didn't settle in 60 s, waiting on {waiting}") from None
 
 
 def toast(page, words: str) -> None:

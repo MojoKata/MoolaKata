@@ -13,11 +13,12 @@ from sqlalchemy import false, select
 from .. import access, activity, assets, clock, loans, people, receipts, valuation
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
-from ..store import scoping
+from ..store import scoping, views
 from ..store.entities.accounts import Account, Loan
 from ..store.entities.assets import Improvement, Item, ItemValuation, ResidencePeriod
 from ..store.entities.education import Person
 from ..store.sortings import ordered
+from ..store.tables import assets as asset_tables
 from . import save
 from .conventions import (
     Access,
@@ -846,7 +847,10 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
     """One main home at a time: a person's residence periods, across every home of the
     household, shared with the saver or not, never overlap (S1.10.4); different people's may.
     Refused at the period's start, or at the sale day of the home `sold` when its sale moved its
-    open periods on into another, naming the other home (R3.14)."""
+    open periods on into another, naming the other home (R3.14). A period goes with its home
+    and the home's account (schema.md §4.2): a home deleted, or in an account deleted, is no
+    longer the household's, so no one's main home."""
+    live = views.view_table(asset_tables.ResidencePeriod)
     stmt = ordered(
         select(
             ResidencePeriod.id,
@@ -857,11 +861,8 @@ def _person_alone(ctx, person_id: str, sold: str | None = None) -> None:
             Item.soldOn,
         )
         .join(Item, Item.id == ResidencePeriod.itemId)
-        .where(
-            ResidencePeriod.personId == person_id,
-            ResidencePeriod.deleted == false(),
-            Item.deleted == false(),
-        ),
+        .join(live, live.c.id == ResidencePeriod.id)
+        .where(ResidencePeriod.personId == person_id, live.c.effectiveDeleted == false()),
         "default",
         model=ResidencePeriod,
     )
