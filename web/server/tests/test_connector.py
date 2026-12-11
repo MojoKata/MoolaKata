@@ -669,7 +669,8 @@ def test_a_new_pairing_code_withdraws_the_one_out_and_no_other_connector(
     )
     assert (rows[second.id].state, rows[second.id].pairedById) == ("pairing", by)
     assert rows[second.id].codeExpiresAt == clock.now() + dt.timedelta(hours=24)
-    # The secret is 24 random bytes, 32 characters in the code; only its hash is kept.
+    # The secret is 24 random bytes, 32 characters in the code (protocol §4.1); only its hash
+    # is kept.
     secret = manage.decode_code(code)["c"]
     assert len(secret) == 32 and len(keys.unb64(secret)) == 24
     assert rows[second.id].codeHash == hashlib.sha256(secret.encode()).hexdigest()

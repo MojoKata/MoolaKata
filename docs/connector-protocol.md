@@ -161,8 +161,9 @@ A call the status key signs but may not make is refused `status-key`.
    base64url of `{"a": address, "f": fingerprint, "c": secret, "t": certificate}`, as a link
    code is (`link-protocol.md` §4.1), `a` the address of section 1.1 and `t` present when
    MoolaKata's certificate is its own: the one read at `a`, or, when MoolaKata can't reach `a`
-   and serves TLS itself, its listener's. A report's answer names the same one.
-   MoolaKata keeps only the SHA-256 of the secret and the code's expiry (24 hours); a code
+   and serves TLS itself, its listener's. A report's answer names the same one. The secret
+   is 24 random bytes, unpadded base64url (32 characters). MoolaKata keeps only the SHA-256 of
+   the secret and the code's expiry (24 hours); a code
    works once. Making a code needs the admin's password again (S13.7.2).
 2. `moolakata-connector pair <code>`, run with the vault unlocked (it is refused otherwise,
    since the sealing key's private half goes into the vault), connects to the address,
