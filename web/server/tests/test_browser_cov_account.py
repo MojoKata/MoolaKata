@@ -281,7 +281,7 @@ def test_deleting_an_account_from_settings_asks_first(browser, household):
     page.wait_for_url(h.base + "/ui/accounts")
     wait(page, "table", problems)
     # The words say what happened, once: no "Saved" beside them, and nothing read again.
-    assert page.locator(".toast").all_inner_texts() == ["Cov doomed deleted"]
+    assert page.locator(SAVED_TOAST).all_inner_texts() == ["Cov doomed deleted"]
     assert h.c.get(f"/ui/api/accounts/{acct['id']}").status_code == 404
     assert problems == []
     page.close()

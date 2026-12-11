@@ -8,9 +8,11 @@ contract whose deliverable is a symbol alone and whose cash is left blank."""
 import json
 
 import pytest
-from browser import pass_on, press_in_dialog, signed_in, wait
+from browser import SAVED_TOAST, pass_on, press_in_dialog, signed_in, wait
 from edits import create, saved
 from test_browser_positions import OPENED, brokerage, legs_of, open_rows, option, shown, trade
+
+from moolakata.dev.settled import SETTLED
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_strategies")]
 
@@ -102,7 +104,9 @@ def test_a_roll_proposed_for_a_strategy_no_longer_listed_does_nothing(browser, h
     page.on("request", lambda r: "/roll" in r.url and sent.append(r.url))
     page.click('main button:has-text("Keep It in the Strategy")')
     page.click('main button:has-text("Not a Roll")')
-    assert sent == [] and page.locator(".toast").count() == 0
+    # Settled, so a request either click made has been sent, answered and said (S17.5.8).
+    page.wait_for_function(SETTLED)
+    assert sent == [] and page.locator(SAVED_TOAST).count() == 0
     assert problems == []
     done(page)
 

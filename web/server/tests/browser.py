@@ -220,7 +220,10 @@ def open_page(browser, url):
     return page, problems
 
 
-# A toast that answers what the test did: a live alert's ("New alert: …") may arrive beside it.
+# A toast that answers what the test did. An alert the server's checks open toasts on whatever
+# page is open ("New alert: …", or "A new alert"; has-text ignores case, S12.11.4): the checks
+# run after the server's tasks, on their timers, and the shared household's data opens some (a
+# cash dip, an option expiring), so one may arrive beside it, or in a test that expects none.
 SAVED_TOAST = '.toast:not(:has-text("New alert"))'
 
 

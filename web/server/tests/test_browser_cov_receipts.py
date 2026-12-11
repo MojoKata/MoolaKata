@@ -7,7 +7,7 @@ import base64
 import json
 
 import pytest
-from browser import pass_on, press_in_dialog, signed_in, wait
+from browser import SAVED_TOAST, pass_on, press_in_dialog, signed_in, wait
 from edits import drop
 from test_receipts import png
 
@@ -101,8 +101,7 @@ def test_a_drop_of_nothing_uploads_nothing(browser, household):
     empty = page.evaluate_handle("() => new DataTransfer()")
     page.locator("label.drop").dispatch_event("drop", {"dataTransfer": empty})
     page.locator("label.drop:not(.over)").wait_for()
-    # An alert the shared household raises meanwhile toasts too (S12.11.4); only an upload's counts.
-    toasts = page.locator(".toast").filter(has_not_text="alert")
+    toasts = page.locator(SAVED_TOAST)
     assert toasts.count() == 0, toasts.all_inner_texts()
     assert page.locator(".receipts .receipt").count() == shown
     assert problems == []
