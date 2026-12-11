@@ -208,6 +208,81 @@ def test_an_address_that_isnt_one_is_not_remembered(server):
         assert list(json.loads(row.recentAddresses)) == ["10.0.0.9"]
 
 
+def _from(client, address: str):
+    """A client calling from `address`, on the app `client` started."""
+    from conftest import ORIGIN
+    from fastapi.testclient import TestClient
+
+    return TestClient(
+        client.app, base_url=ORIGIN, headers={"Origin": ORIGIN}, client=(address, 50000)
+    )
+
+
+def _entries(server, *kinds_: str) -> list[tuple]:
+    with server.db.read(unscoped="test") as s:
+        rows = s.scalars(select(Activity).where(Activity.kind.in_(kinds_)).order_by(Activity.at))
+        return [
+            (a.kind, a.actorId, a.subjectKind, a.subjectId, a.ownerId, a.forAdmins) for a in rows
+        ]
+
+
+def test_a_sign_in_from_a_new_address_is_the_users_own_doing_recorded_and_emailed(client, server):
+    """S10.1.9: each session records the address it signed in from; a sign-in from one not
+    seen in 30 days, once the user has signed in before, is logged about the user as their own
+    doing, for them rather than the admins, and emailed to them in these words."""
+    from moolakata.store.entities.users import Session
+
+    gil = make_user(server, "gil")
+    for address in ("198.51.100.7", "203.0.113.9"):
+        r = _from(client, address).post("/ui/api/session", json={"login": "gil", "password": PW})
+        assert r.status_code == 200, r.text
+    with server.db.read(unscoped="test") as s:
+        made = s.scalars(
+            select(Session).where(Session.userId == gil.id).order_by(Session.createdAt)
+        )
+        assert [x.address for x in made] == ["198.51.100.7", "203.0.113.9"]
+    own = (gil.id, "user", gil.id, gil.id, False)
+    assert _entries(server, "signin", "signin.new-address") == [
+        ("signin", *own),
+        ("signin", *own),
+        ("signin.new-address", *own),
+    ]
+    [m] = mails(server)
+    assert (m["To"], m["Subject"]) == ("gil@home.lan", "A sign-in to MoolaKata from a new address")
+    assert m.get_content() == (
+        "Hello Gil,\n\nSomeone signed in as gil from 203.0.113.9, an address not used in the last "
+        "30 days. If it was you, there is nothing to do. If it wasn't, change your password now "
+        "and tell an admin.\n"
+    )
+
+
+def test_a_sign_in_from_a_new_address_by_a_user_without_an_email_sends_nothing(client, server):
+    """S10.1.9: the notice goes to the user's own address; with none, the sign-in is logged
+    and nothing is sent."""
+    nell = make_user(server, "nell")
+    with server.db.tx(unscoped="test") as s:
+        s.get(User, nell.id).email = None
+    for address in ("198.51.100.7", "203.0.113.9"):
+        r = _from(client, address).post("/ui/api/session", json={"login": "nell", "password": PW})
+        assert r.status_code == 200, r.text
+    assert "signin.new-address" in kinds(server)
+    assert mails(server) == []
+
+
+def test_a_request_with_no_client_address_counts_as_a_dash():
+    """An ASGI server need not give a request's client address: one without is counted and
+    logged as "-", never refused."""
+    from starlette.requests import Request
+
+    from moolakata.ui import session
+
+    assert session._address(Request({"type": "http", "headers": []})) == "-"
+    assert (
+        session._address(Request({"type": "http", "headers": [], "client": ("10.0.0.9", 1)}))
+        == "10.0.0.9"
+    )
+
+
 # ---------- the second step (S10.1.6) ----------
 
 
@@ -670,6 +745,32 @@ def test_the_prune_removes_the_sessions_sign_in_calls_expired_and_counts_them(se
         assert sessions.prune(s) == 2
         assert sessions.by_hash(s, digest(tokens[2])) is rows[2]
         assert sessions.prune(s) == 0
+
+
+def test_a_session_token_of_up_to_100_characters_is_looked_up_and_a_longer_one_never(server):
+    """A cookie's token is read only up to 100 characters: a longer one names no session, even
+    one whose hash it would match."""
+    dan = make_user(server, "dan")
+    with server.db.tx(unscoped="test") as s:
+        for size in (100, 101):
+            sessions.by_hash(s, digest(sessions.create(s, dan.id, False))).tokenHash = digest(
+                "a" * size
+            )
+        s.flush()
+        assert sessions.find(s, "a" * 100).session.userId == dan.id
+        assert sessions.find(s, "a" * 101) is None
+
+
+def test_a_token_is_256_random_bits_in_43_url_safe_characters_kept_as_its_sha_256():
+    """S13.7.1, S14.4: 256 random bits, as URL-safe base64 without padding, and the hash to
+    store is the token's SHA-256 in hex."""
+    import base64
+    import hashlib
+
+    token, token_hash = new_token()
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
+    assert len(base64.urlsafe_b64decode(token + "=")) == 32
+    assert token_hash == hashlib.sha256(token.encode()).hexdigest()
 
 
 def test_sign_up_is_open_only_on_and_ready_and_names_its_domains_only_then(server):
