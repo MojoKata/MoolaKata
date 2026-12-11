@@ -121,9 +121,9 @@ class Keyring:
             _unb64(d["wrapped"]),
             tuple(
                 Previous(p["masterKeyId"], dt.datetime.fromisoformat(p["rotatedAt"]))
-                for p in d.get("previous", [])
+                for p in d["previous"]
             ),
-            d.get("dataKeyId", ""),
+            d["dataKeyId"],
         )
 
 
