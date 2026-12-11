@@ -1741,6 +1741,21 @@ def test_a_field_exactly_at_its_bound_crosses_the_pipe():
         assert (p.rows[0].kind, p.rows[0].memo) == ("k" * 30, "m" * 500)
         assert p.rows[0].amount == D("1" * 40)
         assert p.securities["X"].multiplier == count
+    # Each bounded text at its longest: a dividend type and an account kind of 20 or 30, a
+    # ticker and an instrument class of 40, a CUSIP of 20, an account number of 60.
+    longest = {"symbol": "s" * 40, "instrumentClass": "c" * 40, "cusip": "9" * 20}
+    p = from_json(
+        _parsed(
+            rows=[ROW | {"dividendType": "d" * 30}],
+            securities={"X": SEC | longest},
+            accountNumber="n" * 60,
+            accountKind="a" * 20,
+        )
+    )
+    assert p.rows[0].dividendType == "d" * 30
+    s = p.securities["X"]
+    assert (s.symbol, s.instrumentClass, s.cusip) == ("s" * 40, "c" * 40, "9" * 20)
+    assert (p.accountNumber, p.accountKind) == ("n" * 60, "a" * 20)
 
 
 @pytest.mark.parametrize(
@@ -1770,6 +1785,12 @@ def test_a_field_exactly_at_its_bound_crosses_the_pipe():
         ({"positions": ["x"]}, "a position"),
         ({"balances": [["2026-09-30"]]}, "a balance"),
         ({"balances": ["2026-09-30"]}, "a balance"),
+        ({"rows": [ROW | {"dividendType": "d" * 31}]}, "a text field"),
+        ({"securities": {"X": SEC | {"symbol": "s" * 41}}}, "a text field"),
+        ({"securities": {"X": SEC | {"instrumentClass": "c" * 41}}}, "a text field"),
+        ({"securities": {"X": SEC | {"cusip": "9" * 21}}}, "a text field"),
+        ({"accountNumber": "n" * 61}, "a text field"),
+        ({"accountKind": "a" * 21}, "a text field"),
     ],
 )
 def test_what_the_reader_answers_is_refused_unless_its_every_field_is_well_formed(change, what):
@@ -1780,6 +1801,45 @@ def test_what_the_reader_answers_is_refused_unless_its_every_field_is_well_forme
     with pytest.raises(Malformed) as e:
         from_json(_parsed(**change))
     assert str(e.value) == what
+
+
+POS = {"security": "X", "asOf": "2026-09-30", "quantity": "1"}
+
+
+@pytest.mark.parametrize(
+    ("change", "what"),
+    [
+        ({"securities": {"X": {"instrumentClass": "etf"}}}, "a text field"),
+        ({"securities": {"X": SEC | {"instrumentClass": None}}}, "a text field"),
+        ({"securities": {None: SEC}}, "a text field"),
+        ({"positions": [POS | {"security": None}]}, "a text field"),
+        ({"positions": [POS | {"asOf": None}]}, "a date"),
+        ({"positions": [POS | {"quantity": None}]}, "a number"),
+        ({"balances": [[None, "5.00"]]}, "a date"),
+        ({"balances": [["2026-09-30", None]]}, "a number"),
+    ],
+)
+def test_a_field_its_record_cant_be_without_is_refused_when_missing(change, what):
+    """S9.8.4.2: a security is named by its key and class, a position by its security, day and
+    quantity, a balance by its day and amount; the reader's answer without one is refused whole,
+    never read with a blank in its place."""
+    from moolakata.importers.parsed import Malformed, from_json
+
+    assert from_json(_parsed(positions=[POS])).positions[0].quantity == D(1)
+    with pytest.raises(Malformed) as e:
+        from_json(_parsed(**change))
+    assert str(e.value) == what
+
+
+def test_a_parsed_file_of_up_to_10000_securities_is_taken_and_one_more_refused():
+    """S9.8.4.2: the reader's answer is bounded; a file naming exactly the most securities is
+    taken."""
+    from moolakata.importers.parsed import Malformed, from_json
+
+    most = {f"S{i}": SEC | {"key": f"S{i}"} for i in range(10_000)}
+    assert len(from_json(_parsed(securities=most)).securities) == 10_000
+    with pytest.raises(Malformed, match="the securities"):
+        from_json(_parsed(securities=most | {"S10000": SEC | {"key": "S10000"}}))
 
 
 def test_a_parsed_file_with_every_field_set_crosses_the_pipe_unchanged():
