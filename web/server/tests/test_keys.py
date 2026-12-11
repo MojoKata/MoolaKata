@@ -549,8 +549,39 @@ def test_a_keyring_changed_on_disk_does_not_unwrap(keyed_config, master_key):
 
     ring = master.read_keyring(keyed_config.keyring_path)
     flipped = bytes([ring.wrapped[0] ^ 1]) + ring.wrapped[1:]
-    with pytest.raises(ValueError, match="the master key does not unwrap the data key"):
+    with pytest.raises(ValueError) as e:
         master.unwrap(master_key, dataclasses.replace(ring, wrapped=flipped))
+    # A host command shows it as its refusal (S15.7.2), so it is pinned whole.
+    assert str(e.value) == "the master key does not unwrap the data key"
+
+
+def test_a_keyring_the_start_cant_use_is_refused_in_these_words(keyed_config):
+    """What the admin reads when the start is refused (S13.6, S15.4.5): a missing keyring says
+    how to bring one back or start again; a file that isn't one says so; and a field that isn't
+    strict base64 is refused, never read by skipping what isn't base64."""
+    import json
+
+    path = keyed_config.keyring_path
+    good = json.loads(path.read_text())
+    path.unlink()
+    with pytest.raises(RefuseStart) as e:
+        master.read_keyring(path)
+    assert str(e.value) == (
+        f"the keyring {path} is missing; restore it from a backup, or, on a new server, "
+        "empty the data directory and open the page, whose welcome makes the key"
+    )
+    path.write_text('{"format": "something else"}')
+    with pytest.raises(RefuseStart) as e:
+        master.read_keyring(path)
+    assert str(e.value) == f"the keyring {path} cannot be read: not a MoolaKata keyring"
+    for field in ("nonce", "wrapped"):
+        damaged = dict(good, **{field: good[field][:8] + "!" + good[field][8:]})
+        path.write_text(json.dumps(damaged))
+        with pytest.raises(RefuseStart) as e:
+            master.read_keyring(path)
+        assert str(e.value) == (
+            f"the keyring {path} cannot be read: Only base64 data is allowed"
+        ), field
 
 
 def test_a_keyring_written_for_the_servers_account_is_given_to_it(keyed_config, monkeypatch):
@@ -631,6 +662,49 @@ def test_a_data_key_id_is_the_first_16_hex_digits_of_its_labelled_hash():
     key = bytes(range(32))
     expected = hashlib.sha256(b"moolakata data key id" + key).hexdigest()[:16]
     assert master.data_key_id(key) == expected and len(expected) == 16
+
+
+def test_a_master_key_id_is_the_first_16_hex_digits_of_its_labelled_hash():
+    """S15.3.5: `SHA-256("moolakata key id" ‖ key)`, its first 16 hex digits."""
+    import hashlib
+
+    key = bytes(range(16))
+    expected = hashlib.sha256(b"moolakata key id" + key).hexdigest()[:16]
+    assert master.key_id(key) == expected == "be76b4d89888396c"
+
+
+# A keyring made under the master key bytes(range(16)) for the data key bytes(range(32, 64)),
+# its nonce bytes(range(100, 112)).
+_KNOWN_RING = """{
+  "format": "moolakata-keyring-1",
+  "masterKeyId": "be76b4d89888396c",
+  "masterCreatedAt": "2026-01-02T03:04:05+00:00",
+  "dataKeyCreatedAt": "2026-01-02T03:04:05+00:00",
+  "nonce": "ZGVmZ2hpamtsbW5v",
+  "wrapped": "CTPXWB3RgtonRrnBODHuCR74ICWRo6xb6+iVWRC5q7Us89U/LWbV4uH589hiNW7n",
+  "dataKeyId": "0a4b694f2d3eac22",
+  "previous": []
+}
+"""
+
+
+def test_a_keyring_made_before_opens_to_the_same_data_key_and_keys():
+    """Every copy and backup carries the keyring of its day and opens with the keys of its day
+    for as long as it exists (S15.3, S14.6): so a keyring already written unwraps, under its
+    master key, to the same data key, and that data key derives the same database, receipts
+    and secrets keys, each under its own label (S15.3.2), in every later version."""
+    data_key = master.unwrap(bytes(range(16)), master.Keyring.from_json(_KNOWN_RING))
+    assert data_key == bytes(range(32, 64))
+    keys = master.DataKeys.derive(data_key)
+    assert keys.database.hex() == (
+        "c08c60d88512307de0755d62420e3ae25cfc53edf386996cbbb39c25d4cec873"
+    )
+    assert keys.receipts.private_bytes_raw().hex() == (
+        "e9c438aa79afde0b39c43d59dc6f07e6abefe76a199a0f33a7c5b700dcff91de"
+    )
+    assert keys.secrets.hex() == (
+        "e1d446b10109ce452e9066543bfa797248b2e1744289d8aaa7da51595d884478"
+    )
 
 
 def test_a_keyrings_times_are_to_the_second(monkeypatch):

@@ -47,6 +47,20 @@ def test_a_break_glass_code_is_expired_from_its_15th_minute_on(monkeypatch):
     assert bg.use(code), "taken up to its last instant"
 
 
+def test_a_break_glass_takes_no_code_before_it_issues_one_by_either_of_its_guards(monkeypatch):
+    """Until a code is issued none is taken (S15.5.2), and each of the two guards holds on its
+    own: no code on issue, whatever the clock reads (a monotonic clock's zero is undefined, so
+    it may read below it); and a code's expiry, which before any issue is the clock's zero, so
+    even a hash set without an issue is refused from that instant on."""
+    now = [-1.0]
+    monkeypatch.setattr(breakglass.time, "monotonic", lambda: now[0])
+    assert not breakglass.BreakGlass().use("BG-0000-0000")
+    bg = breakglass.BreakGlass()
+    bg._hash = breakglass._hash("BG-0000-0000")
+    for now[0] in (0.0, 1000.0):
+        assert not bg.use("BG-0000-0000"), now[0]
+
+
 def _host(monkeypatch, *answers):
     """The running server's socket, answering in turn; each client's config, each path asked and
     each pause (`time.sleep`) are kept, in order. How long a client or a pause waits is a tuning
