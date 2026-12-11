@@ -25,7 +25,7 @@ VIA = "MoolaKata Connector"
 class ConnectorError(Exception):
     # Every code it is made with: the routes answer them, so the OpenAPI document lists them
     # (S13.8.3).
-    CODES = ("certificate-unread", "code-invalid", "no-address")
+    CODES = ("certificate-unread", "no-address")
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -45,18 +45,19 @@ def encode_code(address: str, fp: str, secret: str, cert: str | None = None) -> 
     return "mkp1." + keys.b64(raw)
 
 
-def decode_code(code: str) -> dict:
+def decode_code(code: str) -> dict | None:
+    """A pairing code's parts, or None for text that isn't one whole: the server reads a code
+    only in `answer_pair`, which answers it as one that can't be used (protocol §4.1)."""
     code = "".join(code.split())
     if not code.startswith("mkp1."):
-        raise ConnectorError("code-invalid", "That isn't a pairing code: it starts mkp1.")
+        return None
     try:
         out = json.loads(keys.unb64(code[5:]))
-        assert isinstance(out, dict) and all(isinstance(out.get(k), str) for k in "afc")
-    except ValueError, AssertionError:
-        raise ConnectorError(
-            "code-invalid", "The pairing code is damaged: copy it whole."
-        ) from None
-    return out
+    except ValueError:
+        return None
+    return (
+        out if isinstance(out, dict) and all(isinstance(out.get(k), str) for k in "afc") else None
+    )
 
 
 def current(s) -> Connector | None:
@@ -196,9 +197,8 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
     action key: the code's secret must match the hash kept, within its time; the keys, each
     signed by the other, are then recorded, and a connector paired before is replaced as Unpair
     would."""
-    try:
-        c = decode_code(str(body.get("code") or ""))
-    except ConnectorError:
+    c = decode_code(str(body.get("code") or ""))
+    if c is None:
         return {"error": ("code-used", "The pairing code was used, expired or withdrawn.")}
     try:
         sealing = _key_field(body, "sealingKey", 32)
@@ -440,10 +440,10 @@ def apply_report(
             live.append(
                 {
                     "id": c.id,
-                    "ownerName": owner.displayName if owner else "?",
+                    "ownerName": owner.displayName,
                     "driver": c.driver,
                     "label": c.label,
-                    "settings": json.loads(c.settings or "{}"),
+                    "settings": json.loads(c.settings),
                     "accounts": _accounts_of(s, c),
                     # A box opens only with the sealing key in the connector's vault, so it
                     # is handed over only to a connector that reports unlocked, and only

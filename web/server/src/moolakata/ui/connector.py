@@ -99,12 +99,12 @@ def _host(address: str | None) -> str | None:
 def connection_out(s, c: Connection, mine: bool = False) -> ConnectionOut:
     """`mine`: for its owner, with its settings and the address they name."""
     owner = s.get(User, c.ownerId)
-    settings = json.loads(c.settings or "{}")
+    settings = json.loads(c.settings)
     address = settings.get(manage.ADDRESS.get(c.driver, ""))
     return ConnectionOut(
         id=c.id,
         ownerId=c.ownerId,
-        ownerName=owner.displayName if owner else "?",
+        ownerName=owner.displayName,
         driver=c.driver,
         label=c.label,
         state=c.state,
@@ -112,8 +112,8 @@ def connection_out(s, c: Connection, mine: bool = False) -> ConnectionOut:
         lastRunAt=c.lastRunAt,
         lastRunAdded=c.lastRunAdded,
         institutionAccounts=[
-            InstitutionAccount(name=x.get("name", ""), last4=x.get("last4"))
-            for x in json.loads(c.institutionAccounts or "[]")
+            InstitutionAccount(name=x["name"], last4=x.get("last4"))
+            for x in json.loads(c.institutionAccounts)
         ],
         # What the connection keeps current, by name, as the connector's page shows it to
         # admins as well as its owner (S16.2): read as the server.
