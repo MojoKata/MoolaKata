@@ -248,3 +248,25 @@ def test_a_row_without_an_id_matches_one_here_by_its_payee_case_aside_in_full(bo
     other = _import(book, Row(DAY, "withdrawal", D("-12.00"), payee="Strasse Bakeries"))
     rows = s.query(Transaction).filter(Transaction.accountId == a.id).all()
     assert (again.matched, other.matched, len(rows)) == (1, 0, 2)
+
+
+def test_a_same_day_statement_keeps_the_files_order_through_the_servers_ids(book):
+    """S1.3.2, schema.md §9 (owner, Dec 12): a file's rows of one day are made in one save, so
+    alike in day and time; the server's ids (`ids.new_id`, its 12-bit counter keeping one
+    millisecond's ids in the order made) keep the file's order, so a buy and the sale of what
+    it bought, that day, read as a lot bought and sold, never as a sale of nothing."""
+    s, _, a = book
+    stock = Security("AAPL", "AAPL", None, "equity")
+    rows = [
+        Row(DAY, "buy", D(-2500), fitId="B1", security="AAPL", quantity=D(10), price=D(250)),
+        Row(DAY, "sell", D(2600), fitId="S1", security="AAPL", quantity=D(-10), price=D(260)),
+    ]
+    _import(book, *rows, securities=[stock])
+    made = s.query(Transaction).filter_by(accountId=a.id).all()
+    by_id = [t.fitId for t in sorted(made, key=lambda t: t.id)]
+    assert by_id == ["B1", "S1"]
+    rp = ledger.load(s, a).replay()
+    assert (rp.problems, [(x.quantity, x.proceeds) for x in rp.disposals]) == (
+        [],
+        [(D(10), D(2600))],
+    )

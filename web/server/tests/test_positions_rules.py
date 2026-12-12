@@ -555,14 +555,37 @@ def test_an_adjusted_contract_takes_the_side_every_kind_of_step_left_its_old_one
     ]
 
 
-def test_trades_saved_together_on_one_day_are_taken_in_the_order_made(jane):
-    """S3.2, S13.8.11, schema.md §9: one save buying a put to open and selling it to close the
-    same day is one trade, opened and sold that day: rows alike in day and time (one save, one
-    instant) are taken oldest first, by their ids, as the save sends them here."""
-    from edits import new_id
+def _browser_ids(prefix: str, n: int) -> list[str]:
+    """`n` ids made by the app's own `idMaker` (web/ui/app/draft.js), all in the millisecond
+    the server's clock reads now, in the order made: run by the pinned Deno, as the app's unit
+    tests run it."""
+    import json
+    import subprocess
+    from pathlib import Path
 
+    from moolakata import clock
+
+    web = Path(__file__).resolve().parents[2]
+    deno = next(web.glob(".tools/deno-*/deno"))
+    ms = int(clock.now().timestamp() * 1000)
+    code = (
+        "import { idMaker } from './app/draft.js';"
+        f"const make = idMaker({{ now: () => {ms} }});"
+        f"console.log(JSON.stringify(Array.from({{ length: {n} }}, () => make('{prefix}'))));"
+    )
+    run = [str(deno), "eval", "--config", "deno.json", "--import-map", "tests/import_map.json"]
+    out = subprocess.run([*run, code], cwd=web / "ui", capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_trades_saved_together_on_one_day_are_taken_in_the_order_made(jane):
+    """S3.2, S13.8.11, schema.md §9 (owner, Dec 12): one save buying a put to open and selling
+    it to close the same day is one trade, opened and sold that day. Rows alike in day and time
+    (one save, one instant) are taken by their ids, which the browser makes in one millisecond
+    in the order made (the id's 12-bit counter): the app's own id maker gives them here."""
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
-    first, second = sorted(new_id("Txn") for _ in range(2))
+    first, second = _browser_ids("Txn", 2)
     buy, sell = (_trade_op(brk, "2026-09-02", k) for k in ("buy-to-open", "sell-to-close"))
     buy["id"], sell["id"] = first, second
     r = _save(jane, buy, sell)
