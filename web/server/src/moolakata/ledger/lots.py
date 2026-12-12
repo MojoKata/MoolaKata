@@ -484,7 +484,7 @@ ONE_LOT = ("buy", "reinvest", "reward")
 CORPORATE = ("symbol-change", "spin-off", "merger")
 
 
-def _corporate(out: Replay, t, method: str = "fifo") -> None:
+def _corporate(out: Replay, t, method: str) -> None:
     """A symbol change carries the lots whole; a spin-off moves the share of each lot's basis
     the old leg names (its splitRatio) to new shares, the parent's kept; a merger carries the
     lots to the acquirer at its ratio, any cash it paid (the old leg's amount) a gain only as

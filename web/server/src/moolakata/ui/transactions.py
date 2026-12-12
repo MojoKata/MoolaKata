@@ -1377,7 +1377,7 @@ def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
                 subject_kind="account",
                 subject_id=a.id,
                 owner=a.ownerId,
-                detail={"note": (t.memo or "").strip()},
+                detail={"note": t.memo.strip()},  # required of an adjustment
             )
     ctx.notes.setdefault("transactions-made", set()).add(t.id)
     if body.leftOutOf:

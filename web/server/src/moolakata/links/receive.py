@@ -204,9 +204,9 @@ def _take_removals(srv, link_id: str, change: dict) -> None:
         changes.enqueue(srv, link_id, change, {"registryOnly": True})
 
 
-def owner_name(item: dict, none: str = "?") -> str:
+def owner_name(item: dict) -> str:
     """An item's owner's name as a peer sent it, kept to §4.2's bound, on one line."""
-    return one_line(str(item.get("ownerName") or ""))[:120] or none
+    return one_line(str(item.get("ownerName") or ""))[:120]
 
 
 # How many shares one Activity line lists: a bound no requirement or screen names (S11.8),
@@ -233,7 +233,8 @@ def shares_of(s, link_id: str, change: dict, here: bool) -> list[str]:
     for it in (change.get("items") or [])[:SHARES_LISTED]:
         whom = ", ".join(sorted(names.get(v, "someone") for v in it.get("viewers") or []))
         kind = str(it.get("kind") or "item").replace("-", " ")
-        out.append(f"{owner_name(it, 'someone')}'s {kind}" + (f" for {whom}" if whom else ""))
+        owner = owner_name(it) or "someone"
+        out.append(f"{owner}'s {kind}" + (f" for {whom}" if whom else ""))
     return out
 
 

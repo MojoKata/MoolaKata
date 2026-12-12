@@ -509,6 +509,8 @@ THUMBNAIL_MOST = 1_000_000  # pragma: no mutate
 
 def _thumbnail(value) -> str | None:
     """A thumbnail from the source, kept only as an image's data URL (S11.9.6.5)."""
-    if isinstance(value, str) and len(value) < THUMBNAIL_MOST and THUMBNAIL.fullmatch(value):
-        return value
-    return None
+    if not isinstance(value, str):
+        return None
+    # How long one may be is tuning, as THUMBNAIL_MOST's own mark says.
+    fits = len(value) < THUMBNAIL_MOST  # pragma: no mutate
+    return value if fits and THUMBNAIL.fullmatch(value) else None
