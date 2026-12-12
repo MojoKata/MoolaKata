@@ -174,6 +174,6 @@ def post_file(call: Call, account_id: str):
     try:
         return files.post(srv, c, a, data, meta)
     except files.Limit as e:
-        raise signing.Refused("limit", e.message, float(e.retry_after)) from None
+        raise signing.Refused(e.code, e.message, float(e.retry_after)) from None
     except files.Refused as e:
         raise signing.Refused(e.code, e.message) from None
