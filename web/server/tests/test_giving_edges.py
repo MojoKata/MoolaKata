@@ -1402,3 +1402,10 @@ def test_shares_given_at_a_typed_value_of_nothing_are_refused_at_it(jane):
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organisationId=food["id"],
              fromAccountId=brk["id"], lotId=lot["lotId"], quantity="1", amount="0")  # fmt: skip
     refused(r, "amount", "amount-invalid", "More than zero.")
+
+
+def test_how_often_left_blank_without_a_pledge_is_kept_as_none():
+    """R3.11: a draft holds a blank how-often beside no pledge, which isn't sending it, so the
+    organisation keeps none, as one sent without."""
+    body = giving_ui.OrganisationIn(name="Food bank", pledgeEvery="")
+    assert giving_ui._org_values(body)["pledgeEvery"] is None

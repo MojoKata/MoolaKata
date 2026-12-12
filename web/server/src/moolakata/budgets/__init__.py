@@ -160,9 +160,6 @@ class Tree:
         c = self.by_id[cat_id]
         return self.by_id[c.parentId] if c.parentId and c.parentId in self.by_id else c
 
-    def children(self, cat_id: str) -> list[str]:
-        return [c.id for c in self.by_id.values() if c.parentId == cat_id]
-
     def label(self, cat_id: str) -> str:
         c = self.by_id[cat_id]
         if c.parentId and c.parentId in self.by_id:

@@ -235,7 +235,8 @@ class Worker:
             if self.proc.poll() is None:
                 self.proc.kill()
             with contextlib.suppress(Exception):
-                self.proc.wait(5)
+                # How long to wait for it after the kill is tuning no requirement names.
+                self.proc.wait(5)  # pragma: no mutate
             for f in (self.proc.stdin, self.proc.stdout):
                 with contextlib.suppress(Exception):
                     f.close()

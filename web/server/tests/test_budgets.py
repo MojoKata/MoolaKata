@@ -1045,19 +1045,6 @@ def test_a_budgets_account_names_are_of_those_asked_for_that_the_viewer_sees(ser
         assert _names(s, uid, [None]) == {}
 
 
-def test_a_categorys_children_are_the_categories_whose_parent_it_is():
-    """S7.1.2: a category's children are those whose parent it is, in the tree's order; never
-    itself, its parent or another's children, and a category with none has none."""
-
-    def cat(cid, parent=None):
-        return SimpleNamespace(id=cid, parentId=parent)
-
-    t = Tree({c.id: c for c in (cat("Cat-food"), cat("Cat-groc", "Cat-food"), cat("Cat-pay"),
-              cat("Cat-tips", "Cat-pay"), cat("Cat-out", "Cat-food"))})  # fmt: skip
-    assert t.children("Cat-food") == ["Cat-groc", "Cat-out"]
-    assert t.children("Cat-groc") == []
-
-
 def test_a_categorys_first_day_is_the_earliest_day_it_was_counted_on():
     """S7.13.2: a card's totals take the first day each category was counted on, the day of
     the transaction counted; a count before any day is set takes none, and a later day never
