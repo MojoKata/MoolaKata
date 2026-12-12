@@ -12,9 +12,10 @@ from .. import access, activity, clock, gifts, people
 from ..errors import Problem, not_of_kind, refuse, refuse_all
 from ..people import tree
 from ..store import scoping
+from ..store.entities.assets import ResidencePeriod
 from ..store.entities.education import Person, Relationship
 from ..store.entities.users import User
-from ..store.sortings import sort_key
+from ..store.sortings import ordered, sort_key
 from . import save
 from .conventions import Access, ExactRoute, IdOf, Model
 from .deps import Caller, caller, server
@@ -508,10 +509,21 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
 def _person_delete(ctx, p: Person) -> None:
     """A person who isn't a user. Gifts bought, given or received keep them by name; ideas and
     planned gifts for them alone go with them, and they leave every gift plan's receivers
-    (S7.8.6)."""
+    (S7.8.6). Their residence periods go with them, on every home of the household, seen by the
+    saver or not (S1.10.4, R3.10)."""
     if people.user_of(ctx.s, p.id) is not None:
         raise refuse(None, "person-is-user", "A user's person stays; make the user inactive.")
     gifts.delete_person(ctx.s, p, ctx.caller.id)
+    with scoping.as_server(ctx.s, "a deleted person's residence periods go with them") as srv:
+        for period in srv.scalars(
+            ordered(
+                select(ResidencePeriod).where(
+                    ResidencePeriod.personId == p.id, ResidencePeriod.deleted == false()
+                ),
+                "default",
+            )
+        ):
+            period.mark_deleted(ctx.caller.id)
 
 
 save.register(

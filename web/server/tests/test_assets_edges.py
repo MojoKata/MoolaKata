@@ -584,3 +584,25 @@ def test_a_period_records_who_made_it(server, jane):
     p = _period(jane, elm["id"], _me(jane), fromDate="2016-01-01")
     with server.db.read(unscoped="test") as s:
         assert s.get(ResidencePeriod, p["id"]).createdById == s.get(Account, homes["id"]).ownerId
+
+
+def test_a_person_deleted_takes_their_residence_periods_with_them(jane, server):
+    """S1.10.4, R3.10 (owner, Dec 12): deleting a person who isn't a user deletes their
+    residence periods, by who deleted them and in the save's moment: they leave the home, and
+    the sale's time lived in, where the others' stay."""
+    from edits import remove
+
+    ann = _made(make(jane, "Persn", name="Ann Doe", sex="female"))
+    me = _me(jane)
+    homes = new_account(jane, name="Homes", type="real-estate")
+    elm = _item(jane, homes["id"], name="Elm St", acquiredOn="2015-01-01")
+    gone = _period(jane, elm["id"], ann["id"], fromDate="2015-02-01")["id"]
+    _period(jane, elm["id"], me, fromDate="2015-02-01")
+    person = next(p for p in jane.get("/ui/api/persons").json()["items"] if p["id"] == ann["id"])
+    assert remove(jane, "Persn", person, confirm=True).status_code == 200
+    page = jane.get(f"/ui/api/items/{elm['id']}").json()
+    assert [p["personId"] for p in page["residencePeriods"]] == [me]
+    with server.db.read(unscoped="test: the period gone") as s:
+        p = s.get(ResidencePeriod, gone)
+        jane_id = s.scalars(select(User.id).where(User.username == "jane")).one()
+        assert (p.deletedAt, p.deletedById) == (T0, jane_id)

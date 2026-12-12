@@ -43,4 +43,5 @@ out from relationships.
 
 Deletes them for everyone, asking first. They leave every plan's receivers. Gifts bought, given or
 received stay in the history and spending as _Lisa (deleted)_; ideas and planned gifts for them
-alone go with them, and one for others too loses only them. A user's own person isn't deleted here.
+alone go with them, and one for others too loses only them. Their residence periods go with them,
+leaving each home and its sale's time lived in. A user's own person isn't deleted here.

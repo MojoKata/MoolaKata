@@ -216,7 +216,8 @@ def confirm(s: Session) -> None:
 # What a gains figure is worked out from, and how each names who it belongs to.
 _ACCOUNT = ("Transaction", "Lot", "CorporateAction", "Item", "Holding")
 _INPUTS = (*_ACCOUNT, "Account", "LotPick", "WashSale", "Relationship", "TaxBook",
-           "TaxBookAccount", "TaxBookFiler", "AccountShare", "Filing")  # fmt: skip
+           "TaxBookAccount", "TaxBookFiler", "AccountShare", "Filing",
+           "ResidencePeriod")  # fmt: skip
 
 
 # A change to a record already kept moves gains only through these fields; anything else (a
@@ -270,6 +271,9 @@ def _track(s: Session, _ctx, _instances) -> None:
             touched |= {("person", obj.person1Id), ("person", obj.person2Id)}
         elif name == "TaxBook":
             touched.add(("book", obj.id))
+        elif name == "ResidencePeriod":
+            # A home's time lived in is part of its sale (S1.10.4): checked as its home is.
+            touched.add(("item", obj.itemId))
         elif name in ("TaxBookAccount", "TaxBookFiler", "Filing"):
             touched.add(("book", obj.bookId))
             if name == "TaxBookAccount":
@@ -293,6 +297,15 @@ def _households(s: Session, touched: set) -> tuple[set[str], set[str]]:
             a = s.get(Account, key)
             if a is not None:
                 owners.add(a.ownerId)
+        elif kind == "item":
+            # A home's owner, whoever's period it is and whether the saver sees the home (a
+            # period's home and the home's account are foreign keys, so one is always found).
+            from ..store.entities.assets import Item
+
+            stmt = select(Account.ownerId).join(Item, Item.accountId == Account.id)
+            owners.add(
+                s.scalar(scoping.unscoped(stmt.where(Item.id == key), "a home's owner (S1.10.4)"))
+            )
         elif kind == "sale":
             # A pick's sale, flushed by the time the write commits, and never removed.
             t = s.get(Transaction, key)

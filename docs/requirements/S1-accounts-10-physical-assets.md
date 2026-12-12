@@ -38,7 +38,9 @@
        home today while it has an open period and is unsold; nothing else marks it. A change
        of the date acquired or the sale day that leaves a period outside the days owned is
        refused at that date, naming the period. Its sale shows each person's time lived in
-       within the five years before it (S8.13).
+       within the five years before it (S8.13). A person deleted (one who isn't a user) takes
+       their periods with them (R3.10): they leave the home and its sale's time lived in, and a
+       filed year the change moves is asked about and recorded as any change to it is (S2.8).
     5. **Selling** an item records the date, proceeds and fees (each needed: no fees is 0,
        R3.11), and realizes a gain or loss, flagged on Form 8949 as a **collectable** where
        it is one (metals included), which the tax tables tax at the collectables rate. A loss
