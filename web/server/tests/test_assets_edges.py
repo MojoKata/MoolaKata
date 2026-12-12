@@ -132,6 +132,18 @@ def test_a_homes_periods_come_in_order_of_their_start_and_then_their_id(book):
     assert [p.id for p in assets.periods_of(s, home.id)] == [third, first, second]
 
 
+def test_a_deleted_residence_period_is_none_of_a_homes_read_as_the_server(book):
+    """S1.10.4, S8.13: a home's periods are its live ones, read as the server too (the tax
+    book's residences are), where no view hides a deleted one."""
+    s, uid = book
+    home = _home(s, _account(s, uid))
+    ann = _person(s, uid)
+    kept = _lived(s, home, ann, d(2018, 1, 1))
+    _lived(s, home, ann, d(2016, 1, 1), d(2017, 12, 31)).mark_deleted(SYSTEM)
+    s.flush()
+    assert [p.id for p in assets.periods_of(s, home.id)] == [kept.id]
+
+
 def test_five_years_before_a_day_is_the_same_day_five_years_earlier():
     assert assets.five_years_before(d(2024, 3, 1)) == d(2019, 3, 1)
     assert assets.five_years_before(d(2023, 2, 28)) == d(2018, 2, 28)
@@ -202,6 +214,41 @@ def test_a_givers_holding_is_refused_off_a_gift_and_after_the_day_given_in_its_w
         422, "held-from-after", "On or before the day acquired.",
         [("heldFrom", "held-from-after", "On or before the day acquired.")],
     )  # fmt: skip
+
+
+def test_a_propertys_closing_costs_are_zero_or_more_in_its_words(frozen):
+    """S1.10.1, R3.7: a property's closing costs are refused below zero at their field, in
+    their words, with its insured value's."""
+    body = UI.ItemIn(name="Elm St", acquiredOn=d(2024, 1, 10), costBasis=D(1),
+                     insuredValue=D(-1), closingCosts=D("-0.01"))  # fmt: skip
+    assert _raised(lambda: UI._values(body, "real-estate")) == (
+        422, "amount-invalid", "Zero or more.",
+        [("insuredValue", "amount-invalid", "Zero or more."),
+         ("closingCosts", "amount-invalid", "Zero or more.")],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("account_type", "fields", "stored"),
+    [
+        ("collectables", {"valuation": "spot", "metal": "gold", "unitWeight": D(1),
+                          "weightUnit": "ozt", "purity": ".9999"}, {"purity": D(".9999")}),
+        ("real-estate", {"valuation": "depreciation", "depreciationRate": D(3),
+                         "address": "1 Elm St", "closingCosts": D(900)}, {}),
+    ],
+    ids=["a-gift-of-gold-valued-at-spot", "a-gift-of-a-property-depreciated"],
+)  # fmt: skip
+def test_a_gift_keeps_its_givers_holding_whatever_else_its_kind_has(
+    frozen, account_type, fields, stored
+):
+    """S1.10.1, S1.10.2, R3.11: what an item has comes from each of its acquisition, its
+    valuation and its account, together: a gift valued at spot, or a property given and
+    depreciated, keeps its giver's holding and every other field of its kind."""
+    body = UI.ItemIn(name="Given", acquiredOn=d(2024, 1, 10), costBasis=D(1),
+                     acquiredHow="gift", heldFrom=d(2001, 5, 1), **fields)  # fmt: skip
+    got = UI._values(body, account_type)
+    want = {"heldFrom": d(2001, 5, 1), **fields, **stored}
+    assert {k: got[k] for k in want} == want
 
 
 def test_each_home_whose_dates_change_in_one_save_is_checked_against_its_own_periods(jane):

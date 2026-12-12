@@ -490,9 +490,9 @@ def _estimate(w, accounts, *, reserves=False, left_out=()):
 
 def test_an_estimate_looks_for_bills_three_years_back_in_the_budgets_live_transactions(unscoped):
     """S7.1.5: bills are looked for three years back and a fortnight, in the live transactions
-    of the budget's own accounts: a yearly bill whose first payment falls on that day is found;
-    one paid twice, the first a day earlier, has only one of them, and a yearly series is two
-    (S7.5.1); one paid from an account outside the budget, or deleted, is none of its."""
+    of the budget's own accounts: a yearly bill paid twice, its first payment on that day, is
+    found (a yearly series is two, S7.5.1); one paid twice, the first a day earlier, has only
+    one of them; one paid from an account outside the budget, or deleted, is none of its."""
     w = _Money(*unscoped)
     chk, ext = w.account("Checking"), w.account("John's checking")
     home, tax = w.category("Home cover", "expense"), w.category("Land tax", "expense")
@@ -500,8 +500,8 @@ def test_an_estimate_looks_for_bills_three_years_back_in_the_budgets_live_transa
     back = dt.date(2023, 10, 3)  # TODAY less 3 × 366 + 15 days
     for i in range(3):
         on = back + dt.timedelta(days=365 * i)
-        w.txn(chk, on, "-2400", home, payee="Allstate")
         if i < 2:
+            w.txn(chk, on, "-2400", home, payee="Allstate")
             w.txn(chk, on - dt.timedelta(days=1), "-900", tax, payee="County")
         w.txn(ext, on + dt.timedelta(days=30), "-120", dues, payee="Golf club")
         w.txn(chk, on + dt.timedelta(days=60), "-50", fees, payee="Bank", gone=True)

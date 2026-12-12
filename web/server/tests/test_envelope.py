@@ -698,6 +698,29 @@ def test_a_categorys_money_covers_the_card_charged_first_in_the_month_first(unsc
     assert got.envelopes[fun].unbacked == 50
 
 
+def test_cards_first_charged_on_one_day_are_covered_by_name_whatever_they_charged_after(unscoped):
+    """S7.13.2: two cards whose first charge to a line fell on the same day are covered by the
+    card's name, the one charged again later in the month (to the line's child) no later
+    for it."""
+    e = _Envelopes(*unscoped, start=OCT)
+    chk = e.account("Checking")
+    visa, amex = e.account("Visa", "credit-card"), e.account("Amex", "credit-card")
+    fun = e.category("Fun")
+    games = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Games", kind="expense",
+                     parentId=fun)  # fmt: skip
+    e.s.add(games)
+    e.line(fun, OCT, "100")
+    e.txn(chk, OCT, "1000")
+    day = dt.date(2026, 10, 5)
+    e.txn(amex, day, "-30", fun)
+    e.txn(amex, dt.date(2026, 10, 9), "-40", games.id)
+    e.txn(visa, day, "-80", fun)
+    got = e.month(OCT)
+    # Amex's 70 first (by name), then 30 of Visa's 80: 50 not backed.
+    assert {c.accountId: c.setAside for c in got.cards} == {visa.id: 30, amex.id: 70}
+    assert got.envelopes[fun].unbacked == 50
+
+
 def test_at_a_months_end_an_envelope_keeps_cents_and_one_out_of_the_plan_holds_nothing(unscoped):
     """S7.13.3, S7.1.2: an envelope left with less than a dollar carries it, even when its
     line takes a shortfall from the next month's To Budget; a category taken out of the plan
@@ -728,8 +751,8 @@ def test_a_day_other_than_a_months_first_has_nothing_to_budget(unscoped):
 def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_month(unscoped):
     """S7.13.2, S7.3.2: what a card was paid in a month is every transfer into it from the
     budget's own accounts, from the month's first day to its last, added up; never one from
-    outside the budget, a deleted one, one in another month, or a transfer between accounts
-    that aren't cards."""
+    outside the budget, a deleted one, one in another month, one of nothing, or a transfer
+    between accounts that aren't cards."""
     e = _Envelopes(*unscoped, start=OCT)
     chk, sav = e.account("Checking"), e.account("Savings", "savings")
     visa, amex = e.account("Visa", "credit-card"), e.account("Amex", "credit-card")
@@ -745,6 +768,7 @@ def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_mo
     e.txn(visa, day, "80", to=chk).mark_deleted(SYSTEM)  # deleted from the card
     e.txn(chk, day, "90", to=sav)  # into an account that isn't a card
     e.txn(amex, day, "20")  # a refund, no transfer
+    e.txn(amex, day, "0", to=chk)  # a transfer of nothing counts nowhere
     e.s.flush()
     inside = {chk.id, sav.id, visa.id, amex.id}
     assert envelope._payments(e.s, [visa.id, amex.id], inside, OCT) == {visa.id: 101}

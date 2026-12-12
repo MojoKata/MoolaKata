@@ -445,6 +445,17 @@ def test_assumptions_saved_in_part_are_read_as_written_never_filled_in(server, j
         assert assumptions.load(s, uid) == kept
 
 
+def test_the_shipped_inflations_are_2_5_percent_and_5_for_education():
+    """S6.3: until a user saves their own, general inflation is 2.5% and education inflation
+    5%, and bitcoin follows the crypto row."""
+    shipped = assumptions.defaults()
+    assert (shipped["inflation"], shipped["educationInflation"], shipped["bitcoinModel"]) == (
+        2.5,
+        5.0,
+        "assumption",
+    )
+
+
 def test_assumptions_with_none_saved_are_the_shipped_ones(server, jane):
     """S6.3: until the user saves their own, and again once theirs are deleted, the figures
     read are the shipped ones, whole."""
@@ -1119,6 +1130,32 @@ def test_a_saving_that_stops_mid_year_counts_its_part_and_rises_each_year():
                        contribute_part=0.25)  # fmt: skip
     path, _ = engine._simulate(plan, engine._expected_return(plan)[None, :])
     assert path[0].tolist() == pytest.approx([0.0, 1000.0, 1000.0 + 1100.0 * 0.25, 1275.0])
+
+
+def test_a_school_year_left_short_fails_the_run_though_the_years_after_are_paid():
+    """S6.4.2.1, S6.2.2: a run lasts while it pays each year's need in full: an education run
+    short in its first year of school has failed, though its savings pay the next year
+    whole. No returns, fees or inflation: 1,000 saved against 1,500, then 2,000."""
+    plan = engine.Plan(start=0.0, weights={"cash": 1.0}, returns={"cash": 0.0},
+                       vols={"cash": 0.0}, inflation=0.0, fees=0.0, first_year=2026, years=4,
+                       contribution=1000.0, contribution_growth=1.0, contribute_years=3,
+                       withdraw_from=1, withdrawal={"method": "costs", "amount": 1500.0,
+                                                    "years": 2, "growth": 0.0})  # fmt: skip
+    path, alive = engine._simulate(plan, engine._expected_return(plan)[None, :])
+    assert path[0].tolist() == pytest.approx([0.0, 0.0, 500.0, 4500.0])
+    assert alive.tolist() == [False]
+
+
+@pytest.mark.parametrize(("need", "lasted"), [(0.005, True), (0.006, False)])
+def test_a_retirement_short_by_half_a_cent_still_paid_its_year(need, lasted):
+    """S6.4.2.1: a run pays each year's need in full to the cent: one short by half a cent,
+    with nothing held, still paid it; a tenth of a cent more is short."""
+    plan = engine.Plan(start=0.0, weights={"cash": 1.0}, returns={"cash": 0.0},
+                       vols={"cash": 0.0}, inflation=0.0, fees=0.0, first_year=2026, years=2,
+                       withdraw_from=1,
+                       withdrawal={"method": "amount", "amount": need})  # fmt: skip
+    _, alive = engine._simulate(plan, engine._expected_return(plan)[None, :])
+    assert alive.tolist() == [lasted]
 
 
 def _flat(start: float) -> tuple[engine.Plan, int]:

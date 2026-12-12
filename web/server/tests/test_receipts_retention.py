@@ -100,6 +100,29 @@ def test_a_gift_given_or_received_ends_at_the_later_of_its_occasion_and_its_purc
     ), "bought in May 2029, after its occasion's year"
 
 
+def test_a_gift_with_no_purchase_is_kept_for_ever_without_asking_the_store_for_none(server, frozen):
+    """S14.10.2: a gift with no transaction has no period, so its file is kept for ever. Its
+    transaction isn't looked up by a null key, which SQLAlchemy warns may become an error."""
+    import warnings
+
+    from sqlalchemy.exc import SAWarning
+
+    from moolakata.ids import new_id
+    from moolakata.receipts import retention
+    from moolakata.store.entities.education import Gift
+
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    gid = new_id("Gift")
+    with server.db.tx(unscoped="test") as s:
+        s.add(Gift(id=gid, ownerId=jane.id, description="Scarf", status="given", occasionYear=2020))
+    rid = _linked(server, c, "gift", gid)
+    with server.db.read(unscoped="test") as s, warnings.catch_warnings():
+        warnings.simplefilter("error", SAWarning)
+        rt = retention.retention(retention.Context(s), s.get(Receipt, rid))
+    assert rt == retention.Retention("forever")
+
+
 def test_a_link_taken_away_no_longer_keeps_the_file(server, frozen):
     """S14.10.2: a file attached to nothing is kept for ever; a link taken away is not one it
     is attached to, though the server reads every row to work it out."""
@@ -182,10 +205,12 @@ def test_links_kept_as_long_are_named_by_a_stated_order_whatever_order_the_rows_
                       ("transaction", txn("2031-06-01", fuel)))  # fmt: skip
     by_id = receipt((9, 1, 3), ("transaction", txn("2031-06-01", groceries)),
                     ("transaction", txn("2031-06-01", groceries)))  # fmt: skip
+    name_not_id = receipt((9, 1, 6), ("transaction", txn("2031-06-01", fuel)),
+                          ("transaction", txn("2031-06-01", groceries)))  # fmt: skip
     open_by_name = receipt((9, 1, 4), ("transaction", buy.json()["id"]),
                            ("account", loan["id"]))  # fmt: skip
     open_by_id = receipt((9, 1, 5), ("account", acct["id"]), ("account", loan["id"]))
-    receipts = (later, by_name, by_id, open_by_name, open_by_id)
+    receipts = (later, by_name, by_id, open_by_name, open_by_id, name_not_id)
 
     def read():
         with server.db.read(unscoped="test: the order the links are read in") as s:
@@ -209,6 +234,7 @@ def test_links_kept_as_long_are_named_by_a_stated_order_whatever_order_the_rows_
             link=open_by_id[1][1],
             document=True,
         ),
+        kept_until(category="Fuel", link=name_not_id[1][0]),  # by name, the later id
     ]
 
 
@@ -361,6 +387,24 @@ def test_storage_counts_each_file_once_in_its_part_its_category_and_its_year(
     with server.db.read(unscoped="test") as s:
         on_day = retention.storage(s, folder, dt.date(2034, 12, 31))
     assert (on_day.expired.files, on_day.later.files, on_day.byYear) == (4, 0, {})
+
+
+def test_storage_counts_the_receipts_after_a_pruned_one_newest_first(server, frozen):
+    """S14.10.4: a pruned file counts in no part, and the receipts read after it are still
+    counted: the newest pruned, the one before it is kept for ever."""
+    from moolakata.receipts import retention
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    upload(c, png((6, 1, 1)))
+    newest = upload(c, png((6, 2, 1))).json()["id"]
+    with server.db.tx(unscoped="test") as s:
+        r = s.get(Receipt, newest)
+        files = retention.mark_pruned(s, [r], r.ownerId)
+    assert retention.remove_pruned(server, files) > 0
+    with server.db.read(unscoped="test") as s:
+        st = retention.storage(s, server.config.receipts_dir)
+    assert (st.pruned, st.forever.files, st.expired.files, st.later.files) == (1, 1, 0, 0)
 
 
 def test_a_file_a_pruned_receipt_and_deleted_ones_name_is_the_deleted_receipts(

@@ -212,6 +212,22 @@ def test_a_worker_that_has_ended_is_not_killed_again(started):
     assert not proc.killed and proc.stdin.closed and proc.stdout.closed
 
 
+def test_a_worker_that_wont_end_in_time_is_still_let_go(piped):
+    """S9.8.4.2: a worker killed that doesn't end within the wait is let go all the same, its
+    pipes closed and nothing of its last answer or its user kept for the next one."""
+    w = piped(b"")
+    proc = w.proc
+
+    def stuck(timeout=None):
+        raise subprocess.TimeoutExpired("worker", timeout)
+
+    proc.wait = stuck
+    w._buf, w.user = b"left over", "User_x"
+    w.stop()
+    assert proc.killed and proc.stdin.closed and proc.stdout.closed
+    assert (w.proc, w.user, w._buf) == (None, None, b"")
+
+
 def test_a_processs_memory_is_read_from_proc_or_is_none(monkeypatch):
     assert reading.resident(os.getpid()) > 0
     assert reading.resident(2**31 - 1) == 0, "no such process"
@@ -574,13 +590,19 @@ def test_reading_turned_off_before_its_turn_leaves_it_off(server, jane):
 
 
 def test_a_receipt_whose_file_is_lost_fails_saying_so(server, jane):
+    """S9.8.4: a receipt whose file can't be opened fails, saying why; one the upload couldn't
+    draw is left undrawn."""
     from moolakata.receipts import file_path
 
     rid = upload(jane, png((6, 6, 6))).json()["id"]
-    with server.db.read(unscoped="test") as s:
-        file_path(server.config.receipts_dir, s.get(Receipt, rid).fileId).unlink()
+    with server.db.tx(unscoped="test") as s:
+        r = s.get(Receipt, rid)
+        r.thumbnail = None  # one the upload couldn't draw: drawn as it is read, if it can be
+        file_path(server.config.receipts_dir, r.fileId).unlink()
     Reader(server, workers=1).read_one(rid, Worker())
     assert status(server, rid) == ("failed", "its file can't be opened (FileNotFoundError)")
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Receipt, rid).thumbnail is None, "nothing drawn, nothing kept"
 
 
 def test_a_receipt_the_upload_couldnt_draw_is_drawn_as_it_is_read(server, jane, monkeypatch):
@@ -674,6 +696,30 @@ def test_a_reading_with_no_merchant_suggests_no_payee(server, jane):
     Reader(server, workers=1).read_one(rid, w)
     got = jane.get(f"/ui/api/receipts/{rid}").json()
     assert (got["payee"], got["amount"], got["filled"]) == (None, "12.50", ["amount"])
+
+
+def test_the_payees_a_reading_is_matched_to_are_the_owners_most_used_first_then_by_name(
+    unscoped,
+):
+    """S9.8.2: a reading's payee is looked for among the payees of the owner's transactions,
+    the most used first and those used as often by name; a blank or missing payee is none."""
+    import datetime as dt
+    from decimal import Decimal
+
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Account, Transaction
+
+    s, owner = unscoped
+    a = Account(id=ids.new_id("Acct"), ownerId=owner, name="Checking", type="checking")
+    s.add(a)
+    s.flush()
+    for payee, n in (("Bob", 1), ("Zed", 2), ("", 3), (None, 4), ("Amy", 1)):
+        for _ in range(n):
+            s.add(Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=a.id,
+                              date=dt.date(2026, 10, 1), kind="withdrawal",
+                              amount=Decimal("-1.00"), payee=payee))  # fmt: skip
+    s.flush()
+    assert reading._payees(s, owner) == ["Zed", "Amy", "Bob"]
 
 
 def test_a_search_of_quotes_alone_finds_nothing(server):
