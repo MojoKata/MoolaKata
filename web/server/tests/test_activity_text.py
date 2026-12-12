@@ -149,7 +149,7 @@ RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "finger
             "why": "restart", "files": 1200, "key": "cd34", "receipts": 2, "secrets": 1,
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
-            "note": "Bank fee refunded"}  # fmt: skip
+            "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo"}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))

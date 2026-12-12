@@ -424,7 +424,7 @@ def _share_editable(kind: str, entity: type[ItemShare], ctx, record_id: str) -> 
     return row
 
 
-def _share_current(row: ItemShare) -> dict:
+def _share_current(ctx, row: ItemShare) -> dict:
     return {
         "targetId": row.targetId,
         "userId": row.userId,
@@ -435,7 +435,7 @@ def _share_current(row: ItemShare) -> dict:
 
 
 def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
-    was = _share_current(row)
+    was = _share_current(ctx, row)
     fixed = [f for f in ("targetId", "userId", "groupId") if getattr(body, f) != was[f]]
     if fixed:
         raise refuse(fixed[0], "share-fixed", "A grant stays with its item and its grantee.")
@@ -468,7 +468,7 @@ def _share_delete(kind: str, ctx, row: ItemShare) -> None:
 
 def _share_read(entity: type[ItemShare], out: type[Model], ctx, record_id: str) -> Model:
     row = ctx.s.get(entity, record_id)
-    return out(id=record_id, version=row.version, **_share_current(row))
+    return out(id=record_id, version=row.version, **_share_current(ctx, row))
 
 
 def _share_kind(kind: str, entity: type[ItemShare]) -> save.Kind:
