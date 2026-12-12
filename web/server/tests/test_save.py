@@ -691,3 +691,19 @@ def test_the_time_of_an_id():
 def test_a_refused_record_is_named_in_words(table, words):
     """A refusal names a record's kind as words, never its table's name run together."""
     assert save._in_words(table) == words
+
+
+def test_an_id_made_a_day_off_the_servers_clock_is_taken_and_one_further_refused(admin_client):
+    """S13.8.11.2, schema.md §2: a browser's id may be made up to a day either side of the
+    server's clock, a day exactly included; a millisecond further is refused at the id."""
+    at = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
+    day, ms = dt.timedelta(days=1), dt.timedelta(milliseconds=1)
+    clock.fix(at)
+    try:
+        for when in (at - day, at + day):
+            r = post(admin_client, [create("Orgzn", made_at("Orgzn", when), name=f"At {when}")])
+            assert r.status_code == 200, r.text
+        r = post(admin_client, [create("Orgzn", made_at("Orgzn", at - day - ms), name="Old")])
+    finally:
+        clock.fix(None)
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("id", "id-clock")]

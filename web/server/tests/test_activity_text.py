@@ -224,3 +224,12 @@ def test_entries_nothing_records_have_no_words(kind):
     """A scheduled re-encryption is never cancelled (S15), and a loan payment is a transaction,
     which is not an Activity entry (S10.8): neither kind has words (GH #884)."""
     assert kind not in TEXT
+
+
+def test_a_field_emptied_by_a_change_says_it_became_none():
+    """S7.8.8: a field a change emptied says what it was and that it became none."""
+    got = _entry("gift.changed", actor="usr_jane", gift="Kite", plan="Lisa's birthday",
+                 changes=[["the store", "Toyland", None]])  # fmt: skip
+    assert (
+        got == "Jane changed the store from Toyland to none of the gift “Kite” in Lisa's birthday"
+    )

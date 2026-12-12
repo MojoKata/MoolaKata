@@ -456,6 +456,12 @@ def test_an_answer_is_never_inflated_past_the_ceiling_and_a_byte():
     assert _peak_reading(raw) < 3.5 * most
 
 
+def test_the_system_resolver_names_each_address_once_for_a_connection():
+    """A name's addresses as a TCP connection reaches them, each once (not once per kind of
+    socket): an address given as the name needs no lookup."""
+    assert net.system_resolver("127.0.0.1", 443) == ["127.0.0.1"]
+
+
 class _Pulled(httpx.SyncByteStream):
     """An answer's body as the network gives it, counting the pieces taken from it."""
 

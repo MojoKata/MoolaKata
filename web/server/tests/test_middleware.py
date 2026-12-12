@@ -1305,3 +1305,63 @@ def test_a_201_keeps_its_own_headers_beside_the_location_it_is_given():
         (b"content-type", b"application/json"),
         (b"location", b"/ui/api/persons/Prsn_1"),
     ]
+
+
+def test_a_session_cookie_rides_on_a_response_started_without_headers():
+    """S13.7.1: an ASGI response start may leave out its headers (the ASGI spec's default is
+    none); the cookie a route asked for is still set, the only header."""
+    import asyncio
+
+    from moolakata.middleware import SessionCookie
+
+    async def app(scope, receive, send):
+        scope["state"]["set_cookie"] = "tok"
+        await send({"type": "http.response.start", "status": 200})
+        await send({"type": "http.response.body", "body": b""})
+
+    out = []
+
+    async def send(message):
+        out.append(message)
+
+    scope = {"type": "http", "path": "/ui/api/session", "state": {}}
+    asyncio.run(SessionCookie(app, max_age=lambda: 60)(scope, None, send))
+    [(name, value)] = out[0]["headers"]
+    assert name == b"set-cookie" and value.startswith(b"mk_session=tok; ")
+
+
+def test_a_routes_own_security_header_is_kept_and_never_doubled():
+    """S13.7.7: a header of the common set a route sets itself, whatever its case, is the
+    one sent, once; the rest of the set is added beside it."""
+    import asyncio
+
+    from moolakata.middleware import COMMON_HEADERS, SecurityHeaders
+
+    async def app(scope, receive, send):
+        own = [(b"Referrer-Policy", b"same-origin")]
+        await send({"type": "http.response.start", "status": 200, "headers": own})
+        await send({"type": "http.response.body", "body": b""})
+
+    out = []
+
+    async def send(message):
+        out.append(message)
+
+    asyncio.run(SecurityHeaders(app, tls=False)({"type": "http"}, None, send))
+    names = [k.lower() for k, _ in out[0]["headers"]]
+    assert sorted(names) == sorted({b"content-security-policy", *(k for k, _ in COMMON_HEADERS)})
+    assert out[0]["headers"][0] == (b"Referrer-Policy", b"same-origin")
+
+
+def test_a_first_upload_of_all_a_caller_may_have_in_flight_is_taken():
+    """S13.7.6: a caller with nothing in flight may send one upload of exactly the 100 MB (or
+    largest receipt's) they may have in flight at once; it is held for them while it runs and
+    let go after."""
+    from moolakata import middleware
+
+    mw = middleware.BodyLimit(_reading_app(), lambda: middleware.IN_FLIGHT)
+    starts, _ = _asgi(
+        mw, path="/link/receipts", headers=[UPLOAD, ("content-length", str(middleware.IN_FLIGHT))]
+    )
+    assert [m["status"] for m in starts] == [200]
+    assert mw.in_flight == {}

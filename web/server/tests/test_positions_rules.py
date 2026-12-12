@@ -413,3 +413,160 @@ def test_a_kind_grouping_or_year_not_offered_is_refused(jane, path, params):
     """R3.11: a kind of position or a grouping the screen doesn't offer, a blank, or a year of
     0 is refused, not read as all or as the default."""
     assert jane.get(path, params=params).status_code == 422
+
+
+# ---- Several changes in one save (S13.8.11): each checked, not only the first ----
+
+
+def _trade_op(acct, day, kind, strike="480", contracts="1"):
+    """An option trade as one op of a save, as its dialog's draft records it (S3.2)."""
+    from decimal import Decimal
+
+    from edits import _op
+
+    from moolakata import options
+
+    amount = options.cash(kind, Decimal(contracts), Decimal("1.00"), Decimal(0), 100)
+    return _op("Txn", {"accountId": acct, "date": day, "kind": kind, "symbol": "msft",
+                       "right": "put", "strike": strike, "expiry": "2026-11-20",
+                       "quantity": contracts, "price": "1.00", "fees": "0",
+                       "amount": str(amount)})  # fmt: skip
+
+
+def _save(c, *ops):
+    return c.post("/ui/api/save", json={"ops": list(ops)})
+
+
+def test_each_trade_of_a_save_is_held_one_way_not_only_the_first(jane):
+    """S3.2, S13.8.11: a save of two trades to open checks each: the 500 put opens, and the
+    480 put, bought while the account is short it, is refused at its action."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    _option(jane, brk, "sell-to-open", "2026-09-01", "1.00")
+    second = _trade_op(brk, "2026-09-02", "buy-to-open")
+    r = _save(jane, _trade_op(brk, "2026-09-02", "buy-to-open", strike="500"), second)
+    assert _refused(r) == [
+        ("kind", "held-other-way", "This account is short 1 of these: record Buy to Close.")
+    ]
+    assert r.json()["errors"][0]["id"] == second["id"]
+
+
+def test_a_trade_meeting_a_conflict_it_didnt_make_is_not_refused_for_it(jane, server):
+    """S3.2: a trade is refused for a contract held the other way that it makes, never for one
+    already there (a row made by hand: a buy to open while short): a trade on another contract
+    opens beside it."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.accounts import Transaction
+
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    _option(jane, brk, "sell-to-open", "2026-09-01", "1.00")
+    _option(jane, brk, "buy-to-close", "2026-09-02", "1.00")
+    with server.db.tx(unscoped="test: a buy to open while short, as no save makes it") as s:
+        s.scalars(
+            select(Transaction).where(Transaction.kind == "buy-to-close")
+        ).one().kind = "buy-to-open"
+    r = option_trade(jane, brk, "2026-09-03", "buy-to-open", "msft", "put", "500",
+                     "2026-11-20", "1", "1.00", "0")  # fmt: skip
+    assert r.status_code == 200, r.text
+
+
+def test_each_move_out_of_a_save_is_held_to_what_the_account_holds(jane):
+    """S3.9.1, S13.8.11: a save moving out two contracts checks each against what the account
+    holds: the 500 put's one moves, the 480 put's two, of one held, are refused."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    for strike in ("480", "500"):
+        _option(jane, brk, "buy-to-open", "2026-09-01", "1.00", strike=strike)
+    held = _held(jane)
+
+    def out(symbol, contracts):
+        from edits import _op
+
+        return _op("Txn", {"accountId": brk, "date": "2026-09-02", "amount": "0.00",
+                           "kind": "transfer-out", "instrumentId": held[symbol],
+                           "quantity": contracts, "fees": "0"})  # fmt: skip
+
+    r = _save(jane, out("MSFT 20NOV26 500 P", "1"), out("MSFT 20NOV26 480 P", "2"))
+    assert _refused(r) == [
+        ("quantity", "more-than-held", "The account holds 1 long contracts of it.")
+    ]
+
+
+def test_deletes_in_two_accounts_are_each_kept_one_way(jane):
+    """S3.2, S13.8.11: a save deleting in two accounts checks each: deleting the close that
+    let a later sale to open meet nothing is refused, though the other account's delete is
+    harmless."""
+
+    one = new_account(jane, name="One", type="brokerage")["id"]
+    two = new_account(jane, name="Two", type="brokerage")["id"]
+    harmless = saved(option_trade(jane, one, "2026-09-01", "buy-to-open", "msft", "put", "480",
+                                  "2026-11-20", "1", "1.00", "0"))  # fmt: skip
+    _option(jane, two, "buy-to-open", "2026-09-01", "1.00")
+    close = saved(option_trade(jane, two, "2026-09-02", "sell-to-close", "msft", "put", "480",
+                               "2026-11-20", "1", "2.00", "0"))  # fmt: skip
+    _option(jane, two, "sell-to-open", "2026-09-03", "3.00")
+    ops = [{"op": "delete", "entity": "Txn", "id": x["id"], "version": x["version"]}
+           for x in (harmless, close)]  # fmt: skip
+    r = _save(jane, *ops)
+    assert _refused(r) == [(None, "held-other-way",
+                            "This would leave the account long when it sells these to open on "
+                            "Sep 3, 2026.")]  # fmt: skip
+
+
+def test_an_adjusted_contract_takes_the_side_every_kind_of_step_left_its_old_one(jane):
+    """S3.10.4, S3.9.1: the side an adjusted contract is held on counts every trade and move
+    of the old one up to the adjustment's day, that day's too, and no other contract's: a put
+    bought, sold, moved in, sold, sold short, then on the day bought back, bought twice and
+    one sold, is long 1; another bought back, bought, sold, bought, moved out and sold short
+    is short 1. So more opened on each adjusted contract adds to its trade, and closing them
+    all ends it."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    # Cash first, so the ledger's first row names no contract.
+    add(jane, brk, "100000.00", "2026-08-31", kind="deposit")
+    long_steps = [("2026-09-01", "buy-to-open", "1"), ("2026-09-02", "sell-to-close", "1"),
+                  ("2026-09-03", "transfer-in", "1"), ("2026-09-04", "sell-to-close", "1"),
+                  ("2026-09-05", "sell-to-open", "1"), ("2026-10-01", "buy-to-close", "1"),
+                  ("2026-10-01", "buy-to-open", "1"), ("2026-10-01", "buy-to-open", "1"),
+                  ("2026-10-01", "sell-to-close", "1")]  # fmt: skip
+    short_steps = [("2026-09-01", "sell-to-open", "1"), ("2026-09-02", "buy-to-close", "1"),
+                   ("2026-09-03", "buy-to-open", "2"), ("2026-09-04", "sell-to-close", "2"),
+                   ("2026-09-05", "buy-to-open", "2"), ("2026-09-06", "transfer-out", "2"),
+                   ("2026-09-07", "sell-to-open", "1")]  # fmt: skip
+    typed = 0
+    for strike, steps in (("480", long_steps), ("500", short_steps)):
+        for day, kind, contracts in steps:
+            typed += 1  # each typed after the one before, as the lots take a day's trades
+            clock.fix(T0 + dt.timedelta(minutes=typed))
+            if kind.startswith("transfer"):
+                put = _instrument(jane, brk, f"MSFT 20NOV26 {strike} P")
+                _move(jane, brk, day, kind, put, contracts)
+            else:
+                _option(jane, brk, kind, day, "1.00", strike=strike, contracts=contracts)
+    clock.fix(T0 + dt.timedelta(hours=1))
+    _split_msft(jane, brk)
+    clock.fix(T0 + dt.timedelta(hours=2))
+    _option(jane, brk, "buy-to-open", "2026-10-02", "1.00", strike="240")
+    _option(jane, brk, "sell-to-open", "2026-10-02", "1.00", strike="250")
+    _option(jane, brk, "sell-to-close", "2026-10-03", "1.00", strike="240", contracts="3")
+    _option(jane, brk, "buy-to-close", "2026-10-03", "1.00", strike="250", contracts="3")
+    adjusted = [r[:6] for r in _trades(jane) if r[10] is not None]
+    assert adjusted == [
+        ("MSFT 20NOV26 240 P", "long", "3.0", "2026-10-01", "2026-10-03", "sold"),
+        ("MSFT 20NOV26 250 P", "short", "3.0", "2026-09-07", "2026-10-03", "bought back"),
+    ]
+
+
+def test_trades_saved_together_on_one_day_are_taken_in_the_order_made(jane):
+    """S3.2, S13.8.11, schema.md §9: one save buying a put to open and selling it to close the
+    same day is one trade, opened and sold that day: rows alike in day and time (one save, one
+    instant) are taken oldest first, by their ids, as the save sends them here."""
+    from edits import new_id
+
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    first, second = sorted(new_id("Txn") for _ in range(2))
+    buy, sell = (_trade_op(brk, "2026-09-02", k) for k in ("buy-to-open", "sell-to-close"))
+    buy["id"], sell["id"] = first, second
+    r = _save(jane, buy, sell)
+    assert r.status_code == 200, r.text
+    assert [x[:6] for x in _trades(jane)] == [
+        ("MSFT 20NOV26 480 P", "long", "1.0", "2026-09-02", "2026-09-02", "sold")
+    ]

@@ -463,6 +463,14 @@ def test_a_closed_account_counts_to_its_closing_day_and_then_leaves_as_money_out
     series, flow = closed("Emptied", "6666", "2026-08-15", ("-1000.00", "2026-08-12", "withdrawal"))
     assert series == held(["1000.00"] * 2 + ["0"] * 9)
     assert flow == {d(2026, 8, 12): D("-1000.00")}
+    # Emptied, and a late row the day after it closed: with nothing leaving that day, the
+    # late row is still no flow.
+    series, flow = closed(
+        "Emptied late", "7777", "2026-08-15", ("-1000.00", "2026-08-12", "withdrawal"),
+        late=("200.00", d(2026, 8, 16)),
+    )  # fmt: skip
+    assert series == held(["1000.00"] * 2 + ["0"] * 9)
+    assert flow == {d(2026, 8, 12): D("-1000.00")}
 
 
 def test_a_ranges_points_are_its_step_apart_and_end_on_its_last_day(server):
@@ -627,6 +635,18 @@ def test_a_period_with_nothing_invested_is_told_apart_from_one_the_history_doesn
     late = _weekly_to(today, lambda i: D(100) if i >= 260 else D(0))
     assert figures.empty_periods(late, {}, today) == []
     assert figures.empty_periods([], {}, today) == []
+
+
+def test_a_period_is_empty_only_over_two_points_or_more():
+    """S5.2.2: a period says nothing was invested only when it spans two points or more with
+    no money in any; a period holding one point spans nothing and is no more than a dash.
+    Worth $100 400 days ago and nothing since: with two points since, the four shorter periods
+    are empty; with only today's, none is."""
+    today = d(2026, 10, 13)
+    long_ago = (today - dt.timedelta(days=400), D(100))
+    two = [long_ago, (today - dt.timedelta(days=20), D(0)), (today, D(0))]
+    assert figures.empty_periods(two, {}, today) == ["1M", "3M", "YTD", "1Y"]
+    assert figures.empty_periods([long_ago, (today, D(0))], {}, today) == []
 
 
 def test_a_read_over_an_owners_accounts_asks_their_prices_once(server):
