@@ -59,3 +59,19 @@ def test_only_a_loan_accounts_terms_date_its_payments(server, frozen):
                    startDate=dt.date(2026, 1, 1), termMonths=12, rate=D(6)))  # fmt: skip
     r = make(c, "Txn", accountId=bank["id"], date="2025-12-31", amount="-25.00", payee="Grocer")
     assert r.status_code == 200, r.text
+
+
+def test_who_owes_spending_not_marked_to_be_paid_back_is_refused_with_every_other_refusal(
+    server,
+):
+    """S2.9, R3.7, R3.11: who owes it is spending's to be paid back: sent without that, it is
+    refused as no field of the kind, beside every other refusal of it (one too long too)."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, name="Checking")["id"]
+    r = make(c, "Txn", accountId=a, date="2026-03-02", amount="-10.00", owedBy="x" * 81)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("owedBy", "owed-by-too-long"),
+        ("owedBy", "not-of-kind"),
+    ]

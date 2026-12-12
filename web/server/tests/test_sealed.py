@@ -5,6 +5,7 @@ signature checked."""
 import io
 import json
 import os
+import re
 import struct
 
 import pytest
@@ -344,3 +345,11 @@ def test_a_file_is_written_under_a_temporary_name_and_renamed_once_whole(tmp_pat
     with pytest.raises(OSError):
         sealed.write(again, cut_off())
     assert sorted(p.name for p in path.parent.iterdir()) == ["a.mkr", "b.mkr.tmp"]
+
+
+def test_a_sealed_files_name_is_random_hex_and_its_suffix_alone():
+    # S11.9.1: a sealed file's name is random so it says nothing of what it holds: hex, then
+    # only the suffix asked for, none when none is.
+    assert re.fullmatch(r"[0-9a-f]+", sealed.random_name())
+    assert re.fullmatch(r"[0-9a-f]+\.mkr", sealed.random_name(".mkr"))
+    assert sealed.random_name() != sealed.random_name()

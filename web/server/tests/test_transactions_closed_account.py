@@ -124,6 +124,40 @@ def test_a_files_new_line_dated_after_the_account_closed_refuses_the_import(clos
 WORDS = "A closed account's transaction can't be dated after it closed (Oct 15, 2026)."
 
 
+def test_each_account_closed_in_one_save_is_checked_against_its_own_transactions(jane):
+    """S1.2: a save closing two accounts checks each one's closing day: the second, closed
+    before its latest transaction, is refused though the first's day is good."""
+    c = jane
+    first, second = (new_account(c, name=n)["id"] for n in ("Checking", "Savings"))
+    for a in (first, second):
+        add(c, a, "-1.00", "2026-10-12", payee="Latest")
+
+    def closing(a: str, day: str) -> dict:
+        x = c.get(f"/ui/api/accounts/{a}").json()
+        return {"op": "update", "entity": "Acct", "id": a, "version": x["version"],
+                "fields": {"closedOn": day}}  # fmt: skip
+
+    r = c.post("/ui/api/save", json={"ops": [closing(first, "2026-10-12"),
+                                             closing(second, "2026-10-11")]})  # fmt: skip
+    words = "It closed on or after its latest transaction (Oct 12, 2026)."
+    assert _refused(r) == (("closedOn", "closed-before-transaction", words),)
+    assert [e["id"] for e in r.json()["errors"]] == [second]
+
+
+def test_an_edit_leaving_the_closing_day_as_it_was_is_not_checked_against_it(server, jane):
+    """S1.2: the closing day is checked when it is set: an edit of a closed account's name
+    leaves it be, even beside a later transaction (no save keeps one; written here)."""
+    c = jane
+    a = new_account(c, name="Checking")["id"]
+    _closed(c, a, "2026-10-11")
+    with server.db.tx(unscoped="test: a later transaction, written straight in") as s:
+        s.add(Transaction(id=ids.new_id("Txn"), accountId=a, date=dt.date(2026, 10, 12),
+                          kind="withdrawal", amount=D("-1.00"), createdById=SYSTEM))  # fmt: skip
+    assert saved(edit(c, "Acct", f"/ui/api/accounts/{a}", name="Old checking"))["name"] == (
+        "Old checking"
+    )
+
+
 def _closed(c, a: str, day: str = "2026-10-15") -> None:
     saved(edit(c, "Acct", f"/ui/api/accounts/{a}", closedOn=day))
 
@@ -278,3 +312,21 @@ def test_a_closed_wallets_read_leaves_out_what_came_after_it_closed(closed):
     got = sync.record(s, a.id, [tx("a", at), tx("b", at + dt.timedelta(days=1))])
     assert (got.made, got.afterClosing) == (1, 1)
     assert sync.record(s, a.id, [tx("a", at), tx("b", at + dt.timedelta(days=1))]) == (0, 1)
+
+
+def test_each_transaction_of_one_save_is_held_to_its_account_closing(jane):
+    """S1.2: a save making two transactions in a closed account checks each one's date: the
+    second, dated after it closed, is refused though the first's day is good."""
+    from edits import new_id
+
+    c = jane
+    a = new_account(c, name="Checking")["id"]
+    _closed(c, a)
+    later = new_id("Txn")
+    ops = [{"op": "create", "entity": "Txn", "id": i,
+            "fields": {"accountId": a, "date": day, "amount": "-1.00", "payee": "Shop"}}
+           for i, day in ((new_id("Txn"), "2026-10-14"), (later, "2026-10-16"))]  # fmt: skip
+    r = c.post("/ui/api/save", json={"ops": ops})
+    words = "A closed account's transaction can't be dated after it closed (Oct 15, 2026)."
+    assert _refused(r) == (("date", "date-after-closing", words),)
+    assert [e["id"] for e in r.json()["errors"]] == [later]

@@ -54,3 +54,59 @@ def test_a_transactions_parts_are_listed_in_the_order_made(server):
         )
     assert made == {first: ["food", "soap"], second: ["medicine"]}
     assert got == [made, made]
+
+
+def test_a_saves_parts_keep_the_order_they_were_sent_in_whatever_their_ids(server):
+    """S2.6: the parts a save makes come back in the order the save sent them, here the
+    opposite of their ids' order, so the parts read as they were typed."""
+    from conftest import sign_in
+    from edits import new_id
+    from test_accounts import new_account
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, name="Checking")["id"]
+    tid = new_id("Txn")
+    parts = sorted(new_id("Split") for _ in range(3))[::-1]
+    ops = [{"op": "create", "entity": "Txn", "id": tid,
+            "fields": {"accountId": a, "date": "2026-03-02", "amount": "-90.00",
+                       "payee": "Grocer"}}]  # fmt: skip
+    for pid, amount in zip(parts, ("-30.00", "-20.00", "-40.00"), strict=True):
+        ops.append({"op": "create", "entity": "Split", "id": pid,
+                    "fields": {"transactionId": tid, "amount": amount}})  # fmt: skip
+    r = c.post("/ui/api/save", json={"ops": ops})
+    assert r.status_code == 200, r.text
+    got = c.get(f"/ui/api/transactions/{tid}").json()["splits"]
+    assert [(x["id"], x["amount"]) for x in got] == list(
+        zip(parts, ("-30.00", "-20.00", "-40.00"), strict=True)
+    )
+
+
+def test_spending_paid_back_whole_may_be_split_into_parts_not_marked_themselves(server):
+    """S2.9: spending is paid back whole or by its parts, never both: one marked whole may be
+    split into parts none of which is marked; a part marked beside it is refused."""
+    from conftest import sign_in
+    from edits import new_id
+    from test_accounts import new_account
+
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, name="Checking")["id"]
+
+    def save(part_marked: str | None):
+        tid = new_id("Txn")
+        ops = [{"op": "create", "entity": "Txn", "id": tid,
+                "fields": {"accountId": a, "date": "2026-03-02", "amount": "-90.00",
+                           "payee": "Airline", "reimbursable": "90.00"}}]  # fmt: skip
+        for amount, marked in (("-60.00", None), ("-30.00", part_marked)):
+            ops.append({"op": "create", "entity": "Split", "id": new_id("Split"),
+                        "fields": {"transactionId": tid, "amount": amount,
+                                   "reimbursable": marked}})  # fmt: skip
+        return c.post("/ui/api/save", json={"ops": ops})
+
+    assert save(None).status_code == 200
+    r = save("30.00")
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("reimbursable", "reimbursable-twice")
+    ]

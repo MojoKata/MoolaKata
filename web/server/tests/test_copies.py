@@ -867,3 +867,11 @@ def test_a_copy_records_each_schema_revision_it_ran_numbered_from_one(monkeypatc
     assert copydb.upgrade(engine) == first + 1
     assert ran == ["next"]
     assert revisions(engine) == [(n,) for n in range(1, first + 2)]
+
+
+def test_each_copy_has_its_own_apply_lock_held_by_every_apply_of_it():
+    # S11.9.5.3: one apply of a copy at a time, every apply of it taking the same lock; another
+    # copy's applies never wait on it.
+    c = lcopy.Copies()
+    assert c.applying("Link_1") is c.applying("Link_1")
+    assert c.applying("Link_1") is not c.applying("Link_2")

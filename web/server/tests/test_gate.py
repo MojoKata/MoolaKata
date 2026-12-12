@@ -817,3 +817,78 @@ def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(sid
         [1],
     )
     assert side.client.post(path, content=body, headers=side.headers(path, body)).status_code == 200
+
+
+@pytest.mark.parametrize("side", ["link", "connector"], indirect=True)
+def test_a_call_naming_no_protocol_is_told_the_header_that_names_it(side):
+    # link-protocol.md §3.2, connector-protocol.md §3.2: the refusal of a call without its
+    # protocol says which header names it, in the call's own protocol's words.
+    path, body = side.path("json"), side.body("json")
+    h = side.headers(path, body)
+    del h[side.scheme.h("Protocol")]
+    r = side.client.post(path, content=body, headers=h)
+    assert (r.json()["code"], r.json()["message"]) == (
+        "unsigned",
+        f"A call names the protocol it speaks ({side.scheme.h('Protocol')}).",
+    )
+
+
+TAKES = {
+    "json": "application/json",
+    "file": "application/json or application/octet-stream",
+    "multipart": "multipart/form-data",
+}
+
+
+@pytest.mark.parametrize(("side", "kind"), KINDS, indirect=["side"])
+def test_a_call_of_a_type_its_route_doesnt_take_is_told_every_type_it_takes(side, kind):
+    # link-protocol.md §1.4, connector-protocol.md §1.4: a refusal of the body's type names
+    # each type the route takes: JSON, or JSON or a receipt's sealed bytes (deliver), or a
+    # file post (multipart).
+    path, body = side.path(kind), side.body(kind)
+    h = side.headers(path, body, body_kind=kind)
+    h["Content-Type"] = "text/csv"
+    r = side.client.post(path, content=body, headers=h)
+    assert (r.status_code, r.json()["code"], r.json()["message"]) == (
+        415,
+        "type-unsupported",
+        f"This call's body is {TAKES[kind]}.",
+    )
+
+
+def test_a_routes_file_its_work_took_away_leaves_nothing_to_remove_once_answered(link_side):
+    # The gate's step 4: the file holding a call's sealed bytes is the route's while it works
+    # and gone once answered; one the route's work already took away is no fault.
+    gate, find = link_routes.gate, link_routes.link_in("ping")
+
+    def takes(call):
+        call.file.unlink()
+        return {"ok": True}
+
+    body = b"s" * 1000
+    with _made_now(link_side.srv, {"/files": gate.route(find, files=True)(takes)}) as c:
+        h = link_side.headers("/files", body, body_kind="file")
+        r = c.post("/files", content=body, headers=h)
+    assert (r.status_code, r.json()) == (200, {"ok": True})
+
+
+def test_a_route_made_to_take_a_type_takes_it_and_refuses_any_other_naming_it(link_side):
+    """Link protocol §1.4, connector protocol §1.4: a route takes the body types it is made
+    with (a file post, here), never JSON in their place, and its refusal names them."""
+    gate, find = link_routes.gate, link_routes.link_in("ping")
+
+    def took(call):
+        return {"ok": True}
+
+    route = gate.route(find, body=("multipart/form-data",))(took)
+    body = b"--b--\r\n"
+    with _made_now(link_side.srv, {"/form": route}) as c:
+        h = link_side.headers("/form", body, body_kind="multipart")
+        assert c.post("/form", content=body, headers=h).json() == {"ok": True}
+        h = link_side.headers("/form", body)
+        r = c.post("/form", content=body, headers=h)
+    assert (r.status_code, r.json()["code"], r.json()["message"]) == (
+        415,
+        "type-unsupported",
+        "This call's body is multipart/form-data.",
+    )

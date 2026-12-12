@@ -191,3 +191,51 @@ def test_a_pick_of_a_lot_not_there_is_refused_at_the_lot(server):
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
         ("lotId", "lot-unknown", "Choose a lot of this holding.")
     ]
+
+
+@pytest.fixture
+def given(server):
+    """Jane's budget with reserves, her savings counted by it, and two money-in transactions
+    there, each given to a reserve in full (S7.10.5): her client and the two, as read."""
+    from edits import budget_accounts
+    from test_reserves import landed, put_plan, reserves_on
+
+    clock.fix(dt.datetime(2026, 12, 20, 15, 0, tzinfo=dt.UTC))
+    c, acct, cat, b = setup_budget(server)
+    savings = new_account(c, name="Ally", type="savings", mask="2222")
+    reserves_on(c, b)
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
+    repair = cat["Transportation › Car maintenance"]
+    line = {"categoryId": repair, "amount": "100", "target": "5000", "heldInId": savings["id"]}
+    assert put_plan(c, b, "2026-11-01", [line]).status_code == 200
+    ins = [add(c, savings["id"], x, "2026-12-01", payee="Interest", kind="interest")
+           for x in ("1.00", "4.20")]  # fmt: skip
+    for t in ins:
+        assert landed(c, b, t, {repair: t["amount"]}).status_code == 200
+    yield c, ins
+    clock.fix(None)
+
+
+def test_money_in_given_in_a_budget_may_come_down_to_exactly_a_dollar(given):
+    """S7.10.5: money in given in a budget stays money in, and a smaller amount in is: 1.00,
+    on the line between a dollar and more, is money in."""
+    c, (_, other) = given
+    path = f"/ui/api/transactions/{other['id']}"
+    assert saved(edit(c, "Txn", path, amount="1.00"))["amount"] == "1.00"
+
+
+def test_each_given_transaction_of_a_save_stays_money_in(given):
+    """S7.10.5: a save changing two given transactions checks each: the second turned to money
+    out is refused though the first stays money in."""
+    c, (one, other) = given
+
+    def op(t: dict, amount: str) -> dict:
+        x = c.get(f"/ui/api/transactions/{t['id']}").json()
+        return {"op": "update", "entity": "Txn", "id": t["id"], "version": x["version"],
+                "fields": {"amount": amount}}  # fmt: skip
+
+    r = c.post("/ui/api/save", json={"ops": [op(one, "2.00"), op(other, "-4.20")]})
+    assert r.status_code == 422, r.text
+    assert [(e["id"], e["field"], e["code"]) for e in r.json()["errors"]] == [
+        (other["id"], "amount", "amount-given")
+    ]

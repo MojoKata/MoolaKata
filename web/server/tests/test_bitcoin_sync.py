@@ -13,7 +13,7 @@ from edits import edit, remove, saved, wallet
 from sqlalchemy import select
 from test_accounts import new_account
 
-from moolakata import clock, settings
+from moolakata import clock, ids, settings
 from moolakata.bitcoin import sources, sync
 from moolakata.ids import SYSTEM
 from moolakata.prices import refresh
@@ -543,6 +543,51 @@ def test_a_fee_with_only_an_older_price_waits_for_its_own_days(server, jane):
         s.flush()
         assert sync.record(s, w, [paid]).made == 0
     assert _fees(server, w) == {T1.date(): (D("1.00"), D("100000"), D("-1.00"))}
+
+
+def test_a_fee_is_made_at_its_own_days_price_for_its_wallets_owner(server, jane):
+    """S8.19, S4.10: a fee made with a transfer out is valued at once at bitcoin's price on the
+    transfer's own day for the wallet's owner, here one they typed (no close that day, and none
+    today), its cash beside it."""
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    w = new_account(jane, name="Hot wallet", type="crypto-wallet")["id"]
+    day = T1.date()
+    with server.db.tx(unscoped="test: a typed price, a transfer out, its fee") as s:
+        btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
+        s.add(TypedPrice(instrumentId=btc.id, userId=me, date=day, close=D("90000")))
+        out = Transaction(id=ids.new_id("Txn"), accountId=w, createdById=SYSTEM, date=day,
+                          kind="transfer-out", amount=D(0), instrumentId=btc.id,
+                          quantity=D("0.0001"), lotMethod="fifo",
+                          fitId="btc:" + "f" * 64)  # fmt: skip
+        s.add(out)
+        s.flush()
+        sync._fee(s, s.get(Account, w), btc, out, 1_000, "f" * 64)
+        s.flush()
+        made = {
+            t.kind: (t.amount, t.price)
+            for t in s.scalars(select(Transaction).where(Transaction.fitId.like("btcfee%")))
+        }
+    assert made == {"sell": (D("0.90"), D("90000")), "fee": (D("-0.90"), None)}
+
+
+def test_a_fee_once_valued_keeps_its_value_when_its_days_close_changes(server, jane):
+    """A fee valued at its day's price is sold at it: a later correction of that day's close
+    doesn't value it again (only fees waiting at 0 are valued, S8.19)."""
+    refresh.install()  # stored closes value the fee, as the running server reads them
+    w = new_account(jane, name="Hot wallet", type="crypto-wallet")["id"]
+    with server.db.tx(unscoped="test: the day's close, then a read") as s:
+        btc = repo.instrument(s, "BTC", "Bitcoin", "crypto")
+        close = Price(instrumentId=btc.id, date=T1.date(), close=D("100000"), source="test")
+        s.add(close)
+        s.flush()
+        sync.record(s, w, [deep("f" * 64, T1, -11_000, 1_000)])
+    valued = {T1.date(): (D("1.00"), D("100000"), D("-1.00"))}
+    assert _fees(server, w) == valued
+    with server.db.tx(unscoped="test: the close corrected, and the next valuing") as s:
+        s.get(Price, close.id).close = D("120000")
+        s.flush()
+        sync.revalue_fees(s, w)
+    assert _fees(server, w) == valued
 
 
 def test_a_waiting_fee_deleted_is_left_as_it_is(server, jane):

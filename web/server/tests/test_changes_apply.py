@@ -323,6 +323,48 @@ def test_two_applies_started_together_apply_each_change_once(server, locked, mon
     assert _link(server, link_id).lastError is None
 
 
+def test_a_locked_copy_applies_nothing_and_its_inbox_waits(server, locked):
+    # S11.9.5.3: the inbox is applied to the unlocked copy; while it is locked nothing is
+    # applied and the changes wait for the unlock.
+    link_id, peer, _ = locked
+    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
+    assert changes.apply(server, link_id) == 0
+    assert len(changes.waiting(server.config.data_dir, link_id)) == 1
+
+
+def test_an_apply_holds_its_own_copys_lock_while_it_applies(server, locked, monkeypatch):
+    # S11.9.5.3: one apply of a copy at a time: the lock held is that copy's own, the one an
+    # unlock's apply and a pull's of the same copy both take.
+    link_id, peer, open_copy = locked
+    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
+    open_copy()
+    held: list[bool] = []
+    monkeypatch.setitem(
+        checkpoints.HOOKS, "apply.opened",
+        lambda: held.append(server.copies.applying(link_id).locked()),
+    )  # fmt: skip
+    assert changes.apply(server, link_id) == 1
+    assert held == [True]
+
+
+def test_an_inbox_file_already_gone_when_the_apply_ends_is_no_fault(server, locked, monkeypatch):
+    # S11.9.5.3: applied files are deleted; one something else took first leaves nothing to
+    # delete, and the apply still ends as applied.
+    link_id, peer, open_copy = locked
+    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
+    (p,) = changes.waiting(server.config.data_dir, link_id)
+    o = open_copy()
+
+    def taken():
+        p.unlink()
+        p.with_suffix(changes.ENTRY).unlink()
+
+    monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", taken)
+    assert changes.apply(server, link_id) == 1
+    assert _items(o) == ["Acct_1"] and [seq for seq, _ in _applied(o)] == [1]
+    assert _link(server, link_id).lastError is None
+
+
 # Every part a change can carry, each in its shape: what `_shape` lets through.
 WELL_FORMED = {
     "seq": 7,

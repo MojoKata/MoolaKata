@@ -357,3 +357,31 @@ def test_a_colour_taken_back_is_no_households_colour_whatever_session_reads_it(s
         s.add(gone)
     with server.db.read(unscoped="test: a choice taken back, read as the server") as s:
         assert linked._colours(s, me, [first, second]) == {first: "teal", second: "violet"}
+
+
+def test_a_users_chosen_colours_are_their_own_live_choices_whatever_session_reads_them(server):
+    """S12.10.3.2: a household's colour is the one its viewer chose, never another user's
+    choice for it, and a choice taken back is none. Kept as guards behind the access view,
+    which shows a user their own live choices alone: read here without that scoping, only the
+    filters stand."""
+    from moolakata.store.entities.users import User
+    from moolakata.ui import linked
+
+    make_user(server, "jane")
+    make_user(server, "john")
+    with server.db.read(unscoped="test") as s:
+        me, him = (
+            s.scalars(select(User.id).where(User.username == n)).one() for n in ("jane", "john")
+        )
+    first, second = _households(server, 2, {0: [[me, him]], 1: [[me, him]]})
+    with server.db.tx(unscoped="test") as s:
+        s.add(LinkColour(id=ids.new_id("LkCol"), userId=him, linkId=first, colour="amber"))
+        gone = LinkColour(id=ids.new_id("LkCol"), userId=me, linkId=second, colour="rose")
+        gone.mark_deleted(me)
+        s.add(gone)
+    with server.db.read(
+        unscoped="test: another's choice and one taken back, read as the server"
+    ) as s:
+        assert linked._chosen(s, me) == {}
+        assert linked._colours(s, me, [first, second]) == {first: "teal", second: "violet"}
+        assert linked._chosen(s, him)[first].colour == "amber"

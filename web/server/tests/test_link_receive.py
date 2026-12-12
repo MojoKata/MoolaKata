@@ -811,3 +811,17 @@ def test_a_receipt_delivered_with_its_change_is_kept_sealed_in_the_copys_receipt
     assert _receipts(server, link_id) == sorted([first, second])
     kept = copy.folder(server.config.data_dir, link_id) / "receipts" / first
     assert kept.read_bytes() == b"sealed by the peer"
+
+
+def test_a_receipt_no_record_names_yet_holds_back_none_fetched_after_it(server):
+    """S11.9.5.2: a receipt fetched before any record of the copy names it waits for its
+    change, and those fetched after it are each placed in their own record all the same."""
+    link_id, _ = _link(server)
+    o = _opened(server, link_id, ("Rcpt_2", ""))
+    try:
+        _fetched(server, link_id, ("Rcpt_1", "k1.mkr"), ("Rcpt_2", "k2.mkr"))
+        assert receive.place_arrived(server, link_id) is None
+        assert _copy_names(o) == {"Rcpt_2": "k2.mkr"}
+        assert set(_files(server, link_id)) == {"Rcpt_1"}
+    finally:
+        server.copies.release(link_id)

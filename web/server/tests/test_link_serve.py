@@ -161,8 +161,9 @@ def test_a_link_is_sent_what_its_live_people_may_read_each_named_and_owned_as_sh
 
 
 def test_an_item_since_deleted_is_never_sent_even_if_handed_over(server, monkeypatch):
-    """S11.3: a deleted item never crosses, though its share is still live. Kept as a second
-    guard behind `sharing.item`'s own refusal: the stand-in hands the deleted row over."""
+    """S11.3: a deleted item never crosses, though its share is still live, and the items
+    shared after it still do. Kept as a second guard behind `sharing.item`'s own refusal: the
+    stand-in hands the deleted row over."""
     from moolakata import sharing
     from moolakata.store.entities.accounts import Account
 
@@ -175,13 +176,92 @@ def test_an_item_since_deleted_is_never_sent_even_if_handed_over(server, monkeyp
         gone = Account(id=ids.new_id("Acct"), ownerId=jane.id, name="Savings", type="savings")
         gone.mark_deleted(SYSTEM)
         s.add_all([kept, gone])
+        _share(s, "account", gone.id, bart, _at(8))
         _share(s, "account", kept.id, bart, _at(9))
-        _share(s, "account", gone.id, bart, _at(9))
         kept_id = kept.id
 
     monkeypatch.setattr(sharing, "item", lambda s, kind, item_id: s.get(Account, item_id))
     got, _ = _sent(server, ours)
     assert list(got) == [kept_id]
+
+
+def _gift_plans(s, jane: User):
+    """A gift plan for a person of `jane`'s, named by occasion, its givers and its readers each
+    named at a moment: its id."""
+    from moolakata import people
+    from moolakata.store.entities.education import (
+        GiftPlan,
+        GiftPlanGiver,
+        GiftPlanReader,
+        GiftPlanReceiver,
+    )
+
+    grandma = people.make(s, "Grandma", "female", jane.id)
+
+    def plan(occasion: str, readers: list[tuple[User, int]], givers=(jane,), receiver=None) -> str:
+        gp = GiftPlan(id=ids.new_id("GfPln"), occasion=occasion)
+        s.add(gp)
+        s.flush()
+        s.add(GiftPlanReceiver(planId=gp.id, personId=receiver or grandma.id, createdAt=_at(8)))
+        s.add_all([GiftPlanGiver(planId=gp.id, userId=g.id, createdAt=_at(8)) for g in givers])
+        s.add_all([GiftPlanReader(planId=gp.id, userId=u.id, createdAt=_at(h)) for u, h in readers])
+        s.flush()
+        return gp.id
+
+    return plan
+
+
+def test_a_gift_plan_crosses_to_this_links_readers_alone_each_as_their_view_reads_it(server):
+    """S7.8.5, S11.5.2: a gift plan crosses to the readers of this link it names, the oldest
+    named first: one a local user reads never crosses, one for a user of that server never
+    crosses and holds back none named after it, and one with no giver who is a user here is
+    owned by no one known ("?")."""
+    make_user(server, "jane")
+    make_user(server, "bob")
+    with server.db.tx(unscoped="test") as s:
+        jane, bob = (
+            s.scalars(select(User).where(User.username == n)).one() for n in ("jane", "bob")
+        )
+        ours = _link(s, "doe-parents")
+        remote = _directory(s, ours, "Bart", "Lisa")
+        bart, lisa = remote["Bart"], remote["Lisa"]
+        plan = _gift_plans(s, jane)
+        # A local user named a reader too (no save makes one: readers are a link's users),
+        # here also a giver, so they read it: still no one's on the link.
+        plan("birthday", [(bob, 8)], givers=(jane, bob))
+        plan("wedding", [(lisa, 9)], receiver=bart.personId)  # for one of that server's
+        birthday = plan("birthday", [(lisa, 10)])
+        unknown = plan("wedding", [(bart, 11)], givers=())
+    got, _ = _sent(server, ours)
+    assert got == {
+        birthday: ("gift-plan", "Grandma's birthday", "Jane", _at(10).isoformat(), {"lisa"},
+                   False),
+        unknown: ("gift-plan", "Grandma's wedding anniversary", "?", _at(11).isoformat(), {"bart"},
+                  False),
+    }  # fmt: skip
+
+
+def test_a_gift_plans_reader_taken_off_is_never_sent_even_if_its_view_lets_them_read(
+    server, monkeypatch
+):
+    """S7.8.5: a reader taken off a gift plan no longer reads it, so it doesn't cross to them.
+    Kept as a second guard behind the access view's own: the stand-in lets every reader
+    read."""
+    from moolakata import access
+    from moolakata.store.entities.education import GiftPlanReader
+
+    make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        jane = s.scalars(select(User).where(User.username == "jane")).one()
+        ours = _link(s, "doe-parents")
+        lisa = _directory(s, ours, "Lisa")["Lisa"]
+        gone = _gift_plans(s, jane)("birthday", [(lisa, 9)])
+        s.scalars(select(GiftPlanReader).where(GiftPlanReader.planId == gone)).one().mark_deleted(
+            SYSTEM
+        )
+    monkeypatch.setattr(access, "perms", lambda s, entity, row_id, user_id: object())
+    got, _ = _sent(server, ours)
+    assert got == {}
 
 
 # A day in June, so a plan for 2026 is this year's and one for 2025 another year's.
@@ -277,6 +357,34 @@ def test_each_kind_sends_the_documents_its_screens_read_as_its_viewer_reads_them
     assert book[f"/tax-books/{ti}/panels"]["year"] == 2025
     assert got[pi][f"/portfolios/{pi}"]["id"] == pi
     assert got[ri][f"/projections/{ri}"]["id"] == ri
+
+
+def test_a_portfolios_budgets_and_gift_plans_documents_are_its_screens_answers(server, jane):
+    """S11.4, S11.3.1: a portfolio's holdings, returns and value over time, a budget's month,
+    trends over the last 12 months, cash flow and recurring payments, and a gift plan's years
+    each travel as this server answers them, here as their owner reads them, their viewer
+    reading everything they do (the plan's with Include receipts, so nothing stays home)."""
+    a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
+                   openingDate="2026-01-01"))  # fmt: skip
+    _made(make(jane, "Txn", accountId=a["id"], date="2026-02-01", amount="-10.00"))
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a["id"]]))["id"]
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a["id"]]))["id"]
+    g = _made(make(jane, "GfPln", name="Lisa Doe", sex="female"))["id"]
+    shared = (("account", a["id"]), ("portfolio", p), ("budget", b), ("gift-plan", g))
+    got = _documents(server, _to_bart(server, *shared, receipts=(g,)))
+    paths = (f"/portfolios/{p}/holdings", f"/portfolios/{p}/returns",
+             f"/portfolios/{p}/series?range=All", f"/budgets/{b}/month",
+             f"/budgets/{b}/trends", f"/budgets/{b}/cash-flow", f"/budgets/{b}/recurring",
+             f"/gift-plans/{g}/years")  # fmt: skip
+    for path in paths:
+        item = path.split("/")[2]
+        own = jane.get("/ui/api" + path)
+        assert own.status_code == 200, own.text
+        want, sent = exactjson.loads(own.content), got[item][path]
+        if isinstance(want, dict) and "limit" in want:  # a list: sent whole, as one page
+            want, sent = want["items"], sent["items"]
+        assert sent == want, path
+    assert len(got[b][f"/budgets/{b}/trends"]["items"]) == 12
 
 
 def _giving(jane, year: int, amount: str) -> tuple[str, dict[int, str]]:
@@ -819,11 +927,85 @@ def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
 
     path, digest = serve.sealed_receipt(server, link, receipt)
     try:
+        # Written aside as a sealed file the passing sweep takes once old, never sent
+        # (S11.9.6.6).
+        assert (path.parent.name, path.suffix) == ("links-out", ".mkr")
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
         with open(path, "rb") as f:
             assert b"".join(sealed.open_sealed(copy, sealed.RECEIPT, way, receipt, f)) == image
     finally:
         path.unlink()
+
+
+def test_a_sealed_receipt_is_hashed_as_it_is_read_never_whole_in_memory(server, jane, monkeypatch):
+    """Link protocol §1.4: a sealed receipt's bytes are read piece by piece, here to hash them
+    before they are sent, never whole in memory."""
+    import builtins
+
+    from test_receipts import png
+
+    from moolakata.links import sealed, serve
+
+    receipt = _upload(jane, "r.png", png(color=(9, 30, 30)))["id"]
+    with server.db.tx(unscoped="test") as s:
+        link = _link(s, "doe-parents")
+    _paired(server, link)
+    asked: list[tuple] = []
+
+    def tapped(*a, **kw):
+        f = builtins.open(*a, **kw)  # noqa: SIM115 (closed by the stand-in's own `with`)
+
+        def read(*n):
+            asked.append(n)
+            return f.read(*n)
+
+        return _Tap(f, read)
+
+    monkeypatch.setattr(serve, "open", tapped, raising=False)
+    path, _ = serve.sealed_receipt(server, link, receipt)
+    path.unlink()
+    assert asked and all(n == (sealed.READ,) for n in asked), asked
+
+
+class _Tap:
+    """A file whose reads are told: what a read of it asks for, the file's own answer."""
+
+    def __init__(self, f, read):
+        self.f, self.read = f, read
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()
+
+
+def test_a_sealed_file_streams_in_pieces_then_is_gone(tmp_path):
+    """Link protocol §1.4: a sealed file is sent as it is read, in pieces, never whole in
+    memory, and goes once sent."""
+    from moolakata.links import sealed, serve
+
+    data = bytes(range(256)) * (sealed.READ // 256 * 2 + 1)
+    path = tmp_path / "x.mkr"
+    path.write_bytes(data)
+    pieces = list(serve.stream_file(path))
+    assert b"".join(pieces) == data and max(map(len, pieces)) < len(data)
+    assert not path.exists()
+
+
+def test_a_gifts_documents_stay_home_and_any_other_document_passes_as_it_is():
+    """S11.5.1: without Include receipts each gift of a plan's list crosses with no documents,
+    whatever else it holds; a document that isn't such a list (a plan's row, a refusal's
+    stand-in) passes untouched."""
+    from moolakata.links import serve
+
+    page = {"items": [{"id": "G1", "documents": ["D1"]}, {"id": "G2"}], "total": 2}
+    assert serve._without_documents(page) == {
+        "items": [{"id": "G1", "documents": []}, {"id": "G2", "documents": []}],
+        "total": 2,
+    }
+    assert serve._without_documents({"id": "P1"}) == {"id": "P1"}
+    assert serve._without_documents([{"documents": ["D1"]}]) == [{"documents": ["D1"]}]
 
 
 def _list_doc(days: list[str], per_day: list[int]) -> tuple[dict, list[dict]]:
@@ -1041,3 +1223,116 @@ def test_a_large_change_fills_each_part_up_to_a_part_oldest_first_its_first_carr
          "docsRemoved": [], "filesRemoved": [], "docs": [mar], "files": [apr],
          "progress": {"through": "2024-04-01", "bytes": 2 * p, "total": 2 * p}},
     ]  # fmt: skip
+
+
+def _record_of(day: str, n: int, size: int) -> dict:
+    """A record of the day whose text is exactly `size` characters."""
+    row = {"id": f"Txn_{day}_{n:06d}", "date": day, "memo": ""}
+    row["memo"] = "m" * (size - len(exactjson.dumps(row)))
+    return row
+
+
+def _list_of(rows: list[dict], viewer: str = "") -> dict:
+    return {"itemId": "Acct_1", "path": "/transactions?account=Acct_1", "viewer": viewer,
+            "body": {"items": rows, "total": len(rows), "offset": 0}}  # fmt: skip
+
+
+def _filled(rows: list[dict], each: int, left: int) -> tuple[dict, int]:
+    """The list document of `rows`, its viewer's name padded so the records a piece after the
+    first may take (its document then exactly a part) are a whole number of records of
+    `each` characters and `left` more: the document, and that number of records."""
+    from moolakata.links import serve
+
+    def room(viewer: str) -> int:
+        empty = {**_list_of([], viewer), "append": True}
+        empty["body"]["total"] = len(rows)
+        # A piece's records are joined by ", ", their list's brackets in place of `[]`'s.
+        return serve.PART_BYTES - len(exactjson.dumps(empty)) + 2
+
+    pad = (room("") - left) % (each + 2)
+    assert (room("v" * pad) - left) % (each + 2) == 0
+    return _list_of(rows, "v" * pad), (room("v" * pad) - left) // (each + 2)
+
+
+@pytest.mark.parametrize("left", [0, 20_001], ids=["exactly", "a-byte-short"])
+def test_a_day_larger_than_a_part_is_cut_into_pieces_each_as_full_as_a_part_allows(left):
+    """S11.4: a day larger than a part is cut between records into pieces as full as a part
+    allows: each holds every record that fits with its document in a part, here up to a part
+    exactly, or short of it where one more record would pass it by a byte."""
+    from moolakata.links import serve
+
+    rows = [_record_of("2026-03-02", n, 20_000) for n in range(700)]
+    doc, fit = _filled(rows, 20_000, left)
+    pieces = serve._records(doc)
+    whole = _reassembled(pieces) == rows
+    assert whole, "together, the pieces are the list"
+    assert [len(p["body"]["items"]) for p in pieces] == [*[fit] * (700 // fit), 700 % fit]
+    sizes = [serve._size(p) for p in pieces]
+    assert max(sizes) <= serve.PART_BYTES
+    assert sizes[1] == serve.PART_BYTES - left, "a piece after the first, with `append`"
+
+
+def test_a_record_too_large_for_the_piece_its_day_is_cut_into_starts_the_next():
+    """S11.4: cutting a day larger than a part, a piece takes the day's records in the list's
+    order while each fits; the first that doesn't (here one of 2.5 MB among records of 20 KB)
+    starts the next piece, however small the records beyond it."""
+    from moolakata.links import serve
+
+    day = "2026-03-02"
+    rows = [_record_of(day, n, 20_000) for n in range(10)]
+    rows += [_record_of(day, 10, 2_500_000)]
+    rows += [_record_of(day, n, 20_000) for n in range(11, 121)]
+    pieces = serve._records(_list_of(rows))
+    assert [p["body"]["items"] for p in pieces] == [rows[11:], rows[:11]]
+    assert max(serve._size(p) for p in pieces) <= serve.PART_BYTES
+
+
+def test_a_day_that_fills_a_part_exactly_with_the_days_before_it_goes_in_their_piece():
+    """S11.4: a day's records that, with the older records a piece holds, fill a part exactly
+    go whole in that piece; the newer day after them starts the next."""
+    from moolakata.links import serve
+
+    y, o = _record_of("2026-03-03", 0, 1_000), _record_of("2026-03-01", 0, 1_000)
+    empty = {**_list_of([]), "append": True}
+    empty["body"]["total"] = 3
+    room = serve.PART_BYTES - serve._size(empty) + 2
+    # The middle day's one record, sized so it and the older day's fill a part exactly.
+    big = _record_of("2026-03-02", 0, room - serve._size(o) - 4)
+    rows = [y, big, o]
+    assert serve._size([big, o]) == room
+    pieces = serve._records(_list_of(rows))
+    assert [p["body"]["items"] for p in pieces] == [[big, o], [y]]
+    assert serve._size({**pieces[0], "append": True}) == serve.PART_BYTES
+
+
+def test_a_day_larger_than_a_part_with_days_on_both_sides_ends_the_older_days_piece():
+    """S11.4: reaching a day larger than a part, the piece of the older days ends before it,
+    whatever days come after it; the day is then cut, and the newer days follow."""
+    from moolakata.links import serve
+
+    newer = [_record_of("2026-03-03", n, 1_000) for n in range(3)]
+    day = [_record_of("2026-03-02", n, 20_000) for n in range(300)]
+    older = [_record_of("2026-03-01", n, 1_000) for n in range(3)]
+    rows = newer + day + older
+    pieces = serve._records(_list_of(rows))
+    assert pieces[0]["body"]["items"] == older
+    whole = _reassembled(pieces) == rows
+    assert whole, "together, the pieces are the list"
+    assert max(serve._size(p) for p in pieces) <= serve.PART_BYTES
+
+
+def test_a_piece_is_made_to_a_quarter_of_a_part_then_to_its_last_days_end():
+    """S11.4: a list's pieces are each made to a quarter of a part from the oldest record,
+    then to the end of the day they reached: a day ending exactly at a quarter of a part ends
+    its piece, and short days go together up to one."""
+    from moolakata.links import serve
+
+    quarter = serve.PART_BYTES // 4
+    each = quarter // 64  # 64 records of the oldest day: a quarter of a part exactly
+    oldest = [_record_of("2026-03-01", n, each) for n in range(64)][::-1]
+    days = [f"2026-03-{d:02d}" for d in range(2, 12)]  # ten days of 300 KB after it
+    later = [_record_of(d, n, 30_000) for d in days for n in range(10)][::-1]
+    rows = later + oldest
+    pieces = serve._records(_list_of(rows))
+    by_piece = [sorted({r["date"] for r in p["body"]["items"]}) for p in pieces]
+    assert by_piece == [["2026-03-01"], days[:4], days[4:8], days[8:]]

@@ -947,6 +947,30 @@ def test_a_new_book_is_made_in_the_moment_its_filers_are(server, couple, monkeyp
     assert {k: at[k] for k in kinds} == dict.fromkeys(kinds, at["filer"])
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a new book's updatedAt is a later reading of the clock than its "
+    "createdAt in the one save: its copy from last year, made in the same save, writes the "
+    "book again (copyPending), and that write's stamp reads the clock afresh",
+)
+def test_a_new_book_is_made_and_stamped_in_one_moment(server, couple, monkeypatch):
+    # One save, one instant (#841 item 1): a book made afresh is made and stamped in the
+    # save's one moment, its filer's row with it.
+    from sqlalchemy import select
+
+    from moolakata.store.entities.taxes import TaxBook, TaxBookFiler
+
+    jane, _, a_id, _ = couple
+    _ticking(monkeypatch)
+    b = book(jane, 2026, [a_id])
+    monkeypatch.setattr(clock, "now", lambda: T0)
+    with server.db.read(unscoped="test: the new book") as s:
+        new = s.get(TaxBook, b["id"])
+        filer = s.scalars(select(TaxBookFiler).where(TaxBookFiler.bookId == b["id"])).one()
+        assert new.createdAt > T0
+        assert (new.updatedAt, filer.createdAt) == (new.createdAt, new.createdAt)
+
+
 def test_a_book_made_with_its_carryover_shares_keeps_them(couple):
     # S8.18, R3.11 (#846): a joint carryover's share typed when the book is made is the
     # book's, checked as when it is changed; nothing sent is silently dropped.

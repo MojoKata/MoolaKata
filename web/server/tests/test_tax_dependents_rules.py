@@ -774,6 +774,7 @@ def test_next_years_dependents_are_last_years_a_year_older_with_their_accounts(h
     }
     copied = now[ppl["kid"].id]
     assert copied.id != old["kid"].id
+    assert (copied.createdAt, copied.updatedAt) == (T3, T3), "the copy's one moment"
     assert dependents.account_ids(h.s, copied) == [a1.id]
     (link,) = h.s.scalars(
         select(TaxDependentAccount).where(TaxDependentAccount.dependentId == copied.id)
@@ -788,6 +789,21 @@ def test_next_years_dependents_are_last_years_a_year_older_with_their_accounts(h
     assert dependents.carry_over(h.s, theirs, book, T4) == ["N19"]
     after = [d.personId for d in dependents.of_book(h.s, book)]
     assert sorted(after) == sorted([*now, other.personId])
+
+
+def test_last_years_dependents_a_book_left_out_are_named_oldest_first_not_by_name(home):
+    """S8.14.5.4: the dependents a book started from last year left out, past a qualifying
+    child's age, are named oldest first, by birth, whatever their names."""
+    h = home
+    prev, book = h.book(2024), h.book(2025)
+    for b in (prev, book):
+        for f in h.s.scalars(select(TaxBookFiler).where(TaxBookFiler.bookId == b.id)):
+            f.acceptedAt = T1
+    book.fromLastYear = True
+    h.dep(prev, h.person("Ann", 2004))
+    h.dep(prev, h.person("Zed", 2000))
+    h.s.flush()
+    assert dependents.left_out(h.s, book) == ["Zed", "Ann"]
 
 
 def test_form_8615_is_a_dependent_childs_unearned_income_past_the_years_threshold(
