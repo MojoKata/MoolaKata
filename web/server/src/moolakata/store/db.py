@@ -84,7 +84,8 @@ def make_engine(path: Path, key: str | HeldKey | None) -> Engine:
         # More connections than the server has worker threads (40), so a thread never waits
         # for one; SQLite in WAL mode serves many readers at once.
         pool_size=POOL_SIZE,
-        max_overflow=32,
+        # Its overflow is a size chosen here too, which no requirement names.
+        max_overflow=32,  # pragma: no mutate
         # A failed statement's error names no value it was given, so the log holds none
         # (S13.7.9).
         hide_parameters=True,
