@@ -539,3 +539,22 @@ def test_the_days_before_an_accounts_history_begins_are_zero():
     assert [b for _, b in got] == [D(0), D(100), D(100), D(110)]
     got = balances.daily(balances.Opening(D(0), None, False), txns, d(2026, 9, 1), d(2026, 9, 4))
     assert [b for _, b in got] == [D(0), D(0), D(0), D(10)]
+
+
+def test_a_loans_mismatch_is_its_servicers_balance_against_the_schedules(unscoped):
+    """S1.9.4: a loan's balance is checked against its servicer's, not the cash reconcile's
+    reported balances: a typed balance off the schedule's is a mismatch on its day."""
+    from test_loans_edges import _account, _loan
+
+    from moolakata import ids
+    from moolakata.ids import SYSTEM
+    from moolakata.store.entities.accounts import Anchor
+    from moolakata.store.repos import ledger as repo
+
+    s, uid = unscoped
+    a = _account(s, uid)
+    _loan(s, a)
+    s.add(Anchor(createdById=SYSTEM, id=ids.new_id("Anchr"), accountId=a.id,
+                 date=dt.date(2026, 1, 15), balance=D("-299000.00"), source="typed"))  # fmt: skip
+    s.flush()
+    assert reconcile.mismatch(s, a, repo.load(s, a)) == dt.date(2026, 1, 15)

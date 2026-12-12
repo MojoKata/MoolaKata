@@ -95,6 +95,28 @@ def test_a_loan_secured_by_a_home_has_its_servicer_check(unscoped):
     assert check.difference == D(-1000)
 
 
+def test_read_as_the_server_a_deleted_servicer_balance_is_no_check(unscoped):
+    """S1.9.4: the servicer check reads the latest balance typed and still there; read as the
+    server (the alerts are), a later one deleted is none, so the check stands on the one
+    before it, and with that one deleted too there is no check."""
+    s, uid = unscoped
+    a = _account(s, uid)
+    _loan(s, a)
+    kept = Anchor(createdById=SYSTEM, id=ids.new_id("Anchr"), accountId=a.id,
+                  date=d(2026, 1, 15), balance=D("-299000.00"), source="typed")  # fmt: skip
+    gone = Anchor(createdById=SYSTEM, id=ids.new_id("Anchr"), accountId=a.id,
+                  date=d(2026, 2, 15), balance=D("-1.00"), source="typed")  # fmt: skip
+    s.add_all([kept, gone])
+    s.flush()
+    gone.mark_deleted(uid)
+    s.flush()
+    check = L.servicer_check(s, a)
+    assert (check.date, check.servicer) == (d(2026, 1, 15), D("299000.00"))
+    kept.mark_deleted(uid)
+    s.flush()
+    assert L.servicer_check(s, a) is None
+
+
 def test_a_loans_start_is_checked_against_its_earliest_payment_or_draw(unscoped):
     """S1.9.3: a start moved past a payment or draw is refused naming the earliest of them,
     however the database happens to return the rows: SQLite's `reverse_unordered_selects`

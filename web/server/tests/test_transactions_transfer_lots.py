@@ -51,3 +51,39 @@ def test_a_transfer_ins_typed_lots_read_back_and_stay_through_another_change(ser
         ("2020-01-02", 2, None, True, False),
         ("2021-01-04", 3, 300, False, False),
     ]
+
+
+def test_contracts_moved_in_turned_to_moved_out_are_held_to_what_the_account_holds(jane):
+    """S3.9.1, S3.2: no more contracts move out than the account holds that day: a move in of
+    three, its kind alone changed to a move out where two are held, is refused at the count."""
+    from edits import change
+    from test_options import _moved, _refused, opt
+
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    assert opt(jane, brk, "buy-to-open", "2026-09-01", "1.00", contracts="2").status_code == 200
+    held = {r["symbol"]: r["instrumentId"] for r in jane.get("/ui/api/positions").json()["open"]}
+    put = held["MSFT 20NOV26 480 P"]
+    moved_in = saved(_moved(jane, brk, "2026-09-02", "transfer-in", put, "3"))
+    assert _refused(change(jane, "Txn", moved_in, kind="transfer-out")) == [
+        ("quantity", "more-than-held", "The account holds 2 long contracts of it.")
+    ]
+
+
+def test_a_move_outs_count_is_checked_only_when_its_kind_count_or_day_changes(jane):
+    """S3.9.1, S3.2: a move out is checked against what is held when its kind, count or day
+    changes; an edit of its memo leaves it be, whatever has happened to what it moved."""
+    from edits import change, remove
+    from test_options import _moved, opt
+
+    brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
+    bought = opt(jane, brk, "buy-to-open", "2026-09-01", "1.00", contracts="2")
+    assert bought.status_code == 200, bought.text
+    held = {r["symbol"]: r["instrumentId"] for r in jane.get("/ui/api/positions").json()["open"]}
+    put = held["MSFT 20NOV26 480 P"]
+    out = saved(_moved(jane, brk, "2026-09-02", "transfer-out", put, "2"))
+    buy = next(x for x in jane.get(f"/ui/api/transactions?account={brk}").json()["items"]
+               if x["kind"] == "buy-to-open")  # fmt: skip
+    assert remove(jane, "Txn", buy).status_code == 200  # what it moved is held no longer
+    assert saved(change(jane, "Txn", out, memo="To the other broker"))["memo"] == (
+        "To the other broker"
+    )

@@ -534,6 +534,23 @@ def test_every_answer_is_a_json_rpc_2_0_response_with_its_requests_id(jane, agen
         assert r.json() == {"jsonrpc": "2.0", "id": id_, "result": {}}
 
 
+def test_every_answer_says_it_is_json_and_refused_ones_too(jane, agent):
+    """S10.9.6: an answer is JSON, and its content type says so, a refusal's as well."""
+    secret = token(jane)
+    for r in (rpc(agent, secret, "ping"), agent.post("/mcp", content=b"{", headers={
+        "Authorization": f"Bearer {secret}", "Content-Type": "application/json"})):  # fmt: skip
+        # A media type is read in any case (RFC 9110 §8.3.1).
+        assert r.headers["content-type"].lower() == "application/json"
+
+
+def test_an_answer_never_carries_a_number_json_has_no_words_for():
+    """S13.8.2: JSON (RFC 8259) has no NaN or infinity, so an answer holding one is never
+    written, rather than sent as text a client can't read."""
+    for bad in (float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            mcp._answer({"jsonrpc": "2.0", "id": 1, "result": {"x": bad}})
+
+
 def test_a_tokens_caller_is_never_an_admin_even_on_an_admins_token(server, admin_client):
     """S10.9.3: Settings and other users' data are never reached through a token, so its
     caller is the token's user without a session and without an admin's rights, though the

@@ -1566,3 +1566,32 @@ def test_a_wallets_version_is_its_own_keys_alone(server, jane):
         saved(wallet(jane, one["id"], text))
         seen.append(version())
     assert seen == sorted(set(seen)), f"it went up with each change: {seen}"
+
+
+def test_a_wallets_keys_changed_on_a_stopped_clock_still_move_its_version(jane):
+    """S13.8.6, S12.9: a wallet's keys changed alone move its version and stamp it with the
+    save's moment, a stopped clock's included, where the stamp is already that moment."""
+    from moolakata import clock
+
+    stopped = dt.datetime(2026, 3, 2, 15, tzinfo=dt.UTC)
+    clock.fix(stopped)
+    try:
+        w = new_account(jane, name="Cold storage", type="crypto-wallet")
+        path = f"/ui/api/accounts/{w['id']}"
+        seen = [jane.get(path).json()["version"]]
+        for text in (ZPUB, f"{ZPUB}\n{XPUB}"):
+            saved(wallet(jane, w["id"], text))
+            seen.append(jane.get(path).json()["version"])
+    finally:
+        clock.fix(None)
+    assert seen == sorted(set(seen)), f"it went up with each change: {seen}"
+
+
+def test_an_accounts_save_that_changes_nothing_moves_nothing(jane):
+    """S13.8.11: a save of an account as it was, a wallet's or another's, leaves its version
+    where it was."""
+    for kind in ("checking", "crypto-wallet"):
+        a = new_account(jane, name="As it was", type=kind)
+        path = f"/ui/api/accounts/{a['id']}"
+        before = jane.get(path).json()
+        assert saved(edit(jane, "Acct", path, name="As it was"))["version"] == before["version"]

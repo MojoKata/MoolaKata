@@ -15,6 +15,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, gifts, people, receipts, webaddress
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
+from ..people import owners
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.education import (
@@ -160,7 +161,7 @@ def _left_out(s, x: gifts.Plan) -> list[GroupLeftOut]:
     return out
 
 
-def plan_row(s, c: Caller, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> GiftPlanRow:
+def plan_row(s, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> GiftPlanRow:
     today = clock.today()
     gp = x.plan
     whom = gifts.named(s, x.receivers or x.former)
@@ -224,7 +225,7 @@ def plans_view(s, c: Caller, plans: list[gifts.Plan] | None = None) -> list[Gift
     plans = gifts.visible_plans(s, c.id) if plans is None else plans
     budgets = gifts.budgets_of(s, [x.id for x in plans])
     spent = _spent_this_year(s, c, [x.id for x in plans])
-    rows = [plan_row(s, c, x, budgets[x.id], spent[x.id]) for x in plans]
+    rows = [plan_row(s, x, budgets[x.id], spent[x.id]) for x in plans]
     return sorted(rows, key=lambda r: (r.past, r.next.date if r.next else dt.date.max, r.title))
 
 
@@ -476,7 +477,6 @@ def _gift_out(
     perms = access.perms(s, Gift, g.id, c.id)
     whom = gifts.named(s, ps)
     x = plans.get(g.planId) if g.planId else None
-    maker = s.get(User, g.ownerId)
     return GiftOut(
         id=g.id,
         planId=g.planId,
@@ -497,7 +497,7 @@ def _gift_out(
         thankYou=g.thankYou,
         receivers=got,
         madeBy=g.ownerId,
-        madeByName=maker.displayName if maker else "",
+        madeByName=owners.name(s, g.ownerId),  # inactive since too (R3.14)
         documents=[
             receipt_row(s, r, receipts.perms_for(s, c.id, r) or access.READ, c.id)
             for r in receipts.of_item(s, g.id, "gift")
@@ -542,7 +542,7 @@ def list_gifts(
 
 
 def _gift_for(s, c: Caller, gift_id: str) -> GiftOut:
-    found = gifts_view(s, c) if gift_id else []
+    found = gifts_view(s, c)
     return next(x for x in found if x.id == gift_id)
 
 
@@ -798,7 +798,7 @@ PLAN_WORDS = {
 }
 
 
-def _plan_values(s, body: PlanRecord) -> dict:
+def _plan_values(body: PlanRecord) -> dict:
     """A plan's own fields, each refused at itself (R3.11): its occasion's (S7.7.1), and its
     lead time."""
     e: list[FieldError] = []
@@ -830,9 +830,10 @@ def _plan_values(s, body: PlanRecord) -> dict:
         "occasion": kind,
         "holiday": body.holiday if kind == "holiday" else None,
         "name": name if kind == "custom" else None,
-        "month": body.month if kind == "custom" else None,
-        "day": body.day if kind == "custom" else None,
-        "year": body.year if kind == "custom" else None,
+        # Another kind's month, day and year are refused above, so None here.
+        "month": body.month,
+        "day": body.day,
+        "year": body.year,
         "leadDays": body.leadDays,
         "notes": body.notes or None,
         "includeReceipts": body.includeReceipts,
@@ -866,7 +867,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         )
     # A receiver taken away who has gifts here keeps them for others first (S7.7.1).
     if plan_id is not None:
-        gone = set(kept.get("receivers", [])) - set(rec)
+        gone = set(kept["receivers"]) - set(rec)
         held = gifts.people_of_gifts(
             s,
             list(
@@ -1026,7 +1027,7 @@ def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
     """A plan its maker gives in (S7.7.5): they are among its givers, directly or through a
     group they are in."""
     s, c = ctx.s, ctx.caller
-    values = _plan_values(s, body)
+    values = _plan_values(body)
     _plan_sets(ctx, body, {}, None)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
         raise refuse("givers", "giver-self", "Whoever makes a plan is one of its givers.")
@@ -1059,7 +1060,7 @@ def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
     plan before (S7.8.1)."""
     s, c = ctx.s, ctx.caller
     was = _plan_current(ctx, gp)
-    values = _plan_values(s, body)
+    values = _plan_values(body)
     _plan_sets(ctx, body, was, gp.id)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
         _ask_leaving(ctx, gp)
@@ -1103,8 +1104,15 @@ def _named_sets(s, values: dict) -> dict:
     """A plan's sets by name, as Activity names them (S7.8.8): read as the server, since an
     entry names whoever the plan named."""
     out = dict(values)
-    users = {u.id: u.displayName for u in s.scalars(ordered(select(User), "default"))}
-    groups = {g.id: g.name for g in s.scalars(ordered(select(Group), "default"))}
+    # Inactive users and groups too, whom the saver's own session no longer reads (R3.14).
+    users = {
+        r.id: r.displayName
+        for r in s.execute(scoping.unscoped(select(User.id, User.displayName), "plan's users"))
+    }
+    groups = {
+        r.id: r.name
+        for r in s.execute(scoping.unscoped(select(Group.id, Group.name), "plan's groups"))
+    }
     whom = gifts.named(s, values.get("receivers") or [])
     for f, names in (
         ("receivers", {k: v.name for k, v in whom.items()}),
@@ -1112,7 +1120,7 @@ def _named_sets(s, values: dict) -> dict:
         ("readers", users),
         ("giverGroups", groups),
     ):
-        out[f] = sorted(names.get(i, "someone") for i in values.get(f) or [])
+        out[f] = sorted(names[i] for i in values.get(f) or [])
     return out
 
 
@@ -1394,12 +1402,10 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     refuse_all(e)
     # Moving it: only its maker takes it out of its plan (S7.8.1).
     if g is not None and g.planId and body.planId != g.planId and g.ownerId != c.id:
-        maker = s.get(User, g.ownerId)
         raise refuse(
             "planId",
             "maker-only",
-            f"Only {maker.displayName if maker else 'its maker'}, who made it, takes it out of "
-            "its plan.",
+            f"Only {owners.name(s, g.ownerId)}, who made it, takes it out of its plan.",
             403,
         )
     # Direct gifts' people: someone the caller sees, or one the gift already names (R3.14).
@@ -1419,7 +1425,8 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     return {
         "planId": body.planId or None,
         "occasion": None if body.planId else (body.occasion or None),
-        "occasionName": (body.occasionName or "").strip() if custom else None,
+        # A custom occasion's name is refused blank above (occasion-invalid).
+        "occasionName": body.occasionName.strip() if custom else None,
         "occasionYear": body.occasionYear,
         "description": desc,
         "status": body.status,
@@ -1585,7 +1592,7 @@ def _gift_update(ctx, g: Gift, body: GiftRecord) -> None:
     names = gifts.named(s, set(was["people"]) | set(now["people"]))
     for d in (was, now):
         d["people"] = [names[p].name for p in d["people"] if p in names]
-    said = changes(was, now, {k: v for k, v in GIFT_WORDS.items() if k != "planId"}, AMOUNTS)
+    said = changes(was, now, GIFT_WORDS, AMOUNTS)
     old = s.get(GiftPlan, before_plan) if before_plan else None
     new = s.get(GiftPlan, g.planId) if g.planId else None
     if before_plan != g.planId:

@@ -32,6 +32,7 @@ from moolakata.budgets import (
     _counts,
     _month_view,
     _state,
+    _Totals,
     account_ids,
     active_id,
     amounts,
@@ -1031,6 +1032,35 @@ def test_a_category_whose_parent_is_not_in_the_tree_stands_on_its_own():
     assert t.key("loans") is None
 
 
+def test_a_budgets_account_names_are_of_those_asked_for_that_the_viewer_sees(server):
+    """S7.1.1, S11.3.1: a budget's view names the accounts it asks about that its viewer may
+    see, and no others: none for none asked."""
+    from moolakata.ui.budgets import _names
+
+    c, acct, _, _ = setup_budget(server)
+    new_account(c, name="Ally", type="savings", mask="2222")
+    uid = c.get("/ui/api/session").json()["user"]["id"]
+    with server.db.read(user=uid) as s:
+        assert _names(s, uid, [acct["id"], None]) == {acct["id"]: acct["name"]}
+        assert _names(s, uid, [None]) == {}
+
+
+def test_a_categorys_first_day_is_the_earliest_day_it_was_counted_on():
+    """S7.13.2: a card's totals take the first day each category was counted on, the day of
+    the transaction counted; a count before any day is set takes none, and a later day never
+    moves an earlier one."""
+    first: dict = {}
+    t = _Totals(first)
+    t["Cat-a"] += Decimal(5)
+    assert first == {}
+    for day, key in ((dt.date(2026, 9, 10), "Cat-a"), (dt.date(2026, 9, 3), "Cat-b"),
+                     (dt.date(2026, 9, 20), "Cat-b"), (dt.date(2026, 9, 1), "Cat-a")):  # fmt: skip
+        t.day = day
+        t[key] += Decimal(1)
+    assert first == {"Cat-a": dt.date(2026, 9, 1), "Cat-b": dt.date(2026, 9, 3)}
+    assert dict(t) == {"Cat-a": Decimal(7), "Cat-b": Decimal(2)}
+
+
 # ---------- a budget's figures over its accounts (S7.3) ----------
 # Worked out as the server reads them (unscoped), so each filter here is the only one applied.
 
@@ -1604,6 +1634,24 @@ def test_a_months_cash_flow_runs_from_each_income_to_each_top_category_largest_f
         "income": Decimal("3000.75"),
         "spending": Decimal("900.75"),
     }
+
+
+def test_a_cash_flow_income_is_named_alone_beside_a_namesake_that_came_to_nothing(unscoped):
+    """S7.4: an income category is named by its place in the tree only beside another of its
+    name that brought money in; one that came to nothing in the month isn't shown, so it
+    names nothing apart."""
+    s, owner = unscoped
+    w = _figures_world(s, owner)
+    b = _budget(s, owner)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.Checking, fromMonth=SEP1))
+    mine = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Interest", kind="income")
+    s.add(mine)
+    s.flush()
+    w.cat["mine.interest"] = mine.id
+    for amount, key in (("0.50", "income.interest"), ("1", "mine.interest"),
+                        ("-1", "mine.interest")):  # fmt: skip
+        _txn(s, w, amount, category=key)
+    assert cash_flow(s, b, SEP1)["sources"] == [("Interest", Decimal("0.50"))]
 
 
 def test_a_months_cash_flow_shows_nothing_saved_when_all_that_came_in_went_out(unscoped):

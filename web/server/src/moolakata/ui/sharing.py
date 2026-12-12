@@ -160,7 +160,7 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
     return ShareView(
         kind=kind,
         itemId=item_id,
-        itemName=sharing.name_of(s, kind, obj),
+        itemName=obj.name,
         links=_linked(s, current),
         users=out_users,
         groups=[

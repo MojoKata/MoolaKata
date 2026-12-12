@@ -829,3 +829,37 @@ def test_count_in_my_totals_is_its_receivers_own_even_read_as_the_server(server)
         assert (s.get(CountedAccount, new).userId, s.get(CountedAccount, new).counted) == (
             u["bart"].id, False)  # fmt: skip
         s.rollback()
+
+
+def test_the_share_dialog_offers_no_one_removed_though_left_active(server, admin_client):
+    """S10.4: the Share dialog offers nothing removed: a user, a group, a linked server's link or
+    one of its people deleted (rows made by hand, still active) is left out beside the live
+    ones. The owner's session reads none of them; the dialog leaves them out itself too, read
+    as the server reads it."""
+    from sqlalchemy import select
+
+    from moolakata.store.entities.links import Link
+    from moolakata.store.entities.users import Group, User
+    from moolakata.ui import sharing as sharing_ui
+
+    liv, rex = make_user(server, "liv"), make_user(server, "rex")
+    kept = make(admin_client, "Group", name="Kept", memberIds=[]).json()
+    gone = make(admin_client, "Group", name="Gone", memberIds=[]).json()
+    live, people = _link_with(server, "Live", "The Ls", "Lea", "Lou")
+    dead, _ = _link_with(server, "Dead", "The Ds", "Dee")
+    with server.db.tx(unscoped="test: removed, as no save leaves them") as s:
+        s.get(User, rex.id).mark_deleted(SYSTEM)
+        s.get(Group, gone["id"]).mark_deleted(SYSTEM)
+        s.get(Link, dead).mark_deleted(SYSTEM)
+        s.get(User, people["Lou"]).mark_deleted(SYSTEM)
+    a = new_account(admin_client)
+    with server.db.read(unscoped="test: the dialog read as the server") as s:
+        owner = s.scalars(select(User).where(User.username == "admin")).one()
+        unscoped = sharing_ui.view(s, owner, "account", a["id"]).model_dump()
+    for v in (admin_client.get(f"/ui/api/shares/account/{a['id']}").json(), unscoped):
+        # Read as the server, the System user is there too, never offered by the API.
+        assert [x["id"] for x in v["users"] if x["id"] != SYSTEM] == [liv.id]
+        assert [g["id"] for g in v["groups"]] == [kept["id"]]
+        assert [(x["linkId"], [p["displayName"] for p in x["users"]]) for x in v["links"]] == [
+            (live, ["Lea"])
+        ]

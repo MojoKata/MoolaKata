@@ -490,3 +490,16 @@ def test_a_transfer_in_opens_its_pairs_lots_on_its_own_instrument():
     assert [(x.lotId, x.instrumentId, x.acquiredOn, x.quantity, x.basis) for x in r.open] == [
         ("M", "VTI", d(2020, 3, 1), D(2), D(200))
     ]
+
+
+def test_an_open_is_against_only_contracts_held_the_other_way_however_few():
+    """S3.2: an open is against a position held the other way, never one held the same way. A
+    long of half a contract (no save makes one: a fractional move is refused) is still held the
+    same way, so a buy to open beside it is against nothing; a short is against a buy to open
+    by every contract it holds."""
+    long_half = opt(d(2026, 1, 5), "buy-to-open", "-50", D("0.5"), 1)
+    more = opt(d(2026, 1, 6), "buy-to-open", "-100", 1, 2)
+    assert run(long_half, more).against == {}
+    short = opt(d(2026, 1, 5), "sell-to-open", "200", -2, 1)
+    bought = opt(d(2026, 1, 6), "buy-to-open", "-100", 1, 2)
+    assert run(short, bought).against == {bought.id: D(-2)}

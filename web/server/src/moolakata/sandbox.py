@@ -57,7 +57,7 @@ def _libc():
     return ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
 
 
-def _prctl(option: int, arg: int = 0, ptr=None) -> None:
+def _prctl(option: int, arg: int, ptr=None) -> None:
     libc = _libc()
     libc.prctl.argtypes = [
         ctypes.c_int,

@@ -314,6 +314,13 @@ def test_a_rate_is_0_to_40_percent_both_kept(rate, refusal):
     assert UL._check(_body(rate=D(rate)), "auto-loan") == refusal
 
 
+def test_points_on_a_loan_other_than_a_mortgage_are_refused_as_not_of_its_kind_alone():
+    """S1.9.6, R3.11: points are a mortgage's; sent on another loan they are refused at each
+    field as not of its kind, never also checked as a mortgage's points would be."""
+    words = "Not a field of the kind chosen."
+    assert UL._check(_body(points=D(1000)), "auto-loan") == _refused("points", "not-of-kind", words)
+
+
 def test_interest_is_amortized_monthly_or_accrued_daily_and_nothing_else():
     # S1.9.1: the two interest methods; any other is refused at its field, in its words.
     assert UL._check(_body(method="daily"), "auto-loan") == []

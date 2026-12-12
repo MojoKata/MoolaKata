@@ -8,6 +8,7 @@ can't change its answer in between. TLS is verified before anything is sent: a p
 certificate against the system's roots and the name, or, for a server whose certificate is its
 own (S11.1.3, S18.4), its key against the fingerprints pinned for it."""
 
+import functools
 import hashlib
 import ipaddress
 import socket
@@ -70,11 +71,12 @@ def _forbidden(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str | Non
     return None
 
 
-Resolver = Callable[[str, int], list[str]]
+# The addresses a host names for a TCP connection; a port changes none of them.
+Resolver = Callable[[str], list[str]]
 
 
-def system_resolver(host: str, port: int) -> list[str]:
-    return [info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+def system_resolver(host: str) -> list[str]:
+    return [info[4][0] for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
 
 
 class Guard:
@@ -117,7 +119,7 @@ class Guard:
             answers = [str(addrs[0])]
         except ValueError:
             try:
-                answers = self._resolver(host, port)
+                answers = self._resolver(host)
             except OSError as e:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
             # Each address is checked without its IPv6 scope (`%eth0`), which the connect
@@ -271,15 +273,16 @@ class _Network(httpx.HTTPTransport):
 
     def __init__(self, guard: Using, pins: frozenset[str] | None) -> None:
         super().__init__()
-        # The pool's sizes and how long an idle connection is kept: tuning values no
-        # requirement names.
-        self._pool = httpcore.ConnectionPool(
-            ssl_context=tls_context(pins),
-            max_connections=10,  # pragma: no mutate
-            max_keepalive_connections=5,  # pragma: no mutate
-            keepalive_expiry=5.0,  # pragma: no mutate
-            network_backend=_Backend(guard, pins),
-        )
+        self._pool = _POOL(ssl_context=tls_context(pins), network_backend=_Backend(guard, pins))
+
+
+# The pool's sizes and how long an idle connection is kept: tuning values no requirement
+# names, set once at import.
+# pragma: no mutate start
+_POOL = functools.partial(
+    httpcore.ConnectionPool, max_connections=10, max_keepalive_connections=5, keepalive_expiry=5.0
+)
+# pragma: no mutate end
 
 
 # What carries a call out of the process: the sockets, or in tests another app in the same
@@ -343,13 +346,13 @@ class Client(httpx.Client):
         pinned = frozenset(pins) if pins is not None else None
         super().__init__(
             transport=_Transport(network(guard.using(use), pinned), max_bytes),
-            # Which limits is tuning (S13.5 says only "with timeouts"): httpx's own would be
-            # one on each step too.
-            timeout=TIMEOUT,  # pragma: no mutate
             follow_redirects=False,
             headers=headers,
             **kw,
         )
+        # Which limits is tuning (S13.5 says only "with timeouts"): httpx's own would be one on
+        # each step too.
+        self.timeout = TIMEOUT  # pragma: no mutate
 
     def get_bytes(self, url: str, **kw) -> tuple[httpx.Response, bytes]:
         """GET, its answer read whole: the transport holds it to the ceiling, decoded."""

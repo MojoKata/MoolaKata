@@ -21,6 +21,7 @@ from edits import (
     saved,
     share,
 )
+from sqlalchemy import select
 from test_accounts import add, new_account
 from test_giving import T0, _cat, org
 
@@ -457,6 +458,25 @@ def test_a_gift_to_a_deleted_organisation_keeps_its_tax_treatment(server, jane):
         (50, "An organisation", True),
         (300, "An organisation", False),
     ]
+
+
+def test_a_gift_takes_no_tax_treatment_from_another_owners_deleted_organisation(server, jane):
+    """Schema.md §6.4, S8.9: a deleted organisation's deductible setting is kept for its own
+    gifts, its owner's; read as the server, a gift naming another owner's deleted charity
+    (a row no save makes) takes nothing from it, so it is no deductible gift."""
+    uid = _uid(jane)
+    _, john_id = _john(server)
+    with server.db.tx(unscoped="test: a row no save makes") as s:
+        theirs = Organisation(id=new_id("Orgzn"), ownerId=john_id, name="Their charity")
+        s.add(theirs)
+        s.flush()
+        theirs.mark_deleted(john_id)
+        s.add(Donation(id=new_id("Dnatn"), ownerId=uid, date=dt.date(2026, 4, 2), kind="cash",
+                       amount=Decimal(500), organisationId=theirs.id))  # fmt: skip
+    with server.db.read(unscoped="test") as s:
+        d = s.scalars(select(Donation).where(Donation.ownerId == uid)).one()
+        assert giving._kept_deductible(s, d) is False
+        assert giving.gift(s, d, {}).deductible is False
 
 
 def test_charitable_spending_is_money_out_named_by_its_payee_or_giving(jane):
@@ -1382,3 +1402,10 @@ def test_shares_given_at_a_typed_value_of_nothing_are_refused_at_it(jane):
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organisationId=food["id"],
              fromAccountId=brk["id"], lotId=lot["lotId"], quantity="1", amount="0")  # fmt: skip
     refused(r, "amount", "amount-invalid", "More than zero.")
+
+
+def test_how_often_left_blank_without_a_pledge_is_kept_as_none():
+    """R3.11: a draft holds a blank how-often beside no pledge, which isn't sending it, so the
+    organisation keeps none, as one sent without."""
+    body = giving_ui.OrganisationIn(name="Food bank", pledgeEvery="")
+    assert giving_ui._org_values(body)["pledgeEvery"] is None

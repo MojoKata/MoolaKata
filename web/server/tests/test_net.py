@@ -62,7 +62,7 @@ def served(monkeypatch):
         return httpx.MockTransport(lambda request: box["answer"])
 
     monkeypatch.setattr(net, "network", network)
-    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
     guard.allow(["peer.lan"])
     return box, net.Client(guard, max_bytes=CEILING)
 
@@ -124,7 +124,7 @@ def test_only_the_codings_decoded_are_asked_for(monkeypatch):
         return httpx.MockTransport(handler)
 
     monkeypatch.setattr(net, "network", network)
-    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
     guard.allow(["peer.lan"])
     net.Client(guard).get("https://peer.lan/")
     assert asked["accept"] == "gzip, deflate"
@@ -146,7 +146,7 @@ def test_only_the_codings_decoded_are_asked_for(monkeypatch):
 def test_an_address_that_is_no_host_to_reach_is_refused_saying_why(address, why):
     """S13.5: every address a name resolves to is checked; one that isn't a host on the
     network is refused, the words naming what it is."""
-    guard = net.Guard(resolver=lambda host, port: [address])
+    guard = net.Guard(resolver=lambda host: [address])
     guard.allow(["peer.lan"])
     with pytest.raises(net.EgressRefused) as e:
         guard.check("peer.lan", 443)
@@ -154,12 +154,12 @@ def test_an_address_that_is_no_host_to_reach_is_refused_saying_why(address, why)
 
 
 def test_a_name_that_resolves_to_nothing_is_not_reached():
-    guard = net.Guard(resolver=lambda host, port: [])
+    guard = net.Guard(resolver=lambda host: [])
     guard.allow(["peer.lan"])
     with pytest.raises(httpx.ConnectError, match=r"cannot resolve peer\.lan"):
         guard.check("peer.lan", 443)
 
-    def failing(host, port):
+    def failing(host):
         raise OSError("Name or service not known")
 
     guard = net.Guard(resolver=failing)
@@ -216,9 +216,7 @@ def test_a_gzip_answer_in_pieces_too_small_to_decode_alone_is_read_whole(served)
 def test_a_host_is_the_same_in_capitals_or_written_with_its_root_dot():
     """S13.5: a host allowed, or allowed by name for one client, is that host however a URL or
     a setting spells it: `Peer.LAN.` is `peer.lan`."""
-    guard = net.Guard(
-        resolver=lambda host, port: ["127.0.0.1"] if "node" in host else ["192.0.2.10"]
-    )
+    guard = net.Guard(resolver=lambda host: ["127.0.0.1"] if "node" in host else ["192.0.2.10"])
     guard.allow(["Peer.LAN.", "node.lan"], {"bitcoin": ["Node.LAN."]})
     assert guard.snapshot() == ({"peer.lan", "node.lan"}, {"bitcoin": {"node.lan"}})
     assert guard.check("peer.lan.", 443) == "192.0.2.10"
@@ -233,7 +231,7 @@ def test_a_link_local_node_allowed_by_name_is_reached_through_its_interface():
     """S13.5: a node allowed by name that resolves to a link-local IPv6 address is connected
     to with the interface the answer names (`%lo`), which the address alone can't reach; the
     checks read the address, so a scoped metadata or loopback address is still refused."""
-    guard = net.Guard(resolver=lambda host, port: {"node.lan": ["fe80::1%lo"]}.get(
+    guard = net.Guard(resolver=lambda host: {"node.lan": ["fe80::1%lo"]}.get(
         host, ["fd00:ec2::254%eth0", "192.0.2.10"]))  # fmt: skip
     guard.allow(["node.lan", "peer.lan"], {"bitcoin": ["node.lan"]})
     assert guard.check("node.lan", 8332, "bitcoin") == "fe80::1%lo"
@@ -246,7 +244,7 @@ def test_a_link_local_node_allowed_by_name_is_reached_through_its_interface():
 def test_an_address_literal_is_checked_as_itself_never_looked_up():
     """An IPv6 literal, bracketed as a URL writes it, is the address checked: a resolver that
     would answer otherwise is never asked."""
-    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
     guard.allow(["[2606:4700::1111]", "[::1]"])
     assert guard.check("[2606:4700::1111]", 443) == "2606:4700::1111"
     with pytest.raises(net.EgressRefused, match=r"resolves to a loopback address"):
@@ -359,7 +357,7 @@ def test_a_connection_is_opened_to_the_address_the_guard_checked_as_asked(monkey
         return "socket"
 
     monkeypatch.setattr(net.httpcore.SyncBackend, "connect_tcp", opener)
-    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
     guard.allow(["peer.lan"])
     options = [(6, 1, 1)]
     backend = net._Backend(guard.using("link"), None)
@@ -456,6 +454,12 @@ def test_an_answer_is_never_inflated_past_the_ceiling_and_a_byte():
     assert _peak_reading(raw) < 3.5 * most
 
 
+def test_the_system_resolver_names_each_address_once_for_a_connection():
+    """A name's addresses as a TCP connection reaches them, each once (not once per kind of
+    socket): an address given as the name needs no lookup."""
+    assert net.system_resolver("127.0.0.1") == ["127.0.0.1"]
+
+
 class _Pulled(httpx.SyncByteStream):
     """An answer's body as the network gives it, counting the pieces taken from it."""
 
@@ -537,7 +541,7 @@ def asked(monkeypatch):
         return httpx.MockTransport(handler)
 
     monkeypatch.setattr(net, "network", network)
-    guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
     guard.allow(["peer.lan"])
     return box, guard
 

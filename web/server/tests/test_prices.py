@@ -901,6 +901,31 @@ def test_a_viewers_prices_leave_out_deleted_contracts_and_instruments(server, mo
         assert pricing.priced_seen(s, r.owner) == {opt.id, under.id, spy.id}
 
 
+def test_a_viewers_spot_metals_are_those_of_their_own_live_items_alone(server, monday):
+    """S4.2.3, S4.3: a metal at spot is priced for the viewer when an item of theirs, live, is
+    valued at it; read without a person's scope, another's item or a deleted one of theirs
+    adds none."""
+    from moolakata.store.entities.assets import Item
+
+    bart = make_user(server, "bart").id
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        mine = r.account()
+        theirs = r.add(Account(id=ids.new_id("Acct"), ownerId=bart, name="M", type="brokerage"))
+        metals = {m: r.inst(sym, "metal") for m, sym in (("gold", "XAU"), ("silver", "XAG"),
+                                                             ("platinum", "XPT"))}  # fmt: skip
+        spy = r.inst("SPY", "etf")
+        for acct, metal, gone in ((mine, "gold", False), (mine, "silver", True),
+                                  (theirs, "platinum", False)):  # fmt: skip
+            r.add(Item(id=ids.new_id("Item"), accountId=acct.id, name=metal, acquiredOn=_d(1, 2),
+                       costBasis=D(100), valuation="spot", metal=metal, unitWeight=D(1),
+                       weightUnit="ozt", purity=D("0.999"), createdById=SYSTEM,
+                       deletedAt=MONDAY if gone else None,
+                       deletedById=SYSTEM if gone else None))  # fmt: skip
+    with server.db.read(unscoped="test: the refresh's own read") as s:
+        assert pricing.priced_seen(s, r.owner) == {metals["gold"].id, spy.id}
+
+
 def test_the_headers_prices_are_stale_when_one_the_viewer_holds_is(server, monday):
     """S12.5, S4.10: the viewer's held instruments, by their latest close or a price the viewer
     typed on its day or after it; one with no price at all is stale too."""

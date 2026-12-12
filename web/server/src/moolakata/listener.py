@@ -210,7 +210,8 @@ async def run(app, config: Config, on_stop: Callable[[], Awaitable[None]], host_
             # A launcher (uv run, a terminal's process group) can deliver one Ctrl-C twice;
             # a repeat within a second is the same request: an allowance S13.6 doesn't name.
             same = 1.0  # pragma: no mutate
-            if loop.time() - first[0] > same:
+            waited = loop.time() - first[0]
+            if waited > same:  # pragma: no mutate
                 log.warning("second signal: stopping now")
                 os._exit(1)
             return

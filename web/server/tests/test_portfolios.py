@@ -428,3 +428,25 @@ def test_a_save_of_a_portfolios_name_and_accounts_moves_its_version_by_one_under
     p = made(make(c, "Portf", name="P", accountIds=[]))
     p2 = saved(change(c, "Portf", p, name="Q", accountIds=[one["id"]]))
     assert p2["version"] == p["version"] + 1
+
+
+def test_a_portfolios_returns_say_which_periods_had_nothing_invested(server):
+    """S5.2.2: a period the history reaches over with no money in it at any point says so, a
+    dash for nothing invested: emptied in February 2025, the account had nothing in the year
+    to October 2026 or any shorter period; three and five years back reach past its start."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    clock.fix(dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC))
+    try:
+        a = new_account(c, name="Emptied", mask="1111", openingBalance="0.00",
+                        openingDate="2024-12-31")  # fmt: skip
+        add(c, a["id"], "1000.00", "2025-01-02", kind="deposit")
+        add(c, a["id"], "-1000.00", "2025-02-01", kind="withdrawal")
+        p = make(c, "Portf", name="Mine", accountIds=[a["id"]]).json()
+        rows = c.get(f"/ui/api/portfolios/{p['id']}/returns").json()["items"]
+    finally:
+        clock.fix(None)
+    assert [(r["name"], r["empty"]) for r in rows] == [
+        ("Emptied", ["1M", "3M", "YTD", "1Y"]),
+        ("Mine", ["1M", "3M", "YTD", "1Y"]),
+    ]

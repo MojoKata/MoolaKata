@@ -240,7 +240,9 @@ def verify_request(
         sig = unb64(headers[scheme.lower("signature")])
     except KeyError, ValueError:
         raise Refused("unsigned", f"{who} call must be signed.") from None
-    if len(public) != 32 or not NONCE_LEAST <= len(nonce) <= NONCE_MOST:
+    # The nonce's bounds are tuning, as their own marks say.
+    nonce_fits = NONCE_LEAST <= len(nonce) <= NONCE_MOST  # pragma: no mutate
+    if len(public) != 32 or not nonce_fits:
         raise Refused("unsigned", f"{who} call must be signed.")
     if abs((now if now is not None else time.time()) - t) > SKEW:
         raise Refused("clock-skew", "The call's time is more than a minute off this server's.")

@@ -101,11 +101,11 @@ def test_a_mortgages_points_are_read_from_its_own_loans_terms(db):  # noqa: F811
 
 def test_every_sold_home_lived_in_is_listed_past_one_never_lived_in(db):  # noqa: F811
     """A home sold in the year with no residence periods is passed over, never the end of the
-    list: the one lived in is listed, whichever the database reads first."""
+    list: the one lived in, after it by name, is listed, whichever the database reads first."""
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
         homes = _acct(s, u, "Homes", "real-estate")
-        for name in ("Rental", "Elm St"):
+        for name in ("Barn", "Elm St"):
             s.add(Item(createdById=SYSTEM,
                        id=ids.new_id("Item"), accountId=homes, name=name, acquiredOn=d(2020, 1, 1),
                        costBasis=D(100000), soldOn=d(2026, 6, 1), proceeds=D(150000)))  # fmt: skip

@@ -353,6 +353,22 @@ def test_a_remote_user_whose_person_anything_here_names_is_offered_to_no_one(
         assert not s.get(Person, named_person).deleted
 
 
+def test_a_relationship_the_asker_cant_read_still_names_a_remote_users_person(server, two):
+    """S10.10.1, S10.10.4: whether anything names a remote user's own person is read as the
+    server: a relationship between it and John's private person, which Jane can't read, still
+    names it, so Jane is offered only the other (See GH #737)."""
+    jane, _ = two
+    bart = add(jane, "Bart Doe", "male")["id"]
+    with server.db.tx(unscoped="test") as s:
+        john_id = s.scalars(select(User.id).where(User.username == "john")).one()
+        offered, named = _user(s, "Bart Doe", "bart1"), _user(s, "Bart Doe", "bart2")
+        hidden = people.make(s, "Kit Doe", "female", john_id)
+        hidden.private = True
+        _rel(s, named.personId, hidden.id, "friend")
+        offered_id = offered.id
+    assert [u["id"] for u in jane.get(f"/ui/api/persons/{bart}").json()["sameAs"]] == [offered_id]
+
+
 def test_a_person_is_bare_until_a_live_gift_plan_gift_or_relationship_names_them(server, two):
     """S10.10.1: a remote user's own person is joined away only while nothing here names it:
     a gift plan for them, a gift to or from them, or a relationship on either side. A removed
@@ -1347,3 +1363,72 @@ def test_profile_shows_an_ex_or_a_widower_once_worded_for_what_they_are_now(serv
         ("John", "widower", True),
         ("Bart Doe", "ex-husband", True),
     ]
+
+
+def test_a_person_of_neither_sex_is_refused_at_sex_in_its_words(db):
+    """S10.10.1: a person is female or male; any other is refused at its field, the problem
+    and the field saying so in the same words, whoever makes the person."""
+    with db.tx(unscoped="test") as s, pytest.raises(Problem) as e:
+        people.make(s, "Pat Doe", "other", SYSTEM)
+    assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
+        422,
+        "sex-invalid",
+        "Female or male.",
+        [FieldError("sex", "sex-invalid", "Female or male.")],
+    )
+
+
+def test_a_removed_user_is_no_longer_the_user_a_person_is(db):
+    """S10.1: a person whose user was removed has no user: they are a person again."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"))
+        _user(s, "Ann", "ann", ids["Ann"], remote=False).mark_deleted(SYSTEM)
+        s.flush()
+        assert people.user_of(s, ids["Ann"]) is None
+
+
+def test_a_users_spouses_ever_are_the_local_users_of_their_own_confirmed_marriages(db):
+    """S10.10.4: the local users ever married to one, by a marriage either spouse confirmed:
+    never a marriage not yet confirmed, another relation (a friend), or a marriage of two
+    others."""
+    with db.tx(unscoped="test") as s:
+        names = ("Ann", "Bo", "Cy", "Di", "Ed", "Fy")
+        ids = _people(s, *((n, "female") for n in names))
+        users = {n: _user(s, n, n.lower(), ids[n], remote=False).id for n in names}
+        _rel(s, ids["Ann"], ids["Bo"], "spouse", confirmed1At=T0)
+        _rel(s, ids["Ann"], ids["Cy"], "spouse")
+        _rel(s, ids["Ann"], ids["Di"], "friend")
+        _rel(s, ids["Ed"], ids["Fy"], "spouse", confirmed2At=T0)
+        assert people.spouse_users_ever(s, users["Ann"]) == {users["Bo"]}
+
+
+def test_a_marriage_not_yet_begun_leaves_the_relationships_after_it_in_the_tree(db):
+    """S10.10.5: a marriage from a later day isn't in the tree on the day asked, and the
+    relationships given after it still are, whichever way the rows come."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Kid", "male"))
+        rows = [
+            _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2030, 1, 1)),
+            _rel(s, ids["Ann"], ids["Kid"], "child"),
+        ]
+        everyone = {p.id: p for p in s.scalars(select(Person))}
+        for given in (rows, rows[::-1]):
+            g = tree.Graph(everyone, given, dt.date(2026, 1, 1))
+            assert _listed(g, ids["Ann"]) == [("Kid", "child", "son", True, None)]
+
+
+def test_one_reached_only_through_a_marriage_is_a_relative(db):
+    """S10.10.5: anyone else joined through the tree is a relative, a marriage being a join
+    as a parent or a child is: the mother of Ann's stepmother, reached only through Dad's
+    marriage, is Ann's relative."""
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ann", "female"), ("Dad", "male"), ("Mae", "female"),
+                      ("Gran", "female"))  # fmt: skip
+        _rel(s, ids["Dad"], ids["Ann"], "child")
+        _rel(s, ids["Dad"], ids["Mae"], "spouse", fromDate=dt.date(2000, 1, 1))
+        _rel(s, ids["Gran"], ids["Mae"], "child")
+        assert _listed(tree.graph(s, dt.date(2026, 1, 1)), ids["Ann"]) == [
+            ("Dad", "parent", "father", True, None),
+            ("Mae", "step-parent", "stepmother", False, None),
+            ("Gran", "relative", "relative", False, None),
+        ]

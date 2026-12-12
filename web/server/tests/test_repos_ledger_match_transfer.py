@@ -86,3 +86,26 @@ def test_only_cash_in_the_owners_other_live_accounts_is_the_other_half(unscoped)
     s.flush()
     assert ledger.match_transfer(s, into, uid) is None
     assert into.transferId is None
+
+
+def test_the_other_half_is_four_days_after_at_most(unscoped):
+    """S1.7: a few days apart is four at most, after as before: one four days after is the
+    other half, one five days after never."""
+    s, uid = unscoped
+    a, b = _account(s, uid, "A"), _account(s, uid, "B")
+    out = _cash(s, a, "-75.00", 4)
+    _cash(s, a, "-75.00", 5)
+    into = _cash(s, b, "75.00")
+    assert ledger.match_transfer(s, into, uid) is out
+
+
+def test_a_trade_is_no_transfers_half_though_cash_the_other_way_would_be(unscoped):
+    """S1.7: shares bought for $200.00 are a trade, never a transfer's half, though $200.00
+    came into another of the owner's accounts that day."""
+    s, uid = unscoped
+    a, b = _account(s, uid, "A"), _account(s, uid, "B")
+    aapl = ledger.instrument(s, "AAPL", None, "equity")
+    buy = _cash(s, a, "-200.00", kind="buy", instrumentId=aapl.id, quantity=D(2))
+    into = _cash(s, b, "200.00")
+    assert ledger.match_transfer(s, buy, uid) is None
+    assert (buy.transferId, into.transferId) == (None, None)

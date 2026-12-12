@@ -198,6 +198,22 @@ def test_a_typed_transfer_half_is_a_live_row_typed_as_a_transfer(unscoped):
     assert kept.fitId == "T0"
 
 
+def test_a_typed_transfer_half_is_one_files_row_and_the_next_of_its_amount_is_added(unscoped):
+    """S1.7, S1.3.2: a transfer half typed by hand is the row of one file line; a second line
+    of its amount within the days is another transaction, added, never the same half again."""
+    s, uid = unscoped
+    a, other = _account(s, uid, "checking"), _account(s, uid, "savings")
+    mine, theirs = _txn(s, a, "-301.17", kind="transfer"), _txn(s, other, "301.17")
+    mine.transferId, theirs.transferId = theirs.id, mine.id
+    s.flush()
+    rows = [Row(NEXT + dt.timedelta(days=n), "withdrawal", D("-301.17"), fitId=f"T{n}",
+                payee="BANK TRANSFER") for n in range(2)]  # fmt: skip
+    got = _apply(s, uid, a, *rows)
+    assert (got.matched, got.added) == (1, 1)
+    assert mine.fitId == "T0"
+    assert _row(s, a, "T1").id != mine.id
+
+
 def test_rows_the_owner_deleted_are_counted_matched_and_the_rest_still_read(book):
     """S1.3.2: a file never brings a deleted row back: each is matched and left deleted, and
     the file's rows after them are read on."""

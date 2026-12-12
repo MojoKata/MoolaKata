@@ -136,6 +136,22 @@ def test_an_entity_sorts_by_its_tables_declaration():
     ]
 
 
+def test_a_column_with_unknowns_last_keeps_its_direction():
+    """§9.1: `unknown_last` puts unknowns last and keeps the column's direction: `-born` is
+    descending."""
+    assert unknown_last("-born") == By("born", descending=True, unknown_last=True)
+    assert unknown_last("born") == By("born", unknown_last=True)
+
+
+def test_a_grouping_is_its_columns_in_order_and_why():
+    """§9.4: a grouping is a sorting of the columns given, each in its direction, with the
+    reason it gathers by a key."""
+    assert grouping("each budget's lines together", "budgetId", folded("name"), "-id") == Sorting(
+        (By("budgetId"), By("name", folded=True), By("id", descending=True)),
+        grouping="each budget's lines together",
+    )
+
+
 def test_a_sorting_not_declared_is_named_with_those_that_are():
     with pytest.raises(KeyError, match=r"Account declares no sorting 'by size'.*'default'"):
         sortings.order_of(Account, "by size")
@@ -268,6 +284,38 @@ def test_a_many_to_many_table_ends_on_its_two_keys():
     ]
 
 
+def test_every_sorting_is_checked_past_one_naming_a_column_the_table_lacks():
+    """§9: a sorting naming no column of the table is named, and the next still checked."""
+    t = _md(sorts={"default": ("size", "id"), "by name": ("name",)})
+    assert schema_check.check_sortings(t) == [
+        "Thing sorting 'default': no column size",
+        "Thing sorting 'by name' doesn't end on a key (schema.md §9)",
+    ]
+
+
+def test_a_sorting_ends_on_the_shortest_key_its_last_columns_make():
+    """§9.3: what comes before the key a sorting ends on is what it sorts by, the shortest key
+    its last columns make: ending `b`, `c` on the key `c`, it sorts by `b`, a key to another
+    table, which needs a grouping, though `b`, `c` is a key too."""
+    md = MetaData()
+    Table("Other", md, Column("id", Text, primary_key=True))
+    t = Table(
+        "Thing",
+        md,
+        Column("a", Text),
+        Column("b", Text, ForeignKey("Other.id")),
+        Column("c", Text),
+        PrimaryKeyConstraint("b", "c"),
+        UniqueConstraint("a"),
+        Index("ux_c", "c", unique=True),
+        info={"sortings": declare({"default": ("a", "b", "c")})},
+    )
+    assert schema_check.check_sortings(t) == [
+        "Thing sorting 'default' sorts by b, a key to another table: declare it a grouping, "
+        "with why (schema.md §9)"
+    ]
+
+
 def test_a_table_without_sortings_is_told_to_declare_them():
     t = Table("Bare", MetaData(), Column("id", Text, primary_key=True))
     assert schema_check.check_sortings(t) == ["Bare: declare its sortings (schema.md §9)"]
@@ -319,6 +367,31 @@ def test_schema_md_gives_each_tables_default_as_declared():
         "Thing has no row in schema.md §9"
     ]
     assert schema_check.default_rows(_doc("Abc | `-id`") + "| Later | `x` |\n") == {"Abc": "`-id`"}
+
+
+def test_schema_md_s_sortings_table_is_read_from_its_own_section_alone():
+    """§9's rows end at the next heading, whatever sections follow it."""
+    text = _doc("Abc | `-id`") + "| Later | `x` |\n## 11. Last\n\n| Last | `y` |\n"
+    assert schema_check.default_rows(text) == {"Abc": "`-id`"}
+
+
+def test_every_table_with_sortings_is_checked_against_schema_md_past_any_without():
+    """§9's table: a table declaring no sortings is passed over and the rest still checked; one
+    declaring no default is still named when §9 has no row for it (its missing default is
+    `check_sortings`' to name)."""
+    md = MetaData()
+    Table("Aaa", md, Column("id", Text, primary_key=True))
+    Table(
+        "Bbb",
+        md,
+        Column("id", Text, primary_key=True),
+        info={"sortings": declare({"by id": ("id",)})},
+    )
+    _thing(md, default=("name", "id"))
+    assert schema_check._check_defaults_written(md, _doc()) == [
+        "Bbb has no row in schema.md §9",
+        "Thing has no row in schema.md §9",
+    ]
 
 
 def test_the_schema_md_table_is_the_declarations():

@@ -61,7 +61,7 @@ def smtp(monkeypatch, server):
     # The mail server's name resolves on the LAN, and the guard connects to what it found.
     from moolakata import net
 
-    server.guard = net.Guard(resolver=lambda host, port: ["192.0.2.25"])
+    server.guard = net.Guard(resolver=lambda host: ["192.0.2.25"])
     server.guard.allow(["smtp.home.lan"], allowed_by_name={"smtp": ["smtp.home.lan"]})
     return FakeSmtp
 
@@ -667,6 +667,31 @@ def test_the_mail_folder_passes_over_what_it_cant_read(config):
     later = dt.datetime.now(dt.UTC) + dt.timedelta(days=2)
     assert mail.expire_written(config, later) == 1, "the readable one, a day old by its file"
     assert (folder / "20261017-120000-000000-0000000a.eml").is_dir()
+
+
+def test_an_email_it_cant_read_holds_up_none_listed_after_it(config):
+    """S16.2: an .eml that can't be read is passed over and the expiry goes on: those the
+    folder lists after it are still removed. The folder's order is the file system's, so it
+    is stood in for: what can't be read comes first."""
+    import dataclasses
+    import datetime as dt
+    import pathlib
+
+    from moolakata import mail
+
+    class Listed(pathlib.Path):
+        def glob(self, pattern, **kw):
+            return iter(sorted(super().glob(pattern, **kw), key=lambda p: not p.is_dir()))
+
+    folder = Listed(config.mail_dir)
+    config = dataclasses.replace(config, mail_folder=folder)
+    folder.mkdir(parents=True)
+    (folder / "20261017-120000-000000-0000000a.eml").mkdir()  # can't be read
+    (folder / "notes.eml").write_text("To: a@b.lan\n\nhello")
+    assert next(p.name for p in folder.glob("*.eml")).endswith("0000000a.eml")
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(days=2)
+    assert mail.expire_written(config, later) == 1
+    assert not (folder / "notes.eml").exists()
 
 
 def test_before_the_database_is_open_the_queue_is_empty(config):

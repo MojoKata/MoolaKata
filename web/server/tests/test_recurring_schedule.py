@@ -255,6 +255,14 @@ def test_a_transaction_of_nothing_a_transfer_a_trade_or_one_without_a_payee_is_i
     assert [x.payee for x in found] == ["Rent"]
 
 
+def test_a_payee_seen_once_keeps_no_series_after_it_from_being_found():
+    """S7.5: a payee seen only once is no series, and the payees after it are still looked at."""
+    once = [_t(d(2026, 6, 20), "-80.00", "Plumber")]
+    rent = [_t(d(2026, m, 1), "-1200.00", "Rent") for m in (7, 8, 9)]
+    found = recurring.detect(once + rent, d(2026, 9, 20))
+    assert [x.payee for x in found] == ["Rent"]
+
+
 def test_money_in_and_money_out_from_one_payee_are_two_series_however_small():
     """S7.5: a series is one payee and one sign; interest of a dollar a month is money in, apart
     from the same credit union's monthly fee."""

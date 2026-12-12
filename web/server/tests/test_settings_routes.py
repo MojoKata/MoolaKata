@@ -1,6 +1,9 @@
 """Settings' routes and the save of a setting (requirements S16): who may save one, what a save
 refuses at its key, and the sections' own routes' refusals, each with its code and words."""
 
+import json
+
+import pytest
 from conftest import make_user, sign_in
 from edits import remove, save_settings
 from test_save import create, new, post
@@ -802,3 +805,86 @@ def test_copies_kept_takes_the_phrase_only_below_both_the_days_kept_now_and_the_
         "id": copies()["id"],
     }
     assert admin_client.get("/ui/api/settings").json()["values"]["backupCopies"] == 4
+
+
+def _stored(server, where) -> bool:
+    from moolakata.store.repos import secrets as secret_repo
+
+    with server.db.read(unscoped="test: whether a password is stored") as s:
+        return secret_repo.info(s, *where) is not None
+
+
+def test_a_password_saved_as_none_is_removed(server, admin_client):
+    """S14.4, S16.7: a password setting saved as none removes the password kept for it."""
+    from moolakata.bitcoin.sync import PASSWORD
+
+    assert save_settings(admin_client, {"bitcoinPassword": "node password"}).status_code == 200
+    assert _stored(server, PASSWORD)
+    assert save_settings(admin_client, {"bitcoinPassword": None}).status_code == 200
+    assert not _stored(server, PASSWORD)
+
+
+def test_a_password_kept_without_a_username_stays_when_other_settings_are_saved(
+    server, admin_client
+):
+    """S16.2: only clearing the username clears the password with it; a password kept with no
+    username (a relay that takes one alone) stays when other settings are saved."""
+    from moolakata.mail import SMTP_SECRET
+
+    r = save_settings(admin_client, {"smtpHost": "smtp.home.lan", "smtpPassword": "relay"})
+    assert r.status_code == 200, r.text
+    assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
+    assert _stored(server, SMTP_SECRET)
+
+
+def test_clearing_the_username_clears_its_password_and_says_so_unless_one_comes_with_it(
+    server, admin_client
+):
+    """S16.2, S10.8: the username cleared clears its password, and the save's Activity entry
+    names both; a new password saved with the username cleared is kept."""
+    from sqlalchemy import select
+    from test_mail import set_up_smtp
+
+    from moolakata.mail import SMTP_SECRET
+    from moolakata.store.entities.core import Activity
+
+    set_up_smtp(admin_client)
+    r = save_settings(admin_client, {"smtpUsername": None, "smtpPassword": "relay"})
+    assert r.status_code == 200, r.text
+    assert _stored(server, SMTP_SECRET)
+    set_up_smtp(admin_client)
+    assert save_settings(admin_client, {"smtpUsername": None}).status_code == 200
+    assert not _stored(server, SMTP_SECRET)
+    with server.db.read(unscoped="test: the entries read") as s:
+        entries = s.scalars(select(Activity).where(Activity.kind == "settings.changed"))
+        last = max(entries, key=lambda a: (a.at, a.id))
+        assert json.loads(last.detail) == {"fields": ["smtpPassword", "smtpUsername"]}
+
+
+def test_a_password_removed_with_its_username_kept_is_refused_at_the_password(admin_client):
+    """S16.2: a username signs in with its password, so removing the password while the
+    username stays is refused at the password, naming its own record, whatever else the save
+    changes first."""
+    from test_mail import set_up_smtp
+
+    set_up_smtp(admin_client)
+    password = admin_client.get("/ui/api/settings").json()["records"]["smtpPassword"]["id"]
+    r = save_settings(admin_client, {"serverName": "doe-home", "smtpPassword": None})
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
+        ("smtpPassword", "password-needed", "A username signs in with its password: type it.",
+         password)
+    ]  # fmt: skip
+
+
+def test_a_choice_for_a_copy_the_server_doesnt_keep_is_refused_in_its_words(server):
+    """S15.7.2, R3.11: a re-encryption's choice for a copy this server doesn't keep is refused
+    at the copies, never dropped."""
+    from moolakata.errors import FieldError, Problem
+    from moolakata.ui import settings as settings_ui
+
+    with pytest.raises(Problem) as e:
+        settings_ui._copies_choices(server, {"elsewhere": "leave"})
+    assert e.value.errors == [
+        FieldError("copies", "copy-unknown", "Only the copies this server keeps.")
+    ]

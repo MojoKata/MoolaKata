@@ -2646,6 +2646,41 @@ def test_a_users_read_guards_a_join_nested_on_a_joins_right_side(db):
         assert s.scalars(select(Account.name).select_from(nested)).all() == ["Brokerage"]
 
 
+def test_a_join_nested_on_an_outer_joins_optional_side_may_be_missing(db):
+    """schema.md §7.6: the tables of a join nested in brackets on an outer join's optional
+    side may be missing as that side may: `Instrument LEFT JOIN (Account JOIN User)` on a
+    condition nothing meets still gives the instrument, its account none."""
+    from sqlalchemy import false, join, outerjoin
+
+    from moolakata.store.entities.accounts import Account, Instrument
+
+    with db.tx(unscoped="test") as s:
+        acct, inst = _an_account_and_instrument(s)
+        jane = s.get(Account, acct).ownerId
+    nested = outerjoin(Instrument, join(Account, User, Account.ownerId == User.id), false())
+    with db.read(user=jane) as s:
+        rows = s.execute(
+            select(Instrument.id, Account.name).select_from(nested).where(Instrument.id == inst)
+        ).all()
+    assert [tuple(r) for r in rows] == [(inst, None)]
+
+
+def test_a_session_with_no_user_or_reason_reads_what_no_access_view_guards(db):
+    """schema.md §7.6: a read of a table no access view guards (the instruments, shared by
+    everyone) needs neither a user nor a reason; one of a guarded table is refused."""
+    from sqlalchemy.orm import Session
+
+    from moolakata.store import scoping
+    from moolakata.store.entities.accounts import Account, Instrument
+
+    with db.tx(unscoped="test") as s:
+        _, inst = _an_account_and_instrument(s)
+    with Session(db.engine) as s:
+        assert s.scalars(select(Instrument.id).where(Instrument.id == inst)).all() == [inst]
+        with pytest.raises(scoping.Unscoped):
+            s.scalars(select(Account.id)).all()
+
+
 def test_a_change_the_users_access_doesnt_allow_is_refused_by_name(db):
     """schema.md §7.6: a user who reads an account through a read share changes or deletes
     it only to be told what the change needs."""
@@ -2964,6 +2999,29 @@ def test_who_may_make_a_record_is_its_tables_declaration_else_its_kinds_default(
     assert made(Seen.rule(creates="anyone")) == "anyone"
     assert made(Seen.household("never")) == "never"
     assert [made(Seen("rule")), made(Seen("household"))] == ["code", "code"]
+
+
+def test_an_events_who_is_checked_beside_its_when_under_the_name_given():
+    """schema.md §4.1: `done_by` makes the CHECK that an event's who is named exactly when its
+    time is, under the name given, which the naming convention makes the table's
+    `ck_<table>_<name>`."""
+    from sqlalchemy import create_engine
+
+    from moolakata.store.tables import _base
+
+    check = _base.done_by("closedAt", "closedById", "closed_by")
+    assert (str(check.sqltext), check.name) == (
+        '("closedAt" IS NULL) = ("closedById" IS NULL)',
+        "closed_by",
+    )
+    md = MetaData(naming_convention=_base.NAMING)
+    Table("Thing", md, Column("id", Text, primary_key=True), Column("closedAt", Text),
+          Column("closedById", Text), check)  # fmt: skip
+    engine = create_engine("sqlite://")
+    md.create_all(engine)
+    with engine.begin() as c:
+        made = c.scalar(text("SELECT sql FROM sqlite_master WHERE name = 'Thing'"))
+    assert 'CONSTRAINT "ck_Thing_closed_by" CHECK' in made
 
 
 def test_a_share_table_grants_its_item_to_one_user_or_group_once_at_a_class(monkeypatch):

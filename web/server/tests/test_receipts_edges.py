@@ -331,6 +331,35 @@ def test_a_receipt_is_on_only_the_tax_documents_that_name_it(server, jane):
             "to it.", 409)  # fmt: skip
 
 
+def test_a_link_keeps_a_receipt_only_with_a_record_of_the_kind_it_names(server, jane):
+    """S9.3: a receipt is kept with a record by a link of that record's kind: a link of
+    another kind naming the same id (a row no save makes) puts it on neither, read as the
+    server too."""
+    from moolakata.ids import new_id
+
+    t = add(jane, new_account(jane)["id"], "-5.00", "2026-10-02")
+    item_id = new_id("Item")
+    on_gift, on_item = (upload(jane, png(c)).json()["id"] for c in ((3, 8, 3), (8, 3, 8)))
+    with server.db.tx(unscoped="test: rows no save makes") as s:
+        s.add(ReceiptLink(linkedById=SYSTEM, receiptId=on_gift, kind="gift", itemId=item_id))
+        s.add(ReceiptLink(linkedById=SYSTEM, receiptId=on_item, kind="item", itemId=t["id"]))
+    with server.db.read(unscoped="test") as s:
+        assert receipts.of_item(s, item_id) == []
+        assert [r.id for r in receipts.of_item(s, item_id, "gift")] == [on_gift]
+        assert receipts.receipts_of(s, [t["id"]]) == {}
+
+
+def test_every_transaction_asked_about_has_its_receipts_once_however_many_are_asked(server, jane):
+    """S9.3: the receipts of every transaction asked about are listed, each once, past the
+    number read at a time (the 501st here)."""
+    t = add(jane, new_account(jane)["id"], "-42.18", "2026-10-02")
+    rid = upload(jane, png((5, 3, 6))).json()["id"]
+    saved(attach(jane, rid, t["id"]))
+    asked = [f"Txn_{i:026d}" for i in range(500)] + [t["id"]]
+    with server.db.read(unscoped="test") as s:
+        assert receipts.receipts_of(s, asked) == {t["id"]: [rid]}
+
+
 def test_a_file_of_no_receipts_type_is_refused_by_its_name_at_the_file(jane):
     """S9.1, S9.4: the type is read from the content, whatever the name says."""
     r = upload(jane, b"MZ\x90\x00 not a receipt", name="receipt.pdf")

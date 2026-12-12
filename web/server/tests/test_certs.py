@@ -128,6 +128,12 @@ def test_in_tls_mode_with_its_address_unread_the_key_is_read_from_the_certificat
     made = x509.load_pem_x509_certificate(cert.read_bytes())
     server.config = tls
     assert certs.own_key_read(server) == _fingerprint(made)
+    # Given a certificate and its key, the key is the certificate's, read from the first.
+    given, given_key = self_signed(tmp_path / "given", ["money.lan"])
+    server.config = dataclasses.replace(tls, tls_given=(given, given_key))
+    assert certs.own_key_read(server) == _fingerprint(
+        x509.load_pem_x509_certificate(given.read_bytes())
+    )
     server.config = dataclasses.replace(
         tls, tls_given=(tmp_path / "gone.crt", tmp_path / "gone.key")
     )

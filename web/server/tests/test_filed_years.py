@@ -415,9 +415,9 @@ def test_a_book_closes_its_year_by_a_live_federal_return_filed_and_no_amendment_
     """S2.8: a year is closed for a book once its federal return is filed or accepted and no
     amended federal return is being prepared for it. A state return filed closes nothing; a
     federal return that amends nothing (a gift tax return in progress beside the 1040) opens
-    nothing; one book's amendment opens only that book; a deleted book or filing counts for
-    nothing (the commit check reads them as the server, so its own filters are what keep them
-    out)."""
+    nothing; one book's amendment opens only that book, and a state return's amendment none; a
+    deleted book or filing, an amendment too, counts for nothing (the commit check reads them as
+    the server, so its own filters are what keep them out)."""
     from moolakata import ids
     from moolakata.store.entities.taxes import Filing, TaxBook
     from moolakata.taxes import closed
@@ -452,9 +452,15 @@ def test_a_book_closes_its_year_by_a_live_federal_return_filed_and_no_amendment_
     book("filing deleted", ("federal", "1040", "filed", "deleted"))
     book("book deleted", ("federal", "1040", "filed"), deleted=True)
     book("open", ("federal", "1040", "in progress"))
+    book(
+        "state amending", ("federal", "1040", "filed"), ("state", "TC-40", "in progress", "amends")
+    )
+    book("amendment deleted", ("federal", "1040", "filed"),
+         ("federal", "1040-X", "in progress", "amends", "deleted"))  # fmt: skip
     names = {b.id: n for n, b in made.items()}
     got = {names[b.id] for b in closed.closing_books(s) if b.id in names}
-    assert got == {"filed", "accepted", "amended", "gift return beside"}
+    assert got == {"filed", "accepted", "amended", "gift return beside", "state amending",
+                   "amendment deleted"}  # fmt: skip
 
 
 def test_a_closed_years_question_names_each_years_move_and_why_to_close_an_account_instead():
@@ -757,3 +763,27 @@ def test_a_books_unsettled_changes_are_its_own_live_ones_in_the_order_made(world
         s.flush()
         assert [made[c.id] for c in closed.unsettled(s, book)] == ["earlier", "later"]
         s.rollback()
+
+
+def test_a_record_gains_are_worked_out_from_moves_them_when_removed_whatever_its_fields(
+    unscoped,
+):
+    """S2.8: a trade taken out of the store moves gains however its fields stand (no save
+    removes one: a deletion is marked, and moves them by its `deletedAt`)."""
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Account, Instrument, Transaction
+    from moolakata.taxes import closed
+
+    s, uid = unscoped
+    a = Account(id=ids.new_id("Acct"), ownerId=uid, name="Brokerage", type="brokerage")
+    i = Instrument(id=ids.new_id("Instr"), symbol="VTI", instrumentClass="etf")
+    s.add_all([a, i])
+    s.flush()
+    t = Transaction(id=ids.new_id("Txn"), accountId=a.id, date=dt.date(2025, 3, 2), kind="buy",
+                    amount=Decimal("-100.00"), instrumentId=i.id, quantity=Decimal(1),
+                    price=Decimal(100), fees=Decimal(0), createdById=SYSTEM)  # fmt: skip
+    s.add(t)
+    s.flush()
+    assert not closed._moves_gains(s, t, "Transaction"), "unchanged"
+    s.delete(t)
+    assert closed._moves_gains(s, t, "Transaction")

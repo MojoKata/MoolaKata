@@ -816,6 +816,30 @@ def test_a_deleted_child_needs_no_place(people):
     assert merge(admin, source, child["id"]).status_code == 200
 
 
+def test_a_refusal_at_a_child_names_the_first_one_made(people):
+    """A merge is refused at the first of the source's children in the order they were made,
+    not by name: Oat, made before Hay, is the one named, though both are kept beside a
+    namesake."""
+    admin = people["admin"]
+    shed, barn = new(admin, "Shed"), new(admin, "Barn")
+    oat = new(admin, "Oat", parentId=shed["id"])
+    clock.fix(T1)  # made later, so the order made is the clock's, not two ids' of one instant
+    hay = new(admin, "Hay", parentId=shed["id"])
+    for name in ("Hay", "Oat"):
+        new(admin, name, parentId=barn["id"])
+    source = next(
+        x for x in admin.get("/ui/api/categories").json()["items"] if x["id"] == shed["id"]
+    )
+    children = {oat["id"]: oat["id"], hay["id"]: hay["id"]}
+    want = (
+        422,
+        f"children.{oat['id']}",
+        "name-taken",
+        "Barn has a Oat already: merge Oat into it.",
+    )
+    assert answer(merge(admin, source, barn["id"], children)) == want
+
+
 def test_the_preview_leaves_out_deleted_budgets_and_sorts_by_name(people):
     from edits import remove
 

@@ -97,3 +97,35 @@ def test_an_address_counts_as_itself_an_ipv6_one_by_its_64_and_none_as_one():
     assert address_key("2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64"
     assert address_key("testclient") == "testclient"
     assert address_key(None) == address_key("") == address_key("-") == "-"
+
+
+def test_lapsed_keys_are_swept_once_a_window_not_at_every_hit():
+    """S13.7.5.5: the sweep over every key runs once a window, so it costs no more than the
+    hits since: a key that lapses between two sweeps is held until the next one, a window
+    after the last. The clock starts where a monotonic clock does, far from 0."""
+    now = [1000.0]
+    w = Window(2, 60, clock=lambda: now[0])
+    w.hit("first")
+    now[0] = 1030.0
+    w.hit("second")
+    now[0] = 1061.0  # a window since the window was made: swept, "first" lapsed
+    w.hit("third")
+    assert len(w) == 2
+    now[0] = 1095.0  # "second" lapsed 5 s ago, but the last sweep was 34 s ago
+    w.hit("fourth")
+    assert len(w) == 3
+    now[0] = 1121.0  # a window since the last sweep: "second" and "third" go
+    w.hit("fifth")
+    assert len(w) == 2
+
+
+def test_a_cleared_key_counts_afresh_and_the_others_go_on():
+    """A key cleared is forgotten, its events with it, the others kept; one not held is no
+    error."""
+    w = Window(1, 60, clock=lambda: 0.0)
+    w.hit("a")
+    w.hit("b")
+    w.clear("a")
+    w.clear("never")
+    assert (w.count("a"), w.count("b"), len(w)) == (0, 1, 1)
+    assert w.hit("a") == 0.0

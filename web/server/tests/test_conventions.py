@@ -349,6 +349,61 @@ def test_an_id_field_documents_its_table_and_its_one_spelling():
         assert not re.fullmatch(schema["pattern"], wrong), wrong
 
 
+def test_an_id_field_takes_an_id_of_its_table_alone():
+    """schema.md §2: an id field takes an id of its own table in its one spelling, refusing
+    another table's and any other spelling, in its words."""
+    from pydantic import TypeAdapter, ValidationError
+
+    from moolakata import ids
+    from moolakata.ui.conventions import IdOf
+
+    field = TypeAdapter(IdOf("Orgzn"))
+    good = ids.new_id("Orgzn")
+    assert field.validate_python(good) == good
+    for wrong in (ids.new_id("Dnatn"), good[:-1], "Orgzn"):
+        with pytest.raises(ValidationError) as e:
+            field.validate_python(wrong)
+        assert [x["msg"] for x in e.value.errors()] == ["Value error, not an id of Orgzn"]
+
+
+def test_a_rate_as_sent_keeps_to_its_places_and_one_worked_out_is_taken_as_it_is():
+    """S1.9.1, R1.9: a loan's rate as a request sends it, a number or its text, is taken to
+    three places, an ARM's reset rate to four, one place more refused; a rate the server
+    worked out is taken as it is; a float never, in its words. The fields are built at
+    import, so their check is also built here, where a test reaches it."""
+    from decimal import Decimal
+    from typing import Annotated
+
+    from pydantic import BeforeValidator, TypeAdapter, ValidationError
+
+    from moolakata.ui import conventions
+    from moolakata.ui.conventions import Sent
+
+    def rate_of(places):
+        return TypeAdapter(Annotated[Decimal, BeforeValidator(conventions._rate_in(places))])
+
+    for rate, reset in (
+        (TypeAdapter(conventions.Rate), TypeAdapter(conventions.ResetRate)),
+        (rate_of(3), rate_of(4)),
+    ):
+        assert rate.validate_python(Sent("6.875")) == Decimal("6.875")
+        assert rate.validate_python("6.875") == Decimal("6.875")
+        assert reset.validate_python(Sent("7.3125")) == Decimal("7.3125")
+        worked = Decimal("6.87512")
+        assert rate.validate_python(worked) == worked
+        for t, v, places in ((rate, "6.8755", 3), (reset, "7.31255", 4)):
+            with pytest.raises(ValidationError) as e:
+                t.validate_python(Sent(v))
+            assert [x["msg"] for x in e.value.errors()] == [
+                f"Value error, at most {places} decimal places"
+            ]
+        with pytest.raises(ValidationError) as e:
+            rate.validate_python(6.875)
+        assert [x["msg"] for x in e.value.errors()] == [
+            "Value error, rates are exact: send the number as written, never through a float"
+        ]
+
+
 def test_a_list_answered_to_a_get_is_paged_and_no_other_list_is():
     """S13.8.5: every GET that answers a list takes ?offset= and ?limit= and answers a Page,
     a path's own parameters kept; a list answered to anything but a GET is answered whole."""

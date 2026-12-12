@@ -72,7 +72,6 @@ def next_keyring(config: Config) -> Path:
 def open_store(
     config: Config,
     master_key: bytes,
-    migrate_copies: bool = True,
     progress=None,
     read_only: bool = False,
 ) -> Store:
@@ -112,7 +111,7 @@ def open_store(
         engine,
         config.db_path,
         key,
-        config.data_dir / "pre-upgrade" if migrate_copies else None,
+        config.data_dir / "pre-upgrade",
         config.keyring_path,
     )
     return Store(Database(engine), unlocked)

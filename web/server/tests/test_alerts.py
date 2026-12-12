@@ -882,7 +882,8 @@ def test_while_two_checks_fail_each_keeps_its_own_alerts(server, frozen):
 def test_an_alert_resolved_while_the_checks_run_keeps_how_it_ended(server, frozen):
     """S12.11.2: a person who clears a cause while the checks run resolves its alert then;
     the run, which read it open, neither resolves it again nor rewrites or opens it, and goes
-    on to the alerts after it."""
+    on to the alerts after it. The newest opened is read first (the alerts' default order), so
+    one resolved meanwhile whose cause still holds, opened last, comes before the rest."""
     from sqlalchemy import select
 
     from moolakata.store.entities.alerts import Alert
@@ -896,12 +897,14 @@ def test_an_alert_resolved_while_the_checks_run_keeps_how_it_ended(server, froze
         with server.db.tx(unscoped="test") as w:
             alerts.resolve(w, "left-out:a", "its rows were added")
             alerts.resolve(w, "left-out:c", "its rows were added")
-        for key in ("left-out:a", "left-out:b"):
+            alerts.resolve(w, "left-out:d", "its rows were added")
+        for key in ("left-out:a", "left-out:b", "left-out:d"):
             yield alerts.Cause(key=key, kind="import-left-out", title=f"new {key}")
         # left-out:c's cause is cleared.
 
     with server.db.tx(unscoped="test") as s:
-        s.add_all([alert("left-out:a", opened=None), alert("left-out:b"), alert("left-out:c")])
+        s.add_all([alert("left-out:a", opened=None), alert("left-out:b"), alert("left-out:c"),
+                   alert("left-out:d", opened=T0 + dt.timedelta(minutes=30))])  # fmt: skip
     at(hours=1)
     alerts.CHECKS.append(meanwhile)
     try:
@@ -914,7 +917,9 @@ def test_an_alert_resolved_while_the_checks_run_keeps_how_it_ended(server, froze
         ("left-out:a", "old left-out:a", None, resolved, "its rows were added"),
         ("left-out:b", "new left-out:b", T0, None, None),
         ("left-out:c", "old left-out:c", T0, resolved, "its rows were added"),
-    ]
+        ("left-out:d", "old left-out:d", T0 + dt.timedelta(minutes=30), resolved,
+         "its rows were added"),
+    ]  # fmt: skip
 
 
 def test_an_opened_alert_tells_its_recipients_streams_a_count_only(server, frozen, monkeypatch):
@@ -1282,15 +1287,15 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
     """S12.11.5: without SMTP nothing is sent and nothing marked. With it, the summary goes
     to each active local user on the daily summary with an email address, past its time in
     their time zone, once that day, and none on a day without new alerts; each it is made for
-    is marked as summarized. Each one passed over sits between two sent, so the rest go on
-    after it whichever way the users are read."""
+    is marked as summarized. Each one passed over sits between two sent in the order the
+    users are read (by name), so the rest go on after it."""
     from sqlalchemy import select
 
     from moolakata.store.entities.links import Link
     from moolakata.store.entities.users import User
 
     sent = ("ann", "bob", "cat", "dan", "fay", "gus", "hal", "ian", "joe", "kim")
-    passed = ("rex", "ivy", "lin", "eve", "noa", "nel", "lee", "sam", "nil")
+    passed = ("ari", "bud", "cyd", "eve", "flo", "guy", "hem", "ike", "jud")
     order = [n for pair in zip(sent, (*passed, ""), strict=True) for n in pair if n]
     made = {n: make_user(server, n) for n in order}
     earlier = T0 - dt.timedelta(hours=2)
@@ -1307,17 +1312,17 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
         users = {n: s.get(User, u.id) for n, u in made.items()}
         for n, u in users.items():
             u.timeZone = "UTC"
-            if n != "nil":
+            if n != "jud":
                 s.add(_opened(f"For {n}", u.id, 1, n))
-        users["rex"].mark_deleted(SYSTEM, T0)
-        users["ivy"].active = False
-        lin = users["lin"]
-        lin.linkId, lin.remoteId, lin.passwordHash = link.id, "lin", None
+        users["ari"].mark_deleted(SYSTEM, T0)
+        users["bud"].active = False
+        cyd = users["cyd"]
+        cyd.linkId, cyd.remoteId, cyd.passwordHash = link.id, "cyd", None
         users["eve"].alertEmails = "each"
-        users["noa"].alertEmails = "none"
-        users["nel"].email = None
-        users["lee"].timeZone = "America/Los_Angeles"  # 05:00 there, before 07:00
-        users["sam"].alertSummaryAt = earlier  # today's went before its alert opened
+        users["flo"].alertEmails = "none"
+        users["guy"].email = None
+        users["hem"].timeZone = "America/Los_Angeles"  # 05:00 there, before 07:00
+        users["ike"].alertSummaryAt = earlier  # today's went before its alert opened
     assert alerts.daily_summaries(server) == 0, "no SMTP: nothing is sent"
     assert _outbox_subjects(server) == []
     with server.db.tx(unscoped="test") as s:
@@ -1331,8 +1336,8 @@ def test_a_daily_summary_goes_to_active_local_users_who_chose_it_and_have_an_add
     assert {n: marked[n] for n in order} == {
         **{n: T0 for n in sent},
         **{n: None for n in passed},
-        "sam": earlier,
-        "nil": T0,
+        "ike": earlier,
+        "jud": T0,
     }
 
 

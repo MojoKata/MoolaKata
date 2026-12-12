@@ -101,11 +101,6 @@ def item(s: Session, kind: str, item_id: str):
     return obj
 
 
-def name_of(s: Session, kind: str, obj) -> str:
-    """What the Share dialog calls an item."""
-    return obj.name
-
-
 def grants(s: Session, kind: str, item_id: str) -> list[ItemShare]:
     e = share_entity(kind)
     return list(

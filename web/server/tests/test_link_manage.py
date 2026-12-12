@@ -1721,3 +1721,50 @@ def test_the_hourly_run_exchanges_every_link_that_exchanges_and_no_other(server,
         "https://paused.test",
         "https://pending.test",
     ]
+
+
+def test_a_peers_user_with_an_email_of_one_character_is_kept(server):
+    """§4.2 (the owner's walk, #839): an email is 1 to 254 characters; one of exactly one is
+    kept as sent."""
+    link_id = _link(server)
+    _apply(server, link_id, [{**KIM, "email": "k"}])
+    assert _remote_users(server, link_id)["u1"]["email"] == "k"
+
+
+def _ticking(monkeypatch) -> None:
+    """A clock that moves on at every reading, so a second reading can't pass for the first."""
+    import itertools
+
+    ticks = itertools.count()
+    start = dt.datetime(2026, 9, 1, tzinfo=dt.UTC)
+    monkeypatch.setattr(clock, "now", lambda: start + dt.timedelta(seconds=next(ticks)))
+
+
+def test_a_peers_users_gone_from_its_directory_are_removed_at_the_directorys_one_moment(
+    server, monkeypatch
+):
+    """S11.3: the users a directory no longer lists are removed by System, all at the one
+    moment the directory was taken (one save, one instant)."""
+    link_id = _link(server)
+    _apply(server, link_id, [KIM, {**KIM, "id": "u2", "username": "lee"}])
+    _ticking(monkeypatch)
+    with server.db.tx(unscoped="test") as s:
+        manage.apply_directory(s, s.get(Link, link_id), {"users": []})
+        gone = s.scalars(select(User).where(User.linkId == link_id)).all()
+        assert len(gone) == 2 and {u.deletedById for u in gone} == {SYSTEM}
+        assert len({u.deletedAt for u in gone}) == 1
+
+
+def test_a_links_users_ended_with_it_are_removed_at_one_moment_by_who_ended_it(server, monkeypatch):
+    """S10.3.3: a link ended removes its users here, each by who ended it, all at the one
+    moment it ended (one save, one instant)."""
+    link_id = _link(server)
+    _apply(server, link_id, [KIM, {**KIM, "id": "u2", "username": "lee"}])
+    with server.db.read(unscoped="test") as s:
+        admin = s.scalars(select(User.id).where(User.linkId.is_(None), User.id != SYSTEM)).first()
+    with server.db.tx(unscoped="test") as s:
+        _ticking(monkeypatch)
+        manage.end_users(s, s.get(Link, link_id), admin)
+        gone = s.scalars(select(User).where(User.linkId == link_id)).all()
+        assert len(gone) == 2 and {u.deletedById for u in gone} == {admin}
+        assert len({u.deletedAt for u in gone}) == 1

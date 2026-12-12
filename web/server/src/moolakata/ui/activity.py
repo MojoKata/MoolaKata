@@ -268,9 +268,7 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "budget": lambda: detail["budget"],
         "within": lambda: f" in {detail['plan']}" if detail.get("plan") else "",
         "changes": lambda: _changes(detail.get("changes") or []),
-        "grantee": lambda: names.get(
-            (detail.get("granteeKind", ""), detail.get("granteeId", "")), "someone"
-        ),
+        "grantee": lambda: names.get((detail["granteeKind"], detail["granteeId"]), "someone"),
         "fields": lambda: _fields(detail),
         "count": lambda: detail["count"],
         "allow": lambda: detail["allow"],

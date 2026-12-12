@@ -37,7 +37,7 @@ def wire(server, monkeypatch):
         monkeypatch.setattr(net, "network", network)
 
     # peer.test resolves to this machine, as a second dev server's address does.
-    server.guard = net.Guard(resolver=lambda host, port: ["127.0.0.1"])
+    server.guard = net.Guard(resolver=lambda host: ["127.0.0.1"])
     server.guard.allow(["peer.test"])
     return server, answer
 
@@ -562,4 +562,20 @@ def test_a_signed_answer_to_a_delivered_receipt_from_400_up_is_a_refusal(
     assert (e.value.code, e.value.message) == (
         "refused",
         f"The other server refused the call ({told}, HTTP {status}).",
+    )
+
+
+def test_a_signed_refusal_of_a_delivered_receipt_that_isnt_json_names_the_peers_address(
+    linked, receipt
+):
+    # link-protocol.md §1.4: a refusal's body is JSON; one that isn't is the peer not answering
+    # as a MoolaKata server does, said naming the peer by its address.
+    srv, answer = linked
+    path, _data, digest = receipt
+    answer(409, b"oops")
+    with pytest.raises(client.LinkError) as e:
+        client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest)
+    assert (e.value.code, e.value.message) == (
+        "not-moolakata",
+        "https://peer.test answered with a body that isn't JSON.",
     )

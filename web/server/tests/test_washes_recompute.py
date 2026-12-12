@@ -387,3 +387,60 @@ def test_shares_sold_from_a_buy_without_a_lot_are_that_buy_never_its_replacement
     sale = _trade(jane, a, "2026-06-01", "sell", "10", "150")
     back = _trade(jane, a, "2026-06-10", "buy", "10", "155")
     assert rows(server, user_id(jane)) == [(sale, back, D(10), D("500.00"))]
+
+
+def test_a_household_runs_through_every_marriage_ever_of_each_in_it(server, frozen):
+    """S3.8, S10.10.4: a household is the user and everyone ever married to them, and to those
+    in turn: Ann's former husband Bo, and Cy, whom Bo married since, are all one household."""
+    from moolakata.store.entities.education import Relationship
+
+    ann, bo, cy = (make_user(server, n) for n in ("ann", "bo", "cy"))
+    with server.db.tx(unscoped="test: two marriages, one after the other") as s:
+        for one, two, start, end in ((ann, bo, 2000, 2010), (bo, cy, 2012, None)):
+            s.add(Relationship(id=ids.new_id("Rltn"), person1Id=one.personId,
+                               person2Id=two.personId, relation="spouse",
+                               fromDate=dt.date(start, 1, 1),
+                               toDate=dt.date(end, 1, 1) if end else None,
+                               confirmed1At=T0))  # fmt: skip
+        s.flush()
+        assert washes.household(s, ann.id) == sorted([ann.id, bo.id, cy.id])
+
+
+def test_of_two_buys_as_near_a_loss_the_earlier_replaces_it(server, frozen):
+    """S3.8.2: of two buys as near the loss sale, five days before it and five after, the
+    earlier replaces it."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    a = new_account(jane, name="A", type="brokerage")["id"]
+    loss_sale(jane, a)
+    trade(jane, a, "2026-06-06", "buy", "10", "150", "AAPL")
+    trade(jane, a, "2026-05-27", "buy", "10", "160", "AAPL")
+    [sale] = txn_ids(server, a, "sell")
+    _, before, _later = txn_ids(server, a, "buy")
+    assert rows(server, user_id(jane)) == [(sale, before, D(10), D("500.00"))]
+
+
+def test_a_deferred_loss_follows_its_shares_through_two_moves_in_kind(server, frozen):
+    """S3.8.3, S3.8.4: the $500 loss washed by a buy back in A makes its ten shares' basis
+    $2,050; moved to Z and on to M, each with money in first, and sold in M for $1,400, the
+    loss is $650, all of it washed by the buy back in M. The accounts are worked out by name,
+    M before Z, so M's shares are carried from Z only once Z's are carried from A."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    a, z, m = (new_account(jane, name=n, type="brokerage")["id"] for n in "AZM")
+    loss_sale(jane, a)
+    trade(jane, a, "2026-06-10", "buy", "10", "155", "AAPL")
+    [first] = txn_ids(server, a, "sell")
+    _, bought = txn_ids(server, a, "buy")
+    for account in (z, m):
+        add(jane, account, "100.00", "2026-06-20", kind="deposit")
+    _moved(server, a, z, bought, dt.date(2026, 7, 1))
+    [moved_in] = txn_ids(server, z, "transfer-in")
+    _moved(server, z, m, moved_in, dt.date(2026, 7, 15))
+    trade(jane, m, "2026-08-01", "sell", "10", "140", "AAPL")
+    trade(jane, m, "2026-08-10", "buy", "10", "145", "AAPL")
+    [second] = txn_ids(server, m, "sell")
+    [back] = txn_ids(server, m, "buy")
+    assert rows(server, user_id(jane)) == sorted(
+        [(first, bought, D(10), D("500.00")), (second, back, D(10), D("650.00"))]
+    )

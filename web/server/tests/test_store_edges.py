@@ -562,6 +562,37 @@ def test_a_cut_off_backup_that_cant_be_removed_stops_nothing(keyed_config, caplo
     assert [r.getMessage() for r in caplog.records] == [f"{part.name}, cut off part-way, removed"]
 
 
+def test_a_cut_off_backup_and_a_cut_off_copy_before_a_migration_go_together(keyed_config):
+    """S14.1.3, S14.6: one clearing removes what a cut-off backup and a cut-off copy before a
+    migration left, side by side."""
+    part = keyed_config.backup_dir / "moolakata-20261001-000000.part"
+    part.mkdir(parents=True)
+    (part / "moolakata.db").write_bytes(b"part of a database")
+    older = keyed_config.data_dir / "pre-upgrade"
+    older.mkdir()
+    (older / "moolakata-before-0085-20261001-000000.db.part").write_bytes(b"part of one")
+    maintenance.clear_parts(keyed_config)
+    assert list(keyed_config.backup_dir.iterdir()) == list(older.iterdir()) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root removes any file")
+def test_a_cut_off_copy_before_a_migration_that_cant_be_removed_stops_nothing(keyed_config, caplog):
+    """S14.6 (#845): a cut-off copy before a migration the server's account can't remove
+    stops nothing either: it is left, and the log warns of it."""
+    older = keyed_config.data_dir / "pre-upgrade"
+    older.mkdir()
+    part = older / "moolakata-before-0085-20261001-000000.db.part"
+    part.write_bytes(b"part of a database")
+    older.chmod(0o500)
+    try:
+        with caplog.at_level(logging.INFO, logger="moolakata.store"):
+            maintenance.clear_parts(keyed_config)
+    finally:
+        older.chmod(0o700)
+    assert part.exists()
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+
+
 def test_only_a_finished_backups_folder_is_a_backup(keyed_config):
     """S14.6: the backups are the folders named as one: not a cut-off backup's `.part`
     folder, a folder of another name, or a file of a backup's name."""
@@ -1124,6 +1155,108 @@ def test_a_copy_set_aside_mid_reencryption_still_opens_after_the_next_one(
     copy.verify(aside / "moolakata.db", master.DataKeys.derive(held).sqlcipher_key)
 
 
+def test_receipts_a_run_left_past_its_rekeying_come_back_from_the_key_they_are_under(
+    tmp_path, keyed_config, master_key, monkeypatch
+):
+    """S15.6.8, S15.7.2 (#844): a backup from before an earlier re-encryption, restored while
+    a later one was pending past re-keying the database but before re-wrapping the receipt
+    files. The files are under the key that run's keyring was replacing, which the folder set
+    aside keeps as `keyring.old` (its `keyring` now the one its database is under), and they
+    come back from that key under the restored one."""
+    from moolakata.store import copy as copies_db
+    from moolakata.store import reencrypt as journaled
+
+    monkeypatch.chdir(tmp_path)
+    st = _tiny_store(keyed_config, master_key)
+    try:
+        b = maintenance.backup(keyed_config, st, dt.datetime(2026, 10, 1, tzinfo=dt.UTC))
+    finally:
+        st.db.dispose()
+    restored = st.keys.keys
+    ring = master.read_keyring(keyed_config.keyring_path)
+    rings, keys = [], [restored]
+    for _ in range(2):
+        raw = master.new_data_key()
+        rings.append(master.wrap(master_key, raw, ring.master_created, master.now(), ()))
+        keys.append(master.DataKeys.derive(raw))
+        copies_db.rekey(keyed_config.db_path, keys[-2].sqlcipher_key, keys[-1].sqlcipher_key)
+    # The earlier run finished: its keyring in place, the receipt under its key. The later
+    # one stopped once the database was re-keyed: its new keyring is still keyring.next.
+    master.write_keyring(keyed_config.keyring_path, rings[0])
+    master.write_keyring(journaled.next_keyring(keyed_config), rings[1])
+    keyed_config.receipts_dir.mkdir(parents=True)
+    _receipt(keyed_config.receipts_dir, keys[1], "r1")
+    _journal(
+        keyed_config,
+        {"backup": None, "next": rings[1].data_key_id, "rekeyed": True, "secrets": []},
+    )
+
+    aside = maintenance.restore(
+        keyed_config, b, master_key, dt.datetime(2026, 10, 2, 8, 15, 30, tzinfo=dt.UTC)
+    )
+    assert [master.read_keyring(aside / n).data_key_id for n in ("keyring", "keyring.old")] == [
+        r.data_key_id for r in reversed(rings)
+    ]
+    assert journaled.opens(keyed_config.receipts_dir / "r1.mkr", restored.receipts, "r1")
+    assert maintenance.after_restore(keyed_config)["receiptsSetAside"] == []
+
+
+@pytest.mark.parametrize(
+    ("steps", "files", "after"),
+    [
+        # Re-keyed, its keyring not yet in place: the folder takes keyring.next as its keyring
+        # and keeps the one it replaces as keyring.old ...
+        ({"rekeyed": True}, ("keyring", "keyring.next"),
+         {"keyring": "keyring.next", "keyring.old": "keyring"}),
+        # ... or keeps a keyring.old already there, as the run's own keyring step does.
+        ({"rekeyed": True}, ("keyring", "keyring.next", "keyring.old"),
+         {"keyring": "keyring.next", "keyring.old": "keyring.old"}),
+        # Its keyring in place: a keyring.next beside it is not what its database is under.
+        ({"rekeyed": True, "keyring": True}, ("keyring", "keyring.next"),
+         {"keyring": "keyring", "keyring.next": "keyring.next"}),
+        # No keyring.next to take: nothing moves.
+        ({"rekeyed": True}, ("keyring",), {"keyring": "keyring"}),
+        # A journal whose steps are no record is no run pending.
+        (["rekeyed"], ("keyring", "keyring.next"),
+         {"keyring": "keyring", "keyring.next": "keyring.next"}),
+    ],
+    ids=["takes-next", "keeps-old", "keyring-in-place", "no-next", "not-a-journal"],
+)  # fmt: skip
+def test_a_folder_set_aside_takes_keyring_next_only_while_its_database_is_under_it_alone(
+    tmp_path, steps, files, after
+):
+    """S15.6.8, S15.7.2 (#844): what a restore sets aside takes the pending run's
+    `keyring.next` as its keyring only when the run had re-keyed the database and not yet put
+    that keyring in place. Each file here holds its own name, so where it went shows."""
+    aside = tmp_path / "before-restore-20261001-000000"
+    aside.mkdir()
+    for name in files:
+        (aside / name).write_text(name)
+    (aside / "reencrypt.json").write_text(json.dumps({"steps": steps}))
+    maintenance._keyring_its_database_is_under(aside)
+    held = {p.name: p.read_text() for p in aside.iterdir() if p.name != "reencrypt.json"}
+    assert held == after
+
+
+def test_opening_the_store_moves_the_progress_it_is_given_through_a_pending_run(
+    keyed_config, master_key, migrated
+):
+    """S15.7.2: the store's opening carries a pending re-encryption to its end through the
+    progress the locked screen follows: here a run stopped after its last step, which only
+    finishes (no copies to go through)."""
+    from moolakata.store import reencrypt as journaled
+
+    shutil.copy2(migrated[0] / keyed_config.db_path.name, keyed_config.db_path)
+    ring = master.read_keyring(keyed_config.keyring_path)
+    master.write_keyring(keyed_config.data_dir / journaled.OLD, ring)
+    done = {"backup": None, "next": ring.data_key_id, "rekeyed": True, "secrets": []}
+    _journal(keyed_config, {**done, "receipts": [], "keyring": True})
+    progress = journaled.Progress()
+    maintenance.open_store(keyed_config, master_key, progress=progress).db.dispose()
+    assert progress.as_dict() == {"stage": "done", "done": 0, "total": 0}
+    assert not (keyed_config.data_dir / journaled.JOURNAL).exists()
+
+
 def test_a_copy_whose_database_opens_under_neither_key_is_left_and_the_run_goes_on(
     store, keyed_config, master_key
 ):
@@ -1561,6 +1694,24 @@ def test_a_run_whose_keyring_is_in_place_but_lost_its_old_one_names_the_backup(
     )
 
 
+def test_a_journal_whose_keyring_step_is_done_needs_keyring_old_whatever_key_it_names(
+    keyed_config, master_key
+):
+    """S15.7.2: a journal that says its keyring was put in place needs `keyring.old` to go on,
+    though the data key it names as the new one is not the keyring's: the step done is
+    enough, beside the keyring's own key (a second guard)."""
+    from moolakata.store import reencrypt as journaled
+
+    _journal(keyed_config, {"backup": "moolakata-20261001-000000", "next": "dk-another",
+                            "keyring": True})  # fmt: skip
+    with pytest.raises(RefuseStart) as e:
+        journaled.run(keyed_config, master_key)
+    assert str(e.value) == (
+        f"{keyed_config.keyring_path} holds the re-encryption's new data key but keyring.old "
+        "is missing: set reencrypt.json aside and restore the backup moolakata-20261001-000000"
+    )
+
+
 def test_a_reencryption_on_the_host_is_refused_in_full_while_the_server_runs(
     keyed_config, master_key
 ):
@@ -1806,6 +1957,32 @@ def test_every_stamp_one_save_writes_is_the_saves_one_moment(db, monkeypatch):
         s.flush()
         assert later.updatedAt > moment
     assert clock.now() < clock.now()  # outside a save, each reading is its own
+
+
+def test_a_row_written_twice_in_one_save_is_stamped_in_its_one_moment(db, monkeypatch):
+    """schema.md §2 (#841 item 1, #900): a row a save makes and writes again, and a row an
+    earlier save made that this one writes twice, each carry this save's one moment, under a
+    clock a microsecond on at each reading."""
+    from moolakata import clock
+    from moolakata.store.entities.users import User
+
+    t0 = dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC)
+    ticks = iter(t0 + dt.timedelta(microseconds=i) for i in range(10**6))
+    monkeypatch.setattr(clock, "_read", lambda: next(ticks))
+    with db.tx(unscoped="test") as s:
+        old = new_user(s, "bart").id
+    with db.tx(unscoped="test") as s:
+        moment = clock.now()
+        jane = new_user(s)
+        s.flush()
+        bart = s.get(User, old)
+        for name in ("Jane Doe", "Jane Q. Doe"):
+            jane.displayName = bart.displayName = name
+            s.flush()
+        ids_ = (jane.id, old)
+    with db.read(unscoped="test") as s:
+        stamps = [(s.get(User, i).createdAt, s.get(User, i).updatedAt) for i in ids_]
+    assert stamps == [(moment, moment), (t0, moment)]
 
 
 def test_a_session_that_names_neither_a_user_nor_why_is_refused_at_its_opening(db):

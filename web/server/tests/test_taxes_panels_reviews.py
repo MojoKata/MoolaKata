@@ -247,6 +247,24 @@ def test_each_loss_sale_near_a_cover_is_a_review_of_its_own():
     ]
 
 
+def test_of_two_covers_as_near_a_loss_its_review_names_the_earlier():
+    """S3.8.5.5: of two covers as near a loss sale, one before it and one after, its review
+    names the earlier; of two on one day, the one made first, whatever order they came in."""
+    made = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+
+    def cover(day: int, n: int, qty: int):
+        t = SimpleNamespace(instrumentId="XYZ", date=d(2026, 8, day), id=f"Txn_{n}",
+                            createdAt=made + dt.timedelta(minutes=n))  # fmt: skip
+        return (A2, t, D(qty))
+
+    def named(*covers) -> list:
+        got = panels._cover_reviews([closed(short=False)], list(covers), XYZ)
+        return [(w.replacedOn, w.replacementQty) for w in got]
+
+    assert named(cover(30, 1, 7), cover(20, 2, 3)) == [(d(2026, 8, 20), D(3))]
+    assert named(cover(20, 2, 7), cover(20, 1, 3)) == [(d(2026, 8, 20), D(3))]
+
+
 def test_the_days_a_marriage_began_in_the_year_are_the_two_users_own(db):  # noqa: F811
     """S3.8, S10.10.4: the days in a year a marriage between two users began, the year's first
     and last days included, are tried for whether they were married that year; a marriage of

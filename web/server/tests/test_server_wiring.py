@@ -72,6 +72,20 @@ def test_a_request_may_carry_a_file_of_the_largest_size_settings_allow(server):
     assert server.upload_cap() > 7 * MB
 
 
+def test_an_uploads_cap_counts_its_megabytes_of_1024_kilobytes(server):
+    """S13.7.6, S16.8: a size Settings give in MB is 1,048,576 bytes to the MB, as the
+    refusal's words count it ("larger than 4 MB"): each cap is the file's size and the form's
+    room in whole megabytes, a byte more refused."""
+    from moolakata import settings
+    from moolakata.app import FORM_MB
+
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "importMaxMb", 3, SYSTEM)
+        settings.put(s, "receiptMaxMb", 5, SYSTEM)
+    assert server.import_cap() == (3 + FORM_MB) * MB
+    assert server.upload_cap() == (5 + FORM_MB) * MB
+
+
 def test_an_uploads_session_is_its_users_while_it_lasts(server):
     """S13.7.6: an upload's session is read from its cookie before its body: the signed-in
     user's while the session lasts, nobody's once it has gone idle or for a token that is

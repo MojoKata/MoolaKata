@@ -145,3 +145,16 @@ def test_a_tag_deleted_takes_itself_off_its_live_items_at_its_own_instant(world,
     assert (links[b, work.id].deletedAt, links[b, work.id].deletedById) == (earlier, john)
     assert not links[a, coffee.id].deleted
     assert tags.of(s, "transaction", jane, [a, b]) == {a: [coffee]}
+
+
+def test_a_deleted_tag_is_on_no_item_even_where_its_link_was_left_live(world):
+    """S2.6: a deleted tag is on nothing. Deleting one takes its links off too; a link left
+    live all the same (a row made by hand) still shows no deleted tag."""
+    s, jane, _, a, _ = world
+    work, coffee = tags.make(s, jane, "work"), tags.make(s, jane, "coffee")
+    for tag in (work, coffee):
+        tags.add_on(s, "transaction", a, tag.id)
+    s.flush()
+    work.mark_deleted(jane)
+    s.flush()
+    assert tags.of(s, "transaction", jane, [a]) == {a: [coffee]}
