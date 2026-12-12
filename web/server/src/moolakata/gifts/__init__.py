@@ -130,7 +130,7 @@ def _in_order(s: Session, gp: GiftPlan, person_ids: list[str]) -> list[str]:
     rows = s.execute(scoping.unscoped(q, "the order a gift plan names its people in")).all()
     couple = gp.occasion == "wedding"
     key = {r.id: ((r.sex != "male") if couple else False, r.name, r.id) for r in rows}
-    return sorted(person_ids, key=lambda p: key.get(p, (True, "", p)))
+    return sorted(person_ids, key=lambda p: key[p])  # every receiver is a Person row
 
 
 def _plans(s: Session, rows: list[tuple[GiftPlan, access.Perms]]) -> list[Plan]:
@@ -251,7 +251,7 @@ def occasion_label(gp: GiftPlan) -> str:
     if gp.occasion == "holiday":
         return holidays.label(gp.holiday)
     if gp.occasion == "custom":
-        return gp.name or ""
+        return gp.name  # required at Save (S7.7.1)
     return {"birthday": "Birthday", "wedding": "Wedding anniversary"}[gp.occasion]
 
 
@@ -381,7 +381,7 @@ def direct_label(g: Gift) -> str:
     if g.occasion == "wedding":
         return "Wedding anniversary"
     if g.occasion == "custom":
-        return g.occasionName or ""
+        return g.occasionName  # required at Save (S7.8.1)
     key = g.occasion.partition(":")[2]
     return holidays.label(key) if key in holidays.HOLIDAYS else "An occasion"
 

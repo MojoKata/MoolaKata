@@ -542,7 +542,7 @@ def list_gifts(
 
 
 def _gift_for(s, c: Caller, gift_id: str) -> GiftOut:
-    found = gifts_view(s, c) if gift_id else []
+    found = gifts_view(s, c)
     return next(x for x in found if x.id == gift_id)
 
 
@@ -1425,7 +1425,8 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     return {
         "planId": body.planId or None,
         "occasion": None if body.planId else (body.occasion or None),
-        "occasionName": (body.occasionName or "").strip() if custom else None,
+        # A custom occasion's name is refused blank above (occasion-invalid).
+        "occasionName": body.occasionName.strip() if custom else None,
         "occasionYear": body.occasionYear,
         "description": desc,
         "status": body.status,
@@ -1591,7 +1592,7 @@ def _gift_update(ctx, g: Gift, body: GiftRecord) -> None:
     names = gifts.named(s, set(was["people"]) | set(now["people"]))
     for d in (was, now):
         d["people"] = [names[p].name for p in d["people"] if p in names]
-    said = changes(was, now, {k: v for k, v in GIFT_WORDS.items() if k != "planId"}, AMOUNTS)
+    said = changes(was, now, GIFT_WORDS, AMOUNTS)
     old = s.get(GiftPlan, before_plan) if before_plan else None
     new = s.get(GiftPlan, g.planId) if g.planId else None
     if before_plan != g.planId:
