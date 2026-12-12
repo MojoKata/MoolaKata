@@ -633,10 +633,6 @@ def test_a_connections_name_is_taken_only_by_its_owners_live_connection(server, 
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "label-taken", r.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an ended pairing's removed Connection still holds its name (#893)",
-)
 def test_a_connection_named_as_one_an_unpair_ended_can_be_made(server, admin, client, paired):
     """S18.4.4, S18.6: Unpair stops every Connection, which then is listed nowhere; once a
     connector is paired again, its owner makes a Connection of the same name as one it ended,

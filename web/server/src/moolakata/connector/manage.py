@@ -136,8 +136,8 @@ def pair_code(srv, by: str) -> tuple[Connector, str]:
 
 
 def _end(s, row: Connector, by: str, reason: str, via: str | None = None) -> None:
-    """Unpair (S18.4.4), or a replaced pairing: every Connection stops and every account's sync
-    turns off."""
+    """Unpair (S18.4.4), or a replaced pairing: every Connection is removed, as Remove removes
+    one (S18.6.4), so its name is free for a new one, and every account's sync turns off."""
     row.state = "ended"
     row.endedAt = clock.now()
     row.endedById = by
@@ -156,6 +156,7 @@ def _end(s, row: Connector, by: str, reason: str, via: str | None = None) -> Non
         for a in s.scalars(ordered(select(Account).where(Account.connectionId == c.id), "default")):
             a.connectionId = None
             a.syncAccount = None
+        c.mark_deleted(by)
     activity.record(s, f"connector.{reason}", actor=by, via=via, for_admins=True)
 
 

@@ -55,7 +55,7 @@ export function ConnectorSection() {
   const rec = fd.rec;
   const unpair = useSubmit(async () => {
     await withReauth(() => api.post('/settings/connector/unpair'));
-    toast('Unpaired: every Connection stopped and every sync is off');
+    toast('Unpaired: every Connection removed and every sync is off');
     res.reload();
   });
   if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;

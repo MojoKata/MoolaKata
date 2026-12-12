@@ -147,7 +147,7 @@ def test_unpair_asks_first_then_stops_every_connection(page):
     page.locator(CARD).get_by_role("button", name="Unpair…").click()
     ask.get_by_role("button", name="Yes").click()
     expect(
-        page.locator('.toast:has-text("Unpaired: every Connection stopped and every sync is off")')
+        page.locator('.toast:has-text("Unpaired: every Connection removed and every sync is off")')
     ).to_be_visible()
     assert len(sent) == 1
     page.unroute("**/ui/api/settings/connector/*")

@@ -237,8 +237,8 @@ ask it for anything. People give it its words on **its page**, which it serves i
       connector is paired with a server at a time: pairing another replaces it, as Unpair
       would (S18.4.4).
    4. **Unpair** (Settings › Connector) ends the paired connector and withdraws a pairing code
-      still waiting, refuses its keys from then on, stops every Connection, and turns every
-      account's sync off. MoolaKata answers the connector's next call with a signed
+      still waiting, refuses its keys from then on, removes every Connection as Remove does
+      (S18.6.4), and turns every account's sync off. MoolaKata answers the connector's next call with a signed
       `not-paired`, at which the connector forgets the pairing and deletes the credentials it
       held for that server and its action and sealing keys. A locked vault can't be changed:
       the connector leaves a mark beside it, and its next unlock deletes them.
@@ -295,7 +295,9 @@ ask it for anything. People give it its words on **its page**, which it serves i
       only once that owner turns its sync on for their own account.
    4. **Profile › Connections** lists a user's own, with their state and accounts, **Sign
       in again**, **Change credentials** and **Remove**; removing one turns its accounts'
-      sync off and the connector deletes its credentials. The credentials dialog of an OFX
+      sync off and the connector deletes its credentials. An Unpair, or a pairing that replaces
+      one, removes every Connection so (S18.4.4); a removed Connection's name is free for a new
+      one. The credentials dialog of an OFX
       Connection shows its server address, which its owner may change there when the
       institution moves its server: the new address is saved first, with the password again,
       and the credentials typed then are sealed for its host (S18.7.3). **Settings ›
