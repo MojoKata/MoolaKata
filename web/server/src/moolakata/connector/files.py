@@ -68,7 +68,9 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     if len(data) > limit:
         # Settings › Imports' size, the one statements are held to (S16.8, protocol §7).
         raise Refused("too-large", f"Files are up to {limit // (1024 * 1024)} MB.")
-    name = str(meta.get("fileName") or "file")[:200]
+    # Cut where it is stored: an import's name by the import (`apply_import`), a receipt's by
+    # the receipt.
+    name = str(meta.get("fileName") or "file")
     want = meta.get("sha256")
     if isinstance(want, str) and want != hashlib.sha256(data).hexdigest():
         raise Refused("file-refused", "The file's hash isn't the one its meta names.")
@@ -172,7 +174,7 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
                 accountId=a.id,
                 userId=c.ownerId,
                 format="kept",
-                fileName=name,
+                fileName=name[:200],  # the import's name, cut as `apply_import` cuts it
                 fileHash=digest,
                 coveredFrom=start,
                 coveredTo=end,
