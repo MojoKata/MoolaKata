@@ -1959,6 +1959,32 @@ def test_every_stamp_one_save_writes_is_the_saves_one_moment(db, monkeypatch):
     assert clock.now() < clock.now()  # outside a save, each reading is its own
 
 
+def test_a_row_written_twice_in_one_save_is_stamped_in_its_one_moment(db, monkeypatch):
+    """schema.md §2 (#841 item 1, #900): a row a save makes and writes again, and a row an
+    earlier save made that this one writes twice, each carry this save's one moment, under a
+    clock a microsecond on at each reading."""
+    from moolakata import clock
+    from moolakata.store.entities.users import User
+
+    t0 = dt.datetime(2026, 10, 1, 12, tzinfo=dt.UTC)
+    ticks = iter(t0 + dt.timedelta(microseconds=i) for i in range(10**6))
+    monkeypatch.setattr(clock, "_read", lambda: next(ticks))
+    with db.tx(unscoped="test") as s:
+        old = new_user(s, "bart").id
+    with db.tx(unscoped="test") as s:
+        moment = clock.now()
+        jane = new_user(s)
+        s.flush()
+        bart = s.get(User, old)
+        for name in ("Jane Doe", "Jane Q. Doe"):
+            jane.displayName = bart.displayName = name
+            s.flush()
+        ids_ = (jane.id, old)
+    with db.read(unscoped="test") as s:
+        stamps = [(s.get(User, i).createdAt, s.get(User, i).updatedAt) for i in ids_]
+    assert stamps == [(moment, moment), (t0, moment)]
+
+
 def test_a_session_that_names_neither_a_user_nor_why_is_refused_at_its_opening(db):
     """schema.md §7.6 (#849): every session names its user or why it reads as the server, a
     write too, though a table checked only on read (an Activity entry, §7.7) would take its

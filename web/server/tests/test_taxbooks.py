@@ -947,23 +947,19 @@ def test_a_new_book_is_made_in_the_moment_its_filers_are(server, couple, monkeyp
     assert {k: at[k] for k in kinds} == dict.fromkeys(kinds, at["filer"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a new book's updatedAt is a later reading of the clock than its "
-    "createdAt in the one save: its copy from last year, made in the same save, writes the "
-    "book again (copyPending), and that write's stamp reads the clock afresh",
-)
 def test_a_new_book_is_made_and_stamped_in_one_moment(server, couple, monkeypatch):
     # One save, one instant (#841 item 1): a book made afresh is made and stamped in the
-    # save's one moment, its filer's row with it.
+    # save's one moment, its filer's row with it, though the save writes the book again. The
+    # clock ticks beneath the save's moment (`clock.one_moment`), as a real one does.
     from sqlalchemy import select
 
     from moolakata.store.entities.taxes import TaxBook, TaxBookFiler
 
     jane, _, a_id, _ = couple
-    _ticking(monkeypatch)
+    ticks = iter(T0 + dt.timedelta(hours=1, microseconds=i) for i in range(10**6))
+    clock.fix(None)  # the fixture's fixed clock released, so the ticks are read
+    monkeypatch.setattr(clock, "_read", lambda: next(ticks))
     b = book(jane, 2026, [a_id])
-    monkeypatch.setattr(clock, "now", lambda: T0)
     with server.db.read(unscoped="test: the new book") as s:
         new = s.get(TaxBook, b["id"])
         filer = s.scalars(select(TaxBookFiler).where(TaxBookFiler.bookId == b["id"])).one()
