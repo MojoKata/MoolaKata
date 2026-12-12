@@ -586,11 +586,6 @@ def test_a_linked_reader_changes_neither_a_plan_nor_its_budgets(doe):
             assert e.value.status == 404
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: Activity names a giver the saver no longer sees (inactive) as "
-    "'someone', though an entry names whoever the plan named (R3.14, S7.8.8)",
-)
 def test_a_giver_taken_off_after_they_went_inactive_is_named_in_activity(doe):
     """R3.14, S7.8.8: John, inactive since, is taken off the givers; the entry names him."""
     from test_gift_edges import texts
@@ -603,6 +598,23 @@ def test_a_giver_taken_off_after_they_went_inactive_is_named_in_activity(doe):
     saved(change(doe.jane, "GfPln", read(doe.jane, p["id"]), givers=[doe.jane_id]))
     assert texts(doe.jane, plan=p["id"])[0] == (
         "Jane changed the givers from Jane, John to Jane of the gift plan Lisa Doe's birthday"
+    )
+
+
+def test_a_giver_group_taken_off_after_it_went_inactive_is_named_in_activity(doe, admin_client):
+    """R3.14, S7.8.8: Cousins, inactive since, which Jane's own session no longer reads, is
+    taken off the plan's giver groups; the entry names it."""
+    from test_gift_edges import texts
+
+    from moolakata.store.entities.users import Group
+
+    cousins = make(admin_client, "Group", name="Cousins", memberIds=[doe.jane_id]).json()["id"]
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id], giverGroups=[cousins])
+    with doe.server.db.tx(unscoped="test: Cousins goes") as s:
+        s.get(Group, cousins).active = False
+    saved(change(doe.jane, "GfPln", read(doe.jane, p["id"]), giverGroups=[]))
+    assert texts(doe.jane, plan=p["id"])[0] == (
+        "Jane changed the giver groups from Cousins to none of the gift plan Lisa Doe's birthday"
     )
 
 

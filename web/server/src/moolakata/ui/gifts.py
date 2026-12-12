@@ -1103,8 +1103,15 @@ def _named_sets(s, values: dict) -> dict:
     """A plan's sets by name, as Activity names them (S7.8.8): read as the server, since an
     entry names whoever the plan named."""
     out = dict(values)
-    users = {u.id: u.displayName for u in s.scalars(ordered(select(User), "default"))}
-    groups = {g.id: g.name for g in s.scalars(ordered(select(Group), "default"))}
+    # Inactive users and groups too, whom the saver's own session no longer reads (R3.14).
+    users = {
+        r.id: r.displayName
+        for r in s.execute(scoping.unscoped(select(User.id, User.displayName), "plan's users"))
+    }
+    groups = {
+        r.id: r.name
+        for r in s.execute(scoping.unscoped(select(Group.id, Group.name), "plan's groups"))
+    }
     whom = gifts.named(s, values.get("receivers") or [])
     for f, names in (
         ("receivers", {k: v.name for k, v in whom.items()}),
@@ -1112,7 +1119,7 @@ def _named_sets(s, values: dict) -> dict:
         ("readers", users),
         ("giverGroups", groups),
     ):
-        out[f] = sorted(names.get(i, "someone") for i in values.get(f) or [])
+        out[f] = sorted(names[i] for i in values.get(f) or [])
     return out
 
 
