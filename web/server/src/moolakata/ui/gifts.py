@@ -15,6 +15,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, gifts, people, receipts, webaddress
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
+from ..people import owners
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.education import (
@@ -476,7 +477,6 @@ def _gift_out(
     perms = access.perms(s, Gift, g.id, c.id)
     whom = gifts.named(s, ps)
     x = plans.get(g.planId) if g.planId else None
-    maker = s.get(User, g.ownerId)
     return GiftOut(
         id=g.id,
         planId=g.planId,
@@ -497,7 +497,7 @@ def _gift_out(
         thankYou=g.thankYou,
         receivers=got,
         madeBy=g.ownerId,
-        madeByName=maker.displayName if maker else "",
+        madeByName=owners.name(s, g.ownerId),  # inactive since too (R3.14)
         documents=[
             receipt_row(s, r, receipts.perms_for(s, c.id, r) or access.READ, c.id)
             for r in receipts.of_item(s, g.id, "gift")
@@ -1402,12 +1402,10 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     refuse_all(e)
     # Moving it: only its maker takes it out of its plan (S7.8.1).
     if g is not None and g.planId and body.planId != g.planId and g.ownerId != c.id:
-        maker = s.get(User, g.ownerId)
         raise refuse(
             "planId",
             "maker-only",
-            f"Only {maker.displayName if maker else 'its maker'}, who made it, takes it out of "
-            "its plan.",
+            f"Only {owners.name(s, g.ownerId)}, who made it, takes it out of its plan.",
             403,
         )
     # Direct gifts' people: someone the caller sees, or one the gift already names (R3.14).

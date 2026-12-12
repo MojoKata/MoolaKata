@@ -197,6 +197,23 @@ def test_only_its_maker_takes_a_gift_out_of_its_plan(doe):
     assert gifts_of(doe.john) == [] and gifts_of(doe.jane) == ["Red kite"]
 
 
+def test_a_gift_names_its_maker_gone_inactive_since(doe):
+    """R3.14, S7.8.1: Jane, inactive since, made the gift in the plan; John, a giver, still
+    reads her as its maker, and is told she alone takes it out of its plan."""
+    from moolakata.store.entities.users import User
+
+    p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    g = gift(doe.jane, planId=p["id"], people=[doe.lisa], description="Kite")
+    with doe.server.db.tx(unscoped="test: Jane goes") as s:
+        s.get(User, doe.jane_id).active = False
+    seen = next(x for x in doe.john.get("/ui/api/gifts").json()["items"] if x["id"] == g["id"])
+    r = change(doe.john, "Gift", seen, planId=None)
+    assert (seen["madeByName"], r.json()["errors"][0]["message"]) == (
+        "Jane",
+        "Only Jane, who made it, takes it out of its plan.",
+    )
+
+
 def test_a_giver_who_leaves_a_plan_loses_its_gifts_their_own_too_once_asked(doe):
     """S7.8.5: access follows the plan: leaving it, John no longer sees its gifts, his own
     among them; leaving asks first, naming his; one he took out of the plan first stays his,
