@@ -823,6 +823,7 @@ def test_a_refusal_at_a_child_names_the_first_one_made(people):
     admin = people["admin"]
     shed, barn = new(admin, "Shed"), new(admin, "Barn")
     oat = new(admin, "Oat", parentId=shed["id"])
+    clock.fix(T1)  # made later, so the order made is the clock's, not two ids' of one instant
     hay = new(admin, "Hay", parentId=shed["id"])
     for name in ("Hay", "Oat"):
         new(admin, name, parentId=barn["id"])
