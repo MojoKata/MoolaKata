@@ -15,7 +15,6 @@ ZERO = Decimal(0)
 def held_on(ledger, day: dt.date) -> dict[str, tuple[Decimal, Decimal | None]]:
     """Each instrument's quantity and remaining basis at the end of a day."""
     rp = lots.replay(
-        ledger.account.lotMethod,
         [t for t in ledger.transactions if t.date <= day],
         [x for x in ledger.lots if x.acquiredOn <= day],
         ledger.picks,

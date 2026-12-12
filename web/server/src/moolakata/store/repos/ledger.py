@@ -70,7 +70,6 @@ class Ledger:
         trades, lots and snapshots up to it, the wash sales whose loss sale had happened."""
         if day is None:
             return lots.replay(
-                self.account.lotMethod,
                 self.transactions,
                 self.lots,
                 self.picks,
@@ -84,7 +83,6 @@ class Ledger:
         txns = [t for t in self.transactions if t.date <= day]
         used = {t.id for t in txns}
         return lots.replay(
-            self.account.lotMethod,
             txns,
             [x for x in self.lots if x.transactionId in used],
             [p for p in self.picks if p.saleId in used],

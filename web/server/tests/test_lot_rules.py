@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from decimal import Decimal as D
 
 import pytest
-from test_ledger import Lot, Pick, Snap, Txn, replay
+from test_ledger import Lot, Pick, Snap, Txn, bought, replay
 
 from moolakata.ledger import lots
 
@@ -85,6 +85,25 @@ def test_a_lot_method_not_known_is_refused_not_taken_for_first_in():
     sale = Txn(d(2025, 3, 1), "sell", D(90), "VTI", D(-3))
     with pytest.raises(ValueError, match="lot method 'zzz'"):
         replay("zzz", [sale], three_lots(), [], [])
+
+
+@pytest.mark.parametrize("kind", ["sell", "transfer-out", "merger"])
+def test_a_sale_recording_no_lot_method_is_a_data_fault_never_guessed(kind):
+    """S2.3, R3.11 (owner, Dec 12): a sale, a move out and an all-cash merger each sell by the
+    method recorded on them when saved; one recording none is refused loudly, never given
+    another's."""
+    made = three_lots()
+    t = Txn(d(2025, 3, 1), kind, D(0) if kind == "transfer-out" else D(90), "VTI", D(-3))
+    with pytest.raises(ValueError, match=f"{kind} {t.id} on 2025-03-01 records no lot method"):
+        lots.replay([*bought(made), t], made, [], [])
+
+
+def test_an_all_cash_merger_sells_every_lot_by_the_method_recorded_on_it():
+    """S2.3: highest cost first, as the merger's row records, whatever the lots' order."""
+    made = three_lots()
+    merger = Txn(d(2025, 3, 1), "merger", D(120), "VTI", D(-6), lotMethod="hifo")
+    r = lots.replay([*bought(made), merger], made, [], [])
+    assert [(x[0], x[4]) for x in sold(r)] == [("L2", "hifo"), ("L3", "hifo"), ("L1", "hifo")]
 
 
 def test_picked_lots_make_a_sale_specific_whatever_the_method():

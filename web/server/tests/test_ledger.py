@@ -3,7 +3,7 @@
 import ast
 import datetime as dt
 import itertools
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal as D
 from pathlib import Path
 from types import SimpleNamespace
@@ -66,8 +66,16 @@ def bought(made: list) -> list:
 
 
 def replay(method, txns, made, *rest, **kw):
-    """lots.replay with each lot given without its buy given one first."""
-    return lots.replay(method, [*bought(made), *txns], made, *rest, **kw)
+    """lots.replay with each lot given without its buy given one first, and each sale, move out
+    or merger that names no lot method given the account's `method`, as a save records it on
+    the row (S2.3)."""
+    stamped = [
+        replace(t, lotMethod=method)
+        if t.lotMethod is None and t.kind in ("sell", "transfer-out", *lots.CORPORATE)
+        else t
+        for t in txns
+    ]
+    return lots.replay([*bought(made), *stamped], made, *rest, **kw)
 
 
 @dataclass

@@ -186,7 +186,6 @@ AVERAGED = ("mutual-fund", "money-market", "crypto")
 
 
 def replay(
-    account_method: str,
     transactions: list,
     lots: list,
     picks: list,
@@ -273,7 +272,6 @@ def replay(
             _transaction(
                 out,
                 obj,
-                account_method,
                 lots_by_txn.get(obj.id, []),
                 picks_by_sale.get(obj.id, []),
                 averaged,
@@ -365,8 +363,19 @@ def _disallow(out: Replay, washes) -> None:
             given += part
 
 
+def _method(t, averaged: frozenset) -> str:
+    """The lot method a sale was made under (S2.3), recorded on it when it was saved, the
+    account's then: average cost only for funds and coins, a share's going first in. One that
+    records none is a data fault, refused, never guessed (R3.11)."""
+    if t.lotMethod is None:
+        raise ValueError(f"{t.kind} {t.id} on {t.date} records no lot method")
+    if t.lotMethod == "average" and t.instrumentId not in averaged:
+        return "fifo"
+    return t.lotMethod
+
+
 def _transaction(
-    out: Replay, t, account_method: str, made: list, picks: list, averaged: frozenset = frozenset()
+    out: Replay, t, made: list, picks: list, averaged: frozenset = frozenset()
 ) -> None:
     if not t.instrumentId:
         return
@@ -377,11 +386,7 @@ def _transaction(
         _adjust(out, t)
         return
     if t.kind in CORPORATE:
-        # An all-cash merger sells by the method the account had, average cost included (S2.3).
-        method = t.lotMethod or account_method
-        if method == "average" and t.instrumentId not in averaged:
-            method = "fifo"  # average cost is for funds and coins; a share goes first in (S2.3)
-        _corporate(out, t, method)
+        _corporate(out, t, averaged)
         return
     if t.kind in ("buy", "reinvest", "transfer-in", "reward"):
         if made:
@@ -417,9 +422,7 @@ def _transaction(
         if not qty:
             return
         # Lots picked make the sale specific identification, whatever the method (S2.3).
-        method = "specific" if picks else (t.lotMethod or account_method)
-        if method == "average" and t.instrumentId not in averaged:
-            method = "fifo"  # average cost is for funds and coins; a share goes first in (S2.3)
+        method = "specific" if picks else _method(t, averaged)
         proceeds = (
             t.amount + (getattr(t, "proceedsAdjustment", None) or ZERO)
             if t.kind == "sell"
@@ -484,7 +487,7 @@ ONE_LOT = ("buy", "reinvest", "reward")
 CORPORATE = ("symbol-change", "spin-off", "merger")
 
 
-def _corporate(out: Replay, t, method: str) -> None:
+def _corporate(out: Replay, t, averaged: frozenset) -> None:
     """A symbol change carries the lots whole; a spin-off moves the share of each lot's basis
     the old leg names (its splitRatio) to new shares, the parent's kept; a merger carries the
     lots to the acquirer at its ratio, any cash it paid (the old leg's amount) a gain only as
@@ -509,11 +512,12 @@ def _corporate(out: Replay, t, method: str) -> None:
             out.carried[t.id] = moved
             return
         if t.kind == "merger" and t.id not in out.paired:
-            # A merger paid all in cash: a sale of every lot, or for an account short the
-            # shares, their cover at the cash, its gain short-term (S3.4).
+            # A merger paid all in cash: a sale of every lot by the method recorded on it (the
+            # account's when it was made), or for an account short the shares, their cover at
+            # the cash, its gain short-term (S2.3, S3.4).
             qty = sum((x.quantity for x in held), ZERO)
             if qty > 0:
-                _consume(out, t, qty, method, t.amount, realize=True)
+                _consume(out, t, qty, _method(t, averaged), t.amount, realize=True)
             elif qty < 0:
                 _cover(out, t, -qty, t.amount, short=True)
             return

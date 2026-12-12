@@ -3,6 +3,7 @@ day's end, and each statement row against it, with a hint when the statement's o
 account for a difference."""
 
 import datetime as dt
+from dataclasses import replace
 from decimal import Decimal as D
 from types import SimpleNamespace as NS
 
@@ -10,6 +11,7 @@ from test_ledger import Lot, Snap, Txn, buy
 from test_lot_edges import W
 
 from moolakata.ledger import holdingcheck as hc
+from moolakata.ledger import lots
 
 d = dt.date
 D1, D2, D3 = d(2026, 3, 2), d(2026, 3, 9), d(2026, 3, 16)
@@ -17,7 +19,14 @@ D1, D2, D3 = d(2026, 3, 2), d(2026, 3, 9), d(2026, 3, 16)
 
 def ledger(txns, made, *, washes=(), sale_at=None, snaps=(), method="fifo", type_="brokerage",
            averaged=frozenset(), cash=D(0)):  # fmt: skip
-    return NS(account=NS(lotMethod=method, type=type_), transactions=list(txns), lots=list(made),
+    # Each sale records the account's method, as a save does (S2.3).
+    txns = [
+        replace(t, lotMethod=method)
+        if t.lotMethod is None and t.kind in ("sell", "transfer-out", *lots.CORPORATE)
+        else t
+        for t in txns
+    ]
+    return NS(account=NS(lotMethod=method, type=type_), transactions=txns, lots=list(made),
               picks=[], snapshots=list(snaps), washes=list(washes), sale_at=sale_at or {},
               averaged=averaged, balance=lambda day: cash)  # fmt: skip
 

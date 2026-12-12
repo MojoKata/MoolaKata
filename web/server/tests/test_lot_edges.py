@@ -473,7 +473,7 @@ def test_a_lot_without_its_transaction_is_refused_naming_it():
     with pytest.raises(
         ValueError, match=r"^lot L9 has no transaction: every lot is made by one \(S2\.2\)$"
     ):
-        lots.replay("fifo", [], [lot], [], [])
+        lots.replay([], [lot], [], [])
 
 
 def test_a_new_leg_comes_before_its_days_snapshot_though_the_snapshot_was_read_first():

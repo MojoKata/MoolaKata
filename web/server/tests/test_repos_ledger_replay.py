@@ -164,17 +164,7 @@ def test_a_day_s_replay_opens_the_lots_a_paired_transfer_carried_in(unscoped):
     assert [(x.quantity, x.basis, x.acquiredOn) for x in rp.open] == [(D(10), D(1000), _day(-90))]
 
 
-def test_an_all_cash_merger_without_a_method_of_its_own_sells_by_the_accounts(unscoped):
-    """S2.3, S2.4: an all-cash merger sells by the method the account had, average cost
-    included. The merger's own row carries it when made (corporate.py), and the account's
-    stands in for a row without one, on any day's replay as on the whole account's. Two fund
-    lots bought at $10.00 and $20.00 a share: at average cost each sold share's basis is the
-    pool's $15.00, where first in would give $100.00 then $200.00."""
-    s, uid = unscoped
-    a = _account(s, uid, "Funds", method="average")
-    fund = ledger.instrument(s, "VFIAX", None, "mutual-fund")
-    _txn(s, a, _day(0), "buy", -100, fund, 10)
-    _txn(s, a, _day(1), "buy", -200, fund, 10)
+def _all_cash_merger(s, a, fund, method):
     s.add(
         Transaction(
             createdById=SYSTEM,
@@ -185,12 +175,41 @@ def test_an_all_cash_merger_without_a_method_of_its_own_sells_by_the_accounts(un
             amount=D(400),
             instrumentId=fund.id,
             quantity=D(20),
+            lotMethod=method,
         )
     )
     s.flush()
+
+
+def test_an_all_cash_merger_sells_by_the_method_recorded_on_it(unscoped):
+    """S2.3, S2.4: an all-cash merger sells by the method the account had when it was made,
+    average cost included, which its row carries (corporate.py), on any day's replay as on the
+    whole account's. Two fund lots bought at $10.00 and $20.00 a share: at average cost each
+    sold share's basis is the pool's $15.00, where first in would give $100.00 then $200.00."""
+    s, uid = unscoped
+    a = _account(s, uid, "Funds", method="fifo")
+    fund = ledger.instrument(s, "VFIAX", None, "mutual-fund")
+    _txn(s, a, _day(0), "buy", -100, fund, 10)
+    _txn(s, a, _day(1), "buy", -200, fund, 10)
+    _all_cash_merger(s, a, fund, "average")
     led = ledger.load(s, a)
     for rp in (led.replay(), led.replay(_day(5))):
         assert [(d.quantity, d.basis, d.method) for d in rp.disposals] == [
             (D(10), D(150), "average"),
             (D(10), D(150), "average"),
         ]
+
+
+def test_an_all_cash_merger_recording_no_method_is_a_data_fault_never_the_accounts(unscoped):
+    """S2.3, R3.11 (owner, Dec 12): a merger's row without the method it sells by is no row a
+    save makes; the replay refuses it loudly, on any day's as on the whole account's, never
+    taking the account's method for it."""
+    s, uid = unscoped
+    a = _account(s, uid, "Funds", method="average")
+    fund = ledger.instrument(s, "VFIAX", None, "mutual-fund")
+    _txn(s, a, _day(0), "buy", -100, fund, 10)
+    _all_cash_merger(s, a, fund, None)
+    led = ledger.load(s, a)
+    for day in (None, _day(5)):
+        with pytest.raises(ValueError, match=r"merger \S+ on \S+ records no lot method"):
+            led.replay(day)
