@@ -54,3 +54,29 @@ def test_an_import_that_added_nothing_still_updates_its_account(unscoped):
                      deletedById=SYSTEM if gone else None))  # fmt: skip
     s.flush()
     assert ledger.latest_activity(s, [a.id, only.id]) == {a.id: _at(12), only.id: _at(10)}
+
+
+def test_a_transaction_changed_after_the_newest_import_is_the_last_update(unscoped):
+    """S12.2.2: whichever is later: a transaction changed at 14:00, after the import at
+    12:00, is the account's last update."""
+    s, uid = unscoped
+    a = Account(id=ids.new_id("Acct"), ownerId=uid, name="A", type="checking")
+    s.add(a)
+    s.flush()
+    s.add(
+        Transaction(
+            createdById=SYSTEM,
+            id=ids.new_id("Txn"),
+            accountId=a.id,
+            date=DAY,
+            kind="deposit",
+            amount=D(1),
+            createdAt=_at(8),
+            updatedAt=_at(14),
+        )
+    )
+    s.add(Import(id=ids.new_id("Imprt"), accountId=a.id, userId=uid, format="ofx",
+                 fileName="f.ofx", fileHash="h", matched=1, createdAt=_at(12),
+                 updatedAt=_at(12)))  # fmt: skip
+    s.flush()
+    assert ledger.latest_activity(s, [a.id]) == {a.id: _at(14)}
