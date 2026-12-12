@@ -995,15 +995,18 @@ def test_a_sealed_file_streams_in_pieces_then_is_gone(tmp_path):
 
 def test_a_gifts_documents_stay_home_and_any_other_document_passes_as_it_is():
     """S11.5.1: without Include receipts each gift of a plan's list crosses with no documents,
-    whatever else it holds; a document that isn't such a list (a plan's row, a refusal's
-    stand-in) passes untouched."""
+    whatever else it holds; a row that has none (a plan's year) crosses as this server answers
+    it, gaining no key; a document that isn't such a list (a plan's row, a refusal's stand-in)
+    passes untouched."""
     from moolakata.links import serve
 
     page = {"items": [{"id": "G1", "documents": ["D1"]}, {"id": "G2"}], "total": 2}
     assert serve._without_documents(page) == {
-        "items": [{"id": "G1", "documents": []}, {"id": "G2", "documents": []}],
+        "items": [{"id": "G1", "documents": []}, {"id": "G2"}],
         "total": 2,
     }
+    years = {"items": [{"year": 2026, "budget": "100.00", "spent": "40.00"}], "total": 1}
+    assert serve._without_documents(years) == years
     assert serve._without_documents({"id": "P1"}) == {"id": "P1"}
     assert serve._without_documents([{"documents": ["D1"]}]) == [{"documents": ["D1"]}]
 

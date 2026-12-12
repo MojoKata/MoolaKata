@@ -320,9 +320,12 @@ def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, s
 
 def _without_documents(doc):
     """A gift's documents (their names, notes and links) stay home without Include receipts
-    (S11.5.1)."""
+    (S11.5.1); a row with none (a plan's year) crosses as it is."""
     if isinstance(doc, dict) and isinstance(doc.get("items"), list):
-        return {**doc, "items": [{**g, "documents": []} for g in doc["items"]]}
+        return {
+            **doc,
+            "items": [{**g, "documents": []} if "documents" in g else g for g in doc["items"]],
+        }
     return doc
 
 
