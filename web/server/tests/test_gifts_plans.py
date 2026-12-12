@@ -230,7 +230,7 @@ def _plan_refusals(**fields) -> list[tuple]:
         **{"occasion": "custom", "name": "Recital", "month": 5, "day": 2, **fields}
     )
     with pytest.raises(Problem) as e:
-        ui._plan_values(None, body)
+        ui._plan_values(body)
     return [(x.field, x.code, x.message) for x in e.value.errors]
 
 
@@ -272,7 +272,7 @@ def test_a_custom_plans_fields_take_each_bound(frozen, fields):
     from moolakata.ui import gifts as ui
 
     body = {"occasion": "custom", "name": "Recital", "month": 5, "day": 2, **fields}
-    assert ui._plan_values(None, ui.PlanRecord(**body)) == {
+    assert ui._plan_values(ui.PlanRecord(**body)) == {
         "occasion": "custom",
         "holiday": None,
         "name": body["name"],
@@ -283,6 +283,15 @@ def test_a_custom_plans_fields_take_each_bound(frozen, fields):
         "notes": None,
         "includeReceipts": False,
     }
+
+
+def test_another_occasions_holiday_left_blank_is_kept_as_none(frozen):
+    """R3.11: a draft holds another kind's fields blank, which isn't sending them, so a custom
+    plan sent with a blank holiday keeps none, as one sent without."""
+    from moolakata.ui import gifts as ui
+
+    body = ui.PlanRecord(occasion="custom", name="Recital", month=5, day=2, holiday="")
+    assert ui._plan_values(body)["holiday"] is None
 
 
 # ---- Its receivers, givers and readers, each refused at its field (S7.7.1, S7.7.5, S7.8.5) ----

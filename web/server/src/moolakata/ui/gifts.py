@@ -160,7 +160,7 @@ def _left_out(s, x: gifts.Plan) -> list[GroupLeftOut]:
     return out
 
 
-def plan_row(s, c: Caller, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> GiftPlanRow:
+def plan_row(s, x: gifts.Plan, budgets: list[GiftBudget], spent: Decimal) -> GiftPlanRow:
     today = clock.today()
     gp = x.plan
     whom = gifts.named(s, x.receivers or x.former)
@@ -224,7 +224,7 @@ def plans_view(s, c: Caller, plans: list[gifts.Plan] | None = None) -> list[Gift
     plans = gifts.visible_plans(s, c.id) if plans is None else plans
     budgets = gifts.budgets_of(s, [x.id for x in plans])
     spent = _spent_this_year(s, c, [x.id for x in plans])
-    rows = [plan_row(s, c, x, budgets[x.id], spent[x.id]) for x in plans]
+    rows = [plan_row(s, x, budgets[x.id], spent[x.id]) for x in plans]
     return sorted(rows, key=lambda r: (r.past, r.next.date if r.next else dt.date.max, r.title))
 
 
@@ -798,7 +798,7 @@ PLAN_WORDS = {
 }
 
 
-def _plan_values(s, body: PlanRecord) -> dict:
+def _plan_values(body: PlanRecord) -> dict:
     """A plan's own fields, each refused at itself (R3.11): its occasion's (S7.7.1), and its
     lead time."""
     e: list[FieldError] = []
@@ -830,9 +830,10 @@ def _plan_values(s, body: PlanRecord) -> dict:
         "occasion": kind,
         "holiday": body.holiday if kind == "holiday" else None,
         "name": name if kind == "custom" else None,
-        "month": body.month if kind == "custom" else None,
-        "day": body.day if kind == "custom" else None,
-        "year": body.year if kind == "custom" else None,
+        # Another kind's month, day and year are refused above, so None here.
+        "month": body.month,
+        "day": body.day,
+        "year": body.year,
         "leadDays": body.leadDays,
         "notes": body.notes or None,
         "includeReceipts": body.includeReceipts,
@@ -866,7 +867,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         )
     # A receiver taken away who has gifts here keeps them for others first (S7.7.1).
     if plan_id is not None:
-        gone = set(kept.get("receivers", [])) - set(rec)
+        gone = set(kept["receivers"]) - set(rec)
         held = gifts.people_of_gifts(
             s,
             list(
@@ -1026,7 +1027,7 @@ def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
     """A plan its maker gives in (S7.7.5): they are among its givers, directly or through a
     group they are in."""
     s, c = ctx.s, ctx.caller
-    values = _plan_values(s, body)
+    values = _plan_values(body)
     _plan_sets(ctx, body, {}, None)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
         raise refuse("givers", "giver-self", "Whoever makes a plan is one of its givers.")
@@ -1059,7 +1060,7 @@ def _plan_update(ctx, gp: GiftPlan, body: PlanRecord) -> None:
     plan before (S7.8.1)."""
     s, c = ctx.s, ctx.caller
     was = _plan_current(ctx, gp)
-    values = _plan_values(s, body)
+    values = _plan_values(body)
     _plan_sets(ctx, body, was, gp.id)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
         _ask_leaving(ctx, gp)
