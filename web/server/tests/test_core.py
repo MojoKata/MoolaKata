@@ -173,7 +173,7 @@ def test_a_run_whose_record_fails_still_ends_and_says_so_to_those_waiting(caplog
 
 def test_egress_guard():
     guard = net.Guard(
-        resolver=lambda h, p: {
+        resolver=lambda h: {
             "api.tiingo.com": ["203.0.113.5"],
             "evil.example": ["169.254.169.254"],
             "node.lan": ["127.0.0.1"],
@@ -509,7 +509,7 @@ def test_a_servers_own_certificate_is_pinned_by_its_key(tls_peer):
     port, fp = tls_peer
     lookups = []
 
-    def resolver(host, p):
+    def resolver(host):
         lookups.append(host)
         return ["127.0.0.1"]
 
@@ -536,7 +536,7 @@ def test_this_servers_own_certificate_is_read_through_the_guard(tls_peer):
     from moolakata import certs
 
     port, fp = tls_peer
-    guard = net.Guard(resolver=lambda host, p: ["127.0.0.1"])
+    guard = net.Guard(resolver=lambda host: ["127.0.0.1"])
     guard.allow(["127.0.0.1", "peer.lan"])
     with pytest.raises(certs.Unread):
         certs._probe(guard, f"https://127.0.0.1:{port}")

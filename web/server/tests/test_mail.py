@@ -61,7 +61,7 @@ def smtp(monkeypatch, server):
     # The mail server's name resolves on the LAN, and the guard connects to what it found.
     from moolakata import net
 
-    server.guard = net.Guard(resolver=lambda host, port: ["192.0.2.25"])
+    server.guard = net.Guard(resolver=lambda host: ["192.0.2.25"])
     server.guard.allow(["smtp.home.lan"], allowed_by_name={"smtp": ["smtp.home.lan"]})
     return FakeSmtp
 

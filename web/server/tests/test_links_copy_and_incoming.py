@@ -431,7 +431,7 @@ def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(
     from moolakata import net
     from moolakata.links import manage
 
-    server.guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])  # a LAN address
+    server.guard = net.Guard(resolver=lambda host: ["192.0.2.10"])  # a LAN address
     Wire().install(monkeypatch)  # a network on which no server answers
     code = manage.encode_code("https://far.test", "0" * 64, "secret")
     _refused(admin_client.post("/ui/api/settings/links/join", json={"code": code}), 502, None,

@@ -117,15 +117,3 @@ def test_lapsed_keys_are_swept_once_a_window_not_at_every_hit():
     now[0] = 1121.0  # a window since the last sweep: "second" and "third" go
     w.hit("fifth")
     assert len(w) == 2
-
-
-def test_a_cleared_key_counts_afresh_and_the_others_go_on():
-    """A key cleared is forgotten, its events with it, the others kept; one not held is no
-    error."""
-    w = Window(1, 60, clock=lambda: 0.0)
-    w.hit("a")
-    w.hit("b")
-    w.clear("a")
-    w.clear("never")
-    assert (w.count("a"), w.count("b"), len(w)) == (0, 1, 1)
-    assert w.hit("a") == 0.0

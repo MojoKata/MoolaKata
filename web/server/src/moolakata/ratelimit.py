@@ -71,10 +71,6 @@ class Window:
             self._trim(q, self._clock())
             return len(q)
 
-    def clear(self, key: str) -> None:
-        with self._lock:
-            self._seen.pop(key, None)
-
     def check(self, key: str, what: str) -> None:
         wait = self.hit(key)
         if wait:

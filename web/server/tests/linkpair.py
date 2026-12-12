@@ -28,7 +28,7 @@ def make_server(tmp_path, name: str) -> Server:
     master.create_keyring(cfg, key)
     srv = Server(config=cfg, store=open_store(cfg, key), ready=True)
     # The test names resolve to an address on a LAN, as a peer's does (S13.5).
-    srv.guard = net.Guard(resolver=lambda host, port: ["192.0.2.10"])
+    srv.guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
     with srv.db.tx(unscoped="test") as s:
         ensure_categories(s)
     return srv

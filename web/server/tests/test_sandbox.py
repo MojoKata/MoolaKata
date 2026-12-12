@@ -80,7 +80,7 @@ def test_a_refused_prctl_raises_the_kernel_s_reason():
     """A call the kernel refuses raises its errno, never a bare failure."""
     ctypes.set_errno(0)
     with pytest.raises(OSError) as e:
-        sandbox._prctl(-1)
+        sandbox._prctl(-1, 0)
     assert e.value.errno == errno.EINVAL
 
 

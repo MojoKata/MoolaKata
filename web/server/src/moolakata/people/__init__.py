@@ -284,10 +284,10 @@ def _deaths(s: Session, r: Relationship, deaths: dict[str, dt.date] | None) -> l
     return [deaths[i] for i in (r.person1Id, r.person2Id) if i in deaths]
 
 
-def ended_on(s: Session, r: Relationship, deaths: dict[str, dt.date] | None = None):
+def ended_on(s: Session, r: Relationship):
     """When a relationship ends, as shown: its own end date, or for a marriage or a couple
     the first death."""
-    ends = ([r.toDate] if r.toDate else []) + _deaths(s, r, deaths)
+    ends = ([r.toDate] if r.toDate else []) + _deaths(s, r, None)
     return min(ends) if ends else None
 
 

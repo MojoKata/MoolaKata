@@ -37,7 +37,7 @@ def wire(server, monkeypatch):
         monkeypatch.setattr(net, "network", network)
 
     # peer.test resolves to this machine, as a second dev server's address does.
-    server.guard = net.Guard(resolver=lambda host, port: ["127.0.0.1"])
+    server.guard = net.Guard(resolver=lambda host: ["127.0.0.1"])
     server.guard.allow(["peer.test"])
     return server, answer
 

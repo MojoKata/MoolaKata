@@ -211,7 +211,7 @@ def prices(
         # A read asks once for each: Holdings over many accounts asks for them all at once.
         found = _tiers(s, missing, day, day, owner)
         for iid in missing:
-            book[iid] = _effective(found[iid], day) if iid in found else None
+            book[iid] = _effective(found[iid], day)  # `_tiers` answers every id asked
     return {i: book[i] for i in ids_ if book[i] is not None}
 
 
