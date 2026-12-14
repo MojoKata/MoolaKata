@@ -43,6 +43,11 @@ SHAPES = {
         [("invited", None), ("ended", "t"), ("active", None)],
         [("invited", "t")],
     ),
+    ("Connection", "ck_Connection_removed"): (
+        ("state", "deletedAt"),
+        [("ok", None), ("failing", None), ("removed", "t"), ("ok", "t")],
+        [("removed", None)],
+    ),
     ("Lot", "ck_Lot_basis"): (
         ("basisMissing", "costBasis"),
         [(1, None), (0, 0), (0, 12345)],

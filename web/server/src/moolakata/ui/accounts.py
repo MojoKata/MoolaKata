@@ -590,7 +590,7 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
         cid = body.connectionId if "connectionId" in sent else a.connectionId
         if cid is not None:
             conn = s.get(Connection, cid)
-            if conn is None or conn.deleted or conn.ownerId != c.id or conn.state == "removed":
+            if conn is None or conn.deleted or conn.ownerId != c.id:
                 raise refuse("connectionId", "not-found", "One of your own connections.")
             which = (body.syncAccount or "").strip() if "syncAccount" in sent else a.syncAccount
             if not which:

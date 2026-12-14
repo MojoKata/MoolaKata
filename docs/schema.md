@@ -288,9 +288,10 @@ What a record can't be, the database refuses. A column every save sets is `NOT N
 are tied by a `CHECK` named for the rule: `ck_Projection_baseline` (a projection is active
 exactly when it holds its baseline and when it was set), `ck_Lot_basis` (a lot is marked
 basis missing exactly when it has no cost), `ck_Transaction_sale_method` (a sale and shares
-moved out carry their lot method), and `ck_Link_address`, `ck_Link_code`
-and `ck_Link_invited_kept` (a link has its peer's address unless it is an invitation no server
-answered; only a waiting invitation holds a code; none is removed). Code reading a record
+moved out carry their lot method), `ck_Connection_removed` (a removed Connection is deleted),
+and `ck_Link_address`, `ck_Link_code` and `ck_Link_invited_kept` (a link has its peer's address
+unless it is an invitation no server answered; only a waiting invitation holds a code; none is
+removed). Code reading a record
 relies on these and guards no shape its table refuses; a rule a `CHECK` can't state (between
 two rows, or of what a file holds) is kept where the records are made.
 

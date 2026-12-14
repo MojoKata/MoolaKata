@@ -995,8 +995,9 @@ def test_settings_connector_shows_who_paired_it_and_its_live_connections_whole_i
         s.get(Connection, later).createdAt = s.get(Connection, first).createdAt + dt.timedelta(
             minutes=1
         )
-        # Removed without being deleted, as an ended pairing leaves its own (S18.4.4).
+        # Removed, and deleted with it, as an Unpair leaves its own (S18.4.4).
         s.get(Connection, gone).state = "removed"
+        s.get(Connection, gone).mark_deleted(jane)
         ended = Connector(id=ids.new_id("Cnctr"), pairedById=SYSTEM, state="ended")
         s.add(ended)
         s.flush()
@@ -1934,7 +1935,7 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
 ):
     """Protocol §4.2, S18.6.4: a report's entries are read one by one: one that isn't a
     Connection's, or is a removed one's, is passed over and the rest still count. A removed
-    Connection is unchanged and named removed whether or not it is deleted; each live one is
+    Connection, deleted with it, is unchanged and named removed; each live one is
     answered with its owner's name, driver, label, settings, accounts and sealed box."""
     jane = make_user(server, "jane").id
     live = connection(server, jane)
@@ -1942,6 +1943,7 @@ def test_a_reports_entries_are_each_read_on_their_own_and_each_live_one_answered
     with server.db.tx(unscoped="test") as s:
         s.get(Connection, live).settings = '{"appKey": "k"}'
         s.get(Connection, gone).state = "removed"
+        s.get(Connection, gone).mark_deleted(jane)
     reps = ["x", {"id": gone, "state": "ok"}, {"id": live, "state": "failing", "message": "no"}]
     out = paired.call("/connector/v1/report", {"locked": False, "connections": reps}).json()
     with server.db.read(unscoped="test") as s:
@@ -2112,6 +2114,7 @@ def test_a_connector_reaches_only_its_own_live_connections(server, paired):
     removed, deleted = (connection(server, jane, label=n) for n in ("Removed", "Deleted"))
     with server.db.tx(unscoped="test") as s:
         s.get(Connection, removed).state = "removed"
+        s.get(Connection, removed).mark_deleted(jane)
         s.get(Connection, deleted).mark_deleted(jane)
     page = "https://api.schwabapi.com/v1/oauth/authorize?client_id=KEY"
     for cid in (removed, deleted):

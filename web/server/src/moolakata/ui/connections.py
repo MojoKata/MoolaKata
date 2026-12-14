@@ -161,7 +161,7 @@ def _check_settings(driver: str, settings: dict) -> dict:
 
 def _mine(s, c: Caller, connection_id: str) -> Connection:
     row = s.get(Connection, connection_id)
-    if row is None or row.deleted or row.ownerId != c.id or row.state == "removed":
+    if row is None or row.deleted or row.ownerId != c.id:
         raise Problem(404, "not-found", "No such connection.")
     return row
 
@@ -174,7 +174,6 @@ def list_connections(request: Request, c: Caller = Depends(caller)):
                 select(Connection).where(
                     Connection.ownerId == c.id,
                     Connection.deleted == false(),
-                    Connection.state != "removed",
                 ),
                 "oldest first",
             )
@@ -197,7 +196,6 @@ def _make(s, c: Caller, body: NewConnection, connection_id: str) -> Connection:
             Connection.ownerId == c.id,
             Connection.label == label,
             Connection.deleted == false(),
-            Connection.state != "removed",
         )
     ).first()
     if twice is not None:
@@ -303,14 +301,15 @@ def _connection_remove(ctx, row: Connection) -> None:
     """Remove (S18.6.4): its accounts' sync turns off, and the connector deletes its
     credentials at its next report."""
     s, c = ctx.s, ctx.caller
+    # Removed and deleted together, as the table holds them (ck_Connection_removed).
     row.state = "removed"
+    row.mark_deleted(c.id)
     row.removedAt = clock.now()
     row.sealedCredential = None
     row.sealedAt = None
     for a in s.scalars(ordered(select(Account).where(Account.connectionId == row.id), "default")):
         a.connectionId = None
         a.syncAccount = None
-    row.mark_deleted(c.id)
     activity.record(s, "connection.removed", actor=c.id, subject_kind="connection",
                     subject_id=row.id, owner=c.id, detail={"label": row.label})  # fmt: skip
 

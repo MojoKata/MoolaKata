@@ -176,7 +176,6 @@ def view(s, srv) -> ConnectorOut:
             select(Connection).where(
                 Connection.connectorId == row.id,
                 Connection.deleted == false(),
-                Connection.state != "removed",
             ),
             "oldest first",
         )

@@ -80,6 +80,8 @@ Connection = record(
     Column("signInAddress", Text),  # an OAuth sign-in the connector reported (S18.7.1)
     Column("removedAt", UtcTimestamp),  # Remove (S18.6.4): the connector deletes its credentials
     CheckConstraint("state IN ('new', 'ok', 'needs-sign-in', 'failing', 'removed')", name="state"),
+    # A removed Connection is deleted with it: Remove and an Unpair do both (S18.6.4).
+    CheckConstraint("state != 'removed' OR \"deletedAt\" IS NOT NULL", name="removed"),
     CheckConstraint("driver IN ('folder', 'ofx-direct', 'schwab')", name="driver"),
     seen=Seen.rule(creates="own"),
     sortings={"default": (folded("label"), "id"), "oldest first": ("createdAt", "id")},

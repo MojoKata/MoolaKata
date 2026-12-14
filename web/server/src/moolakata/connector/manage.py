@@ -149,14 +149,15 @@ def _end(s, row: Connector, by: str, reason: str, via: str | None = None) -> Non
             "default",
         )
     ):
+        # Removed and deleted together, as the table holds them (ck_Connection_removed).
         c.state = "removed"
+        c.mark_deleted(by)
         c.removedAt = clock.now()
         c.sealedCredential = None
         c.sealedAt = None
         for a in s.scalars(ordered(select(Account).where(Account.connectionId == c.id), "default")):
             a.connectionId = None
             a.syncAccount = None
-        c.mark_deleted(by)
     activity.record(s, f"connector.{reason}", actor=by, via=via, for_admins=True)
 
 
@@ -391,7 +392,7 @@ def apply_report(
             if not isinstance(rep, dict):
                 continue
             c = mine.get(str(rep.get("id") or ""))
-            if c is None or c.deleted or c.state == "removed":
+            if c is None or c.deleted:
                 continue
             state = rep.get("state")
             if state in STATES:
@@ -427,7 +428,7 @@ def apply_report(
         live = []
         removed = []
         for c in mine.values():
-            if c.deleted or c.state == "removed":
+            if c.deleted:
                 removed.append(c.id)
                 continue
             owner = s.get(User, c.ownerId)
@@ -531,7 +532,7 @@ def _when(v) -> dt.datetime | None:
 
 def connection_of(s, row: Connector, connection_id: str) -> Connection | None:
     c = s.get(Connection, connection_id)
-    if c is None or c.deleted or c.connectorId != row.id or c.state == "removed":
+    if c is None or c.deleted or c.connectorId != row.id:
         return None
     return c
 
