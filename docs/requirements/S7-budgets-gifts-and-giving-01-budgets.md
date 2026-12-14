@@ -45,14 +45,18 @@
    5. **Estimate from history**: making a budget, or later from its plan, offers a plan line
       per category from its average over the last 3, 6 or 12 months, as the user picks:
       monthly where it was spent in most months, yearly otherwise. The recurring transactions
-      of S7.5 are looked for three years back, a yearly bill's payments among them. A category with yearly or quarterly bills is proposed at those bills
-      summed plus the average of the rest of its spending as the budget counts it (S7.3), monthly
-      bills included, its detail naming each bill (*Housing › Insurance $7,140 a year: Allstate
-      $2,400 a year, Geico $1,140 a year, and $300 a month besides*). With reserves on, an expense or savings
-      category with such bills is proposed as a monthly line of a twelfth of the year, with
-      the bills' yearly total as its reserve target ($595 a month toward $3,540); without
-      reserves, or for income, as a yearly line of the year's total ($7,140 a year). Income
-      is never proposed as a reserve (S7.10). Proposed amounts, and the bills a detail names,
+      of S7.5 are looked for three years back, a yearly bill's payments among them. A category
+      with yearly or quarterly bills is proposed at those bills summed plus the average of the
+      rest of its spending, monthly bills included, its detail naming each bill (*Housing ›
+      Insurance $7,140 a year: Allstate $2,400 a year, Geico $1,140 a year, and $300 a month
+      besides*). A bill's payments come out of each category's spending as the budget's figures
+      counted them (S7.3), so none is counted twice: a split payment's parts each from its own
+      category, a reimbursable one's counted part, a loan payment's parts in the loan's
+      categories, and one between two of the budget's accounts from none. With reserves on, an
+      expense or savings category with such bills is proposed as a monthly line of a twelfth of
+      the year, with the bills' yearly total as its reserve target ($595 a month toward $3,540);
+      without reserves, or for income, as a yearly line of the year's total ($7,140 a year).
+      Income is never proposed as a reserve (S7.10). Proposed amounts, and the bills a detail names,
       are whole dollars, rounded half up. Each proposed line is kept, changed or dropped before
       the plan is saved.
    6. **Where money comes from**, worked out from the budget's accounts, with nothing to set
