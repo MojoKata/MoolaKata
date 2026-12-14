@@ -384,16 +384,18 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
               `
               : null}
             ${editing && txn.transferPaired
-              ? html`<button type="button" class="btn" disabled=${
-                save.busy || !t
-              } onClick=${async () => {
-                // Enabled once the transaction's draft is loaded, so a click is never lost.
-                if (!t) return;
-                // The match undone through the save, with whatever else was changed here.
-                t.set('transferWithId', null);
-                const r = await save.run().catch(() => null);
-                if (r?.status !== 'asks' && r?.status !== 'saved') t.revert('transferWithId');
-              }}>Not a Transfer</button>`
+              // An action's legs stay paired: shown off, saying why (S2.4.7).
+              ? html`
+                <${Action} class="btn" why=${fixed} disabled=${save.busy || !t}
+                  onClick=${async () => {
+                    // Enabled once the transaction's draft is loaded, so a click is never lost.
+                    if (!t) return;
+                    // The match undone through the save, with whatever else was changed here.
+                    t.set('transferWithId', null);
+                    const r = await save.run().catch(() => null);
+                    if (r?.status !== 'asks' && r?.status !== 'saved') t.revert('transferWithId');
+                  }}>Not a Transfer</${Action}>
+              `
               : null}
             ${editing && !trade && !txn.transferPaired && (txn.payeeRaw || txn.payee)
               ? html`<button type="button" class="btn" onClick=${() =>

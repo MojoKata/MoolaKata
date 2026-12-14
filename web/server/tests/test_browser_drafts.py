@@ -1203,6 +1203,37 @@ def test_not_a_transfer_undoes_the_match_through_the_save(browser, household):
     page.close()
 
 
+def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
+    """S2.4.7, S12.19.1: a corporate action's two transactions are never let go of each other,
+    so Not a Transfer is shown off on its leg, its tooltip why its figures are kept."""
+    h = household
+    acct = made(make(h.c, "Acct", name="Renamed", type="brokerage"))
+    buy = saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(2)}-03", kind="buy",
+                       symbol="OLDCO", quantity="5", price="10", amount="-50.00"))  # fmt: skip
+    saved(create(h.c, "CorpA", accountId=acct["id"], instrumentId=buy["instrumentId"],
+                 kind="symbol-change", date=f"{months_back(1)}-05", newSymbol="NEWCO"))  # fmt: skip
+
+    def paired() -> list:
+        items = h.c.get("/ui/api/transactions", params={"account": acct["id"]}).json()["items"]
+        return [x["transferId"] for x in items if x["symbol"] == "NEWCO"]
+
+    before = paired()
+    assert before != [None]
+    path = f"/ui/accounts/{acct['id']}/transactions"
+    row = 'tr:has-text("NEWCO") .row-tool'
+    page, problems = signed_in(browser, h, path, row)
+    page.click(row)
+    off = page.locator('.dialog button:has-text("Not a Transfer")')
+    wait(page, '.dialog button:has-text("Not a Transfer")[aria-disabled="true"]', problems)
+    why = "A corporate action's transaction changes only its memo, category, tags and mark."
+    assert off.get_attribute("data-tip") == why
+    off.click(force=True)  # a click on a button shown off does nothing
+    assert page.locator(".dialog").is_visible()
+    assert paired() == before
+    assert problems == []
+    page.close()
+
+
 def test_a_delete_asks_first_and_no_leaves_everything_as_it_was(browser, household):
     """S12.16: No is focused, so Enter and Escape answer it, and the dialog stays open; Yes
     deletes through the save."""

@@ -70,7 +70,8 @@
    7. A move between instruments is a pair of transactions, one on each; deleting either
       deletes both, after asking. Options on the shares are adjusted as S3.10 says. An
       action's transactions keep the figures it made them with: only their memo, category,
-      tags and cleared mark change.
+      tags and cleared mark change, and a move's two are never let go of each other nor paired
+      with another.
    8. **The action is kept** as typed, its transactions made from it: deleting the action, or
       one of its transactions, undoes it whole. One read from a broker's file is its
       transaction alone.
