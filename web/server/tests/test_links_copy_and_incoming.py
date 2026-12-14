@@ -503,3 +503,24 @@ def test_an_access_key_is_refused_for_a_link_not_there_with_one_or_not_active(
         "link-not-active",
         "Only an active or paused link's copy has an access key.",
     )
+
+
+def test_a_links_people_there_are_its_live_users_alone(server):
+    """S11.7: a link lists the people there it has brought in, its own live users: one
+    deleted is listed no more, and another link's is never its. Read in a session that
+    doesn't scope, so the query alone decides."""
+    from moolakata import people
+    from moolakata.ui.links import _out
+
+    first, second = _link(server, []), _link(server, [])
+    with server.db.tx(unscoped="test") as s:
+        for name, link_id in (("Ann", first), ("Gone", first), ("Bea", second)):
+            person = people.make(s, name, "female", owner_id=SYSTEM).id
+            s.add(User(id=ids.new_id("User"), personId=person, username=name.lower(),
+                       displayName=name, linkId=link_id, remoteId=name.lower(),
+                       alertEmails="none"))  # fmt: skip
+        s.flush()
+        s.scalars(select(User).where(User.username == "gone")).one().mark_deleted(SYSTEM)
+    with server.db.read(unscoped="test: the link's people") as s:
+        out = _out(s, s.get(Link, first), server)
+    assert [u.displayName for u in out.users] == ["Ann"]

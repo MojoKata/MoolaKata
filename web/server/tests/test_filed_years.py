@@ -561,15 +561,17 @@ def test_a_books_closing_return_is_its_latest_amendment_filed_else_its_latest_or
 
 def test_a_write_works_out_every_closed_book_it_touched_or_its_household_files(unscoped):
     """S2.8.2: a write works out each closed book it touched itself and each one a person in
-    its households files, every one of them; a closed book of neither is left alone."""
+    its households files, every one of them; a closed book of neither is left alone. The
+    books list newest year first, so the touched one comes first: the books after it are
+    still worked out."""
     from moolakata import ids
     from moolakata.store.entities.taxes import Filing, TaxBook, TaxBookFiler
     from moolakata.taxes import closed
 
     s, uid = unscoped
     made: dict[str, str] = {}
-    for name, year, filed_by in (("touched", 2023, None), ("filed 2024", 2024, uid),
-                                 ("filed 2025", 2025, uid), ("another's", 2022, None)):  # fmt: skip
+    for name, year, filed_by in (("touched", 2025, None), ("filed 2024", 2024, uid),
+                                 ("filed 2023", 2023, uid), ("another's", 2022, None)):  # fmt: skip
         b = TaxBook(id=ids.new_id("TaxBk"), ownerId=uid, year=year)
         s.add(b)
         s.flush()
@@ -581,7 +583,7 @@ def test_a_write_works_out_every_closed_book_it_touched_or_its_household_files(u
         made[b.id] = name
     touched = {i for i, n in made.items() if n == "touched"}
     got = [made[b.id] for b in closed._affected(s, {uid}, touched) if b.id in made]
-    assert sorted(got) == ["filed 2024", "filed 2025", "touched"]
+    assert got == ["touched", "filed 2024", "filed 2023"]
 
 
 def test_a_writes_households_are_each_owners_and_each_married_persons_with_their_spouses(world):
@@ -601,6 +603,47 @@ def test_a_writes_households_are_each_owners_and_each_married_persons_with_their
         household, book_ids = closed._households(s, touched)
     assert household == {jane, john, carol}
     assert book_ids == {w.book["id"]}
+
+
+def test_a_homes_household_is_its_accounts_owners_whichever_order_the_homes_are_read(unscoped):
+    """S1.10.4, S2.8.2: a home's time lived in is part of its sale, so a write to it moves its
+    owner's household: the owner of the account the home is in, that home's and no other's,
+    however the database returns the rows (#778)."""
+    from sqlalchemy import text
+
+    from moolakata import ids, people
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.assets import Item
+    from moolakata.store.entities.users import User
+    from moolakata.taxes import closed
+
+    s, uid = unscoped
+    john = User(id=ids.new_id("User"), personId=people.make(s, "John", "male", SYSTEM).id,
+                username="john", displayName="John", email="john@home.lan",
+                passwordHash="unused")  # fmt: skip
+    s.add(john)
+    s.flush()
+    homes = {}
+    for owner in (uid, john.id):
+        a = Account(
+            id=ids.new_id("Acct"), ownerId=owner, name=f"Home of {owner}", type="real-estate"
+        )
+        s.add(a)
+        s.flush()
+        home = Item(id=ids.new_id("Item"), accountId=a.id, name="House",
+                    acquiredOn=dt.date(2015, 5, 1), costBasis=Decimal("300000.00"),
+                    createdById=owner)  # fmt: skip
+        s.add(home)
+        s.flush()
+        homes[home.id] = owner
+    got = []
+    try:
+        for reverse in (0, 1):
+            s.execute(text(f"PRAGMA reverse_unordered_selects = {reverse}"))
+            got += [closed._households(s, {("item", h)}) for h in homes]
+    finally:
+        s.execute(text("PRAGMA reverse_unordered_selects = 0"))
+    assert got == [({o}, set()) for o in homes.values()] * 2
 
 
 def test_a_difference_from_the_gains_as_filed_is_by_account_after_the_books_own_changes(world):

@@ -633,6 +633,24 @@ def test_a_connections_name_is_taken_only_by_its_owners_live_connection(server, 
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "label-taken", r.text
 
 
+def test_a_removed_connection_is_named_by_no_account(server, paired):
+    """S18.6.2, S18.6.4: a removed Connection is no longer its owner's to sync an account
+    with. Remove deletes it too, so the removed state is the only thing that tells here: a row
+    removed but not deleted is made by hand."""
+    from moolakata.store.entities.connector import Connection
+
+    jane = make_user(server, "jane").id
+    c = sign_in(server, "jane")
+    gone = connection(server, jane, label="Removed")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Connection, gone).state = "removed"
+    aid = account(server, jane)
+    r = edit(c, "Acct", f"/ui/api/accounts/{aid}", connectionId=gone, syncAccount="Checking")
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("connectionId", "not-found", "One of your own connections.")
+    ]
+
+
 def test_a_connection_named_as_one_an_unpair_ended_can_be_made(server, admin, client, paired):
     """S18.4.4, S18.6: Unpair stops every Connection, which then is listed nowhere; once a
     connector is paired again, its owner makes a Connection of the same name as one it ended,

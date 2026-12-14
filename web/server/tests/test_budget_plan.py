@@ -693,3 +693,31 @@ def test_a_bill_payment_left_out_of_the_budget_counts_nowhere_in_its_estimate(un
     alone = [("Car cover", 250, "month", "history", "spent in 5 of 6 months", None)]
     assert _estimate(w, [chk], left_out=geico[-1:]) == alone
     assert _estimate(w, [chk], left_out=geico) == alone
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="mutation bug: a bill's payment the budget counts nowhere (a transfer between two "
+    "of its accounts) still has its split parts taken out of their categories' spending",
+)
+def test_a_bill_payment_between_two_of_the_budgets_accounts_takes_nothing_out_of_a_category(
+    unscoped,
+):
+    """S7.3.2, S7.1.5: a transfer between two of the budget's accounts moves no money, so a
+    bill's payment made that way counts in no category, and its split part in another one is
+    not taken out of what that category spent besides: Fees is proposed from its own $30 in
+    five of the six months alone, $25 a month."""
+    w = _Money(*unscoped)
+    chk, sav = w.account("Checking"), w.account("Savings", "savings")
+    home, fees = w.category("Home cover", "expense"), w.category("Fees", "expense")
+    for day in ("2025-09-10", "2025-12-10", "2026-03-10", "2026-09-10"):
+        w.txn(chk, dt.date.fromisoformat(day), "-2400", home, payee="Allstate")
+    moved = w.txn(chk, dt.date(2026, 6, 10), "-2400", payee="Allstate", frm=sav)
+    for amount, cat in (("-2000", home), ("-400", fees)):
+        w.s.add(Split(id=ids.new_id("Split"), transactionId=moved.id, amount=Decimal(amount),
+                      categoryId=cat))  # fmt: skip
+    w.s.flush()
+    for m in (4, 5, 7, 8, 9):
+        w.txn(chk, dt.date(2026, m, 5), "-30", fees, payee="Bank")
+    proposed = {p[0]: p for p in _estimate(w, [chk, sav])}
+    assert proposed.get("Fees") == ("Fees", 25, "month", "history", "spent in 5 of 6 months", None)

@@ -561,11 +561,12 @@ def _browser_ids(prefix: str, n: int) -> list[str]:
     tests run it."""
     import json
     import subprocess
-    from pathlib import Path
 
-    from moolakata import clock
+    from moolakata import clock, paths
 
-    web = Path(__file__).resolve().parents[2]
+    # The web folder from the project's root finder, never a count of folders above this file:
+    # a mutation run copies the tests a folder deeper (docs/mutation-testing.md).
+    web = paths.WEB
     deno = next(web.glob(".tools/deno-*/deno"))
     ms = int(clock.now().timestamp() * 1000)
     code = (

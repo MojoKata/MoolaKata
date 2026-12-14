@@ -53,6 +53,28 @@ def test_a_transaction_already_linked_is_not_linked_again(unscoped):
     assert (into.transferId, first.transferId, other.transferId) == (first.id, into.id, None)
 
 
+def test_a_half_the_database_holds_linked_is_never_read_as_a_candidate(unscoped):
+    """S1.7: the read of candidates takes only halves the database holds unlinked, as well as
+    the check of each one read (`transfers.candidates`, a second guard): one linked by a write
+    the session's copy never saw is not linked again."""
+    from sqlalchemy import update
+
+    s, uid = unscoped
+    a, b, c = _account(s, uid, "A"), _account(s, uid, "B"), _account(s, uid, "C")
+    linked = _cash(s, a, "-50.00")
+    elsewhere = _cash(s, c, "50.00", 2)
+    into = _cash(s, b, "50.00")
+    s.execute(
+        update(Transaction)
+        .where(Transaction.id == linked.id)
+        .values(transferId=elsewhere.id)
+        .execution_options(synchronize_session=False)
+    )
+    assert linked.transferId is None, "the session's copy still reads it unlinked"
+    assert ledger.match_transfer(s, into, uid) is None
+    assert into.transferId is None
+
+
 def test_the_other_half_is_four_days_away_at_most(unscoped):
     """S1.7: a few days apart is four at most: one four days before is the other half."""
     s, uid = unscoped

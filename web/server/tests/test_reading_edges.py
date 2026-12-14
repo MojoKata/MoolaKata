@@ -535,6 +535,38 @@ def test_the_loop_reads_each_receipt_it_takes_with_its_own_worker(server, jane):
     assert status(server, rid) == ("read", None)
 
 
+def test_jobs_at_a_time_raised_starts_threads_and_lowered_tells_as_many_to_go(server, monkeypatch):
+    """S9.8.7: Jobs at a time raised starts the threads it adds and tells none to go; lowered,
+    it tells exactly as many to go as it drops, once the receipt in hand is read. Threads are
+    stood in for, never started, so the queue holds only what resize put there."""
+
+    class Thread:
+        def __init__(self, **kw):
+            self.daemon = kw.get("daemon")
+
+        def start(self):
+            pass
+
+    reader = Reader(server, workers=1)
+    monkeypatch.setattr(reading, "threading", SimpleNamespace(Thread=Thread))
+
+    def retiring() -> int:
+        n = 0
+        while not reader.jobs.empty():
+            assert reader.jobs.get_nowait()[0] == reading._RETIRE
+            n += 1
+        return n
+
+    reader.resize()
+    assert (len(reader.threads), reader.size, retiring()) == (1, 1, 0)
+    reader.count = 3
+    reader.resize()
+    assert (len(reader.threads), reader.size, retiring()) == (3, 3, 0)
+    reader.count = 1
+    reader.resize()
+    assert (reader.size, retiring()) == (1, 2)
+
+
 def test_a_stopping_reader_starts_no_thread(server):
     reader = Reader(server, workers=2)
     reader.stopping.set()

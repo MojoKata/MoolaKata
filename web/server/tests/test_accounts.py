@@ -2247,3 +2247,34 @@ def test_a_save_changing_only_a_wallets_keys_moves_its_version_whatever_the_cloc
     saved(wallet(jane, w["id"], ZPUB))
     got = jane.get(f"/ui/api/accounts/{w['id']}").json()
     assert (got["walletKeys"], got["version"]) == (ZPUB, before + 2)
+
+
+def test_an_accounts_imports_are_its_live_ones_alone(server):
+    """S1.3: the imports the account's statement interval is proposed from are its own live
+    ones: a deleted import, or another account's, is none of them. Read in a session that
+    doesn't scope, so the query alone decides."""
+    import datetime as dt
+
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Account, Import
+    from moolakata.ui.accounts import imports_of
+
+    jane = make_user(server, "jane").id
+    with server.db.tx(unscoped="test") as s:
+        mine, other = (
+            Account(id=ids.new_id("Acct"), ownerId=jane, name=n, type="checking")
+            for n in ("Mine", "Other")
+        )
+        s.add_all([mine, other])
+        s.flush()
+        made = []
+        july = {"coveredFrom": dt.date(2026, 7, 1), "coveredTo": dt.date(2026, 7, 31)}
+        for acct, name in ((mine, "live.ofx"), (mine, "gone.ofx"), (other, "other.ofx")):
+            made.append(Import(id=ids.new_id("Imprt"), accountId=acct.id, userId=jane,
+                               format="ofx", fileName=name, fileHash=name, **july))  # fmt: skip
+        s.add_all(made)
+        s.flush()
+        made[1].mark_deleted(SYSTEM)
+        mine_id = mine.id
+    with server.db.read(unscoped="test: the account's imports") as s:
+        assert [i.fileName for i in imports_of(s, mine_id)] == ["live.ofx"]

@@ -2519,3 +2519,40 @@ def test_a_sealed_box_opens_only_whole_and_for_its_connection(server):
         r = c.post(f"/ui/api/profile/connections/Conn_{jane.id}/credential", json={"sealed": bad})
         assert r.status_code == 422 and r.json()["code"] == "sealed-invalid", bad[:20]
         assert r.json()["errors"][0]["field"] == "sealed"
+
+
+def test_unpairing_ends_only_its_own_connectors_connections(server, admin, paired):
+    """S18.4.4: Unpair removes every live Connection of the connector it ends, and no other
+    connector's. Only one connector's Connections are ever live (an end removes its own), so
+    another's live one is made by hand."""
+    jane = make_user(server, "jane").id
+    mine = connection(server, jane)
+    other = connection(server, jane, label="Jane's login on another connector")
+    with server.db.tx(unscoped="test") as s:
+        elsewhere = Connector(id=ids.new_id("Cnctr"), pairedById=SYSTEM, state="ended")
+        s.add(elsewhere)
+        s.flush()
+        s.get(Connection, other).connectorId = elsewhere.id
+    assert manage.unpair(server, _admin_id(server))
+    with server.db.read(unscoped="test") as s:
+        assert (s.get(Connection, mine).state, s.get(Connection, mine).deleted) == (
+            "removed",
+            True,
+        )
+        kept = s.get(Connection, other)
+        assert (kept.state, kept.removedAt, kept.deleted) == ("new", None, False)
+
+
+def test_a_report_from_an_address_other_than_the_accepted_one_is_alerted(server, paired):
+    """S18.2.4.4: the first address a connector reports from is taken as known only when none
+    is known yet; once an admin accepted one, a report from anywhere else is alerted, even
+    with no last address kept. The two are set together, so that row is made by hand."""
+    with server.db.tx(unscoped="test") as s:
+        row = manage.paired(s)
+        row.knownAddress, row.lastAddress, row.newAddress = "192.0.2.10", None, None
+        manage._heard(s, row, "0.1.0", 1, "198.51.100.7")
+        assert (row.knownAddress, row.newAddress, row.lastAddress) == (
+            "192.0.2.10",
+            "198.51.100.7",
+            "198.51.100.7",
+        )

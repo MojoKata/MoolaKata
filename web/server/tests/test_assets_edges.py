@@ -606,3 +606,22 @@ def test_a_person_deleted_takes_their_residence_periods_with_them(jane, server):
         p = s.get(ResidencePeriod, gone)
         jane_id = s.scalars(select(User.id).where(User.username == "jane")).one()
         assert (p.deletedAt, p.deletedById) == (T0, jane_id)
+
+
+def test_a_person_deleted_leaves_a_residence_period_deleted_before_as_it_was(jane, server):
+    """S1.10.4, S10.8: deleting a person deletes only their live residence periods; one
+    deleted before keeps who deleted it and when, as the audit trail recorded it."""
+    from edits import remove
+
+    ann = _made(make(jane, "Persn", name="Ann Doe", sex="female"))
+    homes = new_account(jane, name="Homes", type="real-estate")
+    elm = _item(jane, homes["id"], name="Elm St", acquiredOn="2015-01-01")
+    before = _period(jane, elm["id"], ann["id"], fromDate="2015-02-01")["id"]
+    earlier = T0 - dt.timedelta(days=3)
+    with server.db.tx(unscoped="test: a period deleted before") as s:
+        s.get(ResidencePeriod, before).mark_deleted(SYSTEM, earlier)
+    person = next(p for p in jane.get("/ui/api/persons").json()["items"] if p["id"] == ann["id"])
+    assert remove(jane, "Persn", person, confirm=True).status_code == 200
+    with server.db.read(unscoped="test: the period as it was") as s:
+        p = s.get(ResidencePeriod, before)
+        assert (p.deletedAt, p.deletedById) == (earlier, SYSTEM)

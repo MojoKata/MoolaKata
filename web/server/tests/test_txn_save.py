@@ -1245,3 +1245,67 @@ def test_lots_typed_again_are_matched_to_the_lots_held_by_the_day_bought(server,
     with server.db.read(unscoped="test") as s:
         kept = s.get(Lot, lot)
         assert (str(kept.acquiredOn), kept.quantity, kept.costBasis) == ("2021-01-04", 3, 330)
+
+
+def test_a_transaction_shows_its_live_parts_picks_and_lots_alone(server):
+    """S2.2, S2.3, S7.4: a transaction is answered with its live split parts, a sale with its
+    live lots picked, and shares moved in with their live lots and the basis of those alone;
+    a deleted one is in none. Read in a session that doesn't scope, so the queries decide."""
+    import datetime as dt
+    from decimal import Decimal as D
+
+    from conftest import make_user
+
+    from moolakata import access, ids
+    from moolakata.ids import SYSTEM
+    from moolakata.store.entities.accounts import (
+        Account,
+        Instrument,
+        Lot,
+        LotPick,
+        Split,
+        Transaction,
+    )
+    from moolakata.ui import transactions as ui_txns
+
+    jane = make_user(server, "jane").id
+    day = dt.date(2026, 9, 1)
+    with server.db.tx(unscoped="test") as s:
+        brk = Account(id=ids.new_id("Acct"), ownerId=jane, name="Brokerage", type="brokerage")
+        vti = Instrument(id=ids.new_id("Instr"), symbol="VTI", instrumentClass="etf")
+        s.add_all([brk, vti])
+        s.flush()
+
+        def txn(kind, amount, **kw):
+            t = Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=brk.id,
+                            date=day, kind=kind, amount=D(amount), **kw)  # fmt: skip
+            s.add(t)
+            s.flush()
+            return t
+
+        bill = txn("withdrawal", "-30")
+        parts = [Split(id=ids.new_id("Split"), transactionId=bill.id, amount=D(a), position=i)
+                 for i, a in enumerate(("-10", "-20", "-30"))]  # fmt: skip
+        moved = txn("transfer-in", "0", instrumentId=vti.id, quantity=D(3))
+        lots = [Lot(id=ids.new_id("Lot"), accountId=brk.id, instrumentId=vti.id, acquiredOn=day,
+                    quantity=D(q), transactionId=moved.id, costBasis=D(b))
+                for q, b in (("1", "100"), ("2", "250"))]  # fmt: skip
+        sale = txn(
+            "sell", "90", instrumentId=vti.id, quantity=D(-1), price=D(90), lotMethod="specific"
+        )
+        picks = [LotPick(saleId=sale.id, lotId=lot.id, quantity=D(1)) for lot in lots]
+        s.add_all([*parts, *lots, *picks])
+        s.flush()
+        for row in (parts[2], lots[1], picks[1]):
+            row.mark_deleted(SYSTEM)
+        rows = [bill.id, moved.id, sale.id]
+        brk_id, kept_lot = brk.id, lots[0].id
+    with server.db.read(unscoped="test: the transactions as answered") as s:
+        held = access.perms(s, Account, brk_id, jane)
+        out = ui_txns.shape(s, jane, [s.get(Transaction, t) for t in rows], {brk_id: held})
+    by_kind = {o.kind: o for o in out}
+    assert [x.amount for x in by_kind["withdrawal"].splits] == [D(-10), D(-20)]
+    assert [x.lotId for x in by_kind["sell"].picks] == [kept_lot]
+    moved_out = by_kind["transfer-in"]
+    assert [(x.quantity, x.costBasis) for x in moved_out.transferLots] == [(D(1), D(100))]
+    assert moved_out.costBasis == D(100)

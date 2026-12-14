@@ -364,12 +364,12 @@ def test_a_views_row_takes_a_value_for_each_column_no_more_no_fewer():
             access_views._cols(*values)
 
 
-def test_the_base_views_name_their_columns_as_every_rule_reads_them(household):  # noqa: F811
+def test_the_base_views_name_their_columns_as_every_rule_reads_them(store):
     """AccessUser, AccessMember and AccessAdmin, which every view reads (schema.md §7.3), and
     ReceiptTarget, which the receipt views read (S11.5): their columns as named, read by name
-    by whatever reads them raw."""
-    srv, _ = household
-    with srv.db.read(unscoped="test") as s:
+    by whatever reads them raw. On a store of its own, opened for this test, so the views are
+    made here and not in a module's shared household."""
+    with store.db.read(unscoped="test") as s:
         cols = {
             name: [r[1] for r in s.execute(text(f'PRAGMA table_info("{name}")'))]
             for name in access_views.BASES

@@ -1269,6 +1269,18 @@ def test_a_loans_payment_or_draw_dated_before_it_starts_is_refused_at_its_date(s
     assert _refused_at(r) == (422, [("date", "date-before-loan", words.format("payment"))])
 
 
+def test_a_loans_row_of_nothing_before_it_starts_given_an_amount_is_refused_at_its_date(
+    server, frozen
+):
+    """S1.9.3: a row of nothing dated before the loan starts is kept, but given an amount, its
+    date unchanged, it is a payment or draw dated before the start: refused at its date."""
+    c, _, loan = _mortgage_and_checking(server)
+    words = "A loan's {} can't be dated before it starts (Jan 1, 2026)."
+    zero = add(c, loan["id"], "0.00", "2025-12-01", payee="Statement")
+    r = change(c, "Txn", zero, amount="100.00")
+    assert _refused_at(r) == (422, [("date", "date-before-loan", words.format("payment"))])
+
+
 def test_a_loan_starting_after_its_first_payment_or_draw_is_refused_at_its_start(server, frozen):
     """S1.9.3: the terms' start can't move past a payment or draw already recorded, refused at
     the start naming its day; a row of nothing is no payment."""

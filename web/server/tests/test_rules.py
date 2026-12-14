@@ -553,6 +553,22 @@ def test_uncategorised_counts_what_a_rule_would_set_in_the_callers_accounts_alon
     assert jane.get("/ui/api/rules").json()["uncategorised"] == 1
 
 
+def test_the_uncategorised_a_rule_is_tried_on_are_live_transactions(server, jane):
+    """S2.7.4: what Apply now and the count try a rule on are live transactions: a deleted one,
+    though uncategorised and in the caller's account, is none. Read in a session that doesn't
+    scope, so the query alone decides."""
+    from moolakata.store.entities.users import User
+    from moolakata.ui.rules import _uncategorised
+
+    a = new_account(jane, name="Joint")
+    live = add(jane, a["id"], "-5.00", payee="Acme")
+    gone = add(jane, a["id"], "-6.00", payee="Acme")
+    saved(remove(jane, "Txn", gone))
+    with server.db.read(unscoped="test: the uncategorised") as s:
+        me = s.scalars(select(User.id).where(User.username == "jane")).one()
+        assert [t.id for t in _uncategorised(s, me)] == [live["id"]]
+
+
 @pytest.mark.parametrize(
     ("rule", "payee", "amount", "account", "hit"),
     [

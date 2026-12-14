@@ -1018,6 +1018,21 @@ def test_a_marriage_a_death_ended_first_leaves_a_widow_and_one_a_divorce_did_an_
         assert _tree(s, ids["Gus"], later) == {"Hal": "ex-husband"}
 
 
+def test_a_marriage_ending_on_the_day_of_a_death_is_ended_by_the_death_that_very_day(db):
+    """S10.10.4.2, S10.10.5: a marriage whose end date is the day a spouse died was ended by
+    the death, on that day as on every day after: the one who died is still the survivor's
+    wife and the survivor her widower, never an ex-wife and an ex-husband."""
+    died = dt.date(2010, 3, 1)
+    with db.tx(unscoped="test") as s:
+        ids = _people(s, ("Ed", "male"), ("Fay", "female"))
+        s.get(Person, ids["Fay"]).diedOn = died
+        _rel(s, ids["Ed"], ids["Fay"], "spouse", fromDate=dt.date(2000, 1, 1), toDate=died)
+        s.flush()
+        for day in (died, died + dt.timedelta(days=1)):
+            assert _tree(s, ids["Ed"], day) == {"Fay": "wife"}, day
+            assert _tree(s, ids["Fay"], day) == {"Ed": "widower"}, day
+
+
 def test_children_born_days_apart_in_one_month_are_listed_oldest_first(db):
     """S10.10.7: a person's children are listed oldest first, by the day where the month is
     the same: Zed, born two days before Ann, comes first, though Ann's name comes first; Mo,

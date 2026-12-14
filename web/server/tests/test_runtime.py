@@ -887,6 +887,7 @@ def test_a_host_commands_entry_is_dated_when_the_host_ran_it(server, monkeypatch
     """S15.7.4: Activity records when a command run on the host happened; one run while the
     server was down is recorded at the next unlock, still at its own time."""
     import datetime as dt
+    import json
 
     from moolakata import clock
     from moolakata.store.entities.core import Activity
@@ -897,8 +898,10 @@ def test_a_host_commands_entry_is_dated_when_the_host_ran_it(server, monkeypatch
     monkeypatch.setattr(clock, "_fixed", ran + dt.timedelta(days=2))
     runtime.take_host_events(server)
     with server.db.read(unscoped="test") as s:
-        at = s.query(Activity).filter_by(kind="db.backup").one().at
-    assert at.replace(tzinfo=at.tzinfo or dt.UTC) == ran
+        entry = s.query(Activity).filter_by(kind="db.backup").one()
+    assert entry.at.replace(tzinfo=entry.at.tzinfo or dt.UTC) == ran
+    # Its detail, the audit record (S10.8), keeps what the host queued and the time it gave.
+    assert json.loads(entry.detail) == {"name": "moolakata-20261201.db", "at": ran.isoformat()}
 
 
 def test_a_queued_line_without_a_time_of_its_own_is_dated_when_taken(server, monkeypatch):
