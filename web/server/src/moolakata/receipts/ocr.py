@@ -12,6 +12,7 @@
 4. Lines are put in reading order from their boxes, and the field parser takes over.
 """
 
+import functools
 import hashlib
 import io
 from dataclasses import dataclass
@@ -115,7 +116,11 @@ def _prepare(img):
     w, h = img.size
     scale = LONG_SIDE / max(w, h)
     if scale < 1:
-        img = img.resize((round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+        # The filter it is shrunk with: a tuning value no requirement names, bound on its own.
+        # pragma: no mutate start
+        resize = functools.partial(img.resize, resample=Image.Resampling.LANCZOS)
+        # pragma: no mutate end
+        img = resize((round(w * scale), round(h * scale)))
     return img
 
 

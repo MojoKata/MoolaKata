@@ -7,6 +7,7 @@ and the code works once, for 24 hours."""
 
 import contextlib
 import datetime as dt
+import functools
 import hashlib
 import json
 import logging
@@ -75,11 +76,16 @@ def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
+# A code's JSON written compact: only its length differs, a choice no requirement names (it
+# decodes the same either way).
+_COMPACT = functools.partial(json.dumps, separators=(",", ":"))  # pragma: no mutate
+
+
 def encode_code(address: str, fp: str, secret: str, cert: str | None = None) -> str:
     """A link code (link-protocol.md §4.1); `t`, the fingerprint of this server's certificate
     key, only when that certificate is its own."""
     body = {"a": address, "f": fp, "c": secret, **({"t": cert} if cert else {})}
-    raw = json.dumps(body, separators=(",", ":")).encode()
+    raw = _COMPACT(body).encode()
     return "mkl1." + keys.b64(raw)
 
 

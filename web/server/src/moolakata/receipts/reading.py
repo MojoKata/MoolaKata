@@ -113,12 +113,14 @@ class Worker:
         # reach, and the reader would never start.
         waiting = select.poll()
         waiting.register(fd, select.POLLIN)
+        # How long each wait for output lasts, in ms: a tuning value no requirement names.
+        each = 250  # pragma: no mutate
         while len(self._buf) < n:
             if time.monotonic() > deadline:
                 raise TimeoutError
             if resident(self.proc.pid) > MEMORY_CAP:
                 raise MemoryError
-            if waiting.poll(250):
+            if waiting.poll(each):
                 chunk = os.read(fd, 1 << 16)
                 if not chunk:
                     raise EOFError

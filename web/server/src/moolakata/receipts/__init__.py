@@ -17,6 +17,7 @@ once, with what is known about them in the database.
 """
 
 import datetime as dt
+import functools
 import hashlib
 import io
 import logging
@@ -114,9 +115,15 @@ def thumbnail(data: bytes, media_type: str) -> bytes | None:
         else:
             img = _open_image(data)
         img = img.convert("RGB")
-        img.thumbnail((THUMB, THUMB), Image.Resampling.LANCZOS)
+        # The filter it is shrunk with and the WebP's quality: tuning values no requirement
+        # names, each bound in a statement of its own so the calls' other changes still run.
+        # pragma: no mutate start
+        shrink = functools.partial(img.thumbnail, resample=Image.Resampling.LANCZOS)
+        save = functools.partial(img.save, quality=80)
+        # pragma: no mutate end
+        shrink((THUMB, THUMB))
         out = io.BytesIO()
-        img.save(out, "WEBP", quality=80)
+        save(out, "WEBP")
         return out.getvalue()
     except Problem:
         raise
@@ -135,7 +142,9 @@ def as_jpeg(data: bytes) -> bytes:
     """An iPhone photo (HEIC) as JPEG for the browser, turned the way it was taken."""
     img = _open_image(data).convert("RGB")
     out = io.BytesIO()
-    img.save(out, "JPEG", quality=88)
+    # The JPEG's quality: a tuning value no requirement names, bound on its own.
+    save = functools.partial(img.save, quality=88)  # pragma: no mutate
+    save(out, "JPEG")
     return out.getvalue()
 
 
