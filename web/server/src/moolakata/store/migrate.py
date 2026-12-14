@@ -68,7 +68,6 @@ def current(engine: Engine) -> str | None:
 
 def upgrade(
     engine: Engine,
-    db_path: Path,
     key: str | None,
     copies_dir: Path | None,
     keyring_path: Path | None = None,

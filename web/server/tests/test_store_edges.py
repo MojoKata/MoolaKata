@@ -2358,7 +2358,7 @@ def test_a_migration_that_leaves_a_broken_reference_is_refused(tmp_path, monkeyp
     monkeypatch.setattr(migrate.command, "upgrade", broken)
     copies_dir = tmp_path / "pre-upgrade"
     with pytest.raises(RefuseStart, match="left 1 broken references; restore the copy"):
-        migrate.upgrade(engine, path, None, copies_dir, None)
+        migrate.upgrade(engine, None, copies_dir, None)
     engine.dispose()
     (made,) = copies_dir.glob("moolakata-before-*.db")
     assert not made.with_suffix(".keyring").exists()
@@ -2449,7 +2449,7 @@ def test_a_database_from_a_newer_release_is_refused_in_full(tmp_path):
 
     engine = _schema_at(tmp_path / "moolakata.db", "9999")
     with pytest.raises(RefuseStart) as refused:
-        migrate.upgrade(engine, tmp_path / "moolakata.db", None, tmp_path / "pre-upgrade")
+        migrate.upgrade(engine, None, tmp_path / "pre-upgrade")
     engine.dispose()
     assert str(refused.value) == (
         "the database is at revision 9999, from a newer MoolaKata than this one; upgrade "
@@ -2464,7 +2464,7 @@ def test_a_database_at_this_releases_revision_is_neither_copied_nor_migrated(tmp
     from moolakata.store import migrate
 
     engine = _schema_at(tmp_path / "moolakata.db", migrate.head())
-    migrate.upgrade(engine, tmp_path / "moolakata.db", None, tmp_path / "pre-upgrade")
+    migrate.upgrade(engine, None, tmp_path / "pre-upgrade")
     engine.dispose()
     assert not (tmp_path / "pre-upgrade").exists()
 
@@ -2507,7 +2507,7 @@ def test_the_copies_before_a_migration_are_the_three_newest_each_with_its_keyrin
     os.environ["TZ"] = "America/Chicago"
     time.tzset()
     try:
-        migrate.upgrade(engine, tmp_path / "moolakata.db", None, copies_dir, ring)
+        migrate.upgrade(engine, None, copies_dir, ring)
     finally:
         if zone is None:
             del os.environ["TZ"]

@@ -245,14 +245,3 @@ def test_a_renamed_tags_save_answer_counts_what_carries_it(server):
     assert make(jane, "Rule", payeeMatch="blue bottle", tags=["work"]).status_code == 200
     [work] = _tags(jane)
     assert saved(change(jane, "Tag", work, name="office"))["uses"] == 2
-
-
-def test_a_tag_given_no_count_of_uses_is_used_nowhere():
-    """S12.18.12: a tag shown with no count of what carries it is used nowhere, 0, never once:
-    a tag box would list it ahead of those never used."""
-    from types import SimpleNamespace
-
-    from moolakata.ui.tags import tag_out
-
-    t = SimpleNamespace(id="Tag_x", name="work", version=1)
-    assert tag_out(t).model_dump() == {"id": "Tag_x", "name": "work", "version": 1, "uses": 0}

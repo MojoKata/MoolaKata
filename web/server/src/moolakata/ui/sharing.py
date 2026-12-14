@@ -96,17 +96,11 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
     by_group = {g.groupId: sharing.allow_of(g) for g in current if g.groupId}
     rows = {g.userId or g.groupId: g for g in current}
 
+    # A local user's or a group's grant: Include receipts is a linked server's person's alone,
+    # refused on these at the save (S11.5.1), so a local user's is its default, off.
     def grant(key: str) -> dict:
         g = rows.get(key)
-        return (
-            {
-                "shareId": g.id,
-                "version": g.version,
-                **({"includeReceipts": g.includeReceipts} if g.userId else {}),
-            }
-            if g
-            else {}
-        )
+        return {"shareId": g.id, "version": g.version} if g else {}
 
     # The built-in Admins group is not offered (S10.4).
     groups = s.scalars(

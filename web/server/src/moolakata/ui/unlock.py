@@ -97,7 +97,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
         )
     # Phrases sent at once count toward the lockout while they are judged (S13.7.5.1).
     with guard.attempt(address):
-        delay = guard.delay(LOGIN, address)
+        delay = guard.delay(LOGIN)
         if delay:
             await asyncio.sleep(delay)
         try:

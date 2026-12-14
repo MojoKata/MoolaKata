@@ -190,7 +190,7 @@ def sign_in(body: SignIn, request: Request):
         threshold = settings.get(s, "lockoutFailures")
     two_step = None
     with guard.attempt(address, threshold):
-        delay = guard.delay(login, address)
+        delay = guard.delay(login)
         if delay:
             time.sleep(delay)
         ok = passwords.verify(stored, body.password)
@@ -245,7 +245,7 @@ def sign_in_code(body: TwoStepCode, request: Request):
     try:
         with srv.db.tx(unscoped="sign-in: a two-step code") as s:
             login = twostep.pending_user(s, body.token).username
-        delay = guard.delay(login, address)
+        delay = guard.delay(login)
         if delay:
             time.sleep(delay)
         ended = False
@@ -313,7 +313,7 @@ def guarded(request: Request, login: str) -> Iterator[str]:
     with srv.db.read(unscoped="the lockout's figure") as s:
         threshold = settings.get(s, "lockoutFailures")
     with guard.attempt(address, threshold):
-        delay = guard.delay(login, address)
+        delay = guard.delay(login)
         if delay:
             time.sleep(delay)
         yield address

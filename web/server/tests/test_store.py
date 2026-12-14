@@ -1309,7 +1309,7 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
             )
         }
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
@@ -1735,7 +1735,7 @@ def test_0017_writes_money_in_cents_and_leaves_the_premium_to_the_replay(tmp_pat
         )
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1775,7 +1775,7 @@ def test_0056_leaves_no_close_to_the_manual_source_and_refuses_one(tmp_path):
                stamp, stamp))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1812,7 +1812,7 @@ def test_0057_clears_a_label_on_any_relation_but_family_and_refuses_one(tmp_path
               (rid, a, b, relation, stamp, stamp))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1854,7 +1854,7 @@ def test_0065_counts_a_pledge_from_the_period_it_was_last_changed_in(tmp_path):
               (oid, uid, oid, pledge, every, stamp, changed))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1903,7 +1903,7 @@ def test_0066_gives_each_row_its_version_and_times_from_its_own(tmp_path):
         conn.commit()
 
     before = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         row = lambda t, i: tuple(  # noqa: E731
@@ -1940,7 +1940,7 @@ def test_0070_gives_a_receipt_the_scans_total_and_whether_it_was_checked(tmp_pat
           "'application/pdf', 3, 'h', 'f', 7234, ?, ?)", (rid, uid, made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -1986,7 +1986,7 @@ def test_0071_names_each_keyed_wallets_bitcoin_node_wallet_at_random(tmp_path):
           (txn, keyed, "btc:" + "a" * 64, made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         got = dict(conn.exec_driver_sql('SELECT id, "bitcoinNodeWallet" FROM "Account"').all())
@@ -2030,7 +2030,7 @@ def test_0072_gives_every_instrument_no_price_miss(tmp_path):
         )
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2072,7 +2072,7 @@ def test_0073_gives_every_tax_book_no_magi(tmp_path):
         )
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         got = conn.exec_driver_sql(
@@ -2117,7 +2117,7 @@ def test_0074_keeps_every_sign_up_request_and_lets_its_hash_go(tmp_path):
         )
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2165,7 +2165,7 @@ def test_0075_names_each_loans_parts_in_the_shipped_categories_they_counted_in(t
                made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         parts = ", ".join(f'"{f}"' for f in L.BUDGET_PARTS)
@@ -2204,7 +2204,7 @@ def test_0076_marks_every_account_link_a_statement_and_no_other(tmp_path):
               (lid, rid, kind, acct if kind == "account" else txn, made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2235,7 +2235,7 @@ def test_0077_keeps_a_loans_rows_an_import_left_out_beside_the_imports_made_befo
           (imp, acct, uid, made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2270,7 +2270,7 @@ def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
         before = q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all()
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2323,7 +2323,7 @@ def test_0079_names_each_projection_person_by_their_household_person(tmp_path):
               (pids[key], uid, key, goal, json.dumps(inputs), made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2370,7 +2370,7 @@ def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path
               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
@@ -2404,7 +2404,7 @@ def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transact
           (buy, acct, made, made))  # fmt: skip
         conn.commit()
 
-    migrate.upgrade(engine, tmp_path / "old.db", None, None)
+    migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql

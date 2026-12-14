@@ -199,7 +199,7 @@ class SignInGuard:
             left = until - self._clock()
             return left if left > 0 else 0.0
 
-    def delay(self, username: str, address: str) -> float:
+    def delay(self, username: str) -> float:
         """A pause before answering for a username that keeps failing, from anywhere: half a
         second per failure past the third, 0.5 × (failures − 3), up to five seconds
         (S13.7.5.1)."""

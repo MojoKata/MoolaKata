@@ -109,7 +109,6 @@ def open_store(
         os.chmod(config.db_path, 0o600)
     migrate.upgrade(
         engine,
-        config.db_path,
         key,
         config.data_dir / "pre-upgrade",
         config.keyring_path,

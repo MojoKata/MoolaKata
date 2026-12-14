@@ -228,9 +228,9 @@ def test_windows_and_sign_in_lockout():
     # The address is locked; the username is only slowed, from any address (S13.7.5.1).
     assert g.locked("10.0.0.5") == pytest.approx(15 * 60)
     assert g.locked("10.0.0.6") == 0
-    assert g.delay("jane", "10.0.0.6") == 3.5  # ten failures: half a second past the third
+    assert g.delay("jane") == 3.5  # ten failures: half a second past the third
     g.succeeded("jane")
-    assert g.delay("jane", "10.0.0.6") == 0
+    assert g.delay("jane") == 0
     clock[0] += 15 * 60
     assert g.locked("10.0.0.5") == 0
 
@@ -242,7 +242,7 @@ def test_a_username_is_slowed_half_a_second_per_failure_past_the_third():
     waits = []
     for _ in range(14):
         g.failed("jane", f"10.0.0.{len(waits)}", threshold=100)
-        waits.append(g.delay("jane", "10.0.0.99"))
+        waits.append(g.delay("jane"))
     assert waits[:5] == [0, 0, 0, 0.5, 1.0]
     assert waits[-1] == 5.0, "fourteen failures: no more than five seconds"
 
@@ -268,7 +268,7 @@ def test_the_sign_in_guard_forgets_what_has_lapsed():
     for n in range(50):
         g.failed(f"user{n}", f"10.0.{n}.1", threshold=1)
         g.code_wrong(f"pending{n}")
-    assert g.delay("someone-new", "10.9.9.9") == 0
+    assert g.delay("someone-new") == 0
     assert g.held() == {"addresses": 50, "usernames": 50, "locks": 50, "codes": 50, "trying": 0}
     clock[0] = 15 * 60
     g.failed("jane", "10.1.1.1")

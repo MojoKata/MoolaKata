@@ -34,7 +34,7 @@ class TagRecord(Model):
     name: str
 
 
-def tag_out(t: Tag, uses: int = 0) -> TagOut:
+def tag_out(t: Tag, uses: int) -> TagOut:
     return TagOut(id=t.id, name=t.name, version=t.version, uses=uses)
 
 

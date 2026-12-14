@@ -19,9 +19,9 @@ def test_a_failure_counts_for_15_minutes_from_the_instant_it_lapses():
     g = guard_at(now)
     for _ in range(4):
         g.failed("ann", "192.0.2.1")
-    assert g.delay("ann", "192.0.2.1") == 0.5
+    assert g.delay("ann") == 0.5
     now[0] = START + WINDOW
-    assert g.delay("ann", "192.0.2.1") == 0.0
+    assert g.delay("ann") == 0.0
 
 
 def test_only_failures_inside_15_minutes_lock_an_address():
@@ -78,7 +78,7 @@ def test_the_sweep_keeps_what_still_counts_and_forgets_what_lapsed():
     now[0] = START + WINDOW  # a window since the guard was made: this sweeps
     g.failed("bob", "192.0.2.2")
     assert g.held() == {"addresses": 2, "usernames": 2, "locks": 0, "codes": 1, "trying": 0}
-    assert g.delay("ann", "192.0.2.1") == 0.5
+    assert g.delay("ann") == 0.5
     assert g.code_wrong("pending-1") is True, "the fifth wrong code"
     now[0] = START + 2 * WINDOW  # a window since: bob's failure lapses at its instant
     g.failed("cy", "192.0.2.3")

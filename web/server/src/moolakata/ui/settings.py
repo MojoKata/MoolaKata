@@ -901,7 +901,7 @@ async def verify_key(body: PhraseIn, request: Request, c: Caller = Depends(admin
             headers={"Retry-After": str(int(wait) + 1)},
         )
     with guard.attempt(address, lockout[0]):
-        delay = guard.delay(LOGIN, address)
+        delay = guard.delay(LOGIN)
         if delay:
             await asyncio.sleep(delay)
         try:

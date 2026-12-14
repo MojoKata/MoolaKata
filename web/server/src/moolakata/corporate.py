@@ -119,7 +119,7 @@ def record(
     cash = ((cash_per_share or Decimal(0)) * held).quantize(Decimal("0.01"))
     old = _txn(account, user_id, day, kind, inst.id, f"{word}: {inst.symbol}")
     old.quantity = held
-    old.amount = cash if kind == "merger" else Decimal(0)
+    old.amount = cash  # only a merger's is any: another kind's cash is refused above (R3.11)
     if kind == "spin-off":
         old.splitRatio = basis_share / 100
     s.add(old)

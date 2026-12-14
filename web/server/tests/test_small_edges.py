@@ -90,9 +90,9 @@ def test_a_sign_in_failure_past_its_window_no_longer_slows_the_username():
         now[0] = at
         g.failed("jane", "10.0.0.5")
     now[0] = 402.0
-    assert g.delay("jane", "10.0.0.6") > 0, "five failures: slowed"
+    assert g.delay("jane") > 0, "five failures: slowed"
     now[0] = g.WINDOW + 3.0
-    assert g.delay("jane", "10.0.0.6") == 0, "the first four lapsed: one left"
+    assert g.delay("jane") == 0, "the first four lapsed: one left"
 
 
 def test_a_token_whose_owner_has_no_email_is_told_nobody(unscoped):
