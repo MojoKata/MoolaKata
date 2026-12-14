@@ -537,8 +537,9 @@ def test_a_blank_number_of_days_is_refused_not_read_as_the_default(server, paire
 
 def test_a_connection_is_its_callers_own_only_while_it_is_live(server, paired):
     """S18.6: a user changes, seals to or removes only a Connection of their own that isn't
-    deleted (a removed one is deleted with it, ck_Connection_removed). The routes read in the caller's own scope, which hides
-    another's (schema.md §7, per-user); the check holds by itself in a session that doesn't."""
+    deleted (a removed one is deleted with it, ck_Connection_removed). The routes read in the
+    caller's own scope, which hides another's (schema.md §7, per-user); the check holds by
+    itself in a session that doesn't."""
     from moolakata.store.entities.connector import Connection
     from moolakata.store.entities.users import User
     from moolakata.ui.connections import _mine
