@@ -126,21 +126,22 @@ def _prepare(img):
 
 def in_order(boxes, texts) -> list[str]:
     """Words into lines: boxes whose vertical middles are close make one line, read left to
-    right; lines top to bottom."""
+    right; lines top to bottom. Words are taken top to bottom by their middles, those whose
+    middles tie left to right, then in the engine's order: an order ends on a key (#778)."""
     items = []
-    for box, text in zip(boxes, texts, strict=False):
+    for i, (box, text) in enumerate(zip(boxes, texts, strict=False)):
         ys = [p[1] for p in box]
         xs = [p[0] for p in box]
-        items.append((sum(ys) / len(ys), max(ys) - min(ys), min(xs), text))
-    items.sort(key=lambda x: x[0])
+        items.append((sum(ys) / len(ys), max(ys) - min(ys), min(xs), i, text))
+    items.sort(key=lambda x: (x[0], x[2], x[3]))
     lines: list[list] = []
-    for mid, height, x, text in items:
+    for mid, height, x, i, text in items:
         if lines and abs(mid - lines[-1][0]) <= max(height, lines[-1][1]) * 0.5:
             line = lines[-1]
-            line[2].append((x, text))
+            line[2].append((x, i, text))
         else:
-            lines.append([mid, height, [(x, text)]])
-    return [" ".join(t for _, t in sorted(words)) for _, _, words in lines]
+            lines.append([mid, height, [(x, i, text)]])
+    return [" ".join(t for _, _, t in sorted(words)) for _, _, words in lines]
 
 
 def _ocr(images) -> list[str]:

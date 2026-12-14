@@ -399,6 +399,19 @@ def test_words_whose_middles_are_within_half_a_lines_height_make_a_line_read_lef
     assert ocr.in_order([b for _, b in words], [t for t, _ in words]) == lines
 
 
+def test_words_whose_middles_tie_are_taken_left_to_right_then_in_the_engines_order():
+    """S9.8.2, #778: words are taken top to bottom by their middles; those whose middles tie,
+    left to right, then in the order the engine gave them, so the first of them sets its line's
+    reach: TALL's 40, not SHORT's 4, takes NEXT, 12 below them, onto their line. Two words
+    starting at the same x are joined in the engine's order, not by their text."""
+    words = [("SHORT", [[200, 98], [260, 98], [260, 102], [200, 102]]),
+             ("TALL", [[10, 80], [70, 80], [70, 120], [10, 120]]),
+             ("NEXT", [[300, 110], [360, 110], [360, 114], [300, 114]])]  # fmt: skip
+    assert ocr.in_order([b for _, b in words], [t for t, _ in words]) == ["TALL SHORT NEXT"]
+    same = [("ZED", _word(10, 100, 120)), ("ALPHA", _word(10, 100, 120))]
+    assert ocr.in_order([b for _, b in same], [t for t, _ in same]) == ["ZED ALPHA"]
+
+
 def test_images_are_read_in_turn_one_with_nothing_on_it_passed_over():
     """Each image's lines follow the one before's; a blank one adds none and ends nothing."""
     blank = Image.new("RGB", (200, 100), "white")
