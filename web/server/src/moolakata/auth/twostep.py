@@ -9,6 +9,7 @@ code from it is confirmed.
 
 import base64
 import datetime as dt
+import functools
 import hashlib
 import hmac
 import secrets
@@ -75,9 +76,17 @@ def uri(seed: str, account: str, issuer: str) -> str:
     return f"otpauth://totp/{label}?{query}"
 
 
+# The QR code's error level: a tuning value no requirement names, bound on its own.
+_QR = functools.partial(segno.make, error="m")  # pragma: no mutate
+
+
 def qr_image(text: str) -> str:
     """The QR code as an SVG data URI, dark on white whatever the theme, for an <img>."""
-    return segno.make(text, error="m").svg_data_uri(scale=4, border=4, dark="#000", light="#fff")
+    qr = _QR(text)
+    # Its scale and quiet zone: tuning values no requirement names, bound on their own so the
+    # colours' changes still run.
+    draw = functools.partial(qr.svg_data_uri, scale=4, border=4)  # pragma: no mutate
+    return draw(dark="#000", light="#fff")
 
 
 def is_on(user: User) -> bool:

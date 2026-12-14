@@ -7,6 +7,7 @@ Docker keeps of one, ever holds a new phrase. What a command did is queued for A
 (`maintenance.queue_host_event`), since a one-off container cannot open the database without
 the phrase."""
 
+import functools
 import getpass
 from collections.abc import Callable
 
@@ -176,8 +177,11 @@ def unlock(config: Config, ask: Ask = _hidden, say: Say = _say) -> int:
     except phrase.PhraseError as e:
         say(f"refused: not a valid phrase: {e}")
         return 1
+    # How long the hand-over waits for the host: a tuning value no requirement names, bound on
+    # its own.
+    client = functools.partial(host.client, timeout=300)  # pragma: no mutate
     try:
-        with host.client(config, timeout=300) as c:
+        with client(config) as c:
             r = c.post("/host/unlock", json={"phrase": words})
     except host.NotRunning as e:
         say(f"refused: {e}")
