@@ -1520,10 +1520,12 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
         if fixed in sent:
             raise refuse(fixed, "transaction-fixed", "A transaction keeps its account and holding.")
     if "transferWithId" in sent:
-        # An action's legs are one action: never let go of each other nor paired with another
-        # (S2.4).
-        if t.kind in CORPORATE_KINDS:
-            raise refuse("transferWithId", "made-by-an-action", _fixed_by_action(ctx.s, t))
+        # What an action made keeps its pairing as it keeps its figures: a corporate action's
+        # legs are never let go of each other, and none of it is paired with another (S2.4.7,
+        # S2.5.1, S3.4).
+        fixed = _fixed_by_action(ctx.s, t)
+        if fixed is not None:
+            raise refuse("transferWithId", "made-by-an-action", fixed)
         access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         # Paired or let go, each half counts as a transfer or not: a reconciled period of
         # either asks first (S1.11.6).

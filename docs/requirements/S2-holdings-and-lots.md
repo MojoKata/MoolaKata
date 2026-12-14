@@ -85,8 +85,8 @@
       Typed, a **Reinvested dividend** is one entry that saves both, the income coming in and
       the buy going out, so its cash nets to none. They are kept as one action, as S2.4.8
       keeps a corporate action: the income's figures are the reinvestment's, changing it
-      changes them, and deleting either deletes both. One read from a broker's file is its
-      transactions as the file gives them.
+      changes them, the income is never paired as a transfer, and deleting either deletes
+      both. One read from a broker's file is its transactions as the file gives them.
 6. **Bank transactions** have a payee (normalised by **payee rules**), a category (S7.2), an
    optional split across categories (its parts listed in the order they were added), a memo,
    tags, receipts, and a reimbursable mark (S2.9).

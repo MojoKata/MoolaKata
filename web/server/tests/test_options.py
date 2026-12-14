@@ -265,6 +265,25 @@ def test_a_stock_trade_from_an_assignment_or_exercise_goes_only_with_it(
         assert {s.get(Transaction, x["id"]).deletedById for x in (end, stock)} == {_me(jane)}
 
 
+def test_a_stock_trade_from_an_assignment_is_never_paired_as_a_transfer(server, jane):
+    """S3.4: an assignment's stock trade keeps what it came with as its figures: pairing it
+    with another account's cash as a transfer is refused at `transferWithId`, in the words
+    its figures are kept in."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    bank = new_account(jane, name="Bank", type="checking")
+    opt(jane, brk["id"], "sell-to-open", "2026-09-02", "6.40", right="put", fees="0")
+    held = _held(jane, brk["id"], "MSFT 20NOV26 480 P")
+    r = jane.post(f"/ui/api/accounts/{brk['id']}/options/{held['instrumentId']}/settle",
+                  json={"how": "assign", "date": "2026-11-20", "contracts": "1"})  # fmt: skip
+    _, stock = r.json()
+    cash = add(jane, bank["id"], "48000.00", "2026-11-20", kind="deposit")
+    fixed = (
+        "This trade came with the assignment of MSFT 20 Nov 26 480 P on Nov 20, 2026: change that."
+    )
+    r = change(jane, "Txn", stock, transferWithId=cash["id"])
+    assert _refused(r) == [("transferWithId", "made-by-an-action", fixed)]
+
+
 def test_out_of_the_money_expires_the_day_after(server, jane):
     from moolakata import options
     from moolakata.prices import refresh as pricing

@@ -1683,6 +1683,26 @@ def test_a_reinvestment_typed_as_money_in_is_refused(server):
     assert [x[1] for x in _rows(c, a)] == ["deposit"]
 
 
+def test_a_reinvestments_income_is_never_paired_as_a_transfer(server):
+    """S2.5.1: a typed reinvestment's income row keeps the reinvestment's figures: pairing it
+    with another account's cash as a transfer is refused at `transferWithId`, in the words its
+    figures are kept in."""
+    c, a = _reinvesting(server)
+    add(c, a, "-50.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1",
+        price="50", fees="0")  # fmt: skip
+    bank = new_account(c, name="Bank", type="checking")["id"]
+    cash = add(c, bank, "-50.00", "2026-09-04", payee="To brokerage")
+    items = c.get(f"/ui/api/transactions?account={a}").json()["items"]
+    income = next(x for x in items if x["reinvestmentId"])
+    r = change(c, "Txn", income, transferWithId=cash["id"])
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("transferWithId", "made-by-an-action",
+         "This came with the reinvestment of VXUS on Sep 4, 2026: change that, and this changes "
+         "with it.")
+    ]  # fmt: skip
+
+
 def test_a_typed_reinvestment_changed_changes_its_dividend_which_keeps_its_figures(server):
     """S2.4.7, S2.4.8: the reinvestment is changed and its dividend follows; the dividend's
     figures are the reinvestment's, its notes its own; typed as a buy, the dividend goes, and
