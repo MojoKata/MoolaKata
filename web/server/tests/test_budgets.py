@@ -1061,6 +1061,25 @@ def test_a_categorys_first_day_is_the_earliest_day_it_was_counted_on():
     assert dict(t) == {"Cat-a": Decimal(7), "Cat-b": Decimal(2)}
 
 
+def test_totals_take_what_each_transaction_put_in_each_category():
+    """S7.1.5: a budget's estimate takes a bill's own payments out of its category's month as
+    the figures counted them, so the totals keep, when asked, what each transaction put in
+    each category: a count before any transaction is set keeps none."""
+    by_txn: dict = {}
+    t = _Totals(None, by_txn)
+    t["Cat-a"] += Decimal(5)
+    assert by_txn == {}
+    for txn, key, amount in (("Txn-1", "Cat-a", "-3"), ("Txn-1", "Cat-b", "-2"),
+                             ("Txn-2", "Cat-a", "-4"), ("Txn-1", "Cat-a", "-1")):  # fmt: skip
+        t.txn = txn
+        t[key] += Decimal(amount)
+    assert by_txn == {
+        "Txn-1": {"Cat-a": Decimal(-4), "Cat-b": Decimal(-2)},
+        "Txn-2": {"Cat-a": Decimal(-4)},
+    }
+    assert dict(t) == {"Cat-a": Decimal(-3), "Cat-b": Decimal(-2)}
+
+
 # ---------- a budget's figures over its accounts (S7.3) ----------
 # Worked out as the server reads them (unscoped), so each filter here is the only one applied.
 

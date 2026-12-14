@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from ..said import Said, esc, said
-from ..store.entities.accounts import Account, Split, Transaction
+from ..store.entities.accounts import Account, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount
 from ..store.sortings import ordered
 from . import ZERO, Tree, add_months, amounts, month_end, month_of, recurring
@@ -200,15 +200,21 @@ def estimate(
         if c is None or c.kind == "transfer" or cid in skip or x.every not in ("quarter", "year"):
             continue
         bills[cid].append(x)
-    # What the bills' own payments put in each category's months, a split one's parts each in
-    # its own category: taken out of the rest of its spending, so none is counted twice.
-    taken = _taken(s, txns, [x for found in bills.values() for x in found], first, last)
+    own = _own(txns, [x for found in bills.values() for x in found])
     per: dict[str, list[Decimal]] = defaultdict(list)
     for i in range(months):
         m = add_months(first, i)
-        got = amounts(s, accounts, m, month_end(m), tr=tr)
-        for cid in got.keys() | {k for k, when in taken if when == m}:
-            per[cid].append(got.get(cid, ZERO) - taken.get((cid, m), ZERO))
+        counted: dict[str, dict[str, Decimal]] = {}
+        got = amounts(s, accounts, m, month_end(m), tr=tr, by_txn=counted)
+        # What the bills' own payments put in each category, as the month's figures counted
+        # them (a split one's parts each in its own, one between two of the budget's accounts
+        # in none, S7.3.2): taken out of the rest of its spending, so none is counted twice.
+        taken: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        for tid in own & counted.keys():
+            for cid, amount in counted[tid].items():
+                taken[cid] += amount
+        for cid, amount in got.items():
+            per[cid].append(amount - taken[cid])
     out: dict[str, Proposal] = {}
     for cid, seen in per.items():
         c = tr.by_id.get(cid)
@@ -259,40 +265,14 @@ def estimate(
     )
 
 
-def _taken(
-    s: Session, txns, series: list[recurring.Series], first: dt.date, last: dt.date
-) -> dict[tuple[str, dt.date], Decimal]:
-    """What the series' own transactions in the months from `first` to `last` put in each
-    category, by category and month: a whole one in its category, a split one each part in its
-    own (S7.3.1)."""
+def _own(txns, series: list[recurring.Series]) -> set[str]:
+    """The ids of the series' own transactions: those of a series' account, payee and side."""
     keys = {(x.accountId, recurring.payee_key(x.payee), x.usual < 0) for x in series}
-    own = [
-        t
+    return {
+        t.id
         for t in txns
-        if t.payee
-        and (t.accountId, recurring.payee_key(t.payee), t.amount < 0) in keys
-        and first <= t.date <= month_end(last)
-    ]
-    parts: dict[str, list[Split]] = defaultdict(list)
-    if own:
-        for sp in s.scalars(
-            ordered(
-                select(Split).where(
-                    Split.transactionId.in_([t.id for t in own]), Split.deleted == false()
-                ),
-                "default",
-            )
-        ):
-            parts[sp.transactionId].append(sp)
-    out: dict[tuple[str, dt.date], Decimal] = defaultdict(lambda: ZERO)
-    for t in own:
-        m = month_of(t.date)
-        for cid, amount in [(x.categoryId, x.amount) for x in parts.get(t.id, [])] or [
-            (t.categoryId, t.amount)
-        ]:
-            if cid:
-                out[(cid, m)] += amount
-    return out
+        if t.payee and (t.accountId, recurring.payee_key(t.payee), t.amount < 0) in keys
+    }
 
 
 def _round(x: Decimal) -> Decimal:

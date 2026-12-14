@@ -232,6 +232,7 @@ def amounts(
     tr: Tree,
     inside: set[str] | None = None,
     first: dict[str, dt.date] | None = None,
+    by_txn: dict[str, dict[str, Decimal]] | None = None,
 ) -> dict[str, Decimal]:
     """The signed total per category over the accounts, between two dates inclusive. Transfers
     that leave or enter the accounts with no category to count them by go to `moved`.
@@ -239,11 +240,11 @@ def amounts(
     envelope budget's cards, each on its own): a transfer to another moves no money (S7.3.2).
     `tr`: the budget's tree, with what it leaves out and the loans its viewer sees. `first`,
     when given, takes the first day each category was counted on (a card's first charge to it,
-    S7.13.2)."""
+    S7.13.2). `by_txn`, when given, takes what each transaction put in each category."""
     if not accounts:
         return {}
     inside = set(accounts) | (inside or set())
-    out = _Totals(first)
+    out = _Totals(first, by_txn)
     txns = s.scalars(
         ordered(
             select(Transaction).where(
@@ -274,7 +275,7 @@ def amounts(
     paying = reimbursements.paired_out(s, ids)
     loans_seen: dict[str, dict] = {}
     for t in txns:
-        out.day = t.date
+        out.day, out.txn = t.date, t.id
         if t.id in tr.skip:
             continue  # left out of this budget (S7.3.5)
         other = others.get(t.transferId)
@@ -318,14 +319,21 @@ def amounts(
 
 class _Totals(defaultdict):
     """Totals per category, from nothing; with `first` given, it takes the first day each was
-    counted on: the day of the transaction being counted when it is set (`day`)."""
+    counted on: the day of the transaction being counted when it is set (`day`); with `by_txn`
+    given, what that transaction (`txn`) put in each category."""
 
-    def __init__(self, first: dict[str, dt.date] | None) -> None:
+    def __init__(
+        self, first: dict[str, dt.date] | None, by_txn: dict[str, dict[str, Decimal]] | None = None
+    ) -> None:
         super().__init__(lambda: ZERO)
-        self.first = first
+        self.first, self.by_txn = first, by_txn
         self.day: dt.date | None = None
+        self.txn: str | None = None
 
     def __setitem__(self, key, value) -> None:
+        if self.by_txn is not None and self.txn is not None:
+            mine = self.by_txn.setdefault(self.txn, {})
+            mine[key] = mine.get(key, ZERO) + value - self.get(key, ZERO)
         super().__setitem__(key, value)
         day, first = self.day, self.first
         if first is not None and day is not None and (key not in first or day < first[key]):

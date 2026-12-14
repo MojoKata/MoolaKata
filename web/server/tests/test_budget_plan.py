@@ -695,11 +695,6 @@ def test_a_bill_payment_left_out_of_the_budget_counts_nowhere_in_its_estimate(un
     assert _estimate(w, [chk], left_out=geico) == alone
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: a bill's payment the budget counts nowhere (a transfer between two "
-    "of its accounts) still has its split parts taken out of their categories' spending",
-)
 def test_a_bill_payment_between_two_of_the_budgets_accounts_takes_nothing_out_of_a_category(
     unscoped,
 ):
