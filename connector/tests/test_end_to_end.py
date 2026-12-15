@@ -268,13 +268,13 @@ def test_its_page_pairs_it_and_shows_the_confirmation(money, tmp_path):
     the page's address from the report and links to it, and the page shows the pairing
     unconfirmed until an admin confirms it."""
     from moolakata_connector import page
-    from test_page import call, free_port, make_vault
+    from test_page import call, make_vault, reserved_port
 
     _, admin, app = money
     data = tmp_path / "data"
     core = Core(data, transport=None)
     core.transport = Wired(app, core.egress)
-    settings = page.Settings(port=free_port(), names=("127.0.0.1",))
+    settings = page.Settings(port=reserved_port(), names=("127.0.0.1",))
     core.page = settings.address
     served = page.serve(core, settings, data)
     running = (core, settings, data / "tls" / "cert.pem")

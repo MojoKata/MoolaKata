@@ -18,7 +18,7 @@ from moolakata_connector import client, keys, main, page, sock, words
 from moolakata_connector.core import ConnectionState, Core
 from moolakata_connector.vault import fingerprint
 from test_end_to_end import BANK, Wired
-from test_page import free_port
+from test_page import reserved_port
 
 from moolakata.dev.waits import eventually
 
@@ -396,7 +396,7 @@ def serving(at, monkeypatch):
 def test_serve_starts_locked_and_says_what_it_is(
     at, serving, monkeypatch, caplog, vault, paired, names, said
 ):
-    port = free_port()
+    port = reserved_port()
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(port))
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_NAMES", names)
     at.mkdir(parents=True)
@@ -450,7 +450,7 @@ def test_serve_refuses_a_certificate_or_key_it_cant_read(at, tmp_path, monkeypat
     hidden.write_bytes(key.read_bytes())
     hidden.chmod(0)
     gone = tmp_path / "gone.pem"
-    monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(free_port()))
+    monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(reserved_port()))
     cases = [
         (gone, key, f"its certificate can't be read: {gone}: No such file or directory"),
         (junk, key, f"its certificate can't be read: {junk}: "),

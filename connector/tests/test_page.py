@@ -19,18 +19,28 @@ from moolakata_connector import client, keys, page, words
 from moolakata_connector.client import ServerError
 from moolakata_connector.core import ConnectionState, Core
 
+# The ports handed out, each held for the rest of the run.
+_HELD: list[socket.socket] = []
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+
+def reserved_port() -> int:
+    """A port for a page a test serves, kept from everything else for the rest of the run:
+    bound here with SO_REUSEADDR and never listening, so no other bind to port 0 (another
+    xdist worker's, any connection's) is given it, while the page, which binds with
+    SO_REUSEADDR too, listens on it beside the hold. A port let go of before the page binds it
+    could go to another test's server meanwhile (See GH #910)."""
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 0))
+    _HELD.append(s)
+    return s.getsockname()[1]
 
 
 @pytest.fixture
 def running(tmp_path):
     data = tmp_path / "data"
     core = Core(data, transport=client.Transport(client.Egress()))
-    settings = page.Settings(port=free_port(), names=("127.0.0.1",))
+    settings = page.Settings(port=reserved_port(), names=("127.0.0.1",))
     server = page.serve(core, settings, data)
     yield core, settings, data / "tls" / "cert.pem"
     server.shutdown()

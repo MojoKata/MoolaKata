@@ -35,10 +35,23 @@ from moolakata.keys import master, phrase
 PASSWORD = "a long admin passphrase"
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+# The ports handed out, each held for the rest of the run.
+_HELD: list[socket.socket] = []
+
+
+def reserved_port() -> int:
+    """A port for a server the tests start, kept from everything else for the rest of the run:
+    bound here with SO_REUSEADDR and never listening, so no other bind to port 0 (another
+    xdist worker's server, any connection's) is given it, while the server, which binds with
+    SO_REUSEADDR too, listens on it beside the hold, and again after a restart. A port let go
+    of before its server binds it, seconds later, could go to two servers starting side by
+    side: the slower is refused it, and its tests run on the faster one's server until that
+    one stops (See GH #910)."""
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 0))
+    _HELD.append(s)
+    return s.getsockname()[1]
 
 
 # The logs of the servers started in this process (a test's own, the shared household's, the
@@ -115,7 +128,7 @@ def start(tmp, keyed: bool, mode: str = "proxy", server: str = "", more: str = "
     """A server from this checkout, as the image runs it: with a keyring, locked; without,
     uninitialised (S15.4.4). In `proxy` mode by default; `server` adds lines to [server] and
     `more` sections of its own. Its base address, its process and its key (None without)."""
-    port = free_port()
+    port = reserved_port()
     config = tmp / "moolakata.toml"
     config.write_text(f"""
 [server]

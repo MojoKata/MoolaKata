@@ -191,17 +191,29 @@ def _mask(value, steps: list[str], shown) -> None:
         _mask(inner, rest, shown)
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+# The ports handed out, each held while the build runs.
+_HELD: list[socket.socket] = []
+
+
+def reserved_port() -> int:
+    """A port for the dev server, kept from everything else while the build runs: bound here
+    with SO_REUSEADDR and never listening, so no other bind to port 0 (another build's or
+    test run's server, any connection's) is given it, while the server, which binds with
+    SO_REUSEADDR too, listens on it beside the hold. Let go of before the server binds it,
+    seconds later, it could go to another server starting meanwhile, and the build would crawl
+    that one (See GH #910)."""
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 0))
+    _HELD.append(s)
+    return s.getsockname()[1]
 
 
 class Server:
     """moolakata dev, seeded, on the stub prices, frozen on AT."""
 
     def __init__(self, data: Path) -> None:
-        self.port = free_port()
+        self.port = reserved_port()
         self.base = f"https://127.0.0.1:{self.port}"
         self.log_path = data / "server.log"
         self.log = open(self.log_path, "wb")  # noqa: SIM115 - closed in stop()

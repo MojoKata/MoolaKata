@@ -5,7 +5,6 @@ screen's or a dialog's guide (S12.7.6)."""
 import contextlib
 import json
 import re
-import socket
 import subprocess
 import sys
 import time
@@ -14,7 +13,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from browser import SERVER_LOG, press_in_dialog
+from browser import SERVER_LOG, press_in_dialog, reserved_port
 
 from moolakata.dev.settled import SETTLED, TRACK_FETCHES, WAITING
 from moolakata.dev.waits import eventually, idle, until
@@ -50,16 +49,10 @@ SETTINGS_SECTIONS = (
 DEV: dict[str, Path] = {}
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @pytest.fixture(scope="module")
 def dev_server(tmp_path_factory):
     data = tmp_path_factory.mktemp("dev")
-    port = free_port()
+    port = reserved_port()
     log = open(data / "server.log", "wb")  # noqa: SIM115 - closed below
     SERVER_LOG.append(data / "server.log")
     # A file, not a pipe: a pipe nobody reads fills up and stops the server mid-request.
