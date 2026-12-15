@@ -17,4 +17,9 @@
    the outcomes by file and the survivors by function. `mutate preflight` collects every test
    file a run may use in the copy, naming each that fails to collect. `mutate check` runs one
    change against one test file. `web/pins` holds the versions and hashes of the dev-only downloads
-   (Deno, Playwright's Chromium).
+   (Deno, Playwright's Chromium). Each download **`setup`** makes (uv by the hashes in
+   `web/install/build-requirements.txt`, Python and the locked wheels by `uv sync`, Deno,
+   Chromium) is tried up to four times, the pause between tries growing from five seconds: a
+   refusal, a dropped connection or a body whose hash isn't the pinned one is fetched again, and
+   a body of another hash is deleted, never kept. After the last try `setup` fails, naming the
+   download (by its address, for the ones `dev.sh` fetches itself) and what went wrong.

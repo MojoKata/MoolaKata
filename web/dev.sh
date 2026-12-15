@@ -68,12 +68,68 @@ web/dev.sh <command>
 USAGE
 }
 
+# Setup's downloads meet a refusal, a dropped connection or a corrupted body now and then: each
+# is tried this many times, the pause growing by this many seconds a try, before setup fails
+# (S17.6). Plain variables, so the tests that source this file can set them.
+SETUP_TRIES=4 SETUP_PAUSE=5
+
+# retry WHAT COMMAND...: COMMAND until it succeeds, SETUP_TRIES times at most. COMMAND may set
+# `why` to say what went wrong; otherwise its exit status is named.
+retry() {
+  local what="$1" try status
+  shift
+  for ((try = 1; ; try++)); do
+    why=""
+    if "$@"; then return 0; else status=$?; fi
+    why="${why:-exit status $status}"
+    if ((try >= SETUP_TRIES)); then
+      echo "web/dev.sh: $what failed $try times; the last: $why" >&2
+      return 1
+    fi
+    echo "$what failed (try $try of $SETUP_TRIES: $why); trying again in $((SETUP_PAUSE * try))s" >&2
+    sleep $((SETUP_PAUSE * try))
+  done
+}
+
+# fetch URL FILE SHA256: FILE holds what URL serves, and only if its SHA-256 is the pinned one;
+# a file of any other hash is deleted and fetched again, never kept.
+fetch() {
+  retry "the download of $1" fetch_once "$@"
+}
+
+fetch_once() {
+  local url="$1" file="$2" want="$3" got status
+  rm -f "$file"
+  if curl -fsSL -o "$file" "$url"; then status=0; else status=$?; fi
+  if ((status)); then
+    rm -f "$file"
+    why="curl exit status $status"
+    return 1
+  fi
+  got="$(sha256sum "$file" | cut -d' ' -f1)"
+  if [[ $got != "$want" ]]; then
+    rm -f "$file"
+    why="its SHA-256 is $got, not the pinned $want (deleted)"
+    return 1
+  fi
+}
+
+# The pinned uv, by the hashes in install/build-requirements.txt (pip refuses any other). No
+# cache, so a corrupted wheel is fetched afresh on the next try rather than read back.
 setup_uv() {
   [[ -x "$UV_HOME/bin/uv" ]] && return 0
   python3 -m venv "$UV_HOME"
-  "$UV_HOME/bin/pip" install --quiet --disable-pip-version-check --require-hashes \
-    -r "$WEB/install/build-requirements.txt"
+  retry "uv $UV_VERSION's install from PyPI (by the hashes in web/install/build-requirements.txt)" \
+    "$UV_HOME/bin/pip" install --quiet --disable-pip-version-check --no-cache-dir \
+    --require-hashes -r "$WEB/install/build-requirements.txt"
 }
+
+# The Python environment: uv fetches Python and the wheels uv.lock pins, checking each hash.
+setup_env() {
+  retry "the Python environment (uv sync --frozen)" sync_env
+}
+
+sync_env() { (cd "$SERVER" && uv sync --frozen); }
 
 deno_bin() { echo "$TOOLS/deno-$DENO_VERSION/deno"; }
 
@@ -89,9 +145,8 @@ setup_deno() {
   esac
   mkdir -p "$(dirname "$bin")"
   zip="$(dirname "$bin")/deno.zip"
-  curl -fsSL -o "$zip" \
-    "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-$arch-unknown-linux-gnu.zip"
-  echo "$sum  $zip" | sha256sum -c --quiet -
+  fetch "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-$arch-unknown-linux-gnu.zip" \
+    "$zip" "$sum" || return 1
   python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extract("deno", sys.argv[2])' \
     "$zip" "$(dirname "$bin")"
   chmod 0755 "$bin"
@@ -125,12 +180,9 @@ print(b["revision"], b["browserVersion"])')"
   part="$dir.part"
   rm -rf "$part" && mkdir -p "$part"
   zip="$part/chrome-headless-shell-linux64.zip"
-  curl -fsSL -o "$zip" \
-    "https://cdn.playwright.dev/builds/cft/$PLAYWRIGHT_CHROMIUM_VERSION/linux64/chrome-headless-shell-linux64.zip" ||
-    { rm -rf "$part"; return 1; }
-  if ! echo "$want  $zip" | sha256sum -c --quiet - >/dev/null 2>&1; then
-    echo "the headless Chromium's archive isn't the one web/pins names" \
-      "($(sha256sum "$zip" | cut -d' ' -f1)): nothing unpacked" >&2
+  if ! fetch "https://cdn.playwright.dev/builds/cft/$PLAYWRIGHT_CHROMIUM_VERSION/linux64/chrome-headless-shell-linux64.zip" \
+    "$zip" "$want"; then
+    echo "the headless Chromium: nothing unpacked" >&2
     rm -rf "$part"
     return 1
   fi
@@ -154,7 +206,7 @@ cmd="${1:-}"
 case "$cmd" in
   setup)
     setup_uv
-    (cd "$SERVER" && uv sync --frozen)
+    setup_env
     python3 "$WEB/ui/vendor/vendor.py" extract
     setup_deno
     setup_playwright

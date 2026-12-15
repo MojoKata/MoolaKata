@@ -1,6 +1,8 @@
 """web/dev.sh's downloads (S17.6): Playwright's headless Chromium is fetched by dev.sh itself,
 checked against web/pins' SHA-256 before anything unpacks it, and put where Playwright looks.
-Run against a fake `curl` serving a small archive: nothing here reaches the network (R3.5)."""
+Each download setup makes is tried again after a refusal, a dropped connection or a body of
+another hash, and fails naming its address and what went wrong after the last try. Run against
+a fake `curl` serving a small archive: nothing here reaches the network (R3.5)."""
 
 import hashlib
 import json
@@ -24,13 +26,32 @@ PINS = dict(
 SHELL = "chrome-headless-shell-linux64/chrome-headless-shell"
 ABOUT = "chrome-headless-shell-linux64/ABOUT"
 
-# curl writing the test's archive where -o says, and logging the address it was asked for.
+# curl writing the test's archive where -o says, and logging the address it was asked for. The
+# plan's first line says what this call does instead, if anything: `exit N` (a refusal is 22),
+# `drop` (part of the body, then exit 56) or `bad` (a whole body of another hash).
 FAKE_CURL = r"""
 import os, shutil, sys
+from pathlib import Path
 args = sys.argv[1:]
+out = args[args.index("-o") + 1]
 open(os.environ["FAKE_LOG"], "a").write("curl " + args[-1] + "\n")
-shutil.copy(os.environ["FAKE_ZIP"], args[args.index("-o") + 1])
+plan = Path(os.environ["FAKE_PLAN"])
+step, *rest = plan.read_text().splitlines() or ["ok"]
+plan.write_text("".join(line + "\n" for line in rest))
+body = Path(os.environ["FAKE_ZIP"]).read_bytes()
+if step.startswith("exit "):
+    sys.exit(int(step[5:]))
+if step == "drop":
+    Path(out).write_bytes(body[: len(body) // 2])
+    sys.exit(56)
+Path(out).write_bytes(b"not the archive" if step == "bad" else body)
 """
+# sleep logging how long it was asked to pause, at once.
+FAKE_SLEEP = r"""
+import os, sys
+open(os.environ["FAKE_LOG"], "a").write("sleep " + sys.argv[1] + "\n")
+"""
+BAD_SHA = hashlib.sha256(b"not the archive").hexdigest()
 
 
 def test_the_pins_name_the_chromium_playwright_runs():
@@ -61,7 +82,10 @@ class Setup:
                 info.external_attr = (stat.S_IFREG | mode) << 16
                 z.writestr(info, text)
         self.sha = hashlib.sha256(self.zip.read_bytes()).hexdigest()
+        self.plan = tmp / "plan"
+        self.plan.write_text("")
         self.tool("curl", FAKE_CURL)
+        self.tool("sleep", FAKE_SLEEP)
 
     def tool(self, name: str, source: str):
         (self.bin / name).write_text(f"#!{sys.executable}\n{source}")
@@ -73,17 +97,27 @@ class Setup:
 
     def run(self, sha: str | None = None, **pins: str) -> subprocess.CompletedProcess:
         pins = {"PLAYWRIGHT_CHROMIUM_SHA256_x86_64": sha or self.sha, **pins}
-        script = "".join(f"{k}={v}; " for k, v in pins.items()) + "setup_playwright"
+        return self.call("setup_playwright", **pins)
+
+    def call(self, command: str, *plan: str, **variables: str) -> subprocess.CompletedProcess:
+        """`command` in a shell that sourced dev.sh, the fakes first on its PATH, with
+        `variables` set after the sourcing and the fake curl's calls following `plan`."""
+        self.plan.write_text("".join(f"{step}\n" for step in plan))
+        script = "".join(f"{k}={v}; " for k, v in variables.items()) + command
         return subprocess.run(
-            ["bash", "-c", f'source "$1"; {script}', "-", str(paths.WEB / "dev.sh")],
+            ["bash", "-c", f'source "$1"; PATH="$2:$PATH"; {script}', "-",
+             str(paths.WEB / "dev.sh"), str(self.bin)],
             capture_output=True, text=True, timeout=60,
-            env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
-                 "PLAYWRIGHT_BROWSERS_PATH": str(self.browsers), "FAKE_LOG": str(self.log),
-                 "FAKE_ZIP": str(self.zip)},
+            env={**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(self.browsers),
+                 "FAKE_LOG": str(self.log), "FAKE_ZIP": str(self.zip),
+                 "FAKE_PLAN": str(self.plan)},
         )  # fmt: skip
 
     def fetched(self) -> list[str]:
-        return self.log.read_text().splitlines()
+        return [line for line in self.log.read_text().splitlines() if line.startswith("curl ")]
+
+    def paused(self) -> list[str]:
+        return [line[6:] for line in self.log.read_text().splitlines() if line.startswith("sleep ")]
 
 
 @pytest.fixture
@@ -114,8 +148,9 @@ def test_an_archive_of_another_hash_is_refused_and_nothing_unpacked(setup):
     (setup.dir / "SHA256").write_text("0" * 64 + "\n")
     done = setup.run(sha="1" * 64)
     assert done.returncode == 1
-    assert "the headless Chromium's archive isn't the one web/pins names" in done.stderr
-    assert setup.sha in done.stderr
+    assert f"its SHA-256 is {setup.sha}, not the pinned {'1' * 64} (deleted)" in done.stderr
+    assert "the headless Chromium: nothing unpacked" in done.stderr
+    assert len(setup.fetched()) == 4, "fetched again each try, never kept"
     assert sorted(p.name for p in setup.dir.iterdir()) == ["SHA256"]
     assert sorted(p.name for p in setup.browsers.iterdir()) == [setup.dir.name]
 
@@ -149,3 +184,134 @@ def test_a_failed_download_leaves_nothing(setup):
     setup.tool("curl", "import sys; sys.exit(22)")
     assert setup.run().returncode == 1
     assert not setup.browsers.exists() or list(setup.browsers.iterdir()) == []
+
+
+CHROMIUM = (
+    "https://cdn.playwright.dev/builds/cft/"
+    f"{PINS['PLAYWRIGHT_CHROMIUM_VERSION']}/linux64/chrome-headless-shell-linux64.zip"
+)
+
+
+@pytest.mark.parametrize(
+    ("first", "why"),
+    [("exit 22", "curl exit status 22"), ("drop", "curl exit status 56"),
+     ("bad", f"its SHA-256 is {BAD_SHA}, not the pinned")],
+    ids=["refused", "dropped", "corrupted"],
+)  # fmt: skip
+def test_a_download_that_fails_once_is_fetched_again(setup, first, why):
+    """A refusal, a connection dropped mid-body or a body of another hash is tried again after a
+    pause, and the good copy that follows is the one unpacked."""
+    done = setup.call("setup_playwright", first, PLAYWRIGHT_CHROMIUM_SHA256_x86_64=setup.sha)
+    assert done.returncode == 0, done.stderr
+    assert setup.fetched() == [f"curl {CHROMIUM}"] * 2
+    assert setup.paused() == ["5"]
+    assert f"the download of {CHROMIUM} failed (try 1 of 4: {why}" in done.stderr
+    assert (setup.dir / "SHA256").read_text() == f"{setup.sha}\n"
+    assert (setup.dir / SHELL).exists()
+    assert not list(setup.dir.glob("*.zip"))
+
+
+@pytest.mark.parametrize(
+    ("step", "why"),
+    [("exit 22", "curl exit status 22"), ("drop", "curl exit status 56"),
+     ("bad", f"its SHA-256 is {BAD_SHA}, not the pinned")],
+    ids=["refused", "dropped", "corrupted"],
+)  # fmt: skip
+def test_a_download_that_always_fails_names_its_address_and_what_went_wrong(setup, step, why):
+    """Four tries, the pause growing between them, then a message naming the address and the
+    last failure; no part of any body is kept."""
+    done = setup.call("setup_playwright", *[step] * 4, PLAYWRIGHT_CHROMIUM_SHA256_x86_64=setup.sha)
+    assert done.returncode == 1
+    assert setup.fetched() == [f"curl {CHROMIUM}"] * 4
+    assert setup.paused() == ["5", "10", "15"]
+    assert f"web/dev.sh: the download of {CHROMIUM} failed 4 times; the last: {why}" in done.stderr
+    assert "the headless Chromium: nothing unpacked" in done.stderr
+    assert not setup.browsers.exists() or list(setup.browsers.iterdir()) == []
+
+
+def test_deno_is_fetched_again_after_a_corrupted_body(setup, tmp_path):
+    """Deno takes the same tries: a body of another hash is deleted, never unpacked."""
+    with zipfile.ZipFile(setup.zip, "w") as z:
+        z.writestr("deno", "#!/bin/sh\n")
+    sha = hashlib.sha256(setup.zip.read_bytes()).hexdigest()
+    setup.tool("uname", "print('x86_64')")
+    tools = tmp_path / "tools"
+    done = setup.call("setup_deno", "bad", "exit 22", TOOLS=str(tools), DENO_SHA256_x86_64=sha)
+    assert done.returncode == 0, done.stderr
+    version = PINS["DENO_VERSION"]
+    url = f"https://github.com/denoland/deno/releases/download/v{version}/deno-x86_64-unknown-linux-gnu.zip"
+    assert setup.fetched() == [f"curl {url}"] * 3
+    assert setup.paused() == ["5", "10"]
+    assert sorted(p.name for p in (tools / f"deno-{version}").iterdir()) == ["deno"]
+    assert (tools / f"deno-{version}" / "deno").stat().st_mode & 0o111
+
+
+def test_deno_s_last_failure_fails_setup_with_nothing_kept(setup, tmp_path):
+    setup.tool("uname", "print('x86_64')")
+    tools = tmp_path / "tools"
+    done = setup.call("setup_deno", *["bad"] * 4, TOOLS=str(tools), DENO_SHA256_x86_64="0" * 64)
+    assert done.returncode == 1
+    assert (
+        f"failed 4 times; the last: its SHA-256 is {BAD_SHA}, not the pinned {'0' * 64}"
+        in done.stderr
+    )
+    assert list((tools / f"deno-{PINS['DENO_VERSION']}").iterdir()) == []
+
+
+# A tool logging its name, arguments and folder, exiting as the plan's first line says (`exit N`);
+# pip, when it succeeds, leaves the uv it installs.
+FAKE_TOOL = r"""
+import os, sys
+from pathlib import Path
+me = Path(sys.argv[0])
+open(os.environ["FAKE_LOG"], "a").write(f"{me.name} {' '.join(sys.argv[1:])} in {os.getcwd()}\n")
+plan = Path(os.environ["FAKE_PLAN"])
+step, *rest = plan.read_text().splitlines() or ["ok"]
+plan.write_text("".join(line + "\n" for line in rest))
+if step.startswith("exit "):
+    sys.exit(int(step[5:]))
+if me.name == "pip":
+    (me.parent / "uv").write_text("")
+    (me.parent / "uv").chmod(0o755)
+"""
+
+
+def calls(setup: Setup, name: str) -> list[str]:
+    return [line for line in setup.log.read_text().splitlines() if line.startswith(f"{name} ")]
+
+
+def test_uv_s_install_is_tried_again_by_its_hashes_with_no_cache(setup, tmp_path):
+    """pip checks the wheel against build-requirements.txt; a mismatch is tried again, never
+    from pip's cache, which would hand back the same body."""
+    home = tmp_path / "uv"
+    (home / "bin").mkdir(parents=True)
+    (home / "bin" / "pip").write_text(f"#!{sys.executable}\n{FAKE_TOOL}")
+    (home / "bin" / "pip").chmod(0o755)
+    setup.tool("python3", "")  # the venv is there already
+    done = setup.call("setup_uv", "exit 1", UV_HOME=str(home))
+    assert done.returncode == 0, done.stderr
+    pips = calls(setup, "pip")
+    assert len(pips) == 2 and setup.paused() == ["5"]
+    assert "--require-hashes" in pips[0] and "--no-cache-dir" in pips[0]
+    assert f"-r {paths.WEB / 'install' / 'build-requirements.txt'} in" in pips[0]
+    assert (
+        "from PyPI (by the hashes in web/install/build-requirements.txt)"
+        " failed (try 1 of 4: exit status 1)" in done.stderr
+    )
+    assert setup.call("setup_uv", "exit 1", UV_HOME=str(home)).returncode == 0
+    assert len(calls(setup, "pip")) == 2, "an installed uv isn't installed again"
+
+
+def test_the_python_environment_is_synced_again_after_a_failure(setup):
+    """uv fetches Python and the locked wheels, checking each hash; a failed sync is run again."""
+    setup.tool("uv", FAKE_TOOL)
+    done = setup.call("setup_env", "exit 2", "exit 2")
+    assert done.returncode == 0, done.stderr
+    assert calls(setup, "uv") == [f"uv sync --frozen in {paths.WEB / 'server'}"] * 3
+    assert setup.paused() == ["5", "10"]
+    done = setup.call("setup_env", *["exit 2"] * 4)
+    assert done.returncode == 1
+    assert (
+        "web/dev.sh: the Python environment (uv sync --frozen) failed 4 times;"
+        " the last: exit status 2" in done.stderr
+    )
