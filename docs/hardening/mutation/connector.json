@@ -76,5 +76,88 @@
     "moolakata/ui/connector.py": "c75fc6f5344a82194f64d0a0650cfa656fd7a676"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 2200,
+    "timeout": 0,
+    "survived": 33,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/connector/files.py": {
+        "killed": 431,
+        "timeout": 0,
+        "survived": 11,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/connector/manage.py": {
+        "killed": 991,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/connector/routes.py": {
+        "killed": 33,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/connector/sealed.py": {
+        "killed": 67,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/connections.py": {
+        "killed": 458,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/connector.py": {
+        "killed": 220,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 30,
+  "content": {
+    "moolakata/connector/files.py": "cefb7ea0fdeec7201e5102a75df7910c63261956",
+    "moolakata/connector/manage.py": "27f37dd81dbf3ed43569d09547b7491dbba898fc",
+    "moolakata/connector/routes.py": "4e55d0d4b3b0680d07235cb11e677fe4f04974b9",
+    "moolakata/connector/sealed.py": "e66ba151da63d2bd7a6246cfc69dc706a46ac801",
+    "moolakata/ui/connections.py": "a9b1c9b1dcda9c3159a2911886afb1929f122e4a",
+    "moolakata/ui/connector.py": "fb433c1b0a468de7867862a091ca200a75d18ff2"
+  },
+  "left": [
+    {
+      "name": "moolakata.ui.connections.x__make__mutmut_62",
+      "function": "_make",
+      "line": 198,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #18)"
+    },
+    {
+      "name": "moolakata.ui.connector.x_view__mutmut_56",
+      "function": "view",
+      "line": 178,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #888)"
+    }
+  ]
 }

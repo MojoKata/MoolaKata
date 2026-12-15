@@ -45,5 +45,53 @@
     "moolakata/ui/loans.py": "993077f7712a3327ecbf1e3b041bcbf2f6c89d41"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 3719,
+    "timeout": 10,
+    "survived": 47,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1,
+    "files": {
+      "moolakata/loans/__init__.py": {
+        "killed": 1753,
+        "timeout": 9,
+        "survived": 31,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/loans/payoff.py": {
+        "killed": 280,
+        "timeout": 1,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/loans.py": {
+        "killed": 1686,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 39,
+  "content": {
+    "moolakata/loans/__init__.py": "1397fce1bcce4e3330c8ae1848ec71aba635b175",
+    "moolakata/loans/payoff.py": "97d622738f83649ee9957697727b4b7cf71f4301",
+    "moolakata/ui/loans.py": "48dc50be4ce4c48f7251d4d4f49bd8af15502561"
+  },
+  "not_run": [
+    {
+      "name": "moolakata.loans.x_settle__mutmut_29",
+      "why": "stopped past its memory limit with a worker alone"
+    }
+  ]
 }

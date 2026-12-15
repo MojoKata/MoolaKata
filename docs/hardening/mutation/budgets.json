@@ -85,5 +85,121 @@
     "moolakata/ui/budgets.py": "cd0c3acee409982670a75d404cfd8127d232f241"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 5962,
+    "timeout": 2,
+    "survived": 119,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/budgets/__init__.py": {
+        "killed": 1605,
+        "timeout": 1,
+        "survived": 29,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/cache.py": {
+        "killed": 23,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/envelope.py": {
+        "killed": 382,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/plan.py": {
+        "killed": 530,
+        "timeout": 0,
+        "survived": 13,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/recurring.py": {
+        "killed": 386,
+        "timeout": 1,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/reserves.py": {
+        "killed": 531,
+        "timeout": 0,
+        "survived": 13,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/budgets.py": {
+        "killed": 2505,
+        "timeout": 0,
+        "survived": 39,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 105,
+  "content": {
+    "moolakata/budgets/__init__.py": "0187e4a2185eca05823c1a725690eb9017820b13",
+    "moolakata/budgets/cache.py": "bf9116fca9e6e3d9dda1c48b087c32cadae034f0",
+    "moolakata/budgets/envelope.py": "3c50ea88364d64fb7285c72f84e04d4f8cf00594",
+    "moolakata/budgets/plan.py": "074bd0adde02308a17e3232285c582838ed1e847",
+    "moolakata/budgets/recurring.py": "b8c095caaddd399d3b712f3221a334e8b3f246e0",
+    "moolakata/budgets/reserves.py": "ca83ef0e19bf3ee0e1e2f7807c016dfce33ca995",
+    "moolakata/ui/budgets.py": "a2f1fc408ca49ec50bc5d17214c878cb6c3cd69e"
+  },
+  "left": [
+    {
+      "name": "moolakata.budgets.xǁ_Totalsǁ__setitem____mutmut_17",
+      "function": "_Totals.__setitem__",
+      "line": 336,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #14)"
+    },
+    {
+      "name": "moolakata.budgets.xǁ_Totalsǁ__setitem____mutmut_19",
+      "function": "_Totals.__setitem__",
+      "line": 336,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #14)"
+    },
+    {
+      "name": "moolakata.budgets.plan.x__own__mutmut_3",
+      "function": "_own",
+      "line": 270,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #647)"
+    },
+    {
+      "name": "moolakata.budgets.plan.x_estimate__mutmut_117",
+      "function": "estimate",
+      "line": 221,
+      "why": "a lane counted it killed; it survives the closing run (lane 2, test then tests/test_budget_plan.py::test_an_estimate_with_reserves_proposes_each_bills_category_as_one_line)"
+    },
+    {
+      "name": "moolakata.budgets.plan.x_estimate__mutmut_120",
+      "function": "estimate",
+      "line": 221,
+      "why": "a lane counted it killed; it survives the closing run (lane 2, test then tests/test_budget_plan.py::test_an_estimate_with_reserves_proposes_each_bills_category_as_one_line)"
+    },
+    {
+      "name": "moolakata.budgets.plan.x_estimate__mutmut_121",
+      "function": "estimate",
+      "line": 221,
+      "why": "a lane counted it killed; it survives the closing run (lane 2, test then tests/test_budget_plan.py::test_an_estimate_with_reserves_proposes_each_bills_category_as_one_line)"
+    }
+  ]
 }

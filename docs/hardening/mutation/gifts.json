@@ -45,5 +45,47 @@
     "moolakata/ui/gifts.py": "7d15cd034350656d9608869d63f7f4e53793cf98"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 4118,
+    "timeout": 0,
+    "survived": 84,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/gifts/__init__.py": {
+        "killed": 1074,
+        "timeout": 0,
+        "survived": 37,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/gifts/holidays.py": {
+        "killed": 28,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/gifts.py": {
+        "killed": 3016,
+        "timeout": 0,
+        "survived": 46,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 58,
+  "content": {
+    "moolakata/gifts/__init__.py": "a2a6a95a138b4bf056a2dae0afc09a3562885980",
+    "moolakata/gifts/holidays.py": "cefea3fe76855d6958fb8bfa6db1cea3ac34eebd",
+    "moolakata/ui/gifts.py": "5695f6ec5077bea74050998a29811d89727d5625"
+  }
 }

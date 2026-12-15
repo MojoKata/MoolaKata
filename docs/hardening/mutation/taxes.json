@@ -77,6 +77,7 @@
   "modules": [
     "moolakata/taxes/books.py",
     "moolakata/taxes/closed.py",
+    "moolakata/taxes/dates.py",
     "moolakata/taxes/dependents.py",
     "moolakata/taxes/exports.py",
     "moolakata/taxes/panels.py",
@@ -96,5 +97,101 @@
     "moolakata/ui/taxpanels.py": "aa8ab9ea062f252ce8b059302d123da151677e5f"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 8299,
+    "timeout": 0,
+    "survived": 81,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/taxes/books.py": {
+        "killed": 902,
+        "timeout": 0,
+        "survived": 21,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/taxes/closed.py": {
+        "killed": 537,
+        "timeout": 0,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/taxes/dates.py": {
+        "killed": 166,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/taxes/dependents.py": {
+        "killed": 671,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/taxes/exports.py": {
+        "killed": 408,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/taxes/panels.py": {
+        "killed": 2847,
+        "timeout": 0,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/taxes/retirement.py": {
+        "killed": 68,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/taxes.py": {
+        "killed": 2280,
+        "timeout": 0,
+        "survived": 20,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/taxpanels.py": {
+        "killed": 420,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 77,
+  "content": {
+    "moolakata/taxes/books.py": "62e3dc08808a850d17e41d95dd339c7f662b39af",
+    "moolakata/taxes/closed.py": "61898b9cb96081abbd15a1644fabcbbb19cafe4c",
+    "moolakata/taxes/dates.py": "e5701d0a46401695f14f965307a4d1b4f9809d4c",
+    "moolakata/taxes/dependents.py": "86c90852017f0f0dee0b3f75d847610a3419dd4d",
+    "moolakata/taxes/exports.py": "5872644fe224dbae613543bbb63e672da807ad28",
+    "moolakata/taxes/panels.py": "3504c78757508cf297358ecba42a33ee3a6d34f0",
+    "moolakata/taxes/retirement.py": "847d97a2461082c8ddabbc7a40f276812853b849",
+    "moolakata/ui/taxes.py": "e2c84405b45782f7d194b870fed8249f56753323",
+    "moolakata/ui/taxpanels.py": "aa8ab9ea062f252ce8b059302d123da151677e5f"
+  }
 }

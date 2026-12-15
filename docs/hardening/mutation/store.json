@@ -230,6 +230,7 @@
     "moolakata/store/rows.py",
     "moolakata/store/schema_check.py",
     "moolakata/store/scoping.py",
+    "moolakata/store/sortings.py",
     "moolakata/store/tables/_base.py",
     "moolakata/store/tables/accounts.py",
     "moolakata/store/tables/receipts.py",
@@ -301,5 +302,350 @@
     "moolakata/store/views.py": "811db4e4217a8738850936f93d521acf2ec92b56"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 8417,
+    "timeout": 2,
+    "survived": 634,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/store/access_views.py": {
+        "killed": 1672,
+        "timeout": 0,
+        "survived": 425,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/cli.py": {
+        "killed": 233,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/commit_checks.py": {
+        "killed": 13,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/copies.py": {
+        "killed": 343,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/copy.py": {
+        "killed": 61,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/data_version.py": {
+        "killed": 41,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/db.py": {
+        "killed": 108,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/entities/__init__.py": {
+        "killed": 5,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/entities/sharing.py": {
+        "killed": 12,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/maintenance.py": {
+        "killed": 891,
+        "timeout": 2,
+        "survived": 21,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/mapping.py": {
+        "killed": 375,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/migrate.py": {
+        "killed": 174,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/reencrypt.py": {
+        "killed": 784,
+        "timeout": 0,
+        "survived": 25,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/repos/ledger.py": {
+        "killed": 1861,
+        "timeout": 0,
+        "survived": 37,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/repos/rules.py": {
+        "killed": 131,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/repos/secrets.py": {
+        "killed": 103,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/rows.py": {
+        "killed": 12,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/schema_check.py": {
+        "killed": 567,
+        "timeout": 0,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/scoping.py": {
+        "killed": 134,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/sortings.py": {
+        "killed": 199,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/_base.py": {
+        "killed": 359,
+        "timeout": 0,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/receipts.py": {
+        "killed": 5,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/shares.py": {
+        "killed": 165,
+        "timeout": 0,
+        "survived": 21,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/types.py": {
+        "killed": 48,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/views.py": {
+        "killed": 121,
+        "timeout": 0,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 590,
+  "content": {
+    "moolakata/store/access_views.py": "12180cf7ebb721e04be71e432f978d9a7f2fa6dc",
+    "moolakata/store/cli.py": "fb33ba6d0832bdf42e5790d4dcfb9440173155f7",
+    "moolakata/store/commit_checks.py": "50a6fe83a18a22defb9512e02330680dcc6477ea",
+    "moolakata/store/copies.py": "81047dd074f9841e0fc574d0f84fa67a5386bd31",
+    "moolakata/store/copy.py": "77c45a1ad071bf177c9103a8cfbdc17a2b6d3684",
+    "moolakata/store/data_version.py": "8762d1d78bd032662298d63fc2057ba75f1bfd25",
+    "moolakata/store/db.py": "1101587501d5848561fb052c712b363ca9aa68d7",
+    "moolakata/store/entities/__init__.py": "f8a94d4a7943fece8386e5543d46bb16093a1f43",
+    "moolakata/store/entities/sharing.py": "6300dcdf38ecbbdf3afaf6689a2d6b1a5e7e9623",
+    "moolakata/store/maintenance.py": "d544d878db1a18c8f8959cde5ca69da42eb1bfa1",
+    "moolakata/store/mapping.py": "5ec5c97925020b929fcd322f395c4f8199a81c83",
+    "moolakata/store/migrate.py": "e4a5bfe094989a3533c9f2a676cd25fe906eaf84",
+    "moolakata/store/reencrypt.py": "7232fdb673dd0c6d336874cd13f6238089da3719",
+    "moolakata/store/repos/ledger.py": "278b6b255e9cf1ced198f4b6d1f184356d62fe2b",
+    "moolakata/store/repos/rules.py": "2e1f0ac23e7d3a7f9ac415830232fbcbcadded28",
+    "moolakata/store/repos/secrets.py": "8874716985d3bf14d8303caea94bce1c8d7376ea",
+    "moolakata/store/rows.py": "98d8a5065275e76a35cb55650e5627bf741d03b2",
+    "moolakata/store/schema_check.py": "458c843fe842a761f612cb78548e583cafbaf77c",
+    "moolakata/store/scoping.py": "7f3f89421a6cfbfbee228a6ef77be44e48a0ab95",
+    "moolakata/store/sortings.py": "ec679173e4d1b99bb9976a6d478d7c1abd37b92c",
+    "moolakata/store/tables/_base.py": "997d2fb25461069f56e00e99094626cdd29994a4",
+    "moolakata/store/tables/accounts.py": "5e9e19fe6ba24b0f15eefd960a4d60372786c3f5",
+    "moolakata/store/tables/receipts.py": "69c8e00b400971d328d93371cff27dd556578e7a",
+    "moolakata/store/tables/shares.py": "41fcf8affbdcc46cf020aaac3651e9d2ba3be339",
+    "moolakata/store/types.py": "4ec72e3e25eedc96888fe64971e1ee44a449aab0",
+    "moolakata/store/views.py": "811db4e4217a8738850936f93d521acf2ec92b56"
+  },
+  "left": [
+    {
+      "name": "moolakata.store.access_views.x__activity__mutmut_66",
+      "function": "_activity",
+      "line": 647,
+      "why": "a lane counted it killed; it survives the closing run (lane 24, test then tests/test_leaks.py::test_a_removed_share_shows_to_who_it_reached_directly_or_through_an_active_group)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__connection__mutmut_14",
+      "function": "_connection",
+      "line": 757,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #27)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__connection__mutmut_4",
+      "function": "_connection",
+      "line": 757,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #27)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__gift__mutmut_34",
+      "function": "_gift",
+      "line": 313,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #869)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__gift__mutmut_42",
+      "function": "_gift",
+      "line": 314,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #869)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__gift_plan__mutmut_99",
+      "function": "_gift_plan",
+      "line": 289,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #869)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__group__mutmut_20",
+      "function": "_group",
+      "line": 695,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #29)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__group__mutmut_51",
+      "function": "_group",
+      "line": 700,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #29)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__learned__mutmut_28",
+      "function": "_learned",
+      "line": 568,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #27)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__not_receiving__mutmut_5",
+      "function": "_not_receiving",
+      "line": 257,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #869)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__person__mutmut_129",
+      "function": "_person",
+      "line": 241,
+      "why": "a lane counted it killed; it survives the closing run (lane 36, test then None)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__receipt_target__mutmut_7",
+      "function": "_receipt_target",
+      "line": 403,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #27)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__reimbursement__mutmut_21",
+      "function": "_reimbursement",
+      "line": 493,
+      "why": "a lane counted it killed; it survives the closing run (lane 36, test then None)"
+    },
+    {
+      "name": "moolakata.store.access_views.x__tax_book_filer__mutmut_36",
+      "function": "_tax_book_filer",
+      "line": 598,
+      "why": "a lane counted it killed; it survives the closing run (lane 36, test then None)"
+    },
+    {
+      "name": "moolakata.store.db.x_connect__mutmut_42",
+      "function": "connect",
+      "line": 54,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #888)"
+    },
+    {
+      "name": "moolakata.store.maintenance.x__copy_in__mutmut_37",
+      "function": "_copy_in",
+      "line": 427,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.store.repos.ledger.x__apply_import__mutmut_141",
+      "function": "_apply_import",
+      "line": 642,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 24 PR #878)"
+    }
+  ]
 }

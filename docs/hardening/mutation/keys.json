@@ -106,5 +106,101 @@
     "moolakata/ui/welcome.py": "b7c8e10275d5632c074ff75666b0feea8dd0d1ea"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 1460,
+    "timeout": 0,
+    "survived": 21,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/keys/breakglass.py": {
+        "killed": 39,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/keys/cli.py": {
+        "killed": 474,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/keys/files.py": {
+        "killed": 220,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/keys/master.py": {
+        "killed": 313,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/keys/phrase.py": {
+        "killed": 67,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/keys/secrets.py": {
+        "killed": 87,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/keys/welcome.py": {
+        "killed": 28,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/unlock.py": {
+        "killed": 168,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/welcome.py": {
+        "killed": 64,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 21,
+  "content": {
+    "moolakata/keys/breakglass.py": "ec27d08fb36f580abf0e849296d7cec9692375ac",
+    "moolakata/keys/cli.py": "ce0e4c203ffcfe0e571e498edc71da1b38acdbcc",
+    "moolakata/keys/files.py": "bd65edb0c12f36305fe59fc3716960ca7b50b8ae",
+    "moolakata/keys/master.py": "42ec596b5c50e5314cf5fa1f825a844933899b37",
+    "moolakata/keys/phrase.py": "9b3b89e13debd1bdcd8541c3e5fe96489634c5a0",
+    "moolakata/keys/secrets.py": "b6ce42f96bece7983c9f5674670ac589493f0244",
+    "moolakata/keys/welcome.py": "08ab8c808304dc2935c99f76fcd4e0313af050f6",
+    "moolakata/ui/unlock.py": "2d1fc7abd227a048cadfa391cce9f53586c6c673",
+    "moolakata/ui/welcome.py": "bcefebb321c8e5ce4935ebca0c1ae8a172288eef"
+  }
 }

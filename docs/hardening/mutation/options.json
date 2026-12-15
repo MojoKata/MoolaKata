@@ -75,5 +75,106 @@
     "moolakata/ui/strategies.py": "2d081b53aa6185e2f0036ca97bdc98b592a9bfc6"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 4404,
+    "timeout": 0,
+    "survived": 50,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1,
+    "files": {
+      "moolakata/options/__init__.py": {
+        "killed": 679,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/options/adjust.py": {
+        "killed": 376,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/options/strategies.py": {
+        "killed": 1257,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/ui/options.py": {
+        "killed": 878,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/positions.py": {
+        "killed": 721,
+        "timeout": 0,
+        "survived": 18,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/strategies.py": {
+        "killed": 493,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 41,
+  "content": {
+    "moolakata/options/__init__.py": "9687057b6e38fb756d71860d68f895c31544128a",
+    "moolakata/options/adjust.py": "3d0fd2c7d4f7a532b7641c17a965a033311c8cfc",
+    "moolakata/options/strategies.py": "478c0d5d7e60bb8cfe47538db266a291c161c112",
+    "moolakata/ui/options.py": "037a185be28c1cdc6c9514750fe69863a86e15c7",
+    "moolakata/ui/positions.py": "1880dedb49a9c6a50ef96f15f8dab90aa0a19181",
+    "moolakata/ui/strategies.py": "be79ba74c51d609d4bd6a8908155a62f42653b04"
+  },
+  "left": [
+    {
+      "name": "moolakata.options.x_against_words__mutmut_6",
+      "function": "against_words",
+      "line": 109,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    },
+    {
+      "name": "moolakata.options.x_against_words__mutmut_7",
+      "function": "against_words",
+      "line": 109,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    },
+    {
+      "name": "moolakata.options.strategies.x_risk_of_account__mutmut_87",
+      "function": "risk_of_account",
+      "line": 732,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    },
+    {
+      "name": "moolakata.ui.options.x_held_one_way__mutmut_38",
+      "function": "held_one_way",
+      "line": 150,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    }
+  ],
+  "not_run": [
+    {
+      "name": "moolakata.options.strategies.x__follow__mutmut_5",
+      "why": "stopped past its memory limit with a worker alone"
+    }
+  ]
 }

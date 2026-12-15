@@ -466,5 +466,446 @@
     "moolakata/webaddress.py": "57838caa6c8c390d79d25de597537d8f0e915e7f"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 12848,
+    "timeout": 13,
+    "survived": 378,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/access.py": {
+        "killed": 206,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/activity.py": {
+        "killed": 40,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/alerts.py": {
+        "killed": 563,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/app.py": {
+        "killed": 225,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/categories.py": {
+        "killed": 621,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/certs.py": {
+        "killed": 109,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/checkpoints.py": {
+        "killed": 3,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/clock.py": {
+        "killed": 8,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/config.py": {
+        "killed": 261,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/contract.py": {
+        "killed": 1123,
+        "timeout": 2,
+        "survived": 32,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/corporate.py": {
+        "killed": 466,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/duration.py": {
+        "killed": 87,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/errors.py": {
+        "killed": 140,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/events.py": {
+        "killed": 103,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/exactjson.py": {
+        "killed": 61,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/figures.py": {
+        "killed": 292,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/filestore.py": {
+        "killed": 68,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/host.py": {
+        "killed": 29,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ids.py": {
+        "killed": 141,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/jobs.py": {
+        "killed": 108,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/listener.py": {
+        "killed": 265,
+        "timeout": 6,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/mail.py": {
+        "killed": 556,
+        "timeout": 0,
+        "survived": 46,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/main.py": {
+        "killed": 381,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/mcp.py": {
+        "killed": 386,
+        "timeout": 0,
+        "survived": 18,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/middleware.py": {
+        "killed": 1020,
+        "timeout": 0,
+        "survived": 24,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/money.py": {
+        "killed": 77,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/net.py": {
+        "killed": 319,
+        "timeout": 0,
+        "survived": 35,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/parsing.py": {
+        "killed": 283,
+        "timeout": 0,
+        "survived": 14,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/paths.py": {
+        "killed": 7,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ratelimit.py": {
+        "killed": 245,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/reimbursements.py": {
+        "killed": 215,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/runtime.py": {
+        "killed": 761,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/said.py": {
+        "killed": 72,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/sandbox.py": {
+        "killed": 354,
+        "timeout": 0,
+        "survived": 21,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/settings.py": {
+        "killed": 454,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/sharing.py": {
+        "killed": 211,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/static.py": {
+        "killed": 226,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/tags.py": {
+        "killed": 243,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/tasks.py": {
+        "killed": 248,
+        "timeout": 1,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/timezones.py": {
+        "killed": 123,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/tokens.py": {
+        "killed": 128,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/user_zones.py": {
+        "killed": 229,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/valuation.py": {
+        "killed": 994,
+        "timeout": 3,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/washes.py": {
+        "killed": 384,
+        "timeout": 1,
+        "survived": 23,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/webaddress.py": {
+        "killed": 13,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 281,
+  "content": {
+    "moolakata/access.py": "84c8a494e7ba3fac67ef136bd17993fb74767f06",
+    "moolakata/activity.py": "e4cc6982eec8f3607b1bd62000c91be5a2a5fde5",
+    "moolakata/alerts.py": "df0edf8417f3d8c8b07d059c30f9b2b3fb15e503",
+    "moolakata/app.py": "aae9c291bfc5ffffcf68652a50d54582359e91a7",
+    "moolakata/categories.py": "eedce966c0eca34042c86a3ad187a8cf617eb935",
+    "moolakata/certs.py": "587d81db4ae9195ea19b9f5ed515f4f232d44847",
+    "moolakata/checkpoints.py": "57c7c1bbfef03994f9cf379c0db477639f9a383e",
+    "moolakata/clock.py": "43700b2db31d9e6fd69d1ed908af40b7d9b7892a",
+    "moolakata/config.py": "0a5ab66887fc3775c701ddf5168f5ae7a3f3a821",
+    "moolakata/contract.py": "1658a0869a349be96d84343d3b8704f7b1a5a52d",
+    "moolakata/corporate.py": "c9160cf0c81c73827e0fbc930878f5c7d857330c",
+    "moolakata/duration.py": "bec1068570bcdb5066e502db36bd412ee9915736",
+    "moolakata/errors.py": "438ba3f65b46a5b0c77f729dda169fc59b1e28f4",
+    "moolakata/events.py": "4345e6134ee7292e0048097ee5a7c7da409b7493",
+    "moolakata/exactjson.py": "fef1366bab9a3a484f40b5273ca41872421305c9",
+    "moolakata/figures.py": "6e856ae7b7e3f38c555128ec58102c272ec98cbc",
+    "moolakata/filestore.py": "71d2b50756a3e325ae3c8ead4dad617d9095d5d9",
+    "moolakata/host.py": "97fa0a0020e40254ebdc9de145755d29ba9d0e56",
+    "moolakata/ids.py": "5619bdc0d34166eb4c816a8584d1601cf371f746",
+    "moolakata/jobs.py": "1bca973b1910feade7503dc320ab52de9478d587",
+    "moolakata/listener.py": "e731ee58d1e5362f544a56094b233c7681def521",
+    "moolakata/mail.py": "bb6f648885c1a1b1a0403129fe97469db3dc078a",
+    "moolakata/main.py": "066e7deca70c7f6daf24b166134849d12f952022",
+    "moolakata/mcp.py": "4bfdd3622600a71f682807ba12ec88ac705bb486",
+    "moolakata/middleware.py": "98a36879bc4bcc06a6831ca91c6fef3f6ccfdc31",
+    "moolakata/money.py": "205a4cc654f6e66e3aa71362d913e56c33d53490",
+    "moolakata/net.py": "7308e4030b2bbabe7fbf111e8878b763d1b0ced6",
+    "moolakata/parsing.py": "2d6dacbbd862787b3dca0015ed489df80dcf9295",
+    "moolakata/paths.py": "a1da5c412c821e372e0cc18184da749bc774ec7e",
+    "moolakata/ratelimit.py": "9fd227a4a0e6942c0f7ebe7d0cfbbd4dab352276",
+    "moolakata/reimbursements.py": "3b8e9f908ebebf3d06d485eeaa482d5aecd773ec",
+    "moolakata/runtime.py": "a0cccf175f16c9ea46d77c7cf3863eaf6b4c5584",
+    "moolakata/said.py": "67fe4491aef98ebf4f888062cf5125bd101657a6",
+    "moolakata/sandbox.py": "b7ba2cb3a07cf92f8f9c8392c1b18df24183b8c8",
+    "moolakata/settings.py": "f087052bd9b32d75b36c01f13110a70c3c52047e",
+    "moolakata/sharing.py": "6ab140039a80bad7e9aa51a7873e90de64ec867a",
+    "moolakata/static.py": "08b99d64d1a21514c1eaa1f2ba55cf8fd474a5f9",
+    "moolakata/tags.py": "e02be6d5b97f51e1de7878ab21016a843b4713de",
+    "moolakata/tasks.py": "7d1c22a83de206c8f1893384e9d250c80f9b3e08",
+    "moolakata/timezones.py": "db5106c4d52b05bec10ce861576856840ba9281a",
+    "moolakata/tokens.py": "efc08e30fc994d772ff6c2bce2f6151ec36efb10",
+    "moolakata/user_zones.py": "0c1d49dc965be26017b00eea80c93ff0959b4ab5",
+    "moolakata/valuation.py": "35dbe4968b1bde90ec9623f1df51614b2a3aba36",
+    "moolakata/washes.py": "0c3a374a9e0026d0f2c88d15ffcb97294cdfc73e",
+    "moolakata/webaddress.py": "57838caa6c8c390d79d25de597537d8f0e915e7f"
+  },
+  "left": [
+    {
+      "name": "moolakata.parsing.x_sandbox__mutmut_13",
+      "function": "sandbox",
+      "line": 58,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    },
+    {
+      "name": "moolakata.parsing.x_sandbox__mutmut_15",
+      "function": "sandbox",
+      "line": 58,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    },
+    {
+      "name": "moolakata.washes.x__carry__mutmut_23",
+      "function": "_carry",
+      "line": 239,
+      "why": "a lane queued making the shape impossible; not made, and no PR says why (lane 37 PR #907)"
+    }
+  ],
+  "note": "moolakata.washes.x_household__mutmut_3 is counted timeout by hand: the change (`people.spouse_users_ever(s, todo.pop())` -> `(s, None)`) leaves `todo` never shrinking, so the loop never ends; it ran 330 minutes with no outcome alone and uncapped (EpiphanySoft 48876503458; the round's 47278701621), and its per-change cap ended it (48712034101, core-6.r2-2), which the tooling counts not run; mutmut's own CPU limit for it (about 22 CPU-hours) is past a job's time."
 }

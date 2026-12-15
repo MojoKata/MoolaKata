@@ -37,5 +37,42 @@
   "dropped": [],
   "crashed": [],
   "found": [],
-  "equivalent": 25
+  "equivalent": 17,
+  "last": {
+    "killed": 2463,
+    "timeout": 2,
+    "survived": 18,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1,
+    "files": {
+      "moolakata/assets/__init__.py": {
+        "killed": 536,
+        "timeout": 1,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/ui/items.py": {
+        "killed": 1927,
+        "timeout": 1,
+        "survived": 13,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "content": {
+    "moolakata/assets/__init__.py": "5423571179a4eab9eac97288defea240407ea159",
+    "moolakata/ui/items.py": "955d0b1a849dbc136b5a02e005c839f2bd8ecc6c"
+  },
+  "not_run": [
+    {
+      "name": "moolakata.assets.x_series__mutmut_65",
+      "why": "stopped past its memory limit with a worker alone"
+    }
+  ]
 }

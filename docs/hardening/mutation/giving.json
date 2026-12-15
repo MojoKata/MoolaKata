@@ -35,5 +35,38 @@
     "moolakata/ui/giving.py": "54d0721c674236fb7152782e2697ce5ff5b73e50"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 2444,
+    "timeout": 0,
+    "survived": 29,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/giving/__init__.py": {
+        "killed": 675,
+        "timeout": 0,
+        "survived": 20,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/giving.py": {
+        "killed": 1769,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 27,
+  "content": {
+    "moolakata/giving/__init__.py": "fe1d6fd374ce326e8fb09216be681b6c1608270a",
+    "moolakata/ui/giving.py": "84a36abbdbc915655523fce8bbb06c8ec68de0dd"
+  }
 }

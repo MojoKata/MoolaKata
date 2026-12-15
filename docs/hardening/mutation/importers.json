@@ -76,5 +76,80 @@
     "moolakata/ui/imports.py": "65fbb151734cc20a237358ca7d0d5a9a3b4cd331"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 5213,
+    "timeout": 0,
+    "survived": 107,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1,
+    "files": {
+      "moolakata/importers/brokerage.py": {
+        "killed": 486,
+        "timeout": 0,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/csvfile.py": {
+        "killed": 918,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/ofx.py": {
+        "killed": 771,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/parsed.py": {
+        "killed": 525,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/statements.py": {
+        "killed": 569,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/ui/imports.py": {
+        "killed": 1944,
+        "timeout": 0,
+        "survived": 60,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 95,
+  "content": {
+    "moolakata/importers/brokerage.py": "5238b42b6df25e81ddc50696087fce079eebada8",
+    "moolakata/importers/csvfile.py": "0d4ba24637201da60a5147e3c9672f9a5f318fc3",
+    "moolakata/importers/ofx.py": "b1af21c78ace4fc376795711394c04a09336eec0",
+    "moolakata/importers/parsed.py": "5eb29ae44b2a64c5a62ad248f2e99d5eb840053b",
+    "moolakata/importers/statements.py": "6ba82f6530fb6ff6b66b0ba00562aec8fed55733",
+    "moolakata/ui/imports.py": "7913b61c20ef15d5c153b4d663f830ffe6bffae5"
+  },
+  "not_run": [
+    {
+      "name": "moolakata.importers.statements.x__dates_in__mutmut_7",
+      "why": "stopped past its memory limit with a worker alone"
+    }
+  ]
 }

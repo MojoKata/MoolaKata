@@ -147,5 +147,145 @@
     "moolakata/ui/watchlist.py": "402b172e72c634dc4588f21cbd0df2c4136450b6"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 6360,
+    "timeout": 1,
+    "survived": 123,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/ui/activity.py": {
+        "killed": 424,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/categories.py": {
+        "killed": 808,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/conventions.py": {
+        "killed": 309,
+        "timeout": 0,
+        "survived": 20,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/dashboard.py": {
+        "killed": 543,
+        "timeout": 0,
+        "survived": 11,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/deps.py": {
+        "killed": 175,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/portfolios.py": {
+        "killed": 521,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/reimbursements.py": {
+        "killed": 289,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/save.py": {
+        "killed": 686,
+        "timeout": 0,
+        "survived": 19,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/settings.py": {
+        "killed": 991,
+        "timeout": 0,
+        "survived": 33,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/sharing.py": {
+        "killed": 1046,
+        "timeout": 0,
+        "survived": 11,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/stream.py": {
+        "killed": 43,
+        "timeout": 1,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/tags.py": {
+        "killed": 148,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/watchlist.py": {
+        "killed": 377,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 121,
+  "content": {
+    "moolakata/ui/activity.py": "9dc9197232f99490ea4f395b60c2368813ce36ed",
+    "moolakata/ui/categories.py": "eb0375b2717b0d62625dcd24a0c66aaf0807f74e",
+    "moolakata/ui/conventions.py": "17fae8f7502d8dfd672cd2aa5d9c5522bb2782b2",
+    "moolakata/ui/dashboard.py": "6f11ee008b47dd85b7e362ab98a2f7a29c67ba54",
+    "moolakata/ui/deps.py": "9409f47deb7b708c3086a939a118530f4c12cf15",
+    "moolakata/ui/portfolios.py": "64bd13b528d8384bda11ed39cd00b84779c0731f",
+    "moolakata/ui/reimbursements.py": "e4e7bc597a93b6e3ca8378503ad4ce1e6e2d87ed",
+    "moolakata/ui/save.py": "ca3248d22674206ccc905b6485e213c432ab2410",
+    "moolakata/ui/settings.py": "ba1f853be4d9be8dfa65eefe37e1dbf855d96222",
+    "moolakata/ui/sharing.py": "e3550fb21789fc45ad2b4b95227a0be72a69e660",
+    "moolakata/ui/stream.py": "5b441f07b651365d005211f6bbbe58e5b0100b2e",
+    "moolakata/ui/tags.py": "482236dc0e13c3e89eb2df8f8832b6be5d4ff6fb",
+    "moolakata/ui/watchlist.py": "60ad6522e210d7625742c6c9b0e9e0f5bd289be9"
+  },
+  "left": [
+    {
+      "name": "moolakata.ui.conventions.xǁExactRouteǁget_route_handler__mutmut_34",
+      "function": "ExactRoute.get_route_handler",
+      "line": 173,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    }
+  ]
 }

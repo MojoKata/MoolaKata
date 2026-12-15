@@ -51,10 +51,17 @@
     }
   },
   "modules": [
+    "moolakata/ledger/balances.py",
+    "moolakata/ledger/expected.py",
+    "moolakata/ledger/holdingcheck.py",
     "moolakata/ledger/lots.py",
     "moolakata/ledger/performance.py",
     "moolakata/ledger/reconcile.py",
+    "moolakata/ledger/rules.py",
+    "moolakata/ledger/transfers.py",
+    "moolakata/ledger/types.py",
     "moolakata/ui/accounts.py",
+    "moolakata/ui/rules.py",
     "moolakata/ui/transactions.py"
   ],
   "first_content": {
@@ -89,5 +96,134 @@
     "#625",
     "#626"
   ],
-  "equivalent": 98
+  "equivalent": 79,
+  "last": {
+    "killed": 7675,
+    "timeout": 0,
+    "survived": 96,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/ledger/balances.py": {
+        "killed": 110,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/expected.py": {
+        "killed": 167,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/holdingcheck.py": {
+        "killed": 114,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/lots.py": {
+        "killed": 1294,
+        "timeout": 0,
+        "survived": 24,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/performance.py": {
+        "killed": 180,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/reconcile.py": {
+        "killed": 237,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/rules.py": {
+        "killed": 94,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/transfers.py": {
+        "killed": 50,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ledger/types.py": {
+        "killed": 25,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/accounts.py": {
+        "killed": 1517,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/rules.py": {
+        "killed": 574,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/transactions.py": {
+        "killed": 3313,
+        "timeout": 0,
+        "survived": 52,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "content": {
+    "moolakata/ledger/balances.py": "f7b1292821cd96dcc9bcfc6e8f0833e90d21bc28",
+    "moolakata/ledger/expected.py": "b3339e4f8040b5a4a4cd9fafca72e7d503227898",
+    "moolakata/ledger/holdingcheck.py": "60b37e897b365db0a04f568aa2dc19f412b70090",
+    "moolakata/ledger/lots.py": "adc079f3f0a2f497a83ab1e34245066168edf2fe",
+    "moolakata/ledger/performance.py": "29f6ae97984390c52539a9c82933ceaaf7be29c0",
+    "moolakata/ledger/reconcile.py": "546cd29213974f30aa1b290468fde6a30b0fae74",
+    "moolakata/ledger/rules.py": "d6d667e32bf31cc7d5535b0bb7dae7b813b5d5cf",
+    "moolakata/ledger/transfers.py": "d0b1342b5c1932d6567fe507155bbf57a41282be",
+    "moolakata/ledger/types.py": "bbefefe5266a2588b9ecf615e86b48ad3fd0d3de",
+    "moolakata/ui/accounts.py": "4b702b72066e0101111feb0b54eba440b79c2832",
+    "moolakata/ui/rules.py": "44722d503a62422fe2569a069595d3427a6f968b",
+    "moolakata/ui/transactions.py": "0f5b5f451f348f6f1f473604fa78174197bbfc30"
+  },
+  "left": [
+    {
+      "name": "moolakata.ui.transactions.x__txn_update__mutmut_105",
+      "function": "_txn_update",
+      "line": 1540,
+      "why": "a lane found a bug; no issue, and no PR says why (lane 37 PR #907)"
+    }
+  ]
 }

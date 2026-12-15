@@ -35,5 +35,38 @@
     "moolakata/ui/education.py": "3563914df1755756dc368cb07088d2cf36147bb6"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 1509,
+    "timeout": 0,
+    "survived": 13,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/education/__init__.py": {
+        "killed": 487,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/education.py": {
+        "killed": 1022,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 8,
+  "content": {
+    "moolakata/education/__init__.py": "6277fa2c80090c8079cc7bdf44f4ad85cbf71940",
+    "moolakata/ui/education.py": "243c0e256481518b668d50371936e6e4f2376b59"
+  }
 }

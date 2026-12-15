@@ -75,5 +75,74 @@
     "moolakata/ui/projections.py": "4267f46b106451d9cfab932eb1133f2571198c18"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 5855,
+    "timeout": 4,
+    "survived": 87,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/projections/__init__.py": {
+        "killed": 2151,
+        "timeout": 1,
+        "survived": 34,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/projections/assumptions.py": {
+        "killed": 152,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/projections/bitcoin.py": {
+        "killed": 235,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/projections/engine.py": {
+        "killed": 470,
+        "timeout": 3,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/projections/taxtables.py": {
+        "killed": 148,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/projections.py": {
+        "killed": 2699,
+        "timeout": 0,
+        "survived": 34,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 82,
+  "content": {
+    "moolakata/projections/__init__.py": "fd86b927e4b073e54ad23bddbec7bed7d4579163",
+    "moolakata/projections/assumptions.py": "d66e65d6922a16ae30e6fe3e5ed0ec8fff5792a1",
+    "moolakata/projections/bitcoin.py": "ad0115b08720654676c10819d23ae18539c56263",
+    "moolakata/projections/engine.py": "3ae9ad7080396855793cc4031dc2316ad1378d56",
+    "moolakata/projections/taxtables.py": "809ae46718d77c5f5b4d09476d6387d43016b945",
+    "moolakata/ui/projections.py": "df8d2f209c02c911091fe91759bee3252296610d"
+  }
 }

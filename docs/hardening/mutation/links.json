@@ -186,5 +186,202 @@
     "moolakata/ui/links.py": "c6bc903cb30a36792d350f5fb8c0bd87fd767d95"
   },
   "dropped": [],
-  "crashed": []
+  "crashed": [],
+  "last": {
+    "killed": 8370,
+    "timeout": 3,
+    "survived": 197,
+    "no tests": 4,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/links/changes.py": {
+        "killed": 1222,
+        "timeout": 0,
+        "survived": 19,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/client.py": {
+        "killed": 513,
+        "timeout": 0,
+        "survived": 55,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/copies.py": {
+        "killed": 370,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/copy.py": {
+        "killed": 262,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/copydb.py": {
+        "killed": 18,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/gate.py": {
+        "killed": 417,
+        "timeout": 0,
+        "survived": 37,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/keys.py": {
+        "killed": 81,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/lifecycle.py": {
+        "killed": 82,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/manage.py": {
+        "killed": 2063,
+        "timeout": 0,
+        "survived": 15,
+        "no tests": 1,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/peers.py": {
+        "killed": 28,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/receive.py": {
+        "killed": 732,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/routes.py": {
+        "killed": 50,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/sealed.py": {
+        "killed": 208,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/serve.py": {
+        "killed": 1285,
+        "timeout": 3,
+        "survived": 26,
+        "no tests": 3,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/links/signing.py": {
+        "killed": 329,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/linked.py": {
+        "killed": 389,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/links.py": {
+        "killed": 321,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [
+    "#188",
+    "#604"
+  ],
+  "equivalent": 180,
+  "content": {
+    "moolakata/links/changes.py": "e1d540bd4fd4ec63201356face3811ed04459744",
+    "moolakata/links/client.py": "f29a014f1cf0ca2fc017f943aa33f5e17adda292",
+    "moolakata/links/copies.py": "b9bcc78b035588c8658a24a3e7c7f8582d705662",
+    "moolakata/links/copy.py": "7b35f67ef291407643163af2a933a1831834b7a2",
+    "moolakata/links/copydb.py": "cb3fa742f4bd3a112b81c22d6a104a18ca8d4bb0",
+    "moolakata/links/gate.py": "8538023bd24151e437f198d2521d2ea2e3cab3ff",
+    "moolakata/links/keys.py": "ff9a25ca583b6019a2cb236cb2eea3f3836fbffc",
+    "moolakata/links/lifecycle.py": "3deb7500fd64e4615e9ffbb17f339a7d263a335b",
+    "moolakata/links/manage.py": "1df868340e142a39371abc82638e38ae2db2a6eb",
+    "moolakata/links/peers.py": "0f29ad49eedc43a4ea8a15ac5d9b90653f8efb72",
+    "moolakata/links/receive.py": "f7c870a53719d5511cafe39eeeadc91994cc8c4d",
+    "moolakata/links/routes.py": "038e6c6d182b6c61e10919f217808453cd0de5b5",
+    "moolakata/links/sealed.py": "2c0cc21bced74b7b13cad4df0e6f6a10ddd43e10",
+    "moolakata/links/serve.py": "d0b62ab958b88ef27e1bf97048e7954fe4862c9b",
+    "moolakata/links/signing.py": "f31f712e3ed33805115a95dd0dd8cce86933f867",
+    "moolakata/ui/linked.py": "56dcbda68578e770db1850606baf40dca816efc1",
+    "moolakata/ui/links.py": "92a6dd204c3d32c20912cb51aa4139da6ef8bf91"
+  },
+  "left": [
+    {
+      "name": "moolakata.links.changes.x_enqueue__mutmut_72",
+      "function": "enqueue",
+      "line": 179,
+      "why": "bug #188 (open): the lane found a wrong answer; its fix is #188's"
+    },
+    {
+      "name": "moolakata.links.changes.x_enqueue__mutmut_73",
+      "function": "enqueue",
+      "line": 179,
+      "why": "bug #188 (open): the lane found a wrong answer; its fix is #188's"
+    },
+    {
+      "name": "moolakata.links.changes.x_enqueue__mutmut_74",
+      "function": "enqueue",
+      "line": 180,
+      "why": "bug #188 (open): the lane found a wrong answer; its fix is #188's"
+    },
+    {
+      "name": "moolakata.links.changes.x_enqueue__mutmut_76",
+      "function": "enqueue",
+      "line": 180,
+      "why": "bug #188 (open): the lane found a wrong answer; its fix is #188's"
+    }
+  ]
 }

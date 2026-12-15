@@ -86,9 +86,125 @@
   },
   "dropped": [],
   "crashed": [
-    "moolakata.receipts.worker.x_selftest__mutmut_25",
     "moolakata.receipts.worker.x_selftest__mutmut_27",
+    "moolakata.receipts.worker.x_selftest__mutmut_28",
     "moolakata.receipts.worker.x_selftest__mutmut_29",
-    "moolakata.receipts.worker.x_selftest__mutmut_31"
+    "moolakata.receipts.worker.x_selftest__mutmut_30"
+  ],
+  "last": {
+    "killed": 4130,
+    "timeout": 2,
+    "survived": 120,
+    "no tests": 0,
+    "crashed": 4,
+    "not run": 0,
+    "files": {
+      "moolakata/receipts/__init__.py": {
+        "killed": 867,
+        "timeout": 0,
+        "survived": 35,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/receipts/ocr.py": {
+        "killed": 300,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/receipts/parser.py": {
+        "killed": 266,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/receipts/reading.py": {
+        "killed": 827,
+        "timeout": 2,
+        "survived": 36,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/receipts/retention.py": {
+        "killed": 696,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/receipts/worker.py": {
+        "killed": 310,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 4,
+        "not run": 0
+      },
+      "moolakata/ui/receipts.py": {
+        "killed": 864,
+        "timeout": 0,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "pr": 908,
+  "found": [],
+  "equivalent": 99,
+  "content": {
+    "moolakata/receipts/__init__.py": "aee69cebd9c786d2b11d43328df9fa7cc7547355",
+    "moolakata/receipts/ocr.py": "be8a2861b7df000e44b8e0cc6a62d3db8b5fb0c2",
+    "moolakata/receipts/parser.py": "929d8000b794cfa291e56b7a7a35a871b429beed",
+    "moolakata/receipts/reading.py": "da1bbd4f04ea44b131879ff8c6dc05d537e9ac96",
+    "moolakata/receipts/retention.py": "23e14cd7b17968294a6f887857fef7ab8c77b8f1",
+    "moolakata/receipts/worker.py": "1cda578f13de16b53bf8ba981a63988d451591bd",
+    "moolakata/ui/receipts.py": "259f51c2816cef44a72179e900061aeacfddcb80"
+  },
+  "left": [
+    {
+      "name": "moolakata.receipts.x_thumbnail__mutmut_48",
+      "function": "thumbnail",
+      "line": 126,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.receipts.ocr.x_in_order__mutmut_25",
+      "function": "in_order",
+      "line": 136,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.receipts.ocr.x_in_order__mutmut_5",
+      "function": "in_order",
+      "line": 132,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.receipts.ocr.x_in_order__mutmut_8",
+      "function": "in_order",
+      "line": 132,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.receipts.ocr.x_in_order__mutmut_9",
+      "function": "in_order",
+      "line": 132,
+      "why": "no settlement: in code no lane batched (written since the round's lanes) (lines by #2)"
+    },
+    {
+      "name": "moolakata.receipts.reading.xǁWorkerǁ_send__mutmut_18",
+      "function": "Worker._send",
+      "line": 146,
+      "why": "a lane queued a mark; not made, and no PR says why (lane 5 PR #761)"
+    }
   ]
 }
