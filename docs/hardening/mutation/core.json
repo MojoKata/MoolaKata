@@ -1,0 +1,470 @@
+{
+  "name": "core",
+  "first": {
+    "killed": 10002,
+    "timeout": 23,
+    "survived": 2738,
+    "no tests": 189,
+    "crashed": 0,
+    "not run": 1,
+    "files": {
+      "moolakata/access.py": {
+        "killed": 184,
+        "timeout": 0,
+        "survived": 34,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/activity.py": {
+        "killed": 39,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/alerts.py": {
+        "killed": 424,
+        "timeout": 0,
+        "survived": 167,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/app.py": {
+        "killed": 184,
+        "timeout": 0,
+        "survived": 55,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/categories.py": {
+        "killed": 586,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/certs.py": {
+        "killed": 106,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/checkpoints.py": {
+        "killed": 3,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/clock.py": {
+        "killed": 5,
+        "timeout": 0,
+        "survived": 1,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/config.py": {
+        "killed": 232,
+        "timeout": 0,
+        "survived": 39,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/contract.py": {
+        "killed": 735,
+        "timeout": 2,
+        "survived": 331,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/corporate.py": {
+        "killed": 337,
+        "timeout": 0,
+        "survived": 50,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/duration.py": {
+        "killed": 80,
+        "timeout": 0,
+        "survived": 11,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/errors.py": {
+        "killed": 108,
+        "timeout": 0,
+        "survived": 12,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/events.py": {
+        "killed": 76,
+        "timeout": 1,
+        "survived": 27,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/exactjson.py": {
+        "killed": 60,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/figures.py": {
+        "killed": 244,
+        "timeout": 0,
+        "survived": 89,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/filestore.py": {
+        "killed": 64,
+        "timeout": 0,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/host.py": {
+        "killed": 28,
+        "timeout": 0,
+        "survived": 24,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ids.py": {
+        "killed": 117,
+        "timeout": 1,
+        "survived": 46,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/jobs.py": {
+        "killed": 92,
+        "timeout": 0,
+        "survived": 18,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/listener.py": {
+        "killed": 250,
+        "timeout": 2,
+        "survived": 32,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/mail.py": {
+        "killed": 464,
+        "timeout": 0,
+        "survived": 133,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/main.py": {
+        "killed": 192,
+        "timeout": 1,
+        "survived": 195,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/mcp.py": {
+        "killed": 286,
+        "timeout": 1,
+        "survived": 113,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/middleware.py": {
+        "killed": 925,
+        "timeout": 0,
+        "survived": 115,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/money.py": {
+        "killed": 61,
+        "timeout": 0,
+        "survived": 18,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/net.py": {
+        "killed": 258,
+        "timeout": 0,
+        "survived": 101,
+        "no tests": 8,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/parsing.py": {
+        "killed": 190,
+        "timeout": 0,
+        "survived": 113,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/paths.py": {
+        "killed": 6,
+        "timeout": 1,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ratelimit.py": {
+        "killed": 221,
+        "timeout": 0,
+        "survived": 30,
+        "no tests": 3,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/reimbursements.py": {
+        "killed": 142,
+        "timeout": 0,
+        "survived": 42,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/runtime.py": {
+        "killed": 355,
+        "timeout": 10,
+        "survived": 380,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/said.py": {
+        "killed": 69,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/sandbox.py": {
+        "killed": 168,
+        "timeout": 0,
+        "survived": 30,
+        "no tests": 178,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/settings.py": {
+        "killed": 356,
+        "timeout": 0,
+        "survived": 112,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/sharing.py": {
+        "killed": 163,
+        "timeout": 0,
+        "survived": 40,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/static.py": {
+        "killed": 168,
+        "timeout": 0,
+        "survived": 77,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/tags.py": {
+        "killed": 189,
+        "timeout": 0,
+        "survived": 34,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/tasks.py": {
+        "killed": 210,
+        "timeout": 1,
+        "survived": 50,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/timezones.py": {
+        "killed": 116,
+        "timeout": 0,
+        "survived": 14,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/tokens.py": {
+        "killed": 109,
+        "timeout": 0,
+        "survived": 18,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/user_zones.py": {
+        "killed": 165,
+        "timeout": 0,
+        "survived": 52,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/valuation.py": {
+        "killed": 933,
+        "timeout": 3,
+        "survived": 43,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/washes.py": {
+        "killed": 289,
+        "timeout": 0,
+        "survived": 50,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/webaddress.py": {
+        "killed": 13,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/access.py",
+    "moolakata/activity.py",
+    "moolakata/alerts.py",
+    "moolakata/app.py",
+    "moolakata/categories.py",
+    "moolakata/certs.py",
+    "moolakata/checkpoints.py",
+    "moolakata/clock.py",
+    "moolakata/config.py",
+    "moolakata/contract.py",
+    "moolakata/corporate.py",
+    "moolakata/duration.py",
+    "moolakata/errors.py",
+    "moolakata/events.py",
+    "moolakata/exactjson.py",
+    "moolakata/figures.py",
+    "moolakata/filestore.py",
+    "moolakata/host.py",
+    "moolakata/ids.py",
+    "moolakata/jobs.py",
+    "moolakata/listener.py",
+    "moolakata/mail.py",
+    "moolakata/main.py",
+    "moolakata/mcp.py",
+    "moolakata/middleware.py",
+    "moolakata/money.py",
+    "moolakata/net.py",
+    "moolakata/parsing.py",
+    "moolakata/paths.py",
+    "moolakata/ratelimit.py",
+    "moolakata/reimbursements.py",
+    "moolakata/runtime.py",
+    "moolakata/said.py",
+    "moolakata/sandbox.py",
+    "moolakata/settings.py",
+    "moolakata/sharing.py",
+    "moolakata/static.py",
+    "moolakata/tags.py",
+    "moolakata/tasks.py",
+    "moolakata/timezones.py",
+    "moolakata/tokens.py",
+    "moolakata/user_zones.py",
+    "moolakata/valuation.py",
+    "moolakata/washes.py",
+    "moolakata/webaddress.py"
+  ],
+  "first_content": {
+    "moolakata/__init__.py": "4daa8a69aaf01941e4f511bb0f5e33347839836c",
+    "moolakata/access.py": "f2013b65231c18d1f94263498f01fb1c00191813",
+    "moolakata/activity.py": "d78a3b034d179d505b1b26b0a74188d72eb3c5ff",
+    "moolakata/alerts.py": "29e78d373a9dc21226d64a5891063d5cf3335683",
+    "moolakata/app.py": "1ef0d56fbe18ae9a184f5842544f5a747add3c82",
+    "moolakata/categories.py": "a9393548078ca309ec8949cc3506a3230e9769ad",
+    "moolakata/certs.py": "45b94d911a4a4121816b34b565e4c3986b7cd04f",
+    "moolakata/checkpoints.py": "57c7c1bbfef03994f9cf379c0db477639f9a383e",
+    "moolakata/clock.py": "2d983d0ee260fda31cd828a7ddbc94cde8972a8f",
+    "moolakata/config.py": "6a18c908cbcc839dcfd1c9bd9fc2002c1d925100",
+    "moolakata/contract.py": "adab87795c29fcc74a7e08a4d7d6033981e97eac",
+    "moolakata/corporate.py": "8a274efca7869636d22891f7042a7ea414385264",
+    "moolakata/duration.py": "bec1068570bcdb5066e502db36bd412ee9915736",
+    "moolakata/errors.py": "dffb5c3d935ceef6ede657b10ebdd4e9ec09f458",
+    "moolakata/events.py": "4345e6134ee7292e0048097ee5a7c7da409b7493",
+    "moolakata/exactjson.py": "881363dd056ba2908b57887d0743ce28757dc3aa",
+    "moolakata/figures.py": "e7463309ebfeafe44b02ce67e9ef1d4f51bb6411",
+    "moolakata/filestore.py": "71d2b50756a3e325ae3c8ead4dad617d9095d5d9",
+    "moolakata/host.py": "af0236927b6725c25f8164a053da92824ae4144b",
+    "moolakata/ids.py": "459a84a8773b89e347292bef6d3d9e3903441dcf",
+    "moolakata/jobs.py": "1012cbfe3351e12393fa256da2bdd43b8d7587c7",
+    "moolakata/listener.py": "6cf4b8c06e2663a418b6088778d82e5e2b6eb339",
+    "moolakata/mail.py": "377c7232e9a73edeed459eb28ba494ab2d44d213",
+    "moolakata/main.py": "754f52cbc81155d9bb2a170ecdcc5f084a27939b",
+    "moolakata/mcp.py": "0ef315efd4144cd2703b5057dfb39b7cd5eec701",
+    "moolakata/middleware.py": "1aca9a7ae7745a13a40190e375786ddba7642232",
+    "moolakata/money.py": "205a4cc654f6e66e3aa71362d913e56c33d53490",
+    "moolakata/net.py": "e3c857ce98869165cc623edc8a53ac02eb6c0d81",
+    "moolakata/parsing.py": "202cd764aa86a29d1accb9adfa7045f23e665278",
+    "moolakata/paths.py": "a1da5c412c821e372e0cc18184da749bc774ec7e",
+    "moolakata/ratelimit.py": "5cc82dd797dfbc06ff85e1c374163f3ae57cf544",
+    "moolakata/reimbursements.py": "7777e2a9a1ed3a7f3de124a0d99bb2f98180e162",
+    "moolakata/runtime.py": "3356290a4e1c849a18fb0ef58f5d6fdc275dd1f3",
+    "moolakata/said.py": "67fe4491aef98ebf4f888062cf5125bd101657a6",
+    "moolakata/sandbox.py": "3919f464f6d8ea09e7f422b2c229bf8cb3e4e4ce",
+    "moolakata/settings.py": "6b5f8b7c21fc303e785dc2663d7548641982f371",
+    "moolakata/sharing.py": "0a361123e24f9bb5236db0cedd5194b89daff918",
+    "moolakata/static.py": "561adc66d544018c282956f5c771ecf1a0c0ebca",
+    "moolakata/tags.py": "03bf22511ac511283c2cd28b1104b3b69de9a36f",
+    "moolakata/tasks.py": "e006cb2d673ae3b32e161bec48ceeabe8cb722bc",
+    "moolakata/timezones.py": "f06f6d0a71220566bd83ceadbf17caa71f428cc6",
+    "moolakata/tokens.py": "5a9d7d26a038d42fae0eb62d417217414c3da88e",
+    "moolakata/user_zones.py": "93e7e550d258b46f5d872e8f04e41456314447d4",
+    "moolakata/valuation.py": "d643a00220078410a59955b50c329d34cae04c0f",
+    "moolakata/washes.py": "b3e98d1e4670fc32e3b2b90034a21acd44feb702",
+    "moolakata/webaddress.py": "57838caa6c8c390d79d25de597537d8f0e915e7f"
+  },
+  "dropped": [],
+  "crashed": []
+}

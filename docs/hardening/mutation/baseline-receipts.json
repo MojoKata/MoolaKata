@@ -1,20 +1,20 @@
 {
   "name": "baseline-receipts",
   "first": {
-    "killed": 3449,
+    "killed": 3483,
     "timeout": 3,
-    "survived": 737,
+    "survived": 725,
     "no tests": 0,
     "crashed": 4,
-    "not run": 47,
+    "not run": 0,
     "files": {
       "moolakata/receipts/__init__.py": {
-        "killed": 672,
+        "killed": 693,
         "timeout": 0,
-        "survived": 192,
+        "survived": 189,
         "no tests": 0,
         "crashed": 0,
-        "not run": 27
+        "not run": 0
       },
       "moolakata/receipts/ocr.py": {
         "killed": 262,
@@ -33,17 +33,17 @@
         "not run": 0
       },
       "moolakata/receipts/reading.py": {
-        "killed": 682,
+        "killed": 697,
         "timeout": 2,
-        "survived": 165,
+        "survived": 159,
         "no tests": 0,
         "crashed": 0,
-        "not run": 20
+        "not run": 0
       },
       "moolakata/receipts/retention.py": {
-        "killed": 556,
+        "killed": 554,
         "timeout": 0,
-        "survived": 124,
+        "survived": 121,
         "no tests": 0,
         "crashed": 0,
         "not run": 0

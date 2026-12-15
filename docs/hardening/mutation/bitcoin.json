@@ -1,0 +1,100 @@
+{
+  "name": "bitcoin",
+  "first": {
+    "killed": 3171,
+    "timeout": 27,
+    "survived": 658,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 2,
+    "files": {
+      "moolakata/bitcoin/descriptor.py": {
+        "killed": 440,
+        "timeout": 0,
+        "survived": 62,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/bitcoin/keys.py": {
+        "killed": 954,
+        "timeout": 20,
+        "survived": 121,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 2
+      },
+      "moolakata/bitcoin/sources.py": {
+        "killed": 520,
+        "timeout": 5,
+        "survived": 123,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/bitcoin/stub.py": {
+        "killed": 32,
+        "timeout": 0,
+        "survived": 57,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/bitcoin/sync.py": {
+        "killed": 606,
+        "timeout": 0,
+        "survived": 112,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/bitcoin/transfers.py": {
+        "killed": 237,
+        "timeout": 0,
+        "survived": 44,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/bitcoin/wallet.py": {
+        "killed": 167,
+        "timeout": 2,
+        "survived": 29,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/wallets.py": {
+        "killed": 215,
+        "timeout": 0,
+        "survived": 110,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/bitcoin/descriptor.py",
+    "moolakata/bitcoin/keys.py",
+    "moolakata/bitcoin/sources.py",
+    "moolakata/bitcoin/stub.py",
+    "moolakata/bitcoin/sync.py",
+    "moolakata/bitcoin/transfers.py",
+    "moolakata/bitcoin/wallet.py",
+    "moolakata/ui/wallets.py"
+  ],
+  "first_content": {
+    "moolakata/bitcoin/__init__.py": "351b64f4c7f16bae9dd2306e90c484c72c3da0f6",
+    "moolakata/bitcoin/descriptor.py": "f6a8ba95786110714f46fd497008b49685541acb",
+    "moolakata/bitcoin/keys.py": "4e7abc67615e36c286b4eead87d22599e28817b1",
+    "moolakata/bitcoin/sources.py": "d6ae68b73727990f697df937a7ced6bc33e56d89",
+    "moolakata/bitcoin/stub.py": "f858d4a7158fac0021ef7224ff20a3661b512f29",
+    "moolakata/bitcoin/sync.py": "510e4de7cd60635cb761260f35fbbf0b50cd4888",
+    "moolakata/bitcoin/transfers.py": "eadb714d8c8cff65cb5e7969079c864b219b793c",
+    "moolakata/bitcoin/wallet.py": "f66ce0bc9ac2b4912c720e6c312917286bc4a658",
+    "moolakata/ui/wallets.py": "c4d011a367fa28b062a4bf86e3d8a1a77c00ed28"
+  },
+  "dropped": [],
+  "crashed": []
+}

@@ -232,7 +232,7 @@ def test_the_page_carries_its_figures():
     data = json.loads(text.split('type="application/json">', 1)[1].split("</script>", 1)[0])
     assert [s["done"] for s in data["path"]] == [True, True, False, False]
     assert data["issues"].endswith("/issues?q=label%3Ahardening+no%3Aparent-issue")
-    assert {r["name"] for r in data["runs"]} >= {"taxes", "values"}
+    assert {r["name"] for r in data["runs"]} >= {"taxes", "baseline-taxes"}
     taxes = next(a for a in data["areas"] if a["area"] == "server/taxes")
     assert taxes["hardening"]["statements"] == 100 and taxes["hardening"]["open"] == 2
     assert [f["id"] for f in taxes["findings"]] == [5, 6, 7]

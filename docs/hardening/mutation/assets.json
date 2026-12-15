@@ -1,0 +1,41 @@
+{
+  "name": "assets",
+  "first": {
+    "killed": 2382,
+    "timeout": 2,
+    "survived": 25,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1,
+    "files": {
+      "moolakata/assets/__init__.py": {
+        "killed": 522,
+        "timeout": 1,
+        "survived": 8,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/ui/items.py": {
+        "killed": 1860,
+        "timeout": 1,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/assets/__init__.py",
+    "moolakata/ui/items.py"
+  ],
+  "first_content": {
+    "moolakata/assets/__init__.py": "91807bb7a2e95aa00873146873aeb32ff43271eb",
+    "moolakata/ui/items.py": "58ff0fc23c3f704e541c1dd1d61e4833d3c9d3cd"
+  },
+  "dropped": [],
+  "crashed": [],
+  "found": [],
+  "equivalent": 25
+}

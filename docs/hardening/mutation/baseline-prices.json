@@ -1,9 +1,9 @@
 {
   "name": "baseline-prices",
   "first": {
-    "killed": 2358,
+    "killed": 2332,
     "timeout": 1,
-    "survived": 300,
+    "survived": 286,
     "no tests": 0,
     "crashed": 0,
     "not run": 0,
@@ -33,17 +33,17 @@
         "not run": 0
       },
       "moolakata/prices/quotes.py": {
-        "killed": 420,
+        "killed": 404,
         "timeout": 0,
-        "survived": 69,
+        "survived": 61,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/prices/refresh.py": {
-        "killed": 808,
+        "killed": 798,
         "timeout": 0,
-        "survived": 28,
+        "survived": 24,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
@@ -67,7 +67,7 @@
       "moolakata/ui/prices.py": {
         "killed": 611,
         "timeout": 0,
-        "survived": 177,
+        "survived": 175,
         "no tests": 0,
         "crashed": 0,
         "not run": 0

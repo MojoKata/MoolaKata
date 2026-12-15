@@ -1,0 +1,305 @@
+{
+  "name": "store",
+  "first": {
+    "killed": 6609,
+    "timeout": 25,
+    "survived": 1763,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 7,
+    "files": {
+      "moolakata/store/access_views.py": {
+        "killed": 1670,
+        "timeout": 1,
+        "survived": 360,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/cli.py": {
+        "killed": 173,
+        "timeout": 1,
+        "survived": 73,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/commit_checks.py": {
+        "killed": 11,
+        "timeout": 0,
+        "survived": 2,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/copies.py": {
+        "killed": 293,
+        "timeout": 2,
+        "survived": 61,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/copy.py": {
+        "killed": 59,
+        "timeout": 0,
+        "survived": 17,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/data_version.py": {
+        "killed": 38,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/db.py": {
+        "killed": 89,
+        "timeout": 0,
+        "survived": 21,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/entities/__init__.py": {
+        "killed": 5,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/entities/sharing.py": {
+        "killed": 0,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/maintenance.py": {
+        "killed": 759,
+        "timeout": 4,
+        "survived": 119,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/mapping.py": {
+        "killed": 336,
+        "timeout": 0,
+        "survived": 21,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/migrate.py": {
+        "killed": 146,
+        "timeout": 0,
+        "survived": 39,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/reencrypt.py": {
+        "killed": 643,
+        "timeout": 0,
+        "survived": 145,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 7
+      },
+      "moolakata/store/repos/ledger.py": {
+        "killed": 1393,
+        "timeout": 0,
+        "survived": 387,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/repos/rules.py": {
+        "killed": 93,
+        "timeout": 0,
+        "survived": 25,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/repos/secrets.py": {
+        "killed": 98,
+        "timeout": 0,
+        "survived": 5,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/rows.py": {
+        "killed": 8,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/schema_check.py": {
+        "killed": 369,
+        "timeout": 0,
+        "survived": 41,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/scoping.py": {
+        "killed": 113,
+        "timeout": 3,
+        "survived": 14,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/_base.py": {
+        "killed": 139,
+        "timeout": 13,
+        "survived": 216,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/accounts.py": {
+        "killed": 0,
+        "timeout": 0,
+        "survived": 7,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/receipts.py": {
+        "killed": 5,
+        "timeout": 0,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/tables/shares.py": {
+        "killed": 0,
+        "timeout": 1,
+        "survived": 173,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/types.py": {
+        "killed": 48,
+        "timeout": 0,
+        "survived": 4,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/store/views.py": {
+        "killed": 121,
+        "timeout": 0,
+        "survived": 10,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/store/access_views.py",
+    "moolakata/store/cli.py",
+    "moolakata/store/commit_checks.py",
+    "moolakata/store/copies.py",
+    "moolakata/store/copy.py",
+    "moolakata/store/data_version.py",
+    "moolakata/store/db.py",
+    "moolakata/store/entities/__init__.py",
+    "moolakata/store/entities/sharing.py",
+    "moolakata/store/maintenance.py",
+    "moolakata/store/mapping.py",
+    "moolakata/store/migrate.py",
+    "moolakata/store/reencrypt.py",
+    "moolakata/store/repos/ledger.py",
+    "moolakata/store/repos/rules.py",
+    "moolakata/store/repos/secrets.py",
+    "moolakata/store/rows.py",
+    "moolakata/store/schema_check.py",
+    "moolakata/store/scoping.py",
+    "moolakata/store/tables/_base.py",
+    "moolakata/store/tables/accounts.py",
+    "moolakata/store/tables/receipts.py",
+    "moolakata/store/tables/shares.py",
+    "moolakata/store/types.py",
+    "moolakata/store/views.py"
+  ],
+  "first_content": {
+    "moolakata/store/__init__.py": "3a0a15cdd387ba4268e393c77d2ec95e14500167",
+    "moolakata/store/access_views.py": "a4828d34d17b8745b4db8f1b2a0fb94266422e4e",
+    "moolakata/store/alembic/env.py": "f036a611281d2c1e6a7cc1b01d031849062276e4",
+    "moolakata/store/cli.py": "d25b26f6863c022fc75035b03d123f415ec33ce7",
+    "moolakata/store/commit_checks.py": "50a6fe83a18a22defb9512e02330680dcc6477ea",
+    "moolakata/store/copies.py": "2b730ccac6735654a7adb4b8e59bf4440183aaa2",
+    "moolakata/store/copy.py": "b3edd52eb91adbb85f44ba5d320c85f993209204",
+    "moolakata/store/data_version.py": "8762d1d78bd032662298d63fc2057ba75f1bfd25",
+    "moolakata/store/db.py": "2da80c7d6b1338a280cd6828603fd29a8d570e59",
+    "moolakata/store/entities/__init__.py": "9db3ca1c6795d66dad3cc28c41b1e35eec8a78a3",
+    "moolakata/store/entities/accounts.py": "980a871ed4862ba472fbe92783aa4e3206e7d9ab",
+    "moolakata/store/entities/alerts.py": "09e652c983090573475ba972200f89f40c5eb964",
+    "moolakata/store/entities/assets.py": "4407990cab8f21bb5ec471a3fa7f1f67810fcea5",
+    "moolakata/store/entities/budgets.py": "08f3c904bfe188d808d6567c43accf34e1bf9371",
+    "moolakata/store/entities/connector.py": "9ce0881655c7f1bdd6c5c6d06b752203cd35cc69",
+    "moolakata/store/entities/core.py": "e16b3a96d9e8193c977e6aed96acbe3997f07e08",
+    "moolakata/store/entities/education.py": "6cc8c6850645cdf0d1246c75a242e5cf2c9690e0",
+    "moolakata/store/entities/giving.py": "86b0381159235f221e1c36a9178fc3f39b7d53b1",
+    "moolakata/store/entities/links.py": "64d290127e04e27b4b5dd222fac700dcdcf440e9",
+    "moolakata/store/entities/prices.py": "4b4da2828c94fe00ae5e2ad07f26ab4f8cb443dd",
+    "moolakata/store/entities/projections.py": "7d77d0c45ca2cebd1f506d377932bd3fe96a09fc",
+    "moolakata/store/entities/receipts.py": "04d76586f68b72257b600f61738ddd6fe6ded369",
+    "moolakata/store/entities/sharing.py": "8c5390fd8f8fe412288c654297088fe3aa8f2d79",
+    "moolakata/store/entities/taxes.py": "c53e1ce84e69c52780a52d89421a9ae0ec496e5d",
+    "moolakata/store/entities/users.py": "3d3620060f99fc9f6e77cf8b074d6bc700a17a13",
+    "moolakata/store/maintenance.py": "f3318ede509948ea09c710966358bb73ff550fb4",
+    "moolakata/store/mapping.py": "dbdb1c2266b473ce218fc03ed5b7f865f8db1035",
+    "moolakata/store/migrate.py": "3f33c356cc2a22292885c731b392d41826425cf5",
+    "moolakata/store/reencrypt.py": "b85b227860de8a23a3ac2652e7b5e4b5561d1507",
+    "moolakata/store/repos/__init__.py": "803cdb93a7ebcd565832585856b5ea30940e9cc9",
+    "moolakata/store/repos/ledger.py": "7d6f1a420d9cdc9db188d8297b0523b4ed8c1a6e",
+    "moolakata/store/repos/rules.py": "376c7885bb5773088882cb9575d77c45a30885ac",
+    "moolakata/store/repos/secrets.py": "1e34addab6769c2892117d25fe3e3d1c47c806bb",
+    "moolakata/store/rows.py": "90ee388673527d4a206aed64f45aa3a6331b577e",
+    "moolakata/store/schema_check.py": "5f399af33eb9367796ce6784582f4690d923821d",
+    "moolakata/store/scoping.py": "074f90660b628c1fb4ad2365651320fb2b2066fb",
+    "moolakata/store/tables/__init__.py": "7626a4e5b8b637b5f9369882f7b5af528b63036a",
+    "moolakata/store/tables/_base.py": "252c3c9de60d79ae0e2c7795fad5e2f48fe86908",
+    "moolakata/store/tables/accounts.py": "a3f95b1345208d1fb2db82efb1809fbfa9448de3",
+    "moolakata/store/tables/activity.py": "fa525dee3cb787f3fdfdc684275a9d7177760888",
+    "moolakata/store/tables/alerts.py": "ecdd6f91f1c603ac247dfe981809f26786834f9f",
+    "moolakata/store/tables/assets.py": "573f1d7e38aadeb6a78db799ce5b616520320a19",
+    "moolakata/store/tables/budgets.py": "8c86c819b4cccb79e3336dba3a97758441dfcb92",
+    "moolakata/store/tables/connector.py": "ccfe6c8ba3c2a210b1178c172e1863cd9edb653c",
+    "moolakata/store/tables/core.py": "144d61bdb74e2d0ed9998c4b39446f04b25ae3ff",
+    "moolakata/store/tables/education.py": "b0b335b08922f2d7c7839e5eebafa7bb50578ec7",
+    "moolakata/store/tables/giving.py": "064a7684cf66d261f9221ec4fcba51b88fd64ac7",
+    "moolakata/store/tables/links.py": "1b1f9f679e87bc1c93401b59d14c567aa6be5b20",
+    "moolakata/store/tables/loans.py": "6264f3873940804a75c6ab8aef157d9ed7148831",
+    "moolakata/store/tables/options.py": "f4bc66a0684ba16717d230436cc1808ca35b283b",
+    "moolakata/store/tables/people.py": "f351f3f9fde6e430c2eb850016b34e60562e4ca0",
+    "moolakata/store/tables/prices.py": "de09541cae19c4899a7d392f20254ffe17904856",
+    "moolakata/store/tables/projections.py": "c4a3d325818573b7cb221fe0f32f7d1a1ec29091",
+    "moolakata/store/tables/receipts.py": "bd6d7c2c34a232bff0072049bf9f613bde1e9f83",
+    "moolakata/store/tables/shares.py": "7b850fd08320688f27429b6aac86a64b496da1f5",
+    "moolakata/store/tables/sharing.py": "d90200c73e9a0323df7bc831bdefbdfe5c54e0a1",
+    "moolakata/store/tables/taxes.py": "e8b782952da66e4a50b254efdccfc59bff647469",
+    "moolakata/store/tables/users.py": "8f418b0ccb414dd247211fb6bf729ef50023084c",
+    "moolakata/store/tables/wallets.py": "f9378ff9764c06e666bd5b59238b0c1f84e6f30e",
+    "moolakata/store/types.py": "4ec72e3e25eedc96888fe64971e1ee44a449aab0",
+    "moolakata/store/views.py": "811db4e4217a8738850936f93d521acf2ec92b56"
+  },
+  "dropped": [],
+  "crashed": []
+}

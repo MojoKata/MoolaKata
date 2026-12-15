@@ -1,20 +1,20 @@
 {
   "name": "baseline-people",
   "first": {
-    "killed": 1648,
-    "timeout": 1,
-    "survived": 322,
+    "killed": 1689,
+    "timeout": 2,
+    "survived": 343,
     "no tests": 0,
     "crashed": 0,
-    "not run": 64,
+    "not run": 1,
     "files": {
       "moolakata/people/__init__.py": {
-        "killed": 672,
+        "killed": 682,
         "timeout": 1,
-        "survived": 141,
+        "survived": 159,
         "no tests": 0,
         "crashed": 0,
-        "not run": 28
+        "not run": 0
       },
       "moolakata/people/order.py": {
         "killed": 9,
@@ -25,20 +25,20 @@
         "not run": 0
       },
       "moolakata/people/owners.py": {
-        "killed": 10,
+        "killed": 12,
         "timeout": 0,
         "survived": 0,
         "no tests": 0,
         "crashed": 0,
-        "not run": 2
+        "not run": 0
       },
       "moolakata/people/tree.py": {
-        "killed": 437,
-        "timeout": 0,
-        "survived": 79,
+        "killed": 466,
+        "timeout": 1,
+        "survived": 82,
         "no tests": 0,
         "crashed": 0,
-        "not run": 34
+        "not run": 1
       },
       "moolakata/ui/people.py": {
         "killed": 520,

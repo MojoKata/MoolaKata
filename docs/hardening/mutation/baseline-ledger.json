@@ -1,44 +1,20 @@
 {
   "name": "baseline-ledger",
   "first": {
-    "killed": 5140,
+    "killed": 5928,
     "timeout": 0,
-    "survived": 68,
+    "survived": 108,
     "no tests": 0,
     "crashed": 0,
-    "not run": 1945,
+    "not run": 0,
     "files": {
-      "moolakata/ledger/balances.py": {
-        "killed": 106,
-        "timeout": 0,
-        "survived": 2,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 0
-      },
-      "moolakata/ledger/expected.py": {
-        "killed": 167,
-        "timeout": 0,
-        "survived": 0,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 0
-      },
-      "moolakata/ledger/holdingcheck.py": {
-        "killed": 116,
-        "timeout": 0,
-        "survived": 1,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 0
-      },
       "moolakata/ledger/lots.py": {
-        "killed": 997,
+        "killed": 1268,
         "timeout": 0,
-        "survived": 10,
+        "survived": 21,
         "no tests": 0,
         "crashed": 0,
-        "not run": 282
+        "not run": 0
       },
       "moolakata/ledger/performance.py": {
         "killed": 175,
@@ -49,90 +25,44 @@
         "not run": 0
       },
       "moolakata/ledger/reconcile.py": {
-        "killed": 72,
+        "killed": 229,
         "timeout": 0,
         "survived": 6,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 157
-      },
-      "moolakata/ledger/rules.py": {
-        "killed": 94,
-        "timeout": 0,
-        "survived": 0,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 0
-      },
-      "moolakata/ledger/transfers.py": {
-        "killed": 43,
-        "timeout": 0,
-        "survived": 0,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 0
-      },
-      "moolakata/ledger/types.py": {
-        "killed": 25,
-        "timeout": 0,
-        "survived": 0,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/accounts.py": {
-        "killed": 894,
+        "killed": 1408,
         "timeout": 0,
-        "survived": 14,
-        "no tests": 0,
-        "crashed": 0,
-        "not run": 518
-      },
-      "moolakata/ui/rules.py": {
-        "killed": 561,
-        "timeout": 0,
-        "survived": 2,
+        "survived": 18,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/ui/transactions.py": {
-        "killed": 1890,
+        "killed": 2848,
         "timeout": 0,
-        "survived": 32,
+        "survived": 62,
         "no tests": 0,
         "crashed": 0,
-        "not run": 988
+        "not run": 0
       }
     }
   },
   "modules": [
-    "moolakata/ledger/balances.py",
-    "moolakata/ledger/expected.py",
-    "moolakata/ledger/holdingcheck.py",
     "moolakata/ledger/lots.py",
     "moolakata/ledger/performance.py",
     "moolakata/ledger/reconcile.py",
-    "moolakata/ledger/rules.py",
-    "moolakata/ledger/transfers.py",
-    "moolakata/ledger/types.py",
     "moolakata/ui/accounts.py",
-    "moolakata/ui/rules.py",
     "moolakata/ui/transactions.py"
   ],
   "first_content": {
     "moolakata/ledger/__init__.py": "1df55602036518f46d83ec7a92db8001de20da46",
-    "moolakata/ledger/balances.py": "3373c3c34cbf3784fbd3c025806e92291b4ff742",
-    "moolakata/ledger/expected.py": "b3339e4f8040b5a4a4cd9fafca72e7d503227898",
-    "moolakata/ledger/holdingcheck.py": "874dc03c8bb24afbe3e1d0d65bcb57d073cf1cc2",
     "moolakata/ledger/lots.py": "315ebe1d9c5e3c01723a7a7c6a05c25916aba60f",
     "moolakata/ledger/performance.py": "982c3dc9e813a22ae3a1af69cc085b419dd1be71",
     "moolakata/ledger/reconcile.py": "692073718de56c8cf2ea542e9a1047fc8e3b9351",
-    "moolakata/ledger/rules.py": "d6d667e32bf31cc7d5535b0bb7dae7b813b5d5cf",
-    "moolakata/ledger/transfers.py": "84938955f082d6caac28bf28266628e5638adc1b",
-    "moolakata/ledger/types.py": "bbefefe5266a2588b9ecf615e86b48ad3fd0d3de",
     "moolakata/ui/accounts.py": "6c6caf2017d3ad47e13dcd49cc9f0e519d6ae908",
-    "moolakata/ui/rules.py": "022208fabe5f296e4be2b93d74ff05fc002635b5",
     "moolakata/ui/transactions.py": "e4649ecdd85dfbad40b464141a75c9bf8de3374c"
   },
   "found": [

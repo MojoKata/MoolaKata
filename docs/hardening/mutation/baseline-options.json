@@ -3,12 +3,12 @@
   "dropped": [],
   "crashed": [],
   "first": {
-    "killed": 3945,
+    "killed": 4093,
     "timeout": 0,
-    "survived": 53,
+    "survived": 62,
     "no tests": 0,
     "crashed": 0,
-    "not run": 158,
+    "not run": 1,
     "files": {
       "moolakata/options/__init__.py": {
         "killed": 650,
@@ -27,12 +27,12 @@
         "not run": 0
       },
       "moolakata/options/strategies.py": {
-        "killed": 1096,
+        "killed": 1244,
         "timeout": 0,
-        "survived": 15,
+        "survived": 24,
         "no tests": 0,
         "crashed": 0,
-        "not run": 158
+        "not run": 1
       },
       "moolakata/ui/options.py": {
         "killed": 623,

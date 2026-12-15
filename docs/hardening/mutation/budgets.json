@@ -1,0 +1,89 @@
+{
+  "name": "budgets",
+  "first": {
+    "killed": 4890,
+    "timeout": 2,
+    "survived": 975,
+    "no tests": 1,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/budgets/__init__.py": {
+        "killed": 1357,
+        "timeout": 1,
+        "survived": 199,
+        "no tests": 1,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/cache.py": {
+        "killed": 19,
+        "timeout": 0,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/envelope.py": {
+        "killed": 299,
+        "timeout": 0,
+        "survived": 57,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/plan.py": {
+        "killed": 468,
+        "timeout": 0,
+        "survived": 98,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/recurring.py": {
+        "killed": 312,
+        "timeout": 1,
+        "survived": 80,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/budgets/reserves.py": {
+        "killed": 423,
+        "timeout": 0,
+        "survived": 93,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/budgets.py": {
+        "killed": 2012,
+        "timeout": 0,
+        "survived": 442,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/budgets/__init__.py",
+    "moolakata/budgets/cache.py",
+    "moolakata/budgets/envelope.py",
+    "moolakata/budgets/plan.py",
+    "moolakata/budgets/recurring.py",
+    "moolakata/budgets/reserves.py",
+    "moolakata/ui/budgets.py"
+  ],
+  "first_content": {
+    "moolakata/budgets/__init__.py": "26bee67cc345c8d15874dc3663a59907e59d580c",
+    "moolakata/budgets/cache.py": "bf9116fca9e6e3d9dda1c48b087c32cadae034f0",
+    "moolakata/budgets/envelope.py": "f4f89d5a884923250ff5871740e66e1e72c926aa",
+    "moolakata/budgets/plan.py": "464030cbeae3e6dcdc7cfb14e3bec72cbf278d74",
+    "moolakata/budgets/recurring.py": "7f02fd7b7e89ec072e7219dcd2136ab3536a97e4",
+    "moolakata/budgets/reserves.py": "b08aebc1716663007a766e77b3fa5ec687b579e2",
+    "moolakata/ui/budgets.py": "cd0c3acee409982670a75d404cfd8127d232f241"
+  },
+  "dropped": [],
+  "crashed": []
+}

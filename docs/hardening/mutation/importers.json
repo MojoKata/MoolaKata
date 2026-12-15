@@ -1,0 +1,80 @@
+{
+  "name": "importers",
+  "first": {
+    "killed": 3888,
+    "timeout": 1,
+    "survived": 1189,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/importers/brokerage.py": {
+        "killed": 434,
+        "timeout": 0,
+        "survived": 75,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/csvfile.py": {
+        "killed": 584,
+        "timeout": 0,
+        "survived": 189,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/ofx.py": {
+        "killed": 501,
+        "timeout": 0,
+        "survived": 193,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/parsed.py": {
+        "killed": 402,
+        "timeout": 0,
+        "survived": 120,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/importers/statements.py": {
+        "killed": 489,
+        "timeout": 1,
+        "survived": 97,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/imports.py": {
+        "killed": 1478,
+        "timeout": 0,
+        "survived": 515,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/importers/brokerage.py",
+    "moolakata/importers/csvfile.py",
+    "moolakata/importers/ofx.py",
+    "moolakata/importers/parsed.py",
+    "moolakata/importers/statements.py",
+    "moolakata/ui/imports.py"
+  ],
+  "first_content": {
+    "moolakata/importers/__init__.py": "d35d0cbdce29dee7008a31d5811bf40e21980ad3",
+    "moolakata/importers/brokerage.py": "75a0b23c2053c889deac929fb5e35bb0a208a438",
+    "moolakata/importers/csvfile.py": "f6901682278e9cbe1d3264f4222215588da52555",
+    "moolakata/importers/ofx.py": "8975e61c57172ccea167d4c2407c359e574f9fdc",
+    "moolakata/importers/parsed.py": "61128211511372001819e5d1bfe65aa7f5ea3d94",
+    "moolakata/importers/statements.py": "6e43f80b357898363a87829ef86a4a68304b897d",
+    "moolakata/ui/imports.py": "65fbb151734cc20a237358ca7d0d5a9a3b4cd331"
+  },
+  "dropped": [],
+  "crashed": []
+}

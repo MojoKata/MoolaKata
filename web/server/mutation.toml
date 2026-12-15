@@ -86,3 +86,5 @@ part_env = "MK_TEST_PART"
 [unfit]
 "tests/test_import_corpus.py::test_sequences" = "unsteady in mutmut's CI stats session: the reader's worker fails to start now and then; not reproduced locally; see #703"
 "tests/test_import_corpus.py::test_the_file_makes_what_it_says" = "unsteady in mutmut's CI stats session: the reader's worker fails to start now and then; not reproduced locally; see #703"
+"tests/test_import_corpus.py::test_every_import_keeps" = "unsteady in mutmut's CI stats session: the reader's worker fails to start now and then; not reproduced locally; see #703"
+"tests/test_accounts.py::test_a_transaction_reads_whether_it_came_from_a_file" = "unsteady in mutmut's CI stats session: its OFX upload's reader fails to start now and then; not reproduced locally; see #703"

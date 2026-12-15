@@ -1,28 +1,28 @@
 {
   "name": "baseline-taxes",
   "first": {
-    "killed": 3171,
+    "killed": 7224,
     "timeout": 0,
-    "survived": 365,
+    "survived": 617,
     "no tests": 0,
     "crashed": 0,
-    "not run": 4307,
+    "not run": 0,
     "files": {
       "moolakata/taxes/books.py": {
-        "killed": 375,
+        "killed": 801,
         "timeout": 0,
-        "survived": 11,
+        "survived": 17,
         "no tests": 0,
         "crashed": 0,
-        "not run": 432
+        "not run": 0
       },
       "moolakata/taxes/closed.py": {
-        "killed": 186,
+        "killed": 443,
         "timeout": 0,
-        "survived": 37,
+        "survived": 69,
         "no tests": 0,
         "crashed": 0,
-        "not run": 291
+        "not run": 0
       },
       "moolakata/taxes/dependents.py": {
         "killed": 577,
@@ -41,12 +41,12 @@
         "not run": 0
       },
       "moolakata/taxes/panels.py": {
-        "killed": 387,
+        "killed": 2709,
         "timeout": 0,
-        "survived": 14,
+        "survived": 41,
         "no tests": 0,
         "crashed": 0,
-        "not run": 2349
+        "not run": 0
       },
       "moolakata/taxes/retirement.py": {
         "killed": 68,
@@ -57,20 +57,20 @@
         "not run": 0
       },
       "moolakata/ui/taxes.py": {
-        "killed": 1137,
+        "killed": 1830,
         "timeout": 0,
-        "survived": 285,
+        "survived": 441,
         "no tests": 0,
         "crashed": 0,
-        "not run": 849
+        "not run": 0
       },
       "moolakata/ui/taxpanels.py": {
-        "killed": 33,
+        "killed": 388,
         "timeout": 0,
-        "survived": 10,
+        "survived": 41,
         "no tests": 0,
         "crashed": 0,
-        "not run": 386
+        "not run": 0
       }
     }
   },

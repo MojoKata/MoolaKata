@@ -1,36 +1,36 @@
 {
   "name": "baseline-store",
   "first": {
-    "killed": 3629,
-    "timeout": 24,
-    "survived": 1132,
+    "killed": 6609,
+    "timeout": 25,
+    "survived": 1763,
     "no tests": 0,
     "crashed": 0,
-    "not run": 3686,
+    "not run": 7,
     "files": {
       "moolakata/store/access_views.py": {
-        "killed": 142,
-        "timeout": 0,
-        "survived": 0,
+        "killed": 1670,
+        "timeout": 1,
+        "survived": 360,
         "no tests": 0,
         "crashed": 0,
-        "not run": 1889
+        "not run": 0
       },
       "moolakata/store/cli.py": {
         "killed": 173,
         "timeout": 1,
-        "survived": 75,
+        "survived": 73,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/store/commit_checks.py": {
-        "killed": 8,
+        "killed": 11,
         "timeout": 0,
-        "survived": 1,
+        "survived": 2,
         "no tests": 0,
         "crashed": 0,
-        "not run": 4
+        "not run": 0
       },
       "moolakata/store/copies.py": {
         "killed": 293,
@@ -49,20 +49,20 @@
         "not run": 0
       },
       "moolakata/store/data_version.py": {
-        "killed": 41,
+        "killed": 38,
         "timeout": 0,
-        "survived": 0,
+        "survived": 3,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/store/db.py": {
-        "killed": 33,
+        "killed": 89,
         "timeout": 0,
-        "survived": 5,
+        "survived": 21,
         "no tests": 0,
         "crashed": 0,
-        "not run": 72
+        "not run": 0
       },
       "moolakata/store/entities/__init__.py": {
         "killed": 5,
@@ -81,44 +81,44 @@
         "not run": 0
       },
       "moolakata/store/maintenance.py": {
-        "killed": 704,
+        "killed": 759,
         "timeout": 4,
-        "survived": 135,
+        "survived": 119,
         "no tests": 0,
         "crashed": 0,
-        "not run": 65
+        "not run": 0
       },
       "moolakata/store/mapping.py": {
-        "killed": 23,
+        "killed": 336,
         "timeout": 0,
         "survived": 21,
         "no tests": 0,
         "crashed": 0,
-        "not run": 313
+        "not run": 0
       },
       "moolakata/store/migrate.py": {
-        "killed": 22,
+        "killed": 146,
         "timeout": 0,
-        "survived": 11,
+        "survived": 39,
         "no tests": 0,
         "crashed": 0,
-        "not run": 175
+        "not run": 0
       },
       "moolakata/store/reencrypt.py": {
-        "killed": 267,
+        "killed": 643,
         "timeout": 0,
-        "survived": 67,
+        "survived": 145,
         "no tests": 0,
         "crashed": 0,
-        "not run": 477
+        "not run": 7
       },
       "moolakata/store/repos/ledger.py": {
-        "killed": 990,
+        "killed": 1393,
         "timeout": 0,
-        "survived": 271,
+        "survived": 387,
         "no tests": 0,
         "crashed": 0,
-        "not run": 519
+        "not run": 0
       },
       "moolakata/store/repos/rules.py": {
         "killed": 93,
@@ -153,20 +153,20 @@
         "not run": 0
       },
       "moolakata/store/scoping.py": {
-        "killed": 56,
+        "killed": 113,
         "timeout": 3,
-        "survived": 3,
+        "survived": 14,
         "no tests": 0,
         "crashed": 0,
-        "not run": 68
+        "not run": 0
       },
       "moolakata/store/tables/_base.py": {
-        "killed": 122,
+        "killed": 139,
         "timeout": 13,
-        "survived": 194,
+        "survived": 216,
         "no tests": 0,
         "crashed": 0,
-        "not run": 39
+        "not run": 0
       },
       "moolakata/store/tables/accounts.py": {
         "killed": 0,
@@ -193,20 +193,20 @@
         "not run": 0
       },
       "moolakata/store/types.py": {
-        "killed": 43,
+        "killed": 48,
         "timeout": 0,
-        "survived": 0,
+        "survived": 4,
         "no tests": 0,
         "crashed": 0,
-        "not run": 9
+        "not run": 0
       },
       "moolakata/store/views.py": {
-        "killed": 75,
+        "killed": 121,
         "timeout": 0,
-        "survived": 0,
+        "survived": 10,
         "no tests": 0,
         "crashed": 0,
-        "not run": 56
+        "not run": 0
       }
     }
   },

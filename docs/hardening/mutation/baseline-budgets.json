@@ -3,7 +3,7 @@
   "first": {
     "killed": 4890,
     "timeout": 2,
-    "survived": 978,
+    "survived": 975,
     "no tests": 1,
     "crashed": 0,
     "not run": 0,
@@ -59,7 +59,7 @@
       "moolakata/ui/budgets.py": {
         "killed": 2012,
         "timeout": 0,
-        "survived": 445,
+        "survived": 442,
         "no tests": 0,
         "crashed": 0,
         "not run": 0

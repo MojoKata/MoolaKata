@@ -1,20 +1,20 @@
 {
   "name": "baseline-loans",
   "first": {
-    "killed": 3608,
-    "timeout": 8,
-    "survived": 65,
+    "killed": 3667,
+    "timeout": 11,
+    "survived": 67,
     "no tests": 0,
     "crashed": 0,
-    "not run": 64,
+    "not run": 0,
     "files": {
       "moolakata/loans/__init__.py": {
-        "killed": 1682,
-        "timeout": 7,
-        "survived": 49,
+        "killed": 1741,
+        "timeout": 10,
+        "survived": 51,
         "no tests": 0,
         "crashed": 0,
-        "not run": 64
+        "not run": 0
       },
       "moolakata/loans/payoff.py": {
         "killed": 280,

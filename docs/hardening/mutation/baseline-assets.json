@@ -1,20 +1,20 @@
 {
   "name": "baseline-assets",
   "first": {
-    "killed": 2383,
+    "killed": 2382,
     "timeout": 2,
     "survived": 25,
     "no tests": 0,
     "crashed": 0,
-    "not run": 0,
+    "not run": 1,
     "files": {
       "moolakata/assets/__init__.py": {
-        "killed": 523,
+        "killed": 522,
         "timeout": 1,
         "survived": 8,
         "no tests": 0,
         "crashed": 0,
-        "not run": 0
+        "not run": 1
       },
       "moolakata/ui/items.py": {
         "killed": 1860,

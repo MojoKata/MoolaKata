@@ -1,0 +1,49 @@
+{
+  "name": "gifts",
+  "first": {
+    "killed": 2010,
+    "timeout": 0,
+    "survived": 422,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/gifts/__init__.py": {
+        "killed": 661,
+        "timeout": 0,
+        "survived": 158,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/gifts/holidays.py": {
+        "killed": 26,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/gifts.py": {
+        "killed": 1323,
+        "timeout": 0,
+        "survived": 261,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/gifts/__init__.py",
+    "moolakata/gifts/holidays.py",
+    "moolakata/ui/gifts.py"
+  ],
+  "first_content": {
+    "moolakata/gifts/__init__.py": "3438e4cb0fc3da09a97ad71cf717b4d23b0261bc",
+    "moolakata/gifts/holidays.py": "cefea3fe76855d6958fb8bfa6db1cea3ac34eebd",
+    "moolakata/ui/gifts.py": "7d15cd034350656d9608869d63f7f4e53793cf98"
+  },
+  "dropped": [],
+  "crashed": []
+}

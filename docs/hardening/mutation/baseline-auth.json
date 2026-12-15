@@ -1,28 +1,28 @@
 {
   "name": "baseline-auth",
   "first": {
-    "killed": 3539,
+    "killed": 3714,
     "timeout": 5,
-    "survived": 971,
+    "survived": 1047,
     "no tests": 0,
     "crashed": 0,
-    "not run": 255,
+    "not run": 0,
     "files": {
       "moolakata/auth/passwords.py": {
-        "killed": 48,
+        "killed": 45,
         "timeout": 4,
-        "survived": 7,
+        "survived": 10,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/auth/sessions.py": {
-        "killed": 33,
+        "killed": 92,
         "timeout": 0,
-        "survived": 10,
+        "survived": 17,
         "no tests": 0,
         "crashed": 0,
-        "not run": 66
+        "not run": 0
       },
       "moolakata/auth/signup.py": {
         "killed": 438,
@@ -33,12 +33,12 @@
         "not run": 0
       },
       "moolakata/auth/tokens.py": {
-        "killed": 1,
+        "killed": 3,
         "timeout": 0,
-        "survived": 0,
+        "survived": 2,
         "no tests": 0,
         "crashed": 0,
-        "not run": 4
+        "not run": 0
       },
       "moolakata/auth/twostep.py": {
         "killed": 437,
@@ -49,12 +49,12 @@
         "not run": 0
       },
       "moolakata/auth/users.py": {
-        "killed": 1263,
+        "killed": 1304,
         "timeout": 0,
-        "survived": 389,
+        "survived": 427,
         "no tests": 0,
         "crashed": 0,
-        "not run": 81
+        "not run": 0
       },
       "moolakata/ui/profile.py": {
         "killed": 569,
@@ -65,17 +65,17 @@
         "not run": 0
       },
       "moolakata/ui/session.py": {
-        "killed": 106,
+        "killed": 182,
         "timeout": 0,
-        "survived": 21,
+        "survived": 49,
         "no tests": 0,
         "crashed": 0,
-        "not run": 104
+        "not run": 0
       },
       "moolakata/ui/tokens.py": {
         "killed": 243,
         "timeout": 0,
-        "survived": 68,
+        "survived": 66,
         "no tests": 0,
         "crashed": 0,
         "not run": 0

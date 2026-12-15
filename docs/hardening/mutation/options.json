@@ -1,53 +1,79 @@
 {
   "name": "options",
-  "modules": [
-    "moolakata/options/__init__.py",
-    "moolakata/options/adjust.py",
-    "moolakata/options/strategies.py"
-  ],
   "first": {
-    "killed": 1794,
+    "killed": 4093,
     "timeout": 0,
-    "survived": 543,
-    "no tests": 14,
-    "not run": 0,
+    "survived": 62,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 1,
     "files": {
       "moolakata/options/__init__.py": {
-        "killed": 459,
+        "killed": 650,
         "timeout": 0,
-        "survived": 211,
-        "no tests": 14,
+        "survived": 6,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/options/adjust.py": {
-        "killed": 296,
+        "killed": 366,
         "timeout": 0,
-        "survived": 55,
+        "survived": 0,
         "no tests": 0,
+        "crashed": 0,
         "not run": 0
       },
       "moolakata/options/strategies.py": {
-        "killed": 1039,
+        "killed": 1244,
         "timeout": 0,
-        "survived": 277,
+        "survived": 24,
         "no tests": 0,
+        "crashed": 0,
+        "not run": 1
+      },
+      "moolakata/ui/options.py": {
+        "killed": 623,
+        "timeout": 0,
+        "survived": 9,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/positions.py": {
+        "killed": 715,
+        "timeout": 0,
+        "survived": 20,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/strategies.py": {
+        "killed": 495,
+        "timeout": 0,
+        "survived": 3,
+        "no tests": 0,
+        "crashed": 0,
         "not run": 0
       }
     }
   },
-  "pr": 32,
-  "found": [
-    "CR3-422",
-    "CR3-423",
-    "CR3-424",
-    "CR3-425",
-    "CR3-427"
+  "modules": [
+    "moolakata/options/__init__.py",
+    "moolakata/options/adjust.py",
+    "moolakata/options/strategies.py",
+    "moolakata/ui/options.py",
+    "moolakata/ui/positions.py",
+    "moolakata/ui/strategies.py"
   ],
-  "equivalent": 27,
-  "content": {
-    "moolakata/options/__init__.py": "de03ec44d3ca58e49f6ab1206221cb129dbe0877",
-    "moolakata/options/adjust.py": "8045a7de8964994c6d356036c0e62964d3832a92",
-    "moolakata/options/strategies.py": "92cf7609264f44e31365465613e67244892fc50c"
+  "first_content": {
+    "moolakata/options/__init__.py": "51c66efa6aff7b8e883a50ab5bf579b7303d1272",
+    "moolakata/options/adjust.py": "48d14fda4054984ee95324b5b5b2b35e0560e78f",
+    "moolakata/options/strategies.py": "3bff6196c3da15416c8717bc52cf594537da33c1",
+    "moolakata/ui/options.py": "e5e01191405e402274f99cb4954301d6a9dc7d21",
+    "moolakata/ui/positions.py": "07d5169dc45f9b41edadfae915f051de1d3a63ba",
+    "moolakata/ui/strategies.py": "2d081b53aa6185e2f0036ca97bdc98b592a9bfc6"
   },
-  "note": "Backfilled from the run on 33aa091."
+  "dropped": [],
+  "crashed": []
 }

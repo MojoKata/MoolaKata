@@ -1,12 +1,12 @@
 {
   "name": "baseline-importers",
   "first": {
-    "killed": 3737,
-    "timeout": 0,
-    "survived": 1107,
+    "killed": 3888,
+    "timeout": 1,
+    "survived": 1189,
     "no tests": 0,
     "crashed": 0,
-    "not run": 234,
+    "not run": 0,
     "files": {
       "moolakata/importers/brokerage.py": {
         "killed": 434,
@@ -33,16 +33,16 @@
         "not run": 0
       },
       "moolakata/importers/parsed.py": {
-        "killed": 250,
+        "killed": 402,
         "timeout": 0,
-        "survived": 38,
+        "survived": 120,
         "no tests": 0,
         "crashed": 0,
-        "not run": 234
+        "not run": 0
       },
       "moolakata/importers/statements.py": {
-        "killed": 490,
-        "timeout": 0,
+        "killed": 489,
+        "timeout": 1,
         "survived": 97,
         "no tests": 0,
         "crashed": 0,

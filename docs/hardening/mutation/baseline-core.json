@@ -1,44 +1,44 @@
 {
   "name": "baseline-core",
   "first": {
-    "killed": 7883,
+    "killed": 10002,
     "timeout": 23,
-    "survived": 2403,
+    "survived": 2738,
     "no tests": 189,
     "crashed": 0,
-    "not run": 2707,
+    "not run": 1,
     "files": {
       "moolakata/access.py": {
-        "killed": 47,
+        "killed": 184,
         "timeout": 0,
-        "survived": 10,
+        "survived": 34,
         "no tests": 0,
         "crashed": 0,
-        "not run": 161
+        "not run": 0
       },
       "moolakata/activity.py": {
-        "killed": 9,
+        "killed": 39,
         "timeout": 0,
-        "survived": 0,
+        "survived": 1,
         "no tests": 0,
         "crashed": 0,
-        "not run": 31
+        "not run": 0
       },
       "moolakata/alerts.py": {
-        "killed": 426,
+        "killed": 424,
         "timeout": 0,
-        "survived": 177,
+        "survived": 167,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/app.py": {
-        "killed": 31,
+        "killed": 184,
         "timeout": 0,
-        "survived": 25,
+        "survived": 55,
         "no tests": 0,
         "crashed": 0,
-        "not run": 195
+        "not run": 0
       },
       "moolakata/categories.py": {
         "killed": 586,
@@ -49,9 +49,9 @@
         "not run": 0
       },
       "moolakata/certs.py": {
-        "killed": 112,
+        "killed": 106,
         "timeout": 0,
-        "survived": 29,
+        "survived": 16,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
@@ -65,12 +65,12 @@
         "not run": 0
       },
       "moolakata/clock.py": {
-        "killed": 1,
+        "killed": 5,
         "timeout": 0,
         "survived": 1,
         "no tests": 0,
         "crashed": 0,
-        "not run": 4
+        "not run": 0
       },
       "moolakata/config.py": {
         "killed": 232,
@@ -81,12 +81,12 @@
         "not run": 0
       },
       "moolakata/contract.py": {
-        "killed": 630,
+        "killed": 735,
         "timeout": 2,
-        "survived": 212,
+        "survived": 331,
         "no tests": 0,
         "crashed": 0,
-        "not run": 224
+        "not run": 0
       },
       "moolakata/corporate.py": {
         "killed": 337,
@@ -105,28 +105,28 @@
         "not run": 0
       },
       "moolakata/errors.py": {
-        "killed": 61,
+        "killed": 108,
         "timeout": 0,
-        "survived": 0,
+        "survived": 12,
         "no tests": 0,
         "crashed": 0,
-        "not run": 59
+        "not run": 0
       },
       "moolakata/events.py": {
-        "killed": 42,
+        "killed": 76,
         "timeout": 1,
-        "survived": 20,
+        "survived": 27,
         "no tests": 0,
         "crashed": 0,
-        "not run": 41
+        "not run": 0
       },
       "moolakata/exactjson.py": {
-        "killed": 28,
+        "killed": 60,
         "timeout": 0,
-        "survived": 0,
+        "survived": 5,
         "no tests": 0,
         "crashed": 0,
-        "not run": 37
+        "not run": 0
       },
       "moolakata/figures.py": {
         "killed": 244,
@@ -137,12 +137,12 @@
         "not run": 0
       },
       "moolakata/filestore.py": {
-        "killed": 62,
+        "killed": 64,
         "timeout": 0,
         "survived": 10,
         "no tests": 0,
         "crashed": 0,
-        "not run": 2
+        "not run": 0
       },
       "moolakata/host.py": {
         "killed": 28,
@@ -153,33 +153,33 @@
         "not run": 0
       },
       "moolakata/ids.py": {
-        "killed": 20,
+        "killed": 117,
         "timeout": 1,
-        "survived": 32,
+        "survived": 46,
         "no tests": 0,
         "crashed": 0,
-        "not run": 111
+        "not run": 0
       },
       "moolakata/jobs.py": {
-        "killed": 91,
+        "killed": 92,
         "timeout": 0,
-        "survived": 22,
+        "survived": 18,
         "no tests": 0,
         "crashed": 0,
-        "not run": 3
+        "not run": 0
       },
       "moolakata/listener.py": {
-        "killed": 258,
+        "killed": 250,
         "timeout": 2,
-        "survived": 37,
+        "survived": 32,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/mail.py": {
-        "killed": 465,
+        "killed": 464,
         "timeout": 0,
-        "survived": 185,
+        "survived": 133,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
@@ -195,34 +195,34 @@
       "moolakata/mcp.py": {
         "killed": 286,
         "timeout": 1,
-        "survived": 117,
+        "survived": 113,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/middleware.py": {
-        "killed": 369,
+        "killed": 925,
         "timeout": 0,
-        "survived": 9,
+        "survived": 115,
         "no tests": 0,
         "crashed": 0,
-        "not run": 683
+        "not run": 0
       },
       "moolakata/money.py": {
-        "killed": 37,
+        "killed": 61,
         "timeout": 0,
-        "survived": 1,
+        "survived": 18,
         "no tests": 0,
         "crashed": 0,
-        "not run": 41
+        "not run": 0
       },
       "moolakata/net.py": {
-        "killed": 191,
+        "killed": 258,
         "timeout": 0,
-        "survived": 66,
+        "survived": 101,
         "no tests": 8,
         "crashed": 0,
-        "not run": 102
+        "not run": 0
       },
       "moolakata/parsing.py": {
         "killed": 190,
@@ -241,36 +241,36 @@
         "not run": 0
       },
       "moolakata/ratelimit.py": {
-        "killed": 114,
+        "killed": 221,
         "timeout": 0,
-        "survived": 15,
+        "survived": 30,
         "no tests": 3,
         "crashed": 0,
-        "not run": 122
+        "not run": 0
       },
       "moolakata/reimbursements.py": {
-        "killed": 125,
+        "killed": 142,
         "timeout": 0,
-        "survived": 38,
+        "survived": 42,
         "no tests": 0,
         "crashed": 0,
-        "not run": 21
+        "not run": 0
       },
       "moolakata/runtime.py": {
-        "killed": 384,
+        "killed": 355,
         "timeout": 10,
-        "survived": 442,
+        "survived": 380,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
       },
       "moolakata/said.py": {
-        "killed": 0,
+        "killed": 69,
         "timeout": 0,
-        "survived": 0,
+        "survived": 6,
         "no tests": 0,
         "crashed": 0,
-        "not run": 75
+        "not run": 0
       },
       "moolakata/sandbox.py": {
         "killed": 168,
@@ -281,12 +281,12 @@
         "not run": 0
       },
       "moolakata/settings.py": {
-        "killed": 162,
+        "killed": 356,
         "timeout": 0,
-        "survived": 93,
+        "survived": 112,
         "no tests": 0,
         "crashed": 0,
-        "not run": 213
+        "not run": 0
       },
       "moolakata/sharing.py": {
         "killed": 163,
@@ -297,36 +297,36 @@
         "not run": 0
       },
       "moolakata/static.py": {
-        "killed": 156,
+        "killed": 168,
         "timeout": 0,
         "survived": 77,
         "no tests": 0,
         "crashed": 0,
-        "not run": 12
+        "not run": 0
       },
       "moolakata/tags.py": {
-        "killed": 153,
+        "killed": 189,
         "timeout": 0,
-        "survived": 30,
+        "survived": 34,
         "no tests": 0,
         "crashed": 0,
-        "not run": 40
+        "not run": 0
       },
       "moolakata/tasks.py": {
-        "killed": 223,
+        "killed": 210,
         "timeout": 1,
-        "survived": 51,
+        "survived": 50,
         "no tests": 0,
         "crashed": 0,
-        "not run": 7
+        "not run": 0
       },
       "moolakata/timezones.py": {
-        "killed": 109,
+        "killed": 116,
         "timeout": 0,
         "survived": 14,
         "no tests": 0,
         "crashed": 0,
-        "not run": 7
+        "not run": 0
       },
       "moolakata/tokens.py": {
         "killed": 109,
@@ -345,20 +345,20 @@
         "not run": 0
       },
       "moolakata/valuation.py": {
-        "killed": 775,
+        "killed": 933,
         "timeout": 3,
-        "survived": 25,
+        "survived": 43,
         "no tests": 0,
         "crashed": 0,
-        "not run": 176
+        "not run": 0
       },
       "moolakata/washes.py": {
-        "killed": 0,
+        "killed": 289,
         "timeout": 0,
-        "survived": 0,
+        "survived": 50,
         "no tests": 0,
         "crashed": 0,
-        "not run": 340
+        "not run": 1
       },
       "moolakata/webaddress.py": {
         "killed": 13,

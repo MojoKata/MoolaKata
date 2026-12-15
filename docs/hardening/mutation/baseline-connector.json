@@ -3,7 +3,7 @@
   "first": {
     "killed": 1692,
     "timeout": 0,
-    "survived": 536,
+    "survived": 508,
     "no tests": 0,
     "crashed": 0,
     "not run": 0,
@@ -11,7 +11,7 @@
       "moolakata/connector/files.py": {
         "killed": 323,
         "timeout": 0,
-        "survived": 115,
+        "survived": 107,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
@@ -19,7 +19,7 @@
       "moolakata/connector/manage.py": {
         "killed": 779,
         "timeout": 0,
-        "survived": 207,
+        "survived": 189,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
@@ -27,7 +27,7 @@
       "moolakata/connector/routes.py": {
         "killed": 0,
         "timeout": 0,
-        "survived": 35,
+        "survived": 33,
         "no tests": 0,
         "crashed": 0,
         "not run": 0

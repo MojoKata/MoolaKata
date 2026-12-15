@@ -1,0 +1,49 @@
+{
+  "name": "loans",
+  "first": {
+    "killed": 3667,
+    "timeout": 11,
+    "survived": 67,
+    "no tests": 0,
+    "crashed": 0,
+    "not run": 0,
+    "files": {
+      "moolakata/loans/__init__.py": {
+        "killed": 1741,
+        "timeout": 10,
+        "survived": 51,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/loans/payoff.py": {
+        "killed": 280,
+        "timeout": 1,
+        "survived": 0,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      },
+      "moolakata/ui/loans.py": {
+        "killed": 1646,
+        "timeout": 0,
+        "survived": 16,
+        "no tests": 0,
+        "crashed": 0,
+        "not run": 0
+      }
+    }
+  },
+  "modules": [
+    "moolakata/loans/__init__.py",
+    "moolakata/loans/payoff.py",
+    "moolakata/ui/loans.py"
+  ],
+  "first_content": {
+    "moolakata/loans/__init__.py": "9fc4cc54a32c9f014f67d67fc6a0fce63bd60245",
+    "moolakata/loans/payoff.py": "97d622738f83649ee9957697727b4b7cf71f4301",
+    "moolakata/ui/loans.py": "993077f7712a3327ecbf1e3b041bcbf2f6c89d41"
+  },
+  "dropped": [],
+  "crashed": []
+}

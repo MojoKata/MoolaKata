@@ -1,12 +1,12 @@
 {
   "name": "baseline-bitcoin",
   "first": {
-    "killed": 3168,
+    "killed": 3171,
     "timeout": 27,
-    "survived": 682,
+    "survived": 658,
     "no tests": 0,
     "crashed": 0,
-    "not run": 11,
+    "not run": 2,
     "files": {
       "moolakata/bitcoin/descriptor.py": {
         "killed": 440,
@@ -17,12 +17,12 @@
         "not run": 0
       },
       "moolakata/bitcoin/keys.py": {
-        "killed": 956,
+        "killed": 954,
         "timeout": 20,
         "survived": 121,
         "no tests": 0,
         "crashed": 0,
-        "not run": 0
+        "not run": 2
       },
       "moolakata/bitcoin/sources.py": {
         "killed": 520,
@@ -41,9 +41,9 @@
         "not run": 0
       },
       "moolakata/bitcoin/sync.py": {
-        "killed": 612,
+        "killed": 606,
         "timeout": 0,
-        "survived": 136,
+        "survived": 112,
         "no tests": 0,
         "crashed": 0,
         "not run": 0
@@ -65,12 +65,12 @@
         "not run": 0
       },
       "moolakata/ui/wallets.py": {
-        "killed": 204,
+        "killed": 215,
         "timeout": 0,
         "survived": 110,
         "no tests": 0,
         "crashed": 0,
-        "not run": 11
+        "not run": 0
       }
     }
   },
