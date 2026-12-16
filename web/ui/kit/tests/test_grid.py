@@ -457,6 +457,17 @@ def test_the_header_stays_above_a_merged_cell_scrolled_under_it(page, kit):
     assert on_top
 
 
+def top(loc) -> float:
+    """An element's top, or NaN while it isn't drawn (a wait reads it again)."""
+    box = loc.bounding_box() if loc.count() == 1 else None
+    return box["y"] if box else float("nan")
+
+
+def bottom(loc) -> float:
+    box = loc.bounding_box() if loc.count() == 1 else None
+    return box["y"] + box["height"] if box else float("nan")
+
+
 def stuck(page):
     return grid(page, "grouped").locator(".grid-stuck .grid-row")
 
@@ -479,21 +490,12 @@ def test_a_groups_header_leads_its_rows_and_stays_at_the_top_until_its_last_row(
     # Its first rows scrolled away: the day's header stays under the grid's.
     scroll.evaluate("s => s.scrollTop = 120")
     expect(stuck(page)).to_contain_text("Dec 1, 2026")
-    eventually(lambda: abs(stuck(page).bounding_box()["y"] - head_bottom()) <= 2)
+    eventually(lambda: abs(top(stuck(page)) - head_bottom()) <= 2)
     # Its last row (the 8th, after the header) pushes it up, the header sitting on it.
     scroll.evaluate("s => s.scrollTop = 262")
     last = cell(page, "grouped", 7, 0)
-    eventually(
-        lambda: (
-            abs(
-                stuck(page).bounding_box()["y"]
-                + stuck(page).bounding_box()["height"]
-                - last.bounding_box()["y"]
-            )
-            <= 2
-        )
-    )
-    assert stuck(page).bounding_box()["y"] < head_bottom()
+    eventually(lambda: abs(bottom(stuck(page)) - top(last)) <= 2)
+    assert top(stuck(page)) < head_bottom()
     # Past it, the next day's header is the one kept at the top.
     scroll.evaluate("s => s.scrollTop = 400")
     expect(stuck(page)).to_contain_text("Nov 30, 2026")
@@ -529,6 +531,20 @@ def test_a_growing_column_resized_takes_the_width_given_narrower_or_wider(page, 
         eventually(lambda b=before, d=by: abs(payee.bounding_box()["width"] - (b + d)) <= 3)
 
 
+def settled_y(loc):
+    """Where an element is once the grid has done drawing after a scroll: drawn once, and at
+    the same place on two reads (the rows drawn may still change, and the cell with them)."""
+    seen = []
+
+    def still():
+        box = loc.bounding_box() if loc.count() == 1 else None
+        seen.append(box and box["y"])
+        return len(seen) > 1 and seen[-1] is not None and seen[-1] == seen[-2]
+
+    eventually(still)
+    return seen[-1]
+
+
 def test_a_merged_cell_drawn_by_a_later_row_stays_where_it_is_and_once(page, kit):
     open_page(page, kit, "grid")
     g = grid(page, "report")
@@ -536,20 +552,19 @@ def test_a_merged_cell_drawn_by_a_later_row_stays_where_it_is_and_once(page, kit
     scroll = g.locator(".grid-scroll")
     label = g.locator(".grid-cell.spans", has_text="Global Checking ••1000")
     tops = []
-    for top in (37 * 17, 37 * 20):
-        scroll.evaluate(f"s => s.scrollTop = {top}")
+    for px in (37 * 17, 37 * 20):
+        scroll.evaluate(f"s => s.scrollTop = {px}")
         eventually(lambda: g.locator("[data-index='0']").count() == 0)
-        eventually(lambda: label.count() == 1)
-        tops.append(label.bounding_box()["y"])
+        tops.append(settled_y(label))
     # It moves with the rows, as one cell would: three rows up for three rows scrolled.
     assert abs((tops[0] - tops[1]) - 37 * 3) <= 2
     # Its label stays under the grid's header while the cell shows, and goes off with its end.
     words = label.locator(".grid-spanlabel")
     head = g.locator(".grid-head")
     under = head.bounding_box()["y"] + head.bounding_box()["height"]
-    assert under <= words.bounding_box()["y"] <= under + 20
+    assert under <= settled_y(words) <= under + 20
     scroll.evaluate("s => s.scrollTop = 37 * 24 + 30")
-    eventually(lambda: words.bounding_box()["y"] < under)
+    assert settled_y(words) < under
     box = label.bounding_box()
     assert (
         words.bounding_box()["y"] + words.bounding_box()["height"] <= box["y"] + box["height"] + 1
@@ -587,15 +602,6 @@ def test_a_groups_kept_header_is_flush_under_the_grids_from_the_first_pixel(page
     g.scroll_into_view_if_needed()
     scroll = g.locator(".grid-scroll")
     head = g.locator(".grid-head .grid-hrow").last
-    for top in (1, 4, 12, 30):
-        scroll.evaluate(f"s => s.scrollTop = {top}")
-        eventually(
-            lambda: (
-                stuck(page).count() == 1
-                and abs(
-                    stuck(page).bounding_box()["y"]
-                    - (head.bounding_box()["y"] + head.bounding_box()["height"])
-                )
-                <= 1.5
-            )
-        )
+    for px in (1, 4, 12, 30):
+        scroll.evaluate(f"s => s.scrollTop = {px}")
+        eventually(lambda: stuck(page).count() == 1 and abs(top(stuck(page)) - bottom(head)) <= 1.5)
