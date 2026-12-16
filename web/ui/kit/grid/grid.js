@@ -113,10 +113,23 @@ export function Grid(p) {
   const root = useRef(/** @type {HTMLDivElement | null} */ (null));
   const scroller = useRef(/** @type {HTMLDivElement | null} */ (null));
   const head = useRef(/** @type {HTMLDivElement | null} */ (null));
-  const [at, setAt] = useState({ row: 0, col: 0 });
-  const [editing, setEditing] = useState(
+  // The active cell and the cell being edited, each also kept in a ref the key handler reads:
+  // keys pressed faster than the grid draws must see where the last one left the keyboard,
+  // not where the last drawing did.
+  const [at, setAtState] = useState({ row: 0, col: 0 });
+  const atRef = useRef(at);
+  const setAt = (/** @type {{ row: number, col: number }} */ v) => {
+    atRef.current = v;
+    setAtState(v);
+  };
+  const [editing, setEditingState] = useState(
     /** @type {{ row: number, col: number } | null} */ (null),
   );
+  const editingRef = useRef(editing);
+  const setEditing = (/** @type {{ row: number, col: number } | null} */ v) => {
+    editingRef.current = v;
+    setEditingState(v);
+  };
   // The cell the focus goes to once drawn: kept here, not read from `at`, as an effect may run
   // late, after a later key has moved on.
   const focusNext = useRef(/** @type {{ row: number, col: number } | null} */ (null));
@@ -392,6 +405,7 @@ export function Grid(p) {
 
   /** @param {boolean} keep */
   const endEdit = (keep) => {
+    const editing = editingRef.current;
     if (!editing) return;
     const c = byId.get(shown[editing.col]?.id), r = source.row(editing.row);
     if (c?.edit && r !== undefined) (keep ? c.edit.keep : c.edit.drop)(r);
@@ -400,6 +414,7 @@ export function Grid(p) {
   };
   /** The range from the last one's anchor (or this cell) to this cell. */
   const rangeTo = (/** @type {{ row: number, col: number }} */ to) => {
+    const at = atRef.current;
     const anchor = cells.length ? cells[cells.length - 1] : null;
     const rowId = heldRows[to.row]?.id, colId = shown[to.col]?.id;
     if (!rowId || !colId) return;
@@ -415,6 +430,7 @@ export function Grid(p) {
 
   /** @param {KeyboardEvent} e */
   const onKey = (e) => {
+    const at = atRef.current, editing = editingRef.current;
     const t = /** @type {Element} */ (e.target);
     // A key from a grid inside a row's body is that grid's, but for Escape, which comes back out.
     if (t.closest('.grid') !== root.current) {
@@ -474,7 +490,11 @@ export function Grid(p) {
       // The menu opens under the header it is for, and gives the focus back to it on Escape;
       // the key itself came to the grid.
       const head = root.current?.querySelector(`[data-at="${uid}:-1:${at.col}"]`);
-      if (c && head && !String(c.id).startsWith('__')) {
+      if (c && head instanceof HTMLElement && !String(c.id).startsWith('__')) {
+        // A focus still on its way to this header (the key before was quicker than the
+        // drawing) is given now: arriving after the menu opens, it would close it.
+        focusNext.current = null;
+        head.focus({ preventScroll: true });
         menu(/** @type {any} */ ({ currentTarget: head }), c);
       }
       return;

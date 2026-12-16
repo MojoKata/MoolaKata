@@ -7,10 +7,11 @@ a list of 50,000 rows fetched as it comes into view with no more of it drawn tha
 edited with Enter kept and Escape dropped; and a grid empty, failed and read."""
 
 import json
-import time
 
 from conftest import open_page
 from playwright.sync_api import expect
+
+from moolakata.dev.waits import eventually
 
 # The positions grid's columns: the tick box, then Instrument, Account, Quantity, Market Value,
 # Unrealized, Held. The transactions grid's: the tick box, Date, Payee, Account, Amount.
@@ -36,17 +37,6 @@ def report(page, demo: str):
 
 def reported(page, demo: str):
     return json.loads(report(page, demo).inner_text())
-
-
-def eventually(check, timeout=10.0):
-    """Wait until `check()` holds: a measurement made once the browser has laid things out."""
-    end = time.monotonic() + timeout
-    while True:
-        if check():
-            return
-        if time.monotonic() > end:
-            assert check()
-        time.sleep(0.05)
 
 
 def headers(page, demo: str) -> list[str]:
