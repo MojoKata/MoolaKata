@@ -242,6 +242,14 @@ def test_the_column_menu_hides_shows_pins_and_moves(page, kit):
     cell(page, "held", 0, HELD).click()
     page.keyboard.press("ArrowUp")
     page.keyboard.press("Alt+ArrowDown")
+    # The menu opens under the column's header, its first item focused.
+    menu = page.get_by_role("menu")
+    head_box = cell(page, "held", -1, HELD).bounding_box()
+    assert abs(menu.bounding_box()["y"] - (head_box["y"] + head_box["height"] + 4)) <= 2
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(cell(page, "held", -1, HELD)).to_be_focused()
+    page.keyboard.press("Alt+ArrowDown")
     page.get_by_role("menuitem", name="Hide Column").click()
     expect(grid(page, "held")).to_have_attribute("aria-colcount", "6")
     assert "Held" not in headers(page, "held")

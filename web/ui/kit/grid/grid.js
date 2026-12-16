@@ -471,7 +471,12 @@ export function Grid(p) {
     if (at.row < 0 && e.altKey && e.key === 'ArrowDown') {
       handled();
       const c = shown[at.col];
-      if (c && !String(c.id).startsWith('__')) menu(e, c);
+      // The menu opens under the header it is for, and gives the focus back to it on Escape;
+      // the key itself came to the grid.
+      const head = root.current?.querySelector(`[data-at="${uid}:-1:${at.col}"]`);
+      if (c && head && !String(c.id).startsWith('__')) {
+        menu(/** @type {any} */ ({ currentTarget: head }), c);
+      }
       return;
     }
     const ctrl = e.ctrlKey || e.metaKey;
