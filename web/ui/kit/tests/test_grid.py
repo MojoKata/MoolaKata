@@ -513,3 +513,89 @@ def test_the_keys_cross_a_groups_header_keeping_their_column(page, kit):
     assert rows == 600 + 90
     page.keyboard.press("Control+End")
     expect(cell(page, "grouped", rows - 1, 2)).to_be_focused()
+
+
+def test_a_growing_column_resized_takes_the_width_given_narrower_or_wider(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "paged").scroll_into_view_if_needed()
+    payee = cell(page, "paged", -1, 2)
+    for by in (-60, 40):
+        before = payee.bounding_box()["width"]
+        edge = payee.locator(".grid-resize").bounding_box()
+        page.mouse.move(edge["x"] + 3, edge["y"] + 10)
+        page.mouse.down()
+        page.mouse.move(edge["x"] + 3 + by, edge["y"] + 10, steps=6)
+        page.mouse.up()
+        eventually(lambda b=before, d=by: abs(payee.bounding_box()["width"] - (b + d)) <= 3)
+
+
+def test_a_merged_cell_drawn_by_a_later_row_stays_where_it_is_and_once(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    g.scroll_into_view_if_needed()
+    scroll = g.locator(".grid-scroll")
+    label = g.locator(".grid-cell.spans", has_text="Global Checking ••1000")
+    tops = []
+    for top in (37 * 17, 37 * 20):
+        scroll.evaluate(f"s => s.scrollTop = {top}")
+        eventually(lambda: g.locator("[data-index='0']").count() == 0)
+        eventually(lambda: label.count() == 1)
+        tops.append(label.bounding_box()["y"])
+    # It moves with the rows, as one cell would: three rows up for three rows scrolled.
+    assert abs((tops[0] - tops[1]) - 37 * 3) <= 2
+    # Its label stays under the grid's header while the cell shows, and goes off with its end.
+    words = label.locator(".grid-spanlabel")
+    head = g.locator(".grid-head")
+    under = head.bounding_box()["y"] + head.bounding_box()["height"]
+    assert under <= words.bounding_box()["y"] <= under + 20
+    scroll.evaluate("s => s.scrollTop = 37 * 24 + 30")
+    eventually(lambda: words.bounding_box()["y"] < under)
+    box = label.bounding_box()
+    assert (
+        words.bounding_box()["y"] + words.bounding_box()["height"] <= box["y"] + box["height"] + 1
+    )
+
+
+def test_a_dragged_row_and_a_dragged_column_follow_the_pointer(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "order").scroll_into_view_if_needed()
+    handle = cell(page, "order", 0, 0).locator(".grid-handle").bounding_box()
+    page.mouse.move(handle["x"] + 4, handle["y"] + 4)
+    page.mouse.down()
+    page.mouse.move(handle["x"] + 4, handle["y"] + 84, steps=6)
+    ghost = page.locator(".grid-ghost")
+    expect(ghost).to_have_count(1)
+    expect(ghost).to_contain_text("Housing")
+    assert (
+        abs(ghost.bounding_box()["y"] - (cell(page, "order", 0, 1).bounding_box()["y"] + 80)) <= 3
+    )
+    page.mouse.up()
+    expect(ghost).to_have_count(0)
+    grid(page, "held").scroll_into_view_if_needed()
+    held = cell(page, "held", -1, HELD).locator(".grid-hlabel").bounding_box()
+    page.mouse.move(held["x"] + 5, held["y"] + 5)
+    page.mouse.down()
+    page.mouse.move(held["x"] - 95, held["y"] + 5, steps=6)
+    expect(ghost).to_contain_text("Held")
+    page.mouse.up()
+    expect(ghost).to_have_count(0)
+
+
+def test_a_groups_kept_header_is_flush_under_the_grids_from_the_first_pixel(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "grouped")
+    g.scroll_into_view_if_needed()
+    scroll = g.locator(".grid-scroll")
+    head = g.locator(".grid-head .grid-hrow").last
+    for top in (1, 4, 12, 30):
+        scroll.evaluate(f"s => s.scrollTop = {top}")
+        eventually(
+            lambda: (
+                stuck(page).count() == 1
+                and abs(
+                    stuck(page).bounding_box()["y"]
+                    - (head.bounding_box()["y"] + head.bounding_box()["height"])
+                )
+                <= 1.5
+            )
+        )

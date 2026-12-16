@@ -35,7 +35,7 @@ import {
 import { html } from '../html.js';
 import { editKey, move } from './keys.js';
 import { columnMenu, Header, siblings } from './header.js';
-import { moveItem } from './order.js';
+import { dragGhost, moveItem } from './order.js';
 import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.js';
 
 /**
@@ -254,7 +254,10 @@ export function Grid(p) {
     ...table.getEndVisibleLeafColumns(),
   ];
   const template = shown.map((c) =>
-    byId.get(c.id)?.grow ? `minmax(${c.getSize()}px, 1fr)` : `${c.getSize()}px`
+    // A growing column takes the spare width until it is given one of its own by a resize.
+    byId.get(c.id)?.grow && layout.sizes?.[c.id] === undefined
+      ? `minmax(${c.getSize()}px, 1fr)`
+      : `${c.getSize()}px`
   ).join(' ');
   const minWidth = shown.reduce((n, c) => n + c.getSize(), 0);
   /** A pinned column's cells stay at their edge as the rest scroll under them. @param {any} c */
@@ -403,6 +406,18 @@ export function Grid(p) {
   };
   const menu = (/** @type {Event} */ e, /** @type {any} */ c) =>
     columnMenu(e, c, { table, shown, label: (x) => x.columnDef.header, move: moveColumn });
+  /**
+   * A growing column's width as drawn, given to TanStack before a resize starts from it: its
+   * own size is only the least it takes.
+   * @param {any} c @param {number} width
+   */
+  const drawnAt = (c, width) => {
+    if (!byId.get(c.id)?.grow || layout.sizes?.[c.id] !== undefined) return;
+    table.setOptions((/** @type {any} */ o) => ({
+      ...o,
+      state: { ...o.state, columnSizing: { ...o.state.columnSizing, [c.id]: width } },
+    }));
+  };
   /** The first column of the caller's, which holds a row's ▸. */
   const firstData = () => shown.find((c) => !String(c.id).startsWith('__'))?.id;
 
@@ -584,6 +599,8 @@ export function Grid(p) {
     e.stopPropagation();
     const el = /** @type {Element} */ (e.currentTarget);
     el.setPointerCapture?.(e.pointerId);
+    // A copy of the row follows the pointer, as the row itself fades where it was.
+    const ghost = dragGhost(/** @type {HTMLElement} */ (el.closest('.grid-row')), e, 'y');
     const placeAt = (/** @type {number} */ y) => {
       const box = scroller.current?.getBoundingClientRect();
       if (!box || !scroller.current) return from;
@@ -593,8 +610,12 @@ export function Grid(p) {
       const gap = offset < item.start + item.size / 2 ? item.index : item.index + 1;
       return gap > from ? gap - 1 : gap;
     };
-    const onMove = (/** @type {PointerEvent} */ m) => setDragRow({ from, to: placeAt(m.clientY) });
+    const onMove = (/** @type {PointerEvent} */ m) => {
+      ghost.move(m);
+      setDragRow({ from, to: placeAt(m.clientY) });
+    };
     const onUp = (/** @type {PointerEvent} */ u) => {
+      ghost.drop();
       el.removeEventListener('pointermove', /** @type {any} */ (onMove));
       el.removeEventListener('pointerup', /** @type {any} */ (onUp));
       setDragRow(null);
@@ -698,6 +719,7 @@ export function Grid(p) {
       style=${{
         '--grid-cols': template,
         '--grid-row-h': `${rowHeight}px`,
+        '--grid-head-h': `${headHeight}px`,
         height: auto ? 'auto' : p.height ?? '100%',
       }}
       onKeyDown=${onKey}>
@@ -705,6 +727,7 @@ export function Grid(p) {
         onScroll=${source.groupAt ? () => redraw(0) : undefined}>
         <div class="grid-head" role="rowgroup" ref=${head} style=${{ minWidth: `${minWidth}px` }}>
           <${Header} table=${table} shown=${shown} sticky=${sticky} edge=${edge} at=${at}
+            drawnAt=${drawnAt}
             readonly=${readonly}
             leafProps=${(/** @type {number} */ c) => cellProps(-1, c)} move=${moveColumn}
             menu=${menu} label=${(/** @type {any} */ c) => c.columnDef.header}
@@ -722,6 +745,19 @@ export function Grid(p) {
                 `
                 : null} />
           ${topRows.map((r, k) => frozenRow(r, headRows + k + 1))}
+          ${stuck
+            ? html`
+              <div class="grid-stuck" aria-hidden="true" style=${{ height: `${stuck.h}px` }}>
+                <div class="grid-row grid-grouprow" style=${{
+                  minWidth: `${minWidth}px`,
+                  height: `${stuck.h}px`,
+                  transform: `translateY(${stuck.y}px)`,
+                }}>
+                  <div class="grid-groupcell">${groupLabel(stuck.g)}</div>
+                </div>
+              </div>
+            `
+            : null}
         </div>
         ${source.failed
           ? html`
@@ -738,19 +774,6 @@ export function Grid(p) {
             <div class="grid-row grid-status" role="row">
               <div role="gridcell"
                 class="grid-bodycell dim">${p.empty ?? 'Nothing here.'}</div>
-            </div>
-          `
-          : null}
-        ${stuck
-          ? html`
-            <div class="grid-stuck" aria-hidden="true" style=${{ top: `${headHeight}px` }}>
-              <div class="grid-row grid-grouprow" style=${{
-                minWidth: `${minWidth}px`,
-                height: `${stuck.h}px`,
-                transform: `translateY(${stuck.y}px)`,
-              }}>
-                <div class="grid-groupcell">${groupLabel(stuck.g)}</div>
-              </div>
             </div>
           `
           : null}
@@ -776,7 +799,9 @@ export function Grid(p) {
               const ed = editing && editing.row === it.index && editing.col === ci;
               /** @type {Record<string, any>} */
               const style = { ...sticky(col) };
-              let span = 1, rows = 1;
+              // A merged cell's rows: from its first (`from`), `rows` of them; `shown` the ones
+              // from this row on, which a screen reader is told of.
+              let span = 1, rows = 1, from = it.index, left = 1;
               if (spanIndex && trow) {
                 const ix = spanIndex.columnIndexes[col.id];
                 const cs = spanIndex.colSpans[it.index]?.[ix] ?? 1;
@@ -784,26 +809,32 @@ export function Grid(p) {
                 span = cs;
                 const rs = spanIndex.rowSpans[col.id]?.[it.index] ?? 1;
                 if (rs === 0) {
-                  // Covered from a row above: drawn here only when that row isn't drawn.
+                  // Covered from a row above. When that row isn't drawn, the first row drawn
+                  // draws the merged cell, where it is: no other row does.
                   let a = it.index;
                   while (a > 0 && spanIndex.rowSpans[col.id][a] === 0) a--;
-                  if (a >= firstDrawn) {
+                  if (a >= firstDrawn || it.index !== firstDrawn) {
                     return html`
                       <div class="grid-cell covered" role="presentation"
                         style=${{ ...style, gridColumn: `span ${span}` }}></div>
                     `;
                   }
-                  rows = spanIndex.rowSpans[col.id][a] - (it.index - a);
-                } else rows = rs;
+                  from = a;
+                  rows = spanIndex.rowSpans[col.id][a];
+                  left = rows - (it.index - a);
+                } else rows = left = rs;
               }
               if (span > 1) style.gridColumn = `span ${span}`;
               if (rows > 1) {
-                let h = -1;
-                for (let j = 0; j < rows; j++) h += sizeOf(it.index + j);
+                let h = -1, lift = 0;
+                for (let j = 0; j < rows; j++) h += sizeOf(from + j);
+                for (let j = from; j < it.index; j++) lift += sizeOf(j);
                 // As tall as the rows it spans, yet taking only its own row's height in the
-                // row's grid, so the rows below keep theirs and it is drawn over them.
+                // row's grid, so the rows below keep theirs and it is drawn over them; drawn
+                // by a later row, lifted to its first row's place.
                 style.height = `${h}px`;
                 style.marginBottom = `${sizeOf(it.index) - 1 - h}px`;
+                if (lift) style.transform = `translateY(${-lift}px)`;
                 anchors = true;
               }
               const tcell = trow && p.onCells ? trow.getVisibleCellsByColumnId()[col.id] : null;
@@ -825,7 +856,7 @@ export function Grid(p) {
               return html`
                 <div class=${cls} role="gridcell" ...${cellProps(it.index, ci)} style=${style}
                   aria-colspan=${span > 1 ? span : undefined}
-                  aria-rowspan=${rows > 1 ? rows : undefined}
+                  aria-rowspan=${left > 1 ? left : undefined}
                   aria-selected=${p.onCells
                     ? String(!!sel)
                     : ticks && k !== null
@@ -860,6 +891,9 @@ export function Grid(p) {
                       ? col.id === firstData() ? html`<span class="dim">Loading…</span>` : null
                       : ed && c?.edit
                       ? c.edit.draw(r)
+                      : c?.cell && rows > 1
+                      // A merged cell's label stays at the top of what shows of it.
+                      ? html`<span class="grid-spanlabel">${c.cell(r)}</span>`
                       : c?.cell
                       ? c.cell(r)
                       : null}

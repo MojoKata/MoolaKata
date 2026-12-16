@@ -1744,7 +1744,15 @@
   }
   .grid-cell.spans {
     align-self: start;
+    justify-content: flex-start;
+    overflow: visible;
     border-bottom: 1px solid var(--border);
+  }
+  /* Kept under the grid's header while any of its cell shows, and carried off at its end. */
+  .grid-spanlabel {
+    position: sticky;
+    top: calc(var(--grid-head-h, 0px) + 10px);
+    padding-top: 6px;
   }
   .grid-handle {
     cursor: grab;
@@ -1832,13 +1840,34 @@
     position: sticky;
     left: 10px;
   }
+  /* A group's header kept at the top: hung under the grid's header, as part of it, so it is
+     always flush with it; pushed up by the group's last row, it slides under it and is cut. */
   .grid-stuck {
-    position: sticky;
-    z-index: 4;
-    height: 0;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    overflow: hidden;
   }
   .grid-stuck .grid-grouprow {
     border-bottom: 1px solid var(--border);
     box-shadow: 0 2px 4px var(--shadow);
+  }
+  /* What is dragged, following the pointer: a row, or a column's header. */
+  .grid-ghost {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+    background: var(--bg-3);
+    color: var(--fg);
+    font-size: 13px;
+    opacity: 0.9;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    box-shadow: 0 6px 16px var(--shadow);
+  }
+  .grid-dragging,
+  .grid-dragging * {
+    cursor: grabbing;
   }
 }

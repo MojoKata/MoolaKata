@@ -4,7 +4,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { openMenu } from '../menu.js';
-import { dropPlace } from './order.js';
+import { dragGhost, dropPlace } from './order.js';
 
 /**
  * The columns a header may move among: its siblings in its group and its pinned region.
@@ -64,11 +64,16 @@ export function columnMenu(e, column, o) {
  * @param {{ table: any, shown: any[], label: (c: any) => string, sticky: (c: any) => any,
  *   leafProps: (c: number) => any, at: { row: number, col: number },
  *   move: (id: string, to: number) => void, menu: (e: Event, c: any) => void,
- *   lead: (c: any) => any, edge: (c: any) => string, readonly: boolean }} p
+ *   lead: (c: any) => any, edge: (c: any) => string, readonly: boolean,
+ *   drawnAt: (c: any, width: number) => void }} p
  */
 export function Header(p) {
   const { table, shown } = p;
-  const drag = useRef(/** @type {null | { id: string, x: number, on: boolean }} */ (null));
+  const drag = useRef(
+    /** @type {null | { id: string, x: number, on: boolean, ghost?: ReturnType<typeof dragGhost> }} */ (
+      null
+    ),
+  );
   // The click that ends a drag is not a sort.
   const dragged = useRef(false);
   const [mark, setMark] = useState(/** @type {null | { left: number }} */ (null));
@@ -98,7 +103,12 @@ export function Header(p) {
     const d = drag.current;
     if (!d) return;
     if (!d.on && Math.abs(e.clientX - d.x) < 5) return;
+    if (!d.on) {
+      // A copy of the header follows the pointer from here on.
+      d.ghost = dragGhost(/** @type {HTMLElement} */ (e.currentTarget), e, 'x');
+    }
     d.on = true;
+    d.ghost?.move(e);
     const { spans, to, sib } = placeAt(e.clientX, column);
     const from = sib.indexOf(column);
     const gap = to >= from ? to + 1 : to;
@@ -111,12 +121,20 @@ export function Header(p) {
   const up = (e, column) => {
     const d = drag.current;
     drag.current = null;
+    d?.ghost?.drop();
     setMark(null);
     if (!d?.on) return;
     dragged.current = true;
     setTimeout(() => (dragged.current = false));
     const { sib, to } = placeAt(e.clientX, column);
     p.move(column.id, to - sib.indexOf(column));
+  };
+
+  /** A resize starts from the width the column is drawn at (a growing one's may be more). */
+  const resize = (/** @type {Event} */ e, /** @type {any} */ h) => {
+    const cell = /** @type {Element} */ (e.currentTarget).closest('.grid-hcell');
+    if (cell instanceof HTMLElement) p.drawnAt(h.column, cell.offsetWidth);
+    h.getResizeHandler()(e);
   };
 
   return html`
@@ -173,7 +191,8 @@ export function Header(p) {
                 ${c.getCanResize() && !own && !p.readonly
                   ? html`
                     <span class=${`grid-resize${c.getIsResizing() ? ' on' : ''}`} aria-hidden="true"
-                      onMouseDown=${h.getResizeHandler()} onTouchStart=${h.getResizeHandler()}
+                      onMouseDown=${(/** @type {Event} */ e) => resize(e, h)}
+                      onTouchStart=${(/** @type {Event} */ e) => resize(e, h)}
                       onClick=${(/** @type {Event} */ e) => e.stopPropagation()}></span>
                   `
                   : null}
