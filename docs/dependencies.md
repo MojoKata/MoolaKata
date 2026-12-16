@@ -165,6 +165,9 @@ inside the page.
 | orderedmap | 2.1.1 | 2023-05-17 | none | the schema's ordered maps | pulled by prosemirror-model | publishes no provenance, so a release is trusted on the integrity hash and the diff alone; one maintainer for the whole set | if ProseMirror starts publishing provenance |
 | rope-sequence | 1.3.4 | 2023-05-17 | none | the undo history's list | pulled by prosemirror-history | publishes no provenance, so a release is trusted on the integrity hash and the diff alone; one maintainer for the whole set | if ProseMirror starts publishing provenance |
 | w3c-keyname | 2.2.8 | 2023-06-07 | none | key names across browsers | pulled by prosemirror-keymap | publishes no provenance, so a release is trusted on the integrity hash and the diff alone; one maintainer for the whole set | if ProseMirror starts publishing provenance |
+| @tanstack/table-core | 9.3.1 | 2026-10-12 | verified | the data grid's state: sorting, column order, widths, visibility and pinning, selection, opened rows (#680) | headless, so the kit draws the grid in its own theme, inputs and drafts; MIT | 77 unbundled modules; v9 is recent (first released 2026-08-04), so its newer features have had less use than v8's | if a release changes its feature API again |
+| @tanstack/store | 0.11.3 | 2026-11-22 | verified | the state store table-core is built on | pulled by @tanstack/table-core | none known | with table-core |
+| @tanstack/virtual-core | 3.19.16 | 2026-11-30 | verified | the data grid's virtual rows: which rows are in view, their measured heights, scrolling to a row (#680) | headless, no dependencies; MIT | releases often (49 in 2026), so the 14-day rule holds updates back | if its measuring stops working with rows of different heights |
 
 ## Copied code
 
