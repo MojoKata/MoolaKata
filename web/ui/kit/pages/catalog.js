@@ -11,6 +11,8 @@ import { Toasts } from '../toast.js';
 import { installTooltips, TooltipHost } from '../tooltip.js';
 import { checkOnSubmit } from '../fields.js';
 import { homeEndInText } from '../keys.js';
+import { PageName } from './parts.js';
+import { fromTag, LETTERS } from './ids.js';
 import NumbersPage from './numbers.js';
 import TagsPage from './tags.js';
 import DatesPage from './dates.js';
@@ -36,6 +38,9 @@ export const PAGES = [
 
 const chosen = () => {
   const id = location.hash.slice(1);
+  // A demo's id (#G3) opens its page.
+  const tagged = fromTag(id);
+  if (tagged) return tagged.page;
   return PAGES.some(([k]) => k === id) ? id : PAGES[0][0];
 };
 
@@ -54,6 +59,17 @@ function Catalog() {
   useEffect(() => {
     document.title = `${title} · ui-kit`;
   }, [title]);
+  // A demo's id in the address brings the demo into view.
+  useEffect(() => {
+    const go = () => {
+      const tag = location.hash.slice(1);
+      if (!fromTag(tag)) return;
+      document.querySelector(`[data-tag="${tag}"]`)?.scrollIntoView({ block: 'start' });
+    };
+    go();
+    addEventListener('hashchange', go);
+    return () => removeEventListener('hashchange', go);
+  }, [id]);
   return html`
     <div class="kit">
       <nav class="kit-nav" aria-label="The ui-kit's pages">
@@ -61,21 +77,25 @@ function Catalog() {
         ${PAGES.map(([k, t]) =>
           html`
             <a href=${'#' + k} class=${'kit-link' + (k === id ? ' on' : '')}
-              aria-current=${k === id ? 'page' : undefined}>${t}</a>
+              aria-current=${k === id ? 'page' : undefined}><span class="demo-tag">${LETTERS[
+                k
+              ]}</span>${t}</a>
           `
         )}
         <button type="button" class="btn sm kit-theme" aria-pressed=${dark ? 'true' : 'false'}
           onClick=${() => setDark(!dark)}>${dark ? 'Dark' : 'Light'}</button>
       </nav>
       <main class="kit-main" key=${id}>
-        <${P} />
-      </main>
-    </div>
-    <${DialogHost} />
-    <${ConfirmHost} />
-    <${MenuHost} />
-    <${Toasts} />
-    <${TooltipHost} />
+        <${PageName.Provider} value=${id}>
+          <${P} />
+          </${PageName.Provider}>
+          </main>
+          </div>
+          <${DialogHost} />
+          <${ConfirmHost} />
+          <${MenuHost} />
+          <${Toasts} />
+          <${TooltipHost} />
   `;
 }
 

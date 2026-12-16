@@ -188,4 +188,16 @@
   .grid-lots {
     max-width: 480px;
   }
+  /* A demo's id (G3), and a page's letter in the list: what people name a component by. */
+  .demo-tag {
+    display: inline-block;
+    min-width: 2.4em;
+    margin-right: 8px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--bg-3);
+    color: var(--fg-muted);
+    font: 600 11px var(--mono);
+    text-align: center;
+  }
 }

@@ -1,5 +1,6 @@
 // The ui-kit's page for its theme (S17.3.10.1): every token, as the page has it now (dark or
 // light), and every icon in the sprite.
+import { tagOf } from './ids.js';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Icon } from '../icon.js';
@@ -53,8 +54,8 @@ export default function ThemePage() {
       on <code>:root</code> in <code>theme/tokens.css</code>, dark first and then light; the
       controls and the app draw only from them, so a theme is one file. Switch the page between
       dark and light above to see both.`}>
-      <section class="demo" data-demo="tokens">
-        <h3>Tokens</h3>
+      <section class="demo" data-demo="tokens" data-tag=${tagOf('theme', 'tokens')}>
+        <h3><span class="demo-tag">${tagOf('theme', 'tokens')}</span>Tokens</h3>
         <div class="tokens">${names.map((n) => {
           const v = css.getPropertyValue(n).trim();
           const colour = /^#|^rgb|^hsl/.test(v);
@@ -66,8 +67,8 @@ export default function ThemePage() {
           `;
         })}</div>
       </section>
-      <section class="demo" data-demo="icons">
-        <h3>Icons</h3>
+      <section class="demo" data-demo="icons" data-tag=${tagOf('theme', 'icons')}>
+        <h3><span class="demo-tag">${tagOf('theme', 'icons')}</span>Icons</h3>
         <div class="glyphs">${glyphs.map((g) =>
           html`<div class="glyph"><${Icon} name=${g} /><code>${g}</code></div>`
         )}</div>
