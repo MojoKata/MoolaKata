@@ -7,7 +7,7 @@
  * What a grid reads its rows through.
  * @template R
  * @typedef {{ count: number, row: (i: number) => R | undefined, want: (from: number, to: number) => void,
- *   listen: (f: () => void) => () => void }} RowSource
+ *   listen: (f: () => void) => () => void, rows?: R[], failed?: unknown, retry?: () => void }} RowSource
  */
 
 /**
@@ -15,7 +15,7 @@
  * @template R @param {R[]} rows @returns {RowSource<R>}
  */
 export function heldRows(rows) {
-  return { count: rows.length, row: (i) => rows[i], want() {}, listen: () => () => {} };
+  return { count: rows.length, row: (i) => rows[i], want() {}, listen: () => () => {}, rows };
 }
 
 /**
@@ -76,6 +76,8 @@ export class PagedRows {
    * @param {number} from @param {number} to
    */
   want(from, to) {
+    // After a failure, nothing more until the person asks again (retry): no loop of refusals.
+    if (this.failed) return;
     const last = this.count ? Math.min(to, this.count - 1) : to;
     for (
       let b = Math.floor(Math.max(from, 0) / this.block);
@@ -105,6 +107,12 @@ export class PagedRows {
     } finally {
       if (gen === this.generation) this.pending.delete(b);
     }
+    this.#changed();
+  }
+
+  /** Ask again after a failure: the rows in view are fetched when next wanted. */
+  retry() {
+    this.failed = null;
     this.#changed();
   }
 

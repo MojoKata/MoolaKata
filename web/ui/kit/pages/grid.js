@@ -1,16 +1,19 @@
 // The ui-kit's page for the data grid (#680): open positions held whole, opening to their lots;
-// and 50,000 transactions fetched as they come into view, sorted by the server they come from,
-// with an amount edited in its cell.
+// 50,000 transactions fetched as they come into view; a wide report with grouped headers,
+// frozen columns, spans and cell ranges; a list put in order by hand; and the states of a grid
+// with nothing in it, with rows that didn't load, and read.
 import { useMemo, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Grid } from '../grid/grid.js';
 import { heldRows, PagedRows } from '../grid/source.js';
+import { NONE, tickedCount } from '../grid/selection.js';
+import { moveItem } from '../grid/order.js';
 import { TypedInput } from '../fields.js';
 import { date, money, quantity } from '../format.js';
 import { Demo, Page, show } from './parts.js';
 
 /** A little generator of the same numbers every time, so the pages draw the same. */
-function seeded(n) {
+function seeded(/** @type {number} */ n) {
   let s = n;
   return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
 }
@@ -21,8 +24,9 @@ const ACCOUNTS = ['Schwab Brokerage ••4417', 'Schwab Roth IRA ••0932', '
 
 /** @param {number} days */
 const held = (days) => (days >= 365 ? `${Math.floor(days / 365)}y ${days % 365}d` : `${days}d`);
+const amt = (/** @type {number} */ n, sign = false) => money(n.toFixed(2), { sign });
 
-function positions(n) {
+function positions(/** @type {number} */ n) {
   const r = seeded(680);
   return Array.from({ length: n }, (_, i) => {
     const sym = String.fromCharCode(65 + (i % 26), 65 + ((i * 7) % 26), 65 + ((i * 13) % 26)) +
@@ -31,16 +35,10 @@ function positions(n) {
     const lots = Array.from({ length: 1 + Math.floor(r() * 4) }, (_, k) => {
       const q = 1 + Math.floor(r() * 300), days = 3 + Math.floor(r() * 3000);
       const acquired = new Date(Date.UTC(2026, 11, 1) - days * 86400000).toISOString().slice(0, 10);
-      return {
-        k,
-        acquired,
-        days,
-        quantity: String(q),
-        cost: (q * price * (0.6 + r() * 0.8)).toFixed(2),
-      };
+      return { id: `p${i}l${k}`, acquired, days, quantity: q, cost: q * price * (0.6 + r() * 0.8) };
     });
-    const qty = lots.reduce((a, l) => a + Number(l.quantity), 0);
-    const cost = lots.reduce((a, l) => a + Number(l.cost), 0);
+    const qty = lots.reduce((a, l) => a + l.quantity, 0);
+    const cost = lots.reduce((a, l) => a + l.cost, 0);
     return {
       id: `p${i}`,
       symbol: sym,
@@ -56,6 +54,16 @@ function positions(n) {
 }
 
 const POSITIONS = positions(2000);
+const TOTAL_ROW = {
+  id: 'total',
+  symbol: 'Total',
+  name: `${POSITIONS.length} positions`,
+  account: '',
+  quantity: null,
+  value: POSITIONS.reduce((a, p) => a + p.value, 0),
+  gain: POSITIONS.reduce((a, p) => a + p.gain, 0),
+  days: null,
+};
 
 /** @param {any[]} rows @param {{ id: string, desc: boolean }[]} sort */
 function sorted(rows, sort) {
@@ -72,7 +80,6 @@ const POSITION_COLUMNS = [
     id: 'symbol',
     header: 'Instrument',
     width: 240,
-    grow: true,
     sortable: true,
     cell: (/** @type {any} */ p) =>
       html`<div class="grid-two"><b>${p.symbol}</b><div class="small dim">${p.name}</div></div>`,
@@ -81,6 +88,7 @@ const POSITION_COLUMNS = [
     id: 'account',
     header: 'Account',
     width: 200,
+    grow: true,
     sortable: true,
     cell: (/** @type {any} */ p) => html`<span class="dim">${p.account}</span>`,
   },
@@ -90,26 +98,24 @@ const POSITION_COLUMNS = [
     width: 100,
     num: true,
     sortable: true,
-    cell: (/** @type {any} */ p) => quantity(String(p.quantity)),
+    cell: (/** @type {any} */ p) => (p.quantity == null ? '' : quantity(String(p.quantity))),
   },
   {
     id: 'value',
     header: 'Market Value',
-    width: 130,
+    width: 140,
     num: true,
     sortable: true,
-    cell: (/** @type {any} */ p) => money(p.value.toFixed(2)),
+    cell: (/** @type {any} */ p) => amt(p.value),
   },
   {
     id: 'gain',
     header: 'Unrealized',
-    width: 130,
+    width: 140,
     num: true,
     sortable: true,
     cell: (/** @type {any} */ p) =>
-      html`<span class=${`amt ${p.gain < 0 ? 'down' : 'up'}`}>${
-        money(p.gain.toFixed(2), { sign: true })
-      }</span>`,
+      html`<span class=${`amt ${p.gain < 0 ? 'down' : 'up'}`}>${amt(p.gain, true)}</span>`,
   },
   {
     id: 'days',
@@ -117,31 +123,55 @@ const POSITION_COLUMNS = [
     width: 90,
     num: true,
     sortable: true,
-    cell: (/** @type {any} */ p) => held(p.days),
+    cell: (/** @type {any} */ p) => (p.days == null ? '' : held(p.days)),
   },
 ];
 
-/** A position's lots, the body its row opens to. @param {any} p */
+const LOT_COLUMNS = [
+  {
+    id: 'acquired',
+    header: 'Acquired',
+    width: 130,
+    cell: (/** @type {any} */ l) => date(l.acquired),
+  },
+  {
+    id: 'quantity',
+    header: 'Quantity',
+    width: 100,
+    num: true,
+    cell: (/** @type {any} */ l) => quantity(String(l.quantity)),
+  },
+  {
+    id: 'held',
+    header: 'Held',
+    width: 90,
+    num: true,
+    cell: (/** @type {any} */ l) => held(l.days),
+  },
+  {
+    id: 'cost',
+    header: 'Cost Basis',
+    width: 130,
+    num: true,
+    cell: (/** @type {any} */ l) => amt(l.cost),
+  },
+];
+
+/** A position's lots, the body its row opens to: a grid of its own, read. @param {any} p */
 function Lots(p) {
+  const rows = useMemo(() => heldRows(p.lots), [p]);
   return html`
-    <div class="grid-lots" role="table" aria-label=${`Lots of ${p.symbol}`}>
-      <div role="row" class="h"><span role="columnheader">Acquired</span><span role="columnheader"
-        class="num">Quantity</span><span role="columnheader" class="num">Held</span><span
-        role="columnheader" class="num">Cost Basis</span></div>
-      ${p.lots.map((/** @type {any} */ l) =>
-        html`<div role="row"><span role="cell">${date(l.acquired)}</span><span role="cell"
-          class="num">${quantity(l.quantity)}</span><span role="cell" class="num">${
-          held(l.days)
-        }</span><span
-          role="cell" class="num">${money(l.cost)}</span></div>`
-      )}
+    <div class="grid-lots">
+      <${Grid} label=${`Lots of ${p.symbol}`} height="auto"
+        readonly=${true} rowHeight=${32} columns=${LOT_COLUMNS} source=${rows}
+        rowKey=${(/** @type {any} */ l) => l.id} />
     </div>
   `;
 }
 
-/** 50,000 transactions, as a server would page them: sorted by date or amount, 150 ms away. */
+/** 50,000 transactions, as a server would page them: newest first or oldest, 150 ms away. */
 const TOTAL = 50000;
-function transaction(i) {
+function transaction(/** @type {number} */ i) {
   const r = seeded(i + 1);
   r();
   return {
@@ -155,39 +185,138 @@ function transaction(i) {
     amount: (-(r() * 400 + 1)).toFixed(2),
   };
 }
-/** @param {string} sort @param {number} offset @param {number} limit */
-function serverPage(sort, offset, limit) {
+/** @param {boolean} oldest @param {number} offset @param {number} limit */
+function serverPage(oldest, offset, limit) {
   return new Promise((done) =>
     setTimeout(() => {
       const items = [];
       for (let k = offset; k < Math.min(TOTAL, offset + limit); k++) {
-        // Newest first by default; oldest first reads the list from its far end.
-        items.push(transaction(sort === 'date' ? TOTAL - 1 - k : k));
+        items.push(transaction(oldest ? TOTAL - 1 - k : k));
       }
       done({ items, total: TOTAL });
     }, 150)
   );
 }
 
+/** A year's spending by account and category: each account's rows, then its subtotal. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const CATEGORIES = ['Groceries', 'Dining', 'Fuel', 'Utilities', 'Travel', 'Gifts', 'Health'];
+function report() {
+  const r = seeded(2026);
+  const rows = [];
+  for (let a = 0; a < 28; a++) {
+    const account = `${WORDS[a % 8]} ${['Checking', 'Card', 'Savings'][a % 3]} ••${1000 + a * 37}`;
+    const sums = MONTHS.map(() => 0);
+    // The first account's lines run past a screenful, so its merged cell is drawn clipped
+    // when its first row scrolls away.
+    const lines = a === 0
+      ? [...CATEGORIES, ...Array.from({ length: 18 }, (_, k) => `Other ${k + 1}`)]
+      : CATEGORIES;
+    for (const category of lines) {
+      const m = MONTHS.map(() => Math.round(r() * 60000) / 100);
+      m.forEach((v, i) => (sums[i] += v));
+      rows.push({ id: `${a}:${category}`, account, category, m, sub: false });
+    }
+    rows.push({ id: `${a}:sub`, account, category: `${account} subtotal`, m: sums, sub: true });
+  }
+  return rows;
+}
+const REPORT = report();
+const total = (/** @type {number[]} */ m, from = 0, to = 12) =>
+  m.slice(from, to).reduce((a, v) => a + v, 0);
+const REPORT_COLUMNS = [
+  {
+    id: 'account',
+    header: 'Account',
+    width: 200,
+    // A subtotal has no account of its own, so it never joins the rows merged above it.
+    value: (/** @type {any} */ x) => (x.sub ? null : x.account),
+    spanRows: true,
+    // A subtotal's label runs across Account and Category.
+    spanColumns: (/** @type {any} */ x) => (x.sub ? 2 : 1),
+    cell: (/** @type {any} */ x) =>
+      x.sub ? html`<b>${x.category}</b>` : html`<span class="dim">${x.account}</span>`,
+  },
+  {
+    id: 'category',
+    header: 'Category',
+    width: 140,
+    value: (/** @type {any} */ x) => x.category,
+    cell: (/** @type {any} */ x) => x.category,
+  },
+  ...[0, 1, 2, 3].map((q) => ({
+    id: `q${q + 1}`,
+    header: `Q${q + 1}`,
+    columns: [
+      ...MONTHS.slice(q * 3, q * 3 + 3).map((name, k) => ({
+        id: name.toLowerCase(),
+        header: name,
+        width: 96,
+        num: true,
+        value: (/** @type {any} */ x) => x.m[q * 3 + k],
+        cell: (/** @type {any} */ x) =>
+          x.sub ? html`<b>${amt(x.m[q * 3 + k])}</b>` : amt(x.m[q * 3 + k]),
+      })),
+      {
+        id: `q${q + 1}total`,
+        header: 'Total',
+        width: 110,
+        num: true,
+        cell: (/** @type {any} */ x) => html`<b>${amt(total(x.m, q * 3, q * 3 + 3))}</b>`,
+      },
+    ],
+  })),
+  {
+    id: 'year',
+    header: 'Year',
+    width: 120,
+    num: true,
+    cell: (/** @type {any} */ x) => html`<b>${amt(total(x.m))}</b>`,
+  },
+];
+
+const PLAN = [
+  'Housing',
+  'Groceries',
+  'Utilities',
+  'Transport',
+  'Insurance',
+  'Health',
+  'Dining',
+  'Gifts',
+  'Giving',
+  'Travel',
+  'Education',
+  'Savings',
+].map((name, i) => ({ id: `c${i}`, name, monthly: (i + 1) * 137.5 }));
+
 export default function GridPage() {
+  // 1. Open positions.
   const [sort, setSort] = useState(/** @type {{ id: string, desc: boolean }[]} */ ([]));
   const [opened, setOpened] = useState(/** @type {Set<string>} */ (new Set()));
+  const [layout, setLayout] = useState(/** @type {any} */ ({ pinned: { start: ['symbol'] } }));
+  const [ticked, setTicked] = useState(NONE);
   const [line, setLine] = useState('nothing yet');
   const rows = useMemo(() => heldRows(sorted(POSITIONS, sort)), [sort]);
 
+  // 2. Transactions.
   const [tsort, setTsort] = useState(/** @type {{ id: string, desc: boolean }[]} */ ([]));
+  const [tlayout, setTlayout] = useState(/** @type {any} */ ({}));
+  const [tticked, setTticked] = useState(NONE);
   const [kept, setKept] = useState(/** @type {Map<string, string>} */ (new Map()));
   const [typed, setTyped] = useState(/** @type {Map<string, string>} */ (new Map()));
   const [tline, setTline] = useState('nothing yet');
+  const oldest = tsort[0]?.id === 'date' && !tsort[0].desc;
   const source = useMemo(
-    () =>
-      new PagedRows({
-        fetch: (offset, limit) =>
-          serverPage(tsort[0]?.id === 'date' && !tsort[0].desc ? 'date' : '', offset, limit),
-      }),
-    [tsort],
+    () => new PagedRows({ fetch: (offset, limit) => serverPage(oldest, offset, limit) }),
+    [oldest],
   );
   const amountOf = (/** @type {any} */ t) => kept.get(t.id) ?? t.amount;
+  const forget = (/** @type {string} */ id) => {
+    const next = new Map(typed);
+    next.delete(id);
+    setTyped(next);
+  };
   const tcolumns = useMemo(() => [
     {
       id: 'date',
@@ -231,63 +360,111 @@ export default function GridPage() {
             setKept(new Map(kept).set(t.id, v));
             setTline(show({ kept: t.id, amount: v }));
           }
-          const next = new Map(typed);
-          next.delete(t.id);
-          setTyped(next);
+          forget(t.id);
         },
         drop: (/** @type {any} */ t) => {
-          const next = new Map(typed);
-          next.delete(t.id);
-          setTyped(next);
+          forget(t.id);
           setTline(show({ dropped: t.id }));
         },
       },
     },
   ], [kept, typed]);
 
+  // 3. The wide report.
+  const [cells, setCells] = useState(/** @type {any[]} */ ([]));
+  const [rlayout, setRlayout] = useState(
+    /** @type {any} */ ({ pinned: { start: ['account', 'category'], end: ['year'] } }),
+  );
+  const [rline, setRline] = useState('nothing yet');
+  const reportRows = useMemo(() => heldRows(REPORT), []);
+
+  // 4. The plan, in the person's order.
+  const [plan, setPlan] = useState(PLAN);
+  const [pline, setPline] = useState('nothing yet');
+  const planRows = useMemo(() => heldRows(plan), [plan]);
+
+  // 5–7. The states.
+  const empty = useMemo(() => heldRows([]), []);
+  const [failing] = useState(() => {
+    let tries = 0;
+    return new PagedRows({
+      fetch: (offset, limit) =>
+        ++tries === 1
+          ? Promise.reject(new Error('the server is not answering'))
+          : serverPage(false, offset, Math.min(limit, 40)).then((p) => ({ ...p, total: 40 })),
+    });
+  });
+  const few = useMemo(() => heldRows(Array.from({ length: 6 }, (_, i) => transaction(i))), []);
+  const refused = (/** @type {any} */ t) =>
+    t.id === 't2' ? 'An amount of a transfer must be negative: refused at Save.' : null;
+
   return html`
     <${Page} title="Data grid" about=${html`Rows drawn as they come into view, from a list held
       whole or fetched a block at a time. The header and every row share one column template.
-      A row opens to a body of its own height. A column that can be edited is edited in its
-      cell. One cell is in the tab order; the keys move it.`}
+      A row opens to a body of its own height, which may be a grid of its own. Columns are
+      grouped, frozen, sized, moved and hidden, and the layout is the caller's to keep. Rows are
+      ticked, all of a list included, and put in order by hand; cells are selected in ranges and
+      merged where neighbours are equal. One cell is in the tab order; the keys move it.`}
       keys=${[
         ['Arrows', 'Move the active cell; ↑ from the first row reaches the header.'],
         ['Home, End', "The row's first or last cell; with Ctrl or Cmd, the first or last row."],
         ['Page Up, Page Down', 'A screenful up or down.'],
         [
-          'Enter, Space',
+          'Enter',
           'On a header: sort by it. On the first cell of a row that opens: open or close it.',
+        ],
+        [
+          '↓, ↑ around an opened row',
+          'To its body and back; Enter goes into a grid in it, Escape comes out.',
         ],
         [
           'Enter, F2',
           'On a cell that can be edited: edit it. Enter keeps the edit, Escape drops it.',
         ],
+        [
+          'Space',
+          'Ticks or unticks the row; on the header, all of them. Shift ticks the rows between.',
+        ],
+        ['Alt+↓', "On a header: the column's menu (sort, pin, move, hide, show)."],
+        ['Ctrl+Shift+←, →', 'On a header: move the column within its group.'],
+        ['Alt+↑, ↓', 'In a list put in order by hand: move the row.'],
+        ['Shift+arrows, Ctrl+A', 'Where cells are selected in ranges: grow the range; select all.'],
       ]}
       props=${[
         ['label', 'string', "The grid's name, for screen readers."],
         [
           'columns',
           'Column[]',
-          'id, header, width, min, grow, num, sortable, cell(row), edit { draw, keep, drop }.',
+          'id, header, width, min, grow, num, sortable, cell, value, spanRows, spanColumns, edit { draw, keep, drop, error }; or a group: id, header, columns.',
         ],
-        [
-          'source',
-          'RowSource',
-          'heldRows(rows), or new PagedRows({ fetch }) for a list fetched as it comes into view.',
-        ],
+        ['source', 'RowSource', 'heldRows(rows), or new PagedRows({ fetch }).'],
         ['rowKey', '(row) => string', "A row's identity, kept across sorts."],
-        ['sort, onSort', 'SortBy[]', "The sort, the caller's: the grid says what was asked for."],
+        ['sort, onSort', 'SortBy[]', "The sort, the caller's."],
+        ['layout, onLayout', 'Layout', "The columns' order, widths, hidden and pinned ones."],
         [
           'opened, onOpened, body',
           'Set, (row) => any',
           'The rows opened, and what a row opens to.',
         ],
+        ['selection, onSelect', 'Selection', 'The rows ticked: ids, or all but ids.'],
+        ['cells, onCells', 'ranges', 'The cells selected, in ranges (rows held whole).'],
+        ['onMoveRow', '(from, to) => void', 'A row put in a new place, by drag or by Alt+↑ ↓.'],
+        ['top, foot', 'rows', 'Rows frozen above or below the rest: a total.'],
+        ['empty, readonly, height', '', "What an empty grid says; read; 'auto' for a few rows."],
       ]}>
       <${Demo} id="held" title="Held whole: open positions" report=${line}
-        note="2,000 positions; sort by a header; ▸ or Enter on the first cell opens a row to its lots.">
+        note="2,000 positions, Instrument frozen, a total at the foot; tick rows; ▸ or Enter opens a row to its lots, a grid of their own.">
         <div class="grid-demo">
           <${Grid} label="Open positions" columns=${POSITION_COLUMNS} source=${rows}
-            rowKey=${(/** @type {any} */ p) => p.id} sort=${sort}
+            rowKey=${(/** @type {any} */ p) => p.id} sort=${sort} foot=${[TOTAL_ROW]}
+            layout=${layout} onLayout=${(/** @type {any} */ l) => {
+              setLayout(l);
+              setLine(show({ layout: l }));
+            }}
+            selection=${ticked} onSelect=${(/** @type {any} */ s) => {
+              setTicked(s);
+              setLine(show({ ticked: tickedCount(s, POSITIONS.length) }));
+            }}
             onSort=${(/** @type {any} */ s) => {
               setSort(s);
               setOpened(new Set());
@@ -301,16 +478,104 @@ export default function GridPage() {
         </div>
         </${Demo}>
         <${Demo} id="paged" title="Fetched as it comes into view: transactions" report=${tline}
-          note="50,000 rows, 100 a request, 150 ms each; sort by Date; Enter or a double click on an Amount edits it.">
+          note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most aren't fetched; Enter or a double click on an Amount edits it.">
           <div class="grid-demo">
             <${Grid} label="Transactions" columns=${tcolumns} source=${source}
               rowKey=${(/** @type {any} */ t) => t.id} sort=${tsort}
+              layout=${tlayout} onLayout=${(/** @type {any} */ l) => {
+                setTlayout(l);
+                setTline(show({ layout: l }));
+              }}
+              selection=${tticked} onSelect=${(/** @type {any} */ s) => {
+                setTticked(s);
+                setTline(show({ ticked: tickedCount(s, TOTAL), all: s.all }));
+              }}
               onSort=${(/** @type {any} */ s) => {
                 setTsort(s);
                 setTline(show({ sort: s }));
               }} />
           </div>
           </${Demo}>
-          </${Page}>
+          <${Demo} id="report" title="Wide: a year by account" report=${rline}
+            note="Months grouped by quarter; Account and Category frozen at the start, Year at the end; an account's rows merged; a subtotal's label across two columns; drag or Shift+arrows to select cells.">
+            <div class="grid-demo">
+              <${Grid} label="Spending by month" columns=${REPORT_COLUMNS} source=${reportRows}
+                rowKey=${(/** @type {any} */ x) => x.id} rowHeight=${36}
+                layout=${rlayout} onLayout=${(/** @type {any} */ l) => {
+                  setRlayout(l);
+                  setRline(show({ layout: l }));
+                }}
+                cells=${cells} onCells=${(/** @type {any[]} */ c) => {
+                  setCells(c);
+                  const last = c[c.length - 1];
+                  setRline(
+                    show(
+                      last
+                        ? {
+                          from: [last.anchorRowId, last.anchorColumnId],
+                          to: [last.focusRowId, last.focusColumnId],
+                        }
+                        : { cells: 'none' },
+                    ),
+                  );
+                }} />
+            </div>
+            </${Demo}>
+            <${Demo} id="order" title="Put in order by hand: a plan's lines" report=${pline}
+              note="Drag a row by ⋮⋮, or Alt+↑ ↓; the list is never sorted.">
+              <div class="grid-demo small">
+                <${Grid} label="Plan lines" source=${planRows} rowKey=${(/** @type {any} */ c) =>
+                  c.id}
+                  rowHeight=${36}
+                  columns=${[
+                    {
+                      id: 'name',
+                      header: 'Line',
+                      width: 200,
+                      grow: true,
+                      cell: (/** @type {any} */ c) => c.name,
+                    },
+                    {
+                      id: 'monthly',
+                      header: 'Monthly',
+                      width: 140,
+                      num: true,
+                      cell: (/** @type {any} */ c) => amt(c.monthly),
+                    },
+                  ]}
+                  onMoveRow=${(/** @type {number} */ from, /** @type {number} */ to) => {
+                    const next = moveItem(plan, from, to);
+                    setPlan(next);
+                    setPline(show(next.map((c) => c.name)));
+                  }} />
+              </div>
+              </${Demo}>
+              <${Demo} id="empty" title="Nothing in it">
+                <div class="grid-demo tiny">
+                  <${Grid} label="Watchlist" source=${empty} rowKey=${(/** @type {any} */ r) =>
+                    r.id}
+                    empty="No instruments on the watchlist yet." columns=${tcolumns.slice(0, 3)} />
+                </div>
+                </${Demo}>
+                <${Demo} id="failed" title="Rows that didn't load"
+                  note="The first request fails; Try Again asks once more.">
+                  <div class="grid-demo tiny">
+                    <${Grid} label="Transactions that failed" source=${failing}
+                      rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(0, 3)} />
+                  </div>
+                  </${Demo}>
+                  <${Demo} id="read" title="Read, with a refused value"
+                    note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                    <div class="grid-demo tiny">
+                      <${Grid} label="Transactions shared to read" source=${few}
+                        readonly=${true}
+                        rowKey=${(/** @type {any} */ t) => t.id}
+                        columns=${[
+                          ...tcolumns.slice(0, 3),
+                          { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
+                        ]} />
+                    </div>
+                    </${Demo}>
+                    </${Page}>
   `;
 }

@@ -1,15 +1,24 @@
-// The kit's data grid (#680), on TanStack Table for its columns and their sorting and sizes, and
-// TanStack Virtual for the rows in view. What the grid draws, and every key and click, is the
-// kit's: one CSS grid template for the header and every row, the ARIA grid pattern, a row that
-// opens to a body of its own height, and a cell edited by the editor its column gives.
+// The kit's data grid (#680), on TanStack Table for its columns (groups, order, sizes, pinning,
+// visibility, the sort) and, for rows held whole, spans and cell ranges; and TanStack Virtual for
+// the rows in view. What the grid draws, and every key and click, is the kit's: one column
+// template for the header and every row, the ARIA grid pattern, a row that opens to a body of its
+// own height (a grid of its own, if the caller gives one), frozen columns and rows, rows ticked
+// (all of a list not yet fetched included) and rows dragged to a new place, and a cell edited by
+// the editor its column gives.
 //
-// Its state is its caller's (S17.3.10.2): the sort and the opened rows come in as props and go
-// out through onSort and onOpened. Its rows come from a source (source.js): held whole, or
-// fetched as they come into view.
+// Its state is its caller's (S17.3.10.2): the sort, the layout of its columns, the rows opened
+// and ticked, the cell ranges come in as props and go out through their callbacks; where a
+// caller passes none, the grid keeps its own. Its rows come from a source (source.js).
 import './env.js';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
+  cellSelectionFeature,
+  cellSpanningFeature,
+  columnOrderingFeature,
+  columnPinningFeature,
+  columnResizingFeature,
   columnSizingFeature,
+  columnVisibilityFeature,
   constructTable,
   functionalUpdate,
   rowSortingFeature,
@@ -25,52 +34,141 @@ import {
 } from '@tanstack/virtual-core';
 import { html } from '../html.js';
 import { editKey, move } from './keys.js';
+import { columnMenu, Header, siblings } from './header.js';
+import { moveItem } from './order.js';
+import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.js';
 
 /**
- * A column as its caller describes it. `cell` draws a row's value; `edit`, when the column can
- * be edited, draws the editor and keeps or drops what was typed (Enter or leaving the cell
- * keeps, Escape drops).
+ * A column as its caller describes it: a leaf, or a group of them (`columns`). `cell` draws a
+ * row's value; `value` gives what spans compare; `edit`, when the column can be edited, draws the
+ * editor and keeps or drops what was typed (Enter or leaving the cell keeps, Escape drops), and
+ * `error` says why a row's value was refused.
  * @template R
  * @typedef {{ id: string, header: string, width?: number, min?: number, grow?: boolean,
- *   num?: boolean, sortable?: boolean, cell: (row: R) => any,
- *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void } }} Column
+ *   num?: boolean, sortable?: boolean, cell?: (row: R) => any, value?: (row: R) => any,
+ *   spanRows?: boolean, spanColumns?: (row: R) => number, columns?: Column<R>[],
+ *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
+ *     error?: (row: R) => string | null } }} Column
  */
 
 /** @typedef {{ id: string, desc: boolean }} SortBy */
+/**
+ * The columns' layout, the caller's to keep (a browser's own, S17.3.7): their order, widths,
+ * the ones hidden, and the ones pinned to the start or the end.
+ * @typedef {{ order?: string[], sizes?: Record<string, number>, hidden?: Record<string, boolean>,
+ *   pinned?: { start?: string[], end?: string[] } }} Layout
+ */
 
 const features = tableFeatures({
   coreReactivityFeature: storeReactivityBindings(),
   rowSortingFeature,
   columnSizingFeature,
+  columnResizingFeature,
+  columnOrderingFeature,
+  columnPinningFeature,
+  columnVisibilityFeature,
+  cellSpanningFeature,
+  cellSelectionFeature,
 });
+
+const TICK = '__tick', DRAG = '__drag';
+/** The body under an opened row, as the keyboard's place: its row, this column. */
+const BODY = -1;
+let uids = 0;
+
+/**
+ * A state the caller may keep, or the grid keeps when it doesn't.
+ * @template T @param {T | undefined} given @param {((v: T) => void) | undefined} set
+ * @param {T} start @returns {[T, (v: T) => void]}
+ */
+function owned(given, set, start) {
+  const [own, setOwn] = useState(start);
+  return given === undefined ? [own, (v) => (setOwn(v), set?.(v))] : [given, set ?? (() => {})];
+}
 
 /**
  * @template R
  * @param {{ label: string, columns: Column<R>[], source: import('./source.js').RowSource<R>,
  *   rowKey: (row: R) => string, sort?: SortBy[], onSort?: (s: SortBy[]) => void,
+ *   layout?: Layout, onLayout?: (l: Layout) => void,
  *   opened?: Set<string>, onOpened?: (o: Set<string>) => void, body?: (row: R) => any,
- *   rowHeight?: number, height?: string }} p
+ *   selection?: import('./selection.js').Selection,
+ *   onSelect?: (s: import('./selection.js').Selection) => void,
+ *   cells?: any[], onCells?: (c: any[]) => void, onMoveRow?: (from: number, to: number) => void,
+ *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
+ *   height?: string }} p
  */
 export function Grid(p) {
   const { columns, source, rowKey, body } = p;
   const rowHeight = p.rowHeight ?? 44;
-  const sort = p.sort ?? [];
-  const opened = p.opened ?? new Set();
+  const auto = p.height === 'auto';
+  const readonly = !!p.readonly;
+  const [sort, setSort] = owned(p.sort, p.onSort, /** @type {SortBy[]} */ ([]));
+  const [layout, setLayout] = owned(p.layout, p.onLayout, /** @type {Layout} */ ({}));
+  const [opened, setOpened] = owned(p.opened, p.onOpened, /** @type {Set<string>} */ (new Set()));
+  const [cells, setCells] = owned(p.cells, p.onCells, /** @type {any[]} */ ([]));
+  const selection = p.selection ?? NONE;
+  const ticks = !!p.onSelect, drags = !!p.onMoveRow && !readonly;
   const [, redraw] = useReducer((n) => n + 1, 0);
+  const root = useRef(/** @type {HTMLDivElement | null} */ (null));
   const scroller = useRef(/** @type {HTMLDivElement | null} */ (null));
   const head = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [at, setAt] = useState({ row: 0, col: 0 });
-  const [editing, setEditing] = useState(/** @type {{ row: number, col: number } | null} */ (null));
+  const [editing, setEditing] = useState(
+    /** @type {{ row: number, col: number } | null} */ (null),
+  );
   // The cell the focus goes to once drawn: kept here, not read from `at`, as an effect may run
   // late, after a later key has moved on.
   const focusNext = useRef(/** @type {{ row: number, col: number } | null} */ (null));
   // Where each opened row sits, learned as it opens: the rows' places for screen readers.
   const openAt = useRef(/** @type {Map<string, number>} */ (new Map()));
+  const lastTicked = useRef(-1);
+  const [dragRow, setDragRow] = useState(
+    /** @type {null | { from: number, to: number }} */ (null),
+  );
+  const uid = useMemo(() => `g${++uids}`, []);
 
-  // TanStack Table holds the columns: their sizes and the sort, the latter the caller's.
+  // TanStack Table holds the columns; the caller's columns become its definitions.
+  const byId = useMemo(() => {
+    /** @type {Map<string, Column<R>>} */
+    const m = new Map();
+    const walk = (/** @type {Column<R>[]} */ cs) =>
+      cs.forEach((c) => (c.columns ? walk(c.columns) : m.set(c.id, c)));
+    walk(columns);
+    return m;
+  }, [columns]);
+  const defs = useMemo(() => {
+    /** @param {Column<R>} c @returns {any} */
+    const def = (c) =>
+      c.columns ? { id: c.id, header: c.header, columns: c.columns.map(def) } : {
+        id: c.id,
+        header: c.header,
+        accessorFn: (/** @type {R} */ r) => (c.value ? c.value(r) : null),
+        size: c.width ?? 120,
+        minSize: c.min ?? 60,
+        enableSorting: !!c.sortable,
+        spanRows: c.spanRows,
+        spanColumns: c.spanColumns
+          ? (/** @type {any} */ x) => /** @type {any} */ (c.spanColumns)(x.row.original)
+          : undefined,
+        meta: { num: !!c.num },
+      };
+    const own = (/** @type {string} */ id) => ({
+      id,
+      header: '',
+      accessorFn: () => null,
+      size: 40,
+      minSize: 40,
+      enableSorting: false,
+      enableResizing: false,
+      enableHiding: false,
+      enablePinning: false,
+    });
+    return [...(drags ? [own(DRAG)] : []), ...(ticks ? [own(TICK)] : []), ...columns.map(def)];
+  }, [columns, ticks, drags]);
   const table = useMemo(
-    () =>
-      constructTable({
+    () => /** @type {any} */ (constructTable(
+      /** @type {any} */ ({
         features,
         columns: [],
         data: [],
@@ -78,41 +176,100 @@ export function Grid(p) {
         // Every column sorts up first, then down, then not at all, as a header click does in
         // AG Grid; TanStack would start a number's column down.
         sortDescFirst: false,
+        columnResizeMode: 'onChange',
+        enableCellSelection: false,
       }),
+    )),
     [],
   );
-  const defs = useMemo(
-    () =>
-      columns.map((c) => ({
-        id: c.id,
-        header: c.header,
-        accessorFn: () => null,
-        size: c.width ?? 120,
-        minSize: c.min ?? 60,
-        enableSorting: !!c.sortable,
-      })),
-    [columns],
-  );
+  const held = source.rows ?? [];
+  const lead = [...(drags ? [DRAG] : []), ...(ticks ? [TICK] : [])];
+  const pinned = {
+    start: [...lead, ...(layout.pinned?.start ?? [])],
+    end: layout.pinned?.end ?? [],
+  };
+  const visibility = Object.fromEntries(Object.keys(layout.hidden ?? {}).map((k) => [k, false]));
+  /** @param {Partial<Layout>} change */
+  const relayout = (change) => setLayout({ ...layout, ...change });
   table.setOptions((/** @type {any} */ o) => ({
     ...o,
     columns: defs,
-    state: { ...o.state, sorting: sort },
-    onSortingChange: (/** @type {any} */ u) => p.onSort?.(functionalUpdate(u, sort)),
+    data: held,
+    getRowId: (/** @type {R} */ r) => rowKey(r),
+    meta: { uid },
+    enableCellSelection: !!p.onCells,
+    state: {
+      ...o.state,
+      sorting: sort,
+      columnOrder: layout.order ?? [],
+      columnSizing: layout.sizes ?? {},
+      columnVisibility: visibility,
+      columnPinning: pinned,
+      cellSelection: cells,
+    },
+    onSortingChange: (/** @type {any} */ u) => setSort(functionalUpdate(u, sort)),
+    onColumnOrderChange: (/** @type {any} */ u) =>
+      relayout({ order: functionalUpdate(u, layout.order ?? []) }),
+    onColumnSizingChange: (/** @type {any} */ u) =>
+      relayout({ sizes: functionalUpdate(u, layout.sizes ?? {}) }),
+    onColumnVisibilityChange: (/** @type {any} */ u) => {
+      const v = /** @type {Record<string, boolean>} */ (functionalUpdate(u, visibility));
+      relayout({
+        hidden: Object.fromEntries(
+          Object.entries(v).filter(([, on]) => !on).map(([k]) => [k, true]),
+        ),
+      });
+    },
+    onColumnPinningChange: (/** @type {any} */ u) => {
+      const v = functionalUpdate(u, pinned);
+      relayout({
+        pinned: {
+          start: (v.start ?? []).filter((/** @type {string} */ k) => !lead.includes(k)),
+          end: v.end ?? [],
+        },
+      });
+    },
+    onCellSelectionChange: (/** @type {any} */ u) => setCells(functionalUpdate(u, cells)),
   }));
-  const leaf = table.getAllLeafColumns();
-  const template = leaf.map((c, i) =>
-    columns[i].grow ? `minmax(${c.getSize()}px, 1fr)` : `${c.getSize()}px`
-  ).join(' ');
-  const minWidth = leaf.reduce((n, c) => n + c.getSize(), 0);
 
-  // TanStack Virtual holds which rows are in view, each row measured as it is drawn: a row
-  // opened to its body is as tall as it draws.
+  // The visible leaves as drawn: pinned to the start, the middle, pinned to the end.
+  /** @type {any[]} */
+  const shown = [
+    ...table.getStartVisibleLeafColumns(),
+    ...table.getCenterVisibleLeafColumns(),
+    ...table.getEndVisibleLeafColumns(),
+  ];
+  const template = shown.map((c) =>
+    byId.get(c.id)?.grow ? `minmax(${c.getSize()}px, 1fr)` : `${c.getSize()}px`
+  ).join(' ');
+  const minWidth = shown.reduce((n, c) => n + c.getSize(), 0);
+  /** A pinned column's cells stay at their edge as the rest scroll under them. @param {any} c */
+  const sticky = (c) => {
+    const pin = c.getIsPinned();
+    if (pin === 'start') return { position: 'sticky', left: `${c.getStart('start')}px`, zIndex: 1 };
+    if (pin === 'end') return { position: 'sticky', right: `${c.getAfter('end')}px`, zIndex: 1 };
+    return {};
+  };
+  /** The frozen columns' inner edges, drawn so the columns scrolling under them show. */
+  const edge = (/** @type {any} */ c) => {
+    const pin = c.getIsPinned();
+    if (pin === 'start' && c.getIsLastColumn('start')) return ' pin-start';
+    if (pin === 'end' && c.getIsFirstColumn('end')) return ' pin-end';
+    return '';
+  };
+  /** @type {any[]} */
+  const heldRows = held.length ? table.getRowModel().rows : [];
+  const spanIndex = held.length && [...byId.values()].some((c) => c.spanRows || c.spanColumns)
+    ? table.getCellSpanIndex()
+    : null;
+
+  // TanStack Virtual holds which rows are in view, each row measured as it is drawn.
   const virtualizer = useMemo(
     () =>
       new Virtualizer({
         count: 0,
         getScrollElement: () => scroller.current,
-        estimateSize: () => rowHeight,
+        estimateSize: () => rowHeight + 1,
         scrollToFn: elementScroll,
         observeElementRect,
         observeElementOffset,
@@ -126,29 +283,36 @@ export function Grid(p) {
   virtualizer.setOptions({
     ...virtualizer.options,
     count: source.count,
+    enabled: !auto,
     scrollMargin: headHeight,
+    // Rows held whole keep their identity across a sort; a list fetched as it comes into view
+    // is keyed by place, so a row arriving doesn't draw its cells anew (and drop the focus).
     getItemKey: (i) => {
-      const r = source.row(i);
-      return r === undefined ? `#${i}` : rowKey(r);
+      const r = source.rows ? source.row(i) : undefined;
+      return r === undefined ? i : rowKey(r);
     },
   });
   useLayoutEffect(() => virtualizer._didMount(), []);
   useLayoutEffect(() => virtualizer._willUpdate());
   useEffect(() => source.listen(() => redraw(0)), [source]);
 
-  const items = virtualizer.getVirtualItems();
-  // The rows in view, and a few around them, fetched when not held.
+  // A grid of a few rows (a row's body) draws them all, in the page's flow.
+  const items = auto
+    ? Array.from({ length: source.count }, (_, index) => ({ index, key: index, start: 0 }))
+    : virtualizer.getVirtualItems();
+  const firstDrawn = items[0]?.index ?? 0;
   useEffect(() => {
     // A list not yet fetched has no rows to be in view: its first block says how long it is.
     if (!source.count) source.want(0, 0);
     else if (items.length) source.want(items[0].index, items[items.length - 1].index);
   });
+  const sizeOf = (/** @type {number} */ i) =>
+    virtualizer.measurementsCache[i]?.size ?? rowHeight + 1;
 
-  // The keyboard follows the active cell: after a move, the cell takes the focus once drawn.
   useEffect(() => {
     const to = focusNext.current;
     if (!to) return;
-    const el = scroller.current?.querySelector(`[data-at="${to.row}:${to.col}"]`);
+    const el = root.current?.querySelector(`[data-at="${uid}:${to.row}:${to.col}"]`);
     if (el instanceof HTMLElement) {
       focusNext.current = null;
       el.focus({ preventScroll: true });
@@ -156,7 +320,7 @@ export function Grid(p) {
   });
   useEffect(() => {
     if (!editing) return;
-    const el = scroller.current?.querySelector(`[data-at="${editing.row}:${editing.col}"]`);
+    const el = root.current?.querySelector(`[data-at="${uid}:${editing.row}:${editing.col}"]`);
     const input = el?.querySelector('input, textarea, select');
     if (input instanceof HTMLElement) {
       input.focus();
@@ -168,32 +332,102 @@ export function Grid(p) {
   const go = (to) => {
     setAt(to);
     focusNext.current = to;
-    if (to.row >= 0) virtualizer.scrollToIndex(to.row, { align: 'auto' });
+    if (to.row >= 0 && !auto) virtualizer.scrollToIndex(to.row, { align: 'auto' });
   };
-
-  const toggle = (/** @type {number} */ i) => {
+  const keyOf = (/** @type {number} */ i) => {
     const r = source.row(i);
-    if (r === undefined || !body) return;
-    const k = rowKey(r), next = new Set(opened);
+    return r === undefined ? null : rowKey(r);
+  };
+  const isOpen = (/** @type {number} */ i) => {
+    const k = keyOf(i);
+    return k !== null && opened.has(k);
+  };
+  const toggle = (/** @type {number} */ i) => {
+    const k = keyOf(i);
+    if (k === null || !body) return;
+    const next = new Set(opened);
     if (next.has(k)) next.delete(k);
     else {
       next.add(k);
       openAt.current.set(k, i);
     }
-    p.onOpened?.(next);
+    setOpened(next);
   };
+  const tickRow = (/** @type {number} */ i, /** @type {boolean} */ range) => {
+    const k = keyOf(i);
+    if (k === null || !p.onSelect) return;
+    const on = !isTicked(selection, k);
+    if (range && lastTicked.current >= 0) {
+      const ids = [];
+      for (let j = Math.min(i, lastTicked.current); j <= Math.max(i, lastTicked.current); j++) {
+        const kj = keyOf(j);
+        if (kj !== null) ids.push(kj);
+      }
+      p.onSelect(tickMany(selection, ids, on));
+    } else p.onSelect(tick(selection, k, on));
+    lastTicked.current = i;
+  };
+  const moveRow = (/** @type {number} */ from, /** @type {number} */ to) => {
+    if (!p.onMoveRow || to < 0 || to >= source.count || from === to) return;
+    p.onMoveRow(from, to);
+  };
+  /** A column moved `by` places among its siblings. @param {string} id @param {number} by */
+  const moveColumn = (id, by) => {
+    const column = table.getColumn(id);
+    if (!column || !by) return;
+    const sib = siblings(column, shown), from = sib.indexOf(column);
+    const target = sib[Math.max(0, Math.min(sib.length - 1, from + by))];
+    if (!target || target === column) return;
+    const order = layout.order?.length
+      ? layout.order
+      : table.getAllLeafColumns().map((/** @type {any} */ c) => c.id);
+    relayout({ order: moveItem(order, order.indexOf(id), order.indexOf(target.id)) });
+    // Ranges are anchored to cells; after a column moves, they are cleared (TanStack's advice).
+    if (cells.length) setCells([]);
+  };
+  const menu = (/** @type {Event} */ e, /** @type {any} */ c) =>
+    columnMenu(e, c, { table, shown, label: (x) => x.columnDef.header, move: moveColumn });
+  /** The first column of the caller's, which holds a row's ▸. */
+  const firstData = () => shown.find((c) => !String(c.id).startsWith('__'))?.id;
 
   /** @param {boolean} keep */
   const endEdit = (keep) => {
     if (!editing) return;
-    const c = columns[editing.col], r = source.row(editing.row);
-    if (c.edit && r !== undefined) (keep ? c.edit.keep : c.edit.drop)(r);
+    const c = byId.get(shown[editing.col]?.id), r = source.row(editing.row);
+    if (c?.edit && r !== undefined) (keep ? c.edit.keep : c.edit.drop)(r);
     setEditing(null);
     go({ ...editing });
+  };
+  /** The range from the last one's anchor (or this cell) to this cell. */
+  const rangeTo = (/** @type {{ row: number, col: number }} */ to) => {
+    const anchor = cells.length ? cells[cells.length - 1] : null;
+    const rowId = heldRows[to.row]?.id, colId = shown[to.col]?.id;
+    if (!rowId || !colId) return;
+    const startRow = anchor?.anchorRowId ?? heldRows[at.row]?.id ?? rowId;
+    const startCol = anchor?.anchorColumnId ?? shown[at.col]?.id ?? colId;
+    setCells([{
+      anchorRowId: startRow,
+      anchorColumnId: startCol,
+      focusRowId: rowId,
+      focusColumnId: colId,
+    }]);
   };
 
   /** @param {KeyboardEvent} e */
   const onKey = (e) => {
+    const t = /** @type {Element} */ (e.target);
+    // A key from a grid inside a row's body is that grid's, but for Escape, which comes back out.
+    if (t.closest('.grid') !== root.current) {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        const cell = t.closest('.grid-bodycell');
+        if (cell instanceof HTMLElement && cell.closest('.grid') === root.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          cell.focus();
+        }
+      }
+      return;
+    }
     if (editing) {
       const k = editKey(e);
       if (k) {
@@ -203,131 +437,378 @@ export function Grid(p) {
       }
       return;
     }
-    const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / rowHeight) - 1);
-    const to = move(e, at, { rows: source.count, cols: columns.length, page });
-    if (to) {
+    const handled = () => {
       e.preventDefault();
+      e.stopPropagation();
+    };
+    // The body under an opened row: ↑ to its row, ↓ to the next, Enter into it.
+    if (at.col === BODY) {
+      if (e.key === 'ArrowUp') return handled(), go({ row: at.row, col: 0 });
+      if (e.key === 'ArrowDown') {
+        return handled(), go({ row: Math.min(source.count - 1, at.row + 1), col: 0 });
+      }
+      if (e.key === 'Enter') {
+        const inner = root.current?.querySelector(
+          `[data-at="${uid}:${at.row}:${BODY}"] .grid [tabindex="0"]`,
+        );
+        if (inner instanceof HTMLElement) handled(), inner.focus();
+      }
+      return;
+    }
+    const arrowV = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    if (at.row >= 0 && e.altKey && arrowV) {
+      if (!drags) return;
+      const to = at.row + (e.key === 'ArrowUp' ? -1 : 1);
+      if (to < 0 || to >= source.count) return;
+      handled();
+      moveRow(at.row, to);
+      // The focus follows once the caller's new order is drawn, not before: else it lands on
+      // the row that was at that place.
+      const col = at.col;
+      setTimeout(() => go({ row: to, col }));
+      return;
+    }
+    if (at.row < 0 && e.altKey && e.key === 'ArrowDown') {
+      handled();
+      const c = shown[at.col];
+      if (c && !String(c.id).startsWith('__')) menu(e, c);
+      return;
+    }
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (at.row < 0 && ctrl && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      handled();
+      const c = shown[at.col];
+      if (c && !readonly) moveColumn(c.id, e.key === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
+    if (e.shiftKey && p.onCells && at.row >= 0 && e.key.startsWith('Arrow')) {
+      // Shift and an arrow grow the range from where it started; the keyboard stays put.
+      const last = cells[cells.length - 1];
+      const fr = last ? heldRows.findIndex((r) => r.id === last.focusRowId) : at.row;
+      const fc = last ? shown.findIndex((c) => c.id === last.focusColumnId) : at.col;
+      const to = move(e, { row: fr, col: fc }, { rows: source.count, cols: shown.length, page: 1 });
+      if (to && to.row >= 0) handled(), rangeTo(to);
+      return;
+    }
+    if (ctrl && e.key === 'a' && p.onCells) return handled(), table.selectAllCells();
+    const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / rowHeight) - 1);
+    // ↓ from an opened row goes into its body; ↑ from the row after one, back to the body.
+    if (e.key === 'ArrowDown' && at.row >= 0 && !ctrl && isOpen(at.row)) {
+      return handled(), go({ row: at.row, col: BODY });
+    }
+    if (e.key === 'ArrowUp' && at.row > 0 && !ctrl && isOpen(at.row - 1)) {
+      return handled(), go({ row: at.row - 1, col: BODY });
+    }
+    const to = move(e, at, { rows: source.count, cols: shown.length, page });
+    if (to) {
+      handled();
+      if (cells.length) setCells([]);
       go(to);
       return;
     }
-    if (e.key !== 'Enter' && e.key !== 'F2' && e.key !== ' ') return;
-    if (at.row < 0) {
-      // On a header: Enter or Space sorts by it.
-      if (e.key === 'F2') return;
-      e.preventDefault();
-      leaf[at.col].getToggleSortingHandler()?.(e);
+    if (e.key === ' ' && ticks) {
+      handled();
+      if (at.row < 0) p.onSelect?.(tickAll(selection, source.count));
+      else tickRow(at.row, e.shiftKey);
       return;
     }
-    const c = columns[at.col];
-    if (c.edit && e.key !== ' ' && source.row(at.row) !== undefined) {
-      e.preventDefault();
+    if (e.key !== 'Enter' && e.key !== 'F2') return;
+    const col = shown[at.col];
+    if (at.row < 0) {
+      if (e.key === 'F2' || !col?.getCanSort()) return;
+      handled();
+      col.getToggleSortingHandler()?.(e);
+      return;
+    }
+    const c = byId.get(col?.id);
+    if (c?.edit && !readonly && source.row(at.row) !== undefined) {
+      handled();
       setEditing({ ...at });
-    } else if (at.col === 0 && body && e.key !== 'F2') {
-      e.preventDefault();
+    } else if (e.key === 'Enter' && body && col && col.id === firstData()) {
+      handled();
       toggle(at.row);
     }
   };
 
-  // Rows before a row's place that are opened, each with a body row of its own.
+  const headRows = table.getHeaderGroups().length;
+  const topRows = p.top ?? [], footRows = p.foot ?? [];
   const openedBefore = (/** @type {number} */ i) => {
     let n = 0;
     for (const k of opened) if ((openAt.current.get(k) ?? Infinity) < i) n++;
     return n;
   };
+  const rowCount = headRows + topRows.length + source.count + opened.size + footRows.length;
 
   /** @param {number} r @param {number} c */
   const cellProps = (r, c) => ({
-    'data-at': `${r}:${c}`,
+    'data-at': `${uid}:${r}:${c}`,
     tabIndex: at.row === r && at.col === c ? 0 : -1,
-    'aria-colindex': c + 1,
-    onFocus: () => {
-      if (at.row !== r || at.col !== c) setAt({ row: r, col: c });
+    'aria-colindex': c === BODY ? 1 : c + 1,
+    onFocus: (/** @type {FocusEvent} */ e) => {
+      if (e.target === e.currentTarget && (at.row !== r || at.col !== c)) setAt({ row: r, col: c });
     },
   });
 
+  /** A row dragged by its handle: the place under the pointer, shown by a line, dropped there. */
+  const startRowDrag = (/** @type {PointerEvent} */ e, /** @type {number} */ from) => {
+    if (!drags) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = /** @type {Element} */ (e.currentTarget);
+    el.setPointerCapture?.(e.pointerId);
+    const placeAt = (/** @type {number} */ y) => {
+      const box = scroller.current?.getBoundingClientRect();
+      if (!box || !scroller.current) return from;
+      const offset = y - box.top + scroller.current.scrollTop;
+      const item = virtualizer.getVirtualItemForOffset(offset);
+      if (!item) return offset < headHeight ? 0 : source.count - 1;
+      const gap = offset < item.start + item.size / 2 ? item.index : item.index + 1;
+      return gap > from ? gap - 1 : gap;
+    };
+    const onMove = (/** @type {PointerEvent} */ m) => setDragRow({ from, to: placeAt(m.clientY) });
+    const onUp = (/** @type {PointerEvent} */ u) => {
+      el.removeEventListener('pointermove', /** @type {any} */ (onMove));
+      el.removeEventListener('pointerup', /** @type {any} */ (onUp));
+      setDragRow(null);
+      const to = placeAt(u.clientY);
+      moveRow(from, to);
+      const col = at.col;
+      setTimeout(() => go({ row: to, col }));
+    };
+    el.addEventListener('pointermove', /** @type {any} */ (onMove));
+    el.addEventListener('pointerup', /** @type {any} */ (onUp));
+  };
+
+  /** The cell of the grid's own columns: a row's tick box, or its drag handle. */
+  const own = (
+    /** @type {string} */ id,
+    /** @type {number} */ i,
+    /** @type {R | undefined} */ r,
+  ) => {
+    if (id === TICK) {
+      const k = r === undefined ? null : rowKey(r);
+      return html`
+        <input type="checkbox" class="grid-tick" tabindex="-1" disabled=${k === null}
+          aria-label="Select row" checked=${k !== null && isTicked(selection, k)}
+          onClick=${(/** @type {MouseEvent} */ e) => {
+            e.stopPropagation();
+            tickRow(i, e.shiftKey);
+          }} />
+      `;
+    }
+    return html`
+      <span class="grid-handle" aria-hidden="true"
+        onPointerDown=${(/** @type {PointerEvent} */ e) => startRowDrag(e, i)}>⋮⋮</span>
+    `;
+  };
+
+  /** A frozen row (a total, at the top or the foot): drawn like any row, never edited. */
+  const frozenRow = (/** @type {R} */ r, /** @type {number} */ index) =>
+    html`
+      <div class="grid-row grid-frozen" role="row" aria-rowindex=${index}>
+        ${shown.map((col, ci) => {
+          const c = byId.get(col.id);
+          return html`
+            <div class=${`grid-cell${edge(col)}${c?.num ? ' num' : ''}`} role="gridcell"
+              aria-colindex=${ci + 1} style=${sticky(col)}>${c?.cell ? c.cell(r) : null}</div>
+          `;
+        })}
+      </div>
+    `;
+
+  const dropLine = dragRow && !auto
+    ? (virtualizer.measurementsCache[dragRow.to + (dragRow.to > dragRow.from ? 1 : 0)]?.start ??
+      virtualizer.getTotalSize() + headHeight) - headHeight
+    : null;
+  const headTick = headState(selection, source.count);
+
   return html`
-    <div class="grid" role="grid" aria-label=${p.label}
-      aria-rowcount=${source.count + 1 + opened.size} aria-colcount=${columns.length}
-      style=${{ '--grid-cols': template, height: p.height ?? '100%' }} onKeyDown=${onKey}>
+    <div class=${`grid${auto ? ' auto' : ''}${readonly ? ' read' : ''}`} role="grid" ref=${root}
+      aria-label=${p.label} aria-rowcount=${rowCount} aria-colcount=${shown.length}
+      aria-multiselectable=${p.onCells || ticks ? 'true' : undefined}
+      aria-readonly=${readonly ? 'true' : undefined}
+      style=${{
+        '--grid-cols': template,
+        '--grid-row-h': `${rowHeight}px`,
+        height: auto ? 'auto' : p.height ?? '100%',
+      }}
+      onKeyDown=${onKey}>
       <div class="grid-scroll" ref=${scroller}>
         <div class="grid-head" role="rowgroup" ref=${head} style=${{ minWidth: `${minWidth}px` }}>
-          <div class="grid-row" role="row" aria-rowindex="1">
-            ${leaf.map((col, c) => {
-              const s = col.getIsSorted();
-              return html`
-                <div class=${`grid-hcell${columns[c].num ? ' num' : ''}${s ? ' sorted' : ''}`}
-                  role="columnheader" ...${cellProps(-1, c)}
-                  aria-sort=${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined}
-                  onClick=${col.getCanSort() ? col.getToggleSortingHandler() : undefined}>
-                  <span class="grid-hlabel">${columns[c].header}</span>
-                  ${s
-                    ? html`<span class="grid-sort" aria-hidden="true">${
-                      s === 'asc' ? '▲' : '▼'
-                    }</span>`
-                    : null}
-                </div>
-              `;
-            })}
-          </div>
+          <${Header} table=${table} shown=${shown} sticky=${sticky} edge=${edge} at=${at}
+            readonly=${readonly}
+            leafProps=${(/** @type {number} */ c) => cellProps(-1, c)} move=${moveColumn}
+            menu=${menu} label=${(/** @type {any} */ c) => c.columnDef.header}
+            lead=${(/** @type {any} */ c) =>
+              c.id === TICK
+                ? html`
+                  <input type="checkbox" class="grid-tick" tabindex="-1"
+                    aria-label="Select all rows" checked=${headTick === 'all'}
+                    ref=${(/** @type {HTMLInputElement | null} */ el) =>
+                      el && (el.indeterminate = headTick === 'some')}
+                    onClick=${(/** @type {Event} */ e) => {
+                      e.stopPropagation();
+                      p.onSelect?.(tickAll(selection, source.count));
+                    }} />
+                `
+                : null} />
+          ${topRows.map((r, k) => frozenRow(r, headRows + k + 1))}
         </div>
-        <div class="grid-sizer" role="presentation"
-          style=${{ height: `${virtualizer.getTotalSize()}px`, minWidth: `${minWidth}px` }}>
+        ${source.failed
+          ? html`
+            <div class="grid-row grid-status" role="row">
+              <div role="gridcell"
+                class="grid-bodycell">These rows didn't load: ${String(
+                  /** @type {any} */ (source.failed)?.message ?? source.failed,
+                )}. <button type="button" class="btn sm" onClick=${() =>
+                  source.retry?.()}>Try Again</button></div>
+            </div>
+          `
+          : !source.count && source.rows
+          ? html`
+            <div class="grid-row grid-status" role="row">
+              <div role="gridcell"
+                class="grid-bodycell dim">${p.empty ?? 'Nothing here.'}</div>
+            </div>
+          `
+          : null}
+        <div class=${`grid-sizer${auto ? ' flow' : ''}`} role="presentation"
+          style=${{
+            height: auto ? undefined : `${virtualizer.getTotalSize()}px`,
+            minWidth: `${minWidth}px`,
+          }}>
+          ${dropLine !== null
+            ? html`<div class="grid-droprow" style=${{ top: `${dropLine}px` }}></div>`
+            : null}
           ${items.map((it) => {
             const r = source.row(it.index);
             const k = r === undefined ? null : rowKey(r);
             const open = k !== null && opened.has(k);
             if (open) openAt.current.set(/** @type {string} */ (k), it.index);
-            const idx = 2 + it.index + openedBefore(it.index);
+            const idx = headRows + topRows.length + 1 + it.index + openedBefore(it.index);
+            const trow = heldRows[it.index];
+            let anchors = false;
+            const drawn = shown.map((col, ci) => {
+              const c = byId.get(col.id);
+              const ed = editing && editing.row === it.index && editing.col === ci;
+              /** @type {Record<string, any>} */
+              const style = { ...sticky(col) };
+              let span = 1, rows = 1;
+              if (spanIndex && trow) {
+                const ix = spanIndex.columnIndexes[col.id];
+                const cs = spanIndex.colSpans[it.index]?.[ix] ?? 1;
+                if (cs === 0) return null;
+                span = cs;
+                const rs = spanIndex.rowSpans[col.id]?.[it.index] ?? 1;
+                if (rs === 0) {
+                  // Covered from a row above: drawn here only when that row isn't drawn.
+                  let a = it.index;
+                  while (a > 0 && spanIndex.rowSpans[col.id][a] === 0) a--;
+                  if (a >= firstDrawn) {
+                    return html`
+                      <div class="grid-cell covered" role="presentation"
+                        style=${{ ...style, gridColumn: `span ${span}` }}></div>
+                    `;
+                  }
+                  rows = spanIndex.rowSpans[col.id][a] - (it.index - a);
+                } else rows = rs;
+              }
+              if (span > 1) style.gridColumn = `span ${span}`;
+              if (rows > 1) {
+                let h = -1;
+                for (let j = 0; j < rows; j++) h += sizeOf(it.index + j);
+                // As tall as the rows it spans, yet taking only its own row's height in the
+                // row's grid, so the rows below keep theirs and it is drawn over them.
+                style.height = `${h}px`;
+                style.marginBottom = `${sizeOf(it.index) - 1 - h}px`;
+                anchors = true;
+              }
+              const tcell = trow && p.onCells ? trow.getVisibleCellsByColumnId()[col.id] : null;
+              const sel = tcell?.getIsSelected() ? tcell.getSelectionEdges() : null;
+              const err = c?.edit?.error && r !== undefined ? c.edit.error(r) : null;
+              const cls = [
+                'grid-cell' + edge(col),
+                col.id === firstData() && 'lead',
+                c?.num && 'num',
+                ed && 'editing',
+                rows > 1 && 'spans',
+                sel && 'sel',
+                sel?.top && 'st',
+                sel?.bottom && 'sb',
+                sel?.left && 'sl',
+                sel?.right && 'sr',
+                err && 'bad',
+              ].filter(Boolean).join(' ');
+              return html`
+                <div class=${cls} role="gridcell" ...${cellProps(it.index, ci)} style=${style}
+                  aria-colspan=${span > 1 ? span : undefined}
+                  aria-rowspan=${rows > 1 ? rows : undefined}
+                  aria-selected=${p.onCells
+                    ? String(!!sel)
+                    : ticks && k !== null
+                    ? String(isTicked(selection, k))
+                    : undefined}
+                  aria-invalid=${err ? 'true' : undefined} data-tip=${err ?? undefined}
+                  onMouseDown=${tcell ? tcell.getSelectionStartHandler() : undefined}
+                  onMouseEnter=${tcell ? tcell.getSelectionExtendHandler() : undefined}
+                  onClick=${() => go({ row: it.index, col: ci })}
+                  onDblClick=${() =>
+                    c?.edit && !readonly && r !== undefined &&
+                    setEditing({ row: it.index, col: ci })}
+                  onFocusOut=${ed
+                    ? (/** @type {FocusEvent} */ e) => {
+                      const to = /** @type {Node | null} */ (e.relatedTarget);
+                      const box = /** @type {Element} */ (e.currentTarget);
+                      if (!to || !box.contains(to)) endEdit(true);
+                    }
+                    : undefined}>
+                  ${col.id === TICK || col.id === DRAG ? own(col.id, it.index, r) : html`
+                    ${col.id === firstData() && body && r !== undefined
+                      ? html`
+                        <button type="button" class="grid-toggle" tabindex="-1"
+                          aria-expanded=${String(open)} aria-label=${open ? 'Close' : 'Open'}
+                          onClick=${(/** @type {Event} */ e) => {
+                            e.stopPropagation();
+                            toggle(it.index);
+                          }}>${open ? '▾' : '▸'}</button>
+                      `
+                      : null}
+                    ${r === undefined
+                      ? col.id === firstData() ? html`<span class="dim">Loading…</span>` : null
+                      : ed && c?.edit
+                      ? c.edit.draw(r)
+                      : c?.cell
+                      ? c.cell(r)
+                      : null}
+                  `}
+                </div>
+              `;
+            });
+            const rowCls = [
+              'grid-row',
+              r === undefined && 'loading',
+              open && 'open',
+              ticks && k !== null && isTicked(selection, k) && 'ticked',
+            ].filter(Boolean).join(' ');
             return html`
-              <div class="grid-item" role="presentation" key=${it.key} data-index=${it.index}
-                ref=${(/** @type {Element | null} */ el) => el && virtualizer.measureElement(el)}
-                style=${{
+              <div class=${`grid-item${anchors ? ' anchors' : ''}${
+                dragRow?.from === it.index ? ' dragging' : ''
+              }`}
+                role="presentation" key=${it.key} data-index=${it.index}
+                ref=${(/** @type {Element | null} */ el) =>
+                  el && !auto && virtualizer.measureElement(el)}
+                style=${auto ? undefined : {
                   transform: `translateY(${it.start - virtualizer.options.scrollMargin}px)`,
                 }}>
-                <div class=${`grid-row${r === undefined ? ' loading' : ''}${open ? ' open' : ''}`}
-                  role="row" aria-rowindex=${idx} aria-expanded=${body && r !== undefined
-                    ? String(open)
-                    : undefined}>
-                  ${columns.map((c, ci) => {
-                    const ed = editing && editing.row === it.index && editing.col === ci;
-                    return html`
-                      <div class=${`grid-cell${c.num ? ' num' : ''}${ed ? ' editing' : ''}`}
-                        role="gridcell" ...${cellProps(it.index, ci)}
-                        onClick=${() => go({ row: it.index, col: ci })}
-                        onDblClick=${() =>
-                          c.edit && r !== undefined && setEditing({ row: it.index, col: ci })}
-                        onFocusOut=${ed
-                          ? (/** @type {FocusEvent} */ e) => {
-                            const to = /** @type {Node | null} */ (e.relatedTarget);
-                            if (
-                              !to || !(/** @type {Element} */ (e.currentTarget)).contains(to)
-                            ) endEdit(true);
-                          }
-                          : undefined}>
-                        ${ci === 0 && body && r !== undefined
-                          ? html`
-                            <button type="button" class="grid-toggle" tabindex="-1"
-                              aria-expanded=${String(open)} aria-label=${open ? 'Close' : 'Open'}
-                              onClick=${(/** @type {Event} */ e) => {
-                                e.stopPropagation();
-                                toggle(it.index);
-                              }}>${open ? '▾' : '▸'}</button>
-                          `
-                          : null}
-                        ${r === undefined
-                          ? ci === 0 ? html`<span class="dim">Loading…</span>` : null
-                          : ed && c.edit
-                          ? c.edit.draw(r)
-                          : c.cell(r)}
-                      </div>
-                    `;
-                  })}
+                <div class=${rowCls} role="row" aria-rowindex=${idx}
+                  aria-expanded=${body && r !== undefined ? String(open) : undefined}>
+                  ${drawn}
                 </div>
                 ${open && body && r !== undefined
                   ? html`
                     <div class="grid-row grid-body" role="row" aria-rowindex=${idx + 1}>
-                      <div class="grid-bodycell" role="gridcell" aria-colspan=${columns.length}
-                        aria-colindex="1">${body(r)}</div>
+                      <div class="grid-bodycell" role="gridcell" aria-colspan=${shown.length}
+                        ...${cellProps(it.index, BODY)}>${body(r)}</div>
                     </div>
                   `
                   : null}
@@ -335,6 +816,11 @@ export function Grid(p) {
             `;
           })}
         </div>
+        ${footRows.length
+          ? html`<div class="grid-foot" role="rowgroup" style=${{ minWidth: `${minWidth}px` }}>
+              ${footRows.map((r, k) => frozenRow(r, rowCount - footRows.length + k + 1))}
+            </div>`
+          : null}
       </div>
     </div>
   `;

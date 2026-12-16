@@ -1,64 +1,94 @@
 """The data grid (#680), driven on the kit's page by the keyboard and the pointer: one cell in the
-tab order and the keys moving it, sorting from a header, a row opened to a body of its own
-height, a list of 50,000 rows fetched as it comes into view with no more of it drawn than shows,
-and a cell edited with Enter kept and Escape dropped."""
+tab order and the keys moving it; sorting; a row opened to a body of its own height, with a grid
+of its own the keys go into and come back out of; rows ticked, all of a list not yet fetched
+included; frozen columns and a frozen total; columns resized, dragged, hidden, shown, pinned and
+moved from their menu; grouped headers, merged cells and cell ranges; rows put in order by hand;
+a list of 50,000 rows fetched as it comes into view with no more of it drawn than shows; a cell
+edited with Enter kept and Escape dropped; and a grid empty, failed and read."""
+
+import json
+import time
 
 from conftest import open_page
 from playwright.sync_api import expect
 
+# The positions grid's columns: the tick box, then Instrument, Account, Quantity, Market Value,
+# Unrealized, Held. The transactions grid's: the tick box, Date, Payee, Account, Amount.
+INSTRUMENT, QUANTITY, HELD = 1, 3, 6
+AMOUNT = 4
+
 
 def grid(page, demo: str):
-    return page.locator(f"[data-demo='{demo}'] .grid")
+    return page.locator(f"[data-demo='{demo}'] .grid").first
 
 
 def cell(page, demo: str, row: int, col: int):
-    return page.locator(f"[data-demo='{demo}'] [data-at='{row}:{col}']")
+    """A cell of a demo's own grid (not one of a grid inside a row's body), by its row and column:
+    each grid's cells carry its own id before their place."""
+    g = grid(page, demo)
+    uid = g.locator(".grid-head [data-at]").first.get_attribute("data-at").split(":")[0]
+    return g.locator(f"[data-at='{uid}:{row}:{col}']")
 
 
 def report(page, demo: str):
     return page.locator(f"[data-report='{demo}'] code")
 
 
-def focused_at(page) -> str | None:
-    return page.evaluate("() => document.activeElement?.getAttribute('data-at')")
+def reported(page, demo: str):
+    return json.loads(report(page, demo).inner_text())
+
+
+def eventually(check, timeout=10.0):
+    """Wait until `check()` holds: a measurement made once the browser has laid things out."""
+    end = time.monotonic() + timeout
+    while True:
+        if check():
+            return
+        if time.monotonic() > end:
+            assert check()
+        time.sleep(0.05)
+
+
+def headers(page, demo: str) -> list[str]:
+    row = grid(page, demo).locator(".grid-hrow").last
+    return [t.strip() for t in row.locator(".grid-hlabel").all_inner_texts()]
 
 
 def test_one_cell_is_in_the_tab_order_and_the_arrows_move_it(page, kit):
     open_page(page, kit, "grid")
     expect(cell(page, "held", 0, 0)).to_have_attribute("tabindex", "0")
     assert grid(page, "held").locator("[tabindex='0']").count() == 1
-    cell(page, "held", 0, 0).click()
+    cell(page, "held", 0, INSTRUMENT).click()
     for key, where in [
-        ("ArrowRight", "0:1"),
-        ("ArrowDown", "1:1"),
-        ("End", "1:5"),
-        ("Home", "1:0"),
-        ("ArrowUp", "0:0"),
-        ("ArrowUp", "-1:0"),
-        ("ArrowLeft", "-1:0"),
+        ("ArrowRight", (0, 2)),
+        ("ArrowDown", (1, 2)),
+        ("End", (1, HELD)),
+        ("Home", (1, 0)),
+        ("ArrowUp", (0, 0)),
+        ("ArrowUp", (-1, 0)),
+        ("ArrowLeft", (-1, 0)),
     ]:
         page.keyboard.press(key)
-        expect(page.locator(f"[data-demo='held'] [data-at='{where}']")).to_be_focused()
+        expect(cell(page, "held", *where)).to_be_focused()
     assert grid(page, "held").locator("[tabindex='0']").count() == 1
 
 
 def test_ctrl_end_reaches_the_last_row_drawn_where_it_is(page, kit):
     open_page(page, kit, "grid")
-    cell(page, "held", 0, 0).click()
+    cell(page, "held", 0, INSTRUMENT).click()
     page.keyboard.press("Control+End")
-    last = cell(page, "held", 1999, 5)
+    last = cell(page, "held", 1999, HELD)
     expect(last).to_be_focused()
-    row = last.locator("xpath=..")
-    expect(row).to_have_attribute("aria-rowindex", "2001")
+    expect(last.locator("xpath=..")).to_have_attribute("aria-rowindex", "2001")
     page.keyboard.press("Control+Home")
     expect(cell(page, "held", 0, 0)).to_be_focused()
 
 
 def test_enter_on_a_header_sorts_by_it_and_says_so(page, kit):
     open_page(page, kit, "grid")
-    cell(page, "held", 0, 3).click()
+    cell(page, "held", 0, 4).click()
     page.keyboard.press("ArrowUp")
-    head = cell(page, "held", -1, 3)
+    head = cell(page, "held", -1, 4)
     expect(head).to_be_focused()
     page.keyboard.press("Enter")
     expect(head).to_have_attribute("aria-sort", "ascending")
@@ -66,58 +96,277 @@ def test_enter_on_a_header_sorts_by_it_and_says_so(page, kit):
     page.keyboard.press("Enter")
     expect(head).to_have_attribute("aria-sort", "descending")
     # A click on another header sorts by that one alone.
-    cell(page, "held", -1, 5).click()
-    expect(cell(page, "held", -1, 5)).to_have_attribute("aria-sort", "ascending")
+    cell(page, "held", -1, HELD).locator(".grid-hlabel").click()
+    expect(cell(page, "held", -1, HELD)).to_have_attribute("aria-sort", "ascending")
     expect(head).not_to_have_attribute("aria-sort", "ascending")
 
 
-def test_a_row_opens_to_its_body_and_the_rows_below_make_room(page, kit):
+def test_a_row_opens_to_a_grid_of_its_own_and_the_rows_below_make_room(page, kit):
     open_page(page, kit, "grid")
-    first = cell(page, "held", 0, 0)
-    below = cell(page, "held", 1, 0)
+    first = cell(page, "held", 0, INSTRUMENT)
+    below = cell(page, "held", 1, INSTRUMENT)
     top_before = below.bounding_box()["y"]
     first.click()
     page.keyboard.press("Enter")
-    body = page.locator("[data-demo='held'] .grid-body")
+    body = grid(page, "held").locator(".grid-body").first
     expect(body).to_be_visible()
-    expect(body.locator("[role='row']")).not_to_have_count(0)
+    inner = body.locator(".grid")
+    expect(inner).to_have_attribute("aria-readonly", "true")
+    expect(inner.locator("[role='columnheader']")).to_have_count(4)
     expect(first.locator("xpath=..")).to_have_attribute("aria-expanded", "true")
     expect(report(page, "held")).to_contain_text('"opened":["p0"]')
-    grown = body.bounding_box()["height"]
-    assert abs(below.bounding_box()["y"] - (top_before + grown)) <= 2
+    # The next row starts where the body ends, once both are laid out.
+    eventually(
+        lambda: (
+            abs(
+                below.bounding_box()["y"]
+                - (body.bounding_box()["y"] + body.bounding_box()["height"])
+            )
+            <= 3
+        )
+    )
+    assert below.bounding_box()["y"] - top_before > 60
     # The row after the body is numbered after it.
     expect(below.locator("xpath=..")).to_have_attribute("aria-rowindex", "4")
     page.keyboard.press("Enter")
-    expect(body).to_have_count(0)
-    assert abs(below.bounding_box()["y"] - top_before) <= 2
-    # The ▸ button opens it as well.
+    expect(grid(page, "held").locator(".grid-body")).to_have_count(0)
+    eventually(lambda: abs(below.bounding_box()["y"] - top_before) <= 2)
     first.locator(".grid-toggle").click()
-    expect(page.locator("[data-demo='held'] .grid-body")).to_be_visible()
+    expect(grid(page, "held").locator(".grid-body")).to_have_count(1)
+
+
+def test_the_keys_go_into_a_rows_grid_and_back_out(page, kit):
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, INSTRUMENT).click()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowDown")
+    body = grid(page, "held").locator(".grid-bodycell").first
+    expect(body).to_be_focused()
+    page.keyboard.press("Enter")
+    inner = body.locator(".grid")
+    expect(inner.locator("[data-at$=':0:0']")).to_be_focused()
+    # The arrows are the inner grid's while the focus is in it.
+    page.keyboard.press("ArrowRight")
+    expect(inner.locator("[data-at$=':0:1']")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(body).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(cell(page, "held", 1, 0)).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(body).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(cell(page, "held", 0, 0)).to_be_focused()
+
+
+def test_rows_are_ticked_by_space_shift_and_the_header(page, kit):
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, INSTRUMENT).click()
+    page.keyboard.press("Space")
+    expect(report(page, "held")).to_have_text('{"ticked":1}')
+    expect(cell(page, "held", 0, INSTRUMENT).locator("xpath=..")).to_have_class("grid-row ticked")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Shift+Space")
+    expect(report(page, "held")).to_have_text('{"ticked":3}')
+    head = grid(page, "held").locator(".grid-head .grid-tick")
+    assert head.evaluate("e => e.indeterminate")
+    head.click()
+    expect(report(page, "held")).to_have_text('{"ticked":2000}')
+    expect(head).to_be_checked()
+    head.click()
+    expect(report(page, "held")).to_have_text('{"ticked":0}')
+
+
+def test_all_of_a_list_not_yet_fetched_is_ticked_and_one_unticked(page, kit):
+    open_page(page, kit, "grid")
+    expect(cell(page, "paged", 0, 1)).not_to_have_text("")
+    grid(page, "paged").locator(".grid-head .grid-tick").click()
+    expect(report(page, "paged")).to_have_text('{"ticked":50000,"all":true}')
+    cell(page, "paged", 0, 1).click()
+    page.keyboard.press("Control+End")
+    expect(cell(page, "paged", 49999, AMOUNT)).to_be_focused()
+    # A row fetched only now is ticked, being one of all.
+    expect(cell(page, "paged", 49999, 0).locator("input")).to_be_checked()
+    page.keyboard.press("Space")
+    expect(report(page, "paged")).to_have_text('{"ticked":49999,"all":true}')
+
+
+def test_the_frozen_column_and_total_stay_as_the_rest_scrolls(page, kit):
+    page.set_viewport_size({"width": 1000, "height": 900})
+    open_page(page, kit, "grid")
+    g = grid(page, "held")
+    name = cell(page, "held", 0, INSTRUMENT)
+    qty = cell(page, "held", 0, QUANTITY)
+    x_name, x_qty = name.bounding_box()["x"], qty.bounding_box()["x"]
+    g.locator(".grid-scroll").evaluate("s => s.scrollLeft = 200")
+    eventually(lambda: qty.bounding_box()["x"] < x_qty - 150)
+    assert abs(name.bounding_box()["x"] - x_name) <= 1
+    total = g.locator(".grid-foot")
+    bottom = g.bounding_box()["y"] + g.bounding_box()["height"]
+    assert abs(total.bounding_box()["y"] + total.bounding_box()["height"] - bottom) <= 2
+    g.locator(".grid-scroll").evaluate("s => s.scrollTop = 5000")
+    assert abs(total.bounding_box()["y"] + total.bounding_box()["height"] - bottom) <= 2
+    expect(total).to_contain_text("2000 positions")
+
+
+def test_a_column_is_resized_by_its_edge(page, kit):
+    open_page(page, kit, "grid")
+    head = cell(page, "held", -1, QUANTITY)
+    before = head.bounding_box()["width"]
+    edge = head.locator(".grid-resize").bounding_box()
+    page.mouse.move(edge["x"] + 3, edge["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(edge["x"] + 63, edge["y"] + 10, steps=6)
+    page.mouse.up()
+    eventually(lambda: abs(head.bounding_box()["width"] - (before + 60)) <= 3)
+    assert abs(cell(page, "held", 0, QUANTITY).bounding_box()["width"] - (before + 60)) <= 3
+    assert reported(page, "held")["layout"]["sizes"]["quantity"] >= before + 57
+
+
+def test_a_column_is_dragged_to_a_new_place(page, kit):
+    open_page(page, kit, "grid")
+    held = cell(page, "held", -1, HELD).locator(".grid-hlabel").bounding_box()
+    qty = cell(page, "held", -1, QUANTITY).bounding_box()
+    page.mouse.move(held["x"] + 5, held["y"] + 5)
+    page.mouse.down()
+    page.mouse.move(qty["x"] + 10, qty["y"] + 5, steps=8)
+    page.mouse.up()
+    assert headers(page, "held")[:4] == ["Instrument", "Account", "Held", "Quantity"]
+    # The click that ends a drag doesn't sort.
+    expect(grid(page, "held").locator("[aria-sort]")).to_have_count(0)
+    assert "days" in reported(page, "held")["layout"]["order"]
+
+
+def test_the_column_menu_hides_shows_pins_and_moves(page, kit):
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, HELD).click()
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Alt+ArrowDown")
+    page.get_by_role("menuitem", name="Hide Column").click()
+    expect(grid(page, "held")).to_have_attribute("aria-colcount", "6")
+    assert "Held" not in headers(page, "held")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    page.get_by_role("menuitem", name="Show Held").click()
+    expect(grid(page, "held")).to_have_attribute("aria-colcount", "7")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    page.get_by_role("menuitem", name="Pin to End").click()
+    assert headers(page, "held")[-1] == "Quantity"
+    expect(grid(page, "held").locator(".grid-hcell.pin-end")).to_have_text("Quantity⋮")
+    # Ctrl+Shift+arrows move a column among its siblings, from its header.
+    cell(page, "held", -1, 2).click()
+    page.keyboard.press("Control+Shift+ArrowRight")
+    assert headers(page, "held")[:3] == ["Instrument", "Market Value", "Account"]
+
+
+def test_grouped_headers_and_merged_cells_name_their_spans(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    expect(g.locator(".grid-hrow")).to_have_count(2)
+    q1 = g.locator(".grid-group", has_text="Q1")
+    expect(q1).to_have_attribute("aria-colspan", "4")
+    expect(cell(page, "report", 0, 0).locator("xpath=..")).to_have_attribute("aria-rowindex", "3")
+    account = cell(page, "report", 0, 0)
+    expect(account).to_have_attribute("aria-rowspan", "25")
+    expect(account).to_contain_text("Global Checking")
+    # A subtotal's label runs across Account and Category.
+    g.locator(".grid-scroll").evaluate("s => s.scrollTop = 37 * 20")
+    sub = cell(page, "report", 25, 0)
+    expect(sub).to_have_attribute("aria-colspan", "2")
+    expect(sub).to_contain_text("subtotal")
+    # The merged cell is as tall as the rows it spans.
+    g.locator(".grid-scroll").evaluate("s => s.scrollTop = 0")
+    row_h = cell(page, "report", 1, 1).bounding_box()["height"]
+    assert account.bounding_box()["height"] > 20 * row_h
+
+
+def test_a_merged_cell_whose_first_row_scrolled_away_is_drawn_clipped(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    g.locator(".grid-scroll").evaluate("s => s.scrollTop = 37 * 17")
+    eventually(lambda: g.locator("[data-index='0']").count() == 0)
+    first = int(g.locator(".grid-item").first.get_attribute("data-index"))
+    clipped = cell(page, "report", first, 0)
+    expect(clipped).to_contain_text("Global Checking")
+    expect(clipped).to_have_attribute("aria-rowspan", str(25 - first))
+
+
+def test_frozen_columns_hold_both_edges_of_a_wide_grid(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    category = cell(page, "report", 0, 1)
+    year = g.locator(".grid-hcell.pin-end")
+    x_cat, x_year = category.bounding_box()["x"], year.bounding_box()["x"]
+    g.locator(".grid-scroll").evaluate("s => s.scrollLeft = s.scrollWidth")
+    eventually(lambda: g.locator(".grid-scroll").evaluate("s => s.scrollLeft") > 200)
+    assert abs(category.bounding_box()["x"] - x_cat) <= 1
+    assert abs(year.bounding_box()["x"] - x_year) <= 1
+
+
+def test_cells_are_selected_in_ranges_by_drag_and_shift(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    g.scroll_into_view_if_needed()
+    start = cell(page, "report", 0, 2).bounding_box()
+    end = cell(page, "report", 2, 4).bounding_box()
+    page.mouse.move(start["x"] + 10, start["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(end["x"] + 10, end["y"] + 10, steps=6)
+    page.mouse.up()
+    expect(g.locator(".grid-cell.sel")).to_have_count(9)
+    assert reported(page, "report") == {"from": ["0:Groceries", "jan"], "to": ["0:Fuel", "mar"]}
+    cell(page, "report", 0, 2).focus()
+    page.keyboard.press("Shift+ArrowDown")
+    expect(g.locator(".grid-cell.sel")).to_have_count(12)
+    page.keyboard.press("ArrowRight")
+    expect(g.locator(".grid-cell.sel")).to_have_count(0)
+
+
+def test_rows_are_put_in_order_by_alt_arrows_and_by_drag(page, kit):
+    open_page(page, kit, "grid")
+    cell(page, "order", 0, 1).click()
+    page.keyboard.press("Alt+ArrowDown")
+    assert reported(page, "order")[:3] == ["Groceries", "Housing", "Utilities"]
+    expect(cell(page, "order", 1, 1)).to_be_focused()
+    grid(page, "order").scroll_into_view_if_needed()
+    handle = cell(page, "order", 0, 0).locator(".grid-handle").bounding_box()
+    target = cell(page, "order", 3, 1).bounding_box()
+    page.mouse.move(handle["x"] + 4, handle["y"] + 4)
+    page.mouse.down()
+    page.mouse.move(target["x"] + 10, target["y"] + target["height"] - 4, steps=8)
+    page.mouse.up()
+    assert reported(page, "order")[:4] == ["Housing", "Utilities", "Transport", "Groceries"]
 
 
 def test_a_long_list_is_fetched_as_it_comes_into_view_and_drawn_only_there(page, kit):
     open_page(page, kit, "grid")
     g = grid(page, "paged")
-    expect(cell(page, "paged", 0, 1)).not_to_have_text("")
+    expect(cell(page, "paged", 0, 2)).not_to_have_text("")
     expect(g).to_have_attribute("aria-rowcount", "50001")
-    cell(page, "paged", 0, 1).click()
+    cell(page, "paged", 0, 2).click()
     page.keyboard.press("Control+End")
-    last = cell(page, "paged", 49999, 3)
-    expect(last).to_be_focused()
-    expect(cell(page, "paged", 49999, 1)).not_to_have_text("")
-    expect(page.locator("[data-demo='paged'] .grid-row.loading")).to_have_count(0)
+    expect(cell(page, "paged", 49999, AMOUNT)).to_be_focused()
+    expect(cell(page, "paged", 49999, 2)).not_to_have_text("")
+    expect(g.locator(".grid-row.loading")).to_have_count(0)
     assert g.locator(".grid-item").count() < 60
+
+
+def test_the_server_sorts_a_list_fetched_as_it_comes_into_view(page, kit):
+    open_page(page, kit, "grid")
+    expect(cell(page, "paged", 0, 1)).to_have_text("Dec 1, 2026")
+    cell(page, "paged", -1, 1).locator(".grid-hlabel").click()
+    expect(report(page, "paged")).to_contain_text('"id":"date","desc":false')
+    expect(cell(page, "paged", 0, 1)).not_to_have_text("Dec 1, 2026")
+    expect(cell(page, "paged", 0, 1)).to_contain_text("2020")
 
 
 def test_an_amount_is_edited_in_its_cell_enter_keeps_and_escape_drops(page, kit):
     open_page(page, kit, "grid")
-    amount = cell(page, "paged", 0, 3)
+    amount = cell(page, "paged", 0, AMOUNT)
     expect(amount).not_to_have_text("")
     before = amount.inner_text()
     amount.click()
     page.keyboard.press("Enter")
-    box = amount.locator("input")
-    expect(box).to_be_focused()
+    expect(amount.locator("input")).to_be_focused()
     page.keyboard.press("Control+A")
     page.keyboard.type("-12.34")
     page.keyboard.press("Enter")
@@ -125,9 +374,8 @@ def test_an_amount_is_edited_in_its_cell_enter_keeps_and_escape_drops(page, kit)
     expect(amount).to_be_focused()
     expect(amount).to_contain_text("12.34")
     expect(report(page, "paged")).to_contain_text('"kept":"t0"')
-    # The next row's: typed, then dropped.
     page.keyboard.press("ArrowDown")
-    nxt = cell(page, "paged", 1, 3)
+    nxt = cell(page, "paged", 1, AMOUNT)
     was = nxt.inner_text()
     page.keyboard.press("F2")
     expect(nxt.locator("input")).to_be_focused()
@@ -141,14 +389,56 @@ def test_an_amount_is_edited_in_its_cell_enter_keeps_and_escape_drops(page, kit)
     assert before != amount.inner_text()
 
 
+def test_an_empty_grid_says_so_and_keeps_the_keyboard_on_its_header(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "empty")
+    expect(g).to_contain_text("No instruments on the watchlist yet.")
+    expect(g).to_have_attribute("aria-rowcount", "1")
+    head = cell(page, "empty", -1, 0)
+    head.click()
+    page.keyboard.press("ArrowDown")
+    expect(head).to_be_focused()
+
+
+def test_rows_that_didnt_load_say_why_and_load_on_try_again(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "failed")
+    expect(g).to_contain_text("These rows didn't load: the server is not answering.")
+    g.get_by_role("button", name="Try Again").click()
+    expect(g).to_have_attribute("aria-rowcount", "41")
+    expect(cell(page, "failed", 0, 1)).to_contain_text("Global Market")
+    expect(g.get_by_role("button", name="Try Again")).to_have_count(0)
+
+
+def test_a_read_grid_edits_nothing_and_marks_a_refused_value(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "read")
+    expect(g).to_have_attribute("aria-readonly", "true")
+    amount = cell(page, "read", 0, 3)
+    amount.click()
+    page.keyboard.press("Enter")
+    page.keyboard.press("F2")
+    amount.dblclick()
+    expect(g.locator("input")).to_have_count(0)
+    bad = cell(page, "read", 2, 3)
+    expect(bad).to_have_attribute("aria-invalid", "true")
+    expect(bad).to_have_attribute(
+        "data-tip", "An amount of a transfer must be negative: refused at Save."
+    )
+    expect(g.locator(".grid-resize")).to_have_count(0)
+
+
 def test_the_grids_name_their_parts_for_screen_readers(page, kit):
     open_page(page, kit, "grid")
     g = grid(page, "held")
     expect(g).to_have_attribute("role", "grid")
     expect(g).to_have_attribute("aria-label", "Open positions")
-    expect(g).to_have_attribute("aria-rowcount", "2001")
-    expect(g).to_have_attribute("aria-colcount", "6")
-    expect(g.locator("[role='columnheader']")).to_have_count(6)
-    expect(cell(page, "held", 0, 2)).to_have_attribute("role", "gridcell")
-    expect(cell(page, "held", 0, 2)).to_have_attribute("aria-colindex", "3")
+    expect(g).to_have_attribute("aria-rowcount", "2002")
+    expect(g).to_have_attribute("aria-colcount", "7")
+    expect(g).to_have_attribute("aria-multiselectable", "true")
+    expect(g.locator(".grid-hrow [role='columnheader']")).to_have_count(7)
+    expect(cell(page, "held", 0, 3)).to_have_attribute("role", "gridcell")
+    expect(cell(page, "held", 0, 3)).to_have_attribute("aria-colindex", "4")
+    expect(cell(page, "held", 0, 3)).to_have_attribute("aria-selected", "false")
     expect(cell(page, "held", 0, 0).locator("xpath=..")).to_have_attribute("aria-rowindex", "2")
+    expect(g.locator(".grid-foot [role='row']")).to_have_attribute("aria-rowindex", "2002")

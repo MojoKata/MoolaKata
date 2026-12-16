@@ -1565,7 +1565,7 @@
   .grid-row {
     display: grid;
     grid-template-columns: var(--grid-cols);
-    min-height: 44px;
+    min-height: var(--grid-row-h, 44px);
   }
   .grid-head .grid-row {
     min-height: 36px;
@@ -1620,7 +1620,7 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .grid-cell:first-child {
+  .grid-cell.lead {
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
@@ -1656,5 +1656,160 @@
   }
   .grid-row.loading {
     color: var(--fg-muted);
+  }
+
+  .grid-row {
+    background: var(--bg-2);
+  }
+  .grid-head .grid-row {
+    background: var(--bg-3);
+  }
+  .grid-cell,
+  .grid-hcell {
+    background: inherit;
+  }
+  .grid-hrow {
+    position: relative;
+  }
+  .grid-hrow + .grid-hrow {
+    border-top: 1px solid var(--border);
+  }
+  .grid-group {
+    justify-content: center;
+    border-left: 1px solid var(--border);
+  }
+  .grid-group.empty {
+    border-left: 0;
+  }
+  .grid-hmenu {
+    margin-left: auto;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    font: inherit;
+    opacity: 0;
+  }
+  .grid-hcell:hover .grid-hmenu,
+  .grid-hcell:focus .grid-hmenu {
+    opacity: 1;
+  }
+  .grid-hcell.num .grid-hmenu {
+    margin-left: 0;
+    order: -1;
+  }
+  .grid-hcell {
+    position: relative;
+  }
+  .grid-resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .grid-resize:hover,
+  .grid-resize.on {
+    background: var(--accent);
+    opacity: 0.6;
+  }
+  .grid-dropmark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .grid-droprow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    margin-top: -1px;
+    background: var(--accent);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .grid-item.dragging {
+    opacity: 0.5;
+  }
+  .grid-item.anchors {
+    z-index: 2;
+  }
+  .grid-cell.spans {
+    align-self: start;
+    border-bottom: 1px solid var(--border);
+  }
+  .grid-handle {
+    cursor: grab;
+    color: var(--fg-muted);
+    touch-action: none;
+    user-select: none;
+  }
+  .grid-tick {
+    margin: 0;
+  }
+  .grid-row.ticked {
+    background: var(--accent-dim);
+  }
+  .grid-cell.sel {
+    background: var(--info-bg);
+  }
+  .grid-cell.st {
+    box-shadow: inset 0 1px 0 var(--accent);
+  }
+  .grid-cell.sb {
+    box-shadow: inset 0 -1px 0 var(--accent);
+  }
+  .grid-cell.st.sb {
+    box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent);
+  }
+  .grid-cell.sl {
+    border-left: 1px solid var(--accent);
+  }
+  .grid-cell.sr {
+    border-right: 1px solid var(--accent);
+  }
+  .grid-cell.bad {
+    background: var(--deny-bg);
+    color: var(--deny);
+  }
+  .grid-frozen {
+    font-weight: 600;
+    background: var(--bg-3);
+  }
+  .grid-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    border-top: 1px solid var(--border-strong);
+  }
+  .grid-status .grid-bodycell {
+    grid-column: 1 / -1;
+    padding: 14px 12px;
+    white-space: normal;
+  }
+  .grid.auto {
+    border-radius: 6px;
+  }
+  .grid.auto .grid-scroll {
+    height: auto;
+    overflow: visible;
+  }
+  .grid-sizer.flow,
+  .grid.auto .grid-item {
+    position: static;
+  }
+  .grid-cell.pin-start,
+  .grid-hcell.pin-start {
+    box-shadow: inset -1px 0 0 var(--border-strong);
+  }
+  .grid-cell.pin-end,
+  .grid-hcell.pin-end {
+    box-shadow: inset 1px 0 0 var(--border-strong);
   }
 }

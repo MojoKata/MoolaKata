@@ -3,6 +3,16 @@
 // rows fetched a block at a time as they come into view.
 import { editKey, move } from '../grid/keys.js';
 import { heldRows, PagedRows } from '../grid/source.js';
+import {
+  headState,
+  isTicked,
+  NONE,
+  tick,
+  tickAll,
+  tickedCount,
+  tickMany,
+} from '../grid/selection.js';
+import { dropPlace, moveItem } from '../grid/order.js';
 import { equal } from './assert.js';
 
 const size = { rows: 100, cols: 5, page: 10 };
@@ -182,8 +192,55 @@ Deno.test('a failed fetch is kept until one succeeds, and its block can be asked
   sv.asked[0].answer(true);
   await settle();
   equal([String(s.failed), s.pending.size], ['Error: offline', 0]);
+  // Nothing more is asked for until the person asks again: no loop of refusals.
+  s.want(0, 10);
+  equal(sv.asked.length, 1);
+  s.retry();
   s.want(0, 10);
   sv.asked[1].answer();
   await settle();
   equal([s.failed, s.row(3)], [null, 3]);
+});
+
+Deno.test('rows ticked one by one, then all of a list not yet fetched, then all but some', () => {
+  let s = tick(NONE, 'a', true);
+  s = tickMany(s, ['b', 'c'], true);
+  equal([tickedCount(s, 50000), isTicked(s, 'b'), headState(s, 50000)], [3, true, 'some']);
+  s = tickAll(s, 50000);
+  equal([s.all, tickedCount(s, 50000), isTicked(s, 'zzz'), headState(s, 50000)], [
+    true,
+    50000,
+    true,
+    'all',
+  ]);
+  s = tick(s, 'q', false);
+  equal([tickedCount(s, 50000), isTicked(s, 'q'), headState(s, 50000)], [49999, false, 'some']);
+  // Some unticked: the header's box ticks all again; with all ticked, it unticks all.
+  s = tickAll(s, 50000);
+  equal([tickedCount(s, 50000), headState(s, 50000)], [50000, 'all']);
+  s = tickAll(s, 50000);
+  equal([tickedCount(s, 50000), headState(s, 50000)], [0, 'none']);
+  // Ticking a row back to how it was leaves no trace.
+  equal(tick(tick(NONE, 'a', true), 'a', false).ids.size, 0);
+  equal(headState(NONE, 0), 'none');
+});
+
+Deno.test('an item moved to a new place, and the place a drop lands at', () => {
+  equal(moveItem(['a', 'b', 'c', 'd'], 0, 2), ['b', 'c', 'a', 'd']);
+  equal(moveItem(['a', 'b', 'c', 'd'], 3, 0), ['d', 'a', 'b', 'c']);
+  equal(moveItem(['a', 'b'], 1, 9), ['a', 'b']);
+  const list = ['a', 'b'];
+  equal([moveItem(list, 1, 1) === list, moveItem(list, 5, 0) === list], [true, true]);
+  // Four items 100 wide: the pointer's nearest gap, as the place once the dragged one is out.
+  const spans = /** @type {[number, number][]} */ ([[0, 100], [100, 200], [200, 300], [300, 400]]);
+  equal(
+    [
+      dropPlace(spans, 10, 2),
+      dropPlace(spans, 140, 2),
+      dropPlace(spans, 260, 0),
+      dropPlace(spans, 390, 0),
+      dropPlace(spans, 240, 1),
+    ],
+    [0, 1, 2, 3, 1],
+  );
 });
