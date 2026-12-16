@@ -1540,4 +1540,121 @@
       transition: none;
     }
   }
+
+  /* The data grid (#680): one column template for the header and every row, rows drawn as
+     they come into view, the header kept in view; the active cell ringed inside. */
+  .grid {
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    background: var(--bg-2);
+    overflow: hidden;
+    font-size: 13px;
+  }
+  .grid-scroll {
+    height: 100%;
+    overflow: auto;
+    position: relative;
+  }
+  .grid-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .grid-row {
+    display: grid;
+    grid-template-columns: var(--grid-cols);
+    min-height: 44px;
+  }
+  .grid-head .grid-row {
+    min-height: 36px;
+  }
+  .grid-sizer {
+    position: relative;
+  }
+  .grid-item {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+  .grid-item:hover > .grid-row:not(.grid-body) {
+    background: var(--bg-3);
+  }
+  .grid-hcell,
+  .grid-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 4px 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-hcell {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px;
+    color: var(--fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    user-select: none;
+  }
+  .grid-hcell[aria-sort],
+  .grid-hcell.sorted {
+    color: var(--fg);
+  }
+  .grid-hcell.num {
+    justify-content: flex-end;
+  }
+  .grid-sort {
+    color: var(--accent);
+    font-size: 9px;
+  }
+  .grid-cell.num {
+    align-items: flex-end;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .grid-cell:first-child {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .grid-cell:focus,
+  .grid-hcell:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .grid-cell.editing {
+    padding: 2px 4px;
+    background: var(--bg);
+  }
+  .grid-cell.editing .in {
+    width: 100%;
+  }
+  .grid-toggle {
+    flex: none;
+    width: 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    font: inherit;
+  }
+  .grid-body {
+    display: block;
+    background: var(--bg);
+  }
+  .grid-bodycell {
+    padding: 6px 12px 10px 38px;
+  }
+  .grid-row.loading {
+    color: var(--fg-muted);
+  }
 }

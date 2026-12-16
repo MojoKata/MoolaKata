@@ -1,0 +1,189 @@
+/// <reference lib="deno.ns" />
+// The data grid's parts that draw nothing (#680): where a key moves the active cell, and the
+// rows fetched a block at a time as they come into view.
+import { editKey, move } from '../grid/keys.js';
+import { heldRows, PagedRows } from '../grid/source.js';
+import { equal } from './assert.js';
+
+const size = { rows: 100, cols: 5, page: 10 };
+
+Deno.test('the arrows move one cell and stop at the edges; up from the first row is the header', () => {
+  equal(
+    [
+      move({ key: 'ArrowDown' }, { row: 3, col: 2 }, size),
+      move({ key: 'ArrowUp' }, { row: 0, col: 2 }, size),
+      move({ key: 'ArrowUp' }, { row: -1, col: 2 }, size),
+      move({ key: 'ArrowDown' }, { row: 99, col: 2 }, size),
+      move({ key: 'ArrowLeft' }, { row: 3, col: 0 }, size),
+      move({ key: 'ArrowRight' }, { row: 3, col: 4 }, size),
+      move({ key: 'ArrowRight' }, { row: 3, col: 1 }, size),
+    ],
+    [
+      { row: 4, col: 2 },
+      { row: -1, col: 2 },
+      { row: -1, col: 2 },
+      { row: 99, col: 2 },
+      { row: 3, col: 0 },
+      { row: 3, col: 4 },
+      { row: 3, col: 2 },
+    ],
+  );
+});
+
+Deno.test('Home and End go along the row; with Ctrl or Cmd, to the first or last row', () => {
+  equal(
+    [
+      move({ key: 'Home' }, { row: 7, col: 3 }, size),
+      move({ key: 'End' }, { row: 7, col: 1 }, size),
+      move({ key: 'Home', ctrlKey: true }, { row: 7, col: 3 }, size),
+      move({ key: 'End', metaKey: true }, { row: 7, col: 1 }, size),
+    ],
+    [{ row: 7, col: 0 }, { row: 7, col: 4 }, { row: 0, col: 0 }, { row: 99, col: 4 }],
+  );
+});
+
+Deno.test('Page Up and Page Down go a screenful, stopping at the first and last row', () => {
+  equal(
+    [
+      move({ key: 'PageDown' }, { row: 3, col: 0 }, size),
+      move({ key: 'PageDown' }, { row: 95, col: 0 }, size),
+      move({ key: 'PageDown' }, { row: -1, col: 0 }, size),
+      move({ key: 'PageUp' }, { row: 25, col: 0 }, size),
+      move({ key: 'PageUp' }, { row: 4, col: 0 }, size),
+      move({ key: 'PageUp' }, { row: -1, col: 0 }, size),
+    ],
+    [
+      { row: 13, col: 0 },
+      { row: 99, col: 0 },
+      { row: 10, col: 0 },
+      { row: 15, col: 0 },
+      { row: 0, col: 0 },
+      { row: -1, col: 0 },
+    ],
+  );
+});
+
+Deno.test('an empty grid keeps the keyboard on the header', () => {
+  const empty = { rows: 0, cols: 3, page: 10 };
+  equal(
+    [
+      move({ key: 'ArrowDown' }, { row: -1, col: 1 }, empty),
+      move({ key: 'End', ctrlKey: true }, { row: -1, col: 0 }, empty),
+      move({ key: 'Home', ctrlKey: true }, { row: -1, col: 2 }, empty),
+    ],
+    [{ row: -1, col: 1 }, { row: -1, col: 2 }, { row: -1, col: 0 }],
+  );
+});
+
+Deno.test('other keys are not moves; Enter keeps an edit and Escape drops it', () => {
+  equal(
+    [
+      move({ key: 'a' }, { row: 1, col: 1 }, size),
+      move({ key: 'Tab' }, { row: 1, col: 1 }, size),
+      editKey({ key: 'Enter' }),
+      editKey({ key: 'Escape' }),
+      editKey({ key: 'ArrowLeft' }),
+    ],
+    [null, null, 'keep', 'drop', null],
+  );
+});
+
+Deno.test('rows held whole are read as they are', () => {
+  const s = heldRows(['a', 'b']);
+  equal([s.count, s.row(0), s.row(1), s.row(2)], [2, 'a', 'b', undefined]);
+});
+
+/** A server's list of `total` rows, each its index; every request recorded and answered when told. */
+function server(total = 1000) {
+  /** @type {{ offset: number, limit: number, answer: (fail?: boolean) => void }[]} */
+  const asked = [];
+  const fetch = (/** @type {number} */ offset, /** @type {number} */ limit) =>
+    new Promise((resolve, reject) => {
+      asked.push({
+        offset,
+        limit,
+        answer: (fail = false) =>
+          fail ? reject(new Error('offline')) : resolve({
+            items: Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, k) =>
+              offset + k),
+            total,
+          }),
+      });
+    });
+  return { fetch, asked };
+}
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+Deno.test('a range is fetched by the blocks it touches, each asked for once', async () => {
+  const sv = server();
+  const s = new PagedRows({ fetch: sv.fetch, block: 100 });
+  s.want(150, 320);
+  s.want(150, 320);
+  equal(sv.asked.map((a) => [a.offset, a.limit]), [[100, 100], [200, 100], [300, 100]]);
+  equal(s.row(150), undefined);
+  for (const a of sv.asked) a.answer();
+  await settle();
+  equal([s.count, s.row(150), s.row(399), s.row(400), s.pending.size], [
+    1000,
+    150,
+    399,
+    undefined,
+    0,
+  ]);
+  s.want(150, 320);
+  equal(sv.asked.length, 3);
+});
+
+Deno.test('once the length is known, nothing past the end is asked for', async () => {
+  const sv = server(250);
+  const s = new PagedRows({ fetch: sv.fetch, block: 100 });
+  s.want(0, 0);
+  sv.asked[0].answer();
+  await settle();
+  s.want(150, 900);
+  equal(sv.asked.map((a) => a.offset), [0, 100, 200]);
+});
+
+Deno.test('no more than `keep` blocks are held; the one read longest ago goes first', async () => {
+  const sv = server();
+  const s = new PagedRows({ fetch: sv.fetch, block: 10, keep: 2 });
+  s.want(0, 19);
+  for (const a of sv.asked) a.answer();
+  await settle();
+  // Block 0 read again: block 1 is now the oldest.
+  s.row(5);
+  s.want(20, 29);
+  sv.asked[2].answer();
+  await settle();
+  equal([...s.blocks.keys()].sort(), [0, 2]);
+});
+
+Deno.test('after a reset, an answer to an earlier request is dropped and its rows asked again', async () => {
+  const sv = server();
+  const s = new PagedRows({ fetch: sv.fetch, block: 100 });
+  let told = 0;
+  s.listen(() => told++);
+  s.want(0, 50);
+  s.reset();
+  sv.asked[0].answer();
+  await settle();
+  equal([s.count, s.row(0), told], [0, undefined, 1]);
+  s.want(0, 50);
+  equal(sv.asked.length, 2);
+  sv.asked[1].answer();
+  await settle();
+  equal([s.row(0), told], [0, 2]);
+});
+
+Deno.test('a failed fetch is kept until one succeeds, and its block can be asked for again', async () => {
+  const sv = server();
+  const s = new PagedRows({ fetch: sv.fetch, block: 100 });
+  s.want(0, 10);
+  sv.asked[0].answer(true);
+  await settle();
+  equal([String(s.failed), s.pending.size], ['Error: offline', 0]);
+  s.want(0, 10);
+  sv.asked[1].answer();
+  await settle();
+  equal([s.failed, s.row(3)], [null, 3]);
+});

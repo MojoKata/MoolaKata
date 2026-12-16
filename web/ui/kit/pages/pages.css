@@ -159,4 +159,36 @@
   .glyph code {
     font-size: 12px;
   }
+  /* The data grid's page: each grid across the page and a screen tall, its lots a small table. */
+  .demo:has(.grid-demo) {
+    grid-column: 1 / -1;
+  }
+  .grid-demo {
+    height: 420px;
+  }
+  .grid-two {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-edited {
+    background: var(--info-bg);
+    border-radius: 4px;
+    padding: 1px 4px;
+  }
+  .grid-lots {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    column-gap: 28px;
+    font-size: 12px;
+  }
+  .grid-lots [role='row'] {
+    display: contents;
+  }
+  .grid-lots .h {
+    color: var(--fg-muted);
+  }
+  .grid-lots .num {
+    text-align: right;
+  }
 }

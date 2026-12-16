@@ -19,6 +19,7 @@ import StatePage from './state.js';
 import OverlaysPage from './overlays.js';
 import ThemePage from './theme.js';
 import NotesPage from './notes.js';
+import GridPage from './grid.js';
 
 /** Every page, in the order listed. @type {[string, string, () => any][]} */
 export const PAGES = [
@@ -29,6 +30,7 @@ export const PAGES = [
   ['state', 'Actions and state', StatePage],
   ['overlays', 'Dialogs, menus and the rest', OverlaysPage],
   ['notes', 'Notes', NotesPage],
+  ['grid', 'Data grid', GridPage],
   ['theme', 'Theme', ThemePage],
 ];
 
