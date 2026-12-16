@@ -440,3 +440,76 @@ def test_the_grids_name_their_parts_for_screen_readers(page, kit):
     expect(cell(page, "held", 0, 3)).to_have_attribute("aria-selected", "false")
     expect(cell(page, "held", 0, 0).locator("xpath=..")).to_have_attribute("aria-rowindex", "2")
     expect(g.locator(".grid-foot [role='row']")).to_have_attribute("aria-rowindex", "2002")
+
+
+def test_the_header_stays_above_a_merged_cell_scrolled_under_it(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    g.scroll_into_view_if_needed()
+    g.locator(".grid-scroll").evaluate("s => s.scrollTop = 300")
+    head = cell(page, "report", -1, 0)
+    eventually(lambda: g.locator("[data-index='0']").count() > 0)
+    box = head.bounding_box()
+    on_top = page.evaluate(
+        "([x, y]) => document.elementFromPoint(x, y)?.closest('.grid-head') !== null",
+        [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+    )
+    assert on_top
+
+
+def stuck(page):
+    return grid(page, "grouped").locator(".grid-stuck .grid-row")
+
+
+def test_a_groups_header_leads_its_rows_and_stays_at_the_top_until_its_last_row(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "grouped")
+    g.scroll_into_view_if_needed()
+    first = cell(page, "grouped", 0, 0)
+    expect(first).to_have_attribute("aria-colspan", "3")
+    expect(first).to_contain_text("Dec 1, 2026")
+    expect(first).to_contain_text("7 transactions")
+    expect(stuck(page)).to_have_count(0)
+    scroll = g.locator(".grid-scroll")
+
+    def head_bottom():
+        box = g.locator(".grid-head").bounding_box()
+        return box["y"] + box["height"]
+
+    # Its first rows scrolled away: the day's header stays under the grid's.
+    scroll.evaluate("s => s.scrollTop = 120")
+    expect(stuck(page)).to_contain_text("Dec 1, 2026")
+    eventually(lambda: abs(stuck(page).bounding_box()["y"] - head_bottom()) <= 2)
+    # Its last row (the 8th, after the header) pushes it up, the header sitting on it.
+    scroll.evaluate("s => s.scrollTop = 262")
+    last = cell(page, "grouped", 7, 0)
+    eventually(
+        lambda: (
+            abs(
+                stuck(page).bounding_box()["y"]
+                + stuck(page).bounding_box()["height"]
+                - last.bounding_box()["y"]
+            )
+            <= 2
+        )
+    )
+    assert stuck(page).bounding_box()["y"] < head_bottom()
+    # Past it, the next day's header is the one kept at the top.
+    scroll.evaluate("s => s.scrollTop = 400")
+    expect(stuck(page)).to_contain_text("Nov 30, 2026")
+
+
+def test_the_keys_cross_a_groups_header_keeping_their_column(page, kit):
+    open_page(page, kit, "grid")
+    cell(page, "grouped", 1, 2).click()
+    page.keyboard.press("ArrowUp")
+    head = cell(page, "grouped", 0, 2)
+    expect(head).to_be_focused()
+    expect(head).to_have_class("grid-groupcell")
+    page.keyboard.press("ArrowDown")
+    expect(cell(page, "grouped", 1, 2)).to_be_focused()
+    # The last row: its place counts every day's header row before it.
+    rows = int(grid(page, "grouped").get_attribute("aria-rowcount")) - 1
+    assert rows == 600 + 90
+    page.keyboard.press("Control+End")
+    expect(cell(page, "grouped", rows - 1, 2)).to_be_focused()

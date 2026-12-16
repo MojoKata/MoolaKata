@@ -96,6 +96,7 @@ function owned(given, set, start) {
  *   onSelect?: (s: import('./selection.js').Selection) => void,
  *   cells?: any[], onCells?: (c: any[]) => void, onMoveRow?: (from: number, to: number) => void,
  *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
+ *   group?: (g: import('./source.js').Group) => any,
  *   height?: string }} p
  */
 export function Grid(p) {
@@ -348,6 +349,8 @@ export function Grid(p) {
     if (to.row >= 0 && !auto) virtualizer.scrollToIndex(to.row, { align: 'auto' });
   };
   const keyOf = (/** @type {number} */ i) => {
+    // A group's header row is no row of the caller's: never ticked, opened or edited.
+    if (source.isGroup?.(i)) return null;
     const r = source.row(i);
     return r === undefined ? null : rowKey(r);
   };
@@ -546,7 +549,7 @@ export function Grid(p) {
       return;
     }
     const c = byId.get(col?.id);
-    if (c?.edit && !readonly && source.row(at.row) !== undefined) {
+    if (c?.edit && !readonly && keyOf(at.row) !== null) {
       handled();
       setEditing({ ...at });
     } else if (e.key === 'Enter' && body && col && col.id === firstData()) {
@@ -641,6 +644,46 @@ export function Grid(p) {
       </div>
     `;
 
+  /** A group's header: the caller's, or its key and how many rows it holds. */
+  const groupLabel = (/** @type {import('./source.js').Group} */ g) =>
+    html`<span class="grid-grouplabel">${
+      p.group ? p.group(g) : `${g.key} (${g.rows.length})`
+    }</span>`;
+  /** A group's header row, where it falls among the rows: one cell across the grid. */
+  const groupRow = (/** @type {{ index: number, key: any, start: number }} */ it) => {
+    const g = /** @type {import('./source.js').Group} */ (source.groupAt?.(it.index));
+    const idx = headRows + topRows.length + 1 + it.index + openedBefore(it.index);
+    // The keyboard keeps its column across the row; this one cell stands for every column.
+    const col = at.row === it.index ? at.col : 0;
+    return html`
+      <div class="grid-item grid-groupitem" role="presentation" key=${it.key}
+        data-index=${it.index}
+        ref=${(/** @type {Element | null} */ el) => el && !auto && virtualizer.measureElement(el)}
+        style=${auto ? undefined : {
+          transform: `translateY(${it.start - virtualizer.options.scrollMargin}px)`,
+        }}>
+        <div class="grid-row grid-grouprow" role="row" aria-rowindex=${idx}>
+          <div class="grid-groupcell" role="gridcell" aria-colspan=${shown.length}
+            ...${cellProps(it.index, col)} aria-colindex="1">${groupLabel(g)}</div>
+        </div>
+      </div>
+    `;
+  };
+  // The header of the group at the top of the view, kept there while any of its rows show:
+  // under the grid's header, pushed up by the top of the group's last row, and gone with it.
+  /** @type {null | { g: import('./source.js').Group, y: number, h: number }} */
+  let stuck = null;
+  if (source.groupAt && !auto && items.length) {
+    const top = (scroller.current?.scrollTop ?? 0) + headHeight;
+    const first = virtualizer.getVirtualItemForOffset(top);
+    const g = first ? source.groupAt(first.index) : null;
+    const m = virtualizer.measurementsCache;
+    if (g && m[g.header] && m[g.header].start < top) {
+      const h = m[g.header].size - 1;
+      stuck = { g, h, y: Math.min(0, (m[g.last]?.start ?? Infinity) - top - h - 1) };
+    }
+  }
+
   const dropLine = dragRow && !auto
     ? (virtualizer.measurementsCache[dragRow.to + (dragRow.to > dragRow.from ? 1 : 0)]?.start ??
       virtualizer.getTotalSize() + headHeight) - headHeight
@@ -658,7 +701,8 @@ export function Grid(p) {
         height: auto ? 'auto' : p.height ?? '100%',
       }}
       onKeyDown=${onKey}>
-      <div class="grid-scroll" ref=${scroller}>
+      <div class="grid-scroll" ref=${scroller}
+        onScroll=${source.groupAt ? () => redraw(0) : undefined}>
         <div class="grid-head" role="rowgroup" ref=${head} style=${{ minWidth: `${minWidth}px` }}>
           <${Header} table=${table} shown=${shown} sticky=${sticky} edge=${edge} at=${at}
             readonly=${readonly}
@@ -697,6 +741,19 @@ export function Grid(p) {
             </div>
           `
           : null}
+        ${stuck
+          ? html`
+            <div class="grid-stuck" aria-hidden="true" style=${{ top: `${headHeight}px` }}>
+              <div class="grid-row grid-grouprow" style=${{
+                minWidth: `${minWidth}px`,
+                height: `${stuck.h}px`,
+                transform: `translateY(${stuck.y}px)`,
+              }}>
+                <div class="grid-groupcell">${groupLabel(stuck.g)}</div>
+              </div>
+            </div>
+          `
+          : null}
         <div class=${`grid-sizer${auto ? ' flow' : ''}`} role="presentation"
           style=${{
             height: auto ? undefined : `${virtualizer.getTotalSize()}px`,
@@ -706,6 +763,7 @@ export function Grid(p) {
             ? html`<div class="grid-droprow" style=${{ top: `${dropLine}px` }}></div>`
             : null}
           ${items.map((it) => {
+            if (source.isGroup?.(it.index)) return groupRow(it);
             const r = source.row(it.index);
             const k = r === undefined ? null : rowKey(r);
             const open = k !== null && opened.has(k);

@@ -1555,10 +1555,12 @@
     overflow: auto;
     position: relative;
   }
+  /* The grid's layers, bottom to top: rows; a merged cell drawn over the rows it covers; a
+     dragged row's line; a group's header kept at the top; the total at the foot; the header. */
   .grid-head {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: 6;
     background: var(--bg-3);
     border-bottom: 1px solid var(--border);
   }
@@ -1785,7 +1787,7 @@
   .grid-foot {
     position: sticky;
     bottom: 0;
-    z-index: 2;
+    z-index: 5;
     border-top: 1px solid var(--border-strong);
   }
   .grid-status .grid-bodycell {
@@ -1811,5 +1813,32 @@
   .grid-cell.pin-end,
   .grid-hcell.pin-end {
     box-shadow: inset 1px 0 0 var(--border-strong);
+  }
+  .grid-grouprow {
+    background: var(--bg-3);
+  }
+  .grid-groupcell {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    padding: 4px 10px;
+    font-weight: 600;
+  }
+  .grid-groupcell:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .grid-grouplabel {
+    position: sticky;
+    left: 10px;
+  }
+  .grid-stuck {
+    position: sticky;
+    z-index: 4;
+    height: 0;
+  }
+  .grid-stuck .grid-grouprow {
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 2px 4px var(--shadow);
   }
 }

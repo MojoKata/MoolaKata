@@ -7,7 +7,14 @@
  * What a grid reads its rows through.
  * @template R
  * @typedef {{ count: number, row: (i: number) => R | undefined, want: (from: number, to: number) => void,
- *   listen: (f: () => void) => () => void, rows?: R[], failed?: unknown, retry?: () => void }} RowSource
+ *   listen: (f: () => void) => () => void, rows?: R[], failed?: unknown, retry?: () => void,
+ *   groupAt?: (i: number) => Group | null, isGroup?: (i: number) => boolean }} RowSource
+ */
+
+/**
+ * A group of rows, as the grid draws its header: its key, its rows (`rows`), and the places in
+ * the grid of its header row and of its last row.
+ * @typedef {{ key: string, rows: any[], header: number, last: number }} Group
  */
 
 /**
@@ -125,4 +132,40 @@ export class PagedRows {
     this.failed = null;
     this.#changed();
   }
+}
+
+/**
+ * Rows held whole, grouped by a key, each group led by a header row: the rows are given in
+ * order, a group's rows together. The grid draws a group's header where it falls, and keeps the
+ * header of the group at the top in view while any of its rows are (grid.js).
+ * @template R @param {R[]} rows @param {(row: R) => string} keyOf
+ * @returns {RowSource<R | Group>}
+ */
+export function groupedRows(rows, keyOf) {
+  /** @type {(R | Group)[]} */
+  const out = [];
+  /** @type {Group[]} */
+  const of = [];
+  /** @type {Group | null} */
+  let g = null;
+  for (const r of rows) {
+    const key = keyOf(r);
+    if (!g || g.key !== key) {
+      g = { key, rows: [], header: out.length, last: out.length };
+      out.push(g);
+      of.push(g);
+    }
+    g.rows.push(r);
+    g.last = out.length;
+    out.push(r);
+    of.push(g);
+  }
+  return {
+    count: out.length,
+    row: (i) => out[i],
+    want() {},
+    listen: () => () => {},
+    groupAt: (i) => of[i] ?? null,
+    isGroup: (i) => !!of[i] && of[i].header === i,
+  };
 }

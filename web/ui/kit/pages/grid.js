@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Grid } from '../grid/grid.js';
-import { heldRows, PagedRows } from '../grid/source.js';
+import { groupedRows, heldRows, PagedRows } from '../grid/source.js';
 import { NONE, tickedCount } from '../grid/selection.js';
 import { moveItem } from '../grid/order.js';
 import { TypedInput } from '../fields.js';
@@ -383,6 +383,16 @@ export default function GridPage() {
   const [pline, setPline] = useState('nothing yet');
   const planRows = useMemo(() => heldRows(plan), [plan]);
 
+  // A day's transactions under its own header.
+  const byDay = useMemo(
+    () =>
+      groupedRows(
+        Array.from({ length: 600 }, (_, i) => transaction(i * 3)),
+        (/** @type {any} */ t) => t.date,
+      ),
+    [],
+  );
+
   // 5–7. The states.
   const empty = useMemo(() => heldRows([]), []);
   const [failing] = useState(() => {
@@ -550,32 +560,70 @@ export default function GridPage() {
                   }} />
               </div>
               </${Demo}>
-              <${Demo} id="empty" title="Nothing in it">
-                <div class="grid-demo tiny">
-                  <${Grid} label="Watchlist" source=${empty} rowKey=${(/** @type {any} */ r) =>
-                    r.id}
-                    empty="No instruments on the watchlist yet." columns=${tcolumns.slice(0, 3)} />
+              <${Demo} id="grouped" title="Grouped: transactions by day"
+                note="A day's header leads its rows; while any of them show, it stays at the top, until the day's last row pushes it off.">
+                <div class="grid-demo">
+                  <${Grid} label="Transactions by day" source=${byDay} rowHeight=${36}
+                    rowKey=${(/** @type {any} */ t) => t.id ?? t.key}
+                    group=${(/** @type {any} */ g) =>
+                      html`${date(g.key)} <span class="dim">· ${g.rows.length} transactions · ${
+                        money(g.rows.reduce((a, t) => a + Number(t.amount), 0).toFixed(2), {
+                          sign: true,
+                        })
+                      }</span>`}
+                    columns=${[
+                      {
+                        id: 'payee',
+                        header: 'Payee',
+                        width: 260,
+                        grow: true,
+                        cell: (/** @type {any} */ t) => t.payee,
+                      },
+                      {
+                        id: 'account',
+                        header: 'Account',
+                        width: 220,
+                        cell: (/** @type {any} */ t) => html`<span class="dim">${t.account}</span>`,
+                      },
+                      {
+                        id: 'amount',
+                        header: 'Amount',
+                        width: 140,
+                        num: true,
+                        cell: (/** @type {any} */ t) => money(t.amount, { sign: true }),
+                      },
+                    ]} />
                 </div>
                 </${Demo}>
-                <${Demo} id="failed" title="Rows that didn't load"
-                  note="The first request fails; Try Again asks once more.">
+                <${Demo} id="empty" title="Nothing in it">
                   <div class="grid-demo tiny">
-                    <${Grid} label="Transactions that failed" source=${failing}
-                      rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(0, 3)} />
+                    <${Grid} label="Watchlist" source=${empty} rowKey=${(/** @type {any} */ r) =>
+                      r.id}
+                      empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
+                        0,
+                        3,
+                      )} />
                   </div>
                   </${Demo}>
-                  <${Demo} id="read" title="Read, with a refused value"
-                    note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                  <${Demo} id="failed" title="Rows that didn't load"
+                    note="The first request fails; Try Again asks once more.">
                     <div class="grid-demo tiny">
-                      <${Grid} label="Transactions shared to read" source=${few}
-                        readonly=${true}
-                        rowKey=${(/** @type {any} */ t) => t.id}
-                        columns=${[
-                          ...tcolumns.slice(0, 3),
-                          { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
-                        ]} />
+                      <${Grid} label="Transactions that failed" source=${failing}
+                        rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(0, 3)} />
                     </div>
                     </${Demo}>
-                    </${Page}>
+                    <${Demo} id="read" title="Read, with a refused value"
+                      note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                      <div class="grid-demo tiny">
+                        <${Grid} label="Transactions shared to read" source=${few}
+                          readonly=${true}
+                          rowKey=${(/** @type {any} */ t) => t.id}
+                          columns=${[
+                            ...tcolumns.slice(0, 3),
+                            { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
+                          ]} />
+                      </div>
+                      </${Demo}>
+                      </${Page}>
   `;
 }
