@@ -31,25 +31,27 @@
     3. **Sorting.** A click on a sortable column's header, or Enter on it, sorts by it: up
        first, then down, then not at all, its arrow showing which; another header's click
        sorts by that one alone. A list the server holds is sorted by the server.
-    4. **Columns a person arranges.** Each column's header has a **⋮** menu after its words, a
-       number column's too, shown on pointing at the header and also opened by Alt+↓ on it:
-       Sort Ascending, Sort Descending, Clear Sort, Pin to Start, Pin to End, Unpin, Move Left,
-       Move Right, Hide Column, and Show for each column hidden. A column is resized by
-       dragging the edge between its header and the next; the one that takes the spare width,
-       once resized, takes the width given. A column is moved by dragging its header: a copy of
-       the header follows the pointer just below the headers, so the line showing where it
-       lands and the headers beside it stay in sight, and the column is faded where it was; or
-       by Ctrl+Shift+← and → on its header; it moves within its group only. How a person has
-       arranged a grid's columns (their order, widths, those hidden and those pinned) is kept
-       in their browser (S17.3.7), each grid's apart.
+    4. **Columns a person arranges.** Each column's header has a **⋮** menu, a tool at its end
+       (S12.20.15) after its words, a number column's too, shown while the header is pointed at
+       or holds the keyboard and also opened by Alt+↓ on it: Sort Ascending, Sort Descending,
+       Clear Sort, Pin to Start, Pin to End, Unpin, Move Left, Move Right, Hide Column, and
+       Show for each column hidden. A column is resized by dragging the edge between its header
+       and the next; the one that takes the spare width, once resized, takes the width given. A
+       column is moved by dragging its header: a copy of the header follows the pointer just
+       below the headers, so the line showing where it lands and the headers beside it stay in
+       sight, and the column is faded where it was; or by Ctrl+Shift+← and → on its header; it
+       moves within its group only. How a person has arranged a grid's columns (their order,
+       widths, those hidden and those pinned) is kept in their browser (S17.3.7), each grid's
+       apart.
     5. **Grouped headers.** Columns that belong together (a quarter's months and its total)
        sit under a header of their own above theirs, and move only among themselves.
     6. **Frozen columns and rows.** A column pinned to the start (an instrument, an account) or
        to the end (a year's total) stays at its edge as the others scroll under it, a line
        marking where. The keys go along a row as if nothing were pinned (←, →, and Tab while a
        cell is changed), the grid scrolling sideways to bring the cell reached into sight
-       beside the pinned ones. A total row is frozen at the grid's foot, the rows scrolling
-       above it.
+       beside the pinned ones. A total row is frozen at the grid's foot (or above the rows,
+       under the header), the rows scrolling past it; the keys reach it as any row, ↓ from the
+       last row, ↑ from the first.
     7. **A row that opens.** Where a row has more to show (a position's lots, a strategy's
        legs), a ▸ at its first cell, or Enter on that cell, opens it to a body under it, as
        tall as what it holds; ▾ or Enter again closes it. The body is a grid of its own where
@@ -98,16 +100,30 @@
 
         | Keys | Do |
         |---|---|
-        | Arrows | Move the active cell; ↑ from the first row reaches the header |
+        | Arrows | Move the active cell; ↑ from the first row reaches a total frozen above, then the header; ↓ from the last, a total at the foot |
+        | ←, → | Also through a cell's or a header's tools on the way (S12.20.15) |
         | Home, End | The row's first or last cell |
         | Ctrl+Home, Ctrl+End | The first or last row |
         | Page Up, Page Down | A screenful up or down |
-        | Enter | On a header: sort by it. On a row's first cell: open or close it. On a cell that can be changed: change it |
+        | Enter | On a tool: press it. On a header: sort by it. On a row's first cell: open or close it. On a cell that can be changed: change it |
         | F2 | Change the cell |
         | Escape | Put a changed cell back; leave a grid in a row's body |
-| Tab, Shift+Tab | While a cell is changed: keep it and change the next or the one before; otherwise, leave the grid |
-        | Space | Tick or untick the row; on the header, every row |
+        | Tab, Shift+Tab | While a cell is changed: keep it and change the next or the one before; otherwise, leave the grid |
+        | Space | On a tool: press it. Tick or untick the row; on the header, every row |
         | Alt+↓ | On a header: its menu |
         | Ctrl+Shift+←, → | On a header: move its column |
         | Alt+↑, Alt+↓ | In a list put in order by hand: move the row |
         | Shift+arrows, Ctrl+A | In a grid of figures: grow the range; select all |
+    15. **Tools.** Icon buttons sit in a grid's cells, its columns' headers, its groups' headers
+        and its total rows, each at its place's start, at its end, or beside its content
+        (after a column of words' text, before a column of figures; the grid keeps no room for
+        it, the screen places them so figures still read down their column). Each has its
+        glyph, its tooltip (a pressed one's name for a screen reader too), its look (the
+        theme's tones, or a screen's own), and an order among those of its place, the column
+        menu's ⋮ last at a header's end unless one asks to follow it. One may show only while
+        its row (a header: the header) is pointed at or holds the keyboard, its room kept so
+        nothing moves; one may be shown off, its tooltip saying why (S12.19.1). A passive one only
+        shows: it is no button and the keys pass it, though its tooltip shows. ← and → go
+        through a cell's tools on their way along the row; Enter or Space presses one; ↑ and ↓
+        go on from cell to cell. A tool's press is its own: it sorts no header, opens no row
+        and starts no change.

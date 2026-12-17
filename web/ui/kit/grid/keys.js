@@ -1,48 +1,76 @@
 // A data grid's keys (#680), the ARIA grid pattern: one cell in the tab order, the arrows moving
 // it, Home and End along a row, Ctrl+Home and Ctrl+End to the first and last row, Page Up and
-// Page Down by what the grid shows. Row -1 is the header row.
+// Page Down by what the grid shows. Row -1 is the header row; the rows frozen above the rows
+// (totals) are -2, -3, … down from the header, and those frozen at the foot follow the last row
+// (`rows`, `rows + 1`, …). Left and right go through a cell's tools as they go (S12.20.15).
 
 /**
- * Where the keyboard is: a row (-1 for the header) and a column, by their places.
- * @typedef {{ row: number, col: number }} At
+ * Where the keyboard is: a row and a column, by their places, and a part of the cell: 0 the
+ * cell itself, -n…-1 the tools before it, 1…n those after it.
+ * @typedef {{ row: number, col: number, part?: number }} At
  */
 
 /**
  * Where a key moves the active cell to, or null when the key isn't a move.
  * @param {{ key: string, ctrlKey?: boolean, metaKey?: boolean }} e
  * @param {At} at
- * @param {{ rows: number, cols: number, page: number }} size the rows and columns, and how
- *   many rows the grid shows at once
+ * @param {{ rows: number, cols: number, page: number, top?: number, foot?: number }} size the
+ *   rows and columns, how many rows the grid shows at once, and the rows frozen at its top and
+ *   its foot
  * @returns {At | null}
  */
 export function move(e, at, size) {
+  const top = size.top ?? 0, foot = size.foot ?? 0;
   const last = size.rows - 1, right = size.cols - 1;
   const ctrl = !!(e.ctrlKey || e.metaKey);
-  const row = (/** @type {number} */ r) => Math.max(-1, Math.min(last, r));
+  // The rows in the order drawn: the header, those frozen above, the rows, those at the foot.
+  const lineOf = (/** @type {number} */ r) => (r === -1 ? 0 : r < -1 ? -1 - r : 1 + top + r);
+  const rowOf = (/** @type {number} */ l) => (l === 0 ? -1 : l <= top ? -1 - l : l - 1 - top);
+  const lines = 1 + top + size.rows + foot;
+  const line = (/** @type {number} */ l) => rowOf(Math.max(0, Math.min(lines - 1, l)));
   const col = (/** @type {number} */ c) => Math.max(0, Math.min(right, c));
+  const first = Math.min(0, last);
   switch (e.key) {
     case 'ArrowUp':
-      return { row: row(at.row - 1), col: at.col };
+      return { row: line(lineOf(at.row) - 1), col: at.col };
     case 'ArrowDown':
-      return { row: row(at.row + 1), col: at.col };
+      return { row: line(lineOf(at.row) + 1), col: at.col };
     case 'ArrowLeft':
       return { row: at.row, col: col(at.col - 1) };
     case 'ArrowRight':
       return { row: at.row, col: col(at.col + 1) };
     case 'Home':
-      return ctrl ? { row: Math.min(0, last), col: 0 } : { row: at.row, col: 0 };
+      return ctrl ? { row: first, col: 0 } : { row: at.row, col: 0 };
     case 'End':
       return ctrl ? { row: last, col: right } : { row: at.row, col: right };
     case 'PageUp':
-      // The header is not a page away: Page Up stops at the first row.
-      return {
-        row: at.row < 0 ? -1 : Math.max(Math.min(0, last), at.row - size.page),
-        col: at.col,
-      };
+      // The header and the rows frozen above are not a page away: Page Up stops at the first
+      // row; from the foot it goes a page up from the last.
+      if (at.row < 0) return { row: at.row, col: at.col };
+      return { row: Math.max(first, Math.min(at.row, last + 1) - size.page), col: at.col };
     case 'PageDown':
-      return { row: row(Math.max(at.row, 0) + size.page), col: at.col };
+      if (at.row > last) return { row: at.row, col: at.col };
+      return { row: Math.max(first, Math.min(last, Math.max(at.row, 0) + size.page)), col: at.col };
   }
   return null;
+}
+
+/**
+ * Left or right along a row through the cells' tools: the next part of this cell, else the
+ * next cell, at its first part going right and its last going left; null at the row's end. A
+ * row of one cell (a group's header) goes only through its own parts.
+ * @param {At} at @param {1 | -1} by @param {number} cols
+ * @param {(row: number, col: number) => { before: number, after: number }} stops
+ * @param {boolean} [single]
+ * @returns {At | null}
+ */
+export function along(at, by, cols, stops, single = false) {
+  const part = at.part ?? 0, here = stops(at.row, at.col);
+  if (part + by >= -here.before && part + by <= here.after) return { ...at, part: part + by };
+  const col = at.col + by;
+  if (single || col < 0 || col >= cols) return null;
+  const there = stops(at.row, col);
+  return { row: at.row, col, part: by > 0 ? -there.before : there.after };
 }
 
 /**

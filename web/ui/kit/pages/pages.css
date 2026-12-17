@@ -200,4 +200,9 @@
     font: 600 11px var(--mono);
     text-align: center;
   }
+  /* A tool styled by the page's own class (S12.20.15): its colour and a tint of its own. */
+  .kit-remind {
+    color: var(--update);
+    background: var(--info-bg);
+  }
 }

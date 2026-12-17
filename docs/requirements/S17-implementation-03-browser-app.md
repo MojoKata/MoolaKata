@@ -166,20 +166,23 @@
           with the licence's text; each such file says so in its first line; the dependency
           register lists it (S17.2.1). It is never updated on its own: a later fix there is
           copied as a change of its own, read like any other.
-       6. **The data grid** (S12.20) is `kit/grid/`. TanStack Table holds its columns
-          (groups, order, widths, pinning, visibility, the sort) and, for rows held whole,
-          merged cells and cell ranges; TanStack Virtual says which rows are in view and
-          measures each as drawn. What the grid draws and every key and pointer action are
-          the kit's: one column template for the header and every row, the ARIA grid pattern
-          with one cell in the tab order, kept in a ref the key handler reads so keys quicker
-          than the drawing see where the last one left the keyboard. Its rows come from a
-          source (`source.js`): held whole, grouped under header rows, or fetched a block at a
-          time as they come into view, the blocks read last kept and the oldest let go, an
-          answer to a request made before a new sort dropped. Its ticked rows are ids, or all
-          but ids for a list not all fetched (`selection.js`). Its state (the sort, the
-          columns' layout, the rows opened, ticked and selected) comes in as props and goes
-          out through callbacks; where a caller passes none, the grid keeps its own. Both
-          TanStack libraries read `process.env.NODE_ENV`, which a bundler would replace:
+       6. **The data grid** (S12.20) is `kit/grid/`. TanStack Table holds its columns (groups,
+          order, widths, pinning, visibility, the sort) and, for rows held whole, merged cells
+          and cell ranges; TanStack Virtual says which rows are in view and measures each as
+          drawn. What the grid draws and every key and pointer action are the kit's: one column
+          template for the header and every row, the ARIA grid pattern with one cell in the tab
+          order, kept in a ref the key handler reads so keys quicker than the drawing see where
+          the last one left the keyboard. Its rows come from a source (`source.js`): held
+          whole, grouped under header rows, or fetched a block at a time as they come into
+          view, the blocks read last kept and the oldest let go, an answer to a request made
+          before a new sort dropped. Its tools (S12.20.15) are laid out by `arrange.js`, which
+          draws nothing, and drawn by `tools.js`; the keyboard's place is a cell and a part of
+          it, its tools before it negative and after it positive, the rows frozen above and at
+          the foot rows of the keys like the others. Its ticked rows are ids, or all but ids
+          for a list not all fetched (`selection.js`). Its state (the sort, the columns'
+          layout, the rows opened, ticked and selected) comes in as props and goes out through
+          callbacks; where a caller passes none, the grid keeps its own. Both TanStack
+          libraries read `process.env.NODE_ENV`, which a bundler would replace:
           `kit/grid/env.js`, imported before them, gives them `production`.
        7. **Popups over everything** (`float.js`): a field's popup (the calendar, the time
           picker, the tag box's list) and the tooltip are drawn in the browser's top layer

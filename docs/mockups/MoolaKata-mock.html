@@ -232,6 +232,12 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .dg-t > thead > tr > th.grow, .dg-t > tbody > tr > td.grow { width: 100%; max-width: 0; min-width: 72px; }
 .dg-t > tbody > tr > td.grow, .dg-t > tbody > tr > td.grow div { overflow: hidden; text-overflow: ellipsis; }
 .dg-t td.tool { width: 1%; white-space: nowrap; text-align: right; padding-top: 2px; padding-bottom: 2px; }
+/* A grid's tools (S12.20.15): icon buttons, or a passive glyph, small and unframed in their cell. */
+.dg-t td .row-tool, .dg-tool { width: 22px; height: 22px; border-radius: 4px; border: 0; padding: 0; background: none; display: inline-grid; place-items: center; color: var(--fg-muted); vertical-align: middle; }
+.dg-t td .row-tool:hover, button.dg-tool:hover { background: var(--bg-4); color: var(--fg); }
+button.dg-tool { cursor: pointer; }
+.dg-tool.passive { cursor: default; }
+.dg-t td .row-tool svg.i, .dg-tool svg.i { width: 14px; height: 14px; }
 .dg-t .dg-tickcell { width: 1%; padding: 0 4px 0 12px; }
 .dg-t .dg-tickcell .dg-hc { padding: 0; }
 .dg-tick { margin: 0; vertical-align: middle; }
@@ -1919,16 +1925,20 @@ function gridTickAll(key) {
   gridTickSync(key);
 }
 document.addEventListener('keydown', (e) => {
-  const th = e.target.matches?.('.dg-t > thead > tr > th[data-col]') ? e.target : null;
-  if (!th) return;
+  // On a header's ⋮ the keys are its header's, but Enter and Space, which press it.
+  const onMenu = !!e.target.matches?.('.dg-t > thead > tr > th[data-col] .dg-menu');
+  const th = onMenu ? e.target.closest('th') : e.target.matches?.('.dg-t > thead > tr > th[data-col]') ? e.target : null;
+  if (!th || (onMenu && (e.key === 'Enter' || e.key === ' '))) return;
   const key = th.closest('.dg').dataset.k, id = th.dataset.col;
   if (e.key === 'Enter' && th.dataset.act === 'gsort') { e.preventDefault(); gridSort(key, id); }
   else if (e.altKey && e.key === 'ArrowDown') { const b = th.querySelector('.dg-menu'); if (b) { e.preventDefault(); gridMenu(b, key, id); } }
   else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); gridColOp(key, id, e.key === 'ArrowLeft' ? 'left' : 'right'); }
   else if (!e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
     const all = [...th.parentElement.children].filter((x) => x.hasAttribute('tabindex'));
-    const to = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : all[all.indexOf(th) + (e.key === 'ArrowLeft' ? -1 : 1)];
-    if (to) { e.preventDefault(); all.forEach((x) => x.setAttribute('tabindex', x === to ? '0' : '-1')); to.focus({ preventScroll: true }); gridShowAcross(to); }
+    // ← and → go through a header's ⋮ on their way (S12.20.15).
+    const stops = all.flatMap((x) => [x, x.querySelector('.dg-menu')].filter(Boolean));
+    const to = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : stops[stops.indexOf(onMenu ? e.target : th) + (e.key === 'ArrowLeft' ? -1 : 1)];
+    if (to) { e.preventDefault(); const h = to.closest('th'); all.forEach((x) => x.setAttribute('tabindex', x === h ? '0' : '-1')); to.focus({ preventScroll: true }); gridShowAcross(h); }
   }
 });
 // The keys go along a row as if nothing were pinned: the grid scrolls sideways to show the
@@ -2015,7 +2025,7 @@ const TX_COLS = [
   { id: 'payee', h: 'Payee', grow: true, v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
   { id: 'cat', h: 'Category', v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', v: (t) => t.acct, cell: (t) => esc(t.acct) },
-  { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span title="Receipt attached">${icon('clip')}</span>` : `<button class="icon-btn" data-act="dlg" data-v="upload" title="Attach a receipt">${icon('clip', 'dim')}</button>`) },
+  { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="upload" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
 ];
@@ -3767,7 +3777,7 @@ const hid = (l) => `id="h-${slug(l)}"`;
 const OUTSIDE_GUIDE = { 'two-step': 'signin', forgot: 'signin', disabled: 'signin', restarting: 'locked', 'locked-reencrypting': 'locked', 'new-server-phrase': 'new-server', 'new-server-check': 'new-server', ...Object.fromEntries(AUTH_SCREENS.filter((s) => s.startsWith('connector-')).map((s) => [s, 'connector-page'])) };
 // A list's columns and keys (S12.20.4, S12.20.14), for the guide of each screen holding one.
 const gridGuide = (o = {}) => `<h2>Columns</h2><p>A header’s click sorts by it: up, then down, then as it came. The ${icon('dots', 'inline')} at a header’s end opens its menu: it sorts, pins the column to the start or the end, moves or hides it, and shows a hidden one again. Drag a header’s right edge to widen its column, or the header to move it. How you arrange a list is kept in this browser.</p>
-    <h2>Keys</h2><table class="keys"><tbody><tr><td>Arrows</td><td>Move from cell to cell; ↑ from the first row reaches the header</td></tr><tr><td>Home, End</td><td>The row’s first or last cell</td></tr><tr><td>Ctrl+Home, Ctrl+End</td><td>The first or last row</td></tr><tr><td>Page Up, Page Down</td><td>A screenful up or down</td></tr><tr><td>Enter</td><td>On a header: sort by it${o.open ? '. On a row’s first cell: open or close it' : ''}</td></tr>${o.open ? '<tr><td>Escape</td><td>Leave the lots of a row opened</td></tr>' : ''}${o.tick ? '<tr><td>Space</td><td>Tick or untick the row; on the header, every row</td></tr>' : ''}<tr><td>Alt+↓</td><td>On a header: its menu</td></tr><tr><td>Ctrl+Shift+←, →</td><td>On a header: move its column</td></tr></tbody></table>`;
+    <h2>Keys</h2><table class="keys"><tbody><tr><td>Arrows</td><td>Move from cell to cell; ↑ from the first row reaches the header</td></tr><tr><td>←, →</td><td>Also through a header’s ${icon('dots', 'inline')} and a row’s buttons on the way; Enter or Space presses one</td></tr><tr><td>Home, End</td><td>The row’s first or last cell</td></tr><tr><td>Ctrl+Home, Ctrl+End</td><td>The first or last row</td></tr><tr><td>Page Up, Page Down</td><td>A screenful up or down</td></tr><tr><td>Enter</td><td>On a header: sort by it${o.open ? '. On a row’s first cell: open or close it' : ''}</td></tr>${o.open ? '<tr><td>Escape</td><td>Leave the lots of a row opened</td></tr>' : ''}${o.tick ? '<tr><td>Space</td><td>Tick or untick the row; on the header, every row</td></tr>' : ''}<tr><td>Alt+↓</td><td>On a header: its menu</td></tr><tr><td>Ctrl+Shift+←, →</td><td>On a header: move its column</td></tr></tbody></table>`;
 const GUIDES = {
   // The screens outside the frame (sign-in, the new server's welcome, the locked server, the
   // connector's own page): shown beside the card as in the frame.

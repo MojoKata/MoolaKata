@@ -1692,27 +1692,108 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .grid-hmenu {
+  /* A grid's tools (S12.20.15): icon buttons at a place's start, at its end, or beside its
+     content (after the words, before a column's figures); one shown on hover only while its
+     row (a header: its cell) is pointed at or holds the keyboard, its room kept so nothing
+     moves when it shows. */
+  .grid-cell.tooled {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+  .grid-content {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .num > .grid-content {
+    justify-content: flex-end;
+  }
+  .grid-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-cell.tooled > .grid-content > .grid-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .grid-tools {
+    display: flex;
     flex: none;
-    width: var(--grid-menu-w);
-    margin-left: auto;
+    align-items: center;
+    gap: 2px;
+  }
+  .grid-tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
     padding: 0;
-    text-align: center;
     border: 0;
+    border-radius: 4px;
     background: none;
     color: var(--fg-muted);
-    cursor: pointer;
     font: inherit;
+    line-height: 1;
+  }
+  .grid-tool .i {
+    width: 14px;
+    height: 14px;
+  }
+  button.grid-tool {
+    cursor: pointer;
+  }
+  button.grid-tool:hover {
+    background: var(--bg-4);
+  }
+  button.grid-tool:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .grid-tool.off {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .grid-tool.hover {
     opacity: 0;
   }
-  .grid-hcell:hover .grid-hmenu,
-  .grid-hcell:focus .grid-hmenu {
+  .grid-row:not(.grid-hrow):hover .grid-tool.hover,
+  .grid-row:not(.grid-hrow):focus-within .grid-tool.hover,
+  .grid-hcell:hover .grid-tool.hover,
+  .grid-hcell:focus-within .grid-tool.hover {
     opacity: 1;
   }
-  /* The menu's ⋮ is after the header's words in every column, a number's too: its room
-     kept, so the words don't move when it shows. */
-  .grid-hcell.num .grid-hmenu {
-    margin-left: 0;
+  /* The theme's tones, for a tool's `cls` (or anything's colour). */
+  .tone-accent {
+    color: var(--accent);
+  }
+  .tone-ok {
+    color: var(--ok);
+  }
+  .tone-deny {
+    color: var(--deny);
+  }
+  .tone-ask {
+    color: var(--ask);
+  }
+  .tone-info {
+    color: var(--info);
+  }
+  .tone-update {
+    color: var(--update);
+  }
+  .tone-dim {
+    color: var(--fg-dim);
+  }
+  /* The column menu's ⋮, a header's tool: as wide as the room a cell keeps at its end, so a
+     header's words end where its column's figures do (S12.20.2). */
+  .grid-tool.grid-hmenu {
+    width: var(--grid-menu-w);
   }
   .grid-hcell {
     position: relative;

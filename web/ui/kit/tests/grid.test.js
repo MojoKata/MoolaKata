@@ -1,7 +1,8 @@
 /// <reference lib="deno.ns" />
 // The data grid's parts that draw nothing (#680): where a key moves the active cell, and the
 // rows fetched a block at a time as they come into view.
-import { editKey, move, nextEditable } from '../grid/keys.js';
+import { along, editKey, move, nextEditable } from '../grid/keys.js';
+import { arrange, partOf } from '../grid/arrange.js';
 import { heldRows, PagedRows } from '../grid/source.js';
 import {
   headState,
@@ -115,6 +116,95 @@ Deno.test('Tab while editing reaches the next cell that can be edited, across ro
     ],
     [{ row: 0, col: 3 }, { row: 2, col: 1 }, { row: 0, col: 3 }, null, null, null],
   );
+});
+
+Deno.test('the rows frozen above and at the foot are rows of the keys, between header and rows', () => {
+  const framed = { rows: 3, cols: 2, page: 10, top: 2, foot: 1 };
+  const down = (/** @type {number} */ row) => move({ key: 'ArrowDown' }, { row, col: 1 }, framed);
+  const up = (/** @type {number} */ row) => move({ key: 'ArrowUp' }, { row, col: 1 }, framed);
+  equal(
+    [-1, -2, -3, 0, 1, 2, 3].map((r) => down(r)?.row),
+    [-2, -3, 0, 1, 2, 3, 3],
+  );
+  equal([3, 2, 0, -3, -2, -1].map((r) => up(r)?.row), [2, 1, -3, -2, -1, -1]);
+  // Ctrl+Home and Ctrl+End are the first and last rows; Page Up and Down keep to the rows.
+  equal(
+    [
+      move({ key: 'Home', ctrlKey: true }, { row: 3, col: 1 }, framed),
+      move({ key: 'End', ctrlKey: true }, { row: -2, col: 0 }, framed),
+      move({ key: 'PageUp' }, { row: 3, col: 0 }, framed),
+      move({ key: 'PageUp' }, { row: -3, col: 0 }, framed),
+      move({ key: 'PageDown' }, { row: -2, col: 0 }, framed),
+      move({ key: 'PageDown' }, { row: 3, col: 0 }, framed),
+    ],
+    [
+      { row: 0, col: 0 },
+      { row: 2, col: 1 },
+      { row: 0, col: 0 },
+      { row: -3, col: 0 },
+      { row: 2, col: 0 },
+      { row: 3, col: 0 },
+    ],
+  );
+});
+
+Deno.test("left and right go through a cell's tools, then on to the next cell's first", () => {
+  // Column 0: one tool before it, two after; column 1: none; column 2: one after.
+  const counts = [{ before: 1, after: 2 }, { before: 0, after: 0 }, { before: 0, after: 1 }];
+  const stops = (/** @type {number} */ _r, /** @type {number} */ c) => counts[c];
+  equal(
+    [
+      along({ row: 4, col: 0 }, 1, 3, stops),
+      along({ row: 4, col: 0, part: 2 }, 1, 3, stops),
+      along({ row: 4, col: 1 }, 1, 3, stops),
+      along({ row: 4, col: 2, part: 1 }, 1, 3, stops),
+      along({ row: 4, col: 1 }, -1, 3, stops),
+      along({ row: 4, col: 0, part: -1 }, -1, 3, stops),
+      along({ row: 4, col: 0 }, -1, 3, stops),
+      // A row of one cell (a group's header) goes only through its own.
+      along({ row: 4, col: 0, part: 2 }, 1, 3, stops, true),
+      along({ row: 4, col: 0, part: 1 }, 1, 3, stops, true),
+    ],
+    [
+      { row: 4, col: 0, part: 1 },
+      { row: 4, col: 1, part: 0 },
+      { row: 4, col: 2, part: 0 },
+      null,
+      { row: 4, col: 0, part: 2 },
+      null,
+      { row: 4, col: 0, part: -1 },
+      null,
+      { row: 4, col: 0, part: 2 },
+    ],
+  );
+});
+
+Deno.test('tools are laid out by place and order, the passive ones no stops', () => {
+  /** @type {import('../grid/arrange.js').Tool[]} */
+  const tools = [
+    { glyph: 'a' },
+    { glyph: 'menu', order: 100 },
+    { glyph: 'b', order: 200 },
+    { glyph: 'c', at: 'start', passive: true },
+    { glyph: 'd', at: 'start' },
+    { glyph: 'e', at: 'content' },
+    { glyph: 'f' },
+    { glyph: 'g', order: -1 },
+  ];
+  const names = (/** @type {any[]} */ l) => l.map((t) => t.glyph);
+  const words = arrange(tools, false), figures = arrange(tools, true);
+  equal(
+    [names(words.start), names(words.content), names(words.end)],
+    [['c', 'd'], ['e'], ['g', 'a', 'f', 'menu', 'b']],
+  );
+  // After a column of words' content come its own tools; before a column of figures, theirs.
+  equal([names(words.before), names(words.after)], [['d'], ['e', 'g', 'a', 'f', 'menu', 'b']]);
+  equal([names(figures.before), names(figures.after)], [['d', 'e'], ['g', 'a', 'f', 'menu', 'b']]);
+  equal(
+    [tools[4], tools[5], tools[1], tools[3]].map((t) => partOf(words, t)),
+    [-1, 1, 5, 0],
+  );
+  equal(partOf(figures, tools[5]), -1);
 });
 
 Deno.test('rows held whole are read as they are', () => {

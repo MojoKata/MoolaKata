@@ -33,7 +33,9 @@ import {
   Virtualizer,
 } from '@tanstack/virtual-core';
 import { html } from '../html.js';
-import { editKey, move, nextEditable } from './keys.js';
+import { along, editKey, move, nextEditable } from './keys.js';
+import { arrange } from './arrange.js';
+import { withTools } from './tools.js';
 import { columnMenu, Header, siblings } from './header.js';
 import { dragGhost, moveItem } from './order.js';
 import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.js';
@@ -48,8 +50,10 @@ import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.
  *   num?: boolean, sortable?: boolean, cell?: (row: R) => any, value?: (row: R) => any,
  *   spanRows?: boolean, spanColumns?: (row: R) => number, columns?: Column<R>[],
  *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
- *     error?: (row: R) => string | null } }} Column
+ *     error?: (row: R) => string | null },
+ *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[] }} Column
  */
+/** @typedef {import('./arrange.js').Tool} Tool */
 
 /** @typedef {{ id: string, desc: boolean }} SortBy */
 /**
@@ -97,6 +101,7 @@ function owned(given, set, start) {
  *   cells?: any[], onCells?: (c: any[]) => void, onMoveRow?: (from: number, to: number) => void,
  *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
  *   group?: (g: import('./source.js').Group) => any,
+ *   groupTools?: (g: import('./source.js').Group) => Tool[],
  *   height?: string }} p
  */
 export function Grid(p) {
@@ -117,9 +122,9 @@ export function Grid(p) {
   // The active cell and the cell being edited, each also kept in a ref the key handler reads:
   // keys pressed faster than the grid draws must see where the last one left the keyboard,
   // not where the last drawing did.
-  const [at, setAtState] = useState({ row: 0, col: 0 });
+  const [at, setAtState] = useState(/** @type {import('./keys.js').At} */ ({ row: 0, col: 0 }));
   const atRef = useRef(at);
-  const setAt = (/** @type {{ row: number, col: number }} */ v) => {
+  const setAt = (/** @type {import('./keys.js').At} */ v) => {
     atRef.current = v;
     setAtState(v);
   };
@@ -133,7 +138,7 @@ export function Grid(p) {
   };
   // The cell the focus goes to once drawn: kept here, not read from `at`, as an effect may run
   // late, after a later key has moved on.
-  const focusNext = useRef(/** @type {{ row: number, col: number } | null} */ (null));
+  const focusNext = useRef(/** @type {import('./keys.js').At | null} */ (null));
   // Where each opened row sits, learned as it opens: the rows' places for screen readers.
   const openAt = useRef(/** @type {Map<string, number>} */ (new Map()));
   const lastTicked = useRef(-1);
@@ -350,7 +355,9 @@ export function Grid(p) {
     const el = root.current?.querySelector(`[data-at="${uid}:${to.row}:${to.col}"]`);
     if (el instanceof HTMLElement) {
       focusNext.current = null;
-      el.focus({ preventScroll: true });
+      // A tool of the cell where the keyboard is at one; the cell where it is gone.
+      const tool = to.part ? el.querySelector(`[data-part="${to.part}"]`) : null;
+      (tool instanceof HTMLElement ? tool : el).focus({ preventScroll: true });
       showAcross(el, to.col);
     }
   });
@@ -371,12 +378,14 @@ export function Grid(p) {
     }
   });
 
-  /** @param {{ row: number, col: number }} to */
+  /** @param {import('./keys.js').At} to */
   const go = (to) => {
     setAt(to);
     focusNext.current = to;
-    if (to.row >= 0 && !auto) virtualizer.scrollToIndex(to.row, { align: 'auto' });
+    if (isData(to.row) && !auto) virtualizer.scrollToIndex(to.row, { align: 'auto' });
   };
+  /** A row of the source's: not the header (-1), nor a row frozen above (-2…) or at the foot. */
+  const isData = (/** @type {number} */ r) => r >= 0 && r < source.count;
   const keyOf = (/** @type {number} */ i) => {
     // A group's header row is no row of the caller's: never ticked, opened or edited.
     if (source.isGroup?.(i)) return null;
@@ -432,6 +441,19 @@ export function Grid(p) {
   };
   const menu = (/** @type {Event} */ e, /** @type {any} */ c) =>
     columnMenu(e, c, { table, shown, label: (x) => x.columnDef.header, move: moveColumn });
+  /**
+   * The column menu's ⋮: a header's tool like any (S12.20.15), shown while its header is
+   * pointed at or holds the keyboard, at its end after the caller's unless they say.
+   * @param {any} col @returns {Tool}
+   */
+  const menuTool = (col) => ({
+    text: '⋮',
+    label: `Menu of ${col.columnDef.header}`,
+    order: 100,
+    shown: 'hover',
+    cls: 'grid-hmenu',
+    onClick: (e) => menu(e, col),
+  });
   /**
    * A growing column's width as drawn, given to TanStack before a resize starts from it: its
    * own size is only the least it takes.
@@ -542,7 +564,36 @@ export function Grid(p) {
       return;
     }
     const arrowV = e.key === 'ArrowUp' || e.key === 'ArrowDown';
-    if (at.row >= 0 && e.altKey && arrowV) {
+    const head = at.row === -1;
+    // On a tool, Enter and Space press it: the one the keyboard is at, though the focus may
+    // not have reached it yet (keys quicker than the drawing).
+    if (at.part && (e.key === 'Enter' || e.key === ' ')) {
+      handled();
+      const tool = root.current?.querySelector(
+        `[data-at="${uid}:${at.row}:${at.col}"] [data-part="${at.part}"]`,
+      );
+      if (e.repeat || !(tool instanceof HTMLElement)) return;
+      // A focus still on its way to it is given first: arriving after the click, it would
+      // close a menu the tool opens.
+      focusNext.current = null;
+      tool.focus({ preventScroll: true });
+      tool.click();
+      return;
+    }
+    // Left and right go through a cell's tools on their way along the row (S12.20.15).
+    if (
+      (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.shiftKey &&
+      !e.ctrlKey && !e.metaKey
+    ) {
+      handled();
+      const to = along(at, e.key === 'ArrowLeft' ? -1 : 1, shown.length, stops, isGroupRow(at.row));
+      if (to) {
+        if (cells.length) setCells([]);
+        go(to);
+      }
+      return;
+    }
+    if (isData(at.row) && e.altKey && arrowV) {
       if (!drags) return;
       const to = at.row + (e.key === 'ArrowUp' ? -1 : 1);
       if (to < 0 || to >= source.count) return;
@@ -554,7 +605,7 @@ export function Grid(p) {
       setTimeout(() => go({ row: to, col }));
       return;
     }
-    if (at.row < 0 && e.altKey && e.key === 'ArrowDown') {
+    if (head && e.altKey && e.key === 'ArrowDown') {
       handled();
       const c = shown[at.col];
       // The menu opens under the header it is for, and gives the focus back to it on Escape;
@@ -570,46 +621,53 @@ export function Grid(p) {
       return;
     }
     const ctrl = e.ctrlKey || e.metaKey;
-    if (at.row < 0 && ctrl && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    if (head && ctrl && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       handled();
       const c = shown[at.col];
       if (c && !readonly) moveColumn(c.id, e.key === 'ArrowLeft' ? -1 : 1);
       return;
     }
-    if (e.shiftKey && p.onCells && at.row >= 0 && e.key.startsWith('Arrow')) {
+    if (e.shiftKey && p.onCells && isData(at.row) && e.key.startsWith('Arrow')) {
       // Shift and an arrow grow the range from where it started; the keyboard stays put.
       const last = cells[cells.length - 1];
       const fr = last ? heldRows.findIndex((r) => r.id === last.focusRowId) : at.row;
       const fc = last ? shown.findIndex((c) => c.id === last.focusColumnId) : at.col;
       const to = move(e, { row: fr, col: fc }, { rows: source.count, cols: shown.length, page: 1 });
-      if (to && to.row >= 0) handled(), rangeTo(to);
+      if (to && isData(to.row)) handled(), rangeTo(to);
       return;
     }
     if (ctrl && e.key === 'a' && p.onCells) return handled(), table.selectAllCells();
     const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / rowHeight) - 1);
     // ↓ from an opened row goes into its body; ↑ from the row after one, back to the body.
-    if (e.key === 'ArrowDown' && at.row >= 0 && !ctrl && isOpen(at.row)) {
+    if (e.key === 'ArrowDown' && isData(at.row) && !ctrl && isOpen(at.row)) {
       return handled(), go({ row: at.row, col: BODY });
     }
-    if (e.key === 'ArrowUp' && at.row > 0 && !ctrl && isOpen(at.row - 1)) {
+    if (e.key === 'ArrowUp' && isData(at.row) && at.row > 0 && !ctrl && isOpen(at.row - 1)) {
       return handled(), go({ row: at.row - 1, col: BODY });
     }
-    const to = move(e, at, { rows: source.count, cols: shown.length, page });
+    const to = move(e, at, {
+      rows: source.count,
+      cols: shown.length,
+      page,
+      top: topRows.length,
+      foot: footRows.length,
+    });
     if (to) {
       handled();
       if (cells.length) setCells([]);
       go(to);
       return;
     }
-    if (e.key === ' ' && ticks) {
+    if (e.key === ' ' && ticks && (head || isData(at.row))) {
       handled();
-      if (at.row < 0) p.onSelect?.(tickAll(selection, source.count));
+      if (head) p.onSelect?.(tickAll(selection, source.count));
       else tickRow(at.row, e.shiftKey);
       return;
     }
     if (e.key !== 'Enter' && e.key !== 'F2') return;
     const col = shown[at.col];
-    if (at.row < 0) {
+    if (!head && !isData(at.row)) return;
+    if (head) {
       if (e.key === 'F2' || !col?.getCanSort()) return;
       handled();
       col.getToggleSortingHandler()?.(e);
@@ -628,6 +686,59 @@ export function Grid(p) {
 
   const headRows = table.getHeaderGroups().length;
   const topRows = p.top ?? [], footRows = p.foot ?? [];
+  const isGroupRow = (/** @type {number} */ r) => isData(r) && !!source.isGroup?.(r);
+  /**
+   * The tools of a place, laid out: a column's header (the column menu's ⋮ among them), a
+   * group's header, a total's cell, a row's cell; null where it has none.
+   * @param {number} row @param {number} ci @returns {import('./arrange.js').Arranged | null}
+   */
+  const toolsAt = (row, ci) => {
+    const a = placeTools(row, ci);
+    return a && (a.start.length || a.content.length || a.end.length) ? a : null;
+  };
+  /** @param {number} row @param {number} ci @returns {import('./arrange.js').Arranged | null} */
+  const placeTools = (row, ci) => {
+    const col = shown[ci], c = byId.get(col?.id);
+    if (row === -1) {
+      if (!col || String(col.id).startsWith('__')) return null;
+      return arrange([...(c?.headTools ?? []), menuTool(col)], !!c?.num);
+    }
+    if (isGroupRow(row)) {
+      const g = source.groupAt?.(row);
+      return g && p.groupTools ? arrange(p.groupTools(g), false) : null;
+    }
+    const total = row < -1
+      ? topRows[-2 - row]
+      : row >= source.count
+      ? footRows[row - source.count]
+      : undefined;
+    if (total !== undefined) return c?.totalTools ? arrange(c.totalTools(total), !!c.num) : null;
+    const r = isData(row) ? source.row(row) : undefined;
+    return r !== undefined && c?.tools ? arrange(c.tools(r), !!c.num) : null;
+  };
+  /** How many tools the keys stop at before a cell, and after it. */
+  const stops = (/** @type {number} */ row, /** @type {number} */ ci) => {
+    const a = toolsAt(row, ci);
+    return { before: a?.before.length ?? 0, after: a?.after.length ?? 0 };
+  };
+  /** A place's content and its tools, the keyboard's part of them marked. */
+  const tooled = (
+    /** @type {any} */ content,
+    /** @type {number} */ row,
+    /** @type {number} */ ci,
+    /** @type {import('./arrange.js').Arranged | null} */ a,
+    quiet = false,
+  ) =>
+    withTools(content, a, !!byId.get(shown[ci]?.id)?.num && !isGroupRow(row), {
+      active: at.row === row && at.col === ci ? at.part ?? 0 : null,
+      pick: (part) => {
+        const cur = atRef.current;
+        if (cur.row !== row || cur.col !== ci || (cur.part ?? 0) !== part) {
+          setAt({ row, col: ci, part });
+        }
+      },
+      quiet,
+    });
   const openedBefore = (/** @type {number} */ i) => {
     let n = 0;
     for (const k of opened) if ((openAt.current.get(k) ?? Infinity) < i) n++;
@@ -638,10 +749,12 @@ export function Grid(p) {
   /** @param {number} r @param {number} c */
   const cellProps = (r, c) => ({
     'data-at': `${uid}:${r}:${c}`,
-    tabIndex: at.row === r && at.col === c ? 0 : -1,
+    tabIndex: at.row === r && at.col === c && !at.part ? 0 : -1,
     'aria-colindex': c === BODY ? 1 : c + 1,
     onFocus: (/** @type {FocusEvent} */ e) => {
-      if (e.target === e.currentTarget && (at.row !== r || at.col !== c)) setAt({ row: r, col: c });
+      if (e.target === e.currentTarget && (at.row !== r || at.col !== c || at.part)) {
+        setAt({ row: r, col: c });
+      }
     },
   });
 
@@ -704,15 +817,23 @@ export function Grid(p) {
     `;
   };
 
-  /** A frozen row (a total, at the top or the foot): drawn like any row, never edited. */
-  const frozenRow = (/** @type {R} */ r, /** @type {number} */ index) =>
+  /**
+   * A frozen row (a total, at the top or the foot): drawn like any row, never edited; the
+   * keyboard's as any row (`row`: -2… above, after the rows at the foot), for its tools.
+   */
+  const frozenRow = (/** @type {R} */ r, /** @type {number} */ index, /** @type {number} */ row) =>
     html`
       <div class="grid-row grid-frozen" role="row" aria-rowindex=${index}>
         ${shown.map((col, ci) => {
           const c = byId.get(col.id);
+          const a = toolsAt(row, ci);
+          const own = col.id === TICK || col.id === DRAG;
           return html`
-            <div class=${`grid-cell${edge(col)}${c?.num ? ' num' : ''}`} role="gridcell"
-              aria-colindex=${ci + 1} style=${sticky(col)}>${c?.cell ? c.cell(r) : null}</div>
+            <div class=${`grid-cell${edge(col)}${c?.num ? ' num' : ''}${a ? ' tooled' : ''}`}
+              role="gridcell" ...${cellProps(row, ci)} style=${sticky(col)}
+              onClick=${() => go({ row, col: ci })}>${own
+                ? null
+                : tooled(c?.cell ? c.cell(r) : null, row, ci, a)}</div>
           `;
         })}
       </div>
@@ -738,7 +859,12 @@ export function Grid(p) {
         }}>
         <div class="grid-row grid-grouprow" role="row" aria-rowindex=${idx}>
           <div class="grid-groupcell" role="gridcell" aria-colspan=${shown.length}
-            ...${cellProps(it.index, col)} aria-colindex="1">${groupLabel(g)}</div>
+            ...${cellProps(it.index, col)} aria-colindex="1">${tooled(
+              groupLabel(g),
+              it.index,
+              col,
+              toolsAt(it.index, col),
+            )}</div>
         </div>
       </div>
     `;
@@ -784,7 +910,9 @@ export function Grid(p) {
             drawnAt=${drawnAt} dragged=${dragCol} dragging=${setDragCol}
             readonly=${readonly}
             leafProps=${(/** @type {number} */ c) => cellProps(-1, c)} move=${moveColumn}
-            menu=${menu} label=${(/** @type {any} */ c) => c.columnDef.header}
+            label=${(/** @type {any} */ c) => c.columnDef.header}
+            tooled=${(/** @type {any} */ content, /** @type {number} */ ci) =>
+              tooled(content, -1, ci, toolsAt(-1, ci))}
             lead=${(/** @type {any} */ c) =>
               c.id === TICK
                 ? html`
@@ -798,7 +926,7 @@ export function Grid(p) {
                     }} />
                 `
                 : null} />
-          ${topRows.map((r, k) => frozenRow(r, headRows + k + 1))}
+          ${topRows.map((r, k) => frozenRow(r, headRows + k + 1, -2 - k))}
           ${stuck
             ? html`
               <div class="grid-stuck" aria-hidden="true" style=${{ height: `${stuck.h}px` }}>
@@ -807,7 +935,14 @@ export function Grid(p) {
                   height: `${stuck.h}px`,
                   transform: `translateY(${stuck.y}px)`,
                 }}>
-                  <div class="grid-groupcell">${groupLabel(stuck.g)}</div>
+                  <div class="grid-groupcell">${// A copy over the header scrolled under it: its tools pressed by pointer.
+                  tooled(
+                    groupLabel(stuck.g),
+                    stuck.g.header,
+                    0,
+                    toolsAt(stuck.g.header, 0),
+                    true,
+                  )}</div>
                 </div>
               </div>
             `
@@ -894,6 +1029,7 @@ export function Grid(p) {
               const tcell = trow && p.onCells ? trow.getVisibleCellsByColumnId()[col.id] : null;
               const sel = tcell?.getIsSelected() ? tcell.getSelectionEdges() : null;
               const err = c?.edit?.error && r !== undefined ? c.edit.error(r) : null;
+              const a = ed || col.id === TICK || col.id === DRAG ? null : toolsAt(it.index, ci);
               const cls = [
                 'grid-cell' + edge(col),
                 col.id === firstData() && 'lead',
@@ -907,6 +1043,7 @@ export function Grid(p) {
                 sel?.left && 'sl',
                 sel?.right && 'sr',
                 err && 'bad',
+                a && 'tooled',
               ].filter(Boolean).join(' ');
               return html`
                 <div class=${cls} role="gridcell" ...${cellProps(it.index, ci)} style=${style}
@@ -958,8 +1095,8 @@ export function Grid(p) {
                       // A merged cell's label stays at the top of what shows of it.
                       ? html`<span class="grid-spanlabel">${c.cell(r)}</span>`
                       : c?.cell
-                      ? c.cell(r)
-                      : null}
+                      ? tooled(c.cell(r), it.index, ci, a)
+                      : tooled(null, it.index, ci, a)}
                   `}
                 </div>
               `;
@@ -998,7 +1135,11 @@ export function Grid(p) {
         </div>
         ${footRows.length
           ? html`<div class="grid-foot" role="rowgroup" style=${{ minWidth: `${minWidth}px` }}>
-              ${footRows.map((r, k) => frozenRow(r, rowCount - footRows.length + k + 1))}
+              ${
+            footRows.map((r, k) =>
+              frozenRow(r, rowCount - footRows.length + k + 1, source.count + k)
+            )
+          }
             </div>`
           : null}
       </div>

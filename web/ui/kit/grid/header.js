@@ -1,6 +1,7 @@
 // A data grid's header (#680): a row per level of grouped columns, the leaves on the last; a
 // click or Enter sorts, the edge drags to a new width, the label drags along its group to a new
-// place, and the ⋮ button (or Alt+↓) opens the column's menu: sort, pin, hide, show, move.
+// place, and the ⋮ (a tool, S12.20.15, or Alt+↓) opens the column's menu: sort, pin, hide, show,
+// move. The header's tools are drawn by the grid (`tooled`), the ⋮ among them.
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { openMenu } from '../menu.js';
@@ -63,10 +64,10 @@ export function columnMenu(e, column, o) {
 /**
  * @param {{ table: any, shown: any[], label: (c: any) => string, sticky: (c: any) => any,
  *   leafProps: (c: number) => any, at: { row: number, col: number },
- *   move: (id: string, to: number) => void, menu: (e: Event, c: any) => void,
+ *   move: (id: string, to: number) => void,
  *   lead: (c: any) => any, edge: (c: any) => string, readonly: boolean,
  *   drawnAt: (c: any, width: number) => void, dragged: string | null,
- *   dragging: (id: string | null) => void }} p
+ *   dragging: (id: string | null) => void, tooled: (content: any, col: number) => any }} p
  */
 export function Header(p) {
   const { table, shown } = p;
@@ -85,7 +86,7 @@ export function Header(p) {
   const down = (e, column) => {
     if (p.readonly || e.button !== 0 || String(column.id).startsWith('__')) return;
     const t = /** @type {Element} */ (e.target);
-    if (t.closest('.grid-resize, .grid-hmenu')) return;
+    if (t.closest('.grid-resize, .grid-tool')) return;
     drag.current = { id: column.id, x: e.clientX, on: false };
     /** @type {Element} */ (e.currentTarget).setPointerCapture?.(e.pointerId);
   };
@@ -187,20 +188,17 @@ export function Header(p) {
                 onPointerDown=${(/** @type {PointerEvent} */ e) => down(e, c)}
                 onPointerMove=${(/** @type {PointerEvent} */ e) => moved(e, c)}
                 onPointerUp=${(/** @type {PointerEvent} */ e) => up(e, c)}>
-                ${own ? p.lead(c) : html`
-                  <span class="grid-hlabel">${c.columnDef.header}</span>
-                  ${s
-                    ? html`<span class="grid-sort" aria-hidden="true">${
-                      s === 'asc' ? '▲' : '▼'
-                    }</span>`
-                    : null}
-                  <button type="button" class="grid-hmenu" tabindex="-1"
-                    aria-label=${`Menu of ${c.columnDef.header}`}
-                    onClick=${(/** @type {Event} */ e) => {
-                      e.stopPropagation();
-                      p.menu(e, c);
-                    }}>⋮</button>
-                `}
+                ${own ? p.lead(c) : p.tooled(
+                  html`
+                    <span class="grid-hlabel">${c.columnDef.header}</span>
+                    ${s
+                      ? html`<span class="grid-sort" aria-hidden="true">${
+                        s === 'asc' ? '▲' : '▼'
+                      }</span>`
+                      : null}
+                  `,
+                  first,
+                )}
                 ${c.getCanResize() && !own && !p.readonly
                   ? html`
                     <span class=${`grid-resize${c.getIsResizing() ? ' on' : ''}`} aria-hidden="true"

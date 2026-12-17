@@ -822,3 +822,192 @@ def test_a_cells_calendar_goes_above_it_with_no_room_below_and_follows_a_scroll(
     page.evaluate("() => window.scrollBy(0, 400)")
     eventually(against_field)
     eventually(lambda: _unclipped(cal))
+
+
+# G10's rows: Card ••9087's header (0), its rows Summit Pharmacy (1, reconciled), Cedar Market
+# (2), Global Fuel (3, a favourite), Harbor Hardware (4, over $200); Checking's header (5) …;
+# 17 rows in all, the Planned row frozen above (-2) and the Total at the foot (17). Its columns:
+# Payee, Amount, Actions.
+PAYEE, AMT, ACTIONS = 0, 1, 2
+
+
+def _x(loc):
+    box = loc.bounding_box()
+    return box["x"], box["x"] + box["width"]
+
+
+def test_tools_sit_at_a_places_start_its_end_and_beside_its_content(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    payee_head = cell(page, "tools", -1, PAYEE)
+    label = payee_head.locator(".grid-hlabel")
+    # A passive tool at the header's start; the caller's Copy before the ⋮, and Favourites first
+    # (ordered after it) last.
+    assert _x(payee_head.get_by_role("img", name="Who was paid"))[1] <= _x(label)[0]
+    ends = [
+        _x(payee_head.get_by_role("button", name=n))[0]
+        for n in ["Copy the payees", "Menu of Payee", "Favourites first"]
+    ]
+    assert ends == sorted(ends) and ends[0] > _x(label)[1]
+    # Beside a column of figures' content, before them; the header's words end where they do.
+    amount_head = cell(page, "tools", -1, AMT)
+    assert (
+        _x(amount_head.get_by_role("img", name="In US dollars"))[1]
+        <= _x(amount_head.locator(".grid-hlabel"))[0]
+    )
+    over = cell(page, "tools", 4, AMT)
+    figures = over.locator(".grid-text")
+    assert _x(over.get_by_role("img", name="Over $200"))[1] <= _x(figures)[0]
+    # A row without a tool there keeps its figures where the others end.
+    plain = cell(page, "tools", 2, AMT).evaluate(
+        "(c) => { const r = document.createRange(); r.selectNodeContents(c);"
+        " return r.getBoundingClientRect().right; }"
+    )
+    assert abs(_x(figures)[1] - plain) <= 1
+    # After the words, in a column of words.
+    payee = cell(page, "tools", 1, PAYEE)
+    assert (
+        _x(payee.get_by_role("button", name="Open Summit Pharmacy"))[0]
+        >= _x(payee.locator(".grid-text"))[1]
+    )
+    # A favourite's passive star at its start; the row's actions, Remind me at the start.
+    fav = cell(page, "tools", 3, PAYEE)
+    assert _x(fav.get_by_role("img", name="A favourite"))[1] <= _x(fav.locator(".grid-text"))[0]
+    acts = cell(page, "tools", 2, ACTIONS)
+    xs = [
+        _x(acts.get_by_role("button", name=n))[0] for n in ["Remind me", "Edit", "Copy", "Delete"]
+    ]
+    assert xs == sorted(xs)
+    # A group's header and the frozen rows have theirs.
+    group = cell(page, "tools", 0, 0)
+    expect(group.get_by_role("img", name="An account")).to_be_visible()
+    expect(group.get_by_role("button", name="Add to Card ••9087")).to_be_visible()
+    total = cell(page, "tools", 17, AMT)
+    assert (
+        _x(total.get_by_role("button", name="Count again"))[1]
+        <= _x(total.get_by_role("img", name="The sum of the rows"))[0]
+    )
+    expect(cell(page, "tools", -2, AMT).get_by_role("button", name="Count again")).to_be_visible()
+
+
+def test_a_tool_shown_on_hover_waits_for_its_row_and_one_off_says_why(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    copy = cell(page, "tools", 2, ACTIONS).get_by_role("button", name="Copy")
+    expect(copy).to_have_css("opacity", "0")
+    cell(page, "tools", 2, PAYEE).hover()
+    expect(copy).to_have_css("opacity", "1")
+    # The group's Sync, and the ⋮, the same.
+    sync = cell(page, "tools", 0, 0).get_by_role("button", name="Sync")
+    expect(sync).to_have_css("opacity", "0")
+    cell(page, "tools", 0, 0).hover()
+    expect(sync).to_have_css("opacity", "1")
+    # Off on a reconciled row: its tooltip says why, and pressing it does nothing.
+    off = cell(page, "tools", 1, ACTIONS).get_by_role("button", name="Delete")
+    expect(off).to_have_attribute("aria-disabled", "true")
+    expect(off).to_have_attribute("data-tip", "Reconciled: it stays")
+    off.click(force=True)
+    expect(off).to_be_focused()
+    expect(report(page, "tools")).to_have_text("nothing yet")
+    # A passive tool is never a button, nor focusable.
+    expect(cell(page, "tools", 3, PAYEE).locator(".grid-tool.passive")).to_have_attribute(
+        "role", "img"
+    )
+    assert cell(page, "tools", 3, PAYEE).locator(".grid-tool.passive[tabindex]").count() == 0
+
+
+def test_left_and_right_go_through_a_rows_tools_and_enter_or_space_presses_one(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    cell(page, "tools", 2, PAYEE).click()
+
+    def at(loc):
+        expect(loc).to_be_focused()
+        assert grid(page, "tools").locator("[tabindex='0']").count() == 1
+
+    payee, amount, acts = (cell(page, "tools", 2, c) for c in (PAYEE, AMT, ACTIONS))
+    for key, where in [
+        ("ArrowRight", payee.get_by_role("button", name="Open Cedar Market")),
+        ("ArrowRight", amount),
+        ("ArrowRight", acts.get_by_role("button", name="Remind me")),
+        ("ArrowRight", acts),
+        ("ArrowRight", acts.get_by_role("button", name="Edit")),
+        ("ArrowRight", acts.get_by_role("button", name="Copy")),
+        ("ArrowRight", acts.get_by_role("button", name="Delete")),
+        ("ArrowRight", acts.get_by_role("button", name="Delete")),
+        ("ArrowLeft", acts.get_by_role("button", name="Copy")),
+    ]:
+        page.keyboard.press(key)
+        at(where)
+    # Shown while it has the keyboard, though the row isn't pointed at.
+    page.mouse.move(0, 0)
+    expect(acts.get_by_role("button", name="Copy")).to_have_css("opacity", "1")
+    page.keyboard.press(" ")
+    expect(report(page, "tools")).to_contain_text('"tool":"copy","of":"k5"')
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    expect(report(page, "tools")).to_contain_text('"tool":"edit","of":"k5"')
+    # Up and down go cell to cell, from a tool too.
+    page.keyboard.press("ArrowDown")
+    at(cell(page, "tools", 3, ACTIONS))
+    # A passive tool is no stop: left from a favourite's words stays there.
+    cell(page, "tools", 3, PAYEE).click()
+    page.keyboard.press("ArrowLeft")
+    at(cell(page, "tools", 3, PAYEE))
+
+
+def test_a_header_a_groups_header_and_the_frozen_rows_tools_are_reached_too(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    cell(page, "tools", 1, PAYEE).click()
+    # Up from the first row: the group's header, the row frozen above, the header.
+    for row in (0, -2, -1):
+        page.keyboard.press("ArrowUp")
+        expect(cell(page, "tools", row, PAYEE)).to_be_focused()
+    head = cell(page, "tools", -1, PAYEE)
+    for name in ["Copy the payees", "Menu of Payee", "Favourites first"]:
+        page.keyboard.press("ArrowRight")
+        expect(head.get_by_role("button", name=name)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(cell(page, "tools", -1, AMT)).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("menuitem", name="Pin to Start")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(head.get_by_role("button", name="Menu of Payee")).to_be_focused()
+    # A group's header: its one cell's tools, left and right going no further.
+    cell(page, "tools", 0, 0).click()
+    group = cell(page, "tools", 0, 0)
+    for name in ["Add to Card ••9087", "Sync", "Sync"]:
+        page.keyboard.press("ArrowRight")
+        expect(group.get_by_role("button", name=name)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(report(page, "tools")).to_contain_text('"tool":"sync","of":"Card ••9087"')
+    # The foot: below the last row, its tools along it.
+    page.keyboard.press("Control+End")
+    page.keyboard.press("ArrowDown")
+    total = cell(page, "tools", 17, ACTIONS)
+    expect(total).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(cell(page, "tools", 17, AMT)).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(cell(page, "tools", 17, AMT).get_by_role("button", name="Count again")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(report(page, "tools")).to_contain_text('"tool":"count","of":"total"')
+
+
+def test_a_tools_click_is_its_own_and_takes_the_keyboard_to_it(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    head = cell(page, "tools", -1, PAYEE)
+    head.get_by_role("button", name="Favourites first").click()
+    expect(report(page, "tools")).to_contain_text('"tool":"star","of":"payees"')
+    expect(head).not_to_have_attribute("aria-sort", re.compile("."))
+    tool = cell(page, "tools", 4, ACTIONS).get_by_role("button", name="Edit")
+    tool.click()
+    expect(report(page, "tools")).to_contain_text('"tool":"edit","of":"k11"')
+    expect(tool).to_have_attribute("tabindex", "0")
+    assert grid(page, "tools").locator("[tabindex='0']").count() == 1
+    page.keyboard.press("ArrowRight")
+    expect(cell(page, "tools", 4, ACTIONS).get_by_role("button", name="Copy")).to_be_focused()

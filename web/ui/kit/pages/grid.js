@@ -303,6 +303,17 @@ const EDITABLE = Array.from({ length: 12 }, (_, i) => ({
   reviewed: i % 2 === 0,
 }));
 
+/** Rows with tools in every place: a few accounts' transactions under their headers. */
+const TOOLED = Array.from({ length: 14 }, (_, i) => ({
+  id: `k${i}`,
+  account: ['Checking ••1120', 'Savings ••5512', 'Card ••9087'][i % 3],
+  payee: `${WORDS[i % 8]} ${['Market', 'Hardware', 'Pharmacy', 'Fuel', 'Books'][i % 5]}`,
+  amount: -(i * 23.5 + 8.25),
+  favourite: i % 4 === 0,
+  receipt: i % 3 === 1,
+  reconciled: i % 5 === 2,
+})).sort((a, b) => a.account.localeCompare(b.account));
+
 const PLAN = [
   'Housing',
   'Groceries',
@@ -543,6 +554,85 @@ export default function GridPage() {
     ),
   ], []);
 
+  // Tools in every place, each alignment and option; a click is reported.
+  const [toolLine, setToolLine] = useState('nothing yet');
+  const byAccount = useMemo(
+    () => groupedRows(TOOLED, (/** @type {any} */ t) => t.account),
+    [],
+  );
+  const said = (/** @type {string} */ tool, /** @type {string} */ of) => () =>
+    setToolLine(show({ tool, of }));
+  const toolColumns = useMemo(() => [
+    {
+      id: 'payee',
+      header: 'Payee',
+      width: 240,
+      grow: true,
+      cell: (/** @type {any} */ t) => t.payee,
+      headTools: [
+        { at: 'start', glyph: 'info', passive: true, tip: 'Who was paid' },
+        { glyph: 'copy', tip: 'Copy the payees', onClick: said('copy', 'payees') },
+        { glyph: 'star', tip: 'Favourites first', order: 200, onClick: said('star', 'payees') },
+      ],
+      tools: (/** @type {any} */ t) => [
+        ...(t.favourite
+          ? [{ at: 'start', glyph: 'star', passive: true, cls: 'tone-ask', tip: 'A favourite' }]
+          : []),
+        { at: 'content', glyph: 'external', tip: `Open ${t.payee}`, onClick: said('open', t.id) },
+        ...(t.receipt
+          ? [{ at: 'content', glyph: 'clip', passive: true, tip: 'Receipt attached' }]
+          : []),
+      ],
+      totalTools: () => [{ at: 'content', glyph: 'info', passive: true, tip: 'Every account' }],
+    },
+    {
+      id: 'amount',
+      header: 'Amount',
+      width: 150,
+      num: true,
+      cell: (/** @type {any} */ t) => amt(t.amount, true),
+      value: (/** @type {any} */ t) => t.amount,
+      headTools: [{ at: 'content', glyph: 'info', passive: true, tip: 'In US dollars' }],
+      tools: (/** @type {any} */ t) =>
+        t.amount < -200
+          ? [{ at: 'content', glyph: 'alert', passive: true, cls: 'tone-deny', tip: 'Over $200' }]
+          : [],
+      totalTools: (/** @type {any} */ t) => [
+        { at: 'start', glyph: 'refresh', tip: 'Count again', onClick: said('count', t.id) },
+        { at: 'content', glyph: 'info', passive: true, tip: 'The sum of the rows' },
+      ],
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      width: 150,
+      sortable: false,
+      tools: (/** @type {any} */ t) => [
+        { glyph: 'pencil', tip: 'Edit', onClick: said('edit', t.id) },
+        { glyph: 'copy', tip: 'Copy', shown: 'hover', onClick: said('copy', t.id) },
+        {
+          glyph: 'x',
+          tip: 'Delete',
+          disabled: t.reconciled,
+          why: 'Reconciled: it stays',
+          onClick: said('delete', t.id),
+        },
+        {
+          at: 'start',
+          glyph: 'bell',
+          tip: 'Remind me',
+          cls: 'kit-remind',
+          onClick: said('remind', t.id),
+        },
+      ],
+    },
+  ], []);
+  const tooledTotal = useMemo(() => ({
+    id: 'total',
+    payee: 'Total',
+    amount: TOOLED.reduce((n, t) => n + t.amount, 0),
+  }), []);
+
   // 5–7. The states.
   const empty = useMemo(() => heldRows([]), []);
   const [failing] = useState(() => {
@@ -753,38 +843,61 @@ export default function GridPage() {
                       onLayout=${setEditLayout} />
                   </div>
                   </${Demo}>
-                  <${Demo} id="empty" title="Nothing in it">
-                    <div class="grid-demo tiny">
-                      <${Grid} label="Watchlist" source=${empty} rowKey=${(/** @type {any} */ r) =>
-                        r.id}
-                        empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
-                          0,
-                          3,
-                        )} />
+                  <${Demo} id="tools" title="Tools in every place" report=${toolLine}
+                    note="Tools at a cell's start, its end and beside its content (after the words, before the figures); in headers, beside the column menu (one ordered after it); in a group's header; in the frozen rows above and below. Passive ones only show, with a tooltip; Copy shows on its row's hover; Delete is off on a reconciled row; Remind me wears the page's own class. Left and right go through them; Enter or Space presses one.">
+                    <div class="grid-demo">
+                      <${Grid} label="Transactions with tools" source=${byAccount}
+                        rowHeight=${40}
+                        rowKey=${(/** @type {any} */ t) => t.id ?? t.key} columns=${toolColumns}
+                        top=${[{ id: 'planned', payee: 'Planned', amount: -1500 }]}
+                        foot=${[tooledTotal]}
+                        group=${(/** @type {any} */ g) =>
+                          html`${g.key} <span class="dim">· ${g.rows.length} transactions</span>`}
+                        groupTools=${(/** @type {any} */ g) => [
+                          { at: 'start', glyph: 'wallet', passive: true, tip: 'An account' },
+                          { glyph: 'plus', tip: `Add to ${g.key}`, onClick: said('add', g.key) },
+                          {
+                            glyph: 'sync',
+                            tip: 'Sync',
+                            shown: 'hover',
+                            onClick: said('sync', g.key),
+                          },
+                        ]} />
                     </div>
                     </${Demo}>
-                    <${Demo} id="failed" title="Rows that didn't load"
-                      note="The first request fails; Try Again asks once more.">
+                    <${Demo} id="empty" title="Nothing in it">
                       <div class="grid-demo tiny">
-                        <${Grid} label="Transactions that failed" source=${failing}
-                          rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(
+                        <${Grid} label="Watchlist" source=${empty} rowKey=${(
+                          /** @type {any} */ r,
+                        ) => r.id}
+                          empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
                             0,
                             3,
                           )} />
                       </div>
                       </${Demo}>
-                      <${Demo} id="read" title="Read, with a refused value"
-                        note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                      <${Demo} id="failed" title="Rows that didn't load"
+                        note="The first request fails; Try Again asks once more.">
                         <div class="grid-demo tiny">
-                          <${Grid} label="Transactions shared to read" source=${few}
-                            readonly=${true}
-                            rowKey=${(/** @type {any} */ t) => t.id}
-                            columns=${[
-                              ...tcolumns.slice(0, 3),
-                              { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
-                            ]} />
+                          <${Grid} label="Transactions that failed" source=${failing}
+                            rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(
+                              0,
+                              3,
+                            )} />
                         </div>
                         </${Demo}>
-                        </${Page}>
+                        <${Demo} id="read" title="Read, with a refused value"
+                          note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                          <div class="grid-demo tiny">
+                            <${Grid} label="Transactions shared to read" source=${few}
+                              readonly=${true}
+                              rowKey=${(/** @type {any} */ t) => t.id}
+                              columns=${[
+                                ...tcolumns.slice(0, 3),
+                                { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
+                              ]} />
+                          </div>
+                          </${Demo}>
+                          </${Page}>
   `;
 }
