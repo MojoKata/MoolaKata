@@ -205,18 +205,26 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .dg-t > thead > tr > th[data-act] { cursor: pointer; }
 .dg-t > thead > tr > th[aria-sort='ascending'], .dg-t > thead > tr > th[aria-sort='descending'] { color: var(--fg); }
 .dg-t > thead > tr > th:focus-visible, .dg-t > tbody > tr > td:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
-.dg-hc { display: flex; align-items: center; gap: 4px; padding: 0 8px; height: 36px; }
+/* A header's ⋮ sits 3px from its end; its words, and a cell's, end as far in again as the ⋮ and
+   the gap before it, so a number's header lines up with the figures under it (S12.20.4). */
+.dg { --dg-inset-r: calc(3px + 18px + 4px); }
+.dg-hc { display: flex; align-items: center; gap: 4px; padding: 0 3px 0 8px; height: 36px; }
+.dg-hc > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dg-t > thead > tr > th.num .dg-hc { justify-content: flex-end; }
 /* The menu's ⋮ is after the header's words, a number's too (S12.20.4). */
-.dg-t > thead > tr > th.num .dg-menu { margin-left: 2px; }
+.dg-t > thead > tr > th.num .dg-menu { margin-left: 0; }
 .dg-sort { color: var(--accent); font-size: 9px; }
 .dg-menu svg.i { width: 14px; height: 14px; display: block; }
-.dg-menu { margin-left: auto; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; font: inherit; line-height: 1.4; opacity: 0; }
+.dg-menu { flex: none; width: 18px; margin-left: auto; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; font: inherit; line-height: 1.4; opacity: 0; }
 .dg-menu:hover { background: var(--bg-4); color: var(--fg); }
 .dg-t > thead > tr > th:hover .dg-menu, .dg-t > thead > tr > th:focus .dg-menu, .dg-menu:focus, .dg-menu[aria-expanded='true'] { opacity: 1; }
-.dg-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; }
+/* The resize edge sits on the line between two columns: 2px into the column it sizes, the rest
+   over the next one's start (drawn in the next header, which is drawn over this one); a last
+   column's stays inside it. */
+.dg-resize { position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; width: 6px; cursor: col-resize; touch-action: none; }
+.dg-resize.at-start { left: -2px; right: auto; }
 .dg-resize:hover, .dg-resize.on { background: var(--accent); opacity: .6; }
-.dg-t > tbody > tr > td, .dg-t > tfoot > tr > td { padding: 6px 8px; height: 44px; white-space: nowrap; border-bottom: 1px solid var(--border); vertical-align: middle; background: var(--bg-2); }
+.dg-t > tbody > tr > td, .dg-t > tfoot > tr > td { padding: 6px var(--dg-inset-r) 6px 8px; height: 44px; white-space: nowrap; border-bottom: 1px solid var(--border); vertical-align: middle; background: var(--bg-2); }
 .dg-t > tbody > tr:hover > td { background: var(--bg-3); }
 .dg-t > tbody > tr.ticked > td { background: color-mix(in srgb, var(--accent) 10%, var(--bg-2)); }
 .dg-t > tbody > tr:last-child > td { border-bottom: 0; }
@@ -1756,7 +1764,7 @@ function gridHead(key, g, c, first) {
   const s = g.sort && g.sort[0] === c.id ? g.sort[1] : null;
   const w = g.w[c.id] ? ` style="width:${g.w[c.id]}px;min-width:${g.w[c.id]}px"` : '';
   const sorts = c.v ? ` data-act="gsort" data-k="${key}" data-v="${c.id}" aria-sort="${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : 'none'}"` : '';
-  return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div><span class="dg-resize" data-act="gresize" aria-hidden="true"></span></th>`;
+  return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div></th>`;
 }
 // o: { key, cols, rows, id (a row's key), name (a row's name, for its tick box and ▸), sort (the
 // first sort), total (the list's whole, rows not fetched included), loading (rows not fetched
@@ -1781,7 +1789,11 @@ function dgrid(o) {
   const edgeE = endPins.some((c) => !c.fixed) ? endPins[0].id : null;
   const pinCls = (c) => (gridPin(g, c) ? ' pin' : '') + (c.id === edgeS ? ' pin-edge-s' : '') + (c.id === edgeE ? ' pin-edge-e' : '');
   const firstHead = cols.find((c) => !c.tick && !c.fixed);
-  const head = cols.map((c) => gridHead(o.key, g, c, c === firstHead).replace(/class="([^"]*)"/, (m, k) => `class="${k}${c.id === edgeS ? ' pin-edge-s' : ''}${c.id === edgeE ? ' pin-edge-e' : ''}"`)).join('');
+  // Each column's resize edge is drawn at the start of the next header, over the line between
+  // them; the last column's at its own end.
+  const grip = (c, cls = '') => (c.tick || c.fixed ? '' : `<span class="dg-resize${cls}" data-act="gresize" data-col="${c.id}" aria-hidden="true"></span>`);
+  const head = cols.map((c, i) => gridHead(o.key, g, c, c === firstHead).replace(/class="([^"]*)"/, (m, k) => `class="${k}${c.id === edgeS ? ' pin-edge-s' : ''}${c.id === edgeE ? ' pin-edge-e' : ''}"`)
+    .replace(/<\/th>$/, `${i > 0 ? grip(cols[i - 1], ' at-start') : ''}${i === cols.length - 1 ? grip(c) : ''}</th>`)).join('');
   const tr = (r) => {
     const id = String(o.id(r)), body = o.body ? o.body(r) : null, open = body && g.open.has(id), ticked = gridTicked(g, id);
     const name = o.name ? o.name(r) : id;
@@ -1923,7 +1935,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.classList?.contains('dg-resize')) return;
   e.preventDefault();
-  const th = e.target.closest('th'), g = gridOf(th.closest('.dg').dataset.k), x0 = e.clientX, w0 = th.offsetWidth;
+  const th = e.target.closest('tr').querySelector(`th[data-col="${e.target.dataset.col}"]`), g = gridOf(th.closest('.dg').dataset.k), x0 = e.clientX, w0 = th.offsetWidth;
   e.target.classList.add('on');
   const move = (m) => { const w = Math.max(48, Math.round(w0 + m.clientX - x0)); g.w[th.dataset.col] = w; th.style.width = th.style.minWidth = w + 'px'; };
   const up = () => { e.target.classList.remove('on'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); gridLayout(); };

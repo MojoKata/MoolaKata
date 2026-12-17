@@ -628,3 +628,27 @@ def test_a_groups_kept_header_is_flush_under_the_grids_from_the_first_pixel(page
     for px in (1, 4, 12, 30):
         scroll.evaluate(f"s => s.scrollTop = {px}")
         eventually(lambda: stuck(page).count() == 1 and abs(top(stuck(page)) - bottom(head)) <= 1.5)
+
+
+def test_a_headers_edges_menu_and_words_sit_where_they_line_up(page, kit):
+    open_page(page, kit, "grid")
+    head = cell(page, "held", -1, QUANTITY)
+    hbox = head.bounding_box()
+    # The resize edge: over the line between this column and the next, 2px into this one.
+    grip = head.locator(".grid-resize").bounding_box()
+    assert abs(grip["x"] - (hbox["x"] + hbox["width"] - 2)) <= 1
+    # The ⋮: 3px from the header's end.
+    menu = head.locator(".grid-hmenu").bounding_box()
+    assert abs((hbox["x"] + hbox["width"]) - (menu["x"] + menu["width"]) - 3) <= 1
+    # A number's header words end where the figures under them end.
+    words = head.locator(".grid-hlabel").bounding_box()
+    figures = cell(page, "held", 0, QUANTITY).evaluate(
+        "c => { const r = document.createRange(); r.selectNodeContents(c);"
+        " return r.getBoundingClientRect().right; }"
+    )
+    assert abs((words["x"] + words["width"]) - figures) <= 1
+    # The last column's edge stays inside it.
+    last = cell(page, "held", -1, HELD)
+    lbox = last.bounding_box()
+    lgrip = last.locator(".grid-resize").bounding_box()
+    assert lgrip["x"] + lgrip["width"] <= lbox["x"] + lbox["width"] + 0.5

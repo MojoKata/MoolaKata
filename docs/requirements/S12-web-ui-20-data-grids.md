@@ -20,13 +20,14 @@
           account yet*), under the grid's header; the header stays, and so does the keyboard on
           it.
     2. **Rows and columns.** The header and every row share one set of column widths, so a
-       column lines up all the way down. A row is one line, or two where its first holds a
-       name and its second a detail (an instrument's name; a warning in its place, the name in
-       its tooltip); a cell's longer text is cut with "…" and given whole in its tooltip. One
-       column takes the width the others leave (a description, an instrument), never less
-       than its least; the number columns fit their figures. A window too narrow for the
-       columns scrolls the grid sideways rather than squeezing it. The header stays in view
-       as the rows scroll, above everything the rows draw.
+       column lines up all the way down. A row is one line, or two where its first holds a name
+       and its second a detail (an instrument's name; a warning in its place, the name in its
+       tooltip); a cell's longer text is cut with "…" and given whole in its tooltip. One
+       column takes the width the others leave (a description, an instrument), never less than
+       its least; the number columns fit their figures, a header's words ending where its
+       figures end. A window too narrow for the columns scrolls the grid sideways rather than
+       squeezing it. The header stays in view as the rows scroll, above everything the rows
+       draw.
     3. **Sorting.** A click on a sortable column's header, or Enter on it, sorts by it: up
        first, then down, then not at all, its arrow showing which; another header's click
        sorts by that one alone. A list the server holds is sorted by the server.
@@ -34,11 +35,11 @@
        number column's too, shown on pointing at the header and also opened by Alt+↓ on it:
        Sort Ascending, Sort Descending, Clear Sort, Pin to Start, Pin to End, Unpin, Move Left,
        Move Right, Hide Column, and Show for each column hidden. A column is resized by
-       dragging its header's right edge; the one that takes the spare width, once resized,
-       takes the width given. A column is moved by dragging its header: a copy of the header
-       follows the pointer just below the headers, so the line showing where it lands and the
-       headers beside it stay in sight, and the column is faded where it was; or by
-       Ctrl+Shift+← and → on its header; it moves within its group only. How a person has
+       dragging the edge between its header and the next; the one that takes the spare width,
+       once resized, takes the width given. A column is moved by dragging its header: a copy of
+       the header follows the pointer just below the headers, so the line showing where it
+       lands and the headers beside it stay in sight, and the column is faded where it was; or
+       by Ctrl+Shift+← and → on its header; it moves within its group only. How a person has
        arranged a grid's columns (their order, widths, those hidden and those pinned) is kept
        in their browser (S17.3.7), each grid's apart.
     5. **Grouped headers.** Columns that belong together (a quarter's months and its total)
