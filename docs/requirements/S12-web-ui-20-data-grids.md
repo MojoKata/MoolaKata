@@ -97,7 +97,8 @@
     14. **The keyboard and screen readers.** A grid is the ARIA grid pattern: one cell in the
         tab order, its role, its rows' and columns' places and counts, its headers' sort, its
         rows' opened and ticked states said. A column's header is named by its words alone, so
-        its tools are not said again with every cell of the column. The keys:
+        its tools are not said again with every cell of the column. A row's ▸ is the pointer's
+        way to Enter and is not read: the row says it is open or closed. The keys:
 
         | Keys | Do |
         |---|---|

@@ -41,9 +41,9 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "kit=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
-          # The kit, what it loads (the vendored libraries), and what runs its checks (the
-          # tests' waits among them).
-          if grep -qE '^(web/ui/kit/|web/ui/vendor/|web/check$|web/dev\.sh$|web/server/uv\.lock$|web/server/src/moolakata/dev/waits\.py$|\.github/workflows/check\.yml$)' "$RUNNER_TEMP/changed"; then
+          # The kit, what it loads (the vendored libraries), and what runs its checks (the image
+          # web/pins names for Firefox and WebKit, the tests' waits among them).
+          if grep -qE '^(web/ui/kit/|web/ui/vendor/|web/check$|web/dev\.sh$|web/pins$|web/server/uv\.lock$|web/server/src/moolakata/dev/waits\.py$|\.github/workflows/check\.yml$)' "$RUNNER_TEMP/changed"; then
             echo "kit=true" >> "$GITHUB_OUTPUT"
           else
             echo "kit=false" >> "$GITHUB_OUTPUT"
@@ -423,6 +423,34 @@ jobs:
         if: failure()
         run: python3 web/check-failures.py "$RUNNER_TEMP/check.log"
 
+  # The ui-kit's data grid in Firefox and WebKit (S17.3.8, S17.5.13), in Playwright's Ubuntu
+  # image pinned in web/pins, beside the ui-kit's job and started by the same changes.
+  ui-kit-engines:
+    name: ui-kit engines
+    needs: changes
+    if: needs.changes.outputs.kit == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+        run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
+      - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
+        run: web/dev.sh setup
+      - name: web/dev.sh kit-engines
+        run: web/dev.sh kit-engines
+      - name: the pages' screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-kit-engines-shots
+          path: web/.dev/kit-shots/
+          if-no-files-found: ignore
+          retention-days: 30
+
   # The ui-kit (S17.3.10): its unit tests and its pages driven in Chromium (S17.5.13), on a pull
   # request only when it changes the kit, on every push to main; its pages, packed into one file,
   # kept as the run's artifact (main's are published with the coverage site).
@@ -581,7 +609,7 @@ jobs:
   # The status the rulesets require (docs/GENESIS.md): passing only when every part did.
   check:
     name: check
-    needs: [changes, timings, tests, reversed, browser, ui-kit, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
+    needs: [changes, timings, tests, reversed, browser, ui-kit, ui-kit-engines, mutation-preflight, mockup-crawl, app-mockup, mockups, coverage]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -590,16 +618,18 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           KIT: ${{ needs.ui-kit.result }}
+          ENGINES: ${{ needs.ui-kit-engines.result }}
           KIT_CHANGED: ${{ needs.changes.outputs.kit }}
           PREFLIGHT: ${{ needs.mutation-preflight.result }}
           MUTATION_CHANGED: ${{ needs.changes.outputs.mutation }}
         run: |
-          echo "changes, timings, tests, reversed, browser, ui-kit, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
-          # The ui-kit's job is skipped only where the kit is unchanged, and the mutation
+          echo "changes, timings, tests, reversed, browser, ui-kit, ui-kit engines, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
+          # The ui-kit's two jobs are skipped only where the kit is unchanged, and the mutation
           # preflight only where neither the tests nor the mutation tooling changed: those skips
           # pass; anything else that isn't a success fails the check.
           skips=0
           if [ "$KIT" = skipped ] && [ "$KIT_CHANGED" = false ]; then skips=$((skips + 1)); fi
+          if [ "$ENGINES" = skipped ] && [ "$KIT_CHANGED" = false ]; then skips=$((skips + 1)); fi
           if [ "$PREFLIGHT" = skipped ] && [ "$MUTATION_CHANGED" = false ]; then skips=$((skips + 1)); fi
           for r in $RESULTS; do
             [ "$r" = success ] && continue

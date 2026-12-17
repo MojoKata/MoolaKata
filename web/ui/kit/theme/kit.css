@@ -1644,14 +1644,12 @@
     width: 100%;
   }
   .grid-toggle {
+    display: inline-block;
     flex: none;
     width: 18px;
-    padding: 0;
-    border: 0;
-    background: none;
     color: var(--fg-muted);
     cursor: pointer;
-    font: inherit;
+    user-select: none;
   }
   .grid-body {
     display: block;

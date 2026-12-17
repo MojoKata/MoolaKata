@@ -123,8 +123,11 @@ def test_a_row_opens_to_a_grid_of_its_own_and_the_rows_below_make_room(page, kit
     page.keyboard.press("Enter")
     expect(grid(page, "held").locator(".grid-body")).to_have_count(0)
     eventually(lambda: abs(below.bounding_box()["y"] - top_before) <= 2)
+    # The toggle is the pointer's way to Enter: the keyboard stays in its cell.
+    below.click()
     first.locator(".grid-toggle").click()
     expect(grid(page, "held").locator(".grid-body")).to_have_count(1)
+    expect(first).to_be_focused()
 
 
 def test_the_keys_go_into_a_rows_grid_and_back_out(page, kit):
@@ -446,7 +449,7 @@ def test_the_grids_name_their_parts_for_screen_readers(page, kit):
 
 def test_a_screen_reader_hears_each_part_by_its_role_name_and_state(page, kit):
     """What a screen reader is given, in each engine (S12.20.14): the header's names are its
-    words alone, a ticked row's cells say so, an opened row and its toggle say it is open."""
+    words alone, a ticked row's cells say so, an opened row says it is open."""
     open_page(page, kit, "grid")
     cell(page, "held", 0, INSTRUMENT).click()
     page.keyboard.press("Space")
@@ -464,8 +467,7 @@ def test_a_screen_reader_hears_each_part_by_its_role_name_and_state(page, kit):
           - row [expanded]:
             - gridcell "Select row" [selected]:
               - checkbox "Select row" [checked]
-            - gridcell [selected]:
-              - button [expanded]
+            - gridcell "AAA0 Global Global Index Fund" [selected]
             - gridcell "297" [selected]
           - row "Lots of AAA0":
             - gridcell "Lots of AAA0":
@@ -509,6 +511,9 @@ def test_chromiums_own_accessibility_tree_has_the_grids_roles_names_and_states(p
     ]
     opened = [s for s in seen if s[0] == "row" and s[2].get("expanded") is True]
     assert len(opened) == 1 and "AAA0" in opened[0][1]
+    # The row says it is open; its cell is read by its words, no toggle's name before them.
+    assert ("gridcell", "AAA0 Global Global Index Fund") in [s[:2] for s in seen]
+    assert not [s for s in seen if s[0] == "button" and s[1] in ("Open", "Close")]
     ticked = [s for s in seen if s[0] == "gridcell" and s[2].get("selected") is True]
     assert len(ticked) == 7  # the ticked row's cells, its tick box's among them
     lots = next(s for s in seen if s[:2] == ("grid", "Lots of AAA0"))

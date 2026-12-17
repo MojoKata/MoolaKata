@@ -1085,12 +1085,16 @@ export function Grid(p) {
                   ${col.id === TICK || col.id === DRAG ? own(col.id, it.index, r) : html`
                     ${col.id === firstData() && body && r !== undefined
                       ? html`
-                        <button type="button" class="grid-toggle" tabindex="-1"
-                          aria-expanded=${String(open)} aria-label=${open ? 'Close' : 'Open'}
+                        <span class="grid-toggle" aria-hidden="true"
+                          onMouseDown=${(/** @type {Event} */ e) => e.preventDefault()}
                           onClick=${(/** @type {Event} */ e) => {
+                            // The pointer's shortcut for Enter on the cell: a screen reader
+                            // hears the row open or closed, not a toggle's name with the
+                            // cell's words, and the focus stays in the cell (S12.20.14).
                             e.stopPropagation();
+                            go({ row: it.index, col: ci });
                             toggle(it.index);
-                          }}>${open ? '▾' : '▸'}</button>
+                          }}>${open ? '▾' : '▸'}</span>
                       `
                       : null}
                     ${r === undefined
