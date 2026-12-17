@@ -135,6 +135,16 @@ export function Header(p) {
 
   /** A resize starts from the width the column is drawn at (a growing one's may be more). */
   const resize = (/** @type {Event} */ e, /** @type {any} */ h) => {
+    // The button let go off the edge makes a click on the header, which isn't a sort: kept
+    // off until the release has been heard, as after a drag.
+    dragged.current = true;
+    const done = () => {
+      removeEventListener('mouseup', done, true);
+      removeEventListener('touchend', done, true);
+      setTimeout(() => (dragged.current = false));
+    };
+    addEventListener('mouseup', done, true);
+    addEventListener('touchend', done, true);
     const cell = /** @type {Element} */ (e.currentTarget).closest('.grid-hcell');
     if (cell instanceof HTMLElement) p.drawnAt(h.column, cell.offsetWidth);
     h.getResizeHandler()(e);

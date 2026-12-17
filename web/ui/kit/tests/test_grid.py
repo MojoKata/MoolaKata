@@ -652,3 +652,18 @@ def test_a_headers_edges_menu_and_words_sit_where_they_line_up(page, kit):
     lbox = last.bounding_box()
     lgrip = last.locator(".grid-resize").bounding_box()
     assert lgrip["x"] + lgrip["width"] <= lbox["x"] + lbox["width"] + 0.5
+
+
+def test_a_resize_let_go_over_the_header_doesnt_sort(page, kit):
+    open_page(page, kit, "grid")
+    head = cell(page, "held", -1, QUANTITY)
+    edge = head.locator(".grid-resize").bounding_box()
+    for by in (-40, 30):
+        page.mouse.move(edge["x"] + 3, edge["y"] + 10)
+        page.mouse.down()
+        page.mouse.move(edge["x"] + 3 + by, edge["y"] + 10, steps=5)
+        page.mouse.up()
+    expect(grid(page, "held").locator("[aria-sort]")).to_have_count(0)
+    # A click on the header afterwards still sorts.
+    head.locator(".grid-hlabel").click()
+    expect(head).to_have_attribute("aria-sort", "ascending")

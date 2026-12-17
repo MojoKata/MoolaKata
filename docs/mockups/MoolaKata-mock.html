@@ -1932,13 +1932,16 @@ document.addEventListener('keydown', (e) => {
   }
 });
 // A column widened by dragging its header's right edge.
+let gridResizing = false;
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.classList?.contains('dg-resize')) return;
   e.preventDefault();
   const th = e.target.closest('tr').querySelector(`th[data-col="${e.target.dataset.col}"]`), g = gridOf(th.closest('.dg').dataset.k), x0 = e.clientX, w0 = th.offsetWidth;
   e.target.classList.add('on');
+  // The button let go off the edge makes a click on the header, which isn't a sort.
+  gridResizing = true;
   const move = (m) => { const w = Math.max(48, Math.round(w0 + m.clientX - x0)); g.w[th.dataset.col] = w; th.style.width = th.style.minWidth = w + 'px'; };
-  const up = () => { e.target.classList.remove('on'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); gridLayout(); };
+  const up = () => { setTimeout(() => (gridResizing = false)); e.target.classList.remove('on'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); gridLayout(); };
   addEventListener('pointermove', move); addEventListener('pointerup', up);
 });
 // A lot of a position or a holding, read, in the body its row opens to (S12.20.7): [acquired, quantity, cost basis].
@@ -5355,7 +5358,7 @@ document.addEventListener('click', (e) => {
     case 'goalcost': state.goal.cost = +v; render(); break;
     case 'ok': { const was = t.closest('.scrim')?.dataset.name, done = t.closest('.scrim')?.dataset.done; closeDialog(); if (done) { toast(done); break; } if (was === 'newRule') { toast('Rule saved'); break; } if (was === 'newCategory' && openDialog) { toast('Category made and chosen'); break; } } if (v === 'Reload') showDialog('editTx'); else if (v === 'Show the new phrase') showDialog('rotatePhrase'); else if (v === 'I’ve written them down') showDialog('rotateCheck'); else if (v === 'Rotate and restart' || v === 'Re-encrypt and restart') go('restarting'); else if (v === 'Upload') simulateUpload(); else if (v === 'Unlock') { state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked · applied 12 changes from doe-parents'); } else if (v === 'Verify') toast('These words open this server’s key mk-3f9a…c21e · recorded as checked today'); else if (v === 'Create token') showDialog('tokenShown'); else if (v === 'Make active') toast('Active · baseline set today'); else toast(v === 'Done' ? 'Waiting for the other server' : `${v}: done (mock)`); break;
     // The data grid (S12.20): a header's sort and menu, a row opened or ticked, rows asked again.
-    case 'gsort': gridSort(t.dataset.k, v); break;
+    case 'gsort': if (!gridResizing) gridSort(t.dataset.k, v); break;
     case 'gmenu': gridMenu(t, t.dataset.k, v); break;
     case 'gcol': gridColOp(t.dataset.k, t.dataset.col, v); break;
     case 'gresize': break;
