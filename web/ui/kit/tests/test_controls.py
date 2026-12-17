@@ -168,8 +168,15 @@ def test_the_pager_moves_and_its_size_changes(page, kit):
     expect(report(page, "pager")).to_have_text("2")
     page.locator("[data-demo='pager'] select").select_option("500")
     expect(report(page, "pager")).to_have_text("1")
-    page.click("[data-demo='pager'] .pill.new")
+    # Out of date, the reload tool shows at the pager's end, and reads the result afresh.
+    reload = page.locator("[data-demo='pager'] .grid-reload")
+    expect(reload).to_have_count(0)
+    page.click("[data-demo='pager'] button[aria-label='Next page']")
+    page.get_by_role("button", name="A Row Arrives").click()
+    expect(reload).to_have_attribute("data-tip", "Your search result is out of date")
+    reload.click()
     expect(report(page, "pager")).to_have_text("1")
+    expect(reload).to_have_count(0)
 
 
 def test_the_theme_lists_its_tokens_and_icons(page, kit):

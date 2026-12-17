@@ -1,7 +1,7 @@
 import re
 
 import pytest
-from conftest import make_user, sign_in
+from conftest import NUDGES, make_user, sign_in
 from edits import change, create, make, new_id, remove, saved, share_prefix, tag
 from edits import share as shared
 from test_accounts import add, new_account
@@ -338,13 +338,14 @@ def test_activity_goes_to_the_people_concerned_without_amounts(server, admin_cli
     assert any("Ada Admin" in x and "set up" in x for x in admin)
     assert not any("Joint checking" in x for x in admin)  # admins see only what is shared
     page = c["jane"].get("/ui/api/activity", params={"limit": 1}).json()
-    newest = page["items"][0]["id"]
+    token = page["cursorToken"]
     add(c["jane"], a["id"], "-1.00", payee="x")
     c["jane"].post(
         "/ui/api/transactions/categorise",
         json={"ids": [t["id"]], "categoryId": cats["Food › Dining out"]},
     )
-    assert c["jane"].get("/ui/api/activity/newer", params={"since": newest}).json()["count"] == 1
+    newer = c["jane"].get("/ui/api/activity/newer", params={"cursorToken": token}).json()
+    assert newer == {"outOfDate": True}
     filtered = c["jane"].get("/ui/api/activity", params={"account": private["id"]}).json()
     assert all("Secret savings" in x["text"] for x in filtered["items"])
 
@@ -543,7 +544,8 @@ def test_a_shares_kind_is_told_once_the_save_commits_to_each_user_it_reaches(
     told = []
 
     def publish(kind, data=None, users=None, **_):
-        told.append((kind, data, None if users is None else set(users)))
+        if kind not in NUDGES:
+            told.append((kind, data, None if users is None else set(users)))
 
     monkeypatch.setattr(server.events, "publish", publish)
 
@@ -642,7 +644,7 @@ def test_a_grant_changed_or_taken_away_is_told_to_whoever_it_reached(server, adm
     hhs = saved(create(c["jane"], "AcShr", targetId=a["id"], groupId=hh["id"], allow="read"))
     told = []
     monkeypatch.setattr(server.events, "publish",
-                        lambda kind, data=None, users=None, **_: told.append(
+                        lambda kind, data=None, users=None, **_: kind in NUDGES or told.append(
                             (kind, data, None if users is None else set(users))))  # fmt: skip
     saved(change(c["jane"], "AcShr", johns, allow="write"))
     saved(remove(c["jane"], "AcShr", hhs))
@@ -863,3 +865,62 @@ def test_the_share_dialog_offers_no_one_removed_though_left_active(server, admin
         assert [(x["linkId"], [p["displayName"] for p in x["users"]]) for x in v["links"]] == [
             (live, ["Lea"])
         ]
+
+
+def test_a_write_to_a_shared_accounts_transactions_tells_everyone_who_reads_it(server, monkeypatch):
+    """S12.6, S12.20.1.1: a transaction saved in a shared account tells everyone who reads the
+    account (`transactions`), and an Activity entry everyone it shows to (`activity`), as bare
+    events; no one else hears them, and a write rolled back tells no one."""
+    u, c = setup(server)
+    a = new_account(c["jane"])
+    share(c["jane"], "account", a["id"], users={u["john"].id: "read"})
+    told = []
+    monkeypatch.setattr(
+        server.events,
+        "publish",
+        lambda kind, data=None, users=None, **kw: told.append((kind, data, set(users or ()))),
+    )
+    add(c["jane"], a["id"], "-3.00", payee="Shop")
+    heard = {kind: who for kind, data, who in told if kind in ("transactions", "activity")}
+    assert heard["transactions"] == {u["jane"].id, u["john"].id}
+    assert u["bart"].id not in heard["transactions"]
+    assert all(data in (None, {}) for kind, data, _ in told if kind == "transactions")
+    # A change of a split or a tag reaches the same readers through its transaction.
+    told.clear()
+    t = c["jane"].get("/ui/api/transactions").json()["items"][0]
+    groceries = tag(c["jane"], "groceries")
+    told.clear()
+    assert change(c["jane"], "Txn", t, tagIds=[groceries]).status_code == 200
+    assert ("transactions", None, {u["jane"].id, u["john"].id}) in told
+    # An Activity entry (Jane shares with Bart) reaches those it shows to: Jane, Bart.
+    told.clear()
+    share(c["jane"], "account", a["id"], users={u["john"].id: "read", u["bart"].id: "read"})
+    activity = set().union(*(who for kind, _, who in told if kind == "activity"))
+    assert {u["jane"].id, u["bart"].id} <= activity
+    # Rolled back: nothing.
+    told.clear()
+    with pytest.raises(RuntimeError), server.db.tx(unscoped="test: rolled back") as s:
+        from moolakata.store.entities.accounts import Transaction
+
+        s.get(Transaction, t["id"]).memo = "never"
+        s.flush()
+        raise RuntimeError
+    assert [k for k, *_ in told if k == "transactions"] == []
+
+
+def test_a_write_stands_when_telling_its_readers_fails(server, caplog):
+    """The telling comes after the commit: a listener that fails is logged, and the write it
+    was told of stands."""
+    _, c = setup(server)
+    a = new_account(c["jane"])
+
+    def boom(touched):
+        raise RuntimeError("the stream is down")
+
+    server.db.on_commit = boom
+    try:
+        add(c["jane"], a["id"], "-2.00", payee="Kept")
+    finally:
+        server.hear_writes()
+    assert [t["payee"] for t in c["jane"].get("/ui/api/transactions").json()["items"]] == ["Kept"]
+    assert "telling who reads what a write touched" in caplog.text

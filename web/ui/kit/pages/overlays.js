@@ -79,6 +79,7 @@ function Barred({ close }) {
 export default function OverlaysPage() {
   const [line, setLine] = useState('nothing yet');
   const [page, setPage] = useState(1);
+  const [stale, setStale] = useState(false);
   const said = (/** @type {any} */ x) => setLine(show(x));
   return html`
     <${Page} title="Dialogs, menus and the rest" about=${html`A dialog traps the focus and gives
@@ -125,7 +126,7 @@ export default function OverlaysPage() {
           'What the app keeps beside dialogs, masks under them, and holds changes in.',
         ],
         [
-          'Pager: shown, page, total, onPage, size, newer',
+          'Pager: shown, page, total, onPage, size, stale, onReload',
           '',
           'size: the page size, in a signal the pager changes.',
         ],
@@ -165,7 +166,12 @@ export default function OverlaysPage() {
                 <${Demo} id="pager" title="The pager" report=${String(page)}>
                   <${Pager} label="kit" shown=${size.value} page=${page} total=${2340}
                     onPage=${setPage}
-                    size=${size} newer=${3} onNewer=${() => setPage(1)} />
+                    size=${size} stale=${stale} onReload=${() => {
+                      setStale(false);
+                      setPage(1);
+                    }} />
+                  <button type="button" class="btn sm" onClick=${() => setStale(true)}>A Row
+                    Arrives</button>
                   </${Demo}>
                   </${Page}>
   `;

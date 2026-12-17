@@ -16,6 +16,8 @@ via MoolaKata Connector (Jane's Schwab login)* for a file the connector posted f
 Connection, *Jane, via access token Claude* for a read by her token, *System, via the host* for a
 command run on the host.
 
-## +N new
+## Out of date
 
-Entries that arrived while you were reading. A click shows them.
+The orange ↻ at the list's end: entries this list would show arrived after you started
+reading it, or some changed since. The rows you are reading stay where they are; ↻ reads the
+list afresh, from its top. A filter changed does that too.

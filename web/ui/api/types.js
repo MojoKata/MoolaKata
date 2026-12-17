@@ -2455,11 +2455,6 @@
  */
 
 /**
- * @typedef {Object} Newer
- * @property {number} count
- */
-
-/**
  * @typedef {Object} NextDate
  * @property {string} date
  * @property {number} days
@@ -2609,6 +2604,12 @@
  */
 
 /**
+ * Whether a result is out of date: a row its query keeps arrived after its first read.
+ * @typedef {Object} OutOfDate
+ * @property {boolean} outOfDate
+ */
+
+/**
  * @typedef {Object} OutcomeOut
  * @property {(string | null)} payoffDate
  * @property {number} months
@@ -2635,6 +2636,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2643,6 +2645,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2651,6 +2654,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2659,6 +2663,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2667,6 +2672,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2675,6 +2681,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2683,6 +2690,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2691,6 +2699,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2699,6 +2708,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2707,6 +2717,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2715,6 +2726,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2723,6 +2735,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2731,6 +2744,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2739,6 +2753,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2747,6 +2762,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2755,6 +2771,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2763,6 +2780,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2771,6 +2789,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2779,6 +2798,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2787,6 +2807,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2795,6 +2816,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2803,6 +2825,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2811,6 +2834,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2819,6 +2843,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2827,6 +2852,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2835,6 +2861,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2843,6 +2870,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2851,6 +2879,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2859,6 +2888,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2867,6 +2897,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2875,6 +2906,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2883,6 +2915,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2891,6 +2924,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2899,6 +2933,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2907,6 +2942,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2915,6 +2951,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2923,6 +2960,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2931,6 +2969,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2939,6 +2978,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2947,6 +2987,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2955,6 +2996,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2963,6 +3005,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2971,6 +3014,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2979,6 +3023,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2987,6 +3032,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -2995,6 +3041,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3003,6 +3050,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3011,6 +3059,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3019,6 +3068,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3027,6 +3077,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3035,6 +3086,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3043,6 +3095,7 @@
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
+ * @property {(string | null)} [cursorToken]
  */
 
 /**
@@ -3554,6 +3607,7 @@
  *   | "counted-set"
  *   | "counting-invalid"
  *   | "coverage-invalid"
+ *   | "cursor-invalid"
  *   | "daf-invalid"
  *   | "date-after-closing"
  *   | "date-ahead"
@@ -4105,6 +4159,7 @@
  *       | "counted-set"
  *       | "counting-invalid"
  *       | "coverage-invalid"
+ *       | "cursor-invalid"
  *       | "daf-invalid"
  *       | "date-after-closing"
  *       | "date-ahead"

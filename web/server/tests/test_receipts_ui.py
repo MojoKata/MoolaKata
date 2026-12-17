@@ -5,7 +5,7 @@ import datetime as dt
 import hashlib
 
 import pytest
-from conftest import make_user, sign_in
+from conftest import NUDGES, make_user, sign_in
 from sqlalchemy import select
 from test_accounts import add, new_account
 
@@ -445,7 +445,8 @@ def test_a_save_attaching_two_receipts_tells_the_saver_of_each(server, monkeypat
 
     def publish(kind, data=None, users=None, **kw):
         # The live stream itself is a boundary: what it was asked to tell, and whom.
-        told.append((kind, data, None if users is None else list(users)))
+        if kind not in NUDGES:
+            told.append((kind, data, None if users is None else list(users)))
 
     monkeypatch.setattr(server.events, "publish", publish)
     ops = [_op("RcLnk", {"receiptId": rid, "kind": "transaction", "itemId": t["id"]})

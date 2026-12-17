@@ -23,7 +23,7 @@ from pydantic import (
 )
 
 from .. import exactjson, ids, money
-from ..errors import Problem
+from ..errors import Problem, refuse
 from ..said import Said, words
 
 
@@ -252,43 +252,116 @@ class Access(Model):
 
 class Page[T](BaseModel):
     """A list (S13.8.5): this page's rows, how many the caller can see in all, and where the
-    page starts."""
+    page starts; for a list read from the database, the cursor its later blocks send back."""
 
     items: list[T]
     total: int
     offset: int
     limit: int
+    cursorToken: str | None = None
 
 
 DEFAULT_LIMIT = 500
 MAX_LIMIT = 1000
 
 
+# A result's cursor (S13.8.5): opaque to its callers, who only send it back. It holds the highest
+# id the result's first read found: ids are UUIDv7s, spelled so that their text sorts as their
+# number, so a row made after that read sorts above it. NONE says the first read found no row.
+CURSOR = "c1."
+NONE = "-"
+
+
+def _model_of(q):
+    """The model a SELECT lists: the first one it selects."""
+    first = q.column_descriptions[0]
+    if first["entity"] is None or first["expr"] is not first["entity"]:
+        raise ValueError("a list's query selects its model first")
+    return first["entity"]
+
+
+def _cursor(token: str, model) -> str:
+    """The highest id a cursor holds, or NONE; a cursor this server didn't make is refused."""
+    mark = token.removeprefix(CURSOR)
+    prefix = model.__mapper__.local_table.info["prefix"]
+    if not token.startswith(CURSOR) or not (mark == NONE or ids.is_id(mark, prefix)):
+        raise refuse("cursorToken", "cursor-invalid", "This list's place isn't one it gave.", 400)
+    return mark
+
+
+def _within(q, model, mark: str):
+    """The rows of a result that its first read found."""
+    from sqlalchemy import false
+
+    return q.where(false()) if mark == NONE else q.where(model.id <= mark)
+
+
 class Paging:
-    """?offset= and ?limit= on every list (S13.8.5)."""
+    """?offset=, ?limit= and ?cursorToken= on every list (S13.8.5)."""
 
     def __init__(
         self,
         offset: int = Query(0, ge=0),
         limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+        cursorToken: str | None = Query(
+            None,
+            max_length=64,
+            description="the cursorToken a result's first block gave: its later blocks hold the "
+            "rows that read found",
+        ),
     ):
         self.offset = offset
         self.limit = limit
+        # Built by hand (MCP, a link, a test), the default is FastAPI's Query: no cursor.
+        self.cursor = cursorToken if isinstance(cursorToken, str) else None
+        # The cursor this answer gives: set by `query`, for a list read from the database.
+        self.token: str | None = None
 
     def page(self, rows: list) -> dict:
         """A page of rows already in hand, in their order."""
         return self.wrap(list(rows[self.offset : self.offset + self.limit]), len(rows))
 
     def wrap(self, items: list, total: int) -> dict:
-        return {"items": items, "total": total, "offset": self.offset, "limit": self.limit}
+        out = {"items": items, "total": total, "offset": self.offset, "limit": self.limit}
+        # A list held whole has no cursor: its rows don't come in blocks.
+        if self.token is not None:
+            out["cursorToken"] = self.token
+        return out
 
     def query(self, s, q) -> tuple[list, int]:
-        """A page of a SELECT, in its order, with how many rows it has in all."""
+        """A page of a SELECT, in its order, with how many rows it has in all. A first read
+        marks the result with the highest id it finds; a later one, given that cursor, reads
+        only the rows the first found, so rows that arrive since never shift its blocks."""
         from sqlalchemy import func, select
 
+        model = _model_of(q)
+        if self.cursor is None:
+            sub = q.order_by(None).subquery()
+            mark = s.scalar(select(func.max(sub.c.id))) or NONE
+        else:
+            mark = _cursor(self.cursor, model)
+        q = _within(q, model, mark)
+        self.token = CURSOR + mark
         total = s.scalar(select(func.count()).select_from(q.order_by(None).subquery())) or 0
         rows = s.scalars(q.offset(self.offset).limit(self.limit)).all()
         return list(rows), total
+
+
+class OutOfDate(BaseModel):
+    """Whether a result is out of date: a row its query keeps arrived after its first read."""
+
+    outOfDate: bool
+
+
+def out_of_date(s, q, token: str) -> OutOfDate:
+    """A list's out-of-date check (S13.8.5): its query, with the filters it was read with, and
+    the cursorToken its result gave."""
+    from sqlalchemy import exists, select
+
+    model = _model_of(q)
+    mark = _cursor(token, model)
+    later = q if mark == NONE else q.where(model.id > mark)
+    return OutOfDate(outOfDate=bool(s.scalar(select(exists(later.order_by(None).subquery())))))
 
 
 def everything() -> Paging:

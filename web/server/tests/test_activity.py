@@ -1,5 +1,5 @@
-"""Activity (requirements S10.8, S12.1.3): filtered by who did it, the +N new pill, and what
-its entries name."""
+"""Activity (requirements S10.8, S12.1.3): filtered by who did it, a result read in blocks and
+its out-of-date check (S13.8.5), and what its entries name."""
 
 from conftest import make_user, sign_in
 from test_accounts import new_account
@@ -18,35 +18,69 @@ def test_activity_filtered_by_person_lists_only_what_they_did(server):
     assert c.get("/ui/api/activity", params={"person": john.id}).json()["items"] == []
 
 
-def test_the_new_count_after_an_entry_not_found_is_zero(server):
+def test_a_results_later_blocks_hold_what_its_first_read_found(server):
+    """S13.8.5: entries that arrive while a result is read don't shift its later blocks; its
+    out-of-date check says they came."""
     make_user(server, "jane")
     c = sign_in(server, "jane")
     new_account(c, name="First")
-    before = c.get("/ui/api/activity").json()["items"]
+    first = c.get("/ui/api/activity", params={"limit": 1}).json()
+    token = first["cursorToken"]
+    assert token and first["total"] > 1
+    assert c.get("/ui/api/activity/newer", params={"cursorToken": token}).json() == {
+        "outOfDate": False
+    }
+    before = c.get("/ui/api/activity", params={"offset": 1, "cursorToken": token}).json()
     new_account(c, name="Second", mask="1111")
-    after = c.get("/ui/api/activity").json()["items"]
-    got = c.get("/ui/api/activity/newer", params={"since": before[0]["id"]}).json()["count"]
-    assert got == len(after) - len(before) > 0
-    gone = {"since": "Actvt_00000000000000000000000000"}
-    assert c.get("/ui/api/activity/newer", params=gone).json() == {"count": 0}
+    later = c.get("/ui/api/activity", params={"offset": 1, "cursorToken": token}).json()
+    assert later["total"] == first["total"] and later["items"] == before["items"]
+    assert later["cursorToken"] == token
+    assert c.get("/ui/api/activity/newer", params={"cursorToken": token}).json() == {
+        "outOfDate": True
+    }
+    # Read again, the result has them.
+    again = c.get("/ui/api/activity", params={"limit": 1}).json()
+    assert again["total"] > first["total"] and again["cursorToken"] != token
 
 
-def test_the_new_count_of_a_filtered_list_counts_what_the_filter_keeps(server):
-    """S12.1.3: filtered by an account or a person, the +N new pill counts the entries that
-    list would show, not every entry since."""
+def test_the_out_of_date_check_of_a_filtered_list_looks_at_what_the_filter_keeps(server):
+    """S12.20.1.1: filtered by an account or a person, the reload tool shows for entries that
+    list would show, not for every entry since."""
     jane = make_user(server, "jane")
     john = make_user(server, "john")
     c = sign_in(server, "jane")
     hers = new_account(c, name="Hers")
-    first = c.get("/ui/api/activity", params={"account": hers["id"]}).json()["items"][0]["id"]
+    token = c.get("/ui/api/activity", params={"account": hers["id"]}).json()["cursorToken"]
     new_account(c, name="Other", mask="2222")
-    assert c.get("/ui/api/activity/newer", params={"since": first}).json()["count"] > 0
-    only = {"since": first, "account": hers["id"]}
-    assert c.get("/ui/api/activity/newer", params=only).json() == {"count": 0}
-    by = {"since": first, "person": john.id}
-    assert c.get("/ui/api/activity/newer", params=by).json() == {"count": 0}
-    by = {"since": first, "person": jane.id}
-    assert c.get("/ui/api/activity/newer", params=by).json()["count"] > 0
+
+    def stale(**filters):
+        params = {"cursorToken": token, **filters}
+        return c.get("/ui/api/activity/newer", params=params).json()["outOfDate"]
+
+    assert stale() is True
+    assert stale(account=hers["id"]) is False
+    assert stale(person=john.id) is False
+    assert stale(person=jane.id) is True
+
+
+def test_a_cursor_the_server_didnt_give_is_refused_and_an_empty_ones_reads_nothing(server):
+    make_user(server, "jane")
+    john = make_user(server, "john")
+    c = sign_in(server, "jane")
+    new_account(c, name="First")
+    for bad in ["Actvt_00000000000000000000000000", "c1.Txn_00000000000000000000000000", "c1.x"]:
+        r = c.get("/ui/api/activity", params={"cursorToken": bad})
+        assert r.status_code == 400 and r.json()["code"] == "cursor-invalid", bad
+        r = c.get("/ui/api/activity/newer", params={"cursorToken": bad})
+        assert r.status_code == 400, bad
+    # A result empty at its first read stays empty; anything its filter keeps since is new.
+    empty = c.get("/ui/api/activity", params={"person": john.id}).json()
+    assert empty["total"] == 0 and empty["cursorToken"] == "c1.-"
+    params = {"cursorToken": "c1.-", "person": john.id}
+    assert c.get("/ui/api/activity", params=params).json()["items"] == []
+    assert c.get("/ui/api/activity/newer", params=params).json()["outOfDate"] is False
+    params = {"cursorToken": "c1.-"}
+    assert c.get("/ui/api/activity/newer", params=params).json()["outOfDate"] is True
 
 
 def test_an_entry_names_a_person_until_they_are_deleted(server):

@@ -189,6 +189,7 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .pill.bad { background: var(--deny-bg); color: var(--deny); border-color: transparent; }
 .pill.info { background: var(--info-bg); color: var(--info); border-color: transparent; }
 .pill.new { background: var(--update); color: #1a0d00; border-color: transparent; font-weight: 600; cursor: pointer; }
+.grid-reload, .grid-reload:hover { color: var(--update); }
 .ocr { color: var(--info); }
 .ocr-text { font-family: var(--mono); font-size: 11.5px; white-space: pre; background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; max-height: 160px; overflow: auto; color: var(--fg-dim); }
 @keyframes pulse { 50% { opacity: .45; } }
@@ -1829,7 +1830,9 @@ function dgrid(o) {
 function gridBar(key, fn) { const g = gridOf(key); g.bar = fn; return `<span class="dg-bar" data-gbar="${key}">${fn(gridCount(g))}</span>`; }
 // Rows arrived while the list is read (S12.20.1.1): counted on a pill in the bar at the grid's
 // top, never over a row; a click brings the list back to its top with them.
-const gridNew = (key, n) => (n && !state.gridEmpty ? `<button type="button" class="pill new" data-act="gnew" data-k="${key}">+${n} new</button>` : '');
+// The reload tool once a result is out of date (S12.20.1.1): rows its query keeps arrived, or a
+// block read later didn't meet the one held. The rows in view stay; pressing it reads afresh.
+const gridNew = (key, n) => (n && !state.gridEmpty ? `<button type="button" class="icon-btn grid-reload" data-act="gnew" data-k="${key}" title="Your search result is out of date" aria-label="Your search result is out of date: reload it">${icon('refresh')}</button>` : '');
 const selectedCount = (n) => (n ? `<span class="small">${nf0.format(n)} selected</span>` : '');
 // Pinned columns held at their edge: each one's offset is the width of those pinned before it.
 function gridLayout() {
@@ -4136,7 +4139,7 @@ const GUIDES = {
     <h2 id="h-import">Import</h2><p>OFX, QFX or CSV. Rows already present are skipped, by the file’s transaction id, or by date, amount and payee. A PDF statement or a photo of one goes through <b>Import a Statement</b>, or <b>Keep a Statement</b> keeps one without reading it. A statement whose lines can’t be read, none found or one refused, says why and offers <b>Keep It without Reading</b>. A CSV from an institution for the first time asks which columns are which.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the file belongs to.</p>
     <h2 id="h-format">Format</h2><p>OFX or QFX, a saved CSV mapping for this institution, or a new CSV mapping.</p>
-    <h2>The list</h2><p>Every transaction that matches, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. Transactions that arrive while you read, from an import or someone’s save, are counted on the orange <b>+N new</b> pill at the top, and the rows you are reading stay where they are: click it to go to the top with them. A sort or a filter starts the list again from its top.</p>
+    <h2>The list</h2><p>Every transaction that matches, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. The rows you are reading stay where they are: once transactions this list would show arrive, from an import or someone’s save, or some change meanwhile, the orange ↻ at the top says <i>Your search result is out of date</i>; press it to read the list afresh, from its top. A sort or a filter starts a new list from its top.</p>
     <h2>Ticking</h2><p>Tick transactions to categorise them together or attach a receipt to them all; the count ticked shows beside those actions, which are off until one is. Shift with a click ticks the rows from the last one ticked. The box in the header ticks every transaction of the list, those not shown yet included.</p>
     ${gridGuide({ tick: true })}`,
   portfolios: `<h1>Portfolios</h1><p>Named groups of accounts, charted as one: value against a benchmark, returns, and holdings.</p><div class="shot">screenshot · portfolio</div>
@@ -4321,7 +4324,7 @@ const GUIDES = {
     <h2>Remove</h2><p>The × at a row’s end takes its symbol off your Watchlist, after asking.</p>`,
   activity: `<h1>Activity</h1><p>What changed and who did it. Amounts are never shown here.</p>
     <h2>Who</h2><p>The person who did it, or <b>System</b> for what MoolaKata does on its own: a scheduled task, a wallet’s sync, what a linked server did. What someone did through something else says so: <i>Jane, via MoolaKata Connector (Jane’s Schwab login)</i> for a file the connector posted from her Connection, <i>Jane, via access token Claude</i> for a read by her token, <i>System, via the host</i> for a command run on the host.</p>
-    <h2>The list</h2><p>Everything, newest first, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. What happens while you read is counted on the orange <b>+N new</b> pill at the top, and the rows you are reading stay where they are: click it to go to the top with them.</p>
+    <h2>The list</h2><p>Everything, newest first, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. The rows you are reading stay where they are: once something this list would show happens, the orange ↻ at the top says <i>Your search result is out of date</i>; press it to read the list afresh, from its top.</p>
     ${gridGuide()}`,
   users: `<h1>Users and Groups</h1><p>Admins invite people, approve sign-ups, and make groups to share with. Admins see only the money shared with them.</p><div class="shot">screenshot · users</div>
     <h2 ${hid('New user')}>New User</h2><p>A name, username and email: they get an invitation and choose their own password. Admins never set passwords.</p>
@@ -5208,7 +5211,7 @@ const MOCK_STATES = [
   ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],
 ];
 // What only happens, never stays: [data-act, label, group].
-const MOCK_EVENTS = [['mnew', '3 new rows arrive', 'Transactions'], ['malert', 'A new alert arrives (live)', 'Alerts'], ['mupload', 'Upload a receipt (reads it)', 'Receipts']];
+const MOCK_EVENTS = [['mnew', 'Rows arrive: the list is out of date', 'Transactions'], ['malert', 'A new alert arrives (live)', 'Alerts'], ['mupload', 'Upload a receipt (reads it)', 'Receipts']];
 function flagsOn() { return MOCK_STATES.filter((x) => x[3]()).map((x) => x[0]); }
 function queryText(q) { return q.toString().replace(/%2C/g, ','); }
 // An address with the pane's part: the user and the states as they are now, then `extra`.

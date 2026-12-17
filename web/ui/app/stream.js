@@ -43,6 +43,7 @@ export function connect(ended) {
       'prices',
       'quotes',
       'import',
+      'transactions',
       'share',
       'job',
       'activity',

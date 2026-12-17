@@ -232,6 +232,7 @@ def build(server: Server, master_key: bytes) -> None:
     store = maintenance.open_store(config, master_key, progress=server.reencrypting)
     pricing.install()
     server.store = store
+    server.hear_writes()
     try:
         _build(server, was_pending)
     except BaseException:

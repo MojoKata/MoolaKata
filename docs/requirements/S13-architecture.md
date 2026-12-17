@@ -290,15 +290,25 @@
       source, the mail server) can't be reached or fails, and 503 while the server is
       starting or a linked copy is locked.
    5. **Lists**: every list takes `?offset=` (0 by default, any row of the list) and
-      `?limit=` (500 by default, at most 1000) and answers `{items, total, offset, limit}`:
-      the rows from `offset`, how many the caller can see in all, and where they start. The
-      data grid fetches a long list a block of 100 rows at a time as they come into view,
-      its scrollbar sized by `total` (S12.20.1). Sorting with `?sort=field` or `-field` on
-      the fields each list declares; filters as named query parameters. A list a screen
-      holds whole (a household's accounts, Holdings) is read the same way, its `items` taken
-      whole. Rows that arrive while someone reads a long list are counted on its "+N new"
-      pill and added to the offset of the blocks fetched after, so the rows in view don't
-      shift (S12.20.1.1).
+      `?limit=` (500 by default, at most 1000) and answers `{items, total, offset, limit,
+      cursorToken}`: the rows from `offset`, how many the caller can see in all, where they
+      start, and for a list read from the database its cursor. The data grid fetches a long
+      list a block of 100 rows at a time as they come into view, its scrollbar sized by
+      `total` (S12.20.1). Sorting with `?sort=field` or `-field` on the fields each list
+      declares; filters as named query parameters. A list a screen holds whole (a household's
+      accounts, Holdings) is read the same way, its `items` taken whole, with no cursor.
+      1. **One result.** A query (its filters, sort and grouping) read once is a result. Its
+         first answer's `cursorToken`, opaque to the caller, goes back with each later block
+         as `?cursorToken=`, and the server reads only the rows that first read found: it
+         marks the highest id the result held, and ids sort in the order their rows were made
+         (docs/schema.md §2). Rows that arrive meanwhile shift no block and leave `total` as
+         it was. A row changed or deleted meanwhile still can shift one; the grid sees it where
+         a block meets one it holds (S12.20.1.1). A cursor the server didn't give is refused
+         (400 `cursor-invalid`). Another filter, sort or grouping, or the reload tool, starts a
+         new result.
+      2. **Out of date.** A long list has a `…/newer` check that takes its filters and the
+         result's `cursorToken` and answers `{outOfDate}`: whether rows its query keeps arrived
+         since. A screen asks it when the live stream (S12.6) says the list's data changed.
    6. **Versions**: each record has a `version` that goes up with every save of what a person
       edits. A field only the server writes counts its changes elsewhere, and one nothing
       watches counts none, so a change is checked only against the counter governing what it

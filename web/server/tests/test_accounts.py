@@ -134,6 +134,42 @@ def test_transactions_filter_page_and_balance(server):
     assert r.status_code == 422
 
 
+def test_a_transactions_result_holds_still_while_read_and_says_when_it_is_out_of_date(server):
+    """S13.8.5: a transaction that arrives while a result is read, dated into its middle, doesn't
+    shift its later blocks; the out-of-date check, with the list's filters, says it came."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c)
+    other = new_account(c, name="Savings", mask="9911")
+    for i in range(1, 7):
+        add(c, a["id"], f"-{i}.00", f"2026-09-0{i}", payee=f"Shop {i}")
+    first = c.get("/ui/api/transactions", params={"limit": 2}).json()
+    token = first["cursorToken"]
+    assert first["total"] == 6 and token.startswith("c1.")
+    later = {"limit": 2, "offset": 2, "cursorToken": token}
+    before = c.get("/ui/api/transactions", params=later).json()
+    assert [t["payee"] for t in before["items"]] == ["Shop 4", "Shop 3"]
+
+    def stale(**filters):
+        params = {"cursorToken": token, **filters}
+        return c.get("/ui/api/transactions/newer", params=params).json()["outOfDate"]
+
+    assert stale() is False
+    # Dated between Shop 5 and Shop 4: read afresh it would push the rows after it down.
+    add(c, a["id"], "-9.00", "2026-09-04", payee="Arrived")
+    assert c.get("/ui/api/transactions", params=later).json()["items"] == before["items"]
+    assert c.get("/ui/api/transactions", params=later).json()["total"] == 6
+    assert stale() is True
+    assert stale(account=[a["id"]]) is True
+    assert stale(account=[other["id"]]) is False
+    assert stale(payee="shop") is False
+    # Read again, the result has it.
+    again = c.get("/ui/api/transactions", params={"limit": 3, "offset": 2}).json()
+    assert again["total"] == 7 and "Arrived" in [t["payee"] for t in again["items"]]
+    r = c.get("/ui/api/transactions/newer", params={"cursorToken": "c1.Actvt_x"})
+    assert r.status_code == 400 and r.json()["code"] == "cursor-invalid"
+
+
 def test_splits_tags_and_bulk_categorise(server):
     make_user(server, "jane")
     c = sign_in(server, "jane")

@@ -246,35 +246,54 @@ Deno.test('rows held whole are read as they are', () => {
   equal([s.count, s.row(0), s.row(1), s.row(2)], [2, 'a', 'b', undefined]);
 });
 
-/** A server's list of `total` rows, each its index; every request recorded and answered when told. */
+/**
+ * A server's list of `total` rows, each its index, read through a cursor it gives with its
+ * first answer; every request recorded, with the cursor it sent, and answered when told. `rows`
+ * is the list as it is now: a test changes it to delete a row.
+ */
 function server(total = 1000) {
-  /** @type {{ offset: number, limit: number, answer: (fail?: boolean) => void }[]} */
+  const rows = Array.from({ length: total }, (_, k) => k);
+  /** @type {{ offset: number, limit: number, cursor: string | null, answer: (fail?: boolean) => void }[]} */
   const asked = [];
-  const fetch = (/** @type {number} */ offset, /** @type {number} */ limit) =>
+  const fetch = (
+    /** @type {number} */ offset,
+    /** @type {number} */ limit,
+    /** @type {string | null} */ cursor,
+  ) =>
     new Promise((resolve, reject) => {
       asked.push({
         offset,
         limit,
+        cursor,
         answer: (fail = false) =>
           fail ? reject(new Error('offline')) : resolve({
-            items: Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, k) =>
-              offset + k),
-            total,
+            items: rows.slice(offset, offset + limit),
+            total: rows.length,
+            cursorToken: 'r1',
           }),
       });
     });
-  return { fetch, asked };
+  return { fetch, asked, rows };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 Deno.test('a range is fetched by the blocks it touches, each asked for once', async () => {
   const sv = server();
   const s = new PagedRows({ fetch: sv.fetch, block: 100 });
+  // The first answer names the result: until it comes, one request.
   s.want(150, 320);
   s.want(150, 320);
-  equal(sv.asked.map((a) => [a.offset, a.limit]), [[100, 100], [200, 100], [300, 100]]);
+  equal(sv.asked.map((a) => [a.offset, a.limit, a.cursor]), [[100, 100, null]]);
   equal(s.row(150), undefined);
-  for (const a of sv.asked) a.answer();
+  sv.asked[0].answer();
+  await settle();
+  s.want(150, 320);
+  equal(sv.asked.map((a) => [a.offset, a.limit, a.cursor]), [
+    [100, 100, null],
+    [200, 100, 'r1'],
+    [300, 100, 'r1'],
+  ]);
+  for (const a of sv.asked.slice(1)) a.answer();
   await settle();
   equal([s.count, s.row(150), s.row(399), s.row(400), s.pending.size], [
     1000,
@@ -301,7 +320,10 @@ Deno.test('no more than `keep` blocks are held; the one read longest ago goes fi
   const sv = server();
   const s = new PagedRows({ fetch: sv.fetch, block: 10, keep: 2 });
   s.want(0, 19);
-  for (const a of sv.asked) a.answer();
+  sv.asked[0].answer();
+  await settle();
+  s.want(0, 19);
+  sv.asked[1].answer();
   await settle();
   // Block 0 read again: block 1 is now the oldest.
   s.row(5);
@@ -343,6 +365,68 @@ Deno.test('a failed fetch is kept until one succeeds, and its block can be asked
   sv.asked[1].answer();
   await settle();
   equal([s.failed, s.row(3)], [null, 3]);
+});
+
+Deno.test('with a key, a block comes with a row each side, and edges that disagree make the result stale', async () => {
+  const sv = server(300);
+  const s = new PagedRows({ fetch: sv.fetch, block: 100, key: String });
+  let told = 0;
+  s.listen(() => told++);
+  s.want(0, 10);
+  sv.asked[0].answer();
+  await settle();
+  // Block 0 comes with the first row of block 1; block 1 with the last of block 0 and the first
+  // of block 2.
+  s.want(100, 110);
+  equal(sv.asked.map((a) => [a.offset, a.limit]), [[0, 101], [99, 102]]);
+  sv.asked[1].answer();
+  await settle();
+  equal([s.row(99), s.row(100), s.row(199), s.stale], [99, 100, 199, false]);
+  // A row before block 2 is deleted and one added at the end, so the total holds: block 2
+  // starts a row later than block 1 ended, and only its edge says so.
+  sv.rows.splice(5, 1);
+  sv.rows.push(999);
+  s.want(200, 210);
+  sv.asked[2].answer();
+  await settle();
+  equal([s.stale, s.row(200), told], [true, 201, 3]);
+});
+
+Deno.test('a block fetched before its neighbour is checked when the neighbour comes', async () => {
+  const sv = server(300);
+  const s = new PagedRows({ fetch: sv.fetch, block: 100, key: String });
+  s.want(200, 210);
+  sv.asked[0].answer();
+  await settle();
+  equal(sv.asked[0].offset, 199);
+  sv.rows.splice(150, 1);
+  sv.rows.push(999);
+  s.want(100, 110);
+  sv.asked[1].answer();
+  await settle();
+  // Block 1 now reaches one row further: its row after is block 2's second, not its first.
+  equal(s.stale, true);
+});
+
+Deno.test('a total that moves makes the result stale; out of date by the check too; a reset reads afresh', async () => {
+  const sv = server(300);
+  const s = new PagedRows({ fetch: sv.fetch, block: 100 });
+  s.want(0, 10);
+  sv.asked[0].answer();
+  await settle();
+  equal([s.token, s.stale], ['r1', false]);
+  sv.rows.pop();
+  s.want(150, 160);
+  sv.asked[1].answer();
+  await settle();
+  equal([s.stale, s.count], [true, 299]);
+  s.reset();
+  equal([s.token, s.stale, s.opened], [null, false, false]);
+  let told = 0;
+  s.listen(() => told++);
+  s.markStale();
+  s.markStale();
+  equal([s.stale, told], [true, 1]);
 });
 
 Deno.test('rows ticked one by one, then all of a list not yet fetched, then all but some', () => {

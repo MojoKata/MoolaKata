@@ -15026,20 +15026,6 @@
         "title": "NetWorthSeries",
         "type": "object"
       },
-      "Newer": {
-        "additionalProperties": false,
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "count"
-        ],
-        "title": "Newer",
-        "type": "object"
-      },
       "NextDate": {
         "additionalProperties": false,
         "properties": {
@@ -15999,6 +15985,20 @@
         "title": "OtherHolding",
         "type": "object"
       },
+      "OutOfDate": {
+        "description": "Whether a result is out of date: a row its query keeps arrived after its first read.",
+        "properties": {
+          "outOfDate": {
+            "title": "Outofdate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outOfDate"
+        ],
+        "title": "OutOfDate",
+        "type": "object"
+      },
       "OutcomeOut": {
         "additionalProperties": false,
         "properties": {
@@ -16123,6 +16123,17 @@
       },
       "Page_AccountRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AccountRow"
@@ -16154,6 +16165,17 @@
       },
       "Page_ActivityItem_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ActivityItem"
@@ -16185,6 +16207,17 @@
       },
       "Page_Adjustable_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Adjustable"
@@ -16216,6 +16249,17 @@
       },
       "Page_AwaitingRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AwaitingRow"
@@ -16247,6 +16291,17 @@
       },
       "Page_BudgetAccountOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/BudgetAccountOut"
@@ -16278,6 +16333,17 @@
       },
       "Page_BudgetRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/BudgetRow"
@@ -16309,6 +16375,17 @@
       },
       "Page_CandidateOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CandidateOut"
@@ -16340,6 +16417,17 @@
       },
       "Page_Candidate_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Candidate"
@@ -16371,6 +16459,17 @@
       },
       "Page_CategoryOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CategoryOut"
@@ -16402,6 +16501,17 @@
       },
       "Page_Close_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Close"
@@ -16433,6 +16543,17 @@
       },
       "Page_ConnectionOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ConnectionOut"
@@ -16464,6 +16585,17 @@
       },
       "Page_DonationOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/DonationOut"
@@ -16495,6 +16627,17 @@
       },
       "Page_GiftOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/GiftOut"
@@ -16526,6 +16669,17 @@
       },
       "Page_GiftPlanRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/GiftPlanRow"
@@ -16557,6 +16711,17 @@
       },
       "Page_GroupRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/GroupRow"
@@ -16588,6 +16753,17 @@
       },
       "Page_HeldOn_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/HeldOn"
@@ -16619,6 +16795,17 @@
       },
       "Page_HolidayOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/HolidayOut"
@@ -16650,6 +16837,17 @@
       },
       "Page_Household_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/moolakata__ui__linked__Household"
@@ -16681,6 +16879,17 @@
       },
       "Page_IgnoredLine_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/IgnoredLine"
@@ -16712,6 +16921,17 @@
       },
       "Page_ImportRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ImportRow"
@@ -16743,6 +16963,17 @@
       },
       "Page_InBudget_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/InBudget"
@@ -16774,6 +17005,17 @@
       },
       "Page_LeftOutRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/LeftOutRow"
@@ -16805,6 +17047,17 @@
       },
       "Page_LeftOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/LeftOut"
@@ -16836,6 +17089,17 @@
       },
       "Page_LinkedFile_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/LinkedFile"
@@ -16867,6 +17131,17 @@
       },
       "Page_LinkedRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/LinkedRow"
@@ -16898,6 +17173,17 @@
       },
       "Page_LotChoice_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/LotChoice"
@@ -16929,6 +17215,17 @@
       },
       "Page_OptionTradeRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OptionTradeRow"
@@ -16960,6 +17257,17 @@
       },
       "Page_OrganisationOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/OrganisationOut"
@@ -16991,6 +17299,17 @@
       },
       "Page_PersonRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PersonRow"
@@ -17022,6 +17341,17 @@
       },
       "Page_PlanYearOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PlanYearOut"
@@ -17053,6 +17383,17 @@
       },
       "Page_Plan_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Plan"
@@ -17084,6 +17425,17 @@
       },
       "Page_PortfolioRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PortfolioRow"
@@ -17115,6 +17467,17 @@
       },
       "Page_ProjectionRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ProjectionRow"
@@ -17146,6 +17509,17 @@
       },
       "Page_Proposal_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Proposal"
@@ -17177,6 +17551,17 @@
       },
       "Page_Purchase_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Purchase"
@@ -17208,6 +17593,17 @@
       },
       "Page_ReceiptRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ReceiptRow"
@@ -17239,6 +17635,17 @@
       },
       "Page_RecurringRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RecurringRow"
@@ -17270,6 +17677,17 @@
       },
       "Page_RelationOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RelationOut"
@@ -17301,6 +17719,17 @@
       },
       "Page_RelationshipOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RelationshipOut"
@@ -17332,6 +17761,17 @@
       },
       "Page_Replaced_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Replaced"
@@ -17363,6 +17803,17 @@
       },
       "Page_ReturnRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ReturnRow"
@@ -17394,6 +17845,17 @@
       },
       "Page_SavedPlan_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SavedPlan"
@@ -17425,6 +17887,17 @@
       },
       "Page_Securable_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Securable"
@@ -17456,6 +17929,17 @@
       },
       "Page_SignupRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SignupRow"
@@ -17487,6 +17971,17 @@
       },
       "Page_TagOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/moolakata__ui__tags__TagOut"
@@ -17518,6 +18013,17 @@
       },
       "Page_TokenOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/TokenOut"
@@ -17549,6 +18055,17 @@
       },
       "Page_TransferPair_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/TransferPair"
@@ -17580,6 +18097,17 @@
       },
       "Page_TrendPoint_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/TrendPoint"
@@ -17611,6 +18139,17 @@
       },
       "Page_TxnOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/TxnOut"
@@ -17642,6 +18181,17 @@
       },
       "Page_UpcomingOut_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/UpcomingOut"
@@ -17673,6 +18223,17 @@
       },
       "Page_UserRow_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/UserRow"
@@ -17704,6 +18265,17 @@
       },
       "Page_WrittenEmail_": {
         "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/WrittenEmail"
@@ -20160,6 +20732,7 @@
               "counted-set",
               "counting-invalid",
               "coverage-invalid",
+              "cursor-invalid",
               "daf-invalid",
               "date-after-closing",
               "date-ahead",
@@ -20750,6 +21323,7 @@
                   "counted-set",
                   "counting-invalid",
                   "coverage-invalid",
+                  "cursor-invalid",
                   "daf-invalid",
                   "date-after-closing",
                   "date-ahead",
@@ -32320,6 +32894,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -32457,6 +33050,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -32640,6 +33252,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -32825,6 +33456,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -32918,6 +33568,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -33028,6 +33697,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -33236,6 +33924,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -33706,6 +34413,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -33734,15 +34460,16 @@
     },
     "/ui/api/activity/newer": {
       "get": {
-        "description": "How many entries arrived after one the page shows: the +N new pill (S12.1.3), of those\nthe list's filters keep.",
+        "description": "Whether entries the list's filters keep arrived after its result was first read: the\nreload tool over the list (S12.20.1.1).",
         "operationId": "newer_ui_api_activity_newer_get",
         "parameters": [
           {
             "in": "query",
-            "name": "since",
+            "name": "cursorToken",
             "required": true,
             "schema": {
-              "title": "Since",
+              "maxLength": 64,
+              "title": "Cursortoken",
               "type": "string"
             }
           },
@@ -33800,7 +34527,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Newer"
+                  "$ref": "#/components/schemas/OutOfDate"
                 }
               }
             },
@@ -33997,6 +34724,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -34061,6 +34807,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -34162,6 +34927,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -34423,6 +35207,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -34588,6 +35391,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -34704,6 +35526,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -34912,6 +35753,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -35018,6 +35878,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -35243,6 +36122,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -35318,6 +36216,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -35464,6 +36381,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -35588,6 +36524,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -35689,6 +36644,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -35741,6 +36715,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -35839,6 +36832,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -35989,6 +37001,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -36059,6 +37090,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -36111,6 +37161,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -36162,6 +37231,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -36224,6 +37312,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -36605,6 +37712,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -36731,6 +37857,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -36900,6 +38045,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -37046,6 +38210,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -37153,6 +38336,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -37333,6 +38535,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -37446,6 +38667,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -37716,6 +38956,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -37767,6 +39026,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -37906,6 +39184,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -38147,6 +39444,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -38321,6 +39637,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -38482,6 +39817,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -38646,6 +40000,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -38834,6 +40207,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -38959,6 +40351,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -39215,6 +40626,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -39943,6 +41373,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -41164,6 +42613,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -41337,6 +42805,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -41469,6 +42956,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -41665,6 +43171,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -41917,6 +43442,59 @@
         "parameters": [
           {
             "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-date",
+              "pattern": "^-?(date|amount|payee)$",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          },
+          {
+            "in": "query",
             "name": "account",
             "required": false,
             "schema": {
@@ -42042,40 +43620,6 @@
               ],
               "title": "Tag"
             }
-          },
-          {
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "-date",
-              "pattern": "^-?(date|amount|payee)$",
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 500,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
           }
         ],
         "responses": {
@@ -42142,17 +43686,145 @@
     },
     "/ui/api/transactions/newer": {
       "get": {
-        "description": "How many transactions arrived after the page loaded: the +N new pill (S12.1.3).",
+        "description": "Whether transactions the list's filters keep arrived after its result was first read:\nthe reload tool over the list (S12.20.1.1).",
         "operationId": "newer_transactions_ui_api_transactions_newer_get",
         "parameters": [
           {
             "in": "query",
-            "name": "since",
+            "name": "cursorToken",
             "required": true,
             "schema": {
-              "format": "date-time",
-              "title": "Since",
+              "maxLength": 64,
+              "title": "Cursortoken",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Account",
+              "type": "array"
+            }
+          },
+          {
+            "description": "a category id, or 'none'",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a category id, or 'none'",
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Payee"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
             }
           }
         ],
@@ -42161,7 +43833,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Newer"
+                  "$ref": "#/components/schemas/OutOfDate"
                 }
               }
             },
@@ -42214,6 +43886,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -42355,6 +44046,25 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
           }
         ],
         "responses": {
@@ -42446,6 +44156,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],
@@ -42610,6 +44339,25 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
             }
           }
         ],

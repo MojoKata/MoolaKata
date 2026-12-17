@@ -54,6 +54,8 @@ Your own tags; others who share the account don't see them.
 
 Select rows with their boxes, choose a category, and **Categorise** them together.
 
-## +N new
+## Out of date
 
-Transactions that arrived while you were reading. A click shows them.
+The orange ↻ at the list's end: transactions this list would show arrived after you started
+reading it, or some changed since. The rows you are reading stay where they are; ↻ reads the
+list afresh, from its top. A filter changed does that too.

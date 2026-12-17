@@ -10,10 +10,14 @@
        (S13.8.5). A row not yet fetched shows *Loading…* in its first cell; a jump anywhere
        (the scrollbar dragged, Ctrl+End) fetches just what lands in view. A list the screen
        holds whole (Holdings, Positions' tabs) is read at once and scrolls the same way.
-       1. **Rows that arrive** while someone reads (an import, another person's save) are
-          counted on an orange **+N new** pill at the grid's top, and the rows in view don't
-          move. Clicking the pill brings the list back to its top with them.
-       2. **A sort or a filter** fetches the list again from its top.
+       1. **A result holds still.** What the list shows is one result of its query, read a
+          block at a time through the cursor its first block gave (S13.8.5), so the rows in view
+          never move. Once rows its query keeps arrive (an import, another person's save), or a
+          block read later doesn't meet the one held beside it (a row changed or deleted
+          meanwhile), the result is out of date: a reload tool (↻) shows at the grid's top in
+          the warning tone, its tooltip *Your search result is out of date*. Pressing it reads
+          the result afresh, from its top.
+       2. **A sort, a filter or a grouping** is a new result, fetched from its top.
        3. **Rows that didn't load** say so in the grid with the server's reason and a **Try
           Again** button; nothing is asked again until it is pressed.
        4. **An empty list** says what is empty, in the screen's words (*No transactions in this

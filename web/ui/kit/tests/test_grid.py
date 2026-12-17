@@ -1353,3 +1353,48 @@ def test_a_column_moved_by_the_keys_clears_a_range_and_stops_at_the_last_place(p
     page.keyboard.press("Control+Shift+ArrowLeft")
     eventually(lambda: headers(page, "report")[2:6] == ["Feb", "Mar", "Jan", "Total"])
     expect(cell(page, "report", -1, 4)).to_be_focused()
+
+
+def test_a_row_that_arrives_shows_the_reload_tool_and_the_rows_in_view_stay(page, kit):
+    """S12.20.1.1: rows that arrive while the result is read leave it as it is; the reload tool,
+    in the warning tone, says it is out of date and reads it afresh."""
+    open_page(page, kit, "grid")
+    demo = page.locator("[data-demo='paged']")
+    reload = demo.locator(".grid-reload")
+    first = cell(page, "paged", 0, 2)
+    expect(first).not_to_have_text("")
+    before = first.inner_text()
+    expect(reload).to_have_count(0)
+    demo.get_by_role("button", name="A Transaction Arrives").click()
+    expect(reload).to_have_attribute("data-tip", "Your search result is out of date")
+    expect(reload).to_have_accessible_name("Your search result is out of date: reload it")
+    orange = page.evaluate(
+        "() => getComputedStyle(document.documentElement).getPropertyValue('--update')"
+    )
+    assert reload.evaluate("(b) => getComputedStyle(b).color") == page.evaluate(
+        "(c) => { const s = document.createElement('span'); s.style.color = c;"
+        " document.body.append(s); const v = getComputedStyle(s).color; s.remove(); return v; }",
+        orange.strip(),
+    )
+    expect(first).to_have_text(before)
+    expect(grid(page, "paged")).to_have_attribute("aria-rowcount", "50001")
+    reload.click()
+    expect(reload).to_have_count(0)
+    expect(cell(page, "paged", 0, 2)).to_contain_text("Arrived 1")
+    expect(grid(page, "paged")).to_have_attribute("aria-rowcount", "50002")
+
+
+def test_a_row_deleted_shows_the_reload_tool_once_a_block_read_after_it_is_shifted(page, kit):
+    open_page(page, kit, "grid")
+    demo = page.locator("[data-demo='paged']")
+    reload = demo.locator(".grid-reload")
+    expect(cell(page, "paged", 0, 2)).not_to_have_text("")
+    demo.get_by_role("button", name="One Is Deleted").click()
+    expect(reload).to_have_count(0)
+    # Down to the next block, not read yet: it starts a row later than the one held ends.
+    grid(page, "paged").locator(".grid-scroll").evaluate(
+        "(s) => s.scrollTop = 96 * parseFloat("
+        "getComputedStyle(s.closest('.grid')).getPropertyValue('--grid-row-h'))"
+    )
+    eventually(lambda: reload.count() == 1)
+    expect(reload).to_be_visible()
