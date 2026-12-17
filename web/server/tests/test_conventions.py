@@ -477,6 +477,9 @@ def test_a_page_of_a_select_counts_every_row_and_none_is_zero(server):
         q = select(User).order_by(User.id)
         assert Paging(offset=1, limit=1).query(s, q) == ([everyone[1]], len(everyone))
         assert Paging(offset=0, limit=5).query(s, q.where(false())) == ([], 0)
+        # A list's cursor is an id of its model: a query that lists columns first has none.
+        with pytest.raises(ValueError, match="selects its model first"):
+            Paging(offset=0, limit=5).query(s, select(User.id))
 
 
 def test_everything_is_a_whole_list_from_its_first_row():
