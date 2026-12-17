@@ -752,11 +752,11 @@ def test_keys_go_along_the_row_across_pinned_columns_and_scroll_each_cell_into_s
 
 
 def _unclipped(pop):
-    """The popup is drawn whole: each corner, just inside, is the popup's own."""
+    """The popup is drawn whole: near each corner, past its rounding, is the popup's own."""
     return pop.evaluate("""(el) => {
-      const r = el.getBoundingClientRect();
-      return [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + 3, r.bottom - 3],
-        [r.right - 3, r.bottom - 3]]
+      const r = el.getBoundingClientRect(), n = 14;
+      return [[r.left + n, r.top + n], [r.right - n, r.top + n], [r.left + n, r.bottom - n],
+        [r.right - n, r.bottom - n]]
         .every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
     }""")
 
