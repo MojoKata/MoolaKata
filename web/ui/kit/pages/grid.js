@@ -560,8 +560,10 @@ export default function GridPage() {
     () => groupedRows(TOOLED, (/** @type {any} */ t) => t.account),
     [],
   );
+  // Each press counted, so a key held down is seen to press a tool once.
+  const presses = useRef(0);
   const said = (/** @type {string} */ tool, /** @type {string} */ of) => () =>
-    setToolLine(show({ tool, of }));
+    setToolLine(show({ tool, of, presses: ++presses.current }));
   const toolColumns = useMemo(() => [
     {
       id: 'payee',

@@ -86,6 +86,40 @@ Deno.test('an empty grid keeps the keyboard on the header', () => {
   );
 });
 
+Deno.test('a one-row grid: the keys stay on its row, ↑ reaches the header or a total above', () => {
+  const one = { rows: 1, cols: 1, page: 10 };
+  const totals = { ...one, top: 1, foot: 1 };
+  const at = { row: 0, col: 0 };
+  equal(
+    [
+      ...['ArrowDown', 'PageDown', 'PageUp', 'End', 'ArrowRight'].map((key) =>
+        move({ key }, at, one)
+      ),
+      move({ key: 'ArrowUp' }, at, one),
+      move({ key: 'End', ctrlKey: true }, at, totals),
+      move({ key: 'ArrowDown' }, at, totals),
+      move({ key: 'ArrowUp' }, at, totals),
+      move({ key: 'ArrowUp' }, { row: -2, col: 0 }, totals),
+      move({ key: 'PageDown' }, at, totals),
+      move({ key: 'PageUp' }, { row: 1, col: 0 }, totals),
+    ],
+    [
+      at,
+      at,
+      at,
+      at,
+      at,
+      { row: -1, col: 0 },
+      at,
+      { row: 1, col: 0 },
+      { row: -2, col: 0 },
+      { row: -1, col: 0 },
+      at,
+      at,
+    ],
+  );
+});
+
 Deno.test('other keys are not moves; Enter keeps an edit and Escape drops it', () => {
   equal(
     [
