@@ -10,7 +10,7 @@ import json
 import re
 
 import pytest
-from conftest import ENGINE, open_page
+from conftest import ENGINE, VIEWPORT, open_page
 from playwright.sync_api import expect
 
 from moolakata.dev.waits import eventually
@@ -1143,3 +1143,213 @@ def test_a_tools_tooltip_hangs_under_it_near_the_windows_edge_too(page, kit):
     box, at = tip.bounding_box(), tool.bounding_box()
     width = page.evaluate("() => window.innerWidth")
     assert abs(box["x"] - min(at["x"], width - box["width"])) <= 1
+
+
+def test_space_on_any_header_ticks_every_row_and_again_none(page, kit):
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, QUANTITY).click()
+    page.keyboard.press("ArrowUp")
+    expect(cell(page, "held", -1, QUANTITY)).to_be_focused()
+    page.keyboard.press("Space")
+    expect(report(page, "held")).to_have_text('{"ticked":2000}')
+    page.keyboard.press("Space")
+    expect(report(page, "held")).to_have_text('{"ticked":0}')
+
+
+def test_a_key_with_nothing_to_do_where_it_lands_changes_nothing(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "held")
+    # The total at the foot: Space ticks nothing, Enter opens nothing.
+    cell(page, "held", 0, INSTRUMENT).click()
+    page.keyboard.press("Control+End")
+    page.keyboard.press("ArrowDown")
+    foot = cell(page, "held", 2000, HELD)
+    expect(foot).to_be_focused()
+    for key in ["Space", "Enter", "F2"]:
+        page.keyboard.press(key)
+    expect(foot).to_be_focused()
+    expect(g.locator(".grid-body")).to_have_count(0)
+    expect(report(page, "held")).to_have_text("nothing yet")
+    # The tick box's header sorts by nothing; F2 on a header sorts nothing either.
+    page.keyboard.press("Control+Home")
+    page.keyboard.press("ArrowUp")
+    expect(cell(page, "held", -1, 0)).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("F2")
+    expect(cell(page, "held", -1, INSTRUMENT)).to_be_focused()
+    expect(g.locator("[aria-sort]")).to_have_count(0)
+    # Rows not put in order by hand don't move by Alt and an arrow.
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Alt+ArrowDown")
+    expect(cell(page, "held", 0, INSTRUMENT)).to_be_focused()
+    expect(cell(page, "held", 0, INSTRUMENT)).to_contain_text("AAA0")
+    expect(report(page, "held")).to_have_text("nothing yet")
+
+
+def test_a_row_put_in_order_stays_at_the_lists_ends_and_a_drag_past_the_last_ends_it(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "order").scroll_into_view_if_needed()
+    cell(page, "order", 0, 1).click()
+    page.keyboard.press("Alt+ArrowUp")
+    page.keyboard.press("Control+End")
+    last = cell(page, "order", 11, 2)
+    expect(last).to_be_focused()
+    page.keyboard.press("Alt+ArrowDown")
+    expect(last).to_be_focused()
+    expect(report(page, "order")).to_have_text("nothing yet")
+    # The list scrolled to its foot, a row let go below the last one goes last.
+    # Hovered first: Playwright waits for the handle to stop moving as the list scrolls.
+    handle = cell(page, "order", 9, 0).locator(".grid-handle")
+    handle.hover()
+    handle = handle.bounding_box()
+    below = grid(page, "order").bounding_box()
+    page.mouse.move(handle["x"] + 4, handle["y"] + 4)
+    page.mouse.down()
+    page.mouse.move(handle["x"] + 4, below["y"] + below["height"] + 40, steps=8)
+    page.mouse.up()
+    eventually(lambda: report(page, "order").inner_text() != "nothing yet")
+    assert reported(page, "order")[-3:] == ["Education", "Savings", "Travel"]
+
+
+def test_a_read_grids_columns_are_not_moved_by_the_keys(page, kit):
+    open_page(page, kit, "grid")
+    before = headers(page, "read")
+    cell(page, "read", 0, 1).click()
+    page.keyboard.press("ArrowUp")
+    expect(cell(page, "read", -1, 1)).to_be_focused()
+    page.keyboard.press("Control+Shift+ArrowRight")
+    expect(cell(page, "read", -1, 1)).to_be_focused()
+    assert headers(page, "read") == before
+
+
+def test_shift_arrows_start_a_range_at_the_cell_and_stop_short_of_the_header(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    g.scroll_into_view_if_needed()
+    cell(page, "report", 0, 2).click()
+    page.keyboard.press("Shift+ArrowRight")
+    expect(g.locator(".grid-cell.sel")).to_have_count(2)
+    page.keyboard.press("Shift+ArrowDown")
+    expect(g.locator(".grid-cell.sel")).to_have_count(4)
+    # Up from the first row would reach the header: the range stays as it is.
+    page.keyboard.press("Shift+ArrowUp")
+    page.keyboard.press("Shift+ArrowUp")
+    expect(g.locator(".grid-cell.sel")).to_have_count(2)
+    expect(cell(page, "report", 0, 2)).to_be_focused()
+    page.keyboard.press("Control+A")
+    eventually(lambda: g.locator(".grid-cell.sel").count() > 20)
+
+
+def test_a_tool_held_down_by_its_key_is_pressed_once(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    cell(page, "tools", 2, PAYEE).click()
+    for _ in range(5):
+        page.keyboard.press("ArrowRight")
+    edit = cell(page, "tools", 2, ACTIONS).get_by_role("button", name="Edit")
+    expect(edit).to_be_focused()
+    # A second keydown before the keyup is the key repeating.
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    expect(report(page, "tools")).to_contain_text('"tool":"edit","of":"k5","presses":1')
+
+
+def test_a_header_pressed_and_barely_moved_is_a_click_that_sorts(page, kit):
+    open_page(page, kit, "grid")
+    before = headers(page, "held")
+    label = cell(page, "held", -1, QUANTITY).locator(".grid-hlabel").bounding_box()
+    page.mouse.move(label["x"] + 5, label["y"] + 5)
+    page.mouse.down()
+    page.mouse.move(label["x"] + 8, label["y"] + 6, steps=3)
+    page.mouse.up()
+    expect(cell(page, "held", -1, QUANTITY)).to_have_attribute("aria-sort", "ascending")
+    assert headers(page, "held") == before
+
+
+def test_a_change_is_kept_when_the_focus_leaves_the_grid(page, kit):
+    open_page(page, kit, "grid")
+    amount = cell(page, "paged", 0, AMOUNT)
+    expect(amount).not_to_have_text("")
+    amount.click()
+    page.keyboard.press("Enter")
+    expect(amount.locator("input")).to_be_focused()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("-7.25")
+    # A click on the page's words, which take no focus: the edit ends, kept.
+    page.locator(".kit-page > h1").click()
+    expect(amount.locator("input")).to_have_count(0)
+    expect(amount).to_contain_text("7.25")
+    expect(report(page, "paged")).to_contain_text('"kept":"t0"')
+    # And to a field outside the grid.
+    nxt = cell(page, "paged", 1, AMOUNT)
+    nxt.click()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Control+A")
+    page.keyboard.type("-3.50")
+    cell(page, "held", 0, INSTRUMENT).click()
+    expect(nxt.locator("input")).to_have_count(0)
+    expect(nxt).to_contain_text("3.50")
+    expect(report(page, "paged")).to_contain_text('"kept":"t1"')
+
+
+@pytest.mark.skipif(ENGINE != "chromium", reason="touches are sent by Chromium's own protocol")
+def test_a_column_is_resized_by_a_touch_on_its_edge(chromium, kit):
+    # A page that has touch from the start: only then does the edge hear touchstart.
+    pg = chromium.new_page(viewport=VIEWPORT, has_touch=True)
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        open_page(pg, kit, "grid")
+        head = cell(pg, "held", -1, QUANTITY)
+        before = head.bounding_box()["width"]
+        edge = head.locator(".grid-resize").bounding_box()
+        x, y = edge["x"] + edge["width"] / 2, edge["y"] + 10
+        cdp = pg.context.new_cdp_session(pg)
+
+        def touch(kind, points):
+            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+        touch("touchStart", [{"x": x, "y": y}])
+        for dx in (15, 30, 45, 60):
+            touch("touchMove", [{"x": x + dx, "y": y}])
+        touch("touchEnd", [])
+        eventually(lambda: abs(head.bounding_box()["width"] - (before + 60)) <= 3)
+        # The touch let go on the header sorts nothing.
+        expect(grid(pg, "held").locator("[aria-sort]")).to_have_count(0)
+    finally:
+        pg.close()
+    assert errors == []
+
+
+def test_a_column_moved_by_the_keys_clears_a_range_and_stops_at_the_last_place(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "report")
+    g.scroll_into_view_if_needed()
+    cell(page, "report", 0, 2).click()
+    page.keyboard.press("Shift+ArrowRight")
+    expect(g.locator(".grid-cell.sel")).to_have_count(2)
+    # A plain arrow ends the range too.
+    page.keyboard.press("ArrowDown")
+    expect(g.locator(".grid-cell.sel")).to_have_count(0)
+    page.keyboard.press("Shift+ArrowRight")
+    expect(g.locator(".grid-cell.sel")).to_have_count(2)
+    first = headers(page, "report")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Control+Shift+ArrowRight")
+    eventually(lambda: headers(page, "report") != first)
+    expect(g.locator(".grid-cell.sel")).to_have_count(0)
+    # The keyboard went with Jan: the next presses move it on, to its group's last place,
+    # where it stays.
+    expect(cell(page, "report", -1, 3)).to_be_focused()
+    for _ in range(3):
+        page.keyboard.press("Control+Shift+ArrowRight")
+    eventually(lambda: headers(page, "report")[2:6] == ["Feb", "Mar", "Total", "Jan"])
+    expect(cell(page, "report", -1, 5)).to_be_focused()
+    # And back by Ctrl+Shift+←, from the layout it has now.
+    page.keyboard.press("Control+Shift+ArrowLeft")
+    eventually(lambda: headers(page, "report")[2:6] == ["Feb", "Mar", "Jan", "Total"])
+    expect(cell(page, "report", -1, 4)).to_be_focused()

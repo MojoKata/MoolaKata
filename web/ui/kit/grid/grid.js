@@ -430,19 +430,25 @@ export function Grid(p) {
     if (!p.onMoveRow || to < 0 || to >= source.count || from === to) return;
     p.onMoveRow(from, to);
   };
-  /** A column moved `by` places among its siblings. @param {string} id @param {number} by */
+  /**
+   * A column moved `by` places among its siblings: the place it takes among the columns shown,
+   * or null where it can't move.
+   * @param {string} id @param {number} by @returns {number | null}
+   */
   const moveColumn = (id, by) => {
     const column = table.getColumn(id);
-    if (!column || !by) return;
+    if (!column || !by) return null;
     const sib = siblings(column, shown), from = sib.indexOf(column);
     const target = sib[Math.max(0, Math.min(sib.length - 1, from + by))];
-    if (!target || target === column) return;
+    if (!target || target === column) return null;
     const order = layout.order?.length
       ? layout.order
       : table.getAllLeafColumns().map((/** @type {any} */ c) => c.id);
     relayout({ order: moveItem(order, order.indexOf(id), order.indexOf(target.id)) });
     // Ranges are anchored to cells; after a column moves, they are cleared (TanStack's advice).
     if (cells.length) setCells([]);
+    // The place it takes: its neighbour's, among the columns shown.
+    return shown.indexOf(target);
   };
   const menu = (/** @type {Event} */ e, /** @type {any} */ c) =>
     columnMenu(e, c, { table, shown, label: (x) => x.columnDef.header, move: moveColumn });
@@ -629,7 +635,9 @@ export function Grid(p) {
     if (head && ctrl && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       handled();
       const c = shown[at.col];
-      if (c && !readonly) moveColumn(c.id, e.key === 'ArrowLeft' ? -1 : 1);
+      const to = c && !readonly ? moveColumn(c.id, e.key === 'ArrowLeft' ? -1 : 1) : null;
+      // The keyboard goes with its column, so the next press moves it on (S12.20.14).
+      if (to !== null && to >= 0) go({ row: -1, col: to });
       return;
     }
     if (e.shiftKey && p.onCells && isData(at.row) && e.key.startsWith('Arrow')) {
@@ -641,7 +649,10 @@ export function Grid(p) {
       if (to && isData(to.row)) handled(), rangeTo(to);
       return;
     }
-    if (ctrl && e.key === 'a' && p.onCells) return handled(), table.selectAllCells();
+    // Either case: Caps Lock gives Ctrl+A as 'A'.
+    if (ctrl && e.key.toLowerCase() === 'a' && p.onCells) {
+      return handled(), table.selectAllCells();
+    }
     const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / rowHeight) - 1);
     // ↓ from an opened row goes into its body; ↑ from the row after one, back to the body.
     if (e.key === 'ArrowDown' && isData(at.row) && !ctrl && isOpen(at.row)) {

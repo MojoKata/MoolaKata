@@ -113,7 +113,7 @@
         | Tab, Shift+Tab | While a cell is changed: keep it and change the next or the one before; otherwise, leave the grid |
         | Space | On a tool: press it. Tick or untick the row; on the header, every row |
         | Alt+↓ | On a header: its menu |
-        | Ctrl+Shift+←, → | On a header: move its column |
+        | Ctrl+Shift+←, → | On a header: move its column, the keyboard going with it |
         | Alt+↑, Alt+↓ | In a list put in order by hand: move the row |
         | Shift+arrows, Ctrl+A | In a grid of figures: grow the range; select all |
     15. **Tools.** Icon buttons sit in a grid's cells, its columns' headers, its groups' headers
