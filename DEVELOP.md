@@ -91,6 +91,8 @@ Needs Python 3 and curl; `setup` installs the pinned [uv](https://docs.astral.sh
 hashes in `web/install/build-requirements.txt`, into a venv of its own in `web/.tools`), which
 brings Python 3.14, and fetches the pinned Deno and Playwright's headless Chromium, each
 checked against its SHA-256 in `web/pins` before it is unpacked (Chromium's for amd64 only).
+`web/dev.sh kit-engines`, the ui-kit's data grid in Firefox and WebKit, also needs Docker: it
+runs them in Playwright's Ubuntu image, pinned by digest in `web/pins`.
 `web/dev.sh audit`, run by hand when a dependency changes (`docs/dependencies.md`), also needs
 `strace` and an unprivileged user namespace (`unshare -U -n`); `web/check` gates on the hashes
 it records in `web/audit.json`, and no CI job runs the audit itself.

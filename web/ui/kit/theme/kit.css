@@ -1865,6 +1865,11 @@
   .grid-row.ticked {
     background: var(--accent-dim);
   }
+  /* A drag across cells selects a range of them, never their text: Firefox's text selection
+     would also hold the pointer to the cell it started in (S12.20.11). */
+  .grid-cell.ranges {
+    user-select: none;
+  }
   .grid-cell.sel {
     background: var(--info-bg);
   }

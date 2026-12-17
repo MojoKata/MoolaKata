@@ -46,6 +46,9 @@ web/dev.sh <command>
                with hand, of the hand-written mockup it kept
   kit-link PR  the address of the ui-kit's pages (kit.html) a pull request's latest CI run kept
   kit-pack OUT pack the ui-kit's pages into OUT/kit.html, a file that opens on its own
+  kit-engines [firefox|webkit ...] [-- pytest args]
+               the ui-kit's data grid driven in Firefox and WebKit (both unless named), in
+               Playwright's pinned Ubuntu image (Docker), with no network
   ci-times [RUN | --pr N]
                a CI run's job times against the budget, and how evenly its parts split
   ci-durations [RUN...] [--pr N] [--last K]
@@ -327,6 +330,47 @@ case "$cmd" in
     # The ui-kit's pages packed into one file that opens on its own (S17.3.10.4): OUT/kit.html.
     out="${1:?usage: web/dev.sh kit-pack OUT}"
     exec python3 "$WEB/ui/kit/pages/pack.py" "$out"
+    ;;
+  kit-engines)
+    # The kit's page tests in Firefox and WebKit (S17.3.8, S17.5.13). Their builds need Ubuntu's
+    # libraries, so they run in Playwright's image of the version uv.lock pins, the checkout and
+    # its environment mounted at their own paths; Chromium's run is web/check kit's.
+    engines=()
+    while [[ $# -gt 0 && $1 != -- ]]; do
+      case "$1" in
+        firefox | webkit) engines+=("$1") ;;
+        *) echo "kit-engines: firefox or webkit, not $1" >&2; exit 2 ;;
+      esac
+      shift
+    done
+    [[ ${1:-} == -- ]] && shift
+    [[ ${#engines[@]} -gt 0 ]] || engines=(firefox webkit)
+    [[ $# -gt 0 ]] || set -- -n auto "$WEB/ui/kit/tests/test_grid.py"
+    setup_uv
+    setup_env
+    python3 "$WEB/ui/vendor/vendor.py" extract
+    runs="$(cd "$SERVER" && uv run --frozen python -c \
+      'from importlib.metadata import version; print(version("playwright"))')"
+    tag="${PLAYWRIGHT_IMAGE#*:v}"
+    if [[ ${tag%%-*} != "$runs" ]]; then
+      echo "uv.lock's playwright is $runs; web/pins' PLAYWRIGHT_IMAGE is v${tag%%-*}:" \
+        "move it with playwright" >&2
+      exit 1
+    fi
+    # The venv's interpreter lives outside the checkout, in uv's folder of Pythons, reached
+    # through a link there: that folder is mounted whole, read only.
+    python="$(sed -n 's/^home = //p' "$SERVER/.venv/pyvenv.cfg")"
+    python="$(dirname "$(dirname "$python")")"
+    docker image inspect "$PLAYWRIGHT_IMAGE" >/dev/null 2>&1 || docker pull -q "$PLAYWRIGHT_IMAGE"
+    status=0
+    for engine in "${engines[@]}"; do
+      echo "== the ui-kit's pages in $engine"
+      docker run --rm --init --network none --user "$(id -u):$(id -g)" \
+        -v "$ROOT:$ROOT" -v "$python:$python:ro" -w "$SERVER" \
+        -e HOME=/tmp -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -e MK_KIT_ENGINE="$engine" \
+        "$PLAYWRIGHT_IMAGE" .venv/bin/python -m pytest -p no:cacheprovider "$@" || status=1
+    done
+    exit "$status"
     ;;
   vendor)
     cd "$SERVER" && exec uv run --frozen python "$WEB/ui/vendor/vendor.py" "$@"

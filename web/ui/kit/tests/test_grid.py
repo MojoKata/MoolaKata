@@ -9,7 +9,8 @@ edited with Enter kept and Escape dropped; and a grid empty, failed and read."""
 import json
 import re
 
-from conftest import open_page
+import pytest
+from conftest import ENGINE, open_page
 from playwright.sync_api import expect
 
 from moolakata.dev.waits import eventually
@@ -441,6 +442,108 @@ def test_the_grids_name_their_parts_for_screen_readers(page, kit):
     expect(cell(page, "held", 0, 3)).to_have_attribute("aria-selected", "false")
     expect(cell(page, "held", 0, 0).locator("xpath=..")).to_have_attribute("aria-rowindex", "2")
     expect(g.locator(".grid-foot [role='row']")).to_have_attribute("aria-rowindex", "2002")
+
+
+def test_a_screen_reader_hears_each_part_by_its_role_name_and_state(page, kit):
+    """What a screen reader is given, in each engine (S12.20.14): the header's names are its
+    words alone, a ticked row's cells say so, an opened row and its toggle say it is open."""
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, INSTRUMENT).click()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
+    expect(grid(page, "held")).to_match_aria_snapshot("""
+        - grid "Open positions":
+          - rowgroup:
+            - row:
+              - columnheader "Select all rows":
+                - checkbox "Select all rows" [checked=mixed]
+              - columnheader "Instrument":
+                - button "Menu of Instrument"
+              - columnheader "Account"
+              - columnheader "Held"
+          - row [expanded]:
+            - gridcell "Select row" [selected]:
+              - checkbox "Select row" [checked]
+            - gridcell [selected]:
+              - button [expanded]
+            - gridcell "297" [selected]
+          - row "Lots of AAA0":
+            - gridcell "Lots of AAA0":
+              - grid "Lots of AAA0":
+                - rowgroup:
+                  - row:
+                    - columnheader "Acquired"
+                - row:
+                  - gridcell "May 20, 2020"
+          - row [expanded=false]:
+            - gridcell "Select row" [selected=false]:
+              - checkbox "Select row" [checked=false]
+        """)
+
+
+@pytest.mark.skipif(
+    ENGINE != "chromium", reason="the accessibility tree is read by Chromium's own protocol"
+)
+def test_chromiums_own_accessibility_tree_has_the_grids_roles_names_and_states(page, kit):
+    """The tree Chrome and Edge hand a screen reader, not Playwright's reading of the page."""
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, INSTRUMENT).click()
+    page.keyboard.press("Space")
+    page.keyboard.press("Enter")
+    expect(grid(page, "held").locator(".grid-body")).to_have_count(1)
+    nodes = page.context.new_cdp_session(page).send("Accessibility.getFullAXTree")["nodes"]
+
+    def said(n):
+        props = {p["name"]: p["value"].get("value") for p in n.get("properties", [])}
+        return n["role"]["value"], n.get("name", {}).get("value", ""), props
+
+    seen = [said(n) for n in nodes if not n.get("ignored")]
+    grid_ = next(s for s in seen if s[:2] == ("grid", "Open positions"))
+    assert grid_[2]["multiselectable"] is True
+    heads = [name for role, name, _ in seen if role == "columnheader"]
+    for words in ["Instrument", "Account", "Quantity", "Market Value", "Unrealized", "Held"]:
+        assert words in heads
+    assert not [h for h in heads if "Menu of" in h]
+    assert ("checkbox", "Select all rows") in [
+        s[:2] for s in seen if s[2].get("checked") == "mixed"
+    ]
+    opened = [s for s in seen if s[0] == "row" and s[2].get("expanded") is True]
+    assert len(opened) == 1 and "AAA0" in opened[0][1]
+    ticked = [s for s in seen if s[0] == "gridcell" and s[2].get("selected") is True]
+    assert len(ticked) == 7  # the ticked row's cells, its tick box's among them
+    lots = next(s for s in seen if s[:2] == ("grid", "Lots of AAA0"))
+    assert lots[2]["readonly"] is True
+
+
+def test_page_up_and_down_go_a_screenful_and_tab_leaves_the_grid(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "held")
+    cell(page, "held", 0, INSTRUMENT).click()
+    # A screenful: the rows the grid's window holds, less one kept in sight.
+    shown = g.locator(".grid-scroll").evaluate(
+        "(s) => Math.floor(s.clientHeight / parseFloat("
+        "getComputedStyle(s.closest('.grid')).getPropertyValue('--grid-row-h'))) - 1"
+    )
+    assert shown > 3
+    page.keyboard.press("PageDown")
+    expect(cell(page, "held", shown, INSTRUMENT)).to_be_focused()
+    page.keyboard.press("PageDown")
+    expect(cell(page, "held", 2 * shown, INSTRUMENT)).to_be_focused()
+    page.keyboard.press("PageUp")
+    expect(cell(page, "held", shown, INSTRUMENT)).to_be_focused()
+    page.keyboard.press("PageUp")
+    page.keyboard.press("PageUp")
+    # Page Up stops at the first row, short of the header.
+    expect(cell(page, "held", 0, INSTRUMENT)).to_be_focused()
+    # Page Down stops at the last row, short of the total at the foot.
+    page.keyboard.press("Control+End")
+    page.keyboard.press("PageDown")
+    expect(cell(page, "held", 1999, HELD)).to_be_focused()
+    # Not changing a cell, Tab leaves the grid; Shift+Tab comes back to the cell it left.
+    page.keyboard.press("Tab")
+    eventually(lambda: not g.evaluate("(g) => g.contains(document.activeElement)"))
+    page.keyboard.press("Shift+Tab")
+    expect(cell(page, "held", 1999, HELD)).to_be_focused()
 
 
 def test_the_header_stays_above_a_merged_cell_scrolled_under_it(page, kit):

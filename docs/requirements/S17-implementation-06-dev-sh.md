@@ -2,7 +2,7 @@
 
 6. **`web/dev.sh`** is the developer's front door: alone it prints its commands (`setup`,
    `run`, `test`, `check`, `mail`, `codegen`, `mockup`, `make-screenshots`,
-   `download-screenshots`, `pr-screenshots`, `deno`, `vendor`,
+   `download-screenshots`, `pr-screenshots`, `kit-engines`, `deno`, `vendor`,
    `audit`, `base-update`, `mocks`, `mutate`). **`codegen`** writes the generated code only: the OpenAPI
    document, the browser's types and its drafts' fields (`web/ui/api/`), found from the routes
    and the kinds the save takes (S13.8.11), in a few seconds; `web/check`'s drift step fails
@@ -17,7 +17,8 @@
    the outcomes by file and the survivors by function. `mutate preflight` collects every test
    file a run may use in the copy, naming each that fails to collect. `mutate check` runs one
    change against one test file. `web/pins` holds the versions and hashes of the dev-only downloads
-   (Deno, Playwright's Chromium). Each download **`setup`** makes (uv by the hashes in
+   (Deno, Playwright's Chromium, and by its digest the Playwright image **`kit-engines`** runs
+   the ui-kit's data grid in, in Firefox and WebKit, with no network). Each download **`setup`** makes (uv by the hashes in
    `web/install/build-requirements.txt`, Python and the locked wheels by `uv sync`, Deno,
    Chromium) is tried up to four times, the pause between tries growing from five seconds: a
    refusal, a dropped connection or a body whose hash isn't the pinned one is fetched again, and

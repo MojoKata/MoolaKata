@@ -8,3 +8,8 @@ DENO_SHA256_aarch64=c832298b1ad4422481334855f6003e0f54145762c5a134f20a489511d2f6
 PLAYWRIGHT_CHROMIUM_REVISION=1243
 PLAYWRIGHT_CHROMIUM_VERSION=153.0.8010.12
 PLAYWRIGHT_CHROMIUM_SHA256_x86_64=a9da028861a0cf789ff25c2fed45f5f1aaf969ed9247835b6a7821a4f7af9d1d
+# Playwright's own Ubuntu image, by digest: the Firefox and WebKit builds the playwright in
+# uv.lock runs, with the system libraries they need, which `web/dev.sh kit-engines` runs the
+# ui-kit's pages in (S17.3.8). Its tag names that playwright's version; moved together, with
+# playwright.
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27

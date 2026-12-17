@@ -67,6 +67,16 @@ def test_the_pins_name_the_chromium_playwright_runs():
     assert len(PINS["PLAYWRIGHT_CHROMIUM_SHA256_x86_64"]) == 64
 
 
+def test_the_pinned_image_is_the_playwright_uv_lock_runs_by_digest():
+    """kit-engines' Firefox and WebKit come from Playwright's image for this playwright, named
+    by its digest, so an image moved under its tag is never run."""
+    from importlib.metadata import version
+
+    name, _, digest = PINS["PLAYWRIGHT_IMAGE"].partition("@sha256:")
+    assert name == f"mcr.microsoft.com/playwright:v{version('playwright')}-noble"
+    assert len(digest) == 64 and int(digest, 16) >= 0
+
+
 class Setup:
     def __init__(self, tmp: Path):
         self.tmp = tmp

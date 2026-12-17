@@ -1,7 +1,8 @@
 """What the ui-kit's page tests share (requirements S17.5.13): its pages served from this
-checkout as they are, under their own CSP, to headless Chromium; a page that fails on any page or
-console error; each test's screenshot, kept for the run's artifact; and, when MK_JS_COVERAGE
-names a directory, the kit's coverage from every page, in the form `deno coverage` reads."""
+checkout as they are, under their own CSP, to headless Chromium (or the engine MK_KIT_ENGINE
+names: `web/dev.sh kit-engines`); a page that fails on any page or console error; each test's
+screenshot, kept for the run's artifact; and, when MK_JS_COVERAGE names a directory, the kit's
+coverage from every page, in the form `deno coverage` reads."""
 
 import json
 import os
@@ -66,10 +67,21 @@ def kit():
     httpd.shutdown()
 
 
+# The engine the pages run in: Chromium, or Firefox or WebKit (S17.3.8), named by MK_KIT_ENGINE.
+ENGINE = os.environ.get("MK_KIT_ENGINE", "chromium")
+if ENGINE not in ("chromium", "firefox", "webkit"):
+    raise ValueError(f"MK_KIT_ENGINE={ENGINE!r}: chromium, firefox or webkit")
+WEBKIT_SHOT_REFUSAL = (
+    "console: Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' "
+    "does not appear in the style-src directive of the Content Security Policy."
+)
+
+
 @pytest.fixture(scope="session")
 def chromium():
+    """The browser of MK_KIT_ENGINE (Chromium unless it names another)."""
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = getattr(p, ENGINE).launch()
         yield b
         b.close()
 
@@ -96,7 +108,8 @@ def page(chromium, kit, request):
     problems = []
     pg.on("pageerror", lambda e: problems.append(f"page error: {e}"))
     pg.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text}"))
-    out = os.environ.get("MK_JS_COVERAGE")
+    # Coverage and a slowed CPU come through Chromium's DevTools protocol: none in other engines.
+    out = ENGINE == "chromium" and os.environ.get("MK_JS_COVERAGE")
     if out:
         pg._kit_cdp = pg.context.new_cdp_session(pg)
         pg._kit_cdp.send("Profiler.enable")
@@ -104,7 +117,7 @@ def page(chromium, kit, request):
     pg.problems = problems
     # MK_SLOW_CPU=6 runs the page on a CPU slowed so many times: keys then come quicker than
     # the drawing, as on a loaded CI machine, and the races that brings show here first.
-    slow = os.environ.get("MK_SLOW_CPU")
+    slow = ENGINE == "chromium" and os.environ.get("MK_SLOW_CPU")
     if slow:
         pg.context.new_cdp_session(pg).send("Emulation.setCPUThrottlingRate", {"rate": int(slow)})
     yield pg
@@ -125,7 +138,16 @@ def shot(page, name: str) -> None:
 
     SHOTS.mkdir(parents=True, exist_ok=True)
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
+    if ENGINE != "chromium":
+        safe = f"{ENGINE}-{safe}"
+    problems = getattr(page, "problems", [])
+    before = len(problems)
     png = page.screenshot(full_page=True)
+    if ENGINE == "webkit":
+        # WebKit's screenshot puts a stylesheet of Playwright's own in the page, which the
+        # page's CSP refuses: that refusal, logged while the shot is taken, isn't the page's.
+        page.title()  # a round trip, so what the shot logged has come in
+        problems[before:] = [p for p in problems[before:] if p != WEBKIT_SHOT_REFUSAL]
     Image.open(BytesIO(png)).convert("RGB").quantize(256).save(SHOTS / f"{safe}.png")
 
 

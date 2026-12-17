@@ -181,6 +181,11 @@ export function Header(p) {
               }${p.dragged === c.id ? ' dragging' : ''}`}
                 role="columnheader" data-col-id=${`${table.options.meta?.uid}:${c.id}`}
                 ...${p.leafProps(first)} style=${p.sticky(c)}
+                aria-label=${own || typeof c.columnDef.header !== 'string'
+                  ? undefined
+                  // Named by its words alone: a screen reader says a cell's column by it, and
+                  // the header's tools (its ⋮ among them) would join every cell's (S12.20.14).
+                  : c.columnDef.header}
                 aria-sort=${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined}
                 onClick=${c.getCanSort()
                   ? (/** @type {Event} */ e) => !dragged.current && c.getToggleSortingHandler()(e)
