@@ -3,6 +3,7 @@
 // aria-label, unless it has one of its own); one with text is described by the tooltip while it
 // shows, unless it says the same or carries its own description.
 import { signal } from '@preact/signals';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { html } from './html.js';
 
 const tip = signal(/** @type {{ text: string, x: number, y: number } | null} */ (null));
@@ -109,9 +110,21 @@ export function installTooltips() {
 
 export function TooltipHost() {
   const t = tip.value;
+  const el = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // In the top layer, and shown again with each tip: above a field's popup there (S17.3.10.7),
+  // which would cover it otherwise.
+  useLayoutEffect(() => {
+    const d = el.current;
+    if (!d) return;
+    if (d.matches(':popover-open')) d.hidePopover();
+    d.showPopover();
+  }, [t]);
   if (!t) return null;
-  return html`<div class="tooltip" role="tooltip" id=${TIP_ID} style=${{
-    left: Math.min(t.x, innerWidth - 330) + 'px',
-    top: t.y + 'px',
-  }}>${t.text}</div>`;
+  return html`
+    <div class="tooltip float" popover="manual" ref=${el} role="tooltip" id=${TIP_ID}
+      style=${{
+        left: Math.min(t.x, innerWidth - 330) + 'px',
+        top: t.y + 'px',
+      }}>${t.text}</div>
+  `;
 }

@@ -18,6 +18,7 @@ import {
   within,
 } from './dates.js';
 import { useFormats } from './formats.js';
+import { useFloat } from './float.js';
 
 const WEEKDAYS = [
   ['Su', 'Sunday'],
@@ -34,11 +35,16 @@ const WEEKDAYS = [
  * bounds off. The arrows move a day or a week, Page Up and Page Down a month, Home and End to
  * the week's ends; Enter or a click picks, Escape closes. One day is the grid's Tab stop.
  * @param {{ value: string | null, today: string, min?: string | null, max?: string | null,
- *   onPick: (iso: string) => void, onClose: () => void, label?: string }} p
+ *   onPick: (iso: string) => void, onClose: () => void, label?: string,
+ *   anchor: { current: HTMLElement | null } }} p
  */
-export function Calendar({ value, today, min, max, onPick, onClose, label = 'Choose a date' }) {
+export function Calendar(
+  { value, today, min, max, onPick, onClose, label = 'Choose a date', anchor },
+) {
   const [at, setAt] = useState(() => within(value || today, min, max));
   const grid = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const pop = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useFloat(anchor, pop, true);
   const [y, m] = partsOf(at);
   const cells = monthGrid(y, m);
   useLayoutEffect(() => {
@@ -77,7 +83,8 @@ export function Calendar({ value, today, min, max, onPick, onClose, label = 'Cho
   };
   const rows = Array.from({ length: 6 }, (_, r) => cells.slice(r * 7, r * 7 + 7));
   return html`
-    <div class="cal-pop" role="dialog" aria-label=${label} onKeyDown=${onKeyDown}>
+    <div class="cal-pop float" popover="manual" ref=${pop} role="dialog" aria-label=${label}
+      onKeyDown=${onKeyDown}>
       <div class="cal-head">
         <button type="button" class="icon-btn" aria-label="Previous month"
           data-tip="Previous month (Page Up)" onClick=${() =>
@@ -186,7 +193,7 @@ export function DateInput(
       ${open
         ? html`
           <${Calendar} value=${readDate(shown, now) ?? iso} today=${now} min=${min} max=${max}
-            onClose=${close}
+            anchor=${wrap} onClose=${close}
             onPick=${(/** @type {string} */ d) => {
               setTyping(null);
               onInput(d);
@@ -248,9 +255,11 @@ let timeFields = 0;
  * marks the quarter before it, outlined) and is the grid's Tab stop; the keys of `moveTime`
  * move it, showing more hours as they go past those shown; Enter picks, Escape closes.
  * @param {{ value: string | null, onPick: (hm: string) => void, onClose: () => void,
- *   memo?: string }} p
+ *   memo?: string, anchor: { current: HTMLElement | null } }} p
  */
-export function TimePicker({ value, onPick, onClose, memo }) {
+export function TimePicker({ value, onPick, onClose, memo, anchor }) {
+  const pop = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useFloat(anchor, pop, true);
   const at = value && /^\d{2}:\d{2}$/.test(value) ? minutes(value) : null;
   const near = at === null ? null : at - (at % 15);
   const [[from, to], setShown] = useState(() => {
@@ -351,7 +360,8 @@ export function TimePicker({ value, onPick, onClose, memo }) {
               name=${way === 'up' ? 'chevs-up' : 'chevs-down'} /></button>
     `;
   return html`
-    <div class="time-pop" role="dialog" aria-label="Choose a time" onKeyDown=${onKeyDown}>
+    <div class="time-pop float" popover="manual" ref=${pop} role="dialog"
+      aria-label="Choose a time" onKeyDown=${onKeyDown}>
       <div class="time-scroll" ref=${scroller}>
         <div class="time-grid" role="grid" aria-label="Times of day" ref=${grid}>${rows}</div>
       </div>
@@ -427,7 +437,9 @@ export function TimeInput({ value, onInput, id, placeholder, bad, disabled, ...r
       ${open
         ? html`
           <${TimePicker} value=${readTime(shown) ?? (/^\d{2}:\d{2}$/.test(v) ? v : null)}
-            memo=${id || own.current} onClose=${close} onPick=${(/** @type {string} */ t) => {
+            memo=${id || own.current} anchor=${wrap} onClose=${close} onPick=${(
+              /** @type {string} */ t,
+            ) => {
               setTyping(null);
               onInput(t);
               close();

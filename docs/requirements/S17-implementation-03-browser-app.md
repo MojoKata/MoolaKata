@@ -181,3 +181,11 @@
           out through callbacks; where a caller passes none, the grid keeps its own. Both
           TanStack libraries read `process.env.NODE_ENV`, which a bundler would replace:
           `kit/grid/env.js`, imported before them, gives them `production`.
+       7. **Popups over everything** (`float.js`): a field's popup (the calendar, the time
+          picker, the tag box's list) and the tooltip are drawn in the browser's top layer
+          (`popover="manual"`), so no box they sit in clips them: a grid's cell, a list that
+          scrolls, a dialog. Each stays where it is among the page's elements, so the focus,
+          the keys and every "is it inside?" check stay its field's; it is placed by script
+          under its field, or above it where the window has no room below, and follows it as
+          anything scrolls. The tooltip is shown again with each tip, which keeps it above a
+          popup.

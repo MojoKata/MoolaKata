@@ -749,3 +749,76 @@ def test_keys_go_along_the_row_across_pinned_columns_and_scroll_each_cell_into_s
         at = cell(page, "edit", row, col)
         expect(at.locator("input, select, button").first).to_be_focused()
         eventually(lambda at=at: at.evaluate(IN_SIGHT))
+
+
+def _unclipped(pop):
+    """The popup is drawn whole: each corner, just inside, is the popup's own."""
+    return pop.evaluate("""(el) => {
+      const r = el.getBoundingClientRect();
+      return [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + 3, r.bottom - 3],
+        [r.right - 3, r.bottom - 3]]
+        .every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+    }""")
+
+
+def test_a_cells_calendar_and_tag_list_are_drawn_whole_over_the_grid(page, kit):
+    open_page(page, kit, "grid")
+    g = grid(page, "edit")
+    g.scroll_into_view_if_needed()
+    date_cell = cell(page, "edit", 0, 0)
+    date_cell.dblclick()
+    page.keyboard.press("ArrowDown")
+    cal = date_cell.locator(".cal-pop")
+    expect(cal).to_be_visible()
+    # Far taller than the row it hangs from, and whole.
+    assert cal.bounding_box()["height"] > 3 * date_cell.bounding_box()["height"]
+    eventually(lambda: _unclipped(cal))
+    # Picking a day still belongs to the cell: the edit goes on, with the day picked.
+    cal.locator("[data-day]").first.click()
+    expect(cal).to_have_count(0)
+    expect(date_cell.locator("input")).to_be_focused()
+    for name in ["Payee", "Category", "Tags"]:
+        page.keyboard.press("Tab")
+        expect(page.get_by_label(f"{name} of Global Market")).to_be_focused()
+    tags = cell(page, "edit", 0, 3)
+    expect(tags.locator("input")).to_be_focused()
+    page.keyboard.type("w")
+    listed = tags.locator(".tag-list")
+    expect(listed).to_be_visible()
+    eventually(lambda: _unclipped(listed))
+    box, field = listed.bounding_box(), tags.locator(".tag-wrap").bounding_box()
+    assert abs(box["width"] - field["width"]) <= 1 and abs(box["x"] - field["x"]) <= 1
+
+
+def test_a_cells_calendar_goes_above_it_with_no_room_below_and_follows_a_scroll(page, kit):
+    page.set_viewport_size({"width": 1440, "height": 700})
+    open_page(page, kit, "grid")
+    date_cell = cell(page, "edit", 0, 0)
+    date_cell.scroll_into_view_if_needed()
+    # The cell at the window's foot: the calendar opens above it.
+    page.evaluate("(y) => window.scrollBy(0, y)", date_cell.bounding_box()["y"] - 640)
+    date_cell.dblclick()
+    page.keyboard.press("ArrowDown")
+    cal = date_cell.locator(".cal-pop")
+    expect(cal).to_be_visible()
+    eventually(
+        lambda: (
+            cal.bounding_box()["y"] + cal.bounding_box()["height"] <= date_cell.bounding_box()["y"]
+        )
+    )
+    eventually(lambda: _unclipped(cal))
+    # The page scrolled, it keeps to its field: above it, or under it once there is room.
+    field = date_cell.locator(".date-in")
+    page.evaluate("() => window.scrollBy(0, -300)")
+
+    def against_field():
+        c, f = cal.bounding_box(), field.bounding_box()
+        return (
+            abs(c["y"] + c["height"] + 4 - f["y"]) <= 1
+            or abs(c["y"] - 4 - (f["y"] + f["height"])) <= 1
+        )
+
+    eventually(against_field)
+    page.evaluate("() => window.scrollBy(0, 400)")
+    eventually(against_field)
+    eventually(lambda: _unclipped(cal))

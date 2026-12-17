@@ -920,7 +920,12 @@ export function Grid(p) {
                   aria-invalid=${err ? 'true' : undefined} data-tip=${err ?? undefined}
                   onMouseDown=${tcell ? tcell.getSelectionStartHandler() : undefined}
                   onMouseEnter=${tcell ? tcell.getSelectionExtendHandler() : undefined}
-                  onClick=${() => go({ row: it.index, col: ci })}
+                  onClick=${() => {
+                    // A click in the cell's field (its calendar too) is the field's.
+                    const cur = editingRef.current;
+                    if (cur && cur.row === it.index && cur.col === ci) return;
+                    go({ row: it.index, col: ci });
+                  }}
                   onDblClick=${() =>
                     c?.edit && !readonly && r !== undefined &&
                     ((editFocus.current = true), setEditing({ row: it.index, col: ci }))}

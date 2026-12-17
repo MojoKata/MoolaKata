@@ -890,8 +890,6 @@
     border: 0;
   }
   .tooltip {
-    position: fixed;
-    z-index: 80;
     pointer-events: none;
     background: var(--bg-4);
     border: 1px solid var(--border-strong);
@@ -1095,12 +1093,17 @@
     top: 50%;
     transform: translateY(-50%);
   }
+  /* A field's popup, and a tooltip, in the top layer (S17.3.10.7): placed by script against
+     what it hangs from, none of the browser's own popover look. */
+  .float {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    color: inherit;
+  }
   .cal-pop {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    left: 0;
     width: 272px;
+    overflow: visible;
     background: var(--bg-3);
     border: 1px solid var(--border-strong);
     border-radius: 10px;
@@ -1275,11 +1278,6 @@
     outline-offset: 1px;
   }
   .tag-list {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
     max-height: 240px;
     overflow-y: auto;
     margin: 0;
@@ -1305,10 +1303,7 @@
   /* The times of day by the quarter hour (S12.18.11): a row an hour under AM and PM, its :00
      and :30 bold, the times lined up on their colons; chevrons at the corners show more. */
   .time-pop {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    left: 0;
+    overflow: visible;
     background: var(--bg-3);
     border: 1px solid var(--border-strong);
     border-radius: 10px;
