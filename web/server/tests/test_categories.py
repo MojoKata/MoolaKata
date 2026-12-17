@@ -3,7 +3,7 @@ kind, tax tag and receipts' keeping, who deletes one, what counts as in use, and
 every change leaves for every user (S7.2.3, S10.8)."""
 
 import pytest
-from conftest import make_user, sign_in
+from conftest import NUDGES, make_user, sign_in
 from edits import change, make, remove, saved
 from sqlalchemy import select, text
 from test_accounts import add, new_account
@@ -980,7 +980,9 @@ def test_a_save_tells_the_savers_own_pages(people, server, monkeypatch):
     monkeypatch.setattr(
         server.events,
         "publish",
-        lambda kind, data=None, users=None, **kw: told.append((kind, data, users)),
+        lambda kind, data=None, users=None, **kw: (
+            kind in NUDGES or told.append((kind, data, users))
+        ),
     )
     me = [people["ids"]["jane"]]
     acct = new_account(jane)

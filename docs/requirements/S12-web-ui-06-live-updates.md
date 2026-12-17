@@ -6,7 +6,9 @@
    statement read, a share received or removed, the categories changed, a linked pull done, a
    background task finished (a backup, a re-encryption), a sign-up request (for admins), a new
    alert (its count, never its title), the badges' counts (Alerts among them), a save, bulk
-   categorise or rules applied (to the user who made it, so their other pages read again), and
-   the server's version. A screen whose data changed reloads it through its usual routes. The stream never
+   categorise or rules applied (to the user who made it, so their other pages read again),
+   transactions written, by anyone or anything (to everyone who can read their accounts), an
+   Activity entry made (to everyone it shows to), and the server's version. A long list asks its
+   out-of-date check when one of these says its data changed (S12.20.1.1). A screen whose data changed reloads it through its usual routes. The stream never
    extends the session, ends after a few minutes (the browser reconnects), and takes the page
    to sign-in or *account is disabled* when the session ends.

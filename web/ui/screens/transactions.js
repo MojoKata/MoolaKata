@@ -94,7 +94,7 @@ function TransactionList() {
       (r) => setStale(r.outOfDate),
       () => {},
     );
-  }, [changes.value.import || 0, changes.value.saved || 0, changes.value.share || 0]);
+  }, [changes.value.transactions || 0, changes.value.share || 0]);
 
   /** A new result, read from its first page: the filters changed, or the person asked. */
   const restart = () => {

@@ -107,6 +107,53 @@ class Server:
         self.services = Services(
             self.config, Mailer(self.config, lambda: self.store.db if self.store else None)
         )
+        if self.store is not None:
+            self.hear_writes()
+
+    def hear_writes(self) -> None:
+        """The store's writes tell their readers once committed (`told`): on making the server
+        with its store, and again once an unlock opens one."""
+        assert self.store is not None
+        self.store.db.on_commit = self.told
+
+    def told(self, touched: dict[str, set[str]]) -> None:
+        """A write committed (store/written.py): everyone who can read the accounts whose
+        transactions it wrote hears `transactions`, and everyone an Activity entry it made shows
+        to hears `activity` (S12.6). Bare events: each screen asks its own out-of-date check,
+        through the caller's own access, what changed for it (S12.20.1.1)."""
+        from sqlalchemy import select
+
+        from .store import access_views
+        from .store.entities.accounts import Account, Transaction
+        from .store.entities.core import Activity
+
+        with self.db.read(unscoped="the live stream: who reads what a write touched") as s:
+            accounts = set(touched["accounts"])
+            if touched["txns"]:
+                accounts |= set(
+                    s.scalars(
+                        select(Transaction.accountId).where(Transaction.id.in_(touched["txns"]))
+                    )
+                )
+            readers = self._readers(
+                s, access_views.access_table(Account.__mapper__.local_table), accounts
+            )
+            seers = self._readers(
+                s, access_views.access_table(Activity.__mapper__.local_table), touched["activity"]
+            )
+        if readers:
+            self.events.publish("transactions", users=readers)
+        if seers:
+            self.events.publish("activity", users=seers)
+
+    @staticmethod
+    def _readers(s, view, targets: set[str]) -> set[str]:
+        """The users a table's access view lets read any of `targets`."""
+        from sqlalchemy import select
+
+        if not targets:
+            return set()
+        return set(s.scalars(select(view.c.userId).where(view.c.targetId.in_(targets))))
 
     def badges(self, caller) -> dict[str, int]:
         """The navigation's counts (S12.1.1), sent on the live stream; they grow with the

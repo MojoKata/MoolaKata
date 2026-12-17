@@ -2,7 +2,8 @@
 keys on, a 10-second busy timeout. A unit of work is `Database.tx()` (BEGIN IMMEDIATE) or
 `Database.read()` (PRAGMA query_only, which refuses any write)."""
 
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -12,7 +13,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
 from .. import clock
-from . import commit_checks, scoping, sortings, views
+from . import commit_checks, scoping, sortings, views, written  # noqa: F401 (its listener)
+
+log = logging.getLogger(__name__)
 
 BUSY_MS = 10_000
 # How many connections the pool keeps open: a size chosen here, which no requirement names;
@@ -114,6 +117,9 @@ def make_engine(path: Path, key: str | HeldKey | None) -> Engine:
 class Database:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
+        # Told, after each write commits, what it touched (written.py): the server tells the
+        # people who read it on the live stream (S12.6).
+        self.on_commit: Callable[[dict], None] | None = None
 
     @staticmethod
     def _scope(s: Session, user: str | None, unscoped: str | None) -> None:
@@ -146,6 +152,13 @@ class Database:
             except BaseException:
                 s.rollback()
                 raise
+            touched = s.info.pop("written", None)
+            if touched and self.on_commit is not None:
+                # Committed: a listener that fails can't undo it, so it is logged, not raised.
+                try:
+                    self.on_commit(touched)
+                except Exception:
+                    log.exception("telling who reads what a write touched")
 
     @contextmanager
     def read(self, user: str | None = None, unscoped: str | None = None) -> Iterator[Session]:

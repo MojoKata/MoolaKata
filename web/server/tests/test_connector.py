@@ -9,7 +9,7 @@ import json
 import time
 
 import pytest
-from conftest import ADMIN_PW, ORIGIN, make_user, new_client, sign_in, stale
+from conftest import ADMIN_PW, NUDGES, ORIGIN, make_user, new_client, sign_in, stale
 from edits import save_settings
 from sqlalchemy import select
 
@@ -1177,7 +1177,11 @@ def test_a_posted_files_import_is_named_recorded_and_told_to_its_owner(
     jane = make_user(server, "jane").id
     c, a = _posting(server, jane)
     told = []
-    monkeypatch.setattr(server.events, "publish", lambda *args, **kw: told.append((args, kw)))
+    monkeypatch.setattr(
+        server.events,
+        "publish",
+        lambda *args, **kw: args[0] in NUDGES or told.append((args, kw)),
+    )
     files.post(server, c, a, OFX, {"fileName": "n" * 201})
     assert told == [(("import", {"accountId": a.id}), {"users": [jane]})]
     with server.db.read(unscoped="test") as s:
@@ -2386,7 +2390,11 @@ def test_a_kept_statement_is_named_dated_and_covered_by_its_period(server, monke
     c, a = _posting(server, jane)
     jobs = _text_layer(monkeypatch)
     told = []
-    monkeypatch.setattr(server.events, "publish", lambda *args, **kw: told.append((args, kw)))
+    monkeypatch.setattr(
+        server.events,
+        "publish",
+        lambda *args, **kw: args[0] in NUDGES or told.append((args, kw)),
+    )
     pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     got = files.post(server, c, a, pdf, {"fileName": "umb.pdf"})
     assert got == {"imported": None, "kept": True, "repeated": False}
@@ -2421,7 +2429,9 @@ def test_a_statement_is_kept_once_per_account_while_its_import_is_live(server, m
         b = s.get(Account, account(server, jane, name="Savings"))
     _text_layer(monkeypatch)
     told = []
-    monkeypatch.setattr(server.events, "publish", lambda *args, **kw: told.append(args))
+    monkeypatch.setattr(
+        server.events, "publish", lambda *args, **kw: args[0] in NUDGES or told.append(args)
+    )
     pdf = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     other = pdf + b"% another statement\n"
     kept = {"imported": None, "kept": True, "repeated": False}

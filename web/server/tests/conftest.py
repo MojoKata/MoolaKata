@@ -41,6 +41,10 @@ expect.set_options(timeout=TIMEOUT * 1000)
 # reads a month twice also proves the cache answers what the data says.
 month_cache.CHECK = True
 
+# The live stream's nudges that a write touched transactions or made an Activity entry (S12.6):
+# a test of other events leaves them out of what it hears.
+NUDGES = ("transactions", "activity")
+
 if os.environ.get("MK_REVERSED_READS"):
     # CI's second run of the tests (docs/schema.md §9.7): every read the code doesn't order
     # comes back the other way round, so an order resting on how rows came back fails. Set at
