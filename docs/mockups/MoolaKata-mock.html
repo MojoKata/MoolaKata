@@ -1928,9 +1928,26 @@ document.addEventListener('keydown', (e) => {
   else if (!e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
     const all = [...th.parentElement.children].filter((x) => x.hasAttribute('tabindex'));
     const to = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : all[all.indexOf(th) + (e.key === 'ArrowLeft' ? -1 : 1)];
-    if (to) { e.preventDefault(); all.forEach((x) => x.setAttribute('tabindex', x === to ? '0' : '-1')); to.focus(); }
+    if (to) { e.preventDefault(); all.forEach((x) => x.setAttribute('tabindex', x === to ? '0' : '-1')); to.focus({ preventScroll: true }); gridShowAcross(to); }
   }
 });
+// The keys go along a row as if nothing were pinned: the grid scrolls sideways to show the
+// header reached beside the pinned ones (S12.20.6).
+function gridShowAcross(th) {
+  let box = th.parentElement;
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+  if (!box) return;
+  // Every header sticks to the top; a pinned one to its side as well.
+  const row = [...th.parentElement.children], css = (x) => getComputedStyle(x);
+  const pinned = (x, side) => css(x).position === 'sticky' && css(x)[side] !== 'auto';
+  if (pinned(th, 'left') || pinned(th, 'right')) return;
+  const start = row.filter((x) => pinned(x, 'left')).reduce((n, x) => n + x.offsetWidth, 0);
+  const end = row.filter((x) => pinned(x, 'right')).reduce((n, x) => n + x.offsetWidth, 0);
+  const s = box.getBoundingClientRect(), r = th.getBoundingClientRect();
+  const from = s.left + box.clientLeft + start, to = s.left + box.clientLeft + box.clientWidth - end;
+  if (r.left < from) box.scrollLeft -= from - r.left;
+  else if (r.right > to) box.scrollLeft += Math.min(r.right - to, r.left - from);
+}
 // A column widened by dragging its header's right edge.
 let gridResizing = false;
 document.addEventListener('pointerdown', (e) => {
