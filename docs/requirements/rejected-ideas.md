@@ -121,3 +121,12 @@ reason.
 30. **Chart.js** for the charts: treemap and Sankey only through plugins, its time axis needs a
     separate date-adapter dependency, and its ES module build imports a further package. It
     offers less than ECharts for little size saved (S17.4).
+31. **A data grid library taken whole** (AG Grid Community, Vaadin Grid, SlickGrid, Simple
+    Table, Tabulator, RevoGrid, a React or MUI grid) for the lists (S12.20): each was weighed,
+    and the first three prototyped on Positions › Open over 50,000 rows, on
+    [#680](https://github.com/MojoKata/MoolaKata/issues/680). What the lists need falls in
+    paid editions (AG Grid's row grouping, master/detail and cell ranges; Vaadin's in-cell
+    editing), outside the CSP (a style nonce, inline style attributes) or the vendoring
+    rules (packages without provenance), or isn't there (fetching the rows in view, not
+    only more at the bottom); a paid edition can't ship in a GPLv3 app. The kit draws its
+    own grid on TanStack Table and TanStack Virtual (S17.3.10.6).

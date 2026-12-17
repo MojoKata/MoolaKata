@@ -102,6 +102,11 @@ def page(chromium, kit, request):
         pg._kit_cdp.send("Profiler.enable")
         pg._kit_cdp.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
     pg.problems = problems
+    # MK_SLOW_CPU=6 runs the page on a CPU slowed so many times: keys then come quicker than
+    # the drawing, as on a loaded CI machine, and the races that brings show here first.
+    slow = os.environ.get("MK_SLOW_CPU")
+    if slow:
+        pg.context.new_cdp_session(pg).send("Emulation.setCPUThrottlingRate", {"rate": int(slow)})
     yield pg
     if out:
         Path(out).mkdir(parents=True, exist_ok=True)

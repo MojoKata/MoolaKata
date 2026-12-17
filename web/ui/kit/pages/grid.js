@@ -561,7 +561,7 @@ export default function GridPage() {
               </div>
               </${Demo}>
               <${Demo} id="grouped" title="Grouped: transactions by day"
-                note="A day's header leads its rows; while any of them show, it stays at the top, until the day's last row pushes it off.">
+                note="A day's header leads its rows; while any of them show, it stays at the top, its foot going no lower than the foot of the day's last row, which takes it off.">
                 <div class="grid-demo">
                   <${Grid} label="Transactions by day" source=${byDay} rowHeight=${36}
                     rowKey=${(/** @type {any} */ t) => t.id ?? t.key}

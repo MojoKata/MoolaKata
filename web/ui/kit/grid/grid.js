@@ -691,7 +691,8 @@ export function Grid(p) {
     `;
   };
   // The header of the group at the top of the view, kept there while any of its rows show:
-  // under the grid's header, pushed up by the top of the group's last row, and gone with it.
+  // under the grid's header, its foot going no lower than the foot of the group's last row,
+  // so that row's going pushes it up and takes it off.
   /** @type {null | { g: import('./source.js').Group, y: number, h: number }} */
   let stuck = null;
   if (source.groupAt && !auto && items.length) {
@@ -701,7 +702,7 @@ export function Grid(p) {
     const m = virtualizer.measurementsCache;
     if (g && m[g.header] && m[g.header].start < top) {
       const h = m[g.header].size - 1;
-      stuck = { g, h, y: Math.min(0, (m[g.last]?.start ?? Infinity) - top - h - 1) };
+      stuck = { g, h, y: Math.min(0, (m[g.last]?.end ?? Infinity) - top - h - 1) };
     }
   }
 

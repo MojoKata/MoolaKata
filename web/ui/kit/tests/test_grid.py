@@ -491,10 +491,11 @@ def test_a_groups_header_leads_its_rows_and_stays_at_the_top_until_its_last_row(
     scroll.evaluate("s => s.scrollTop = 120")
     expect(stuck(page)).to_contain_text("Dec 1, 2026")
     eventually(lambda: abs(top(stuck(page)) - head_bottom()) <= 2)
-    # Its last row (the 8th, after the header) pushes it up, the header sitting on it.
+    # Its last row (the 8th, after the header) pushes it up: the header's foot goes no lower
+    # than that row's foot, and the two go off together.
     scroll.evaluate("s => s.scrollTop = 262")
     last = cell(page, "grouped", 7, 0)
-    eventually(lambda: abs(bottom(stuck(page)) - top(last)) <= 2)
+    eventually(lambda: abs(bottom(stuck(page)) - bottom(last)) <= 2)
     assert top(stuck(page)) < head_bottom()
     # Past it, the next day's header is the one kept at the top.
     scroll.evaluate("s => s.scrollTop = 400")

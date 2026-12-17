@@ -1,0 +1,100 @@
+# S12.20. Data grids
+
+20. **Data grids.** Every list of records is one grid, the kit's (S17.3.10): Transactions,
+    Activity, an account's Transactions and Holdings, and each of Positions' tabs. The same
+    keys, look and behaviour hold on each; what differs is its columns and what its rows open
+    to. Its decisions and the libraries weighed are on [#680](https://github.com/MojoKata/MoolaKata/issues/680).
+    1. **The whole list scrolls.** A long list (Transactions, Activity, an account's
+       Transactions) is never cut into pages: its scrollbar covers every row, and only the
+       rows in view, with a few around them, are fetched from the server, a block at a time
+       (S13.8.5). A row not yet fetched shows *Loading…* in its first cell; a jump anywhere
+       (the scrollbar dragged, Ctrl+End) fetches just what lands in view. A list the screen
+       holds whole (Holdings, Positions' tabs) is read at once and scrolls the same way.
+       1. **Rows that arrive** while someone reads (an import, another person's save) are
+          counted on an orange **+N new** pill at the grid's top, and the rows in view don't
+          move. Clicking the pill brings the list back to its top with them.
+       2. **A sort or a filter** fetches the list again from its top.
+       3. **Rows that didn't load** say so in the grid with the server's reason and a **Try
+          Again** button; nothing is asked again until it is pressed.
+       4. **An empty list** says what is empty, in the screen's words (*No transactions in this
+          account yet*), under the grid's header; the header stays, and so does the keyboard on
+          it.
+    2. **Rows and columns.** The header and every row share one set of column widths, so a
+       column lines up all the way down. A row is one line, or two where its first holds a
+       name and its second a detail (an instrument's name; a warning in its place, the name in
+       its tooltip); a cell's longer text is cut with "…" and given whole in its tooltip. One
+       column takes the width the others leave (a description, an instrument), never less
+       than its least; the number columns fit their figures. A window too narrow for the
+       columns scrolls the grid sideways rather than squeezing it. The header stays in view
+       as the rows scroll, above everything the rows draw.
+    3. **Sorting.** A click on a sortable column's header, or Enter on it, sorts by it: up
+       first, then down, then not at all, its arrow showing which; another header's click
+       sorts by that one alone. A list the server holds is sorted by the server.
+    4. **Columns a person arranges.** Each column's header has a **⋮** menu, also opened by
+       Alt+↓ on the header: Sort Ascending, Sort Descending, Clear Sort, Pin to Start, Pin to
+       End, Unpin, Move Left, Move Right, Hide Column, and Show for each column hidden. A
+       column is resized by dragging its header's right edge; the one that takes the spare
+       width, once resized, takes the width given. A column is moved by dragging its header,
+       a copy of the header following the pointer and a line showing where it lands, or by
+       Ctrl+Shift+← and → on its header; it moves within its group only. How a person has
+       arranged a grid's columns (their order, widths, those hidden and those pinned) is kept
+       in their browser (S17.3.7), each grid's apart.
+    5. **Grouped headers.** Columns that belong together (a quarter's months and its total)
+       sit under a header of their own above theirs, and move only among themselves.
+    6. **Frozen columns and rows.** A column pinned to the start (an instrument, an account)
+       or to the end (a year's total) stays at its edge as the others scroll under it, a line
+       marking where. A total row is frozen at the grid's foot, the rows scrolling above it.
+    7. **A row that opens.** Where a row has more to show (a position's lots, a strategy's
+       legs), a ▸ at its first cell, or Enter on that cell, opens it to a body under it, as
+       tall as what it holds; ▾ or Enter again closes it. The body is a grid of its own where
+       it holds rows: a position's lots, read, with Acquired, Quantity, Held, Term and Cost
+       Basis, one level deep. A row's actions are in its body (*Expires …*, **Expired,
+       Assigned or Exercised…**, **Type a Mark…**), never in a column of buttons. The keyboard
+       goes from an opened row to its body with ↓ and back with ↑, into a grid in it with
+       Enter, and out with Escape.
+    8. **Rows grouped.** Where a list is read in groups (a day's transactions), each group's
+       rows follow a header row naming it and what it holds (*Dec 1, 2026 · 7 transactions ·
+       −$1,617.88*). While any of a group's rows show, its header is kept at the top, under
+       the grid's header, its foot going no lower than the foot of the group's last row: as
+       that row leaves, it pushes the header up, and the two scroll off together. The keyboard crosses a group's header row, keeping its column.
+    9. **Merged cells.** Where neighbouring rows hold the same value in a column (a report's
+       account), the value is shown once, in one cell as tall as those rows; its label stays
+       under the grid's header while any of the cell shows. A summary row's label (an
+       account's subtotal) runs across the columns before the figures. A merge stops at a
+       frozen column's edge.
+    10. **Rows ticked.** Where rows are acted on together, a tick box at each row's start
+        ticks it, as does Space; Shift with a click or Space ticks the rows from the last one
+        ticked. The header's box ticks every row of the list, the rows not yet fetched
+        included, and shows when some are ticked; unticked, a row stays out of the list's
+        whole. The count ticked is said beside the actions it enables.
+    11. **Cells selected.** In a grid of figures (a report), cells are selected in a range by
+        dragging across them or by Shift and the arrows, Ctrl+A selecting them all; the range
+        is outlined, and a plain arrow clears it.
+    12. **Rows put in order.** Where the order is the person's own (a plan's lines), a row is
+        dragged by its handle (⋮⋮) at its start, a copy of it following the pointer, the row
+        faded where it was and a line showing where it lands; Alt+↑ and Alt+↓ move the row the
+        keyboard is on. Such a list is never sorted.
+    13. **A cell edited in place.** Where a column can be changed in the grid (an amount, a
+        mark), Enter, F2 or a double click turns its cell into the field for its kind of
+        value (S12.18), its text selected. Enter, or leaving the cell, keeps what was typed;
+        Escape puts the cell back as it was. A change is the draft's (S12.15): the grid shows
+        **Save** and **Discard** for all its changes, a value refused at Save is marked at its
+        cell with its reason as the cell's tooltip, and a grid read (S12.18.6) edits nothing.
+    14. **The keyboard and screen readers.** A grid is the ARIA grid pattern: one cell in the
+        tab order, its role, its rows' and columns' places and counts, its headers' sort, its
+        rows' opened and ticked states said. The keys:
+
+        | Keys | Do |
+        |---|---|
+        | Arrows | Move the active cell; ↑ from the first row reaches the header |
+        | Home, End | The row's first or last cell |
+        | Ctrl+Home, Ctrl+End | The first or last row |
+        | Page Up, Page Down | A screenful up or down |
+        | Enter | On a header: sort by it. On a row's first cell: open or close it. On a cell that can be changed: change it |
+        | F2 | Change the cell |
+        | Escape | Put a changed cell back; leave a grid in a row's body |
+        | Space | Tick or untick the row; on the header, every row |
+        | Alt+↓ | On a header: its menu |
+        | Ctrl+Shift+←, → | On a header: move its column |
+        | Alt+↑, Alt+↓ | In a list put in order by hand: move the row |
+        | Shift+arrows, Ctrl+A | In a grid of figures: grow the range; select all |

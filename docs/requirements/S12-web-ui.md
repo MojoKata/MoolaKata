@@ -24,3 +24,4 @@ updates, linked households' windows and Alerts. Each first-level item has a file
 | **S12.17** | [Tours](S12-web-ui-17-tours.md) | tasks that span screens |
 | **S12.18** | [Typed inputs](S12-web-ui-18-typed-inputs.md) | an input for each kind of value, what it takes and how it refuses |
 | **S12.19** | [Actions and the page's state](S12-web-ui-19-actions-and-state.md) | actions shown off with their reason, empty states, pills and notices |
+| **S12.20** | [Data grids](S12-web-ui-20-data-grids.md) | every list of records: the whole list scrolling, columns arranged, rows opened, grouped, ticked and edited in place |

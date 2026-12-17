@@ -2,8 +2,9 @@
 
 3. **The browser app: no build step.** The files in `web/ui` are the files the browser loads.
    1. **Libraries**: Preact (rendering), HTM (JSX-like tagged templates, no `eval`),
-      @preact/signals (state), preact-iso (routes and lazy screens), plus the chart library
-      (S17.4). Each is **vendored**: its npm tarball is committed under `web/ui/vendor/`,
+      @preact/signals (state), preact-iso (routes and lazy screens), the chart library
+      (S17.4), and TanStack Table and TanStack Virtual for the data grid (S12.20), with
+      TanStack Store, which TanStack Table is built on. Each is **vendored**: its npm tarball is committed under `web/ui/vendor/`,
       named with its exact version in `manifest.json`, and `vendor.py extract` unpacks the
       files the import map points at. No npm, no network at install.
       1. **Adopting a version** goes only through `web/dev.sh vendor add NAME VERSION`. It
@@ -38,7 +39,8 @@
       `base.css` and `components.css`, which draw their colours and sizes from the tokens.
       Icons are one SVG sprite, the kit's.
    7. **The server is the only state.** The browser remembers only how the page looks: theme,
-      sidebar, help pane, a tour's width, page size, privacy mode; and, for a tab, the tour
+      sidebar, help pane, a tour's width, each data grid's columns as arranged (S12.20.4),
+      privacy mode; and, for a tab, the tour
       open in it and the counts it started from (S12.17.2).
    8. Current Chrome, Edge, Safari and Firefox; no polyfills.
    9. **Editing records** (S12.15) goes through one module, `app/draft.js`, never through
@@ -125,10 +127,12 @@
           blocks (tabs,
           chips, avatars, tiles, loading and failure, amounts and percents, and the
           components of S17.3.9.9); and the overlays (the dialog shell and its stack, the
-          question before an action, menus, tooltips, toasts, the pager); and the keys every field shares (Home and End in typed text). What knows records,
+          question before an action, menus, tooltips, toasts); the data grid (`kit/grid/`,
+          S17.3.10.6); and the keys every field shares (Home and End in typed text). What knows records,
           drafts, guides, screens or the server stays in the app: `RecField` binds a kit
           control to a record's field, a dialog's guide and its guard against losing changes
-          are passed to the dialog shell, and so is the pager's page size.
+          are passed to the dialog shell, and a grid's rows, its cell editors and what its
+          rows open to are passed to the grid.
        2. **A control's contract**: its value in and its change out, `readOnly` (its read
           persona, S12.18.6), `invalid` and `disabled`. The `id` it is given is on the element
           that takes the focus, so the app's guide follows it (S12.7.3). It keeps no state
@@ -150,9 +154,30 @@
           vendored libraries through an import map and carry the app's CSP in a `<meta>`
           tag. They are what the kit's browser tests drive (S17.5.13), and they are
           published: main's on the Pages site under `/kit/`, a pull request's as its run's
-          artifact (`web/dev.sh kit-link PR`), linked at the end of its description.
+          artifact (`web/dev.sh kit-link PR`), linked at the end of its description. Each
+          page has a letter and each of its demos an id, the letter and a number (G3), shown
+          before the demo's title and the letter before the page's name: what a component is
+          named by when people talk about it. `kit/pages/ids.js` lists each page's demos; a
+          demo's number is its place in that list, so one added goes at the end and one
+          removed leaves its place empty, and no id is given to another demo. An address
+          naming an id (`#G3`) opens its page with the demo in view.
        5. **Copied code**: what the kit adapts from an open-source project keeps its licence.
           `kit/NOTICE.md` names the project, the commit and what was taken into each file,
           with the licence's text; each such file says so in its first line; the dependency
           register lists it (S17.2.1). It is never updated on its own: a later fix there is
           copied as a change of its own, read like any other.
+       6. **The data grid** (S12.20) is `kit/grid/`. TanStack Table holds its columns
+          (groups, order, widths, pinning, visibility, the sort) and, for rows held whole,
+          merged cells and cell ranges; TanStack Virtual says which rows are in view and
+          measures each as drawn. What the grid draws and every key and pointer action are
+          the kit's: one column template for the header and every row, the ARIA grid pattern
+          with one cell in the tab order, kept in a ref the key handler reads so keys quicker
+          than the drawing see where the last one left the keyboard. Its rows come from a
+          source (`source.js`): held whole, grouped under header rows, or fetched a block at a
+          time as they come into view, the blocks read last kept and the oldest let go, an
+          answer to a request made before a new sort dropped. Its ticked rows are ids, or all
+          but ids for a list not all fetched (`selection.js`). Its state (the sort, the
+          columns' layout, the rows opened, ticked and selected) comes in as props and goes
+          out through callbacks; where a caller passes none, the grid keeps its own. Both
+          TanStack libraries read `process.env.NODE_ENV`, which a bundler would replace:
+          `kit/grid/env.js`, imported before them, gives them `production`.

@@ -289,15 +289,16 @@
       version, 429, 502 when a server MoolaKata calls (a linked server, a price or wallet
       source, the mail server) can't be reached or fails, and 503 while the server is
       starting or a linked copy is locked.
-   5. **Lists**: every list takes `?offset=` (0 by default) and `?limit=` (500 by default, at
-      most 1000; the app's pages are 100, 500 or 1000 rows, S12.1.3) and answers
-      `{items, total, offset, limit}`: the page's rows, how many the caller can see in all
-      (so a pager shows "1–500 of 2,624" and jumps to a page), and where the page starts.
-      Sorting with `?sort=field` or `-field` on the fields each list declares; filters as
-      named query parameters. A list a screen never pages (a household's accounts) is read
-      the same way, its `items` taken whole. Rows that arrive while someone reads a long list
-      are counted on its "+N new" pill and added to the offset of later pages, so the pages
-      don't shift (S12.1.3).
+   5. **Lists**: every list takes `?offset=` (0 by default, any row of the list) and
+      `?limit=` (500 by default, at most 1000) and answers `{items, total, offset, limit}`:
+      the rows from `offset`, how many the caller can see in all, and where they start. The
+      data grid fetches a long list a block of 100 rows at a time as they come into view,
+      its scrollbar sized by `total` (S12.20.1). Sorting with `?sort=field` or `-field` on
+      the fields each list declares; filters as named query parameters. A list a screen
+      holds whole (a household's accounts, Holdings) is read the same way, its `items` taken
+      whole. Rows that arrive while someone reads a long list are counted on its "+N new"
+      pill and added to the offset of the blocks fetched after, so the rows in view don't
+      shift (S12.20.1.1).
    6. **Versions**: each record has a `version` that goes up with every save of what a person
       edits. A field only the server writes counts its changes elsewhere, and one nothing
       watches counts none, so a change is checked only against the counter governing what it
