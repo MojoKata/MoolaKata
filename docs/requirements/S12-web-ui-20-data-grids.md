@@ -44,9 +44,12 @@
        in their browser (S17.3.7), each grid's apart.
     5. **Grouped headers.** Columns that belong together (a quarter's months and its total)
        sit under a header of their own above theirs, and move only among themselves.
-    6. **Frozen columns and rows.** A column pinned to the start (an instrument, an account)
-       or to the end (a year's total) stays at its edge as the others scroll under it, a line
-       marking where. A total row is frozen at the grid's foot, the rows scrolling above it.
+    6. **Frozen columns and rows.** A column pinned to the start (an instrument, an account) or
+       to the end (a year's total) stays at its edge as the others scroll under it, a line
+       marking where. The keys go along a row as if nothing were pinned (←, →, and Tab while a
+       cell is changed), the grid scrolling sideways to bring the cell reached into sight
+       beside the pinned ones. A total row is frozen at the grid's foot, the rows scrolling
+       above it.
     7. **A row that opens.** Where a row has more to show (a position's lots, a strategy's
        legs), a ▸ at its first cell, or Enter on that cell, opens it to a body under it, as
        tall as what it holds; ▾ or Enter again closes it. The body is a grid of its own where
@@ -79,11 +82,16 @@
         is faded where it was; Alt+↑ and Alt+↓ move the row the
         keyboard is on. Such a list is never sorted.
     13. **A cell edited in place.** Where a column can be changed in the grid (an amount, a
-        mark), Enter, F2 or a double click turns its cell into the field for its kind of
-        value (S12.18), its text selected. Enter, or leaving the cell, keeps what was typed;
-        Escape puts the cell back as it was. A change is the draft's (S12.15): the grid shows
-        **Save** and **Discard** for all its changes, a value refused at Save is marked at its
-        cell with its reason as the cell's tooltip, and a grid read (S12.18.6) edits nothing.
+        mark), Enter, F2 or a double click turns its cell into the field for its kind of value
+        (S12.18), its text selected. Enter, or leaving the cell, keeps what was typed; Escape
+        puts the cell back as it was. Tab, while a cell is changed, keeps it and changes the
+        next cell that can be, along the row and on to the next row (Shift+Tab the one before);
+        past the last, the change ends. A field's own keys come first: Enter in a tag box adds
+        its tag. Changing a whole row at once is
+        [F#918](https://github.com/MojoKata/MoolaKata/issues/918). A change is the draft's
+        (S12.15): the grid shows **Save** and **Discard** for all its changes, a value refused
+        at Save is marked at its cell with its reason as the cell's tooltip, and a grid read
+        (S12.18.6) edits nothing.
     14. **The keyboard and screen readers.** A grid is the ARIA grid pattern: one cell in the
         tab order, its role, its rows' and columns' places and counts, its headers' sort, its
         rows' opened and ticked states said. The keys:
@@ -97,6 +105,7 @@
         | Enter | On a header: sort by it. On a row's first cell: open or close it. On a cell that can be changed: change it |
         | F2 | Change the cell |
         | Escape | Put a changed cell back; leave a grid in a row's body |
+| Tab, Shift+Tab | While a cell is changed: keep it and change the next or the one before; otherwise, leave the grid |
         | Space | Tick or untick the row; on the header, every row |
         | Alt+↓ | On a header: its menu |
         | Ctrl+Shift+←, → | On a header: move its column |

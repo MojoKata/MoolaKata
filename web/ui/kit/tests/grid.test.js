@@ -1,7 +1,7 @@
 /// <reference lib="deno.ns" />
 // The data grid's parts that draw nothing (#680): where a key moves the active cell, and the
 // rows fetched a block at a time as they come into view.
-import { editKey, move } from '../grid/keys.js';
+import { editKey, move, nextEditable } from '../grid/keys.js';
 import { heldRows, PagedRows } from '../grid/source.js';
 import {
   headState,
@@ -93,8 +93,27 @@ Deno.test('other keys are not moves; Enter keeps an edit and Escape drops it', (
       editKey({ key: 'Enter' }),
       editKey({ key: 'Escape' }),
       editKey({ key: 'ArrowLeft' }),
+      editKey({ key: 'Tab' }),
+      editKey({ key: 'Tab', shiftKey: true }),
     ],
-    [null, null, 'keep', 'drop', null],
+    [null, null, 'keep', 'drop', null, 'next', 'prev'],
+  );
+});
+
+Deno.test('Tab while editing reaches the next cell that can be edited, across rows', () => {
+  const grid = { rows: 3, cols: 4 };
+  // Columns 1 and 3 can be edited, and row 1 can't at all (a group's header).
+  const can = (/** @type {number} */ r, /** @type {number} */ c) => r !== 1 && (c === 1 || c === 3);
+  equal(
+    [
+      nextEditable({ row: 0, col: 1 }, 1, grid, can),
+      nextEditable({ row: 0, col: 3 }, 1, grid, can),
+      nextEditable({ row: 2, col: 1 }, -1, grid, can),
+      nextEditable({ row: 2, col: 3 }, 1, grid, can),
+      nextEditable({ row: 0, col: 1 }, -1, grid, can),
+      nextEditable({ row: 0, col: 0 }, 1, grid, () => false),
+    ],
+    [{ row: 0, col: 3 }, { row: 2, col: 1 }, { row: 0, col: 3 }, null, null, null],
   );
 });
 

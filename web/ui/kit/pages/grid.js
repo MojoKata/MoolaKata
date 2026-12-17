@@ -2,13 +2,15 @@
 // 50,000 transactions fetched as they come into view; a wide report with grouped headers,
 // frozen columns, spans and cell ranges; a list put in order by hand; and the states of a grid
 // with nothing in it, with rows that didn't load, and read.
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Grid } from '../grid/grid.js';
 import { groupedRows, heldRows, PagedRows } from '../grid/source.js';
 import { NONE, tickedCount } from '../grid/selection.js';
 import { moveItem } from '../grid/order.js';
-import { TypedInput } from '../fields.js';
+import { Select, Switch, TypedInput } from '../fields.js';
+import { DateInput } from '../date-input.js';
+import { TagInput } from '../tags.js';
 import { date, money, quantity } from '../format.js';
 import { Demo, Page, show } from './parts.js';
 
@@ -275,6 +277,32 @@ const REPORT_COLUMNS = [
   },
 ];
 
+/** Rows edited in place with the kit's fields, one kind of value a column. */
+const EDIT_TAGS = [
+  { key: 'Tag_work', label: 'work' },
+  { key: 'Tag_trips', label: 'work trips' },
+  { key: 'Tag_coffee', label: 'coffee' },
+  { key: 'Tag_medical', label: 'medical' },
+];
+const CATS = /** @type {[string, string][]} */ ([
+  ['groceries', 'Groceries'],
+  ['fuel', 'Fuel'],
+  ['dining', 'Dining'],
+  ['travel', 'Travel'],
+  ['health', 'Health'],
+]);
+const EDITABLE = Array.from({ length: 12 }, (_, i) => ({
+  id: `e${i}`,
+  date: new Date(Date.UTC(2026, 10, 30) - i * 86400000).toISOString().slice(0, 10),
+  payee: `${WORDS[i % 8]} ${['Market', 'Hardware', 'Pharmacy', 'Fuel', 'Books'][i % 5]}`,
+  category: CATS[i % 5][0],
+  tags: i % 3 ? ['Tag_work'] : [],
+  amount: (-(i * 13.7 + 4)).toFixed(2),
+  shares: String(i * 1.5),
+  rate: (i * 0.25).toFixed(2),
+  reviewed: i % 2 === 0,
+}));
+
 const PLAN = [
   'Housing',
   'Groceries',
@@ -392,6 +420,128 @@ export default function GridPage() {
       ),
     [],
   );
+
+  // Edited in place with the kit's fields: what is typed is held apart until kept.
+  const [edited, setEdited] = useState(EDITABLE);
+  const typedIn = useRef(/** @type {Map<string, any>} */ (new Map()));
+  const [, retype] = useReducer((n) => n + 1, 0);
+  const [eline, setEline] = useState('nothing yet');
+  const editRows = useMemo(() => heldRows(edited), [edited]);
+  // Pinned at both ends, so the keys are seen to cross from the pinned cells to the scrolled.
+  const [editLayout, setEditLayout] = useState(
+    /** @type {import('../grid/grid.js').Layout} */ ({
+      pinned: { start: ['date'], end: ['reviewed'] },
+    }),
+  );
+  /**
+   * A column whose cells are changed with a kit field.
+   * @param {string} id @param {string} header @param {number} width
+   * @param {(v: any) => any} shown @param {(v: any, set: (v: any) => void, label: string) => any} field
+   */
+  const field = (id, header, width, shown, field, more = {}) => ({
+    id,
+    header,
+    width,
+    ...more,
+    cell: (/** @type {any} */ r) => shown(r[id]),
+    edit: {
+      draw: (/** @type {any} */ r) => {
+        const k = `${r.id}:${id}`;
+        return field(
+          typedIn.current.has(k) ? typedIn.current.get(k) : r[id],
+          (v) => {
+            typedIn.current.set(k, v);
+            retype(0);
+          },
+          `${header} of ${r.payee}`,
+        );
+      },
+      keep: (/** @type {any} */ r) => {
+        const k = `${r.id}:${id}`;
+        if (typedIn.current.has(k)) {
+          const v = typedIn.current.get(k);
+          typedIn.current.delete(k);
+          setEdited((rows) => rows.map((x) => (x.id === r.id ? { ...x, [id]: v } : x)));
+          setEline(show({ kept: k, value: v }));
+        }
+      },
+      drop: (/** @type {any} */ r) => {
+        typedIn.current.delete(`${r.id}:${id}`);
+        setEline(show({ dropped: `${r.id}:${id}` }));
+        retype(0);
+      },
+    },
+  });
+  const editColumns = useMemo(() => [
+    field(
+      'date',
+      'Date',
+      150,
+      (v) => date(v),
+      (v, set, label) => html`<${DateInput} value=${v} onInput=${set} aria-label=${label} />`,
+    ),
+    field(
+      'payee',
+      'Payee',
+      180,
+      (v) => v,
+      (v, set, label) =>
+        html`<${TypedInput} kind="text" value=${v} onInput=${set} aria-label=${label} />`,
+      {
+        grow: true,
+      },
+    ),
+    field(
+      'category',
+      'Category',
+      150,
+      (v) => CATS.find(([k]) => k === v)?.[1] ?? '',
+      (v, set, label) =>
+        html`<${Select} value=${v} onChange=${set} options=${CATS} aria-label=${label} />`,
+    ),
+    field(
+      'tags',
+      'Tags',
+      200,
+      (v) =>
+        html`<span class="dim">${
+          v.map((k) => EDIT_TAGS.find((t) => t.key === k)?.label).join(', ')
+        }</span>`,
+      (v, set, label) =>
+        html`
+          <${TagInput} value=${v} items=${EDIT_TAGS} onChange=${set} autoGrow=${false}
+            aria-label=${label} />
+        `,
+    ),
+    field('amount', 'Amount', 130, (v) => money(v, { sign: true }), (v, set, label) =>
+      html`
+        <${TypedInput} kind="money" negative=${true} value=${v} onInput=${set}
+          aria-label=${label} />
+      `, { num: true }),
+    field(
+      'shares',
+      'Shares',
+      110,
+      (v) => quantity(v),
+      (v, set, label) =>
+        html`<${TypedInput} kind="quantity" value=${v} onInput=${set} aria-label=${label} />`,
+      {
+        num: true,
+      },
+    ),
+    field('rate', 'Rate', 100, (v) => `${v}%`, (v, set, label) =>
+      html`
+        <${TypedInput} kind="percent" suffix="%" value=${v} onInput=${set}
+          aria-label=${label} />
+      `, { num: true }),
+    field(
+      'reviewed',
+      'Reviewed',
+      110,
+      (v) => (v ? 'Yes' : 'No'),
+      (v, set, label) => html`<${Switch} on=${v} onChange=${set} label=${label} />`,
+    ),
+  ], []);
 
   // 5–7. The states.
   const empty = useMemo(() => heldRows([]), []);
@@ -595,35 +745,46 @@ export default function GridPage() {
                     ]} />
                 </div>
                 </${Demo}>
-                <${Demo} id="empty" title="Nothing in it">
-                  <div class="grid-demo tiny">
-                    <${Grid} label="Watchlist" source=${empty} rowKey=${(/** @type {any} */ r) =>
-                      r.id}
-                      empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
-                        0,
-                        3,
-                      )} />
+                <${Demo} id="edit" title="Edited in place with the kit's fields" report=${eline}
+                  note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops.">
+                  <div class="grid-demo">
+                    <${Grid} label="Transactions to change" columns=${editColumns} source=${editRows}
+                      rowKey=${(/** @type {any} */ t) => t.id} layout=${editLayout}
+                      onLayout=${setEditLayout} />
                   </div>
                   </${Demo}>
-                  <${Demo} id="failed" title="Rows that didn't load"
-                    note="The first request fails; Try Again asks once more.">
+                  <${Demo} id="empty" title="Nothing in it">
                     <div class="grid-demo tiny">
-                      <${Grid} label="Transactions that failed" source=${failing}
-                        rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(0, 3)} />
+                      <${Grid} label="Watchlist" source=${empty} rowKey=${(/** @type {any} */ r) =>
+                        r.id}
+                        empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
+                          0,
+                          3,
+                        )} />
                     </div>
                     </${Demo}>
-                    <${Demo} id="read" title="Read, with a refused value"
-                      note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                    <${Demo} id="failed" title="Rows that didn't load"
+                      note="The first request fails; Try Again asks once more.">
                       <div class="grid-demo tiny">
-                        <${Grid} label="Transactions shared to read" source=${few}
-                          readonly=${true}
-                          rowKey=${(/** @type {any} */ t) => t.id}
-                          columns=${[
-                            ...tcolumns.slice(0, 3),
-                            { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
-                          ]} />
+                        <${Grid} label="Transactions that failed" source=${failing}
+                          rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(
+                            0,
+                            3,
+                          )} />
                       </div>
                       </${Demo}>
-                      </${Page}>
+                      <${Demo} id="read" title="Read, with a refused value"
+                        note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                        <div class="grid-demo tiny">
+                          <${Grid} label="Transactions shared to read" source=${few}
+                            readonly=${true}
+                            rowKey=${(/** @type {any} */ t) => t.id}
+                            columns=${[
+                              ...tcolumns.slice(0, 3),
+                              { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
+                            ]} />
+                        </div>
+                        </${Demo}>
+                        </${Page}>
   `;
 }

@@ -46,9 +46,29 @@ export function move(e, at, size) {
 }
 
 /**
- * What a key does to a cell being edited: keep the edit, drop it, or nothing (the editor's own).
- * @param {{ key: string }} e @returns {'keep' | 'drop' | null}
+ * What a key does to a cell being edited: keep the edit, drop it, keep it and edit the next or
+ * the previous cell that can be (Tab, Shift+Tab), or nothing (the field's own).
+ * @param {{ key: string, shiftKey?: boolean }} e @returns {'keep' | 'drop' | 'next' | 'prev' | null}
  */
 export function editKey(e) {
+  if (e.key === 'Tab') return e.shiftKey ? 'prev' : 'next';
   return e.key === 'Enter' ? 'keep' : e.key === 'Escape' ? 'drop' : null;
+}
+
+/**
+ * The next cell that can be edited from `at`, along its row and on to the next (or back, `by`
+ * -1), or null past the last: `can(row, col)` says whether a cell can be.
+ * @param {At} at @param {1 | -1} by @param {{ rows: number, cols: number }} size
+ * @param {(row: number, col: number) => boolean} can @returns {At | null}
+ */
+export function nextEditable(at, by, size, can) {
+  let { row, col } = at;
+  for (let n = size.rows * size.cols; n > 0; n--) {
+    col += by;
+    if (col >= size.cols) [row, col] = [row + 1, 0];
+    if (col < 0) [row, col] = [row - 1, size.cols - 1];
+    if (row < 0 || row >= size.rows) return null;
+    if (can(row, col)) return { row, col };
+  }
+  return null;
 }

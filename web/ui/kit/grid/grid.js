@@ -33,7 +33,7 @@ import {
   Virtualizer,
 } from '@tanstack/virtual-core';
 import { html } from '../html.js';
-import { editKey, move } from './keys.js';
+import { editKey, move, nextEditable } from './keys.js';
 import { columnMenu, Header, siblings } from './header.js';
 import { dragGhost, moveItem } from './order.js';
 import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.js';
@@ -328,6 +328,22 @@ export function Grid(p) {
   const sizeOf = (/** @type {number} */ i) =>
     virtualizer.measurementsCache[i]?.size ?? rowHeight + 1;
 
+  /**
+   * Scrolls the grid sideways until a cell is in sight between the columns pinned at either
+   * end, so the keys go along the row as if nothing were pinned (S12.20.4).
+   * @param {HTMLElement} el @param {number} col
+   */
+  const showAcross = (el, col) => {
+    const box = scroller.current;
+    if (!box || shown[col]?.getIsPinned()) return;
+    const width = (/** @type {string} */ side) =>
+      shown.filter((c) => c.getIsPinned() === side).reduce((n, c) => n + c.getSize(), 0);
+    const s = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const from = s.left + box.clientLeft + width('start');
+    const to = s.left + box.clientLeft + box.clientWidth - width('end');
+    if (r.left < from) box.scrollLeft -= from - r.left;
+    else if (r.right > to) box.scrollLeft += Math.min(r.right - to, r.left - from);
+  };
   useEffect(() => {
     const to = focusNext.current;
     if (!to) return;
@@ -335,17 +351,25 @@ export function Grid(p) {
     if (el instanceof HTMLElement) {
       focusNext.current = null;
       el.focus({ preventScroll: true });
+      showAcross(el, to.col);
     }
   });
+  // A cell just turned into its field takes the focus once drawn (a row scrolled to may draw
+  // later than the key that reached it). The cell is read from the ref: an earlier draw's
+  // effect may run after Tab has moved the edit on.
+  const editFocus = useRef(false);
   useEffect(() => {
-    if (!editing) return;
+    const editing = editingRef.current;
+    if (!editing || !editFocus.current) return;
     const el = root.current?.querySelector(`[data-at="${uid}:${editing.row}:${editing.col}"]`);
-    const input = el?.querySelector('input, textarea, select');
-    if (input instanceof HTMLElement) {
-      input.focus();
+    const input = el?.querySelector('input, textarea, select, button');
+    if (input instanceof HTMLElement && el instanceof HTMLElement) {
+      editFocus.current = false;
+      input.focus({ preventScroll: true });
       if (input instanceof HTMLInputElement) input.select();
+      showAcross(el, editing.col);
     }
-  }, [editing]);
+  });
 
   /** @param {{ row: number, col: number }} to */
   const go = (to) => {
@@ -432,6 +456,25 @@ export function Grid(p) {
     setEditing(null);
     go({ ...editing });
   };
+  /**
+   * Tab while a cell is edited: keep it and edit the next (or previous) cell that can be, along
+   * the row and on to the next one; past the last, the edit just ends.
+   * @param {1 | -1} by
+   */
+  const editNext = (by) => {
+    const from = editingRef.current;
+    if (!from) return;
+    const can = (/** @type {number} */ r, /** @type {number} */ ci) =>
+      !!byId.get(shown[ci]?.id)?.edit && keyOf(r) !== null;
+    const to = nextEditable(from, by, { rows: source.count, cols: shown.length }, can);
+    if (!to) return endEdit(true);
+    const c = byId.get(shown[from.col]?.id), r = source.row(from.row);
+    if (c?.edit && r !== undefined) c.edit.keep(r);
+    setAt(to);
+    editFocus.current = true;
+    setEditing(to);
+    if (!auto) virtualizer.scrollToIndex(to.row, { align: 'auto' });
+  };
   /** The range from the last one's anchor (or this cell) to this cell. */
   const rangeTo = (/** @type {{ row: number, col: number }} */ to) => {
     const at = atRef.current;
@@ -465,8 +508,15 @@ export function Grid(p) {
       return;
     }
     if (editing) {
+      // The field's own keys come first: Enter in a tag box adds the tag, Escape closes an
+      // open calendar.
+      if (e.defaultPrevented) return;
       const k = editKey(e);
-      if (k) {
+      if (k === 'next' || k === 'prev') {
+        e.preventDefault();
+        e.stopPropagation();
+        editNext(k === 'next' ? 1 : -1);
+      } else if (k) {
         e.preventDefault();
         e.stopPropagation();
         endEdit(k === 'keep');
@@ -568,6 +618,7 @@ export function Grid(p) {
     const c = byId.get(col?.id);
     if (c?.edit && !readonly && keyOf(at.row) !== null) {
       handled();
+      editFocus.current = true;
       setEditing({ ...at });
     } else if (e.key === 'Enter' && body && col && col.id === firstData()) {
       handled();
@@ -872,11 +923,14 @@ export function Grid(p) {
                   onClick=${() => go({ row: it.index, col: ci })}
                   onDblClick=${() =>
                     c?.edit && !readonly && r !== undefined &&
-                    setEditing({ row: it.index, col: ci })}
+                    ((editFocus.current = true), setEditing({ row: it.index, col: ci }))}
                   onFocusOut=${ed
                     ? (/** @type {FocusEvent} */ e) => {
                       const to = /** @type {Node | null} */ (e.relatedTarget);
                       const box = /** @type {Element} */ (e.currentTarget);
+                      // Only this cell's edit: Tab may have moved the edit on already.
+                      const cur = editingRef.current;
+                      if (!cur || cur.row !== it.index || cur.col !== ci) return;
                       if (!to || !box.contains(to)) endEdit(true);
                     }
                     : undefined}>

@@ -667,3 +667,85 @@ def test_a_resize_let_go_over_the_header_doesnt_sort(page, kit):
     # A click on the header afterwards still sorts.
     head.locator(".grid-hlabel").click()
     expect(head).to_have_attribute("aria-sort", "ascending")
+
+
+def test_tab_while_editing_keeps_and_edits_the_next_cell_with_each_kits_field(page, kit):
+    open_page(page, kit, "grid")
+    first = cell(page, "edit", 0, 0)
+    first.dblclick()
+    payee = "Global Market"
+    for name in ["Date", "Payee", "Category", "Tags", "Amount", "Shares", "Rate", "Reviewed"]:
+        expect(page.get_by_label(f"{name} of {payee}")).to_be_focused()
+        if name == "Payee":
+            page.keyboard.press("Control+A")
+            page.keyboard.type("Corner Shop")
+        if name == "Tags":
+            # Enter in the tag box adds the tag and doesn't end the edit.
+            page.keyboard.type("coffee")
+            page.keyboard.press("Enter")
+            expect(page.get_by_label(f"Tags of {payee}")).to_be_focused()
+        page.keyboard.press("Tab")
+        if name == "Payee":
+            # Kept as Tab moves on: the row's words follow it.
+            expect(report(page, "edit")).to_contain_text('"value":"Corner Shop"')
+            payee = "Corner Shop"
+    # Past the row's last field, the next row's first.
+    expect(page.get_by_label("Date of Pacific Hardware")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_label("Reviewed of Corner Shop")).to_be_focused()
+    page.keyboard.press("Escape")
+    reviewed = cell(page, "edit", 0, 7)
+    expect(reviewed).to_be_focused()
+    expect(cell(page, "edit", 0, 3)).to_have_text("coffee")
+    # Not editing, Tab leaves the grid.
+    page.keyboard.press("Tab")
+    expect(grid(page, "edit").locator(":focus")).to_have_count(0)
+
+
+def test_tab_past_the_last_editable_cell_ends_the_edit(page, kit):
+    open_page(page, kit, "grid")
+    last = cell(page, "edit", 11, 7)
+    last.scroll_into_view_if_needed()
+    last.click()
+    page.keyboard.press("F2")
+    expect(last.locator("button")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(last.locator("button")).to_have_count(0)
+    expect(last).to_be_focused()
+
+
+IN_SIGHT = """(el) => {
+  const r = el.getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!top && el.contains(top);
+}"""
+
+
+def test_keys_go_along_the_row_across_pinned_columns_and_scroll_each_cell_into_sight(page, kit):
+    # Narrow enough that the middle columns scroll under Date (pinned to the start) and
+    # Reviewed (pinned to the end).
+    page.set_viewport_size({"width": 900, "height": 900})
+    open_page(page, kit, "grid")
+    first = cell(page, "edit", 0, 0)
+    first.scroll_into_view_if_needed()
+    first.click()
+    steps = [
+        *(("ArrowRight", c) for c in range(1, 8)),
+        *(("ArrowLeft", c) for c in range(6, -1, -1)),
+    ]
+    for key, col in steps:
+        page.keyboard.press(key)
+        at = cell(page, "edit", 0, col)
+        expect(at).to_be_focused()
+        eventually(lambda at=at: at.evaluate(IN_SIGHT))
+    page.keyboard.press("F2")
+    for row, col, key in [
+        *((0, c, "Tab") for c in range(1, 8)),
+        (1, 0, "Tab"),
+        (0, 7, "Shift+Tab"),
+        *((0, c, "Shift+Tab") for c in range(6, -1, -1)),
+    ]:
+        page.keyboard.press(key)
+        at = cell(page, "edit", row, col)
+        expect(at.locator("input, select, button").first).to_be_focused()
+        eventually(lambda at=at: at.evaluate(IN_SIGHT))
