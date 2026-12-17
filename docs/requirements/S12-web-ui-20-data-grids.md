@@ -30,12 +30,14 @@
     3. **Sorting.** A click on a sortable column's header, or Enter on it, sorts by it: up
        first, then down, then not at all, its arrow showing which; another header's click
        sorts by that one alone. A list the server holds is sorted by the server.
-    4. **Columns a person arranges.** Each column's header has a **⋮** menu, also opened by
-       Alt+↓ on the header: Sort Ascending, Sort Descending, Clear Sort, Pin to Start, Pin to
-       End, Unpin, Move Left, Move Right, Hide Column, and Show for each column hidden. A
-       column is resized by dragging its header's right edge; the one that takes the spare
-       width, once resized, takes the width given. A column is moved by dragging its header,
-       a copy of the header following the pointer and a line showing where it lands, or by
+    4. **Columns a person arranges.** Each column's header has a **⋮** menu after its words, a
+       number column's too, shown on pointing at the header and also opened by Alt+↓ on it:
+       Sort Ascending, Sort Descending, Clear Sort, Pin to Start, Pin to End, Unpin, Move Left,
+       Move Right, Hide Column, and Show for each column hidden. A column is resized by
+       dragging its header's right edge; the one that takes the spare width, once resized,
+       takes the width given. A column is moved by dragging its header: a copy of the header
+       follows the pointer just below the headers, so the line showing where it lands and the
+       headers beside it stay in sight, and the column is faded where it was; or by
        Ctrl+Shift+← and → on its header; it moves within its group only. How a person has
        arranged a grid's columns (their order, widths, those hidden and those pinned) is kept
        in their browser (S17.3.7), each grid's apart.
@@ -71,8 +73,9 @@
         dragging across them or by Shift and the arrows, Ctrl+A selecting them all; the range
         is outlined, and a plain arrow clears it.
     12. **Rows put in order.** Where the order is the person's own (a plan's lines), a row is
-        dragged by its handle (⋮⋮) at its start, a copy of it following the pointer, the row
-        faded where it was and a line showing where it lands; Alt+↑ and Alt+↓ move the row the
+        dragged by its handle (⋮⋮) at its start: a copy of it follows just below the pointer and
+        a little to the right, so the line showing where it lands stays in sight, and the row
+        is faded where it was; Alt+↑ and Alt+↓ move the row the
         keyboard is on. Such a list is never sorted.
     13. **A cell edited in place.** Where a column can be changed in the grid (an amount, a
         mark), Enter, F2 or a double click turns its cell into the field for its kind of

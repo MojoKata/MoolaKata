@@ -65,7 +65,8 @@ export function columnMenu(e, column, o) {
  *   leafProps: (c: number) => any, at: { row: number, col: number },
  *   move: (id: string, to: number) => void, menu: (e: Event, c: any) => void,
  *   lead: (c: any) => any, edge: (c: any) => string, readonly: boolean,
- *   drawnAt: (c: any, width: number) => void }} p
+ *   drawnAt: (c: any, width: number) => void, dragged: string | null,
+ *   dragging: (id: string | null) => void }} p
  */
 export function Header(p) {
   const { table, shown } = p;
@@ -104,8 +105,9 @@ export function Header(p) {
     if (!d) return;
     if (!d.on && Math.abs(e.clientX - d.x) < 5) return;
     if (!d.on) {
-      // A copy of the header follows the pointer from here on.
+      // A copy of the header follows the pointer from here on, the column faded where it is.
       d.ghost = dragGhost(/** @type {HTMLElement} */ (e.currentTarget), e, 'x');
+      p.dragging(column.id);
     }
     d.on = true;
     d.ghost?.move(e);
@@ -122,6 +124,7 @@ export function Header(p) {
     const d = drag.current;
     drag.current = null;
     d?.ghost?.drop();
+    if (d?.on) p.dragging(null);
     setMark(null);
     if (!d?.on) return;
     dragged.current = true;
@@ -164,7 +167,7 @@ export function Header(p) {
             return html`
               <div class=${`grid-hcell${c.columnDef.meta?.num ? ' num' : ''}${s ? ' sorted' : ''}${
                 p.edge(c)
-              }`}
+              }${p.dragged === c.id ? ' dragging' : ''}`}
                 role="columnheader" data-col-id=${`${table.options.meta?.uid}:${c.id}`}
                 ...${p.leafProps(first)} style=${p.sticky(c)}
                 aria-sort=${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined}

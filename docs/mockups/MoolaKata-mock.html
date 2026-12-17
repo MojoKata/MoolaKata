@@ -207,7 +207,8 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .dg-t > thead > tr > th:focus-visible, .dg-t > tbody > tr > td:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .dg-hc { display: flex; align-items: center; gap: 4px; padding: 0 8px; height: 36px; }
 .dg-t > thead > tr > th.num .dg-hc { justify-content: flex-end; }
-.dg-t > thead > tr > th.num .dg-menu { order: -1; margin: 0 auto 0 0; }
+/* The menu's ⋮ is after the header's words, a number's too (S12.20.4). */
+.dg-t > thead > tr > th.num .dg-menu { margin-left: 2px; }
 .dg-sort { color: var(--accent); font-size: 9px; }
 .dg-menu svg.i { width: 14px; height: 14px; display: block; }
 .dg-menu { margin-left: auto; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; font: inherit; line-height: 1.4; opacity: 0; }

@@ -1697,9 +1697,10 @@
   .grid-hcell:focus .grid-hmenu {
     opacity: 1;
   }
+  /* The menu's ⋮ is after the header's words in every column, a number's too: its room
+     kept, so the words don't move when it shows. */
   .grid-hcell.num .grid-hmenu {
-    margin-left: 0;
-    order: -1;
+    margin-left: 2px;
   }
   .grid-hcell {
     position: relative;
@@ -1736,7 +1737,9 @@
     z-index: 3;
     pointer-events: none;
   }
-  .grid-item.dragging {
+  .grid-item.dragging,
+  .grid-cell.dragging,
+  .grid-hcell.dragging {
     opacity: 0.5;
   }
   .grid-item.anchors {
@@ -1862,7 +1865,7 @@
     color: var(--fg);
     font-size: 13px;
     opacity: 0.9;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--border-strong);
     border-radius: 4px;
     box-shadow: 0 6px 16px var(--shadow);
   }

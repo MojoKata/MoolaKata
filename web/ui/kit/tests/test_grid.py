@@ -7,6 +7,7 @@ a list of 50,000 rows fetched as it comes into view with no more of it drawn tha
 edited with Enter kept and Escape dropped; and a grid empty, failed and read."""
 
 import json
+import re
 
 from conftest import open_page
 from playwright.sync_api import expect
@@ -572,8 +573,12 @@ def test_a_merged_cell_drawn_by_a_later_row_stays_where_it_is_and_once(page, kit
     )
 
 
-def test_a_dragged_row_and_a_dragged_column_follow_the_pointer(page, kit):
+def test_a_dragged_row_and_a_dragged_column_follow_the_pointer_leaving_the_line_in_sight(page, kit):
     open_page(page, kit, "grid")
+    accent = page.evaluate(
+        "() => { const e = document.createElement('i'); e.style.color = 'var(--accent)';"
+        " document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; }"
+    )
     grid(page, "order").scroll_into_view_if_needed()
     handle = cell(page, "order", 0, 0).locator(".grid-handle").bounding_box()
     page.mouse.move(handle["x"] + 4, handle["y"] + 4)
@@ -582,19 +587,36 @@ def test_a_dragged_row_and_a_dragged_column_follow_the_pointer(page, kit):
     ghost = page.locator(".grid-ghost")
     expect(ghost).to_have_count(1)
     expect(ghost).to_contain_text("Housing")
-    assert (
-        abs(ghost.bounding_box()["y"] - (cell(page, "order", 0, 1).bounding_box()["y"] + 80)) <= 3
-    )
+    # Below the pointer, 20px right of where the row is; bordered unlike the drop line.
+    box = ghost.bounding_box()
+    assert abs(box["y"] - (handle["y"] + 84 + 12)) <= 3
+    assert abs(box["x"] - (cell(page, "order", 0, 0).bounding_box()["x"] + 20)) <= 3
+    assert ghost.evaluate("e => getComputedStyle(e).borderTopColor") != accent
     page.mouse.up()
     expect(ghost).to_have_count(0)
     grid(page, "held").scroll_into_view_if_needed()
-    held = cell(page, "held", -1, HELD).locator(".grid-hlabel").bounding_box()
-    page.mouse.move(held["x"] + 5, held["y"] + 5)
+    head = cell(page, "held", -1, HELD)
+    label = head.locator(".grid-hlabel").bounding_box()
+    hbox = head.bounding_box()
+    page.mouse.move(label["x"] + 5, label["y"] + 5)
     page.mouse.down()
-    page.mouse.move(held["x"] - 95, held["y"] + 5, steps=6)
+    page.mouse.move(label["x"] - 95, label["y"] + 5, steps=6)
     expect(ghost).to_contain_text("Held")
+    # Below the headers (its top at 90% of the header's height), the column faded meanwhile.
+    assert abs(ghost.bounding_box()["y"] - (hbox["y"] + hbox["height"] * 0.9)) <= 2
+    expect(head).to_have_class(re.compile(r"\bdragging\b"))
+    expect(cell(page, "held", 0, HELD)).to_have_class(re.compile(r"\bdragging\b"))
     page.mouse.up()
     expect(ghost).to_have_count(0)
+
+
+def test_a_headers_menu_button_is_after_its_words_in_every_column(page, kit):
+    open_page(page, kit, "grid")
+    for col in (INSTRUMENT, QUANTITY):
+        head = cell(page, "held", -1, col)
+        words = head.locator(".grid-hlabel").bounding_box()
+        menu = head.locator(".grid-hmenu").bounding_box()
+        assert menu["x"] >= words["x"] + words["width"]
 
 
 def test_a_groups_kept_header_is_flush_under_the_grids_from_the_first_pixel(page, kit):

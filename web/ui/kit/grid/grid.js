@@ -141,6 +141,8 @@ export function Grid(p) {
     /** @type {null | { from: number, to: number }} */ (null),
   );
   const uid = useMemo(() => `g${++uids}`, []);
+  // The column being dragged by its header: faded, header and cells, until it is dropped.
+  const [dragCol, setDragCol] = useState(/** @type {string | null} */ (null));
 
   // TanStack Table holds the columns; the caller's columns become its definitions.
   const byId = useMemo(() => {
@@ -728,7 +730,7 @@ export function Grid(p) {
         onScroll=${source.groupAt ? () => redraw(0) : undefined}>
         <div class="grid-head" role="rowgroup" ref=${head} style=${{ minWidth: `${minWidth}px` }}>
           <${Header} table=${table} shown=${shown} sticky=${sticky} edge=${edge} at=${at}
-            drawnAt=${drawnAt}
+            drawnAt=${drawnAt} dragged=${dragCol} dragging=${setDragCol}
             readonly=${readonly}
             leafProps=${(/** @type {number} */ c) => cellProps(-1, c)} move=${moveColumn}
             menu=${menu} label=${(/** @type {any} */ c) => c.columnDef.header}
@@ -844,6 +846,7 @@ export function Grid(p) {
               const cls = [
                 'grid-cell' + edge(col),
                 col.id === firstData() && 'lead',
+                col.id === dragCol && 'dragging',
                 c?.num && 'num',
                 ed && 'editing',
                 rows > 1 && 'spans',
