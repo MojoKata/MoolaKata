@@ -441,7 +441,8 @@ def test_a_list_answered_to_a_get_is_paged_and_no_other_list_is():
         ("/plain", "GET"): Page[int],
     }
     c = TestClient(app)
-    page = {"items": [2], "total": 3, "offset": 1, "limit": 1}
+    # A list held whole comes in no blocks: it has no cursor.
+    page = {"items": [2], "total": 3, "offset": 1, "limit": 1, "cursorToken": None}
     assert c.get("/rows", params={"offset": 1, "limit": 1}).json() == page
     assert c.get("/upto/4", params={"offset": 2}).json()["items"] == [2, 3]
     assert c.get("/plain").json()["items"] == [4, 5]

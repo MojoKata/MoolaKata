@@ -49,3 +49,31 @@ def test_import_and_add_read_the_list_afresh_once_closed(browser, household):
     wait(page, 'table tbody tr:has-text("Cov corner shop")', problems)
     assert problems == []
     page.close()
+
+
+def test_a_transaction_made_meanwhile_shows_the_reload_tool_which_brings_it_in(browser, household):
+    """S12.20.1.1: a transaction saved elsewhere while the list is read leaves the rows in view
+    as they are; filtered to rows it isn't one of, no reload tool shows; the reload tool reads
+    the result afresh."""
+    h = household
+    acct = made(make(h.c, "Acct", name="Cov arrivals", type="checking"))
+    page, problems = signed_in(browser, h, "/ui/transactions", "table tbody tr")
+    reload = page.locator(".pager .grid-reload")
+    page.locator("#f-search").fill("cov elsewhere")
+    wait(page, "text=No transactions match", problems)
+    made(make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-4.00", payee="Shop"))
+    page.wait_for_timeout(1000)
+    assert reload.count() == 0
+    # The filter cleared is a new result, read afresh: Shop in it.
+    page.locator("#f-search").fill("")
+    wait(page, 'table tbody tr:has-text("Shop")', problems)
+    first = page.locator("table tbody tr").first.inner_text()
+    made(make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-5.00",
+              payee="Cov elsewhere"))  # fmt: skip
+    wait(page, ".pager .grid-reload", problems)
+    assert page.locator("table tbody tr").first.inner_text() == first
+    reload.click()
+    wait(page, 'table tbody tr:has-text("Cov elsewhere")', problems)
+    assert reload.count() == 0
+    assert problems == []
+    page.close()

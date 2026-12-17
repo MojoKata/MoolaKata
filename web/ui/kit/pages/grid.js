@@ -6,6 +6,7 @@ import { useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Grid } from '../grid/grid.js';
 import { groupedRows, heldRows, PagedRows } from '../grid/source.js';
+import { ReloadTool } from '../grid/reload.js';
 import { NONE, tickedCount } from '../grid/selection.js';
 import { moveItem } from '../grid/order.js';
 import { Select, Switch, TypedInput } from '../fields.js';
@@ -187,18 +188,50 @@ function transaction(/** @type {number} */ i) {
     amount: (-(r() * 400 + 1)).toFixed(2),
   };
 }
-/** @param {boolean} oldest @param {number} offset @param {number} limit */
-function serverPage(oldest, offset, limit) {
+/**
+ * The demo's server, as it is now: transactions that arrived since the page opened, newest
+ * first, above the 50,000; and those deleted, by their place among the 50,000.
+ */
+const SERVER = { arrived: 0, deleted: /** @type {number[]} */ ([]) };
+/** @param {number} n */
+function arrival(n) {
+  return {
+    id: `a${n}`,
+    date: '2026-12-02',
+    payee: `Arrived ${n + 1}`,
+    account: ACCOUNTS[0],
+    amount: '-9.99',
+  };
+}
+/**
+ * A page of the list as a server reads one result (S13.8.5): its first read names the arrivals
+ * it found in its cursor, and a later one reads no arrival after them; a deletion shifts it.
+ * @param {boolean} oldest @param {number} offset @param {number} limit
+ * @param {string | null} [cursor]
+ */
+function serverPage(oldest, offset, limit, cursor = null) {
+  const cut = cursor === null ? SERVER.arrived : Number(cursor.slice(1));
+  const gone = [...SERVER.deleted].sort((a, b) => a - b);
+  const total = cut + TOTAL - gone.length;
+  /** The row at a place, newest first. @param {number} k */
+  const at = (k) => {
+    if (k < cut) return arrival(cut - 1 - k);
+    let i = k - cut;
+    for (const d of gone) if (d <= i) i++;
+    return transaction(i);
+  };
   return new Promise((done) =>
     setTimeout(() => {
       const items = [];
-      for (let k = offset; k < Math.min(TOTAL, offset + limit); k++) {
-        items.push(transaction(oldest ? TOTAL - 1 - k : k));
+      for (let k = offset; k < Math.min(total, offset + limit); k++) {
+        items.push(at(oldest ? total - 1 - k : k));
       }
-      done({ items, total: TOTAL });
+      done({ items, total, cursorToken: `a${cut}` });
     }, 150)
   );
 }
+/** The demo's out-of-date check: arrivals after the result's cursor. @param {string} cursor */
+const outOfDate = (cursor) => SERVER.arrived > Number(cursor.slice(1));
 
 /** A year's spending by account and category: each account's rows, then its subtotal. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -347,9 +380,17 @@ export default function GridPage() {
   const [tline, setTline] = useState('nothing yet');
   const oldest = tsort[0]?.id === 'date' && !tsort[0].desc;
   const source = useMemo(
-    () => new PagedRows({ fetch: (offset, limit) => serverPage(oldest, offset, limit) }),
+    () =>
+      new PagedRows({
+        fetch: (offset, limit, cursor) => serverPage(oldest, offset, limit, cursor),
+        key: (/** @type {any} */ t) => t.id,
+      }),
     [oldest],
   );
+  // What the live stream would say: the list's data changed, so its out-of-date check is asked.
+  const changed = () => {
+    if (source.token && outOfDate(source.token)) source.markStale();
+  };
   const amountOf = (/** @type {any} */ t) => kept.get(t.id) ?? t.amount;
   const forget = (/** @type {string} */ id) => {
     const next = new Map(typed);
@@ -678,7 +719,7 @@ export default function GridPage() {
           'Ticks or unticks the row; on the header, all of them. Shift ticks the rows between.',
         ],
         ['Alt+↓', "On a header: the column's menu (sort, pin, move, hide, show)."],
-        ['Ctrl+Shift+←, →', 'On a header: move the column within its group.'],
+        ['Ctrl+Shift+←, →', 'On a header: move the column within its group, the keyboard with it.'],
         ['Alt+↑, ↓', 'In a list put in order by hand: move the row.'],
         ['Shift+arrows, Ctrl+A', 'Where cells are selected in ranges: grow the range; select all.'],
       ]}
@@ -689,7 +730,11 @@ export default function GridPage() {
           'Column[]',
           'id, header, width, min, grow, num, sortable, cell, value, spanRows, spanColumns, edit { draw, keep, drop, error }; or a group: id, header, columns.',
         ],
-        ['source', 'RowSource', 'heldRows(rows), or new PagedRows({ fetch }).'],
+        [
+          'source',
+          'RowSource',
+          'heldRows(rows), or new PagedRows({ fetch, key }): fetch(offset, limit, cursorToken) reads one result; with key, block edges are checked. Beside the grid, <ReloadTool source> shows once it is stale.',
+        ],
         ['rowKey', '(row) => string', "A row's identity, kept across sorts."],
         ['sort, onSort', 'SortBy[]', "The sort, the caller's."],
         ['layout, onLayout', 'Layout', "The columns' order, widths, hidden and pinned ones."],
@@ -730,7 +775,19 @@ export default function GridPage() {
         </div>
         </${Demo}>
         <${Demo} id="paged" title="Fetched as it comes into view: transactions" report=${tline}
-          note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most aren't fetched; Enter or a double click on an Amount edits it.">
+          note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most aren't fetched; Enter or a double click on an Amount edits it. A transaction that arrives shows the reload tool at once; one deleted, once a block read after it doesn't meet the one held beside it. The rows in view stay as they are.">
+          <div class="toolbar grid-demo-bar">
+            <button type="button" class="btn sm" onClick=${() => {
+              SERVER.arrived++;
+              changed();
+            }}>A Transaction Arrives</button>
+            <button type="button" class="btn sm" onClick=${() => {
+              SERVER.deleted.push(SERVER.deleted.length * 7);
+              changed();
+            }}>One Is Deleted</button>
+            <span class="spacer"></span>
+            <${ReloadTool} source=${source} />
+          </div>
           <div class="grid-demo">
             <${Grid} label="Transactions" columns=${tcolumns} source=${source}
               rowKey=${(/** @type {any} */ t) => t.id} sort=${tsort}

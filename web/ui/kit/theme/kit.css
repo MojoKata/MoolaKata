@@ -1785,6 +1785,11 @@
   .tone-update {
     color: var(--update);
   }
+  /* A list's reload tool, once its result is out of date: the warning tone, hovered too. */
+  .grid-reload,
+  .grid-reload:hover {
+    color: var(--update);
+  }
   .tone-dim {
     color: var(--fg-dim);
   }

@@ -26,26 +26,42 @@ export function heldRows(rows) {
 }
 
 /**
- * One page of a list, as the server answers it (S13.8.5): the rows from `offset`, and how many
- * the list holds in all.
+ * One page of a list, as the server answers it (S13.8.5): the rows from `offset`, how many the
+ * list holds in all, and the cursor its later pages send back (`cursorToken`, opaque: the
+ * server's own), so a result holds still while it is read.
  * @template R
- * @typedef {(offset: number, limit: number) => Promise<{ items: R[], total: number }>} Fetch
+ * @typedef {(offset: number, limit: number, cursorToken: string | null) =>
+ *   Promise<{ items: R[], total: number, cursorToken?: string | null }>} Fetch
  */
 
 /**
  * Rows fetched a block at a time as they come into view, the blocks read last kept and the
  * oldest let go, so a list of any length holds no more than `keep` blocks. A block is asked for
  * once while on its way; an answer to a request made before `reset` is dropped.
+ *
+ * One result is read: its first answer's cursor goes with every later request, so rows that
+ * arrive meanwhile don't shift its blocks (S13.8.5). A row changed or deleted can still shift
+ * them: with `key`, each block is fetched with a row more on either side, and where it meets a
+ * block held, those rows must be the ones held there. Where they aren't, or the total moved, the
+ * result is `stale`, as it is once the caller's out-of-date check says so (`markStale`): the
+ * screen offers a reload, and the rows in view stay as they are (S12.20.1.1).
  * @template R
  */
 export class PagedRows {
-  /** @param {{ fetch: Fetch<R>, block?: number, keep?: number }} o */
+  /** @param {{ fetch: Fetch<R>, block?: number, keep?: number, key?: (r: R) => string }} o */
   constructor(o) {
     this.fetch = o.fetch;
     this.block = o.block ?? 100;
     this.keep = o.keep ?? 20;
+    this.key = o.key ?? null;
     /** The list's length, once the first answer says it. */
     this.count = 0;
+    /** The result's cursor, from its first answer. @type {string | null} */
+    this.token = null;
+    /** Whether the first answer has come: until then, one request at a time. */
+    this.opened = false;
+    /** Whether the result is out of date: rows arrived, or a block met its neighbour shifted. */
+    this.stale = false;
     /** @type {Map<number, R[]>} blocks by number, the most recently read last */
     this.blocks = new Map();
     /** @type {Set<number>} */
@@ -91,6 +107,8 @@ export class PagedRows {
       b <= Math.floor(last / this.block);
       b++
     ) {
+      // The first answer names the result: every block after it is read from the same one.
+      if (!this.opened && this.pending.size) return;
       if (!this.blocks.has(b) && !this.pending.has(b)) this.#load(b);
     }
   }
@@ -99,14 +117,27 @@ export class PagedRows {
   async #load(b) {
     const gen = this.generation;
     this.pending.add(b);
+    // With a key, the row before the block and the one after it come too.
+    const before = this.key && b > 0 ? 1 : 0, after = this.key ? 1 : 0;
     try {
-      const page = await this.fetch(b * this.block, this.block);
+      const page = await this.fetch(
+        b * this.block - before,
+        this.block + before + after,
+        this.token,
+      );
       if (gen !== this.generation) return;
-      this.blocks.set(b, page.items);
+      const rows = page.items.slice(before, before + this.block);
+      if (this.key && this.#shifted(b, page.items[0], page.items[before + this.block], before)) {
+        this.stale = true;
+      }
+      if (this.opened && page.total !== this.count) this.stale = true;
+      this.blocks.set(b, rows);
       while (this.blocks.size > this.keep) {
         this.blocks.delete(/** @type {number} */ (this.blocks.keys().next().value));
       }
       this.count = page.total;
+      if (!this.opened) this.token = page.cursorToken ?? null;
+      this.opened = true;
       this.failed = null;
     } catch (e) {
       if (gen !== this.generation) return;
@@ -117,18 +148,45 @@ export class PagedRows {
     this.#changed();
   }
 
+  /**
+   * Whether a block's edges disagree with the blocks held beside it: the row before it must be
+   * the last of the block before, the row after it the first of the block after.
+   * @param {number} b @param {R | undefined} first @param {R | undefined} next
+   * @param {number} before
+   */
+  #shifted(b, first, next, before) {
+    const key = /** @type {(r: R) => string} */ (this.key);
+    const prev = this.blocks.get(b - 1), following = this.blocks.get(b + 1);
+    const at = (/** @type {R | undefined} */ r) => (r === undefined ? undefined : key(r));
+    if (before && prev && at(prev[prev.length - 1]) !== at(first)) return true;
+    return !!following && at(following[0]) !== at(next);
+  }
+
+  /** The caller's out-of-date check found rows the result's query keeps that arrived since. */
+  markStale() {
+    if (this.stale) return;
+    this.stale = true;
+    this.#changed();
+  }
+
   /** Ask again after a failure: the rows in view are fetched when next wanted. */
   retry() {
     this.failed = null;
     this.#changed();
   }
 
-  /** Forget every row: the list's order or filter changed, and its rows are fetched again. */
+  /**
+   * Forget every row: the list's order or filter changed, or the person asked for a fresh
+   * result, and its rows are fetched again as a new result, its cursor its first answer's.
+   */
   reset() {
     this.generation++;
     this.blocks.clear();
     this.pending.clear();
     this.count = 0;
+    this.token = null;
+    this.opened = false;
+    this.stale = false;
     this.failed = null;
     this.#changed();
   }

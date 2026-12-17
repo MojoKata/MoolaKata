@@ -7,7 +7,7 @@ import json
 import string
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, select
 
 from .. import ids
 from ..store import access_views, scoping
@@ -16,7 +16,7 @@ from ..store.entities.core import Activity
 from ..store.entities.sharing import Portfolio
 from ..store.entities.users import Group, User
 from ..store.sortings import ordered
-from .conventions import ExactRoute, Model, Page, Paging
+from .conventions import ExactRoute, Model, OutOfDate, Page, Paging, out_of_date
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["activity"])
@@ -223,10 +223,6 @@ class ActivityItem(Model):
     text: str
 
 
-class Newer(Model):
-    count: int
-
-
 def _fields(detail: dict) -> str:
     names = [FIELD_NAMES.get(f, f) for f in detail.get("fields", [])]
     if not names:
@@ -368,27 +364,20 @@ def list_activity(
         )
 
 
-@router.get("/activity/newer", response_model=Newer)
+@router.get("/activity/newer", response_model=OutOfDate)
 def newer(
     request: Request,
     c: Caller = Depends(caller),
-    since: str = Query(...),
+    cursorToken: str = Query(..., max_length=64),
     account: str | None = None,
     person: str | None = None,
     plan: str | None = None,
 ):
-    """How many entries arrived after one the page shows: the +N new pill (S12.1.3), of those
-    the list's filters keep."""
+    """Whether entries the list's filters keep arrived after its result was first read: the
+    reload tool over the list (S12.20.1.1)."""
     with server(request).db.read(user=c.id) as s:
-        first = s.get(Activity, since)
-        if first is None:
-            return Newer(count=0)
-        q = select(Activity.id).where(
-            _visible(s, c),
-            or_(Activity.at > first.at, and_(Activity.at == first.at, Activity.id > first.id)),
-        )
-        q = _filtered(q, account, person, plan)
-        return Newer(count=len(s.scalars(q).all()))
+        q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
+        return out_of_date(s, q, cursorToken)
 
 
 def _names(s, rows: list[Activity]) -> dict[tuple[str, str], str]:

@@ -338,13 +338,14 @@ def test_activity_goes_to_the_people_concerned_without_amounts(server, admin_cli
     assert any("Ada Admin" in x and "set up" in x for x in admin)
     assert not any("Joint checking" in x for x in admin)  # admins see only what is shared
     page = c["jane"].get("/ui/api/activity", params={"limit": 1}).json()
-    newest = page["items"][0]["id"]
+    token = page["cursorToken"]
     add(c["jane"], a["id"], "-1.00", payee="x")
     c["jane"].post(
         "/ui/api/transactions/categorise",
         json={"ids": [t["id"]], "categoryId": cats["Food › Dining out"]},
     )
-    assert c["jane"].get("/ui/api/activity/newer", params={"since": newest}).json()["count"] == 1
+    newer = c["jane"].get("/ui/api/activity/newer", params={"cursorToken": token}).json()
+    assert newer == {"outOfDate": True}
     filtered = c["jane"].get("/ui/api/activity", params={"account": private["id"]}).json()
     assert all("Secret savings" in x["text"] for x in filtered["items"])
 

@@ -1,6 +1,6 @@
 // Activity (requirements S10.8): the changes worth showing, newest first, filtered by account
 // and person; amounts are never named.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList } from '../app/hooks.js';
@@ -33,29 +33,43 @@ export default function Activity() {
   useGuide('activity');
   const [account, setAccount] = useState('');
   const [page, setPage] = useState(1);
-  const [newer, setNewer] = useState(0);
+  // The result's cursor, from its first answer: every page after it reads the same result, so
+  // entries that arrive meanwhile shift none of them (S13.8.5). A ref: taking it reads nothing.
+  const cursor = useRef(/** @type {string | null} */ (null));
+  const [stale, setStale] = useState(false);
   const accounts = useList('/accounts');
   const res = useApi('/activity', {
     account: account || undefined,
     limit: pageSize.value,
-    offset: offsetOf(page, pageSize.value, newer),
+    offset: offsetOf(page, pageSize.value),
+    cursorToken: cursor.current ?? undefined,
   });
   const d = /** @type {any} */ (res.data);
-  const first = d?.items?.[0]?.id;
+  // Taken from the first answer of a result: not from the one a restart left showing.
+  const left = useRef(/** @type {unknown} */ (null));
+  if (!cursor.current && d?.cursorToken && res.data !== left.current) {
+    cursor.current = d.cursorToken;
+  }
   useEffect(() => {
-    if (first && page === 1) {
-      api.get('/activity/newer', { since: first, account: account || undefined }).then(
-        (r) => setNewer(r.count),
-        () => {},
-      );
-    }
-  }, [first, Object.values(changes.value).reduce((a, b) => a + b, 0)]);
+    // What the live stream says changed: entries this list keeps that came since make it out of
+    // date (S12.20.1.1).
+    if (!cursor.current) return;
+    api.get('/activity/newer', { cursorToken: cursor.current, account: account || undefined })
+      .then((r) => setStale(r.outOfDate), () => {});
+  }, [Object.values(changes.value).reduce((a, b) => a + b, 0)]);
+  /** A new result: the filter changed, or the person asked for it afresh. */
+  const fresh = () => {
+    cursor.current = null;
+    left.current = res.data;
+    setStale(false);
+    setPage(1);
+  };
   return html`
     <div class="toolbar"><label class="sr-only" for="f-account">Account</label>
       <select class="in" id="f-account" style=${{ maxWidth: '240px' }} value=${account}
         onChange=${(/** @type {any} */ e) => {
           setAccount(e.currentTarget.value);
-          setPage(1);
+          fresh();
         }}><option value="">Everything</option>
         ${(/** @type {any[]} */ (accounts.data) || []).map((a) =>
           html`<option value=${a.id}>${a.name}</option>`
@@ -95,10 +109,9 @@ export default function Activity() {
       ? html`
         <${Pager} label="activity" size=${pageSize} shown=${d.items.length} page=${page} total=${d
           .total}
-          newer=${newer}
-          onNewer=${() => {
-            setNewer(0);
-            setPage(1);
+          stale=${stale}
+          onReload=${() => {
+            fresh();
             res.reload();
           }} onPage=${setPage} />
       `

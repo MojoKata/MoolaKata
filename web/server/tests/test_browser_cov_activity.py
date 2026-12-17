@@ -1,5 +1,5 @@
 """Activity (requirements S10.8), in headless Chromium: the account filter, who an entry names
-(a person, MoolaKata itself, the host), the +N New pill once an entry arrives, and the screen's
+(a person, MoolaKata itself, the host), the reload tool once an entry arrives, and the screen's
 empty and failed states."""
 
 import re
@@ -65,8 +65,8 @@ def test_an_account_chosen_shows_its_entries_alone_and_none_says_nothing_yet(bro
     wait(page, ROWS, problems)
     texts = page.locator(f"{ROWS} td:nth-child(3)").all_inner_texts()
     assert texts and all(checking in t for t in texts), texts
-    # Nothing new about it arrived: the entries since about other accounts aren't counted.
-    expect(page.locator("button.pill.new")).to_have_count(0)
+    # Nothing new about it arrived: entries since about other accounts don't make it stale.
+    expect(page.locator(".grid-reload")).to_have_count(0)
     # An account with no entry about it: none of its own shows.
     page.route(LIST, lambda route: route.fulfill(json={"items": [], "total": 0}))
     page.select_option("#f-account", value=h.extra["savings"]["id"])
@@ -76,15 +76,20 @@ def test_an_account_chosen_shows_its_entries_alone_and_none_says_nothing_yet(bro
     page.close()
 
 
-def test_an_entry_made_meanwhile_shows_new_and_its_pill_brings_it_in(browser, household):
+def test_an_entry_made_meanwhile_shows_the_reload_tool_which_brings_it_in(browser, household):
+    """S12.20.1.1: an entry that arrives leaves the rows in view as they are; the reload tool
+    says the result is out of date and reads it afresh."""
     h = household
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
+    first = page.locator(ROWS).first.inner_text()
     made(make(h.c, "Acct", name="Activity newer", type="checking"))
-    wait(page, 'button.pill.new:has-text("New")', problems)
-    expect(page.locator("button.pill.new")).to_have_text(re.compile(r"^\+\d+ New$"))
-    page.click("button.pill.new")
+    reload = page.locator(".pager .grid-reload")
+    wait(page, ".pager .grid-reload", problems)
+    expect(reload).to_have_attribute("data-tip", "Your search result is out of date")
+    assert page.locator(ROWS).first.inner_text() == first
+    reload.click()
     wait(page, f'{ROWS}:has-text("made the account Activity newer")', problems)
-    expect(page.locator("button.pill.new")).to_have_count(0)
+    expect(reload).to_have_count(0)
     assert problems == []
     page.close()
 

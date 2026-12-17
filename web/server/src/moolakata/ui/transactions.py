@@ -51,10 +51,12 @@ from .conventions import (
     IdOf,
     Model,
     Money,
+    OutOfDate,
     Page,
     Paging,
     Quantity,
     if_match,
+    out_of_date,
     stale,
 )
 from .deps import Caller, caller, server
@@ -368,98 +370,107 @@ SORTS = {
 }
 
 
-@router.get("/transactions", response_model=Page[TxnOut])
-def list_transactions(
-    request: Request,
-    c: Caller = Depends(caller),
-    paging: Paging = Depends(),
-    account: list[str] = Query(default_factory=list),
-    category: str | None = Query(None, description="a category id, or 'none'"),
-    start: dt.date | None = Query(None, alias="from"),
-    end: dt.date | None = Query(None, alias="to"),
-    min_amount: str | None = Query(None, alias="min"),
-    max_amount: str | None = Query(None, alias="max"),
-    payee: str | None = None,
-    tag: str | None = None,
-    sort: str = Query("-date", pattern="^-?(date|amount|payee)$"),
-):
-    with server(request).db.read(user=c.id) as s:
-        visible = {a.id: p for a, p in access.accounts(s, c.id)}
-        wanted = [a for a in account if a in visible] if account else list(visible)
-        if account and not wanted:
-            return paging.wrap([], 0)
+class TxnFilters:
+    """The filters a list of transactions is read with (S12.1.3): its list and its out-of-date
+    check take the same, so the check counts only what the list would show."""
+
+    def __init__(
+        self,
+        account: list[str] = Query(default_factory=list),
+        category: str | None = Query(None, description="a category id, or 'none'"),
+        start: dt.date | None = Query(None, alias="from"),
+        end: dt.date | None = Query(None, alias="to"),
+        min_amount: str | None = Query(None, alias="min"),
+        max_amount: str | None = Query(None, alias="max"),
+        payee: str | None = None,
+        tag: str | None = None,
+    ):
+        self.account = account
+        self.category = category
+        self.start = start
+        self.end = end
+        self.least, self.most = _size_bounds(min_amount, max_amount)
+        self.payee = payee
+        self.tag = tag
+
+    def query(self, s, c: Caller, visible: dict):
+        """The caller's transactions these filters keep, unordered."""
+        wanted = [a for a in self.account if a in visible] if self.account else list(visible)
         q = select(Transaction).where(
             Transaction.accountId.in_(wanted), Transaction.deleted == false()
         )
-        if category == "none":
+        if self.category == "none":
             q = q.where(categories.needs_category())
-        elif category:
+        elif self.category:
             q = q.where(
                 or_(
-                    Transaction.categoryId == category,
+                    Transaction.categoryId == self.category,
                     Transaction.id.in_(
                         select(Split.transactionId).where(
-                            Split.categoryId == category, Split.deleted == false()
+                            Split.categoryId == self.category, Split.deleted == false()
                         )
                     ),
                 )
             )
-        if start:
-            q = q.where(Transaction.date >= start)
-        if end:
-            q = q.where(Transaction.date <= end)
-        least, most = _size_bounds(min_amount, max_amount)
+        if self.start:
+            q = q.where(Transaction.date >= self.start)
+        if self.end:
+            q = q.where(Transaction.date <= self.end)
         size = type_coerce(func.abs(Transaction.amount), Cents())
-        if least is not None:
-            q = q.where(size >= least)
-        if most is not None:
-            q = q.where(size <= most)
-        if payee:
-            like = f"%{payee.strip().lower()}%"
+        if self.least is not None:
+            q = q.where(size >= self.least)
+        if self.most is not None:
+            q = q.where(size <= self.most)
+        if self.payee:
+            like = f"%{self.payee.strip().lower()}%"
             q = q.where(
                 or_(
                     func.lower(Transaction.payee).like(like),
                     func.lower(Transaction.memo).like(like),
                 )
             )
-        if tag:
+        if self.tag:
             q = q.where(
                 Transaction.id.in_(
                     select(TransactionTag.transactionId)
                     .join(Tag, Tag.id == TransactionTag.tagId)
                     .where(
                         Tag.ownerId == c.id,
-                        Tag.name == tag.strip().lower(),
+                        Tag.name == self.tag.strip().lower(),
                         Tag.deleted == false(),
                         TransactionTag.deleted == false(),
                     )
                 )
             )
-        rows, total = paging.query(s, ordered(q, SORTS[sort]))
+        return q
+
+
+@router.get("/transactions", response_model=Page[TxnOut])
+def list_transactions(
+    request: Request,
+    c: Caller = Depends(caller),
+    paging: Paging = Depends(),
+    f: TxnFilters = Depends(),
+    sort: str = Query("-date", pattern="^-?(date|amount|payee)$"),
+):
+    with server(request).db.read(user=c.id) as s:
+        visible = {a.id: p for a, p in access.accounts(s, c.id)}
+        rows, total = paging.query(s, ordered(f.query(s, c, visible), SORTS[sort]))
         return paging.wrap(shape(s, c.id, rows, visible), total)
 
 
-class Newer(Model):
-    count: int
-
-
-@router.get("/transactions/newer", response_model=Newer)
+@router.get("/transactions/newer", response_model=OutOfDate)
 def newer_transactions(
-    request: Request, c: Caller = Depends(caller), since: dt.datetime = Query(...)
+    request: Request,
+    c: Caller = Depends(caller),
+    f: TxnFilters = Depends(),
+    cursorToken: str = Query(..., max_length=64),
 ):
-    """How many transactions arrived after the page loaded: the +N new pill (S12.1.3)."""
+    """Whether transactions the list's filters keep arrived after its result was first read:
+    the reload tool over the list (S12.20.1.1)."""
     with server(request).db.read(user=c.id) as s:
-        visible = [a.id for a, _ in access.accounts(s, c.id)]
-        n = s.scalar(
-            select(func.count())
-            .select_from(Transaction)
-            .where(
-                Transaction.accountId.in_(visible),
-                Transaction.deleted == false(),
-                Transaction.createdAt > since,
-            )
-        )
-        return Newer(count=n or 0)
+        visible = {a.id: p for a, p in access.accounts(s, c.id)}
+        return out_of_date(s, f.query(s, c, visible), cursorToken)
 
 
 # ---------- writing ----------
