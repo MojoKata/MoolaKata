@@ -17,7 +17,9 @@ def _note(session: Session, flush_context) -> None:
     from .entities.accounts import Split, Transaction, TransactionTag
     from .entities.core import Activity
 
-    for obj in (*session.new, *session.dirty, *session.deleted):
+    # `dirty` holds whatever had an attribute set, changed or not: only a real change counts.
+    changed = [o for o in session.dirty if session.is_modified(o)]
+    for obj in (*session.new, *changed, *session.deleted):
         if isinstance(obj, Transaction):
             written(session)["accounts"].add(obj.accountId)
         elif isinstance(obj, Split | TransactionTag):

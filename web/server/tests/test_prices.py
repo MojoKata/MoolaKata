@@ -4,7 +4,7 @@ import json
 from decimal import Decimal as D
 
 import pytest
-from conftest import ADMIN_PW, make_user, sign_in
+from conftest import ADMIN_PW, NUDGES, make_user, sign_in
 from edits import change, create, make, remove, saved
 from sqlalchemy import func, select
 
@@ -582,7 +582,8 @@ class DevHosted(Recorder):
 
 class Published(list):
     def publish(self, kind, data=None, **_):
-        self.append((kind, data))
+        if kind not in NUDGES:
+            self.append((kind, data))
 
 
 @pytest.fixture
