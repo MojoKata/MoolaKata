@@ -155,12 +155,12 @@
           tag. They are what the kit's browser tests drive (S17.5.13), and they are
           published: main's on the Pages site under `/kit/`, a pull request's as its run's
           artifact (`web/dev.sh kit-link PR`), linked at the end of its description. Each
-          page has a letter and each of its demos an id, the letter and a number (G3), shown
+          page has a letter and each of its demos an id, the letter and a number (D4), shown
           before the demo's title and the letter before the page's name: what a component is
           named by when people talk about it. `kit/pages/ids.js` lists each page's demos; a
           demo's number is its place in that list, so one added goes at the end and one
           removed leaves its place empty, and no id is given to another demo. An address
-          naming an id (`#G3`) opens its page with the demo in view.
+          naming an id (`#D4`) opens its page with the demo in view.
        5. **Copied code**: what the kit adapts from an open-source project keeps its licence.
           `kit/NOTICE.md` names the project, the commit and what was taken into each file,
           with the licence's text; each such file says so in its first line; the dependency

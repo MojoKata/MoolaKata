@@ -16,7 +16,7 @@
       movement with reduced motion).
    3. Shared components: one popup menu (closes on choosing, Escape, or a click or focus
       outside), dialogs, styled tooltips that also show on keyboard focus and reach screen
-      readers, and the **data grid** for every list of records (S12.20). Every password field
+      readers, and the **data grid** for the lists of records (S12.20). Every password field
       (a password, an API key, the SMTP or node password) carries an **eye** button at its
       right end that shows what was typed and hides it again (the eye struck through while
       shown), labelled for screen readers. A secret that isn't the person's own sign-in (a

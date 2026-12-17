@@ -1,9 +1,9 @@
 # S12.20. Data grids
 
-20. **Data grids.** Every list of records is one grid, the kit's (S17.3.10): Transactions,
-    Activity, an account's Transactions and Holdings, and each of Positions' tabs. The same
-    keys, look and behaviour hold on each; what differs is its columns and what its rows open
-    to. Its decisions and the libraries weighed are on [#680](https://github.com/MojoKata/MoolaKata/issues/680).
+20. **Data grids.** The lists of records are one grid, the kit's (S17.3.10): Transactions,
+    Activity, an account's Transactions and Holdings, a portfolio's Holdings, and each of
+    Positions' tabs. The same keys, look and behaviour hold on each; what differs is its
+    columns and what its rows open to. Its decisions and the libraries weighed are on [#680](https://github.com/MojoKata/MoolaKata/issues/680).
     1. **The whole list scrolls.** A long list (Transactions, Activity, an account's
        Transactions) is never cut into pages: its scrollbar covers every row, and only the
        rows in view, with a few around them, are fetched from the server, a block at a time
