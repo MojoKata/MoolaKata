@@ -5,6 +5,8 @@ import pytest
 from browser import made, press_in_dialog, signed_in, wait
 from edits import make
 
+from moolakata.dev.waits import idle
+
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_transactions")]
 
 
@@ -62,7 +64,7 @@ def test_a_transaction_made_meanwhile_shows_the_reload_tool_which_brings_it_in(b
     page.locator("#f-search").fill("cov elsewhere")
     wait(page, "text=No transactions match", problems)
     made(make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-4.00", payee="Shop"))
-    page.wait_for_timeout(1000)
+    idle(1, page=page, why="no reload tool: the check, asked on the save's event, finds nothing")
     assert reload.count() == 0
     # The filter cleared is a new result, read afresh: Shop in it.
     page.locator("#f-search").fill("")
