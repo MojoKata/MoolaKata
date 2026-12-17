@@ -1011,3 +1011,27 @@ def test_a_tools_click_is_its_own_and_takes_the_keyboard_to_it(page, kit):
     assert grid(page, "tools").locator("[tabindex='0']").count() == 1
     page.keyboard.press("ArrowRight")
     expect(cell(page, "tools", 4, ACTIONS).get_by_role("button", name="Copy")).to_be_focused()
+
+
+def test_a_tools_tooltip_hangs_under_it_near_the_windows_edge_too(page, kit):
+    open_page(page, kit, "grid")
+    grid(page, "tools").scroll_into_view_if_needed()
+    tip = page.locator("#mk-tooltip")
+    for name in ["Remind me", "Edit", "Copy", "Delete"]:
+        tool = cell(page, "tools", 2, ACTIONS).get_by_role("button", name=name)
+        tool.hover()
+        expect(tip).to_have_text(name)
+        box, at = tip.bounding_box(), tool.bounding_box()
+        assert abs(box["x"] - at["x"]) <= 1
+        assert abs(box["y"] - (at["y"] + at["height"] + 6)) <= 1
+    # In a narrow window, the grid scrolled to its end: under its tool still, moved in by its
+    # own width only where it would pass the window's edge (never by a guess at its width).
+    page.set_viewport_size({"width": 700, "height": 900})
+    page.mouse.move(0, 0)
+    tool = cell(page, "tools", 2, ACTIONS).get_by_role("button", name="Delete")
+    grid(page, "tools").locator(".grid-scroll").evaluate("(s) => (s.scrollLeft = s.scrollWidth)")
+    tool.hover()
+    expect(tip).to_have_text("Delete")
+    box, at = tip.bounding_box(), tool.bounding_box()
+    width = page.evaluate("() => window.innerWidth")
+    assert abs(box["x"] - min(at["x"], width - box["width"])) <= 1
