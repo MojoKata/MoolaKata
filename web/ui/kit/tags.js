@@ -10,6 +10,7 @@ import { html } from './html.js';
 import { Icon } from './icon.js';
 import { ReadValue, useReading } from './fields.js';
 import { listAction, listKey, matching, nameKey } from './listbox.js';
+import { useFloat } from './float.js';
 
 /**
  * An item that may be chosen: its key (what the field holds), its name, and how often it is
@@ -180,6 +181,11 @@ export function TagInput({
     recount();
   }, [value.length, text, autoGrow]);
 
+  // Over whatever holds the field, unclipped (S17.3.10.7), as wide as the field.
+  const listed = !!(state.open && (count > 0 || (text.trim() && !allowNew)));
+  const list = useRef(/** @type {HTMLUListElement | null} */ (null));
+  useFloat(wrap, list, listed, { match: true });
+
   if (reading) {
     const shown = value.map(labelOf).join(', ');
     return html`
@@ -348,9 +354,10 @@ export function TagInput({
             }}><${Icon} name="chev" />${before}</button>
         `
         : null}
-      ${state.open && (count > 0 || (text.trim() && !allowNew))
+      ${listed
         ? html`
-          <ul class="tag-list" role="listbox" id=${listId} aria-label=${`Your ${many}`}>
+          <ul class="tag-list float" popover="manual" ref=${list} role="listbox" id=${listId}
+            aria-label=${`Your ${many}`}>
             ${options.map((o, i) =>
               html`
                 <li role="option" id=${`${listId}-${i}`} key=${o.key}

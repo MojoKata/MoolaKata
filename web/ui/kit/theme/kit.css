@@ -890,8 +890,6 @@
     border: 0;
   }
   .tooltip {
-    position: fixed;
-    z-index: 80;
     pointer-events: none;
     background: var(--bg-4);
     border: 1px solid var(--border-strong);
@@ -1095,12 +1093,17 @@
     top: 50%;
     transform: translateY(-50%);
   }
+  /* A field's popup, and a tooltip, in the top layer (S17.3.10.7): placed by script against
+     what it hangs from, none of the browser's own popover look. */
+  .float {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    color: inherit;
+  }
   .cal-pop {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    left: 0;
     width: 272px;
+    overflow: visible;
     background: var(--bg-3);
     border: 1px solid var(--border-strong);
     border-radius: 10px;
@@ -1275,11 +1278,6 @@
     outline-offset: 1px;
   }
   .tag-list {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
     max-height: 240px;
     overflow-y: auto;
     margin: 0;
@@ -1305,10 +1303,7 @@
   /* The times of day by the quarter hour (S12.18.11): a row an hour under AM and PM, its :00
      and :30 bold, the times lined up on their colons; chevrons at the corners show more. */
   .time-pop {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 4px);
-    left: 0;
+    overflow: visible;
     background: var(--bg-3);
     border: 1px solid var(--border-strong);
     border-radius: 10px;
@@ -1539,5 +1534,442 @@
     .note-tool {
       transition: none;
     }
+  }
+
+  /* The data grid (#680): one column template for the header and every row, rows drawn as
+     they come into view, the header kept in view; the active cell ringed inside. */
+  .grid {
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    background: var(--bg-2);
+    overflow: hidden;
+    font-size: 13px;
+  }
+  .grid-scroll {
+    height: 100%;
+    overflow: auto;
+    position: relative;
+  }
+  /* The grid's layers, bottom to top: rows; a merged cell drawn over the rows it covers; a
+     dragged row's line; a group's header kept at the top; the total at the foot; the header. */
+  .grid-head {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--bg-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .grid-row {
+    display: grid;
+    grid-template-columns: var(--grid-cols);
+    min-height: var(--grid-row-h, 44px);
+  }
+  .grid-head .grid-row {
+    min-height: 36px;
+  }
+  .grid-sizer {
+    position: relative;
+  }
+  .grid-item {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+  .grid-item:hover > .grid-row:not(.grid-body) {
+    background: var(--bg-3);
+  }
+  /* A header's ⋮ sits 3px from its end; its words, and a cell's, end as far in again as the
+     ⋮ and the gap before it, so a number's header lines up with the figures under it. */
+  .grid {
+    --grid-menu-w: 14px;
+    --grid-inset-r: calc(3px + var(--grid-menu-w) + 4px);
+  }
+  .grid-hcell,
+  .grid-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 4px var(--grid-inset-r) 4px 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-hcell {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    padding-right: 3px;
+    /* Its resize edge reaches past it, over the line into the next column. */
+    overflow: visible;
+    gap: 4px;
+    color: var(--fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    user-select: none;
+  }
+  .grid-hcell[aria-sort],
+  .grid-hcell.sorted {
+    color: var(--fg);
+  }
+  .grid-hcell.num {
+    justify-content: flex-end;
+  }
+  .grid-sort {
+    color: var(--accent);
+    font-size: 9px;
+  }
+  .grid-cell.num {
+    align-items: flex-end;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .grid-cell.lead {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .grid-cell:focus,
+  .grid-hcell:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .grid-cell.editing {
+    padding: 2px 4px;
+    background: var(--bg);
+  }
+  .grid-cell.editing .in {
+    width: 100%;
+  }
+  .grid-toggle {
+    flex: none;
+    width: 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+    font: inherit;
+  }
+  .grid-body {
+    display: block;
+    background: var(--bg);
+  }
+  .grid-bodycell {
+    padding: 6px 12px 10px 38px;
+  }
+  .grid-row.loading {
+    color: var(--fg-muted);
+  }
+
+  .grid-row {
+    background: var(--bg-2);
+  }
+  .grid-head .grid-row {
+    background: var(--bg-3);
+  }
+  .grid-cell,
+  .grid-hcell {
+    background: inherit;
+  }
+  .grid-hrow {
+    position: relative;
+  }
+  .grid-hrow + .grid-hrow {
+    border-top: 1px solid var(--border);
+  }
+  .grid-group {
+    justify-content: center;
+    border-left: 1px solid var(--border);
+  }
+  .grid-group.empty {
+    border-left: 0;
+  }
+  .grid-hlabel {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A grid's tools (S12.20.15): icon buttons at a place's start, at its end, or beside its
+     content (after the words, before a column's figures); one shown on hover only while its
+     row (a header: its cell) is pointed at or holds the keyboard, its room kept so nothing
+     moves when it shows. */
+  .grid-cell.tooled {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+  .grid-content {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .num > .grid-content {
+    justify-content: flex-end;
+  }
+  .grid-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-cell.tooled > .grid-content > .grid-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .grid-tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+  .grid-tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    line-height: 1;
+  }
+  .grid-tool .i {
+    width: 14px;
+    height: 14px;
+  }
+  button.grid-tool {
+    cursor: pointer;
+  }
+  button.grid-tool:hover {
+    background: var(--bg-4);
+  }
+  button.grid-tool:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .grid-tool.off {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .grid-tool.hover {
+    opacity: 0;
+  }
+  .grid-row:not(.grid-hrow):hover .grid-tool.hover,
+  .grid-row:not(.grid-hrow):focus-within .grid-tool.hover,
+  .grid-hcell:hover .grid-tool.hover,
+  .grid-hcell:focus-within .grid-tool.hover {
+    opacity: 1;
+  }
+  /* The theme's tones, for a tool's `cls` (or anything's colour). */
+  .tone-accent {
+    color: var(--accent);
+  }
+  .tone-ok {
+    color: var(--ok);
+  }
+  .tone-deny {
+    color: var(--deny);
+  }
+  .tone-ask {
+    color: var(--ask);
+  }
+  .tone-info {
+    color: var(--info);
+  }
+  .tone-update {
+    color: var(--update);
+  }
+  .tone-dim {
+    color: var(--fg-dim);
+  }
+  /* The column menu's ⋮, a header's tool: as wide as the room a cell keeps at its end, so a
+     header's words end where its column's figures do (S12.20.2). */
+  .grid-tool.grid-hmenu {
+    width: var(--grid-menu-w);
+  }
+  .grid-hcell {
+    position: relative;
+  }
+  /* The resize edge sits on the line between two columns: 2px into the column it sizes, the
+     rest over the next one's start; a last column's stays inside it. */
+  .grid-resize {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
+    z-index: 3;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .grid-resize:hover,
+  .grid-resize.on {
+    background: var(--accent);
+    opacity: 0.6;
+  }
+  .grid-dropmark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .grid-droprow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    margin-top: -1px;
+    background: var(--accent);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .grid-item.dragging,
+  .grid-cell.dragging,
+  .grid-hcell.dragging {
+    opacity: 0.5;
+  }
+  .grid-item.anchors {
+    z-index: 2;
+  }
+  .grid-cell.spans {
+    align-self: start;
+    justify-content: flex-start;
+    overflow: visible;
+    border-bottom: 1px solid var(--border);
+  }
+  /* Kept under the grid's header while any of its cell shows, and carried off at its end. */
+  .grid-spanlabel {
+    position: sticky;
+    top: calc(var(--grid-head-h, 0px) + 10px);
+    padding-top: 6px;
+  }
+  .grid-handle {
+    cursor: grab;
+    color: var(--fg-muted);
+    touch-action: none;
+    user-select: none;
+  }
+  .grid-tick {
+    margin: 0;
+  }
+  .grid-row.ticked {
+    background: var(--accent-dim);
+  }
+  .grid-cell.sel {
+    background: var(--info-bg);
+  }
+  .grid-cell.st {
+    box-shadow: inset 0 1px 0 var(--accent);
+  }
+  .grid-cell.sb {
+    box-shadow: inset 0 -1px 0 var(--accent);
+  }
+  .grid-cell.st.sb {
+    box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent);
+  }
+  .grid-cell.sl {
+    border-left: 1px solid var(--accent);
+  }
+  .grid-cell.sr {
+    border-right: 1px solid var(--accent);
+  }
+  .grid-cell.bad {
+    background: var(--deny-bg);
+    color: var(--deny);
+  }
+  .grid-frozen {
+    font-weight: 600;
+    background: var(--bg-3);
+  }
+  .grid-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    border-top: 1px solid var(--border-strong);
+  }
+  .grid-status .grid-bodycell {
+    grid-column: 1 / -1;
+    padding: 14px 12px;
+    white-space: normal;
+  }
+  .grid.auto {
+    border-radius: 6px;
+  }
+  .grid.auto .grid-scroll {
+    height: auto;
+    overflow: visible;
+  }
+  .grid-sizer.flow,
+  .grid.auto .grid-item {
+    position: static;
+  }
+  .grid-cell.pin-start,
+  .grid-hcell.pin-start {
+    box-shadow: inset -1px 0 0 var(--border-strong);
+  }
+  .grid-cell.pin-end,
+  .grid-hcell.pin-end {
+    box-shadow: inset 1px 0 0 var(--border-strong);
+  }
+  .grid-grouprow {
+    background: var(--bg-3);
+  }
+  .grid-groupcell {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    padding: 4px 10px;
+    font-weight: 600;
+  }
+  .grid-groupcell:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .grid-grouplabel {
+    position: sticky;
+    left: 10px;
+  }
+  /* A group's header kept at the top: hung under the grid's header, as part of it, so it is
+     always flush with it; pushed up by the group's last row, it slides under it and is cut. */
+  .grid-stuck {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    overflow: hidden;
+  }
+  .grid-stuck .grid-grouprow {
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 2px 4px var(--shadow);
+  }
+  /* What is dragged, following the pointer: a row, or a column's header. */
+  .grid-ghost {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+    background: var(--bg-3);
+    color: var(--fg);
+    font-size: 13px;
+    opacity: 0.9;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    box-shadow: 0 6px 16px var(--shadow);
+  }
+  .grid-dragging,
+  .grid-dragging * {
+    cursor: grabbing;
+  }
+  .grid-hcell:nth-last-child(1 of .grid-hcell) .grid-resize {
+    right: 0;
   }
 }

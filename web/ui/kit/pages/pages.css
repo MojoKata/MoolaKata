@@ -159,4 +159,50 @@
   .glyph code {
     font-size: 12px;
   }
+  /* The data grid's page: each grid across the page and a screen tall, its lots a small table. */
+  .demo:has(.grid-demo) {
+    grid-column: 1 / -1;
+  }
+  .grid-demo {
+    height: 420px;
+  }
+  .grid-two {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grid-edited {
+    background: var(--info-bg);
+    border-radius: 4px;
+    padding: 1px 4px;
+  }
+  .grid-demo.small {
+    height: 300px;
+  }
+  .grid-demo.tiny {
+    height: 220px;
+  }
+  .demo:has(.grid-demo.tiny) {
+    grid-column: auto;
+  }
+  .grid-lots {
+    max-width: 480px;
+  }
+  /* A demo's id (G3), and a page's letter in the list: what people name a component by. */
+  .demo-tag {
+    display: inline-block;
+    min-width: 2.4em;
+    margin-right: 8px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--bg-3);
+    color: var(--fg-muted);
+    font: 600 11px var(--mono);
+    text-align: center;
+  }
+  /* A tool styled by the page's own class (S12.20.15): its colour and a tint of its own. */
+  .kit-remind {
+    color: var(--update);
+    background: var(--info-bg);
+  }
 }

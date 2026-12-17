@@ -298,7 +298,10 @@
       artifact. What a control decides without a page (reading a typed date or time, where
       the caret goes after a change, which names a paste adds) is tested by `deno test` with
       the kit's own tests, every case written out. A check holds the kit to S17.3.10.3: a
-      module in `kit/` that imports from outside it fails.
+      module in `kit/` that imports from outside it fails; another fails on a demo drawn
+      without its id listed (S17.3.10.4). The data grid's tests wait for a cell's place only
+      once the grid has done drawing after a scroll, and pass with the browser's CPU slowed
+      (`MK_SLOW_CPU=6`), where keys come quicker than the drawing.
 
    Browser tests that need a page drive it with Playwright, setting the page's clock to the
    server's frozen one where a test freezes it. Whenever a test waits for the page, and before

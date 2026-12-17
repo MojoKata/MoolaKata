@@ -1,8 +1,13 @@
 // What every page of the ui-kit is made of (requirements S17.3.10.4): a control's states side by
 // side, each in a card with a line saying what it last reported to its caller; and, beside
 // them, its keys and its props, for a reader without the code.
-import { useState } from 'preact/hooks';
+import { createContext } from 'preact';
+import { useContext, useState } from 'preact/hooks';
+import { tagOf } from './ids.js';
 import { html } from '../html.js';
+
+/** The page a demo is drawn on, by the name its address takes: its id's letter (ids.js). */
+export const PageName = createContext('');
 
 /**
  * What a demo reports: the value its control last gave, and a setter that records it.
@@ -31,9 +36,10 @@ export function show(x) {
  * @param {{ id: string, title: string, note?: any, report?: string, children: any }} p
  */
 export function Demo({ id, title, note, report, children }) {
+  const tag = tagOf(useContext(PageName), id);
   return html`
-    <section class="demo" id=${'demo-' + id} data-demo=${id}>
-      <h3>${title}</h3>
+    <section class="demo" id=${'demo-' + id} data-demo=${id} data-tag=${tag || undefined}>
+      <h3>${tag ? html`<span class="demo-tag">${tag}</span>` : null}${title}</h3>
       ${note ? html`<p class="small dim">${note}</p>` : null}
       <div class="demo-body">${children}</div>
       ${report !== undefined

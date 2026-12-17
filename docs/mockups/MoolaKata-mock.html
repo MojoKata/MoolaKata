@@ -136,6 +136,7 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .help h2.active { font-weight: 900; text-decoration: underline; text-underline-offset: 3px; }
 .help h2.active::before { content: ''; display: inline-block; width: .6em; height: .7em; margin-right: 7px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .help p, .help li { color: var(--fg-dim); font-size: 13px; }
+.help svg.i.inline { width: 14px; height: 14px; vertical-align: -2px; }
 .help code { font-family: var(--mono); font-size: 12px; background: var(--bg-3); padding: 1px 5px; border-radius: 4px; }
 .help blockquote { margin: 10px 0; border-left: 3px solid var(--info); padding: 4px 12px; background: var(--info-bg); border-radius: 0 6px 6px 0; }
 .help abbr.term { text-decoration: underline dashed var(--fg-muted) 1px; text-underline-offset: 3px; cursor: help; border-radius: 3px; }
@@ -189,16 +190,78 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .pill.info { background: var(--info-bg); color: var(--info); border-color: transparent; }
 .pill.new { background: var(--update); color: #1a0d00; border-color: transparent; font-weight: 600; cursor: pointer; }
 .ocr { color: var(--info); }
-.pager { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-.jump { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.jump button { min-width: 30px; height: 28px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-3); cursor: pointer; font-size: 12px; transition: background-color .18s ease, color .18s ease, border-color .18s ease; }
-.jump .sep { align-self: center; color: var(--fg-muted); padding: 0 2px; }
-.jump button.on { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
 .ocr-text { font-family: var(--mono); font-size: 11.5px; white-space: pre; background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; max-height: 160px; overflow: auto; color: var(--fg-dim); }
 @keyframes pulse { 50% { opacity: .45; } }
 .reading { animation: pulse 1.2s ease-in-out infinite; }
 .pill.mockp { background: var(--mock-bg); color: var(--mock); border-color: transparent; }
 .pill svg.i { width: 12px; height: 12px; }
+/* The data grid (S12.20): the header kept in view as the whole list scrolls under it, one set of
+   column widths for the header and every row, columns pinned to an edge, rows opened and ticked. */
+.dg { position: relative; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-2); overflow: hidden; }
+.dg-scroll { max-height: var(--dg-h, calc(100vh - 220px)); min-height: 0; overflow: auto; }
+.dg.auto .dg-scroll { max-height: none; overflow: visible; }
+.dg-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.dg-t > thead > tr > th { position: sticky; top: 0; z-index: 3; background: var(--bg-3); text-align: left; font-weight: 500; font-size: 12px; color: var(--fg-muted); padding: 0; height: 36px; border-bottom: 1px solid var(--border); white-space: nowrap; user-select: none; }
+.dg-t > thead > tr > th[data-act] { cursor: pointer; }
+.dg-t > thead > tr > th[aria-sort='ascending'], .dg-t > thead > tr > th[aria-sort='descending'] { color: var(--fg); }
+.dg-t > thead > tr > th:focus-visible, .dg-t > tbody > tr > td:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+/* A header's ⋮ sits 3px from its end; its words, and a cell's, end as far in again as the ⋮ and
+   the gap before it, so a number's header lines up with the figures under it (S12.20.4). */
+.dg { --dg-inset-r: calc(3px + 18px + 4px); }
+.dg-hc { display: flex; align-items: center; gap: 4px; padding: 0 3px 0 8px; height: 36px; }
+.dg-hc > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-t > thead > tr > th.num .dg-hc { justify-content: flex-end; }
+/* The menu's ⋮ is after the header's words, a number's too (S12.20.4). */
+.dg-t > thead > tr > th.num .dg-menu { margin-left: 0; }
+.dg-sort { color: var(--accent); font-size: 9px; }
+.dg-menu svg.i { width: 14px; height: 14px; display: block; }
+.dg-menu { flex: none; width: 18px; margin-left: auto; padding: 2px; border: 0; border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; font: inherit; line-height: 1.4; opacity: 0; }
+.dg-menu:hover { background: var(--bg-4); color: var(--fg); }
+.dg-t > thead > tr > th:hover .dg-menu, .dg-t > thead > tr > th:focus .dg-menu, .dg-menu:focus, .dg-menu[aria-expanded='true'] { opacity: 1; }
+/* The resize edge sits on the line between two columns: 2px into the column it sizes, the rest
+   over the next one's start (drawn in the next header, which is drawn over this one); a last
+   column's stays inside it. */
+.dg-resize { position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; width: 6px; cursor: col-resize; touch-action: none; }
+.dg-resize.at-start { left: -2px; right: auto; }
+.dg-resize:hover, .dg-resize.on { background: var(--accent); opacity: .6; }
+.dg-t > tbody > tr > td, .dg-t > tfoot > tr > td { padding: 6px var(--dg-inset-r) 6px 8px; height: 44px; white-space: nowrap; border-bottom: 1px solid var(--border); vertical-align: middle; background: var(--bg-2); }
+.dg-t > tbody > tr:hover > td { background: var(--bg-3); }
+.dg-t > tbody > tr.ticked > td { background: color-mix(in srgb, var(--accent) 10%, var(--bg-2)); }
+.dg-t > tbody > tr:last-child > td { border-bottom: 0; }
+/* The column taking the width the others leave (S12.20.2): its longer text cut with "…". */
+.dg-t > thead > tr > th.grow, .dg-t > tbody > tr > td.grow { width: 100%; max-width: 0; min-width: 72px; }
+.dg-t > tbody > tr > td.grow, .dg-t > tbody > tr > td.grow div { overflow: hidden; text-overflow: ellipsis; }
+.dg-t td.tool { width: 1%; white-space: nowrap; text-align: right; padding-top: 2px; padding-bottom: 2px; }
+/* A grid's tools (S12.20.15): icon buttons, or a passive glyph, small and unframed in their cell. */
+.dg-t td .row-tool, .dg-tool { width: 22px; height: 22px; border-radius: 4px; border: 0; padding: 0; background: none; display: inline-grid; place-items: center; color: var(--fg-muted); vertical-align: middle; }
+.dg-t td .row-tool:hover, button.dg-tool:hover { background: var(--bg-4); color: var(--fg); }
+button.dg-tool { cursor: pointer; }
+.dg-tool.passive { cursor: default; }
+.dg-t td .row-tool svg.i, .dg-tool svg.i { width: 14px; height: 14px; }
+.dg-t .dg-tickcell { width: 1%; padding: 0 4px 0 12px; }
+.dg-t .dg-tickcell .dg-hc { padding: 0; }
+.dg-tick { margin: 0; vertical-align: middle; }
+.dg-lead { display: flex; align-items: center; gap: 2px; }
+.dg-toggle { flex: none; width: 22px; height: 24px; margin-left: -6px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; font: 15px/1 var(--sans); }
+.dg-toggle:hover { background: var(--bg-4); color: var(--fg); }
+.dg-toggle.none { visibility: hidden; }
+.dg-t > tbody > tr.dg-body > td, .dg-t > tbody > tr.dg-body:hover > td { background: var(--bg); padding: 8px 14px 12px 36px; height: auto; }
+.dg-body .dg { max-width: 760px; }
+.dg-body .dg-t > tbody > tr > td { height: 36px; }
+.dg-body .toolbar { margin: 10px 0 0; }
+.dg-t > tbody > tr.dg-loading > td { color: var(--fg-muted); }
+.dg-t > tbody > tr.dg-status > td, .dg-t > tbody > tr.dg-status:hover > td { background: var(--bg-2); white-space: normal; padding: 14px 12px; height: auto; }
+.dg-status .empty { padding: 18px; }
+.dg-t > tfoot > tr > td { position: sticky; bottom: 0; z-index: 2; font-weight: 600; background: var(--bg-3); border-top: 1px solid var(--border-strong); border-bottom: 0; }
+.dg-t .pin { position: sticky; z-index: 1; }
+.dg-t > thead > tr > th.pin { z-index: 4; }
+.dg-t > tfoot > tr > td.pin { z-index: 3; }
+.dg-t .pin-edge-s { box-shadow: inset -1px 0 0 var(--border-strong); }
+.dg-t .pin-edge-e { box-shadow: inset 1px 0 0 var(--border-strong); }
+.dg-bar { display: inline-flex; gap: 8px; align-items: center; }
+.help table.keys { border-collapse: collapse; font-size: 12.5px; color: var(--fg-dim); margin: 4px 0 8px; }
+.help table.keys td { padding: 3px 10px 3px 0; vertical-align: top; }
+.help table.keys td:first-child { white-space: nowrap; color: var(--fg); }
 table.t { width: 100%; border-collapse: collapse; }
 .t th { text-align: left; font-weight: 500; font-size: 12px; color: var(--fg-muted); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .t th.num { text-align: right; }
@@ -519,7 +582,7 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
   select.in:not([multiple]) option:hover, select.in:not([multiple]) option:focus-visible { background: var(--bg-4); outline: none; }
   select.in:not([multiple]) option:checked, select.in:not([multiple]) option::checkmark { color: var(--accent); }
 }
-@media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation: none; } .seg button, .chip, .tab, .jump button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation: none; } .seg button, .chip, .tab { transition: none; } }
 
 @media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g-main { grid-template-columns: 1fr; } .help { width: 300px; } }
 @media (max-width: 760px) {
@@ -585,6 +648,7 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
   <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.2"/></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13M12 8C10.5 4 6 4 6 6.5S10 8 12 8zm0 0c1.5-4 6-4 6-1.5S14 8 12 8z"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-9-9a4.5 4.5 0 0 1 9-3 4.5 4.5 0 0 1 9 3c-2 4.5-9 9-9 9z"/></symbol>
   <symbol id="i-grad" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6"/></symbol>
@@ -690,12 +754,34 @@ const POSITIONS_OPEN = [
   { kind: 'stock', inst: 'AAPL', acct: 'Schwab · Options', side: 'Long', qty: '100', basis: 17220.0, mark: 23850.0, opened: '2023-05-02', term: 'Long' },
   { kind: 'stock', inst: 'NVDA', acct: 'Fidelity · Individual', side: 'Long', qty: '60', basis: 4810.0, mark: 10929.0, opened: '2022-11-14', term: 'Long' },
   { kind: 'stock', inst: 'KO', acct: 'Fidelity · Individual', side: 'Long', qty: '50', basis: null, mark: 3105.0, opened: '2026-09-12', term: 'Unknown: when bought is missing', moved: true, asOf: 'Sep 30', stale: true },
-  { kind: 'option', inst: 'AAPL 18 Dec 26 250 C', acct: 'Schwab · Options', side: 'Short', qty: '−1', basis: -412.0, mark: -298.0, opened: '2026-09-15', term: 'Short', dte: 69, note: 'Covered by 100 AAPL' },
-  { kind: 'option', inst: 'SPY 20 Nov 26 560 P', acct: 'Schwab · Options', side: 'Long', qty: '2', basis: 1180.0, mark: 640.0, opened: '2026-08-28', term: 'Short', dte: 41, note: 'Hedge' },
-  { kind: 'option', inst: 'MSFT 16 Oct 26 480 P', acct: 'Schwab · Options', side: 'Short', qty: '−1', basis: -365.0, mark: -22.0, opened: '2026-09-02', term: 'Short', dte: 6, note: 'Cash-secured', src: 'typed mark' },
+  { kind: 'option', inst: 'AAPL 18 Dec 26 250 C', acct: 'Schwab · Options', side: 'Short', qty: '−1', basis: -412.0, mark: -298.0, opened: '2026-09-15', term: 'Short', dte: 69, exp: 'Dec 18, 2026', note: 'Covered by 100 AAPL' },
+  { kind: 'option', inst: 'SPY 20 Nov 26 560 P', acct: 'Schwab · Options', side: 'Long', qty: '2', basis: 1180.0, mark: 640.0, opened: '2026-08-28', term: 'Short', dte: 41, exp: 'Nov 20, 2026', note: 'Hedge' },
+  { kind: 'option', inst: 'MSFT 16 Oct 26 480 P', acct: 'Schwab · Options', side: 'Short', qty: '−1', basis: -365.0, mark: -22.0, opened: '2026-09-02', term: 'Short', dte: 6, exp: 'Oct 16, 2026', note: 'Cash-secured', src: 'typed mark' },
   { kind: 'crypto', inst: 'BTC', acct: 'Cold storage', side: 'Long', qty: '0.4210', basis: 14120.0, mark: 41260.0, opened: '2021-03-09', term: 'Long' },
   { kind: 'crypto', inst: 'ETH', acct: 'Coinbase', side: 'Long', qty: '3.8000', basis: 9880.0, mark: 14630.0, opened: '2024-01-22', term: 'Long' },
 ];
+// Each open position's lots, and each holding's, for the body its row opens to (S12.20.7):
+// [acquired, quantity, cost basis]; a lot moved in without its day or its cost has none.
+const POS_LOTS = {
+  AAPL: [['2023-05-02', '60', 10104.0], ['2024-08-19', '40', 7116.0]],
+  NVDA: [['2022-11-14', '60', 4810.0]],
+  KO: [[null, '50', null]],
+  'AAPL 18 Dec 26 250 C': [['2026-09-15', '−1', -412.0]],
+  'SPY 20 Nov 26 560 P': [['2026-08-28', '2', 1180.0]],
+  'MSFT 16 Oct 26 480 P': [['2026-09-02', '−1', -365.0]],
+  BTC: [['2021-03-09', '0.3710', 12507.6], ['2023-11-20', '0.0500', 1612.4]],
+  ETH: [['2024-01-22', '2.5000', 5900.0], ['2025-02-03', '1.3000', 3980.0]],
+  VTIX: [['2026-10-02', '10', 3011.0]],
+};
+const HOLDING_LOTS = {
+  VTI: [['2019-03-04', '150', 24010.0], ['2021-06-14', '100', 21480.0], ['2025-11-20', '60', 15730.0]],
+  VXUS: [['2020-02-10', '300', 17400.0], ['2024-04-22', '120', 7710.0]],
+  AAPL: POS_LOTS.AAPL,
+  MSFT: [['2022-01-18', '40', 13900.0]],
+  NVDA: POS_LOTS.NVDA,
+  BND: [['2021-09-07', '100', 7720.0], ['2026-07-15', '80', 5840.0]],
+  VTIX: POS_LOTS.VTIX,
+};
 const STRATEGIES = [
   { name: 'Covered call', und: 'AAPL', opened: '2026-09-15', legs: ['Long 100 AAPL', 'Short 1 AAPL 18 Dec 26 250 C'], credit: 412, pl: 864, maxP: 2312, maxL: 22688, be: '226.88', now: 23438, open: 22688 },
   { name: 'Iron condor', und: 'SPY', opened: '2026-10-02', legs: ['Long 1 SPY 20 Nov 26 530 P', 'Short 1 SPY 20 Nov 26 540 P', 'Short 1 SPY 20 Nov 26 600 C', 'Long 1 SPY 20 Nov 26 610 C'], credit: 210, pl: 115, maxP: 210, maxL: 790, be: '537.90 · 602.10', now: 790, open: 790 },
@@ -747,6 +833,12 @@ const TX = [
   { d: '2026-09-28', acct: 'Cold storage', payee: 'Received bitcoin', cat: null, amt: 0, offChain: true },
   // Shares given to the donor-advised fund (S7.9.3): its transaction lists the lot it gave.
   { d: '2026-03-12', acct: 'Individual Brokerage', payee: 'Doe Giving Fund', trade: '25 VTI', amt: 0, pairNote: 'transfer with Doe Giving Fund', dlg: 'editTxGiven' },
+];
+// The MOCK pill's "3 new rows arrive", brought in by the +3 new pill (S12.20.1.1).
+const NEW_TX = [
+  { d: '2026-10-10', acct: 'Blue Cash Preferred', payee: 'Trader Joe’s', cat: 'Food › Groceries', amt: -86.12 },
+  { d: '2026-10-10', acct: 'Everyday Checking', payee: 'Comcast', cat: 'Housing › Utilities', amt: -79.99 },
+  { d: '2026-10-10', acct: 'Blue Cash Preferred', payee: 'Chipotle', cat: 'Food › Dining out', amt: -18.45 },
 ];
 const BUDGET = [
   { cat: 'Housing', plan: 3200, act: 2599.09 }, { cat: 'Food', plan: 1100, act: 1112.4, moved: 40, other: 'Entertainment' },
@@ -1423,7 +1515,7 @@ SCREENS.account = (id) => {
   else if (cur === 'Goal') body = goalTab();
   else if (cur === 'Items') body = itemsTab(a);
   // A physical asset's account takes only the transfers that pay for or are paid by its items (S1.10.7).
-  else if (cur === 'Transactions') body = phys ? `${txTable([{ d: '2024-05-14', acct: a.name, payee: 'Transfer from Everyday Checking', cat: 'Transfer', amt: 31800.0 }])}<p class="small dim">Only transfers: a purchase, an improvement or a sale is recorded on its item.</p>` : txTable(TX.filter((t, i) => i % 2 === 0 || !invest));
+  else if (cur === 'Transactions') body = `<div class="toolbar"><span class="spacer"></span>${txBar('acct-tx')}</div>${phys ? `${txTable([{ d: '2024-05-14', acct: a.name, payee: 'Transfer from Everyday Checking', cat: 'Transfer', amt: 31800.0 }], { key: 'acct-tx', empty: 'No transactions in this account yet' })}<p class="small dim">Only transfers: a purchase, an improvement or a sale is recorded on its item.</p>` : txTable(TX.filter((t, i) => i % 2 === 0 || !invest), { key: 'acct-tx', total: 1184, loading: 4, h: 'calc(100vh - 330px)', empty: 'No transactions in this account yet' })}`;
   else if (cur === 'Reconcile') body = reconcileTab(a);
   // The receipts kept with the account or its transactions, its statements among them (S12.2.2).
   else if (cur === 'Receipts') body = `${a.linked ? `<div class="notice" style="margin-bottom:12px">${icon('lock')}<div>Candace Doe includes receipts in this share.</div></div>` : `<div class="drop" data-act="dlg" data-v="upload">${icon('upload')}<div style="margin-top:6px"><b>Drop PDFs or photos here</b>, or click to choose.</div></div>`}<div class="receipts mt">${RECEIPTS.slice(0, 3).map(receiptCard).join('')}</div>`;
@@ -1638,18 +1730,279 @@ function acctSettings(a) {
     ${!wallet && !exch ? `${field('Keep it current by', sel(['Imports (files and statements)', 'Manual'], a.sync.startsWith('Statement') || a.sync.includes('import') ? 'Imports (files and statements)' : 'Manual'))}${field('Import mapping', sel(['Fidelity positions & history CSV', 'Schwab transactions CSV', 'Generic CSV…'], 'Fidelity positions & history CSV'))}<div class="notice">${icon('sync')}<div>Last import 2026-10-08 · 14 new, 212 already present.</div></div>` : ''}
     </div>`}</div>`;
 }
+/* ---------- the data grid (S12.20) ---------- */
+// Every list of records is one grid: its header kept in view as the whole list scrolls, a sort on
+// a header's click (up, down, then off), a ⋮ menu arranging its columns, rows opened to a body
+// under them and rows ticked. How a person arranges a grid is kept in their browser (S17.3.7);
+// the mockup keeps it while the page is open. A column: { id, h (its header), label (its name
+// where the header is no text), num, v (the value it sorts by; none, not sortable), cell, cls,
+// attrs, hattrs, pin ('start' or 'end'), fixed ('start' or 'end': the tick box or the row's
+// tool, never moved), tick }.
+const GRID = {};
+const TODAY_MS = Date.UTC(2026, 9, 12);
+function gridOf(key, cols = [], sort = null) {
+  const g = GRID[key] || (GRID[key] = { sort, order: [], hidden: new Set(), pin: {}, w: {}, open: new Set(), ticks: new Set(), all: false, last: null, total: 0, cols: [] });
+  for (const c of cols) if (!g.order.includes(c.id)) { g.order.push(c.id); if (c.pin) g.pin[c.id] = c.pin; }
+  // The first sort is the screen's, set when the grid is first drawn (its bar may come first).
+  if (cols.length && !g.cols.length && sort) g.sort = sort;
+  if (cols.length) g.cols = cols;
+  return g;
+}
+const gridPin = (g, c) => c.fixed || g.pin[c.id] || '';
+// The columns shown, in their order: those pinned to the start first, those pinned to the end last.
+function gridCols(g, cols = g.cols) {
+  const by = Object.fromEntries(cols.map((c) => [c.id, c]));
+  const rank = (c) => (c.fixed === 'start' ? 0 : g.pin[c.id] === 'start' ? 1 : c.fixed === 'end' ? 4 : g.pin[c.id] === 'end' ? 3 : 2);
+  return g.order.filter((id) => by[id] && !g.hidden.has(id)).map((id) => by[id]).sort((a, b) => rank(a) - rank(b));
+}
+const gridTicked = (g, id) => (g.all ? !g.ticks.has(id) : g.ticks.has(id));
+const gridCount = (g) => (g.all ? g.total - g.ticks.size : g.ticks.size);
+const gridCmp = (a, b) => (a == null ? 1 : b == null ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b)));
+// A lot's or a leg's days held, as of the mockup's today.
+const heldDays = (iso) => Math.round((TODAY_MS - Date.parse(iso)) / 864e5);
+function gridHead(key, g, c, first) {
+  if (c.tick) {
+    const n = gridCount(g);
+    return `<th class="dg-tickcell pin" data-col="${c.id}"><div class="dg-hc"><input type="checkbox" class="dg-tick" data-act="gtickall" data-k="${key}" aria-label="Tick every row" ${n && n === g.total ? 'checked' : ''} ${n && n < g.total ? 'data-mixed' : ''}></div></th>`;
+  }
+  const pin = gridPin(g, c) ? ' pin' : '';
+  if (c.fixed) return `<th class="${c.num ? 'num' : ''}${pin}" data-col="${c.id}"><span class="sr-only">${esc(c.label || c.h)}</span></th>`;
+  const s = g.sort && g.sort[0] === c.id ? g.sort[1] : null;
+  const w = g.w[c.id] ? ` style="width:${g.w[c.id]}px;min-width:${g.w[c.id]}px"` : '';
+  const sorts = c.v ? ` data-act="gsort" data-k="${key}" data-v="${c.id}" aria-sort="${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : 'none'}"` : '';
+  return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div></th>`;
+}
+// o: { key, cols, rows, id (a row's key), name (a row's name, for its tick box and ▸), sort (the
+// first sort), total (the list's whole, rows not fetched included), loading (rows not fetched
+// shown at the foot), body (what a row opens to), foot ({ label, cells }), empty (the screen's
+// words for none), h (the scrolling area's height), auto (as tall as it holds: a row's body),
+// }.
+function dgrid(o) {
+  const g = gridOf(o.key, o.cols, o.sort);
+  const cols = gridCols(g);
+  const n = cols.length;
+  const inner = !!o.auto;
+  const empty = !inner && state.gridEmpty, failed = !inner && state.gridFailed && !empty;
+  let rows = empty || (failed && o.loading == null) ? [] : o.rows;
+  const sc = g.sort && cols.find((c) => c.id === g.sort[0]);
+  if (sc && sc.v) rows = [...rows].sort((a, b) => gridCmp(sc.v(a), sc.v(b)) * (g.sort[1] === 'desc' ? -1 : 1));
+  g.total = empty ? 0 : o.total ?? rows.length;
+  const lead = cols.find((c) => !c.tick && !c.fixed);
+  // The line marking a pinned edge: after the last column pinned to the start, before the first
+  // pinned to the end (the tick box and the row's tool alone draw none).
+  const startPins = cols.filter((c) => gridPin(g, c) === 'start'), endPins = cols.filter((c) => gridPin(g, c) === 'end');
+  const edgeS = startPins.some((c) => !c.fixed) ? startPins[startPins.length - 1].id : null;
+  const edgeE = endPins.some((c) => !c.fixed) ? endPins[0].id : null;
+  const pinCls = (c) => (gridPin(g, c) ? ' pin' : '') + (c.id === edgeS ? ' pin-edge-s' : '') + (c.id === edgeE ? ' pin-edge-e' : '');
+  const firstHead = cols.find((c) => !c.tick && !c.fixed);
+  // Each column's resize edge is drawn at the start of the next header, over the line between
+  // them; the last column's at its own end.
+  const grip = (c, cls = '') => (c.tick || c.fixed ? '' : `<span class="dg-resize${cls}" data-act="gresize" data-col="${c.id}" aria-hidden="true"></span>`);
+  const head = cols.map((c, i) => gridHead(o.key, g, c, c === firstHead).replace(/class="([^"]*)"/, (m, k) => `class="${k}${c.id === edgeS ? ' pin-edge-s' : ''}${c.id === edgeE ? ' pin-edge-e' : ''}"`)
+    .replace(/<\/th>$/, `${i > 0 ? grip(cols[i - 1], ' at-start') : ''}${i === cols.length - 1 ? grip(c) : ''}</th>`)).join('');
+  const tr = (r) => {
+    const id = String(o.id(r)), body = o.body ? o.body(r) : null, open = body && g.open.has(id), ticked = gridTicked(g, id);
+    const name = o.name ? o.name(r) : id;
+    const cells = cols.map((c) => {
+      if (c.tick) return `<td class="dg-tickcell${pinCls(c)}" data-col="${c.id}"><input type="checkbox" class="dg-tick" data-act="gtick" data-k="${o.key}" data-v="${esc(id)}" aria-label="Tick ${esc(name)}" ${ticked ? 'checked' : ''}></td>`;
+      const v = c.cell(r);
+      const cls = `${c.num ? 'num' : ''} ${c.cls || ''}${c.grow ? ' grow' : ''}${pinCls(c)}`.trim();
+      const tog = c === lead && o.body ? `<button type="button" class="dg-toggle${body ? '' : ' none'}" ${body ? `data-act="gopen" data-k="${o.key}" data-v="${esc(id)}" aria-expanded="${!!open}" aria-label="${open ? 'Close' : 'Open'} ${esc(name)}" title="${open ? 'Close' : 'Open'} ${esc(name)}"` : 'tabindex="-1" aria-hidden="true"'}>${open ? '▾' : '▸'}</button>` : '';
+      return `<td class="${cls}" data-col="${c.id}" ${c.attrs ? c.attrs(r) : ''}>${tog ? `<div class="dg-lead">${tog}<div>${v}</div></div>` : v}</td>`;
+    }).join('');
+    return `<tr class="${ticked ? 'ticked' : ''}" data-row="${esc(id)}" ${o.body ? `aria-expanded="${!!open}"` : ''}>${cells}</tr>${open ? `<tr class="dg-body"><td colspan="${n}">${body}</td></tr>` : ''}`;
+  };
+  const filler = (inner) => `<tr class="dg-loading">${cols.map((c) => `<td class="${pinCls(c).trim()}" data-col="${c.id}">${c === lead ? inner : ''}</td>`).join('')}</tr>`;
+  const status = (html) => `<tr class="dg-status"><td colspan="${n}">${html}</td></tr>`;
+  const more = failed
+    ? status(`These rows didn’t load: the server didn’t answer in time. <button type="button" class="btn sm" data-act="gretry">Try Again</button>`)
+    : empty ? status(`<div class="empty">${o.empty || 'Nothing here yet'}</div>`)
+    : Array.from({ length: o.loading || 0 }, () => filler('Loading…')).join('');
+  let foot = '';
+  if (o.foot && rows.length) {
+    const at = cols.findIndex((c) => o.foot.cells[c.id] != null);
+    foot = `<tfoot><tr>${at > 0 ? `<td colspan="${at}">${o.foot.label}</td>` : ''}${cols.slice(Math.max(at, 0)).map((c) => `<td class="${c.num ? 'num' : ''}${pinCls(c)}" data-col="${c.id}">${o.foot.cells[c.id] ?? ''}</td>`).join('')}</tr></tfoot>`;
+  }
+  return `<div class="dg${inner ? ' auto' : ''}" data-k="${o.key}" ${o.h ? `style="--dg-h:${o.h}"` : ''}><div class="dg-scroll" data-k="${o.key}"><table class="dg-t" role="grid" aria-rowcount="${g.total + 1}"><thead><tr>${head}</tr></thead><tbody>${rows.map(tr).join('')}${more}</tbody>${foot}</table></div></div>`;
+}
+// The actions on ticked rows, with the count ticked beside them (S12.20.10); redrawn as rows are ticked.
+function gridBar(key, fn) { const g = gridOf(key); g.bar = fn; return `<span class="dg-bar" data-gbar="${key}">${fn(gridCount(g))}</span>`; }
+// Rows arrived while the list is read (S12.20.1.1): counted on a pill in the bar at the grid's
+// top, never over a row; a click brings the list back to its top with them.
+const gridNew = (key, n) => (n && !state.gridEmpty ? `<button type="button" class="pill new" data-act="gnew" data-k="${key}">+${n} new</button>` : '');
+const selectedCount = (n) => (n ? `<span class="small">${nf0.format(n)} selected</span>` : '');
+// Pinned columns held at their edge: each one's offset is the width of those pinned before it.
+function gridLayout() {
+  for (const t of $$('.dg-t')) {
+    const ths = [...t.tHead.rows[0].cells];
+    const place = (th, side, px) => {
+      const id = th.dataset.col;
+      for (const row of t.rows) for (const cell of row.children) if (cell.dataset.col === id && cell.classList.contains('pin')) cell.style[side] = px + 'px';
+    };
+    let left = 0;
+    for (const th of ths) { if (!th.classList.contains('pin') || th.offsetLeft > left + 1) break; place(th, 'left', left); left += th.offsetWidth; }
+    let right = 0;
+    for (const th of ths.reverse()) { if (!th.classList.contains('pin')) break; place(th, 'right', right); right += th.offsetWidth; }
+    // A cell's text cut with "…" is given whole in its tooltip.
+    for (const td of t.querySelectorAll(':scope > tbody > tr > td.grow')) if (!td.title && td.scrollWidth > td.clientWidth) td.title = td.innerText.replace(/\s+/g, ' ').trim();
+    const all = t.tHead.querySelector('[data-act=gtickall]'); if (all) all.indeterminate = all.hasAttribute('data-mixed');
+  }
+}
+addEventListener('resize', () => gridLayout());
+// A grid's change redrawn where the reader is: the page's and each grid's scroll, and the focus.
+function gridRender(after) {
+  const main = $('main'), top = main ? main.scrollTop : 0;
+  const scrolls = $$('.dg-scroll').map((el) => [el.dataset.k, el.scrollTop, el.scrollLeft]);
+  const f = document.activeElement, d = f && f.dataset ? f.dataset : {};
+  const refocus = d.act && d.k ? `[data-act="${d.act}"][data-k="${d.k}"]${d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : ''}` : f && f.matches?.('th[data-col]') ? `.dg[data-k="${f.closest('.dg').dataset.k}"] th[data-col="${f.dataset.col}"]` : null;
+  render();
+  if ($('main')) $('main').scrollTop = top;
+  for (const [k, y, x] of scrolls) { const el = $(`.dg-scroll[data-k="${k}"]`); if (el) { el.scrollTop = y; el.scrollLeft = x; } }
+  if (after) after();
+  const back = refocus && $(refocus); if (back) back.focus({ preventScroll: true });
+}
+function gridSort(key, id) {
+  const g = gridOf(key);
+  g.sort = !g.sort || g.sort[0] !== id ? [id, 'asc'] : g.sort[1] === 'asc' ? [id, 'desc'] : null;
+  gridRender();
+}
+function gridColOp(key, id, op) {
+  const g = gridOf(key), shown = gridCols(g), c = g.cols.find((x) => x.id === id);
+  if (op === 'asc' || op === 'desc') g.sort = [id, op];
+  else if (op === 'clear') g.sort = null;
+  else if (op === 'pin-start' || op === 'pin-end') g.pin[id] = op.slice(4);
+  else if (op === 'unpin') delete g.pin[id];
+  else if (op === 'hide') g.hidden.add(id);
+  else if (op.startsWith('show:')) g.hidden.delete(op.slice(5));
+  else if (op === 'left' || op === 'right') {
+    // A column moves among those pinned as it is (S12.20.4).
+    const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === (g.pin[id] || '')), at = peers.indexOf(c);
+    const to = peers[at + (op === 'left' ? -1 : 1)];
+    if (!to) return;
+    const i = g.order.indexOf(id), j = g.order.indexOf(to.id);
+    [g.order[i], g.order[j]] = [g.order[j], g.order[i]];
+  }
+  gridRender();
+}
+function gridMenu(anchor, key, id) {
+  closeMenu();
+  const g = gridOf(key), c = g.cols.find((x) => x.id === id), shown = gridCols(g), pin = g.pin[id] || '';
+  const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === pin), at = peers.indexOf(c);
+  const items = [
+    ...(c.v ? [['asc', 'Sort Ascending'], ['desc', 'Sort Descending'], ...(g.sort && g.sort[0] === id ? [['clear', 'Clear Sort']] : [])] : []),
+    ...(pin !== 'start' ? [['pin-start', 'Pin to Start']] : []), ...(pin !== 'end' ? [['pin-end', 'Pin to End']] : []), ...(pin ? [['unpin', 'Unpin']] : []),
+    ...(at > 0 ? [['left', 'Move Left']] : []), ...(at < peers.length - 1 ? [['right', 'Move Right']] : []),
+    ...(shown.filter((x) => !x.fixed).length > 1 ? [['hide', 'Hide Column']] : []),
+    ...g.cols.filter((x) => g.hidden.has(x.id)).map((x) => [`show:${x.id}`, `Show ${x.label || x.h}`]),
+  ];
+  const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu'); m.style.minWidth = '190px';
+  m.innerHTML = items.map(([v, l]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${l}</button>`).join('');
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = r.bottom + 4 + 'px';
+  anchor.setAttribute('aria-expanded', 'true');
+  m.querySelector('button')?.focus();
+}
+// Ticking redraws only what shows it: the boxes, the rows' shading, and the count beside the actions.
+function gridTickSync(key) {
+  const g = gridOf(key), n = gridCount(g);
+  for (const b of $$(`[data-act=gtick][data-k="${key}"]`)) { const on = gridTicked(g, b.dataset.v); b.checked = on; b.closest('tr').classList.toggle('ticked', on); }
+  for (const b of $$(`[data-act=gtickall][data-k="${key}"]`)) { b.checked = n > 0 && n === g.total; b.indeterminate = n > 0 && n < g.total; }
+  for (const el of $$(`[data-gbar="${key}"]`)) el.innerHTML = g.bar ? g.bar(n) : '';
+}
+function gridTick(t, shift) {
+  const key = t.dataset.k, g = gridOf(key), id = t.dataset.v, on = !gridTicked(g, id);
+  const boxes = $$(`[data-act=gtick][data-k="${key}"]`).map((b) => b.dataset.v);
+  // Shift ticks the rows from the last one ticked, as this one now is.
+  const ids = shift && g.last != null && boxes.includes(g.last) ? boxes.slice(Math.min(boxes.indexOf(g.last), boxes.indexOf(id)), Math.max(boxes.indexOf(g.last), boxes.indexOf(id)) + 1) : [id];
+  for (const x of ids) { if (on !== g.all) g.ticks.add(x); else g.ticks.delete(x); }
+  g.last = id;
+  gridTickSync(key);
+}
+function gridTickAll(key) {
+  const g = gridOf(key), every = gridCount(g) === g.total;
+  g.all = !every; g.ticks.clear();
+  gridTickSync(key);
+}
+document.addEventListener('keydown', (e) => {
+  // On a header's ⋮ the keys are its header's, but Enter and Space, which press it.
+  const onMenu = !!e.target.matches?.('.dg-t > thead > tr > th[data-col] .dg-menu');
+  const th = onMenu ? e.target.closest('th') : e.target.matches?.('.dg-t > thead > tr > th[data-col]') ? e.target : null;
+  if (!th || (onMenu && (e.key === 'Enter' || e.key === ' '))) return;
+  const key = th.closest('.dg').dataset.k, id = th.dataset.col;
+  if (e.key === 'Enter' && th.dataset.act === 'gsort') { e.preventDefault(); gridSort(key, id); }
+  else if (e.altKey && e.key === 'ArrowDown') { const b = th.querySelector('.dg-menu'); if (b) { e.preventDefault(); gridMenu(b, key, id); } }
+  else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); gridColOp(key, id, e.key === 'ArrowLeft' ? 'left' : 'right'); }
+  else if (!e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
+    const all = [...th.parentElement.children].filter((x) => x.hasAttribute('tabindex'));
+    // ← and → go through a header's ⋮ on their way (S12.20.15).
+    const stops = all.flatMap((x) => [x, x.querySelector('.dg-menu')].filter(Boolean));
+    const to = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : stops[stops.indexOf(onMenu ? e.target : th) + (e.key === 'ArrowLeft' ? -1 : 1)];
+    if (to) { e.preventDefault(); const h = to.closest('th'); all.forEach((x) => x.setAttribute('tabindex', x === h ? '0' : '-1')); to.focus({ preventScroll: true }); gridShowAcross(h); }
+  }
+});
+// The keys go along a row as if nothing were pinned: the grid scrolls sideways to show the
+// header reached beside the pinned ones (S12.20.6).
+function gridShowAcross(th) {
+  let box = th.parentElement;
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+  if (!box) return;
+  // Every header sticks to the top; a pinned one to its side as well.
+  const row = [...th.parentElement.children], css = (x) => getComputedStyle(x);
+  const pinned = (x, side) => css(x).position === 'sticky' && css(x)[side] !== 'auto';
+  if (pinned(th, 'left') || pinned(th, 'right')) return;
+  const start = row.filter((x) => pinned(x, 'left')).reduce((n, x) => n + x.offsetWidth, 0);
+  const end = row.filter((x) => pinned(x, 'right')).reduce((n, x) => n + x.offsetWidth, 0);
+  const s = box.getBoundingClientRect(), r = th.getBoundingClientRect();
+  const from = s.left + box.clientLeft + start, to = s.left + box.clientLeft + box.clientWidth - end;
+  if (r.left < from) box.scrollLeft -= from - r.left;
+  else if (r.right > to) box.scrollLeft += Math.min(r.right - to, r.left - from);
+}
+// A column widened by dragging its header's right edge.
+let gridResizing = false;
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.classList?.contains('dg-resize')) return;
+  e.preventDefault();
+  const th = e.target.closest('tr').querySelector(`th[data-col="${e.target.dataset.col}"]`), g = gridOf(th.closest('.dg').dataset.k), x0 = e.clientX, w0 = th.offsetWidth;
+  e.target.classList.add('on');
+  // The button let go off the edge makes a click on the header, which isn't a sort.
+  gridResizing = true;
+  const move = (m) => { const w = Math.max(48, Math.round(w0 + m.clientX - x0)); g.w[th.dataset.col] = w; th.style.width = th.style.minWidth = w + 'px'; };
+  const up = () => { setTimeout(() => (gridResizing = false)); e.target.classList.remove('on'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); gridLayout(); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+});
+// A lot of a position or a holding, read, in the body its row opens to (S12.20.7): [acquired, quantity, cost basis].
+const LOT_COLS = [
+  { id: 'acq', h: 'Acquired', v: (l) => l[0], cell: (l) => (l[0] ? l[0] : statePill('missing', 'Moved in without the day it was bought: type it on the shares moved in.', 'warn')) },
+  { id: 'qty', h: 'Quantity', num: true, v: (l) => +String(l[1]).replace('−', '-'), cell: (l) => l[1] },
+  { id: 'held', h: 'Held', num: true, v: (l) => (l[0] ? heldDays(l[0]) : null), cell: (l) => (l[0] ? `${nf0.format(heldDays(l[0]))} days` : '<span class="dim">—</span>') },
+  { id: 'term', h: 'Term', v: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown'), cell: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown') },
+  { id: 'basis', h: 'Cost Basis', num: true, v: (l) => l[2], cell: (l) => (l[2] == null ? statePill('missing', 'Moved in without its cost: type it on the shares moved in.', 'warn') : money(l[2])) },
+];
+const lotsGrid = (lots) => dgrid({ key: 'lots', cols: LOT_COLS, rows: lots, id: (l) => l.join('|'), auto: true });
 // The MOCK pill's "A symbol no price source knows": VTIX typed for VTI, valued from its buy.
 const VTIX = { sym: 'VTIX', name: '', qty: 10, price: 301.1, cost: 3011.0, cls: 'US stocks', day: 0, unknown: true };
-function holdingsTable(others = []) {
+function holdingsTable(others = [], key = 'holdings') {
   const HOLDINGS_SHOWN = state.unknownSymbol ? [...HOLDINGS, VTIX] : HOLDINGS;
   const held = HOLDINGS_SHOWN.reduce((s, h) => s + h.qty * h.price, 0);
   // A loan and an item each get a row (S5.2.3); weights are shares of what is held, a loan none.
   const gross = held + others.filter((o) => o.kind === 'item').reduce((s, o) => s + o.v, 0);
   const tot = held + others.reduce((s, o) => s + o.v, 0);
-  return `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Symbol</th><th>Name</th><th class="num">Quantity</th><th class="num">Price</th><th class="num">Day</th><th class="num">Value</th><th class="num">Cost Basis</th><th class="num">Gain</th><th class="num">Weight</th><th></th></tr></thead><tbody>
-  ${HOLDINGS_SHOWN.map((h) => { const v = h.qty * h.price; return `<tr><td><b>${h.sym}</b>${h.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : ''}</td><td class="dim">${esc(h.name)}</td><td class="num">${h.qty.toLocaleString()}</td><td class="num" title="${h.unknown ? 'Last trade · as of Oct 2' : 'Daily close · Tiingo · as of Oct 11'}">${money(h.price)}</td><td class="num">${pct(h.day)}</td><td class="num">${money(v)}</td><td class="num">${money(h.cost)}</td><td class="num">${signed(v - h.cost)}<div class="small">${pct(((v - h.cost) / h.cost) * 100)}</div></td><td class="num">${((v / gross) * 100).toFixed(1)}%</td>${toolCell(h.sym, `data-act="dlg" data-v="holding" data-sym="${h.sym}"`, true)}</tr>`; }).join('')}
-  ${others.map((o) => `<tr><td><b>${esc(o.name)}</b><div class="small dim">${esc(o.acct)}</div></td><td class="dim">${o.kind === 'loan' ? 'Owed on the loan' : 'Item'}</td><td></td><td></td><td></td><td class="num">${money(o.v)}</td><td></td><td></td><td class="num">${o.kind === 'loan' ? '—' : ((o.v / gross) * 100).toFixed(1) + '%'}</td></tr>`).join('')}
-  </tbody><tfoot><tr><td colspan="5">Total</td><td class="num">${money(tot)}</td><td class="num">${money(HOLDINGS.reduce((s, h) => s + h.cost, 0))}</td><td class="num">${signed(held - HOLDINGS.reduce((s, h) => s + h.cost, 0))}</td><td></td></tr></tfoot></table></div></div>
+  const val = (x) => (x.h ? x.h.qty * x.h.price : x.o.v);
+  const cols = [
+    { id: 'sym', h: 'Symbol', pin: 'start', v: (x) => (x.h ? x.h.sym : x.o.name), cell: (x) => (x.h ? `<b>${x.h.sym}</b>${x.h.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : ''}` : `<b>${esc(x.o.name)}</b><div class="small dim">${esc(x.o.acct)}</div>`) },
+    { id: 'name', h: 'Name', cls: 'dim', grow: true, v: (x) => (x.h ? x.h.name : ''), cell: (x) => (x.h ? esc(x.h.name) : x.o.kind === 'loan' ? 'Owed on the loan' : 'Item') },
+    { id: 'qty', h: 'Quantity', num: true, v: (x) => x.h && x.h.qty, cell: (x) => (x.h ? x.h.qty.toLocaleString() : '') },
+    { id: 'price', h: 'Price', num: true, v: (x) => x.h && x.h.price, attrs: (x) => (x.h ? `title="${x.h.unknown ? 'Last trade · as of Oct 2' : 'Daily close · Tiingo · as of Oct 11'}"` : ''), cell: (x) => (x.h ? money(x.h.price) : '') },
+    { id: 'day', h: 'Day', num: true, v: (x) => x.h && x.h.day, cell: (x) => (x.h ? pct(x.h.day) : '') },
+    { id: 'value', h: 'Value', num: true, v: val, cell: (x) => money(val(x)) },
+    { id: 'cost', h: 'Cost Basis', num: true, v: (x) => x.h && x.h.cost, cell: (x) => (x.h ? money(x.h.cost) : '') },
+    { id: 'gain', h: 'Gain', num: true, v: (x) => x.h && val(x) - x.h.cost, cell: (x) => (x.h ? `${signed(val(x) - x.h.cost)}<div class="small">${pct(((val(x) - x.h.cost) / x.h.cost) * 100)}</div>` : '') },
+    { id: 'weight', h: 'Weight', num: true, v: (x) => (x.o && x.o.kind === 'loan' ? null : val(x) / gross), cell: (x) => (x.o && x.o.kind === 'loan' ? '—' : ((val(x) / gross) * 100).toFixed(1) + '%') },
+    { id: 'tool', h: '', label: 'View', fixed: 'end', cls: 'tool', cell: (x) => (x.h ? rowTool(x.h.sym, `data-act="dlg" data-v="holding" data-sym="${x.h.sym}"`, true) : '') },
+  ];
+  const costs = HOLDINGS.reduce((s, h) => s + h.cost, 0);
+  return `${dgrid({ key, cols, rows: [...HOLDINGS_SHOWN.map((h) => ({ h })), ...others.map((o) => ({ o }))], id: (x) => (x.h ? x.h.sym : x.o.name), name: (x) => (x.h ? x.h.sym : x.o.name), body: (x) => (x.h && HOLDING_LOTS[x.h.sym] ? lotsGrid(HOLDING_LOTS[x.h.sym]) : null), foot: { label: 'Total', cells: { value: money(tot), cost: money(costs), gain: signed(held - costs) } }, empty: key === 'holdings' ? 'Nothing held in this account yet' : 'Nothing held in this portfolio yet' })}
   <p class="small dim">Daily closes · Tiingo · as of Oct 11</p>`;
 }
 // What "All my accounts" holds besides securities: its loans and items, each a row of its own.
@@ -1665,16 +2018,22 @@ const PORTFOLIO_OTHERS = [
   { kind: 'loan', name: 'Home equity line', acct: 'Home equity line', v: -30000 },
   { kind: 'loan', name: 'Car loan', acct: 'Car loan', v: -18240.5 },
 ];
-function txTable(rows) {
-  return `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th><input type="checkbox" aria-label="Select all"></th><th>Date</th><th>Payee</th><th>Category</th><th>Account</th><th></th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${rows.map((t) => `<tr><td><input type="checkbox" aria-label="Select"></td><td class="dim">${t.d}</td><td>${esc(t.payee)}${t.trade ? `<div class="small dim">${esc(t.trade)}</div>` : ''}${t.pairNote ? `<div class="small dim">${icon('tx')} ${esc(t.pairNote)}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}</td><td>${t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`}</td><td class="small dim">${esc(t.acct)}</td><td>${t.rc ? `<span title="Receipt attached">${icon('clip')}</span>` : `<button class="icon-btn" data-act="dlg" data-v="upload" title="Attach a receipt">${icon('clip', 'dim')}</button>`}</td><td class="num">${signed(t.amt)}</td>${toolCell(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '')}</tr>`).join('')}
-  </tbody></table></div></div>`;
+// The transactions' list (S12.20): ticked together for the actions beside its count (S12.20.10).
+const TX_COLS = [
+  { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+  { id: 'd', h: 'Date', cls: 'dim', v: (t) => t.d, cell: (t) => t.d },
+  { id: 'payee', h: 'Payee', grow: true, v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
+  { id: 'cat', h: 'Category', v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
+  { id: 'acct', h: 'Account', cls: 'small dim', v: (t) => t.acct, cell: (t) => esc(t.acct) },
+  { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="upload" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
+  { id: 'amt', h: 'Amount', num: true, v: (t) => t.amt, cell: (t) => signed(t.amt) },
+  { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
+];
+function txTable(rows, o = {}) {
+  return dgrid({ key: o.key || 'tx', cols: TX_COLS, rows, id: (t) => `${t.d}-${slug(t.payee)}-${t.amt}`, name: (t) => t.payee, sort: ['d', 'desc'], total: o.total, loading: o.loading, h: o.h, empty: o.empty || 'No transactions yet' });
 }
-function pager(shown, total, key) {
-  const pages = Math.ceil(total / 500), cur = 1;
-  const nums = [...new Set([1, 2, cur, cur + 1, cur + 2, cur + 10, pages - 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
-  return `<div class="pager"><label class="small dim" for="pg-${key}">Page size</label><select class="in" id="pg-${key}" style="width:90px;height:30px" data-act="pgsize"><option>100</option><option selected>500</option><option>1000</option></select><span class="small dim">${shown}</span><div class="jump">${nums.map((n, i) => `${i && n > nums[i - 1] + 1 ? '<span class="sep" aria-hidden="true">·</span>' : ''}<button class="${n === cur ? 'on' : ''}">${n}</button>`).join('')}</div><span class="spacer"></span>${state.newItems ? `<button class="pill new" data-act="newitems">+${state.newItems} New Items</button>` : ''}</div>`;
-}
+// The actions on the ticked transactions, the count ticked beside them; shown off until one is.
+const txBar = (key) => gridBar(key, (n) => `${selectedCount(n)}${act('Categorise…', n ? '' : 'Tick the transactions to categorise first', 'btn sm', 'data-act="toast" data-v="Categorised (mock)"')}${act('Attach a Receipt…', n ? '' : 'Tick the transactions to attach it to first', 'btn sm', 'data-act="dlg" data-v="upload"')}`);
 // Transactions (S12.2.3): the Transactions and Rules tabs, each at its own address.
 function txTabs(cur) {
   return `<div class="tabs" role="tablist">${['Transactions', 'Rules', 'Tags'].map((x) => `<button class="tab ${x === cur ? 'on' : ''}" role="tab" data-act="tab" data-k="txpage" data-v="${x}">${x}</button>`).join('')}</div>`;
@@ -1685,9 +2044,8 @@ SCREENS.transactions = (param) => param === 'rules' ? txTabs('Rules') + rulesTab
     ${filterChips('tx', ['All', 'Uncategorised', 'Tax-tagged', 'With receipt'], 'All')}<span class="spacer"></span>
     <button class="btn" data-act="dlg" data-v="import">${icon('upload')} Import</button><button class="btn primary" data-act="dlg" data-v="newTx">${icon('plus')} Add</button></div>
   <details class="mt" style="margin-bottom:12px"${state.txFilters ? ' open' : ''}><summary class="small">More filters</summary><div class="row mt">${field('From', inp('', '', 'date'))}${field('To', inp('', '', 'date'))}${field('At least', inp('', 'any', 'money'))}${field('At most', inp(state.txFilters === 'below' ? '4' : '', 'any', 'money').replace('class="in num"', state.txFilters === 'below' ? 'class="in num bad" title="Below At least." aria-description="Below At least."' : 'class="in num"'))}${field('Tags', tagBox([], 'any', { one: true }))}</div><button type="button" class="btn sm">Clear the Filters</button></details>
-  <div style="margin-bottom:12px">${statePill('3 uncategorised', 'Select rows to categorise them together, or make a rule from one.', 'warn')}</div>
-  ${txTable((() => { const f = state.filters.tx || 'All'; return TX.filter((t) => f === 'All' || (f === 'Uncategorised' && !t.cat && !t.trade) || (f === 'Tax-tagged' && t.tax) || (f === 'With receipt' && t.rc)); })())}
-  ${pager('1–500 of 2,624', 2624, 'tx')}`;
+  <div class="toolbar">${statePill('3 uncategorised', 'Tick rows to categorise them together, or make a rule from one.', 'warn')}<span class="spacer"></span>${txBar('tx')}${gridNew('tx', state.newItems)}</div>
+  ${(() => { const f = state.filters.tx || 'All', all = f === 'All'; const rows = [...(state.arrived ? NEW_TX : []), ...TX].filter((t) => all || (f === 'Uncategorised' && !t.cat && !t.trade) || (f === 'Tax-tagged' && t.tax) || (f === 'With receipt' && t.rc)); return txTable(rows, { key: 'tx', total: all ? 2624 + (state.arrived ? 3 : 0) : rows.length, loading: all ? 5 : 0, h: 'calc(100vh - 340px)' }); })()}`;
 
 SCREENS.portfolios = (id) => {
   if (id) return portfolioPage(id);
@@ -1725,25 +2083,52 @@ function portfolioPage(id) {
       { name: 'Bonds', v: 88000, color: 'var(--c3)' }, { name: 'Cash', v: 31240, color: 'var(--c2)' },
       { name: 'Crypto', v: 13300, color: 'var(--c4)' },
     ];
-    body = `<div class="card" data-help="allocation"><h3>Allocation</h3><div class="split">${donut(alloc, 140)}${legend(alloc, true)}</div></div><div class="mt">${holdingsTable(id === 'all' ? PORTFOLIO_OTHERS : [])}</div>`;
+    body = `<div class="card" data-help="allocation"><h3>Allocation</h3><div class="split">${donut(alloc, 140)}${legend(alloc, true)}</div></div><div class="mt">${holdingsTable(id === 'all' ? PORTFOLIO_OTHERS : [], 'pf-holdings')}</div>`;
   }
   return `<div class="toolbar"><div class="tile t-${id === 'mom' ? 'linked' : 'investing'}">${icon(id === 'mom' ? 'link' : 'pie')}</div><b style="font-size:16px">${esc(name)}</b>${id === 'mom' ? statePill('linked · read', 'Shared from doe-parents, read only, as of 2 h ago.', 'info') : ''}<span class="spacer"></span>${id === 'mom' ? '' : `<button class="btn" data-act="dlg" data-v="share" data-name="${esc(name)}" data-kind="portfolio">${icon('share')} Share</button><button class="btn" data-act="dlg" data-v="newPortfolio">Edit Accounts</button>`}</div>${bar}${body}`;
 }
 
+// What an open position opens to (S12.20.7): its lots, read, and its actions; an option's when it expires.
+const posBody = (p) => `${lotsGrid(POS_LOTS[p.inst] || [])}<div class="toolbar">${p.exp ? `<span class="small dim">Expires ${p.exp}</span>` : ''}<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="trade" data-close="${esc(p.inst)}">Close…</button>${p.kind === 'option' ? `<button class="btn sm" data-act="dlg" data-v="optionSettle">Expired, Assigned or Exercised…</button><button class="btn sm" data-act="dlg" data-v="optionMark">Type a Mark…</button>` : ''}</div>`;
+const posQty = (q) => +String(q).replace('−', '-');
+// A term not known is one word, why in its tooltip.
+const termCell = (t) => (t.startsWith('Unknown') ? `<span title="${esc(t)}">Unknown</span>` : t);
 function positionsTable(compact, shown) {
   const tab = shown || state.tabs.pos || 'Open', f = compact ? 'All' : state.filters.pos || 'All';
   const kind = { All: null, Stocks: 'stock', Options: 'option', Crypto: 'crypto' }[f];
+  const acct = compact ? [] : [{ id: 'acct', h: 'Account', cls: 'small dim', v: (p) => p.acct, cell: (p) => esc(p.acct) }];
   if (tab === 'Open') {
     const open = state.unknownSymbol ? [...POSITIONS_OPEN, { kind: 'stock', inst: 'VTIX', acct: 'Fidelity · Individual', side: 'Long', qty: '10', basis: 3011.0, mark: 3011.0, opened: '2026-10-02', term: 'Short', src: 'last trade', asOf: 'Oct 2', unknown: true }] : POSITIONS_OPEN;
     const rows = open.filter((p) => !kind || p.kind === kind);
-    return `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr>${compact ? '' : '<th><span class="sr-only">Select</span></th>'}<th>Instrument</th>${compact ? '' : '<th>Account</th>'}<th>Side</th><th class="num">Qty</th><th class="num">Cost / Credit</th><th class="num">Market Value</th><th class="num">Unrealized</th><th>Term</th><th></th></tr></thead><tbody>
-    ${rows.map((p) => { const g = p.mark - p.basis; return `<tr>${compact ? '' : `<td><input type="checkbox" aria-label="Select ${esc(p.inst)}"></td>`}<td><b>${esc(p.inst)}</b>${p.kind === 'option' ? ` <span class="pill ${p.dte <= 7 ? 'warn' : ''}">${p.dte}d</span>` : ''}${p.stale ? ' <span class="pill warn">stale</span>' : ''}${p.note ? `<div class="small dim">${esc(p.note)}</div>` : ''}${p.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : ''}</td>${compact ? '' : `<td class="small dim">${esc(p.acct)}</td>`}<td><span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side}</span></td><td class="num">${p.qty}</td><td class="num">${money(p.basis)}</td><td class="num" title="${p.src ? esc(p.src) : `Daily close · ${p.kind === 'option' ? 'CBOE delayed quotes' : 'Tiingo'}`} · as of ${p.asOf || 'Oct 9'}">${money(p.mark)}${p.src ? `<div class="small dim">${esc(p.src)}</div>` : ''}</td><td class="num">${signed(g)}<div class="small">${pct((g / Math.abs(p.basis)) * 100)}</div></td><td class="small">${p.term}</td><td class="acts">${p.kind === 'option' ? `<button class="btn sm" data-act="dlg" data-v="optionMark">Type a Mark…</button> ` : ''}<button class="btn sm" data-act="dlg" data-v="trade" data-close="${esc(p.inst)}">Close…</button></td></tr>`; }).join('')}
-    </tbody></table></div></div>`;
+    const key = compact ? 'acct-pos-open' : 'pos-open';
+    const cols = [
+      ...(compact ? [] : [{ id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' }]),
+      { id: 'inst', h: 'Instrument', pin: 'start', grow: true, v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b>${p.kind === 'option' ? ` <span class="pill ${p.dte <= 7 ? 'warn' : ''}">${p.dte}d</span>` : ''}${p.stale ? ' <span class="pill warn">stale</span>' : ''}</div>${p.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : p.note ? `<div class="small dim">${esc(p.note)}</div>` : ''}` },
+      ...acct,
+      { id: 'side', h: 'Side', v: (p) => p.side, cell: (p) => `<span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side}</span>` },
+      { id: 'qty', h: 'Qty', num: true, v: (p) => posQty(p.qty), cell: (p) => p.qty },
+      { id: 'basis', h: 'Cost / Credit', num: true, v: (p) => p.basis, cell: (p) => (p.basis == null ? '<span class="dim">—</span>' : money(p.basis)) },
+      { id: 'mark', h: 'Market Value', num: true, v: (p) => p.mark, attrs: (p) => `title="${p.src ? esc(p.src) : `Daily close · ${p.kind === 'option' ? 'CBOE delayed quotes' : 'Tiingo'}`} · as of ${p.asOf || 'Oct 9'}"`, cell: (p) => `${money(p.mark)}${p.src ? `<div class="small dim">${esc(p.src)}</div>` : ''}` },
+      { id: 'unreal', h: 'Unrealized', num: true, v: (p) => (p.basis == null ? null : p.mark - p.basis), cell: (p) => (p.basis == null ? '<span class="dim">—</span>' : `${signed(p.mark - p.basis)}<div class="small">${pct(((p.mark - p.basis) / Math.abs(p.basis)) * 100)}</div>`) },
+      { id: 'term', h: 'Term', cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
+    ];
+    // Legs ticked here are grouped as a strategy (S3): the count ticked beside the action.
+    const bar = compact ? '' : `<div class="toolbar"><span class="spacer"></span>${gridBar(key, (n) => `${selectedCount(n)}${act('Group Legs…', n >= 2 ? '' : 'Tick two or more legs, in one account and on one underlying', 'btn sm', 'data-act="toast" data-v="Grouped as a strategy"')}`)}</div>`;
+    return bar + dgrid({ key, cols, rows, id: (p) => `${p.inst}|${p.acct}`, name: (p) => p.inst, body: posBody, empty: 'No open positions' });
   }
   const rows = POSITIONS_CLOSED.filter((p) => !kind || p.kind === kind);
-  return `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Instrument</th>${compact ? '' : '<th>Account</th>'}<th>Opened</th><th>Closed</th><th>How</th><th class="num">Proceeds</th><th class="num">Cost</th><th class="num">Realized</th><th>Term</th></tr></thead><tbody>
-  ${rows.map((p) => `<tr><td><b>${esc(p.inst)}</b> <span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side} ${p.qty}</span>${p.wash ? `<div class="small"><span class="pill warn">${icon('alert')} wash sale</span> <span class="dim">${esc(p.wash)}</span></div>` : ''}</td>${compact ? '' : `<td class="small dim">${esc(p.acct)}</td>`}<td class="dim small">${p.open || '—'}</td><td class="dim small">${p.close}</td><td class="small">${esc(p.how)}</td><td class="num">${money(p.proceeds)}</td><td class="num">${money(p.cost)}</td><td class="num">${signed(p.gain)}</td><td class="small">${p.term}</td></tr>`).join('')}
-  </tbody><tfoot><tr><td colspan="${compact ? 6 : 7}">Realized ${state.year}</td><td class="num">${signed(rows.reduce((s, p) => s + p.gain, 0))}</td><td></td></tr></tfoot></table></div></div>`;
+  const cols = [
+    { id: 'inst', h: 'Instrument', pin: 'start', grow: true, v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b> <span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side} ${p.qty}</span></div>${p.wash ? `<div class="small"><span class="pill warn">${icon('alert')} wash sale</span> <span class="dim">${esc(p.wash)}</span></div>` : ''}` },
+    ...acct,
+    { id: 'open', h: 'Opened', cls: 'dim small', v: (p) => p.open, cell: (p) => p.open || '—' },
+    { id: 'close', h: 'Closed', cls: 'dim small', v: (p) => p.close, cell: (p) => p.close },
+    { id: 'how', h: 'How', cls: 'small', grow: true, v: (p) => p.how, cell: (p) => esc(p.how) },
+    { id: 'proceeds', h: 'Proceeds', num: true, v: (p) => p.proceeds, cell: (p) => money(p.proceeds) },
+    { id: 'cost', h: 'Cost', num: true, v: (p) => p.cost, cell: (p) => money(p.cost) },
+    { id: 'gain', h: 'Realized', num: true, v: (p) => p.gain, cell: (p) => signed(p.gain) },
+    { id: 'term', h: 'Term', cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
+  ];
+  return dgrid({ key: compact ? 'acct-pos-closed' : 'pos-closed', cols, rows, id: (p) => `${p.inst}|${p.close}`, name: (p) => p.inst, foot: { label: `Realized ${state.year}`, cells: { gain: signed(rows.reduce((s, p) => s + p.gain, 0)) } }, empty: 'No closed positions' });
 }
 SCREENS.positions = () => {
   const [cur, bar] = tabs('pos', ['Open', 'Strategies', 'Closed', 'Option Trades', 'Gains'], 'Open');
@@ -1755,6 +2140,13 @@ SCREENS.positions = () => {
   <div class="toolbar mt">${filterChips('pos', ['All', 'Stocks', 'Options', 'Crypto'], 'All')}<span class="spacer"></span><button class="btn" data-act="dlg" data-v="corporateAction">Corporate Action…</button><button class="btn primary" data-act="dlg" data-v="trade">${icon('plus')} Add Trade</button></div>
   ${bar}${cur === 'Gains' ? gainsTab() : cur === 'Option Trades' ? optionTradesTab() : cur === 'Strategies' ? strategiesTab() : positionsTable(false)}`;
 };
+// A strategy's legs, read, in the body its row opens to (S12.20.7): "Short 1 AAPL 18 Dec 26 250 C".
+const LEG_COLS = [
+  { id: 'leg', h: 'Leg', v: (l) => l[2], cell: (l) => esc(l[2]) },
+  { id: 'side', h: 'Side', v: (l) => l[0], cell: (l) => `<span class="pill ${l[0] === 'Short' ? 'mockp' : ''}">${l[0]}</span>` },
+  { id: 'qty', h: 'Quantity', num: true, v: (l) => +l[1], cell: (l) => l[1] },
+];
+const legsGrid = (legs) => dgrid({ key: 'legs', cols: LEG_COLS, rows: legs.map((l) => l.match(/^(\S+) (\S+) (.*)$/).slice(1)), id: (l) => l.join(' '), auto: true });
 function strategiesTab() {
   // The MOCK pill's "A strategy with unlimited risk": a short strangle with no margin typed.
   let list = state.unlimitedRisk ? [...STRATEGIES, { name: 'Short strangle', und: 'NVDA', opened: '2026-10-06', legs: ['Short 1 NVDA 20 Nov 26 210 C', 'Short 1 NVDA 20 Nov 26 160 P'], credit: 640, pl: 120, maxP: 640, maxL: null, be: '153.60 · 216.40', now: null, open: null }] : STRATEGIES;
@@ -1767,15 +2159,31 @@ function strategiesTab() {
   const risk = (k) => list.some((x) => x[k] == null) ? '<span class="dim">unlimited</span>' : money(tot(k), { cents: false });
   return `<div class="notice">${icon('info')}<div>Two legs on QQQ opened today in Schwab · Options look like a <b>bull put spread</b>. <button class="btn sm primary" data-act="toast" data-v="Grouped as a bull put spread">Group Them</button> <a data-act="toast" data-v="Left as they are">Not a Strategy</a></div></div>
   <div class="notice mt">${icon('info')}<div>SPY 20 Nov 26 535 P opened Oct 10 in Schwab · Options, the day a leg of the <b>Iron condor</b> on SPY closed: a roll? <button class="btn sm primary" data-act="toast" data-v="Rolled into the strategy">Keep It in the Strategy</button> <a data-act="toast" data-v="Left on its own">Not a Roll</a></div></div>
-  <div class="card mt" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Strategy</th><th class="num">Credit</th><th class="num">P/L</th><th class="num">Max Profit</th><th class="num">Max Loss</th><th>Break­even</th><th class="num" ${hid('At risk now')}>At Risk Now</th><th class="num" ${hid('At open')}>At Open</th><th></th></tr></thead><tbody>
-  ${list.map((x) => `<tr><td style="white-space:nowrap"><b>${x.name}</b> · ${x.und}<div class="small dim">opened ${x.opened}</div>${x.legs.map((l) => `<div class="small dim">└ ${esc(l)}</div>`).join('')}</td><td class="num">${signed(x.credit, { cents: false })}</td><td class="num">${signed(x.pl, { cents: false })}</td><td class="num">${fig(x, x.maxP)}</td><td class="num">${fig(x, x.maxL)}</td><td class="small">${x.priced === false ? np : x.be}</td><td class="num">${fig(x, x.now)}</td><td class="num">${x.open == null ? fig(x, null) : `${money(x.open, { cents: false })}<div class="small">${pct((x.pl / x.open) * 100)}</div>`}</td>${toolCell(`${x.name} · ${x.und}`, 'data-act="dlg" data-v="strategy"')}</tr>`).join('')}
-  </tbody><tfoot><tr><td>Schwab · Options</td><td></td><td class="num">${signed(tot('pl'), { cents: false })}</td><td colspan="3"></td><td class="num">${risk('now')}</td><td class="num">${risk('open')}</td><td></td></tr></tfoot></table></div></div>
+  <div class="mt">${dgrid({ key: 'strategies', rows: list, id: (x) => `${x.name}|${x.und}|${x.opened}`, name: (x) => `${x.name} · ${x.und}`, body: (x) => legsGrid(x.legs), empty: 'No strategies', cols: [
+    { id: 'name', h: 'Strategy', grow: true, v: (x) => `${x.name} ${x.und}`, cell: (x) => `<div><b>${x.name}</b> · ${x.und}</div><div class="small dim">opened ${x.opened}</div>` },
+    { id: 'credit', h: 'Credit', num: true, v: (x) => x.credit, cell: (x) => signed(x.credit, { cents: false }) },
+    { id: 'pl', h: 'P/L', num: true, v: (x) => x.pl, cell: (x) => signed(x.pl, { cents: false }) },
+    { id: 'maxp', h: 'Max Profit', num: true, v: (x) => x.maxP, cell: (x) => fig(x, x.maxP) },
+    { id: 'maxl', h: 'Max Loss', num: true, v: (x) => x.maxL, cell: (x) => fig(x, x.maxL) },
+    { id: 'be', h: 'Break­even', label: 'Breakeven', cls: 'small', v: (x) => x.be, cell: (x) => (x.priced === false ? np : x.be) },
+    { id: 'now', h: 'At Risk Now', num: true, hattrs: hid('At risk now'), v: (x) => x.now, cell: (x) => fig(x, x.now) },
+    { id: 'open', h: 'At Open', num: true, hattrs: hid('At open'), v: (x) => x.open, cell: (x) => (x.open == null ? fig(x, null) : `${money(x.open, { cents: false })}<div class="small">${pct((x.pl / x.open) * 100)}</div>`) },
+    { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (x) => rowTool(`${x.name} · ${x.und}`, 'data-act="dlg" data-v="strategy"') },
+  ], foot: { label: 'Schwab · Options', cells: { pl: signed(tot('pl'), { cents: false }), now: risk('now'), open: risk('open') } } })}</div>
   <div class="toolbar mt"><span class="spacer"></span><button class="btn sm" data-act="tab" data-k="pos" data-v="Open">Group Legs on the Open Tab…</button><button class="btn sm" data-act="dlg" data-v="optionAdjust">An Underlying Was Adjusted…</button></div>`;
 }
 function optionTradesTab() {
-  return `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Contract</th><th>Account</th><th>Opened</th><th>Closed</th><th class="num">Premium In</th><th class="num">Premium Out</th><th class="num">P/L</th><th class="num" ${hid('Capital required')}>Capital Required</th><th class="num">Return on It</th></tr></thead><tbody>
-  ${OPTION_TRADES.map((r) => `<tr><td><b>${esc(r.inst)}</b> <span class="pill ${r.side === 'Short' ? 'mockp' : ''}">${r.side}</span> <span class="small dim">×${r.n}</span>${r.adjusted ? `<div class="small dim">adjusted ${r.adjusted[0]} from ${esc(r.adjusted[1])}</div>` : ''}</td><td class="small dim">${esc(r.acct)}</td><td class="small dim">${r.open}</td><td class="small">${r.close ? `<span class="dim">${r.close}</span> ${r.how}` : '<span class="pill">open</span>'}</td><td class="num">${money(r.inn)}</td><td class="num">${money(r.out)}</td><td class="num">${signed(r.pl)}${r.close ? '' : '<div class="small dim">if closed now</div>'}</td><td class="num">${money(r.risk, { cents: false })}</td><td class="num">${pct((r.pl / r.risk) * 100)}</td></tr>`).join('')}
-  </tbody></table></div></div>`;
+  return dgrid({ key: 'opt-trades', rows: OPTION_TRADES, id: (r) => `${r.inst}|${r.open}`, name: (r) => r.inst, empty: 'No option trades', cols: [
+    { id: 'inst', h: 'Contract', pin: 'start', grow: true, v: (r) => r.inst, cell: (r) => `<div><b>${esc(r.inst)}</b> <span class="pill ${r.side === 'Short' ? 'mockp' : ''}">${r.side}</span> <span class="small dim">×${r.n}</span></div>${r.adjusted ? `<div class="small dim">adjusted ${r.adjusted[0]} from ${esc(r.adjusted[1])}</div>` : ''}` },
+    { id: 'acct', h: 'Account', cls: 'small dim', v: (r) => r.acct, cell: (r) => esc(r.acct) },
+    { id: 'open', h: 'Opened', cls: 'small dim', v: (r) => r.open, cell: (r) => r.open },
+    { id: 'close', h: 'Closed', cls: 'small', v: (r) => r.close, cell: (r) => (r.close ? `<span class="dim">${r.close}</span> ${r.how}` : '<span class="pill">open</span>') },
+    { id: 'inn', h: 'Premium In', num: true, v: (r) => r.inn, cell: (r) => money(r.inn) },
+    { id: 'out', h: 'Premium Out', num: true, v: (r) => r.out, cell: (r) => money(r.out) },
+    { id: 'pl', h: 'P/L', num: true, v: (r) => r.pl, cell: (r) => `${signed(r.pl)}${r.close ? '' : '<div class="small dim">if closed now</div>'}` },
+    { id: 'risk', h: 'Capital Required', num: true, hattrs: hid('Capital required'), v: (r) => r.risk, cell: (r) => money(r.risk, { cents: false }) },
+    { id: 'ret', h: 'Return on It', num: true, v: (r) => r.pl / r.risk, cell: (r) => pct((r.pl / r.risk) * 100) },
+  ] });
 }
 function gainsTab() {
   const rows = [['2026', 825, -2790], ['2025', 3410, 6120], ['2024', -620, 2210]];
@@ -1783,14 +2191,20 @@ function gainsTab() {
   // moved into Cold storage) to Unknown Term, a column shown only when there are some (S3.9).
   const un = [['Individual Brokerage', 4120, 31870], ['Roth IRA', 0, 12410], ['Cold storage', 0, 7210, 1203]];
   const why = 'Lots whose day bought is missing, so their term isn’t known: type each lot’s day bought on the shares moved in.';
-  const tbl = (title, data, after = '') => {
+  const tbl = (key, title, first, data, after = '') => {
     const unknown = data.some((r) => r[3] != null);
-    return `<div class="card" style="padding:4px 8px"><h3 style="padding:8px 8px 0">${title}</h3><div class="table-wrap"><table class="t"><thead><tr><th></th><th class="num">Short Term</th><th class="num">Long Term</th>${unknown ? `<th class="num" data-tip="${why}" aria-description="${why}">Unknown Term</th>` : ''}<th class="num">Total</th></tr></thead><tbody>${data.map((r) => `<tr><td>${r[0]}</td><td class="num">${signed(r[1])}</td><td class="num">${signed(r[2])}</td>${unknown ? `<td class="num">${r[3] != null ? signed(r[3]) : ''}</td>` : ''}<td class="num"><b>${signed(r[1] + r[2] + (r[3] || 0))}</b></td></tr>`).join('')}</tbody></table></div>${after}</div>`;
+    return `<div class="card" style="padding:12px"><h3>${title}</h3>${dgrid({ key: key + (unknown ? '-unknown' : ''), rows: data, id: (r) => r[0], empty: 'No gains or losses', cols: [
+      { id: 'by', h: first, grow: true, v: (r) => r[0], cell: (r) => r[0] },
+      { id: 'short', h: 'Short Term', num: true, v: (r) => r[1], cell: (r) => signed(r[1]) },
+      { id: 'long', h: 'Long Term', num: true, v: (r) => r[2], cell: (r) => signed(r[2]) },
+      ...(unknown ? [{ id: 'unknown', h: 'Unknown Term', num: true, hattrs: `data-tip="${why}" aria-description="${why}"`, v: (r) => r[3], cell: (r) => (r[3] != null ? signed(r[3]) : '') }] : []),
+      { id: 'total', h: 'Total', num: true, v: (r) => r[1] + r[2] + (r[3] || 0), cell: (r) => `<b>${signed(r[1] + r[2] + (r[3] || 0))}</b>` },
+    ] })}${after}</div>`;
   };
   // A lot without its cost basis has no gain to count: left out, and named under the table.
   const noBasis = 'Their gain isn’t known: add each lot’s cost basis on the shares moved in.';
-  const leftOut = `<p class="small dim" style="padding:0 8px" data-tip="${noBasis}" aria-description="${noBasis}">Left out, no cost basis: Coinbase: ETH (1 lot)</p>`;
-  return `<div class="toolbar">${filterChips('gby', ['Year', 'Month', 'Account', 'Instrument', 'Term'], 'Year')}</div><div class="grid${un.some((r) => r[3] != null) ? '' : ' g2'}">${tbl('Realized', rows)}${tbl('Unrealized, by Account', un, leftOut)}</div>`;
+  const leftOut = `<p class="small dim" style="padding:0 4px;margin-bottom:0" data-tip="${noBasis}" aria-description="${noBasis}">Left out, no cost basis: Coinbase: ETH (1 lot)</p>`;
+  return `<div class="toolbar">${filterChips('gby', ['Year', 'Month', 'Account', 'Instrument', 'Term'], 'Year')}</div><div class="grid${un.some((r) => r[3] != null) ? '' : ' g2'}">${tbl('gains-realized', 'Realized', state.filters.gby || 'Year', rows)}${tbl('gains-unrealized', 'Unrealized, by Account', 'Account', un, leftOut)}</div>`;
 }
 
 SCREENS.budgets = (param) => {
@@ -2304,9 +2718,17 @@ SCREENS.watchlist = () => {
   ${WATCH.map((r, i) => `<tr><td><b>${r[0]}</b></td><td class="dim">${r[1]}</td><td class="num">${money(r[2])}</td><td class="num">${pct(r[3])}</td><td class="num">${pct(r[4])}</td><td class="num">${sparkline(i * 13 + 3, r[3] >= 0)}</td><td class="small dim" style="white-space:nowrap">${r[5]}<div>${whence(r, i)}${stale(i)}</div></td><td class="num"><button class="icon-btn" aria-label="Remove ${r[0]}" title="Remove ${r[0]}" data-act="confirm" data-v="Remove ${r[0]} from Your Watchlist?||${r[0]} removed">${icon('x')}</button></td></tr>`).join('')}</tbody></table></div></div>`;
 };
 
-SCREENS.activity = () => `<div class="card" style="padding:4px 8px"><table class="t"><thead><tr><th>When</th><th>Who</th><th>What</th><th>About</th></tr></thead><tbody>
-  ${[['10:12', 'john', 'categorised 6 transactions', 'Joint Household'], ['09:12', 'jane', 'imported a statement (14 new transactions)', 'Individual Brokerage', 'MoolaKata Connector (Jane’s Schwab login)'], ['Yesterday', 'jane', 'put “LEGO castle” into the plan', 'Christmas: Emma and Jack'], ['Yesterday', 'jane', 'shared with Dave Ortiz (read)', 'Individual Brokerage'], ['Yesterday', 'system', 'doe-parents sent 2 changed items: Candace Doe’s account for Jane Doe', 'doe-parents'], ['Oct 9', 'john', 'changed the status of “Art set” from planned to bought', 'Christmas: Emma and Jack'], ['Oct 8', 'jane', 'imported fidelity-history.csv (14 new, 212 present)', 'Individual Brokerage'], ['Oct 7', 'jane', 'changed categorisation rules (2 added)', 'Rules'], ['Oct 5', 'john', 'adjusted the balance: bank fee refunded', 'Joint Household'], ['Oct 4', 'jane', 'read the positions', 'Positions', 'access token Claude'], ['Oct 3', 'system', 'made a backup (moolakata-20261003.db)', 'Settings', 'the host'], ['Oct 2', 'jane', 'invited Dave Ortiz', 'Users']].map((r) => `<tr><td class="dim small">${r[0]}</td><td>${r[1] === 'system' ? '<span class="pill">System</span>' : `<span class="mark"><span class="avatar sm av-${r[1]}">${USERS[r[1]].initials}</span> ${USERS[r[1]].name}</span>`}${r[4] ? `<span class="dim">, via ${r[4]}</span>` : ''}</td><td>${r[2]}</td><td class="dim">${r[3]}</td></tr>`).join('')}</tbody></table></div>
-  ${pager('1–11 of 11', 11, 'act')}`;
+// Activity (S12.2): what changed and who did it, newest first; its whole list scrolls (S12.20.1).
+const ACTIVITY = [['10:12', 'john', 'categorised 6 transactions', 'Joint Household'], ['09:12', 'jane', 'imported a statement (14 new transactions)', 'Individual Brokerage', 'MoolaKata Connector (Jane’s Schwab login)'], ['Yesterday', 'jane', 'put “LEGO castle” into the plan', 'Christmas: Emma and Jack'], ['Yesterday', 'jane', 'shared with Dave Ortiz (read)', 'Individual Brokerage'], ['Yesterday', 'system', 'doe-parents sent 2 changed items: Candace Doe’s account for Jane Doe', 'doe-parents'], ['Oct 9', 'john', 'changed the status of “Art set” from planned to bought', 'Christmas: Emma and Jack'], ['Oct 8', 'jane', 'imported fidelity-history.csv (14 new, 212 present)', 'Individual Brokerage'], ['Oct 7', 'jane', 'changed categorisation rules (2 added)', 'Rules'], ['Oct 5', 'john', 'adjusted the balance: bank fee refunded', 'Joint Household'], ['Oct 4', 'jane', 'read the positions', 'Positions', 'access token Claude'], ['Oct 3', 'system', 'made a backup (moolakata-20261003.db)', 'Settings', 'the host'], ['Oct 2', 'jane', 'invited Dave Ortiz', 'Users']];
+// The MOCK pill's "3 new rows arrive", brought in by the +3 new pill.
+const NEW_ACTIVITY = [['10:31', 'jane', 'categorised 2 transactions', 'Blue Cash Preferred'], ['10:30', 'jane', 'imported activity.ofx (3 new transactions)', 'Blue Cash Preferred'], ['10:24', 'john', 'attached a receipt', 'Everyday Checking']];
+const ACT_COLS = [
+  { id: 'when', h: 'When', cls: 'dim small', v: (x) => -x.i, cell: (x) => x.r[0] },
+  { id: 'who', h: 'Who', v: (x) => (x.r[1] === 'system' ? 'System' : USERS[x.r[1]].name), cell: (x) => `<div>${x.r[1] === 'system' ? '<span class="pill">System</span>' : `<span class="mark"><span class="avatar sm av-${x.r[1]}">${USERS[x.r[1]].initials}</span> ${USERS[x.r[1]].name}</span>`}</div>${x.r[4] ? `<div class="small dim">via ${x.r[4]}</div>` : ''}` },
+  { id: 'what', h: 'What', grow: true, v: (x) => x.r[2], cell: (x) => x.r[2] },
+  { id: 'about', h: 'About', cls: 'dim', v: (x) => x.r[3], cell: (x) => x.r[3] },
+];
+SCREENS.activity = () => (state.newItems && !state.gridEmpty ? `<div class="toolbar"><span class="spacer"></span>${gridNew('activity', state.newItems)}</div>` : '') + dgrid({ key: 'activity', cols: ACT_COLS, rows: [...(state.arrived ? NEW_ACTIVITY : []), ...ACTIVITY].map((r, i) => ({ r, i })), id: (x) => x.r.slice(0, 3).join('|'), sort: ['when', 'desc'], total: 1206 + (state.arrived ? 3 : 0), loading: 4, h: state.newItems ? 'calc(100vh - 180px)' : 'calc(100vh - 130px)', empty: 'No activity yet' });
 
 SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<button class="btn sm" data-act="toast" data-v="Erin Shaw’s request was turned down">Reject</button><button class="btn sm primary" data-act="toast" data-v="Erin Shaw can sign in now">Approve</button></div></div>
   <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}<label class="small dim" style="display:flex;gap:6px;align-items:center">${sw(false)} Show inactive users</label><button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
@@ -3353,6 +3775,9 @@ function simulateUpload() {
 const hid = (l) => `id="h-${slug(l)}"`;
 // The screens outside the frame that share a guide, as the app groups them.
 const OUTSIDE_GUIDE = { 'two-step': 'signin', forgot: 'signin', disabled: 'signin', restarting: 'locked', 'locked-reencrypting': 'locked', 'new-server-phrase': 'new-server', 'new-server-check': 'new-server', ...Object.fromEntries(AUTH_SCREENS.filter((s) => s.startsWith('connector-')).map((s) => [s, 'connector-page'])) };
+// A list's columns and keys (S12.20.4, S12.20.14), for the guide of each screen holding one.
+const gridGuide = (o = {}) => `<h2>Columns</h2><p>A header’s click sorts by it: up, then down, then as it came. The ${icon('dots', 'inline')} at a header’s end opens its menu: it sorts, pins the column to the start or the end, moves or hides it, and shows a hidden one again. Drag a header’s right edge to widen its column, or the header to move it. How you arrange a list is kept in this browser.</p>
+    <h2>Keys</h2><table class="keys"><tbody><tr><td>Arrows</td><td>Move from cell to cell; ↑ from the first row reaches the header</td></tr><tr><td>←, →</td><td>Also through a header’s ${icon('dots', 'inline')} and a row’s buttons on the way; Enter or Space presses one</td></tr><tr><td>Home, End</td><td>The row’s first or last cell</td></tr><tr><td>Ctrl+Home, Ctrl+End</td><td>The first or last row</td></tr><tr><td>Page Up, Page Down</td><td>A screenful up or down</td></tr><tr><td>Enter</td><td>On a header: sort by it${o.open ? '. On a row’s first cell: open or close it' : ''}</td></tr>${o.open ? '<tr><td>Escape</td><td>Leave the lots of a row opened</td></tr>' : ''}${o.tick ? '<tr><td>Space</td><td>Tick or untick the row; on the header, every row</td></tr>' : ''}<tr><td>Alt+↓</td><td>On a header: its menu</td></tr><tr><td>Ctrl+Shift+←, →</td><td>On a header: move its column</td></tr></tbody></table>`;
 const GUIDES = {
   // The screens outside the frame (sign-in, the new server's welcome, the locked server, the
   // connector's own page): shown beside the card as in the frame.
@@ -3478,6 +3903,8 @@ const GUIDES = {
     <h2 id="h-period-from">Period from</h2><p>The statement’s first day, as read from it. The opening balance is the day before.</p><h2 id="h-period-to">Period to</h2><p>Its last day, the day of the closing balance.</p><h2 id="h-opening-balance">Opening balance</h2><p>As the statement shows it; a card’s balance owed shows as negative.</p><h2 id="h-closing-balance">Closing balance</h2><p>The transactions must add up from the opening balance to this one, or the difference is accepted.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the statement or file belongs to.</p>
     <h2 id="h-active">Active</h2><p>Switch off when you close the account. It stays for history and taxes.</p>
+    <h2>Holdings and transactions</h2><p><b>Holdings</b>: <b>▸</b> at a holding opens its lots, the day each was acquired, how many, the days held, its term and its cost basis. <b>Transactions</b>: the account’s, in one list that scrolls as far as it goes, rows still on their way saying <i>Loading…</i>; tick them to categorise them together or attach a receipt to them all, the count ticked beside those actions. The box in the header ticks every one, those not shown yet included.</p>
+    ${gridGuide({ tick: true, open: true })}
     <h2>Loans</h2><p>A loan’s terms give its schedule. Payments from checking are split into principal, interest and escrow by it, and anything beyond the schedule is an overpayment. A payment that differs from the schedule, a rate reset or a recast recomputes it; correct a split from the servicer’s statement. The Schedule marks each payment day passed <b>paid</b>, <b>assumed as scheduled</b> or <b>missed</b>, as the loan’s Payments setting reads one with no payment recorded; the Overview says how many are missed and what is overdue.</p>
     <h2 ${hid('Original principal')}>Original principal</h2><p>What was borrowed, from the closing disclosure or the loan agreement: more than $0. A HELOC's may be $0, a line opened with nothing drawn: <b>Min</b> fills it in.</p>
     <h2 ${hid('Start date')}>Start date</h2><p>The day the loan was made; the first payment is due a month later. Not after a payment or draw already recorded: a later start is refused, naming that day.</p>
@@ -3708,12 +4135,16 @@ const GUIDES = {
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make a Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
     <h2 id="h-import">Import</h2><p>OFX, QFX or CSV. Rows already present are skipped, by the file’s transaction id, or by date, amount and payee. A PDF statement or a photo of one goes through <b>Import a Statement</b>, or <b>Keep a Statement</b> keeps one without reading it. A statement whose lines can’t be read, none found or one refused, says why and offers <b>Keep It without Reading</b>. A CSV from an institution for the first time asks which columns are which.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the file belongs to.</p>
-    <h2 id="h-format">Format</h2><p>OFX or QFX, a saved CSV mapping for this institution, or a new CSV mapping.</p>`,
+    <h2 id="h-format">Format</h2><p>OFX or QFX, a saved CSV mapping for this institution, or a new CSV mapping.</p>
+    <h2>The list</h2><p>Every transaction that matches, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. Transactions that arrive while you read, from an import or someone’s save, are counted on the orange <b>+N new</b> pill at the top, and the rows you are reading stay where they are: click it to go to the top with them. A sort or a filter starts the list again from its top.</p>
+    <h2>Ticking</h2><p>Tick transactions to categorise them together or attach a receipt to them all; the count ticked shows beside those actions, which are off until one is. Shift with a click ticks the rows from the last one ticked. The box in the header ticks every transaction of the list, those not shown yet included.</p>
+    ${gridGuide({ tick: true })}`,
   portfolios: `<h1>Portfolios</h1><p>Named groups of accounts, charted as one: value against a benchmark, returns, and holdings.</p><div class="shot">screenshot · portfolio</div>
     <h2 id="h-time-weighted-return">Time-Weighted Return</h2><p>How the investments did, ignoring when you added or took out money. Use it to compare with a benchmark.</p>
     <h2 id="h-money-weighted">Money-Weighted (IRR)</h2><p>How <i>your</i> money did, counting when you added it.</p>
     <h2 id="h-allocation">Allocation</h2><p>What the portfolio holds, by asset class: cash, bonds, US stocks, international stocks, real estate, crypto and metals, each holding in the class a projection grows it by; a home or land is real estate, a metal item metals, and any other item, such as a car or a collectable, or an option is <i>other</i>. What you owe, on a loan or a card, takes no share.</p>
-    <h2>Holdings</h2><p>What the accounts hold, added up by instrument, with each loan and item on a row of its own: a loan what is still owed, an item what it is worth. The total is the portfolio’s value. A weight is a share of what is held; a loan takes none.</p>`,
+    <h2>Holdings</h2><p>What the accounts hold, added up by instrument, with each loan and item on a row of its own: a loan what is still owed, an item what it is worth. The total is the portfolio’s value. A weight is a share of what is held; a loan takes none. <b>▸</b> at a holding opens its lots: the day each was acquired, how many, the days held, its term and its cost basis.</p>
+    ${gridGuide({ open: true })}`,
   positions: `<h1>Positions</h1><p>What you hold, from open to closed, with gains and losses. Options included.</p><div class="shot">screenshot · positions</div>
     <h2>No price source knows it</h2><p>The last daily refresh asked every price source that serves the holding’s kind, and none knew its symbol: it is valued from a statement, a typed price or its last trade. Check the symbol on its trades, or add a source that lists it in Settings › Prices.</p>
     <h2>Strategies</h2><p>Legs held together, such as a covered call or an iron condor, shown as one with their credit (or cost, negative), P/L, max profit and loss and breakevens at expiry. A contract adjusted to deliver another company’s shares counts them at that company’s price; with no price for them, the figures read <i>not priced</i>. Legs opened together on one underlying are offered as a strategy, and so is a short call against the shares it delivers, held, the shares a merger brought included; you can group legs by hand or undo a group. A leg closed and another opened the same day can stay in the group as a roll. Grouping is a label: lots, gains and wash sales stay per leg.</p>
@@ -3736,7 +4167,9 @@ const GUIDES = {
     <h2 ${hid('Underlying')}>Underlying</h2><p>The stock whose options the OCC adjusted.</p>
     <h2 ${hid('Effective')}>Effective</h2><p>The day the adjustment took effect.</p>
     <h2 ${hid('Margin requirement')}>Margin requirement</h2><p>Your broker’s, for a strategy whose loss has no limit (a naked call, a short straddle or strangle): it is then its capital at risk.</p>
-    <h2>Grouping legs</h2><p>Tick legs on the Open tab, in one account and on one underlying, and group them. Ungrouping leaves each leg as it is.</p>`,
+    <h2>Grouping legs</h2><p>Tick legs on the Open tab, in one account and on one underlying, and group them with <b>Group Legs…</b>, the count ticked beside it. Ungrouping leaves each leg as it is.</p>
+    <h2>Opening a position</h2><p><b>▸</b> at an open position opens it: its lots, each with the day it was acquired, how many, the days held, its term and its cost basis, and what can be done to it: <b>Close…</b>, and for an option the day it expires, <b>Expired, Assigned or Exercised…</b> and <b>Type a Mark…</b>. A strategy opens to its legs.</p>
+    ${gridGuide({ tick: true, open: true })}`,
   budgets: `<h1>Budgets</h1><p>Plan the month by category and see where the money actually went.</p><div class="shot">screenshot · budgets</div>
     <h2 id="h-budgets">Active and scenarios</h2><p>You follow one <b>active</b> budget: the Dashboard, budget alerts and what to move come from it. The others are <b>scenarios</b>, to try another method or plan beside it; <b>Make Active</b> swaps them and rewrites nothing. <b>Copy as Scenario</b> starts one from the same accounts and plan; the active budget doesn’t change. Your first budget is the active one; making another active rewrites nothing: each keeps its months, moves and leave-outs.</p>
     <h2 id="h-spent">Spent</h2><p>What was spent against the monthly lines and outside the plan, of what those lines had <b>available</b>: what each carried in, put in and was moved, a reserve’s balance included, so a repair a reserve covers is never shown as over. Spending against a yearly line is compared with its year and named beside. In an envelope budget, the Dashboard’s card also counts what was charged to a card beyond an envelope’s money, named <i>on cards, not backed</i>.</p>
@@ -3887,7 +4320,9 @@ const GUIDES = {
     <h2>Source</h2><p>Where the price came from, and when: a quote’s delay and time (<i>15 min delayed · Nov 18, 2:45 PM</i>), or a close’s day. <b>stale</b> marks a quote older than the quote interval and its delay, counted in the market’s open hours for a stock, so a weekend or a holiday never makes one stale, nor do the hours after an early close; and a close past its own limit, two trading days for a stock.</p>
     <h2>Remove</h2><p>The × at a row’s end takes its symbol off your Watchlist, after asking.</p>`,
   activity: `<h1>Activity</h1><p>What changed and who did it. Amounts are never shown here.</p>
-    <h2>Who</h2><p>The person who did it, or <b>System</b> for what MoolaKata does on its own: a scheduled task, a wallet’s sync, what a linked server did. What someone did through something else says so: <i>Jane, via MoolaKata Connector (Jane’s Schwab login)</i> for a file the connector posted from her Connection, <i>Jane, via access token Claude</i> for a read by her token, <i>System, via the host</i> for a command run on the host.</p>`,
+    <h2>Who</h2><p>The person who did it, or <b>System</b> for what MoolaKata does on its own: a scheduled task, a wallet’s sync, what a linked server did. What someone did through something else says so: <i>Jane, via MoolaKata Connector (Jane’s Schwab login)</i> for a file the connector posted from her Connection, <i>Jane, via access token Claude</i> for a read by her token, <i>System, via the host</i> for a command run on the host.</p>
+    <h2>The list</h2><p>Everything, newest first, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. What happens while you read is counted on the orange <b>+N new</b> pill at the top, and the rows you are reading stay where they are: click it to go to the top with them.</p>
+    ${gridGuide()}`,
   users: `<h1>Users and Groups</h1><p>Admins invite people, approve sign-ups, and make groups to share with. Admins see only the money shared with them.</p><div class="shot">screenshot · users</div>
     <h2 ${hid('New user')}>New User</h2><p>A name, username and email: they get an invitation and choose their own password. Admins never set passwords.</p>
     <h2 ${hid('Name')}>Name</h2><p>As others see it, and the name of their person: People, gift plans and the family tree follow it. The name of someone else already here is refused: one person, once.</p>
@@ -4386,6 +4821,7 @@ function render() {
   helpFor(openDialog ? null : null);
   maskContent();
   fitBar(document);
+  gridLayout();
 }
 
 /* ---------- linked household window ---------- */
@@ -4768,6 +5204,8 @@ const MOCK_STATES = [
   ['watch-empty', 'Nothing on the Watchlist yet', 'Watchlist', () => !!state.watchEmpty, (v) => { state.watchEmpty = v; }],
   ['watch-stale', 'A Watchlist quote gone stale', 'Watchlist', () => !!state.watchStale, (v) => { state.watchStale = v; }],
   ['watch-closes', 'No source that quotes: last closes only', 'Watchlist', () => !!state.watchCloses, (v) => { state.watchCloses = v; }],
+  ['grid-failed', 'A list’s rows didn’t load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
+  ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],
 ];
 // What only happens, never stays: [data-act, label, group].
 const MOCK_EVENTS = [['mnew', '3 new rows arrive', 'Transactions'], ['malert', 'A new alert arrives (live)', 'Alerts'], ['mupload', 'Upload a receipt (reads it)', 'Receipts']];
@@ -4848,7 +5286,7 @@ function renderPane() {
   renderPaneList();
 }
 document.addEventListener('input', (e) => { if (e.target.matches('[data-pane-filter]')) { state.paneFilter = e.target.value; renderPaneList(); } });
-function closeMenu() { const m = $('#menu'); if (m) m.remove(); }
+function closeMenu() { const m = $('#menu'); if (m) m.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {
@@ -4946,9 +5384,17 @@ document.addEventListener('click', (e) => {
     case 'pfsw': state.payoff[v] = !state.payoff[v]; render(); break;
     case 'goalcost': state.goal.cost = +v; render(); break;
     case 'ok': { const was = t.closest('.scrim')?.dataset.name, done = t.closest('.scrim')?.dataset.done; closeDialog(); if (done) { toast(done); break; } if (was === 'newRule') { toast('Rule saved'); break; } if (was === 'newCategory' && openDialog) { toast('Category made and chosen'); break; } } if (v === 'Reload') showDialog('editTx'); else if (v === 'Show the new phrase') showDialog('rotatePhrase'); else if (v === 'I’ve written them down') showDialog('rotateCheck'); else if (v === 'Rotate and restart' || v === 'Re-encrypt and restart') go('restarting'); else if (v === 'Upload') simulateUpload(); else if (v === 'Unlock') { state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked · applied 12 changes from doe-parents'); } else if (v === 'Verify') toast('These words open this server’s key mk-3f9a…c21e · recorded as checked today'); else if (v === 'Create token') showDialog('tokenShown'); else if (v === 'Make active') toast('Active · baseline set today'); else toast(v === 'Done' ? 'Waiting for the other server' : `${v}: done (mock)`); break;
-    case 'newitems': state.newItems = 0; render(); toast('Loaded the newest rows'); break;
+    // The data grid (S12.20): a header's sort and menu, a row opened or ticked, rows asked again.
+    case 'gsort': if (!gridResizing) gridSort(t.dataset.k, v); break;
+    case 'gmenu': gridMenu(t, t.dataset.k, v); break;
+    case 'gcol': gridColOp(t.dataset.k, t.dataset.col, v); break;
+    case 'gresize': break;
+    case 'gopen': { const g = gridOf(t.dataset.k); if (g.open.has(v)) g.open.delete(v); else g.open.add(v); gridRender(); break; }
+    case 'gtick': gridTick(t, e.shiftKey); break;
+    case 'gtickall': gridTickAll(t.dataset.k); break;
+    case 'gretry': state.gridFailed = false; history.replaceState(null, '', mockHref(addrPath())); gridRender(); renderPane(); break;
+    case 'gnew': { const k = t.dataset.k; state.newItems = 0; state.arrived = true; gridRender(() => { const el = $(`.dg-scroll[data-k="${k}"]`); if (el) el.scrollTop = 0; }); break; }
     case 'update': toast('Reloading to the new version (mock)'); state.update = false; render(); break;
-    case 'pgsize': break;
     case 'toast': toast(v); break;
     case 'confirm': askConfirm(v, { ...t.dataset }); break;
     case 'confirmyes': t.closest('.scrim.confirm').remove(); if (v) toast(v); if (confirmThen) showDialog(confirmThen.name, confirmThen.data); confirmThen = null; break;

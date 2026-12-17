@@ -32,7 +32,11 @@
     "prosemirror-schema-list": "./vendor/prosemirror-schema-list/dist/index.d.ts",
     "orderedmap": "./vendor/orderedmap/dist/index.d.ts",
     "rope-sequence": "./vendor/rope-sequence/dist/index.d.ts",
-    "w3c-keyname": "./vendor/w3c-keyname/index.d.ts"
+    "w3c-keyname": "./vendor/w3c-keyname/index.d.ts",
+    "@tanstack/table-core": "./vendor/tanstack-table/dist/index.d.ts",
+    "@tanstack/store": "./vendor/tanstack-store/dist/index.d.ts",
+    "@tanstack/virtual-core": "./vendor/tanstack-virtual/dist/esm/index.d.ts",
+    "@tanstack/table-core/store-reactivity-bindings": "./vendor/tanstack-table/dist/store-reactivity-bindings.d.ts"
   },
   "fmt": {
     "lineWidth": 100,

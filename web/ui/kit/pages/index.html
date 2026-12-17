@@ -7,7 +7,7 @@
          map by its hash (changed with the map: the page tests fail on the refusal otherwise),
          nothing from elsewhere. -->
     <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'sha256-dGw2Z13cpSkROWFZMjjGikX4y8aSNrPEBHk9CF37AJg='; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+      content="default-src 'self'; script-src 'self' 'sha256-kzw1TYrYmqKp30kiSLoeoFt67laIx9lZ+SBfXtvuGj0='; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
     <title>ui-kit</title>
     <link rel="stylesheet" href="../theme/tokens.css">
     <link rel="stylesheet" href="../theme/base.css">
@@ -33,7 +33,11 @@
         "prosemirror-schema-list": "../../vendor/prosemirror-schema-list/dist/index.js",
         "orderedmap": "../../vendor/orderedmap/dist/index.js",
         "rope-sequence": "../../vendor/rope-sequence/dist/index.js",
-        "w3c-keyname": "../../vendor/w3c-keyname/index.js"
+        "w3c-keyname": "../../vendor/w3c-keyname/index.js",
+        "@tanstack/store": "../../vendor/tanstack-store/dist/index.js",
+        "@tanstack/table-core": "../../vendor/tanstack-table/dist/index.js",
+        "@tanstack/table-core/store-reactivity-bindings": "../../vendor/tanstack-table/dist/store-reactivity-bindings.js",
+        "@tanstack/virtual-core": "../../vendor/tanstack-virtual/dist/esm/index.js"
       }
     }
     </script>

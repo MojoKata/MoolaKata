@@ -20,6 +20,10 @@ const VENDORED = new Set([
   'prosemirror-history',
   'prosemirror-inputrules',
   'prosemirror-schema-list',
+  // The data grid's (#680).
+  '@tanstack/table-core',
+  '@tanstack/table-core/store-reactivity-bindings',
+  '@tanstack/virtual-core',
 ]);
 
 /** Every .js file under a directory. @param {URL} dir @returns {URL[]} */
