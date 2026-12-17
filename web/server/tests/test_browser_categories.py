@@ -38,7 +38,7 @@ def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
     wait(page, 'table.categories td:has-text("Browser pets")', problems)
     got = cats(h)["Browser pets"]
     assert got["taxTag"] == "medical" and got["parentId"] is None and not got["shipped"]
-    row = page.locator('table.categories tr:has-text("Browser pets")')
+    row = page.locator('table.categories :is(tr, [role=row]):has-text("Browser pets")')
     assert "you" in row.inner_text()
     assert problems == []
     page.close()
@@ -137,14 +137,18 @@ def test_a_new_category_from_a_rows_list_opens_its_own_dialog(browser, household
         )
     )
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    picker = 'select[aria-label="Category of Browser florist"]'
-    page, problems = signed_in(browser, h, path, picker)
-    page.select_option(picker, "new-category")
+    row = '[role=row]:has-text("Browser florist")'
+    page, problems = signed_in(browser, h, path, row)
+    # The row's category changed in its cell (S12.20.13), made there with New category….
+    page.locator(row).locator("[role=gridcell]", has_text="Uncategorised").dblclick()
+    page.get_by_label("Category of Browser florist").select_option("new-category")
     wait(page, ".dialog #f-name", problems)
     page.fill(".dialog #f-name", "Browser flowers")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    wait(page, ".toast:has-text('categorised')", problems)
+    wait(page, f'{row} .pill:has-text("Browser flowers")', problems)
+    page.get_by_role("button", name="Save", exact=True).click()
+    wait(page, ".toast:has-text('Saved')", problems)
     assert (
         h.c.get(f"/ui/api/transactions/{t['id']}").json()["categoryId"]
         == cats(h)["Browser flowers"]["id"]

@@ -55,6 +55,7 @@ from .conventions import (
     Page,
     Paging,
     Quantity,
+    held,
     if_match,
     out_of_date,
     stale,
@@ -161,8 +162,41 @@ class TxnOut(Model):
     version: int
 
 
+class TxnResult(Model):
+    """A list of transactions as read (S12.20.10): its filters, as the list took them, the
+    cursor its first block gave, and the rows unticked since the header's box ticked them
+    all."""
+
+    account: list[str] = Field(default_factory=list)
+    category: str | None = None
+    from_: dt.date | None = Field(None, alias="from")
+    to: dt.date | None = None
+    min: str | None = None
+    max: str | None = None
+    payee: str | None = None
+    tag: str | None = None
+    cursorToken: str = Field(..., max_length=64)
+    unticked: list[str] = Field(default_factory=list)
+
+    def filters(self) -> TxnFilters:
+        return TxnFilters(
+            account=self.account,
+            category=self.category,
+            start=self.from_,
+            end=self.to,
+            min_amount=self.min,
+            max_amount=self.max,
+            payee=self.payee,
+            tag=self.tag,
+        )
+
+
 class Categorise(Model):
-    ids: list[str]
+    """The rows ticked one by one (`ids`), or every row of a result but those unticked
+    (`result`): one of the two."""
+
+    ids: list[str] = Field(default_factory=list)
+    result: TxnResult | None = None
     categoryId: str | None
 
 
@@ -1085,7 +1119,10 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
 
 @router.post("/transactions/categorise", response_model=Done)
 def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
-    """Bulk categorise (S12.2.3): Activity says how many, never which amounts."""
+    """Bulk categorise (S12.2.3): the rows ticked, or every row of a result but those unticked
+    (S12.20.10), of those the caller may change; Activity says how many, never which amounts."""
+    if body.result is not None and body.ids:
+        raise refuse("ids", "ids-or-result", "The rows ticked, or a result: not both.", 400)
     if len(body.ids) > 1000:
         raise refuse("ids", "too-many", "At most 1,000 at a time.")
     srv = server(request)
@@ -1094,15 +1131,19 @@ def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
             cat = s.get(Category, body.categoryId)
             if cat is None or cat.deleted:
                 raise refuse("categoryId", "category-unknown", "Choose a category.")
-        per_account: dict[str, int] = {}
-        for t in s.scalars(
-            ordered(
-                select(Transaction).where(
-                    Transaction.id.in_(body.ids), Transaction.deleted == false()
-                ),
-                "oldest first",
+        if body.result is not None:
+            # Every row the result held that the caller may change, but those unticked.
+            r = body.result
+            writable = {a.id: p for a, p in access.accounts(s, c.id) if p.writable}
+            q = held(r.filters().query(s, c, writable), r.cursorToken)
+            if r.unticked:
+                q = q.where(Transaction.id.not_in(r.unticked))
+        else:
+            q = select(Transaction).where(
+                Transaction.id.in_(body.ids), Transaction.deleted == false()
             )
-        ):
+        per_account: dict[str, int] = {}
+        for t in s.scalars(ordered(q, "oldest first")):
             a, _ = access.account(s, c.id, t.accountId, "write")
             if t.categoryId != body.categoryId:
                 t.categoryId = body.categoryId

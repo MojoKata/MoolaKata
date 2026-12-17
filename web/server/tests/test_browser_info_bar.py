@@ -33,7 +33,9 @@ def item_dialog(browser, h, account: str, name: str):
     it = made(make(h.c, "Item", accountId=coll["id"], name=name, acquiredOn="2020-01-01",
                    costBasis="100"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, f'tr:has-text("{name}") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, f':is(tr, [role=row]):has-text("{name}") .row-tool'
+    )
     opened(page, problems, name)
     return page, problems, it
 
@@ -185,8 +187,10 @@ def test_a_transactions_dialog_has_the_bar_too(browser, household):
     """Every draft dialog draws it, not only the item's."""
     h = household
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Grand Hotel") .row-tool')
-    page.click('tr:has-text("Grand Hotel") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "Two nights")
     refusing(page, whole(READ_ONLY))

@@ -50,9 +50,17 @@ Amounts at most this size.
 
 Your own tags; others who share the account don't see them.
 
-## Categorise as
+## Categorise
 
-Select rows with their boxes, choose a category, and **Categorise** them together.
+Tick rows with their boxes (the box in the header ticks every row of the list, those not shown
+yet too), then **Categorise…** and choose the category. One row's category changes in its cell:
+Enter, F2 or a double click opens the list; **Save** keeps what you changed, **Discard** puts it
+back.
+
+## Receipt
+
+A clip where receipts are attached; its tooltip counts them. On a row you may change, the dim
+clip uploads a file and attaches it.
 
 ## Out of date
 

@@ -43,14 +43,15 @@ import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.
 /**
  * A column as its caller describes it: a leaf, or a group of them (`columns`). `cell` draws a
  * row's value; `value` gives what spans compare; `edit`, when the column can be edited, draws the
- * editor and keeps or drops what was typed (Enter or leaving the cell keeps, Escape drops), and
- * `error` says why a row's value was refused.
+ * editor and keeps or drops what was typed (Enter or leaving the cell keeps, Escape drops),
+ * `can` says whether a row's cell may be (a row shared to read: not), and `error` says why a
+ * row's value was refused.
  * @template R
  * @typedef {{ id: string, header: string, width?: number, min?: number, grow?: boolean,
  *   num?: boolean, sortable?: boolean, cell?: (row: R) => any, value?: (row: R) => any,
  *   spanRows?: boolean, spanColumns?: (row: R) => number, columns?: Column<R>[],
  *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
- *     error?: (row: R) => string | null },
+ *     can?: (row: R) => boolean, error?: (row: R) => string | null },
  *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[] }} Column
  */
 /** @typedef {import('./arrange.js').Tool} Tool */
@@ -391,6 +392,16 @@ export function Grid(p) {
   };
   /** A row of the source's: not the header (-1), nor a row frozen above (-2…) or at the foot. */
   const isData = (/** @type {number} */ r) => r >= 0 && r < source.count;
+  /**
+   * Whether row `i`'s cell of column `c` may be changed in place: the column edits, the row is
+   * a row of the caller's and has come, and the column's `can` lets it.
+   * @param {Column<R> | undefined} c @param {number} i
+   */
+  const editable = (c, i) => {
+    if (!c?.edit || keyOf(i) === null) return false;
+    const r = source.row(i);
+    return r !== undefined && (c.edit.can?.(r) ?? true);
+  };
   const keyOf = (/** @type {number} */ i) => {
     // A group's header row is no row of the caller's: never ticked, opened or edited.
     if (source.isGroup?.(i)) return null;
@@ -498,7 +509,7 @@ export function Grid(p) {
     const from = editingRef.current;
     if (!from) return;
     const can = (/** @type {number} */ r, /** @type {number} */ ci) =>
-      !!byId.get(shown[ci]?.id)?.edit && keyOf(r) !== null;
+      editable(byId.get(shown[ci]?.id), r);
     const to = nextEditable(from, by, { rows: source.count, cols: shown.length }, can);
     if (!to) return endEdit(true);
     const c = byId.get(shown[from.col]?.id), r = source.row(from.row);
@@ -690,7 +701,7 @@ export function Grid(p) {
       return;
     }
     const c = byId.get(col?.id);
-    if (c?.edit && !readonly && keyOf(at.row) !== null) {
+    if (!readonly && editable(c, at.row)) {
       handled();
       editFocus.current = true;
       setEditing({ ...at });
@@ -974,7 +985,8 @@ export function Grid(p) {
                   source.retry?.()}>Try Again</button></div>
             </div>
           `
-          : !source.count && source.rows
+          // Empty: a list held whole, or one read in blocks whose first answer had no rows.
+          : !source.count && (source.rows || source.opened)
           ? html`
             <div class="grid-row grid-status" role="row">
               <div role="gridcell"
@@ -1072,6 +1084,9 @@ export function Grid(p) {
                     ? String(isTicked(selection, k))
                     : undefined}
                   aria-invalid=${err ? 'true' : undefined} data-tip=${err ?? undefined}
+                  aria-readonly=${c?.edit && r !== undefined && !editable(c, it.index)
+                    ? 'true'
+                    : undefined}
                   onMouseDown=${tcell ? tcell.getSelectionStartHandler() : undefined}
                   onMouseEnter=${tcell ? tcell.getSelectionExtendHandler() : undefined}
                   onClick=${() => {
@@ -1081,7 +1096,7 @@ export function Grid(p) {
                     go({ row: it.index, col: ci });
                   }}
                   onDblClick=${() =>
-                    c?.edit && !readonly && r !== undefined &&
+                    !readonly && editable(c, it.index) &&
                     ((editFocus.current = true), setEditing({ row: it.index, col: ci }))}
                   onFocusOut=${ed
                     ? (/** @type {FocusEvent} */ e) => {

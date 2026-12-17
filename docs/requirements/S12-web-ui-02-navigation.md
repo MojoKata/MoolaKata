@@ -25,6 +25,15 @@
       1. *Transactions* (`/ui/transactions`): every account's transactions together, filtered
          by account, category, date, amount, payee and tag, with bulk categorise, split,
          attach receipt, and **Import**; `?category=<id>` opens it filtered to a category. The
+         list is a data grid (S12.20): Date, Payee, Category, Account, Receipt, Amount, and each
+         row's ✎ (👁 on a row read through a share) at its end; sorted by Date, Payee or Amount.
+         Rows ticked, every row of the list included (S12.20.10), are categorised together by
+         **Categorise…**, the count ticked beside it. A row's category changes in its cell
+         (S12.20.13): a split, a trade or a transfer has none to change. The Receipt column
+         shows a clip where receipts are attached, the count its tooltip, and on a row the
+         person may change, a dim clip that uploads one and attaches it; attaching one to the
+         rows ticked is [#924](https://github.com/MojoKata/MoolaKata/issues/924). An account's
+         *Transactions* tab is the same grid without the Account column. The
          amount's **At least** and **At most** bound its size, whichever way the money went:
          each is an amount, zero or more, *any* while blank, and *At most* under *At least* is
          marked (S12.18.3) and leaves the list as it was. A

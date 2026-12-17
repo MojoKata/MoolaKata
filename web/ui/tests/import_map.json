@@ -4,6 +4,10 @@
     "@preact/signals-core": "../vendor/signals-core/dist/signals-core.mjs",
     "preact": "../vendor/preact/dist/preact.mjs",
     "preact/hooks": "../vendor/preact/hooks/dist/hooks.mjs",
-    "htm": "../vendor/htm/dist/htm.mjs"
+    "htm": "../vendor/htm/dist/htm.mjs",
+    "@tanstack/store": "../vendor/tanstack-store/dist/index.js",
+    "@tanstack/table-core": "../vendor/tanstack-table/dist/index.js",
+    "@tanstack/table-core/store-reactivity-bindings": "../vendor/tanstack-table/dist/store-reactivity-bindings.js",
+    "@tanstack/virtual-core": "../vendor/tanstack-virtual/dist/esm/index.js"
   }
 }

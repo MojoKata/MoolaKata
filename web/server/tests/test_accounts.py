@@ -170,6 +170,53 @@ def test_a_transactions_result_holds_still_while_read_and_says_when_it_is_out_of
     assert r.status_code == 400 and r.json()["code"] == "cursor-invalid"
 
 
+def test_every_row_of_a_result_is_categorised_but_those_unticked(server):
+    """S12.20.10: the header's box ticks every row of the list, the rows not fetched included;
+    categorised, the change goes to the rows the result held that the caller may change, but
+    those unticked: not to a row that arrived since, nor one its filters leave out."""
+    from test_sharing import share
+
+    jane = make_user(server, "jane")
+    make_user(server, "john")
+    c = sign_in(server, "jane")
+    jc = sign_in(server, "john")
+    cats = {x["path"]: x["id"] for x in c.get("/ui/api/categories").json()["items"]}
+    groceries = cats["Food › Groceries"]
+    mine = new_account(c)
+    for i in range(1, 6):
+        add(c, mine["id"], f"-{i}.00", f"2026-09-0{i}", payee=f"Shop {i}")
+    add(c, mine["id"], "-9.00", "2026-09-06", payee="Fuel")
+    # John's account, shared with Jane to read: in her list, never hers to change.
+    theirs = new_account(jc, name="His", mask="7777")
+    add(jc, theirs["id"], "-8.00", "2026-09-07", payee="Shop 6")
+    share(jc, "account", theirs["id"], users={jane.id: "read"})
+    first = c.get("/ui/api/transactions", params={"payee": "shop", "limit": 3}).json()
+    token = first["cursorToken"]
+    # Newest first: John's Shop 6, then Jane's Shop 5, unticked.
+    assert [t["payee"] for t in first["items"][:2]] == ["Shop 6", "Shop 5"]
+    unticked = first["items"][1]["id"]
+    add(c, mine["id"], "-7.00", "2026-09-08", payee="Shop arrived")
+    result = {"payee": "shop", "cursorToken": token, "unticked": [unticked]}
+    r = c.post("/ui/api/transactions/categorise", json={"result": result, "categoryId": groceries})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"changed": 4}
+    got = {t["payee"]: t["categoryId"] for t in c.get("/ui/api/transactions").json()["items"]}
+    assert got["Shop 5"] is None  # unticked: the newest of the result
+    assert [got[f"Shop {i}"] for i in range(1, 5)] == [groceries] * 4
+    assert got["Fuel"] is None and got["Shop arrived"] is None
+    # The rows ticked, or a result: never both.
+    r = c.post(
+        "/ui/api/transactions/categorise",
+        json={"ids": [unticked], "result": result, "categoryId": groceries},
+    )
+    assert r.status_code == 400 and r.json()["code"] == "ids-or-result"
+    bad = {**result, "cursorToken": "nope"}
+    r = c.post("/ui/api/transactions/categorise", json={"result": bad, "categoryId": groceries})
+    assert r.status_code == 400 and r.json()["code"] == "cursor-invalid"
+    # John's row, in Jane's result, stayed as it was.
+    assert jc.get("/ui/api/transactions").json()["items"][0]["categoryId"] is None
+
+
 def test_splits_tags_and_bulk_categorise(server):
     make_user(server, "jane")
     c = sign_in(server, "jane")

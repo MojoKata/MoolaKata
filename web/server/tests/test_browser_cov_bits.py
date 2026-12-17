@@ -142,9 +142,9 @@ def test_a_tag_typed_and_taken_off_before_the_save_is_not_made(browser, househol
     a = made(make(h.c, "Acct", name="Cov tagged", type="checking"))
     made(make(h.c, "Txn", accountId=a["id"], date=f"{months_back(1)}-04", amount="-4.00",
               payee="Cov tag cafe"))  # fmt: skip
-    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/transactions",
-                               'tr:has-text("Cov tag cafe") .row-tool')  # fmt: skip
-    page.click('tr:has-text("Cov tag cafe") .row-tool')
+    tool = ':is(tr, [role=row]):has-text("Cov tag cafe") .row-tool'
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/transactions", tool)
+    page.click(':is(tr, [role=row]):has-text("Cov tag cafe") .row-tool')
     wait(page, "#f-tags", problems)
     page.fill("#f-tags", "cov kept, cov dropped,")
     page.locator('.dialog [aria-label="Remove cov dropped"]').click()

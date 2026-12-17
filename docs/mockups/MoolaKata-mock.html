@@ -2048,7 +2048,10 @@ SCREENS.transactions = (param) => param === 'rules' ? txTabs('Rules') + rulesTab
     <button class="btn" data-act="dlg" data-v="import">${icon('upload')} Import</button><button class="btn primary" data-act="dlg" data-v="newTx">${icon('plus')} Add</button></div>
   <details class="mt" style="margin-bottom:12px"${state.txFilters ? ' open' : ''}><summary class="small">More filters</summary><div class="row mt">${field('From', inp('', '', 'date'))}${field('To', inp('', '', 'date'))}${field('At least', inp('', 'any', 'money'))}${field('At most', inp(state.txFilters === 'below' ? '4' : '', 'any', 'money').replace('class="in num"', state.txFilters === 'below' ? 'class="in num bad" title="Below At least." aria-description="Below At least."' : 'class="in num"'))}${field('Tags', tagBox([], 'any', { one: true }))}</div><button type="button" class="btn sm">Clear the Filters</button></details>
   <div class="toolbar">${statePill('3 uncategorised', 'Tick rows to categorise them together, or make a rule from one.', 'warn')}<span class="spacer"></span>${txBar('tx')}${gridNew('tx', state.newItems)}</div>
-  ${(() => { const f = state.filters.tx || 'All', all = f === 'All'; const rows = [...(state.arrived ? NEW_TX : []), ...TX].filter((t) => all || (f === 'Uncategorised' && !t.cat && !t.trade) || (f === 'Tax-tagged' && t.tax) || (f === 'With receipt' && t.rc)); return txTable(rows, { key: 'tx', total: all ? 2624 + (state.arrived ? 3 : 0) : rows.length, loading: all ? 5 : 0, h: 'calc(100vh - 340px)' }); })()}`;
+  ${(() => { const f = state.filters.tx || 'All', all = f === 'All'; const rows = [...(state.arrived ? NEW_TX : []), ...TX].filter((t) => all || (f === 'Uncategorised' && !t.cat && !t.trade) || (f === 'Tax-tagged' && t.tax) || (f === 'With receipt' && t.rc))
+    // A category changed in its cell is the grid's draft until Save (S12.20.13).
+    .map((t) => (state.txCatChanged && t.payee === 'Shell' ? { ...t, cat: 'Transport › Parking' } : t));
+    return txTable(rows, { key: 'tx', total: all ? 2624 + (state.arrived ? 3 : 0) : rows.length, loading: all ? 5 : 0, h: state.txCatChanged ? 'calc(100vh - 392px)' : 'calc(100vh - 340px)' }) + (state.txCatChanged ? `<div class="toolbar mt"><span class="spacer"></span><a class="btn" href="${mockHref('transactions', { on: flagsOn().filter((k) => k !== 'cat-changed').join(',') })}">Discard</a><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>` : ''); })()}`;
 
 SCREENS.portfolios = (id) => {
   if (id) return portfolioPage(id);
@@ -4140,6 +4143,7 @@ const GUIDES = {
     <h2 id="h-into-account">Into account</h2><p>The account the file belongs to.</p>
     <h2 id="h-format">Format</h2><p>OFX or QFX, a saved CSV mapping for this institution, or a new CSV mapping.</p>
     <h2>The list</h2><p>Every transaction that matches, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. The rows you are reading stay where they are: once transactions this list would show arrive, from an import or someone’s save, or some change meanwhile, the orange ↻ at the top says <i>Your search result is out of date</i>; press it to read the list afresh, from its top. A sort or a filter starts a new list from its top.</p>
+    <h2>Changing a category</h2><p>Tick rows, then <b>Categorise…</b> to give them all one category; the box in the header ticks every row of the list, those not shown yet too. One row’s category changes in its cell: Enter, F2 or a double click opens the list of categories; <b>Save</b> under the list keeps every change you made, <b>Discard</b> puts them back. A split, a trade or a transfer has no category to change there.</p>
     <h2>Ticking</h2><p>Tick transactions to categorise them together or attach a receipt to them all; the count ticked shows beside those actions, which are off until one is. Shift with a click ticks the rows from the last one ticked. The box in the header ticks every transaction of the list, those not shown yet included.</p>
     ${gridGuide({ tick: true })}`,
   portfolios: `<h1>Portfolios</h1><p>Named groups of accounts, charted as one: value against a benchmark, returns, and holdings.</p><div class="shot">screenshot · portfolio</div>
@@ -5171,6 +5175,7 @@ const MOCK_STATES = [
   ['tour', 'Tour: Find uses of Pet › Dog', 'Budgets', () => !!state.tour, (v) => { state.tour = v ? 'uses' : null; }],
   ['tour-done', 'Tour: every use you can see cleared', 'Budgets', () => !!state.tourDone, (v) => { state.tourDone = v; if (v) state.tour = 'uses'; }],
   ['below', 'Transactions: At most under At least', 'Transactions', () => state.txFilters === 'below', (v) => { state.txFilters = v ? 'below' : null; }],
+  ['cat-changed', 'Transactions: a category changed in its cell (Save, Discard)', 'Transactions', () => !!state.txCatChanged, (v) => { state.txCatChanged = v; }],
   ['unlocked', 'Linked data unlocked', 'Linked Households', () => !state.locked, (v) => { state.locked = !v; }],
   ['spouse', 'A marriage waiting to be confirmed', 'Profile', () => !!state.spouseWaiting, (v) => { state.spouseWaiting = v; }],
   ['zone-changed', 'The time zone changed: Since when?', 'Profile', () => !!state.zoneChanged, (v) => { state.zoneChanged = v; }],

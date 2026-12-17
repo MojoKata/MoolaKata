@@ -1,13 +1,15 @@
-"""The transaction table driven in headless Chromium (requirements S12.2.3): rows selected and
-unselected, categorised together into one made there with New category… or into none, the
-selection cleared; a row's own New category… left, its choice as it was; a transaction gone
-from the chain kept, or the refusal said."""
+"""The transactions' grid driven in headless Chromium (requirements S12.2.3, S12.20): rows ticked
+and unticked, every row of the list too, categorised together into one made there with New
+category… or into none; a row's category changed in its cell, kept by Save or put back by
+Discard, a New category… left keeping its choice; a receipt attached from its row; a
+transaction gone from the chain kept, or the refusal said."""
 
 import json
 
 import pytest
 from browser import made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import make
+from test_receipts import png
 
 from moolakata.dev.waits import until
 
@@ -35,64 +37,118 @@ def rows_of(h, a) -> dict[str, dict]:
     return {t["payee"]: t for t in got}
 
 
-def test_rows_are_categorised_together_into_a_new_category_or_none(browser, household, table):
+ROW = '[role="grid"] [role="row"]:has-text("{}")'
+
+
+def tick(page, payee: str) -> None:
+    page.locator(ROW.format(payee)).locator(".grid-tick").click()
+
+
+def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
+    browser, household, table
+):
     h = household
     a, path = table
-    page, problems = signed_in(browser, h, path, 'input[aria-label="Select Cov baker"]')
-    page.check('input[aria-label="Select Cov baker"]')
-    page.check('input[aria-label="Select Cov butcher"]')
-    page.uncheck('input[aria-label="Select Cov butcher"]')
-    bar = page.get_by_role("region", name="Selected transactions")
-    assert "1 selected" in bar.inner_text()
-    page.check('input[aria-label="Select Cov butcher"]')
+    page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
+    categorise = page.get_by_role("button", name="Categorise…")
+    expect_off = "Tick the transactions to categorise first"
+    assert categorise.get_attribute("aria-disabled") == "true"
+    assert categorise.get_attribute("data-tip") == expect_off
+    tick(page, "Cov baker")
+    tick(page, "Cov butcher")
+    tick(page, "Cov butcher")
+    wait(page, '[role="status"]:has-text("1 ticked")', problems)
+    tick(page, "Cov butcher")
+    wait(page, '[role="status"]:has-text("2 ticked")', problems)
+    categorise.click()
+    wait(page, f"{TOP} #f-category", problems)
     # New category… left: the choice is as it was.
-    page.select_option("#f-categorise-as", "new-category")
-    wait(page, f"{TOP} #f-name", problems)
+    page.select_option(f"{TOP} #f-category", "new-category")
+    wait(page, f"{TOP} #d1-f-name", problems)  # over a dialog: its ids carry the layer's
     press_in_dialog(page, "Escape")
-    until(page, "document.querySelectorAll('.dialog').length === 0")
-    until(page, "document.querySelector('#f-categorise-as').value === ''")
+    until(page, "document.querySelectorAll('.dialog').length === 1")
+    until(page, "document.querySelector('#f-category').value === ''")
     # Made there, it is chosen, and both go into it.
-    page.select_option("#f-categorise-as", "new-category")
-    wait(page, f"{TOP} #f-name", problems)
-    page.fill(f"{TOP} #f-name", "Cov bulk bakery")
+    page.select_option(f"{TOP} #f-category", "new-category")
+    wait(page, f"{TOP} #d1-f-name", problems)
+    page.fill(f"{TOP} #d1-f-name", "Cov bulk bakery")
     page.click(f"{TOP} footer button.primary")
-    until(page, "document.querySelectorAll('.dialog').length === 0")
+    until(page, "document.querySelectorAll('.dialog').length === 1")
     cat = next(
         c for c in h.c.get("/ui/api/categories").json()["items"] if c["name"] == "Cov bulk bakery"
     )
-    until(page, f"document.querySelector('#f-categorise-as').value === {cat['id']!r}")
-    bar.get_by_role("button", name="Categorise").click()
+    until(page, f"document.querySelector('#f-category').value === {cat['id']!r}")
+    page.get_by_role("button", name="Categorise", exact=True).click()
     page.locator(".toast", has_text="2 transactions categorised").wait_for()
     assert {t["categoryId"] for t in rows_of(h, a).values()} == {cat["id"]}
-    # Cleared, the selection goes; one put into none is uncategorised.
-    page.check('input[aria-label="Select Cov baker"]')
-    bar.get_by_role("button", name="Clear").click()
-    wait(page, '[aria-label="Selected transactions"]', problems, state="detached")
-    page.check('input[aria-label="Select Cov baker"]')
-    page.select_option("#f-categorise-as", "")
-    bar.get_by_role("button", name="Categorise").click()
+    # Every row of the list, the header's box, all but one unticked: into none.
+    wait(page, ROW.format("Cov baker"), problems)
+    page.locator('[role="grid"] .grid-head .grid-tick').click()
+    wait(page, '[role="status"]:has-text("2 ticked")', problems)
+    tick(page, "Cov butcher")
+    wait(page, '[role="status"]:has-text("1 ticked")', problems)
+    categorise.click()
+    wait(page, f"{TOP} #f-category", problems)
+    page.select_option(f"{TOP} #f-category", "")
+    page.get_by_role("button", name="Categorise", exact=True).click()
     page.locator(".toast", has_text="1 transaction categorised").wait_for()
-    assert rows_of(h, a)["Cov baker"]["categoryId"] is None
+    got = rows_of(h, a)
+    assert got["Cov baker"]["categoryId"] is None and got["Cov butcher"]["categoryId"] == cat["id"]
     assert problems == []
     page.close()
 
 
-def test_a_rows_new_category_left_keeps_its_choice(browser, household, table):
+def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, household, table):
+    """S12.20.13: at rest a pill; Enter, F2 or a double click opens the list of categories in
+    the cell; what was chosen is the grid's draft until Save, and Discard puts it back."""
     h = household
     a, path = table
-    picker = 'select[aria-label="Category of Cov baker"]'
-    page, problems = signed_in(browser, h, path, picker)
-    page.select_option(picker, "new-category")
+    page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
+    row = page.locator(ROW.format("Cov baker"))
+    assert row.locator("select").count() == 0  # no field until the cell is changed
+    category = row.locator('[role="gridcell"]', has_text="Uncategorised")
+    category.dblclick()
+    picker = page.get_by_label("Category of Cov baker")
+    picker.wait_for()
+    # New category… left: the cell is as it was.
+    picker.select_option("new-category")
     wait(page, ".dialog #f-name", problems)
     press_in_dialog(page, "Escape")
     until(page, "document.querySelectorAll('.dialog').length === 0")
-    until(page, f"document.querySelector({picker!r}).value === ''")
-    assert rows_of(h, a)["Cov baker"]["categoryId"] is None
-    # A category chosen there is the row's at once.
+    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorised")', problems)
     business = h.cats["Business"]
-    page.select_option(picker, business)
-    page.locator(".toast", has_text="1 transaction categorised").wait_for()
+    category.dblclick()
+    picker.select_option(business)
+    page.keyboard.press("Enter")
+    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Business")', problems)
+    assert rows_of(h, a)["Cov baker"]["categoryId"] is None  # the draft's until Save
+    page.get_by_role("button", name="Discard").click()
+    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorised")', problems)
+    category.click()
+    page.keyboard.press("F2")
+    page.get_by_label("Category of Cov baker").select_option(business)
+    page.keyboard.press("Enter")
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.locator(".toast", has_text="Saved").wait_for()
     assert rows_of(h, a)["Cov baker"]["categoryId"] == business
+    assert problems == []
+    page.close()
+
+
+def test_a_receipt_is_attached_from_its_row(browser, household, table):
+    """S9.3: a row's dim clip uploads a file and attaches it; the row then shows its clip,
+    the count its tooltip."""
+    h = household
+    a, path = table
+    page, problems = signed_in(browser, h, path, ROW.format("Cov butcher"))
+    clip = page.get_by_role("button", name="Attach a receipt to Cov butcher")
+    with page.expect_file_chooser() as chooser:
+        clip.click()
+    chooser.value.set_files(
+        {"name": "butcher.png", "mimeType": "image/png", "buffer": png((4, 5, 6))}
+    )
+    wait(page, f'{ROW.format("Cov butcher")} [role="img"][aria-label="1 receipt"]', problems)
+    assert rows_of(h, a)["Cov butcher"]["receipts"] == 1
     assert problems == []
     page.close()
 
@@ -121,8 +177,8 @@ def test_a_transaction_gone_from_the_chain_is_kept_or_the_refusal_said(browser, 
         ),
     )
     page.goto(h.base + path)
-    wait(page, 'tr:has-text("Cov baker") .pill:has-text("gone")', problems)
-    keep = page.locator('tr:has-text("Cov baker") button', has_text="Keep It")
+    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("gone")', problems)
+    keep = page.get_by_role("button", name="Keep Cov baker")
     keep.click()
     page.locator(".toast", has_text="Something broke.").wait_for()
     keep.click()

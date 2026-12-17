@@ -7,7 +7,8 @@
  * What a grid reads its rows through.
  * @template R
  * @typedef {{ count: number, row: (i: number) => R | undefined, want: (from: number, to: number) => void,
- *   listen: (f: () => void) => () => void, rows?: R[], failed?: unknown, retry?: () => void,
+ *   listen: (f: () => void) => () => void, rows?: R[], opened?: boolean, failed?: unknown,
+ *   retry?: () => void,
  *   groupAt?: (i: number) => Group | null, isGroup?: (i: number) => boolean }} RowSource
  */
 

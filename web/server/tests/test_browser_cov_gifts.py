@@ -146,7 +146,7 @@ def test_a_new_plan_for_a_holiday_is_made_with_its_budget_and_listed_on_plans(br
     )
     assert plan["givers"] == [me(h.c)] and float(plan["budget"]) == 50
     assert [(b["year"], b["personId"]) for b in plan["budgets"]] == [(TODAY.year, None)]
-    row = 'main tr:has-text("Valentine\'s Day: Ned Gifts")'
+    row = 'main :is(tr, [role=row]):has-text("Valentine\'s Day: Ned Gifts")'
     wait(page, row, problems)
     assert "of $50" in page.locator(row).inner_text()
     assert problems == []
@@ -451,7 +451,7 @@ def test_a_persons_page_shows_their_plans_ideas_and_what_was_given(browser, hous
     expect(plans).to_contain_text("Dog day: Max Gifts and Mia Gifts")
     ideas = page.locator('main .card:has(h3:text-is("Ideas"))')
     expect(ideas.locator(".list-item", has_text="Telescope")).to_contain_text("Direct")
-    given = page.locator('main tr:has-text("Scarf")')
+    given = page.locator('main :is(tr, [role=row]):has-text("Scarf")')
     assert re.sub(r"\s+", " ", given.inner_text()).startswith(
         f"{TODAY.year - 1} Scarf Direct · Birthday Given"
     )
@@ -481,9 +481,11 @@ def test_a_gift_put_into_a_plan_says_who_sees_it_and_only_its_maker_takes_it_out
     c = their_client(h, "niag")
     made(make(c, "Gift", description="Flute", planId=plan["id"], people=[oli]))
     c.close()
-    page, problems = signed_in(browser, h, "/ui/gifts/gifts", 'main tr:has-text("Flute")')
+    page, problems = signed_in(
+        browser, h, "/ui/gifts/gifts", 'main :is(tr, [role=row]):has-text("Flute")'
+    )
     # Not its maker: the plan field is off, saying who takes it out.
-    page.locator('main tr:has-text("Flute") .row-tool').click()
+    page.locator('main :is(tr, [role=row]):has-text("Flute") .row-tool').click()
     wait(page, f"{SAVE}:enabled", problems)
     locked = page.locator(f"{DIALOG} #f-plan")
     assert locked.get_attribute("aria-disabled") == "true"
@@ -493,7 +495,7 @@ def test_a_gift_put_into_a_plan_says_who_sees_it_and_only_its_maker_takes_it_out
     press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
     # A direct gift of the admin's, put into the plan: its givers will see it.
-    page.locator('main tr:has-text("Drum") .row-tool').click()
+    page.locator('main :is(tr, [role=row]):has-text("Drum") .row-tool').click()
     wait(page, f"{SAVE}:enabled", problems)
     assert page.locator(f"{DIALOG} .field:has(#f-plan) .hint").count() == 0
     page.select_option(f"{DIALOG} #f-plan", plan["id"])
@@ -506,7 +508,7 @@ def test_a_gift_put_into_a_plan_says_who_sees_it_and_only_its_maker_takes_it_out
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Gift saved")', problems)
     assert gift_named(h.c, "Drum")["planId"] == plan["id"]
-    wait(page, f'main tr:has-text("Drum") a:text-is("{plan["title"]}")', problems)
+    wait(page, f'main :is(tr, [role=row]):has-text("Drum") a:text-is("{plan["title"]}")', problems)
     assert problems == []
     page.close()
 
@@ -546,7 +548,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
               amount="-12.00"))  # fmt: skip
     made(make(h.c, "Gift", description="Train set", people=[max_plan["personId"]],
               status="idea"))  # fmt: skip
-    row = 'main tr:has-text("Train set")'
+    row = 'main :is(tr, [role=row]):has-text("Train set")'
     page, problems = signed_in(browser, h, "/ui/gifts/gifts", row)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{SAVE}:enabled", problems)
@@ -607,7 +609,7 @@ def test_a_gift_paid_long_ago_keeps_its_purchase_among_the_choices(browser, hous
     made(make(h.c, "Gift", description="Rocking horse", people=[max_plan["personId"]],
               status="bought", occasionYear=TODAY.year, cost="80",
               transactionId=old["id"]))  # fmt: skip
-    row = 'main tr:has-text("Rocking horse")'
+    row = 'main :is(tr, [role=row]):has-text("Rocking horse")'
     page, problems = signed_in(browser, h, "/ui/gifts/gifts", row)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{SAVE}:enabled", problems)
@@ -628,7 +630,7 @@ def test_a_received_gifts_other_receiver_reads_it_and_ticks_the_thank_you(browse
     made(make(h.c, "Gift", description="Jam", people=[tia["id"]], status="received",
               occasion="holiday:christmas", occasionYear=TODAY.year - 1,
               receivers=[me(h.c), uma["id"]]))  # fmt: skip
-    row = 'main tr:has-text("Jam")'
+    row = 'main :is(tr, [role=row]):has-text("Jam")'
     page, problems = signed_in_as(browser, h, "umag", "/ui/gifts/gifts", row)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{SAVE}:enabled", problems)

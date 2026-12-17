@@ -1398,3 +1398,23 @@ def test_a_row_deleted_shows_the_reload_tool_once_a_block_read_after_it_is_shift
     )
     eventually(lambda: reload.count() == 1)
     expect(reload).to_be_visible()
+
+
+def test_a_cell_its_row_may_not_change_never_opens_and_tab_passes_it(page, kit):
+    """S12.20.13: G9's fifth row is reconciled: its Amount stays as it is, said to a screen
+    reader, and Tab from the cell before goes on to the next that can change."""
+    open_page(page, kit, "grid")
+    grid(page, "edit").scroll_into_view_if_needed()
+    amount = cell(page, "edit", 4, 4)
+    expect(amount).to_have_attribute("aria-readonly", "true")
+    expect(cell(page, "edit", 3, 4)).not_to_have_attribute("aria-readonly", "true")
+    amount.dblclick()
+    amount.click()
+    page.keyboard.press("Enter")
+    page.keyboard.press("F2")
+    expect(grid(page, "edit").locator("input")).to_have_count(0)
+    expect(amount).to_be_focused()
+    # Tags, the cell before it, opened; Tab keeps it and goes past Amount to Shares.
+    cell(page, "edit", 4, 3).dblclick()
+    page.keyboard.press("Tab")
+    expect(page.get_by_label(f"Shares of {cell(page, 'edit', 4, 1).inner_text()}")).to_be_focused()

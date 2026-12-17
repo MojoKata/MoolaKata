@@ -3720,6 +3720,7 @@
       },
       "Categorise": {
         "additionalProperties": false,
+        "description": "The rows ticked one by one (`ids`), or every row of a result but those unticked\n(`result`): one of the two.",
         "properties": {
           "categoryId": {
             "anyOf": [
@@ -3738,10 +3739,19 @@
             },
             "title": "Ids",
             "type": "array"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TxnResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "ids",
           "categoryId"
         ],
         "title": "Categorise",
@@ -20823,6 +20833,7 @@
               "id-invalid",
               "id-repeated",
               "id-taken",
+              "ids-or-result",
               "image-too-large",
               "improvement-fixed",
               "income-missing",
@@ -21414,6 +21425,7 @@
                   "id-invalid",
                   "id-repeated",
                   "id-taken",
+                  "ids-or-result",
                   "image-too-large",
                   "improvement-fixed",
                   "income-missing",
@@ -29296,6 +29308,115 @@
           "via": "accountId"
         },
         "x-entity": "Txn"
+      },
+      "TxnResult": {
+        "additionalProperties": false,
+        "description": "A list of transactions as read (S12.20.10): its filters, as the list took them, the\ncursor its first block gave, and the rows unticked since the header's box ticked them\nall.",
+        "properties": {
+          "account": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Account",
+            "type": "array"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "cursorToken": {
+            "maxLength": 64,
+            "title": "Cursortoken",
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "unticked": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unticked",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cursorToken"
+        ],
+        "title": "TxnResult",
+        "type": "object"
       },
       "TypedPriceRecord": {
         "additionalProperties": false,
@@ -43648,7 +43769,7 @@
     },
     "/ui/api/transactions/categorise": {
       "post": {
-        "description": "Bulk categorise (S12.2.3): Activity says how many, never which amounts.",
+        "description": "Bulk categorise (S12.2.3): the rows ticked, or every row of a result but those unticked\n(S12.20.10), of those the caller may change; Activity says how many, never which amounts.",
         "operationId": "categorise_ui_api_transactions_categorise_post",
         "requestBody": {
           "content": {

@@ -347,6 +347,13 @@ class Paging:
         return list(rows), total
 
 
+def held(q, token: str):
+    """The rows of `q` its result held at its first read, by the cursor that read gave (a
+    bulk action on every row ticked, S12.20.10)."""
+    model = _model_of(q)
+    return _within(q, model, _cursor(token, model))
+
+
 class OutOfDate(BaseModel):
     """Whether a result is out of date: a row its query keeps arrived after its first read."""
 

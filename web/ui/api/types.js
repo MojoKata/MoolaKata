@@ -639,8 +639,11 @@
  */
 
 /**
+ * The rows ticked one by one (`ids`), or every row of a result but those unticked
+ * (`result`): one of the two.
  * @typedef {Object} Categorise
- * @property {Array<string>} ids
+ * @property {Array<string>} [ids]
+ * @property {(TxnResult | null)} [result]
  * @property {(string | null)} categoryId
  */
 
@@ -3698,6 +3701,7 @@
  *   | "id-invalid"
  *   | "id-repeated"
  *   | "id-taken"
+ *   | "ids-or-result"
  *   | "image-too-large"
  *   | "improvement-fixed"
  *   | "income-missing"
@@ -4250,6 +4254,7 @@
  *       | "id-invalid"
  *       | "id-repeated"
  *       | "id-taken"
+ *       | "ids-or-result"
  *       | "image-too-large"
  *       | "improvement-fixed"
  *       | "income-missing"
@@ -5977,6 +5982,23 @@
  * @property {(string | null)} [expiry]
  * @property {(number | null)} [multiplier]
  * @property {(string | null)} [transferWithId]
+ */
+
+/**
+ * A list of transactions as read (S12.20.10): its filters, as the list took them, the
+ * cursor its first block gave, and the rows unticked since the header's box ticked them
+ * all.
+ * @typedef {Object} TxnResult
+ * @property {Array<string>} [account]
+ * @property {(string | null)} [category]
+ * @property {(string | null)} [from]
+ * @property {(string | null)} [to]
+ * @property {(string | null)} [min]
+ * @property {(string | null)} [max]
+ * @property {(string | null)} [payee]
+ * @property {(string | null)} [tag]
+ * @property {string} cursorToken
+ * @property {Array<string>} [unticked]
  */
 
 /**
