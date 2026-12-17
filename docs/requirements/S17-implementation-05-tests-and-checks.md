@@ -301,7 +301,12 @@
       module in `kit/` that imports from outside it fails; another fails on a demo drawn
       without its id listed (S17.3.10.4). The data grid's tests wait for a cell's place only
       once the grid has done drawing after a scroll, and pass with the browser's CPU slowed
-      (`MK_SLOW_CPU=6`), where keys come quicker than the drawing.
+      (`MK_SLOW_CPU=6`), where keys come quicker than the drawing. They also run in Firefox
+      and WebKit (S17.3.8), in Playwright's own Ubuntu image pinned in `web/pins`
+      (`web/dev.sh kit-engines`); a test that needs Chromium's own protocol (coverage, the
+      slowed CPU, the accessibility tree) runs in Chromium alone and says so. What a screen
+      reader is given is checked twice: the roles, names and states Playwright reads from the
+      page, in each engine, and the accessibility tree Chromium itself builds.
 
    Browser tests that need a page drive it with Playwright, setting the page's clock to the
    server's frozen one where a test freezes it. Whenever a test waits for the page, and before

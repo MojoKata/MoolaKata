@@ -24,12 +24,12 @@
        split by and from which runs; the number of parts is set in the workflow, and
        `web/dev.sh ci-times` flags a part past its budget or parts uneven; the static checks
        and the connector's tests counting in their parts' share, the longest first, each to
-       the part with the least so far, a module whose tests run one after another kept whole; the generated mockup, crawled in two parts side by side and joined as one crawl keeps its answers, then opened and kept as the run's artifact; the hand-written mockup's screens, opened and kept as the run's artifact too; the ui-kit's pages and tests, S17.5.13, kept with their screenshots as the run's artifact),
+       the part with the least so far, a module whose tests run one after another kept whole; the generated mockup, crawled in two parts side by side and joined as one crawl keeps its answers, then opened and kept as the run's artifact; the hand-written mockup's screens, opened and kept as the run's artifact too; the ui-kit's pages and tests, S17.5.13, kept with their screenshots as the run's artifact; beside it, the data grid's page in Firefox and WebKit, `web/dev.sh kit-engines`, its screenshots kept too),
        then the coverage of the test jobs together, from their measurements passed on as
        artifacts; the `check` job, the status the rulesets require, passes when every part
-       does. The ui-kit's job runs on a pull request only when it changes the kit (or the
+       does. The ui-kit's two jobs run on a pull request only when it changes the kit (or the
        workflow or the vendored libraries), as a first job works out from the files the pull
-       request changes, and on every push to `main`; the `check` job takes its being skipped
+       request changes, and on every push to `main`; the `check` job takes their being skipped
        as passing. The mutation preflight's job (`web/dev.sh mutate preflight`, S17.5.12) runs
        the same way: on a pull request only when it changes the server's tests, the mutation
        tools or what their tree is made from, and on every push to `main`. Each job fetches the commit before as well, for the coverage of the changed

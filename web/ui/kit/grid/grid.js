@@ -299,6 +299,9 @@ export function Grid(p) {
         observeElementOffset,
         measureElement,
         overscan: 8,
+        // A row measured in the next frame, not in the observer's own call: a row opening
+        // otherwise resizes what is being observed, a loop WebKit reports as an error.
+        useAnimationFrameWithResizeObserver: true,
         onChange: () => redraw(0),
       }),
     [],
@@ -349,7 +352,9 @@ export function Grid(p) {
     if (r.left < from) box.scrollLeft -= from - r.left;
     else if (r.right > to) box.scrollLeft += Math.min(r.right - to, r.left - from);
   };
-  useEffect(() => {
+  // Focus moves as the draw is put in (a layout effect): a plain effect waits for a paint, and a
+  // key pressed meanwhile would reach the cell the focus is leaving (WebKit shows it).
+  useLayoutEffect(() => {
     const to = focusNext.current;
     if (!to) return;
     const el = root.current?.querySelector(`[data-at="${uid}:${to.row}:${to.col}"]`);
@@ -365,7 +370,7 @@ export function Grid(p) {
   // later than the key that reached it). The cell is read from the ref: an earlier draw's
   // effect may run after Tab has moved the edit on.
   const editFocus = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const editing = editingRef.current;
     if (!editing || !editFocus.current) return;
     const el = root.current?.querySelector(`[data-at="${uid}:${editing.row}:${editing.col}"]`);
@@ -1036,6 +1041,7 @@ export function Grid(p) {
                 col.id === dragCol && 'dragging',
                 c?.num && 'num',
                 ed && 'editing',
+                tcell && !ed && 'ranges',
                 rows > 1 && 'spans',
                 sel && 'sel',
                 sel?.top && 'st',
@@ -1079,12 +1085,16 @@ export function Grid(p) {
                   ${col.id === TICK || col.id === DRAG ? own(col.id, it.index, r) : html`
                     ${col.id === firstData() && body && r !== undefined
                       ? html`
-                        <button type="button" class="grid-toggle" tabindex="-1"
-                          aria-expanded=${String(open)} aria-label=${open ? 'Close' : 'Open'}
+                        <span class="grid-toggle" aria-hidden="true"
+                          onMouseDown=${(/** @type {Event} */ e) => e.preventDefault()}
                           onClick=${(/** @type {Event} */ e) => {
+                            // The pointer's shortcut for Enter on the cell: a screen reader
+                            // hears the row open or closed, not a toggle's name with the
+                            // cell's words, and the focus stays in the cell (S12.20.14).
                             e.stopPropagation();
+                            go({ row: it.index, col: ci });
                             toggle(it.index);
-                          }}>${open ? '▾' : '▸'}</button>
+                          }}>${open ? '▾' : '▸'}</span>
                       `
                       : null}
                     ${r === undefined

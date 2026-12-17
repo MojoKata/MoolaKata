@@ -96,14 +96,16 @@
         (S12.18.6) edits nothing.
     14. **The keyboard and screen readers.** A grid is the ARIA grid pattern: one cell in the
         tab order, its role, its rows' and columns' places and counts, its headers' sort, its
-        rows' opened and ticked states said. The keys:
+        rows' opened and ticked states said. A column's header is named by its words alone, so
+        its tools are not said again with every cell of the column. A row's ▸ is the pointer's
+        way to Enter and is not read: the row says it is open or closed. The keys:
 
         | Keys | Do |
         |---|---|
         | Arrows | Move the active cell; ↑ from the first row reaches a total frozen above, then the header; ↓ from the last, a total at the foot |
         | ←, → | Also through a cell's or a header's tools on the way (S12.20.15) |
         | Home, End | The row's first or last cell |
-        | Ctrl+Home, Ctrl+End | The first or last row |
+        | Ctrl+Home, Ctrl+End | The first row's first cell, or the last row's last |
         | Page Up, Page Down | A screenful up or down |
         | Enter | On a tool: press it. On a header: sort by it. On a row's first cell: open or close it. On a cell that can be changed: change it |
         | F2 | Change the cell |
