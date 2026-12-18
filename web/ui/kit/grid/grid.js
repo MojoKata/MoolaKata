@@ -798,6 +798,10 @@ export function Grid(p) {
       const box = scroller.current?.getBoundingClientRect();
       if (!box || !scroller.current) return from;
       const offset = y - box.top + scroller.current.scrollTop;
+      // Past the last row's end (below the list), it goes last: the row nearest the offset may
+      // not be the last while the rows are still measured (a frame late).
+      const end = virtualizer.measurementsCache[source.count - 1]?.end;
+      if (end !== undefined && offset >= end) return source.count - 1;
       const item = virtualizer.getVirtualItemForOffset(offset);
       if (!item) return offset < headHeight ? 0 : source.count - 1;
       const gap = offset < item.start + item.size / 2 ? item.index : item.index + 1;

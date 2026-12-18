@@ -199,7 +199,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     ids = account_ids(page)
     # Make a rule opens New rule over the transaction's dialog (S2.7.6).
     visit(page, "/ui/transactions")
-    page.locator("tr", has_text="Kroger").first.locator(".row-tool").click()
+    page.locator(":is(tr, [role=row])", has_text="Kroger").first.locator(".row-tool").click()
     wait_guide(page, "dialog-transaction")
     page.get_by_role("button", name="Make a Rule").click()
     wait_guide(page, "dialog-rule")

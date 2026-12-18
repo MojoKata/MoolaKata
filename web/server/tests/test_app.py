@@ -340,11 +340,13 @@ def test_every_password_field_has_an_eye_that_reveals_it(page):
 
 def test_categorise_and_share_through_the_app(page):
     visit(page, "/ui/transactions?category=none")
-    page.wait_for_selector("tbody input[type=checkbox]")
-    boxes = page.query_selector_all("tbody input[type=checkbox]:not([disabled])")
-    boxes[0].check()
-    boxes[1].check()
-    page.select_option("#f-categorise-as", label="Food › Groceries")
+    # The grid's rows (S12.20): two ticked, then Categorise… asks the category.
+    page.wait_for_selector(".grid-item > .grid-row:not(.loading) .grid-tick")
+    boxes = page.locator(".grid-item > .grid-row:not(.loading) .grid-tick")
+    boxes.nth(0).click()
+    boxes.nth(1).click()
+    page.get_by_role("button", name="Categorise…").click()
+    page.select_option(".dialog #f-category", label="Food › Groceries")
     page.get_by_role("button", name="Categorise", exact=True).click()
     page.wait_for_selector("text=2 transactions categorised")
     visit(page, "/ui/accounts")
