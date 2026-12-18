@@ -1,7 +1,7 @@
 """The kit's other controls (requirements S12.18.6, S12.19, S12.15.6, S12.16), driven on their
 pages: a list, a switch, a switch off saying why, a count with All, a value's × and ↺, an action
 off, a dialog that asks before losing changes and one over it, the question before a delete, a
-menu, the pager; and the theme's tokens and icons."""
+menu; and the theme's tokens and icons."""
 
 import itertools
 import re
@@ -160,23 +160,6 @@ def test_a_menu_opens_under_its_button_and_gives_the_focus_back(page, kit):
     page.click(".menu button:has-text('Export CSV')")
     expect(report(page, "menu")).to_have_text('"Export CSV"')
     expect(b).to_be_focused()
-
-
-def test_the_pager_moves_and_its_size_changes(page, kit):
-    open_page(page, kit, "overlays")
-    page.click("[data-demo='pager'] button[aria-label='Next page']")
-    expect(report(page, "pager")).to_have_text("2")
-    page.locator("[data-demo='pager'] select").select_option("500")
-    expect(report(page, "pager")).to_have_text("1")
-    # Out of date, the reload tool shows at the pager's end, and reads the result afresh.
-    reload = page.locator("[data-demo='pager'] .grid-reload")
-    expect(reload).to_have_count(0)
-    page.click("[data-demo='pager'] button[aria-label='Next page']")
-    page.get_by_role("button", name="A Row Arrives").click()
-    expect(reload).to_have_attribute("data-tip", "Your search result is out of date")
-    reload.click()
-    expect(report(page, "pager")).to_have_text("1")
-    expect(reload).to_have_count(0)
 
 
 def test_the_theme_lists_its_tokens_and_icons(page, kit):
@@ -374,18 +357,6 @@ def test_tabs_choose_in_place_and_cross_fade(page, kit):
     fade = page.locator("[data-demo='chips'] .chip").first.evaluate(
         "e => getComputedStyle(e).transitionProperty"
     )
-    assert "background-color" in fade
-
-
-def test_the_pager_marks_its_gaps(page, kit):
-    open_page(page, kit, "overlays")
-    jump = page.locator("[data-demo='pager'] .jump")
-    # 24 pages from page 1: 1 2 3 · 11 · 23 24.
-    expect(jump.locator("button[aria-label^='Page']")).to_have_text(
-        ["1", "2", "3", "11", "23", "24"]
-    )
-    expect(jump.locator(".sep")).to_have_count(2)
-    fade = jump.locator("button").first.evaluate("e => getComputedStyle(e).transitionProperty")
     assert "background-color" in fade
 
 

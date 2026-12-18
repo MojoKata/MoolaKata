@@ -1,5 +1,5 @@
 // What the browser remembers about how the page looks (requirements S17.3.7): theme, sidebar,
-// help pane, the tour's width, page size, privacy mode, the tax book in view and each data
+// help pane, the tour's width, privacy mode, the tax book in view and each data
 // grid's columns as arranged. Nothing else is
 // kept in the browser but the tour open in a tab (store/tour.js).
 import { effect, signal } from '@preact/signals';
@@ -34,7 +34,6 @@ export const collapsed = stored('sidebar-collapsed', false);
 export const helpOpen = stored('help-open', true);
 export const helpWidth = stored('help-width', 360);
 export const tourWidth = stored('tour-width', 340);
-export const pageSize = stored('page-size', 100);
 export const privacy = stored('privacy', false);
 /** The tax book the Taxes screen shows, by id. */
 export const book = stored('tax-book', /** @type {string | null} */ (null));

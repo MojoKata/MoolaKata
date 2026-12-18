@@ -1120,6 +1120,17 @@
             ],
             "title": "Subjectkind"
           },
+          "subjectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectname"
+          },
           "system": {
             "title": "System",
             "type": "boolean"
@@ -1151,6 +1162,7 @@
           "via",
           "subjectKind",
           "subjectId",
+          "subjectName",
           "text"
         ],
         "title": "ActivityItem",

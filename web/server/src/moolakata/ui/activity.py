@@ -220,6 +220,9 @@ class ActivityItem(Model):
     via: str | None
     subjectKind: str | None
     subjectId: str | None
+    # What it affected, as it is named now (an account, a person, a group), for its column on
+    # the Activity screen; none where the entry is about no record, or one the reader can't name.
+    subjectName: str | None
     text: str
 
 
@@ -356,6 +359,7 @@ def list_activity(
                     via=a.via,
                     subjectKind=a.subjectKind,
                     subjectId=a.subjectId,
+                    subjectName=names.get((a.subjectKind or "", a.subjectId or "")),
                     text=render(a, names),
                 )
                 for a in page

@@ -73,7 +73,7 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
     'field-error',
   ],
   state: ['actions', 'pills', 'attention', 'empty', 'chips', 'tabs', 'avatars', 'loading'],
-  overlays: ['dialog', 'info-bar', 'confirm', 'menu', 'toast', 'pager'],
+  overlays: ['dialog', 'info-bar', 'confirm', 'menu', 'toast'],
   notes: ['note', 'note-empty', 'note-read', 'note-off', 'note-long'],
   grid: ['held', 'paged', 'report', 'order', 'grouped', 'empty', 'failed', 'read', 'edit', 'tools'],
   theme: ['tokens', 'icons'],

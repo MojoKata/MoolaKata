@@ -8,6 +8,11 @@ What happened, newest first: who changed what. It never names an amount.
 
 Shows what happened to one account.
 
+## Affected
+
+What the change is about, as it is named now: an account, a person, a group. A dash where it is
+about none.
+
 ## Who
 
 The person who did it, or **System** for what MoolaKata does on its own: a scheduled task, a
