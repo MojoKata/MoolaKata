@@ -1,11 +1,10 @@
 // A portfolio's page (requirements S5.2): Performance (value over time with contributions apart
 // from growth, against its benchmark; time- and money-weighted returns) and Holdings.
 import { useState } from 'preact/hooks';
+import { HoldingsGrid } from '../components/holdings-grid.js';
 import { html } from '../app/html.js';
 import { PlansFor } from '../components/plans.js';
 import { useApi, useList } from '../app/hooks.js';
-import { date, quantity, symbol } from '../kit/format.js';
-import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt, Pct } from '../kit/amount.js';
@@ -171,7 +170,6 @@ function Performance({ p }) {
 
 /** @param {{ p: any }} props */
 function Holdings({ p }) {
-  const fmt = useFormats();
   const res = useApi(`/portfolios/${p.id}/holdings`, {}, ['prices', 'import']);
   const h = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
@@ -189,98 +187,22 @@ function Holdings({ p }) {
         </div>
       `
       : null}
-    <div class="card mt" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Holdings</caption>
-          <thead>
-            <tr>
-              <th>Symbol</th>
-              <th>Name</th>
-              <th class="num">Quantity</th>
-              <th class="num">Price</th>
-              <th class="num">Value</th>
-              <th class="num">Cost Basis</th>
-              <th class="num">Gain</th>
-              <th class="num">Weight</th>
-            </tr>
-          </thead>
-          <tbody>${h.holdings.map((/** @type {any} */ x) =>
-            html`
-              <tr>
-                <td><b>${symbol(x.symbol)}</b>${x.stale
-                  ? html`${' '}<span class="pill warn">stale</span>`
-                  : null}
-                    <div class="small dim">${x.accounts.join(', ')}</div></td>
-                <td class="dim">${x.name || ''}</td>
-                <td class="num">${x.symbol === 'BTC'
-                  ? fmt.bitcoin(x.quantity)
-                  : quantity(x.quantity)}</td>
-                <td class="num amt" data-tip=${x.price
-                  ? `${x.priceSource === 'close' ? 'Daily close' : x.priceSource} · as of ${
-                    date(x.priceAsOf)
-                  }`
-                  : 'No price yet'}>${x.price ? '$' + quantity(x.price) : '—'}</td>
-                <td class="num">
-                  <${Amt} v=${x.value} />
-                </td>
-                <td class="num">${x.costBasis
-                  ? html`<${Amt} v=${x.costBasis} />`
-                  : html`<span class="pill warn">missing</span>`}</td>
-                <td class="num">${x.gain != null ? html`<${Amt} v=${x.gain} signed />` : '—'}</td>
-                <td class="num">${x.weight != null ? `${x.weight}%` : '—'}</td>
-              </tr>
-            `
-          )}${h.others.map((/** @type {any} */ x) =>
-            html`
-              <tr>
-                <td><b>${x.name}</b>
-                  <div class="small dim">${x.account}</div></td>
-                <td class="dim">${x.kind === 'loan' ? 'Owed on the loan' : 'Item'}</td>
-                <td class="num"></td>
-                <td class="num"></td>
-                <td class="num">
-                  <${Amt} v=${x.value} />
-                </td>
-                <td class="num"></td>
-                <td class="num"></td>
-                <td class="num">${x.weight != null ? `${x.weight}%` : '—'}</td>
-              </tr>
-            `
-          )}</tbody>
-          <tfoot>
-            <tr>
-              <td colspan="4">Cash in these accounts</td>
-              <td class="num">
-                <${Amt} v=${h.cash} />
-              </td>
-              <td colspan="3"></td>
-            </tr>
-            <tr>
-              <td colspan="4">Total</td>
-              <td class="num">
-                <${Amt} v=${h.total} />
-              </td>
-              <td colspan="3"></td>
-            </tr>
-            ${h.optionsValue != null
-              ? html`
-                <tr>
-                  <td colspan="4" data-help="capital-at-risk">Options · capital at risk</td>
-                  <td
-                    class="num">
-                    <${Amt} v=${h.optionsValue} />
-                    <div class="small dim">at risk ${h.capitalAtRiskUnlimited
-                      ? 'unlimited'
-                      : html`<${Amt} v=${h.capitalAtRisk} />`}</div>
-                  </td>
-                  <td colspan="3"></td>
-                </tr>
-              `
-              : null}
-          </tfoot>
-        </table>
-      </div>
+    <div class="mt">
+      <${HoldingsGrid} name="portfolio-holdings" label=${`Holdings of ${p.name}`}
+        holdings=${h.holdings} others=${h.others} weights=${true} accounts=${true}
+        foot=${[
+          { label: 'Cash in these accounts', value: h.cash },
+          { label: 'Total', value: h.total },
+          ...(h.optionsValue != null
+            ? [{
+              label: 'Options · capital at risk',
+              value: h.optionsValue,
+              note: html`at risk ${
+                h.capitalAtRiskUnlimited ? 'unlimited' : html`<${Amt} v=${h.capitalAtRisk} />`
+              }`,
+            }]
+            : []),
+        ]} />
     </div>
   `;
 }

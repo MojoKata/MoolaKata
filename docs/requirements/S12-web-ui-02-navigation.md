@@ -12,7 +12,8 @@
       institution, balance, change, when it was last updated (its newest import, even one
       that added nothing, or transaction), and sharing marks. **New account** offers a
       type picker, then the account form. An **account page** has the tabs *Overview*
-      (balance chart), *Holdings* (investing only), *Positions* (investing, but not a 529 or
+      (balance chart), *Holdings* (investing only; a data grid, S12.20, each holding opening to
+      its lots, Cash and Total at its foot), *Positions* (investing, but not a 529 or
       a DAF: the Positions screen's open and closed positions, of this account alone),
       *Transactions*, *Reconcile* (banking, card, brokerage and loan accounts, S1.11),
       *Receipts* (those kept with the account, its statements among them, or with its
@@ -68,7 +69,9 @@
             off, the tooltip naming who may (*Only Jane or an admin renames it*). Delete asks
             first, naming how many transactions it comes off; a public tag comes off everyone's.
    4. **Portfolios**: the user's portfolios and those shared with them; a portfolio page with
-      the charts of S5.2, its holdings, and its *Projections*;
+      the charts of S5.2, its holdings (a data grid, S12.20: each instrument, loan and item a row,
+      with its weight; Cash, Total and its options' capital at risk at its foot), and its
+      *Projections*;
    5. **Positions**: open and closed positions across accounts, with stocks, options and
       crypto as filters, and P/L per S3.9. **Add trade** opens the trade dialog, which has
       an option leg builder; an open option's **Close…** opens it on that contract, named
