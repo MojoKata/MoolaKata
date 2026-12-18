@@ -1513,6 +1513,10 @@ def test_the_keys_open_a_submenu_go_through_it_and_close_it_back(page, kit):
     page.keyboard.press("Alt+ArrowDown")
     menu = page.get_by_role("menu").first
     expect(menu.get_by_role("menuitem").first).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitem").nth(1)).to_be_focused()
+    page.keyboard.press("Home")
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
     page.keyboard.press("ArrowUp")
     expect(menu.get_by_role("menuitem", name="Columns")).to_be_focused()
     page.keyboard.press("ArrowRight")
@@ -1551,6 +1555,9 @@ def test_a_named_grid_keeps_its_sort_and_columns_until_reset(page, kit):
     reset = page.get_by_role("menu", name="Reset")
     for name in ("Columns", "Sorting", "All of these"):
         expect(reset.get_by_role("menuitem", name=name)).to_have_attribute("aria-disabled", "true")
+    # Pressed, one shown off does nothing: the menu stays.
+    reset.get_by_role("menuitem", name="Sorting").click(force=True)
+    expect(reset).to_be_visible()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     cell(page, "held", -1, QUANTITY).click()

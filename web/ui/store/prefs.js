@@ -56,3 +56,12 @@ export function resetState() {
     for (const k of Object.keys(kept)) if (k.startsWith('mk-')) kept.removeItem(k);
   }
 }
+
+/**
+ * Reset State (S12.2.16): forget it all, then start the page again from the defaults.
+ * @param {() => void} [reload] how the page starts again; the browser's own unless a test's
+ */
+export function startAgain(reload = () => location.reload()) {
+  resetState();
+  reload();
+}
