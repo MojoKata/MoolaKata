@@ -122,3 +122,21 @@ def test_an_entry_is_its_peoples_and_reaches_admins_only_when_recorded_for_them(
         assert hers.id not in set(s.scalars(select(Activity.id)))
     with server.db.read(user=jane.id) as s:
         assert hers.id in set(s.scalars(select(Activity.id)))
+
+
+def test_an_entry_names_what_it_affected_or_nothing(server):
+    """The Activity screen's Affected column: an entry names what it affected as it is named
+    now: an account, the user who signed in; an entry about no record names nothing."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, name="Hers")
+    items = c.get("/ui/api/activity").json()["items"]
+    made = next(x for x in items if x["kind"] == "account.created")
+    assert (made["subjectKind"], made["subjectId"], made["subjectName"]) == (
+        "account",
+        a["id"],
+        "Hers",
+    )
+    signin = next(x for x in items if x["kind"] == "signin")
+    assert signin["subjectName"] == "Jane"
+    assert all(x["subjectName"] is None for x in items if x["subjectKind"] is None)

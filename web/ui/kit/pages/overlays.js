@@ -1,6 +1,5 @@
 // The ui-kit's page for what opens over the page: a dialog (and one over it), the question
-// before a delete, a menu, a toast, a tooltip; and the pager.
-import { signal } from '@preact/signals';
+// before a delete, a menu, a toast, a tooltip.
 import { useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Dialog, openDialog } from '../dialog.js';
@@ -8,11 +7,8 @@ import { confirmAction } from '../confirm.js';
 import { openMenu } from '../menu.js';
 import { toast } from '../toast.js';
 import { Field, Input } from '../fields.js';
-import { Pager } from '../pager.js';
 import { InfoBar } from '../info-bar.js';
 import { Demo, Page, show } from './parts.js';
-
-const size = signal(100);
 
 /**
  * A dialog with a field; changes ask before they are lost. Each opened over another is
@@ -78,8 +74,6 @@ function Barred({ close }) {
 
 export default function OverlaysPage() {
   const [line, setLine] = useState('nothing yet');
-  const [page, setPage] = useState(1);
-  const [stale, setStale] = useState(false);
   const said = (/** @type {any} */ x) => setLine(show(x));
   return html`
     <${Page} title="Dialogs, menus and the rest" about=${html`A dialog traps the focus and gives
@@ -125,11 +119,6 @@ export default function OverlaysPage() {
           '',
           'What the app keeps beside dialogs, masks under them, and holds changes in.',
         ],
-        [
-          'Pager: shown, page, total, onPage, size, stale, onReload',
-          '',
-          'size: the page size, in a signal the pager changes.',
-        ],
       ]}>
       <${Demo} id="dialog" title="A dialog" report=${line}>
         <button type="button" class="btn" onClick=${async () =>
@@ -163,16 +152,6 @@ export default function OverlaysPage() {
                     data-tip="Every row matches the statement.">reconciled</span>
                 </div>
                 </${Demo}>
-                <${Demo} id="pager" title="The pager" report=${String(page)}>
-                  <${Pager} label="kit" shown=${size.value} page=${page} total=${2340}
-                    onPage=${setPage}
-                    size=${size} stale=${stale} onReload=${() => {
-                      setStale(false);
-                      setPage(1);
-                    }} />
-                  <button type="button" class="btn sm" onClick=${() => setStale(true)}>A Row
-                    Arrives</button>
-                  </${Demo}>
-                  </${Page}>
+                </${Page}>
   `;
 }

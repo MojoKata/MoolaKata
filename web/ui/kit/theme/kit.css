@@ -184,45 +184,6 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .pager {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-top: 12px;
-  }
-  .jump {
-    display: inline-flex;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-  .jump {
-    align-items: center;
-  }
-  .jump button {
-    min-width: 30px;
-    height: 28px;
-    border-radius: 6px;
-    border: 1px solid var(--border-strong);
-    background: var(--bg-3);
-    cursor: pointer;
-    font-size: 12px;
-    /* The page chosen cross-fades from one button to the next. */
-    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-  }
-  .jump button:hover:not(:disabled):not(.on) {
-    background: var(--bg-4);
-  }
-  /* Pages left out between two offered. */
-  .jump .sep {
-    color: var(--fg-muted);
-    padding: 0 2px;
-  }
-  .jump button.on {
-    background: var(--accent-dim);
-    color: var(--accent);
-    border-color: var(--accent);
-  }
   .pill svg.i {
     width: 12px;
     height: 12px;
@@ -873,7 +834,6 @@
     .seg button,
     .chip,
     .tab,
-    .jump button,
     select.in::picker(select) {
       transition: none;
     }

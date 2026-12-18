@@ -112,7 +112,10 @@
        when it is (S4.7); its **Remove** (×) asks first (S12.16). The toolbar says how often
        quotes are taken, or *Daily closes* while no enabled source quotes. With none, a line
        says nothing is on it yet;
-   13. **Activity**: the changes of S10.8, newest first, filtered by account and person;
+   13. **Activity**: the changes of S10.8, newest first, filtered by account and person, in a
+       data grid (S12.20): When, Affected (what the change is about, as it is named now: an
+       account, a person, a group; — for none), Action (the change in words) and Who (the
+       user or System, what they acted through under them);
    14. **Alerts**: what needs the user's attention, with a live count on its badge (S12.11);
    15. **Users and Groups**, **Settings** (admins);
    16. the user tile's avatar and name are an entry of the navigation like the others (no

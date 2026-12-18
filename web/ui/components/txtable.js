@@ -7,10 +7,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
-import { changes } from '../app/stream.js';
 import { gridLayouts } from '../store/prefs.js';
 import { Draft } from '../app/draft.js';
 import { DraftForm, useDraft } from './draft-form.js';
+import { useResult } from './result.js';
 import { addCategory, categoryOptions, NEW, useCategories } from './categories.js';
 import { ReceiptLinkRec, uploadAll } from './receipt.js';
 import { date, price, quantity, symbol } from '../kit/format.js';
@@ -21,7 +21,6 @@ import { toast } from '../kit/toast.js';
 import { Field, Select } from '../kit/fields.js';
 import { Action, StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
-import { PagedRows } from '../kit/grid/source.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
 import { TransactionDialog, Txn } from '../screens/transaction-dialog.js';
 
@@ -43,30 +42,12 @@ const sortParam = (sort) => (sort[0] ? `${sort[0].desc ? '-' : ''}${sort[0].id}`
 export function useTxResult(filters) {
   const [sort, setSort] = useState(/** @type {any[]} */ ([{ id: 'date', desc: true }]));
   const [selection, setSelection] = useState(NONE);
-  const key = JSON.stringify([filters, sort]);
-  const source = useMemo(
-    () =>
-      new PagedRows({
-        fetch: (offset, limit, cursorToken) =>
-          api.get('/transactions', {
-            ...filters,
-            sort: sortParam(sort),
-            offset,
-            limit,
-            cursorToken: cursorToken ?? undefined,
-          }),
-        key: (/** @type {any} */ t) => t.id,
-      }),
-    [key],
+  const { source, key, reload } = useResult(
+    '/transactions',
+    { ...filters, sort: sortParam(sort) },
+    ['transactions', 'share'],
   );
   useEffect(() => setSelection(NONE), [key]);
-  useEffect(() => {
-    if (!source.token) return;
-    api.get('/transactions/newer', { ...filters, cursorToken: source.token }).then(
-      (r) => r.outOfDate && source.markStale(),
-      () => {},
-    );
-  }, [changes.value.transactions || 0, changes.value.share || 0]);
   return {
     filters,
     source,
@@ -76,7 +57,7 @@ export function useTxResult(filters) {
     setSelection,
     /** A fresh result: the reload tool, or what the person did themself. */
     reload() {
-      source.reset();
+      reload();
       setSelection(NONE);
     },
   };

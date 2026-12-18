@@ -173,6 +173,7 @@
  * @property {(string | null)} via
  * @property {(string | null)} subjectKind
  * @property {(string | null)} subjectId
+ * @property {(string | null)} subjectName
  * @property {string} text
  */
 

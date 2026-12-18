@@ -12,7 +12,10 @@ from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
-ROWS = "main table.t tbody tr"
+ROWS = "main .grid-item > .grid-row:not(.loading)"
+# The grid's columns (S12.2.13): When, Affected, Action, Who.
+AFFECTED, ACTION, WHO = ("[role=gridcell]:nth-child(2)", "[role=gridcell]:nth-child(3)",
+                         "[role=gridcell]:nth-child(4)")  # fmt: skip
 # The list itself, not its count of newer entries.
 LIST = re.compile(r"/ui/api/activity\?")
 
@@ -41,10 +44,10 @@ def test_who_an_entry_names_a_person_or_system_and_what_it_was_done_through(
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
     host_row = page.locator(ROWS, has_text="A backup was made on the host")
     assert host_row.first.locator(".pill").inner_text() == "System"
-    assert host_row.first.locator("td").nth(1).inner_text() == "System, via the host"
+    assert host_row.first.locator(WHO).inner_text() == "System\nvia the host"
     failed = page.locator(ROWS, has_text="A sign-in as something failed")
     assert failed.first.locator(".pill").inner_text() == "System"
-    assert failed.first.locator("td").nth(1).inner_text() == "System"
+    assert failed.first.locator(WHO).inner_text() == "System"
     # A person's entry carries their avatar and name, never a pill.
     mine = page.locator(ROWS, has_text="Admin").first
     assert mine.locator(".mark").inner_text().split() == ["A", "Admin"]
@@ -63,15 +66,17 @@ def test_an_account_chosen_shows_its_entries_alone_and_none_says_nothing_yet(bro
     with page.expect_response(lambda r: "account=" + h.checking["id"] in r.url):
         page.select_option("#f-account", value=h.checking["id"])
     wait(page, ROWS, problems)
-    texts = page.locator(f"{ROWS} td:nth-child(3)").all_inner_texts()
+    texts = page.locator(f"{ROWS} {ACTION}").all_inner_texts()
     assert texts and all(checking in t for t in texts), texts
+    # What each entry affected: the account, as it is named now.
+    assert set(page.locator(f"{ROWS} {AFFECTED}").all_inner_texts()) == {checking}
     # Nothing new about it arrived: entries since about other accounts don't make it stale.
     expect(page.locator(".grid-reload")).to_have_count(0)
     # An account with no entry about it: none of its own shows.
     page.route(LIST, lambda route: route.fulfill(json={"items": [], "total": 0}))
     page.select_option("#f-account", value=h.extra["savings"]["id"])
-    wait(page, 'main .empty:has-text("Nothing yet")', problems)
-    expect(page.locator("main table.t")).to_have_count(0)
+    wait(page, 'main .grid-bodycell:has-text("Nothing yet")', problems)
+    expect(page.locator(ROWS)).to_have_count(0)
     assert problems == []
     page.close()
 
@@ -83,8 +88,8 @@ def test_an_entry_made_meanwhile_shows_the_reload_tool_which_brings_it_in(browse
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
     first = page.locator(ROWS).first.inner_text()
     made(make(h.c, "Acct", name="Activity newer", type="checking"))
-    reload = page.locator(".pager .grid-reload")
-    wait(page, ".pager .grid-reload", problems)
+    reload = page.locator(".toolbar .grid-reload")
+    wait(page, ".toolbar .grid-reload", problems)
     expect(reload).to_have_attribute("data-tip", "Your search result is out of date")
     assert page.locator(ROWS).first.inner_text() == first
     reload.click()
@@ -99,7 +104,7 @@ def test_activity_that_fails_to_load_says_so(browser, household):
     page, problems = signed_in(browser, h, "/ui/", "main")
     page.route(LIST, lambda route: route.fulfill(status=500, json={}))
     page.goto(h.base + "/ui/activity")
-    wait(page, "main .notice.bad", problems)
-    expect(page.locator(".pager")).to_have_count(0)
+    wait(page, 'main .grid-bodycell:has-text("These rows didn\'t load")', problems)
+    expect(page.get_by_role("button", name="Try Again")).to_have_count(1)
     assert [p for p in problems if "500 for" not in p] == []
     page.close()
