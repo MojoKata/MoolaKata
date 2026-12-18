@@ -38,3 +38,10 @@
       not saved, S12.15.6), and focus returns to where it was.
    4. An orange **update** pill under the brand when the server was upgraded since the page
       loaded; a click reloads.
+   5. **A page's head stays.** A screen's title, and everything under it down to and including
+      its tabs (an account's name and balance, a portfolio's name and its buttons, Positions'
+      figures and its Show chips), stays in place; only what is below the tabs scrolls. A
+      screen without tabs keeps its title alone. A tall head folds once what is below it
+      scrolls: a row of figures (Positions' four) becomes one line, each figure beside its
+      label without the line under it, and unfolds at the top. How a page with a data grid
+      scrolls is S12.20.16.
