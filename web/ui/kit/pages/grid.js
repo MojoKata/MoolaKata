@@ -638,6 +638,8 @@ export default function GridPage() {
       num: true,
       cell: (/** @type {any} */ t) => amt(t.amount, true),
       value: (/** @type {any} */ t) => t.amount,
+      // The guide's section the help pane opens at, the header focused or hovered.
+      help: 'amount',
       headTools: [{ at: 'content', glyph: 'info', passive: true, tip: 'In US dollars' }],
       tools: (/** @type {any} */ t) =>
         t.amount < -200

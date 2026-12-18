@@ -52,7 +52,8 @@ import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.
  *   spanRows?: boolean, spanColumns?: (row: R) => number, columns?: Column<R>[],
  *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
  *     can?: (row: R) => boolean, error?: (row: R) => string | null },
- *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[] }} Column
+ *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[],
+ *   help?: string }} Column
  */
 /** @typedef {import('./arrange.js').Tool} Tool */
 
@@ -173,7 +174,7 @@ export function Grid(p) {
         spanColumns: c.spanColumns
           ? (/** @type {any} */ x) => /** @type {any} */ (c.spanColumns)(x.row.original)
           : undefined,
-        meta: { num: !!c.num },
+        meta: { num: !!c.num, help: c.help },
       };
     const own = (/** @type {string} */ id) => ({
       id,

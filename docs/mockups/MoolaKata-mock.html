@@ -2107,14 +2107,15 @@ const termCell = (t) => (t.startsWith('Unknown') ? `<span title="${esc(t)}">Unkn
 function positionsTable(compact, shown) {
   const tab = shown || state.tabs.pos || 'Open', f = compact ? 'All' : state.filters.pos || 'All';
   const kind = { All: null, Stocks: 'stock', Options: 'option', Crypto: 'crypto' }[f];
-  const acct = compact ? [] : [{ id: 'acct', h: 'Account', cls: 'small dim', v: (p) => p.acct, cell: (p) => esc(p.acct) }];
+  // The instrument keeps its width; the account takes what is left.
+  const acct = compact ? [] : [{ id: 'acct', h: 'Account', cls: 'small dim', grow: true, v: (p) => p.acct, cell: (p) => esc(p.acct) }];
   if (tab === 'Open') {
     const open = state.unknownSymbol ? [...POSITIONS_OPEN, { kind: 'stock', inst: 'VTIX', acct: 'Fidelity · Individual', side: 'Long', qty: '10', basis: 3011.0, mark: 3011.0, opened: '2026-10-02', term: 'Short', src: 'last trade', asOf: 'Oct 2', unknown: true }] : POSITIONS_OPEN;
     const rows = open.filter((p) => !kind || p.kind === kind);
     const key = compact ? 'acct-pos-open' : 'pos-open';
     const cols = [
       ...(compact ? [] : [{ id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' }]),
-      { id: 'inst', h: 'Instrument', pin: 'start', grow: true, v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b>${p.kind === 'option' ? ` <span class="pill ${p.dte <= 7 ? 'warn' : ''}">${p.dte}d</span>` : ''}${p.stale ? ' <span class="pill warn">stale</span>' : ''}</div>${p.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : p.note ? `<div class="small dim">${esc(p.note)}</div>` : ''}` },
+      { id: 'inst', h: 'Instrument', pin: 'start', v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b>${p.kind === 'option' ? ` <span class="pill ${p.dte <= 7 ? 'warn' : ''}">${p.dte}d</span>` : ''}${p.stale ? ' <span class="pill warn">stale</span>' : ''}</div>${p.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : p.note ? `<div class="small dim">${esc(p.note)}</div>` : ''}` },
       ...acct,
       { id: 'side', h: 'Side', v: (p) => p.side, cell: (p) => `<span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side}</span>` },
       { id: 'qty', h: 'Qty', num: true, v: (p) => posQty(p.qty), cell: (p) => p.qty },
@@ -2124,7 +2125,7 @@ function positionsTable(compact, shown) {
       { id: 'term', h: 'Term', cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
     ];
     // Legs ticked here are grouped as a strategy (S3): the count ticked beside the action.
-    const bar = compact ? '' : `<div class="toolbar"><span class="spacer"></span>${gridBar(key, (n) => `${selectedCount(n)}${act('Group Legs…', n >= 2 ? '' : 'Tick two or more legs, in one account and on one underlying', 'btn sm', 'data-act="toast" data-v="Grouped as a strategy"')}`)}</div>`;
+    const bar = compact ? '' : `<div class="toolbar"><span class="spacer"></span>${gridBar(key, (n) => `${selectedCount(n)}${act(n ? `Group ${n} Leg${n === 1 ? '' : 's'}` : 'Group Legs', n ? '' : 'Tick the legs to group', 'btn sm', 'data-act="toast" data-v="Grouped as a strategy"')}`)}</div>`;
     return bar + dgrid({ key, cols, rows, id: (p) => `${p.inst}|${p.acct}`, name: (p) => p.inst, body: posBody, empty: 'No open positions' });
   }
   const rows = POSITIONS_CLOSED.filter((p) => !kind || p.kind === kind);
@@ -4181,7 +4182,7 @@ const GUIDES = {
     <h2 ${hid('Underlying')}>Underlying</h2><p>The stock whose options the OCC adjusted.</p>
     <h2 ${hid('Effective')}>Effective</h2><p>The day the adjustment took effect.</p>
     <h2 ${hid('Margin requirement')}>Margin requirement</h2><p>Your broker’s, for a strategy whose loss has no limit (a naked call, a short straddle or strangle): it is then its capital at risk.</p>
-    <h2>Grouping legs</h2><p>Tick legs on the Open tab, in one account and on one underlying, and group them with <b>Group Legs…</b>, the count ticked beside it. Ungrouping leaves each leg as it is.</p>
+    <h2>Grouping legs</h2><p>Tick legs on the Open tab, in one account and on one underlying, and group them with <b>Group Legs</b>, the count ticked beside it. Ungrouping leaves each leg as it is.</p>
     <h2>Opening a position</h2><p><b>▸</b> at an open position opens it: its lots, each with the day it was acquired, how many, the days held, its term and its cost basis, and what can be done to it: <b>Close…</b>, and for an option the day it expires, <b>Expired, Assigned or Exercised…</b> and <b>Type a Mark…</b>. A strategy opens to its legs.</p>
     ${gridGuide({ tick: true, open: true })}`,
   budgets: `<h1>Budgets</h1><p>Plan the month by category and see where the money actually went.</p><div class="shot">screenshot · budgets</div>

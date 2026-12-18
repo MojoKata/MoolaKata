@@ -180,6 +180,7 @@ export function Header(p) {
                 p.edge(c)
               }${p.dragged === c.id ? ' dragging' : ''}`}
                 role="columnheader" data-col-id=${`${table.options.meta?.uid}:${c.id}`}
+                data-help=${c.columnDef.meta?.help}
                 ...${p.leafProps(first)} style=${p.sticky(c)}
                 aria-label=${own || typeof c.columnDef.header !== 'string'
                   ? undefined

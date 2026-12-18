@@ -10,7 +10,16 @@ import json
 import pytest
 from browser import SAVED_TOAST, pass_on, press_in_dialog, signed_in, wait
 from edits import create, saved
-from test_browser_positions import OPENED, brokerage, legs_of, open_rows, option, shown, trade
+from test_browser_positions import (
+    OPENED,
+    brokerage,
+    legs_of,
+    open_rows,
+    option,
+    shown,
+    tick,
+    trade,
+)
 
 from moolakata.dev.settled import SETTLED
 
@@ -152,15 +161,15 @@ def test_a_stock_and_an_option_are_grouped_and_two_accounts_legs_are_not(browser
     option(h, other, OPENED, "buy-to-open", "ZEL", "call", "30", premium="1.00")
     page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZCC")
     for r in open_rows(h, acct):
-        page.get_by_label(f"Select {shown(r['symbol'])}", exact=True).check()
+        tick(page, shown(r["symbol"]))
     page.get_by_role("button", name="Group 2 legs").click()
     wait(page, '.toast:has-text("Grouped as a strategy")', problems)
     v = h.c.get("/ui/api/positions/strategies").json()
     [st] = [x for x in v["strategies"] if x["accountId"] == acct]
     assert sorted(float(x["quantity"]) for x in st["legs"]) == [-1, 100]
     [zel] = open_rows(h, other)
-    page.get_by_label(f"Select {shown(zel['symbol'])}", exact=True).check()
-    page.get_by_label("Select ZCC", exact=True).check()
+    tick(page, shown(zel["symbol"]))
+    tick(page, "ZCC")
     group = page.locator("main button", has_text="Group 2 Legs")
     assert group.is_disabled() and group.get_attribute("title") == "Legs in one account"
     assert problems == []

@@ -43,6 +43,6 @@ reads unlimited, as no limit to it is known.
 Capital at risk for the legs the strategy opened with, at the prices of that day, whatever was
 rolled or closed since; its return is worked on this.
 
-## Group legs
+## Group Legs
 
-Select legs on the **Open** tab and **Group** them, in one account and on one underlying.
+Tick legs on the **Open** tab, in one account and on one underlying, and press **Group Legs**.

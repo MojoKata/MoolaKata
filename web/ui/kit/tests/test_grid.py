@@ -1064,6 +1064,12 @@ def test_left_and_right_go_through_a_rows_tools_and_enter_or_space_presses_one(p
     at(cell(page, "tools", 3, PAYEE))
 
 
+def test_a_columns_header_names_its_guides_section_only_when_it_has_one(page, kit):
+    open_page(page, kit, "grid")
+    assert cell(page, "tools", -1, AMT).get_attribute("data-help") == "amount"
+    assert cell(page, "tools", -1, PAYEE).get_attribute("data-help") is None
+
+
 def test_a_header_a_groups_header_and_the_frozen_rows_tools_are_reached_too(page, kit):
     open_page(page, kit, "grid")
     grid(page, "tools").scroll_into_view_if_needed()
@@ -1203,13 +1209,17 @@ def test_a_row_put_in_order_stays_at_the_lists_ends_and_a_drag_past_the_last_end
     expect(report(page, "order")).to_have_text("nothing yet")
     # The list scrolled to its foot, a row let go below the last one goes last.
     # Hovered first: Playwright waits for the handle to stop moving as the list scrolls.
+    # The grid at the window's top, so the point below it is inside the window too.
+    grid(page, "order").evaluate("g => g.scrollIntoView({ block: 'start' })")
     handle = cell(page, "order", 9, 0).locator(".grid-handle")
     handle.hover()
     handle = handle.bounding_box()
     below = grid(page, "order").bounding_box()
+    drop = below["y"] + below["height"] + 40
+    assert drop < page.viewport_size["height"], (drop, below)
     page.mouse.move(handle["x"] + 4, handle["y"] + 4)
     page.mouse.down()
-    page.mouse.move(handle["x"] + 4, below["y"] + below["height"] + 40, steps=8)
+    page.mouse.move(handle["x"] + 4, drop, steps=8)
     page.mouse.up()
     eventually(lambda: report(page, "order").inner_text() != "nothing yet")
     assert reported(page, "order")[-3:] == ["Education", "Savings", "Travel"]

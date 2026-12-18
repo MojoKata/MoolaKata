@@ -16,6 +16,11 @@ pytestmark = pytest.mark.browser
 BOUGHT, SOLD = f"{months_back(2)}-03", f"{months_back(1)}-03"
 
 
+# A data grid's rows (S12.20), not the bodies they open to; its words when it has none.
+ROWS = ".grid-item > .grid-row:not(.loading):not(.grid-body)"
+EMPTY = "main .grid-bodycell.dim"
+
+
 def tabs(page) -> list[str]:
     return page.locator(".tabs [role=tab]").all_inner_texts()
 
@@ -58,20 +63,22 @@ def test_positions_shows_the_accounts_own_open_and_closed(browser, household):
     trade(h, mine, BOUGHT, "buy", "ZTAC", 4, 20)
     trade(h, mine, SOLD, "sell", "ZTAC", 4, 25)
     trade(h, other, BOUGHT, "buy", "ZTAD", 3, 10)
-    page, problems = signed_in(browser, h, f"/ui/accounts/{mine}/positions", "table.t")
-    table = page.locator("table.t")
-    assert table.locator("th", has_text="Account").count() == 0, "one account: no column"
-    assert table.locator("tbody tr").all_inner_texts()[0].startswith("ZTAB")
-    assert table.locator("tbody tr").count() == 1, "ZTAC is closed, ZTAD another account's"
-    table.get_by_role("button", name="ZTAB").click()
-    wait(page, 'table.t td[colspan="7"]:has-text("10 bought")', problems)
+    page, problems = signed_in(browser, h, f"/ui/accounts/{mine}/positions", ROWS)
+    table = page.get_by_role("grid", name="Open positions")
+    assert table.get_by_role("columnheader", name="Account").count() == 0, "one account: no column"
+    assert table.locator(ROWS).all_inner_texts()[0].lstrip("▸ \n").startswith("ZTAB")
+    assert table.locator(ROWS).count() == 1, "ZTAC is closed, ZTAD another account's"
+    assert table.locator(".grid-tick").count() == 0, "legs are grouped on the Positions screen"
+    table.locator(ROWS).first.locator(".grid-toggle").click()
+    page.get_by_role("grid", name="Lots of ZTAB").wait_for()
     page.get_by_role("button", name="Closed", exact=True).click()
-    wait(page, "table.t caption:has-text('Closing trades')", problems)
-    rows = page.locator("table.t tbody tr").all_inner_texts()
+    closing = page.get_by_role("grid", name="Closing trades")
+    closing.wait_for()
+    rows = closing.locator(ROWS).all_inner_texts()
     assert len(rows) == 1 and rows[0].startswith("ZTAC")
     page.goto(f"{h.base}/ui/accounts/{other}/positions")
-    wait(page, "table.t tbody tr", problems)
-    assert page.locator("table.t tbody tr").all_inner_texts()[0].startswith("ZTAD")
+    wait(page, f"main {ROWS}", problems)
+    assert page.locator(f"main {ROWS}").all_inner_texts()[0].lstrip("▸ \n").startswith("ZTAD")
     assert problems == []
     page.close()
 
@@ -79,10 +86,10 @@ def test_positions_shows_the_accounts_own_open_and_closed(browser, household):
 def test_positions_with_nothing_held_says_so(browser, household):
     h = household
     empty = brokerage(h, "Tabs Empty")
-    page, problems = signed_in(browser, h, f"/ui/accounts/{empty}/positions", ".empty")
-    assert page.locator(".empty").inner_text() == "Nothing open"
+    page, problems = signed_in(browser, h, f"/ui/accounts/{empty}/positions", EMPTY)
+    assert page.locator(EMPTY).inner_text() == "Nothing open"
     page.get_by_role("button", name="Closed", exact=True).click()
-    wait(page, ".empty:has-text('Nothing closed yet')", problems)
+    wait(page, f"{EMPTY}:has-text('Nothing closed yet')", problems)
     assert problems == []
     page.close()
 

@@ -73,7 +73,9 @@
       with its weight; Cash, Total and its options' capital at risk at its foot), and its
       *Projections*;
    5. **Positions**: open and closed positions across accounts, with stocks, options and
-      crypto as filters, and P/L per S3.9. **Add trade** opens the trade dialog, which has
+      crypto as filters, and P/L per S3.9. Its tabs are data grids (S12.20): an open position
+      opens to its lots, what it has realized so far and an option's actions, and legs ticked
+      are grouped as a strategy; the closed ones total what they realized at the foot. **Add trade** opens the trade dialog, which has
       an option leg builder; an open option's **Close…** opens it on that contract, named
       for it, with the trade that closes it (S3.2);
    6. **Budgets**: the list of budgets, the active one first and then the scenarios, with

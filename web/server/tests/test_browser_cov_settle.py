@@ -14,7 +14,7 @@ def test_a_blank_contracts_is_refused_at_its_field_and_nothing_is_sent(browser, 
     acct = brokerage(h, "Cov settled")
     option(h, acct, OPENED, "buy-to-open", "ZST", "call", "75", premium="2.00")
     page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZST")
-    row(page, "ZST").locator("button.linklike").first.click()
+    row(page, "ZST").locator(".grid-toggle").click()
     page.get_by_role("button", name="Expired, Assigned or Exercised…").click()
     wait(page, ".dialog #x-settle-contracts, .dialog #f-settle-contracts", problems)
     sent = []

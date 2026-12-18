@@ -137,7 +137,7 @@ def test_an_uncovered_call_on_its_own_risks_without_limit(browser, household):
         line = page.locator('.list-item:has([data-help="capital-at-risk"])').inner_text()
         assert "unlimited" in line
         page.goto(h.base + "/ui/positions/trades")
-        wait(page, 'th:text("Capital Required")', problems)
+        wait(page, '[role=columnheader]:has-text("Capital Required")', problems)
         assert problems == []
         page.close()
     finally:
