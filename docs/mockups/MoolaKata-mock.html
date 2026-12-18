@@ -591,6 +591,15 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
 .menu a.hh-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; color: inherit; }
 .menu a.hh-item:hover { background: var(--bg-4); text-decoration: none; }
 .menu button.on::after { content: '✓'; margin-left: auto; color: var(--accent); }
+.menu button[aria-disabled='true'] { opacity: .5; cursor: default; }
+.menu button[aria-disabled='true']:hover { background: transparent; }
+.menu button[aria-expanded='true'] { background: var(--bg-4); }
+.menu .menu-more { margin-left: auto; color: var(--fg-muted); }
+.menu .menu-sep { height: 1px; margin: 5px 4px; background: var(--border); }
+.menu button[role='menuitemcheckbox']::before { content: ''; flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--fg-muted); border-radius: 4px; }
+.menu button[role='menuitemcheckbox'][aria-checked='true']::before { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.2l2.6 2.6L11 4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.menu button[role='menuitemcheckbox'].on::after { content: none; }
+.menu.sub { z-index: 61; }
 .toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 70; }
 .toast { background: var(--bg-4); border: 1px solid var(--border-strong); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; animation: toast-in .24s ease-out; }
 .toast.leaving { animation: toast-out .24s ease-in forwards; }
@@ -1771,17 +1780,21 @@ const TODAY_MS = Date.UTC(2026, 9, 12);
 function gridOf(key, cols = [], sort = null) {
   const g = GRID[key] || (GRID[key] = { sort, order: [], hidden: new Set(), pin: {}, w: {}, open: new Set(), ticks: new Set(), all: false, last: null, total: 0, cols: [] });
   for (const c of cols) if (!g.order.includes(c.id)) { g.order.push(c.id); if (c.pin) g.pin[c.id] = c.pin; }
-  // The first sort is the screen's, set when the grid is first drawn (its bar may come first).
+  // The first sort is the screen's, set when the grid is first drawn (its bar may come first);
+  // it and the columns as first drawn are what Reset returns to (S12.20.4).
   if (cols.length && !g.cols.length && sort) g.sort = sort;
+  if (cols.length && !g.start) g.start = { sort: g.sort, order: [...g.order], pin: { ...g.pin } };
   if (cols.length) g.cols = cols;
   return g;
 }
 const gridPin = (g, c) => c.fixed || g.pin[c.id] || '';
 // The columns shown, in their order: those pinned to the start first, those pinned to the end last.
-function gridCols(g, cols = g.cols) {
+function gridCols(g, cols = g.cols) { return gridAllCols(g, cols).filter((c) => !g.hidden.has(c.id)); }
+// Every column in the order drawn, those hidden too (the Columns submenu lists them all).
+function gridAllCols(g, cols = g.cols) {
   const by = Object.fromEntries(cols.map((c) => [c.id, c]));
   const rank = (c) => (c.fixed === 'start' ? 0 : g.pin[c.id] === 'start' ? 1 : c.fixed === 'end' ? 4 : g.pin[c.id] === 'end' ? 3 : 2);
-  return g.order.filter((id) => by[id] && !g.hidden.has(id)).map((id) => by[id]).sort((a, b) => rank(a) - rank(b));
+  return g.order.filter((id) => by[id]).map((id) => by[id]).sort((a, b) => rank(a) - rank(b));
 }
 const gridTicked = (g, id) => (g.all ? !g.ticks.has(id) : g.ticks.has(id));
 const gridCount = (g) => (g.all ? g.total - g.ticks.size : g.ticks.size);
@@ -1905,11 +1918,10 @@ function gridSort(key, id) {
 function gridColOp(key, id, op) {
   const g = gridOf(key), shown = gridCols(g), c = g.cols.find((x) => x.id === id);
   if (op === 'asc' || op === 'desc') g.sort = [id, op];
-  else if (op === 'clear') g.sort = null;
   else if (op === 'pin-start' || op === 'pin-end') g.pin[id] = op.slice(4);
   else if (op === 'unpin') delete g.pin[id];
-  else if (op === 'hide') g.hidden.add(id);
-  else if (op.startsWith('show:')) g.hidden.delete(op.slice(5));
+  else if (op === 'reset-cols' || op === 'reset-all') { g.order = [...g.start.order]; g.pin = { ...g.start.pin }; g.hidden.clear(); g.w = {}; if (op === 'reset-all') g.sort = g.start.sort; }
+  else if (op === 'reset-sort') g.sort = g.start.sort;
   else if (op === 'left' || op === 'right') {
     // A column moves among those pinned as it is (S12.20.4).
     const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === (g.pin[id] || '')), at = peers.indexOf(c);
@@ -1924,20 +1936,51 @@ function gridMenu(anchor, key, id) {
   closeMenu();
   const g = gridOf(key), c = g.cols.find((x) => x.id === id), shown = gridCols(g), pin = g.pin[id] || '';
   const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === pin), at = peers.indexOf(c);
+  // For the column, then (after a divider) for the whole grid: Reset and Columns (S12.20.4).
   const items = [
-    ...(c.v ? [['asc', 'Sort Ascending'], ['desc', 'Sort Descending'], ...(g.sort && g.sort[0] === id ? [['clear', 'Clear Sort']] : [])] : []),
-    ...(pin !== 'start' ? [['pin-start', 'Pin to Start']] : []), ...(pin !== 'end' ? [['pin-end', 'Pin to End']] : []), ...(pin ? [['unpin', 'Unpin']] : []),
-    ...(at > 0 ? [['left', 'Move Left']] : []), ...(at < peers.length - 1 ? [['right', 'Move Right']] : []),
-    ...(shown.filter((x) => !x.fixed).length > 1 ? [['hide', 'Hide Column']] : []),
-    ...g.cols.filter((x) => g.hidden.has(x.id)).map((x) => [`show:${x.id}`, `Show ${x.label || x.h}`]),
+    ...(c.v ? [['asc', 'Sort ascending'], ['desc', 'Sort descending']] : []),
+    ...(pin !== 'start' ? [['pin-start', 'Pin to start']] : []), ...(pin !== 'end' ? [['pin-end', 'Pin to end']] : []), ...(pin ? [['unpin', 'Unpin']] : []),
+    ...(at > 0 ? [['left', 'Move left']] : []), ...(at < peers.length - 1 ? [['right', 'Move right']] : []),
   ];
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu'); m.style.minWidth = '190px';
-  m.innerHTML = items.map(([v, l]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${l}</button>`).join('');
+  m.innerHTML = items.map(([v, l]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${l}</button>`).join('')
+    + `<div class="menu-sep" role="separator"></div>`
+    + ['Reset', 'Columns'].map((l) => `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="${l}">${l}<span class="menu-more" aria-hidden="true">›</span></button>`).join('');
   document.body.append(m);
   const r = anchor.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = r.bottom + 4 + 'px';
   anchor.setAttribute('aria-expanded', 'true');
   m.querySelector('button')?.focus();
+}
+// A grid's parts as the screen set them, or not: Reset's items are shown off where they are.
+const gridColsStart = (g) => JSON.stringify([g.order, g.pin, [...g.hidden], g.w]) === JSON.stringify([g.start.order, g.start.pin, [], {}]);
+const gridSortStart = (g) => JSON.stringify(g.sort) === JSON.stringify(g.start.sort);
+// A submenu of the column menu, beside its item: Reset's parts, or every column with its check.
+function gridSub(item, key, id, which) {
+  $('#menu-sub')?.remove();
+  for (const b of $$('#menu [aria-haspopup]')) b.setAttribute('aria-expanded', String(b === item));
+  const g = gridOf(key);
+  const off = (why) => (why ? ` aria-disabled="true" title="${esc(why)}"` : '');
+  let html;
+  if (which === 'Reset') {
+    const cols = gridColsStart(g), sort = gridSortStart(g);
+    html = [['reset-cols', 'Columns', cols && 'The columns are as the screen sets them'], ['reset-sort', 'Sorting', sort && 'The sort is as the screen sets it'], null, ['reset-all', 'All of these', cols && sort && 'Everything is as the screen sets it']]
+      .map((x) => (x ? `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${x[0]}"${off(x[2])}>${x[1]}</button>` : '<div class="menu-sep" role="separator"></div>')).join('');
+  } else {
+    // In the order drawn; the grid's own columns and those with no header aren't listed.
+    const listed = gridAllCols(g).filter((x) => !x.fixed && !x.tick && (x.label || x.h));
+    const on = listed.filter((x) => !g.hidden.has(x.id)).length;
+    html = listed.map((x) => {
+      const shownNow = !g.hidden.has(x.id), why = shownNow && on === 1 ? 'A grid shows at least one column' : '';
+      return `<button type="button" role="menuitemcheckbox" aria-checked="${shownNow}" class="${shownNow ? 'on' : ''}" data-act="gshow" data-k="${key}" data-col="${id}" data-v="${x.id}"${off(why)}>${x.label || x.h}</button>`;
+    }).join('');
+  }
+  const sub = document.createElement('div'); sub.className = 'menu sub'; sub.id = 'menu-sub'; sub.setAttribute('role', 'menu'); sub.setAttribute('aria-label', which); sub.style.minWidth = '190px';
+  sub.innerHTML = html;
+  document.body.append(sub);
+  const r = item.getBoundingClientRect();
+  sub.style.left = (r.right + sub.offsetWidth + 8 > innerWidth ? r.left - sub.offsetWidth - 4 : r.right + 4) + 'px';
+  sub.style.top = r.top - 6 + 'px';
 }
 // Ticking redraws only what shows it: the boxes, the rows' shading, and the count beside the actions.
 function gridTickSync(key) {
@@ -2901,6 +2944,7 @@ SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid 
   <div class="card"><h3>Ignored Statement Lines</h3>
     <div class="list-item"><div class="grow">“service charge waived”<div class="small dim">Chase · bank and card statements</div></div><button class="btn sm" data-act="confirm" data-v="Stop ignoring lines starting “service charge waived”?||Lines starting “service charge waived” are read again">Remove</button></div>
     <div class="list-item"><div class="grow">“sweep to schwab”<div class="small dim">Charles Schwab · brokerage statements</div></div><button class="btn sm" data-act="confirm" data-v="Stop ignoring lines starting “sweep to schwab”?||Lines starting “sweep to schwab” are read again">Remove</button></div></div>
+  <div class="card" data-help="this-browser"><h3>This Browser<span class="spacer"></span><button class="btn sm" data-act="confirm" data-v="Reset this browser’s state?||This browser’s state reset (mock)|Every grid’s sort and columns, the theme and the sidebar go back to their defaults.">Reset State</button></h3></div>
   <div class="card"><h3>Two-Step Sign-In <span class="pill ok">on</span></h3><p class="small dim">8 recovery codes left.</p><button class="btn" data-act="dlg" data-v="recoveryCodes">New Recovery Codes</button> <button class="btn danger" data-act="toast" data-v="Two-step sign-in is off">Turn Off</button> <button class="btn" data-act="dlg" data-v="twoStepSetup">Turn On (when off)</button></div>
   </div></div>`; };
 
@@ -4519,6 +4563,7 @@ const GUIDES = {
     <h2 id="h-bitcoin-model">Bitcoin model</h2><p>For the bitcoin in your projections; other coins use the crypto row. Your crypto assumption, or a published model: the power law, log regression (the “rainbow chart”), stock-to-flow, Saylor’s Bitcoin24 or ARK’s 2030 targets. <b>Compare Models</b> shows them side by side with their sources and records. Models with bear, base and bull cases show those three paths instead of a fan; their targets are for a year (ARK’s 2030, Saylor’s 2045), and after it bitcoin grows by the crypto row. With no bitcoin price on the server yet, no model is used: bitcoin grows by the crypto row. In a projection shared with you without every account it is built on, you see the fan, and no model named: they follow the bitcoin in its mix.</p>
     <h2>Bitcoin Models</h2><p>Each model’s median path from today’s price, on a log scale, with bitcoin’s price history behind them: models other people publish, shown so you can compare them, not MoolaKata’s view or advice. Their figures ship with MoolaKata, dated, in Settings › Tax Tables. Stock-to-flow steps up at each halving, which is why it runs away. With no bitcoin price on the server yet, there is nothing to start from: an admin sets up a price source in Settings › Prices.</p>
     <h2 id="h-ignored-statement-lines">Ignored Statement Lines</h2><p>The starts of statement lines you asked to ignore, with <b>Remember…</b> when checking a statement, by institution. <b>Remove</b> reads them again from its next statement.</p>
+    <h2 id="h-this-browser">This Browser</h2><p>What this browser keeps for you, and only here: each list’s sort and columns as you arranged them, the theme, the sidebar folded or open. <b>Reset State</b> forgets all of it, after asking, and the page starts again from the defaults. You stay signed in.</p>
     <h2 id="h-access-tokens">Access Tokens</h2><p>Let an AI assistant, or another tool that speaks MCP, read your finances. A token reads only, never changes anything, and sees only what you can see, or the items you choose. A new token is shown once: use it at the MCP endpoint, shown under the tokens, as a bearer token, <code>Authorization: Bearer mkt_…</code>.</p>
     <h2 id="h-token-name">Token name</h2><p>So you can tell your tokens apart, and see each one’s calls in Activity.</p>
     <h2 id="h-can-read">Can read</h2><p>Everything you can see, or chosen items. Never secrets, Settings or linked households.</p>
@@ -5393,13 +5438,32 @@ function renderPane() {
   renderPaneList();
 }
 document.addEventListener('input', (e) => { if (e.target.matches('[data-pane-filter]')) { state.paneFilter = e.target.value; renderPaneList(); } });
-function closeMenu() { const m = $('#menu'); if (m) m.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+// A submenu also opens with the pointer resting on its item; another item closes it.
+document.addEventListener('mouseover', (e) => {
+  const t = e.target.closest?.('#menu button');
+  if (!t) return;
+  if (t.dataset.act === 'gsub') { if (t.getAttribute('aria-expanded') !== 'true') gridSub(t, t.dataset.k, t.dataset.col, t.dataset.v); }
+  else if ($('#menu-sub')) { $('#menu-sub').remove(); for (const b of $$('#menu [aria-haspopup]')) b.setAttribute('aria-expanded', 'false'); }
+});
+function closeMenu() { const m = $('#menu'); if (m) m.remove(); $('#menu-sub')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act],[data-go]');
-  if (!t) { if (!e.target.closest('#menu')) closeMenu(); else if (e.target.closest('#menu a[href]')) setTimeout(closeMenu); return; }
-  const inMenu = !!t.closest('#menu');
+  if (!t) { if (!e.target.closest('#menu, #menu-sub')) closeMenu(); else if (e.target.closest('#menu a[href]')) setTimeout(closeMenu); return; }
+  const inMenu = !!t.closest('#menu, #menu-sub');
+  // An item shown off does nothing, its tooltip saying why.
+  if (inMenu && t.getAttribute('aria-disabled') === 'true') return;
+  // A submenu opens beside its item; a column's check shows or hides it and stays open (S12.20.4).
+  if (t.dataset.act === 'gsub') { gridSub(t, t.dataset.k, t.dataset.col, t.dataset.v); return; }
+  if (t.dataset.act === 'gshow') {
+    const g = gridOf(t.dataset.k), c = t.dataset.v;
+    if (g.hidden.has(c)) g.hidden.delete(c); else g.hidden.add(c);
+    gridRender();
+    const item = $(`#menu [data-act=gsub][data-v="Columns"]`);
+    if (item) { gridSub(item, t.dataset.k, t.dataset.col, 'Columns'); $(`#menu-sub [data-v="${c}"]`)?.focus(); }
+    return;
+  }
   if (t.dataset.go != null && !t.dataset.act) {
     e.preventDefault(); closeMenu();
     if (!openDialog && ruleAsk(t.dataset.go)) return;

@@ -25,6 +25,7 @@ import { asFields, DAY } from './gifts.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { startAgain } from '../store/prefs.js';
 
 /** The user's own assumptions (S6.3), as their form's draft edits them. */
 class AsmRec extends Rec {
@@ -153,8 +154,27 @@ export default function Profile() {
           <${Connections} />
           <${AccessTokens} />
           <${IgnoredLines} />
+          <${ThisBrowser} />
         </div></div>
       <${Assumptions} />
+  `;
+}
+
+/** What this browser keeps (S12.2.16): each grid's sort and columns, the theme, the sidebar
+ * folded; Reset State forgets it all, after asking, and the page starts again from the defaults. */
+function ThisBrowser() {
+  const reset = async () => {
+    const sure = await confirmAction({
+      title: 'Reset This Browser’s State?',
+      detail: 'Every grid’s sort and columns, the theme and the sidebar go back to their defaults.',
+    });
+    if (sure) startAgain();
+  };
+  return html`
+    <div class="card" data-help="this-browser">
+      <h3>This Browser<span class="spacer"></span><button
+      type="button" class="btn sm" onClick=${reset}>Reset State</button></h3>
+    </div>
   `;
 }
 

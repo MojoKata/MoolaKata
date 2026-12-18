@@ -5,6 +5,7 @@
 import { useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Grid } from '../grid/grid.js';
+import { readKept } from '../grid/kept.js';
 import { groupedRows, heldRows, PagedRows } from '../grid/source.js';
 import { ReloadTool } from '../grid/reload.js';
 import { NONE, tickedCount } from '../grid/selection.js';
@@ -84,6 +85,8 @@ const POSITION_COLUMNS = [
     header: 'Instrument',
     width: 240,
     sortable: true,
+    // What each row is: always shown, listed shown off in the Columns submenu.
+    hideable: false,
     cell: (/** @type {any} */ p) =>
       html`<div class="grid-two"><b>${p.symbol}</b><div class="small dim">${p.name}</div></div>`,
   },
@@ -364,11 +367,17 @@ const PLAN = [
   'Savings',
 ].map((name, i) => ({ id: `c${i}`, name, monthly: (i + 1) * 137.5 }));
 
+/** The held demo's name, under which the browser keeps its sort and columns. */
+const HELD = 'kit-held';
+
 export default function GridPage() {
   // 1. Open positions.
-  const [sort, setSort] = useState(/** @type {{ id: string, desc: boolean }[]} */ ([]));
+  // Kept in the browser by its name (S12.20.4): its sort, which the page reads to sort its rows,
+  // and its columns, which the grid keeps itself.
+  const [sort, setSort] = useState(
+    () => /** @type {{ id: string, desc: boolean }[]} */ (readKept(HELD).sort ?? []),
+  );
   const [opened, setOpened] = useState(/** @type {Set<string>} */ (new Set()));
-  const [layout, setLayout] = useState(/** @type {any} */ ({ pinned: { start: ['symbol'] } }));
   const [ticked, setTicked] = useState(NONE);
   const [line, setLine] = useState('nothing yet');
   const rows = useMemo(() => heldRows(sorted(POSITIONS, sort)), [sort]);
@@ -700,7 +709,8 @@ export default function GridPage() {
     <${Page} title="Data grid" about=${html`Rows drawn as they come into view, from a list held
       whole or fetched a block at a time. The header and every row share one column template.
       A row opens to a body of its own height, which may be a grid of its own. Columns are
-      grouped, frozen, sized, moved and hidden, and the layout is the caller's to keep. Rows are
+      grouped, frozen, sized, moved and hidden; given a name, the grid keeps its sort and layout in
+      the browser, and its menu resets them to the screen's own. Rows are
       ticked, all of a list included, and put in order by hand; cells are selected in ranges and
       merged where neighbours are equal. One cell is in the tab order; the keys move it.`}
       keys=${[
@@ -723,7 +733,11 @@ export default function GridPage() {
           'Space',
           'Ticks or unticks the row; on the header, all of them. Shift ticks the rows between.',
         ],
-        ['Alt+↓', "On a header: the column's menu (sort, pin, move, hide, show)."],
+        [
+          'Alt+↓',
+          "On a header: the column's menu (sort, pin, move; Reset and Columns, each a submenu).",
+        ],
+        ['↑, ↓, →, ←', 'In a menu: the items; → opens a submenu, ← and Escape close it.'],
         ['Ctrl+Shift+←, →', 'On a header: move the column within its group, the keyboard with it.'],
         ['Alt+↑, ↓', 'In a list put in order by hand: move the row.'],
         ['Shift+arrows, Ctrl+A', 'Where cells are selected in ranges: grow the range; select all.'],
@@ -733,7 +747,7 @@ export default function GridPage() {
         [
           'columns',
           'Column[]',
-          'id, header, width, min, grow, num, sortable, cell, value, spanRows, spanColumns, edit { draw, keep, drop, error }; or a group: id, header, columns.',
+          'id, header, width, min, grow, num, sortable, hideable, help, cell, value, spanRows, spanColumns, edit { draw, keep, drop, error }; or a group: id, header, columns.',
         ],
         [
           'source',
@@ -741,8 +755,13 @@ export default function GridPage() {
           'heldRows(rows), or new PagedRows({ fetch, key }): fetch(offset, limit, cursorToken) reads one result; with key, block edges are checked. Beside the grid, <ReloadTool source> shows once it is stale.',
         ],
         ['rowKey', '(row) => string', "A row's identity, kept across sorts."],
-        ['sort, onSort', 'SortBy[]', "The sort, the caller's."],
+        ['sort, onSort', 'SortBy[]', "The sort; the caller's where given."],
         ['layout, onLayout', 'Layout', "The columns' order, widths, hidden and pinned ones."],
+        [
+          'name, start',
+          'string, { sort, layout }',
+          "Keeps the sort and layout in the browser (mk-grid-name); start is the screen's own, what Reset returns to.",
+        ],
         [
           'opened, onOpened, body',
           'Set, (row) => any',
@@ -759,10 +778,8 @@ export default function GridPage() {
         <div class="grid-demo">
           <${Grid} label="Open positions" columns=${POSITION_COLUMNS} source=${rows}
             rowKey=${(/** @type {any} */ p) => p.id} sort=${sort} foot=${[TOTAL_ROW]}
-            layout=${layout} onLayout=${(/** @type {any} */ l) => {
-              setLayout(l);
-              setLine(show({ layout: l }));
-            }}
+            name=${HELD} start=${{ layout: { pinned: { start: ['symbol'] } } }}
+            onLayout=${(/** @type {any} */ l) => setLine(show({ layout: l }))}
             selection=${ticked} onSelect=${(/** @type {any} */ s) => {
               setTicked(s);
               setLine(show({ ticked: tickedCount(s, POSITIONS.length) }));

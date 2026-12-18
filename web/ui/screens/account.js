@@ -305,7 +305,7 @@ function Holdings({ a }) {
 function Transactions({ a, all }) {
   // The account's transactions as one result, in the grid (S12.20.1.1); what the person does
   // themself here (an import, a transaction added) reads it afresh.
-  const result = useTxResult(useMemo(() => ({ account: [a.id] }), [a.id]));
+  const result = useTxResult(useMemo(() => ({ account: [a.id] }), [a.id]), 'account-transactions');
   const why = whyNotAdd('Txn', a);
   return html`
     <div class="toolbar">

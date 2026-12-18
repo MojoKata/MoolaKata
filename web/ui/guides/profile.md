@@ -112,6 +112,12 @@ click asks again first). Its calls are recorded in Activity under its name.
 The starts of statement lines you asked to ignore, with **Remember…** when checking a statement, by
 institution. **Remove** reads them again from its next statement.
 
+## This Browser {#this-browser}
+
+What this browser keeps for you, and only here: each list's sort and columns as you arranged them,
+the theme, the sidebar folded or open. **Reset State** forgets all of it, after asking, and the
+page starts again from the defaults. You stay signed in.
+
 ## Assumptions
 
 Used by all your projections, so they agree: each asset class's expected yearly return and

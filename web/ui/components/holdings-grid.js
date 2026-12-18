@@ -10,7 +10,6 @@ import { useFormats } from '../kit/formats.js';
 import { StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
-import { gridLayouts } from '../store/prefs.js';
 
 /** What a price is, for its tooltip. @param {any} x */
 const priceSaid = (x) =>
@@ -223,7 +222,9 @@ export function HoldingsGrid(p) {
   ];
   const lotsOf = (/** @type {any} */ x) =>
     html`
-      <${Grid} label=${`Lots of ${x.symbol}`} columns=${LOT_COLUMNS} source=${heldRows(x.lots)}
+      <${Grid} label=${`Lots of ${x.symbol}`} name="holding-lots" columns=${LOT_COLUMNS} source=${heldRows(
+        x.lots,
+      )}
         rowKey=${(/** @type {any} */ l) => l.lotId ?? `${l.acquiredOn}:${l.quantity}`}
         height="auto" readonly=${true} />
     `;
@@ -232,10 +233,7 @@ export function HoldingsGrid(p) {
       height="auto" readonly=${true}
       foot=${p.foot.map((f) => ({ ...f, row: 'foot' }))}
       body=${p.lots ? lotsOf : undefined}
-      layout=${gridLayouts.value[p.name] ?? { pinned: { start: ['symbol'] } }}
-      onLayout=${(/** @type {any} */ l) => {
-        gridLayouts.value = { ...gridLayouts.value, [p.name]: l };
-      }}
+      name=${p.name} start=${{ layout: { pinned: { start: ['symbol'] } } }}
       empty=${p.empty ?? 'Nothing held yet'} />
   `;
 }

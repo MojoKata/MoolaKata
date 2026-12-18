@@ -1,7 +1,7 @@
 // A data grid's header (#680): a row per level of grouped columns, the leaves on the last; a
 // click or Enter sorts, the edge drags to a new width, the label drags along its group to a new
-// place, and the ⋮ (a tool, S12.20.15, or Alt+↓) opens the column's menu: sort, pin, hide, show,
-// move. The header's tools are drawn by the grid (`tooled`), the ⋮ among them.
+// place, and the ⋮ (a tool, S12.20.15, or Alt+↓) opens the column's menu: sort, pin, move, and
+// the grid's Reset and Columns. The header's tools are drawn by the grid (`tooled`), the ⋮ among them.
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { openMenu } from '../menu.js';
@@ -20,45 +20,88 @@ export function siblings(column, shown) {
 }
 
 /**
- * The menu of a column's header: sort, pin, hide, the hidden columns shown again, and moves.
+ * The menu of a column's header (S12.20.4): sort, pin and move that column; then, for the whole
+ * grid, Reset (its columns, its sort, or all of these, back to the screen's own) and Columns
+ * (each shown or hidden, the menu staying open). Its items read in sentence case.
  * @param {Event} e @param {any} column @param {{ table: any, shown: any[], label: (c: any) => string,
- *   move: (id: string, by: number) => void }} o
+ *   move: (id: string, by: number) => void, order: string[],
+ *   reset: { columns: (() => void) | null, sorting: (() => void) | null } }} o
  */
 export function columnMenu(e, column, o) {
   const items = [];
   if (column.getCanSort()) {
     items.push(
-      { label: 'Sort Ascending', onSelect: () => column.toggleSorting(false) },
-      { label: 'Sort Descending', onSelect: () => column.toggleSorting(true) },
+      { label: 'Sort ascending', onSelect: () => column.toggleSorting(false) },
+      { label: 'Sort descending', onSelect: () => column.toggleSorting(true) },
     );
-    if (column.getIsSorted()) {
-      items.push({
-        label: 'Clear Sort',
-        onSelect: () => column.clearSorting(),
-      });
-    }
   }
   const pin = column.getIsPinned();
-  if (pin !== 'start') items.push({ label: 'Pin to Start', onSelect: () => column.pin('start') });
-  if (pin !== 'end') items.push({ label: 'Pin to End', onSelect: () => column.pin('end') });
+  if (pin !== 'start') items.push({ label: 'Pin to start', onSelect: () => column.pin('start') });
+  if (pin !== 'end') items.push({ label: 'Pin to end', onSelect: () => column.pin('end') });
   if (pin) items.push({ label: 'Unpin', onSelect: () => column.pin(false) });
   const sib = siblings(column, o.shown), at = sib.indexOf(column);
-  if (at > 0) items.push({ label: 'Move Left', onSelect: () => o.move(column.id, -1) });
+  if (at > 0) items.push({ label: 'Move left', onSelect: () => o.move(column.id, -1) });
   if (at >= 0 && at < sib.length - 1) {
-    items.push({ label: 'Move Right', onSelect: () => o.move(column.id, 1) });
+    items.push({ label: 'Move right', onSelect: () => o.move(column.id, 1) });
   }
-  if (column.getCanHide()) {
-    items.push({
-      label: 'Hide Column',
-      onSelect: () => column.toggleVisibility(false),
-    });
-  }
-  for (const c of o.table.getAllLeafColumns()) {
-    if (!c.getIsVisible() && !String(c.id).startsWith('__')) {
-      items.push({ label: `Show ${o.label(c)}`, onSelect: () => c.toggleVisibility(true) });
-    }
-  }
+  const { columns, sorting } = o.reset;
+  items.push(
+    { divider: true },
+    {
+      label: 'Reset',
+      sub: () => [
+        resetItem('Columns', columns, 'The columns are as the screen sets them'),
+        resetItem('Sorting', sorting, 'The sort is as the screen sets it'),
+        { divider: true },
+        resetItem(
+          'All of these',
+          columns || sorting ? () => (columns?.(), sorting?.()) : null,
+          'Everything is as the screen sets it',
+        ),
+      ],
+    },
+    { label: 'Columns', sub: () => columnChecks(o) },
+  );
   openMenu(/** @type {any} */ (e), items);
+}
+
+/** A reset, shown off with why where there is nothing to reset. @param {string} label
+ * @param {(() => void) | null} run @param {string} why */
+const resetItem = (label, run, why) =>
+  run ? { label, onSelect: run } : { label, disabled: true, why };
+
+/**
+ * Each column a person may show or hide, in the order drawn (pinned to the start first, then
+ * the rest, then pinned to the end); its own (the tick box, the drag handle) and those with no
+ * header (a column of row tools) are the grid's and aren't listed.
+ * @param {{ table: any, label: (c: any) => string, order: string[] }} o
+ */
+function columnChecks(o) {
+  const all = o.table.getAllLeafColumns().filter((/** @type {any} */ c) =>
+    !String(c.id).startsWith('__') && o.label(c)
+  );
+  const rank = (/** @type {any} */ c) => ({ start: 0, end: 2 })[c.getIsPinned()] ?? 1;
+  const place = (/** @type {any} */ c) => {
+    const i = o.order.indexOf(c.id);
+    return i < 0 ? all.indexOf(c) : i;
+  };
+  const listed = [...all].sort((a, b) => rank(a) - rank(b) || place(a) - place(b));
+  const shown = listed.filter((c) => c.getIsVisible()).length;
+  return listed.map((c) => {
+    const on = c.getIsVisible();
+    const why = !c.getCanHide()
+      ? 'Always shown'
+      : on && shown === 1
+      ? 'A grid shows at least one column'
+      : null;
+    return {
+      label: o.label(c),
+      check: on,
+      disabled: !!why,
+      why: why ?? undefined,
+      onToggle: () => c.toggleVisibility(!on),
+    };
+  });
 }
 
 /**

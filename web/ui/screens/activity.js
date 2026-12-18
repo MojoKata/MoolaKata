@@ -10,7 +10,6 @@ import { useResult } from '../components/result.js';
 import { Avatar } from '../kit/bits.js';
 import { Grid } from '../kit/grid/grid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
-import { gridLayouts } from '../store/prefs.js';
 
 /**
  * Who made an entry (S10.8): the user, System as a pill (S10.1.10), and under them what they
@@ -82,10 +81,7 @@ export default function Activity() {
     <div style=${{ height: 'calc(100vh - 190px)', minHeight: '320px' }}>
       <${Grid} label="Activity" columns=${columns} source=${source}
         rowKey=${(/** @type {any} */ a) => a.id}
-        layout=${gridLayouts.value.activity ?? {}}
-        onLayout=${(/** @type {any} */ l) => {
-          gridLayouts.value = { ...gridLayouts.value, activity: l };
-        }}
+        name="activity"
         empty="Nothing yet" />
     </div>
   `;

@@ -39,8 +39,9 @@
       `base.css` and `components.css`, which draw their colours and sizes from the tokens.
       Icons are one SVG sprite, the kit's.
    7. **The server is the only state.** The browser remembers only how the page looks: theme,
-      sidebar, help pane, a tour's width, each data grid's columns as arranged (S12.20.4),
-      privacy mode; and, for a tab, the tour
+      sidebar, help pane, a tour's width, each data grid's sort and columns as arranged
+      (S12.20.4, kept by the kit under the grid's name, `mk-grid-` and the name), privacy
+      mode; and, for a tab, the tour
       open in it and the counts it started from (S12.17.2).
    8. Current Chrome, Edge, Safari and Firefox; no polyfills.
    9. **Editing records** (S12.15) goes through one module, `app/draft.js`, never through

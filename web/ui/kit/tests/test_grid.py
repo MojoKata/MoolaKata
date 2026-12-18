@@ -41,6 +41,14 @@ def reported(page, demo: str):
     return json.loads(report(page, demo).inner_text())
 
 
+def columns(page):
+    """The open column menu's Columns submenu, opened by the pointer resting on its item."""
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Columns").hover()
+    sub = page.get_by_role("menu", name="Columns")
+    sub.wait_for()
+    return sub
+
+
 def headers(page, demo: str) -> list[str]:
     row = grid(page, demo).locator(".grid-hrow").last
     return [t.strip() for t in row.locator(".grid-hlabel").all_inner_texts()]
@@ -245,14 +253,18 @@ def test_the_column_menu_hides_shows_pins_and_moves(page, kit):
     page.keyboard.press("Escape")
     expect(cell(page, "held", -1, HELD)).to_be_focused()
     page.keyboard.press("Alt+ArrowDown")
-    page.get_by_role("menuitem", name="Hide Column").click()
+    columns(page).get_by_role("menuitemcheckbox", name="Held").click()
     expect(grid(page, "held")).to_have_attribute("aria-colcount", "6")
     assert "Held" not in headers(page, "held")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
-    page.get_by_role("menuitem", name="Show Held").click()
+    columns(page).get_by_role("menuitemcheckbox", name="Held").click()
     expect(grid(page, "held")).to_have_attribute("aria-colcount", "7")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
-    page.get_by_role("menuitem", name="Pin to End").click()
+    page.get_by_role("menuitem", name="Pin to end").click()
     assert headers(page, "held")[-1] == "Quantity"
     expect(grid(page, "held").locator(".grid-hcell.pin-end")).to_have_text("Quantity⋮")
     # Ctrl+Shift+arrows move a column among its siblings, from its header.
@@ -1087,7 +1099,7 @@ def test_a_header_a_groups_header_and_the_frozen_rows_tools_are_reached_too(page
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("menuitem", name="Pin to Start")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Pin to start")).to_be_visible()
     page.keyboard.press("Escape")
     expect(head.get_by_role("button", name="Menu of Payee")).to_be_focused()
     # A group's header: its one cell's tools, left and right going no further.
@@ -1434,3 +1446,146 @@ def test_a_cell_its_row_may_not_change_never_opens_and_tab_passes_it(page, kit):
     cell(page, "edit", 4, 3).dblclick()
     page.keyboard.press("Tab")
     expect(page.get_by_label(f"Shares of {cell(page, 'edit', 4, 1).inner_text()}")).to_be_focused()
+
+
+def test_a_columns_menu_reads_in_sentence_case_its_grids_items_last(page, kit):
+    """S12.20.4: the column's own items, then after a divider the grid's Reset and Columns,
+    each a submenu."""
+    open_page(page, kit, "grid")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    menu = page.get_by_role("menu").first
+    items = [t.strip().rstrip("›").strip() for t in menu.locator(":scope > *").all_inner_texts()]
+    assert items == ["Sort ascending", "Sort descending", "Pin to start", "Pin to end",
+                     "Move left", "Move right", "", "Reset", "Columns"]  # fmt: skip
+    expect(menu.get_by_role("separator")).to_have_count(1)
+    for name in ("Reset", "Columns"):
+        item = menu.get_by_role("menuitem", name=name)
+        expect(item).to_have_attribute("aria-haspopup", "menu")
+        expect(item).to_have_attribute("aria-expanded", "false")
+
+
+def test_the_columns_submenu_lists_them_in_order_and_a_check_stays_open(page, kit):
+    """S12.20.4: every column a person may hide, in the order drawn, the shown ones checked; a
+    check hides or shows its column and the menu stays; one the screen always shows is shown
+    off, as is the last shown."""
+    open_page(page, kit, "grid")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    sub = columns(page)
+    checks = sub.get_by_role("menuitemcheckbox")
+    assert checks.all_inner_texts() == ["Instrument", "Account", "Quantity", "Market Value",
+                                        "Unrealized", "Held"]  # fmt: skip
+    for c in checks.all():
+        expect(c).to_have_attribute("aria-checked", "true")
+    always = sub.get_by_role("menuitemcheckbox", name="Instrument")
+    expect(always).to_have_attribute("aria-disabled", "true")
+    expect(always).to_have_attribute("data-tip", "Always shown")
+    always.click(force=True)
+    assert "Instrument" in headers(page, "held")
+    sub.get_by_role("menuitemcheckbox", name="Account").click()
+    expect(sub.get_by_role("menuitemcheckbox", name="Account")).to_have_attribute(
+        "aria-checked", "false"
+    )
+    expect(page.get_by_role("menu", name="Columns")).to_be_visible()
+    assert "Account" not in headers(page, "held")
+    sub.get_by_role("menuitemcheckbox", name="Account").click()
+    assert "Account" in headers(page, "held")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    # The last column shown can't be hidden.
+    cell(page, "read", -1, 1).locator(".grid-hmenu").click()
+    sub = columns(page)
+    names = sub.get_by_role("menuitemcheckbox").all_inner_texts()
+    for name in names[1:]:
+        sub.get_by_role("menuitemcheckbox", name=name).click()
+    last = sub.get_by_role("menuitemcheckbox", name=names[0])
+    expect(last).to_have_attribute("aria-disabled", "true")
+    expect(last).to_have_attribute("data-tip", "A grid shows at least one column")
+    last.click(force=True)
+    assert headers(page, "read") == [names[0]]
+
+
+def test_the_keys_open_a_submenu_go_through_it_and_close_it_back(page, kit):
+    """S12.1.3: ↓ and ↑ go through a menu, → opens a submenu at its first item, Space checks
+    and stays, ← and Escape close it back to its item, Escape again closes the menu."""
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, HELD).click()
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Alt+ArrowDown")
+    menu = page.get_by_role("menu").first
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitem").nth(1)).to_be_focused()
+    page.keyboard.press("Home")
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(menu.get_by_role("menuitem", name="Columns")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    sub = page.get_by_role("menu", name="Columns")
+    expect(sub.get_by_role("menuitemcheckbox", name="Instrument")).to_be_focused()
+    page.keyboard.press("End")
+    expect(sub.get_by_role("menuitemcheckbox", name="Held")).to_be_focused()
+    page.keyboard.press("Space")
+    expect(sub.get_by_role("menuitemcheckbox", name="Held")).to_have_attribute(
+        "aria-checked", "false"
+    )
+    expect(sub.get_by_role("menuitemcheckbox", name="Held")).to_be_focused()
+    assert "Held" not in headers(page, "held")
+    page.keyboard.press("ArrowLeft")
+    expect(sub).to_have_count(0)
+    expect(menu.get_by_role("menuitem", name="Columns")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(menu.get_by_role("menuitem", name="Reset")).to_be_focused()
+    page.keyboard.press("Enter")
+    reset = page.get_by_role("menu", name="Reset")
+    expect(reset.get_by_role("menuitem", name="Columns")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(reset).to_have_count(0)
+    expect(menu.get_by_role("menuitem", name="Reset")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+
+
+def test_a_named_grid_keeps_its_sort_and_columns_until_reset(page, kit):
+    """S12.20.4: a grid with a name keeps its sort and its columns in the browser, so a reload
+    opens it as it was left; Reset puts each part back as the screen sets it, shown off where it
+    is so already, and the browser then keeps nothing for it."""
+    open_page(page, kit, "grid")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    reset = page.get_by_role("menu", name="Reset")
+    for name in ("Columns", "Sorting", "All of these"):
+        expect(reset.get_by_role("menuitem", name=name)).to_have_attribute("aria-disabled", "true")
+    # Pressed, one shown off does nothing: the menu stays.
+    reset.get_by_role("menuitem", name="Sorting").click(force=True)
+    expect(reset).to_be_visible()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    cell(page, "held", -1, QUANTITY).click()
+    expect(cell(page, "held", -1, QUANTITY)).to_have_attribute("aria-sort", "ascending")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    # A sorted column's menu has no way to clear its sort but Reset › Sorting.
+    expect(page.get_by_role("menuitem", name="Clear sort")).to_have_count(0)
+    columns(page).get_by_role("menuitemcheckbox", name="Account").click()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    kept = page.evaluate("JSON.parse(localStorage.getItem('mk-grid-kit-held'))")
+    assert kept["sort"] == [{"id": "quantity", "desc": False}], kept
+    assert kept["layout"]["hidden"] == {"account": True}, kept
+    page.reload()
+    grid(page, "held").wait_for()
+    assert "Account" not in headers(page, "held")
+    expect(grid(page, "held").locator("[aria-sort=ascending]")).to_have_text("Quantity▲⋮")
+    # Back as the screen sets it: the columns, then the sort, then nothing kept.
+    header = grid(page, "held").get_by_role("columnheader", name="Quantity")
+    header.locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    page.get_by_role("menu", name="Reset").get_by_role("menuitem", name="Columns").click()
+    assert "Account" in headers(page, "held")
+    expect(grid(page, "held").locator("[aria-sort=ascending]")).to_have_count(1)
+    header.locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    reset = page.get_by_role("menu", name="Reset")
+    expect(reset.get_by_role("menuitem", name="Columns")).to_have_attribute("aria-disabled", "true")
+    reset.get_by_role("menuitem", name="All of these").click()
+    expect(grid(page, "held").locator("[aria-sort]")).to_have_count(0)
+    assert page.evaluate("localStorage.getItem('mk-grid-kit-held')") is None
