@@ -1918,7 +1918,6 @@ function gridSort(key, id) {
 function gridColOp(key, id, op) {
   const g = gridOf(key), shown = gridCols(g), c = g.cols.find((x) => x.id === id);
   if (op === 'asc' || op === 'desc') g.sort = [id, op];
-  else if (op === 'clear') g.sort = null;
   else if (op === 'pin-start' || op === 'pin-end') g.pin[id] = op.slice(4);
   else if (op === 'unpin') delete g.pin[id];
   else if (op === 'reset-cols' || op === 'reset-all') { g.order = [...g.start.order]; g.pin = { ...g.start.pin }; g.hidden.clear(); g.w = {}; if (op === 'reset-all') g.sort = g.start.sort; }
@@ -1939,7 +1938,7 @@ function gridMenu(anchor, key, id) {
   const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === pin), at = peers.indexOf(c);
   // For the column, then (after a divider) for the whole grid: Reset and Columns (S12.20.4).
   const items = [
-    ...(c.v ? [['asc', 'Sort ascending'], ['desc', 'Sort descending'], ...(g.sort && g.sort[0] === id ? [['clear', 'Clear sort']] : [])] : []),
+    ...(c.v ? [['asc', 'Sort ascending'], ['desc', 'Sort descending']] : []),
     ...(pin !== 'start' ? [['pin-start', 'Pin to start']] : []), ...(pin !== 'end' ? [['pin-end', 'Pin to end']] : []), ...(pin ? [['unpin', 'Unpin']] : []),
     ...(at > 0 ? [['left', 'Move left']] : []), ...(at < peers.length - 1 ? [['right', 'Move right']] : []),
   ];

@@ -1563,6 +1563,8 @@ def test_a_named_grid_keeps_its_sort_and_columns_until_reset(page, kit):
     cell(page, "held", -1, QUANTITY).click()
     expect(cell(page, "held", -1, QUANTITY)).to_have_attribute("aria-sort", "ascending")
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    # A sorted column's menu has no way to clear its sort but Reset › Sorting.
+    expect(page.get_by_role("menuitem", name="Clear sort")).to_have_count(0)
     columns(page).get_by_role("menuitemcheckbox", name="Account").click()
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
