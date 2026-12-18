@@ -34,9 +34,6 @@ export function columnMenu(e, column, o) {
       { label: 'Sort ascending', onSelect: () => column.toggleSorting(false) },
       { label: 'Sort descending', onSelect: () => column.toggleSorting(true) },
     );
-    if (column.getIsSorted()) {
-      items.push({ label: 'Clear sort', onSelect: () => column.clearSorting() });
-    }
   }
   const pin = column.getIsPinned();
   if (pin !== 'start') items.push({ label: 'Pin to start', onSelect: () => column.pin('start') });

@@ -39,7 +39,7 @@
     4. **Columns a person arranges.** Each column's header has a **⋮** menu, a tool at its end
        (S12.20.15) after its words, a number column's too, shown while the header is pointed at
        or holds the keyboard and also opened by Alt+↓ on it. Its items, for the column: Sort
-       ascending, Sort descending, Clear sort, Pin to start, Pin to end, Unpin, Move left, Move
+       ascending, Sort descending, Pin to start, Pin to end, Unpin, Move left, Move
        right; then, after a divider, for the whole grid:
        1. **Reset**, a submenu: Columns, Filters where the grid has filters ([#935](https://github.com/MojoKata/MoolaKata/issues/935)), Sorting, a
           divider, and All of these, each putting that part back as the screen sets it, and
