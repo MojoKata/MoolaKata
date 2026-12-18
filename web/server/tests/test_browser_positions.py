@@ -87,6 +87,20 @@ def cell(r, n: int):
     return r.locator("[role=gridcell]").nth(n)
 
 
+def legs(r):
+    """A strategy's legs, the grid its row opens to (S12.20.7)."""
+    r.locator(".grid-toggle").click()
+    grid = r.locator("xpath=..").locator(".grid-body [role=grid]")
+    grid.wait_for()
+    return grid
+
+
+def sides(r) -> list[str]:
+    """Each of a strategy's legs' side: Long, Short, or closed and when."""
+    cells = legs(r).locator(f"{LOT} [role=gridcell]:nth-child(2)").all_inner_texts()
+    return sorted(x.strip() for x in cells)
+
+
 def tick(page, text: str) -> None:
     """Tick an open position's row on the Positions screen, to group it (S3.5.1)."""
     row(page, text).locator(".grid-tick").click()
@@ -538,22 +552,24 @@ def test_a_strategys_figures_open_and_closed(browser, household):
     option(h, other, CLOSED, "sell-to-close", "ZSC", "put", "90", premium="0.10")
     page, problems = signed_in(browser, h, "/ui/positions/strategies", "text=Income spread")
     r = row(page, "Income spread")
-    cells = r.locator("td").all_inner_texts()
+    cells = r.locator("[role=gridcell]").all_inner_texts()
     assert "(Bull put spread)" in cells[0] and "Spread figures" in cells[0]
-    assert "Short 1 ZSF" in cells[0] and "Long 1 ZSF" in cells[0]
+    assert sides(r) == ["Long", "Short"]
+    assert page.get_by_role("grid", name="Legs of Income spread · ZSF").count() == 1
     assert cells[3].strip() == "$80" and cells[4].strip() == "$920"
     assert cells[5].strip() == "539.20"
     assert cells[6].strip() == "$920" and cells[7].startswith("$920")
     shut = row(page, "Spread closed")
     assert "dim" in (shut.get_attribute("class") or "")
-    text = shut.locator("td").first.inner_text()
-    assert " · closed " in text and text.count("· closed") >= 3, text
-    figures = shut.locator("td").all_inner_texts()
+    text = cell(shut, 0).inner_text()
+    assert " · closed " in text, text
+    assert all(s.startswith("closed ") for s in sides(shut))
+    figures = shut.locator("[role=gridcell]").all_inner_texts()
     assert figures[6].strip() == "—"
     assert re.search(r"\$\d+\s+\d+(\.\d+)?%", figures[7]), figures[7]
     (st,) = strategies_of(h, other)
     assert st["returnPct"] is not None and st["closedOn"] == CLOSED
-    assert page.locator("main tfoot", has_text="Open strategies").count() == 1
+    assert page.locator(FOOT, has_text="Open strategies").count() == 1
     assert problems == []
     page.close()
 
@@ -567,10 +583,10 @@ def test_a_strategy_without_a_limit_risks_an_unlimited_amount(browser, household
     option(h, acct, OPENED, "sell-to-open", "ZST", "put", "50", premium="2.50")
     saved(create(h.c, "Strat", accountId=acct, legs=legs_of(h, acct)))
     page, problems = signed_in(browser, h, "/ui/positions/strategies", "text=Straddled")
-    cells = row(page, "Straddled").locator("td").all_inner_texts()
+    cells = row(page, "Straddled").locator("[role=gridcell]").all_inner_texts()
     assert "Short straddle" in cells[0]
     assert cells[4].strip() == "unlimited" and cells[6].strip() == "unlimited"
-    foot = page.locator("main tfoot tr").locator("td").all_inner_texts()
+    foot = page.locator(FOOT).locator("[role=gridcell]").all_inner_texts()
     assert foot[-3].strip() == "unlimited" and foot[-2].strip() == "unlimited"
     assert problems == []
     page.close()
@@ -601,9 +617,9 @@ def test_a_roll_is_proposed_and_kept_or_left_on_its_own(browser, household, keep
     (st,) = strategies_of(h, acct)
     assert len(st["legs"]) == (3 if keep else 2)
     if keep:
-        wait(page, f'main tbody tr:has-text("Rolled {sym}"):has-text("{sym}")', problems)
-        legs = row(page, f"Rolled {sym}").locator("td").first.inner_text()
-        assert "· closed" in legs and legs.count("Short 1") == 1, legs
+        shown_sides = sides(row(page, f"Rolled {sym}"))
+        assert len(shown_sides) == 3 and shown_sides.count("Short") == 1, shown_sides
+        assert sum(x.startswith("closed ") for x in shown_sides) == 1, shown_sides
     assert problems == []
     page.close()
 
@@ -650,7 +666,7 @@ def test_a_strategy_named_cash_secured_and_given_a_margin(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     toast(page, "Saved", problems)
-    wait(page, 'main tbody tr:has-text("The wheel")', problems)
+    wait(page, 'main .grid-row:has-text("The wheel")', problems)
     assert "(Cash-secured put)" in row(page, "The wheel").inner_text()
     (st,) = strategies_of(h, acct)
     assert (st["name"], st["cashSecured"]) == ("The wheel", True)
@@ -674,7 +690,7 @@ def test_a_strategy_ungrouped_leaves_its_legs(browser, household):
     wait(page, ".dialog", problems, state="detached")
     # The toast says what the save did, never a bare Saved.
     toast(page, "Ungrouped: the legs stand on their own", problems)
-    wait(page, 'main tbody tr:has-text("Ungrouped desk")', problems, state="detached")
+    wait(page, 'main .grid-row:has-text("Ungrouped desk")', problems, state="detached")
     assert strategies_of(h, acct) == []
     assert len(open_rows(h, acct)) == 1
     assert problems == []
@@ -712,7 +728,8 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     assert held["symbol"].startswith("ZAJ1 "), held["symbol"]
     (st,) = strategies_of(h, acct)
     assert st["legs"][0]["symbol"].startswith("ZAJ1 ")
-    wait(page, 'main tbody tr:has-text("Adjusted desk"):has-text("ZAJ1")', problems)
+    wait(page, 'main .grid-row:has-text("Adjusted desk")', problems)
+    assert "ZAJ1 " in legs(row(page, "Adjusted desk")).inner_text()
     assert problems == []
     page.close()
 

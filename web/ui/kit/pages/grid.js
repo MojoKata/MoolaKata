@@ -900,11 +900,12 @@ export default function GridPage() {
                 </div>
                 </${Demo}>
                 <${Demo} id="edit" title="Edited in place with the kit's fields" report=${eline}
-                  note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops. The fifth row is reconciled: its Amount never opens, and Tab passes it.">
+                  note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops. The fifth row is reconciled, drawn dim: its Amount never opens, and Tab passes it.">
                   <div class="grid-demo">
                     <${Grid} label="Transactions to change" columns=${editColumns} source=${editRows}
                       rowKey=${(/** @type {any} */ t) => t.id} layout=${editLayout}
-                      onLayout=${setEditLayout} />
+                      onLayout=${setEditLayout}
+                      rowClass=${(/** @type {any} */ t) => t.reconciled ? 'dim' : undefined} />
                   </div>
                   </${Demo}>
                   <${Demo} id="tools" title="Tools in every place" report=${toolLine}

@@ -11,12 +11,15 @@ import pytest
 from browser import SAVED_TOAST, pass_on, press_in_dialog, signed_in, wait
 from edits import create, saved
 from test_browser_positions import (
+    FOOT,
     OPENED,
     brokerage,
     legs_of,
     open_rows,
     option,
+    row,
     shown,
+    sides,
     tick,
     trade,
 )
@@ -87,11 +90,11 @@ def test_a_strategy_with_no_known_expiry_shows_its_pl_only(browser, household, s
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     answered(page, "**/ui/api/positions/strategies", unknown)
     page.goto(h.base + PATH)
-    r = page.locator("main tbody tr", has_text="Cov strategies")
-    wait(page, 'main tbody tr:has-text("Cov strategies")', problems)
-    cells = r.locator("td").all_inner_texts()
+    r = row(page, "Cov strategies")
+    wait(page, 'main .grid-row:has-text("Cov strategies")', problems)
+    cells = r.locator("[role=gridcell]").all_inner_texts()
     assert [c.strip() for c in cells[3:6]] == ["—", "—", "P/L only: it rests on volatility"]
-    assert "· closed" in cells[0]
+    assert "closed" in sides(r)
     assert problems == []
     done(page)
 
@@ -124,8 +127,8 @@ def test_an_unnamed_strategys_dialog_and_its_ungroup(browser, household, spread)
     """S3.5.3: going by its shape, its name is blank and offers the shape; a short put asks
     whether it is cash-secured; Ungroup asks first, No keeps it, a save that fails keeps it."""
     h = household
-    page, problems = signed_in(browser, h, PATH, 'main tbody tr:has-text("Cov strategies")')
-    page.locator('main tbody tr:has-text("Cov strategies") .row-tool').click()
+    page, problems = signed_in(browser, h, PATH, 'main .grid-row:has-text("Cov strategies")')
+    page.locator('main .grid-row:has-text("Cov strategies") .row-tool').click()
     wait(page, ".dialog #f-strategy-name", problems)
     assert page.input_value(".dialog #f-strategy-name") == ""
     assert "its shape" in page.get_attribute(".dialog #f-strategy-name", "placeholder")
@@ -245,9 +248,9 @@ def test_a_named_strategy_with_no_short_put_and_none_open(browser, household, sp
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     answered(page, "**/ui/api/positions/strategies", shaped)
     page.goto(h.base + PATH)
-    wait(page, 'main tbody tr:has-text("Cov income")', problems)
-    assert page.locator("main tfoot").count() == 0
-    page.locator('main tbody tr:has-text("Cov income") .row-tool').click()
+    wait(page, 'main .grid-row:has-text("Cov income")', problems)
+    assert page.locator(FOOT).count() == 0
+    page.locator('main .grid-row:has-text("Cov income") .row-tool').click()
     wait(page, ".dialog #f-strategy-name", problems)
     assert page.input_value(".dialog #f-strategy-name") == "Cov income"
     assert page.locator(".dialog").get_by_role("switch", name="Cash-secured").count() == 0

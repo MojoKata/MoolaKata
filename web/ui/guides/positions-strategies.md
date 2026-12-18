@@ -6,7 +6,10 @@ the strategy can lose at expiry; for a loss with no limit, the margin you type.
 
 ![Strategies](shots/positions-strategies.png)
 
-Legs opened together are offered here as a strategy; or select legs on the Open tab and Group them.
+Legs opened together are offered here as a strategy; or tick legs on the Open tab and group them.
+**▸** at a strategy, or Enter on its name, opens its legs: each one's side and quantity, or when it
+closed. A closed strategy is drawn dim; the open ones' P/L and capital at risk are totalled at the
+foot.
 
 ## Proposed
 
