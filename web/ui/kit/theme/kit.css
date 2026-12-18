@@ -834,7 +834,6 @@
     .seg button,
     .chip,
     .tab,
-    .jump button,
     select.in::picker(select) {
       transition: none;
     }
