@@ -136,3 +136,19 @@
         through a cell's tools on their way along the row; Enter or Space presses one; ↑ and ↓
         go on from cell to cell. A tool's press is its own: it sorts no header, opens no row
         and starts no change.
+    16. **Pages and their grids.** A page's head stays (S12.1.1.5); below it, a page is one of
+        two kinds, so every page scrolls the same way:
+        1. **A list page** is one list: Transactions, Activity, an account's Transactions and
+           Holdings, and Positions' Open, Strategies, Closed and Option Trades. Everything above
+           its rows stays in place too (its search and filters, the count ticked and its
+           actions, the reload tool), and its grid fills the rest of the window, its rows
+           scrolling under its header and above its foot. A taller window shows more rows; the
+           page itself never scrolls.
+        2. **Any other page** (Gains, a portfolio, an account's Overview, a linked copy, Taxes,
+           Gifts, Giving, Users and Groups) scrolls what is below its head as a whole. Each grid
+           in it is as tall as its rows, with no scrollbar of its own: its header row stays at
+           the top of what scrolls while its rows pass under it, and its foot (a total) at the
+           bottom, until the grid itself scrolls past.
+        3. **Both are drawn in view only.** On either kind, only the rows in view, with a few
+           around them, are drawn (S12.20.1); a list of a hundred rows or of thousands scrolls
+           alike. A grid in a row's body draws its few rows whole.

@@ -169,7 +169,9 @@
        6. **The data grid** (S12.20) is `kit/grid/`. TanStack Table holds its columns (groups,
           order, widths, pinning, visibility, the sort) and, for rows held whole, merged cells
           and cell ranges; TanStack Virtual says which rows are in view and measures each as
-          drawn. What the grid draws and every key and pointer action are the kit's: one column
+          drawn: against the grid's own box where it fills a list page, against the page's
+          scrolling part where it is as tall as its rows (S12.20.16), its header and foot held
+          there by `position: sticky`. What the grid draws and every key and pointer action are the kit's: one column
           template for the header and every row, the ARIA grid pattern with one cell in the tab
           order, kept in a ref the key handler reads so keys quicker than the drawing see where
           the last one left the keyboard. Its rows come from a source (`source.js`): held
