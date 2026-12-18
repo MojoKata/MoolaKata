@@ -145,6 +145,9 @@ const kept = (name, start = /** @type {any} */ ({})) => ({
   },
 });
 
+/** A lot moved in, its day bought missing (S3.1). */
+const MOVED_IN = html`${' '}<span class="small dim">moved in</span>`;
+
 /** An open position's lots, read (S3.1): a grid of their own in the row's body. */
 const POSITION_LOTS = [
   {
@@ -152,13 +155,7 @@ const POSITION_LOTS = [
     header: 'Acquired',
     width: 220,
     cell: (/** @type {any} */ l) =>
-      html`${date(l.acquiredOn)}${
-        l.longTerm == null
-          ? html`
-            <span class="small dim">moved in</span>
-          `
-          : null
-      }${
+      html`${date(l.acquiredOn)}${l.longTerm == null ? MOVED_IN : null}${
         l.heldFrom
           ? html`<div class="small dim">held from ${date(l.heldFrom)} (a wash sale)</div>`
           : null
