@@ -1589,3 +1589,34 @@ def test_a_named_grid_keeps_its_sort_and_columns_until_reset(page, kit):
     reset.get_by_role("menuitem", name="All of these").click()
     expect(grid(page, "held").locator("[aria-sort]")).to_have_count(0)
     assert page.evaluate("localStorage.getItem('mk-grid-kit-held')") is None
+
+
+def test_a_flowing_grid_draws_rows_in_view_holds_its_edges_and_scrolls_sideways(page, kit):
+    """S12.20.16.2: a grid as tall as its rows in a page that scrolls: the page scrolls, not
+    the grid; only the rows in view are drawn; its header stays at the page's top and its total
+    at its bottom while its rows pass; and its own box still scrolls sideways."""
+    open_page(page, kit, "grid")
+    box = page.locator("[data-demo='flow'] .flow-page")
+    box.scroll_into_view_if_needed()
+    g = grid(page, "flow")
+    expect(g).to_have_class(re.compile(r"\bflow\b"))
+    assert page.evaluate("(g) => g.offsetHeight > 2000 * 40", g.element_handle())
+    assert g.locator(".grid-item").count() < 100
+    head, foot = g.locator(".grid-head"), g.locator(".grid-foot")
+    view = box.bounding_box()
+    # At rest the total is held at the page's bottom, the header where it lies.
+    eventually(lambda: abs(foot.bounding_box()["y"] + foot.bounding_box()["height"]
+                           - (view["y"] + view["height"])) <= 2)  # fmt: skip
+    box.evaluate("(b) => (b.scrollTop = 30000)")
+    eventually(lambda: abs(head.bounding_box()["y"] - view["y"]) <= 2)
+    drawn = g.locator(".grid-item > .grid-row:not(.loading)").first
+    expect(drawn).not_to_contain_text("AAA0 ")
+    assert g.locator(".grid-item").count() < 100
+    # Past its end the header goes with it, no lower than its last rows.
+    box.evaluate("(b) => (b.scrollTop = b.scrollHeight)")
+    eventually(lambda: head.bounding_box()["y"] + head.bounding_box()["height"]
+               <= foot.bounding_box()["y"])  # fmt: skip
+    scroller = g.locator(".grid-scroll")
+    assert scroller.evaluate("(s) => s.scrollWidth > s.clientWidth")
+    scroller.evaluate("(s) => (s.scrollLeft = 200)")
+    assert scroller.evaluate("(s) => s.scrollLeft") > 0

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { useResult } from '../components/result.js';
 import { Avatar } from '../kit/bits.js';
@@ -68,7 +68,8 @@ export default function Activity() {
     },
   ], [fmt]);
   return html`
-    <div class="toolbar"><label class="sr-only" for="f-account">Account</label>
+    <${PageBody} list=${true}>
+      <div class="toolbar"><label class="sr-only" for="f-account">Account</label>
       <select class="in" id="f-account" style=${{ maxWidth: '240px' }} value=${account}
         onChange=${(/** @type {any} */ e) => setAccount(e.currentTarget.value)}>
         <option value="">Everything</option>
@@ -77,12 +78,13 @@ export default function Activity() {
         )}</select>
       <span class="spacer"></span>
       <${ReloadTool} source=${source} onReload=${reload} />
-    </div>
-    <div style=${{ height: 'calc(100vh - 190px)', minHeight: '320px' }}>
-      <${Grid} label="Activity" columns=${columns} source=${source}
-        rowKey=${(/** @type {any} */ a) => a.id}
-        name="activity"
-        empty="Nothing yet" />
-    </div>
+      </div>
+      <div class="fill">
+        <${Grid} label="Activity" columns=${columns} source=${source}
+          rowKey=${(/** @type {any} */ a) => a.id}
+          name="activity"
+          empty="Nothing yet" />
+      </div>
+      </${PageBody}>
   `;
 }

@@ -5,7 +5,7 @@ import { HoldingsGrid } from '../components/holdings-grid.js';
 import { html } from '../app/html.js';
 import { PlansFor } from '../components/plans.js';
 import { useApi, useList } from '../app/hooks.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt, Pct } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -34,28 +34,32 @@ export default function Portfolio({ id, tab }) {
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!p) return html`<${Loading} lines=${6} />`;
   return html`
-    <div
-      class="toolbar"><${Tile} group="investing" icon="pie" /><b style=${{ fontSize: '16px' }}>${p
-        .name}</b> ${!p.access.mine
-        ? html`<span class="pill">${p.ownerName} · ${p.access.writable ? 'write' : 'read'}</span>`
-        : null}<span class="spacer"></span>${!p.implicit
-        ? html`
-          <${Action} why=${whyNot(p, 'shareable')} onClick=${() =>
-            openDialog(ShareDialog, { kind: 'portfolio', id: p.id, name: p.name }).then(
-              res.reload,
-            )}><${Icon} name="share" /> Share</${Action}>
-          <${Action} why=${whyRead(p)} onClick=${() =>
-            openDialog(PortfolioDialog, { portfolio: p }).then((x) =>
-              x && res.reload()
-            )}>Edit</${Action}>
-        `
-        : null}</div>
-        <${Tabs} tabs=${TABS} current=${current} base=${`/ui/portfolios/${p.id}`} />
+    <${PageHead}>
+      <div
+        class="toolbar"><${Tile} group="investing" icon="pie" /><b style=${{ fontSize: '16px' }}>${p
+          .name}</b> ${!p.access.mine
+          ? html`<span class="pill">${p.ownerName} · ${p.access.writable ? 'write' : 'read'}</span>`
+          : null}<span class="spacer"></span>${!p.implicit
+          ? html`
+            <${Action} why=${whyNot(p, 'shareable')} onClick=${() =>
+              openDialog(ShareDialog, { kind: 'portfolio', id: p.id, name: p.name }).then(
+                res.reload,
+              )}><${Icon} name="share" /> Share</${Action}>
+            <${Action} why=${whyRead(p)} onClick=${() =>
+              openDialog(PortfolioDialog, { portfolio: p }).then((x) =>
+                x && res.reload()
+              )}>Edit</${Action}>
+          `
+          : null}</div>
+      <${Tabs} tabs=${TABS} current=${current} base=${`/ui/portfolios/${p.id}`} />
+      </${PageHead}>
+      <${PageBody}>
         ${current === 'performance'
           ? html`<${Performance} p=${p} />`
           : current === 'projections'
           ? html`<${PlansFor} kind="portfolio" id=${p.id} all=${true} />`
           : html`<${Holdings} p=${p} />`}
+    </${PageBody}>
   `;
 }
 

@@ -176,6 +176,17 @@
     border-radius: 4px;
     padding: 1px 4px;
   }
+  /* A page's scrolling part, for the grid as tall as its rows, narrower than its columns. */
+  .flow-page {
+    height: 420px;
+    max-width: 760px;
+    overflow-y: auto;
+    padding: 0 8px;
+    border: 1px dashed var(--border);
+  }
+  .demo:has(.flow-page) {
+    grid-column: 1 / -1;
+  }
   .grid-demo.small {
     height: 300px;
   }

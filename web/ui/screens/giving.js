@@ -5,7 +5,7 @@ import { html } from '../app/html.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date, money, quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Amt, said } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -66,7 +66,8 @@ export default function Giving({ tab }) {
     why: chosen ? whyRead(chosen) : null,
   };
   return html`
-    <div class="toolbar"><${Tabs} tabs=${TABS} current=${current} base="/ui/giving" /><span
+    <${PageHead}>
+      <div class="toolbar"><${Tabs} tabs=${TABS} current=${current} base="/ui/giving" /><span
       class="spacer"></span>${v?.shared?.length
         ? html`
           <${Chips} label="Plan" value=${planId} onChange=${setPlanId} options=${[
@@ -78,6 +79,8 @@ export default function Giving({ tab }) {
         setPlanId('');
         setYear(y);
       }} options=${[now - 1, now].map((y) => [String(y), String(y)])} /></div>
+      </${PageHead}>
+      <${PageBody}>
     ${res.error
       ? html`<${Failed} error=${res.error} />`
       : !v
@@ -89,6 +92,7 @@ export default function Giving({ tab }) {
       : current === 'organisations'
       ? html`<${Organisations} shown=${shown} />`
       : html`<${Fund} v=${v} year=${year} shown=${shown} />`}
+    </${PageBody}>
   `;
 }
 

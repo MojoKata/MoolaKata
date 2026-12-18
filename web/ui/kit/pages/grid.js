@@ -381,6 +381,7 @@ export default function GridPage() {
   const [ticked, setTicked] = useState(NONE);
   const [line, setLine] = useState('nothing yet');
   const rows = useMemo(() => heldRows(sorted(POSITIONS, sort)), [sort]);
+  const flowRows = useMemo(() => heldRows(POSITIONS), []);
 
   // 2. Transactions.
   const [tsort, setTsort] = useState(/** @type {{ id: string, desc: boolean }[]} */ ([]));
@@ -771,7 +772,11 @@ export default function GridPage() {
         ['cells, onCells', 'ranges', 'The cells selected, in ranges (rows held whole).'],
         ['onMoveRow', '(from, to) => void', 'A row put in a new place, by drag or by Alt+↑ ↓.'],
         ['top, foot', 'rows', 'Rows frozen above or below the rest: a total.'],
-        ['empty, readonly, height', '', "What an empty grid says; read; 'auto' for a few rows."],
+        [
+          'empty, readonly, height',
+          '',
+          "What an empty grid says; read; its box's height by default, 'auto' for a few rows drawn whole, 'flow' as tall as its rows in a page that scrolls.",
+        ],
       ]}>
       <${Demo} id="held" title="Held whole: open positions" report=${line}
         note="2,000 positions, Instrument frozen, a total at the foot; tick rows; ▸ or Enter opens a row to its lots, a grid of their own.">
@@ -796,190 +801,202 @@ export default function GridPage() {
             }} />
         </div>
         </${Demo}>
-        <${Demo} id="paged" title="Fetched as it comes into view: transactions" report=${tline}
-          note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most aren't fetched; Enter or a double click on an Amount edits it. A transaction that arrives shows the reload tool at once; one deleted, once a block read after it doesn't meet the one held beside it. The rows in view stay as they are.">
-          <div class="toolbar grid-demo-bar">
-            <button type="button" class="btn sm" onClick=${() => {
-              SERVER.arrived++;
-              changed();
-            }}>A Transaction Arrives</button>
-            <button type="button" class="btn sm" onClick=${() => {
-              SERVER.deleted.push(SERVER.deleted.length * 7);
-              changed();
-            }}>One Is Deleted</button>
-            <span class="spacer"></span>
-            <${ReloadTool} source=${source} />
-          </div>
-          <div class="grid-demo">
-            <${Grid} label="Transactions" columns=${tcolumns} source=${source}
-              rowKey=${(/** @type {any} */ t) => t.id} sort=${tsort}
-              layout=${tlayout} onLayout=${(/** @type {any} */ l) => {
-                setTlayout(l);
-                setTline(show({ layout: l }));
-              }}
-              selection=${tticked} onSelect=${(/** @type {any} */ s) => {
-                setTticked(s);
-                setTline(show({ ticked: tickedCount(s, TOTAL), all: s.all }));
-              }}
-              onSort=${(/** @type {any} */ s) => {
-                setTsort(s);
-                setTline(show({ sort: s }));
-              }} />
+        <${Demo} id="flow" title="As tall as its rows, in a page that scrolls"
+          note="height 'flow': the box scrolls, not the grid; its 2,000 rows are drawn as they come into view, its header held at the box's top and its total at its bottom, and it still scrolls sideways.">
+          <div class="flow-page" tabindex="-1">
+            <p class="small dim">What sits above the grid in the page, which scrolls away.</p>
+            <${Grid} label="Positions in a page" columns=${POSITION_COLUMNS} source=${flowRows}
+              rowKey=${(/** @type {any} */ p) => p.id} foot=${[TOTAL_ROW]} height="flow"
+              readonly=${true} />
+            <p class="small dim">What sits below it.</p>
           </div>
           </${Demo}>
-          <${Demo} id="report" title="Wide: a year by account" report=${rline}
-            note="Months grouped by quarter; Account and Category frozen at the start, Year at the end; an account's rows merged; a subtotal's label across two columns; drag or Shift+arrows to select cells.">
+          <${Demo} id="paged" title="Fetched as it comes into view: transactions" report=${tline}
+            note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most aren't fetched; Enter or a double click on an Amount edits it. A transaction that arrives shows the reload tool at once; one deleted, once a block read after it doesn't meet the one held beside it. The rows in view stay as they are.">
+            <div class="toolbar grid-demo-bar">
+              <button type="button" class="btn sm" onClick=${() => {
+                SERVER.arrived++;
+                changed();
+              }}>A Transaction Arrives</button>
+              <button type="button" class="btn sm" onClick=${() => {
+                SERVER.deleted.push(SERVER.deleted.length * 7);
+                changed();
+              }}>One Is Deleted</button>
+              <span class="spacer"></span>
+              <${ReloadTool} source=${source} />
+            </div>
             <div class="grid-demo">
-              <${Grid} label="Spending by month" columns=${REPORT_COLUMNS} source=${reportRows}
-                rowKey=${(/** @type {any} */ x) => x.id} rowHeight=${36}
-                layout=${rlayout} onLayout=${(/** @type {any} */ l) => {
-                  setRlayout(l);
-                  setRline(show({ layout: l }));
+              <${Grid} label="Transactions" columns=${tcolumns} source=${source}
+                rowKey=${(/** @type {any} */ t) => t.id} sort=${tsort}
+                layout=${tlayout} onLayout=${(/** @type {any} */ l) => {
+                  setTlayout(l);
+                  setTline(show({ layout: l }));
                 }}
-                cells=${cells} onCells=${(/** @type {any[]} */ c) => {
-                  setCells(c);
-                  const last = c[c.length - 1];
-                  setRline(
-                    show(
-                      last
-                        ? {
-                          from: [last.anchorRowId, last.anchorColumnId],
-                          to: [last.focusRowId, last.focusColumnId],
-                        }
-                        : { cells: 'none' },
-                    ),
-                  );
+                selection=${tticked} onSelect=${(/** @type {any} */ s) => {
+                  setTticked(s);
+                  setTline(show({ ticked: tickedCount(s, TOTAL), all: s.all }));
+                }}
+                onSort=${(/** @type {any} */ s) => {
+                  setTsort(s);
+                  setTline(show({ sort: s }));
                 }} />
             </div>
             </${Demo}>
-            <${Demo} id="order" title="Put in order by hand: a plan's lines" report=${pline}
-              note="Drag a row by ⋮⋮, or Alt+↑ ↓; the list is never sorted.">
-              <div class="grid-demo small">
-                <${Grid} label="Plan lines" source=${planRows} rowKey=${(/** @type {any} */ c) =>
-                  c.id}
-                  rowHeight=${36}
-                  columns=${[
-                    {
-                      id: 'name',
-                      header: 'Line',
-                      width: 200,
-                      grow: true,
-                      cell: (/** @type {any} */ c) => c.name,
-                    },
-                    {
-                      id: 'monthly',
-                      header: 'Monthly',
-                      width: 140,
-                      num: true,
-                      cell: (/** @type {any} */ c) => amt(c.monthly),
-                    },
-                  ]}
-                  onMoveRow=${(/** @type {number} */ from, /** @type {number} */ to) => {
-                    const next = moveItem(plan, from, to);
-                    setPlan(next);
-                    setPline(show(next.map((c) => c.name)));
+            <${Demo} id="report" title="Wide: a year by account" report=${rline}
+              note="Months grouped by quarter; Account and Category frozen at the start, Year at the end; an account's rows merged; a subtotal's label across two columns; drag or Shift+arrows to select cells.">
+              <div class="grid-demo">
+                <${Grid} label="Spending by month" columns=${REPORT_COLUMNS} source=${reportRows}
+                  rowKey=${(/** @type {any} */ x) => x.id} rowHeight=${36}
+                  layout=${rlayout} onLayout=${(/** @type {any} */ l) => {
+                    setRlayout(l);
+                    setRline(show({ layout: l }));
+                  }}
+                  cells=${cells} onCells=${(/** @type {any[]} */ c) => {
+                    setCells(c);
+                    const last = c[c.length - 1];
+                    setRline(
+                      show(
+                        last
+                          ? {
+                            from: [last.anchorRowId, last.anchorColumnId],
+                            to: [last.focusRowId, last.focusColumnId],
+                          }
+                          : { cells: 'none' },
+                      ),
+                    );
                   }} />
               </div>
               </${Demo}>
-              <${Demo} id="grouped" title="Grouped: transactions by day"
-                note="A day's header leads its rows; while any of them show, it stays at the top, its foot going no lower than the foot of the day's last row, which takes it off.">
-                <div class="grid-demo">
-                  <${Grid} label="Transactions by day" source=${byDay} rowHeight=${36}
-                    rowKey=${(/** @type {any} */ t) => t.id ?? t.key}
-                    group=${(/** @type {any} */ g) =>
-                      html`${date(g.key)} <span class="dim">· ${g.rows.length} transactions · ${
-                        money(g.rows.reduce((a, t) => a + Number(t.amount), 0).toFixed(2), {
-                          sign: true,
-                        })
-                      }</span>`}
+              <${Demo} id="order" title="Put in order by hand: a plan's lines" report=${pline}
+                note="Drag a row by ⋮⋮, or Alt+↑ ↓; the list is never sorted.">
+                <div class="grid-demo small">
+                  <${Grid} label="Plan lines" source=${planRows} rowKey=${(/** @type {any} */ c) =>
+                    c.id}
+                    rowHeight=${36}
                     columns=${[
                       {
-                        id: 'payee',
-                        header: 'Payee',
-                        width: 260,
+                        id: 'name',
+                        header: 'Line',
+                        width: 200,
                         grow: true,
-                        cell: (/** @type {any} */ t) => t.payee,
+                        cell: (/** @type {any} */ c) => c.name,
                       },
                       {
-                        id: 'account',
-                        header: 'Account',
-                        width: 220,
-                        cell: (/** @type {any} */ t) => html`<span class="dim">${t.account}</span>`,
-                      },
-                      {
-                        id: 'amount',
-                        header: 'Amount',
+                        id: 'monthly',
+                        header: 'Monthly',
                         width: 140,
                         num: true,
-                        cell: (/** @type {any} */ t) => money(t.amount, { sign: true }),
+                        cell: (/** @type {any} */ c) => amt(c.monthly),
                       },
-                    ]} />
+                    ]}
+                    onMoveRow=${(/** @type {number} */ from, /** @type {number} */ to) => {
+                      const next = moveItem(plan, from, to);
+                      setPlan(next);
+                      setPline(show(next.map((c) => c.name)));
+                    }} />
                 </div>
                 </${Demo}>
-                <${Demo} id="edit" title="Edited in place with the kit's fields" report=${eline}
-                  note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops. The fifth row is reconciled, drawn dim: its Amount never opens, and Tab passes it.">
+                <${Demo} id="grouped" title="Grouped: transactions by day"
+                  note="A day's header leads its rows; while any of them show, it stays at the top, its foot going no lower than the foot of the day's last row, which takes it off.">
                   <div class="grid-demo">
-                    <${Grid} label="Transactions to change" columns=${editColumns} source=${editRows}
-                      rowKey=${(/** @type {any} */ t) => t.id} layout=${editLayout}
-                      onLayout=${setEditLayout}
-                      rowClass=${(/** @type {any} */ t) => t.reconciled ? 'dim' : undefined} />
+                    <${Grid} label="Transactions by day" source=${byDay} rowHeight=${36}
+                      rowKey=${(/** @type {any} */ t) => t.id ?? t.key}
+                      group=${(/** @type {any} */ g) =>
+                        html`${date(g.key)} <span class="dim">· ${g.rows.length} transactions · ${
+                          money(g.rows.reduce((a, t) => a + Number(t.amount), 0).toFixed(2), {
+                            sign: true,
+                          })
+                        }</span>`}
+                      columns=${[
+                        {
+                          id: 'payee',
+                          header: 'Payee',
+                          width: 260,
+                          grow: true,
+                          cell: (/** @type {any} */ t) => t.payee,
+                        },
+                        {
+                          id: 'account',
+                          header: 'Account',
+                          width: 220,
+                          cell: (/** @type {any} */ t) =>
+                            html`<span class="dim">${t.account}</span>`,
+                        },
+                        {
+                          id: 'amount',
+                          header: 'Amount',
+                          width: 140,
+                          num: true,
+                          cell: (/** @type {any} */ t) => money(t.amount, { sign: true }),
+                        },
+                      ]} />
                   </div>
                   </${Demo}>
-                  <${Demo} id="tools" title="Tools in every place" report=${toolLine}
-                    note="Tools at a cell's start, its end and beside its content (after the words, before the figures); in headers, beside the column menu (one ordered after it); in a group's header; in the frozen rows above and below. Passive ones only show, with a tooltip; Copy shows on its row's hover; Delete is off on a reconciled row; Remind me wears the page's own class. Left and right go through them; Enter or Space presses one.">
+                  <${Demo} id="edit" title="Edited in place with the kit's fields"
+                    report=${eline}
+                    note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops. The fifth row is reconciled, drawn dim: its Amount never opens, and Tab passes it.">
                     <div class="grid-demo">
-                      <${Grid} label="Transactions with tools" source=${byAccount}
-                        rowHeight=${40}
-                        rowKey=${(/** @type {any} */ t) => t.id ?? t.key} columns=${toolColumns}
-                        top=${[{ id: 'planned', payee: 'Planned', amount: -1500 }]}
-                        foot=${[tooledTotal]}
-                        group=${(/** @type {any} */ g) =>
-                          html`${g.key} <span class="dim">· ${g.rows.length} transactions</span>`}
-                        groupTools=${(/** @type {any} */ g) => [
-                          { at: 'start', glyph: 'wallet', passive: true, tip: 'An account' },
-                          { glyph: 'plus', tip: `Add to ${g.key}`, onClick: said('add', g.key) },
-                          {
-                            glyph: 'sync',
-                            tip: 'Sync',
-                            shown: 'hover',
-                            onClick: said('sync', g.key),
-                          },
-                        ]} />
+                      <${Grid} label="Transactions to change" columns=${editColumns} source=${editRows}
+                        rowKey=${(/** @type {any} */ t) => t.id} layout=${editLayout}
+                        onLayout=${setEditLayout}
+                        rowClass=${(/** @type {any} */ t) => t.reconciled ? 'dim' : undefined} />
                     </div>
                     </${Demo}>
-                    <${Demo} id="empty" title="Nothing in it">
-                      <div class="grid-demo tiny">
-                        <${Grid} label="Watchlist" source=${empty} rowKey=${(
-                          /** @type {any} */ r,
-                        ) => r.id}
-                          empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
-                            0,
-                            3,
-                          )} />
+                    <${Demo} id="tools" title="Tools in every place" report=${toolLine}
+                      note="Tools at a cell's start, its end and beside its content (after the words, before the figures); in headers, beside the column menu (one ordered after it); in a group's header; in the frozen rows above and below. Passive ones only show, with a tooltip; Copy shows on its row's hover; Delete is off on a reconciled row; Remind me wears the page's own class. Left and right go through them; Enter or Space presses one.">
+                      <div class="grid-demo">
+                        <${Grid} label="Transactions with tools" source=${byAccount}
+                          rowHeight=${40}
+                          rowKey=${(/** @type {any} */ t) => t.id ?? t.key} columns=${toolColumns}
+                          top=${[{ id: 'planned', payee: 'Planned', amount: -1500 }]}
+                          foot=${[tooledTotal]}
+                          group=${(/** @type {any} */ g) =>
+                            html`${g.key} <span class="dim">· ${g.rows.length} transactions</span>`}
+                          groupTools=${(/** @type {any} */ g) => [
+                            { at: 'start', glyph: 'wallet', passive: true, tip: 'An account' },
+                            { glyph: 'plus', tip: `Add to ${g.key}`, onClick: said('add', g.key) },
+                            {
+                              glyph: 'sync',
+                              tip: 'Sync',
+                              shown: 'hover',
+                              onClick: said('sync', g.key),
+                            },
+                          ]} />
                       </div>
                       </${Demo}>
-                      <${Demo} id="failed" title="Rows that didn't load"
-                        note="The first request fails; Try Again asks once more.">
+                      <${Demo} id="empty" title="Nothing in it">
                         <div class="grid-demo tiny">
-                          <${Grid} label="Transactions that failed" source=${failing}
-                            rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(
+                          <${Grid} label="Watchlist" source=${empty} rowKey=${(
+                            /** @type {any} */ r,
+                          ) => r.id}
+                            empty="No instruments on the watchlist yet." columns=${tcolumns.slice(
                               0,
                               3,
                             )} />
                         </div>
                         </${Demo}>
-                        <${Demo} id="read" title="Read, with a refused value"
-                          note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                        <${Demo} id="failed" title="Rows that didn't load"
+                          note="The first request fails; Try Again asks once more.">
                           <div class="grid-demo tiny">
-                            <${Grid} label="Transactions shared to read" source=${few}
-                              readonly=${true}
-                              rowKey=${(/** @type {any} */ t) => t.id}
-                              columns=${[
-                                ...tcolumns.slice(0, 3),
-                                { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
-                              ]} />
+                            <${Grid} label="Transactions that failed" source=${failing}
+                              rowKey=${(/** @type {any} */ t) => t.id} columns=${tcolumns.slice(
+                                0,
+                                3,
+                              )} />
                           </div>
                           </${Demo}>
-                          </${Page}>
+                          <${Demo} id="read" title="Read, with a refused value"
+                            note="Shared to read: nothing edits. A value the server refused at Save is marked, its reason its tooltip.">
+                            <div class="grid-demo tiny">
+                              <${Grid} label="Transactions shared to read" source=${few}
+                                readonly=${true}
+                                rowKey=${(/** @type {any} */ t) => t.id}
+                                columns=${[
+                                  ...tcolumns.slice(0, 3),
+                                  { ...tcolumns[3], edit: { ...tcolumns[3].edit, error: refused } },
+                                ]} />
+                            </div>
+                            </${Demo}>
+                            </${Page}>
   `;
 }

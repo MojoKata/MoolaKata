@@ -88,7 +88,7 @@ const LOT_COLUMNS = [
 /**
  * @param {{ name: string, label: string, holdings: any[], others?: any[],
  *   foot: { label: string, value: any, note?: any }[], weights?: boolean, accounts?: boolean,
- *   lots?: boolean, empty?: string }} p
+ *   lots?: boolean, empty?: string, fill?: boolean }} p
  */
 export function HoldingsGrid(p) {
   const fmt = useFormats();
@@ -228,12 +228,16 @@ export function HoldingsGrid(p) {
         rowKey=${(/** @type {any} */ l) => l.lotId ?? `${l.acquiredOn}:${l.quantity}`}
         height="auto" readonly=${true} />
     `;
+  // An account's Holdings is a list page, its grid filling the window; a portfolio's flows with
+  // the page (S12.20.16).
   return html`
-    <${Grid} label=${p.label} columns=${columns} source=${source} rowKey=${keyOf}
-      height="auto" readonly=${true}
-      foot=${p.foot.map((f) => ({ ...f, row: 'foot' }))}
-      body=${p.lots ? lotsOf : undefined}
-      name=${p.name} start=${{ layout: { pinned: { start: ['symbol'] } } }}
-      empty=${p.empty ?? 'Nothing held yet'} />
+    <div class=${p.fill ? 'fill' : ''}>
+      <${Grid} label=${p.label} columns=${columns} source=${source} rowKey=${keyOf}
+        height=${p.fill ? undefined : 'flow'} readonly=${true}
+        foot=${p.foot.map((f) => ({ ...f, row: 'foot' }))}
+        body=${p.lots ? lotsOf : undefined}
+        name=${p.name} start=${{ layout: { pinned: { start: ['symbol'] } } }}
+        empty=${p.empty ?? 'Nothing held yet'} />
+    </div>
   `;
 }

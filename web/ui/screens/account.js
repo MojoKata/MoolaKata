@@ -34,7 +34,7 @@ import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { ago, date, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -98,7 +98,9 @@ export default function Account({ id, tab }) {
   if (!a) return html`<${Loading} lines=${6} />`;
   const all = /** @type {any[]} */ (accounts.data) || [a];
   return html`
-    <div class="toolbar"><div class="acct-row"><${Tile} group=${a.group} icon=${type?.icon} /><div>
+    <${PageHead}>
+      <div class="toolbar"><div class="acct-row"><${Tile} group=${a.group} icon=${type
+        ?.icon} /><div>
       <div class="name" style=${{ fontSize: '16px' }}>${a.name}</div>
       <div class="sub">${[a.institution, a.typeLabel, a.mask ? '··' + a.mask : null].filter(Boolean)
         .join(' · ')}${a.closedOn ? ' · closed' : ''}</div>
@@ -110,7 +112,9 @@ export default function Account({ id, tab }) {
         ${a.change != null
           ? html`<div class="small"><${Amt} v=${a.change} signed /> 30d</div>`
           : null}</div></div>
-    <${Tabs} tabs=${tabs} current=${current} base=${`/ui/accounts/${a.id}`} />
+      <${Tabs} tabs=${tabs} current=${current} base=${`/ui/accounts/${a.id}`} />
+      </${PageHead}>
+      <${PageBody} list=${current === 'transactions' || current === 'holdings'}>
     ${current === 'overview' ? html`<${Overview} a=${a} reload=${res.reload} />` : null}
     ${current === 'schedule' ? html`<${Schedule} a=${a} />` : null}
     ${current === 'payoff' ? html`<${Payoff} a=${a} />` : null}
@@ -127,6 +131,7 @@ export default function Account({ id, tab }) {
       : null}
     ${current === 'sharing' ? html`<${Sharing} a=${a} reload=${res.reload} />` : null}
     ${current === 'settings' ? html`<${Settings} a=${a} reload=${res.reload} />` : null}
+    </${PageBody}>
   `;
 }
 
@@ -288,7 +293,7 @@ function Holdings({ a }) {
   }
   return html`
     ${trade}
-    <${HoldingsGrid} name="account-holdings" label=${`Holdings of ${a.name}`}
+    <${HoldingsGrid} name="account-holdings" label=${`Holdings of ${a.name}`} fill=${true}
       holdings=${h.holdings} lots=${true}
       foot=${[{ label: 'Cash', value: h.cash }, { label: 'Total', value: h.total }]} />
       ${h.problems.length

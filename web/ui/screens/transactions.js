@@ -6,7 +6,7 @@ import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { canAdd } from '../app/draft.js';
 import { useList } from '../app/hooks.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Empty, Tabs } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
@@ -33,8 +33,12 @@ export default function Transactions({ tab, id }) {
   useTitle('Transactions');
   const current = tab === 'rules' ? 'rules' : 'list';
   return html`
-    <${Tabs} tabs=${TABS} current=${current} base="/ui/transactions" />
+    <${PageHead}>
+      <${Tabs} tabs=${TABS} current=${current} base="/ui/transactions" />
+      </${PageHead}>
+      <${PageBody} list=${current === 'list'}>
     ${current === 'rules' ? html`<${RulesTab} id=${id} />` : html`<${TransactionList} />`}
+    </${PageBody}>
   `;
 }
 

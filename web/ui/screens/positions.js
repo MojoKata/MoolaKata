@@ -5,7 +5,7 @@ import { html } from '../app/html.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt } from '../kit/amount.js';
 import { Chips, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -61,6 +61,7 @@ export default function Positions({ tab }) {
   const res = useApi('/positions', { kind }, ['import', 'prices']);
   const v = /** @type {any} */ (res.data);
   return html`
+    <${PageHead}>
     ${v
       ? html`
         <div class="grid g4">
@@ -114,6 +115,8 @@ export default function Positions({ tab }) {
         Trade</button>
     </div>
     <${Tabs} tabs=${TABS} current=${current} base="/ui/positions" />
+    </${PageHead}>
+    <${PageBody} list=${current !== 'gains'}>
     ${res.error
       ? html`<${Failed} error=${res.error} />`
       : !v
@@ -127,6 +130,7 @@ export default function Positions({ tab }) {
       : current === 'trades'
       ? html`<${Trades} />`
       : html`<${Gains} />`}
+    </${PageBody}>
   `;
 }
 
@@ -340,11 +344,14 @@ export function Open({ rows, reload, compact = false }) {
           reload();
         }} /></div>
     `}
-    <${Grid} label="Open positions" columns=${columns} source=${source} rowKey=${keyOf}
-      height="auto" readonly=${true} body=${body}
-      selection=${compact ? undefined : ticked} onSelect=${compact ? undefined : setTicked}
-      ...${kept(compact ? 'account-positions-open' : 'positions-open', 'instrument')}
-      empty="Nothing open" />
+    <div class=${compact ? '' : 'fill'}>
+      <${Grid} label="Open positions" columns=${columns}
+        source=${source} rowKey=${keyOf} height=${compact ? 'flow' : undefined} readonly=${true}
+        body=${body}
+        selection=${compact ? undefined : ticked} onSelect=${compact ? undefined : setTicked}
+        ...${kept(compact ? 'account-positions-open' : 'positions-open', 'instrument')}
+        empty="Nothing open" />
+    </div>
   `;
 }
 
@@ -438,13 +445,15 @@ export function Closed({ rows, compact = false }) {
     },
   ];
   return html`
-    <${Grid} label="Closing trades" columns=${columns} source=${source}
-      rowKey=${(/** @type {any} */ r) =>
-        `${r.accountId}:${r.instrumentId}:${r.closed}:${r.quantity}`}
-      height="auto" readonly=${true}
-      foot=${rows.length ? [{ foot: 'Realized, all shown', realized: String(total) }] : []}
-      ...${kept(compact ? 'account-positions-closed' : 'positions-closed', 'instrument')}
-      empty="Nothing closed yet" />
+    <div class=${compact ? '' : 'fill'}>
+      <${Grid} label="Closing trades" columns=${columns} source=${source}
+        rowKey=${(/** @type {any} */ r) =>
+          `${r.accountId}:${r.instrumentId}:${r.closed}:${r.quantity}`}
+        height=${compact ? 'flow' : undefined} readonly=${true}
+        foot=${rows.length ? [{ foot: 'Realized, all shown', realized: String(total) }] : []}
+        ...${kept(compact ? 'account-positions-closed' : 'positions-closed', 'instrument')}
+        empty="Nothing closed yet" />
+    </div>
   `;
 }
 
@@ -535,11 +544,13 @@ function Trades() {
     },
   ];
   return html`
-    <${Grid} label="Option trades" columns=${columns} source=${source}
-      rowKey=${(/** @type {any} */ r) => `${r.accountId}:${r.symbol}:${r.opened}`}
-      height="auto" readonly=${true}
-      ...${kept('positions-option-trades', 'contract')}
-      empty="No option trades yet" />
+    <div class="fill">
+      <${Grid} label="Option trades" columns=${columns} source=${source}
+        rowKey=${(/** @type {any} */ r) => `${r.accountId}:${r.symbol}:${r.opened}`}
+        readonly=${true}
+        ...${kept('positions-option-trades', 'contract')}
+        empty="No option trades yet" />
+    </div>
   `;
 }
 
@@ -624,7 +635,7 @@ function Gains() {
           ? 'gains-realized'
           : 'gains-unrealized'}
           columns=${columns} source=${heldRows(rows)}
-          rowKey=${(/** @type {any} */ g) => g.label} height="auto" readonly=${true}
+          rowKey=${(/** @type {any} */ g) => g.label} height="flow" readonly=${true}
           empty="None." />${after}</div>
     `;
   };
