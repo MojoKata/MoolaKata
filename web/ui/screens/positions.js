@@ -19,7 +19,6 @@ import { StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { isTicked, NONE } from '../kit/grid/selection.js';
-import { gridLayouts } from '../store/prefs.js';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['open', 'Open'],
@@ -137,13 +136,9 @@ const sidePill = (side) =>
     side === 'short' ? 'Short' : 'Long'
   }</span>`;
 
-/** Each grid's columns as arranged, in the browser (S17.3.7). @param {string} name */
-const kept = (name, start = /** @type {any} */ ({})) => ({
-  layout: gridLayouts.value[name] ?? start,
-  onLayout: (/** @type {any} */ l) => {
-    gridLayouts.value = { ...gridLayouts.value, [name]: l };
-  },
-});
+/** A grid kept in the browser by its name, its columns pinned as the screen sets them (S12.20.4).
+ * @param {string} name @param {string} pin the column pinned to the start */
+const kept = (name, pin) => ({ name, start: { layout: { pinned: { start: [pin] } } } });
 
 /** A lot moved in, its day bought missing (S3.1). */
 const MOVED_IN = html`${' '}<span class="small dim">moved in</span>`;
@@ -313,7 +308,9 @@ export function Open({ rows, reload, compact = false }) {
   ];
   const body = (/** @type {any} */ r) =>
     html`
-      <${Grid} label=${`Lots of ${r.symbol}`} columns=${POSITION_LOTS} source=${heldRows(r.lots)}
+      <${Grid} label=${`Lots of ${r.symbol}`} name="position-lots" columns=${POSITION_LOTS} source=${heldRows(
+        r.lots,
+      )}
         rowKey=${(/** @type {any} */ l) => `${l.acquiredOn}:${l.quantity}:${l.basis}`}
         height="auto" readonly=${true} />
       ${num(r.realized)
@@ -346,9 +343,7 @@ export function Open({ rows, reload, compact = false }) {
     <${Grid} label="Open positions" columns=${columns} source=${source} rowKey=${keyOf}
       height="auto" readonly=${true} body=${body}
       selection=${compact ? undefined : ticked} onSelect=${compact ? undefined : setTicked}
-      ...${kept(compact ? 'account-positions-open' : 'positions-open', {
-        pinned: { start: ['instrument'] },
-      })}
+      ...${kept(compact ? 'account-positions-open' : 'positions-open', 'instrument')}
       empty="Nothing open" />
   `;
 }
@@ -448,9 +443,7 @@ export function Closed({ rows, compact = false }) {
         `${r.accountId}:${r.instrumentId}:${r.closed}:${r.quantity}`}
       height="auto" readonly=${true}
       foot=${rows.length ? [{ foot: 'Realized, all shown', realized: String(total) }] : []}
-      ...${kept(compact ? 'account-positions-closed' : 'positions-closed', {
-        pinned: { start: ['instrument'] },
-      })}
+      ...${kept(compact ? 'account-positions-closed' : 'positions-closed', 'instrument')}
       empty="Nothing closed yet" />
   `;
 }
@@ -545,7 +538,7 @@ function Trades() {
     <${Grid} label="Option trades" columns=${columns} source=${source}
       rowKey=${(/** @type {any} */ r) => `${r.accountId}:${r.symbol}:${r.opened}`}
       height="auto" readonly=${true}
-      ...${kept('positions-option-trades', { pinned: { start: ['contract'] } })}
+      ...${kept('positions-option-trades', 'contract')}
       empty="No option trades yet" />
   `;
 }
@@ -627,7 +620,10 @@ function Gains() {
       <div class="card" style=${{ padding: '4px 8px' }}><h3 style=${{
         padding: '8px 8px 0',
       }}>${title}</h3>
-        <${Grid} label=${title} columns=${columns} source=${heldRows(rows)}
+        <${Grid} label=${title} name=${title.startsWith('Realized')
+          ? 'gains-realized'
+          : 'gains-unrealized'}
+          columns=${columns} source=${heldRows(rows)}
           rowKey=${(/** @type {any} */ g) => g.label} height="auto" readonly=${true}
           empty="None." />${after}</div>
     `;

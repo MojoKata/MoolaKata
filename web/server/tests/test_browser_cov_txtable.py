@@ -9,6 +9,7 @@ import json
 import pytest
 from browser import made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import make
+from playwright.sync_api import expect
 from test_receipts import png
 
 from moolakata.dev.waits import until
@@ -186,4 +187,34 @@ def test_a_transaction_gone_from_the_chain_is_kept_or_the_refusal_said(browser, 
     assert page.locator(".dialog").count() == 0
     assert [p for p in problems if "500 for" not in p] == []
     page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_the_order_chosen_is_kept_and_the_first_fetch_after_a_reload_asks_for_it(
+    browser, household, table
+):
+    """S12.20.4: the sort is kept in the browser by the grid's name; after a reload the list's
+    first block is already fetched in it, and Reset › Sorting puts it back to newest first."""
+    _, tab = table
+    page, problems = signed_in(browser, household, tab, ROW.format("Cov baker"))
+    amount = page.get_by_role("columnheader", name="Amount")
+    with page.expect_request(lambda r: "/ui/api/transactions" in r.url and "sort=amount" in r.url):
+        amount.click()
+    wait(page, ROW.format("Cov butcher"), problems)
+    kept = page.evaluate("JSON.parse(localStorage.getItem('mk-grid-account-transactions'))")
+    assert kept["sort"] == [{"id": "amount", "desc": False}], kept
+    asked = []
+    page.on("request", lambda r: "/ui/api/transactions?" in r.url and asked.append(r.url))
+    page.reload()
+    wait(page, ROW.format("Cov baker"), problems)
+    assert asked and "sort=amount" in asked[0], asked
+    expect(amount).to_have_attribute("aria-sort", "ascending")
+    amount.locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    page.get_by_role("menu", name="Reset").get_by_role("menuitem", name="Sorting").click()
+    expect(page.get_by_role("columnheader", name="Date")).to_have_attribute(
+        "aria-sort", "descending"
+    )
+    assert page.evaluate("localStorage.getItem('mk-grid-account-transactions')") is None
+    assert problems == []
     page.close()

@@ -15,7 +15,10 @@
       slides up from the bottom, stays a moment and slides back down, so it is noticed (no
       movement with reduced motion).
    3. Shared components: one popup menu (closes on choosing, Escape, or a click or focus
-      outside), dialogs, styled tooltips that also show on keyboard focus and reach screen
+      outside; its items in sentence case, ↑ and ↓ going through them; a submenu, marked ›,
+      opens beside its item on a click, on the pointer resting on it or on →, and closes back to
+      it on ← or Escape; a check, such as a column shown, stays open when pressed; an item
+      that can't be used now is shown off, its tooltip saying why), dialogs, styled tooltips that also show on keyboard focus and reach screen
       readers, and the **data grid** for the lists of records (S12.20). Every password field
       (a password, an API key, the SMTP or node password) carries an **eye** button at its
       right end that shows what was typed and hides it again (the eye struck through while

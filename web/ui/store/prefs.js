@@ -1,7 +1,7 @@
 // What the browser remembers about how the page looks (requirements S17.3.7): theme, sidebar,
-// help pane, the tour's width, privacy mode, the tax book in view and each data
-// grid's columns as arranged. Nothing else is
-// kept in the browser but the tour open in a tab (store/tour.js).
+// help pane, the tour's width, privacy mode and the tax book in view; each data grid keeps its
+// own (kit/grid/kept.js). Nothing else is kept in the browser but the tour open in a tab
+// (store/tour.js).
 import { effect, signal } from '@preact/signals';
 
 /**
@@ -45,5 +45,14 @@ export function applyTheme() {
     : theme.value;
   document.documentElement.dataset.theme = t;
 }
-/** Each data grid's columns as arranged (S12.20.4), by the grid's name. */
-export const gridLayouts = stored('grid-layouts', /** @type {Record<string, any>} */ ({}));
+
+/**
+ * Forget everything this browser keeps for MoolaKata (S12.2.16): its preferences, each grid's sort
+ * and columns (`mk-grid-…`, kit/grid/kept.js) and a tour under way; the sign-in is the server's
+ * and stays.
+ */
+export function resetState() {
+  for (const kept of [localStorage, sessionStorage]) {
+    for (const k of Object.keys(kept)) if (k.startsWith('mk-')) kept.removeItem(k);
+  }
+}

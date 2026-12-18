@@ -34,19 +34,35 @@
        draw.
     3. **Sorting.** A click on a sortable column's header, or Enter on it, sorts by it: up
        first, then down, then not at all, its arrow showing which; another header's click
-       sorts by that one alone. A list the server holds is sorted by the server.
+       sorts by that one alone. A list the server holds is sorted by the server. The sort is
+       kept with the columns (S12.20.4).
     4. **Columns a person arranges.** Each column's header has a **⋮** menu, a tool at its end
        (S12.20.15) after its words, a number column's too, shown while the header is pointed at
-       or holds the keyboard and also opened by Alt+↓ on it: Sort Ascending, Sort Descending,
-       Clear Sort, Pin to Start, Pin to End, Unpin, Move Left, Move Right, Hide Column, and
-       Show for each column hidden. A column is resized by dragging the edge between its header
+       or holds the keyboard and also opened by Alt+↓ on it. Its items, for the column: Sort
+       ascending, Sort descending, Clear sort, Pin to start, Pin to end, Unpin, Move left, Move
+       right; then, after a divider, for the whole grid:
+       1. **Reset**, a submenu: Columns, Filters where the grid has filters ([#935](https://github.com/MojoKata/MoolaKata/issues/935)), Sorting, a
+          divider, and All of these, each putting that part back as the screen sets it, and
+          shown off, its tooltip saying so, where it is so already.
+       2. **Columns**, a submenu: every column a person may show or hide, in the order drawn
+          (those pinned to the start first, those pinned to the end last), each shown one
+          checked. A check shows or hides its column and leaves the menu open. The last column
+          shown can't be hidden: its check is shown off, its tooltip *A grid shows at least one
+          column*; a column the screen always shows is listed shown off, *Always shown*. The
+          grid's own columns (the tick box, the drag handle) and a column with no header (a
+          column of row tools) aren't listed.
+
+       A column is resized by dragging the edge between its header
        and the next; the one that takes the spare width, once resized, takes the width given. A
        column is moved by dragging its header: a copy of the header follows the pointer just
        below the headers, so the line showing where it lands and the headers beside it stay in
        sight, and the column is faded where it was; or by Ctrl+Shift+← and → on its header; it
-       moves within its group only. How a person has arranged a grid's columns (their order,
-       widths, those hidden and those pinned) is kept in their browser (S17.3.7), each grid's
-       apart.
+       moves within its group only. How a person has arranged a grid (its sort, and its
+       columns' order, widths, those hidden and those pinned) is kept in their browser
+       (S17.3.7), each grid's apart by its name, and is how it opens next time; a grid opened in
+       a row's body is kept once for all such rows (every position's lots alike). The rows
+       opened, ticked and selected are not kept. A list the server holds is fetched in its kept
+       sort from its first block. **Reset State** on Profile forgets every grid's (S12.2.16).
     5. **Grouped headers.** Columns that belong together (a quarter's months and its total)
        sit under a header of their own above theirs, and move only among themselves.
     6. **Frozen columns and rows.** A column pinned to the start (an instrument, an account) or

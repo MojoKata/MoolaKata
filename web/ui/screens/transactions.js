@@ -56,7 +56,7 @@ function TransactionList() {
     tag: f.tag || undefined,
   };
   // One result of these filters, in the grid (S12.20.1.1): another filter is another result.
-  const result = useTxResult(filters);
+  const result = useTxResult(filters, 'transactions');
   const [, redraw] = useState(0);
   useEffect(() => result.source.listen(() => redraw((n) => n + 1)), [result.source]);
   const all = /** @type {any[]} */ (accounts.data) || [];

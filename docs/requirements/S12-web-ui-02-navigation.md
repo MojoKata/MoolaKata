@@ -128,5 +128,8 @@
    16. the user tile's avatar and name are an entry of the navigation like the others (no
        menu, no underline), opening **Profile** (name, sex, birthday, relationships (S10.10),
        email, avatar, password, two-step, alert emails, time zone (S14.9), the bitcoin unit
-       (S1.6.4), assumptions for projections (S6.3), Connections (S18.6.4), access tokens). Profile's top bar holds **Sign Out**, where every
+       (S1.6.4), assumptions for projections (S6.3), Connections (S18.6.4), access tokens, and
+       **This Browser**: its **Reset State** forgets, after asking, all this browser keeps for
+       MoolaKata (each grid's sort and columns, S12.20.4, the theme, the sidebar folded), and
+       the page starts again from the defaults; the sign-in stays). Profile's top bar holds **Sign Out**, where every
        other screen shows the prices' age.

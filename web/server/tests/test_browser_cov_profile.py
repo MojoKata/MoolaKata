@@ -328,3 +328,32 @@ def test_a_profile_that_fails_to_load_says_so(browser, household):
     wait(page, "main .notice.bad", problems)
     assert [p for p in problems if "500 for" not in p] == []
     page.close()
+
+
+def test_reset_state_forgets_what_this_browser_keeps_after_asking(browser, household):
+    """S12.2.16: This Browser's Reset State asks first; No keeps everything, Yes forgets each
+    grid's sort and columns and the browser's preferences, and the page starts again, still
+    signed in."""
+    page, problems = signed_in(browser, household, "/ui/profile", "[data-help=this-browser]")
+    page.evaluate("""() => {
+      localStorage.setItem('mk-grid-transactions', '{"sort":[{"id":"amount","desc":false}]}');
+      localStorage.setItem('mk-sidebar-collapsed', 'true');
+      localStorage.setItem('someone-else', 'kept');
+    }""")
+    card = page.locator("[data-help=this-browser]")
+    card.get_by_role("button", name="Reset State").click()
+    ask = page.get_by_role("alertdialog")
+    expect(ask).to_contain_text("Reset This Browser’s State?")
+    ask.get_by_role("button", name="No", exact=True).click()
+    assert page.evaluate("localStorage.getItem('mk-grid-transactions')") is not None
+    card.get_by_role("button", name="Reset State").click()
+    with page.expect_navigation():
+        page.get_by_role("alertdialog").get_by_role("button", name="Yes", exact=True).click()
+    wait(page, "[data-help=this-browser]", problems)
+    grids = page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('mk-grid-'))")
+    assert grids == [], grids
+    # A preference starts again at its default, which the page writes back as it loads.
+    assert page.evaluate("localStorage.getItem('mk-sidebar-collapsed')") == "false"
+    assert page.evaluate("localStorage.getItem('someone-else')") == "kept"
+    assert problems == []
+    page.close()

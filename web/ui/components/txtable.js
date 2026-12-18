@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
-import { gridLayouts } from '../store/prefs.js';
 import { Draft } from '../app/draft.js';
 import { DraftForm, useDraft } from './draft-form.js';
 import { useResult } from './result.js';
@@ -21,6 +20,7 @@ import { toast } from '../kit/toast.js';
 import { Field, Select } from '../kit/fields.js';
 import { Action, StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
+import { readKept } from '../kit/grid/kept.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
 import { TransactionDialog, Txn } from '../screens/transaction-dialog.js';
 
@@ -28,6 +28,9 @@ export { useCategories };
 
 /** What a transaction is called in its row: its payee, else its kind and symbol. @param {any} t */
 const payeeOf = (t) => symbol(t.payee || (t.symbol ? `${t.kind} ${t.symbol}` : t.kind));
+
+/** The list's own order, newest first: what Reset › Sorting returns to (S12.20.4). */
+const TX_SORT = [{ id: 'date', desc: true }];
 
 /** The list's order as the server takes it (`-date`, `amount`, …). @param {any[]} sort */
 const sortParam = (sort) => (sort[0] ? `${sort[0].desc ? '-' : ''}${sort[0].id}` : '-date');
@@ -37,10 +40,12 @@ const sortParam = (sort) => (sort[0] ? `${sort[0].desc ? '-' : ''}${sort[0].id}`
  * cursor its first block gave; its order; the rows ticked; and whether it is out of date, asked
  * of the server when the live stream says transactions changed (S12.6). Another filter or order
  * is another result, its ticks cleared.
- * @param {{ [k: string]: any }} filters
+ * Its order starts as its grid last kept it, by the grid's name, so the first result is already
+ * in it (S12.20.4).
+ * @param {{ [k: string]: any }} filters @param {string} name the grid's
  */
-export function useTxResult(filters) {
-  const [sort, setSort] = useState(/** @type {any[]} */ ([{ id: 'date', desc: true }]));
+export function useTxResult(filters, name) {
+  const [sort, setSort] = useState(() => /** @type {any[]} */ (readKept(name).sort ?? TX_SORT));
   const [selection, setSelection] = useState(NONE);
   const { source, key, reload } = useResult(
     '/transactions',
@@ -157,7 +162,7 @@ function attachTo(t, done) {
 }
 
 /**
- * `name` keeps the grid's columns as arranged, in the browser (S17.3.7).
+ * `name` keeps the grid's sort and columns in the browser (S12.20.4).
  * @param {{ result: TxResult, name: string, showAccount?: boolean, onChanged: () => void,
  *   accounts?: any[], label?: string, empty?: string, height?: string }} p
  */
@@ -383,10 +388,7 @@ export function TxGrid(
         <${Grid} label=${label ?? 'Transactions'} columns=${columns} source=${result.source}
           rowKey=${(/** @type {any} */ t) => t.id} sort=${result.sort} onSort=${result.setSort}
           selection=${result.selection} onSelect=${result.setSelection}
-          layout=${gridLayouts.value[name] ?? { pinned: { end: ['actions'] } }}
-          onLayout=${(/** @type {any} */ l) => {
-            gridLayouts.value = { ...gridLayouts.value, [name]: l };
-          }}
+          name=${name} start=${{ sort: TX_SORT, layout: { pinned: { end: ['actions'] } } }}
           empty=${empty ?? 'No transactions match'} />
       </div>
       </${DraftForm}>

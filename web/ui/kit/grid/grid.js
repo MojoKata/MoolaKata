@@ -37,6 +37,7 @@ import { along, editKey, move, nextEditable } from './keys.js';
 import { arrange } from './arrange.js';
 import { withTools } from './tools.js';
 import { columnMenu, Header, siblings } from './header.js';
+import { useKept } from './kept.js';
 import { dragGhost, moveItem } from './order.js';
 import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.js';
 
@@ -53,11 +54,15 @@ import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.
  *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
  *     can?: (row: R) => boolean, error?: (row: R) => string | null },
  *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[],
- *   help?: string }} Column
+ *   help?: string, hideable?: boolean }} Column
  */
 /** @typedef {import('./arrange.js').Tool} Tool */
 
 /** @typedef {{ id: string, desc: boolean }} SortBy */
+const NO_SORT = /** @type {SortBy[]} */ ([]);
+const NO_LAYOUT = /** @type {Layout} */ ({});
+/** Two states alike, as they are kept. @param {any} a @param {any} b */
+const same = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 /**
  * The columns' layout, the caller's to keep (a browser's own, S17.3.7): their order, widths,
  * the ones hidden, and the ones pinned to the start or the end.
@@ -96,7 +101,8 @@ function owned(given, set, start) {
  * @template R
  * @param {{ label: string, columns: Column<R>[], source: import('./source.js').RowSource<R>,
  *   rowKey: (row: R) => string, sort?: SortBy[], onSort?: (s: SortBy[]) => void,
- *   layout?: Layout, onLayout?: (l: Layout) => void,
+ *   layout?: Layout, onLayout?: (l: Layout) => void, name?: string,
+ *   start?: { sort?: SortBy[], layout?: Layout },
  *   opened?: Set<string>, onOpened?: (o: Set<string>) => void, body?: (row: R) => any,
  *   selection?: import('./selection.js').Selection,
  *   onSelect?: (s: import('./selection.js').Selection) => void,
@@ -111,8 +117,11 @@ export function Grid(p) {
   const rowHeight = p.rowHeight ?? 44;
   const auto = p.height === 'auto';
   const readonly = !!p.readonly;
-  const [sort, setSort] = owned(p.sort, p.onSort, /** @type {SortBy[]} */ ([]));
-  const [layout, setLayout] = owned(p.layout, p.onLayout, /** @type {Layout} */ ({}));
+  // The sort and the columns' layout: kept in the browser under the grid's name (S12.20.4), the
+  // caller's where it holds them; `start`, the screen's own, is what a reset returns to.
+  const startSort = p.start?.sort ?? NO_SORT, startLayout = p.start?.layout ?? NO_LAYOUT;
+  const [sort, setSort] = useKept(p.name, 'sort', p.sort, p.onSort, startSort);
+  const [layout, setLayout] = useKept(p.name, 'layout', p.layout, p.onLayout, startLayout);
   const [opened, setOpened] = owned(p.opened, p.onOpened, /** @type {Set<string>} */ (new Set()));
   const [cells, setCells] = owned(p.cells, p.onCells, /** @type {any[]} */ ([]));
   const selection = p.selection ?? NONE;
@@ -170,6 +179,7 @@ export function Grid(p) {
         size: c.width ?? 120,
         minSize: c.min ?? 60,
         enableSorting: !!c.sortable,
+        enableHiding: c.hideable !== false,
         spanRows: c.spanRows,
         spanColumns: c.spanColumns
           ? (/** @type {any} */ x) => /** @type {any} */ (c.spanColumns)(x.row.original)
@@ -463,7 +473,18 @@ export function Grid(p) {
     return shown.indexOf(target);
   };
   const menu = (/** @type {Event} */ e, /** @type {any} */ c) =>
-    columnMenu(e, c, { table, shown, label: (x) => x.columnDef.header, move: moveColumn });
+    columnMenu(e, c, {
+      table,
+      shown,
+      label: (x) => x.columnDef.header,
+      move: moveColumn,
+      order: layout.order ?? [],
+      // Back to the screen's own, each part shown off where it is so already.
+      reset: {
+        columns: same(layout, startLayout) ? null : () => setLayout(startLayout),
+        sorting: same(sort, startSort) ? null : () => setSort(startSort),
+      },
+    });
   /**
    * The column menu's ⋮: a header's tool like any (S12.20.15), shown while its header is
    * pointed at or holds the keyboard, at its end after the caller's unless they say.

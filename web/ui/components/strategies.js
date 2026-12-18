@@ -23,7 +23,6 @@ import { confirmAction } from '../kit/confirm.js';
 import { Action } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
-import { gridLayouts } from '../store/prefs.js';
 
 /** @param {any} v @param {boolean} cents */
 const money = (v, cents = false) =>
@@ -284,14 +283,11 @@ function StrategyGrid({ rows, reload, foot }) {
       rowClass=${(/** @type {any} */ x) => (x.closedOn ? 'dim' : undefined)}
       body=${(/** @type {any} */ x) =>
         html`
-          <${Grid} label=${`Legs of ${name(x)}`} columns=${LEG_COLUMNS}
+          <${Grid} label=${`Legs of ${name(x)}`} name="strategy-legs" columns=${LEG_COLUMNS}
             source=${heldRows(x.legs)} rowKey=${(/** @type {any} */ l) => l.instrumentId}
             height="auto" readonly=${true} />
         `}
-      layout=${gridLayouts.value.strategies ?? { pinned: { start: ['strategy'], end: ['edit'] } }}
-      onLayout=${(/** @type {any} */ l) => {
-        gridLayouts.value = { ...gridLayouts.value, strategies: l };
-      }}
+      name="strategies" start=${{ layout: { pinned: { start: ['strategy'], end: ['edit'] } } }}
       empty="No strategies yet" />
   `;
 }
