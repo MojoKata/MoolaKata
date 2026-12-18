@@ -26,8 +26,10 @@ function press(route, path, label) {
   route(path);
   let tries = 0;
   const look = () => {
+    // Enabled: neither disabled nor shown off (aria-disabled) while what it needs still loads.
     const button = [...document.querySelectorAll('.content button')].find((b) =>
-      b.textContent?.trim() === label && !(/** @type {HTMLButtonElement} */ (b).disabled)
+      b.textContent?.trim() === label && !(/** @type {HTMLButtonElement} */ (b).disabled) &&
+      b.getAttribute('aria-disabled') !== 'true'
     );
     if (button) /** @type {HTMLElement} */ (button).click();
     else if (tries++ < 50) setTimeout(look, 100);

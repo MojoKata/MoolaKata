@@ -334,6 +334,8 @@ const EDITABLE = Array.from({ length: 12 }, (_, i) => ({
   shares: String(i * 1.5),
   rate: (i * 0.25).toFixed(2),
   reviewed: i % 2 === 0,
+  // Reconciled: its amount stays as the statement has it.
+  reconciled: i === 4,
 }));
 
 /** Rows with tools in every place: a few accounts' transactions under their headers. */
@@ -490,7 +492,7 @@ export default function GridPage() {
    * @param {string} id @param {string} header @param {number} width
    * @param {(v: any) => any} shown @param {(v: any, set: (v: any) => void, label: string) => any} field
    */
-  const field = (id, header, width, shown, field, more = {}) => ({
+  const field = (id, header, width, shown, field, { can, ...more } = /** @type {any} */ ({})) => ({
     id,
     header,
     width,
@@ -522,6 +524,7 @@ export default function GridPage() {
         setEline(show({ dropped: `${r.id}:${id}` }));
         retype(0);
       },
+      can,
     },
   });
   const editColumns = useMemo(() => [
@@ -569,7 +572,7 @@ export default function GridPage() {
       html`
         <${TypedInput} kind="money" negative=${true} value=${v} onInput=${set}
           aria-label=${label} />
-      `, { num: true }),
+      `, { num: true, can: (/** @type {any} */ r) => !r.reconciled }),
     field(
       'shares',
       'Shares',
@@ -895,7 +898,7 @@ export default function GridPage() {
                 </div>
                 </${Demo}>
                 <${Demo} id="edit" title="Edited in place with the kit's fields" report=${eline}
-                  note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops.">
+                  note="Each column changed with its kind's field: a date, text, a list, tags, an amount, a quantity, a percent, a switch. Date is pinned to the start and Reviewed to the end. Enter, F2 or a double click edits; Tab and Shift+Tab keep it and edit the next or previous cell; Enter keeps, Escape drops. The fifth row is reconciled: its Amount never opens, and Tab passes it.">
                   <div class="grid-demo">
                     <${Grid} label="Transactions to change" columns=${editColumns} source=${editRows}
                       rowKey=${(/** @type {any} */ t) => t.id} layout=${editLayout}

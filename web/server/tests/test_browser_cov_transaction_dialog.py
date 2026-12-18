@@ -31,8 +31,8 @@ def account(h, name: str, type_: str = "checking") -> dict:
 
 def opened(browser, h, acct: dict, payee: str):
     page, problems = signed_in(browser, h, f"/ui/accounts/{acct['id']}/transactions",
-                               f'tr:has-text("{payee}") .row-tool')  # fmt: skip
-    page.locator(f'tr:has-text("{payee}") .row-tool').click()
+                               f':is(tr, [role=row]):has-text("{payee}") .row-tool')  # fmt: skip
+    page.locator(f':is(tr, [role=row]):has-text("{payee}") .row-tool').click()
     wait(page, ".dialog #f-amount", problems)
     return page, problems
 

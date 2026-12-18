@@ -26,8 +26,10 @@ def test_a_gift_of_shares_shows_the_lot_it_gave_in_its_dialog(browser, household
              quantity="4", amount="1200")  # fmt: skip
     assert r.status_code == 200, r.text
     path = f"/ui/accounts/{acct['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Gift Lots Food Pantry")')
-    page.click('tr:has-text("Gift Lots Food Pantry") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Gift Lots Food Pantry")'
+    )
+    page.click(':is(tr, [role=row]):has-text("Gift Lots Food Pantry") .row-tool')
     given = '.dialog fieldset:has(legend:text-is("Lots given"))'
     wait(page, f"{given} tbody tr", problems)
     rows = page.locator(f"{given} tbody tr")

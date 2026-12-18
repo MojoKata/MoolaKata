@@ -87,9 +87,12 @@
         a little to the right, so the line showing where it lands stays in sight, and the row
         is faded where it was; Alt+↑ and Alt+↓ move the row the
         keyboard is on. Such a list is never sorted.
-    13. **A cell edited in place.** Where a column can be changed in the grid (an amount, a
-        mark), Enter, F2 or a double click turns its cell into the field for its kind of value
-        (S12.18), its text selected. Enter, or leaving the cell, keeps what was typed; Escape
+    13. **A cell edited in place.** A grid shows no field (no text box, no list to choose
+        from) until a cell is changed: at rest a cell shows its value. Where a column can be
+        changed in the grid (an amount, a mark, a category), Enter, F2 or a double click turns
+        its cell into the field for its kind of value (S12.18), its text selected; a row's cell
+        that may not change (a row shared to read, one reconciled) never opens, says so to a
+        screen reader, and Tab passes it. Enter, or leaving the cell, keeps what was typed; Escape
         puts the cell back as it was. Tab, while a cell is changed, keeps it and changes the
         next cell that can be, along the row and on to the next row (Shift+Tab the one before);
         past the last, the change ends. A field's own keys come first: Enter in a tag box adds

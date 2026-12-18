@@ -1,7 +1,7 @@
 // An account's page (requirements S12.2.2): Overview (its balance chart), Holdings (investing),
 // Positions (investing, but a 529's and a DAF's), Transactions, Reconcile (banking, card and
 // brokerage, S1.11), Receipts, Sharing and Settings, with the tabs its type adds.
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { PlansFor } from '../components/plans.js';
@@ -45,7 +45,8 @@ import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, SwitchRow, TypedInput } from '../kit/fields.js';
 import { ShareDialog } from '../components/share.js';
-import { TxTable } from '../components/txtable.js';
+import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
+import { ReloadTool } from '../kit/grid/reload.js';
 import { toast } from '../kit/toast.js';
 import { RANGES, TimeChart } from '../charts/chart.js';
 import { BY_TYPE } from '../account-types/index.js';
@@ -63,8 +64,6 @@ import {
 import { TransactionDialog, Txn } from './transaction-dialog.js';
 import { Record as Rec, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
-import { offsetOf, Pager } from '../kit/pager.js';
-import { pageSize } from '../store/prefs.js';
 import { Dec, dec } from '../kit/dec.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
 
@@ -420,39 +419,30 @@ function Holdings({ a }) {
 
 /** @param {{ a: any, all: any[] }} p */
 function Transactions({ a, all }) {
-  const [page, setPage] = useState(1);
-  const res = useApi('/transactions', {
-    account: a.id,
-    limit: pageSize.value,
-    offset: offsetOf(page, pageSize.value),
-  }, ['import']);
-  const d = /** @type {any} */ (res.data);
+  // The account's transactions as one result, in the grid (S12.20.1.1); what the person does
+  // themself here (an import, a transaction added) reads it afresh.
+  const result = useTxResult(useMemo(() => ({ account: [a.id] }), [a.id]));
   const why = whyNotAdd('Txn', a);
-  return html`<div class="toolbar"><span class="spacer"></span>
-    <${Action} why=${why} onClick=${() =>
-    openDialog(ImportDialog, {
-      accounts: all,
-      accountId: a.id,
-    })}><${Icon} name="upload" /> Import</${Action}>
-    <${Action} class="btn primary" why=${why}
-      onClick=${() =>
-    openDialog(TransactionDialog, { accounts: all, accountId: a.id })
-      .then((v) => v && res.reload())}><${Icon} name="plus" /> Add</${Action}>
-  </div>
-    ${
-    res.error
-      ? html`<${Failed} error=${res.error} />`
-      : !d
-      ? html`<${Loading} />`
-      : d.items.length
-      ? html`
-        <${TxTable} rows=${d.items} showAccount=${false} onChanged=${res.reload} accounts=${all} />
-        <${Pager} label="account-tx" size=${pageSize} shown=${d.items.length} page=${page}
-          total=${d.total}
-          onPage=${setPage} />
-      `
-      : html`<${Empty}>No transactions yet</${Empty}>`
-  }`;
+  return html`
+    <div class="toolbar">
+      <${Action} why=${why}
+        onClick=${() =>
+          openDialog(ImportDialog, {
+            accounts: all,
+            accountId: a.id,
+          }).then(result.reload)}><${Icon} name="upload" /> Import</${Action}>
+        <${Action} class="btn primary" why=${why}
+          onClick=${() =>
+            openDialog(TransactionDialog, { accounts: all, accountId: a.id })
+              .then((v) => v && result.reload())}><${Icon} name="plus" /> Add</${Action}>
+        <span class="spacer"></span>
+        <${TxActions} result=${result} />
+        <${ReloadTool} source=${result.source} onReload=${result.reload} />
+      </div>
+        <${TxGrid} result=${result} name="account-transactions" showAccount=${false}
+          onChanged=${result.reload} accounts=${all} empty="No transactions yet"
+          label=${`Transactions of ${a.name}`} />
+  `;
 }
 
 /** @param {{ a: any, all: any[], reload: () => void }} p */

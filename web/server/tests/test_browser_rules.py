@@ -166,7 +166,7 @@ def test_make_a_rule_opens_new_rule_over_the_transaction(browser, household):
         )
     )
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    opener = 'tr:has-text("Browser pretzels") .row-tool'
+    opener = ':is(tr, [role=row]):has-text("Browser pretzels") .row-tool'
     page, problems = signed_in(browser, h, path, opener)
     page.click(opener)
     wait(page, ".dialog footer button.primary:enabled", problems)

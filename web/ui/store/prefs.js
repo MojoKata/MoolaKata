@@ -1,5 +1,6 @@
 // What the browser remembers about how the page looks (requirements S17.3.7): theme, sidebar,
-// help pane, the tour's width, page size, privacy mode and the tax book in view. Nothing else is
+// help pane, the tour's width, page size, privacy mode, the tax book in view and each data
+// grid's columns as arranged. Nothing else is
 // kept in the browser but the tour open in a tab (store/tour.js).
 import { effect, signal } from '@preact/signals';
 
@@ -45,3 +46,5 @@ export function applyTheme() {
     : theme.value;
   document.documentElement.dataset.theme = t;
 }
+/** Each data grid's columns as arranged (S12.20.4), by the grid's name. */
+export const gridLayouts = stored('grid-layouts', /** @type {Record<string, any>} */ ({}));

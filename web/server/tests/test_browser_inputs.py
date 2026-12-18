@@ -10,7 +10,7 @@ from edits import create, make, saved
 
 pytestmark = pytest.mark.browser
 
-LIST = "table tbody tr"
+LIST = ":is(table tbody tr, .grid-item > .grid-row:not(.loading))"
 
 
 def amounts(page) -> list[str]:

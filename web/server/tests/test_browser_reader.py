@@ -90,7 +90,10 @@ def signed_in_as_reader(browser, h, path: str, ready: str):
 def test_actions_not_open_to_a_reader_are_shown_off_with_why(browser, household, reader):
     h = household
     page, problems = signed_in_as_reader(
-        browser, h, f"/ui/accounts/{h.checking['id']}/transactions", "table tbody tr"
+        browser,
+        h,
+        f"/ui/accounts/{h.checking['id']}/transactions",
+        ":is(table tbody tr, .grid-item > .grid-row:not(.loading))",
     )
     for name in ("Import", "Add"):
         b = page.get_by_role("button", name=name, exact=True)
@@ -121,10 +124,13 @@ def test_a_reader_with_a_budget_of_their_own_leaves_a_transaction_out_of_it(
     budgets, theirs to leave it out of, the others off saying why; nothing the row shows."""
     h = household
     page, problems = signed_in_as_reader(
-        browser, h, f"/ui/accounts/{h.checking['id']}/transactions", "table tbody tr .row-tool"
+        browser,
+        h,
+        f"/ui/accounts/{h.checking['id']}/transactions",
+        ":is(table tbody tr, .grid-item > .grid-row:not(.loading)) .row-tool",
     )
     # The hotel bill, split in two: what it holds beyond its row is one line.
-    tool = page.locator('tr:has-text("Grand Hotel") .row-tool')
+    tool = page.locator(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     assert tool.get_attribute("aria-label") == "Leave Grand Hotel out of your budgets"
     tool.click()
     wait(page, ".dialog [role=switch]", problems)
@@ -161,9 +167,9 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
         browser,
         h,
         f"/ui/accounts/{h.extra['brokerage']['id']}/transactions",
-        'tr:has-text("transfer-in VTI") .row-tool',
+        ':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool',
     )
-    tool = page.locator('tr:has-text("transfer-in VTI") .row-tool')
+    tool = page.locator(':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool')
     assert tool.get_attribute("aria-label") == "View transfer-in VTI"
     tool.click()
     wait(page, ".dialog #f-kind", problems)
@@ -258,7 +264,7 @@ def test_a_received_gifts_other_receiver_reads_it_but_its_thank_you(browser, hou
     made(make(h.c, "Gift", description="Fruit basket", people=[tom["id"]], status="received",
               occasion="birthday", occasionYear=int(months_back(0)[:4]),
               receivers=[me, reader["id"]]))  # fmt: skip
-    row = 'tr:has-text("Fruit basket") .row-tool'
+    row = ':is(tr, [role=row]):has-text("Fruit basket") .row-tool'
     page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", row)
     page.click(row)
     wait(page, ".dialog #f-thank-you-sent", problems)
@@ -371,7 +377,7 @@ def test_a_gift_names_someone_she_cant_see_and_is_hers_to_change(browser, househ
         made(make(rita, "GfPln", receivers=[ann["id"]]))
         made(make(rita, "Gift", description="Board game", people=[ann["id"], max_["id"]]))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
-        row = 'tr:has-text("Board game") .row-tool'
+        row = ':is(tr, [role=row]):has-text("Board game") .row-tool'
         page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", row)
         page.click(row)
         wait(page, '.dialog .tag[aria-label="Max Smith"]', problems)
@@ -587,8 +593,8 @@ def test_a_readers_giving_rows_that_show_all_have_no_tool(browser, household, re
         browser, h, "/ui/giving/organisations", '.chips[aria-label="Plan"]'
     )
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-    wait(page, 'tr:has-text("St. Mark")', problems)
-    assert page.locator('tr:has-text("St. Mark") .row-tool').count() == 0
+    wait(page, ':is(tr, [role=row]):has-text("St. Mark")', problems)
+    assert page.locator(':is(tr, [role=row]):has-text("St. Mark") .row-tool').count() == 0
     assert problems == []
     page.close()
 

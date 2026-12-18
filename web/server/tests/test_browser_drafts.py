@@ -180,15 +180,15 @@ FORMS = [
     Form(
         "a transaction split, a part paid back",
         lambda h: f"/ui/accounts/{h.checking['id']}/transactions",
-        'tr:has-text("Grand Hotel") .row-tool',
-        'tr:has-text("Grand Hotel") .row-tool',
+        ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool',
+        ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool',
         paid_back,
     ),
     Form(
         "shares moved in, with their basis",
         lambda h: f"/ui/accounts/{h.extra['brokerage']['id']}/transactions",
-        'tr:has-text("transfer-in VTI") .row-tool',
-        'tr:has-text("transfer-in VTI") .row-tool',
+        ':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool',
+        ':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool',
         holding,
     ),
     Form(
@@ -226,8 +226,8 @@ FORMS = [
     Form(
         "a gift plan for a graduation, with its budget and a gift in it",
         lambda h: "/ui/gifts/plans",
-        'tr:has-text("Graduation: Lisa Doe") .row-tool',
-        'tr:has-text("Graduation: Lisa Doe") .row-tool',
+        ':is(tr, [role=row]):has-text("Graduation: Lisa Doe") .row-tool',
+        ':is(tr, [role=row]):has-text("Graduation: Lisa Doe") .row-tool',
         gift_plan,
     ),
     Form(
@@ -240,36 +240,36 @@ FORMS = [
     Form(
         "a user invited into a group",
         lambda h: "/ui/users",
-        'tr:has-text("John Doe") .row-tool',
-        'tr:has-text("John Doe") .row-tool',
+        ':is(tr, [role=row]):has-text("John Doe") .row-tool',
+        ':is(tr, [role=row]):has-text("John Doe") .row-tool',
         users_of,
     ),
     Form(
         "a group with a member",
         lambda h: "/ui/users",
-        'tr:has-text("Household") .row-tool',
-        'tr:has-text("Household") .row-tool',
+        ':is(tr, [role=row]):has-text("Household") .row-tool',
+        ':is(tr, [role=row]):has-text("Household") .row-tool',
         users_of,
     ),
     Form(
         "a gift planned for an occasion, with its cost",
         lambda h: "/ui/gifts/gifts",
-        'tr:has-text("Watch") .row-tool',
-        'tr:has-text("Watch") .row-tool',
+        ':is(tr, [role=row]):has-text("Watch") .row-tool',
+        ':is(tr, [role=row]):has-text("Watch") .row-tool',
         giving_of,
     ),
     Form(
         "an organisation with causes and a monthly pledge",
         lambda h: "/ui/giving/organisations",
-        'tr:has-text("St. Mark") .row-tool',
-        'tr:has-text("St. Mark") .row-tool',
+        ':is(tr, [role=row]):has-text("St. Mark") .row-tool',
+        ':is(tr, [role=row]):has-text("St. Mark") .row-tool',
         giving_of,
     ),
     Form(
         "a donation recorded, with its notes",
         lambda h: "/ui/giving/donations",
-        'tr:has-text("St. Mark") .row-tool',
-        'tr:has-text("St. Mark") .row-tool',
+        ':is(tr, [role=row]):has-text("St. Mark") .row-tool',
+        ':is(tr, [role=row]):has-text("St. Mark") .row-tool',
         giving_of,
     ),
     Form(
@@ -289,8 +289,8 @@ FORMS = [
     Form(
         "a W-2 kept with its file and notes",
         lambda h: "/ui/taxes/documents",
-        'tr:has-text("Acme Corp") .row-tool',
-        'tr:has-text("Acme Corp") .row-tool',
+        ':is(tr, [role=row]):has-text("Acme Corp") .row-tool',
+        ':is(tr, [role=row]):has-text("Acme Corp") .row-tool',
         book_of,
     ),
     Form(
@@ -320,8 +320,8 @@ FORMS = [
     Form(
         "a home with its valuation and improvement",
         lambda h: f"/ui/accounts/{h.extra['homes']['id']}/items",
-        'tr:has-text("1428 Elm St") .row-tool',
-        'tr:has-text("1428 Elm St") .row-tool',
+        ':is(tr, [role=row]):has-text("1428 Elm St") .row-tool',
+        ':is(tr, [role=row]):has-text("1428 Elm St") .row-tool',
         home,
     ),
     Form(
@@ -605,8 +605,10 @@ def test_an_edited_split_transaction_keeps_its_parts_and_their_payback(browser, 
     h = household
     before, _ = paid_back(h)
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Grand Hotel") .row-tool')
-    page.click('tr:has-text("Grand Hotel") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "two nights")
     page.click(".dialog footer button.primary")
@@ -628,8 +630,10 @@ def test_an_ira_contribution_is_marked_deductible_or_not_whole_or_part_by_part(b
     ira = new_account(h.c, name="Drafts IRA", type="ira")["id"]
     t = add(h.c, ira, "7000.00", months_back(1) + "-10", kind="deposit", payee="Backdoor")
     path = f"/ui/accounts/{ira}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Backdoor") .row-tool')
-    page.click('tr:has-text("Backdoor") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Backdoor") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Backdoor") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     seg = '.dialog [role=radiogroup][aria-label="Deductible"]'
     assert page.get_attribute(f'{seg} button:has-text("Not decided")', "aria-checked") == "true"
@@ -637,7 +641,7 @@ def test_an_ira_contribution_is_marked_deductible_or_not_whole_or_part_by_part(b
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     assert h.c.get(f"/ui/api/transactions/{t['id']}").json()["deductible"] is False
-    page.click('tr:has-text("Backdoor") .row-tool')
+    page.click(':is(tr, [role=row]):has-text("Backdoor") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog button:has-text("Split…")')
     page.fill("#x-split-0-amount", "3000.00")
@@ -839,8 +843,10 @@ def test_an_items_valuation_and_sale_are_saved_with_it(browser, household):
         costBasis="5000",
     ).json()
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Speedmaster") .row-tool')
-    page.click('tr:has-text("Speedmaster") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Speedmaster") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Speedmaster") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     # The valuations, the chart and the sale are on the Valuation tab (S1.10.6).
     page.click('.dialog [role=tab]:has-text("Valuation")')
@@ -887,9 +893,11 @@ def test_an_items_history_that_fails_says_so_on_its_valuation_tab(browser, house
     make(h.c, "Item", accountId=coll["id"], name="Carriage clock", acquiredOn="2020-01-10",
          costBasis="800")  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Carriage clock") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Carriage clock") .row-tool'
+    )
     page.route("**/history", lambda route: route.fulfill(status=500, body="{}"))
-    page.click('tr:has-text("Carriage clock") .row-tool')
+    page.click(':is(tr, [role=row]):has-text("Carriage clock") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog [role=tab]:has-text("Valuation")')
     wait(page, ".dialog .notice.bad", problems)
@@ -907,8 +915,10 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
     make(h.c, "Item", accountId=homes["id"], name="Lake cabin", acquiredOn="2020-06-01",
          costBasis="90000")  # fmt: skip
     path = f"/ui/accounts/{homes['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Lake cabin") .row-tool')
-    page.click('tr:has-text("Lake cabin") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Lake cabin") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Lake cabin") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#x-lived-from", "2019-01-01")
     page.click('.dialog button:has-text("Add Period")')
@@ -929,8 +939,10 @@ def test_held_since_shows_for_a_gift_and_is_saved_with_it(browser, household):
     pen = make(h.c, "Item", accountId=coll["id"], name="Waterman", acquiredOn="2024-01-10",
                costBasis="300").json()  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Waterman") .row-tool')
-    page.click('tr:has-text("Waterman") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Waterman") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Waterman") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     assert page.locator("#f-held-from").count() == 0
     page.select_option("#f-acquired-how", "gift")
@@ -951,8 +963,10 @@ def test_a_homes_residence_period_is_saved_with_it_for_each_person_chosen(browse
     h = household
     home = h.extra["home"]
     path = f"/ui/accounts/{h.extra['homes']['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("1428 Elm St") .row-tool')
-    page.click('tr:has-text("1428 Elm St") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("1428 Elm St") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("1428 Elm St") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     before = h.c.get(f"/ui/api/items/{home['id']}").json()["residencePeriods"]
     assert before == []
@@ -972,7 +986,7 @@ def test_a_homes_residence_period_is_saved_with_it_for_each_person_chosen(browse
     )
     # The other moves out: the line opened, only they left chosen, an end given, one edit; the
     # line splits in two, and mine is as it was.
-    page.click('tr:has-text("1428 Elm St") .row-tool')
+    page.click(':is(tr, [role=row]):has-text("1428 Elm St") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click(f'.dialog button[aria-label^="Change You and {other["name"]}, "]')
     page.click('.dialog .chips button:has-text("You")')
@@ -1134,8 +1148,10 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-03",
                   amount="-18.00", payee="Corner Bakery"))  # fmt: skip
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Corner Bakery") .row-tool')
-    page.click('tr:has-text("Corner Bakery") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Corner Bakery") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Corner Bakery") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.set_input_files("#f-add-receipt", files=[
         {"name": "bakery.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 bakery"}
@@ -1192,8 +1208,10 @@ def test_not_a_transfer_undoes_the_match_through_the_save(browser, household):
     pair = lambda: h.c.get(f"/ui/api/transactions/{into['id']}").json()["transferId"]  # noqa: E731
     assert pair() == out["id"], "matched when it was added"
     path = f"/ui/accounts/{savings['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("From checking") .row-tool')
-    page.click('tr:has-text("From checking") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("From checking") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("From checking") .row-tool')
     wait(page, '.dialog button:has-text("Not a Transfer"):enabled', problems)
     page.click('.dialog button:has-text("Not a Transfer")')
     wait(page, ".dialog", problems, state="detached")
@@ -1220,7 +1238,7 @@ def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
     before = paired()
     assert before != [None]
     path = f"/ui/accounts/{acct['id']}/transactions"
-    row = 'tr:has-text("NEWCO") .row-tool'
+    row = ':is(tr, [role=row]):has-text("NEWCO") .row-tool'
     page, problems = signed_in(browser, h, path, row)
     page.click(row)
     off = page.locator('.dialog button:has-text("Not a Transfer")')
@@ -1242,8 +1260,10 @@ def test_a_delete_asks_first_and_no_leaves_everything_as_it_was(browser, househo
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=day, amount="-12.34",
                   payee="Corner bakery"))  # fmt: skip
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Corner bakery") .row-tool')
-    page.click('tr:has-text("Corner bakery") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Corner bakery") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Corner bakery") .row-tool')
     wait(page, '.dialog button:has-text("Delete"):enabled', problems)
     for key in ("Enter", "Escape"):
         page.click('.dialog button:has-text("Delete")')
@@ -1273,7 +1293,7 @@ def test_a_typed_reinvestments_delete_says_its_income_goes_with_it(browser, hous
     rows = h.c.get(f"/ui/api/transactions?account={acct['id']}").json()["items"]
     income = next(x for x in rows if x["reinvestmentId"] == buy["id"])
     path = f"/ui/accounts/{acct['id']}/transactions"
-    row = 'tr:has-text("income reinvested") .row-tool'
+    row = ':is(tr, [role=row]):has-text("income reinvested") .row-tool'
     page, problems = signed_in(browser, h, path, row)
     page.click(row)
     wait(page, '.dialog button:has-text("Delete"):enabled', problems)
@@ -1295,15 +1315,17 @@ def test_a_kept_document_opens_to_change_it_and_to_remove_it(browser, household)
     h = household
     b = h.extra["book"]["id"]
     make(h.c, "TxDoc", bookId=b, form="1098", issuer="Rocket")
-    page, problems = signed_in(browser, h, "/ui/taxes/documents", 'tr:has-text("Rocket") .row-tool')
-    page.click('tr:has-text("Rocket") .row-tool')
+    page, problems = signed_in(
+        browser, h, "/ui/taxes/documents", ':is(tr, [role=row]):has-text("Rocket") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Rocket") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-notes", "for the home in Utah")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     got = next(x for x in book_of(h)["received"] if x["issuer"] == "Rocket")
     assert got["notes"] == "for the home in Utah"
-    page.click('tr:has-text("Rocket") .row-tool')
+    page.click(':is(tr, [role=row]):has-text("Rocket") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog footer button:has-text("Remove")')
     page.click('[role=alertdialog] button:text-is("Yes")')
@@ -1325,7 +1347,7 @@ def test_a_donations_acknowledgement_is_kept_with_save(browser, household):
     mine = made(make(h.c, "Dnatn", date=f"{months_back(1)}-03", kind="cash",
                      organisationId=church["id"], amount="417.23"))  # fmt: skip
     assert not mine["acknowledged"]
-    opener = 'tr:has-text("417.23") .row-tool'
+    opener = ':is(tr, [role=row]):has-text("417.23") .row-tool'
     page, problems = signed_in(browser, h, "/ui/giving/donations", opener)
     page.click(opener)
     wait(page, ".dialog footer button.primary:enabled", problems)
@@ -1345,8 +1367,10 @@ def test_cancel_asks_before_discarding_too(browser, household):
     """S12.15.6: a dialog's Cancel asks as Escape does."""
     h = household
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Grand Hotel") .row-tool')
-    page.click('tr:has-text("Grand Hotel") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "not kept")
     page.click('.dialog footer button:has-text("Cancel")')
@@ -1659,8 +1683,10 @@ def test_share_these_accounts_too_shares_with_the_group_the_portfolio_is_shared_
 def test_tags_typed_are_made_with_the_save_and_a_rename_reaches_them(browser, household):
     h = household
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Grand Hotel") .row-tool')
-    page.click('tr:has-text("Grand Hotel") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool'
+    )
+    page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     wait(page, "#f-tags", problems)
     page.fill("#f-tags", "Travel, work trip")
     page.click(".dialog footer button.primary")

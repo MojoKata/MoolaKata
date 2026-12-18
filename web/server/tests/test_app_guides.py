@@ -199,7 +199,11 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     ids = account_ids(page)
     # Make a rule opens New rule over the transaction's dialog (S2.7.6).
     visit(page, "/ui/transactions")
-    page.locator("tr", has_text="Kroger").first.locator(".row-tool").click()
+    # The grid draws only the rows in view: searched, Kroger's are the ones drawn.
+    page.fill("#f-search", "Kroger")
+    kroger = page.locator(".grid-item > .grid-row:not(.loading)", has_text="Kroger").first
+    kroger.wait_for()
+    kroger.locator(".row-tool").click()
     wait_guide(page, "dialog-transaction")
     page.get_by_role("button", name="Make a Rule").click()
     wait_guide(page, "dialog-rule")

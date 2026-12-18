@@ -51,7 +51,7 @@ def test_lots_moved_in_say_a_cost_is_missing_until_it_is_typed(browser, househol
     """S2.2: none typed, the line says they arrive as one lot; a lot added without a cost is
     marked basis missing; its cost typed, the line goes."""
     h = household
-    row = 'tr:has-text("transfer-in VTI") .row-tool'
+    row = ':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool'
     page, problems = signed_in(
         browser, h, f"/ui/accounts/{h.extra['brokerage']['id']}/transactions", row
     )
