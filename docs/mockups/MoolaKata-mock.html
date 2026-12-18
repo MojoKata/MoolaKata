@@ -787,6 +787,8 @@ const STRATEGIES = [
   { name: 'Covered call', und: 'AAPL', opened: '2026-09-15', legs: ['Long 100 AAPL', 'Short 1 AAPL 18 Dec 26 250 C'], credit: 412, pl: 864, maxP: 2312, maxL: 22688, be: '226.88', now: 23438, open: 22688 },
   { name: 'Iron condor', und: 'SPY', opened: '2026-10-02', legs: ['Long 1 SPY 20 Nov 26 530 P', 'Short 1 SPY 20 Nov 26 540 P', 'Short 1 SPY 20 Nov 26 600 C', 'Long 1 SPY 20 Nov 26 610 C'], credit: 210, pl: 115, maxP: 210, maxL: 790, be: '537.90 · 602.10', now: 790, open: 790 },
   { name: 'Cash-secured put', und: 'MSFT', opened: '2026-09-02', legs: ['Short 1 MSFT 16 Oct 26 480 P'], credit: 365, pl: 343, maxP: 365, maxL: 47635, be: '476.35', now: 47635, open: 47635 },
+  // Closed: drawn dim, its legs closed, no capital at risk now, its return at open.
+  { name: 'Bull put spread', und: 'QQQ', opened: '2026-06-03', closed: '2026-07-10', legs: ['Closed 2026-07-10 QQQ 18 Jul 26 500 P', 'Closed 2026-07-10 QQQ 18 Jul 26 490 P'], credit: 180, pl: 130, maxP: 180, maxL: 820, be: '498.20', now: null, open: 820 },
   { name: 'Long put', und: 'SPY', opened: '2026-08-28', legs: ['Long 2 SPY 20 Nov 26 560 P'], credit: -1180, pl: -540, maxP: 110820, maxL: 1180, be: '554.10', now: 1180, open: 1180, rolls: 0 },
 ];
 const OPTION_TRADES = [
@@ -1811,7 +1813,9 @@ function dgrid(o) {
       const tog = c === lead && o.body ? `<button type="button" class="dg-toggle${body ? '' : ' none'}" ${body ? `data-act="gopen" data-k="${o.key}" data-v="${esc(id)}" aria-expanded="${!!open}" aria-label="${open ? 'Close' : 'Open'} ${esc(name)}" title="${open ? 'Close' : 'Open'} ${esc(name)}"` : 'tabindex="-1" aria-hidden="true"'}>${open ? '▾' : '▸'}</button>` : '';
       return `<td class="${cls}" data-col="${c.id}" ${c.attrs ? c.attrs(r) : ''}>${tog ? `<div class="dg-lead">${tog}<div>${v}</div></div>` : v}</td>`;
     }).join('');
-    return `<tr class="${ticked ? 'ticked' : ''}" data-row="${esc(id)}" ${o.body ? `aria-expanded="${!!open}"` : ''}>${cells}</tr>${open ? `<tr class="dg-body"><td colspan="${n}">${body}</td></tr>` : ''}`;
+    // The page's own mark for a row (o.rowCls), such as a closed strategy drawn dim.
+    const rowCls = [ticked && 'ticked', o.rowCls && o.rowCls(r)].filter(Boolean).join(' ');
+    return `<tr class="${rowCls}" data-row="${esc(id)}" ${o.body ? `aria-expanded="${!!open}"` : ''}>${cells}</tr>${open ? `<tr class="dg-body"><td colspan="${n}">${body}</td></tr>` : ''}`;
   };
   const filler = (inner) => `<tr class="dg-loading">${cols.map((c) => `<td class="${pinCls(c).trim()}" data-col="${c.id}">${c === lead ? inner : ''}</td>`).join('')}</tr>`;
   const status = (html) => `<tr class="dg-status"><td colspan="${n}">${html}</td></tr>`;
@@ -2155,8 +2159,8 @@ SCREENS.positions = () => {
 // A strategy's legs, read, in the body its row opens to (S12.20.7): "Short 1 AAPL 18 Dec 26 250 C".
 const LEG_COLS = [
   { id: 'leg', h: 'Leg', v: (l) => l[2], cell: (l) => esc(l[2]) },
-  { id: 'side', h: 'Side', v: (l) => l[0], cell: (l) => `<span class="pill ${l[0] === 'Short' ? 'mockp' : ''}">${l[0]}</span>` },
-  { id: 'qty', h: 'Quantity', num: true, v: (l) => +l[1], cell: (l) => l[1] },
+  { id: 'side', h: 'Side', v: (l) => l[0], cell: (l) => (l[0] === 'Closed' ? `<span class="small dim">closed ${l[1]}</span>` : `<span class="pill ${l[0] === 'Short' ? 'mockp' : ''}">${l[0]}</span>`) },
+  { id: 'qty', h: 'Quantity', num: true, v: (l) => (l[0] === 'Closed' ? null : +l[1]), cell: (l) => (l[0] === 'Closed' ? '<span class="dim">—</span>' : l[1]) },
 ];
 const legsGrid = (legs) => dgrid({ key: 'legs', cols: LEG_COLS, rows: legs.map((l) => l.match(/^(\S+) (\S+) (.*)$/).slice(1)), id: (l) => l.join(' '), auto: true });
 function strategiesTab() {
@@ -2165,23 +2169,26 @@ function strategiesTab() {
   // The MOCK pill's "A strategy not priced": a put adjusted to deliver another company's shares
   // after a takeover, with no price for them.
   if (state.notPriced) list = [...list, { name: 'Short put', und: 'WBA', opened: '2026-08-20', legs: ['Short 1 WBA1 18 Dec 26 12 P'], credit: 85, pl: 30, priced: false, now: null, open: null }];
-  const tot = (k) => list.reduce((a, x) => a + x[k], 0);
+  // Open ones first, then the closed, drawn dim; the foot totals the open ones (S3.5.5).
+  list = [...list.filter((x) => !x.closed), ...list.filter((x) => x.closed)];
+  const live = list.filter((x) => !x.closed);
+  const tot = (k) => live.reduce((a, x) => a + x[k], 0);
   const np = '<span class="dim">not priced</span>';
   const fig = (x, v) => x.priced === false ? np : v == null ? '<span class="dim">unlimited</span>' : money(v, { cents: false });
-  const risk = (k) => list.some((x) => x[k] == null) ? '<span class="dim">unlimited</span>' : money(tot(k), { cents: false });
+  const risk = (k) => live.some((x) => x[k] == null) ? '<span class="dim">unlimited</span>' : money(tot(k), { cents: false });
   return `<div class="notice">${icon('info')}<div>Two legs on QQQ opened today in Schwab · Options look like a <b>bull put spread</b>. <button class="btn sm primary" data-act="toast" data-v="Grouped as a bull put spread">Group Them</button> <a data-act="toast" data-v="Left as they are">Not a Strategy</a></div></div>
   <div class="notice mt">${icon('info')}<div>SPY 20 Nov 26 535 P opened Oct 10 in Schwab · Options, the day a leg of the <b>Iron condor</b> on SPY closed: a roll? <button class="btn sm primary" data-act="toast" data-v="Rolled into the strategy">Keep It in the Strategy</button> <a data-act="toast" data-v="Left on its own">Not a Roll</a></div></div>
-  <div class="mt">${dgrid({ key: 'strategies', rows: list, id: (x) => `${x.name}|${x.und}|${x.opened}`, name: (x) => `${x.name} · ${x.und}`, body: (x) => legsGrid(x.legs), empty: 'No strategies', cols: [
-    { id: 'name', h: 'Strategy', grow: true, v: (x) => `${x.name} ${x.und}`, cell: (x) => `<div><b>${x.name}</b> · ${x.und}</div><div class="small dim">opened ${x.opened}</div>` },
+  <div class="mt">${dgrid({ key: 'strategies', rows: list, id: (x) => `${x.name}|${x.und}|${x.opened}`, name: (x) => `${x.name} · ${x.und}`, body: (x) => legsGrid(x.legs), rowCls: (x) => (x.closed ? 'dim' : ''), empty: 'No strategies', cols: [
+    { id: 'name', h: 'Strategy', grow: true, v: (x) => `${x.name} ${x.und}`, cell: (x) => `<div><b>${x.name}</b> · ${x.und}</div><div class="small dim">opened ${x.opened}${x.closed ? ` · closed ${x.closed}` : ''}</div>` },
     { id: 'credit', h: 'Credit', num: true, v: (x) => x.credit, cell: (x) => signed(x.credit, { cents: false }) },
     { id: 'pl', h: 'P/L', num: true, v: (x) => x.pl, cell: (x) => signed(x.pl, { cents: false }) },
     { id: 'maxp', h: 'Max Profit', num: true, v: (x) => x.maxP, cell: (x) => fig(x, x.maxP) },
     { id: 'maxl', h: 'Max Loss', num: true, v: (x) => x.maxL, cell: (x) => fig(x, x.maxL) },
     { id: 'be', h: 'Break­even', label: 'Breakeven', cls: 'small', v: (x) => x.be, cell: (x) => (x.priced === false ? np : x.be) },
-    { id: 'now', h: 'At Risk Now', num: true, hattrs: hid('At risk now'), v: (x) => x.now, cell: (x) => fig(x, x.now) },
+    { id: 'now', h: 'At Risk Now', num: true, hattrs: hid('At risk now'), v: (x) => x.now, cell: (x) => (x.closed ? '<span class="dim">—</span>' : fig(x, x.now)) },
     { id: 'open', h: 'At Open', num: true, hattrs: hid('At open'), v: (x) => x.open, cell: (x) => (x.open == null ? fig(x, null) : `${money(x.open, { cents: false })}<div class="small">${pct((x.pl / x.open) * 100)}</div>`) },
     { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (x) => rowTool(`${x.name} · ${x.und}`, 'data-act="dlg" data-v="strategy"') },
-  ], foot: { label: 'Schwab · Options', cells: { pl: signed(tot('pl'), { cents: false }), now: risk('now'), open: risk('open') } } })}</div>
+  ], foot: { label: 'Open strategies', cells: { pl: signed(tot('pl'), { cents: false }), now: risk('now'), open: risk('open') } } })}</div>
   <div class="toolbar mt"><span class="spacer"></span><button class="btn sm" data-act="tab" data-k="pos" data-v="Open">Group Legs on the Open Tab…</button><button class="btn sm" data-act="dlg" data-v="optionAdjust">An Underlying Was Adjusted…</button></div>`;
 }
 function optionTradesTab() {

@@ -1420,6 +1420,9 @@ def test_a_cell_its_row_may_not_change_never_opens_and_tab_passes_it(page, kit):
     grid(page, "edit").scroll_into_view_if_needed()
     amount = cell(page, "edit", 4, 4)
     expect(amount).to_have_attribute("aria-readonly", "true")
+    # The page marks it, drawn dim (its rowClass); the rows around it aren't.
+    expect(amount.locator("xpath=..")).to_have_class("grid-row dim")
+    expect(cell(page, "edit", 3, 4).locator("xpath=..")).to_have_class("grid-row")
     expect(cell(page, "edit", 3, 4)).not_to_have_attribute("aria-readonly", "true")
     amount.dblclick()
     amount.click()

@@ -104,7 +104,7 @@ function owned(given, set, start) {
  *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
  *   group?: (g: import('./source.js').Group) => any,
  *   groupTools?: (g: import('./source.js').Group) => Tool[],
- *   height?: string }} p
+ *   height?: string, rowClass?: (row: R) => string | undefined }} p
  */
 export function Grid(p) {
   const { columns, source, rowKey, body } = p;
@@ -1147,6 +1147,8 @@ export function Grid(p) {
               r === undefined && 'loading',
               open && 'open',
               ticks && k !== null && isTicked(selection, k) && 'ticked',
+              // The page's own mark for a row, such as one closed and drawn dim.
+              r !== undefined && p.rowClass?.(r),
             ].filter(Boolean).join(' ');
             return html`
               <div class=${`grid-item${anchors ? ' anchors' : ''}${

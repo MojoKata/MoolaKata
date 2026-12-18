@@ -2,7 +2,7 @@
 // expiry and capital at risk now and at open; the groupings and rolls proposed; a strategy's
 // settings (its name, cash-secured, the margin for undefined risk) and undoing it. Grouping is a
 // label: each leg keeps its own lots, gains and wash sales.
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
@@ -20,14 +20,10 @@ import { useDialogGuide } from './help.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action, RowTool } from '../kit/state.js';
-
-/** "Short 1 SPY 20NOV26 540 P", or "Long 100 AAPL". @param {any} x */
-const legLine = (x) => {
-  const n = dec(x.quantity);
-  if (n.isZero()) return `${symbol(x.symbol)} · closed ${x.closedOn ? date(x.closedOn) : ''}`;
-  return `${n.isNegative() ? 'Short' : 'Long'} ${quantity(n.abs())} ${symbol(x.symbol)}`;
-};
+import { Action } from '../kit/state.js';
+import { Grid } from '../kit/grid/grid.js';
+import { heldRows } from '../kit/grid/source.js';
+import { gridLayouts } from '../store/prefs.js';
 
 /** @param {any} v @param {boolean} cents */
 const money = (v, cents = false) =>
@@ -114,93 +110,189 @@ export function Strategies() {
         </div>
       `
     )}
-    ${v.strategies.length
-      ? html`
-        <div class="card" style=${{ padding: '4px 8px' }}>
-          <div class="table-wrap">
-            <table class="t">
-                <caption class="sr-only">Strategies</caption>
-                <thead><tr><th>Strategy</th><th class="num">Credit</th><th class="num">P/L</th><th
-                  class="num">Max Profit</th><th class="num">Max Loss</th><th>Breakeven</th><th class="num"
-                  data-help="at-risk-now">At Risk Now</th><th class="num" data-help="at-open">At Open</th><th
-                  ></th></tr></thead>
-                <tbody>${[...open, ...closed].map((/** @type {any} */ x) =>
-                  html`
-                    <tr class=${x.closedOn ? 'dim' : ''}>
-                      <td
-                        style=${{ whiteSpace: 'nowrap' }}><b>${x.name}</b> · ${x
-                          .underlying}${x.name !==
-                            x.shape
-                          ? html`${' '}<span class="small dim">(${x.shape})</span>`
-                          : null}<div class="small dim">${x.accountName} · opened ${date(
-                            x.openedOn,
-                          )}${x
-                            .closedOn
-                          ? ` · closed ${date(x.closedOn)}`
-                          : ''}</div>${x.legs.map((/** @type {any} */ l) =>
-                            html`<div class="small dim">└ ${legLine(l)}</div>`
-                          )}</td>
-                      <td class="num">
-                        <${Amt} v=${x.credit} signed cents=${false} />
-                      </td>
-                      <td class="num">${x.pl == null
-                        ? '—'
-                        : html`<${Amt} v=${x.pl} signed cents=${false} />`}</td>
-                      <td class="num">${!x.expiryKnown
-                        ? html`<span class="dim">—</span>`
-                        : x.priced
-                        ? money(x.maxProfit)
-                        : notPriced}</td>
-                      <td class="num">${!x.expiryKnown
-                        ? html`<span class="dim">—</span>`
-                        : x.priced
-                        ? money(x.maxLoss)
-                        : notPriced}</td>
-                      <td class="small">${!x.expiryKnown
-                        ? 'P/L only: it rests on volatility'
-                        : x.priced
-                        ? x.breakevens.map((/** @type {any} */ b) => String(b)).join(' · ') || '—'
-                        : notPriced}</td>
-                      <td class="num">${x.closedOn ? '—' : atRisk(x, 'capitalAtRiskNow')}</td>
-                      <td class="num">${atRisk(x, 'capitalAtRiskAtOpen')}${x.returnPct != null
-                        ? html`<div class="small">${x.returnPct}%</div>`
-                        : null}</td>
-                      <td class="tool">
-                        <${RowTool} name=${`${x.name} · ${x.underlying}`}
-                          read=${!x.access.writable} onClick=${() =>
-                            openDialog(StrategyDialog, { x }).then((ok) => ok && res.reload())} />
-                      </td>
-                    </tr>
-                  `
-                )}</tbody>
-                ${open.length
-                  ? html`
-                    <tfoot>
-                      <tr>
-                        <td>Open strategies</td>
-                        <td></td>
-                        <td class="num">
-                          <${Amt} v=${String(
-                            total('pl'),
-                          )} signed cents=${false} />
-                        </td>
-                        <td colspan="3"></td>
-                        <td class="num">${risk('capitalAtRiskNow')}</td>
-                        <td class="num">${risk('capitalAtRiskAtOpen')}</td>
-                        <td></td>
-                      </tr>
-                    </tfoot>
-                  `
-                  : null}
-              </table>
-          </div>
-        </div>
-      `
-      : html`<${Empty}>No strategies yet</${Empty}>`}
+    <${StrategyGrid} rows=${[...open, ...closed]} reload=${res.reload}
+      foot=${open.length
+        ? [{
+          foot: 'Open strategies',
+          pl: String(total('pl')),
+          now: risk('capitalAtRiskNow'),
+          atOpen: risk('capitalAtRiskAtOpen'),
+        }]
+        : []} />
     <div class="toolbar mt"><span class="spacer"></span><button type="button"
       class="btn sm" onClick=${() =>
         openDialog(AdjustDialog, {}).then((x) => x && res.reload())}>An Underlying Was
       Adjusted…</button></div>
+  `;
+}
+
+/** A strategy's legs, read (S3.5): the row's body. */
+const LEG_COLUMNS = [
+  {
+    id: 'leg',
+    header: 'Leg',
+    width: 240,
+    grow: true,
+    cell: (/** @type {any} */ l) => symbol(l.symbol),
+  },
+  {
+    id: 'side',
+    header: 'Side',
+    width: 160,
+    cell: (/** @type {any} */ l) => {
+      const n = dec(l.quantity);
+      if (n.isZero()) {
+        return html`<span class="small dim">closed${
+          l.closedOn ? ` ${date(l.closedOn)}` : ''
+        }</span>`;
+      }
+      return html`<span class=${'pill ' + (n.isNegative() ? 'warn' : '')}>${
+        n.isNegative() ? 'Short' : 'Long'
+      }</span>`;
+    },
+  },
+  {
+    id: 'quantity',
+    header: 'Quantity',
+    width: 120,
+    num: true,
+    cell: (/** @type {any} */ l) => {
+      const n = dec(l.quantity);
+      return n.isZero() ? html`<span class="dim">—</span>` : quantity(n.abs());
+    },
+  },
+];
+
+/** A figure at expiry, when it is known (S3.5.4). @param {any} x @param {any} known */
+const atExpiry = (x, known) =>
+  !x.expiryKnown ? html`<span class="dim">—</span>` : x.priced ? known() : notPriced;
+
+/**
+ * The strategies, open then closed (a closed one dim), each opening to its legs; the open ones'
+ * P/L and capital at risk at the foot (S3.5.5).
+ * @param {{ rows: any[], reload: () => void, foot: any[] }} p
+ */
+function StrategyGrid({ rows, reload, foot }) {
+  const source = useMemo(() => heldRows(rows), [rows]);
+  const name = (/** @type {any} */ x) => `${x.name} · ${x.underlying}`;
+  const columns = [
+    {
+      id: 'strategy',
+      header: 'Strategy',
+      width: 280,
+      grow: true,
+      cell: (/** @type {any} */ x) =>
+        x.foot ? html`<b>${x.foot}</b>` : html`
+          <div><b>${x.name}</b> · ${x.underlying}${x.name !==
+              x.shape
+            ? html`${' '}<span class="small dim">(${x.shape})</span>`
+            : null}</div>
+          <div class="small dim">${x.accountName} · opened ${date(x.openedOn)}${x
+              .closedOn
+            ? ` · closed ${date(x.closedOn)}`
+            : ''}</div>
+        `,
+    },
+    {
+      id: 'credit',
+      header: 'Credit',
+      width: 110,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.foot ? '' : html`<${Amt} v=${x.credit} signed cents=${false} />`,
+    },
+    {
+      id: 'pl',
+      header: 'P/L',
+      width: 110,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.pl == null ? '—' : html`<${Amt} v=${x.pl} signed cents=${false} />`,
+    },
+    {
+      id: 'maxProfit',
+      header: 'Max Profit',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ x) => (x.foot ? '' : atExpiry(x, () => money(x.maxProfit))),
+    },
+    {
+      id: 'maxLoss',
+      header: 'Max Loss',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ x) => (x.foot ? '' : atExpiry(x, () => money(x.maxLoss))),
+    },
+    {
+      id: 'breakeven',
+      header: 'Breakeven',
+      width: 150,
+      cell: (/** @type {any} */ x) =>
+        x.foot
+          ? ''
+          : html`<span class="small">${
+            !x.expiryKnown
+              ? 'P/L only: it rests on volatility'
+              : x.priced
+              ? x.breakevens.map((/** @type {any} */ b) => String(b)).join(' · ') || '—'
+              : notPriced
+          }</span>`,
+    },
+    {
+      id: 'now',
+      header: 'At Risk Now',
+      width: 130,
+      num: true,
+      help: 'at-risk-now',
+      cell: (/** @type {any} */ x) =>
+        x.foot ? x.now : x.closedOn ? '—' : atRisk(x, 'capitalAtRiskNow'),
+    },
+    {
+      id: 'atOpen',
+      header: 'At Open',
+      width: 130,
+      num: true,
+      help: 'at-open',
+      cell: (/** @type {any} */ x) =>
+        x.foot
+          ? x.atOpen
+          : html`${atRisk(x, 'capitalAtRiskAtOpen')}${
+            x.returnPct != null ? html`<div class="small">${x.returnPct}%</div>` : null
+          }`,
+    },
+    {
+      id: 'edit',
+      header: '',
+      width: 48,
+      cell: () => '',
+      tools: (/** @type {any} */ x) => {
+        if (x.foot) return [];
+        const said = `${x.access.writable ? 'Edit' : 'View'} ${name(x)}`;
+        return [{
+          glyph: x.access.writable ? 'pencil' : 'eye',
+          cls: 'row-tool',
+          tip: said,
+          label: said,
+          onClick: () => openDialog(StrategyDialog, { x }).then((ok) => ok && reload()),
+        }];
+      },
+    },
+  ];
+  return html`
+    <${Grid} label="Strategies" columns=${columns} source=${source}
+      rowKey=${(/** @type {any} */ x) => x.id} height="auto" readonly=${true} foot=${foot}
+      rowClass=${(/** @type {any} */ x) => (x.closedOn ? 'dim' : undefined)}
+      body=${(/** @type {any} */ x) =>
+        html`
+          <${Grid} label=${`Legs of ${name(x)}`} columns=${LEG_COLUMNS}
+            source=${heldRows(x.legs)} rowKey=${(/** @type {any} */ l) => l.instrumentId}
+            height="auto" readonly=${true} />
+        `}
+      layout=${gridLayouts.value.strategies ?? { pinned: { start: ['strategy'], end: ['edit'] } }}
+      onLayout=${(/** @type {any} */ l) => {
+        gridLayouts.value = { ...gridLayouts.value, strategies: l };
+      }}
+      empty="No strategies yet" />
   `;
 }
 
