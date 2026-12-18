@@ -1188,6 +1188,9 @@ def test_a_key_with_nothing_to_do_where_it_lands_changes_nothing(page, kit):
 
 
 def test_a_row_put_in_order_stays_at_the_lists_ends_and_a_drag_past_the_last_ends_it(page, kit):
+    # A window tall enough that "below the list" is in it: a pointer let go past the window's
+    # edge is held at the edge by WebKit, inside the last row. (See GH #923)
+    page.set_viewport_size({"width": 1440, "height": 1400})
     open_page(page, kit, "grid")
     grid(page, "order").scroll_into_view_if_needed()
     cell(page, "order", 0, 1).click()
