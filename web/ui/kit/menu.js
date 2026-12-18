@@ -56,13 +56,32 @@ export function MenuHost() {
     setSubState(v);
   };
   const [, setTick] = useState(0);
+  // Where the pointer last was: a hover counts only where it moved, as a browser (WebKit) says the
+  // pointer entered whatever a change of layout puts under it while it rests.
+  const pointer = useRef({ x: NaN, y: NaN });
+  const moved = (/** @type {MouseEvent} */ e) => {
+    const last = pointer.current;
+    pointer.current = { x: e.clientX, y: e.clientY };
+    return e.clientX !== last.x || e.clientY !== last.y;
+  };
   useLayoutEffect(() => {
     const h = root.current?.offsetHeight ?? 0;
     setTop(m && m.y + h > innerHeight && m.above - h >= 0 ? m.above - h : null);
     setSub(null);
   }, [m]);
+  // A submenu closed by the keys gives the focus back to its item once it is gone: given while
+  // the submenu still holds it, a browser (WebKit) may lose it as the submenu goes.
+  const backTo = useRef(/** @type {number | null} */ (null));
+  const closeSub = (/** @type {number} */ at) => {
+    backTo.current = at;
+    setSub(null);
+  };
   useLayoutEffect(() => {
     if (sub?.keys) stops(ref.current?.querySelector('.menu.sub') ?? null)[0]?.focus();
+    if (!sub && backTo.current !== null) {
+      /** @type {HTMLElement | undefined} */ (root.current?.children[backTo.current])?.focus();
+      backTo.current = null;
+    }
   }, [sub]);
   // Before the menu is drawn, not after: a click or an Escape in the first frame it shows
   // closes it too. Heard first, on the way down, so nothing under the pointer (a chart) can
@@ -80,8 +99,7 @@ export function MenuHost() {
       // A submenu closes back to its item; the menu itself, back to its button.
       if (subRef.current) {
         const at = subRef.current.at;
-        setSub(null);
-        /** @type {HTMLElement | undefined} */ (root.current?.children[at])?.focus();
+        closeSub(at);
       } else close();
     };
     document.addEventListener('pointerdown', outside, true);
@@ -130,8 +148,7 @@ export function MenuHost() {
     } else if (e.key === 'ArrowLeft' && menu?.classList.contains('sub') && subRef.current) {
       e.preventDefault();
       const at = subRef.current.at;
-      setSub(null);
-      /** @type {HTMLElement | undefined} */ (root.current?.children[at])?.focus();
+      closeSub(at);
     }
   };
 
@@ -143,7 +160,7 @@ export function MenuHost() {
       if (it.href) {
         return html`
           <a class="hh-item" role="menuitem" href=${it.href} target=${it.target}
-            onMouseEnter=${() => !inSub && setSub(null)}
+            onMouseEnter=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
             onClick=${() => (open.value = null)}>${it.content || it.label}</a>
         `;
       }
@@ -153,7 +170,7 @@ export function MenuHost() {
           <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded=${String(on)}
             data-at=${at} class=${on ? 'opened' : ''}
             onMouseEnter=${(/** @type {MouseEvent} */ e) =>
-              openSub(/** @type {HTMLElement} */ (e.currentTarget), at, false)}
+              moved(e) && openSub(/** @type {HTMLElement} */ (e.currentTarget), at, false)}
             onClick=${(/** @type {MouseEvent} */ e) =>
               // A press by the keys (no pointer: no detail) takes the focus into it.
               openSub(/** @type {HTMLElement} */ (e.currentTarget), at, e.detail === 0)}>${it
@@ -179,7 +196,7 @@ export function MenuHost() {
           aria-disabled=${it.disabled ? 'true' : undefined} data-tip=${it.disabled
             ? it.why
             : undefined}
-          onMouseEnter=${() => !inSub && setSub(null)}
+          onMouseEnter=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
           onClick=${() => {
             if (it.disabled) return;
             // The focus goes back to the menu's button first: what the item opens (a dialog)

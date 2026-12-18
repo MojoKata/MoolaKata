@@ -11,6 +11,7 @@ import pytest
 from browser import SAVED_TOAST, made, signed_in, wait
 from edits import make, remove
 from joined import JOINED_PW, join, signed_in_as, their_client
+from jscoverage import keep
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
@@ -347,6 +348,7 @@ def test_reset_state_forgets_what_this_browser_keeps_after_asking(browser, house
     ask.get_by_role("button", name="No", exact=True).click()
     assert page.evaluate("localStorage.getItem('mk-grid-transactions')") is not None
     card.get_by_role("button", name="Reset State").click()
+    keep(page)  # the reload Yes starts takes what the page ran with it
     with page.expect_navigation():
         page.get_by_role("alertdialog").get_by_role("button", name="Yes", exact=True).click()
     wait(page, "[data-help=this-browser]", problems)
