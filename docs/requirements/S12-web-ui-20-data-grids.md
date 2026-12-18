@@ -136,7 +136,7 @@
         through a cell's tools on their way along the row; Enter or Space presses one; ↑ and ↓
         go on from cell to cell. A tool's press is its own: it sorts no header, opens no row
         and starts no change.
-    16. **Pages and their grids.** A page's head stays (S12.1.1.5); below it, a page is one of
+    16. **Pages and their grids.** A page's head stays (S12.1.5); below it, a page is one of
         two kinds, so every page scrolls the same way:
         1. **A list page** is one list: Transactions, Activity, an account's Transactions and
            Holdings, and Positions' Open, Strategies, Closed and Option Trades. Everything above

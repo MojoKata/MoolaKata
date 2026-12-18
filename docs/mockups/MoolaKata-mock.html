@@ -201,7 +201,7 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .dg { position: relative; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-2); overflow: hidden; }
 .dg-scroll { max-height: var(--dg-h, calc(100vh - 220px)); min-height: 0; overflow: auto; }
 .dg.auto .dg-scroll { max-height: none; overflow: visible; }
-/* Every page (S12.1.1.5, S12.20.16) keeps its heading and all down to its tabs in place
+/* Every page (S12.1.5, S12.20.16) keeps its heading and all down to its tabs in place
    (.page-head); only what is below them scrolls (.page-body). */
 main.paged { display: flex; flex-direction: column; overflow: hidden; }
 main.paged > .topbar { flex: none; }
@@ -4874,7 +4874,7 @@ function render() {
   gridLayout();
 }
 
-/* ---------- page rules (S12.1.1.5, S12.20.16) ---------- */
+/* ---------- page rules (S12.1.5, S12.20.16) ---------- */
 // A list page: its subject is one list, so all above the rows stays and the grid fills the window.
 // Any other page is a page of sections: it scrolls, each grid as tall as its rows.
 function pageKind(screen, param) {
