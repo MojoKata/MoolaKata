@@ -6,7 +6,7 @@ import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -154,11 +154,15 @@ function Book({ id, tab }) {
     if (out) res.reload();
   };
   return html`
-    <${Tabs} tabs=${TABS} current=${tab} base="/ui/taxes" />
+    <${PageHead}>
+      <${Tabs} tabs=${TABS} current=${tab} base="/ui/taxes" />
+      </${PageHead}>
+      <${PageBody}>
     ${tab === 'summary' ? html`<${Summary} b=${b} done=${done} />` : null}
     ${tab === 'filings' ? html`<${Filings} b=${b} done=${done} />` : null}
     ${tab === 'documents' ? html`<${Documents} b=${b} done=${done} />` : null}
     ${PANEL_TABS.some(([k]) => k === tab) ? html`<${Panel} b=${b} tab=${tab} />` : null}
+    </${PageBody}>
   `;
 }
 

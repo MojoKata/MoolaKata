@@ -1917,6 +1917,19 @@
     height: auto;
     overflow: visible;
   }
+  /* As tall as its rows (S12.20.16.2): its box scrolls sideways only; its header and foot are
+     held at the page's edges by the grid itself, as they can't stick to a box that isn't theirs. */
+  .grid.flow .grid-scroll {
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .grid.flow .grid-head,
+  .grid.flow .grid-foot {
+    position: relative;
+    top: auto;
+    bottom: auto;
+  }
   .grid-sizer.flow,
   .grid.auto .grid-item {
     position: static;

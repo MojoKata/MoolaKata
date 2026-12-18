@@ -9,7 +9,7 @@ import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
@@ -128,6 +128,7 @@ export default function Budgets({ id, tab }) {
   }
   const b = budgets.find((x) => x.id === id) || budgets[0];
   return html`
+    <${PageHead}>
     <div class="toolbar">
       <select class="in" style=${{ maxWidth: '180px' }} aria-label="Month" id="f-month"
         value=${shown.value} onChange=${(
@@ -169,6 +170,8 @@ export default function Budgets({ id, tab }) {
       `
       : null}
     <${Tabs} tabs=${TABS} current=${current} base=${`/ui/budgets/${b.id}`} />
+    </${PageHead}>
+    <${PageBody}>
     ${current === 'month'
       ? html`<${ThisMonth} b=${b} month=${shown.value} reloadList=${list.reload} />`
       : current === 'cash-flow'
@@ -188,6 +191,7 @@ export default function Budgets({ id, tab }) {
       : current === 'where'
       ? html`<${WhereMoneyIs} b=${b} month=${shown.value} />`
       : html`<${Recurring} b=${b} />`}
+    </${PageBody}>
   `;
 }
 

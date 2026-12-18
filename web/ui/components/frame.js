@@ -26,6 +26,43 @@ effect(() => {
   }
 });
 
+/** A page's tall head folded while what is below it is scrolled (S12.1.5). */
+const folded = signal(false);
+
+/**
+ * A page's head: all from under its title down to and including its tabs, which stays in place
+ * while what is below it scrolls (S12.1.5).
+ * @param {{ children: any }} p
+ */
+export function PageHead({ children }) {
+  return html`<div class="page-head">${children}</div>`;
+}
+
+/**
+ * What is below a page's head: it scrolls, each grid in it as tall as its rows; on a list page
+ * (`list`) everything down to its grid stays too and the grid, in a `.fill` box, takes the rest
+ * of the window (S12.20.16).
+ * @param {{ list?: boolean, children: any }} p
+ */
+export function PageBody({ list = false, children }) {
+  return html`<div class=${list ? 'page-body list' : 'page-body'}>${children}</div>`;
+}
+
+/** More than the room a folded head gives back (a row of figures, about 80px). */
+const FOLD_GAIN = 120;
+
+/** Fold the head once what is below it is scrolled a little; unfold at the top. @param {Event} e */
+function foldOn(e) {
+  const el = /** @type {Element} */ (e.target);
+  if (!(el instanceof Element)) return;
+  if (!el.matches('.page-body:not(.list), .page-body.list .fill .grid-scroll')) return;
+  const top = el.scrollTop;
+  // Only where what scrolls would still overflow once folded: else folding would make it fit,
+  // drop it back to the top and unfold it again.
+  if (top > 24 && el.scrollHeight - el.clientHeight > FOLD_GAIN) folded.value = true;
+  else if (top === 0) folded.value = false;
+}
+
 /** The screen's title and crumbs, set by each screen with useTitle(). */
 export const title = signal(
   /** @type {{ text: string, crumbs?: [string, string][] }} */ ({
@@ -146,6 +183,10 @@ export function Frame({ children, onSignOut }) {
   }, [privacy.value]);
 
   const onProfile = /^\/ui\/profile\b/.test(path);
+  // Another page starts unfolded.
+  useEffect(() => {
+    folded.value = false;
+  }, [path]);
 
   /** One entry of the navigation, with its count. @param {(typeof NAV)[number]} n */
   const navItem = (n) => {
@@ -224,7 +265,7 @@ export function Frame({ children, onSignOut }) {
   }}><${Icon} name=${themeNow.icon} /></button>
       </div>
     </aside>
-    <main id="main">
+    <main id="main" class=${folded.value ? 'folded' : undefined} onScrollCapture=${foldOn}>
       ${helpOpen.value ? null : html`<${HelpCorner} />`}
       <div class="topbar">
         <h1>${

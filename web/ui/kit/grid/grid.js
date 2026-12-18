@@ -63,6 +63,41 @@ const NO_SORT = /** @type {SortBy[]} */ ([]);
 const NO_LAYOUT = /** @type {Layout} */ ({});
 /** Two states alike, as they are kept. @param {any} a @param {any} b */
 const same = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+
+const NOT_HELD = { head: 0, foot: 0 };
+
+/**
+ * How far a flowing grid's header moves down, and its foot up, to stay in the page's scrolling
+ * part while any of the grid's rows are in it.
+ * @param {HTMLElement | null} page @param {HTMLElement | null} grid @param {number} headH
+ * @param {HTMLElement | null} foot
+ */
+function heldEdges(page, grid, headH, foot) {
+  if (!page || !grid) return NOT_HELD;
+  const view = page.getBoundingClientRect(), box = grid.getBoundingClientRect();
+  const footH = foot?.offsetHeight ?? 0, room = Math.max(0, box.height - headH - footH);
+  return {
+    head: Math.min(Math.max(0, view.top - box.top), room),
+    foot: -Math.min(Math.max(0, box.bottom - view.bottom), room),
+  };
+}
+
+/** The nearest ancestor that scrolls up and down: a page's scrolling part. @param {Element | null} el */
+function scrollParent(el) {
+  for (let at = el?.parentElement; at; at = at.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return /** @type {HTMLElement} */ (document.scrollingElement);
+}
+
+/**
+ * Where a flowing grid's rows begin in the page's scrolling part, however far it is scrolled.
+ * @param {HTMLElement | null} page @param {HTMLElement | null} rows
+ */
+function flowMargin(page, rows) {
+  if (!page || !rows) return 0;
+  return rows.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+}
 /**
  * The columns' layout, the caller's to keep (a browser's own, S17.3.7): their order, widths,
  * the ones hidden, and the ones pinned to the start or the end.
@@ -116,6 +151,9 @@ export function Grid(p) {
   const { columns, source, rowKey, body } = p;
   const rowHeight = p.rowHeight ?? 44;
   const auto = p.height === 'auto';
+  // As tall as its rows and still drawn in view only (S12.20.16.2): the rows scroll with the
+  // page's scrolling part, the header and foot held at its edges.
+  const flow = p.height === 'flow';
   const readonly = !!p.readonly;
   // The sort and the columns' layout: kept in the browser under the grid's name (S12.20.4), the
   // caller's where it holds them; `start`, the screen's own, is what a reset returns to.
@@ -129,6 +167,13 @@ export function Grid(p) {
   const [, redraw] = useReducer((n) => n + 1, 0);
   const root = useRef(/** @type {HTMLDivElement | null} */ (null));
   const scroller = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // A flowing grid's rows are in view as the page's scrolling part shows them: its nearest
+  // ancestor that scrolls, found once drawn.
+  const pageScroll = useRef(/** @type {HTMLElement | null} */ (null));
+  const sizer = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const foot = useRef(/** @type {HTMLDivElement | null} */ (null));
+  /** What scrolls the rows: the grid's own box, or the page's. */
+  const scrollEl = () => (flow ? pageScroll.current : scroller.current);
   const head = useRef(/** @type {HTMLDivElement | null} */ (null));
   // The active cell and the cell being edited, each also kept in a ref the key handler reads:
   // keys pressed faster than the grid draws must see where the last one left the keyboard,
@@ -304,7 +349,7 @@ export function Grid(p) {
     () =>
       new Virtualizer({
         count: 0,
-        getScrollElement: () => scroller.current,
+        getScrollElement: scrollEl,
         estimateSize: () => rowHeight + 1,
         scrollToFn: elementScroll,
         observeElementRect,
@@ -323,7 +368,9 @@ export function Grid(p) {
     ...virtualizer.options,
     count: source.count,
     enabled: !auto,
-    scrollMargin: headHeight,
+    // Where the rows begin in what scrolls them: under the header in the grid's own box, or
+    // wherever the grid sits in the page's.
+    scrollMargin: flow ? flowMargin(pageScroll.current, sizer.current) : headHeight,
     // Rows held whole keep their identity across a sort; a list fetched as it comes into view
     // is keyed by place, so a row arriving doesn't draw its cells anew (and drop the focus).
     getItemKey: (i) => {
@@ -331,6 +378,32 @@ export function Grid(p) {
       return r === undefined ? i : rowKey(r);
     },
   });
+  // A flowing grid's header and foot held at the edges of the page's scrolling part while its
+  // rows pass (S12.20.16.2): moved by hand, as its own box scrolls sideways and so can't hold
+  // them by `position: sticky`; after each draw (its height may have changed) and each step
+  // the page scrolls.
+  const holdEdges = () => {
+    if (!flow) return;
+    const e = heldEdges(
+      pageScroll.current,
+      root.current,
+      head.current?.offsetHeight ?? 0,
+      foot.current,
+    );
+    if (head.current) head.current.style.transform = e.head ? `translateY(${e.head}px)` : '';
+    if (foot.current) foot.current.style.transform = e.foot ? `translateY(${e.foot}px)` : '';
+  };
+  useLayoutEffect(holdEdges);
+  useLayoutEffect(() => {
+    if (!flow) return;
+    const page = scrollParent(root.current);
+    pageScroll.current = page;
+    // Each step the page scrolls moves the held header and foot: the virtualizer only speaks
+    // when the rows in view change.
+    page.addEventListener('scroll', holdEdges, { passive: true });
+    holdEdges();
+    return () => page.removeEventListener('scroll', holdEdges);
+  }, []);
   useLayoutEffect(() => virtualizer._didMount(), []);
   useLayoutEffect(() => virtualizer._willUpdate());
   useEffect(() => source.listen(() => redraw(0)), [source]);
@@ -686,7 +759,7 @@ export function Grid(p) {
     if (ctrl && e.key.toLowerCase() === 'a' && p.onCells) {
       return handled(), table.selectAllCells();
     }
-    const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / rowHeight) - 1);
+    const page = Math.max(1, Math.floor((scrollEl()?.clientHeight ?? 400) / rowHeight) - 1);
     // ↓ from an opened row goes into its body; ↑ from the row after one, back to the body.
     if (e.key === 'ArrowDown' && isData(at.row) && !ctrl && isOpen(at.row)) {
       return handled(), go({ row: at.row, col: BODY });
@@ -817,9 +890,9 @@ export function Grid(p) {
     // A copy of the row follows the pointer, as the row itself fades where it was.
     const ghost = dragGhost(/** @type {HTMLElement} */ (el.closest('.grid-row')), e, 'y');
     const placeAt = (/** @type {number} */ y) => {
-      const box = scroller.current?.getBoundingClientRect();
-      if (!box || !scroller.current) return from;
-      const offset = y - box.top + scroller.current.scrollTop;
+      const el = scrollEl(), box = el?.getBoundingClientRect();
+      if (!box || !el) return from;
+      const offset = y - box.top + el.scrollTop;
       // Past the last row's end (below the list), it goes last: the row nearest the offset may
       // not be the last while the rows are still measured (a frame late).
       const end = virtualizer.measurementsCache[source.count - 1]?.end;
@@ -928,7 +1001,7 @@ export function Grid(p) {
   /** @type {null | { g: import('./source.js').Group, y: number, h: number }} */
   let stuck = null;
   if (source.groupAt && !auto && items.length) {
-    const top = (scroller.current?.scrollTop ?? 0) + headHeight;
+    const top = (scrollEl()?.scrollTop ?? 0) + headHeight;
     const first = virtualizer.getVirtualItemForOffset(top);
     const g = first ? source.groupAt(first.index) : null;
     const m = virtualizer.measurementsCache;
@@ -945,7 +1018,9 @@ export function Grid(p) {
   const headTick = headState(selection, source.count);
 
   return html`
-    <div class=${`grid${auto ? ' auto' : ''}${readonly ? ' read' : ''}`} role="grid" ref=${root}
+    <div class=${`grid${auto ? ' auto' : ''}${flow ? ' flow' : ''}${
+      readonly ? ' read' : ''
+    }`} role="grid" ref=${root}
       aria-label=${p.label} aria-rowcount=${rowCount} aria-colcount=${shown.length}
       aria-multiselectable=${p.onCells || ticks ? 'true' : undefined}
       aria-readonly=${readonly ? 'true' : undefined}
@@ -953,12 +1028,14 @@ export function Grid(p) {
         '--grid-cols': template,
         '--grid-row-h': `${rowHeight}px`,
         '--grid-head-h': `${headHeight}px`,
-        height: auto ? 'auto' : p.height ?? '100%',
+        height: auto || flow ? 'auto' : p.height ?? '100%',
       }}
       onKeyDown=${onKey}>
       <div class="grid-scroll" ref=${scroller}
         onScroll=${source.groupAt ? () => redraw(0) : undefined}>
-        <div class="grid-head" role="rowgroup" ref=${head} style=${{ minWidth: `${minWidth}px` }}>
+        <div class="grid-head" role="rowgroup" ref=${head} style=${{
+          minWidth: `${minWidth}px`,
+        }}>
           <${Header} table=${table} shown=${shown} sticky=${sticky} edge=${edge} at=${at}
             drawnAt=${drawnAt} dragged=${dragCol} dragging=${setDragCol}
             readonly=${readonly}
@@ -1020,7 +1097,7 @@ export function Grid(p) {
             </div>
           `
           : null}
-        <div class=${`grid-sizer${auto ? ' flow' : ''}`} role="presentation"
+        <div class=${`grid-sizer${auto ? ' flow' : ''}`} role="presentation" ref=${sizer}
           style=${{
             height: auto ? undefined : `${virtualizer.getTotalSize()}px`,
             minWidth: `${minWidth}px`,
@@ -1198,7 +1275,9 @@ export function Grid(p) {
           })}
         </div>
         ${footRows.length
-          ? html`<div class="grid-foot" role="rowgroup" style=${{ minWidth: `${minWidth}px` }}>
+          ? html`<div class="grid-foot" role="rowgroup" ref=${foot} style=${{
+            minWidth: `${minWidth}px`,
+          }}>
               ${
             footRows.map((r, k) =>
               frozenRow(r, rowCount - footRows.length + k + 1, source.count + k)

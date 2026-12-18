@@ -75,7 +75,19 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
   state: ['actions', 'pills', 'attention', 'empty', 'chips', 'tabs', 'avatars', 'loading'],
   overlays: ['dialog', 'info-bar', 'confirm', 'menu', 'toast'],
   notes: ['note', 'note-empty', 'note-read', 'note-off', 'note-long'],
-  grid: ['held', 'paged', 'report', 'order', 'grouped', 'empty', 'failed', 'read', 'edit', 'tools'],
+  grid: [
+    'held',
+    'paged',
+    'report',
+    'order',
+    'grouped',
+    'empty',
+    'failed',
+    'read',
+    'edit',
+    'tools',
+    'flow',
+  ],
   theme: ['tokens', 'icons'],
 });
 

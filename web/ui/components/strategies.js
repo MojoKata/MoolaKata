@@ -278,17 +278,19 @@ function StrategyGrid({ rows, reload, foot }) {
     },
   ];
   return html`
-    <${Grid} label="Strategies" columns=${columns} source=${source}
-      rowKey=${(/** @type {any} */ x) => x.id} height="auto" readonly=${true} foot=${foot}
-      rowClass=${(/** @type {any} */ x) => (x.closedOn ? 'dim' : undefined)}
-      body=${(/** @type {any} */ x) =>
-        html`
-          <${Grid} label=${`Legs of ${name(x)}`} name="strategy-legs" columns=${LEG_COLUMNS}
-            source=${heldRows(x.legs)} rowKey=${(/** @type {any} */ l) => l.instrumentId}
-            height="auto" readonly=${true} />
-        `}
-      name="strategies" start=${{ layout: { pinned: { start: ['strategy'], end: ['edit'] } } }}
-      empty="No strategies yet" />
+    <div class="fill">
+      <${Grid} label="Strategies" columns=${columns} source=${source}
+        rowKey=${(/** @type {any} */ x) => x.id} readonly=${true} foot=${foot}
+        rowClass=${(/** @type {any} */ x) => (x.closedOn ? 'dim' : undefined)}
+        body=${(/** @type {any} */ x) =>
+          html`
+            <${Grid} label=${`Legs of ${name(x)}`} name="strategy-legs" columns=${LEG_COLUMNS}
+              source=${heldRows(x.legs)} rowKey=${(/** @type {any} */ l) => l.instrumentId}
+              height="auto" readonly=${true} />
+          `}
+        name="strategies" start=${{ layout: { pinned: { start: ['strategy'], end: ['edit'] } } }}
+        empty="No strategies yet" />
+    </div>
   `;
 }
 

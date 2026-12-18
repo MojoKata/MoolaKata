@@ -4958,7 +4958,8 @@ function pageRule(screen, param) {
 document.addEventListener('scroll', (e) => {
   const el = e.target;
   if (!(el instanceof Element) || !el.matches('main.list-page .dg.fill > .dg-scroll, main.paged:not(.list-page) .page-body')) return;
-  const fold = el.scrollTop > 24 ? true : el.scrollTop === 0 ? false : FOLDED;
+  // Only where it would still overflow folded (a row of figures gives back about 80px).
+  const fold = el.scrollTop > 24 && el.scrollHeight - el.clientHeight > 120 ? true : el.scrollTop === 0 ? false : FOLDED;
   if (fold !== FOLDED) { FOLDED = fold; $('main').classList.toggle('folded', fold); }
 }, true);
 // The MOCK pill's "A long list": the samples made up to 100 rows, never more, so scrolling can be felt.

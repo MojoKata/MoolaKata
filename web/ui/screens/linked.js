@@ -25,6 +25,7 @@ import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
+import { PageBody, PageHead } from '../components/frame.js';
 
 const HUES = /** @type {Record<string, string>} */ ({
   teal: '#4fc6d6',
@@ -446,14 +447,18 @@ function Account({ base, aid, tab }) {
   const current = tabs.some(([k]) => k === tab) ? tab : 'overview';
   const series = /** @type {any} */ (s.data);
   return html`
-    <div class="toolbar"><div><div class="name" style=${{ fontSize: '16px' }}><b>${a.name}</b></div>
+    <${PageHead}>
+      <div class="toolbar"><div><div class="name" style=${{ fontSize: '16px' }}><b>${a
+        .name}</b></div>
       <div class="small dim">${[a.institution, a.typeLabel, a.ownerName].filter(Boolean).join(
         ' · ',
       )}</div></div><span class="spacer"></span><div style=${{
         fontSize: '22px',
         fontWeight: 650,
       }}><${Amt} v=${a.balance} /></div></div>
-    <${Tabs} tabs=${tabs} current=${current} base=${`${base}/account/${aid}`} />
+      <${Tabs} tabs=${tabs} current=${current} base=${`${base}/account/${aid}`} />
+      </${PageHead}>
+      <${PageBody}>
     ${current === 'overview'
       ? html`<div class="card"><h3>Balance</h3>${
         series
@@ -471,6 +476,7 @@ function Account({ base, aid, tab }) {
       : current === 'holdings'
       ? html`<${Holdings} aid=${aid} />`
       : html`<${Txns} aid=${aid} />`}
+    </${PageBody}>
   `;
 }
 
@@ -694,7 +700,10 @@ function Budget({ base, bid, tab }) {
     ['recurring', 'Recurring'],
   ]);
   return html`
-    <${Tabs} tabs=${tabs} current=${tab} base=${`${base}/budget/${bid}`} />
+    <${PageHead}>
+      <${Tabs} tabs=${tabs} current=${tab} base=${`${base}/budget/${bid}`} />
+      </${PageHead}>
+      <${PageBody}>
     ${tab === 'trends'
       ? html`<${BudgetTrends} bid=${bid} />`
       : tab === 'cash-flow'
@@ -702,6 +711,7 @@ function Budget({ base, bid, tab }) {
       : tab === 'recurring'
       ? html`<${BudgetRecurring} bid=${bid} />`
       : html`<${BudgetMonth} bid=${bid} />`}
+    </${PageBody}>
   `;
 }
 
@@ -867,10 +877,14 @@ function TaxBook({ id, base, bid, tab }) {
   useGuide('linked-taxes');
   const tabs = /** @type {[string, string][]} */ ([...PANEL_TABS, ['documents', 'Documents']]);
   return html`
-    <${Tabs} tabs=${tabs} current=${tab} base=${`${base}/tax-book/${bid}`} />
+    <${PageHead}>
+      <${Tabs} tabs=${tabs} current=${tab} base=${`${base}/tax-book/${bid}`} />
+      </${PageHead}>
+      <${PageBody}>
     ${tab === 'documents'
       ? html`<${TaxDocuments} id=${id} bid=${bid} />`
       : html`<${Panel} b=${{ id: bid }} tab=${tab} />`}
+    </${PageBody}>
   `;
 }
 

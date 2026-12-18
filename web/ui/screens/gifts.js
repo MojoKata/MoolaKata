@@ -8,7 +8,7 @@ import { api } from '../api/client.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { useTitle } from '../components/frame.js';
+import { PageBody, PageHead, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt } from '../kit/amount.js';
 import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -60,12 +60,16 @@ function GiftTabs({ tab }) {
   useTitle('Gifts');
   useGuide('gifts-' + current);
   return html`
-    <${Tabs} tabs=${TABS} current=${current} base="/ui/gifts" />
+    <${PageHead}>
+      <${Tabs} tabs=${TABS} current=${current} base="/ui/gifts" />
+      </${PageHead}>
+      <${PageBody}>
     ${current === 'upcoming' ? html`<${Upcoming} />` : null}
     ${current === 'plans' ? html`<${Plans} />` : null}
     ${current === 'people' ? html`<${People} />` : null}
     ${current === 'gifts' ? html`<${GiftList} />` : null}
     ${current === 'spending' ? html`<${Spending} />` : null}
+    </${PageBody}>
   `;
 }
 

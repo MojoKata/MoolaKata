@@ -164,10 +164,10 @@ function attachTo(t, done) {
 /**
  * `name` keeps the grid's sort and columns in the browser (S12.20.4).
  * @param {{ result: TxResult, name: string, showAccount?: boolean, onChanged: () => void,
- *   accounts?: any[], label?: string, empty?: string, height?: string }} p
+ *   accounts?: any[], label?: string, empty?: string }} p
  */
 export function TxGrid(
-  { result, name, showAccount = true, onChanged, accounts = [], label, empty, height },
+  { result, name, showAccount = true, onChanged, accounts = [], label, empty },
 ) {
   const cats = useCategories();
   const options = categoryOptions(cats.list);
@@ -384,7 +384,7 @@ export function TxGrid(
     <${DraftForm} f=${f} where=${label ?? 'Transactions'} what="These transactions"
       discard=${() => draft?.revertAll()}
       saved=${() => toast('Saved')}>
-      <div class="tx-grid" style=${{ height: height ?? 'calc(100vh - 320px)', minHeight: '320px' }}>
+      <div class="tx-grid fill">
         <${Grid} label=${label ?? 'Transactions'} columns=${columns} source=${result.source}
           rowKey=${(/** @type {any} */ t) => t.id} sort=${result.sort} onSort=${result.setSort}
           selection=${result.selection} onSelect=${result.setSelection}
