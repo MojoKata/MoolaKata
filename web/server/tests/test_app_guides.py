@@ -321,7 +321,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     close_dialog(page)
     # An open option's end.
     visit(page, "/ui/positions/open")
-    page.get_by_role("row", name=re.compile("MSFT .* 480 P")).locator("button.linklike").click()
+    page.get_by_role("row", name=re.compile("MSFT .* 480 P")).locator(".grid-toggle").click()
     page.get_by_role("button", name="Expired, Assigned or Exercised…").click()
     page.wait_for_selector(".dialog")
     wait_guide(page, "dialog-option-settle")

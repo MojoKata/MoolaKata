@@ -440,8 +440,10 @@ export function GroupButton({ rows, done }) {
   const one = new Set(rows.map((r) => r.accountId)).size === 1;
   return html`
     <button type="button" class="btn" disabled=${act.busy || !rows.length || !one}
-      title=${one ? undefined : 'Legs in one account'}
-      onClick=${() => act.run().catch((e) => toast(e.message))}><${Icon} name="plus" /> Group ${rows
-        .length} Leg${rows.length === 1 ? '' : 's'}</button>
+      title=${!rows.length ? 'Tick the legs to group' : one ? undefined : 'Legs in one account'}
+      onClick=${() =>
+        act.run().catch((e) => toast(e.message))}><${Icon} name="plus" /> ${rows.length
+        ? `Group ${rows.length} Leg${rows.length === 1 ? '' : 's'}`
+        : 'Group Legs'}</button>
   `;
 }

@@ -1,6 +1,6 @@
 // Positions (requirements S3.1, S3.9, S12.2): what is held, from open to closed, with each lot's
 // holding period, and gains by year, month, account, instrument or term.
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date, quantity, symbol } from '../kit/format.js';
@@ -8,13 +8,18 @@ import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt } from '../kit/amount.js';
-import { Chips, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
+import { Chips, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Icon } from '../kit/icon.js';
 import { Mark, OptionTrade, Settle } from '../components/optiontrade.js';
 import { CorporateAction } from '../components/corporate.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { GroupButton, Strategies } from '../components/strategies.js';
+import { StatePill } from '../kit/state.js';
+import { Grid } from '../kit/grid/grid.js';
+import { heldRows } from '../kit/grid/source.js';
+import { isTicked, NONE } from '../kit/grid/selection.js';
+import { gridLayouts } from '../store/prefs.js';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['open', 'Open'],
@@ -126,298 +131,431 @@ export default function Positions({ tab }) {
   `;
 }
 
+/** A long or short position's side, as a pill. @param {string} side */
+const sidePill = (side) =>
+  html`<span class=${'pill ' + (side === 'short' ? 'warn' : '')}>${
+    side === 'short' ? 'Short' : 'Long'
+  }</span>`;
+
+/** Each grid's columns as arranged, in the browser (S17.3.7). @param {string} name */
+const kept = (name, start = /** @type {any} */ ({})) => ({
+  layout: gridLayouts.value[name] ?? start,
+  onLayout: (/** @type {any} */ l) => {
+    gridLayouts.value = { ...gridLayouts.value, [name]: l };
+  },
+});
+
+/** An open position's lots, read (S3.1): a grid of their own in the row's body. */
+const POSITION_LOTS = [
+  {
+    id: 'acquired',
+    header: 'Acquired',
+    width: 220,
+    cell: (/** @type {any} */ l) =>
+      html`${date(l.acquiredOn)}${
+        l.longTerm == null
+          ? html`
+            <span class="small dim">moved in</span>
+          `
+          : null
+      }${
+        l.heldFrom
+          ? html`<div class="small dim">held from ${date(l.heldFrom)} (a wash sale)</div>`
+          : null
+      }`,
+  },
+  {
+    id: 'quantity',
+    header: 'Quantity',
+    width: 120,
+    num: true,
+    cell: (/** @type {any} */ l) => quantity(l.quantity),
+  },
+  {
+    id: 'held',
+    header: 'Held',
+    width: 110,
+    num: true,
+    cell: (/** @type {any} */ l) =>
+      l.longTerm == null ? html`<span class="dim">—</span>` : `${l.days} days`,
+  },
+  {
+    id: 'term',
+    header: 'Term',
+    width: 140,
+    cell: (/** @type {any} */ l) =>
+      l.longTerm == null
+        ? html`
+          <${StatePill} tone="warn" why="When bought is missing: type the day bought on the shares moved in."
+          >term unknown</${StatePill}>
+        `
+        : l.longTerm
+        ? 'Long'
+        : 'Short',
+  },
+  {
+    id: 'basis',
+    header: 'Cost Basis',
+    width: 140,
+    num: true,
+    cell: (/** @type {any} */ l) =>
+      l.basis ? html`<${Amt} v=${l.basis} />` : html`
+        <${StatePill} tone="warn" why="Moved in without its cost: type it on the shares moved in."
+        >no basis</${StatePill}>
+      `,
+  },
+];
+
 /**
  * The open positions; `compact` for one account's page (S12.2.2): no account column, and no
- * picking legs to group, which the Positions screen does.
+ * ticking legs to group, which the Positions screen does (S3.5.1). A position opens to its lots,
+ * what it has realized so far, and an option's actions (S12.20.7).
  * @param {{ rows: any[], reload: () => void, compact?: boolean }} p
  */
 export function Open({ rows, reload, compact = false }) {
   const fmt = useFormats();
-  const [shown, setShown] = useState(/** @type {string | null} */ (null));
-  // Legs selected to group as a strategy by hand (S3.5.1).
-  const [picked, setPicked] = useState(/** @type {string[]} */ ([]));
-  if (!rows.length) return html`<${Empty}>Nothing open</${Empty}>`;
+  const [ticked, setTicked] = useState(NONE);
   const keyOf = (/** @type {any} */ r) => r.accountId + r.instrumentId;
-  const pick = (/** @type {string} */ k) =>
-    setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
-  const chosen = rows.filter((r) => picked.includes(keyOf(r)));
+  const source = useMemo(() => heldRows(rows), [rows]);
+  const chosen = rows.filter((r) => isTicked(ticked, keyOf(r)));
+  const columns = [
+    {
+      id: 'instrument',
+      header: 'Instrument',
+      width: 230,
+      grow: true,
+      cell: (/** @type {any} */ r) =>
+        html`<div><b>${symbol(r.symbol)}</b>${
+          r.daysToExpiry != null
+            ? html`${' '}<span class=${'pill ' + (r.daysToExpiry <= 7 ? 'warn' : '')}>${
+              r.daysToExpiry < 0 ? 'expired' : `${r.daysToExpiry}d`
+            }</span>${
+              r.inTheMoney != null
+                ? html`${' '}<span class="small dim">${r.inTheMoney ? 'ITM' : 'OTM'}</span>`
+                : null
+            }`
+            : null
+        }${
+          r.stale
+            ? html`
+              ${' '}<${StatePill} tone="warn" why="Its price is past its source's threshold"
+              >stale</${StatePill}>
+            `
+            : null
+        }</div>${r.name ? html`<div class="small dim">${r.name}</div>` : null}${
+          r
+              .unknownSymbol
+            ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
+              symbol(r.symbol)
+            }</div>`
+            : null
+        }`,
+    },
+    ...(compact ? [] : [{
+      id: 'account',
+      header: 'Account',
+      width: 160,
+      cell: (/** @type {any} */ r) => html`<span class="small dim">${r.accountName}</span>`,
+    }]),
+    { id: 'side', header: 'Side', width: 80, cell: (/** @type {any} */ r) => sidePill(r.side) },
+    {
+      id: 'quantity',
+      header: 'Quantity',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        r.symbol === 'BTC' ? fmt.bitcoin(r.quantity) : quantity(r.quantity),
+    },
+    {
+      id: 'cost',
+      header: 'Cost',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        r.cost ? html`<${Amt} v=${r.cost} />` : html`
+          <${StatePill} tone="warn" why="Some of its lots have no cost basis yet"
+          >missing</${StatePill}>
+        `,
+    },
+    {
+      id: 'value',
+      header: 'Market Value',
+      width: 140,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        html`<span data-tip=${
+          r.priceAsOf ? `${priced(r.priceSource)} · as of ${date(r.priceAsOf)}` : 'No price yet'
+        }>${r.value ? html`<${Amt} v=${r.value} />` : '—'}</span>${
+          SOURCE[
+              r.priceSource
+            ]
+            ? html`<div class="small dim">${SOURCE[r.priceSource]}</div>`
+            : null
+        }`,
+    },
+    {
+      id: 'unrealized',
+      header: 'Unrealized',
+      width: 130,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        r.unrealized
+          ? html`
+            <${Amt} v=${r.unrealized} signed />
+            <div class="small">${r.unrealizedPct}%</div>
+          `
+          : html`<span class="dim">—</span>`,
+    },
+    {
+      id: 'term',
+      header: 'Term',
+      width: 150,
+      cell: (/** @type {any} */ r) =>
+        html`<span class="small">${TERM[r.term]}</span><div class="small dim">${r.days} days</div>`,
+    },
+  ];
+  const body = (/** @type {any} */ r) =>
+    html`
+      <${Grid} label=${`Lots of ${r.symbol}`} columns=${POSITION_LOTS} source=${heldRows(r.lots)}
+        rowKey=${(/** @type {any} */ l) => `${l.acquiredOn}:${l.quantity}:${l.basis}`}
+        height="auto" readonly=${true} />
+      ${num(r.realized)
+        ? html`<div class="small dim mt">Realized so far: <${Amt} v=${r.realized} signed /></div>`
+        : null}${r.expiry
+        ? html`
+          <div class="toolbar mt"><span class="small dim">Expires ${date(r.expiry)}</span><span
+            class="spacer"></span><button type="button" class="btn sm" onClick=${() =>
+              openDialog(OptionTrade, { accountId: r.accountId, start: closing(r) }).then((x) =>
+                x && reload()
+              )}>Close…</button><button type="button" class="btn sm" onClick=${() =>
+              openDialog(Settle, { row: r }).then((x) => x && reload())}
+            >Expired, Assigned or Exercised…</button><button type="button" class="btn sm"
+              onClick=${() =>
+                openDialog(Mark, { row: r }).then((x) => x && reload())}>Type a Mark…</button></div>
+        `
+        : null}
+    `;
   return html`
-    ${picked.length
-      ? html`<div class="toolbar mb"><span class="small dim">${picked.length} selected: group them
-          as a strategy.</span><span class="spacer"></span><${GroupButton} rows=${chosen}
-          done=${() => {
-        setPicked([]);
-        reload();
-      }} /></div>`
-      : null}
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Open positions</caption>
-          <thead>
-            <tr>
-              ${compact ? null : html`<th><span class="sr-only">Select</span></th>`}
-              <th>Instrument</th>
-              ${compact ? null : html`<th>Account</th>`}
-              <th>Side</th>
-              <th class="num">Quantity</th>
-              <th class="num">Cost</th>
-              <th class="num">Market Value</th>
-              <th class="num">Unrealized</th>
-              <th>Term</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((r) => {
-            const key = r.accountId + r.instrumentId;
-            return html`
-              <tr>
-                ${compact ? null : html`<td><input
-                  type="checkbox" aria-label=${'Select ' + symbol(r.symbol)}
-                  checked=${picked.includes(key)} onChange=${() => pick(key)} /></td>`}
-                <td><button type="button" class="linklike" aria-expanded=${shown === key
-                  ? 'true'
-                  : 'false'} onClick=${() => setShown(shown === key ? null : key)}
-                  style=${{ color: 'var(--fg)', fontWeight: 600 }}>${symbol(r.symbol)}</button>${r
-                      .daysToExpiry != null
-                    ? html`${' '}<span class=${'pill ' + (r.daysToExpiry <= 7 ? 'warn' : '')}>${
-                      r.daysToExpiry < 0 ? 'expired' : `${r.daysToExpiry}d`
-                    }</span>${
-                      r.inTheMoney != null
-                        ? html`${' '}<span class="small dim">${r.inTheMoney ? 'ITM' : 'OTM'}</span>`
-                        : null
-                    }`
-                    : null}${r.stale
-                    ? html`${' '}<span class="pill warn">stale</span>`
-                    : null}${r.name ? html`<div class="small dim">${r.name}</div>` : null}${r
-                      .unknownSymbol
-                    ? html`<div class="small" style=${{
-                      color: 'var(--ask)',
-                    }}>No price source knows ${symbol(r.symbol)}</div>`
-                    : null}</td>
-                ${compact ? null : html`<td class="small dim">${r.accountName}</td>`}
-                <td><span class=${'pill ' + (r.side === 'short' ? 'warn' : '')}>${r.side === 'short'
-                  ? 'Short'
-                  : 'Long'}</span></td>
-                <td class="num">${r.symbol === 'BTC'
-                  ? fmt.bitcoin(r.quantity)
-                  : quantity(r.quantity)}</td>
-                <td class="num">${r.cost ? html`<${Amt} v=${r.cost} />` : html`
-                  <span
-                    class="pill warn">missing</span>
-                `}</td>
-                <td class="num" data-tip=${r.priceAsOf
-                  ? `${priced(r.priceSource)} · as of ${date(r.priceAsOf)}`
-                  : 'No price yet'}>${r.value ? html`<${Amt} v=${r.value} />` : '—'}${SOURCE[
-                    r.priceSource
-                  ]
-                  ? html`<div class="small dim">${SOURCE[r.priceSource]}</div>`
-                  : null}</td>
-                <td class="num">${r.unrealized
-                  ? html`
-                    <${Amt} v=${r.unrealized} signed />
-                    <div class="small">${r.unrealizedPct}%</div>
-                  `
-                  : '—'}</td>
-                <td class="small">${TERM[r.term]}<div class="dim">${r.days} days</div></td>
-              </tr>
-                        ${shown === key
-                          ? html`
-                            <tr>
-                              <td colspan=${compact ? 7 : 9}>
-                                <div class="small" style=${{ padding: '4px 0' }}>${r.lots.map((
-                                  /** @type {any} */ l,
-                                ) =>
-                                  html`
-                                    <div
-                                      class="list-item"><span class="grow">${quantity(
-                                        l.quantity,
-                                      )} ${l.longTerm == null ? 'moved in' : 'bought'} ${date(
-                                        l.acquiredOn,
-                                      )}${l.heldFrom
-                                        ? ` · held from ${date(l.heldFrom)} (a wash sale)`
-                                        : ''} · ${l.longTerm == null
-                                        ? 'when bought is missing, term unknown'
-                                        : `${l.days} days · ${
-                                          l.longTerm ? 'long term' : 'short term'
-                                        }`}</span>${l.basis
-                                        ? html`<${Amt} v=${l.basis} />`
-                                        : html`<span class="pill warn">no basis</span>`}</div>
-                                  `
-                                )}${num(r.realized)
-                                  ? html`<div class="dim">Realized so far: <${Amt} v=${r.realized} signed /></div>`
-                                  : null}${r.expiry
-                                  ? html`
-                                    <div
-                                      class="toolbar mt"><span class="dim">Expires ${date(
-                                        r.expiry,
-                                      )}</span><span class="spacer"></span><button class="btn sm"
-                                        onClick=${(/** @type {Event} */ ev) => {
-                                          ev.stopPropagation();
-                                          openDialog(OptionTrade, {
-                                            accountId: r.accountId,
-                                            start: closing(r),
-                                          }).then((x) => x && reload());
-                                        }}>Close…</button><button class="btn sm"
-                                                                        onClick=${(
-                                                                          /** @type {Event} */ ev,
-                                                                        ) => {
-                                                                          ev.stopPropagation();
-                                                                          openDialog(Settle, {
-                                                                            row: r,
-                                                                          }).then((x) =>
-                                                                            x && reload()
-                                                                          );
-                                                                        }}>Expired, Assigned or Exercised…</button><button class="btn sm"
-                                        onClick=${(/** @type {Event} */ ev) => {
-                                          ev.stopPropagation();
-                                          openDialog(Mark, { row: r }).then((x) => x && reload());
-                                        }}>Type a Mark…</button></div>
-                                  `
-                                  : null}</div>
-                              </td>
-                            </tr>
-                          `
-                          : null}
-            `;
-          })}</tbody>
-        </table>
-      </div>
-    </div>
+    ${compact ? null : html`
+      <div
+        class="toolbar"><span class="spacer"></span><span class="small dim" role="status">${chosen
+            .length
+          ? `${chosen.length} ticked`
+          : ''}</span><${GroupButton} rows=${chosen} done=${() => {
+          setTicked(NONE);
+          reload();
+        }} /></div>
+    `}
+    <${Grid} label="Open positions" columns=${columns} source=${source} rowKey=${keyOf}
+      height="auto" readonly=${true} body=${body}
+      selection=${compact ? undefined : ticked} onSelect=${compact ? undefined : setTicked}
+      ...${kept(compact ? 'account-positions-open' : 'positions-open', {
+        pinned: { start: ['instrument'] },
+      })}
+      empty="Nothing open" />
   `;
 }
 
 /**
- * The closing trades; `compact` for one account's page (S12.2.2), without the account column.
+ * The closing trades; `compact` for one account's page (S12.2.2), without the account column;
+ * what they realized together at the foot.
  * @param {{ rows: any[], compact?: boolean }} p
  */
 export function Closed({ rows, compact = false }) {
-  if (!rows.length) return html`<${Empty}>Nothing closed yet</${Empty}>`;
   const total = Dec.sum(rows.map((r) => dec(r.realized)));
-  return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Closing trades</caption>
-          <thead>
-            <tr>
-              <th>Instrument</th>
-              ${compact ? null : html`<th>Account</th>`}
-              <th>Opened</th>
-              <th>Closed</th>
-              <th>How</th>
-              <th class="num">Proceeds</th>
-              <th class="num">Cost</th>
-              <th class="num">Realized</th>
-              <th>Term</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((r) =>
-            html`
-              <tr>
-                <td><b>${symbol(r.symbol)}</b> <span class="small dim">${quantity(
-                  r.quantity,
-                )}</span></td>
-                ${compact ? null : html`<td class="small dim">${r.accountName}</td>`}
-                <td class="small dim">${date(r.opened)}</td>
-                <td class="small dim">${date(r.closed)}</td>
-                <td class="small">${r.how}</td>
-                <td class="num">
-                  <${Amt} v=${r.proceeds} />
-                </td>
-                <td class="num">${r.cost
-                  ? html`<${Amt} v=${r.cost} />`
-                  : html`<span class="pill warn">missing</span>`}</td>
-                <td class="num">${r.realized ? html`<${Amt} v=${r.realized} signed />` : '—'}${num(
-                    r.washDisallowed,
-                  )
-                  ? html`
-                    <div class="small"><span class="pill warn" title="Wash sale">W</span> <${Amt}
-                        v=${r.washDisallowed} /> disallowed</div>
-                  `
-                  : null}</td>
-                <td class="small">${TERM[r.term]}</td>
-              </tr>
+  const source = useMemo(() => heldRows(rows), [rows]);
+  const columns = [
+    {
+      id: 'instrument',
+      header: 'Instrument',
+      width: 200,
+      grow: true,
+      cell: (/** @type {any} */ r) =>
+        r.foot
+          ? html`<b>${r.foot}</b>`
+          : html`<b>${symbol(r.symbol)}</b> <span class="small dim">${quantity(r.quantity)}</span>`,
+    },
+    ...(compact ? [] : [{
+      id: 'account',
+      header: 'Account',
+      width: 160,
+      cell: (/** @type {any} */ r) => html`<span class="small dim">${r.accountName ?? ''}</span>`,
+    }]),
+    {
+      id: 'opened',
+      header: 'Opened',
+      width: 110,
+      cell: (
+        /** @type {any} */ r,
+      ) => (r.foot ? '' : html`<span class="small dim">${date(r.opened)}</span>`),
+    },
+    {
+      id: 'closed',
+      header: 'Closed',
+      width: 110,
+      cell: (
+        /** @type {any} */ r,
+      ) => (r.foot ? '' : html`<span class="small dim">${date(r.closed)}</span>`),
+    },
+    {
+      id: 'how',
+      header: 'How',
+      width: 150,
+      cell: (/** @type {any} */ r) => html`<span class="small">${r.how ?? ''}</span>`,
+    },
+    {
+      id: 'proceeds',
+      header: 'Proceeds',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) => (r.foot ? '' : html`<${Amt} v=${r.proceeds} />`),
+    },
+    {
+      id: 'cost',
+      header: 'Cost',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        r.foot ? '' : r.cost ? html`<${Amt} v=${r.cost} />` : html`
+          <${StatePill} tone="warn" why="Some of its lots have no cost basis yet"
+          >missing</${StatePill}>
+        `,
+    },
+    {
+      id: 'realized',
+      header: 'Realized',
+      width: 140,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        html`${r.realized ? html`<${Amt} v=${r.realized} signed />` : '—'}${
+          num(r.washDisallowed)
+            ? html`
+              <div class="small">
+                <${StatePill} tone="warn" why="Wash sale">W</${StatePill}> <${Amt}
+                            v=${r.washDisallowed} /> disallowed</div>
             `
-          )}</tbody>
-          <tfoot>
-            <tr>
-              <td colspan=${compact ? 6 : 7}>Realized, all shown</td>
-              <td class="num">
-                <${Amt}
-                  v=${String(total)} signed />
-              </td>
-              <td></td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </div>
+            : null
+        }`,
+    },
+    {
+      id: 'term',
+      header: 'Term',
+      width: 140,
+      cell: (/** @type {any} */ r) =>
+        html`<span class="small">${r.foot ? '' : TERM[r.term]}</span>`,
+    },
+  ];
+  return html`
+    <${Grid} label="Closing trades" columns=${columns} source=${source}
+      rowKey=${(/** @type {any} */ r) =>
+        `${r.accountId}:${r.instrumentId}:${r.closed}:${r.quantity}`}
+      height="auto" readonly=${true}
+      foot=${rows.length ? [{ foot: 'Realized, all shown', realized: String(total) }] : []}
+      ...${kept(compact ? 'account-positions-closed' : 'positions-closed', {
+        pinned: { start: ['instrument'] },
+      })}
+      empty="Nothing closed yet" />
   `;
 }
 
 function Trades() {
   const res = useList('/positions/option-trades', {}, ['import', 'prices']);
   const rows = /** @type {any[]} */ (res.data);
+  const source = useMemo(() => heldRows(rows || []), [rows]);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} lines=${4} />`;
-  if (!rows.length) return html`<${Empty}>No option trades yet</${Empty}>`;
+  const columns = [
+    {
+      id: 'contract',
+      header: 'Contract',
+      width: 240,
+      grow: true,
+      cell: (/** @type {any} */ r) =>
+        html`<b>${symbol(r.symbol)}</b> ${sidePill(r.side)} <span class="small dim">×${
+          quantity(r.contracts)
+        }</span>${
+          r.adjustedFrom
+            ? html`<div class="small dim">adjusted ${date(r.adjustedOn)} from ${
+              symbol(r.adjustedFrom)
+            }</div>`
+            : null
+        }`,
+    },
+    {
+      id: 'account',
+      header: 'Account',
+      width: 160,
+      cell: (/** @type {any} */ r) => html`<span class="small dim">${r.accountName}</span>`,
+    },
+    {
+      id: 'opened',
+      header: 'Opened',
+      width: 110,
+      cell: (/** @type {any} */ r) => html`<span class="small dim">${date(r.opened)}</span>`,
+    },
+    {
+      id: 'closed',
+      header: 'Closed',
+      width: 150,
+      cell: (/** @type {any} */ r) =>
+        r.closed
+          ? html`<span class="small"><span class="dim">${date(r.closed)}</span> ${r.how}</span>`
+          : html`<span class="pill">open</span>`,
+    },
+    {
+      id: 'in',
+      header: 'Premium In',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) => html`<${Amt} v=${r.premiumIn} />`,
+    },
+    {
+      id: 'out',
+      header: 'Premium Out',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) => html`<${Amt} v=${r.premiumOut} />`,
+    },
+    {
+      id: 'pl',
+      header: 'P/L',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ r) =>
+        html`${r.pl ? html`<${Amt} v=${r.pl} signed />` : '—'}${
+          r.closed ? null : html`<div class="small dim">if closed now</div>`
+        }`,
+    },
+    {
+      id: 'capital',
+      header: 'Capital Required',
+      width: 140,
+      num: true,
+      help: 'capital-required',
+      headTools: [{ glyph: 'info', passive: true, tip: CAPITAL, cls: 'tone-dim' }],
+      cell: (/** @type {any} */ r) => html`<${Amt} v=${r.capitalRequired} cents=${false} />`,
+    },
+    {
+      id: 'return',
+      header: 'Return on It',
+      width: 120,
+      help: 'capital-required',
+      num: true,
+      cell: (/** @type {any} */ r) => (r.returnPct != null ? `${r.returnPct}%` : '—'),
+    },
+  ];
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Option trades</caption>
-          <thead>
-            <tr>
-              <th>Contract</th>
-              <th>Account</th>
-              <th>Opened</th>
-              <th>Closed</th>
-              <th class="num">Premium In</th>
-              <th class="num">Premium Out</th>
-              <th class="num">P/L</th>
-              <th class="num" data-help="capital-required">Capital Required</th>
-              <th class="num" data-help="capital-required">Return on It</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((r) =>
-            html`
-              <tr>
-                <td><b>${symbol(r.symbol)}</b> <span class=${'pill ' +
-                  (r.side === 'short' ? 'warn' : '')}>${r
-                    .side === 'short'
-                  ? 'Short'
-                  : 'Long'}</span> <span class="small dim">×${quantity(r.contracts)}</span>${r
-                    .adjustedFrom
-                  ? html`<div class="small dim">adjusted ${date(r.adjustedOn)} from ${
-                    symbol(r.adjustedFrom)
-                  }</div>`
-                  : null}</td>
-                <td class="small dim">${r.accountName}</td>
-                <td class="small dim">${date(r.opened)}</td>
-                <td class="small">${r.closed
-                  ? html`<span class="dim">${date(r.closed)}</span> ${r.how}`
-                  : html`<span class="pill">open</span>`}</td>
-                <td class="num">
-                  <${Amt} v=${r.premiumIn} />
-                </td>
-                <td class="num">
-                  <${Amt} v=${r.premiumOut} />
-                </td>
-                <td class="num">${r.pl ? html`<${Amt} v=${r.pl} signed />` : '—'}${r.closed
-                  ? null
-                  : html`<div class="small dim">if closed now</div>`}</td>
-                <td class="num">
-                  <${Amt} v=${r.capitalRequired} cents=${false} />
-                </td>
-                <td class="num">${r.returnPct != null ? `${r.returnPct}%` : '—'}</td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${Grid} label="Option trades" columns=${columns} source=${source}
+      rowKey=${(/** @type {any} */ r) => `${r.accountId}:${r.symbol}:${r.opened}`}
+      height="auto" readonly=${true}
+      ...${kept('positions-option-trades', { pinned: { start: ['contract'] } })}
+      empty="No option trades yet" />
   `;
 }
+
+/** What Capital Required counts, for its header's tooltip (its guide says more). */
+const CAPITAL =
+  'What the trade tied up: a long option its premium; a short one the strike on every share its contracts cover.';
 
 /** Why a gain has no term (S3.1), and how to give it one. */
 const UNKNOWN_TERM =
@@ -453,51 +591,48 @@ function Gains() {
   const table = (rows, title, after = null) => {
     // A lot whose day bought is missing has no term (S3.1): its own column, only then (S3.9).
     const unknown = rows.some((g) => g.unknownTerm != null);
+    const columns = [
+      { id: 'label', header: '', width: 200, grow: true, cell: (/** @type {any} */ g) => g.label },
+      {
+        id: 'short',
+        header: 'Short Term',
+        width: 130,
+        num: true,
+        cell: (/** @type {any} */ g) => html`<${Amt} v=${g.shortTerm} signed />`,
+      },
+      {
+        id: 'long',
+        header: 'Long Term',
+        width: 130,
+        num: true,
+        cell: (/** @type {any} */ g) => html`<${Amt} v=${g.longTerm} signed />`,
+      },
+      ...(unknown
+        ? [{
+          id: 'unknown',
+          header: 'Unknown Term',
+          width: 140,
+          num: true,
+          headTools: [{ glyph: 'info', passive: true, tip: UNKNOWN_TERM, cls: 'tone-dim' }],
+          cell: (/** @type {any} */ g) =>
+            g.unknownTerm != null ? html`<${Amt} v=${g.unknownTerm} signed />` : '',
+        }]
+        : []),
+      {
+        id: 'total',
+        header: 'Total',
+        width: 130,
+        num: true,
+        cell: (/** @type {any} */ g) => html`<b><${Amt} v=${g.total} signed /></b>`,
+      },
+    ];
     return html`
-      <div class="card"
-        style=${{ padding: '4px 8px' }}><h3 style=${{
-          padding: '8px 8px 0',
-        }}>${title}</h3>${rows.length
-          ? html`
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">${title}</caption>
-                <thead>
-                  <tr>
-                    <th></th>
-                    <th class="num">Short Term</th>
-                    <th class="num">Long Term</th>
-                    ${unknown
-                      ? html`<th class="num" data-tip=${UNKNOWN_TERM} aria-description=${UNKNOWN_TERM}>
-                        Unknown Term</th>`
-                      : null}
-                    <th class="num">Total</th>
-                  </tr>
-                </thead>
-                <tbody>${rows.map((g) =>
-                  html`
-                    <tr>
-                      <td>${g.label}</td>
-                      <td class="num">
-                        <${Amt} v=${g.shortTerm} signed />
-                      </td>
-                      <td class="num">
-                        <${Amt} v=${g.longTerm} signed />
-                      </td>
-                      ${unknown
-                        ? html`<td class="num">${
-                          g.unknownTerm != null ? html`<${Amt} v=${g.unknownTerm} signed />` : ''
-                        }</td>`
-                        : null}
-                      <td class="num"><b><${Amt}
-                                  v=${g.total} signed /></b></td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
-            </div>
-          `
-          : html`<p class="small dim">None.</p>`}${after}</div>
+      <div class="card" style=${{ padding: '4px 8px' }}><h3 style=${{
+        padding: '8px 8px 0',
+      }}>${title}</h3>
+        <${Grid} label=${title} columns=${columns} source=${heldRows(rows)}
+          rowKey=${(/** @type {any} */ g) => g.label} height="auto" readonly=${true}
+          empty="None." />${after}</div>
     `;
   };
   // Lots without a cost basis have no gain to count (S3.9): named under the table, grouped

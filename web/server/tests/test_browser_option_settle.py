@@ -25,7 +25,7 @@ def test_an_options_end_in_a_filed_year_asks_first_and_is_recorded_confirmed(bro
 
     assert len(held()) == 1
     page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZSF")
-    page.locator("main tbody tr", has_text="ZSF").first.locator("button.linklike").first.click()
+    page.locator("main .grid-row", has_text="ZSF").first.locator(".grid-toggle").click()
     page.get_by_role("button", name="Expired, Assigned or Exercised…").click()
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_contain_text("What Happened?")

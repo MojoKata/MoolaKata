@@ -2055,7 +2055,7 @@ def test_an_options_end_takes_a_count_from_1_to_those_held(browser, household):
     saved(option_trade(h.c, acct["id"], f"{months_back(2)}-01", "sell-to-open", "KO", "put",
                        "60", expiry, "2", "1.10"))  # fmt: skip
     page, problems = signed_in(browser, h, "/ui/positions/open", "text=KO")
-    page.get_by_role("row", name=re.compile(r"KO .* 60 P")).locator("button.linklike").click()
+    page.get_by_role("row", name=re.compile(r"KO .* 60 P")).locator(".grid-toggle").click()
     page.get_by_role("button", name="Expired, Assigned or Exercised…").click()
     wait(page, ".dialog .value-input input", problems)
     # The dialog puts the focus in its first field once drawn; typed before that, the field
