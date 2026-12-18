@@ -1821,8 +1821,11 @@ function dgrid(o) {
     : Array.from({ length: o.loading || 0 }, () => filler('Loading…')).join('');
   let foot = '';
   if (o.foot && rows.length) {
-    const at = cols.findIndex((c) => o.foot.cells[c.id] != null);
-    foot = `<tfoot><tr>${at > 0 ? `<td colspan="${at}">${o.foot.label}</td>` : ''}${cols.slice(Math.max(at, 0)).map((c) => `<td class="${c.num ? 'num' : ''}${pinCls(c)}" data-col="${c.id}">${o.foot.cells[c.id] ?? ''}</td>`).join('')}</tr></tfoot>`;
+    // One row at the foot, or several (Cash, then Total).
+    foot = `<tfoot>${[].concat(o.foot).map((f) => {
+      const at = cols.findIndex((c) => f.cells[c.id] != null);
+      return `<tr>${at > 0 ? `<td colspan="${at}">${f.label}</td>` : ''}${cols.slice(Math.max(at, 0)).map((c) => `<td class="${c.num ? 'num' : ''}${pinCls(c)}" data-col="${c.id}">${f.cells[c.id] ?? ''}</td>`).join('')}</tr>`;
+    }).join('')}</tfoot>`;
   }
   return `<div class="dg${inner ? ' auto' : ''}" data-k="${o.key}" ${o.h ? `style="--dg-h:${o.h}"` : ''}><div class="dg-scroll" data-k="${o.key}"><table class="dg-t" role="grid" aria-rowcount="${g.total + 1}"><thead><tr>${head}</tr></thead><tbody>${rows.map(tr).join('')}${more}</tbody>${foot}</table></div></div>`;
 }
@@ -1983,6 +1986,8 @@ const LOT_COLS = [
   { id: 'basis', h: 'Cost Basis', num: true, v: (l) => l[2], cell: (l) => (l[2] == null ? statePill('missing', 'Moved in without its cost: type it on the shares moved in.', 'warn') : money(l[2])) },
 ];
 const lotsGrid = (lots) => dgrid({ key: 'lots', cols: LOT_COLS, rows: lots, id: (l) => l.join('|'), auto: true });
+// Cash the holdings' accounts hold beside them, at the Holdings grid's foot.
+const HOLDINGS_CASH = 2415.6;
 // The MOCK pill's "A symbol no price source knows": VTIX typed for VTI, valued from its buy.
 const VTIX = { sym: 'VTIX', name: '', qty: 10, price: 301.1, cost: 3011.0, cls: 'US stocks', day: 0, unknown: true };
 function holdingsTable(others = [], key = 'holdings') {
@@ -2005,7 +2010,7 @@ function holdingsTable(others = [], key = 'holdings') {
     { id: 'tool', h: '', label: 'View', fixed: 'end', cls: 'tool', cell: (x) => (x.h ? rowTool(x.h.sym, `data-act="dlg" data-v="holding" data-sym="${x.h.sym}"`, true) : '') },
   ];
   const costs = HOLDINGS.reduce((s, h) => s + h.cost, 0);
-  return `${dgrid({ key, cols, rows: [...HOLDINGS_SHOWN.map((h) => ({ h })), ...others.map((o) => ({ o }))], id: (x) => (x.h ? x.h.sym : x.o.name), name: (x) => (x.h ? x.h.sym : x.o.name), body: (x) => (x.h && HOLDING_LOTS[x.h.sym] ? lotsGrid(HOLDING_LOTS[x.h.sym]) : null), foot: { label: 'Total', cells: { value: money(tot), cost: money(costs), gain: signed(held - costs) } }, empty: key === 'holdings' ? 'Nothing held in this account yet' : 'Nothing held in this portfolio yet' })}
+  return `${dgrid({ key, cols, rows: [...HOLDINGS_SHOWN.map((h) => ({ h })), ...others.map((o) => ({ o }))], id: (x) => (x.h ? x.h.sym : x.o.name), name: (x) => (x.h ? x.h.sym : x.o.name), body: (x) => (x.h && HOLDING_LOTS[x.h.sym] ? lotsGrid(HOLDING_LOTS[x.h.sym]) : null), foot: [{ label: 'Cash', cells: { value: money(HOLDINGS_CASH) } }, { label: 'Total', cells: { value: money(tot + HOLDINGS_CASH), cost: money(costs), gain: signed(held - costs) } }], empty: key === 'holdings' ? 'Nothing held in this account yet' : 'Nothing held in this portfolio yet' })}
   <p class="small dim">Daily closes · Tiingo · as of Oct 11</p>`;
 }
 // What "All my accounts" holds besides securities: its loans and items, each a row of its own.

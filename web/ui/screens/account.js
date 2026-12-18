@@ -32,7 +32,7 @@ import {
 } from '../components/edu.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
-import { ago, date, price, quantity, symbol } from '../kit/format.js';
+import { ago, date, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
@@ -46,6 +46,7 @@ import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, SwitchRow, TypedInput } from '../kit/fields.js';
 import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
+import { HoldingsGrid } from '../components/holdings-grid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { toast } from '../kit/toast.js';
 import { RANGES, TimeChart } from '../charts/chart.js';
@@ -270,9 +271,7 @@ function Details({ a }) {
 
 /** @param {{ a: any }} p */
 function Holdings({ a }) {
-  const fmt = useFormats();
   const res = useApi(`/accounts/${a.id}/holdings`, {}, ['import', 'prices']);
-  const [open, setOpen] = useState(/** @type {string | null} */ (null));
   const h = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!h) return html`<${Loading} />`;
@@ -289,124 +288,9 @@ function Holdings({ a }) {
   }
   return html`
     ${trade}
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Holdings</caption>
-          <thead>
-            <tr>
-              <th>Symbol</th>
-              <th>Name</th>
-              <th class="num">Quantity</th>
-              <th class="num">Price</th>
-              <th class="num">Value</th>
-              <th class="num">Cost Basis</th>
-              <th class="num">Gain</th>
-            </tr>
-          </thead>
-          <tbody>${h.holdings.map((/** @type {any} */ x) =>
-            html`
-              <tr>
-                <td><button type="button" class="linklike" aria-expanded=${open === x.instrumentId
-                  ? 'true'
-                  : 'false'} onClick=${() =>
-                  setOpen(open === x.instrumentId ? null : x.instrumentId)}
-                  style=${{ color: 'var(--fg)', fontWeight: 600 }}>${symbol(
-                    x.symbol,
-                  )}</button>${x.stale
-                    ? html`${' '}<span class="pill warn">stale</span>`
-                    : null}${x.unknownSymbol
-                    ? html`<div class="small" style=${{
-                      color: 'var(--ask)',
-                    }}>No price source knows ${symbol(x.symbol)}</div>`
-                    : null}</td>
-                <td class="dim">${x.name || ''}</td>
-                <td class="num">${x.symbol === 'BTC'
-                  ? fmt.bitcoin(x.quantity)
-                  : quantity(x.quantity)}</td>
-                <td class="num amt" data-tip=${x.price
-                  ? `${
-                    x.priceSource === 'close'
-                      ? 'Daily close'
-                      : x.priceSource === 'statement'
-                      ? "The broker's statement value"
-                      : x.priceSource === 'manual'
-                      ? 'A typed price'
-                      : 'The last trade'
-                  } · as of ${date(x.priceAsOf)}`
-                  : 'No price yet'}>${x.price ? price(x.price) : '—'}</td>
-                <td class="num">
-                  <${Amt} v=${x.value} />
-                </td>
-                <td class="num">${x.costBasis
-                  ? html`<${Amt} v=${x.costBasis} />`
-                  : html`<span class="pill warn">basis missing</span>`}</td>
-                <td class="num">${x.gain != null
-                  ? html`<${Amt} v=${x.gain} signed />`
-                  : html`<span class="dim">—</span>`}</td>
-              </tr>
-              ${open === x.instrumentId
-                ? html`
-                  <tr>
-                    <td colspan="7">
-                      <table class="t">
-                        <caption class="sr-only">Lots of ${symbol(x.symbol)}</caption>
-                        <thead>
-                          <tr>
-                            <th>Acquired</th>
-                            <th class="num">Quantity</th>
-                            <th class="num">Cost Basis</th>
-                            <th>Term</th>
-                          </tr>
-                        </thead>
-                        <tbody>${x.lots.map((/** @type {any} */ l) =>
-                          html`
-                            <tr>
-                              <td>${date(l.acquiredOn)}${l.standIn
-                                ? html`
-                                  ${' '}<span class="pill"
-                                    data-tip="From the broker's positions: earlier history wasn't imported">stand-in</span>
-                                `
-                                : null}</td>
-                              <td class="num">${quantity(l.quantity)}</td>
-                              <td class="num">${l.basis
-                                ? html`<${Amt} v=${l.basis} />`
-                                : html`<span class="pill warn">missing</span>`}</td>
-                              <td class="small">${l.acquiredMissing
-                                ? html`<span class="pill warn" title="When they were bought isn't known yet">term unknown</span>`
-                                : l.longTerm
-                                ? 'long term'
-                                : 'short term'}</td>
-                            </tr>
-                          `
-                        )}</tbody>
-                      </table>
-                    </td>
-                  </tr>
-                `
-                : null}
-            `
-          )}
-        </tbody>
-          <tfoot>
-            <tr>
-              <td colspan="4">Cash</td>
-              <td class="num">
-                <${Amt} v=${h.cash} />
-              </td>
-              <td colspan="2"></td>
-            </tr>
-            <tr>
-              <td colspan="4">Total</td>
-              <td class="num">
-                <${Amt} v=${h.total} />
-              </td>
-              <td colspan="2"></td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </div>
+    <${HoldingsGrid} name="account-holdings" label=${`Holdings of ${a.name}`}
+      holdings=${h.holdings} lots=${true}
+      foot=${[{ label: 'Cash', value: h.cash }, { label: 'Total', value: h.total }]} />
       ${h.problems.length
         ? html`
           <div class="mt">

@@ -50,12 +50,16 @@ def test_holdings_and_a_projection_show_loans_and_items(browser, household):
         api = json.loads(
             h.c.get(f"/ui/api/portfolios/{p['id']}/holdings").text, parse_float=Decimal
         )
-        page, problems = signed_in(browser, h, f"/ui/portfolios/{p['id']}/holdings", "table.t")
-        table = page.locator("table.t")
+        grid = '[role=grid][aria-label^="Holdings of"]'
+        page, problems = signed_in(
+            browser, h, f"/ui/portfolios/{p['id']}/holdings", f"{grid} .grid-item > .grid-row"
+        )
+        table = page.locator(grid)
         text = table.inner_text()
         assert "Owed on the loan" in text and "Figures mortgage" in text
         assert "27 Oak Ln" in text and "Item" in text
-        total = table.locator('tfoot tr:has-text("Total") td.num').first.inner_text()
+        foot = table.locator('.grid-foot [role=row]:has-text("Total")')
+        total = foot.locator(".num", has_text="$").first.inner_text()
         assert _money(total) == Decimal(api["total"])
         page.goto(h.base + f"/ui/projections/{pr['id']}")
         wait(page, 'p:has-text("Left out:")', problems)

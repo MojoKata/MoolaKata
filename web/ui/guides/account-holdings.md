@@ -4,7 +4,9 @@ What the account holds, worked out from its trades and lots.
 
 ![An account's Holdings](shots/account-holdings.png)
 
-Holdings come from the broker's file, or from trades added here.
+Holdings come from the broker's file, or from trades added here. **▸** at a holding, or Enter on
+its symbol, opens its lots: the day each was acquired, how many, how long held, the term, and the
+cost basis.
 
 A sale without a lot, or a position the imported history doesn't explain, is counted as a thing to
 check.

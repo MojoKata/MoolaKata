@@ -1,0 +1,241 @@
+// What an account or a portfolio holds, in a data grid (requirements S12.2.2, S12.2.4, S12.20):
+// each security with its quantity, price (its source and day the tooltip), value, cost basis and
+// gain; a portfolio's loans and items each a row of their own, with each row's weight; Cash and
+// Total frozen at the foot. An account's holding opens to its lots (S12.20.7).
+import { useMemo } from 'preact/hooks';
+import { html } from '../app/html.js';
+import { Amt } from '../kit/amount.js';
+import { date, price, quantity, symbol } from '../kit/format.js';
+import { useFormats } from '../kit/formats.js';
+import { StatePill } from '../kit/state.js';
+import { Grid } from '../kit/grid/grid.js';
+import { heldRows } from '../kit/grid/source.js';
+import { gridLayouts } from '../store/prefs.js';
+
+/** What a price is, for its tooltip. @param {any} x */
+const priceSaid = (x) =>
+  x.price
+    ? `${
+      x.priceSource === 'close'
+        ? 'Daily close'
+        : x.priceSource === 'statement'
+        ? "The broker's statement value"
+        : x.priceSource === 'manual'
+        ? 'A typed price'
+        : 'The last trade'
+    } · as of ${date(x.priceAsOf)}`
+    : 'No price yet';
+
+/** Days from a day to today. @param {string} day */
+const daysSince = (day) => Math.max(0, Math.round((Date.now() - Date.parse(day)) / 86400000));
+
+/** An account holding's lots, read (S3.1): a grid of their own in the row's body. */
+const LOT_COLUMNS = [
+  {
+    id: 'acquired',
+    header: 'Acquired',
+    width: 160,
+    cell: (/** @type {any} */ l) =>
+      html`${date(l.acquiredOn)}${
+        l.standIn
+          ? html`
+            ${' '}<${StatePill}
+              why="From the broker's positions: earlier history wasn't imported">stand-in</${StatePill}>
+          `
+          : null
+      }`,
+  },
+  {
+    id: 'quantity',
+    header: 'Quantity',
+    width: 120,
+    num: true,
+    cell: (/** @type {any} */ l) => quantity(l.quantity),
+  },
+  {
+    id: 'held',
+    header: 'Held',
+    width: 110,
+    num: true,
+    cell: (/** @type {any} */ l) =>
+      l.acquiredMissing
+        ? html`<span class="dim">—</span>`
+        : `${daysSince(l.acquiredOn).toLocaleString()} days`,
+  },
+  {
+    id: 'term',
+    header: 'Term',
+    width: 130,
+    cell: (/** @type {any} */ l) =>
+      l.acquiredMissing
+        ? html`<${StatePill} tone="warn" why="When they were bought isn't known yet">term unknown</${StatePill}>`
+        : l.longTerm
+        ? 'Long'
+        : 'Short',
+  },
+  {
+    id: 'basis',
+    header: 'Cost Basis',
+    width: 140,
+    num: true,
+    cell: (/** @type {any} */ l) =>
+      l.basis ? html`<${Amt} v=${l.basis} />` : html`
+        <${StatePill} tone="warn" why="Moved in without its cost: type it on the shares moved in."
+        >missing</${StatePill}>
+      `,
+  },
+];
+
+/**
+ * @param {{ name: string, label: string, holdings: any[], others?: any[],
+ *   foot: { label: string, value: any, note?: any }[], weights?: boolean, accounts?: boolean,
+ *   lots?: boolean, empty?: string }} p
+ */
+export function HoldingsGrid(p) {
+  const fmt = useFormats();
+  // Held whole: the same source while the same rows, so the grid keeps its place.
+  const source = useMemo(
+    () =>
+      heldRows([
+        ...p.holdings.map((x) => ({ ...x, row: 'holding' })),
+        ...(p.others ?? []).map((x) => ({ ...x, row: 'other' })),
+      ]),
+    [p.holdings, p.others],
+  );
+  const keyOf = (/** @type {any} */ x) =>
+    x.row === 'holding' ? x.instrumentId : `${x.accountId}:${x.kind}:${x.name}`;
+  const columns = [
+    {
+      id: 'symbol',
+      header: 'Symbol',
+      width: 170,
+      cell: (/** @type {any} */ x) =>
+        x.row === 'foot'
+          ? html`<b>${x.label}</b>`
+          : x.row === 'other'
+          ? html`<b>${x.name}</b><div class="small dim">${x.account}</div>`
+          : html`<b>${symbol(x.symbol)}</b>${
+            x.stale
+              ? html`
+                ${' '}<${StatePill} tone="warn"
+                  why="Its price is past its source's threshold">stale</${StatePill}>
+              `
+              : null
+          }${
+            x.unknownSymbol
+              ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
+                symbol(x.symbol)
+              }</div>`
+              : null
+          }${
+            p.accounts && x.accounts?.length
+              ? html`<div class="small dim">${x.accounts.join(', ')}</div>`
+              : null
+          }`,
+    },
+    {
+      id: 'name',
+      header: 'Name',
+      width: 200,
+      grow: true,
+      cell: (/** @type {any} */ x) =>
+        html`<span class="dim">${
+          x.row === 'holding'
+            ? x.name || ''
+            : x.row === 'other'
+            ? (x.kind === 'loan' ? 'Owed on the loan' : 'Item')
+            : ''
+        }</span>`,
+    },
+    {
+      id: 'quantity',
+      header: 'Quantity',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.row !== 'holding'
+          ? ''
+          : x.symbol === 'BTC'
+          ? fmt.bitcoin(x.quantity)
+          : quantity(x.quantity),
+    },
+    {
+      id: 'price',
+      header: 'Price',
+      width: 110,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.row !== 'holding'
+          ? ''
+          : html`<span class="amt" data-tip=${priceSaid(x)}>${
+            x.price ? price(x.price) : '—'
+          }</span>`,
+    },
+    {
+      id: 'value',
+      header: 'Value',
+      width: 130,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.value == null
+          ? html`<span class="dim">—</span>`
+          : html`<${Amt} v=${x.value} />${
+            x.note ? html`<div class="small dim">${x.note}</div>` : null
+          }`,
+    },
+    {
+      id: 'cost',
+      header: 'Cost Basis',
+      width: 130,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.row !== 'holding' ? '' : x.costBasis ? html`<${Amt} v=${x.costBasis} />` : html`
+          <${StatePill} tone="warn"
+            why="Some of its shares have no cost basis yet">basis missing</${StatePill}>
+        `,
+    },
+    {
+      id: 'gain',
+      header: 'Gain',
+      width: 120,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.row !== 'holding'
+          ? ''
+          : x.gain != null
+          ? html`<${Amt} v=${x.gain} signed />`
+          : html`<span class="dim">—</span>`,
+    },
+    ...(p.weights
+      ? [{
+        id: 'weight',
+        header: 'Weight',
+        width: 90,
+        num: true,
+        cell: (/** @type {any} */ x) =>
+          x.row === 'foot'
+            ? ''
+            : x.weight != null
+            ? `${x.weight}%`
+            : html`<span class="dim">—</span>`,
+      }]
+      : []),
+  ];
+  const lotsOf = (/** @type {any} */ x) =>
+    html`
+      <${Grid} label=${`Lots of ${x.symbol}`} columns=${LOT_COLUMNS} source=${heldRows(x.lots)}
+        rowKey=${(/** @type {any} */ l) => l.lotId ?? `${l.acquiredOn}:${l.quantity}`}
+        height="auto" readonly=${true} />
+    `;
+  return html`
+    <${Grid} label=${p.label} columns=${columns} source=${source} rowKey=${keyOf}
+      height="auto" readonly=${true}
+      foot=${p.foot.map((f) => ({ ...f, row: 'foot' }))}
+      body=${p.lots ? lotsOf : undefined}
+      layout=${gridLayouts.value[p.name] ?? { pinned: { start: ['symbol'] } }}
+      onLayout=${(/** @type {any} */ l) => {
+        gridLayouts.value = { ...gridLayouts.value, [p.name]: l };
+      }}
+      empty=${p.empty ?? 'Nothing held yet'} />
+  `;
+}

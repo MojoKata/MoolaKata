@@ -296,8 +296,17 @@ def months_back(n: int) -> str:
 def client(base: str) -> httpx.Client:
     """An API client for the server. The session cookie is Secure, which httpx won't send over
     http, so it is carried by hand."""
-    # verify=False: a tls test server's certificate is its own.
-    c = httpx.Client(base_url=base, headers={"Origin": base}, timeout=30, verify=False)
+    # verify=False: a tls test server's certificate is its own. An idle connection is let go
+    # after 2 s, well before the server closes one idle for 5 s: at httpx's own 5 s, a request
+    # could go out on a connection as the server closed it ("Server disconnected without
+    # sending a response"), as Playwright's do above. (See GH #770)
+    c = httpx.Client(
+        base_url=base,
+        headers={"Origin": base},
+        timeout=30,
+        verify=False,
+        limits=httpx.Limits(keepalive_expiry=2),
+    )
 
     def keep(response: httpx.Response) -> None:
         for v in response.headers.get_list("set-cookie"):

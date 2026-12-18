@@ -51,22 +51,25 @@ def test_holdings_open_their_lots_and_say_what_is_missing(browser, household):
               quantity="2", price="290.00", amount="-580.00"))  # fmt: skip
     made(make(h.c, "Txn", accountId=brk["id"], date="2026-09-02", kind="transfer-in",
               symbol="ZZQX", quantity="4", amount="0"))  # fmt: skip
-    page, problems = signed_in(browser, h, f"/ui/accounts/{brk['id']}/holdings", "table.t")
-    vti = page.get_by_role("button", name="VTI", exact=True)
+    rows = "main .grid-item > .grid-row:not(.loading)"
+    page, problems = signed_in(browser, h, f"/ui/accounts/{brk['id']}/holdings", rows)
+    vti = page.locator(rows, has_text="VTI").first
     assert vti.get_attribute("aria-expanded") == "false"
-    vti.click()
-    lots = page.locator("table.t table.t", has=page.locator("caption", has_text="Lots of VTI"))
+    vti.locator(".grid-toggle").click()
+    lots = page.get_by_role("grid", name="Lots of VTI")
     lots.wait_for()
-    assert lots.locator("tbody tr").count() == 2
-    terms = lots.locator("tbody td.small").all_inner_texts()
-    assert sorted(terms) == ["long term", "short term"]
-    vti.click()
+    assert lots.locator(".grid-item > .grid-row").count() == 2
+    terms = lots.locator("[role=gridcell]:nth-child(4)").all_inner_texts()
+    assert sorted(terms) == ["Long", "Short"]
+    vti.locator(".grid-toggle").click()
     lots.wait_for(state="detached")
-    zzqx = page.locator("tbody tr", has=page.get_by_role("button", name="ZZQX", exact=True))
-    assert zzqx.first.locator(".pill.warn", has_text="basis missing").count() == 1
-    assert zzqx.first.locator("td.num.amt").get_attribute("data-tip") == "No price yet"
-    page.get_by_role("button", name="ZZQX", exact=True).click()
-    moved = page.locator("table.t table.t", has=page.locator("caption", has_text="Lots of ZZQX"))
+    zzqx = page.locator(rows, has_text="ZZQX").first
+    assert zzqx.locator(".pill.warn", has_text="basis missing").count() == 1
+    assert zzqx.locator(".amt[data-tip]").get_attribute("data-tip") == "No price yet"
+    # Enter on its symbol opens it too (S12.20.7).
+    zzqx.locator("[role=gridcell]").first.click()
+    page.keyboard.press("Enter")
+    moved = page.get_by_role("grid", name="Lots of ZZQX")
     moved.wait_for()
     assert moved.locator(".pill.warn", has_text="missing").count() >= 1
     assert problems == []

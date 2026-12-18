@@ -66,8 +66,15 @@ def shown(symbol: str) -> str:
     )
 
 
+# A table's foot rows, or a data grid's (S12.20).
+FOOT = "main :is(tfoot tr, .grid-foot [role=row])"
+
+
 def row(page, text: str):
-    return page.locator("main tbody tr", has_text=text).first
+    """A row of a table, or of a data grid (S12.20), with this text."""
+    return page.locator(
+        "main :is(tbody tr, .grid-item > .grid-row:not(.loading))", has_text=text
+    ).first
 
 
 def toast(page, text: str, problems: list) -> None:
@@ -732,16 +739,19 @@ def test_a_portfolios_holdings_with_options_items_a_loan_and_a_stale_price(brows
     trade(h, coins, OPENED, "buy", "BTC", "0.5", 60000)
     ids = [acct, coins, h.extra["homes"]["id"], h.extra["mortgage"]["id"]]
     p = made(make(h.c, "Portf", name="Everything", accountIds=ids, benchmark="60-40"))
-    page, problems = signed_in(browser, h, f"/ui/portfolios/{p['id']}/holdings", "text=Total")
+    page, problems = signed_in(
+        browser, h, f"/ui/portfolios/{p['id']}/holdings", "main .grid-item > .grid-row"
+    )
     stock = row(page, "ZHS")
     assert stock.locator(".pill.warn", has_text="stale").count() == 1
     assert "Held all" in stock.inner_text()
-    assert row(page, "Held coins").locator("td").nth(2).inner_text() == "0.50000000 BTC"
-    assert row(page, "1428 Elm St").locator("td").nth(1).inner_text() == "Item"
+    cells = ":is(td, [role=gridcell])"
+    assert row(page, "Held coins").locator(cells).nth(2).inner_text() == "0.50000000 BTC"
+    assert row(page, "1428 Elm St").locator(cells).nth(1).inner_text() == "Item"
     assert row(page, "Owed on the loan").count() == 1
-    risk = page.locator("main tfoot tr", has_text="Options · capital at risk").inner_text()
+    risk = page.locator(FOOT, has_text="Options · capital at risk").inner_text()
     assert "at risk" in risk and "unlimited" not in risk, risk
-    tip = stock.locator("td").nth(3).get_attribute("data-tip")
+    tip = stock.locator(".amt[data-tip]").get_attribute("data-tip")
     assert tip and "as of" in tip, tip
     assert problems == []
     page.close()
@@ -754,7 +764,7 @@ def test_a_portfolios_options_without_a_limit_risk_an_unlimited_amount(browser, 
     option(h, acct, OPENED, "sell-to-open", "ZNC", "call", "70", premium="1.00")
     p = made(make(h.c, "Portf", name="Unlimited", accountIds=[acct], benchmark="60-40"))
     page, problems = signed_in(browser, h, f"/ui/portfolios/{p['id']}/holdings", "text=Total")
-    risk = page.locator("main tfoot tr", has_text="Options · capital at risk").inner_text()
+    risk = page.locator(FOOT, has_text="Options · capital at risk").inner_text()
     assert "at risk unlimited" in risk, risk
     assert problems == []
     page.close()
