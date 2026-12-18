@@ -201,25 +201,31 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .dg { position: relative; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-2); overflow: hidden; }
 .dg-scroll { max-height: var(--dg-h, calc(100vh - 220px)); min-height: 0; overflow: auto; }
 .dg.auto .dg-scroll { max-height: none; overflow: visible; }
-/* A list page (S12.20, #934's trial): everything above the rows stays in place, and the grid fills
-   the rest of the window, its rows scrolling. */
-main.list-page { display: flex; flex-direction: column; overflow: hidden; }
-main.list-page > .topbar { flex: none; }
-main.list-page > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 18px; }
-main.list-page .content :has(.dg.fill):not(.dg) { display: flex; flex-direction: column; min-height: 0; }
-main.list-page :is(.content, .content :has(.dg.fill)) > * { flex-shrink: 0; }
-main.list-page :is(.content, .content :has(.dg.fill)) > :is(:has(.dg.fill), .dg.fill) { flex: 1 1 0; min-height: 0; }
+/* Every page (S12.20, #934's trial) keeps its heading and all down to its tabs in place
+   (.page-head); only what is below them scrolls (.page-body). */
+main.paged { display: flex; flex-direction: column; overflow: hidden; }
+main.paged > .topbar { flex: none; }
+main.paged > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 0; }
+main.paged .page-head { flex: none; }
+main.paged .page-body { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 0 -28px; padding: 0 28px; }
+/* The room below the last section: a spacer, not padding, which a grid's foot held at the bottom would keep clear of. */
+main.paged:not(.list-page) .page-body::after { content: ''; display: block; height: 60px; }
+/* A list page: everything down to its grid stays too, and the grid fills the rest of the window,
+   its rows scrolling. */
+main.list-page .page-body { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 18px; }
+main.list-page .page-body :has(.dg.fill):not(.dg) { display: flex; flex-direction: column; min-height: 0; }
+main.list-page :is(.page-body, .page-body :has(.dg.fill)) > * { flex-shrink: 0; }
+main.list-page :is(.page-body, .page-body :has(.dg.fill)) > :is(:has(.dg.fill), .dg.fill) { flex: 1 1 0; min-height: 0; }
 .dg.fill { display: flex; flex-direction: column; }
 .dg.fill > .dg-scroll { flex: 1 1 0; max-height: none; }
-/* A page of sections: the page scrolls, each grid as tall as its rows, its header kept at the top
-   of the page as they pass under it. */
+/* Any other page: each grid as tall as its rows, its header held at the top of what scrolls. */
 .dg.flow { overflow: clip; }
 .dg.flow > .dg-scroll { max-height: none; overflow: visible; }
-/* A list page's tall head folded once its rows scroll: the figures on one line. */
-main.folded .content > .grid:has(> .card.kpi) { gap: 8px; }
-main.folded .card.kpi { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; }
-main.folded .card.kpi .value { font-size: 15px; margin: 0; }
-main.folded .card.kpi .delta { display: none; }
+/* A tall head folded once what is below it scrolls: the figures on one line. */
+main.folded .page-head > .grid:has(> .card.kpi) { gap: 8px; }
+main.folded .page-head .card.kpi { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; }
+main.folded .page-head .card.kpi .value { font-size: 15px; margin: 0; }
+main.folded .page-head .card.kpi .delta { display: none; }
 .dg-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .dg-t > thead > tr > th { position: sticky; top: 0; z-index: 3; background: var(--bg-3); text-align: left; font-weight: 500; font-size: 12px; color: var(--fg-muted); padding: 0; height: 36px; border-bottom: 1px solid var(--border); white-space: nowrap; user-select: none; }
 .dg-t > thead > tr > th[data-act] { cursor: pointer; }
@@ -1880,12 +1886,13 @@ function gridLayout() {
 addEventListener('resize', () => gridLayout());
 // A grid's change redrawn where the reader is: the page's and each grid's scroll, and the focus.
 function gridRender(after) {
-  const main = $('main'), top = main ? main.scrollTop : 0;
+  const main = $('main'), top = main ? main.scrollTop : 0, below = $('main .page-body'), belowTop = below ? below.scrollTop : 0;
   const scrolls = $$('.dg-scroll').map((el) => [el.dataset.k, el.scrollTop, el.scrollLeft]);
   const f = document.activeElement, d = f && f.dataset ? f.dataset : {};
   const refocus = d.act && d.k ? `[data-act="${d.act}"][data-k="${d.k}"]${d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : ''}` : f && f.matches?.('th[data-col]') ? `.dg[data-k="${f.closest('.dg').dataset.k}"] th[data-col="${f.dataset.col}"]` : null;
   render();
   if ($('main')) $('main').scrollTop = top;
+  if ($('main .page-body')) $('main .page-body').scrollTop = belowTop;
   for (const [k, y, x] of scrolls) { const el = $(`.dg-scroll[data-k="${k}"]`); if (el) { el.scrollTop = y; el.scrollLeft = x; } }
   if (after) after();
   const back = refocus && $(refocus); if (back) back.focus({ preventScroll: true });
@@ -4877,26 +4884,34 @@ function pageKind(screen, param) {
   if (screen === 'positions') return (state.tabs.pos || 'Open') === 'Gains' ? 'sections' : 'list';
   return 'sections';
 }
-// The head folded on a list page while its rows are scrolled, kept across a redraw of the page.
+// The head folded while what is below it is scrolled, kept across a redraw of the page.
 let FOLDED = false, FOLD_AT = '', SCROLLED_AT = '';
 function pageRule(screen, param) {
-  const main = $('main'); if (!main) return;
-  const grids = $$('main .content .dg').filter((g) => !g.parentElement.closest('.dg'));
+  const main = $('main'), content = $('main > .content'); if (!main || !content) return;
+  // The heading and all down to the page's tabs stay; what is below them scrolls.
+  const kids = [...content.children];
+  const t = kids.findIndex((k) => k.classList.contains('tabs'));
+  const head = document.createElement('div'), body = document.createElement('div');
+  head.className = 'page-head'; body.className = 'page-body';
+  head.append(...kids.slice(0, t + 1)); body.append(...kids.slice(t + 1));
+  content.append(head, body);
+  const grids = [...body.querySelectorAll('.dg')].filter((g) => !g.parentElement.closest('.dg'));
   const list = pageKind(screen, param) === 'list' && grids.length === 1;
   for (const g of grids) g.classList.add(list ? 'fill' : 'flow');
+  main.classList.add('paged');
   main.classList.toggle('list-page', list);
   const here = addrPath() + '|' + JSON.stringify(state.tabs);
   if (here !== FOLD_AT) { FOLD_AT = here; FOLDED = false; }
-  main.classList.toggle('folded', list && FOLDED);
+  main.classList.toggle('folded', FOLDED);
   // The MOCK pill's "Scrolled down": once for each page, as a person would have scrolled it.
   if (state.scrolled && SCROLLED_AT !== here) {
     SCROLLED_AT = here;
-    requestAnimationFrame(() => { const rows = $('main.list-page .dg.fill > .dg-scroll'); if (rows) rows.scrollTop = 600; else $('main').scrollTop = 600; });
+    requestAnimationFrame(() => { const el = $('main.list-page .dg.fill > .dg-scroll') || $('main .page-body'); if (el) el.scrollTop = 600; });
   }
 }
 document.addEventListener('scroll', (e) => {
   const el = e.target;
-  if (!(el instanceof Element) || !el.matches('main.list-page .dg.fill > .dg-scroll')) return;
+  if (!(el instanceof Element) || !el.matches('main.list-page .dg.fill > .dg-scroll, main.paged:not(.list-page) .page-body')) return;
   const fold = el.scrollTop > 24 ? true : el.scrollTop === 0 ? false : FOLDED;
   if (fold !== FOLDED) { FOLDED = fold; $('main').classList.toggle('folded', fold); }
 }, true);
