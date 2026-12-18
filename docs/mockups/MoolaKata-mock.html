@@ -201,6 +201,25 @@ main { overflow-y: auto; min-width: 0; position: relative; }
 .dg { position: relative; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-2); overflow: hidden; }
 .dg-scroll { max-height: var(--dg-h, calc(100vh - 220px)); min-height: 0; overflow: auto; }
 .dg.auto .dg-scroll { max-height: none; overflow: visible; }
+/* A list page (S12.20, #934's trial): everything above the rows stays in place, and the grid fills
+   the rest of the window, its rows scrolling. */
+main.list-page { display: flex; flex-direction: column; overflow: hidden; }
+main.list-page > .topbar { flex: none; }
+main.list-page > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 18px; }
+main.list-page .content :has(.dg.fill):not(.dg) { display: flex; flex-direction: column; min-height: 0; }
+main.list-page :is(.content, .content :has(.dg.fill)) > * { flex-shrink: 0; }
+main.list-page :is(.content, .content :has(.dg.fill)) > :is(:has(.dg.fill), .dg.fill) { flex: 1 1 0; min-height: 0; }
+.dg.fill { display: flex; flex-direction: column; }
+.dg.fill > .dg-scroll { flex: 1 1 0; max-height: none; }
+/* A page of sections: the page scrolls, each grid as tall as its rows, its header kept at the top
+   of the page as they pass under it. */
+.dg.flow { overflow: clip; }
+.dg.flow > .dg-scroll { max-height: none; overflow: visible; }
+/* A list page's tall head folded once its rows scroll: the figures on one line. */
+main.folded .content > .grid:has(> .card.kpi) { gap: 8px; }
+main.folded .card.kpi { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; }
+main.folded .card.kpi .value { font-size: 15px; margin: 0; }
+main.folded .card.kpi .delta { display: none; }
 .dg-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .dg-t > thead > tr > th { position: sticky; top: 0; z-index: 3; background: var(--bg-3); text-align: left; font-weight: 500; font-size: 12px; color: var(--fg-muted); padding: 0; height: 36px; border-bottom: 1px solid var(--border); white-space: nowrap; user-select: none; }
 .dg-t > thead > tr > th[data-act] { cursor: pointer; }
@@ -4844,7 +4863,54 @@ function render() {
   helpFor(openDialog ? null : null);
   maskContent();
   fitBar(document);
+  pageRule(screen, param);
   gridLayout();
+}
+
+/* ---------- page rules (S12.20, #934's trial) ---------- */
+// A list page: its subject is one list, so all above the rows stays and the grid fills the window.
+// Any other page is a page of sections: it scrolls, each grid as tall as its rows.
+function pageKind(screen, param) {
+  if (screen === 'transactions') return param ? 'sections' : 'list';
+  if (screen === 'activity') return 'list';
+  if (screen === 'account') return ['Transactions', 'Holdings'].includes(state.tabs['acct-' + param]) ? 'list' : 'sections';
+  if (screen === 'positions') return (state.tabs.pos || 'Open') === 'Gains' ? 'sections' : 'list';
+  return 'sections';
+}
+// The head folded on a list page while its rows are scrolled, kept across a redraw of the page.
+let FOLDED = false, FOLD_AT = '', SCROLLED_AT = '';
+function pageRule(screen, param) {
+  const main = $('main'); if (!main) return;
+  const grids = $$('main .content .dg').filter((g) => !g.parentElement.closest('.dg'));
+  const list = pageKind(screen, param) === 'list' && grids.length === 1;
+  for (const g of grids) g.classList.add(list ? 'fill' : 'flow');
+  main.classList.toggle('list-page', list);
+  const here = addrPath() + '|' + JSON.stringify(state.tabs);
+  if (here !== FOLD_AT) { FOLD_AT = here; FOLDED = false; }
+  main.classList.toggle('folded', list && FOLDED);
+  // The MOCK pill's "Scrolled down": once for each page, as a person would have scrolled it.
+  if (state.scrolled && SCROLLED_AT !== here) {
+    SCROLLED_AT = here;
+    requestAnimationFrame(() => { const rows = $('main.list-page .dg.fill > .dg-scroll'); if (rows) rows.scrollTop = 600; else $('main').scrollTop = 600; });
+  }
+}
+document.addEventListener('scroll', (e) => {
+  const el = e.target;
+  if (!(el instanceof Element) || !el.matches('main.list-page .dg.fill > .dg-scroll')) return;
+  const fold = el.scrollTop > 24 ? true : el.scrollTop === 0 ? false : FOLDED;
+  if (fold !== FOLDED) { FOLDED = fold; $('main').classList.toggle('folded', fold); }
+}, true);
+// The MOCK pill's "A long list": the samples made up to 100 rows, never more, so scrolling can be felt.
+const LONG = [[TX, (i) => ({ d: `2026-${String(9 - Math.floor(i / 28)).padStart(2, '0')}-${String(28 - (i % 28)).padStart(2, '0')}`, acct: ['Everyday Checking', 'Blue Cash Preferred', 'Joint Household'][i % 3], payee: ['Trader Joe’s', 'Costco', 'Chevron', 'Netflix', 'Target', 'City Utilities', 'Starbucks', 'Amazon'][i % 8], cat: ['Food › Groceries', 'Food › Groceries', 'Transport › Fuel', 'Entertainment', 'Shopping', 'Housing › Utilities', 'Food › Coffee', 'Shopping'][i % 8], amt: -Math.round(((i * 37) % 180 + 4.5) * 100) / 100 })],
+  [ACTIVITY, (i) => [`Sep ${28 - (i % 28)}`, ['jane', 'john', 'system'][i % 3], ['categorised 2 transactions', 'imported a statement (9 new transactions)', 'made a backup'][i % 3], ['Joint Household', 'Individual Brokerage', 'Settings'][i % 3]]],
+  [POSITIONS_OPEN, (i) => ({ kind: 'stock', inst: `ZZ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`, acct: 'Fidelity · Individual', side: 'Long', qty: String(10 + i), basis: 1000 + i * 37, mark: 1100 + i * 41, opened: '2024-03-04', term: 'Long' })],
+  [HOLDINGS, (i) => ({ sym: `ZZ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`, name: `Sample Fund ${i + 1}`, qty: 10 + i, price: 20 + (i % 40), cost: (10 + i) * (18 + (i % 30)), cls: 'US stocks', day: ((i % 9) - 4) / 10 })]]
+  .map(([rows, make]) => ({ rows, make, n: rows.length }));
+function longLists(on) {
+  for (const l of LONG) {
+    l.rows.length = l.n;
+    if (on) for (let i = 0; l.rows.length < 100; i++) l.rows.push(l.make(i));
+  }
 }
 
 /* ---------- linked household window ---------- */
@@ -5230,6 +5296,8 @@ const MOCK_STATES = [
   ['watch-closes', 'No source that quotes: last closes only', 'Watchlist', () => !!state.watchCloses, (v) => { state.watchCloses = v; }],
   ['grid-failed', 'A list’s rows didn’t load: Try Again (Transactions, Activity, Positions…)', 'States', () => !!state.gridFailed, (v) => { state.gridFailed = v; }],
   ['grid-empty', 'An empty list, its header kept (Transactions, Activity, Positions…)', 'States', () => !!state.gridEmpty, (v) => { state.gridEmpty = v; }],
+  ['long-list', 'A long list: 100 rows (Transactions, Activity, Positions, Holdings)', 'States', () => !!state.longList, (v) => { state.longList = v; longLists(v); }],
+  ['scrolled', 'Scrolled down: a list page’s rows, or a page of sections', 'States', () => !!state.scrolled, (v) => { state.scrolled = v; }],
 ];
 // What only happens, never stays: [data-act, label, group].
 const MOCK_EVENTS = [['mnew', 'Rows arrive: the list is out of date', 'Transactions'], ['malert', 'A new alert arrives (live)', 'Alerts'], ['mupload', 'Upload a receipt (reads it)', 'Receipts']];
