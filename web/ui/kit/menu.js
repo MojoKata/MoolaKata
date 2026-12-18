@@ -27,6 +27,19 @@ export function openMenu(e, items) {
   open.value = { x: r.left, y: r.bottom + 4, above: r.top - 4, items, back: el };
 }
 
+/**
+ * Where the pointer rests, kept from every move anywhere on the page (heard last, after the
+ * menu's own items): a hover counts only where the pointer moved, as a browser (WebKit) says it
+ * moved over whatever a change of layout puts under it while it rests.
+ */
+let resting = { x: NaN, y: NaN };
+document.addEventListener('mousemove', (e) => (resting = { x: e.clientX, y: e.clientY }), {
+  passive: true,
+});
+
+/** Whether the pointer really moved to this event's place. @param {MouseEvent} e */
+const moved = (e) => e.clientX !== resting.x || e.clientY !== resting.y;
+
 function close() {
   const m = open.value;
   open.value = null;
@@ -56,14 +69,6 @@ export function MenuHost() {
     setSubState(v);
   };
   const [, setTick] = useState(0);
-  // Where the pointer last was: a hover counts only where it moved, as a browser (WebKit) says the
-  // pointer entered whatever a change of layout puts under it while it rests.
-  const pointer = useRef({ x: NaN, y: NaN });
-  const moved = (/** @type {MouseEvent} */ e) => {
-    const last = pointer.current;
-    pointer.current = { x: e.clientX, y: e.clientY };
-    return e.clientX !== last.x || e.clientY !== last.y;
-  };
   useLayoutEffect(() => {
     const h = root.current?.offsetHeight ?? 0;
     setTop(m && m.y + h > innerHeight && m.above - h >= 0 ? m.above - h : null);
@@ -160,7 +165,7 @@ export function MenuHost() {
       if (it.href) {
         return html`
           <a class="hh-item" role="menuitem" href=${it.href} target=${it.target}
-            onMouseEnter=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
+            onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
             onClick=${() => (open.value = null)}>${it.content || it.label}</a>
         `;
       }
@@ -169,8 +174,8 @@ export function MenuHost() {
         return html`
           <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded=${String(on)}
             data-at=${at} class=${on ? 'opened' : ''}
-            onMouseEnter=${(/** @type {MouseEvent} */ e) =>
-              moved(e) && openSub(/** @type {HTMLElement} */ (e.currentTarget), at, false)}
+            onMouseMove=${(/** @type {MouseEvent} */ e) =>
+              moved(e) && !on && openSub(/** @type {HTMLElement} */ (e.currentTarget), at, false)}
             onClick=${(/** @type {MouseEvent} */ e) =>
               // A press by the keys (no pointer: no detail) takes the focus into it.
               openSub(/** @type {HTMLElement} */ (e.currentTarget), at, e.detail === 0)}>${it
@@ -196,7 +201,7 @@ export function MenuHost() {
           aria-disabled=${it.disabled ? 'true' : undefined} data-tip=${it.disabled
             ? it.why
             : undefined}
-          onMouseEnter=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
+          onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
           onClick=${() => {
             if (it.disabled) return;
             // The focus goes back to the menu's button first: what the item opens (a dialog)
