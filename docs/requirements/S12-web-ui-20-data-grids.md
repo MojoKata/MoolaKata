@@ -176,8 +176,13 @@
            force; unchecking it turns the filter off and keeps what its submenu holds, and
            checking it again puts that back. A column filtered shows a funnel mark beside its
            header's words, its tooltip the filter in words (*Amount: at least $100, either
-           sign*). Filter checked with nothing given (an empty field, no value checked) keeps
-           the rows with no value in the column; with Negate, those with one. A filter of text
+           sign*). A filter is in force only once it is
+           complete: a value typed that reads as its kind, both ends of a Between, a period, a
+           value checked. One still being filled in (a radio chosen, its field still empty; a
+           Between with one end; a value that doesn't read, marked) leaves every row as it was
+           and Filter unchecked. Nothing given at all is a filter only when Filter's box itself
+           is checked: it keeps the rows with no value in the column; with Negate, those with
+           one. A filter of text
            typed takes hold after a short pause, or at once on Enter; Escape closes the menu
            and keeps it.
         2. **Text** (a payee, a memo, a name): a field; a divider; the radios Contains, Equals,
@@ -196,7 +201,8 @@
            each value the column can hold, not only those in the rows read, staying open as
            they are checked, with a search field at the top past eight; a divider; Negate
            (none of these). A category with subcategories is a check whose own submenu holds
-           theirs, each a check; checking it checks them all. A column of several values a row
+           theirs, each a check; checking it checks them all, and unchecking one of them
+           unchecks it. A column of several values a row
            (tags) keeps a row with any value checked, or, with **All of these** above Negate,
            only one with every one.
         6. **Yes or no**: a check for Yes and for No, in the column's own words where it has

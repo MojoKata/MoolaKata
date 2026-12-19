@@ -23,11 +23,21 @@ export function siblings(column, shown) {
  * The menu of a column's header (S12.20.4): sort, pin and move that column; then, for the whole
  * grid, Reset (its columns, its sort, or all of these, back to the screen's own) and Columns
  * (each shown or hidden, the menu staying open). Its items read in sentence case.
+ * Filter and Filters (S12.20.17) come with the column's own items. The menu is built again each
+ * time it draws (`now`), so a filter changed in it shows at once.
  * @param {Event} e @param {any} column @param {{ table: any, shown: any[], label: (c: any) => string,
  *   move: (id: string, by: number) => void, order: string[],
- *   reset: { columns: (() => void) | null, sorting: (() => void) | null } }} o
+ *   now: () => { filter: import('../menu.js').Item[],
+ *     reset: { columns: (() => void) | null, filters?: (() => void) | null,
+ *       sorting: (() => void) | null } } }} o
  */
 export function columnMenu(e, column, o) {
+  openMenu(/** @type {any} */ (e), () => columnItems(column, o));
+}
+
+/** @param {any} column @param {Parameters<typeof columnMenu>[2]} o */
+function columnItems(column, o) {
+  /** @type {import('../menu.js').Item[]} */
   const items = [];
   if (column.getCanSort()) {
     items.push(
@@ -44,25 +54,28 @@ export function columnMenu(e, column, o) {
   if (at >= 0 && at < sib.length - 1) {
     items.push({ label: 'Move right', onSelect: () => o.move(column.id, 1) });
   }
-  const { columns, sorting } = o.reset;
+  const { filter, reset } = o.now();
+  const { columns, filters, sorting } = reset;
   items.push(
+    ...filter,
     { divider: true },
     {
       label: 'Reset',
       sub: () => [
         resetItem('Columns', columns, 'The columns are as the screen sets them'),
+        ...(filters !== undefined ? [resetItem('Filters', filters, 'No filter is in force')] : []),
         resetItem('Sorting', sorting, 'The sort is as the screen sets it'),
         { divider: true },
         resetItem(
           'All of these',
-          columns || sorting ? () => (columns?.(), sorting?.()) : null,
+          columns || filters || sorting ? () => (columns?.(), filters?.(), sorting?.()) : null,
           'Everything is as the screen sets it',
         ),
       ],
     },
     { label: 'Columns', sub: () => columnChecks(o) },
   );
-  openMenu(/** @type {any} */ (e), items);
+  return items;
 }
 
 /** A reset, shown off with why where there is nothing to reset. @param {string} label

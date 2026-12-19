@@ -10,7 +10,7 @@ import json
 import re
 
 import pytest
-from conftest import ENGINE, VIEWPORT, open_page
+from conftest import ENGINE, VIEWPORT, keep_coverage, open_page
 from playwright.sync_api import expect
 
 from moolakata.dev.waits import eventually
@@ -1456,7 +1456,8 @@ def test_a_columns_menu_reads_in_sentence_case_its_grids_items_last(page, kit):
     menu = page.get_by_role("menu").first
     items = [t.strip().rstrip("›").strip() for t in menu.locator(":scope > *").all_inner_texts()]
     assert items == ["Sort ascending", "Sort descending", "Pin to start", "Pin to end",
-                     "Move left", "Move right", "", "Reset", "Columns"]  # fmt: skip
+                     "Move left", "Move right", "Filter", "Filters", "", "Reset",
+                     "Columns"]  # fmt: skip
     expect(menu.get_by_role("separator")).to_have_count(1)
     for name in ("Reset", "Columns"):
         item = menu.get_by_role("menuitem", name=name)
@@ -1571,6 +1572,7 @@ def test_a_named_grid_keeps_its_sort_and_columns_until_reset(page, kit):
     kept = page.evaluate("JSON.parse(localStorage.getItem('mk-grid-kit-held'))")
     assert kept["sort"] == [{"id": "quantity", "desc": False}], kept
     assert kept["layout"]["hidden"] == {"account": True}, kept
+    keep_coverage(page)
     page.reload()
     grid(page, "held").wait_for()
     assert "Account" not in headers(page, "held")
