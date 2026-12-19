@@ -167,6 +167,24 @@
   <symbol id="i-bookmark" viewBox="0 0 24 24">
     <path d="M6 3h12v18l-6-4-6 4z" />
   </symbol>
+  <symbol id="i-paragraph" viewBox="0 0 24 24">
+    <path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13" />
+  </symbol>
+  <symbol id="i-h1" viewBox="0 0 24 24">
+    <path d="M4 6v12M12 6v12M4 12h8M16 9l3-2v11" />
+  </symbol>
+  <symbol id="i-h2" viewBox="0 0 24 24">
+    <path d="M4 6v12M12 6v12M4 12h8M16 9.5a2.5 2.5 0 1 1 4.6 1.4L16 18h5" />
+  </symbol>
+  <symbol id="i-h3" viewBox="0 0 24 24">
+    <path d="M4 6v12M12 6v12M4 12h8M16 7h5l-3 4a3 3 0 1 1-2.6 4.5" />
+  </symbol>
+  <symbol id="i-code" viewBox="0 0 24 24">
+    <path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" />
+  </symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24">
+    <path d="M6 9h4v4c0 3-2 5-4 5M14 9h4v4c0 3-2 5-4 5" />
+  </symbol>
   <symbol id="i-info" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="9" />
     <path d="M12 11v6M12 7.5v.01" />

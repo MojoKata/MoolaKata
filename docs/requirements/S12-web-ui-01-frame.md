@@ -15,9 +15,10 @@
       slides up from the bottom, stays a moment and slides back down, so it is noticed (no
       movement with reduced motion).
    3. Shared components: one popup menu (closes on choosing, Escape, or a click or focus
-      outside; its items in sentence case, ↑ and ↓ going through them; a submenu, marked ›,
-      opens beside its item on a click, on the pointer resting on it or on →, and closes back to
-      it on ← or Escape; a check, such as a column shown, stays open when pressed; a submenu
+      outside; its items in sentence case, each with its icon (a check's box, a household's
+      avatar) in one place before its words, so a menu's words line up; ↑ and ↓ going through
+      them; a submenu, marked ›, opens beside its item on a click, on the pointer resting on it
+      or on →, and closes back to it on ← or Escape; a check, such as a column shown, stays open when pressed; a submenu
       may hold a small form, a field, radios and checks, the field taking the keys while it
       holds the focus; an item may carry an × that removes what it names; an item that can't
       be used now is shown off, its tooltip saying why), dialogs, styled tooltips that also show on keyboard focus and reach screen
