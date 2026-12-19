@@ -1,16 +1,21 @@
 // The one popup menu (requirements S12.1.3): it closes on choosing, Escape, or a click or focus
-// outside it. Its items: a button, a link, a heading, a divider, a check that stays open when
-// pressed, and a submenu opened by a click, by the pointer resting on it or by → (S12.20.4). ↑ and
-// ↓ go through a menu's items, ← and Escape close a submenu back to its item.
+// outside it. Its items: a button, a link, a heading, a divider, a check or a radio that stays
+// open when pressed, a field (a small form, the filters' own, S12.20.17), an item with an × that
+// removes it, and a submenu, opened by a click, by the pointer resting on it or by →, a check of
+// its own where it is one (Filter). Submenus open within submenus (a category's subcategories).
+// ↑ and ↓ go through a menu's items and fields, ← and Escape close a submenu back to its item.
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
+import { TypedInput } from './fields.js';
 
 /**
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
  *   content?: any, on?: boolean, head?: boolean, divider?: boolean,
- *   check?: boolean, onToggle?: () => void, disabled?: boolean, why?: string,
- *   sub?: () => Item[] }} Item
+ *   check?: boolean, radio?: boolean, onToggle?: () => void, disabled?: boolean, why?: string,
+ *   sub?: () => Item[], remove?: () => void, removeLabel?: string,
+ *   field?: { kind?: string, value: string, onInput: (v: string) => void, onEnter?: () => void,
+ *     label: string, placeholder?: string, negative?: boolean, prefix?: string } }} Item
  */
 
 /** @type {import('@preact/signals').Signal<{ x: number, y: number, above: number, items: Item[] | (() => Item[]), back: any } | null>} */
@@ -46,11 +51,16 @@ function close() {
   m?.back?.focus?.();
 }
 
-/** The items a menu's keys go through, in order. @param {Element | null} menu */
+/** The items and fields a menu's keys go through, in order. @param {Element | null} menu */
 const stops = (menu) =>
   menu
-    ? /** @type {HTMLElement[]} */ ([...menu.querySelectorAll(':scope > button, :scope > a')])
+    ? /** @type {HTMLElement[]} */ ([
+      ...menu.querySelectorAll(':scope > button, :scope > a, :scope > .menu-form input'),
+    ])
     : [];
+
+/** A submenu open: its item's place in the menu it opens from, where it sits, by the keys. */
+/** @typedef {{ at: number, x: number, y: number, keys: boolean }} Level */
 
 export function MenuHost() {
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -58,36 +68,48 @@ export function MenuHost() {
   const m = open.value;
   // Under its button, or above it where the window has no room below.
   const [top, setTop] = useState(/** @type {number | null} */ (null));
-  // The submenu open: its item's place among the root's items, where it sits, and whether the
-  // keys opened it (its first item then takes the focus).
-  const [sub, setSubState] = useState(
-    /** @type {{ at: number, x: number, y: number, keys: boolean } | null} */ (null),
-  );
-  const subRef = useRef(sub);
-  const setSub = (/** @type {typeof sub} */ v) => {
-    subRef.current = v;
-    setSubState(v);
+  // The submenus open, the first opened from the menu, each next from the one before.
+  const [levels, setLevelsState] = useState(/** @type {Level[]} */ ([]));
+  const levelsRef = useRef(levels);
+  const setLevels = (/** @type {Level[]} */ v) => {
+    levelsRef.current = v;
+    setLevelsState(v);
   };
   const [, setTick] = useState(0);
   useLayoutEffect(() => {
     const h = root.current?.offsetHeight ?? 0;
     setTop(m && m.y + h > innerHeight && m.above - h >= 0 ? m.above - h : null);
-    setSub(null);
+    setLevels([]);
   }, [m]);
+  /** The menu at a depth: the root at -1, a submenu at 0 and on. @param {number} depth */
+  const menuAt = (depth) =>
+    depth < 0
+      ? root.current
+      : ref.current?.querySelector(`.menu.sub[data-depth="${depth}"]`) ?? null;
   // A submenu closed by the keys gives the focus back to its item once it is gone: given while
   // the submenu still holds it, a browser (WebKit) may lose it as the submenu goes.
-  const backTo = useRef(/** @type {number | null} */ (null));
-  const closeSub = (/** @type {number} */ at) => {
-    backTo.current = at;
-    setSub(null);
+  const backTo = useRef(/** @type {{ depth: number, at: number } | null} */ (null));
+  const closeSub = (/** @type {number} */ depth) => {
+    const lv = levelsRef.current;
+    backTo.current = { depth: depth - 1, at: lv[depth].at };
+    setLevels(lv.slice(0, depth));
   };
   useLayoutEffect(() => {
-    if (sub?.keys) stops(ref.current?.querySelector('.menu.sub') ?? null)[0]?.focus();
-    if (!sub && backTo.current !== null) {
-      /** @type {HTMLElement | undefined} */ (root.current?.children[backTo.current])?.focus();
+    const last = levels[levels.length - 1];
+    if (last?.keys) stops(menuAt(levels.length - 1))[0]?.focus();
+    const back = backTo.current;
+    if (back && levels.length === back.depth + 1) {
+      /** @type {HTMLElement | undefined} */ (menuAt(back.depth)?.children[back.at])?.focus();
       backTo.current = null;
     }
-  }, [sub]);
+    // A submenu taller than the room below its item rises to stay in the window.
+    for (const el of ref.current?.querySelectorAll('.menu.sub') ?? []) {
+      const box = /** @type {HTMLElement} */ (el), r = box.getBoundingClientRect();
+      if (r.bottom > innerHeight - 8) {
+        box.style.top = `${Math.max(8, innerHeight - 8 - r.height)}px`;
+      }
+    }
+  }, [levels]);
   // Before the menu is drawn, not after: a click or an Escape in the first frame it shows
   // closes it too. Heard first, on the way down, so nothing under the pointer (a chart) can
   // keep a press from it; its Escape is its own, never also a dialog's under it.
@@ -102,10 +124,9 @@ export function MenuHost() {
       e.preventDefault();
       e.stopPropagation();
       // A submenu closes back to its item; the menu itself, back to its button.
-      if (subRef.current) {
-        const at = subRef.current.at;
-        closeSub(at);
-      } else close();
+      const n = levelsRef.current.length;
+      if (n) closeSub(n - 1);
+      else close();
     };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside);
@@ -118,90 +139,165 @@ export function MenuHost() {
   }, [m]);
   if (!m) return null;
   const list = typeof m.items === 'function' ? m.items() : m.items;
+  // Each submenu's items, asked of the item it opens from.
+  /** @type {Item[][]} */
+  const shown = [];
+  for (let d = 0, items = list; d < levels.length; d++) {
+    const sub = items[levels[d].at]?.sub?.();
+    if (!sub) break;
+    shown.push(sub);
+    items = sub;
+  }
 
-  /** @param {HTMLElement} el @param {number} at @param {boolean} keys */
-  const openSub = (el, at, keys) => {
+  /** @param {HTMLElement} el @param {number} at @param {boolean} keys @param {number} depth */
+  const openSub = (el, at, keys, depth) => {
     const r = el.getBoundingClientRect();
     // Beside its item, on the left where the window has no room on the right.
     const x = r.right + 230 + 8 > innerWidth ? r.left - 230 - 4 : r.right + 4;
-    setSub({ at, x, y: r.top - 6, keys });
+    setLevels([...levelsRef.current.slice(0, depth), { at, x, y: r.top - 6, keys }]);
   };
+  /** The submenus opened from a menu close as the pointer moves to another of its items. */
+  const leave = (/** @type {number} */ depth) => {
+    if (levelsRef.current.length > depth + 1) setLevels(levelsRef.current.slice(0, depth + 1));
+  };
+  /** Asked again once what a press changed has drawn (a grid's own update comes first). */
+  const again = () => setTimeout(() => setTick((n) => n + 1), 0);
 
   /** @param {KeyboardEvent} e */
   const keys = (e) => {
     const here = /** @type {HTMLElement} */ (e.target);
     const menu = here.closest('.menu');
+    const depth = menu?.classList.contains('sub') ? Number(menu.getAttribute('data-depth')) : -1;
     const all = stops(menu);
     const i = all.indexOf(here);
     const go = (/** @type {number} */ n) => {
       e.preventDefault();
       all[(n + all.length) % all.length]?.focus();
     };
+    // A field keeps its own keys but ↑ and ↓, which go on through the menu.
+    const field = here.tagName === 'INPUT';
+    const box = /** @type {HTMLElement | null} */ (here.querySelector(':scope > .menu-box'));
+    const x = /** @type {HTMLElement | null} */ (here.querySelector(':scope > .menu-x'));
     if (e.key === 'ArrowDown') go(i + 1);
     else if (e.key === 'ArrowUp') go(i - 1);
+    else if (field) return;
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(all.length - 1);
-    else if (
-      (e.key === ' ' || e.key === 'Enter') && here.getAttribute('role') === 'menuitemcheckbox'
+    else if (e.key === ' ' && box) {
+      // A check that opens a submenu: Space turns it off or on; Enter or → open it.
+      e.preventDefault();
+      box.click();
+    } else if (
+      (e.key === 'ArrowRight' || e.key === 'Enter') &&
+      here.getAttribute('aria-haspopup') === 'menu'
+    ) {
+      e.preventDefault();
+      openSub(here, Number(here.dataset.at), true, depth + 1);
+    } else if (
+      (e.key === ' ' || e.key === 'Enter') &&
+      /^menuitem(checkbox|radio)$/.test(here.getAttribute('role') ?? '')
     ) {
       // A check by the keys, as by a click: it changes and the menu stays.
       e.preventDefault();
       here.click();
-    } else if (e.key === 'ArrowRight' && here.getAttribute('aria-haspopup') === 'menu') {
+    } else if (e.key === 'ArrowLeft' && depth >= 0) {
       e.preventDefault();
-      openSub(here, Number(here.dataset.at), true);
-    } else if (e.key === 'ArrowLeft' && menu?.classList.contains('sub') && subRef.current) {
+      closeSub(depth);
+    } else if (e.key === 'Delete' && x) {
       e.preventDefault();
-      const at = subRef.current.at;
-      closeSub(at);
+      x.click();
     }
   };
 
-  /** @param {Item[]} items @param {boolean} inSub */
-  const drawn = (items, inSub) =>
+  /** An item's × (a saved filter's), pressed by the pointer or by Delete. @param {Item} it */
+  const removing = (it) =>
+    it.remove
+      ? html`
+        <span class="menu-x" role="button" aria-label=${it.removeLabel} data-tip=${it
+          .removeLabel}
+          onClick=${(/** @type {Event} */ e) => {
+            e.stopPropagation();
+            it.remove?.();
+            again();
+          }}>×</span>
+      `
+      : null;
+
+  /** @param {Item[]} items @param {number} depth the menu's: -1 the root */
+  const drawn = (items, depth) =>
     items.map((it, at) => {
       if (it.head) return html`<div class="mh">${it.label}</div>`;
       if (it.divider) return html`<div class="menu-sep" role="separator"></div>`;
+      if (it.field) {
+        const f = it.field;
+        return html`
+          <div class="menu-form" onKeyDown=${(/** @type {KeyboardEvent} */ e) =>
+            e.key === 'Enter' && (e.preventDefault(), f.onEnter?.())}>
+            <${TypedInput} kind=${f.kind ?? 'text'} value=${f.value} aria-label=${f.label}
+              placeholder=${f.placeholder} negative=${f.negative} prefix=${f.prefix}
+              onInput=${(/** @type {string} */ v) => (f.onInput(v), again())} />
+          </div>
+        `;
+      }
       if (it.href) {
         return html`
           <a class="hh-item" role="menuitem" href=${it.href} target=${it.target}
-            onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
+            onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
             onClick=${() => (open.value = null)}>${it.content || it.label}</a>
         `;
       }
+      const off = it.disabled ? 'true' : undefined, tip = it.disabled ? it.why : undefined;
       if (it.sub) {
-        const on = !inSub && sub?.at === at;
+        const on = levels[depth + 1]?.at === at && shown.length > depth + 1;
+        // A check of its own (Filter): its box turns it off and on; its words open it.
+        const boxed = it.check !== undefined;
         return html`
-          <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded=${String(on)}
-            data-at=${at} class=${on ? 'opened' : ''}
+          <button type="button" role=${boxed ? 'menuitemcheckbox' : 'menuitem'}
+            aria-checked=${boxed ? String(it.check) : undefined} aria-haspopup="menu"
+            aria-expanded=${String(on)} data-at=${at} class=${`${on ? 'opened' : ''}${
+              boxed ? ' boxed' : ''
+            }`}
             onMouseMove=${(/** @type {MouseEvent} */ e) =>
-              moved(e) && !on && openSub(/** @type {HTMLElement} */ (e.currentTarget), at, false)}
+              moved(e) && !on &&
+              openSub(/** @type {HTMLElement} */ (e.currentTarget), at, false, depth + 1)}
             onClick=${(/** @type {MouseEvent} */ e) =>
               // A press by the keys (no pointer: no detail) takes the focus into it.
-              openSub(/** @type {HTMLElement} */ (e.currentTarget), at, e.detail === 0)}>${it
-              .label}<span class="menu-more" aria-hidden="true">›</span></button>
+              openSub(
+                /** @type {HTMLElement} */ (e.currentTarget),
+                at,
+                e.detail === 0,
+                depth + 1,
+              )}>${boxed
+              ? html`
+                <span class=${`menu-box${it.check ? ' on' : ''}`} aria-hidden="true"
+                  data-tip=${it.why} onClick=${(/** @type {Event} */ e) => {
+                    e.stopPropagation();
+                    if (it.disabled) return;
+                    it.onToggle?.();
+                    again();
+                  }}></span>
+              `
+              : null}${it.label}<span class="menu-more" aria-hidden="true">›</span></button>
         `;
       }
       if (it.check !== undefined) {
         return html`
-          <button type="button" role="menuitemcheckbox" aria-checked=${String(it.check)}
-            class=${it.check ? 'on' : ''} aria-disabled=${it.disabled ? 'true' : undefined}
-            data-tip=${it.disabled ? it.why : undefined}
+          <button type="button" role=${it.radio ? 'menuitemradio' : 'menuitemcheckbox'}
+            aria-checked=${String(it.check)} class=${it.check ? 'on' : ''} aria-disabled=${off}
+            data-tip=${tip}
+            onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
             onClick=${() => {
               // A check stays open: the menu is asked again for what it now shows.
               if (it.disabled) return;
               it.onToggle?.();
-              // Asked again once what it changed has drawn (the grid's own update comes first).
-              setTimeout(() => setTick((n) => n + 1), 0);
-            }}>${it.label}</button>
+              again();
+            }}>${it.label}${removing(it)}</button>
         `;
       }
       return html`
-        <button type="button" role="menuitem" class=${it.on ? 'on' : ''}
-          aria-disabled=${it.disabled ? 'true' : undefined} data-tip=${it.disabled
-            ? it.why
-            : undefined}
-          onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && !inSub && setSub(null)}
+        <button type="button" role="menuitem" class=${it.on ? 'on' : ''} aria-disabled=${off}
+          data-tip=${tip}
+          onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
           onClick=${() => {
             if (it.disabled) return;
             // The focus goes back to the menu's button first: what the item opens (a dialog)
@@ -212,19 +308,19 @@ export function MenuHost() {
       `;
     });
 
-  const subItems = sub ? list[sub.at]?.sub?.() : null;
   return html`<div class="menus" ref=${ref} onKeyDown=${keys}>
     <div class="menu" role="menu" ref=${root} style=${{
     left: m.x + 'px',
     top: (top ?? m.y) + 'px',
-  }}>${drawn(list, false)}</div>
+  }}>${drawn(list, -1)}</div>
     ${
-    sub && subItems
-      ? html`
-        <div class="menu sub" role="menu" aria-label=${list[sub.at]?.label}
-          style=${{ left: sub.x + 'px', top: sub.y + 'px' }}>${drawn(subItems, true)}</div>
+    shown.map((items, d) =>
+      html`
+        <div class="menu sub" role="menu" data-depth=${d}
+          aria-label=${(d === 0 ? list : shown[d - 1])[levels[d].at]?.label}
+          style=${{ left: levels[d].x + 'px', top: levels[d].y + 'px' }}>${drawn(items, d)}</div>
       `
-      : null
+    )
   }
   </div>`;
 }
