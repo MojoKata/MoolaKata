@@ -39,9 +39,9 @@
     4. **Columns a person arranges.** Each column's header has a **⋮** menu, a tool at its end
        (S12.20.15) after its words, a number column's too, shown while the header is pointed at
        or holds the keyboard and also opened by Alt+↓ on it. Its items, for the column: Sort
-       ascending, Sort descending, Pin to start, Pin to end, Unpin, Move left, Move
-       right; then, after a divider, for the whole grid:
-       1. **Reset**, a submenu: Columns, Filters where the grid has filters ([#935](https://github.com/MojoKata/MoolaKata/issues/935)), Sorting, a
+       ascending, Sort descending, Pin to start, Pin to end, Unpin, Move left, Move right,
+       **Filter** and **Filters** (S12.20.17); then, after a divider, for the whole grid:
+       1. **Reset**, a submenu: Columns, Filters (the filters in force, S12.20.17), Sorting, a
           divider, and All of these, each putting that part back as the screen sets it, and
           shown off, its tooltip saying so, where it is so already.
        2. **Columns**, a submenu: every column a person may show or hide, in the order drawn
@@ -168,3 +168,51 @@
         3. **Both are drawn in view only.** On either kind, only the rows in view, with a few
            around them, are drawn (S12.20.1); a list of a hundred rows or of thousands scrolls
            alike. A grid in a row's body draws its few rows whole.
+    17. **Filters.** A grid filters its own rows, by its columns. A screen's own search box or
+        segmented buttons above it (Show, Year) are the screen's, and every one in force, the
+        grid's filters with them, must hold of a row for it to show.
+        1. **A column's Filter.** Each column's ⋮ menu has **Filter**, a submenu whose items
+           are the column's kind's (below). Filter is checked while the column's filter is in
+           force; unchecking it turns the filter off and keeps what its submenu holds, and
+           checking it again puts that back. A column filtered shows a funnel mark beside its
+           header's words, its tooltip the filter in words (*Amount: at least $100, either
+           sign*). Filter checked with nothing given (an empty field, no value checked) keeps
+           the rows with no value in the column; with Negate, those with one. A filter of text
+           typed takes hold after a short pause, or at once on Enter; Escape closes the menu
+           and keeps it.
+        2. **Text** (a payee, a memo, a name): a field; a divider; the radios Contains, Equals,
+           Starts with and Ends with; a divider; Negate. Case and accents are ignored: *cafe*
+           finds *Café*.
+        3. **Numbers** (an amount, a quantity, a price, a percent): a field, and a second,
+           *and*, for Between; a divider; the radios Equals, At least, At most and Between,
+           each including the value given; a divider; Negate (Not equal, Not between). The
+           fields read what is typed as the column's kind does (S12.18). An amount's adds
+           **Either sign** above Negate: its values compare by size, money in or out.
+        4. **Dates**: the date field (S12.18), and a second for Between; a divider; the radios
+           On, On or after, On or before and Between; a divider; the periods Today, Last 7
+           days, Last 30 days, This month, Last month, This year and Last year, which need no
+           field and stay relative, so a period saved moves with the day; a divider; Negate.
+        5. **Choices** (an account, a category, a tag, a side, a term, a status): a check for
+           each value the column can hold, not only those in the rows read, staying open as
+           they are checked, with a search field at the top past eight; a divider; Negate
+           (none of these). A category with subcategories is a check whose own submenu holds
+           theirs, each a check; checking it checks them all. A column of several values a row
+           (tags) keeps a row with any value checked, or, with **All of these** above Negate,
+           only one with every one.
+        6. **Yes or no**: a check for Yes and for No, in the column's own words where it has
+           them (Cleared, Not cleared), and **Not set** where it may be unset (a nullable
+           boolean); no Negate.
+        7. **Saved filters.** **Filters**, beside Filter, lists the filters saved for this grid,
+           each with an × that removes it, and **Save…** at its foot, after a divider once any
+           are saved. Save… asks for a name and keeps the column filters in force under it, in
+           the browser with the grid's state (S12.20.4); a name already saved asks first to
+           replace it. Choosing a saved filter puts its column filters in force in place of
+           those there; its check, like Filter's, turns it off and on again, and it is checked
+           while what is in force is just it, Save… then shown off. Reset › Filters and All of
+           these clear the filters in force; the saved ones stay, until Reset State (S12.2.16).
+        8. **Where rows are filtered.** A grid whose rows are read whole filters them in the
+           browser; one read a block at a time (Transactions, Activity) sends its column
+           filters to the server with its query (S13.8.5.3), a change starting a new result
+           from its top (S12.20.1.2). Both match by the same rules, the kit's and the
+           server's checked against each other on the same cases. A column of such a list that
+           its server can't filter has no Filter.

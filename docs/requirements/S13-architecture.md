@@ -309,6 +309,15 @@
       2. **Out of date.** A long list has a `…/newer` check that takes its filters and the
          result's `cursorToken` and answers `{outOfDate}`: whether rows its query keeps arrived
          since. A screen asks it when the live stream (S12.6) says the list's data changed.
+      3. **Column filters.** A list read a block at a time takes its grid's column filters
+         (S12.20.17) as `?filter=`, a JSON array of conditions, each `{field, match, values,
+         negate, eitherSign}`: the field one the list declares as it declares those it sorts
+         by, `match` its kind's (`contains`, `equals`, `startsWith`, `endsWith`; `atLeast`,
+         `atMost`, `between`; `on`, `onOrAfter`, `onOrBefore`, a period such as `last30Days`;
+         `any`, `all` for choices), `values` what was given (none for no value). Every
+         condition, and every named filter beside them, must hold. A field it doesn't declare,
+         or a match its kind doesn't have, is refused (400 `filter-invalid`). The same
+         conditions are the cursor's and the `…/newer` check's.
    6. **Versions**: each record has a `version` that goes up with every save of what a person
       edits. A field only the server writes counts its changes elsewhere, and one nothing
       watches counts none, so a change is checked only against the counter governing what it
