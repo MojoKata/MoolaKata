@@ -15,6 +15,7 @@ import { Frame } from '../components/frame.js';
 import { confirmAction, ConfirmHost } from '../kit/confirm.js';
 import { dialogHasChanges, DialogHost, placeDialogs } from '../kit/dialog.js';
 import { MenuHost } from '../kit/menu.js';
+import { PickerHost } from '../kit/picker.js';
 import { Toasts } from '../kit/toast.js';
 import { installTooltips, TooltipHost } from '../kit/tooltip.js';
 import { checkOnSubmit, linkRecords } from '../kit/fields.js';
@@ -119,6 +120,7 @@ function Root() {
         <${DialogHost} />
         <${ConfirmHost} />
         <${MenuHost} />
+        <${PickerHost} />
         <${TooltipHost} />
         <${Toasts} />
         </${LocationProvider}>

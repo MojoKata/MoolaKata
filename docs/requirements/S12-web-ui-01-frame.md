@@ -17,7 +17,12 @@
    3. Shared components: one popup menu (closes on choosing, Escape, or a click or focus
       outside; its items in sentence case, each with its icon (a check's box, a household's
       avatar) in one place before its words, so a menu's words line up; ↑ and ↓ going through
-      them; a submenu, marked ›, opens beside its item on a click, on the pointer resting on it
+      them; **type down**: each letter, digit, punctuation mark or space typed adds to a prefix
+      kept for the menu, and the highlight moves down from where it is to the first item whose
+      words start with it, that prefix marked in the item, a closed submenu's items included
+      (opening it); a prefix that matches none clears the mark, and an arrow or any other key
+      starts the prefix afresh; a long menu as tall as ten items, never past the window, and
+      scrolling, only the items in view drawn (S12.20.18); a submenu, marked ›, opens beside its item on a click, on the pointer resting on it
       or on →, and closes back to it on ← or Escape; a check, such as a column shown, stays open when pressed; a submenu
       may hold a small form, a field, radios and checks, the field taking the keys while it
       holds the focus; an item may carry an × that removes what it names; an item that can't

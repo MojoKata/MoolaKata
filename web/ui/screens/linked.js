@@ -15,7 +15,7 @@ import { Icon } from '../kit/icon.js';
 import { Avatar, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Amt, said } from '../kit/amount.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { errAt, Field, FormError } from '../kit/fields.js';
+import { errAt, Field, FormError, Select } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { TimeChart } from '../charts/chart.js';
 import { Panel, PANEL_TABS } from '../components/taxpanels.js';
@@ -570,10 +570,12 @@ function TxList({ items }) {
 function AllTransactions({ rows }) {
   useGuide('linked-transactions');
   const [which, setWhich] = useState(rows[0]?.id || '');
-  return html`<div class="toolbar"><select class="in" aria-label="Account" value=${which}
-    onChange=${(/** @type {any} */ e) => setWhich(e.currentTarget.value)}>${
-    rows.map((r) => html`<option value=${r.id}>${r.name}</option>`)
-  }</select></div>${which ? html`<${Txns} aid=${which} />` : null}`;
+  return html`
+    <div class="toolbar">
+      <${Select} aria-label="Account" value=${which}
+        onChange=${setWhich} options=${rows.map((r) => [r.id, r.name])} />
+    </div>${which ? html`<${Txns} aid=${which} />` : null}
+  `;
 }
 
 /**

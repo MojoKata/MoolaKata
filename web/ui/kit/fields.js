@@ -6,6 +6,7 @@ import { html } from './html.js';
 import { amountsHidden, Amt, refusal, said } from './amount.js';
 import { slug } from './format.js';
 import { Icon } from './icon.js';
+import { Picker } from './picker.js';
 import { accepts, check, cleanPaste, kindOf, readText, says } from './kinds.js';
 import { hideTip, showTip } from './tooltip.js';
 import {
@@ -257,7 +258,7 @@ export function ValueInput(
  */
 function fillIn(e, to, onInput) {
   const field = /** @type {HTMLElement | null} */ (e.currentTarget.closest('.value-input')
-    ?.querySelector('input, select'));
+    ?.querySelector('input, .picker'));
   onInput(to);
   field?.focus();
 }
@@ -710,28 +711,34 @@ export function CountInput({ value, onInput, max, noun, ...rest }) {
 /** An option's name alone and the amount it names (S12.3). @typedef {{ name: string, amount: string }} Priced */
 
 /**
- * A list. Read, the chosen option's words in the list's place; one naming a record with a page
- * of its own (an account, a budget) is a link to it, when it is among the options, so one the
- * reader may open.
+ * A list to choose one from: the kit's picker (S12.18.16), never the browser's own. Read, the
+ * chosen option's words in the list's place; one naming a record with a page of its own (an
+ * account, a budget) is a link to it, when it is among the options, so one the reader may open.
  * `clear` gives it a ×, left of its chevron, that clears it back to its blank. `reset` gives it
  * a **default** word under it, as a typed field's (R3.11).
- * An option that names an amount gives a third part, its name alone and the amount: while
- * privacy mode is on (S12.3) the list shows the names alone, a list's options can't blur part
- * of themselves, and the chosen option's amount stands beside it, blurred as any amount.
+ * An option that names an amount gives a third part, its name alone and the amount: the option
+ * draws the amount as every amount is drawn, blurred while privacy mode is on (S12.3.2), and its
+ * name alone is what type down matches.
  * @param {{ value: any, onChange: (v: string) => void,
- *   options: ([string, string] | [string, string, Priced] | string)[],
+ *   options: ([string, string] | [string, string, Priced] | string | import('./picker.js').Option)[],
  *   id?: string, readonly?: boolean, clear?: boolean,
  *   reset?: { value: string, label: string }, [k: string]: any }} p
  */
 export function Select({ value, onChange, options, readonly, clear, reset, ...rest }) {
   const reading = useReading(readonly);
   const hidden = amountsHidden.value;
-  /** @type {[string, string, Priced | undefined][]} */
-  const listed = options.map((o) => (Array.isArray(o) ? [o[0], o[1], o[2]] : [o, o, undefined]));
-  const priced = hidden ? listed.find(([x]) => x === String(value ?? ''))?.[2] : undefined;
-  const beside = priced
-    ? html`<span class="sel-amount small dim"><${Amt} v=${priced.amount} /></span>`
-    : null;
+  /** @type {import('./picker.js').Option[]} */
+  const listed = options.map((o) => {
+    if (!Array.isArray(o)) return typeof o === 'string' ? { value: o, label: o } : o;
+    const [v, l, priced] = o;
+    return priced
+      ? {
+        value: v,
+        label: priced.name,
+        draw: html`${priced.name} <span class="pick-amount"><${Amt} v=${priced.amount} /></span>`,
+      }
+      : { value: v, label: l };
+  });
   if (reset && !reading) {
     const words = [{
       text: 'default',
@@ -749,40 +756,43 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
   }
   if (reading) {
     const v = String(value ?? '');
-    const chosen = listed.find(([x]) => x === v);
+    const chosen = options.map((o) => (Array.isArray(o) ? o : null)).find((o) => o?.[0] === v);
+    const plain = listed.find((o) => o.value === v);
     // A blank reads as blank, whatever its option says ("None", "Choose…").
     const text = v === ''
       ? '—'
-      : chosen
-      ? (hidden && chosen[2] ? chosen[2].name : chosen[1]) || '—'
+      : plain
+      ? (hidden && chosen?.[2] ? chosen[2].name : chosen?.[1] ?? plain.label) || '—'
       : 'Not shared with you';
     const read = html`
-      <${ReadValue} text=${text} select href=${chosen ? pageOf(v) : null} id=${rest.id}
+      <${ReadValue} text=${text} select href=${plain ? pageOf(v) : null} id=${rest.id}
         style=${rest.style} aria-label=${rest['aria-label']}
         aria-describedby=${rest['aria-describedby']} data-help=${rest['data-help']} />
     `;
-    return beside ? html`<span class="sel-priced">${read}${beside}</span>` : read;
+    const priced = hidden ? chosen?.[2] : undefined;
+    return priced
+      ? html`
+        <span
+          class="sel-priced">${read}<span class="sel-amount small dim"><${Amt} v=${priced
+            .amount} /></span></span>
+      `
+      : read;
   }
-  const select = html`
-    <select class="in" value=${value ?? ''}
-      onChange=${(/** @type {any} */ e) => onChange(e.currentTarget.value)} ...${rest}>
-        ${listed.map(([v, l, p]) => html`<option value=${v}>${hidden && p ? p.name : l}</option>`)}
-      </select>
+  const picker = html`
+    <${Picker} value=${value ?? ''} onChange=${onChange} options=${listed} ...${rest} />
   `;
   // × clears it back to its blank (`clear`, while it holds something), left of its chevron.
   if (!clear || value == null || value === '') {
-    const box = clear ? html`<span class="value-in sel">${select}</span>` : select;
-    return beside ? html`<span class="sel-priced">${box}${beside}</span>` : box;
+    return clear ? html`<span class="value-in sel">${picker}</span>` : picker;
   }
-  const cleared = html`<span class="value-in sel ends-1">${select}<span class="value-ends"><button
+  return html`<span class="value-in sel ends-1">${picker}<span class="value-ends"><button
       type="button" class="icon-btn" aria-label="Clear" data-tip="Clear"
       onClick=${(/** @type {any} */ e) => {
     const field = /** @type {HTMLElement | null} */ (e.currentTarget.closest('.value-in')
-      ?.querySelector('select'));
+      ?.querySelector('.picker'));
     onChange('');
     field?.focus();
   }}><${Icon} name="x" /></button></span></span>`;
-  return beside ? html`<span class="sel-priced">${cleared}${beside}</span>` : cleared;
 }
 
 /**

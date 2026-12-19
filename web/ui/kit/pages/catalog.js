@@ -7,6 +7,7 @@ import { html } from '../html.js';
 import { ConfirmHost } from '../confirm.js';
 import { DialogHost } from '../dialog.js';
 import { MenuHost } from '../menu.js';
+import { PickerHost } from '../picker.js';
 import { Toasts } from '../toast.js';
 import { installTooltips, TooltipHost } from '../tooltip.js';
 import { checkOnSubmit } from '../fields.js';
@@ -94,6 +95,7 @@ function Catalog() {
           <${DialogHost} />
           <${ConfirmHost} />
           <${MenuHost} />
+          <${PickerHost} />
           <${Toasts} />
           <${TooltipHost} />
   `;

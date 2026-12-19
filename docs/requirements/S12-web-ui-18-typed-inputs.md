@@ -189,3 +189,22 @@
            when it is left and at Save, as any field is (R3.11). A note with no text is no
            note (null). Beside it the server keeps the note's plain text, for search, exports
            and summaries.
+    16. **Choices**: one value chosen from a list (a category, an account, a kind, a time zone)
+        is the kit's picker, never the browser's own list: a field showing the chosen
+        option's words, which opens its options as a list without a header (S12.20.18) below
+        it, or above where the window has more room there.
+        1. **Keys**: closed, ↓, Alt+↓, Enter or Space opens it, and a click. Open, ↑ and ↓
+           move the highlight, Home and End go to the ends, and type down (S12.1.3) moves it to
+           what is typed; Enter or a click chooses; Escape, Tab or a click outside leaves it as
+           it was. The focus stays in the field.
+        2. **Groups**: options in groups (a category's subcategories) sit under their group,
+           which opens with → and closes with ←; type down passes through a closed group,
+           opening it.
+        3. **Its words** are what type down matches: an option leads with the words a person
+           looks for (a time zone its city, `Chicago — America`).
+        4. **Amounts** in an option read as every amount does, blurred while privacy mode is
+           on (S12.3.2).
+        5. **A long list the server holds** (a filing's payment among every transaction) is
+           read a block at a time, as any such list (S12.20.18.3).
+        6. **Blank**: a picker that may be left blank offers it first, in the words a blank
+           means there (*None*, *Choose…*, a default's own words, S12.18.4).

@@ -17,6 +17,85 @@ import {
 } from '../fields.js';
 import { Demo, Page, show } from './parts.js';
 
+/** A long list: past ten rows it scrolls, and type down finds its way (S12.18.16). */
+const STATES = [
+  ['', 'Choose a state'],
+  ...[
+    'Alabama',
+    'Alaska',
+    'Arizona',
+    'Arkansas',
+    'California',
+    'Colorado',
+    'Connecticut',
+    'Delaware',
+    'Florida',
+    'Georgia',
+    'Hawaii',
+    'Idaho',
+    'Illinois',
+    'Indiana',
+    'Iowa',
+    'Kansas',
+    'Kentucky',
+    'Louisiana',
+    'Maine',
+    'Maryland',
+    'Massachusetts',
+    'Michigan',
+    'Minnesota',
+    'Mississippi',
+    'Missouri',
+    'Montana',
+    'Nebraska',
+    'Nevada',
+    'New Hampshire',
+    'New Jersey',
+    'New Mexico',
+    'New York',
+    'North Carolina',
+    'North Dakota',
+    'Ohio',
+    'Oklahoma',
+    'Oregon',
+    'Pennsylvania',
+    'Rhode Island',
+    'South Carolina',
+    'South Dakota',
+    'Tennessee',
+    'Texas',
+    'Utah',
+    'Vermont',
+    'Virginia',
+    'Washington',
+    'West Virginia',
+    'Wisconsin',
+    'Wyoming',
+  ].map((n) => [n.toLowerCase().replace(/ /g, '-'), n]),
+];
+
+/** A list in groups: a category's subcategories under it, opened with → (S12.18.16.2). */
+const CATEGORIES = [
+  { value: '', label: 'Uncategorised' },
+  {
+    value: 'food',
+    label: 'Food',
+    children: [
+      { value: 'groceries', label: 'Groceries' },
+      { value: 'dining', label: 'Dining out' },
+    ],
+  },
+  {
+    value: 'home',
+    label: 'Home',
+    children: [
+      { value: 'rent', label: 'Rent' },
+      { value: 'utilities', label: 'Utilities' },
+    ],
+  },
+  { value: 'gifts', label: 'Gifts' },
+];
+
 const KINDS = /** @type {[string, string][]} */ ([
   ['', 'Choose a kind'],
   ['checking', 'Checking'],
@@ -156,6 +235,18 @@ export default function FieldsPage() {
         html`
           <${Field} label="Kind" id="select">
             <${Select} value=${v} onChange=${set} options=${KINDS} />
+            </${Field}>
+        `}</${Kept}>
+      <${Kept} id="select-long" title="A long list, typed down" first="">${(v, set) =>
+        html`
+          <${Field} label="State" id="select-long">
+            <${Select} value=${v} onChange=${set} options=${STATES} />
+            </${Field}>
+        `}</${Kept}>
+      <${Kept} id="select-groups" title="A list in groups" first="">${(v, set) =>
+        html`
+          <${Field} label="Category" id="select-groups">
+            <${Select} value=${v} onChange=${set} options=${CATEGORIES} />
             </${Field}>
         `}</${Kept}>
       <${Kept} id="select-read" title="A list, read" first="ira">${(v, set) =>

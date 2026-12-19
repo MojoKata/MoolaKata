@@ -12,7 +12,7 @@ import { useDialogGuide, useGuide } from '../components/help.js';
 import { Avatar, Chips, Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { Field, FormError, Input, Switch } from '../kit/fields.js';
+import { Field, FormError, Input, Select, Switch } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { withReauth } from '../components/reauth.js';
 import { Record } from '../app/draft.js';
@@ -280,12 +280,12 @@ function SignupRequest({ r, groups, done }) {
           .username} · sign-up · ${ago(r.confirmedAt)}</div>${decide.error
           ? html`<div class="err">${said(decide.error.message)}</div>`
           : null}</div>
-      <select class="in" style=${{ maxWidth: '150px' }} aria-label=${'Group for ' + r.displayName}
-        data-help="request-group" value=${group}
-        onChange=${(/** @type {any} */ e) => setGroup(e.currentTarget.value)}>
-        <option value="">No groups</option>
-        ${groups.filter((x) => x.active).map((x) => html`<option value=${x.id}>${x.name}</option>`)}
-      </select>
+      <${Select} style=${{ maxWidth: '150px' }} aria-label=${'Group for ' + r.displayName}
+        data-help="request-group" value=${group} onChange=${setGroup}
+        options=${[
+          ['', 'No groups'],
+          ...groups.filter((x) => x.active).map((x) => [x.id, x.name]),
+        ]} />
       <button type="button" class="btn sm" disabled=${decide.busy} onClick=${() =>
         decide.run(false).catch(() => {})}>Reject</button>
       <button type="button" class="btn sm primary" disabled=${decide.busy}

@@ -938,12 +938,8 @@ export function GiftDialog({ close, gift, start, fromRow }) {
   }
   const planField = locked && canWrite
     ? html`
-      <select class="in" aria-disabled="true" data-tip=${locked} aria-description=${locked}
-        value=${planId} onMouseDown=${(/** @type {Event} */ e) => e.preventDefault()}
-        onKeyDown=${(/** @type {KeyboardEvent} */ e) => e.key === 'Tab' || e.preventDefault()}
-        onChange=${() => {}}>${planOptions.map(([v, l]) =>
-          html`<option value=${v}>${l}</option>`
-        )}</select>
+      <${Select} aria-disabled="true" data-tip=${locked} aria-description=${locked}
+        value=${planId} onChange=${() => {}} options=${planOptions} />
     `
     : html`<${Select} value=${planId} onChange=${choosePlan} options=${planOptions} />`;
   return html`

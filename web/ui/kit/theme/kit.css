@@ -271,6 +271,124 @@
     position: relative;
     display: block;
   }
+  /* The picker (S12.18.16): a field as the other inputs are, its chevron at its end turning
+     while its options are open; the options in a panel of the theme's, a list without a
+     header (S12.20.18), the highlighted one shaded, the chosen one ticked, and what type down
+     matched marked. */
+  button.in.picker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--control);
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--inset);
+    padding: 0 8px 0 10px;
+    width: 100%;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.in.picker:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+  button.in.picker:disabled,
+  button.in.picker[aria-disabled='true'] {
+    opacity: .6;
+    cursor: default;
+  }
+  .picker .pick-shown {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The chevron (pointing left as drawn) turned down, and up while open. */
+  .picker .pick-chev {
+    flex: none;
+    color: var(--fg-muted);
+    rotate: -90deg;
+    transition: rotate .15s;
+  }
+  .picker[aria-expanded='true'] .pick-chev {
+    rotate: 90deg;
+  }
+  .value-in.sel.ends-1 button.in.picker {
+    padding-right: 62px;
+  }
+  .value-in.sel.ends-1 button.in.picker .pick-chev {
+    position: absolute;
+    right: 8px;
+  }
+  .picker-pop {
+    position: fixed;
+    z-index: 61;
+    background: var(--bg-3);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 4px;
+    max-width: min(520px, 92vw);
+  }
+  .list-rows {
+    position: relative;
+    overflow-y: auto;
+  }
+  .list-sizer {
+    position: relative;
+    width: 100%;
+  }
+  .list-row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .list-row.active {
+    background: var(--bg-4);
+  }
+  .list-row[aria-selected='true']::after {
+    content: '✓';
+    margin-left: auto;
+    padding-left: 12px;
+    color: var(--accent);
+  }
+  .list-row.loading {
+    color: var(--fg-muted);
+  }
+  .pick-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .pick-words {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pick-tw {
+    flex: none;
+    width: 12px;
+    color: var(--fg-muted);
+  }
+  .pick-amount {
+    color: var(--fg-muted);
+  }
+  mark.typed {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+    color: inherit;
+    border-radius: 2px;
+  }
   /* A field with its special values as controls (ValueInput, R3.11): × and ↺ inside it at
      its end, All, Max and Min outside it, a little apart. */
   /* A field and, under it at its right, the words that fill it in (min · default · max): small,
