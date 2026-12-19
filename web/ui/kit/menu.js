@@ -15,7 +15,8 @@ import { TypedInput } from './fields.js';
  *   check?: boolean, radio?: boolean, onToggle?: () => void, disabled?: boolean, why?: string,
  *   sub?: () => Item[], remove?: () => void, removeLabel?: string,
  *   field?: { kind?: string, value: string, onInput: (v: string) => void, onEnter?: () => void,
- *     label: string, placeholder?: string, negative?: boolean, prefix?: string } }} Item
+ *     label: string, placeholder?: string, negative?: boolean, prefix?: string,
+ *     entry?: string } }} Item
  */
 
 /** @type {import('@preact/signals').Signal<{ x: number, y: number, above: number, items: Item[] | (() => Item[]), back: any } | null>} */
@@ -102,13 +103,18 @@ export function MenuHost() {
       /** @type {HTMLElement | undefined} */ (menuAt(back.depth)?.children[back.at])?.focus();
       backTo.current = null;
     }
-    // A submenu taller than the room below its item rises to stay in the window.
-    for (const el of ref.current?.querySelectorAll('.menu.sub') ?? []) {
-      const box = /** @type {HTMLElement} */ (el), r = box.getBoundingClientRect();
-      if (r.bottom > innerHeight - 8) {
-        box.style.top = `${Math.max(8, innerHeight - 8 - r.height)}px`;
-      }
-    }
+    // Each submenu beside its item by its own width, on the left where the window has no room on
+    // the right; one taller than the room below its item rises to stay in the window.
+    levels.forEach((lv, d) => {
+      const box = /** @type {HTMLElement | null} */ (menuAt(d));
+      const item = /** @type {HTMLElement | undefined} */ (menuAt(d - 1)?.children[lv.at]);
+      if (!box || !item) return;
+      const r = item.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+      box.style.left = `${
+        r.right + w + 8 > innerWidth ? Math.max(8, r.left - w - 4) : r.right + 4
+      }px`;
+      if (r.top - 6 + h > innerHeight - 8) box.style.top = `${Math.max(8, innerHeight - 8 - h)}px`;
+    });
   }, [levels]);
   // Before the menu is drawn, not after: a click or an Escape in the first frame it shows
   // closes it too. Heard first, on the way down, so nothing under the pointer (a chart) can
@@ -235,6 +241,7 @@ export function MenuHost() {
             e.key === 'Enter' && (e.preventDefault(), f.onEnter?.())}>
             <${TypedInput} kind=${f.kind ?? 'text'} value=${f.value} aria-label=${f.label}
               placeholder=${f.placeholder} negative=${f.negative} prefix=${f.prefix}
+              entry=${f.entry}
               onInput=${(/** @type {string} */ v) => (f.onInput(v), again())} />
           </div>
         `;

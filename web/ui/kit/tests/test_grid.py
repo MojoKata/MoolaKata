@@ -1456,7 +1456,8 @@ def test_a_columns_menu_reads_in_sentence_case_its_grids_items_last(page, kit):
     menu = page.get_by_role("menu").first
     items = [t.strip().rstrip("›").strip() for t in menu.locator(":scope > *").all_inner_texts()]
     assert items == ["Sort ascending", "Sort descending", "Pin to start", "Pin to end",
-                     "Move left", "Move right", "", "Reset", "Columns"]  # fmt: skip
+                     "Move left", "Move right", "Filter", "Filters", "", "Reset",
+                     "Columns"]  # fmt: skip
     expect(menu.get_by_role("separator")).to_have_count(1)
     for name in ("Reset", "Columns"):
         item = menu.get_by_role("menuitem", name=name)

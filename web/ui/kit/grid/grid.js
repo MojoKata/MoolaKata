@@ -38,6 +38,11 @@ import { arrange } from './arrange.js';
 import { withTools } from './tools.js';
 import { columnMenu, Header, siblings } from './header.js';
 import { useKept } from './kept.js';
+import { conditions, filterItems, inForce, keeps, said } from './filtering.js';
+import { words } from './filter.js';
+import { heldRows as wholeRows } from './source.js';
+import { useFormats } from '../formats.js';
+import { today } from '../format.js';
 import { dragGhost, moveItem } from './order.js';
 import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.js';
 
@@ -54,13 +59,16 @@ import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.
  *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
  *     can?: (row: R) => boolean, error?: (row: R) => string | null },
  *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[],
- *   help?: string, hideable?: boolean }} Column
+ *   help?: string, hideable?: boolean, filter?: import('./filtering.js').FilterDef }} Column
  */
 /** @typedef {import('./arrange.js').Tool} Tool */
 
 /** @typedef {{ id: string, desc: boolean }} SortBy */
 const NO_SORT = /** @type {SortBy[]} */ ([]);
 const NO_LAYOUT = /** @type {Layout} */ ({});
+const NO_FILTERS = /** @type {import('./filtering.js').Filters} */ ({});
+const NO_SAVED = /** @type {import('./filtering.js').Saved[]} */ ([]);
+const NO_TOLD = '\u0000';
 /** Two states alike, as they are kept. @param {any} a @param {any} b */
 const same = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
@@ -145,10 +153,11 @@ function owned(given, set, start) {
  *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
  *   group?: (g: import('./source.js').Group) => any,
  *   groupTools?: (g: import('./source.js').Group) => Tool[],
- *   height?: string, rowClass?: (row: R) => string | undefined }} p
+ *   height?: string, rowClass?: (row: R) => string | undefined,
+ *   onFilters?: (conditions: any[]) => void }} p
  */
 export function Grid(p) {
-  const { columns, source, rowKey, body } = p;
+  const { columns, rowKey, body } = p;
   const rowHeight = p.rowHeight ?? 44;
   const auto = p.height === 'auto';
   // As tall as its rows and still drawn in view only (S12.20.16.2): the rows scroll with the
@@ -160,6 +169,27 @@ export function Grid(p) {
   const startSort = p.start?.sort ?? NO_SORT, startLayout = p.start?.layout ?? NO_LAYOUT;
   const [sort, setSort] = useKept(p.name, 'sort', p.sort, p.onSort, startSort);
   const [layout, setLayout] = useKept(p.name, 'layout', p.layout, p.onLayout, startLayout);
+  // Its own filters (S12.20.17), kept with the rest, and those saved by name. What is typed takes
+  // hold after a short pause (`applied`); a press, at once.
+  const [filters, keepFilters] = useKept(p.name, 'filters', undefined, undefined, NO_FILTERS);
+  const [saved, setSaved] = useKept(p.name, 'saved', undefined, undefined, NO_SAVED);
+  // What the menu reads as it draws: the state now, not as it was when the menu opened.
+  const live = useRef({ filters, saved });
+  live.current = { filters, saved };
+  const [applied, setApplied] = useState(filters);
+  const typing = useRef(/** @type {any} */ (0));
+  const changeFilters = (
+    /** @type {import('./filtering.js').Filters} */ next,
+    /** @type {boolean} */ now,
+  ) => {
+    live.current = { ...live.current, filters: next };
+    keepFilters(next);
+    clearTimeout(typing.current);
+    if (now) setApplied(next);
+    else typing.current = setTimeout(() => setApplied(next), 330);
+  };
+  useEffect(() => () => clearTimeout(typing.current), []);
+  const on = useMemo(() => inForce(applied), [applied]);
   const [opened, setOpened] = owned(p.opened, p.onOpened, /** @type {Set<string>} */ (new Set()));
   const [cells, setCells] = owned(p.cells, p.onCells, /** @type {any[]} */ ([]));
   const selection = p.selection ?? NONE;
@@ -206,7 +236,7 @@ export function Grid(p) {
   const [dragCol, setDragCol] = useState(/** @type {string | null} */ (null));
 
   // TanStack Table holds the columns; the caller's columns become its definitions.
-  const byId = useMemo(() => {
+  const byIdEarly = useMemo(() => {
     /** @type {Map<string, Column<R>>} */
     const m = new Map();
     const walk = (/** @type {Column<R>[]} */ cs) =>
@@ -214,6 +244,28 @@ export function Grid(p) {
     walk(columns);
     return m;
   }, [columns]);
+  const byId = byIdEarly;
+  const remote = !!p.onFilters;
+  const filterKey = JSON.stringify(on);
+  // A period counts from today where the household is (S12.20.17.4).
+  const { timezone } = useFormats();
+  const source = useMemo(() => {
+    const all = p.source;
+    if (remote || !all.rows || filterKey === '{}') return all;
+    const day = today(timezone);
+    return wholeRows(all.rows.filter((r) => keeps(byId, on, r, day)));
+  }, [p.source, filterKey, remote, byId, timezone]);
+  // A list the server holds is told its filters: on opening where some were kept, then on each
+  // change (S12.20.17.8).
+  const told = useRef(NO_TOLD);
+  useEffect(() => {
+    if (!remote || told.current === filterKey || (told.current === NO_TOLD && filterKey === '{}')) {
+      told.current = filterKey;
+      return;
+    }
+    told.current = filterKey;
+    p.onFilters?.(conditions(byId, on));
+  }, [filterKey, remote]);
   const defs = useMemo(() => {
     /** @param {Column<R>} c @returns {any} */
     const def = (c) =>
@@ -552,10 +604,40 @@ export function Grid(p) {
       label: (x) => x.columnDef.header,
       move: moveColumn,
       order: layout.order ?? [],
-      // Back to the screen's own, each part shown off where it is so already.
-      reset: {
-        columns: same(layout, startLayout) ? null : () => setLayout(startLayout),
-        sorting: same(sort, startSort) ? null : () => setSort(startSort),
+      // Back to the screen's own, each part shown off where it is so already; Filters clears
+      // those in force, the saved ones staying (S12.20.17.7).
+      now: () => {
+        const { filters: fs, saved: sv } = live.current;
+        const def = byId.get(c.id)?.filter;
+        return {
+          filter: def
+            ? filterItems({
+              id: c.id,
+              header: c.columnDef.header,
+              def,
+              filters: fs,
+              saved: sv,
+              current: () => live.current.filters,
+              change: changeFilters,
+              // Enter: what is typed takes hold at once.
+              applyNow: () => {
+                clearTimeout(typing.current);
+                setApplied(live.current.filters);
+              },
+              setSaved,
+            })
+            : [],
+          reset: {
+            columns: same(layout, startLayout) ? null : () => setLayout(startLayout),
+            // Only on a grid some column of which filters (S12.20.4).
+            filters: ![...byId.values()].some((x) => x.filter)
+              ? undefined
+              : Object.keys(inForce(fs)).length
+              ? () => changeFilters(NO_FILTERS, true)
+              : null,
+            sorting: same(sort, startSort) ? null : () => setSort(startSort),
+          },
+        };
       },
     });
   /**
@@ -818,12 +900,23 @@ export function Grid(p) {
     const a = placeTools(row, ci);
     return a && (a.start.length || a.content.length || a.end.length) ? a : null;
   };
+  /**
+   * A filtered column's funnel beside its header's words, its tooltip the filter in words
+   * (S12.20.17.1). @param {Column<R> | undefined} c @returns {Tool[]}
+   */
+  const funnel = (c) => {
+    const f = c && on[c.id];
+    if (!c || !f || !c.filter) return [];
+    const choices = c.filter.choices?.() ?? [];
+    const tip = words(c.header, f, (v) => said(choices, v));
+    return [{ at: 'content', glyph: 'filter', passive: true, tip, cls: 'tone-accent grid-funnel' }];
+  };
   /** @param {number} row @param {number} ci @returns {import('./arrange.js').Arranged | null} */
   const placeTools = (row, ci) => {
     const col = shown[ci], c = byId.get(col?.id);
     if (row === -1) {
       if (!col || String(col.id).startsWith('__')) return null;
-      return arrange([...(c?.headTools ?? []), menuTool(col)], !!c?.num);
+      return arrange([...(c?.headTools ?? []), ...funnel(c), menuTool(col)], !!c?.num);
     }
     if (isGroupRow(row)) {
       const g = source.groupAt?.(row);

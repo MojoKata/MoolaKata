@@ -87,6 +87,7 @@ const POSITION_COLUMNS = [
     sortable: true,
     // What each row is: always shown, listed shown off in the Columns submenu.
     hideable: false,
+    filter: { kind: 'text', value: (/** @type {any} */ p) => p.symbol },
     cell: (/** @type {any} */ p) =>
       html`<div class="grid-two"><b>${p.symbol}</b><div class="small dim">${p.name}</div></div>`,
   },
@@ -96,6 +97,11 @@ const POSITION_COLUMNS = [
     width: 200,
     grow: true,
     sortable: true,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ p) => p.account,
+      choices: () => ACCOUNTS.map((a) => ({ value: a, label: a })),
+    },
     cell: (/** @type {any} */ p) => html`<span class="dim">${p.account}</span>`,
   },
   {
@@ -104,6 +110,7 @@ const POSITION_COLUMNS = [
     width: 100,
     num: true,
     sortable: true,
+    filter: { kind: 'number', value: (/** @type {any} */ p) => p.quantity },
     cell: (/** @type {any} */ p) => (p.quantity == null ? '' : quantity(String(p.quantity))),
   },
   {
@@ -112,6 +119,7 @@ const POSITION_COLUMNS = [
     width: 140,
     num: true,
     sortable: true,
+    filter: { kind: 'amount', value: (/** @type {any} */ p) => p.value },
     cell: (/** @type {any} */ p) => amt(p.value),
   },
   {
@@ -120,6 +128,7 @@ const POSITION_COLUMNS = [
     width: 140,
     num: true,
     sortable: true,
+    filter: { kind: 'amount', value: (/** @type {any} */ p) => p.gain },
     cell: (/** @type {any} */ p) =>
       html`<span class=${`amt ${p.gain < 0 ? 'down' : 'up'}`}>${amt(p.gain, true)}</span>`,
   },
@@ -129,6 +138,7 @@ const POSITION_COLUMNS = [
     width: 90,
     num: true,
     sortable: true,
+    filter: { kind: 'number', value: (/** @type {any} */ p) => p.days },
     cell: (/** @type {any} */ p) => (p.days == null ? '' : held(p.days)),
   },
 ];
@@ -138,6 +148,7 @@ const LOT_COLUMNS = [
     id: 'acquired',
     header: 'Acquired',
     width: 130,
+    filter: { kind: 'date', value: (/** @type {any} */ l) => l.acquired },
     cell: (/** @type {any} */ l) => date(l.acquired),
   },
   {
@@ -422,6 +433,8 @@ export default function GridPage() {
       header: 'Payee',
       width: 260,
       grow: true,
+      // Filtered by the server: the conditions it would be sent are said beside the grid.
+      filter: { kind: 'text' },
       cell: (/** @type {any} */ t) => t.payee,
     },
     {
@@ -748,7 +761,7 @@ export default function GridPage() {
         [
           'columns',
           'Column[]',
-          'id, header, width, min, grow, num, sortable, hideable, help, cell, value, spanRows, spanColumns, edit { draw, keep, drop, error }; or a group: id, header, columns.',
+          'id, header, width, min, grow, num, sortable, hideable, help, filter { kind, field, value, choices }, cell, value, spanRows, spanColumns, edit { draw, keep, drop, error }; or a group: id, header, columns.',
         ],
         [
           'source',
@@ -758,6 +771,11 @@ export default function GridPage() {
         ['rowKey', '(row) => string', "A row's identity, kept across sorts."],
         ['sort, onSort', 'SortBy[]', "The sort; the caller's where given."],
         ['layout, onLayout', 'Layout', "The columns' order, widths, hidden and pinned ones."],
+        [
+          'onFilters',
+          '(conditions) => void',
+          'Where the rows are read a block at a time: the column filters in force, for the server; the grid filters rows read whole itself.',
+        ],
         [
           'name, start',
           'string, { sort, layout }',
@@ -828,6 +846,7 @@ export default function GridPage() {
             <div class="grid-demo">
               <${Grid} label="Transactions" columns=${tcolumns} source=${source}
                 rowKey=${(/** @type {any} */ t) => t.id} sort=${tsort}
+                onFilters=${(/** @type {any[]} */ c) => setTline(show({ filters: c }))}
                 layout=${tlayout} onLayout=${(/** @type {any} */ l) => {
                   setTlayout(l);
                   setTline(show({ layout: l }));

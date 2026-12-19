@@ -1,0 +1,212 @@
+"""A grid's own filters (S12.20.17) on the kit's grid page: each kind's Filter submenu, in force
+only once complete, its box turning it off and on, the funnel on its header, the saved ones, a
+list the server holds told its filters, and the keys through a submenu's form."""
+
+import json
+
+from conftest import open_page
+from playwright.sync_api import expect
+from test_grid import INSTRUMENT, QUANTITY, cell, grid, report
+
+ACCOUNT, VALUE, GAIN = 2, 4, 5
+ROWS = ".grid-item > .grid-row:not(.loading):not(.grid-body)"
+
+
+def count(page, demo: str) -> int:
+    """The rows the grid holds now, from its own count (header and foot rows aside)."""
+    return int(grid(page, demo).get_attribute("aria-rowcount"))
+
+
+def filter_menu(page, demo: str, col: int):
+    """A column's Filter submenu, opened by the pointer resting on Filter."""
+    cell(page, demo, -1, col).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    sub = page.get_by_role("menu", name="Filter")
+    sub.wait_for()
+    return sub
+
+
+def filter_item(page):
+    return page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter")
+
+
+def column_texts(page, demo: str, col: int, n: int = 8) -> list[str]:
+    """The first rows' cells in a column, by their places."""
+    return [cell(page, demo, i, col).inner_text() for i in range(n)]
+
+
+def test_text_filters_in_force_with_its_funnel_and_its_box_turns_it_off_and_on(page, kit):
+    open_page(page, kit, "grid")
+    whole = count(page, "held")
+    sub = filter_menu(page, "held", INSTRUMENT)
+    expect(sub.get_by_role("menuitemradio", name="Contains")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    sub.get_by_role("textbox").fill("aa")
+    page.keyboard.press("Enter")
+    expect(filter_item(page)).to_have_attribute("aria-checked", "true")
+    fewer = count(page, "held")
+    assert fewer < whole
+    # The header and the foot are counted with the rows.
+    shown = column_texts(page, "held", INSTRUMENT, min(3, fewer - 2))
+    assert shown and all("AA" in t for t in shown), shown
+    funnel = cell(page, "held", -1, INSTRUMENT).locator(".grid-funnel")
+    expect(funnel).to_have_attribute("data-tip", "Instrument: contains aa")
+    # The box turns it off, keeping what it holds, and on again.
+    filter_item(page).locator(".menu-box").click()
+    expect(filter_item(page)).to_have_attribute("aria-checked", "false")
+    assert count(page, "held") == whole
+    expect(funnel).to_have_count(0)
+    filter_item(page).locator(".menu-box").click()
+    assert count(page, "held") == fewer
+    # Starts with, and Negate.
+    sub.get_by_role("menuitemradio", name="Starts with").click()
+    starts = count(page, "held")
+    sub.get_by_role("menuitemcheckbox", name="Negate").click()
+    # The rest: the whole less those starting with it, the header and foot counted in each.
+    assert count(page, "held") == whole - starts + 2
+
+
+def test_a_filter_being_filled_in_keeps_every_row_until_it_is_complete(page, kit):
+    """S12.20.17.1: a radio chosen with its field empty, or Between with one end, leaves the
+    rows as they were and Filter unchecked; both ends put it in force."""
+    open_page(page, kit, "grid")
+    whole = count(page, "held")
+    sub = filter_menu(page, "held", QUANTITY)
+    sub.get_by_role("menuitemradio", name="Between").click()
+    assert count(page, "held") == whole
+    expect(filter_item(page)).to_have_attribute("aria-checked", "false")
+    fields = sub.get_by_role("textbox")
+    fields.nth(0).fill("100")
+    page.keyboard.press("Enter")
+    assert count(page, "held") == whole
+    expect(filter_item(page)).to_have_attribute("aria-checked", "false")
+    fields.nth(1).fill("200")
+    page.keyboard.press("Enter")
+    expect(filter_item(page)).to_have_attribute("aria-checked", "true")
+    assert count(page, "held") < whole
+    for t in column_texts(page, "held", QUANTITY, 5):
+        assert 100 <= float(t.replace(",", "")) <= 200, t
+    # Nothing given at all: the box alone puts in force the rows with no value (none here).
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    filter_menu(page, "held", VALUE)
+    filter_item(page).locator(".menu-box").click()
+    expect(filter_item(page)).to_have_attribute("aria-checked", "true")
+    expect(grid(page, "held").locator(ROWS)).to_have_count(0)  # every row has a value
+
+
+def test_an_amount_takes_a_sign_and_either_sign_compares_size(page, kit):
+    open_page(page, kit, "grid")
+    sub = filter_menu(page, "held", GAIN)
+    sub.get_by_role("menuitemradio", name="At most").click()
+    sub.get_by_role("textbox").fill("-1000")
+    page.keyboard.press("Enter")
+    losses = count(page, "held")
+    for t in column_texts(page, "held", GAIN, 4):
+        assert t.startswith("-") or t.startswith("−"), t
+    sub.get_by_role("menuitemcheckbox", name="Either sign").click()
+    # By size, at most 1000 either way: a different set.
+    assert count(page, "held") != losses
+    funnel = cell(page, "held", -1, GAIN).locator(".grid-funnel")
+    expect(funnel).to_have_attribute("data-tip", "Unrealized: at most -1000.00, either sign")
+
+
+def test_choices_are_checked_and_negate_keeps_the_rest(page, kit):
+    open_page(page, kit, "grid")
+    sub = filter_menu(page, "held", ACCOUNT)
+    checks = sub.get_by_role("menuitemcheckbox")
+    names = checks.all_inner_texts()
+    assert names[-1] == "Negate" and len(names) == 4
+    sub.get_by_role("menuitemcheckbox", name=names[0]).click()
+    expect(sub).to_be_visible()
+    assert set(column_texts(page, "held", ACCOUNT, 6)) == {names[0]}
+    sub.get_by_role("menuitemcheckbox", name="Negate").click()
+    assert names[0] not in set(column_texts(page, "held", ACCOUNT, 6))
+
+
+def test_filters_are_saved_by_name_put_back_removed_and_kept(page, kit):
+    open_page(page, kit, "grid")
+    sub = filter_menu(page, "held", INSTRUMENT)
+    sub.get_by_role("textbox").fill("aa")
+    page.keyboard.press("Enter")
+    fewer = count(page, "held")
+    menu = page.get_by_role("menu").first
+    menu.get_by_role("menuitem", name="Filters").hover()
+    saved = page.get_by_role("menu", name="Filters")
+    saved.get_by_role("menuitem", name="Save…").click()
+    page.get_by_role("dialog").get_by_label("Name").fill("AA ones")
+    page.get_by_role("dialog").get_by_role("button", name="Save").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    kept = page.evaluate("JSON.parse(localStorage.getItem('mk-grid-kit-held'))")
+    assert kept["saved"][0]["name"] == "AA ones", kept
+    # Reset › Filters clears what's in force; the saved one stays and puts it back.
+    cell(page, "held", -1, INSTRUMENT).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    page.get_by_role("menu", name="Reset").get_by_role("menuitem", name="Filters").click()
+    whole = count(page, "held")
+    assert whole > fewer
+    cell(page, "held", -1, INSTRUMENT).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Filters").hover()
+    saved = page.get_by_role("menu", name="Filters")
+    ab = saved.get_by_role("menuitemcheckbox", name="AA ones")
+    expect(ab).to_have_attribute("aria-checked", "false")
+    ab.click()
+    assert count(page, "held") == fewer
+    expect(ab).to_have_attribute("aria-checked", "true")
+    expect(saved.get_by_role("menuitem", name="Save…")).to_have_attribute("aria-disabled", "true")
+    # Kept across a reload, in force and saved.
+    page.reload()
+    grid(page, "held").wait_for()
+    assert count(page, "held") == fewer
+    cell(page, "held", -1, INSTRUMENT).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Filters").hover()
+    saved = page.get_by_role("menu", name="Filters")
+    saved.get_by_role("menuitemcheckbox", name="AA ones").locator(".menu-x").click()
+    expect(saved.get_by_role("menuitemcheckbox")).to_have_count(0)
+
+
+def test_a_list_the_server_holds_is_told_its_filters(page, kit):
+    """S12.20.17.8: one read a block at a time sends its column filters (S13.8.5.3)."""
+    open_page(page, kit, "grid")
+    payee = 2  # the tick box, Date, then Payee
+    sub = filter_menu(page, "paged", payee)
+    sub.get_by_role("textbox").fill("mark")
+    page.keyboard.press("Enter")
+    expect(report(page, "paged")).to_contain_text("filters")
+    said = json.loads(report(page, "paged").inner_text())
+    assert said["filters"] == [
+        {"field": "payee", "match": "contains", "values": ["mark"], "negate": False,
+         "eitherSign": False}
+    ]  # fmt: skip
+
+
+def test_the_keys_go_through_a_filters_form(page, kit):
+    """S12.1.3: ↑ and ↓ go through a submenu's field and items; the field keeps its other keys."""
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, INSTRUMENT).click()
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Alt+ArrowDown")
+    menu = page.get_by_role("menu").first
+    filter_item(page).focus()
+    page.keyboard.press("ArrowRight")
+    sub = page.get_by_role("menu", name="Filter")
+    field = sub.get_by_role("textbox")
+    expect(field).to_be_focused()
+    page.keyboard.type("aa")
+    page.keyboard.press("Home")
+    expect(field).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(sub.get_by_role("menuitemradio", name="Contains")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Space")
+    expect(sub.get_by_role("menuitemradio", name="Equals")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    page.keyboard.press("ArrowLeft")
+    expect(filter_item(page)).to_be_focused()
+    # Space on Filter turns it off and on; it is on, the text typed being complete.
+    expect(filter_item(page)).to_have_attribute("aria-checked", "true")
+    page.keyboard.press("Space")
+    expect(filter_item(page)).to_have_attribute("aria-checked", "false")
+    expect(menu).to_be_visible()
