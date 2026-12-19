@@ -1968,7 +1968,7 @@ function gridMenu(anchor, key, id) {
   const f = (g.filters || {})[id], on = !!gfOf(g, id);
   m.innerHTML = items.map(([v, l]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${l}</button>`).join('')
     // Filter's box turns the column's filter off and on, keeping what it holds (S12.20.17.1).
-    + (c.kind ? `<button type="button" role="menuitemcheckbox" class="boxed" aria-checked="${on}" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filter"><span class="menu-box${on ? ' on' : ''}" data-act="gftoggle" data-k="${key}" data-col="${id}"${f ? '' : ' aria-disabled="true"'} title="${f ? (on ? 'Turn the filter off' : 'Turn the filter on again') : 'Nothing to filter by yet'}"></span>Filter<span class="menu-more" aria-hidden="true">›</span></button>` : '')
+    + (c.kind ? `<button type="button" role="menuitemcheckbox" class="boxed" aria-checked="${on}" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filter"><span class="menu-box${on ? ' on' : ''}" data-act="gftoggle" data-k="${key}" data-col="${id}" title="${on ? 'Turn the filter off' : f && gfGiven(f) ? (gfComplete(c, f) ? 'Turn the filter on again' : 'Finish the filter to put it in force') : 'Keep the rows with no value'}"></span>Filter<span class="menu-more" aria-hidden="true">›</span></button>` : '')
     + `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filters">Filters<span class="menu-more" aria-hidden="true">›</span></button>`
     + `<div class="menu-sep" role="separator"></div>`
     + ['Reset', 'Columns'].map((l) => `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="${l}">${l}<span class="menu-more" aria-hidden="true">›</span></button>`).join('');
@@ -2012,10 +2012,19 @@ function gridSub(item, key, id, which) {
   sub.style.top = Math.max(8, Math.min(r.top - 6, innerHeight - sub.offsetHeight - 8)) + 'px';
 }
 /* ---------- a grid's own filters (S12.20.17) ---------- */
-// A column's filter: kept while turned off (on: false), in force while on.
+// A column's filter: kept while turned off (on: false), in force while on, and only once it is
+// complete (S12.20.17.1): one being filled in leaves every row as it was.
+function gfComplete(c, f) {
+  const n = (x) => !isNaN(gfNum(x)), d = (x) => /^\d{4}-\d\d-\d\d$/.test(x || '');
+  if (c.kind === 'text') return f.a !== '';
+  if (c.kind === 'number' || c.kind === 'amount') return n(f.a) && (f.match !== 'between' || n(f.b));
+  if (c.kind === 'date') return !!f.period || (d(f.a) && (f.match !== 'between' || d(f.b)));
+  return f.vals.length > 0;
+}
+const gfGiven = (f) => f.a !== '' || f.b !== '' || !!f.period || f.vals.length > 0;
 const gfOf = (g, id) => { const f = (g.filters || {})[id]; return f && f.on ? f : null; };
 const GF_START = { text: 'contains', number: 'equals', amount: 'equals', date: 'on' };
-const gfNew = (c) => ({ on: true, match: GF_START[c.kind] || 'any', a: '', b: '', neg: false, either: false, period: '', vals: [], all: false });
+const gfNew = (c) => ({ on: false, match: GF_START[c.kind] || 'any', a: '', b: '', neg: false, either: false, period: '', vals: [], all: false });
 const gfNum = (x) => (x === '' || x == null ? NaN : +String(x).replace(/[$,\s]/g, '').replace(/^(-?\d+(\.\d+)?)k$/i, (_, n) => n * 1000));
 const GF_PERIODS = [['today', 'Today'], ['last7', 'Last 7 days'], ['last30', 'Last 30 days'], ['thisMonth', 'This month'], ['lastMonth', 'Last month'], ['thisYear', 'This year'], ['lastYear', 'Last year']];
 const GF_TODAY = '2026-10-11';
@@ -2120,7 +2129,8 @@ document.addEventListener('input', (e) => {
   const f = g.filters[t.dataset.col] = g.filters[t.dataset.col] || gfNew(c);
   // A date typed as it reads (10/12/2026, Oct 12, 2026) is kept as its day (2026-10-12).
   const day = c.kind === 'date' && !isNaN(Date.parse(t.value)) ? new Date(Date.parse(t.value) - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : null;
-  f[t.dataset.gf] = day || t.value; f.on = true; if (c.kind === 'date') f.period = '';
+  f[t.dataset.gf] = day || t.value; if (c.kind === 'date') f.period = '';
+  f.on = gfComplete(c, f);
   // Taken after a short pause as it is typed (S12.20.17.1), the field keeping the keys.
   clearTimeout(gfTyping);
   gfTyping = setTimeout(() => gfChanged(t.dataset.k, t.dataset.col, false), 330);
@@ -5596,19 +5606,20 @@ function gfAct(t) {
   const key = t.dataset.k, id = t.dataset.col, g = gridOf(key), c = g.cols.find((x) => x.id === id);
   g.filters = g.filters || {}; g.saved = g.saved || [];
   const f = () => (g.filters[id] = g.filters[id] || gfNew(c));
-  if (t.dataset.act === 'gftoggle') { if (g.filters[id]) g.filters[id].on = !g.filters[id].on; gfChanged(key, id); return; }
+  // The box: off, or on again; nothing given at all is the no-value filter, put in force by it alone.
+  if (t.dataset.act === 'gftoggle') { const x = f(); x.on = !x.on && (gfComplete(c, x) || !gfGiven(x)); gfChanged(key, id); return; }
   if (t.dataset.act === 'gfset') {
     const x = f(), k = t.dataset.f;
     if (k === 'neg' || k === 'either' || k === 'all') x[k] = !x[k];
     else if (k === 'period') { x.period = x.period === t.dataset.v ? '' : t.dataset.v; x.a = ''; x.b = ''; }
     else { x[k] = t.dataset.v; x.period = ''; }
-    x.on = true; gfChanged(key, id, `[data-f="${k}"]${k === 'match' || k === 'period' ? `[data-v="${t.dataset.v}"]` : ''}`); return;
+    x.on = gfComplete(c, x); gfChanged(key, id, `[data-f="${k}"]${k === 'match' || k === 'period' ? `[data-v="${t.dataset.v}"]` : ''}`); return;
   }
   if (t.dataset.act === 'gfval') {
     const x = f(), v = t.dataset.v, kids = c.kind === 'cats' ? c.choices()[v] || [] : [];
     const on = !x.vals.includes(v);
     for (const w of [v, ...kids]) x.vals = on ? [...new Set([...x.vals, w])] : x.vals.filter((y) => y !== w);
-    x.on = true; gfChanged(key, id, `[data-v="${CSS.escape(v)}"]`);
+    x.on = gfComplete(c, x); gfChanged(key, id, `[data-v="${CSS.escape(v)}"]`);
     if ($('#menu-sub2')) { const p = $(`#menu-sub [data-sub2="${CSS.escape(v)}"]`) || $(`#menu-sub [data-sub2="${CSS.escape(v.split(' › ')[0])}"]`); if (p) gfSub2(p, key, id, p.dataset.sub2); }
     return;
   }
