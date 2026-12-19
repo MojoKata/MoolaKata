@@ -150,7 +150,8 @@ function owned(given, set, start) {
  *   selection?: import('./selection.js').Selection,
  *   onSelect?: (s: import('./selection.js').Selection) => void,
  *   cells?: any[], onCells?: (c: any[]) => void, onMoveRow?: (from: number, to: number) => void,
- *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
+ *   top?: R[], foot?: R[] | ((shown: R[]) => R[]), empty?: any, readonly?: boolean,
+ *   rowHeight?: number,
  *   group?: (g: import('./source.js').Group) => any,
  *   groupTools?: (g: import('./source.js').Group) => Tool[],
  *   height?: string, rowClass?: (row: R) => string | undefined,
@@ -889,7 +890,9 @@ export function Grid(p) {
   };
 
   const headRows = table.getHeaderGroups().length;
-  const topRows = p.top ?? [], footRows = p.foot ?? [];
+  // A foot may be of the rows shown, a total of those a filter keeps (S12.20.17).
+  const topRows = p.top ?? [];
+  const footRows = typeof p.foot === 'function' ? p.foot(source.rows ?? []) : p.foot ?? [];
   const isGroupRow = (/** @type {number} */ r) => isData(r) && !!source.isGroup?.(r);
   /**
    * The tools of a place, laid out: a column's header (the column menu's ⋮ among them), a

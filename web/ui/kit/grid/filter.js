@@ -109,6 +109,13 @@ export function complete(kind, f) {
 /** Text compared as read: case and accents ignored (`cafe` finds `Café`) unless Exact case. @param {any} t */
 const fold = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+/**
+ * A row's number: an exact decimal (money as the API sends it) by its own `toNumber`, which a
+ * comparison is close enough for; anything else as JavaScript reads it.
+ * @param {any} v
+ */
+const numberOf = (v) => (typeof v?.toNumber === 'function' ? v.toNumber() : Number(v));
+
 /** No value: nothing, an empty text, no values. @param {any} v */
 const blank = (v) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
 
@@ -132,7 +139,7 @@ export function matches(kind, f, v, today) {
       : t.includes(q);
   } else if (kind === 'number' || kind === 'amount') {
     const size = (/** @type {number} */ n) => (f.either ? Math.abs(n) : n);
-    const n = size(Number(v)), a = size(readNumber(f.a)), b = size(readNumber(f.b));
+    const n = size(numberOf(v)), a = size(readNumber(f.a)), b = size(readNumber(f.b));
     hit = !blank(v) &&
       (f.match === 'atLeast'
         ? n >= a

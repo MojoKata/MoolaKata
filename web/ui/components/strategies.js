@@ -125,11 +125,23 @@ export function Strategies() {
   `;
 }
 
+/** A leg's side, as its Side column's filter checks it (S12.20.17.5). @param {any} l */
+const legSide = (l) => {
+  const n = dec(l.quantity);
+  return n.isZero() ? 'closed' : n.isNegative() ? 'short' : 'long';
+};
+const LEG_SIDES = [
+  { value: 'long', label: 'Long' },
+  { value: 'short', label: 'Short' },
+  { value: 'closed', label: 'Closed' },
+];
+
 /** A strategy's legs, read (S3.5): the row's body. */
 const LEG_COLUMNS = [
   {
     id: 'leg',
     header: 'Leg',
+    filter: { kind: 'text', value: (/** @type {any} */ l) => l.symbol },
     width: 240,
     grow: true,
     cell: (/** @type {any} */ l) => symbol(l.symbol),
@@ -137,6 +149,7 @@ const LEG_COLUMNS = [
   {
     id: 'side',
     header: 'Side',
+    filter: { kind: 'choice', value: legSide, choices: () => LEG_SIDES },
     width: 160,
     cell: (/** @type {any} */ l) => {
       const n = dec(l.quantity);
@@ -153,6 +166,7 @@ const LEG_COLUMNS = [
   {
     id: 'quantity',
     header: 'Quantity',
+    filter: { kind: 'number', value: (/** @type {any} */ l) => dec(l.quantity).abs() },
     width: 120,
     num: true,
     cell: (/** @type {any} */ l) => {
@@ -178,6 +192,7 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'strategy',
       header: 'Strategy',
+      filter: { kind: 'text', value: (/** @type {any} */ x) => `${x.name} ${x.underlying}` },
       width: 280,
       grow: true,
       cell: (/** @type {any} */ x) =>
@@ -195,6 +210,7 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'credit',
       header: 'Credit',
+      filter: { kind: 'amount', value: (/** @type {any} */ x) => x.credit },
       width: 110,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -203,6 +219,7 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'pl',
       header: 'P/L',
+      filter: { kind: 'amount', value: (/** @type {any} */ x) => x.pl },
       width: 110,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -211,6 +228,10 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'maxProfit',
       header: 'Max Profit',
+      filter: {
+        kind: 'amount',
+        value: (/** @type {any} */ x) => (x.expiryKnown && x.priced ? x.maxProfit : null),
+      },
       width: 120,
       num: true,
       cell: (/** @type {any} */ x) => (x.foot ? '' : atExpiry(x, () => money(x.maxProfit))),
@@ -218,6 +239,10 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'maxLoss',
       header: 'Max Loss',
+      filter: {
+        kind: 'amount',
+        value: (/** @type {any} */ x) => (x.expiryKnown && x.priced ? x.maxLoss : null),
+      },
       width: 120,
       num: true,
       cell: (/** @type {any} */ x) => (x.foot ? '' : atExpiry(x, () => money(x.maxLoss))),
@@ -240,6 +265,10 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'now',
       header: 'At Risk Now',
+      filter: {
+        kind: 'amount',
+        value: (/** @type {any} */ x) => (x.closedOn ? null : x.capitalAtRiskNow),
+      },
       width: 130,
       num: true,
       help: 'at-risk-now',
@@ -249,6 +278,7 @@ function StrategyGrid({ rows, reload, foot }) {
     {
       id: 'atOpen',
       header: 'At Open',
+      filter: { kind: 'amount', value: (/** @type {any} */ x) => x.capitalAtRiskAtOpen },
       width: 130,
       num: true,
       help: 'at-open',

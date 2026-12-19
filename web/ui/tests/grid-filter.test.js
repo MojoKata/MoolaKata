@@ -12,6 +12,7 @@ import {
   words,
 } from '../kit/grid/filter.js';
 import { equal } from '../kit/tests/assert.js';
+import { Dec } from '../kit/dec.js';
 import CASES_READ from '../kit/grid/filter-cases.json' with { type: 'json' };
 
 /** @type {{ why: string, kind: import('../kit/grid/filter.js').FilterKind, filter: any, value: any, today: string, query: any, expect: boolean }[]} */
@@ -64,6 +65,12 @@ Deno.test('the query of no filter, of one, of several (S13.8.5.3)', () => {
   equal(query([one]), one);
   const two = clause('date', 'date', { ...blankFilter('date'), period: 'today' });
   equal(query([one, two]), { $and: [one, two] });
+});
+
+Deno.test('an exact decimal is compared by its own number', () => {
+  const f = { ...blankFilter('amount'), a: '-5', match: 'atMost', on: true };
+  equal(matches('amount', f, Dec.parse('-7.00'), '2026-10-11'), true);
+  equal(matches('amount', f, Dec.parse('-3.00'), '2026-10-11'), false);
 });
 
 Deno.test('periods and numbers as read', () => {
