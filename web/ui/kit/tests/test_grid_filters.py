@@ -59,6 +59,16 @@ def test_text_filters_in_force_with_its_funnel_and_its_box_turns_it_off_and_on(p
     expect(funnel).to_have_count(0)
     filter_item(page).locator(".menu-box").click()
     assert count(page, "held") == fewer
+    # Exact case: letters as written, so "aa" finds none of the symbols; "AA" those it did.
+    exact = sub.get_by_role("menuitemcheckbox", name="Exact case")
+    expect(exact).to_have_attribute("aria-checked", "false")
+    exact.click()
+    assert count(page, "held") == 2  # the header and the foot
+    expect(funnel).to_have_attribute("data-tip", "Instrument: contains aa, exact case")
+    sub.get_by_role("textbox").fill("AA")
+    page.keyboard.press("Enter")
+    assert count(page, "held") == fewer
+    exact.click()
     # Starts with, and Negate.
     sub.get_by_role("menuitemradio", name="Starts with").click()
     starts = count(page, "held")
@@ -259,12 +269,15 @@ def test_a_list_the_server_holds_is_told_its_filters(page, kit):
     sub = filter_menu(page, "paged", payee)
     sub.get_by_role("textbox").fill("mark")
     page.keyboard.press("Enter")
-    expect(report(page, "paged")).to_contain_text("filters")
-    said = json.loads(report(page, "paged").inner_text())
-    assert said["filters"] == [
-        {"field": "payee", "match": "contains", "values": ["mark"], "negate": False,
-         "eitherSign": False}
-    ]  # fmt: skip
+    expect(report(page, "paged")).to_contain_text("filter")
+    told = lambda: json.loads(report(page, "paged").inner_text())["filter"]  # noqa: E731
+    assert told() == {"payee": {"$contains": "mark"}}
+    # Exact case and Negate, as the query says them.
+    sub.get_by_role("menuitemcheckbox", name="Exact case").click()
+    expect(report(page, "paged")).to_contain_text("$exactCase")
+    sub.get_by_role("menuitemcheckbox", name="Negate").click()
+    expect(report(page, "paged")).to_contain_text("$not")
+    assert told() == {"payee": {"$not": {"$contains": "mark", "$exactCase": True}}}
 
 
 def test_the_keys_go_through_a_filters_form(page, kit):

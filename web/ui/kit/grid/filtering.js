@@ -1,13 +1,14 @@
 // A grid's own filters as its column menu shows them (requirements S12.20.17): each column's
 // Filter, a submenu by its kind, its box turning it off and on; Filters, the ones saved by name;
 // which are in force, and whether a row holds to them all (a grid read whole), or the
-// conditions a list the server holds is sent (one read a block at a time).
+// query a list the server holds is sent (one read a block at a time).
 import { html } from '../html.js';
 import { useState } from 'preact/hooks';
 import { Dialog, openDialog } from '../dialog.js';
 import { Field, Input } from '../fields.js';
 import { confirmAction } from '../confirm.js';
-import { blankFilter, complete, condition, given, matches, PERIODS } from './filter.js';
+import { blankFilter, clause, complete, given, matches, PERIODS, query } from './filter.js';
+import { readKept, writeKept } from './kept.js';
 
 /**
  * What a column may be filtered by, and how; a column with none has no Filter.
@@ -40,14 +41,44 @@ export function keeps(cols, on, row, day) {
 }
 
 /**
- * The conditions a list the server holds is sent (S13.8.5.3).
+ * The query a list the server holds is sent (S13.8.5.3); null with no filter in force.
  * @param {Map<string, { filter?: FilterDef }>} cols @param {Filters} on
  */
-export function conditions(cols, on) {
-  return Object.entries(on).flatMap(([id, f]) => {
-    const def = cols.get(id)?.filter;
-    return def ? [condition(def.field ?? id, def.kind, f)] : [];
-  });
+export function queryOf(cols, on) {
+  return query(
+    Object.entries(on).flatMap(([id, f]) => {
+      const def = cols.get(id)?.filter;
+      return def ? [clause(def.field ?? id, def.kind, f)] : [];
+    }),
+  );
+}
+
+/**
+ * The query a grid's kept filters make, as JSON, for a list the server holds to read with from
+ * its first block (S12.20.17.8); undefined with none in force.
+ * @param {string} name the grid's @param {Record<string, FilterDef>} defs its columns' filters
+ */
+export function keptQuery(name, defs) {
+  const cols = new Map(Object.entries(defs).map(([id, filter]) => [id, { filter }]));
+  const q = queryOf(cols, inForce(readKept(name).filters ?? {}));
+  return q ? JSON.stringify(q) : undefined;
+}
+
+/**
+ * A grid's filters set from outside before it opens (a link to it), each in force; the others
+ * dropped, so it shows what the link names.
+ * @param {string} name @param {Record<string, { kind: import('./filter.js').FilterKind, vals?: string[] }>} set
+ */
+export function startFilters(name, set) {
+  writeKept(
+    name,
+    'filters',
+    Object.fromEntries(
+      Object.entries(set).map((
+        [id, x],
+      ) => [id, { ...blankFilter(x.kind), vals: x.vals ?? [], on: true }]),
+    ),
+  );
 }
 
 /** A choice's words, wherever it sits in the choices. @param {Choice[]} all @param {string} v */
@@ -106,6 +137,7 @@ export function filterItems(o) {
   const at = o.saved.findIndex((s) => JSON.stringify(s.filters) === now);
   const filters = {
     label: 'Filters',
+    icon: 'bookmark',
     sub: () => [
       ...o.saved.map((s, i) => ({
         label: s.name,
@@ -213,7 +245,11 @@ function form(def, f, set, header, applyNow) {
       check: !f.period && f.match === v,
       onToggle: () => set({ match: v, period: '' }),
     }));
-  if (def.kind === 'text') return [field('a', 'text'), sep, ...radios('text'), sep, negate];
+  if (def.kind === 'text') {
+    // Exact case: letters compared as written, case and accents (S12.20.17.2).
+    const exact = { label: 'Exact case', check: f.exact, onToggle: () => set({ exact: !f.exact }) };
+    return [field('a', 'text'), sep, ...radios('text'), sep, exact, negate];
+  }
   if (def.kind === 'number' || def.kind === 'amount') {
     const kind = def.kind === 'amount' ? 'money' : 'quantity';
     return [

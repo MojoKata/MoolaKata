@@ -2,6 +2,8 @@
 kind, tax tag and receipts' keeping, who deletes one, what counts as in use, and the Activity
 every change leaves for every user (S7.2.3, S10.8)."""
 
+import json
+
 import pytest
 from conftest import NUDGES, make_user, sign_in
 from edits import change, make, remove, saved
@@ -885,7 +887,9 @@ def test_a_transaction_counts_once_whatever_its_parts(people):
     u = uses(jane, pets["id"])
     assert (u["transactions"], u["seen"]) == (2, 2)
     # As the Transactions page filtered to it counts them.
-    listed = jane.get("/ui/api/transactions", params={"category": pets["id"]}).json()
+    listed = jane.get(
+        "/ui/api/transactions", params={"filter": json.dumps({"category": {"$in": [pets["id"]]}})}
+    ).json()
     assert listed["total"] == 2
 
 

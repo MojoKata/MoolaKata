@@ -1,7 +1,7 @@
 // Transactions (requirements S12.2.3): the Transactions tab, every account's transactions
-// together, filtered by account, category, date, amount, payee and tag, with bulk categorise and
-// Import; and the Rules tab (S12.2.3.2), each at its own address.
-import { useEffect, useState } from 'preact/hooks';
+// together, searched by payee or memo and filtered by the grid's columns, with bulk categorise
+// and Import; and the Rules tab (S12.2.3.2), each at its own address.
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { canAdd } from '../app/draft.js';
@@ -12,16 +12,15 @@ import { Empty, Tabs } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
 import { ReloadTool } from '../kit/grid/reload.js';
-import { TxActions, TxGrid, useCategories, useTxResult } from '../components/txtable.js';
+import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
+import { startFilters } from '../kit/grid/filtering.js';
 import { ImportDialog } from './import.js';
 import { RulesTab } from '../components/rules.js';
 import { TransactionDialog } from './transaction-dialog.js';
-import { Field, TypedInput } from '../kit/fields.js';
-import { check, KINDS } from '../kit/kinds.js';
-import { Dec } from '../kit/dec.js';
 import { Action, StatePill } from '../kit/state.js';
 
-const EMPTY = { account: '', category: '', from: '', to: '', min: '', max: '', payee: '', tag: '' };
+/** The Category column filtered to no value: the transactions still needing one (S7.3.1). */
+const NEEDING = JSON.stringify({ category: { $eq: null } });
 
 const TABS = /** @type {[string, string, string][]} */ ([
   ['list', 'Transactions', '/ui/transactions'],
@@ -45,22 +44,22 @@ export default function Transactions({ tab, id }) {
 function TransactionList() {
   useGuide('transactions');
   const { query } = useLocation();
-  const [f, setF] = useState({ ...EMPTY, category: query.category || '' });
-  const [typing, setTyping] = useState(f.payee);
-  const cats = useCategories();
+  // A link to a category's transactions, or to those still needing one, opens the list with its
+  // Category column filtered to it, and no other filter (S12.2.3); the address stays as the
+  // link had it.
+  useState(() => {
+    if (!query.category) return;
+    startFilters('transactions', {
+      category: { kind: 'choice', vals: query.category === 'none' ? [] : [query.category] },
+    });
+  });
+  const [payee, setPayee] = useState('');
+  const [typing, setTyping] = useState('');
   const accounts = useList('/accounts', {}, ['share']);
-  const filters = {
-    account: f.account ? [f.account] : undefined,
-    category: f.category || undefined,
-    from: f.from || undefined,
-    to: f.to || undefined,
-    min: f.min || undefined,
-    max: f.max || undefined,
-    payee: f.payee || undefined,
-    tag: f.tag || undefined,
-  };
-  // One result of these filters, in the grid (S12.20.1.1): another filter is another result.
-  const result = useTxResult(filters, 'transactions');
+  const given = useMemo(() => ({ payee: payee || undefined }), [payee]);
+  // One result of the search and the column filters, in the grid (S12.20.1.1): another filter
+  // is another result.
+  const result = useTxResult(given, 'transactions');
   const [, redraw] = useState(0);
   useEffect(() => result.source.listen(() => redraw((n) => n + 1)), [result.source]);
   const all = /** @type {any[]} */ (accounts.data) || [];
@@ -69,50 +68,19 @@ function TransactionList() {
     : 'No account here takes transactions from you';
 
   useEffect(() => {
-    const t = setTimeout(() => set('payee')(typing), 300);
+    const t = setTimeout(() => setPayee(typing.trim()), 300);
     return () => clearTimeout(t);
   }, [typing]);
-  const set = (/** @type {string} */ k) => (/** @type {string} */ v) => setF({ ...f, [k]: v });
-  // The amount's bounds as typed: taken when left or at Enter, once they pass (S12.18.4); At
-  // most under At least is marked, and the list stays as it was.
-  const [bounds, setBounds] = useState({ min: f.min, max: f.max });
-  const [cross, setCross] = useState(/** @type {string | null} */ (null));
-  // Clearing the filters draws their inputs afresh, their marks gone with what they held.
-  const [cleared, setCleared] = useState(0);
-  const typeBound = (/** @type {'min' | 'max'} */ k) => (/** @type {string} */ v) => {
-    setBounds((b) => ({ ...b, [k]: v }));
-    setCross(null);
-  };
-  const takeBounds = () => {
-    const passes = (/** @type {string} */ v) => !check(KINDS.money, { min: 0 }, v);
-    const lo = passes(bounds.min) ? bounds.min.trim() : f.min;
-    const hi = passes(bounds.max) ? bounds.max.trim() : f.max;
-    if (lo && hi && Dec.parse(hi).lt(Dec.parse(lo))) return setCross('Below At least.');
-    if (lo !== f.min || hi !== f.max) {
-      setF({ ...f, min: lo, max: hi });
-    }
-  };
   // What the person did themself (an import, a transaction added): a fresh result.
   const fresh = () => result.reload();
-  const field = (/** @type {string} */ id) => ({ id: 'f-' + id });
+  const needing = result.filters.filter === NEEDING;
   return html`
     <div class="toolbar">
       <label class="sr-only" for="f-search">Search payee or memo</label>
-      <input class="in" ...${field('search')} style=${{
+      <input class="in" id="f-search" style=${{
         maxWidth: '240px',
       }} placeholder="Search payee or memo…"
         value=${typing} onInput=${(/** @type {any} */ e) => setTyping(e.currentTarget.value)} />
-      <label class="sr-only" for="f-account">Account</label>
-      <select class="in" ...${field('account')} style=${{ width: '170px' }} value=${f.account}
-        onChange=${(/** @type {any} */ e) => set('account')(e.currentTarget.value)}>
-        <option value="">All accounts</option>${all.map((a) =>
-          html`<option value=${a.id}>${a.name}</option>`
-        )}</select>
-      <label class="sr-only" for="f-category">Category</label>
-      <select class="in" ...${field('category')} style=${{ width: '190px' }} value=${f.category}
-        onChange=${(/** @type {any} */ e) => set('category')(e.currentTarget.value)}>
-        <option value="">All categories</option><option value="none">Uncategorised</option>
-        ${cats.list.map((c) => html`<option value=${c.id}>${c.path}</option>`)}</select>
       <span class="spacer"></span>
       <${Action} why=${addWhy}
         onClick=${() =>
@@ -125,39 +93,8 @@ function TransactionList() {
             v && fresh()
           )}><${Icon} name="plus" /> Add</button>
     </div>
-    <details class="mt" style=${{ marginBottom: '12px' }}>
-      <summary class="small">More filters</summary>
-      <div class="row mt" key=${cleared}>
-        <${Field} label="From" id="from">
-          <${TypedInput} kind="date" value=${f.from}
-            onInput=${set('from')} />
-          </${Field}>
-          <${Field} label="To" id="to">
-            <${TypedInput} kind="date" value=${f.to}
-              onInput=${set('to')} />
-            </${Field}>
-            <${Field} label="At least" id="min">
-              <${TypedInput} kind="money" min=${0}
-                value=${bounds.min} placeholder="any" onInput=${typeBound('min')}
-                onCommit=${takeBounds} />
-              </${Field}>
-              <${Field} label="At most" id="max"><${TypedInput} kind="money" min=${0}
-          value=${bounds.max} placeholder="any" mark=${cross} onInput=${typeBound('max')}
-          onCommit=${takeBounds} /></${Field}>
-        <div class="field"><label for="f-tag">Tag</label><input class="in" id="f-tag" value=${f.tag}
-          onInput=${(/** @type {any} */ e) =>
-            set('tag')(e.currentTarget.value.trim().toLowerCase())} /></div>
-      </div>
-      <button type="button" class="btn sm" onClick=${() => {
-        setF(EMPTY);
-        setBounds({ min: '', max: '' });
-        setCross(null);
-        setCleared((n) => n + 1);
-        setTyping('');
-      }}>Clear the Filters</button>
-    </details>
     <div class="toolbar">
-      ${f.category === 'none' && result.source.count
+      ${needing && result.source.count
         ? html`
           <${StatePill} tone="warn"
             why="Tick rows to categorise them together.">${result

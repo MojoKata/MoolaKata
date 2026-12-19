@@ -310,14 +310,33 @@
          result's `cursorToken` and answers `{outOfDate}`: whether rows its query keeps arrived
          since. A screen asks it when the live stream (S12.6) says the list's data changed.
       3. **Column filters.** A list read a block at a time takes its grid's column filters
-         (S12.20.17) as `?filter=`, a JSON array of conditions, each `{field, match, values,
-         negate, eitherSign}`: the field one the list declares as it declares those it sorts
-         by, `match` its kind's (`contains`, `equals`, `startsWith`, `endsWith`; `atLeast`,
-         `atMost`, `between`; `on`, `onOrAfter`, `onOrBefore`, a period such as `last30Days`;
-         `any`, `all` for choices), `values` what was given (none for no value). Every
-         condition, and every named filter beside them, must hold. A field it doesn't declare,
-         or a match its kind doesn't have, is refused (400 `filter-invalid`). The same
-         conditions are the cursor's and the `…/newer` check's.
+         (S12.20.17) as `?filter=`, a query document in JSON, a strict subset of MongoDB's:
+         `{"payee": {"$contains": "whole"}, "amount": {"$gte": 10, "$lte": 50}}`.
+         1. **Fields.** A key names a field the list declares as it declares those it sorts
+            by; `{"field": value}` is `{"field": {"$eq": value}}`, and several keys must all
+            hold. A date of a moment (Activity's When) is the day it falls on in the person's
+            time zone; a field may be one worked out as it is read (Activity's Action), each
+            list saying what of it a text operator matches.
+         2. **Operators.** `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in` and `$nin`; `$all`
+            for a field of several values (tags), every one there; `$contains`, `$startsWith`
+            and `$endsWith` for text; `$period` for a date, one of the periods (`today`,
+            `last7Days`, `last30Days`, `thisMonth`, `lastMonth`, `thisYear`, `lastYear`) on the
+            person's today in their time zone (S14.9.2); `$not` around a field's operators. Text
+            compares with case and accents ignored unless `"$exactCase": true` sits beside the
+            operator. `null` is no value: `{"$eq": null}` keeps the rows with none, and
+            `$in` may hold it (a nullable boolean not set). A choice of a category holds the
+            rows of its subcategories too.
+         3. **Logic.** `$and`, `$or` and `$nor`, each a list of documents, nested at most four
+            deep. A row with no value fails every operator but `$eq: null` and those it is
+            negated by (`$not`, `$ne`, `$nin`, `$nor`).
+         4. **Refused** (400 `filter-invalid`): a field the list doesn't declare, an operator
+            not above or not of its field's kind, a value not of the field's kind, a document
+            nested deeper, and anything else MongoDB has (`$regex`, `$where`, `$expr`).
+         5. **The grid's.** A column's filter is one field's operators; Negate wraps them in
+            `$not`; an amount's Either sign is an `$or` of the two ranges (`$nor` negated); the
+            column filters in force are one document, several under `$and`. Every filter must
+            hold with the list's search and its named filters beside it. The same document is
+            the cursor's and the `…/newer` check's.
    6. **Versions**: each record has a `version` that goes up with every save of what a person
       edits. A field only the server writes counts its changes elsewhere, and one nothing
       watches counts none, so a change is checked only against the counter governing what it

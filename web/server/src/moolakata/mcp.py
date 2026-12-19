@@ -13,6 +13,7 @@ HTTP, for an AI assistant holding one of a user's access tokens.
 """
 
 import datetime as dt
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -119,6 +120,13 @@ def _holdings(srv, w, args):
     return _dump(accounts.account_holdings(args["account_id"], _req(srv), w.caller))
 
 
+def _dates(start: str | None, end: str | None) -> str | None:
+    """From and to as the list's date filter (S13.8.5.3); each a day, or refused."""
+    bounds = {"$gte": _date(start), "$lte": _date(end)}
+    kept = {k: v.isoformat() for k, v in bounds.items() if v is not None}
+    return json.dumps({"date": kept}) if kept else None
+
+
 @tool(
     "list_transactions",
     "Transactions, newest first, in one account or all of them, between two dates, optionally "
@@ -148,13 +156,8 @@ def _transactions(srv, w, args):
         Paging(offset=0, limit=int(args.get("limit") or 100)),
         f=transactions.TxnFilters(
             account=wanted,
-            category=None,
-            start=_date(args.get("from")),
-            end=_date(args.get("to")),
-            min_amount=None,
-            max_amount=None,
             payee=args.get("payee"),
-            tag=None,
+            filter=_dates(args.get("from"), args.get("to")),
         ),
         sort="-date",
     )

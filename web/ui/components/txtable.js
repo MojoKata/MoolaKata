@@ -21,6 +21,7 @@ import { Field, Select } from '../kit/fields.js';
 import { Action, StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { readKept } from '../kit/grid/kept.js';
+import { keptQuery } from '../kit/grid/filtering.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
 import { TransactionDialog, Txn } from '../screens/transaction-dialog.js';
 
@@ -32,6 +33,20 @@ const payeeOf = (t) => symbol(t.payee || (t.symbol ? `${t.kind} ${t.symbol}` : t
 /** The list's own order, newest first: what Reset › Sorting returns to (S12.20.4). */
 const TX_SORT = [{ id: 'date', desc: true }];
 
+/**
+ * The columns the list is filtered by, by the server (S12.2.3, S13.8.5.3); their choices are
+ * the grid's.
+ * @type {Record<string, import('../kit/grid/filtering.js').FilterDef>}
+ */
+const TX_FILTERS = {
+  date: { kind: 'date' },
+  payee: { kind: 'text' },
+  category: { kind: 'choice' },
+  account: { kind: 'choice' },
+  tags: { kind: 'tags' },
+  amount: { kind: 'amount' },
+};
+
 /** The list's order as the server takes it (`-date`, `amount`, …). @param {any[]} sort */
 const sortParam = (sort) => (sort[0] ? `${sort[0].desc ? '-' : ''}${sort[0].id}` : '-date');
 
@@ -40,13 +55,16 @@ const sortParam = (sort) => (sort[0] ? `${sort[0].desc ? '-' : ''}${sort[0].id}`
  * cursor its first block gave; its order; the rows ticked; and whether it is out of date, asked
  * of the server when the live stream says transactions changed (S12.6). Another filter or order
  * is another result, its ticks cleared.
- * Its order starts as its grid last kept it, by the grid's name, so the first result is already
- * in it (S12.20.4).
- * @param {{ [k: string]: any }} filters @param {string} name the grid's
+ * Its order and its column filters start as its grid last kept them, by the grid's name, so the
+ * first result is already of them (S12.20.4, S12.20.17.8).
+ * @param {{ [k: string]: any }} given the list's own: its accounts, its search
+ * @param {string} name the grid's
  */
-export function useTxResult(filters, name) {
+export function useTxResult(given, name) {
   const [sort, setSort] = useState(() => /** @type {any[]} */ (readKept(name).sort ?? TX_SORT));
+  const [filter, setFilter] = useState(() => keptQuery(name, TX_FILTERS));
   const [selection, setSelection] = useState(NONE);
+  const filters = useMemo(() => ({ ...given, filter }), [given, filter]);
   const { source, key, reload } = useResult(
     '/transactions',
     { ...filters, sort: sortParam(sort) },
@@ -55,6 +73,8 @@ export function useTxResult(filters, name) {
   useEffect(() => setSelection(NONE), [key]);
   return {
     filters,
+    /** The grid's column filters, as the server takes them. @param {object | null} q */
+    setQuery: (q) => setFilter(q ? JSON.stringify(q) : undefined),
     source,
     sort,
     setSort,
@@ -171,9 +191,12 @@ export function TxGrid(
 ) {
   const cats = useCategories();
   const options = categoryOptions(cats.list);
+  const tagList = useList('/tags');
   // A category changed in its cell is the draft's (S12.20.13): shown at once, saved with the
-  // others by Save, refused at its cell; the result itself is the server's as read.
-  const f = useDraft(() => {}, [result.source]);
+  // others by Save, refused at its cell; the result itself is the server's as read. The draft
+  // lives as long as the grid: another result (a filter, an order) keeps the changes not yet
+  // saved and the grid as it is, its menu open on it.
+  const f = useDraft(() => {}, []);
   const draft = f.draft;
   const typed = useRef(/** @type {Map<string, string>} */ (new Map()));
   const [, retype] = useState(0);
@@ -203,6 +226,7 @@ export function TxGrid(
       header: 'Date',
       width: 104,
       sortable: true,
+      filter: TX_FILTERS.date,
       cell: (/** @type {any} */ t) => html`<span class="dim">${date(t.date)}</span>`,
     },
     {
@@ -211,6 +235,7 @@ export function TxGrid(
       width: 160,
       grow: true,
       sortable: true,
+      filter: TX_FILTERS.payee,
       cell: (/** @type {any} */ t) =>
         html`
           <div>${payeeOf(t)}</div>${t.symbol && t.quantity
@@ -228,10 +253,6 @@ export function TxGrid(
             ? html`<div class="small dim"><${Icon} name="tx" /> reinvested</div>`
             : t.kind === 'reinvest' && !t.imported
             ? html`<div class="small dim"><${Icon} name="tx" /> income reinvested</div>`
-            : null}${t.tags.length
-            ? html`<div class="small">${
-              t.tags.map((/** @type {string} */ g) => html`<span class="pill">${g}</span>${' '}`)
-            }</div>`
             : null}${t.amountWas
             ? html`
               <div class="small">
@@ -270,6 +291,19 @@ export function TxGrid(
       id: 'category',
       header: 'Category',
       width: 160,
+      // Each category with its subcategories under it (S12.20.17.5).
+      filter: {
+        ...TX_FILTERS.category,
+        choices: () =>
+          cats.list.filter((c) => !c.parentId).map((c) => ({
+            value: c.id,
+            label: c.name,
+            children: cats.list.filter((k) => k.parentId === c.id).map((k) => ({
+              value: k.id,
+              label: k.name,
+            })),
+          })),
+      },
       cell: (/** @type {any} */ t) => {
         if (t.splits.length) return html`<span class="pill">Split ${t.splits.length} ways</span>`;
         if (t.transferId || t.symbol) return html`<span class="dim small">—</span>`;
@@ -318,9 +352,26 @@ export function TxGrid(
         id: 'account',
         header: 'Account',
         width: 130,
+        filter: {
+          ...TX_FILTERS.account,
+          choices: () => accounts.map((/** @type {any} */ a) => ({ value: a.id, label: a.name })),
+        },
         cell: (/** @type {any} */ t) => html`<span class="small dim">${t.accountName}</span>`,
       }]
       : []),
+    {
+      id: 'tags',
+      header: 'Tags',
+      width: 140,
+      // The reader's own tags (S10.4), each a pill.
+      filter: {
+        ...TX_FILTERS.tags,
+        choices: () =>
+          (/** @type {any[]} */ (tagList.data) || []).map((g) => ({ value: g.id, label: g.name })),
+      },
+      cell: (/** @type {any} */ t) =>
+        t.tags.map((/** @type {string} */ g) => html`<span class="pill">${g}</span>${' '}`),
+    },
     {
       id: 'receipt',
       header: 'Receipt',
@@ -349,6 +400,7 @@ export function TxGrid(
       width: 112,
       num: true,
       sortable: true,
+      filter: TX_FILTERS.amount,
       cell: (/** @type {any} */ t) =>
         html`
           <${Amt} v=${t.amount} signed />${t.reconciled
@@ -378,7 +430,7 @@ export function TxGrid(
         }];
       },
     },
-  ], [cats, draft, showAccount, budgets.data, accounts]);
+  ], [cats, draft, showAccount, budgets.data, accounts, tagList.data]);
 
   return html`
     <${DraftForm} f=${f} where=${label ?? 'Transactions'} what="These transactions"
@@ -389,6 +441,7 @@ export function TxGrid(
           rowKey=${(/** @type {any} */ t) => t.id} sort=${result.sort} onSort=${result.setSort}
           selection=${result.selection} onSelect=${result.setSelection}
           name=${name} start=${{ sort: TX_SORT, layout: { pinned: { end: ['actions'] } } }}
+          onFilters=${result.setQuery}
           empty=${empty ?? 'No transactions match'} />
       </div>
       </${DraftForm}>

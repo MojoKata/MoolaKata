@@ -264,7 +264,8 @@ def test_the_column_menu_hides_shows_pins_and_moves(page, kit):
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
-    page.get_by_role("menuitem", name="Pin to end").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Move").hover()
+    page.get_by_role("menu", name="Move").get_by_role("menuitem", name="Pin right").click()
     assert headers(page, "held")[-1] == "Quantity"
     expect(grid(page, "held").locator(".grid-hcell.pin-end")).to_have_text("Quantity⋮")
     # Ctrl+Shift+arrows move a column among its siblings, from its header.
@@ -1099,7 +1100,7 @@ def test_a_header_a_groups_header_and_the_frozen_rows_tools_are_reached_too(page
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("menuitem", name="Pin to start")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Move")).to_be_visible()
     page.keyboard.press("Escape")
     expect(head.get_by_role("button", name="Menu of Payee")).to_be_focused()
     # A group's header: its one cell's tools, left and right going no further.
@@ -1455,10 +1456,24 @@ def test_a_columns_menu_reads_in_sentence_case_its_grids_items_last(page, kit):
     cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
     menu = page.get_by_role("menu").first
     items = [t.strip().rstrip("›").strip() for t in menu.locator(":scope > *").all_inner_texts()]
-    assert items == ["Sort ascending", "Sort descending", "Pin to start", "Pin to end",
-                     "Move left", "Move right", "Filter", "Filters", "", "Reset",
-                     "Columns"]  # fmt: skip
-    expect(menu.get_by_role("separator")).to_have_count(1)
+    assert items == ["Sort ascending", "Sort descending", "Move", "", "Filter", "Filters", "",
+                     "Reset", "Columns"]  # fmt: skip
+    expect(menu.get_by_role("separator")).to_have_count(2)
+    # Each item's icon in the slot Filter's box takes, so the words line up.
+    for name in ("Sort ascending", "Sort descending", "Move", "Filters", "Reset", "Columns"):
+        expect(menu.get_by_role("menuitem", name=name).locator(".menu-icon")).to_have_count(1)
+    expect(menu.get_by_role("menuitemcheckbox", name="Filter").locator(".menu-box")).to_have_count(
+        1
+    )
+    # Move: moving and pinning, each shown off with why where it can't be done.
+    menu.get_by_role("menuitem", name="Move").hover()
+    move = page.get_by_role("menu", name="Move")
+    names = [t.strip() for t in move.locator(":scope > *").all_inner_texts()]
+    assert names == ["Move left", "Move right", "", "Pin left", "Pin right", "Unpin"], names
+    expect(move.get_by_role("menuitem", name="Unpin")).to_have_attribute("aria-disabled", "true")
+    expect(move.get_by_role("menuitem", name="Unpin")).to_have_attribute("data-tip", "Not pinned")
+    expect(move.locator(".menu-icon")).to_have_count(5)
+    expect(menu.get_by_role("menuitem", name="Move")).to_have_attribute("aria-haspopup", "menu")
     for name in ("Reset", "Columns"):
         item = menu.get_by_role("menuitem", name=name)
         expect(item).to_have_attribute("aria-haspopup", "menu")

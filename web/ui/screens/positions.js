@@ -147,11 +147,41 @@ const kept = (name, pin) => ({ name, start: { layout: { pinned: { start: [pin] }
 /** A lot moved in, its day bought missing (S3.1). */
 const MOVED_IN = html`${' '}<span class="small dim">moved in</span>`;
 
+/** A position's term, as its Term column's filter checks it (S12.20.17.5). */
+const TERMS = Object.entries(TERM).map(([value, label]) => ({ value, label }));
+
+/** A lot's term: unknown where when it was bought is missing. @param {any} l */
+const lotTerm = (l) => (l.longTerm == null ? 'unknown' : l.longTerm ? 'long' : 'short');
+const LOT_TERMS = [
+  { value: 'long', label: 'Long' },
+  { value: 'short', label: 'Short' },
+  { value: 'unknown', label: 'Term unknown' },
+];
+
+const SIDES = [{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }];
+
+/** The values a column holds in the rows, each once, in order. @param {any[]} rows @param {(r: any) => any} get */
+const valuesOf = (rows, get) =>
+  [...new Set(rows.map(get).filter((v) => v != null && v !== ''))].sort().map((v) => ({
+    value: String(v),
+    label: String(v),
+  }));
+
+/** The accounts the rows are of, by name. @param {any[]} rows */
+const accountsOf = (rows) => {
+  const by = new Map(rows.map((r) => [r.accountId, r.accountName ?? '']));
+  return [...by].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({
+    value,
+    label,
+  }));
+};
+
 /** An open position's lots, read (S3.1): a grid of their own in the row's body. */
 const POSITION_LOTS = [
   {
     id: 'acquired',
     header: 'Acquired',
+    filter: { kind: 'date', value: (/** @type {any} */ l) => l.acquiredOn },
     width: 220,
     cell: (/** @type {any} */ l) =>
       html`${date(l.acquiredOn)}${l.longTerm == null ? MOVED_IN : null}${
@@ -163,6 +193,7 @@ const POSITION_LOTS = [
   {
     id: 'quantity',
     header: 'Quantity',
+    filter: { kind: 'number', value: (/** @type {any} */ l) => l.quantity },
     width: 120,
     num: true,
     cell: (/** @type {any} */ l) => quantity(l.quantity),
@@ -170,6 +201,10 @@ const POSITION_LOTS = [
   {
     id: 'held',
     header: 'Held',
+    filter: {
+      kind: 'number',
+      value: (/** @type {any} */ l) => (l.longTerm == null ? null : l.days),
+    },
     width: 110,
     num: true,
     cell: (/** @type {any} */ l) =>
@@ -178,6 +213,7 @@ const POSITION_LOTS = [
   {
     id: 'term',
     header: 'Term',
+    filter: { kind: 'choice', value: lotTerm, choices: () => LOT_TERMS },
     width: 140,
     cell: (/** @type {any} */ l) =>
       l.longTerm == null
@@ -192,6 +228,7 @@ const POSITION_LOTS = [
   {
     id: 'basis',
     header: 'Cost Basis',
+    filter: { kind: 'amount', value: (/** @type {any} */ l) => l.basis },
     width: 140,
     num: true,
     cell: (/** @type {any} */ l) =>
@@ -218,6 +255,7 @@ export function Open({ rows, reload, compact = false }) {
     {
       id: 'instrument',
       header: 'Instrument',
+      filter: { kind: 'text', value: (/** @type {any} */ r) => r.symbol },
       width: 230,
       grow: true,
       cell: (/** @type {any} */ r) =>
@@ -250,13 +288,25 @@ export function Open({ rows, reload, compact = false }) {
     ...(compact ? [] : [{
       id: 'account',
       header: 'Account',
+      filter: {
+        kind: 'choice',
+        value: (/** @type {any} */ r) => r.accountId,
+        choices: () => accountsOf(rows),
+      },
       width: 160,
       cell: (/** @type {any} */ r) => html`<span class="small dim">${r.accountName}</span>`,
     }]),
-    { id: 'side', header: 'Side', width: 80, cell: (/** @type {any} */ r) => sidePill(r.side) },
+    {
+      id: 'side',
+      header: 'Side',
+      width: 80,
+      filter: { kind: 'choice', value: (/** @type {any} */ r) => r.side, choices: () => SIDES },
+      cell: (/** @type {any} */ r) => sidePill(r.side),
+    },
     {
       id: 'quantity',
       header: 'Quantity',
+      filter: { kind: 'number', value: (/** @type {any} */ r) => r.quantity },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -265,6 +315,7 @@ export function Open({ rows, reload, compact = false }) {
     {
       id: 'cost',
       header: 'Cost',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.cost },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -276,6 +327,7 @@ export function Open({ rows, reload, compact = false }) {
     {
       id: 'value',
       header: 'Market Value',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.value },
       width: 140,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -292,6 +344,7 @@ export function Open({ rows, reload, compact = false }) {
     {
       id: 'unrealized',
       header: 'Unrealized',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.unrealized },
       width: 130,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -305,6 +358,7 @@ export function Open({ rows, reload, compact = false }) {
     {
       id: 'term',
       header: 'Term',
+      filter: { kind: 'choice', value: (/** @type {any} */ r) => r.term, choices: () => TERMS },
       width: 150,
       cell: (/** @type {any} */ r) =>
         html`<span class="small">${TERM[r.term]}</span><div class="small dim">${r.days} days</div>`,
@@ -361,12 +415,12 @@ export function Open({ rows, reload, compact = false }) {
  * @param {{ rows: any[], compact?: boolean }} p
  */
 export function Closed({ rows, compact = false }) {
-  const total = Dec.sum(rows.map((r) => dec(r.realized)));
   const source = useMemo(() => heldRows(rows), [rows]);
   const columns = [
     {
       id: 'instrument',
       header: 'Instrument',
+      filter: { kind: 'text', value: (/** @type {any} */ r) => r.symbol },
       width: 200,
       grow: true,
       cell: (/** @type {any} */ r) =>
@@ -377,12 +431,18 @@ export function Closed({ rows, compact = false }) {
     ...(compact ? [] : [{
       id: 'account',
       header: 'Account',
+      filter: {
+        kind: 'choice',
+        value: (/** @type {any} */ r) => r.accountId,
+        choices: () => accountsOf(rows),
+      },
       width: 160,
       cell: (/** @type {any} */ r) => html`<span class="small dim">${r.accountName ?? ''}</span>`,
     }]),
     {
       id: 'opened',
       header: 'Opened',
+      filter: { kind: 'date', value: (/** @type {any} */ r) => r.opened },
       width: 110,
       cell: (
         /** @type {any} */ r,
@@ -391,6 +451,7 @@ export function Closed({ rows, compact = false }) {
     {
       id: 'closed',
       header: 'Closed',
+      filter: { kind: 'date', value: (/** @type {any} */ r) => r.closed },
       width: 110,
       cell: (
         /** @type {any} */ r,
@@ -399,12 +460,18 @@ export function Closed({ rows, compact = false }) {
     {
       id: 'how',
       header: 'How',
+      filter: {
+        kind: 'choice',
+        value: (/** @type {any} */ r) => r.how,
+        choices: () => valuesOf(rows, (r) => r.how),
+      },
       width: 150,
       cell: (/** @type {any} */ r) => html`<span class="small">${r.how ?? ''}</span>`,
     },
     {
       id: 'proceeds',
       header: 'Proceeds',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.proceeds },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) => (r.foot ? '' : html`<${Amt} v=${r.proceeds} />`),
@@ -412,6 +479,7 @@ export function Closed({ rows, compact = false }) {
     {
       id: 'cost',
       header: 'Cost',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.cost },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -423,6 +491,7 @@ export function Closed({ rows, compact = false }) {
     {
       id: 'realized',
       header: 'Realized',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.realized },
       width: 140,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -439,6 +508,7 @@ export function Closed({ rows, compact = false }) {
     {
       id: 'term',
       header: 'Term',
+      filter: { kind: 'choice', value: (/** @type {any} */ r) => r.term, choices: () => TERMS },
       width: 140,
       cell: (/** @type {any} */ r) =>
         html`<span class="small">${r.foot ? '' : TERM[r.term]}</span>`,
@@ -450,7 +520,13 @@ export function Closed({ rows, compact = false }) {
         rowKey=${(/** @type {any} */ r) =>
           `${r.accountId}:${r.instrumentId}:${r.closed}:${r.quantity}`}
         height=${compact ? 'flow' : undefined} readonly=${true}
-        foot=${rows.length ? [{ foot: 'Realized, all shown', realized: String(total) }] : []}
+        foot=${(/** @type {any[]} */ shown) =>
+          shown.length
+            ? [{
+              foot: 'Realized, all shown',
+              realized: String(Dec.sum(shown.map((r) => dec(r.realized)))),
+            }]
+            : []}
         ...${kept(compact ? 'account-positions-closed' : 'positions-closed', 'instrument')}
         empty="Nothing closed yet" />
     </div>
@@ -467,6 +543,7 @@ function Trades() {
     {
       id: 'contract',
       header: 'Contract',
+      filter: { kind: 'text', value: (/** @type {any} */ r) => r.symbol },
       width: 240,
       grow: true,
       cell: (/** @type {any} */ r) =>
@@ -483,18 +560,25 @@ function Trades() {
     {
       id: 'account',
       header: 'Account',
+      filter: {
+        kind: 'choice',
+        value: (/** @type {any} */ r) => r.accountId,
+        choices: () => accountsOf(rows || []),
+      },
       width: 160,
       cell: (/** @type {any} */ r) => html`<span class="small dim">${r.accountName}</span>`,
     },
     {
       id: 'opened',
       header: 'Opened',
+      filter: { kind: 'date', value: (/** @type {any} */ r) => r.opened },
       width: 110,
       cell: (/** @type {any} */ r) => html`<span class="small dim">${date(r.opened)}</span>`,
     },
     {
       id: 'closed',
       header: 'Closed',
+      filter: { kind: 'date', value: (/** @type {any} */ r) => r.closed },
       width: 150,
       cell: (/** @type {any} */ r) =>
         r.closed
@@ -504,6 +588,7 @@ function Trades() {
     {
       id: 'in',
       header: 'Premium In',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.premiumIn },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) => html`<${Amt} v=${r.premiumIn} />`,
@@ -511,6 +596,7 @@ function Trades() {
     {
       id: 'out',
       header: 'Premium Out',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.premiumOut },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) => html`<${Amt} v=${r.premiumOut} />`,
@@ -518,6 +604,7 @@ function Trades() {
     {
       id: 'pl',
       header: 'P/L',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.pl },
       width: 120,
       num: true,
       cell: (/** @type {any} */ r) =>
@@ -528,6 +615,7 @@ function Trades() {
     {
       id: 'capital',
       header: 'Capital Required',
+      filter: { kind: 'amount', value: (/** @type {any} */ r) => r.capitalRequired },
       width: 140,
       num: true,
       help: 'capital-required',
@@ -537,6 +625,7 @@ function Trades() {
     {
       id: 'return',
       header: 'Return on It',
+      filter: { kind: 'number', value: (/** @type {any} */ r) => r.returnPct },
       width: 120,
       help: 'capital-required',
       num: true,

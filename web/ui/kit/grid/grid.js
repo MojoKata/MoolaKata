@@ -38,7 +38,7 @@ import { arrange } from './arrange.js';
 import { withTools } from './tools.js';
 import { columnMenu, Header, siblings } from './header.js';
 import { useKept } from './kept.js';
-import { conditions, filterItems, inForce, keeps, said } from './filtering.js';
+import { filterItems, inForce, keeps, queryOf, said } from './filtering.js';
 import { words } from './filter.js';
 import { heldRows as wholeRows } from './source.js';
 import { useFormats } from '../formats.js';
@@ -150,11 +150,12 @@ function owned(given, set, start) {
  *   selection?: import('./selection.js').Selection,
  *   onSelect?: (s: import('./selection.js').Selection) => void,
  *   cells?: any[], onCells?: (c: any[]) => void, onMoveRow?: (from: number, to: number) => void,
- *   top?: R[], foot?: R[], empty?: any, readonly?: boolean, rowHeight?: number,
+ *   top?: R[], foot?: R[] | ((shown: R[]) => R[]), empty?: any, readonly?: boolean,
+ *   rowHeight?: number,
  *   group?: (g: import('./source.js').Group) => any,
  *   groupTools?: (g: import('./source.js').Group) => Tool[],
  *   height?: string, rowClass?: (row: R) => string | undefined,
- *   onFilters?: (conditions: any[]) => void }} p
+ *   onFilters?: (query: Record<string, any> | null) => void }} p
  */
 export function Grid(p) {
   const { columns, rowKey, body } = p;
@@ -264,7 +265,7 @@ export function Grid(p) {
       return;
     }
     told.current = filterKey;
-    p.onFilters?.(conditions(byId, on));
+    p.onFilters?.(queryOf(byId, on));
   }, [filterKey, remote]);
   const defs = useMemo(() => {
     /** @param {Column<R>} c @returns {any} */
@@ -889,7 +890,9 @@ export function Grid(p) {
   };
 
   const headRows = table.getHeaderGroups().length;
-  const topRows = p.top ?? [], footRows = p.foot ?? [];
+  // A foot may be of the rows shown, a total of those a filter keeps (S12.20.17).
+  const topRows = p.top ?? [];
+  const footRows = typeof p.foot === 'function' ? p.foot(source.rows ?? []) : p.foot ?? [];
   const isGroupRow = (/** @type {number} */ r) => isData(r) && !!source.isGroup?.(r);
   /**
    * The tools of a place, laid out: a column's header (the column menu's ⋮ among them), a

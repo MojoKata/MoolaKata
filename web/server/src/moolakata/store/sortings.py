@@ -4,6 +4,7 @@ one way every time, however the database happens to read them. A query names the
 by (`ordered`), and a sort of rows in Python sorts by the same (`sort_key`)."""
 
 import functools
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -114,6 +115,17 @@ def sorting_of(model, sorting: str) -> Sorting:
     if sorting not in found:
         raise KeyError(f"{_table(model).name} declares no sorting {sorting!r}: {sorted(found)}")
     return found[sorting]
+
+
+def textfold(value: str | None) -> str | None:
+    """Text as a filter compares it unless asked for exact case (S13.8.5.3): case and accents
+    ignored, `cafe` finding `Café`; the same in SQL (the `textfold` function each connection
+    has, store/db.py) as in Python."""
+    if value is None:
+        return None
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", value) if not unicodedata.combining(ch)
+    ).casefold()
 
 
 def casefold(value: str | None) -> str | None:

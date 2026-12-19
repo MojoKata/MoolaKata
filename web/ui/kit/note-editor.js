@@ -329,14 +329,18 @@ const MARK_BUTTONS = [
   },
 ];
 
-/** The block menu's kinds: its key, its words, its keys. @type {[string, string, string][]} */
+/**
+ * The block menu's kinds: its key, its words, its keys, and its icon, which lines the menu's
+ * words up (S12.1.3).
+ * @type {[string, string, string, string][]}
+ */
 const BLOCKS = [
-  ['paragraph', 'Paragraph', 'Ctrl/Cmd+Alt+0'],
-  ['h1', 'Heading 1', 'Ctrl/Cmd+Alt+1'],
-  ['h2', 'Heading 2', 'Ctrl/Cmd+Alt+2'],
-  ['h3', 'Heading 3', 'Ctrl/Cmd+Alt+3'],
-  ['pre', 'Pre-formatted', ''],
-  ['quote', 'Quote', ''],
+  ['paragraph', 'Paragraph', 'Ctrl/Cmd+Alt+0', 'paragraph'],
+  ['h1', 'Heading 1', 'Ctrl/Cmd+Alt+1', 'h1'],
+  ['h2', 'Heading 2', 'Ctrl/Cmd+Alt+2', 'h2'],
+  ['h3', 'Heading 3', 'Ctrl/Cmd+Alt+3', 'h3'],
+  ['pre', 'Pre-formatted', '', 'code'],
+  ['quote', 'Quote', '', 'quote'],
 ];
 
 /** Which block the selection is in, as the block menu names it. @param {any} state */
@@ -676,8 +680,9 @@ export function NoteEditor(
           data-tip="The kind of text" onMouseDown=${keep} onClick=${(/** @type {MouseEvent} */ e) =>
             !disabled && openMenu(
               e,
-              BLOCKS.map(([k, label]) => ({
+              BLOCKS.map(([k, label, , icon]) => ({
                 label,
+                icon,
                 on: block === k,
                 onSelect: () => run(cmd.block(k)),
               })),

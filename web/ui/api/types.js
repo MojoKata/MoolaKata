@@ -178,6 +178,14 @@
  */
 
 /**
+ * What an entry the reader sees is about: its kind and its own, as Affected names it.
+ * @typedef {Object} ActivitySubject
+ * @property {string} kind
+ * @property {string} id
+ * @property {string} name
+ */
+
+/**
  * @typedef {Object} Adjustable
  * @property {string} underlying
  * @property {string} underlyingId
@@ -2653,6 +2661,15 @@
  */
 
 /**
+ * @typedef {Object} Page_ActivitySubject_
+ * @property {Array<ActivitySubject>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
  * @typedef {Object} Page_Adjustable_
  * @property {Array<Adjustable>} items
  * @property {number} total
@@ -3675,6 +3692,7 @@
  *   | "filing-fixed"
  *   | "filing-missing"
  *   | "filing-unknown"
+ *   | "filter-invalid"
  *   | "fingerprint-invalid"
  *   | "fingerprint-mismatch"
  *   | "form-missing"
@@ -4228,6 +4246,7 @@
  *       | "filing-fixed"
  *       | "filing-missing"
  *       | "filing-unknown"
+ *       | "filter-invalid"
  *       | "fingerprint-invalid"
  *       | "fingerprint-mismatch"
  *       | "form-missing"
@@ -5991,13 +6010,8 @@
  * all.
  * @typedef {Object} TxnResult
  * @property {Array<string>} [account]
- * @property {(string | null)} [category]
- * @property {(string | null)} [from]
- * @property {(string | null)} [to]
- * @property {(string | null)} [min]
- * @property {(string | null)} [max]
  * @property {(string | null)} [payee]
- * @property {(string | null)} [tag]
+ * @property {(string | null)} [filter]
  * @property {string} cursorToken
  * @property {Array<string>} [unticked]
  */

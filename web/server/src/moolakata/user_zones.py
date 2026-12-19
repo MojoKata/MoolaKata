@@ -29,6 +29,18 @@ def zone(name: str) -> ZoneInfo:
     return ZoneInfo(timezones.zone_for(name))
 
 
+def zone_of(s: Session, user_id: str) -> ZoneInfo:
+    """The time zone the user is in now."""
+    u = s.get(User, user_id)
+    return zone(u.timeZone if u else "auto")
+
+
+def today_of(s: Session, user_id: str) -> dt.date:
+    """The user's today, in the time zone they are in now: a date filter's period is
+    reckoned from it, as their browser reckons it (S12.20.17.4)."""
+    return clock.now().astimezone(zone_of(s, user_id)).date()
+
+
 def entries(s: Session, user_id: str) -> list[UserTimeZone]:
     """The user's live entries, oldest first."""
     return list(

@@ -451,7 +451,7 @@ export default function GridPage() {
       header: 'Payee',
       width: 260,
       grow: true,
-      // Filtered by the server: the conditions it would be sent are said beside the grid.
+      // Filtered by the server: the query it would be sent is said beside the grid.
       filter: { kind: 'text' },
       cell: (/** @type {any} */ t) => t.payee,
     },
@@ -791,8 +791,8 @@ export default function GridPage() {
         ['layout, onLayout', 'Layout', "The columns' order, widths, hidden and pinned ones."],
         [
           'onFilters',
-          '(conditions) => void',
-          'Where the rows are read a block at a time: the column filters in force, for the server; the grid filters rows read whole itself.',
+          '(query) => void',
+          'Where the rows are read a block at a time: the column filters in force as a query document (null for none), for the server; the grid filters rows read whole itself.',
         ],
         [
           'name, start',
@@ -864,7 +864,7 @@ export default function GridPage() {
             <div class="grid-demo">
               <${Grid} label="Transactions" columns=${tcolumns} source=${source}
                 rowKey=${(/** @type {any} */ t) => t.id} sort=${tsort}
-                onFilters=${(/** @type {any[]} */ c) => setTline(show({ filters: c }))}
+                onFilters=${(/** @type {any} */ q) => setTline(show({ filter: q }))}
                 layout=${tlayout} onLayout=${(/** @type {any} */ l) => {
                   setTlayout(l);
                   setTline(show({ layout: l }));

@@ -1,5 +1,5 @@
-"""The Transactions screen driven in headless Chromium (requirements S12.2.3): the tag filter,
-and the list read afresh once Import or Add closes, a transaction added showing at once."""
+"""The Transactions screen driven in headless Chromium (requirements S12.2.3): the list read
+afresh once Import or Add closes, a transaction added showing at once."""
 
 import pytest
 from browser import made, press_in_dialog, signed_in, wait
@@ -8,22 +8,6 @@ from edits import make
 from moolakata.dev.waits import idle
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_transactions")]
-
-
-def test_the_tag_filter_takes_a_tag_as_typed_in_lower_case(browser, household):
-    h = household
-    page, problems = signed_in(
-        browser, h, "/ui/transactions", ":is(table tbody tr, .grid-item > .grid-row:not(.loading))"
-    )
-    page.get_by_text("More filters").click()
-    page.locator("#f-tag").fill("  NO-SUCH-TAG ")
-    wait(page, "text=No transactions match", problems)
-    assert page.locator("#f-tag").input_value() == "no-such-tag"
-    page.get_by_role("button", name="Clear the Filters").click()
-    wait(page, ":is(table tbody tr, .grid-item > .grid-row:not(.loading))", problems)
-    assert page.locator("#f-tag").input_value() == ""
-    assert problems == []
-    page.close()
 
 
 def test_import_and_add_read_the_list_afresh_once_closed(browser, household):
