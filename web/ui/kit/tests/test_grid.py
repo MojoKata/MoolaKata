@@ -10,7 +10,7 @@ import json
 import re
 
 import pytest
-from conftest import ENGINE, VIEWPORT, open_page
+from conftest import ENGINE, VIEWPORT, keep_coverage, open_page
 from playwright.sync_api import expect
 
 from moolakata.dev.waits import eventually
@@ -1572,6 +1572,7 @@ def test_a_named_grid_keeps_its_sort_and_columns_until_reset(page, kit):
     kept = page.evaluate("JSON.parse(localStorage.getItem('mk-grid-kit-held'))")
     assert kept["sort"] == [{"id": "quantity", "desc": False}], kept
     assert kept["layout"]["hidden"] == {"account": True}, kept
+    keep_coverage(page)
     page.reload()
     grid(page, "held").wait_for()
     assert "Account" not in headers(page, "held")

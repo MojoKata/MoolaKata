@@ -100,6 +100,15 @@ def _coverage(page, out: Path) -> None:
         (out / f"{uuid.uuid4()}.json").write_text(json.dumps(sc))
 
 
+def keep_coverage(page) -> None:
+    """What the page ran so far, taken now: before a reload, which takes its scripts' coverage
+    with it."""
+    out = ENGINE == "chromium" and os.environ.get("MK_JS_COVERAGE")
+    if out:
+        Path(out).mkdir(parents=True, exist_ok=True)
+        _coverage(page, Path(out))
+
+
 @pytest.fixture
 def page(chromium, kit, request):
     """A page of the kit, opened by `page.goto(kit + '#numbers')`. Any page error or console

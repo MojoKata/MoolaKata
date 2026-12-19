@@ -201,7 +201,8 @@
            each value the column can hold, not only those in the rows read, staying open as
            they are checked, with a search field at the top past eight; a divider; Negate
            (none of these). A category with subcategories is a check whose own submenu holds
-           theirs, each a check; checking it checks them all. A column of several values a row
+           theirs, each a check; checking it checks them all, and unchecking one of them
+           unchecks it. A column of several values a row
            (tags) keeps a row with any value checked, or, with **All of these** above Negate,
            only one with every one.
         6. **Yes or no**: a check for Yes and for No, in the column's own words where it has

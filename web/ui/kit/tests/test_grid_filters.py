@@ -4,7 +4,7 @@ list the server holds told its filters, and the keys through a submenu's form.""
 
 import json
 
-from conftest import open_page
+from conftest import keep_coverage, open_page
 from playwright.sync_api import expect
 from test_grid import INSTRUMENT, QUANTITY, cell, grid, report
 
@@ -112,17 +112,77 @@ def test_an_amount_takes_a_sign_and_either_sign_compares_size(page, kit):
     expect(funnel).to_have_attribute("data-tip", "Unrealized: at most -1000.00, either sign")
 
 
-def test_choices_are_checked_and_negate_keeps_the_rest(page, kit):
+def test_choices_are_checked_a_group_checks_its_own_and_negate_keeps_the_rest(page, kit):
+    """S12.20.17.5: a check a value; a group (as a category is) has its own in a submenu of its
+    own, and checking it checks them all."""
     open_page(page, kit, "grid")
     sub = filter_menu(page, "held", ACCOUNT)
     checks = sub.get_by_role("menuitemcheckbox")
-    names = checks.all_inner_texts()
-    assert names[-1] == "Negate" and len(names) == 4
-    sub.get_by_role("menuitemcheckbox", name=names[0]).click()
+    assert checks.all_inner_texts()[-1] == "Negate"
+    joint = next(n for n in checks.all_inner_texts() if n.startswith("Joint"))
+    sub.get_by_role("menuitemcheckbox", name=joint).click()
     expect(sub).to_be_visible()
-    assert set(column_texts(page, "held", ACCOUNT, 6)) == {names[0]}
+    assert set(column_texts(page, "held", ACCOUNT, 6)) == {joint}
     sub.get_by_role("menuitemcheckbox", name="Negate").click()
-    assert names[0] not in set(column_texts(page, "held", ACCOUNT, 6))
+    assert joint not in set(column_texts(page, "held", ACCOUNT, 6))
+    sub.get_by_role("menuitemcheckbox", name="Negate").click()
+    sub.get_by_role("menuitemcheckbox", name=joint).click()
+    # Schwab: its box checks it and both its accounts, shown in its own submenu.
+    schwab = sub.get_by_role("menuitemcheckbox", name="Schwab")
+    expect(schwab).to_have_attribute("aria-haspopup", "menu")
+    schwab.locator(".menu-box").click()
+    schwab.hover()
+    inner = page.get_by_role("menu", name="Schwab")
+    for c in inner.get_by_role("menuitemcheckbox").all():
+        expect(c).to_have_attribute("aria-checked", "true")
+    assert all(t.startswith("Schwab") for t in column_texts(page, "held", ACCOUNT, 6))
+    # One of its accounts unchecked in its submenu: that one goes.
+    first = inner.get_by_role("menuitemcheckbox").first
+    gone = first.inner_text()
+    first.click()
+    expect(first).to_have_attribute("aria-checked", "false")
+    assert gone not in set(column_texts(page, "held", ACCOUNT, 6))
+
+
+def test_a_date_filters_by_a_period_and_between_asks_a_second_day(page, kit):
+    """S12.20.17.4, in a grid in a row's body: a period needs no day; Between adds a second."""
+    open_page(page, kit, "grid")
+    cell(page, "held", 0, INSTRUMENT).locator(".grid-toggle").click()
+    lots = grid(page, "held").get_by_role("grid", name="Lots of AAA0")
+    lots.wait_for()
+    head = lots.get_by_role("columnheader", name="Acquired")
+    head.locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    sub = page.get_by_role("menu", name="Filter")
+    sub.get_by_role("menuitemradio", name="Between").click()
+    expect(sub.get_by_label("Acquired, and")).to_have_count(1)
+    sub.get_by_role("menuitemradio", name="Last year").click()
+    expect(sub.get_by_role("menuitemradio", name="Last year")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    expect(filter_item(page)).to_have_attribute("aria-checked", "true")
+    expect(head.locator(".grid-funnel")).to_have_attribute("data-tip", "Acquired: last year")
+    # A period chosen again goes, leaving nothing complete: the rows as they were.
+    sub.get_by_role("menuitemradio", name="Last year").click()
+    expect(filter_item(page)).to_have_attribute("aria-checked", "false")
+
+
+def test_a_long_list_of_choices_is_searched(page, kit):
+    """S12.20.17.5: past eight, a search at its top narrows what is listed."""
+    open_page(page, kit, "grid")
+    grid(page, "report").scroll_into_view_if_needed()
+    head = grid(page, "report").get_by_role("columnheader", name="Account")
+    head.locator(".grid-hmenu").click()
+    menu = page.get_by_role("menu").first
+    # Opened by a click on its words, not the pointer resting on it.
+    menu.get_by_role("menuitemcheckbox", name="Filter").click()
+    sub = page.get_by_role("menu", name="Filter")
+    listed = sub.get_by_role("menuitemcheckbox")
+    whole = listed.count()
+    assert whole > 9
+    sub.get_by_role("textbox").fill("savings")
+    expect(listed).not_to_have_count(whole)
+    assert all("Savings" in t for t in listed.all_inner_texts()[:-1])
 
 
 def test_filters_are_saved_by_name_put_back_removed_and_kept(page, kit):
@@ -156,13 +216,16 @@ def test_filters_are_saved_by_name_put_back_removed_and_kept(page, kit):
     expect(ab).to_have_attribute("aria-checked", "true")
     expect(saved.get_by_role("menuitem", name="Save…")).to_have_attribute("aria-disabled", "true")
     # Kept across a reload, in force and saved.
+    keep_coverage(page)
     page.reload()
     grid(page, "held").wait_for()
     assert count(page, "held") == fewer
     cell(page, "held", -1, INSTRUMENT).locator(".grid-hmenu").click()
     page.get_by_role("menu").first.get_by_role("menuitem", name="Filters").hover()
     saved = page.get_by_role("menu", name="Filters")
-    saved.get_by_role("menuitemcheckbox", name="AA ones").locator(".menu-x").click()
+    # Removed by Delete on it, as by its ×.
+    saved.get_by_role("menuitemcheckbox", name="AA ones").focus()
+    page.keyboard.press("Delete")
     expect(saved.get_by_role("menuitemcheckbox")).to_have_count(0)
 
 

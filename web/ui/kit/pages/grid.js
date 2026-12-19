@@ -97,10 +97,21 @@ const POSITION_COLUMNS = [
     width: 200,
     grow: true,
     sortable: true,
+    // By institution, its accounts under it, as a category's subcategories are (S12.20.17.5).
     filter: {
       kind: 'choice',
-      value: (/** @type {any} */ p) => p.account,
-      choices: () => ACCOUNTS.map((a) => ({ value: a, label: a })),
+      value: (/** @type {any} */ p) => [p.account, p.account.split(' ')[0]],
+      choices: () => [
+        {
+          value: 'Schwab',
+          label: 'Schwab',
+          children: ACCOUNTS.filter((a) => a.startsWith('Schwab')).map((a) => ({
+            value: a,
+            label: a,
+          })),
+        },
+        ...ACCOUNTS.filter((a) => !a.startsWith('Schwab')).map((a) => ({ value: a, label: a })),
+      ],
     },
     cell: (/** @type {any} */ p) => html`<span class="dim">${p.account}</span>`,
   },
@@ -280,6 +291,13 @@ const REPORT_COLUMNS = [
     width: 200,
     // A subtotal has no account of its own, so it never joins the rows merged above it.
     value: (/** @type {any} */ x) => (x.sub ? null : x.account),
+    // Past eight accounts: its Filter has a search at its top (S12.20.17.5).
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ x) => x.account,
+      choices: () =>
+        [...new Set(REPORT.map((x) => x.account))].map((a) => ({ value: a, label: a })),
+    },
     spanRows: true,
     // A subtotal's label runs across Account and Category.
     spanColumns: (/** @type {any} */ x) => (x.sub ? 2 : 1),

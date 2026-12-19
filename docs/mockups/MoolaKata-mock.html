@@ -5619,6 +5619,9 @@ function gfAct(t) {
     const x = f(), v = t.dataset.v, kids = c.kind === 'cats' ? c.choices()[v] || [] : [];
     const on = !x.vals.includes(v);
     for (const w of [v, ...kids]) x.vals = on ? [...new Set([...x.vals, w])] : x.vals.filter((y) => y !== w);
+    // A category's check is all its subcategories: unchecking one unchecks it, the last checks it.
+    const parent = c.kind === 'cats' && v.includes(' › ') ? v.split(' › ')[0] : null;
+    if (parent) { const all = (c.choices()[parent] || []).every((k) => x.vals.includes(k)); x.vals = all ? [...new Set([...x.vals, parent])] : x.vals.filter((y) => y !== parent); }
     x.on = gfComplete(c, x); gfChanged(key, id, `[data-v="${CSS.escape(v)}"]`);
     if ($('#menu-sub2')) { const p = $(`#menu-sub [data-sub2="${CSS.escape(v)}"]`) || $(`#menu-sub [data-sub2="${CSS.escape(v.split(' › ')[0])}"]`); if (p) gfSub2(p, key, id, p.dataset.sub2); }
     return;

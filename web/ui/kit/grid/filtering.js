@@ -249,17 +249,24 @@ function form(def, f, set, header, applyNow) {
   // checks them all (S12.20.17.5). Yes or no has no Negate (S12.20.17.6).
   const all = def.choices?.() ?? [];
   const values = (/** @type {Choice} */ c) => [c.value, ...(c.children ?? []).map((k) => k.value)];
-  const toggle = (/** @type {Choice} */ c) => {
+  // A group's check is all of its own: unchecking one of them unchecks it, and checking the
+  // last of them checks it again.
+  const toggle = (/** @type {Choice} */ c, /** @type {Choice | undefined} */ group) => {
     const on = !f.vals.includes(c.value);
     const vs = values(c);
-    set({ vals: on ? [...new Set([...f.vals, ...vs])] : f.vals.filter((v) => !vs.includes(v)) });
+    let next = on ? [...new Set([...f.vals, ...vs])] : f.vals.filter((v) => !vs.includes(v));
+    if (group) {
+      const all = (group.children ?? []).every((k) => next.includes(k.value));
+      next = all ? [...new Set([...next, group.value])] : next.filter((v) => v !== group.value);
+    }
+    set({ vals: next });
   };
   /** @returns {import('../menu.js').Item} */
-  const item = (/** @type {Choice} */ c) => ({
+  const item = (/** @type {Choice} */ c, /** @type {Choice | undefined} */ group) => ({
     label: c.label,
     check: f.vals.includes(c.value),
-    onToggle: () => toggle(c),
-    ...(c.children?.length ? { sub: () => c.children?.map(item) ?? [] } : {}),
+    onToggle: () => toggle(c, group),
+    ...(c.children?.length ? { sub: () => c.children?.map((k) => item(k, c)) ?? [] } : {}),
   });
   // A list longer than eight has a search at its top (S12.20.17.5).
   const q = String(finding.get(header) ?? '').toLowerCase();
@@ -281,7 +288,7 @@ function form(def, f, set, header, applyNow) {
     : all;
   return [
     ...search,
-    ...listed.map(item),
+    ...listed.map((c) => item(c, undefined)),
     ...(def.kind === 'bool' ? [] : [sep]),
     ...(def.kind === 'tags'
       ? [{ label: 'All of these', check: f.all, onToggle: () => set({ all: !f.all }) }]
