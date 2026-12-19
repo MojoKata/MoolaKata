@@ -11,10 +11,7 @@ import {
   words,
 } from '../kit/grid/filter.js';
 import { equal } from '../kit/tests/assert.js';
-
-const CASES = JSON.parse(
-  await Deno.readTextFile(new URL('../kit/grid/filter-cases.json', import.meta.url)),
-);
+import CASES from '../kit/grid/filter-cases.json' with { type: 'json' };
 
 /** A case's filter, whole. @param {any} c */
 const filterOf = (c) => ({ ...blankFilter(c.kind), ...c.filter, on: true });

@@ -1,548 +1,548 @@
 [
- {
-  "why": "contains, ignoring case",
-  "kind": "text",
-  "filter": {
-   "a": "whole"
+  {
+    "why": "contains, ignoring case",
+    "kind": "text",
+    "filter": {
+      "a": "whole"
+    },
+    "value": "Whole Foods Market",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Whole Foods Market",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "contains, ignoring accents",
-  "kind": "text",
-  "filter": {
-   "a": "cafe"
+  {
+    "why": "contains, ignoring accents",
+    "kind": "text",
+    "filter": {
+      "a": "cafe"
+    },
+    "value": "Café Rio",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Café Rio",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "contains, not there",
-  "kind": "text",
-  "filter": {
-   "a": "shell"
+  {
+    "why": "contains, not there",
+    "kind": "text",
+    "filter": {
+      "a": "shell"
+    },
+    "value": "Whole Foods",
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": "Whole Foods",
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "equals is the whole text",
-  "kind": "text",
-  "filter": {
-   "a": "shell",
-   "match": "equals"
+  {
+    "why": "equals is the whole text",
+    "kind": "text",
+    "filter": {
+      "a": "shell",
+      "match": "equals"
+    },
+    "value": "Shell",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Shell",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "equals is not a part",
-  "kind": "text",
-  "filter": {
-   "a": "she",
-   "match": "equals"
+  {
+    "why": "equals is not a part",
+    "kind": "text",
+    "filter": {
+      "a": "she",
+      "match": "equals"
+    },
+    "value": "Shell",
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": "Shell",
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "starts with",
-  "kind": "text",
-  "filter": {
-   "a": "who",
-   "match": "startsWith"
+  {
+    "why": "starts with",
+    "kind": "text",
+    "filter": {
+      "a": "who",
+      "match": "startsWith"
+    },
+    "value": "Whole Foods",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Whole Foods",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "ends with",
-  "kind": "text",
-  "filter": {
-   "a": "market",
-   "match": "endsWith"
+  {
+    "why": "ends with",
+    "kind": "text",
+    "filter": {
+      "a": "market",
+      "match": "endsWith"
+    },
+    "value": "Whole Foods Market",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Whole Foods Market",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "negate keeps the rest",
-  "kind": "text",
-  "filter": {
-   "a": "shell",
-   "neg": true
+  {
+    "why": "negate keeps the rest",
+    "kind": "text",
+    "filter": {
+      "a": "shell",
+      "neg": true
+    },
+    "value": "Whole Foods",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Whole Foods",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "nothing given keeps no value",
-  "kind": "text",
-  "filter": {},
-  "value": "",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "nothing given drops a value",
-  "kind": "text",
-  "filter": {},
-  "value": "Shell",
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "nothing given, negate: has a value",
-  "kind": "text",
-  "filter": {
-   "neg": true
+  {
+    "why": "nothing given keeps no value",
+    "kind": "text",
+    "filter": {},
+    "value": "",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Shell",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "equals",
-  "kind": "number",
-  "filter": {
-   "a": "10"
+  {
+    "why": "nothing given drops a value",
+    "kind": "text",
+    "filter": {},
+    "value": "Shell",
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": 10,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "at least includes the value",
-  "kind": "number",
-  "filter": {
-   "a": "10",
-   "match": "atLeast"
+  {
+    "why": "nothing given, negate: has a value",
+    "kind": "text",
+    "filter": {
+      "neg": true
+    },
+    "value": "Shell",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 10,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "at most",
-  "kind": "number",
-  "filter": {
-   "a": "10",
-   "match": "atMost"
+  {
+    "why": "equals",
+    "kind": "number",
+    "filter": {
+      "a": "10"
+    },
+    "value": 10,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 11,
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "between, both ends included",
-  "kind": "number",
-  "filter": {
-   "a": "5",
-   "b": "10",
-   "match": "between"
+  {
+    "why": "at least includes the value",
+    "kind": "number",
+    "filter": {
+      "a": "10",
+      "match": "atLeast"
+    },
+    "value": 10,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 5,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "between, ends either way round",
-  "kind": "number",
-  "filter": {
-   "a": "10",
-   "b": "5",
-   "match": "between"
+  {
+    "why": "at most",
+    "kind": "number",
+    "filter": {
+      "a": "10",
+      "match": "atMost"
+    },
+    "value": 11,
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": 7,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "not between",
-  "kind": "number",
-  "filter": {
-   "a": "5",
-   "b": "10",
-   "match": "between",
-   "neg": true
+  {
+    "why": "between, both ends included",
+    "kind": "number",
+    "filter": {
+      "a": "5",
+      "b": "10",
+      "match": "between"
+    },
+    "value": 5,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 12,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "not equal",
-  "kind": "number",
-  "filter": {
-   "a": "10",
-   "neg": true
+  {
+    "why": "between, ends either way round",
+    "kind": "number",
+    "filter": {
+      "a": "10",
+      "b": "5",
+      "match": "between"
+    },
+    "value": 7,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 10,
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "grouped and in thousands",
-  "kind": "number",
-  "filter": {
-   "a": "1.2k",
-   "match": "atLeast"
+  {
+    "why": "not between",
+    "kind": "number",
+    "filter": {
+      "a": "5",
+      "b": "10",
+      "match": "between",
+      "neg": true
+    },
+    "value": 12,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 1200,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "signed amount at most",
-  "kind": "amount",
-  "filter": {
-   "a": "-100",
-   "match": "atMost"
+  {
+    "why": "not equal",
+    "kind": "number",
+    "filter": {
+      "a": "10",
+      "neg": true
+    },
+    "value": 10,
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": -142.18,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "signed amount: income isn't at most -100",
-  "kind": "amount",
-  "filter": {
-   "a": "-100",
-   "match": "atMost"
+  {
+    "why": "grouped and in thousands",
+    "kind": "number",
+    "filter": {
+      "a": "1.2k",
+      "match": "atLeast"
+    },
+    "value": 1200,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 500,
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "either sign compares size",
-  "kind": "amount",
-  "filter": {
-   "a": "100",
-   "match": "atLeast",
-   "either": true
+  {
+    "why": "signed amount at most",
+    "kind": "amount",
+    "filter": {
+      "a": "-100",
+      "match": "atMost"
+    },
+    "value": -142.18,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": -240,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "either sign, small",
-  "kind": "amount",
-  "filter": {
-   "a": "100",
-   "match": "atLeast",
-   "either": true
+  {
+    "why": "signed amount: income isn't at most -100",
+    "kind": "amount",
+    "filter": {
+      "a": "-100",
+      "match": "atMost"
+    },
+    "value": 500,
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": -40,
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "an amount with $ and commas",
-  "kind": "amount",
-  "filter": {
-   "a": "$1,000",
-   "match": "atLeast"
+  {
+    "why": "either sign compares size",
+    "kind": "amount",
+    "filter": {
+      "a": "100",
+      "match": "atLeast",
+      "either": true
+    },
+    "value": -240,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": 4820,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "no value",
-  "kind": "amount",
-  "filter": {},
-  "value": null,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "on",
-  "kind": "date",
-  "filter": {
-   "a": "2026-10-09"
+  {
+    "why": "either sign, small",
+    "kind": "amount",
+    "filter": {
+      "a": "100",
+      "match": "atLeast",
+      "either": true
+    },
+    "value": -40,
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": "2026-10-09",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "on or after",
-  "kind": "date",
-  "filter": {
-   "a": "2026-10-01",
-   "match": "onOrAfter"
+  {
+    "why": "an amount with $ and commas",
+    "kind": "amount",
+    "filter": {
+      "a": "$1,000",
+      "match": "atLeast"
+    },
+    "value": 4820,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-10-01",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "on or before",
-  "kind": "date",
-  "filter": {
-   "a": "2026-10-01",
-   "match": "onOrBefore"
+  {
+    "why": "no value",
+    "kind": "amount",
+    "filter": {},
+    "value": null,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-10-02",
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "between",
-  "kind": "date",
-  "filter": {
-   "a": "2026-09-01",
-   "b": "2026-09-30",
-   "match": "between"
+  {
+    "why": "on",
+    "kind": "date",
+    "filter": {
+      "a": "2026-10-09"
+    },
+    "value": "2026-10-09",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-09-30",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "last 7 days includes today",
-  "kind": "date",
-  "filter": {
-   "period": "last7Days"
+  {
+    "why": "on or after",
+    "kind": "date",
+    "filter": {
+      "a": "2026-10-01",
+      "match": "onOrAfter"
+    },
+    "value": "2026-10-01",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-10-11",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "last 7 days starts 6 days back",
-  "kind": "date",
-  "filter": {
-   "period": "last7Days"
+  {
+    "why": "on or before",
+    "kind": "date",
+    "filter": {
+      "a": "2026-10-01",
+      "match": "onOrBefore"
+    },
+    "value": "2026-10-02",
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": "2026-10-05",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "last 7 days, a week back is out",
-  "kind": "date",
-  "filter": {
-   "period": "last7Days"
+  {
+    "why": "between",
+    "kind": "date",
+    "filter": {
+      "a": "2026-09-01",
+      "b": "2026-09-30",
+      "match": "between"
+    },
+    "value": "2026-09-30",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-10-04",
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "last 30 days",
-  "kind": "date",
-  "filter": {
-   "period": "last30Days"
+  {
+    "why": "last 7 days includes today",
+    "kind": "date",
+    "filter": {
+      "period": "last7Days"
+    },
+    "value": "2026-10-11",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-09-12",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "this month",
-  "kind": "date",
-  "filter": {
-   "period": "thisMonth"
+  {
+    "why": "last 7 days starts 6 days back",
+    "kind": "date",
+    "filter": {
+      "period": "last7Days"
+    },
+    "value": "2026-10-05",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-10-01",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "last month",
-  "kind": "date",
-  "filter": {
-   "period": "lastMonth"
+  {
+    "why": "last 7 days, a week back is out",
+    "kind": "date",
+    "filter": {
+      "period": "last7Days"
+    },
+    "value": "2026-10-04",
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": "2026-09-30",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "last month in January is December",
-  "kind": "date",
-  "filter": {
-   "period": "lastMonth"
+  {
+    "why": "last 30 days",
+    "kind": "date",
+    "filter": {
+      "period": "last30Days"
+    },
+    "value": "2026-09-12",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2025-12-15",
-  "today": "2026-01-20",
-  "expect": true
- },
- {
-  "why": "this year",
-  "kind": "date",
-  "filter": {
-   "period": "thisYear"
+  {
+    "why": "this month",
+    "kind": "date",
+    "filter": {
+      "period": "thisMonth"
+    },
+    "value": "2026-10-01",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-01-01",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "last year",
-  "kind": "date",
-  "filter": {
-   "period": "lastYear"
+  {
+    "why": "last month",
+    "kind": "date",
+    "filter": {
+      "period": "lastMonth"
+    },
+    "value": "2026-09-30",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2025-06-30",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "not in last year",
-  "kind": "date",
-  "filter": {
-   "period": "lastYear",
-   "neg": true
+  {
+    "why": "last month in January is December",
+    "kind": "date",
+    "filter": {
+      "period": "lastMonth"
+    },
+    "value": "2025-12-15",
+    "today": "2026-01-20",
+    "expect": true
   },
-  "value": "2026-06-30",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "today",
-  "kind": "date",
-  "filter": {
-   "period": "today"
+  {
+    "why": "this year",
+    "kind": "date",
+    "filter": {
+      "period": "thisYear"
+    },
+    "value": "2026-01-01",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "2026-10-10",
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "one of those checked",
-  "kind": "choice",
-  "filter": {
-   "vals": [
-    "Checking",
-    "Savings"
-   ]
+  {
+    "why": "last year",
+    "kind": "date",
+    "filter": {
+      "period": "lastYear"
+    },
+    "value": "2025-06-30",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Savings",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "none checked: no value",
-  "kind": "choice",
-  "filter": {},
-  "value": null,
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "negate: none of these",
-  "kind": "choice",
-  "filter": {
-   "vals": [
-    "Checking"
-   ],
-   "neg": true
+  {
+    "why": "not in last year",
+    "kind": "date",
+    "filter": {
+      "period": "lastYear",
+      "neg": true
+    },
+    "value": "2026-06-30",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "Savings",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "a category with those above it",
-  "kind": "choice",
-  "filter": {
-   "vals": [
-    "Food"
-   ]
+  {
+    "why": "today",
+    "kind": "date",
+    "filter": {
+      "period": "today"
+    },
+    "value": "2026-10-10",
+    "today": "2026-10-11",
+    "expect": false
   },
-  "value": [
-   "Food › Groceries",
-   "Food"
-  ],
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "tags: any",
-  "kind": "tags",
-  "filter": {
-   "vals": [
-    "work",
-    "tax"
-   ]
+  {
+    "why": "one of those checked",
+    "kind": "choice",
+    "filter": {
+      "vals": [
+        "Checking",
+        "Savings"
+      ]
+    },
+    "value": "Savings",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": [
-   "work",
-   "travel"
-  ],
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "tags: all of these",
-  "kind": "tags",
-  "filter": {
-   "vals": [
-    "work",
-    "tax"
-   ],
-   "all": true
+  {
+    "why": "none checked: no value",
+    "kind": "choice",
+    "filter": {},
+    "value": null,
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": [
-   "work",
-   "travel"
-  ],
-  "today": "2026-10-11",
-  "expect": false
- },
- {
-  "why": "tags: all of these, every one",
-  "kind": "tags",
-  "filter": {
-   "vals": [
-    "work",
-    "travel"
-   ],
-   "all": true
+  {
+    "why": "negate: none of these",
+    "kind": "choice",
+    "filter": {
+      "vals": [
+        "Checking"
+      ],
+      "neg": true
+    },
+    "value": "Savings",
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": [
-   "work",
-   "travel",
-   "x"
-  ],
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "yes",
-  "kind": "bool",
-  "filter": {
-   "vals": [
-    "yes"
-   ]
+  {
+    "why": "a category with those above it",
+    "kind": "choice",
+    "filter": {
+      "vals": [
+        "Food"
+      ]
+    },
+    "value": [
+      "Food › Groceries",
+      "Food"
+    ],
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "yes",
-  "today": "2026-10-11",
-  "expect": true
- },
- {
-  "why": "not set",
-  "kind": "bool",
-  "filter": {
-   "vals": [
-    "unset"
-   ]
+  {
+    "why": "tags: any",
+    "kind": "tags",
+    "filter": {
+      "vals": [
+        "work",
+        "tax"
+      ]
+    },
+    "value": [
+      "work",
+      "travel"
+    ],
+    "today": "2026-10-11",
+    "expect": true
   },
-  "value": "unset",
-  "today": "2026-10-11",
-  "expect": true
- }
+  {
+    "why": "tags: all of these",
+    "kind": "tags",
+    "filter": {
+      "vals": [
+        "work",
+        "tax"
+      ],
+      "all": true
+    },
+    "value": [
+      "work",
+      "travel"
+    ],
+    "today": "2026-10-11",
+    "expect": false
+  },
+  {
+    "why": "tags: all of these, every one",
+    "kind": "tags",
+    "filter": {
+      "vals": [
+        "work",
+        "travel"
+      ],
+      "all": true
+    },
+    "value": [
+      "work",
+      "travel",
+      "x"
+    ],
+    "today": "2026-10-11",
+    "expect": true
+  },
+  {
+    "why": "yes",
+    "kind": "bool",
+    "filter": {
+      "vals": [
+        "yes"
+      ]
+    },
+    "value": "yes",
+    "today": "2026-10-11",
+    "expect": true
+  },
+  {
+    "why": "not set",
+    "kind": "bool",
+    "filter": {
+      "vals": [
+        "unset"
+      ]
+    },
+    "value": "unset",
+    "today": "2026-10-11",
+    "expect": true
+  }
 ]
