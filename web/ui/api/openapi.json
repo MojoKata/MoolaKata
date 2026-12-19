@@ -20818,6 +20818,7 @@
               "filing-fixed",
               "filing-missing",
               "filing-unknown",
+              "filter-invalid",
               "fingerprint-invalid",
               "fingerprint-mismatch",
               "form-missing",
@@ -21410,6 +21411,7 @@
                   "filing-fixed",
                   "filing-missing",
                   "filing-unknown",
+                  "filter-invalid",
                   "fingerprint-invalid",
                   "fingerprint-mismatch",
                   "form-missing",
@@ -29332,55 +29334,22 @@
             "title": "Account",
             "type": "array"
           },
-          "category": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category"
-          },
           "cursorToken": {
             "maxLength": 64,
             "title": "Cursortoken",
             "type": "string"
           },
-          "from": {
+          "filter": {
             "anyOf": [
               {
-                "format": "date",
+                "maxLength": 8000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "From"
-          },
-          "max": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max"
-          },
-          "min": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min"
+            "title": "Filter"
           },
           "payee": {
             "anyOf": [
@@ -29392,29 +29361,6 @@
               }
             ],
             "title": "Payee"
-          },
-          "tag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tag"
-          },
-          "to": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "To"
           },
           "unticked": {
             "items": {
@@ -43639,90 +43585,7 @@
             }
           },
           {
-            "description": "a category id, or 'none'",
-            "in": "query",
-            "name": "category",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "a category id, or 'none'",
-              "title": "Category"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max"
-            }
-          },
-          {
+            "description": "searched for in the payee and the memo",
             "in": "query",
             "name": "payee",
             "required": false,
@@ -43735,23 +43598,27 @@
                   "type": "null"
                 }
               ],
+              "description": "searched for in the payee and the memo",
               "title": "Payee"
             }
           },
           {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
             "in": "query",
-            "name": "tag",
+            "name": "filter",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 8000,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Tag"
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
             }
           }
         ],
@@ -43845,90 +43712,7 @@
             }
           },
           {
-            "description": "a category id, or 'none'",
-            "in": "query",
-            "name": "category",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "a category id, or 'none'",
-              "title": "Category"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max"
-            }
-          },
-          {
+            "description": "searched for in the payee and the memo",
             "in": "query",
             "name": "payee",
             "required": false,
@@ -43941,23 +43725,27 @@
                   "type": "null"
                 }
               ],
+              "description": "searched for in the payee and the memo",
               "title": "Payee"
             }
           },
           {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
             "in": "query",
-            "name": "tag",
+            "name": "filter",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 8000,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Tag"
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
             }
           }
         ],

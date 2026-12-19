@@ -269,7 +269,10 @@ def test_what_needs_a_category_is_what_the_pill_lists(server, frozen):
     car = add(c, acct["id"], "-18000.00", "2026-10-02", payee="Honda")
     plain = add(c, acct["id"], "-12.00", "2026-10-06", payee="Kiosk")
     listed = {
-        x["id"] for x in c.get("/ui/api/transactions", params={"category": "none"}).json()["items"]
+        x["id"]
+        for x in c.get("/ui/api/transactions", params={"filter": '{"category": null}'}).json()[
+            "items"
+        ]
     }
     assert listed == {part["id"], car["id"], plain["id"]}
     assert month(c, b, "2026-10")["uncategorised"] == 3

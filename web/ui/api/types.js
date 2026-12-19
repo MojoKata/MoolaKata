@@ -3675,6 +3675,7 @@
  *   | "filing-fixed"
  *   | "filing-missing"
  *   | "filing-unknown"
+ *   | "filter-invalid"
  *   | "fingerprint-invalid"
  *   | "fingerprint-mismatch"
  *   | "form-missing"
@@ -4228,6 +4229,7 @@
  *       | "filing-fixed"
  *       | "filing-missing"
  *       | "filing-unknown"
+ *       | "filter-invalid"
  *       | "fingerprint-invalid"
  *       | "fingerprint-mismatch"
  *       | "form-missing"
@@ -5991,13 +5993,8 @@
  * all.
  * @typedef {Object} TxnResult
  * @property {Array<string>} [account]
- * @property {(string | null)} [category]
- * @property {(string | null)} [from]
- * @property {(string | null)} [to]
- * @property {(string | null)} [min]
- * @property {(string | null)} [max]
  * @property {(string | null)} [payee]
- * @property {(string | null)} [tag]
+ * @property {(string | null)} [filter]
  * @property {string} cursorToken
  * @property {Array<string>} [unticked]
  */

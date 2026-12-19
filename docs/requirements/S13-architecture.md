@@ -319,7 +319,7 @@
             for a field of several values (tags), every one there; `$contains`, `$startsWith`
             and `$endsWith` for text; `$period` for a date, one of the periods (`today`,
             `last7Days`, `last30Days`, `thisMonth`, `lastMonth`, `thisYear`, `lastYear`) on the
-            household's today in its time zone; `$not` around a field's operators. Text
+            person's today in their time zone (S14.9.2); `$not` around a field's operators. Text
             compares with case and accents ignored unless `"$exactCase": true` sits beside the
             operator. `null` is no value: `{"$eq": null}` keeps the rows with none, and
             `$in` may hold it (a nullable boolean not set). A choice of a category holds the

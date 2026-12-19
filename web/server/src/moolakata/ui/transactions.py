@@ -3,12 +3,13 @@ filtered and paged; manual entry and edits; bulk categorise; splits, tags and tr
 
 import datetime as dt
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
-from sqlalchemy import false, func, or_, select, type_coerce
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from .. import (
     access,
@@ -20,6 +21,7 @@ from .. import (
     options,
     reimbursements,
     tags,
+    user_zones,
     washes,
 )
 from ..access import Perms
@@ -43,8 +45,7 @@ from ..store.entities.accounts import (
 from ..store.repos import ledger as repo
 from ..store.sortings import ordered, sort_key
 from ..store.tables.accounts import TXN_KINDS
-from ..store.types import Cents
-from . import save
+from . import listfilter, save
 from .conventions import (
     Access,
     ExactRoute,
@@ -168,27 +169,13 @@ class TxnResult(Model):
     all."""
 
     account: list[str] = Field(default_factory=list)
-    category: str | None = None
-    from_: dt.date | None = Field(None, alias="from")
-    to: dt.date | None = None
-    min: str | None = None
-    max: str | None = None
     payee: str | None = None
-    tag: str | None = None
+    filter: str | None = Field(None, max_length=listfilter.MAX_LENGTH)
     cursorToken: str = Field(..., max_length=64)
     unticked: list[str] = Field(default_factory=list)
 
     def filters(self) -> TxnFilters:
-        return TxnFilters(
-            account=self.account,
-            category=self.category,
-            start=self.from_,
-            end=self.to,
-            min_amount=self.min,
-            max_amount=self.max,
-            payee=self.payee,
-            tag=self.tag,
-        )
+        return TxnFilters(account=self.account, payee=self.payee, filter=self.filter)
 
 
 class Categorise(Model):
@@ -369,30 +356,6 @@ def shape(
     return out
 
 
-def _size_bounds(least: str | None, most: str | None) -> tuple[Decimal | None, Decimal | None]:
-    """A filter's At least and At most (S12.2.3.1): each a size, zero or more, any while
-    blank; At most under At least is refused, never read as no rows."""
-    out: list[Decimal | None] = []
-    for name, value in (("min", least), ("max", most)):
-        text = (value or "").strip()
-        if not text:
-            out.append(None)
-            continue
-        try:
-            d = Decimal(text)
-        except InvalidOperation:
-            d = None
-        if d is None or not d.is_finite():
-            raise refuse(name, "amount-invalid", "Enter an amount such as 25.00.", 400)
-        if d < 0:
-            raise refuse(name, "amount-invalid", "Zero or more.", 400)
-        out.append(d)
-    lo, hi = out
-    if lo is not None and hi is not None and hi < lo:
-        raise refuse("max", "range-invalid", "Below At least.", 400)
-    return lo, hi
-
-
 # The orders a list of transactions is asked for in, each a declared sorting (docs/schema.md §9).
 SORTS = {
     "-date": "default",
@@ -405,27 +368,24 @@ SORTS = {
 
 
 class TxnFilters:
-    """The filters a list of transactions is read with (S12.1.3): its list and its out-of-date
-    check take the same, so the check counts only what the list would show."""
+    """What a list of transactions is read with (S12.2.3): the accounts it is of (an account's
+    own tab), the search over payee and memo, and its grid's column filters (`?filter=`,
+    S13.8.5.3). Its list and its out-of-date check take the same, so the check counts only what
+    the list would show."""
 
     def __init__(
         self,
         account: list[str] = Query(default_factory=list),
-        category: str | None = Query(None, description="a category id, or 'none'"),
-        start: dt.date | None = Query(None, alias="from"),
-        end: dt.date | None = Query(None, alias="to"),
-        min_amount: str | None = Query(None, alias="min"),
-        max_amount: str | None = Query(None, alias="max"),
-        payee: str | None = None,
-        tag: str | None = None,
+        payee: str | None = Query(None, description="searched for in the payee and the memo"),
+        filter: str | None = Query(
+            None,
+            max_length=listfilter.MAX_LENGTH,
+            description="the grid's column filters, a query document (S13.8.5.3)",
+        ),
     ):
         self.account = account
-        self.category = category
-        self.start = start
-        self.end = end
-        self.least, self.most = _size_bounds(min_amount, max_amount)
         self.payee = payee
-        self.tag = tag
+        self.filter = filter
 
     def query(self, s, c: Caller, visible: dict):
         """The caller's transactions these filters keep, unordered."""
@@ -433,28 +393,9 @@ class TxnFilters:
         q = select(Transaction).where(
             Transaction.accountId.in_(wanted), Transaction.deleted == false()
         )
-        if self.category == "none":
-            q = q.where(categories.needs_category())
-        elif self.category:
-            q = q.where(
-                or_(
-                    Transaction.categoryId == self.category,
-                    Transaction.id.in_(
-                        select(Split.transactionId).where(
-                            Split.categoryId == self.category, Split.deleted == false()
-                        )
-                    ),
-                )
-            )
-        if self.start:
-            q = q.where(Transaction.date >= self.start)
-        if self.end:
-            q = q.where(Transaction.date <= self.end)
-        size = type_coerce(func.abs(Transaction.amount), Cents())
-        if self.least is not None:
-            q = q.where(size >= self.least)
-        if self.most is not None:
-            q = q.where(size <= self.most)
+        cond = listfilter.where(self.filter, _fields(c), user_zones.today_of(s, c.id))
+        if cond is not None:
+            q = q.where(cond)
         if self.payee:
             like = f"%{self.payee.strip().lower()}%"
             q = q.where(
@@ -463,20 +404,38 @@ class TxnFilters:
                     func.lower(Transaction.memo).like(like),
                 )
             )
-        if self.tag:
-            q = q.where(
-                Transaction.id.in_(
-                    select(TransactionTag.transactionId)
-                    .join(Tag, Tag.id == TransactionTag.tagId)
-                    .where(
-                        Tag.ownerId == c.id,
-                        Tag.name == self.tag.strip().lower(),
-                        Tag.deleted == false(),
-                        TransactionTag.deleted == false(),
-                    )
-                )
-            )
         return q
+
+
+def _fields(c: Caller) -> dict[str, listfilter.Field]:
+    """The columns Transactions' grid filters by (S12.2.3): a category holds its
+    subcategories' rows and those split to it, and no category is one still needing one, as
+    the budget's uncategorised count reads it (S7.3.1); tags are the caller's own (S10.4)."""
+    live_tags = (
+        select(TransactionTag.transactionId)
+        .join(Tag, Tag.id == TransactionTag.tagId)
+        .where(Tag.ownerId == c.id, Tag.deleted == false(), TransactionTag.deleted == false())
+    )
+
+    def in_categories(vs: list) -> ColumnElement:
+        cats = select(Category.id).where(or_(Category.id.in_(vs), Category.parentId.in_(vs)))
+        split = select(Split.transactionId).where(
+            Split.categoryId.in_(cats), Split.deleted == false()
+        )
+        return or_(Transaction.categoryId.in_(cats), Transaction.id.in_(split))
+
+    return {
+        "date": listfilter.Field("date", column=Transaction.date),
+        "payee": listfilter.Field("text", column=Transaction.payee),
+        "category": listfilter.Field("choice", holds=in_categories, none=categories.needs_category),
+        "account": listfilter.Field("choice", column=Transaction.accountId),
+        "tags": listfilter.Field(
+            "tags",
+            holds=lambda vs: Transaction.id.in_(live_tags.where(Tag.id.in_(vs))),
+            none=lambda: Transaction.id.not_in(live_tags),
+        ),
+        "amount": listfilter.Field("amount", column=Transaction.amount),
+    }
 
 
 @router.get("/transactions", response_model=Page[TxnOut])

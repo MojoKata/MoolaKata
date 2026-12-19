@@ -8,6 +8,7 @@ import { Dialog, openDialog } from '../dialog.js';
 import { Field, Input } from '../fields.js';
 import { confirmAction } from '../confirm.js';
 import { blankFilter, clause, complete, given, matches, PERIODS, query } from './filter.js';
+import { readKept, writeKept } from './kept.js';
 
 /**
  * What a column may be filtered by, and how; a column with none has no Filter.
@@ -49,6 +50,34 @@ export function queryOf(cols, on) {
       const def = cols.get(id)?.filter;
       return def ? [clause(def.field ?? id, def.kind, f)] : [];
     }),
+  );
+}
+
+/**
+ * The query a grid's kept filters make, as JSON, for a list the server holds to read with from
+ * its first block (S12.20.17.8); undefined with none in force.
+ * @param {string} name the grid's @param {Record<string, FilterDef>} defs its columns' filters
+ */
+export function keptQuery(name, defs) {
+  const cols = new Map(Object.entries(defs).map(([id, filter]) => [id, { filter }]));
+  const q = queryOf(cols, inForce(readKept(name).filters ?? {}));
+  return q ? JSON.stringify(q) : undefined;
+}
+
+/**
+ * A grid's filters set from outside before it opens (a link to it), each in force; the others
+ * dropped, so it shows what the link names.
+ * @param {string} name @param {Record<string, { kind: import('./filter.js').FilterKind, vals?: string[] }>} set
+ */
+export function startFilters(name, set) {
+  writeKept(
+    name,
+    'filters',
+    Object.fromEntries(
+      Object.entries(set).map((
+        [id, x],
+      ) => [id, { ...blankFilter(x.kind), vals: x.vals ?? [], on: true }]),
+    ),
   );
 }
 

@@ -1,0 +1,248 @@
+"""A list's column filters (requirements S13.8.5.3): `?filter=`, a query document in JSON, a
+strict subset of MongoDB's, read against the fields the list declares and made one SQL
+condition. The grid's own filters (S12.20.17) send it; their rules and these are checked on the
+same cases (web/ui/kit/grid/filter-cases.json).
+
+Every condition made here is true or false, never NULL: a row with no value fails every
+operator but `$eq: null`, and so is kept by those that negate (`$not`, `$ne`, `$nin`, `$nor`)."""
+
+import datetime as dt
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import and_, false, func, not_, or_, true
+from sqlalchemy.sql.elements import ColumnElement
+
+from ..errors import refuse
+from ..store.sortings import textfold
+
+KINDS = ("text", "number", "amount", "date", "choice", "tags", "bool")
+
+# A document nested deeper than this is refused: the grid's go three deep (S13.8.5.3).
+DEPTH = 4
+
+# The longest `?filter=` taken: a grid's, with a long list of choices checked, is far shorter.
+MAX_LENGTH = 8000
+
+COMPARE = ("$eq", "$ne", "$gt", "$gte", "$lt", "$lte", "$in", "$nin")
+TEXT = ("$contains", "$startsWith", "$endsWith")
+
+# The operators each kind of field takes, `$not` beside them all.
+OPERATORS = {
+    "text": ("$eq", "$ne", "$in", "$nin", *TEXT),
+    "number": COMPARE,
+    "amount": COMPARE,
+    "date": (*COMPARE, "$period"),
+    "choice": ("$eq", "$ne", "$in", "$nin"),
+    "tags": ("$eq", "$ne", "$in", "$nin", "$all"),
+    "bool": ("$eq", "$ne", "$in", "$nin"),
+}
+
+LOGIC = ("$and", "$or", "$nor")
+
+PERIODS = ("today", "last7Days", "last30Days", "thisMonth", "lastMonth", "thisYear", "lastYear")
+
+
+@dataclass(frozen=True)
+class Field:
+    """A field a list may be filtered by: its kind, and either the column it reads or, for one
+    held elsewhere (a transaction's tags, a category with its subcategories and splits), the
+    condition that a row holds any of some values (`holds`) and that it holds none (`none`)."""
+
+    kind: str
+    column: Any = None
+    holds: Callable[[list], ColumnElement] | None = None
+    none: Callable[[], ColumnElement] | None = None
+
+    def __post_init__(self) -> None:
+        assert self.kind in KINDS, self.kind
+        assert (self.column is None) == (self.holds is not None and self.none is not None)
+
+
+def invalid(message: str):
+    return refuse("filter", "filter-invalid", message, 400)
+
+
+def period_range(period: str, today: dt.date) -> tuple[dt.date, dt.date]:
+    """The first and last day a period holds on `today`, as the grid reckons it (S12.20.17.4)."""
+    first = today.replace(day=1)
+    last_month_end = first - dt.timedelta(days=1)
+    return {
+        "today": (today, today),
+        "last7Days": (today - dt.timedelta(days=6), today),
+        "last30Days": (today - dt.timedelta(days=29), today),
+        "thisMonth": (first, today),
+        "lastMonth": (last_month_end.replace(day=1), last_month_end),
+        "thisYear": (today.replace(month=1, day=1), today),
+        "lastYear": (dt.date(today.year - 1, 1, 1), dt.date(today.year - 1, 12, 31)),
+    }[period]
+
+
+def where(text: str | None, fields: dict[str, Field], today: dt.date) -> ColumnElement | None:
+    """The condition `?filter=` asks for, or None with none sent; refused (400
+    `filter-invalid`) where it is not a document this list takes."""
+    if text is None or text.strip() == "":
+        return None
+    if len(text) > MAX_LENGTH:
+        raise invalid("The filter is too long.")
+    try:
+        doc = json.loads(text, parse_float=Decimal)
+    except ValueError:
+        raise invalid("The filter is not JSON.") from None
+    return _Reader(fields, today).document(doc, 1)
+
+
+class _Reader:
+    def __init__(self, fields: dict[str, Field], today: dt.date) -> None:
+        self.fields = fields
+        self.today = today
+
+    def document(self, doc: Any, depth: int) -> ColumnElement:
+        if not isinstance(doc, dict):
+            raise invalid("A filter is a document: {…}.")
+        if depth > DEPTH:
+            raise invalid(f"A filter nests at most {DEPTH} deep.")
+        held = []
+        for key, value in doc.items():
+            if key in LOGIC:
+                if not isinstance(value, list) or not value:
+                    raise invalid(f"{key} takes a list of documents.")
+                parts = [self.document(d, depth + 1) for d in value]
+                held.append(
+                    and_(*parts)
+                    if key == "$and"
+                    else or_(*parts)
+                    if key == "$or"
+                    else not_(or_(*parts))
+                )
+            elif key.startswith("$"):
+                raise invalid(f"{key} is not an operator a filter takes here.")
+            else:
+                held.append(self.field(key, value, depth))
+        return and_(true(), *held)
+
+    def field(self, name: str, ops: Any, depth: int) -> ColumnElement:
+        f = self.fields.get(name)
+        if f is None:
+            raise invalid(f"{name} is not a field this list is filtered by.")
+        if not isinstance(ops, dict):
+            return self.operator(f, name, "$eq", ops, False)
+        return self.operators(f, name, ops, depth)
+
+    def operators(self, f: Field, name: str, ops: dict, depth: int) -> ColumnElement:
+        # A $not counts as a level, so no document nests past what SQLite takes.
+        if depth > DEPTH:
+            raise invalid(f"A filter nests at most {DEPTH} deep.")
+        if not ops:
+            raise invalid(f"{name}: no operator.")
+        exact = ops.get("$exactCase", False)
+        if "$exactCase" in ops:
+            if f.kind != "text" or not isinstance(exact, bool):
+                raise invalid(f"{name}: $exactCase is true or false, beside a text operator.")
+            if len(ops) == 1:
+                raise invalid(f"{name}: $exactCase is beside a text operator.")
+        held = []
+        for op, value in ops.items():
+            if op == "$exactCase":
+                continue
+            if op == "$not":
+                if not isinstance(value, dict):
+                    raise invalid(f"{name}: $not takes a field's operators.")
+                held.append(not_(self.operators(f, name, value, depth + 1)))
+            else:
+                held.append(self.operator(f, name, op, value, exact))
+        return and_(true(), *held)
+
+    # ---------- one operator ----------
+
+    def operator(self, f: Field, name: str, op: str, value: Any, exact: bool) -> ColumnElement:
+        if op not in OPERATORS[f.kind]:
+            raise invalid(f"{name}: {op} is not an operator of its kind.")
+        if op in ("$ne", "$nin"):
+            return not_(self.operator(f, name, "$eq" if op == "$ne" else "$in", value, exact))
+        if op == "$period":
+            if value not in PERIODS:
+                raise invalid(f"{name}: no such period.")
+            lo, hi = period_range(value, self.today)
+            return self.compare(f, ">=", lo) & self.compare(f, "<=", hi)
+        if op in ("$in", "$all"):
+            if not isinstance(value, list) or not value:
+                raise invalid(f"{name}: {op} takes a list of values.")
+            values = [self.value(f, name, v, op) for v in value]
+            if op == "$all":
+                return and_(*(self.any_of(f, [v]) for v in values))
+            return self.any_of(f, values, exact)
+        v = self.value(f, name, value, op)
+        if op == "$eq":
+            return self.any_of(f, [v], exact)
+        if op in TEXT:
+            return self.text(f, op, v, exact)
+        return self.compare(f, {"$gt": ">", "$gte": ">=", "$lt": "<", "$lte": "<="}[op], v)
+
+    def value(self, f: Field, name: str, v: Any, op: str) -> Any:
+        """A value as its field's kind holds it; null (no value) only where it may stand."""
+        if v is None:
+            if op in ("$eq", "$in"):
+                return None
+            raise invalid(f"{name}: {op} takes a value, not null.")
+        kind = f.kind
+        if kind in ("text", "choice", "tags"):
+            if isinstance(v, str) and v != "":
+                return v
+        elif kind in ("number", "amount"):
+            if isinstance(v, (int, Decimal)) and not isinstance(v, bool):
+                d = Decimal(v)
+                if d.is_finite():
+                    return d
+        elif kind == "date":
+            if isinstance(v, str):
+                try:
+                    return dt.date.fromisoformat(v)
+                except ValueError:
+                    pass
+        elif isinstance(v, bool):
+            return v
+        raise invalid(f"{name}: {json.dumps(v, default=str)} is not a value of its kind.")
+
+    def blank(self, f: Field) -> ColumnElement:
+        """No value: nothing, an empty text; for a field held elsewhere, none held."""
+        if f.none is not None:
+            return f.none()
+        if f.kind == "text":
+            return or_(f.column.is_(None), f.column == "")
+        return f.column.is_(None)
+
+    def any_of(self, f: Field, values: list, exact: bool = False) -> ColumnElement:
+        """One of the values, or no value where null is among them."""
+        given = [v for v in values if v is not None]
+        parts = [self.blank(f)] if None in values else []
+        if given:
+            if f.holds is not None:
+                parts.append(f.holds(given))
+            elif f.kind == "text":
+                parts.extend(self.text(f, "$eq", v, exact) for v in given)
+            else:
+                parts.append(and_(f.column.is_not(None), f.column.in_(given)))
+        return or_(false(), *parts)
+
+    def compare(self, f: Field, how: str, v: Any) -> ColumnElement:
+        if f.column is None:
+            raise invalid("This field is not compared.")
+        col = f.column
+        made = {">": col > v, ">=": col >= v, "<": col < v, "<=": col <= v}[how]
+        return and_(col.is_not(None), made)
+
+    def text(self, f: Field, op: str, q: str, exact: bool) -> ColumnElement:
+        col = f.column
+        x, q = (col, q) if exact else (func.textfold(col), textfold(q))
+        n = len(q)
+        made = {
+            "$eq": x == q,
+            "$contains": func.instr(x, q) > 0,
+            "$startsWith": func.substr(x, 1, n) == q,
+            "$endsWith": and_(func.length(x) >= n, func.substr(x, -n) == q),
+        }[op]
+        return and_(col.is_not(None), made)

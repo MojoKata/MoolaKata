@@ -272,7 +272,7 @@ def test_to_categorise_counts_each_money_in_or_out_left_without_a_category(serve
 
 
 def _listed_to_categorise(c) -> list[str]:
-    r = c.get("/ui/api/transactions", params={"category": "none"})
+    r = c.get("/ui/api/transactions", params={"filter": '{"category": null}'})
     assert r.status_code == 200, r.text
     return sorted(t["payee"] for t in r.json()["items"])
 

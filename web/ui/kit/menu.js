@@ -111,9 +111,12 @@ export function MenuHost() {
       const item = /** @type {HTMLElement | undefined} */ (menuAt(d - 1)?.children[lv.at]);
       if (!box || !item) return;
       const r = item.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
-      box.style.left = `${
-        r.right + w + 8 > innerWidth ? Math.max(8, r.left - w - 4) : r.right + 4
-      }px`;
+      const parent = /** @type {HTMLElement} */ (menuAt(d - 1)).getBoundingClientRect();
+      // On the left, held by its right edge against its menu's, so a width that grows as it
+      // draws (a field's) never covers its item.
+      const left = r.right + w + 8 > innerWidth && parent.left - w - 2 >= 8;
+      box.style.left = left ? 'auto' : `${r.right + w + 8 > innerWidth ? 8 : r.right + 4}px`;
+      box.style.right = left ? `${innerWidth - parent.left + 2}px` : 'auto';
       if (r.top - 6 + h > innerHeight - 8) box.style.top = `${Math.max(8, innerHeight - 8 - h)}px`;
     });
   }, [levels]);
