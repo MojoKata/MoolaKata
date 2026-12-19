@@ -258,6 +258,17 @@ export function MenuHost() {
         const on = levels[depth + 1]?.at === at && shown.length > depth + 1;
         // A check of its own (Filter): its box turns it off and on; its words open it.
         const boxed = it.check !== undefined;
+        const toggle = (/** @type {Event} */ e) => {
+          e.stopPropagation();
+          if (it.disabled) return;
+          it.onToggle?.();
+          again();
+        };
+        const box = boxed
+          ? html`<span class=${`menu-box${
+            it.check ? ' on' : ''
+          }`} aria-hidden="true" data-tip=${it.why} onClick=${toggle}></span>`
+          : null;
         return html`
           <button type="button" role=${boxed ? 'menuitemcheckbox' : 'menuitem'}
             aria-checked=${boxed ? String(it.check) : undefined} aria-haspopup="menu"
@@ -274,17 +285,7 @@ export function MenuHost() {
                 at,
                 e.detail === 0,
                 depth + 1,
-              )}>${boxed
-              ? html`
-                <span class=${`menu-box${it.check ? ' on' : ''}`} aria-hidden="true"
-                  data-tip=${it.why} onClick=${(/** @type {Event} */ e) => {
-                    e.stopPropagation();
-                    if (it.disabled) return;
-                    it.onToggle?.();
-                    again();
-                  }}></span>
-              `
-              : null}${it.label}<span class="menu-more" aria-hidden="true">›</span></button>
+              )}>${box}${it.label}<span class="menu-more" aria-hidden="true">›</span></button>
         `;
       }
       if (it.check !== undefined) {
