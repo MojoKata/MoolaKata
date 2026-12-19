@@ -215,6 +215,29 @@ def test_filters_are_saved_by_name_put_back_removed_and_kept(page, kit):
     assert count(page, "held") == fewer
     expect(ab).to_have_attribute("aria-checked", "true")
     expect(saved.get_by_role("menuitem", name="Save…")).to_have_attribute("aria-disabled", "true")
+    # Its check turns it off, every filter off and kept; and on again.
+    ab.click()
+    expect(ab).to_have_attribute("aria-checked", "false")
+    assert count(page, "held") == whole
+    ab.click()
+    assert count(page, "held") == fewer
+    # Saved again under its name, after a change: asked first, then replaced.
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    sub = filter_menu(page, "held", INSTRUMENT)
+    sub.get_by_role("menuitemradio", name="Starts with").click()
+    page.keyboard.press("Escape")
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Filters").hover()
+    page.get_by_role("menu", name="Filters").get_by_role("menuitem", name="Save…").click()
+    page.get_by_role("dialog").get_by_label("Name").fill("AA ones")
+    page.get_by_role("dialog").get_by_role("button", name="Save").click()
+    ask = page.get_by_role("alertdialog")
+    expect(ask).to_contain_text("Replace the Saved Filter “AA ones”?")
+    ask.get_by_role("button", name="Yes", exact=True).click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    kept = page.evaluate("JSON.parse(localStorage.getItem('mk-grid-kit-held'))")
+    assert [s["name"] for s in kept["saved"]] == ["AA ones"], kept
+    assert kept["saved"][0]["filters"]["symbol"]["match"] == "startsWith", kept
     # Kept across a reload, in force and saved.
     keep_coverage(page)
     page.reload()
