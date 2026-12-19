@@ -137,6 +137,36 @@
   <symbol id="i-filter" viewBox="0 0 24 24">
     <path d="M3 5h18l-7 8.5V19l-4 2v-7.5z" />
   </symbol>
+  <symbol id="i-sort-asc" viewBox="0 0 24 24">
+    <path d="M7 20V4M3 8l4-4 4 4M13 6h4M13 12h6M13 18h8" />
+  </symbol>
+  <symbol id="i-sort-desc" viewBox="0 0 24 24">
+    <path d="M7 4v16M3 16l4 4 4-4M13 6h8M13 12h6M13 18h4" />
+  </symbol>
+  <symbol id="i-move" viewBox="0 0 24 24">
+    <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+  </symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24">
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  </symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24">
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </symbol>
+  <symbol id="i-pin-left" viewBox="0 0 24 24">
+    <path d="M4 4v16M20 12H8M12 8l-4 4 4 4" />
+  </symbol>
+  <symbol id="i-pin-right" viewBox="0 0 24 24">
+    <path d="M20 4v16M4 12h12M12 8l4 4-4 4" />
+  </symbol>
+  <symbol id="i-unpin" viewBox="0 0 24 24">
+    <path d="M4 4v16M20 4v16M9 9l6 6M15 9l-6 6" />
+  </symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24">
+    <path d="M4 5h16v14H4zM9.5 5v14M14.5 5v14" />
+  </symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24">
+    <path d="M6 3h12v18l-6-4-6 4z" />
+  </symbol>
   <symbol id="i-info" viewBox="0 0 24 24">
     <circle cx="12" cy="12" r="9" />
     <path d="M12 11v6M12 7.5v.01" />

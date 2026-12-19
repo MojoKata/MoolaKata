@@ -8,10 +8,11 @@ import { signal } from '@preact/signals';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 import { TypedInput } from './fields.js';
+import { Icon } from './icon.js';
 
 /**
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
- *   content?: any, on?: boolean, head?: boolean, divider?: boolean,
+ *   content?: any, on?: boolean, head?: boolean, divider?: boolean, icon?: string,
  *   check?: boolean, radio?: boolean, onToggle?: () => void, disabled?: boolean, why?: string,
  *   sub?: () => Item[], remove?: () => void, removeLabel?: string,
  *   field?: { kind?: string, value: string, onInput: (v: string) => void, onEnter?: () => void,
@@ -215,6 +216,12 @@ export function MenuHost() {
     }
   };
 
+  /** An item's icon, in the slot a check's box takes, so a menu's words line up. @param {Item} it */
+  const iconOf = (it) =>
+    it.icon
+      ? html`<span class="menu-icon" aria-hidden="true"><${Icon} name=${it.icon} /></span>`
+      : null;
+
   /** An item's × (a saved filter's), pressed by the pointer or by Delete. @param {Item} it */
   const removing = (it) =>
     it.remove
@@ -268,7 +275,7 @@ export function MenuHost() {
           ? html`<span class=${`menu-box${
             it.check ? ' on' : ''
           }`} aria-hidden="true" data-tip=${it.why} onClick=${toggle}></span>`
-          : null;
+          : iconOf(it);
         return html`
           <button type="button" role=${boxed ? 'menuitemcheckbox' : 'menuitem'}
             aria-checked=${boxed ? String(it.check) : undefined} aria-haspopup="menu"
@@ -312,7 +319,7 @@ export function MenuHost() {
             // then takes it, and gives it back there.
             close();
             it.onSelect?.();
-          }}>${it.label}</button>
+          }}>${iconOf(it)}${it.label}</button>
       `;
     });
 

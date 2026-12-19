@@ -106,6 +106,7 @@ export function filterItems(o) {
   const at = o.saved.findIndex((s) => JSON.stringify(s.filters) === now);
   const filters = {
     label: 'Filters',
+    icon: 'bookmark',
     sub: () => [
       ...o.saved.map((s, i) => ({
         label: s.name,

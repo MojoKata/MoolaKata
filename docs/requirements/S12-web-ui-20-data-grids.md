@@ -38,9 +38,11 @@
        kept with the columns (S12.20.4).
     4. **Columns a person arranges.** Each column's header has a **⋮** menu, a tool at its end
        (S12.20.15) after its words, a number column's too, shown while the header is pointed at
-       or holds the keyboard and also opened by Alt+↓ on it. Its items, for the column: Sort
-       ascending, Sort descending, Pin to start, Pin to end, Unpin, Move left, Move right,
-       **Filter** and **Filters** (S12.20.17); then, after a divider, for the whole grid:
+       or holds the keyboard and also opened by Alt+↓ on it. Its items, each with an icon in the place Filter's box
+       takes, so their words line up: for the column, Sort ascending and Sort descending, and
+       **Move**, a submenu: Move left, Move right, a divider, Pin left, Pin right and Unpin, each
+       shown off, its tooltip saying why, where it can't be done (the first of its neighbours,
+       a column not pinned); after a divider, **Filter** and **Filters** (S12.20.17); then, after a divider, for the whole grid:
        1. **Reset**, a submenu: Columns, Filters (the filters in force, S12.20.17), Sorting, a
           divider, and All of these, each putting that part back as the screen sets it, and
           shown off, its tooltip saying so, where it is so already.
