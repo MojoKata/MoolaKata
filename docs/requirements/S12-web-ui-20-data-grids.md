@@ -188,8 +188,9 @@
            typed takes hold after a short pause, or at once on Enter; Escape closes the menu
            and keeps it.
         2. **Text** (a payee, a memo, a name): a field; a divider; the radios Contains, Equals,
-           Starts with and Ends with; a divider; Negate. Case and accents are ignored: *cafe*
-           finds *Café*.
+           Starts with and Ends with; a divider; **Exact case**, off at first, and Negate. Case
+           and accents are ignored, *cafe* finding *Café*, unless Exact case is checked: then
+           letters compare as written, case and accents.
         3. **Numbers** (an amount, a quantity, a price, a percent): a field, and a second,
            *and*, for Between; a divider; the radios Equals, At least, At most and Between,
            each including the value given; a divider; Negate (Not equal, Not between). The

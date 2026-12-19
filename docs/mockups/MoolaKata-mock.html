@@ -2063,7 +2063,8 @@ function gfMatch(c, f, row) {
   if (!given) hit = blank;
   else if (c.kind === 'text') {
     const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const t = fold(v), q = fold(f.a);
+    // Exact case: letters as written, case and accents (S12.20.17.2).
+    const [t, q] = f.exact ? [String(v ?? ''), f.a] : [fold(v), fold(f.a)];
     hit = { contains: t.includes(q), equals: t === q, startsWith: t.startsWith(q), endsWith: t.endsWith(q) }[f.match];
   } else if (c.kind === 'number' || c.kind === 'amount') {
     const n = f.either ? Math.abs(v) : v, a = f.either ? Math.abs(gfNum(f.a)) : gfNum(f.a), b = f.either ? Math.abs(gfNum(f.b)) : gfNum(f.b);
@@ -2086,7 +2087,7 @@ function gfWords(c, f) {
   if (f.period) said = GF_PERIODS.find((x) => x[0] === f.period)[1].toLowerCase();
   else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.join(', ')}`;
   else if (f.a === '') said = 'no value';
-  else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}`;
+  else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}${f.exact ? ', exact case' : ''}`;
   return `${name}: ${f.neg ? 'not ' : ''}${said}`;
 }
 // Filter's submenu: its kind's form (S12.20.17.2–6).
@@ -2098,7 +2099,7 @@ function gfForm(g, c, key, id) {
   const check = (field, l) => `<button type="button" role="menuitemcheckbox" aria-checked="${!!f[field]}" class="${f[field] ? 'on' : ''}" data-act="gfset" ${at} data-f="${field}">${l}</button>`;
   // The field reads as its column's kind (S12.18): a date's with its calendar, an amount's as money.
   const fieldIn = (which, type, ph) => `<div class="menu-form">${which === 'b' ? '<span class="small dim">and</span>' : ''}${(type === 'date' ? inp(f[which], '', 'date') : type === 'money' ? inp(f[which], ph, 'money').replace('data-kind="money"', 'data-kind="signed"') : `<input class="in" type="text" value="${esc(f[which])}" placeholder="${ph}">`).replace('<input class="in', `<input id="f-filter-${id}-${which}" data-gf="${which}" ${at} aria-label="${esc(c.label || c.h)}${which === 'b' ? ', and' : ''}" class="in`)}</div>`;
-  if (c.kind === 'text') return fieldIn('a', 'text', 'text') + sep + [['contains', 'Contains'], ['equals', 'Equals'], ['startsWith', 'Starts with'], ['endsWith', 'Ends with']].map(([v, l]) => radio('match', v, l)).join('') + sep + check('neg', 'Negate');
+  if (c.kind === 'text') return fieldIn('a', 'text', 'text') + sep + [['contains', 'Contains'], ['equals', 'Equals'], ['startsWith', 'Starts with'], ['endsWith', 'Ends with']].map(([v, l]) => radio('match', v, l)).join('') + sep + check('exact', 'Exact case') + check('neg', 'Negate');
   if (c.kind === 'number' || c.kind === 'amount') return fieldIn('a', c.kind === 'amount' ? 'money' : 'text', 'ex: 100') + (f.match === 'between' ? fieldIn('b', c.kind === 'amount' ? 'money' : 'text', 'ex: 500') : '') + sep + [['equals', 'Equals'], ['atLeast', 'At least'], ['atMost', 'At most'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + (c.kind === 'amount' ? check('either', 'Either sign') : '') + check('neg', 'Negate');
   if (c.kind === 'date') return fieldIn('a', 'date', '') + (f.match === 'between' && !f.period ? fieldIn('b', 'date', '') : '') + sep + [['on', 'On'], ['onOrAfter', 'On or after'], ['onOrBefore', 'On or before'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + GF_PERIODS.map(([v, l]) => radio('period', v, l)).join('') + sep + check('neg', 'Negate');
   // Choices: a check a value; a category's subcategories in a submenu of its own (S12.20.17.5).
@@ -4398,7 +4399,7 @@ const GUIDES = {
     <h2>Budgets</h2><p>The budgets you can see whose plans change. Where a budget plans both categories, it plans both amounts in one line from then on, past months too: a yearly amount counts as a twelfth a month.</p>`,
   transactions: `<h1>Transactions</h1><p>Every transaction across your accounts, to search, sort into categories, and attach receipts to.</p><div class="shot">screenshot · transactions</div>
     <h2 id="h-search">Search</h2><p>Matches payee, memo and amount (<code>142.18</code> or <code>&gt;100</code>).</p>
-    <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
+    <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type, ignoring case and accents (<i>cafe</i> finds <i>Café</i>) unless you check <b>Exact case</b>; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
     <h2 id="h-filters">Filters</h2><p><b>Save…</b> keeps the filters in force under a name, in this browser; choose one to put it back in force, its box to turn it off and on, its × to remove it. <b>Reset › Filters</b> clears those in force; the saved ones stay.</p>
     <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change.</p>
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make a Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
@@ -5632,7 +5633,7 @@ function gfAct(t) {
   if (t.dataset.act === 'gftoggle') { const x = f(); x.on = !x.on && (gfComplete(c, x) || !gfGiven(x)); gfChanged(key, id); return; }
   if (t.dataset.act === 'gfset') {
     const x = f(), k = t.dataset.f;
-    if (k === 'neg' || k === 'either' || k === 'all') x[k] = !x[k];
+    if (k === 'neg' || k === 'either' || k === 'all' || k === 'exact') x[k] = !x[k];
     else if (k === 'period') { x.period = x.period === t.dataset.v ? '' : t.dataset.v; x.a = ''; x.b = ''; }
     else { x[k] = t.dataset.v; x.period = ''; }
     x.on = gfComplete(c, x); gfChanged(key, id, `[data-f="${k}"]${k === 'match' || k === 'period' ? `[data-v="${t.dataset.v}"]` : ''}`); return;

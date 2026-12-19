@@ -1,13 +1,13 @@
 // A grid's own filters as its column menu shows them (requirements S12.20.17): each column's
 // Filter, a submenu by its kind, its box turning it off and on; Filters, the ones saved by name;
 // which are in force, and whether a row holds to them all (a grid read whole), or the
-// conditions a list the server holds is sent (one read a block at a time).
+// query a list the server holds is sent (one read a block at a time).
 import { html } from '../html.js';
 import { useState } from 'preact/hooks';
 import { Dialog, openDialog } from '../dialog.js';
 import { Field, Input } from '../fields.js';
 import { confirmAction } from '../confirm.js';
-import { blankFilter, complete, condition, given, matches, PERIODS } from './filter.js';
+import { blankFilter, clause, complete, given, matches, PERIODS, query } from './filter.js';
 
 /**
  * What a column may be filtered by, and how; a column with none has no Filter.
@@ -40,14 +40,16 @@ export function keeps(cols, on, row, day) {
 }
 
 /**
- * The conditions a list the server holds is sent (S13.8.5.3).
+ * The query a list the server holds is sent (S13.8.5.3); null with no filter in force.
  * @param {Map<string, { filter?: FilterDef }>} cols @param {Filters} on
  */
-export function conditions(cols, on) {
-  return Object.entries(on).flatMap(([id, f]) => {
-    const def = cols.get(id)?.filter;
-    return def ? [condition(def.field ?? id, def.kind, f)] : [];
-  });
+export function queryOf(cols, on) {
+  return query(
+    Object.entries(on).flatMap(([id, f]) => {
+      const def = cols.get(id)?.filter;
+      return def ? [clause(def.field ?? id, def.kind, f)] : [];
+    }),
+  );
 }
 
 /** A choice's words, wherever it sits in the choices. @param {Choice[]} all @param {string} v */
@@ -214,7 +216,11 @@ function form(def, f, set, header, applyNow) {
       check: !f.period && f.match === v,
       onToggle: () => set({ match: v, period: '' }),
     }));
-  if (def.kind === 'text') return [field('a', 'text'), sep, ...radios('text'), sep, negate];
+  if (def.kind === 'text') {
+    // Exact case: letters compared as written, case and accents (S12.20.17.2).
+    const exact = { label: 'Exact case', check: f.exact, onToggle: () => set({ exact: !f.exact }) };
+    return [field('a', 'text'), sep, ...radios('text'), sep, exact, negate];
+  }
   if (def.kind === 'number' || def.kind === 'amount') {
     const kind = def.kind === 'amount' ? 'money' : 'quantity';
     return [

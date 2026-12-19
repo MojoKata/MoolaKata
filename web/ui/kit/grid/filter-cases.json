@@ -7,6 +7,11 @@
     },
     "value": "Whole Foods Market",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$contains": "whole"
+      }
+    },
     "expect": true
   },
   {
@@ -17,6 +22,11 @@
     },
     "value": "Café Rio",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$contains": "cafe"
+      }
+    },
     "expect": true
   },
   {
@@ -27,6 +37,11 @@
     },
     "value": "Whole Foods",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$contains": "shell"
+      }
+    },
     "expect": false
   },
   {
@@ -38,6 +53,11 @@
     },
     "value": "Shell",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": "shell"
+      }
+    },
     "expect": true
   },
   {
@@ -49,6 +69,11 @@
     },
     "value": "Shell",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": "she"
+      }
+    },
     "expect": false
   },
   {
@@ -60,6 +85,11 @@
     },
     "value": "Whole Foods",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$startsWith": "who"
+      }
+    },
     "expect": true
   },
   {
@@ -71,6 +101,80 @@
     },
     "value": "Whole Foods Market",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$endsWith": "market"
+      }
+    },
+    "expect": true
+  },
+  {
+    "why": "exact case: letters as written",
+    "kind": "text",
+    "filter": {
+      "a": "Whole",
+      "exact": true
+    },
+    "value": "Whole Foods Market",
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$contains": "Whole",
+        "$exactCase": true
+      }
+    },
+    "expect": true
+  },
+  {
+    "why": "exact case: another case is not there",
+    "kind": "text",
+    "filter": {
+      "a": "whole",
+      "exact": true
+    },
+    "value": "Whole Foods Market",
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$contains": "whole",
+        "$exactCase": true
+      }
+    },
+    "expect": false
+  },
+  {
+    "why": "exact case: accents as written",
+    "kind": "text",
+    "filter": {
+      "a": "Cafe",
+      "exact": true
+    },
+    "value": "Café Rio",
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$contains": "Cafe",
+        "$exactCase": true
+      }
+    },
+    "expect": false
+  },
+  {
+    "why": "exact case, equals",
+    "kind": "text",
+    "filter": {
+      "a": "Shell",
+      "match": "equals",
+      "exact": true
+    },
+    "value": "Shell",
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": "Shell",
+        "$exactCase": true
+      }
+    },
     "expect": true
   },
   {
@@ -82,6 +186,13 @@
     },
     "value": "Whole Foods",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$not": {
+          "$contains": "shell"
+        }
+      }
+    },
     "expect": true
   },
   {
@@ -90,6 +201,11 @@
     "filter": {},
     "value": "",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": null
+      }
+    },
     "expect": true
   },
   {
@@ -98,6 +214,11 @@
     "filter": {},
     "value": "Shell",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": null
+      }
+    },
     "expect": false
   },
   {
@@ -108,6 +229,13 @@
     },
     "value": "Shell",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$not": {
+          "$eq": null
+        }
+      }
+    },
     "expect": true
   },
   {
@@ -118,6 +246,11 @@
     },
     "value": 10,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": 10
+      }
+    },
     "expect": true
   },
   {
@@ -129,6 +262,11 @@
     },
     "value": 10,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": 10
+      }
+    },
     "expect": true
   },
   {
@@ -140,6 +278,11 @@
     },
     "value": 11,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$lte": 10
+      }
+    },
     "expect": false
   },
   {
@@ -152,6 +295,12 @@
     },
     "value": 5,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": 5,
+        "$lte": 10
+      }
+    },
     "expect": true
   },
   {
@@ -164,6 +313,12 @@
     },
     "value": 7,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": 5,
+        "$lte": 10
+      }
+    },
     "expect": true
   },
   {
@@ -177,6 +332,14 @@
     },
     "value": 12,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$not": {
+          "$gte": 5,
+          "$lte": 10
+        }
+      }
+    },
     "expect": true
   },
   {
@@ -188,6 +351,13 @@
     },
     "value": 10,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$not": {
+          "$eq": 10
+        }
+      }
+    },
     "expect": false
   },
   {
@@ -199,6 +369,11 @@
     },
     "value": 1200,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": 1200
+      }
+    },
     "expect": true
   },
   {
@@ -210,6 +385,11 @@
     },
     "value": -142.18,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$lte": -100
+      }
+    },
     "expect": true
   },
   {
@@ -221,6 +401,11 @@
     },
     "value": 500,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$lte": -100
+      }
+    },
     "expect": false
   },
   {
@@ -233,6 +418,20 @@
     },
     "value": -240,
     "today": "2026-10-11",
+    "query": {
+      "$or": [
+        {
+          "v": {
+            "$gte": 100
+          }
+        },
+        {
+          "v": {
+            "$lte": -100
+          }
+        }
+      ]
+    },
     "expect": true
   },
   {
@@ -245,6 +444,169 @@
     },
     "value": -40,
     "today": "2026-10-11",
+    "query": {
+      "$or": [
+        {
+          "v": {
+            "$gte": 100
+          }
+        },
+        {
+          "v": {
+            "$lte": -100
+          }
+        }
+      ]
+    },
+    "expect": false
+  },
+  {
+    "why": "either sign, not at least",
+    "kind": "amount",
+    "filter": {
+      "a": "100",
+      "match": "atLeast",
+      "either": true,
+      "neg": true
+    },
+    "value": -50,
+    "today": "2026-10-11",
+    "query": {
+      "$nor": [
+        {
+          "v": {
+            "$gte": 100
+          }
+        },
+        {
+          "v": {
+            "$lte": -100
+          }
+        }
+      ]
+    },
+    "expect": true
+  },
+  {
+    "why": "either sign, not at least: a large expense is out",
+    "kind": "amount",
+    "filter": {
+      "a": "100",
+      "match": "atLeast",
+      "either": true,
+      "neg": true
+    },
+    "value": -150,
+    "today": "2026-10-11",
+    "query": {
+      "$nor": [
+        {
+          "v": {
+            "$gte": 100
+          }
+        },
+        {
+          "v": {
+            "$lte": -100
+          }
+        }
+      ]
+    },
+    "expect": false
+  },
+  {
+    "why": "either sign, equals",
+    "kind": "amount",
+    "filter": {
+      "a": "-42.5",
+      "either": true
+    },
+    "value": 42.5,
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          42.5,
+          -42.5
+        ]
+      }
+    },
+    "expect": true
+  },
+  {
+    "why": "either sign, at most",
+    "kind": "amount",
+    "filter": {
+      "a": "100",
+      "match": "atMost",
+      "either": true
+    },
+    "value": -99,
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": -100,
+        "$lte": 100
+      }
+    },
+    "expect": true
+  },
+  {
+    "why": "either sign, between",
+    "kind": "amount",
+    "filter": {
+      "a": "-10",
+      "b": "20",
+      "match": "between",
+      "either": true
+    },
+    "value": -15,
+    "today": "2026-10-11",
+    "query": {
+      "$or": [
+        {
+          "v": {
+            "$gte": 10,
+            "$lte": 20
+          }
+        },
+        {
+          "v": {
+            "$gte": -20,
+            "$lte": -10
+          }
+        }
+      ]
+    },
+    "expect": true
+  },
+  {
+    "why": "either sign, between: outside",
+    "kind": "amount",
+    "filter": {
+      "a": "-10",
+      "b": "20",
+      "match": "between",
+      "either": true
+    },
+    "value": -25,
+    "today": "2026-10-11",
+    "query": {
+      "$or": [
+        {
+          "v": {
+            "$gte": 10,
+            "$lte": 20
+          }
+        },
+        {
+          "v": {
+            "$gte": -20,
+            "$lte": -10
+          }
+        }
+      ]
+    },
     "expect": false
   },
   {
@@ -256,6 +618,11 @@
     },
     "value": 4820,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": 1000
+      }
+    },
     "expect": true
   },
   {
@@ -264,6 +631,11 @@
     "filter": {},
     "value": null,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": null
+      }
+    },
     "expect": true
   },
   {
@@ -274,6 +646,11 @@
     },
     "value": "2026-10-09",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": "2026-10-09"
+      }
+    },
     "expect": true
   },
   {
@@ -285,6 +662,11 @@
     },
     "value": "2026-10-01",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": "2026-10-01"
+      }
+    },
     "expect": true
   },
   {
@@ -296,6 +678,11 @@
     },
     "value": "2026-10-02",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$lte": "2026-10-01"
+      }
+    },
     "expect": false
   },
   {
@@ -308,6 +695,12 @@
     },
     "value": "2026-09-30",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$gte": "2026-09-01",
+        "$lte": "2026-09-30"
+      }
+    },
     "expect": true
   },
   {
@@ -318,6 +711,11 @@
     },
     "value": "2026-10-11",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "last7Days"
+      }
+    },
     "expect": true
   },
   {
@@ -328,6 +726,11 @@
     },
     "value": "2026-10-05",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "last7Days"
+      }
+    },
     "expect": true
   },
   {
@@ -338,6 +741,11 @@
     },
     "value": "2026-10-04",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "last7Days"
+      }
+    },
     "expect": false
   },
   {
@@ -348,6 +756,11 @@
     },
     "value": "2026-09-12",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "last30Days"
+      }
+    },
     "expect": true
   },
   {
@@ -358,6 +771,11 @@
     },
     "value": "2026-10-01",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "thisMonth"
+      }
+    },
     "expect": true
   },
   {
@@ -368,6 +786,11 @@
     },
     "value": "2026-09-30",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "lastMonth"
+      }
+    },
     "expect": true
   },
   {
@@ -378,6 +801,11 @@
     },
     "value": "2025-12-15",
     "today": "2026-01-20",
+    "query": {
+      "v": {
+        "$period": "lastMonth"
+      }
+    },
     "expect": true
   },
   {
@@ -388,6 +816,11 @@
     },
     "value": "2026-01-01",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "thisYear"
+      }
+    },
     "expect": true
   },
   {
@@ -398,6 +831,11 @@
     },
     "value": "2025-06-30",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "lastYear"
+      }
+    },
     "expect": true
   },
   {
@@ -409,6 +847,13 @@
     },
     "value": "2026-06-30",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$not": {
+          "$period": "lastYear"
+        }
+      }
+    },
     "expect": true
   },
   {
@@ -419,6 +864,11 @@
     },
     "value": "2026-10-10",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$period": "today"
+      }
+    },
     "expect": false
   },
   {
@@ -432,6 +882,14 @@
     },
     "value": "Savings",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          "Checking",
+          "Savings"
+        ]
+      }
+    },
     "expect": true
   },
   {
@@ -440,6 +898,11 @@
     "filter": {},
     "value": null,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$eq": null
+      }
+    },
     "expect": true
   },
   {
@@ -453,6 +916,15 @@
     },
     "value": "Savings",
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$not": {
+          "$in": [
+            "Checking"
+          ]
+        }
+      }
+    },
     "expect": true
   },
   {
@@ -468,6 +940,13 @@
       "Food"
     ],
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          "Food"
+        ]
+      }
+    },
     "expect": true
   },
   {
@@ -484,6 +963,14 @@
       "travel"
     ],
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          "work",
+          "tax"
+        ]
+      }
+    },
     "expect": true
   },
   {
@@ -501,6 +988,14 @@
       "travel"
     ],
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$all": [
+          "work",
+          "tax"
+        ]
+      }
+    },
     "expect": false
   },
   {
@@ -519,6 +1014,14 @@
       "x"
     ],
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$all": [
+          "work",
+          "travel"
+        ]
+      }
+    },
     "expect": true
   },
   {
@@ -529,8 +1032,15 @@
         "yes"
       ]
     },
-    "value": "yes",
+    "value": true,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          true
+        ]
+      }
+    },
     "expect": true
   },
   {
@@ -541,8 +1051,34 @@
         "unset"
       ]
     },
-    "value": "unset",
+    "value": null,
     "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          null
+        ]
+      }
+    },
     "expect": true
+  },
+  {
+    "why": "no is not set's",
+    "kind": "bool",
+    "filter": {
+      "vals": [
+        "no"
+      ]
+    },
+    "value": null,
+    "today": "2026-10-11",
+    "query": {
+      "v": {
+        "$in": [
+          false
+        ]
+      }
+    },
+    "expect": false
   }
 ]

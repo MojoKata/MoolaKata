@@ -38,7 +38,7 @@ import { arrange } from './arrange.js';
 import { withTools } from './tools.js';
 import { columnMenu, Header, siblings } from './header.js';
 import { useKept } from './kept.js';
-import { conditions, filterItems, inForce, keeps, said } from './filtering.js';
+import { filterItems, inForce, keeps, queryOf, said } from './filtering.js';
 import { words } from './filter.js';
 import { heldRows as wholeRows } from './source.js';
 import { useFormats } from '../formats.js';
@@ -154,7 +154,7 @@ function owned(given, set, start) {
  *   group?: (g: import('./source.js').Group) => any,
  *   groupTools?: (g: import('./source.js').Group) => Tool[],
  *   height?: string, rowClass?: (row: R) => string | undefined,
- *   onFilters?: (conditions: any[]) => void }} p
+ *   onFilters?: (query: Record<string, any> | null) => void }} p
  */
 export function Grid(p) {
   const { columns, rowKey, body } = p;
@@ -264,7 +264,7 @@ export function Grid(p) {
       return;
     }
     told.current = filterKey;
-    p.onFilters?.(conditions(byId, on));
+    p.onFilters?.(queryOf(byId, on));
   }, [filterKey, remote]);
   const defs = useMemo(() => {
     /** @param {Column<R>} c @returns {any} */
