@@ -11,7 +11,10 @@ import {
   words,
 } from '../kit/grid/filter.js';
 import { equal } from '../kit/tests/assert.js';
-import CASES from '../kit/grid/filter-cases.json' with { type: 'json' };
+import CASES_READ from '../kit/grid/filter-cases.json' with { type: 'json' };
+
+/** @type {{ why: string, kind: import('../kit/grid/filter.js').FilterKind, filter: any, value: any, today: string, expect: boolean }[]} */
+const CASES = /** @type {any} */ (CASES_READ);
 
 /** A case's filter, whole. @param {any} c */
 const filterOf = (c) => ({ ...blankFilter(c.kind), ...c.filter, on: true });
