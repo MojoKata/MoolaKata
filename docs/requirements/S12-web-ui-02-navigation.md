@@ -23,10 +23,12 @@
       *Contributions*, *Withdrawals* and *Goal* (S1.8); a physical-asset account *Items*
       (S1.10);
    3. **Transactions**, with the tabs *Transactions*, *Rules* and *Tags*:
-      1. *Transactions* (`/ui/transactions`): every account's transactions together, filtered
-         by account, category, date, amount, payee and tag, with bulk categorise, split,
-         attach receipt, and **Import**; `?category=<id>` opens it filtered to a category. The
-         list is a data grid (S12.20): Date, Payee, Category, Account, Receipt, Amount, and each
+      1. *Transactions* (`/ui/transactions`): every account's transactions together, searched
+         by payee or memo above the grid and filtered by its columns (S12.20.17): Date, Payee,
+         Category, Account, Tags and Amount, with bulk categorise, split, attach receipt, and
+         **Import**; `?category=<id>` opens it with the Category column filtered to it. The
+         list is a data grid (S12.20): Date, Payee, Category, Account, Tags (each a pill), Receipt,
+         Amount, and each
          row's ✎ (👁 on a row read through a share) at its end; sorted by Date, Payee or Amount.
          Rows ticked, every row of the list included (S12.20.10), are categorised together by
          **Categorise…**, the count ticked beside it. A row's category changes in its cell
@@ -34,10 +36,7 @@
          shows a clip where receipts are attached, the count its tooltip, and on a row the
          person may change, a dim clip that uploads one and attaches it; attaching one to the
          rows ticked is [#924](https://github.com/MojoKata/MoolaKata/issues/924). An account's
-         *Transactions* tab is the same grid without the Account column. The
-         amount's **At least** and **At most** bound its size, whichever way the money went:
-         each is an amount, zero or more, *any* while blank, and *At most* under *At least* is
-         marked (S12.18.3) and leaves the list as it was. A
+         *Transactions* tab is the same grid without the Account column. A
          transaction's dialog marks it reimbursable (S2.9), and its **In budgets** line names
          each budget counting it, what it counts as there, and that budget's **Leave out**
          switch (S7.3.5).

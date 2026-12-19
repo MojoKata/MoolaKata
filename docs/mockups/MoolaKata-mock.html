@@ -600,6 +600,19 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
 .menu button[role='menuitemcheckbox'][aria-checked='true']::before { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.2l2.6 2.6L11 4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
 .menu button[role='menuitemcheckbox'].on::after { content: none; }
 .menu.sub { z-index: 61; }
+.menu.sub2 { z-index: 62; }
+.menu button[role='menuitemradio']::before { content: ''; flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--fg-muted); border-radius: 50%; }
+.menu button[role='menuitemradio'][aria-checked='true']::before { border: 4px solid var(--accent); }
+.menu button.boxed::before { content: none; }
+.menu .menu-box { flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--fg-muted); border-radius: 4px; }
+.menu .menu-box.on { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.2l2.6 2.6L11 4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.menu .menu-form { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+.menu .menu-form > :not(.small) { flex: 1; min-width: 0; }
+.menu .menu-form .in { width: 100%; }
+.menu .menu-x { margin-left: auto; padding: 0 4px; border-radius: 4px; color: var(--fg-muted); }
+.menu .menu-x:hover { background: var(--bg-4); color: var(--fg); }
+.dg-funnel { display: inline-grid; color: var(--accent); }
+.dg-funnel svg.i { width: 12px; height: 12px; }
 .toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 70; }
 .toast { background: var(--bg-4); border: 1px solid var(--border-strong); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; animation: toast-in .24s ease-out; }
 .toast.leaving { animation: toast-out .24s ease-in forwards; }
@@ -641,6 +654,7 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></symbol>
   <symbol id="i-dashboard" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></symbol>
   <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18M12 3l9 5H3z"/></symbol>
   <symbol id="i-tx" viewBox="0 0 24 24"><path d="M7 7h13M7 7l3-3M7 7l3 3M17 17H4M17 17l-3-3M17 17l-3 3"/></symbol>
@@ -844,8 +858,8 @@ const POSITIONS_CLOSED = [
   { kind: 'crypto', inst: 'SOL', acct: 'Coinbase', side: 'Long', qty: '40', open: '2024-11-02', close: '2026-05-19', proceeds: 6440.0, cost: 5210.0, gain: 1230.0, term: 'Long', how: 'Sold' },
 ];
 const TX = [
-  { d: '2026-10-09', acct: 'Everyday Checking', payee: 'Whole Foods Market', cat: 'Food › Groceries', amt: -142.18, rc: true },
-  { d: '2026-10-08', acct: 'Blue Cash Preferred', payee: 'Shell', cat: 'Transport › Fuel', amt: -58.4 },
+  { d: '2026-10-09', acct: 'Everyday Checking', payee: 'Whole Foods Market', cat: 'Food › Groceries', amt: -142.18, rc: true, tags: ['household'] },
+  { d: '2026-10-08', acct: 'Blue Cash Preferred', payee: 'Shell', cat: 'Transport › Fuel', amt: -58.4, tags: ['work', 'travel'] },
   { d: '2026-10-08', acct: 'Individual Brokerage', payee: 'Dividend · VTI', cat: 'Income › Dividends', amt: 286.9 },
   // A reinvested dividend typed once (S2.4.8, S2.5): its income and the buy, one action.
   { d: '2026-10-08', acct: 'Individual Brokerage', payee: 'Dividend · SCHD', cat: 'Income › Dividends', amt: 62.4, pairNote: 'reinvested', dlg: 'editTxReinvested' },
@@ -1288,6 +1302,8 @@ function sel(opts, cur) { return `<select class="in">${opts.map((o) => `<option 
 // whole-value check, made when the field is left.
 const KINDS = {
   money: [/[0-9.]/, 'Digits and . only.', 'decimal', (t) => (/^\d+(\.\d*)?$/.test(t) ? (/\.\d{3}/.test(t) ? 'At most 2 places.' : null) : 'Type an amount, such as 1234.50.')],
+  // An amount either way, money in or out: a filter's on signed amounts (S12.20.17.3).
+  signed: [/[0-9.-]/, 'Digits, - and . only.', 'decimal', (t) => (/^-?\d+(\.\d*)?$/.test(t) ? (/\.\d{3}/.test(t) ? 'At most 2 places.' : null) : 'Type an amount, such as -1234.50.')],
   quantity: [/[0-9.]/, 'Digits and . only.', 'decimal', (t) => (/^\d+(\.\d*)?$/.test(t) ? null : 'Type a number, such as 2.5.')],
   percent: [/[0-9.%]/, 'Digits, . and % only.', 'decimal', (t) => (/^\d+(\.\d*)?%?$/.test(t) ? null : 'Type a percent, such as 5.875%.')],
   count: [/[0-9]/, 'Digits only.', 'numeric', (t) => (/^\d+$/.test(t) ? null : 'Type a whole number.')],
@@ -1811,7 +1827,7 @@ function gridHead(key, g, c, first) {
   const s = g.sort && g.sort[0] === c.id ? g.sort[1] : null;
   const w = g.w[c.id] ? ` style="width:${g.w[c.id]}px;min-width:${g.w[c.id]}px"` : '';
   const sorts = c.v ? ` data-act="gsort" data-k="${key}" data-v="${c.id}" aria-sort="${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : 'none'}"` : '';
-  return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div></th>`;
+  return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${gfOf(g, c.id) ? `<span class="dg-funnel" role="img" aria-label="${esc(gfWords(c, gfOf(g, c.id)))}" title="${esc(gfWords(c, gfOf(g, c.id)))}">${icon('filter')}</span>` : ''}${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div></th>`;
 }
 // o: { key, cols, rows, id (a row's key), name (a row's name, for its tick box and ▸), sort (the
 // first sort), total (the list's whole, rows not fetched included), loading (rows not fetched
@@ -1825,9 +1841,12 @@ function dgrid(o) {
   const inner = !!o.auto;
   const empty = !inner && state.gridEmpty, failed = !inner && state.gridFailed && !empty;
   let rows = empty || (failed && o.loading == null) ? [] : o.rows;
+  // The grid's filters in force keep a row only if each holds of it (S12.20.17).
+  const filtered = !inner && Object.keys(g.filters || {}).some((id) => gfOf(g, id));
+  if (filtered) rows = rows.filter((r) => cols.every((c) => !gfOf(g, c.id) || gfMatch(c, gfOf(g, c.id), r)));
   const sc = g.sort && cols.find((c) => c.id === g.sort[0]);
   if (sc && sc.v) rows = [...rows].sort((a, b) => gridCmp(sc.v(a), sc.v(b)) * (g.sort[1] === 'desc' ? -1 : 1));
-  g.total = empty ? 0 : o.total ?? rows.length;
+  g.total = empty ? 0 : filtered ? rows.length : o.total ?? rows.length;
   const lead = cols.find((c) => !c.tick && !c.fixed);
   // The line marking a pinned edge: after the last column pinned to the start, before the first
   // pinned to the end (the tick box and the row's tool alone draw none).
@@ -1860,7 +1879,9 @@ function dgrid(o) {
   const more = failed
     ? status(`These rows didn’t load: the server didn’t answer in time. <button type="button" class="btn sm" data-act="gretry">Try Again</button>`)
     : empty ? status(`<div class="empty">${o.empty || 'Nothing here yet'}</div>`)
-    : Array.from({ length: o.loading || 0 }, () => filler('Loading…')).join('');
+    : filtered && !rows.length ? status(`<div class="empty">No rows match these filters</div>`)
+    // Filtered, the mockup's sample is all there is: no rows still to come.
+    : Array.from({ length: filtered ? 0 : o.loading || 0 }, () => filler('Loading…')).join('');
   let foot = '';
   if (o.foot && rows.length) {
     // One row at the foot, or several (Cash, then Total).
@@ -1920,7 +1941,8 @@ function gridColOp(key, id, op) {
   if (op === 'asc' || op === 'desc') g.sort = [id, op];
   else if (op === 'pin-start' || op === 'pin-end') g.pin[id] = op.slice(4);
   else if (op === 'unpin') delete g.pin[id];
-  else if (op === 'reset-cols' || op === 'reset-all') { g.order = [...g.start.order]; g.pin = { ...g.start.pin }; g.hidden.clear(); g.w = {}; if (op === 'reset-all') g.sort = g.start.sort; }
+  else if (op === 'reset-cols' || op === 'reset-all') { g.order = [...g.start.order]; g.pin = { ...g.start.pin }; g.hidden.clear(); g.w = {}; if (op === 'reset-all') { g.sort = g.start.sort; g.filters = {}; } }
+  else if (op === 'reset-filters') g.filters = {};
   else if (op === 'reset-sort') g.sort = g.start.sort;
   else if (op === 'left' || op === 'right') {
     // A column moves among those pinned as it is (S12.20.4).
@@ -1943,7 +1965,11 @@ function gridMenu(anchor, key, id) {
     ...(at > 0 ? [['left', 'Move left']] : []), ...(at < peers.length - 1 ? [['right', 'Move right']] : []),
   ];
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu'); m.style.minWidth = '190px';
+  const f = (g.filters || {})[id], on = !!gfOf(g, id);
   m.innerHTML = items.map(([v, l]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${l}</button>`).join('')
+    // Filter's box turns the column's filter off and on, keeping what it holds (S12.20.17.1).
+    + (c.kind ? `<button type="button" role="menuitemcheckbox" class="boxed" aria-checked="${on}" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filter"><span class="menu-box${on ? ' on' : ''}" data-act="gftoggle" data-k="${key}" data-col="${id}"${f ? '' : ' aria-disabled="true"'} title="${f ? (on ? 'Turn the filter off' : 'Turn the filter on again') : 'Nothing to filter by yet'}"></span>Filter<span class="menu-more" aria-hidden="true">›</span></button>` : '')
+    + `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filters">Filters<span class="menu-more" aria-hidden="true">›</span></button>`
     + `<div class="menu-sep" role="separator"></div>`
     + ['Reset', 'Columns'].map((l) => `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="${l}">${l}<span class="menu-more" aria-hidden="true">›</span></button>`).join('');
   document.body.append(m);
@@ -1962,9 +1988,11 @@ function gridSub(item, key, id, which) {
   const g = gridOf(key);
   const off = (why) => (why ? ` aria-disabled="true" title="${esc(why)}"` : '');
   let html;
-  if (which === 'Reset') {
-    const cols = gridColsStart(g), sort = gridSortStart(g);
-    html = [['reset-cols', 'Columns', cols && 'The columns are as the screen sets them'], ['reset-sort', 'Sorting', sort && 'The sort is as the screen sets it'], null, ['reset-all', 'All of these', cols && sort && 'Everything is as the screen sets it']]
+  if (which === 'Filter') html = gfForm(g, g.cols.find((x) => x.id === id), key, id);
+  else if (which === 'Filters') html = gfSaved(g, key, id);
+  else if (which === 'Reset') {
+    const cols = gridColsStart(g), sort = gridSortStart(g), none = !Object.keys(g.filters || {}).some((x) => gfOf(g, x));
+    html = [['reset-cols', 'Columns', cols && 'The columns are as the screen sets them'], ['reset-filters', 'Filters', none && 'No filter is in force'], ['reset-sort', 'Sorting', sort && 'The sort is as the screen sets it'], null, ['reset-all', 'All of these', cols && sort && none && 'Everything is as the screen sets it']]
       .map((x) => (x ? `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${x[0]}"${off(x[2])}>${x[1]}</button>` : '<div class="menu-sep" role="separator"></div>')).join('');
   } else {
     // In the order drawn; the grid's own columns and those with no header aren't listed.
@@ -1980,8 +2008,128 @@ function gridSub(item, key, id, which) {
   document.body.append(sub);
   const r = item.getBoundingClientRect();
   sub.style.left = (r.right + sub.offsetWidth + 8 > innerWidth ? r.left - sub.offsetWidth - 4 : r.right + 4) + 'px';
-  sub.style.top = r.top - 6 + 'px';
+  // Beside its item, risen as far as it must to stay in the window.
+  sub.style.top = Math.max(8, Math.min(r.top - 6, innerHeight - sub.offsetHeight - 8)) + 'px';
 }
+/* ---------- a grid's own filters (S12.20.17) ---------- */
+// A column's filter: kept while turned off (on: false), in force while on.
+const gfOf = (g, id) => { const f = (g.filters || {})[id]; return f && f.on ? f : null; };
+const GF_START = { text: 'contains', number: 'equals', amount: 'equals', date: 'on' };
+const gfNew = (c) => ({ on: true, match: GF_START[c.kind] || 'any', a: '', b: '', neg: false, either: false, period: '', vals: [], all: false });
+const gfNum = (x) => (x === '' || x == null ? NaN : +String(x).replace(/[$,\s]/g, '').replace(/^(-?\d+(\.\d+)?)k$/i, (_, n) => n * 1000));
+const GF_PERIODS = [['today', 'Today'], ['last7', 'Last 7 days'], ['last30', 'Last 30 days'], ['thisMonth', 'This month'], ['lastMonth', 'Last month'], ['thisYear', 'This year'], ['lastYear', 'Last year']];
+const GF_TODAY = '2026-10-11';
+function gfPeriod(p) {
+  const back = (n) => new Date(Date.parse(GF_TODAY) - n * 864e5).toISOString().slice(0, 10);
+  return { today: [GF_TODAY, GF_TODAY], last7: [back(6), GF_TODAY], last30: [back(29), GF_TODAY], thisMonth: ['2026-10-01', GF_TODAY], lastMonth: ['2026-09-01', '2026-09-30'], thisYear: ['2026-01-01', GF_TODAY], lastYear: ['2025-01-01', '2025-12-31'] }[p];
+}
+// Whether a row holds to a column's filter; nothing given keeps the rows with no value (Negate: with one).
+function gfMatch(c, f, row) {
+  const v = c.fv ? c.fv(row) : c.v(row);
+  const blank = v == null || v === '' || (Array.isArray(v) && !v.length);
+  const given = f.period || f.vals.length || f.a !== '';
+  let hit;
+  if (!given) hit = blank;
+  else if (c.kind === 'text') {
+    const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const t = fold(v), q = fold(f.a);
+    hit = { contains: t.includes(q), equals: t === q, startsWith: t.startsWith(q), endsWith: t.endsWith(q) }[f.match];
+  } else if (c.kind === 'number' || c.kind === 'amount') {
+    const n = f.either ? Math.abs(v) : v, a = f.either ? Math.abs(gfNum(f.a)) : gfNum(f.a), b = f.either ? Math.abs(gfNum(f.b)) : gfNum(f.b);
+    hit = !blank && { equals: n === a, atLeast: n >= a, atMost: n <= a, between: n >= Math.min(a, b) && n <= Math.max(a, b) }[f.match];
+  } else if (c.kind === 'date') {
+    const [lo, hi] = f.period ? gfPeriod(f.period) : [f.a, f.match === 'between' ? f.b : f.a];
+    const m = f.period ? 'between' : f.match;
+    hit = !blank && { on: v === lo, onOrAfter: v >= lo, onOrBefore: v <= lo, between: v >= lo && v <= hi }[m];
+  } else {
+    const have = Array.isArray(v) ? v : [v];
+    hit = f.vals.length ? (f.all ? f.vals.every((x) => have.includes(x)) : f.vals.some((x) => have.includes(x))) : blank;
+  }
+  return f.neg ? !hit : !!hit;
+}
+// A column's filter in words, for its funnel's tooltip.
+function gfWords(c, f) {
+  const name = c.label || c.h;
+  const words = { contains: 'contains', equals: 'is', startsWith: 'starts with', endsWith: 'ends with', atLeast: 'at least', atMost: 'at most', between: 'between', on: 'on', onOrAfter: 'on or after', onOrBefore: 'on or before' };
+  let said;
+  if (f.period) said = GF_PERIODS.find((x) => x[0] === f.period)[1].toLowerCase();
+  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.join(', ')}`;
+  else if (f.a === '') said = 'no value';
+  else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}`;
+  return `${name}: ${f.neg ? 'not ' : ''}${said}`;
+}
+// Filter's submenu: its kind's form (S12.20.17.2–6).
+function gfForm(g, c, key, id) {
+  const f = (g.filters || {})[id] || gfNew(c);
+  const at = `data-k="${key}" data-col="${id}"`;
+  const sep = '<div class="menu-sep" role="separator"></div>';
+  const radio = (field, v, l) => `<button type="button" role="menuitemradio" aria-checked="${f[field] === v}" data-act="gfset" ${at} data-f="${field}" data-v="${v}">${l}</button>`;
+  const check = (field, l) => `<button type="button" role="menuitemcheckbox" aria-checked="${!!f[field]}" class="${f[field] ? 'on' : ''}" data-act="gfset" ${at} data-f="${field}">${l}</button>`;
+  // The field reads as its column's kind (S12.18): a date's with its calendar, an amount's as money.
+  const fieldIn = (which, type, ph) => `<div class="menu-form">${which === 'b' ? '<span class="small dim">and</span>' : ''}${(type === 'date' ? inp(f[which], '', 'date') : type === 'money' ? inp(f[which], ph, 'money').replace('data-kind="money"', 'data-kind="signed"') : `<input class="in" type="text" value="${esc(f[which])}" placeholder="${ph}">`).replace('<input class="in', `<input id="f-filter-${id}-${which}" data-gf="${which}" ${at} aria-label="${esc(c.label || c.h)}${which === 'b' ? ', and' : ''}" class="in`)}</div>`;
+  if (c.kind === 'text') return fieldIn('a', 'text', 'text') + sep + [['contains', 'Contains'], ['equals', 'Equals'], ['startsWith', 'Starts with'], ['endsWith', 'Ends with']].map(([v, l]) => radio('match', v, l)).join('') + sep + check('neg', 'Negate');
+  if (c.kind === 'number' || c.kind === 'amount') return fieldIn('a', c.kind === 'amount' ? 'money' : 'text', 'ex: 100') + (f.match === 'between' ? fieldIn('b', c.kind === 'amount' ? 'money' : 'text', 'ex: 500') : '') + sep + [['equals', 'Equals'], ['atLeast', 'At least'], ['atMost', 'At most'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + (c.kind === 'amount' ? check('either', 'Either sign') : '') + check('neg', 'Negate');
+  if (c.kind === 'date') return fieldIn('a', 'date', '') + (f.match === 'between' && !f.period ? fieldIn('b', 'date', '') : '') + sep + [['on', 'On'], ['onOrAfter', 'On or after'], ['onOrBefore', 'On or before'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + GF_PERIODS.map(([v, l]) => radio('period', v, l)).join('') + sep + check('neg', 'Negate');
+  // Choices: a check a value; a category's subcategories in a submenu of its own (S12.20.17.5).
+  const values = c.choices();
+  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
+  const list = c.kind === 'cats' ? Object.keys(values).map((p0) => val(p0, values[p0].length)).join('') : values.map((v) => val(v)).join('');
+  return (values.length > 8 ? '<div class="menu-form"><input class="in sm" type="search" placeholder="Find" aria-label="Find a value"></div>' : '') + list + sep + (c.kind === 'tags' ? check('all', 'All of these') : '') + (c.kind === 'bool' ? '' : check('neg', 'Negate'));
+}
+// A category's subcategories, beside it (a third level).
+function gfSub2(item, key, id, parent) {
+  $('#menu-sub2')?.remove();
+  const g = gridOf(key), c = g.cols.find((x) => x.id === id), f = (g.filters || {})[id] || gfNew(c);
+  const kids = c.choices()[parent] || [];
+  if (!kids.length) return;
+  const sub = document.createElement('div'); sub.className = 'menu sub sub2'; sub.id = 'menu-sub2'; sub.setAttribute('role', 'menu'); sub.setAttribute('aria-label', parent); sub.style.minWidth = '180px';
+  sub.innerHTML = kids.map((k) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(k)}" class="${f.vals.includes(k) ? 'on' : ''}" data-act="gfval" data-k="${key}" data-col="${id}" data-v="${esc(k)}">${esc(k.split(' › ').pop())}</button>`).join('');
+  document.body.append(sub);
+  const r = item.getBoundingClientRect();
+  sub.style.left = (r.right + sub.offsetWidth + 8 > innerWidth ? r.left - sub.offsetWidth - 4 : r.right + 4) + 'px'; sub.style.top = Math.max(8, Math.min(r.top - 6, innerHeight - sub.offsetHeight - 8)) + 'px';
+}
+// Filters' submenu: the saved ones, each with its ×, and Save… at its foot (S12.20.17.7).
+function gfSaved(g, key, id) {
+  const now = JSON.stringify(gfInForce(g));
+  const saved = g.saved || [];
+  const here = saved.findIndex((x) => JSON.stringify(x.filters) === now);
+  return saved.map((x, i) => `<button type="button" role="menuitemcheckbox" aria-checked="${i === here}" class="${i === here ? 'on' : ''}" data-act="gfapply" data-k="${key}" data-col="${id}" data-v="${i}">${esc(x.name)}<span class="menu-x" role="button" data-act="gfdel" data-k="${key}" data-col="${id}" data-v="${i}" title="Remove ${esc(x.name)}" aria-label="Remove ${esc(x.name)}">×</span></button>`).join('')
+    + (saved.length ? '<div class="menu-sep" role="separator"></div>' : '')
+    + `<button type="button" role="menuitem" data-act="gfsave" data-k="${key}"${here >= 0 ? ' aria-disabled="true" title="These filters are saved already"' : !now.length || now === '{}' ? ' aria-disabled="true" title="No filter is in force to save"' : ''}>Save…</button>`;
+}
+// The filters in force, as a saved filter keeps them.
+const gfInForce = (g) => Object.fromEntries(Object.entries(g.filters || {}).filter(([, f]) => f.on).map(([k, f]) => [k, { ...f }]));
+// A change to a column's filter: in force, the grid drawn again, the submenu with it.
+function gfChanged(key, id, refocus) {
+  gridRender();
+  const item = $(`#menu [data-act=gsub][data-v="Filter"]`);
+  if (item) {
+    const on = !!gfOf(gridOf(key), id);
+    item.setAttribute('aria-checked', String(on));
+    item.querySelector('.menu-box')?.classList.toggle('on', on);
+    item.querySelector('.menu-box')?.removeAttribute('aria-disabled');
+    if (refocus !== false && $('#menu-sub')) { gridSub(item, key, id, 'Filter'); if (refocus) $(`#menu-sub ${refocus}`)?.focus(); }
+  }
+}
+let gfTyping = null;
+document.addEventListener('input', (e) => {
+  const t = e.target.closest?.('[data-gf]');
+  if (!t) return;
+  const g = gridOf(t.dataset.k), c = g.cols.find((x) => x.id === t.dataset.col);
+  g.filters = g.filters || {};
+  const f = g.filters[t.dataset.col] = g.filters[t.dataset.col] || gfNew(c);
+  // A date typed as it reads (10/12/2026, Oct 12, 2026) is kept as its day (2026-10-12).
+  const day = c.kind === 'date' && !isNaN(Date.parse(t.value)) ? new Date(Date.parse(t.value) - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : null;
+  f[t.dataset.gf] = day || t.value; f.on = true; if (c.kind === 'date') f.period = '';
+  // Taken after a short pause as it is typed (S12.20.17.1), the field keeping the keys.
+  clearTimeout(gfTyping);
+  gfTyping = setTimeout(() => gfChanged(t.dataset.k, t.dataset.col, false), 330);
+});
+document.addEventListener('mouseover', (e) => {
+  const t = e.target.closest?.('#menu-sub [data-sub2]');
+  if (t) gfSub2(t, t.dataset.k, t.dataset.col, t.dataset.sub2);
+  else if (e.target.closest?.('#menu-sub button')) $('#menu-sub2')?.remove();
+});
 // Ticking redraws only what shows it: the boxes, the rows' shading, and the count beside the actions.
 function gridTickSync(key) {
   const g = gridOf(key), n = gridCount(g);
@@ -2102,12 +2250,13 @@ const PORTFOLIO_OTHERS = [
 // The transactions' list (S12.20): ticked together for the actions beside its count (S12.20.10).
 const TX_COLS = [
   { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
-  { id: 'd', h: 'Date', cls: 'dim', v: (t) => t.d, cell: (t) => t.d },
-  { id: 'payee', h: 'Payee', grow: true, v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
-  { id: 'cat', h: 'Category', v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
-  { id: 'acct', h: 'Account', cls: 'small dim', v: (t) => t.acct, cell: (t) => esc(t.acct) },
+  { id: 'd', h: 'Date', cls: 'dim', kind: 'date', v: (t) => t.d, cell: (t) => t.d },
+  { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
+  { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
+  { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map((x) => `<span class="pill">${esc(x)}</span>`).join(' ') },
   { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="upload" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
-  { id: 'amt', h: 'Amount', num: true, v: (t) => t.amt, cell: (t) => signed(t.amt) },
+  { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
 ];
 function txTable(rows, o = {}) {
@@ -2121,10 +2270,8 @@ function txTabs(cur) {
 }
 SCREENS.transactions = (param) => param === 'rules' ? txTabs('Rules') + rulesTab() : param === 'tags' ? txTabs('Tags') + tagsTab() : `${txTabs('Transactions')}
   <div class="toolbar"><input class="in" style="max-width:260px" placeholder="Search payee, memo, amount…" aria-label="Search">
-    ${sel(['All accounts', ...visibleAccounts().map((a) => a.name)], 'All accounts').replace('class="in"', 'class="in" style="max-width:190px" aria-label="Account"')}
     ${filterChips('tx', ['All', 'Uncategorised', 'Tax-tagged', 'With receipt'], 'All')}<span class="spacer"></span>
     <button class="btn" data-act="dlg" data-v="import">${icon('upload')} Import</button><button class="btn primary" data-act="dlg" data-v="newTx">${icon('plus')} Add</button></div>
-  <details class="mt" style="margin-bottom:12px"${state.txFilters ? ' open' : ''}><summary class="small">More filters</summary><div class="row mt">${field('From', inp('', '', 'date'))}${field('To', inp('', '', 'date'))}${field('At least', inp('', 'any', 'money'))}${field('At most', inp(state.txFilters === 'below' ? '4' : '', 'any', 'money').replace('class="in num"', state.txFilters === 'below' ? 'class="in num bad" title="Below At least." aria-description="Below At least."' : 'class="in num"'))}${field('Tags', tagBox([], 'any', { one: true }))}</div><button type="button" class="btn sm">Clear the Filters</button></details>
   <div class="toolbar">${statePill('3 uncategorised', 'Tick rows to categorise them together, or make a rule from one.', 'warn')}<span class="spacer"></span>${txBar('tx')}${gridNew('tx', state.newItems)}</div>
   ${(() => { const f = state.filters.tx || 'All', all = f === 'All'; const rows = [...(state.arrived ? NEW_TX : []), ...TX].filter((t) => all || (f === 'Uncategorised' && !t.cat && !t.trade) || (f === 'Tax-tagged' && t.tax) || (f === 'With receipt' && t.rc))
     // A category changed in its cell is the grid's draft until Save (S12.20.13).
@@ -3070,6 +3217,8 @@ DIALOGS.newUser = () => ({ title: 'New User', body: `<div class="row">${field('N
 DIALOGS.editUser = () => ({ title: 'Jane Doe', body: `<div class="row">${field('Display name', inp('Jane Doe'))}${field('Email address', inp('jane@doe.example'))}</div><div class="field"><label>Groups</label>${GROUPS.map((g) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${g.members.includes('jane') ? 'checked' : ''}> <span class="grow">${g.name}</span></label>`).join('')}</div><div class="list-item"><span class="grow">Two-step sign-in<div class="small dim">on since Mar 2, 2026</div></span><button class="btn sm" data-act="dlgover" data-v="resetTwoStep">Reset Two-Step</button></div><div class="list-item"><span class="grow">Active</span>${sw(true)}</div>`, ok: 'Save' });
 // A group, as an admin edits it.
 DIALOGS.editGroup = () => ({ title: 'Household', body: `${field('Group name', inp('Household'))}<div class="field"><label>Members</label>${Object.values(USERS).map((u) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${(GROUPS.find((g) => g.name === 'Household')?.members || []).includes(u.username) ? 'checked' : ''}> <span class="avatar sm av-${u.username}">${u.initials}</span><span class="grow">${u.name}</span></label>`).join('')}</div><div class="list-item"><span class="grow">Active</span>${sw(true)}</div>`, ok: 'Save' });
+// Save… a grid's filters in force under a name (S12.20.17.7); a name saved already asks to replace it.
+DIALOGS.saveFilter = (d) => { state.saveFilterKey = d.k; return { title: 'Save Filters', body: field('Name', inp('', 'ex: Large expenses')), ok: 'Save' }; };
 DIALOGS.newGroup = () => ({ title: 'New Group', body: `${field('Group name', inp(''))}<div class="field"><label>Members</label>${Object.values(USERS).map((u) => `<label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="avatar sm av-${u.username}">${u.initials}</span><span class="grow">${u.name}</span></label>`).join('')}</div>`, ok: 'Save' });
 DIALOGS.newAccount = () => ({ title: 'New Account', wide: true, body: `<div class="type-grid">
   ${[['checking', 'Checking', 'banking', 'bank', 'Bank · OFX, statements, CSV'], ['savings', 'Savings / CD', 'banking', 'bank', 'Bank · interest'], ['cash', 'Cash', 'banking', 'wallet', 'Cash on hand, kept by hand'], ['payment-app', 'Payment app', 'banking', 'card', 'Venmo, PayPal, Cash App'], ['credit-card', 'Credit card', 'liability', 'card', 'Liability'], ['brokerage', 'Brokerage', 'investing', 'candles', 'Stocks, ETFs, options'], ['ira', 'Traditional IRA', 'retirement', 'retire', 'Tax-deferred'], ['roth-ira', 'Roth IRA', 'retirement', 'retire', 'Tax-free'], ['401k', '401(k) / 403(b)', 'retirement', 'retire', 'Employer plan, match'], ['hsa', 'HSA', 'retirement', 'retire', 'Health savings'], ['crypto-exchange', 'Crypto exchange', 'crypto', 'coin', 'CSV export, statements'], ['crypto-wallet', 'Self-custody wallet', 'crypto', 'wallet', 'Address or xpub only'], ['529', '529 plan', 'education', 'grad', 'College savings'], ['daf', 'Donor-advised fund', 'giving', 'heart', 'Giving'], ['mortgage', 'Mortgage', 'liability', 'home', 'Escrow, payoff planner'], ['auto-loan', 'Car loan', 'liability', 'car', 'Simple interest'], ['student-loan', 'Student loan', 'liability', 'grad', '1098-E interest'], ['heloc', 'HELOC / other loan', 'liability', 'card', 'Draw, then repay'], ['precious-metals', 'Precious metals', 'other', 'gem', 'Valued at spot'], ['collectables', 'Collectables', 'other', 'star', 'Appraised items'], ['real-estate', 'Real estate', 'other', 'home', 'Property, improvements'], ['vehicle', 'Vehicle', 'other', 'car', 'Depreciates']].map((t) => `<div class="type-card" data-act="dlg" data-v="acctForm" data-type="${t[0]}"><div class="tile t-${t[2]}">${icon(t[3])}</div><div><div>${t[1]}</div><div class="sub">${t[4]}</div></div></div>`).join('')}
@@ -4217,11 +4366,8 @@ const GUIDES = {
     <h2>Budgets</h2><p>The budgets you can see whose plans change. Where a budget plans both categories, it plans both amounts in one line from then on, past months too: a yearly amount counts as a twelfth a month.</p>`,
   transactions: `<h1>Transactions</h1><p>Every transaction across your accounts, to search, sort into categories, and attach receipts to.</p><div class="shot">screenshot · transactions</div>
     <h2 id="h-search">Search</h2><p>Matches payee, memo and amount (<code>142.18</code> or <code>&gt;100</code>).</p>
-    <h2 id="h-from">From</h2><p>The earliest date to show.</p>
-    <h2 id="h-to">To</h2><p>The latest date to show.</p>
-    <h2 id="h-at-least">At least</h2><p>Amounts at least this size, in or out: <code>25</code> finds −$30.00 and +$40.00. Blank: any. Taken when you leave the field or press Enter.</p>
-    <h2 id="h-at-most">At most</h2><p>Amounts at most this size; under <i>At least</i> it is marked, and the list stays as it was. Blank: any.</p>
-    <h2 id="h-tags">Tags</h2><p>Transactions with any of these tags, your own; others who share the account don’t see them. Blank: any.</p>
+    <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
+    <h2 id="h-filters">Filters</h2><p><b>Save…</b> keeps the filters in force under a name, in this browser; choose one to put it back in force, its box to turn it off and on, its × to remove it. <b>Reset › Filters</b> clears those in force; the saved ones stay.</p>
     <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change.</p>
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make a Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
     <h2 id="h-import">Import</h2><p>OFX, QFX or CSV. Rows already present are skipped, by the file’s transaction id, or by date, amount and payee. A PDF statement or a photo of one goes through <b>Import a Statement</b>, or <b>Keep a Statement</b> keeps one without reading it. A statement whose lines can’t be read, none found or one refused, says why and offers <b>Keep It without Reading</b>. A CSV from an institution for the first time asks which columns are which.</p>
@@ -5317,7 +5463,6 @@ const MOCK_STATES = [
   ['update', 'Update available', 'States', () => state.update, (v) => { state.update = v; }],
   ['tour', 'Tour: Find uses of Pet › Dog', 'Budgets', () => !!state.tour, (v) => { state.tour = v ? 'uses' : null; }],
   ['tour-done', 'Tour: every use you can see cleared', 'Budgets', () => !!state.tourDone, (v) => { state.tourDone = v; if (v) state.tour = 'uses'; }],
-  ['below', 'Transactions: At most under At least', 'Transactions', () => state.txFilters === 'below', (v) => { state.txFilters = v ? 'below' : null; }],
   ['cat-changed', 'Transactions: a category changed in its cell (Save, Discard)', 'Transactions', () => !!state.txCatChanged, (v) => { state.txCatChanged = v; }],
   ['unlocked', 'Linked data unlocked', 'Linked Households', () => !state.locked, (v) => { state.locked = !v; }],
   ['spouse', 'A marriage waiting to be confirmed', 'Profile', () => !!state.spouseWaiting, (v) => { state.spouseWaiting = v; }],
@@ -5446,17 +5591,49 @@ document.addEventListener('mouseover', (e) => {
   if (t.dataset.act === 'gsub') { if (t.getAttribute('aria-expanded') !== 'true') gridSub(t, t.dataset.k, t.dataset.col, t.dataset.v); }
   else if ($('#menu-sub')) { $('#menu-sub').remove(); for (const b of $$('#menu [aria-haspopup]')) b.setAttribute('aria-expanded', 'false'); }
 });
-function closeMenu() { const m = $('#menu'); if (m) m.remove(); $('#menu-sub')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+// The filters' presses (S12.20.17): none closes the menu but Save…, which asks for a name.
+function gfAct(t) {
+  const key = t.dataset.k, id = t.dataset.col, g = gridOf(key), c = g.cols.find((x) => x.id === id);
+  g.filters = g.filters || {}; g.saved = g.saved || [];
+  const f = () => (g.filters[id] = g.filters[id] || gfNew(c));
+  if (t.dataset.act === 'gftoggle') { if (g.filters[id]) g.filters[id].on = !g.filters[id].on; gfChanged(key, id); return; }
+  if (t.dataset.act === 'gfset') {
+    const x = f(), k = t.dataset.f;
+    if (k === 'neg' || k === 'either' || k === 'all') x[k] = !x[k];
+    else if (k === 'period') { x.period = x.period === t.dataset.v ? '' : t.dataset.v; x.a = ''; x.b = ''; }
+    else { x[k] = t.dataset.v; x.period = ''; }
+    x.on = true; gfChanged(key, id, `[data-f="${k}"]${k === 'match' || k === 'period' ? `[data-v="${t.dataset.v}"]` : ''}`); return;
+  }
+  if (t.dataset.act === 'gfval') {
+    const x = f(), v = t.dataset.v, kids = c.kind === 'cats' ? c.choices()[v] || [] : [];
+    const on = !x.vals.includes(v);
+    for (const w of [v, ...kids]) x.vals = on ? [...new Set([...x.vals, w])] : x.vals.filter((y) => y !== w);
+    x.on = true; gfChanged(key, id, `[data-v="${CSS.escape(v)}"]`);
+    if ($('#menu-sub2')) { const p = $(`#menu-sub [data-sub2="${CSS.escape(v)}"]`) || $(`#menu-sub [data-sub2="${CSS.escape(v.split(' › ')[0])}"]`); if (p) gfSub2(p, key, id, p.dataset.sub2); }
+    return;
+  }
+  const item = $(`#menu [data-act=gsub][data-v="Filters"]`);
+  if (t.dataset.act === 'gfdel') { g.saved.splice(+t.dataset.v, 1); toast('Saved filter removed'); }
+  else if (t.dataset.act === 'gfapply') {
+    const x = g.saved[+t.dataset.v];
+    if (t.getAttribute('aria-checked') === 'true') for (const k of Object.keys(g.filters)) g.filters[k].on = false;
+    else g.filters = JSON.parse(JSON.stringify(x.filters));
+    gridRender();
+  } else if (t.dataset.act === 'gfsave') { if (t.getAttribute('aria-disabled') === 'true') return; closeMenu(); showDialog('saveFilter', { k: key }); return; }
+  if (item) gridSub(item, key, id, 'Filters');
+}
+function closeMenu() { const m = $('#menu'); if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act],[data-go]');
-  if (!t) { if (!e.target.closest('#menu, #menu-sub')) closeMenu(); else if (e.target.closest('#menu a[href]')) setTimeout(closeMenu); return; }
-  const inMenu = !!t.closest('#menu, #menu-sub');
+  if (!t) { if (!e.target.closest('#menu, #menu-sub, #menu-sub2')) closeMenu(); else if (e.target.closest('#menu a[href]')) setTimeout(closeMenu); return; }
+  const inMenu = !!t.closest('#menu, #menu-sub, #menu-sub2');
   // An item shown off does nothing, its tooltip saying why.
   if (inMenu && t.getAttribute('aria-disabled') === 'true') return;
   // A submenu opens beside its item; a column's check shows or hides it and stays open (S12.20.4).
   if (t.dataset.act === 'gsub') { gridSub(t, t.dataset.k, t.dataset.col, t.dataset.v); return; }
+  if (['gftoggle', 'gfset', 'gfval', 'gfapply', 'gfdel', 'gfsave'].includes(t.dataset.act)) { e.stopPropagation(); gfAct(t); return; }
   if (t.dataset.act === 'gshow') {
     const g = gridOf(t.dataset.k), c = t.dataset.v;
     if (g.hidden.has(c)) g.hidden.delete(c); else g.hidden.add(c);
@@ -5521,7 +5698,6 @@ document.addEventListener('click', (e) => {
     case 'tourclose': state.tour = null; render(); break;
     case 'tourgo': { if (t.dataset.tab) { const [k, tv] = t.dataset.tab.split(':'); state.tabs[k] = tv; } if (!ruleAsk(v)) ruleGoNow(v); break; }
     case 'mtourdone': state.tour = 'uses'; state.tourDone = !state.tourDone; render(); break;
-    case 'mbelow': state.txFilters = state.txFilters === 'below' ? null : 'below'; go('transactions'); render(); break;
     case 'dlgover': e.stopPropagation(); showDialog(v, { ...t.dataset }, true); break;
     case 'close': leaveDialog(); break;
     case 'barclose': t.closest('.info-bar').remove(); break;
@@ -5555,7 +5731,16 @@ document.addEventListener('click', (e) => {
     case 'mjoined': state.joinable = false; closeDialog(); toast('Candace Doe on doe-parents is Candace Doe here'); render(); break;
     case 'pfsw': state.payoff[v] = !state.payoff[v]; render(); break;
     case 'goalcost': state.goal.cost = +v; render(); break;
-    case 'ok': { const was = t.closest('.scrim')?.dataset.name, done = t.closest('.scrim')?.dataset.done; closeDialog(); if (done) { toast(done); break; } if (was === 'newRule') { toast('Rule saved'); break; } if (was === 'newCategory' && openDialog) { toast('Category made and chosen'); break; } } if (v === 'Reload') showDialog('editTx'); else if (v === 'Show the new phrase') showDialog('rotatePhrase'); else if (v === 'I’ve written them down') showDialog('rotateCheck'); else if (v === 'Rotate and restart' || v === 'Re-encrypt and restart') go('restarting'); else if (v === 'Upload') simulateUpload(); else if (v === 'Unlock') { state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked · applied 12 changes from doe-parents'); } else if (v === 'Verify') toast('These words open this server’s key mk-3f9a…c21e · recorded as checked today'); else if (v === 'Create token') showDialog('tokenShown'); else if (v === 'Make active') toast('Active · baseline set today'); else toast(v === 'Done' ? 'Waiting for the other server' : `${v}: done (mock)`); break;
+    case 'ok': { const was = t.closest('.scrim')?.dataset.name, done = t.closest('.scrim')?.dataset.done;
+      if (was === 'saveFilter') {
+        const g = gridOf(state.saveFilterKey), name = (t.closest('.dialog').querySelector('input').value || '').trim() || 'Filters';
+        g.saved = g.saved || [];
+        const at = g.saved.findIndex((x) => x.name === name);
+        if (at >= 0 && !confirm(`Replace the saved filter “${name}”?`)) break;
+        if (at >= 0) g.saved[at].filters = gfInForce(g); else g.saved.push({ name, filters: gfInForce(g) });
+        closeDialog(); toast(`Saved as “${name}”`); break;
+      }
+      closeDialog(); if (done) { toast(done); break; } if (was === 'newRule') { toast('Rule saved'); break; } if (was === 'newCategory' && openDialog) { toast('Category made and chosen'); break; } } if (v === 'Reload') showDialog('editTx'); else if (v === 'Show the new phrase') showDialog('rotatePhrase'); else if (v === 'I’ve written them down') showDialog('rotateCheck'); else if (v === 'Rotate and restart' || v === 'Re-encrypt and restart') go('restarting'); else if (v === 'Upload') simulateUpload(); else if (v === 'Unlock') { state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked · applied 12 changes from doe-parents'); } else if (v === 'Verify') toast('These words open this server’s key mk-3f9a…c21e · recorded as checked today'); else if (v === 'Create token') showDialog('tokenShown'); else if (v === 'Make active') toast('Active · baseline set today'); else toast(v === 'Done' ? 'Waiting for the other server' : `${v}: done (mock)`); break;
     // The data grid (S12.20): a header's sort and menu, a row opened or ticked, rows asked again.
     case 'gsort': if (!gridResizing) gridSort(t.dataset.k, v); break;
     case 'gmenu': gridMenu(t, t.dataset.k, v); break;

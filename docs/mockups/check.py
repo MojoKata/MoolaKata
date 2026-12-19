@@ -136,31 +136,28 @@ def main(out: Path) -> int:
         # doesn't read is marked when the field is left, never while typed; a change clears it.
         page.evaluate("state.locked = false; location.hash = '#/transactions'")
         page.wait_for_timeout(120)
-        page.click("summary:has-text('More filters')")
-        least = page.locator("#f-at-least")
+        # The Amount column's Filter (S12.20.17.3): its field an amount's typed input.
+        page.click("th[data-col='amt'] .dg-menu")
+        page.hover("#menu [data-act=gsub][data-v='Filter']")
+        least = page.locator("#f-filter-amt-a")
 
         def mark() -> str:
             return least.get_attribute("title") if "bad" in least.get_attribute("class") else ""
 
         least.press_sequentially("a")
-        if least.input_value() != "" or mark() != "Digits and . only.":
+        if least.input_value() != "" or mark() != "Digits, - and . only.":
             errors.append("typed input: a letter in an amount wasn't refused and marked")
         least.press_sequentially("1.2.3")
         if mark():
             errors.append("typed input: a change didn't clear the mark, or it was checked as typed")
         page.keyboard.press("Tab")
-        if mark() != "Type an amount, such as 1234.50.":
+        if mark() != "Type an amount, such as -1234.50.":
             errors.append("typed input: what doesn't read wasn't marked when the field was left")
         shot("typed-input-marked")
         least.fill("5")
         if mark():
             errors.append("typed input: a change left the mark")
-        page.evaluate("state.txFilters = 'below'; render()")
-        page.wait_for_timeout(80)
-        shot("transactions-at-most-below")
-        if page.locator("#f-at-most.bad").count() != 1:
-            errors.append("transactions: At most under At least isn't marked")
-        page.evaluate("state.txFilters = null")
+        page.evaluate("closeMenu()")
 
         # An action not open to the reader (S12.19.1): shown off, its reason its tooltip.
         page.evaluate("state.user = 'john'; location.hash = '#/accounts'; render()")
