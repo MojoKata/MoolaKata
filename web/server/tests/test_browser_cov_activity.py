@@ -1,8 +1,9 @@
-"""Activity (requirements S10.8), in headless Chromium: the account filter, who an entry names
+"""Activity (requirements S10.8), in headless Chromium: its column filters, who an entry names
 (a person, MoolaKata itself, the host), the reload tool once an entry arrives, and the screen's
 empty and failed states."""
 
 import re
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -56,25 +57,43 @@ def test_who_an_entry_names_a_person_or_system_and_what_it_was_done_through(
     page.close()
 
 
-def test_an_account_chosen_shows_its_entries_alone_and_none_says_nothing_yet(browser, household):
+def _filter_menu(page, header: str):
+    """A column's Filter submenu, opened from its header's menu."""
+    page.locator(".grid-hcell", has_text=header).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    return page.get_by_role("menu", name="Filter")
+
+
+def test_affected_filters_to_an_account_and_action_by_words(browser, household):
+    """S12.2.13: Affected's checks, grouped by kind, keep the entries about an account alone;
+    Action's text is sent to the server; a filter keeping none says nothing yet."""
     h = household
     page, problems = signed_in(browser, h, "/ui/activity", ROWS)
-    names = page.eval_on_selector_all("#f-account option", "os => os.map((o) => o.textContent)")
     # The household's accounts by their names now: other tests rename them.
     checking = h.c.get(f"/ui/api/accounts/{h.checking['id']}").json()["name"]
-    assert names[0] == "Everything" and checking in names
-    with page.expect_response(lambda r: "account=" + h.checking["id"] in r.url):
-        page.select_option("#f-account", value=h.checking["id"])
+    sub = _filter_menu(page, "Affected")
+    sub.get_by_role("menuitemcheckbox", name="Accounts").hover()
+    accounts = page.get_by_role("menu", name="Accounts")
+    with page.expect_response(lambda r: LIST.search(r.url) and "filter=" in r.url) as got:
+        accounts.get_by_role("menuitemcheckbox", name=checking, exact=True).click()
+    assert h.checking["id"] in unquote(got.value.url)
     wait(page, ROWS, problems)
     texts = page.locator(f"{ROWS} {ACTION}").all_inner_texts()
     assert texts and all(checking in t for t in texts), texts
     # What each entry affected: the account, as it is named now.
+    expect(page.locator(f"{ROWS} {AFFECTED}").first).to_have_text(checking)
     assert set(page.locator(f"{ROWS} {AFFECTED}").all_inner_texts()) == {checking}
     # Nothing new about it arrived: entries since about other accounts don't make it stale.
     expect(page.locator(".grid-reload")).to_have_count(0)
-    # An account with no entry about it: none of its own shows.
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    # Action's words go to the server; a filter keeping none says nothing yet.
     page.route(LIST, lambda route: route.fulfill(json={"items": [], "total": 0}))
-    page.select_option("#f-account", value=h.extra["savings"]["id"])
+    sub = _filter_menu(page, "Action")
+    with page.expect_request(lambda r: LIST.search(r.url) and "action" in unquote(r.url)):
+        sub.get_by_role("textbox").fill("no such words")
+        page.keyboard.press("Enter")
     wait(page, 'main .grid-bodycell:has-text("Nothing yet")', problems)
     expect(page.locator(ROWS)).to_have_count(0)
     assert problems == []

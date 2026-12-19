@@ -23,7 +23,7 @@ from sqlalchemy import (
 
 from moolakata.errors import Problem
 from moolakata.store.sortings import textfold
-from moolakata.ui.listfilter import Field, period_range, where
+from moolakata.ui.listfilter import Field, period_range, text_holds, where
 
 CASES = json.loads(
     (Path(__file__).parents[2] / "ui/kit/grid/filter-cases.json").read_text(encoding="utf-8")
@@ -230,3 +230,17 @@ def test_a_document_it_doesnt_take_is_refused(why, doc):
 def test_four_deep_is_taken():
     doc = {"$and": [{"$and": [{"$and": [{"payee": "x"}]}]}]}
     assert where(json.dumps(doc), FIELDS, dt.date(2026, 10, 11)) is not None
+
+
+TEXT_CASES = [
+    c for c in CASES if c["kind"] == "text" and c["filter"].get("a") and not c["filter"].get("neg")
+]
+
+
+@pytest.mark.parametrize("case", TEXT_CASES, ids=[c["why"] for c in TEXT_CASES])
+def test_text_worked_out_in_python_holds_as_sql_does(case):
+    """S13.8.5.3: text a list works out as it reads (Activity's Action) by the same rules."""
+    ((op, q),) = [(k, v) for k, v in case["query"]["v"].items() if k != "$exactCase"]
+    exact = case["query"]["v"].get("$exactCase", False)
+    assert text_holds(op, q, exact, case["value"]) == case["expect"], case["why"]
+    assert text_holds(op, q, exact, None) is False

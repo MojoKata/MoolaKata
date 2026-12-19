@@ -10,6 +10,7 @@ import datetime as dt
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import tzinfo
 from decimal import Decimal
 from typing import Any
 
@@ -49,17 +50,23 @@ PERIODS = ("today", "last7Days", "last30Days", "thisMonth", "lastMonth", "thisYe
 @dataclass(frozen=True)
 class Field:
     """A field a list may be filtered by: its kind, and either the column it reads or, for one
-    held elsewhere (a transaction's tags, a category with its subcategories and splits), the
-    condition that a row holds any of some values (`holds`) and that it holds none (`none`)."""
+    held elsewhere, the condition that a row holds none (`none`) and that it holds any of some
+    values (`holds`: a transaction's tags, a category with its subcategories and splits) or,
+    for text worked out as it is read, that it matches (`match(op, text, exact)`). A date of
+    a moment (`zone`) is the day it falls on in that time zone."""
 
     kind: str
     column: Any = None
     holds: Callable[[list], ColumnElement] | None = None
     none: Callable[[], ColumnElement] | None = None
+    match: Callable[[str, str, bool], ColumnElement] | None = None
+    zone: tzinfo | None = None
 
     def __post_init__(self) -> None:
         assert self.kind in KINDS, self.kind
-        assert (self.column is None) == (self.holds is not None and self.none is not None)
+        elsewhere = self.holds is not None or self.match is not None
+        assert (self.column is None) == (elsewhere and self.none is not None)
+        assert self.zone is None or self.kind == "date"
 
 
 def invalid(message: str):
@@ -224,25 +231,57 @@ class _Reader:
                 parts.append(f.holds(given))
             elif f.kind == "text":
                 parts.extend(self.text(f, "$eq", v, exact) for v in given)
+            elif f.zone is not None:
+                parts.extend(self.compare(f, ">=", d) & self.compare(f, "<=", d) for d in given)
             else:
                 parts.append(and_(f.column.is_not(None), f.column.in_(given)))
         return or_(false(), *parts)
 
     def compare(self, f: Field, how: str, v: Any) -> ColumnElement:
-        if f.column is None:
-            raise invalid("This field is not compared.")
         col = f.column
+        if f.zone is not None:
+            # A day of moments: from its start, in the time zone, to the next day's.
+            start = self.start_of
+            how, v = {
+                ">": (">=", start(f, v + dt.timedelta(days=1))),
+                ">=": (">=", start(f, v)),
+                "<": ("<", start(f, v)),
+                "<=": ("<", start(f, v + dt.timedelta(days=1))),
+            }[how]
         made = {">": col > v, ">=": col >= v, "<": col < v, "<=": col <= v}[how]
         return and_(col.is_not(None), made)
 
+    @staticmethod
+    def start_of(f: Field, day: dt.date) -> dt.datetime:
+        return dt.datetime.combine(day, dt.time(), f.zone)
+
     def text(self, f: Field, op: str, q: str, exact: bool) -> ColumnElement:
-        col = f.column
-        x, q = (col, q) if exact else (func.textfold(col), textfold(q))
-        n = len(q)
-        made = {
-            "$eq": x == q,
-            "$contains": func.instr(x, q) > 0,
-            "$startsWith": func.substr(x, 1, n) == q,
-            "$endsWith": and_(func.length(x) >= n, func.substr(x, -n) == q),
-        }[op]
-        return and_(col.is_not(None), made)
+        if f.match is not None:
+            return f.match(op, q, exact)
+        return text_sql(f.column, op, q, exact)
+
+
+def text_sql(col: Any, op: str, q: str, exact: bool) -> ColumnElement:
+    """A text operator on a column or an expression: true or false, never NULL."""
+    x, q = (col, q) if exact else (func.textfold(col), textfold(q))
+    n = len(q)
+    made = {
+        "$eq": x == q,
+        "$contains": func.instr(x, q) > 0,
+        "$startsWith": func.substr(x, 1, n) == q,
+        "$endsWith": and_(func.length(x) >= n, func.substr(x, -n) == q),
+    }[op]
+    return and_(col.is_not(None), made)
+
+
+def text_holds(op: str, q: str, exact: bool, text: str | None) -> bool:
+    """Whether text worked out in Python holds to a text operator, by the rules SQL's do."""
+    if text is None:
+        return False
+    x, q = (text, q) if exact else (textfold(text) or "", textfold(q) or "")
+    return {
+        "$eq": x == q,
+        "$contains": q in x,
+        "$startsWith": x.startswith(q),
+        "$endsWith": x.endswith(q),
+    }[op]

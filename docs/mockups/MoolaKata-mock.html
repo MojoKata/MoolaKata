@@ -2990,12 +2990,18 @@ SCREENS.watchlist = () => {
 const ACTIVITY = [['10:12', 'john', 'categorised 6 transactions', 'Joint Household'], ['09:12', 'jane', 'imported a statement (14 new transactions)', 'Individual Brokerage', 'MoolaKata Connector (Jane’s Schwab login)'], ['Yesterday', 'jane', 'put “LEGO castle” into the plan', 'Christmas: Emma and Jack'], ['Yesterday', 'jane', 'shared with Dave Ortiz (read)', 'Individual Brokerage'], ['Yesterday', 'system', 'doe-parents sent 2 changed items: Candace Doe’s account for Jane Doe', 'doe-parents'], ['Oct 9', 'john', 'changed the status of “Art set” from planned to bought', 'Christmas: Emma and Jack'], ['Oct 8', 'jane', 'imported fidelity-history.csv (14 new, 212 present)', 'Individual Brokerage'], ['Oct 7', 'jane', 'changed categorisation rules (2 added)', 'Rules'], ['Oct 5', 'john', 'adjusted the balance: bank fee refunded', 'Joint Household'], ['Oct 4', 'jane', 'read the positions', 'Positions', 'access token Claude'], ['Oct 3', 'system', 'made a backup (moolakata-20261003.db)', 'Settings', 'the host'], ['Oct 2', 'jane', 'invited Dave Ortiz', 'Users']];
 // The MOCK pill's "3 new rows arrive", brought in by the +3 new pill.
 const NEW_ACTIVITY = [['10:31', 'jane', 'categorised 2 transactions', 'Blue Cash Preferred'], ['10:30', 'jane', 'imported activity.ofx (3 new transactions)', 'Blue Cash Preferred'], ['10:24', 'john', 'attached a receipt', 'Everyday Checking']];
+// What an entry is about, by kind, as Affected's filter groups it.
+const actKind = (name) => ({ 'Individual Brokerage': 'Accounts', 'Joint Household': 'Accounts', 'Blue Cash Preferred': 'Accounts', 'Christmas: Emma and Jack': 'Gift plans', 'doe-parents': 'Groups', Users: 'Users' })[name] || 'Settings';
+// An entry's day: today's by their time, yesterday, or the day named.
+const actDay = (x) => (/^\d\d:\d\d$/.test(x.r[0]) ? '2026-10-12' : x.r[0] === 'Yesterday' ? '2026-10-11' : `2026-10-${x.r[0].split(' ')[1].padStart(2, '0')}`);
 // Activity's columns (S12.2.13): when, what it affected, the change in words, and who made it.
 const actorName = (x) => (x.r[1] === 'system' ? 'System' : USERS[x.r[1]].name);
 const ACT_COLS = [
-  { id: 'when', h: 'When', cls: 'dim small', v: (x) => -x.i, cell: (x) => x.r[0] },
-  { id: 'affected', h: 'Affected', cls: 'dim', v: (x) => x.r[3], cell: (x) => x.r[3] || '—' },
-  { id: 'action', h: 'Action', grow: true, v: (x) => x.r[2], cell: (x) => `${actorName(x)} ${x.r[2]}` },
+  // When: the day in the reader's time zone; Affected: what it is about, grouped by kind;
+  // Action: its kind's own words or the name of what it is about (S12.2.13).
+  { id: 'when', h: 'When', cls: 'dim small', kind: 'date', fv: actDay, v: (x) => -x.i, cell: (x) => x.r[0] },
+  { id: 'affected', h: 'Affected', cls: 'dim', kind: 'cats', choices: () => [...ACTIVITY, ...NEW_ACTIVITY].reduce((o, r) => { if (r[3]) { const k = actKind(r[3]); o[k] = o[k] || []; if (!o[k].includes(`${k} › ${r[3]}`)) o[k].push(`${k} › ${r[3]}`); } return o; }, {}), fv: (x) => (x.r[3] ? [`${actKind(x.r[3])} › ${x.r[3]}`, actKind(x.r[3])] : []), v: (x) => x.r[3], cell: (x) => x.r[3] || '—' },
+  { id: 'action', h: 'Action', grow: true, kind: 'text', fv: (x) => `${x.r[2]} ${x.r[3] || ''}`, v: (x) => x.r[2], cell: (x) => `${actorName(x)} ${x.r[2]}` },
   { id: 'who', h: 'Who', v: actorName, cell: (x) => `<div>${x.r[1] === 'system' ? '<span class="pill">System</span>' : `<span class="mark"><span class="avatar sm av-${x.r[1]}">${USERS[x.r[1]].initials}</span> ${USERS[x.r[1]].name}</span>`}</div>${x.r[4] ? `<div class="small dim">via ${x.r[4]}</div>` : ''}` },
 ];
 SCREENS.activity = () => (state.newItems && !state.gridEmpty ? `<div class="toolbar"><span class="spacer"></span>${gridNew('activity', state.newItems)}</div>` : '') + dgrid({ key: 'activity', cols: ACT_COLS, rows: [...(state.arrived ? NEW_ACTIVITY : []), ...ACTIVITY].map((r, i) => ({ r, i })), id: (x) => x.r.slice(0, 3).join('|'), sort: ['when', 'desc'], total: 1206 + (state.arrived ? 3 : 0), loading: 4, h: state.newItems ? 'calc(100vh - 180px)' : 'calc(100vh - 130px)', empty: 'No activity yet' });

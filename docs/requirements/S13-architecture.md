@@ -314,7 +314,9 @@
          `{"payee": {"$contains": "whole"}, "amount": {"$gte": 10, "$lte": 50}}`.
          1. **Fields.** A key names a field the list declares as it declares those it sorts
             by; `{"field": value}` is `{"field": {"$eq": value}}`, and several keys must all
-            hold.
+            hold. A date of a moment (Activity's When) is the day it falls on in the person's
+            time zone; a field may be one worked out as it is read (Activity's Action), each
+            list saying what of it a text operator matches.
          2. **Operators.** `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in` and `$nin`; `$all`
             for a field of several values (tags), every one there; `$contains`, `$startsWith`
             and `$endsWith` for text; `$period` for a date, one of the periods (`today`,

@@ -178,6 +178,14 @@
  */
 
 /**
+ * What an entry the reader sees is about: its kind and its own, as Affected names it.
+ * @typedef {Object} ActivitySubject
+ * @property {string} kind
+ * @property {string} id
+ * @property {string} name
+ */
+
+/**
  * @typedef {Object} Adjustable
  * @property {string} underlying
  * @property {string} underlyingId
@@ -2646,6 +2654,15 @@
 /**
  * @typedef {Object} Page_ActivityItem_
  * @property {Array<ActivityItem>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
+ * @typedef {Object} Page_ActivitySubject_
+ * @property {Array<ActivitySubject>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
