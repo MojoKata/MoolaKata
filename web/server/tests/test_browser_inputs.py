@@ -1,8 +1,7 @@
 """Typed inputs driven in headless Chromium (requirements S12.18, R3.11): a key outside a
 field's kind refused and marked; text put in whole cleaned; a value checked when the field is
-left, never while typed, and any change clearing the mark; Transactions' amount bounds taken
-when left, At most under At least marked with the list as it was; a merger's cash asked of
-every merger, Min filling in $0.00; a gift's link a web address."""
+left, never while typed, and any change clearing the mark; a merger's cash asked of every
+merger, Min filling in $0.00; a gift's link a web address."""
 
 import pytest
 from browser import made, months_back, press_in_dialog, signed_in, wait
@@ -15,58 +14,6 @@ LIST = ":is(table tbody tr, .grid-item > .grid-row:not(.loading))"
 
 def amounts(page) -> list[str]:
     return sorted(page.locator(f"{LIST} td.num").all_inner_texts())
-
-
-def test_the_filters_amount_bounds_are_taken_when_left(browser, household):
-    h = household
-    acct = made(make(h.c, "Acct", name="Bounded", type="checking"))
-    for amount in ("-3.00", "-7.00", "-50.00"):
-        saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(1)}-03",
-                     amount=amount, payee="Bound test"))  # fmt: skip
-    page, problems = signed_in(browser, h, "/ui/transactions", "#f-search")
-    page.fill("#f-search", "Bound test")
-    wait(page, f'{LIST}:has-text("Bound test")', problems)
-    page.click("summary:has-text('More filters')")
-    least, most = page.locator("#f-min"), page.locator("#f-max")
-    assert [least.get_attribute("placeholder"), most.get_attribute("placeholder")] == [
-        "any",
-        "any",
-    ], "a blank bound is any (R3.11)"
-    # A minus is no size's character: refused as typed, and marked with what it takes.
-    least.press_sequentially("-")
-    assert least.input_value() == ""
-    assert least.get_attribute("data-tip") == "Digits and . only."
-    # Typed (dollars from the cents, S12.18.8.1: 500 is $5.00), nothing changes until the field
-    # is left; then the list is bounded.
-    with page.expect_response(lambda r: "/transactions?" in r.url and "min=5" in r.url):
-        least.press_sequentially("500")
-        assert least.input_value() == "5.00"
-        assert least.get_attribute("data-tip") is None, "a change clears the mark"
-        least.press("Tab")
-    wait(page, f"{LIST}:not(:has-text('$3.00'))", problems)
-    # At most under At least is marked when left, and the list stays as it was.
-    most.fill("4")
-    most.press("Enter")
-    assert most.get_attribute("data-tip") == "Below At least."
-    assert "max=4" not in page.evaluate("location.href")
-    most.fill("10")
-    assert most.get_attribute("data-tip") is None
-    with page.expect_response(lambda r: "max=10" in r.url):
-        most.press("Enter")
-    wait(page, f'{LIST}:has-text("Bound test")', problems)
-    assert page.locator(f'{LIST}:has-text("Bound test")').count() == 1, "only the $7.00 one"
-    # A value that doesn't read is marked when left, and not taken.
-    least.fill("1.2.3")
-    least.press("Tab")
-    assert least.get_attribute("data-tip") == "Type an amount, such as 1234.50."
-    assert page.locator(f'{LIST}:has-text("Bound test")').count() == 1
-    # Clearing the filters empties the bounds, their marks gone with what they held.
-    with page.expect_response(lambda r: "/transactions?" in r.url and "max=" not in r.url):
-        page.get_by_role("button", name="Clear the Filters").click()
-    assert [least.input_value(), most.input_value()] == ["", ""]
-    assert least.get_attribute("data-tip") is None
-    assert problems == []
-    page.close()
 
 
 def test_a_mergers_cash_is_asked_and_min_fills_in_none(browser, household):

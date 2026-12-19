@@ -38,9 +38,11 @@
        kept with the columns (S12.20.4).
     4. **Columns a person arranges.** Each column's header has a **⋮** menu, a tool at its end
        (S12.20.15) after its words, a number column's too, shown while the header is pointed at
-       or holds the keyboard and also opened by Alt+↓ on it. Its items, for the column: Sort
-       ascending, Sort descending, Pin to start, Pin to end, Unpin, Move left, Move right,
-       **Filter** and **Filters** (S12.20.17); then, after a divider, for the whole grid:
+       or holds the keyboard and also opened by Alt+↓ on it. Its items, each with an icon in the place Filter's box
+       takes, so their words line up: for the column, Sort ascending and Sort descending, and
+       **Move**, a submenu: Move left, Move right, a divider, Pin left, Pin right and Unpin, each
+       shown off, its tooltip saying why, where it can't be done (the first of its neighbours,
+       a column not pinned); after a divider, **Filter** and **Filters** (S12.20.17); then, after a divider, for the whole grid:
        1. **Reset**, a submenu: Columns, Filters (the filters in force, S12.20.17), Sorting, a
           divider, and All of these, each putting that part back as the screen sets it, and
           shown off, its tooltip saying so, where it is so already.
@@ -186,8 +188,9 @@
            typed takes hold after a short pause, or at once on Enter; Escape closes the menu
            and keeps it.
         2. **Text** (a payee, a memo, a name): a field; a divider; the radios Contains, Equals,
-           Starts with and Ends with; a divider; Negate. Case and accents are ignored: *cafe*
-           finds *Café*.
+           Starts with and Ends with; a divider; **Exact case**, off at first, and Negate. Case
+           and accents are ignored, *cafe* finding *Café*, unless Exact case is checked: then
+           letters compare as written, case and accents.
         3. **Numbers** (an amount, a quantity, a price, a percent): a field, and a second,
            *and*, for Between; a divider; the radios Equals, At least, At most and Between,
            each including the value given; a divider; Negate (Not equal, Not between). The

@@ -8,13 +8,27 @@ Every account's transactions together, newest first.
 
 Finds a payee or memo containing what you type.
 
-## Account
+## Filter {#filter}
 
-Shows one account's transactions.
+Each column's **⋮** has **Filter**: what to keep, by that column. Text matches as it contains,
+equals, starts or ends with what you type, ignoring case and accents (`cafe` finds Café) unless
+you check **Exact case**; an amount equals, is at least, at most or between what you type,
+**Either sign** comparing its size in or out (`25` finds −$30.00 and +$40.00 at least); a date
+is on, after, before or between, or in a period (*Last 30 days*, *This month*) that moves with
+the day; an account, a category or a tag is one of those you check, a category with its
+subcategories. **Negate** keeps the rest. Nothing given keeps the rows with no value: a
+Category filter with nothing checked keeps the **uncategorised**, to sort. Filter's box turns it
+off and on again, keeping what you gave; a column filtered shows a funnel by its name, which
+says the filter. The search above the list holds as well: a row must match both.
 
-## Category
+## Filters {#filters}
 
-Shows one category's transactions, or the **uncategorised** ones to sort.
+Beside Filter, **Filters** keeps the filters you set under a name, in this browser, to put back
+whole; **Reset › Filters** clears them all.
+
+## Tags
+
+Your own tags; others who share the account don't see them.
 
 ## Rules
 
@@ -29,26 +43,6 @@ OFX, QFX or CSV into one of your accounts.
 ## Add
 
 Types a transaction by hand.
-
-## From
-
-The earliest date to show.
-
-## To
-
-The latest date to show.
-
-## At least {#min}
-
-Amounts at least this size, in or out: `25` finds −$30.00 and +$40.00.
-
-## At most {#max}
-
-Amounts at most this size.
-
-## Tag
-
-Your own tags; others who share the account don't see them.
 
 ## Categorise
 

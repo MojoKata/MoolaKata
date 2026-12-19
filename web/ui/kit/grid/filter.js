@@ -1,6 +1,6 @@
 // A grid's own filters (requirements S12.20.17): a column's filter by its kind, whether it is
 // complete (only then in force, S12.20.17.1), whether a row's value holds to it, its words for
-// the funnel's tooltip, and the condition a list the server holds is sent (S13.8.5.3). Pure, so
+// the funnel's tooltip, and the query a list the server holds is sent (S13.8.5.3). Pure, so
 // the browser's rules and the server's are checked on the same cases (filter-cases.json).
 
 /** @typedef {'text' | 'number' | 'amount' | 'date' | 'choice' | 'tags' | 'bool'} FilterKind */
@@ -8,8 +8,11 @@
 /**
  * A column's filter as its submenu holds it: kept while turned off, in force while `on`.
  * @typedef {{ on: boolean, match: string, a: string, b: string, period: string, vals: string[],
- *   neg: boolean, either: boolean, all: boolean }} ColumnFilter
+ *   neg: boolean, either: boolean, all: boolean, exact: boolean }} ColumnFilter
  */
+
+/** Yes or no's checks as a nullable boolean's values (S12.20.17.6). */
+const BOOL = /** @type {Record<string, boolean | null>} */ ({ yes: true, no: false, unset: null });
 
 /** The radio each kind starts on. */
 const START = /** @type {Record<string, string>} */ ({
@@ -30,6 +33,7 @@ export const blankFilter = (kind) => /** @type {ColumnFilter} */ ({
   neg: false,
   either: false,
   all: false,
+  exact: false,
 });
 
 /** The periods a date filter offers, each relative to the day it is used (S12.20.17.4). */
@@ -102,8 +106,15 @@ export function complete(kind, f) {
   return f.vals.length > 0;
 }
 
-/** Text compared as read: case and accents ignored (`cafe` finds `Café`). @param {any} t */
+/** Text compared as read: case and accents ignored (`cafe` finds `Café`) unless Exact case. @param {any} t */
 const fold = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * A row's number: an exact decimal (money as the API sends it) by its own `toNumber`, which a
+ * comparison is close enough for; anything else as JavaScript reads it.
+ * @param {any} v
+ */
+const numberOf = (v) => (typeof v?.toNumber === 'function' ? v.toNumber() : Number(v));
 
 /** No value: nothing, an empty text, no values. @param {any} v */
 const blank = (v) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
@@ -118,7 +129,7 @@ export function matches(kind, f, v, today) {
   let hit;
   if (!given(f)) hit = blank(v);
   else if (kind === 'text') {
-    const t = fold(v), q = fold(f.a);
+    const [t, q] = f.exact ? [String(v ?? ''), f.a] : [fold(v), fold(f.a)];
     hit = f.match === 'equals'
       ? t === q
       : f.match === 'startsWith'
@@ -128,7 +139,7 @@ export function matches(kind, f, v, today) {
       : t.includes(q);
   } else if (kind === 'number' || kind === 'amount') {
     const size = (/** @type {number} */ n) => (f.either ? Math.abs(n) : n);
-    const n = size(Number(v)), a = size(readNumber(f.a)), b = size(readNumber(f.b));
+    const n = size(numberOf(v)), a = size(readNumber(f.a)), b = size(readNumber(f.b));
     hit = !blank(v) &&
       (f.match === 'atLeast'
         ? n >= a
@@ -151,7 +162,8 @@ export function matches(kind, f, v, today) {
         : m === 'between'
         ? v >= from && v <= to
         : v === f.a);
-  } else {
+  } else if (kind === 'bool') hit = f.vals.some((x) => BOOL[x] === (v ?? null));
+  else {
     const have = blank(v) ? [] : Array.isArray(v) ? v : [v];
     hit = f.all ? f.vals.every((x) => have.includes(x)) : f.vals.some((x) => have.includes(x));
   }
@@ -184,25 +196,73 @@ export function words(name, f, said = (v) => v) {
   else {
     what = `${SAID[f.match] ?? f.match} ${f.a}${f.match === 'between' ? ` and ${f.b}` : ''}${
       f.either ? ', either sign' : ''
-    }`;
+    }${f.exact ? ', exact case' : ''}`;
   }
   return `${name}: ${f.neg ? 'not ' : ''}${what}`;
 }
 
+const OPS = /** @type {Record<string, string>} */ ({
+  contains: '$contains',
+  equals: '$eq',
+  startsWith: '$startsWith',
+  endsWith: '$endsWith',
+  atLeast: '$gte',
+  atMost: '$lte',
+  on: '$eq',
+  onOrAfter: '$gte',
+  onOrBefore: '$lte',
+});
+
+/** @typedef {Record<string, any>} Query a query document (S13.8.5.3) */
+
+/** A clause negated: a field's operators under `$not`, an `$or` as a `$nor`. @param {Query} c */
+const negated = (c) => {
+  if (c.$or) return { $nor: c.$or };
+  const [[field, ops]] = Object.entries(c);
+  return { [field]: { $not: ops } };
+};
+
 /**
- * A filter as a list the server holds is sent it (S13.8.5.3): `{field, match, values, negate,
- * eitherSign}`; a period is its match, a choice's match is `any` or `all`.
+ * A column's filter as a clause of the query a list the server holds is sent (S13.8.5.3): its
+ * field's operators, Negate a `$not`, Either sign the two ranges in an `$or`, a period `$period`,
+ * no value `$eq: null`.
  * @param {string} field @param {FilterKind} kind @param {ColumnFilter} f
+ * @returns {Query}
  */
-export function condition(field, kind, f) {
-  const choice = kind === 'choice' || kind === 'tags' || kind === 'bool';
-  const match = f.period ? f.period : choice ? (f.all ? 'all' : 'any') : f.match;
-  const values = choice
-    ? f.vals
-    : f.period || !given(f)
-    ? []
-    : f.match === 'between'
-    ? [f.a, f.b]
-    : [f.a];
-  return { field, match, values, negate: f.neg, eitherSign: kind === 'amount' && f.either };
+export function clause(field, kind, f) {
+  const at = (/** @type {Query} */ ops) => ({ [field]: ops });
+  const span = (/** @type {any} */ a, /** @type {any} */ b) =>
+    a <= b ? { $gte: a, $lte: b } : { $gte: b, $lte: a };
+  /** @type {Query} */
+  let c;
+  if (!given(f)) c = at({ $eq: null });
+  else if (kind === 'text') {
+    c = at({ [OPS[f.match]]: f.a, ...(f.exact ? { $exactCase: true } : {}) });
+  } else if (kind === 'number' || kind === 'amount') {
+    const a = readNumber(f.a), b = readNumber(f.b);
+    if (!f.either) c = at(f.match === 'between' ? span(a, b) : { [OPS[f.match]]: a });
+    else {
+      const x = Math.abs(a), y = Math.abs(b), lo = Math.min(x, y), hi = Math.max(x, y);
+      c = f.match === 'equals'
+        ? at({ $in: [...new Set([x, -x])] })
+        : f.match === 'atMost'
+        ? at({ $gte: -x, $lte: x })
+        : f.match === 'atLeast'
+        ? { $or: [at({ $gte: x }), at({ $lte: -x })] }
+        : { $or: [at({ $gte: lo, $lte: hi }), at({ $gte: -hi, $lte: -lo })] };
+    }
+  } else if (kind === 'date') {
+    c = f.period
+      ? at({ $period: f.period })
+      : at(f.match === 'between' ? span(f.a, f.b) : { [OPS[f.match]]: f.a });
+  } else if (kind === 'bool') c = at({ $in: f.vals.map((v) => BOOL[v]) });
+  else c = at(f.all ? { $all: f.vals } : { $in: f.vals });
+  return f.neg ? negated(c) : c;
 }
+
+/**
+ * The clauses as one query: none, one, or every one held (`$and`).
+ * @param {Query[]} clauses @returns {Query | null}
+ */
+export const query = (clauses) =>
+  clauses.length === 0 ? null : clauses.length === 1 ? clauses[0] : { $and: clauses };

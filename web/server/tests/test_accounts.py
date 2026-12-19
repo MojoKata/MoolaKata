@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -76,35 +77,47 @@ def test_accounts_are_checked_and_their_owners_own(server):
 
 
 @pytest.mark.parametrize(
-    ("least", "most", "got", "refused"),
+    ("query", "got"),
     [
-        ("", "", ["-7.00", "-3.00", "50.00"], None),  # blank: any
-        ("0", "", ["-7.00", "-3.00", "50.00"], None),
-        ("3", "", ["-7.00", "-3.00", "50.00"], None),  # a size, whichever way the money went
-        ("3.01", "7", ["-7.00"], None),
-        ("", "7", ["-7.00", "-3.00"], None),
-        ("7", "7", ["-7.00"], None),  # At most equal to At least
-        ("8", "7", None, ("max", "range-invalid", "Below At least.")),  # At most under At least
-        ("-1", "", None, ("min", "amount-invalid", "Zero or more.")),
-        ("", "-1", None, ("max", "amount-invalid", "Zero or more.")),
-        ("NaN", "", None, ("min", "amount-invalid", "Enter an amount such as 25.00.")),
-        ("", "Infinity", None, ("max", "amount-invalid", "Enter an amount such as 25.00.")),
-        ("abc", "", None, ("min", "amount-invalid", "Enter an amount such as 25.00.")),
+        (None, ["-7.00", "-3.00", "50.00"]),
+        ({"amount": {"$gte": -7, "$lte": -3}}, ["-7.00", "-3.00"]),
+        ({"amount": {"$not": {"$lt": 0}}}, ["50.00"]),
+        # Either sign: the sizes, money in or out (S12.20.17.3).
+        ({"$or": [{"amount": {"$gte": 7}}, {"amount": {"$lte": -7}}]}, ["-7.00", "50.00"]),
+        ({"payee": {"$startsWith": "sho"}, "date": {"$period": "today"}}, []),
+        ({"payee": {"$startsWith": "sho"}}, ["-7.00", "-3.00"]),
+        ({"payee": {"$startsWith": "sho", "$exactCase": True}}, []),
     ],
 )
-def test_a_filters_amount_bounds_are_sizes_any_while_blank(server, least, most, got, refused):
+def test_a_list_is_filtered_by_its_query(server, query, got):
+    """S13.8.5.3: ?filter=, a query document, on the list and its out-of-date check alike."""
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c, openingBalance="0.00", openingDate="2026-08-31")
-    for amount, kind in (("-3.00", None), ("-7.00", None), ("50.00", "deposit")):
-        add(c, a["id"], amount, "2026-09-01", **({"kind": kind} if kind else {}))
-    r = c.get("/ui/api/transactions", params={"min": least, "max": most})
-    if refused:
-        assert r.status_code == 400, r.text
-        assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [refused]
-        return
+    for amount, kind, payee in (
+        ("-3.00", None, "Shop"),
+        ("-7.00", None, "Shop"),
+        ("50.00", "deposit", "Pay"),
+    ):
+        add(c, a["id"], amount, "2026-09-01", payee=payee, **({"kind": kind} if kind else {}))
+    params = {} if query is None else {"filter": json.dumps(query)}
+    r = c.get("/ui/api/transactions", params=params)
     assert r.status_code == 200, r.text
     assert sorted(t["amount"] for t in r.json()["items"]) == got
+    token = r.json()["cursorToken"]
+    newer = c.get("/ui/api/transactions/newer", params={**params, "cursorToken": token})
+    assert newer.json() == {"outOfDate": False}
+
+
+def test_a_query_it_doesnt_take_is_refused(server):
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    for bad in ('{"memo": "x"}', '{"amount": {"$gte": "x"}}', "{", '{"$where": "1"}'):
+        r = c.get("/ui/api/transactions", params={"filter": bad})
+        assert r.status_code == 400, r.text
+        assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+            ("filter", "filter-invalid")
+        ], bad
 
 
 def test_transactions_filter_page_and_balance(server):
@@ -119,11 +132,13 @@ def test_transactions_filter_page_and_balance(server):
     assert (page["total"], page["offset"], page["limit"]) == (8, 0, 3)
     nxt = c.get("/ui/api/transactions", params={"limit": 3, "offset": 3}).json()
     assert [t["payee"] for t in nxt["items"]] == ["Shop 5", "Shop 4", "Shop 3"]
-    r = c.get("/ui/api/transactions", params={"min": "3", "max": "5"}).json()
+    sizes = {"$or": [{"amount": {"$gte": 3, "$lte": 5}}, {"amount": {"$gte": -5, "$lte": -3}}]}
+    r = c.get("/ui/api/transactions", params={"filter": json.dumps(sizes)}).json()
     assert sorted(t["amount"] for t in r["items"]) == ["-5.00", "-4.00", "-3.00"]
     r = c.get("/ui/api/transactions", params={"payee": "refund"}).json()
     assert len(r["items"]) == 1
-    r = c.get("/ui/api/transactions", params={"from": "2026-09-07", "sort": "amount"}).json()
+    since = json.dumps({"date": {"$gte": "2026-09-07"}})
+    r = c.get("/ui/api/transactions", params={"filter": since, "sort": "amount"}).json()
     assert [t["amount"] for t in r["items"]] == ["-7.00", "50.00"]
     assert c.get(f"/ui/api/accounts/{a['id']}").json()["balance"] == "122.00"
     # Money is an exact JSON number (S13.8.2): 12.5 is read as written, not through a float, and
@@ -250,14 +265,17 @@ def test_splits_tags_and_bulk_categorise(server):
     assert len(t["splits"]) == 2 and t["tags"] == ["costco", "holiday"]
     u1 = add(c, a["id"], "-5.00", payee="A")
     u2 = add(c, a["id"], "-6.00", payee="B")
-    uncategorised = c.get("/ui/api/transactions", params={"category": "none"}).json()["items"]
+    uncategorised = c.get("/ui/api/transactions", params={"filter": '{"category": null}'}).json()[
+        "items"
+    ]
     assert {x["id"] for x in uncategorised} == {u1["id"], u2["id"]}
     r = c.post(
         "/ui/api/transactions/categorise",
         json={"ids": [u1["id"], u2["id"]], "categoryId": groceries},
     )
     assert r.json()["changed"] == 2
-    r = c.get("/ui/api/transactions", params={"category": groceries}).json()["items"]
+    to_groceries = {"filter": json.dumps({"category": {"$in": [groceries]}})}
+    r = c.get("/ui/api/transactions", params=to_groceries).json()["items"]
     assert len(r) == 3  # two direct, one through a split
     # Already so: none changed. Over 1,000 at once, or a category not known: refused.
     again = {"ids": [u1["id"]], "categoryId": groceries}
@@ -267,9 +285,12 @@ def test_splits_tags_and_bulk_categorise(server):
     assert (r.status_code, r.json()["code"]) == (422, "too-many")
     r = c.post("/ui/api/transactions/categorise", json={**again, "categoryId": new_id("Cat")})
     assert (r.status_code, r.json()["code"]) == (422, "category-unknown")
-    assert (
-        c.get("/ui/api/transactions", params={"tag": "holiday"}).json()["items"][0]["id"] == t["id"]
-    )
+    # A tag by its id, the caller's own (S10.4).
+    (holiday,) = [x["id"] for x in c.get("/ui/api/tags").json()["items"] if x["name"] == "holiday"]
+    tagged = {"filter": json.dumps({"tags": {"$in": [holiday]}})}
+    assert [x["id"] for x in c.get("/ui/api/transactions", params=tagged).json()["items"]] == [
+        t["id"]
+    ]
 
 
 def test_transfers_are_matched_and_can_be_undone(server):

@@ -612,6 +612,8 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
 .menu .menu-x { margin-left: auto; padding: 0 4px; border-radius: 4px; color: var(--fg-muted); }
 .menu .menu-x:hover { background: var(--bg-4); color: var(--fg); }
 .dg-funnel { display: inline-grid; color: var(--accent); }
+.menu .menu-icon { flex: none; display: inline-grid; width: 14px; height: 14px; color: var(--fg-muted); }
+.menu .menu-icon svg.i { width: 14px; height: 14px; }
 .dg-funnel svg.i { width: 12px; height: 12px; }
 .toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 70; }
 .toast { background: var(--bg-4); border: 1px solid var(--border-strong); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; animation: toast-in .24s ease-out; }
@@ -654,6 +656,16 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-sort-asc" viewBox="0 0 24 24"><path d="M7 20V4M3 8l4-4 4 4M13 6h4M13 12h6M13 18h8"/></symbol>
+  <symbol id="i-sort-desc" viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M13 6h8M13 12h6M13 18h4"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-pin-left" viewBox="0 0 24 24"><path d="M4 4v16M20 12H8M12 8l-4 4 4 4"/></symbol>
+  <symbol id="i-pin-right" viewBox="0 0 24 24"><path d="M20 4v16M4 12h12M12 8l4 4-4 4"/></symbol>
+  <symbol id="i-unpin" viewBox="0 0 24 24"><path d="M4 4v16M20 4v16M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.5 5v14M14.5 5v14"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></symbol>
   <symbol id="i-dashboard" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></symbol>
   <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18M12 3l9 5H3z"/></symbol>
@@ -1959,19 +1971,19 @@ function gridMenu(anchor, key, id) {
   const g = gridOf(key), c = g.cols.find((x) => x.id === id), shown = gridCols(g), pin = g.pin[id] || '';
   const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === pin), at = peers.indexOf(c);
   // For the column, then (after a divider) for the whole grid: Reset and Columns (S12.20.4).
-  const items = [
-    ...(c.v ? [['asc', 'Sort ascending'], ['desc', 'Sort descending']] : []),
-    ...(pin !== 'start' ? [['pin-start', 'Pin to start']] : []), ...(pin !== 'end' ? [['pin-end', 'Pin to end']] : []), ...(pin ? [['unpin', 'Unpin']] : []),
-    ...(at > 0 ? [['left', 'Move left']] : []), ...(at < peers.length - 1 ? [['right', 'Move right']] : []),
-  ];
+  const items = c.v ? [['asc', 'Sort ascending', 'sort-asc'], ['desc', 'Sort descending', 'sort-desc']] : [];
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu'); m.style.minWidth = '190px';
   const f = (g.filters || {})[id], on = !!gfOf(g, id);
-  m.innerHTML = items.map(([v, l]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${l}</button>`).join('')
+  const ic = (name) => `<span class="menu-icon" aria-hidden="true">${icon(name)}</span>`;
+  const subItem = (l, name) => `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="${l}">${ic(name)}${l}<span class="menu-more" aria-hidden="true">›</span></button>`;
+  m.innerHTML = items.map(([v, l, name]) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}">${ic(name)}${l}</button>`).join('')
+    + subItem('Move', 'move')
+    + (c.kind ? '<div class="menu-sep" role="separator"></div>' : '')
     // Filter's box turns the column's filter off and on, keeping what it holds (S12.20.17.1).
     + (c.kind ? `<button type="button" role="menuitemcheckbox" class="boxed" aria-checked="${on}" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filter"><span class="menu-box${on ? ' on' : ''}" data-act="gftoggle" data-k="${key}" data-col="${id}" title="${on ? 'Turn the filter off' : f && gfGiven(f) ? (gfComplete(c, f) ? 'Turn the filter on again' : 'Finish the filter to put it in force') : 'Keep the rows with no value'}"></span>Filter<span class="menu-more" aria-hidden="true">›</span></button>` : '')
-    + `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="Filters">Filters<span class="menu-more" aria-hidden="true">›</span></button>`
+    + (c.kind ? subItem('Filters', 'bookmark') : '')
     + `<div class="menu-sep" role="separator"></div>`
-    + ['Reset', 'Columns'].map((l) => `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-act="gsub" data-k="${key}" data-col="${id}" data-v="${l}">${l}<span class="menu-more" aria-hidden="true">›</span></button>`).join('');
+    + subItem('Reset', 'reset') + subItem('Columns', 'columns');
   document.body.append(m);
   const r = anchor.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = r.bottom + 4 + 'px';
@@ -1988,7 +2000,17 @@ function gridSub(item, key, id, which) {
   const g = gridOf(key);
   const off = (why) => (why ? ` aria-disabled="true" title="${esc(why)}"` : '');
   let html;
-  if (which === 'Filter') html = gfForm(g, g.cols.find((x) => x.id === id), key, id);
+  if (which === 'Move') {
+    const shown = gridCols(g), c = g.cols.find((x) => x.id === id), pin = g.pin[id] || '';
+    const peers = shown.filter((x) => !x.fixed && (g.pin[x.id] || '') === pin), at = peers.indexOf(c);
+    const step = (v, l, name, why) => `<button type="button" role="menuitem" data-act="gcol" data-k="${key}" data-col="${id}" data-v="${v}"${off(why)}><span class="menu-icon" aria-hidden="true">${icon(name)}</span>${l}</button>`;
+    html = step('left', 'Move left', 'arrow-left', at > 0 ? '' : 'First among its neighbours')
+      + step('right', 'Move right', 'arrow-right', at < peers.length - 1 ? '' : 'Last among its neighbours')
+      + '<div class="menu-sep" role="separator"></div>'
+      + step('pin-start', 'Pin left', 'pin-left', pin === 'start' ? 'Pinned left already' : '')
+      + step('pin-end', 'Pin right', 'pin-right', pin === 'end' ? 'Pinned right already' : '')
+      + step('unpin', 'Unpin', 'unpin', pin ? '' : 'Not pinned');
+  } else if (which === 'Filter') html = gfForm(g, g.cols.find((x) => x.id === id), key, id);
   else if (which === 'Filters') html = gfSaved(g, key, id);
   else if (which === 'Reset') {
     const cols = gridColsStart(g), sort = gridSortStart(g), none = !Object.keys(g.filters || {}).some((x) => gfOf(g, x));
@@ -2041,7 +2063,8 @@ function gfMatch(c, f, row) {
   if (!given) hit = blank;
   else if (c.kind === 'text') {
     const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const t = fold(v), q = fold(f.a);
+    // Exact case: letters as written, case and accents (S12.20.17.2).
+    const [t, q] = f.exact ? [String(v ?? ''), f.a] : [fold(v), fold(f.a)];
     hit = { contains: t.includes(q), equals: t === q, startsWith: t.startsWith(q), endsWith: t.endsWith(q) }[f.match];
   } else if (c.kind === 'number' || c.kind === 'amount') {
     const n = f.either ? Math.abs(v) : v, a = f.either ? Math.abs(gfNum(f.a)) : gfNum(f.a), b = f.either ? Math.abs(gfNum(f.b)) : gfNum(f.b);
@@ -2064,7 +2087,7 @@ function gfWords(c, f) {
   if (f.period) said = GF_PERIODS.find((x) => x[0] === f.period)[1].toLowerCase();
   else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.join(', ')}`;
   else if (f.a === '') said = 'no value';
-  else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}`;
+  else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}${f.exact ? ', exact case' : ''}`;
   return `${name}: ${f.neg ? 'not ' : ''}${said}`;
 }
 // Filter's submenu: its kind's form (S12.20.17.2–6).
@@ -2076,7 +2099,7 @@ function gfForm(g, c, key, id) {
   const check = (field, l) => `<button type="button" role="menuitemcheckbox" aria-checked="${!!f[field]}" class="${f[field] ? 'on' : ''}" data-act="gfset" ${at} data-f="${field}">${l}</button>`;
   // The field reads as its column's kind (S12.18): a date's with its calendar, an amount's as money.
   const fieldIn = (which, type, ph) => `<div class="menu-form">${which === 'b' ? '<span class="small dim">and</span>' : ''}${(type === 'date' ? inp(f[which], '', 'date') : type === 'money' ? inp(f[which], ph, 'money').replace('data-kind="money"', 'data-kind="signed"') : `<input class="in" type="text" value="${esc(f[which])}" placeholder="${ph}">`).replace('<input class="in', `<input id="f-filter-${id}-${which}" data-gf="${which}" ${at} aria-label="${esc(c.label || c.h)}${which === 'b' ? ', and' : ''}" class="in`)}</div>`;
-  if (c.kind === 'text') return fieldIn('a', 'text', 'text') + sep + [['contains', 'Contains'], ['equals', 'Equals'], ['startsWith', 'Starts with'], ['endsWith', 'Ends with']].map(([v, l]) => radio('match', v, l)).join('') + sep + check('neg', 'Negate');
+  if (c.kind === 'text') return fieldIn('a', 'text', 'text') + sep + [['contains', 'Contains'], ['equals', 'Equals'], ['startsWith', 'Starts with'], ['endsWith', 'Ends with']].map(([v, l]) => radio('match', v, l)).join('') + sep + check('exact', 'Exact case') + check('neg', 'Negate');
   if (c.kind === 'number' || c.kind === 'amount') return fieldIn('a', c.kind === 'amount' ? 'money' : 'text', 'ex: 100') + (f.match === 'between' ? fieldIn('b', c.kind === 'amount' ? 'money' : 'text', 'ex: 500') : '') + sep + [['equals', 'Equals'], ['atLeast', 'At least'], ['atMost', 'At most'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + (c.kind === 'amount' ? check('either', 'Either sign') : '') + check('neg', 'Negate');
   if (c.kind === 'date') return fieldIn('a', 'date', '') + (f.match === 'between' && !f.period ? fieldIn('b', 'date', '') : '') + sep + [['on', 'On'], ['onOrAfter', 'On or after'], ['onOrBefore', 'On or before'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + GF_PERIODS.map(([v, l]) => radio('period', v, l)).join('') + sep + check('neg', 'Negate');
   // Choices: a check a value; a category's subcategories in a submenu of its own (S12.20.17.5).
@@ -2210,11 +2233,11 @@ document.addEventListener('pointerdown', (e) => {
 });
 // A lot of a position or a holding, read, in the body its row opens to (S12.20.7): [acquired, quantity, cost basis].
 const LOT_COLS = [
-  { id: 'acq', h: 'Acquired', v: (l) => l[0], cell: (l) => (l[0] ? l[0] : statePill('missing', 'Moved in without the day it was bought: type it on the shares moved in.', 'warn')) },
-  { id: 'qty', h: 'Quantity', num: true, v: (l) => +String(l[1]).replace('−', '-'), cell: (l) => l[1] },
-  { id: 'held', h: 'Held', num: true, v: (l) => (l[0] ? heldDays(l[0]) : null), cell: (l) => (l[0] ? `${nf0.format(heldDays(l[0]))} days` : '<span class="dim">—</span>') },
-  { id: 'term', h: 'Term', v: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown'), cell: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown') },
-  { id: 'basis', h: 'Cost Basis', num: true, v: (l) => l[2], cell: (l) => (l[2] == null ? statePill('missing', 'Moved in without its cost: type it on the shares moved in.', 'warn') : money(l[2])) },
+  { id: 'acq', h: 'Acquired', kind: 'date', v: (l) => l[0], cell: (l) => (l[0] ? l[0] : statePill('missing', 'Moved in without the day it was bought: type it on the shares moved in.', 'warn')) },
+  { id: 'qty', h: 'Quantity', kind: 'number', num: true, v: (l) => +String(l[1]).replace('−', '-'), cell: (l) => l[1] },
+  { id: 'held', h: 'Held', kind: 'number', num: true, v: (l) => (l[0] ? heldDays(l[0]) : null), cell: (l) => (l[0] ? `${nf0.format(heldDays(l[0]))} days` : '<span class="dim">—</span>') },
+  { id: 'term', h: 'Term', kind: 'choice', choices: () => ['Long', 'Short', 'Unknown'], v: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown'), cell: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown') },
+  { id: 'basis', h: 'Cost Basis', kind: 'amount', num: true, v: (l) => l[2], cell: (l) => (l[2] == null ? statePill('missing', 'Moved in without its cost: type it on the shares moved in.', 'warn') : money(l[2])) },
 ];
 const lotsGrid = (lots) => dgrid({ key: 'lots', cols: LOT_COLS, rows: lots, id: (l) => l.join('|'), auto: true });
 // Cash the holdings' accounts hold beside them, at the Holdings grid's foot.
@@ -2229,15 +2252,15 @@ function holdingsTable(others = [], key = 'holdings') {
   const tot = held + others.reduce((s, o) => s + o.v, 0);
   const val = (x) => (x.h ? x.h.qty * x.h.price : x.o.v);
   const cols = [
-    { id: 'sym', h: 'Symbol', pin: 'start', v: (x) => (x.h ? x.h.sym : x.o.name), cell: (x) => (x.h ? `<b>${x.h.sym}</b>${x.h.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : ''}` : `<b>${esc(x.o.name)}</b><div class="small dim">${esc(x.o.acct)}</div>`) },
-    { id: 'name', h: 'Name', cls: 'dim', grow: true, v: (x) => (x.h ? x.h.name : ''), cell: (x) => (x.h ? esc(x.h.name) : x.o.kind === 'loan' ? 'Owed on the loan' : 'Item') },
-    { id: 'qty', h: 'Quantity', num: true, v: (x) => x.h && x.h.qty, cell: (x) => (x.h ? x.h.qty.toLocaleString() : '') },
-    { id: 'price', h: 'Price', num: true, v: (x) => x.h && x.h.price, attrs: (x) => (x.h ? `title="${x.h.unknown ? 'Last trade · as of Oct 2' : 'Daily close · Tiingo · as of Oct 11'}"` : ''), cell: (x) => (x.h ? money(x.h.price) : '') },
-    { id: 'day', h: 'Day', num: true, v: (x) => x.h && x.h.day, cell: (x) => (x.h ? pct(x.h.day) : '') },
-    { id: 'value', h: 'Value', num: true, v: val, cell: (x) => money(val(x)) },
-    { id: 'cost', h: 'Cost Basis', num: true, v: (x) => x.h && x.h.cost, cell: (x) => (x.h ? money(x.h.cost) : '') },
-    { id: 'gain', h: 'Gain', num: true, v: (x) => x.h && val(x) - x.h.cost, cell: (x) => (x.h ? `${signed(val(x) - x.h.cost)}<div class="small">${pct(((val(x) - x.h.cost) / x.h.cost) * 100)}</div>` : '') },
-    { id: 'weight', h: 'Weight', num: true, v: (x) => (x.o && x.o.kind === 'loan' ? null : val(x) / gross), cell: (x) => (x.o && x.o.kind === 'loan' ? '—' : ((val(x) / gross) * 100).toFixed(1) + '%') },
+    { id: 'sym', h: 'Symbol', kind: 'text', pin: 'start', v: (x) => (x.h ? x.h.sym : x.o.name), cell: (x) => (x.h ? `<b>${x.h.sym}</b>${x.h.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : ''}` : `<b>${esc(x.o.name)}</b><div class="small dim">${esc(x.o.acct)}</div>`) },
+    { id: 'name', h: 'Name', kind: 'text', cls: 'dim', grow: true, v: (x) => (x.h ? x.h.name : ''), cell: (x) => (x.h ? esc(x.h.name) : x.o.kind === 'loan' ? 'Owed on the loan' : 'Item') },
+    { id: 'qty', h: 'Quantity', kind: 'number', num: true, v: (x) => x.h && x.h.qty, cell: (x) => (x.h ? x.h.qty.toLocaleString() : '') },
+    { id: 'price', h: 'Price', kind: 'amount', num: true, v: (x) => x.h && x.h.price, attrs: (x) => (x.h ? `title="${x.h.unknown ? 'Last trade · as of Oct 2' : 'Daily close · Tiingo · as of Oct 11'}"` : ''), cell: (x) => (x.h ? money(x.h.price) : '') },
+    { id: 'day', h: 'Day', kind: 'amount', num: true, v: (x) => x.h && x.h.day, cell: (x) => (x.h ? pct(x.h.day) : '') },
+    { id: 'value', h: 'Value', kind: 'amount', num: true, v: val, cell: (x) => money(val(x)) },
+    { id: 'cost', h: 'Cost Basis', kind: 'amount', num: true, v: (x) => x.h && x.h.cost, cell: (x) => (x.h ? money(x.h.cost) : '') },
+    { id: 'gain', h: 'Gain', kind: 'amount', num: true, v: (x) => x.h && val(x) - x.h.cost, cell: (x) => (x.h ? `${signed(val(x) - x.h.cost)}<div class="small">${pct(((val(x) - x.h.cost) / x.h.cost) * 100)}</div>` : '') },
+    { id: 'weight', h: 'Weight', kind: 'number', num: true, v: (x) => (x.o && x.o.kind === 'loan' ? null : val(x) / gross), cell: (x) => (x.o && x.o.kind === 'loan' ? '—' : ((val(x) / gross) * 100).toFixed(1) + '%') },
     { id: 'tool', h: '', label: 'View', fixed: 'end', cls: 'tool', cell: (x) => (x.h ? rowTool(x.h.sym, `data-act="dlg" data-v="holding" data-sym="${x.h.sym}"`, true) : '') },
   ];
   const costs = HOLDINGS.reduce((s, h) => s + h.cost, 0);
@@ -2338,21 +2361,21 @@ function positionsTable(compact, shown) {
   const tab = shown || state.tabs.pos || 'Open', f = compact ? 'All' : state.filters.pos || 'All';
   const kind = { All: null, Stocks: 'stock', Options: 'option', Crypto: 'crypto' }[f];
   // The instrument keeps its width; the account takes what is left.
-  const acct = compact ? [] : [{ id: 'acct', h: 'Account', cls: 'small dim', grow: true, v: (p) => p.acct, cell: (p) => esc(p.acct) }];
+  const acct = compact ? [] : [{ id: 'acct', h: 'Account', kind: 'choice', choices: () => [...new Set([...POSITIONS_OPEN, ...POSITIONS_CLOSED].map((x) => x.acct).filter(Boolean))].sort(), cls: 'small dim', grow: true, v: (p) => p.acct, cell: (p) => esc(p.acct) }];
   if (tab === 'Open') {
     const open = state.unknownSymbol ? [...POSITIONS_OPEN, { kind: 'stock', inst: 'VTIX', acct: 'Fidelity · Individual', side: 'Long', qty: '10', basis: 3011.0, mark: 3011.0, opened: '2026-10-02', term: 'Short', src: 'last trade', asOf: 'Oct 2', unknown: true }] : POSITIONS_OPEN;
     const rows = open.filter((p) => !kind || p.kind === kind);
     const key = compact ? 'acct-pos-open' : 'pos-open';
     const cols = [
       ...(compact ? [] : [{ id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' }]),
-      { id: 'inst', h: 'Instrument', pin: 'start', v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b>${p.kind === 'option' ? ` <span class="pill ${p.dte <= 7 ? 'warn' : ''}">${p.dte}d</span>` : ''}${p.stale ? ' <span class="pill warn">stale</span>' : ''}</div>${p.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : p.note ? `<div class="small dim">${esc(p.note)}</div>` : ''}` },
+      { id: 'inst', h: 'Instrument', kind: 'text', pin: 'start', v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b>${p.kind === 'option' ? ` <span class="pill ${p.dte <= 7 ? 'warn' : ''}">${p.dte}d</span>` : ''}${p.stale ? ' <span class="pill warn">stale</span>' : ''}</div>${p.unknown ? '<div class="small" style="color:var(--ask)">No price source knows VTIX</div>' : p.note ? `<div class="small dim">${esc(p.note)}</div>` : ''}` },
       ...acct,
-      { id: 'side', h: 'Side', v: (p) => p.side, cell: (p) => `<span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side}</span>` },
-      { id: 'qty', h: 'Qty', num: true, v: (p) => posQty(p.qty), cell: (p) => p.qty },
-      { id: 'basis', h: 'Cost / Credit', num: true, v: (p) => p.basis, cell: (p) => (p.basis == null ? '<span class="dim">—</span>' : money(p.basis)) },
-      { id: 'mark', h: 'Market Value', num: true, v: (p) => p.mark, attrs: (p) => `title="${p.src ? esc(p.src) : `Daily close · ${p.kind === 'option' ? 'CBOE delayed quotes' : 'Tiingo'}`} · as of ${p.asOf || 'Oct 9'}"`, cell: (p) => `${money(p.mark)}${p.src ? `<div class="small dim">${esc(p.src)}</div>` : ''}` },
-      { id: 'unreal', h: 'Unrealized', num: true, v: (p) => (p.basis == null ? null : p.mark - p.basis), cell: (p) => (p.basis == null ? '<span class="dim">—</span>' : `${signed(p.mark - p.basis)}<div class="small">${pct(((p.mark - p.basis) / Math.abs(p.basis)) * 100)}</div>`) },
-      { id: 'term', h: 'Term', cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
+      { id: 'side', h: 'Side', kind: 'choice', choices: () => ['Long', 'Short'], v: (p) => p.side, cell: (p) => `<span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side}</span>` },
+      { id: 'qty', h: 'Qty', kind: 'number', num: true, v: (p) => posQty(p.qty), cell: (p) => p.qty },
+      { id: 'basis', h: 'Cost / Credit', kind: 'amount', num: true, v: (p) => p.basis, cell: (p) => (p.basis == null ? '<span class="dim">—</span>' : money(p.basis)) },
+      { id: 'mark', h: 'Market Value', kind: 'amount', num: true, v: (p) => p.mark, attrs: (p) => `title="${p.src ? esc(p.src) : `Daily close · ${p.kind === 'option' ? 'CBOE delayed quotes' : 'Tiingo'}`} · as of ${p.asOf || 'Oct 9'}"`, cell: (p) => `${money(p.mark)}${p.src ? `<div class="small dim">${esc(p.src)}</div>` : ''}` },
+      { id: 'unreal', h: 'Unrealized', kind: 'amount', num: true, v: (p) => (p.basis == null ? null : p.mark - p.basis), cell: (p) => (p.basis == null ? '<span class="dim">—</span>' : `${signed(p.mark - p.basis)}<div class="small">${pct(((p.mark - p.basis) / Math.abs(p.basis)) * 100)}</div>`) },
+      { id: 'term', h: 'Term', kind: 'choice', choices: () => [...new Set(POSITIONS_OPEN.map((x) => x.term).filter(Boolean))].sort(), cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
     ];
     // Legs ticked here are grouped as a strategy (S3): the count ticked beside the action.
     const bar = compact ? '' : `<div class="toolbar"><span class="spacer"></span>${gridBar(key, (n) => `${selectedCount(n)}${act(n ? `Group ${n} Leg${n === 1 ? '' : 's'}` : 'Group Legs', n ? '' : 'Tick the legs to group', 'btn sm', 'data-act="toast" data-v="Grouped as a strategy"')}`)}</div>`;
@@ -2360,15 +2383,15 @@ function positionsTable(compact, shown) {
   }
   const rows = POSITIONS_CLOSED.filter((p) => !kind || p.kind === kind);
   const cols = [
-    { id: 'inst', h: 'Instrument', pin: 'start', grow: true, v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b> <span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side} ${p.qty}</span></div>${p.wash ? `<div class="small"><span class="pill warn">${icon('alert')} wash sale</span> <span class="dim">${esc(p.wash)}</span></div>` : ''}` },
+    { id: 'inst', h: 'Instrument', kind: 'text', pin: 'start', grow: true, v: (p) => p.inst, cell: (p) => `<div><b>${esc(p.inst)}</b> <span class="pill ${p.side === 'Short' ? 'mockp' : ''}">${p.side} ${p.qty}</span></div>${p.wash ? `<div class="small"><span class="pill warn">${icon('alert')} wash sale</span> <span class="dim">${esc(p.wash)}</span></div>` : ''}` },
     ...acct,
-    { id: 'open', h: 'Opened', cls: 'dim small', v: (p) => p.open, cell: (p) => p.open || '—' },
-    { id: 'close', h: 'Closed', cls: 'dim small', v: (p) => p.close, cell: (p) => p.close },
-    { id: 'how', h: 'How', cls: 'small', grow: true, v: (p) => p.how, cell: (p) => esc(p.how) },
-    { id: 'proceeds', h: 'Proceeds', num: true, v: (p) => p.proceeds, cell: (p) => money(p.proceeds) },
-    { id: 'cost', h: 'Cost', num: true, v: (p) => p.cost, cell: (p) => money(p.cost) },
-    { id: 'gain', h: 'Realized', num: true, v: (p) => p.gain, cell: (p) => signed(p.gain) },
-    { id: 'term', h: 'Term', cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
+    { id: 'open', h: 'Opened', kind: 'date', cls: 'dim small', v: (p) => p.open, cell: (p) => p.open || '—' },
+    { id: 'close', h: 'Closed', kind: 'date', cls: 'dim small', v: (p) => p.close, cell: (p) => p.close },
+    { id: 'how', h: 'How', kind: 'choice', choices: () => [...new Set(POSITIONS_CLOSED.map((x) => x.how).filter(Boolean))].sort(), cls: 'small', grow: true, v: (p) => p.how, cell: (p) => esc(p.how) },
+    { id: 'proceeds', h: 'Proceeds', kind: 'amount', num: true, v: (p) => p.proceeds, cell: (p) => money(p.proceeds) },
+    { id: 'cost', h: 'Cost', kind: 'amount', num: true, v: (p) => p.cost, cell: (p) => money(p.cost) },
+    { id: 'gain', h: 'Realized', kind: 'amount', num: true, v: (p) => p.gain, cell: (p) => signed(p.gain) },
+    { id: 'term', h: 'Term', kind: 'choice', choices: () => [...new Set(POSITIONS_CLOSED.map((x) => x.term).filter(Boolean))].sort(), cls: 'small', v: (p) => p.term, cell: (p) => termCell(p.term) },
   ];
   return dgrid({ key: compact ? 'acct-pos-closed' : 'pos-closed', cols, rows, id: (p) => `${p.inst}|${p.close}`, name: (p) => p.inst, foot: { label: `Realized ${state.year}`, cells: { gain: signed(rows.reduce((s, p) => s + p.gain, 0)) } }, empty: 'No closed positions' });
 }
@@ -2384,9 +2407,9 @@ SCREENS.positions = () => {
 };
 // A strategy's legs, read, in the body its row opens to (S12.20.7): "Short 1 AAPL 18 Dec 26 250 C".
 const LEG_COLS = [
-  { id: 'leg', h: 'Leg', v: (l) => l[2], cell: (l) => esc(l[2]) },
-  { id: 'side', h: 'Side', v: (l) => l[0], cell: (l) => (l[0] === 'Closed' ? `<span class="small dim">closed ${l[1]}</span>` : `<span class="pill ${l[0] === 'Short' ? 'mockp' : ''}">${l[0]}</span>`) },
-  { id: 'qty', h: 'Quantity', num: true, v: (l) => (l[0] === 'Closed' ? null : +l[1]), cell: (l) => (l[0] === 'Closed' ? '<span class="dim">—</span>' : l[1]) },
+  { id: 'leg', h: 'Leg', kind: 'text', v: (l) => l[2], cell: (l) => esc(l[2]) },
+  { id: 'side', h: 'Side', kind: 'choice', choices: () => ['Long', 'Short', 'Closed'], v: (l) => l[0], cell: (l) => (l[0] === 'Closed' ? `<span class="small dim">closed ${l[1]}</span>` : `<span class="pill ${l[0] === 'Short' ? 'mockp' : ''}">${l[0]}</span>`) },
+  { id: 'qty', h: 'Quantity', kind: 'number', num: true, v: (l) => (l[0] === 'Closed' ? null : +l[1]), cell: (l) => (l[0] === 'Closed' ? '<span class="dim">—</span>' : l[1]) },
 ];
 const legsGrid = (legs) => dgrid({ key: 'legs', cols: LEG_COLS, rows: legs.map((l) => l.match(/^(\S+) (\S+) (.*)$/).slice(1)), id: (l) => l.join(' '), auto: true });
 function strategiesTab() {
@@ -2405,29 +2428,29 @@ function strategiesTab() {
   return `<div class="notice">${icon('info')}<div>Two legs on QQQ opened today in Schwab · Options look like a <b>bull put spread</b>. <button class="btn sm primary" data-act="toast" data-v="Grouped as a bull put spread">Group Them</button> <a data-act="toast" data-v="Left as they are">Not a Strategy</a></div></div>
   <div class="notice mt">${icon('info')}<div>SPY 20 Nov 26 535 P opened Oct 10 in Schwab · Options, the day a leg of the <b>Iron condor</b> on SPY closed: a roll? <button class="btn sm primary" data-act="toast" data-v="Rolled into the strategy">Keep It in the Strategy</button> <a data-act="toast" data-v="Left on its own">Not a Roll</a></div></div>
   <div class="mt">${dgrid({ key: 'strategies', rows: list, id: (x) => `${x.name}|${x.und}|${x.opened}`, name: (x) => `${x.name} · ${x.und}`, body: (x) => legsGrid(x.legs), rowCls: (x) => (x.closed ? 'dim' : ''), empty: 'No strategies', cols: [
-    { id: 'name', h: 'Strategy', grow: true, v: (x) => `${x.name} ${x.und}`, cell: (x) => `<div><b>${x.name}</b> · ${x.und}</div><div class="small dim">opened ${x.opened}${x.closed ? ` · closed ${x.closed}` : ''}</div>` },
-    { id: 'credit', h: 'Credit', num: true, v: (x) => x.credit, cell: (x) => signed(x.credit, { cents: false }) },
-    { id: 'pl', h: 'P/L', num: true, v: (x) => x.pl, cell: (x) => signed(x.pl, { cents: false }) },
-    { id: 'maxp', h: 'Max Profit', num: true, v: (x) => x.maxP, cell: (x) => fig(x, x.maxP) },
-    { id: 'maxl', h: 'Max Loss', num: true, v: (x) => x.maxL, cell: (x) => fig(x, x.maxL) },
+    { id: 'name', h: 'Strategy', kind: 'text', grow: true, v: (x) => `${x.name} ${x.und}`, cell: (x) => `<div><b>${x.name}</b> · ${x.und}</div><div class="small dim">opened ${x.opened}${x.closed ? ` · closed ${x.closed}` : ''}</div>` },
+    { id: 'credit', h: 'Credit', kind: 'amount', num: true, v: (x) => x.credit, cell: (x) => signed(x.credit, { cents: false }) },
+    { id: 'pl', h: 'P/L', kind: 'amount', num: true, v: (x) => x.pl, cell: (x) => signed(x.pl, { cents: false }) },
+    { id: 'maxp', h: 'Max Profit', kind: 'amount', num: true, v: (x) => x.maxP, cell: (x) => fig(x, x.maxP) },
+    { id: 'maxl', h: 'Max Loss', kind: 'amount', num: true, v: (x) => x.maxL, cell: (x) => fig(x, x.maxL) },
     { id: 'be', h: 'Break­even', label: 'Breakeven', cls: 'small', v: (x) => x.be, cell: (x) => (x.priced === false ? np : x.be) },
-    { id: 'now', h: 'At Risk Now', num: true, hattrs: hid('At risk now'), v: (x) => x.now, cell: (x) => (x.closed ? '<span class="dim">—</span>' : fig(x, x.now)) },
-    { id: 'open', h: 'At Open', num: true, hattrs: hid('At open'), v: (x) => x.open, cell: (x) => (x.open == null ? fig(x, null) : `${money(x.open, { cents: false })}<div class="small">${pct((x.pl / x.open) * 100)}</div>`) },
+    { id: 'now', h: 'At Risk Now', kind: 'amount', num: true, hattrs: hid('At risk now'), v: (x) => x.now, cell: (x) => (x.closed ? '<span class="dim">—</span>' : fig(x, x.now)) },
+    { id: 'open', h: 'At Open', kind: 'amount', num: true, hattrs: hid('At open'), v: (x) => x.open, cell: (x) => (x.open == null ? fig(x, null) : `${money(x.open, { cents: false })}<div class="small">${pct((x.pl / x.open) * 100)}</div>`) },
     { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (x) => rowTool(`${x.name} · ${x.und}`, 'data-act="dlg" data-v="strategy"') },
   ], foot: { label: 'Open strategies', cells: { pl: signed(tot('pl'), { cents: false }), now: risk('now'), open: risk('open') } } })}</div>
   <div class="toolbar mt"><span class="spacer"></span><button class="btn sm" data-act="tab" data-k="pos" data-v="Open">Group Legs on the Open Tab…</button><button class="btn sm" data-act="dlg" data-v="optionAdjust">An Underlying Was Adjusted…</button></div>`;
 }
 function optionTradesTab() {
   return dgrid({ key: 'opt-trades', rows: OPTION_TRADES, id: (r) => `${r.inst}|${r.open}`, name: (r) => r.inst, empty: 'No option trades', cols: [
-    { id: 'inst', h: 'Contract', pin: 'start', grow: true, v: (r) => r.inst, cell: (r) => `<div><b>${esc(r.inst)}</b> <span class="pill ${r.side === 'Short' ? 'mockp' : ''}">${r.side}</span> <span class="small dim">×${r.n}</span></div>${r.adjusted ? `<div class="small dim">adjusted ${r.adjusted[0]} from ${esc(r.adjusted[1])}</div>` : ''}` },
-    { id: 'acct', h: 'Account', cls: 'small dim', v: (r) => r.acct, cell: (r) => esc(r.acct) },
-    { id: 'open', h: 'Opened', cls: 'small dim', v: (r) => r.open, cell: (r) => r.open },
-    { id: 'close', h: 'Closed', cls: 'small', v: (r) => r.close, cell: (r) => (r.close ? `<span class="dim">${r.close}</span> ${r.how}` : '<span class="pill">open</span>') },
-    { id: 'inn', h: 'Premium In', num: true, v: (r) => r.inn, cell: (r) => money(r.inn) },
-    { id: 'out', h: 'Premium Out', num: true, v: (r) => r.out, cell: (r) => money(r.out) },
-    { id: 'pl', h: 'P/L', num: true, v: (r) => r.pl, cell: (r) => `${signed(r.pl)}${r.close ? '' : '<div class="small dim">if closed now</div>'}` },
-    { id: 'risk', h: 'Capital Required', num: true, hattrs: hid('Capital required'), v: (r) => r.risk, cell: (r) => money(r.risk, { cents: false }) },
-    { id: 'ret', h: 'Return on It', num: true, v: (r) => r.pl / r.risk, cell: (r) => pct((r.pl / r.risk) * 100) },
+    { id: 'inst', h: 'Contract', kind: 'text', pin: 'start', grow: true, v: (r) => r.inst, cell: (r) => `<div><b>${esc(r.inst)}</b> <span class="pill ${r.side === 'Short' ? 'mockp' : ''}">${r.side}</span> <span class="small dim">×${r.n}</span></div>${r.adjusted ? `<div class="small dim">adjusted ${r.adjusted[0]} from ${esc(r.adjusted[1])}</div>` : ''}` },
+    { id: 'acct', h: 'Account', kind: 'choice', choices: () => [...new Set(OPTION_TRADES.map((x) => x.acct).filter(Boolean))].sort(), cls: 'small dim', v: (r) => r.acct, cell: (r) => esc(r.acct) },
+    { id: 'open', h: 'Opened', kind: 'date', cls: 'small dim', v: (r) => r.open, cell: (r) => r.open },
+    { id: 'close', h: 'Closed', kind: 'date', cls: 'small', v: (r) => r.close, cell: (r) => (r.close ? `<span class="dim">${r.close}</span> ${r.how}` : '<span class="pill">open</span>') },
+    { id: 'inn', h: 'Premium In', kind: 'amount', num: true, v: (r) => r.inn, cell: (r) => money(r.inn) },
+    { id: 'out', h: 'Premium Out', kind: 'amount', num: true, v: (r) => r.out, cell: (r) => money(r.out) },
+    { id: 'pl', h: 'P/L', kind: 'amount', num: true, v: (r) => r.pl, cell: (r) => `${signed(r.pl)}${r.close ? '' : '<div class="small dim">if closed now</div>'}` },
+    { id: 'risk', h: 'Capital Required', kind: 'amount', num: true, hattrs: hid('Capital required'), v: (r) => r.risk, cell: (r) => money(r.risk, { cents: false }) },
+    { id: 'ret', h: 'Return on It', kind: 'number', num: true, v: (r) => r.pl / r.risk, cell: (r) => pct((r.pl / r.risk) * 100) },
   ] });
 }
 function gainsTab() {
@@ -2967,12 +2990,18 @@ SCREENS.watchlist = () => {
 const ACTIVITY = [['10:12', 'john', 'categorised 6 transactions', 'Joint Household'], ['09:12', 'jane', 'imported a statement (14 new transactions)', 'Individual Brokerage', 'MoolaKata Connector (Jane’s Schwab login)'], ['Yesterday', 'jane', 'put “LEGO castle” into the plan', 'Christmas: Emma and Jack'], ['Yesterday', 'jane', 'shared with Dave Ortiz (read)', 'Individual Brokerage'], ['Yesterday', 'system', 'doe-parents sent 2 changed items: Candace Doe’s account for Jane Doe', 'doe-parents'], ['Oct 9', 'john', 'changed the status of “Art set” from planned to bought', 'Christmas: Emma and Jack'], ['Oct 8', 'jane', 'imported fidelity-history.csv (14 new, 212 present)', 'Individual Brokerage'], ['Oct 7', 'jane', 'changed categorisation rules (2 added)', 'Rules'], ['Oct 5', 'john', 'adjusted the balance: bank fee refunded', 'Joint Household'], ['Oct 4', 'jane', 'read the positions', 'Positions', 'access token Claude'], ['Oct 3', 'system', 'made a backup (moolakata-20261003.db)', 'Settings', 'the host'], ['Oct 2', 'jane', 'invited Dave Ortiz', 'Users']];
 // The MOCK pill's "3 new rows arrive", brought in by the +3 new pill.
 const NEW_ACTIVITY = [['10:31', 'jane', 'categorised 2 transactions', 'Blue Cash Preferred'], ['10:30', 'jane', 'imported activity.ofx (3 new transactions)', 'Blue Cash Preferred'], ['10:24', 'john', 'attached a receipt', 'Everyday Checking']];
+// What an entry is about, by kind, as Affected's filter groups it.
+const actKind = (name) => ({ 'Individual Brokerage': 'Accounts', 'Joint Household': 'Accounts', 'Blue Cash Preferred': 'Accounts', 'Christmas: Emma and Jack': 'Gift plans', 'doe-parents': 'Groups', Users: 'Users' })[name] || 'Settings';
+// An entry's day: today's by their time, yesterday, or the day named.
+const actDay = (x) => (/^\d\d:\d\d$/.test(x.r[0]) ? '2026-10-12' : x.r[0] === 'Yesterday' ? '2026-10-11' : `2026-10-${x.r[0].split(' ')[1].padStart(2, '0')}`);
 // Activity's columns (S12.2.13): when, what it affected, the change in words, and who made it.
 const actorName = (x) => (x.r[1] === 'system' ? 'System' : USERS[x.r[1]].name);
 const ACT_COLS = [
-  { id: 'when', h: 'When', cls: 'dim small', v: (x) => -x.i, cell: (x) => x.r[0] },
-  { id: 'affected', h: 'Affected', cls: 'dim', v: (x) => x.r[3], cell: (x) => x.r[3] || '—' },
-  { id: 'action', h: 'Action', grow: true, v: (x) => x.r[2], cell: (x) => `${actorName(x)} ${x.r[2]}` },
+  // When: the day in the reader's time zone; Affected: what it is about, grouped by kind;
+  // Action: its kind's own words or the name of what it is about (S12.2.13).
+  { id: 'when', h: 'When', cls: 'dim small', kind: 'date', fv: actDay, v: (x) => -x.i, cell: (x) => x.r[0] },
+  { id: 'affected', h: 'Affected', cls: 'dim', kind: 'cats', choices: () => [...ACTIVITY, ...NEW_ACTIVITY].reduce((o, r) => { if (r[3]) { const k = actKind(r[3]); o[k] = o[k] || []; if (!o[k].includes(`${k} › ${r[3]}`)) o[k].push(`${k} › ${r[3]}`); } return o; }, {}), fv: (x) => (x.r[3] ? [`${actKind(x.r[3])} › ${x.r[3]}`, actKind(x.r[3])] : []), v: (x) => x.r[3], cell: (x) => x.r[3] || '—' },
+  { id: 'action', h: 'Action', grow: true, kind: 'text', fv: (x) => `${x.r[2]} ${x.r[3] || ''}`, v: (x) => x.r[2], cell: (x) => `${actorName(x)} ${x.r[2]}` },
   { id: 'who', h: 'Who', v: actorName, cell: (x) => `<div>${x.r[1] === 'system' ? '<span class="pill">System</span>' : `<span class="mark"><span class="avatar sm av-${x.r[1]}">${USERS[x.r[1]].initials}</span> ${USERS[x.r[1]].name}</span>`}</div>${x.r[4] ? `<div class="small dim">via ${x.r[4]}</div>` : ''}` },
 ];
 SCREENS.activity = () => (state.newItems && !state.gridEmpty ? `<div class="toolbar"><span class="spacer"></span>${gridNew('activity', state.newItems)}</div>` : '') + dgrid({ key: 'activity', cols: ACT_COLS, rows: [...(state.arrived ? NEW_ACTIVITY : []), ...ACTIVITY].map((r, i) => ({ r, i })), id: (x) => x.r.slice(0, 3).join('|'), sort: ['when', 'desc'], total: 1206 + (state.arrived ? 3 : 0), loading: 4, h: state.newItems ? 'calc(100vh - 180px)' : 'calc(100vh - 130px)', empty: 'No activity yet' });
@@ -4376,7 +4405,7 @@ const GUIDES = {
     <h2>Budgets</h2><p>The budgets you can see whose plans change. Where a budget plans both categories, it plans both amounts in one line from then on, past months too: a yearly amount counts as a twelfth a month.</p>`,
   transactions: `<h1>Transactions</h1><p>Every transaction across your accounts, to search, sort into categories, and attach receipts to.</p><div class="shot">screenshot · transactions</div>
     <h2 id="h-search">Search</h2><p>Matches payee, memo and amount (<code>142.18</code> or <code>&gt;100</code>).</p>
-    <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
+    <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type, ignoring case and accents (<i>cafe</i> finds <i>Café</i>) unless you check <b>Exact case</b>; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
     <h2 id="h-filters">Filters</h2><p><b>Save…</b> keeps the filters in force under a name, in this browser; choose one to put it back in force, its box to turn it off and on, its × to remove it. <b>Reset › Filters</b> clears those in force; the saved ones stay.</p>
     <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change.</p>
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make a Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
@@ -5610,7 +5639,7 @@ function gfAct(t) {
   if (t.dataset.act === 'gftoggle') { const x = f(); x.on = !x.on && (gfComplete(c, x) || !gfGiven(x)); gfChanged(key, id); return; }
   if (t.dataset.act === 'gfset') {
     const x = f(), k = t.dataset.f;
-    if (k === 'neg' || k === 'either' || k === 'all') x[k] = !x[k];
+    if (k === 'neg' || k === 'either' || k === 'all' || k === 'exact') x[k] = !x[k];
     else if (k === 'period') { x.period = x.period === t.dataset.v ? '' : t.dataset.v; x.a = ''; x.b = ''; }
     else { x[k] = t.dataset.v; x.period = ''; }
     x.on = gfComplete(c, x); gfChanged(key, id, `[data-f="${k}"]${k === 'match' || k === 'period' ? `[data-v="${t.dataset.v}"]` : ''}`); return;

@@ -55,6 +55,8 @@ def connect(path: Path, key: str | None) -> sqlcipher3.Connection:
     conn.execute("PRAGMA synchronous = NORMAL")
     # A name sorts by its case-folded text, the same in a query as in Python (schema.md §9).
     conn.create_function("casefold", 1, sortings.casefold, deterministic=True)
+    # A filter's text compares as read, case and accents ignored (S13.8.5.3).
+    conn.create_function("textfold", 1, sortings.textfold, deterministic=True)
     return conn
 
 

@@ -20,7 +20,7 @@ export function siblings(column, shown) {
 }
 
 /**
- * The menu of a column's header (S12.20.4): sort, pin and move that column; then, for the whole
+ * The menu of a column's header (S12.20.4): sort that column, and move or pin it (Move); then, for the whole
  * grid, Reset (its columns, its sort, or all of these, back to the screen's own) and Columns
  * (each shown or hidden, the menu staying open). Its items read in sentence case.
  * Filter and Filters (S12.20.17) come with the column's own items. The menu is built again each
@@ -41,26 +41,56 @@ function columnItems(column, o) {
   const items = [];
   if (column.getCanSort()) {
     items.push(
-      { label: 'Sort ascending', onSelect: () => column.toggleSorting(false) },
-      { label: 'Sort descending', onSelect: () => column.toggleSorting(true) },
+      { label: 'Sort ascending', icon: 'sort-asc', onSelect: () => column.toggleSorting(false) },
+      { label: 'Sort descending', icon: 'sort-desc', onSelect: () => column.toggleSorting(true) },
     );
   }
+  // Moving and pinning, together in a submenu, each shown off with why where it can't be done.
   const pin = column.getIsPinned();
-  if (pin !== 'start') items.push({ label: 'Pin to start', onSelect: () => column.pin('start') });
-  if (pin !== 'end') items.push({ label: 'Pin to end', onSelect: () => column.pin('end') });
-  if (pin) items.push({ label: 'Unpin', onSelect: () => column.pin(false) });
   const sib = siblings(column, o.shown), at = sib.indexOf(column);
-  if (at > 0) items.push({ label: 'Move left', onSelect: () => o.move(column.id, -1) });
-  if (at >= 0 && at < sib.length - 1) {
-    items.push({ label: 'Move right', onSelect: () => o.move(column.id, 1) });
-  }
+  /** @param {string} label @param {string} icon @param {string | null} why @param {() => void} run */
+  const step = (label, icon, why, run) =>
+    why ? { label, icon, disabled: true, why } : { label, icon, onSelect: run };
+  items.push({
+    label: 'Move',
+    icon: 'move',
+    sub: () => [
+      step(
+        'Move left',
+        'arrow-left',
+        at > 0 ? null : 'First among its neighbours',
+        () => o.move(column.id, -1),
+      ),
+      step(
+        'Move right',
+        'arrow-right',
+        at >= 0 && at < sib.length - 1 ? null : 'Last among its neighbours',
+        () => o.move(column.id, 1),
+      ),
+      { divider: true },
+      step(
+        'Pin left',
+        'pin-left',
+        pin === 'start' ? 'Pinned left already' : null,
+        () => column.pin('start'),
+      ),
+      step(
+        'Pin right',
+        'pin-right',
+        pin === 'end' ? 'Pinned right already' : null,
+        () => column.pin('end'),
+      ),
+      step('Unpin', 'unpin', pin ? null : 'Not pinned', () => column.pin(false)),
+    ],
+  });
   const { filter, reset } = o.now();
   const { columns, filters, sorting } = reset;
   items.push(
-    ...filter,
+    ...(filter.length ? [{ divider: true }, ...filter] : []),
     { divider: true },
     {
       label: 'Reset',
+      icon: 'reset',
       sub: () => [
         resetItem('Columns', columns, 'The columns are as the screen sets them'),
         ...(filters !== undefined ? [resetItem('Filters', filters, 'No filter is in force')] : []),
@@ -73,7 +103,7 @@ function columnItems(column, o) {
         ),
       ],
     },
-    { label: 'Columns', sub: () => columnChecks(o) },
+    { label: 'Columns', icon: 'columns', sub: () => columnChecks(o) },
   );
   return items;
 }

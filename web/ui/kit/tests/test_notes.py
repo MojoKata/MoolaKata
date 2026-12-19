@@ -80,6 +80,10 @@ def test_the_block_menu_makes_headings_pre_formatted_text_and_quotes(page, kit):
     ed.click()
     page.keyboard.type("Plan")
     menu = page.locator("[data-demo='note-empty'] .note-block")
+    # Each kind with its icon before its words, lining them up (S12.1.3).
+    menu.click()
+    expect(page.get_by_role("menu").locator(".menu-icon")).to_have_count(6)
+    page.keyboard.press("Escape")
     for pick, kind in (("Heading 2", "heading"), ("Pre-formatted", "pre"), ("Quote", "quote")):
         menu.click()
         page.get_by_role("menuitem", name=pick, exact=True).click()

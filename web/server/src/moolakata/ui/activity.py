@@ -5,17 +5,20 @@ with, and admins for users, groups and Settings. Amounts are never named (R3.8).
 import datetime as dt
 import json
 import string
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import and_, exists, select
+from sqlalchemy import and_, exists, false, func, or_, select
+from sqlalchemy.sql.elements import ColumnElement
 
-from .. import ids
+from .. import ids, user_zones
 from ..store import access_views, scoping
 from ..store.entities.accounts import Account
 from ..store.entities.core import Activity
 from ..store.entities.sharing import Portfolio
 from ..store.entities.users import Group, User
 from ..store.sortings import ordered
+from . import listfilter
 from .conventions import ExactRoute, Model, OutOfDate, Page, Paging, out_of_date
 from .deps import Caller, caller, server
 
@@ -330,6 +333,14 @@ def _filtered(q, account: str | None, person: str | None, plan: str | None = Non
     return q
 
 
+# The grid's column filters (S12.2.13, S13.8.5.3), a query document.
+FILTER = Query(
+    None,
+    max_length=listfilter.MAX_LENGTH,
+    description="the grid's column filters, a query document (S13.8.5.3)",
+)
+
+
 @router.get("/activity", response_model=Page[ActivityItem])
 def list_activity(
     request: Request,
@@ -338,9 +349,11 @@ def list_activity(
     account: str | None = None,
     person: str | None = None,
     plan: str | None = None,
+    filter: str | None = FILTER,
 ):
     with server(request).db.read(user=c.id) as s:
         q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
+        q = _columns(s, c, q, filter)
         page, total = paging.query(s, ordered(q, "default"))
         names = _names(s, page)
         avatars = dict(
@@ -376,17 +389,20 @@ def newer(
     account: str | None = None,
     person: str | None = None,
     plan: str | None = None,
+    filter: str | None = FILTER,
 ):
     """Whether entries the list's filters keep arrived after its result was first read: the
     reload tool over the list (S12.20.1.1)."""
     with server(request).db.read(user=c.id) as s:
         q = _filtered(select(Activity).where(_visible(s, c)), account, person, plan)
+        q = _columns(s, c, q, filter)
         return out_of_date(s, q, cursorToken)
 
 
-def _names(s, rows: list[Activity]) -> dict[tuple[str, str], str]:
+def _names(s, rows: list[Activity], every: bool = False) -> dict[tuple[str, str], str]:
     """What the entries name, as they were named: read as the server, since an entry the
-    reader sees may name what they no longer read (a share removed, S10.8)."""
+    reader sees may name what they no longer read (a share removed, S10.8); `every` names
+    all there is, for a filter by name."""
     from ..store.entities.budgets import Budget
     from ..store.entities.education import Person
     from ..store.entities.giving import GivingPlan
@@ -398,8 +414,8 @@ def _names(s, rows: list[Activity]) -> dict[tuple[str, str], str]:
         q = select(*cols) if where is None else select(*cols).where(where)
         return s.execute(scoping.unscoped(q, "the names Activity's entries give")).all()
 
-    def ids(kind):
-        return {a.subjectId for a in rows if a.subjectKind == kind}
+    def among(e, kind):
+        return None if every else e.id.in_({a.subjectId for a in rows if a.subjectKind == kind})
 
     names: dict[tuple[str, str], str] = {}
     for i, n in read(User.id, User.displayName):
@@ -413,16 +429,103 @@ def _names(s, rows: list[Activity]) -> dict[tuple[str, str], str]:
         ("budget", Budget),
         ("person", Person),
     ):
-        for i, n, gone in read(e.id, e.name, e.deletedAt, where=e.id.in_(ids(kind))):
+        for i, n, gone in read(e.id, e.name, e.deletedAt, where=among(e, kind)):
             if kind not in ("person",) or gone is None:
                 names[(kind, i)] = n
-    for i, h, p in read(Link.id, Link.householdName, Link.peerName, where=Link.id.in_(ids("link"))):
+    for i, h, p in read(Link.id, Link.householdName, Link.peerName, where=among(Link, "link")):
         # A link is named as its server, unique among them, as Settings › Linked Servers
         # lists it (S11.8); before its first directory, "another server".
         names[("link", i)] = p or h or "another server"
     # The other kinds that are shared (S10.3), named as the Share dialog names them; one
     # deleted since is "something". A gift plan's entry names it itself (`detail.plan`).
     for kind, e in (("giving-plan", GivingPlan), ("tax-book", TaxBook)):
-        for i, year in read(e.id, e.year, where=and_(e.id.in_(ids(kind)), e.deletedAt.is_(None))):
+        live = e.deletedAt.is_(None)
+        which = among(e, kind)
+        for i, year in read(e.id, e.year, where=live if which is None else and_(which, live)):
             names[(kind, i)] = f"the {kind.replace('-', ' ')} for {year}"
     return names
+
+
+# ---------- the grid's column filters ----------
+
+
+def _fixed_words(template: str) -> str:
+    """A template's own words, without the values it names: `{actor} signed in` is `signed in`."""
+    said = "".join(literal for literal, *_ in string.Formatter().parse(template))
+    return " ".join(said.split()).strip(" :")
+
+
+# Each kind of entry's own words, which Action's filter matches (S12.2.13).
+WORDS = {kind: _fixed_words(t) for kind, t in TEXT.items()}
+
+
+def _columns(s, c: Caller, q, text: str | None):
+    """The list's column filters (S12.2.13): When by the day in the reader's time zone,
+    Affected by what an entry is about (a kind, or one of a kind), and Action by its kind's own
+    words or the name of what it is about."""
+    if not text:
+        return q
+
+    def affected(values: list) -> ColumnElement:
+        held = []
+        for v in values:
+            kind, _, item = v.partition(":")
+            held.append(
+                and_(Activity.subjectKind == kind, Activity.subjectId == item)
+                if item
+                else Activity.subjectKind == kind
+            )
+        return or_(false(), *held)
+
+    def action(op: str, words: str, exact: bool) -> ColumnElement:
+        holds = lambda t: listfilter.text_holds(op, words, exact, t)  # noqa: E731
+        kinds = sorted(k for k, w in WORDS.items() if holds(w))
+        named: dict[str, list[str]] = {}
+        for (kind, item), name in _names(s, [], every=True).items():
+            if holds(name):
+                named.setdefault(kind, []).append(item)
+        plan = func.json_extract(Activity.detail, "$.plan")  # a gift plan as named then
+        return or_(
+            Activity.kind.in_(kinds),
+            *(
+                and_(Activity.subjectKind == k, Activity.subjectId.in_(v))
+                for k, v in sorted(named.items())
+            ),
+            and_(Activity.subjectKind == "gift-plan", listfilter.text_sql(plan, op, words, exact)),
+        )
+
+    fields = {
+        "at": listfilter.Field("date", column=Activity.at, zone=user_zones.zone_of(s, c.id)),
+        "affected": listfilter.Field(
+            "choice", holds=affected, none=lambda: Activity.subjectKind.is_(None)
+        ),
+        "action": listfilter.Field("text", match=action, none=false),
+    }
+    cond = listfilter.where(text, fields, user_zones.today_of(s, c.id))
+    return q if cond is None else q.where(cond)
+
+
+class ActivitySubject(Model):
+    """What an entry the reader sees is about: its kind and its own, as Affected names it."""
+
+    kind: str
+    id: str
+    name: str
+
+
+@router.get("/activity/subjects", response_model=list[ActivitySubject])
+def activity_subjects(request: Request, c: Caller = Depends(caller)):
+    """What the reader's entries are about, each once: Affected's choices (S12.2.13)."""
+    with server(request).db.read(user=c.id) as s:
+        found = s.execute(
+            select(Activity.subjectKind, Activity.subjectId, func.max(Activity.detail))
+            .where(_visible(s, c), Activity.subjectKind.is_not(None))
+            .group_by(Activity.subjectKind, Activity.subjectId)
+        ).all()
+        rows = [SimpleNamespace(subjectKind=k, subjectId=i) for k, i, _ in found]
+        names = _names(s, rows)
+        out = []
+        for kind, item, detail in found:
+            name = names.get((kind, item)) or json.loads(detail or "{}").get("plan") or "something"
+            out.append(ActivitySubject(kind=kind, id=item, name=name))
+        return sorted(out, key=lambda x: (x.kind, x.name.casefold(), x.id))

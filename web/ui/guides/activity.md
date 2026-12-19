@@ -4,9 +4,13 @@ What happened, newest first: who changed what. It never names an amount.
 
 ![Activity](shots/activity.png)
 
-## Account
+## Filter {#filter}
 
-Shows what happened to one account.
+Each column's **⋮** has **Filter**. **When** keeps a day, days before or after one, or a period
+(*Last 7 days*), each day as your time zone has it. **Affected** keeps what you check, grouped
+by kind: checking *Accounts* keeps everything about any account, and its submenu one account
+alone. **Action** matches what you type against the kind of change (*categorised*, *signed in*)
+and the name of what it is about, not its details. **Negate** keeps the rest.
 
 ## Affected
 

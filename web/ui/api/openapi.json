@@ -1168,6 +1168,31 @@
         "title": "ActivityItem",
         "type": "object"
       },
+      "ActivitySubject": {
+        "additionalProperties": false,
+        "description": "What an entry the reader sees is about: its kind and its own, as Affected names it.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
+        "title": "ActivitySubject",
+        "type": "object"
+      },
       "Adjustable": {
         "additionalProperties": false,
         "properties": {
@@ -16227,6 +16252,48 @@
         "title": "Page[ActivityItem]",
         "type": "object"
       },
+      "Page_ActivitySubject_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySubject"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[ActivitySubject]",
+        "type": "object"
+      },
       "Page_Adjustable_": {
         "properties": {
           "cursorToken": {
@@ -20818,6 +20885,7 @@
               "filing-fixed",
               "filing-missing",
               "filing-unknown",
+              "filter-invalid",
               "fingerprint-invalid",
               "fingerprint-mismatch",
               "form-missing",
@@ -21410,6 +21478,7 @@
                   "filing-fixed",
                   "filing-missing",
                   "filing-unknown",
+                  "filter-invalid",
                   "fingerprint-invalid",
                   "fingerprint-mismatch",
                   "form-missing",
@@ -29332,55 +29401,22 @@
             "title": "Account",
             "type": "array"
           },
-          "category": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category"
-          },
           "cursorToken": {
             "maxLength": 64,
             "title": "Cursortoken",
             "type": "string"
           },
-          "from": {
+          "filter": {
             "anyOf": [
               {
-                "format": "date",
+                "maxLength": 8000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "From"
-          },
-          "max": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max"
-          },
-          "min": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Min"
+            "title": "Filter"
           },
           "payee": {
             "anyOf": [
@@ -29392,29 +29428,6 @@
               }
             ],
             "title": "Payee"
-          },
-          "tag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tag"
-          },
-          "to": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "To"
           },
           "unticked": {
             "items": {
@@ -34525,6 +34538,25 @@
             }
           },
           {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
+            }
+          },
+          {
             "in": "query",
             "name": "offset",
             "required": false,
@@ -34653,6 +34685,25 @@
               ],
               "title": "Plan"
             }
+          },
+          {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
+            }
           }
         ],
         "responses": {
@@ -34674,6 +34725,78 @@
           }
         },
         "summary": "Newer",
+        "tags": [
+          "activity"
+        ]
+      }
+    },
+    "/ui/api/activity/subjects": {
+      "get": {
+        "description": "What the reader's entries are about, each once: Affected's choices (S12.2.13).",
+        "operationId": "activity_subjects_ui_api_activity_subjects_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ActivitySubject_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Activity Subjects",
         "tags": [
           "activity"
         ]
@@ -43639,90 +43762,7 @@
             }
           },
           {
-            "description": "a category id, or 'none'",
-            "in": "query",
-            "name": "category",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "a category id, or 'none'",
-              "title": "Category"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max"
-            }
-          },
-          {
+            "description": "searched for in the payee and the memo",
             "in": "query",
             "name": "payee",
             "required": false,
@@ -43735,23 +43775,27 @@
                   "type": "null"
                 }
               ],
+              "description": "searched for in the payee and the memo",
               "title": "Payee"
             }
           },
           {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
             "in": "query",
-            "name": "tag",
+            "name": "filter",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 8000,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Tag"
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
             }
           }
         ],
@@ -43845,90 +43889,7 @@
             }
           },
           {
-            "description": "a category id, or 'none'",
-            "in": "query",
-            "name": "category",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "a category id, or 'none'",
-              "title": "Category"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "in": "query",
-            "name": "min",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Min"
-            }
-          },
-          {
-            "in": "query",
-            "name": "max",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Max"
-            }
-          },
-          {
+            "description": "searched for in the payee and the memo",
             "in": "query",
             "name": "payee",
             "required": false,
@@ -43941,23 +43902,27 @@
                   "type": "null"
                 }
               ],
+              "description": "searched for in the payee and the memo",
               "title": "Payee"
             }
           },
           {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
             "in": "query",
-            "name": "tag",
+            "name": "filter",
             "required": false,
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 8000,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Tag"
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
             }
           }
         ],

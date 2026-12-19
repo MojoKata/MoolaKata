@@ -28,11 +28,25 @@ const priceSaid = (x) =>
 /** Days from a day to today. @param {string} day */
 const daysSince = (day) => Math.max(0, Math.round((Date.now() - Date.parse(day)) / 86400000));
 
+/** A lot's term, as its Term column's filter checks it (S12.20.17.5). */
+const TERMS = [
+  { value: 'long', label: 'Long' },
+  { value: 'short', label: 'Short' },
+  { value: 'unknown', label: 'Term unknown' },
+];
+
+/** @param {any} l */
+const termOf = (l) => (l.acquiredMissing ? 'unknown' : l.longTerm ? 'long' : 'short');
+
+/** A holding's own figure; another row (an item, a loan) has none. @param {(x: any) => any} get */
+const held = (get) => (/** @type {any} */ x) => (x.row === 'holding' ? get(x) : null);
+
 /** An account holding's lots, read (S3.1): a grid of their own in the row's body. */
 const LOT_COLUMNS = [
   {
     id: 'acquired',
     header: 'Acquired',
+    filter: { kind: 'date', value: (/** @type {any} */ l) => l.acquiredOn },
     width: 160,
     cell: (/** @type {any} */ l) =>
       html`${date(l.acquiredOn)}${
@@ -47,6 +61,7 @@ const LOT_COLUMNS = [
   {
     id: 'quantity',
     header: 'Quantity',
+    filter: { kind: 'number', value: (/** @type {any} */ l) => l.quantity },
     width: 120,
     num: true,
     cell: (/** @type {any} */ l) => quantity(l.quantity),
@@ -54,6 +69,10 @@ const LOT_COLUMNS = [
   {
     id: 'held',
     header: 'Held',
+    filter: {
+      kind: 'number',
+      value: (/** @type {any} */ l) => (l.acquiredMissing ? null : daysSince(l.acquiredOn)),
+    },
     width: 110,
     num: true,
     cell: (/** @type {any} */ l) =>
@@ -64,6 +83,11 @@ const LOT_COLUMNS = [
   {
     id: 'term',
     header: 'Term',
+    filter: {
+      kind: 'choice',
+      value: termOf,
+      choices: () => TERMS,
+    },
     width: 130,
     cell: (/** @type {any} */ l) =>
       l.acquiredMissing
@@ -75,6 +99,7 @@ const LOT_COLUMNS = [
   {
     id: 'basis',
     header: 'Cost Basis',
+    filter: { kind: 'amount', value: (/** @type {any} */ l) => l.basis },
     width: 140,
     num: true,
     cell: (/** @type {any} */ l) =>
@@ -107,6 +132,10 @@ export function HoldingsGrid(p) {
     {
       id: 'symbol',
       header: 'Symbol',
+      filter: {
+        kind: 'text',
+        value: (/** @type {any} */ x) => (x.row === 'holding' ? x.symbol : x.name),
+      },
       width: 170,
       cell: (/** @type {any} */ x) =>
         x.row === 'foot'
@@ -135,6 +164,10 @@ export function HoldingsGrid(p) {
     {
       id: 'name',
       header: 'Name',
+      filter: {
+        kind: 'text',
+        value: (/** @type {any} */ x) => (x.row === 'holding' ? x.name : null),
+      },
       width: 200,
       grow: true,
       cell: (/** @type {any} */ x) =>
@@ -149,6 +182,7 @@ export function HoldingsGrid(p) {
     {
       id: 'quantity',
       header: 'Quantity',
+      filter: { kind: 'number', value: held((x) => x.quantity) },
       width: 120,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -161,6 +195,7 @@ export function HoldingsGrid(p) {
     {
       id: 'price',
       header: 'Price',
+      filter: { kind: 'amount', value: held((x) => x.price) },
       width: 110,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -173,6 +208,7 @@ export function HoldingsGrid(p) {
     {
       id: 'value',
       header: 'Value',
+      filter: { kind: 'amount', value: (/** @type {any} */ x) => x.value },
       width: 130,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -185,6 +221,7 @@ export function HoldingsGrid(p) {
     {
       id: 'cost',
       header: 'Cost Basis',
+      filter: { kind: 'amount', value: held((x) => x.costBasis) },
       width: 130,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -196,6 +233,7 @@ export function HoldingsGrid(p) {
     {
       id: 'gain',
       header: 'Gain',
+      filter: { kind: 'amount', value: held((x) => x.gain) },
       width: 120,
       num: true,
       cell: (/** @type {any} */ x) =>
@@ -209,6 +247,7 @@ export function HoldingsGrid(p) {
       ? [{
         id: 'weight',
         header: 'Weight',
+        filter: { kind: 'number', value: (/** @type {any} */ x) => x.weight },
         width: 90,
         num: true,
         cell: (/** @type {any} */ x) =>
