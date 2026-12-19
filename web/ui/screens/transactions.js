@@ -43,18 +43,16 @@ export default function Transactions({ tab, id }) {
 
 function TransactionList() {
   useGuide('transactions');
-  const { query, route } = useLocation();
+  const { query } = useLocation();
   // A link to a category's transactions, or to those still needing one, opens the list with its
-  // Category column filtered to it, and no other filter (S12.2.3).
+  // Category column filtered to it, and no other filter (S12.2.3); the address stays as the
+  // link had it.
   useState(() => {
     if (!query.category) return;
     startFilters('transactions', {
       category: { kind: 'choice', vals: query.category === 'none' ? [] : [query.category] },
     });
   });
-  useEffect(() => {
-    if (query.category) route('/ui/transactions', true);
-  }, []);
   const [payee, setPayee] = useState('');
   const [typing, setTyping] = useState('');
   const accounts = useList('/accounts', {}, ['share']);

@@ -25,9 +25,13 @@ from moolakata.errors import Problem
 from moolakata.store.sortings import textfold
 from moolakata.ui.listfilter import Field, period_range, text_holds, where
 
-CASES = json.loads(
-    (Path(__file__).parents[2] / "ui/kit/grid/filter-cases.json").read_text(encoding="utf-8")
+# The kit's cases, found from wherever these tests run (a mutation run copies them elsewhere).
+SHARED = next(
+    p / "ui/kit/grid/filter-cases.json"
+    for p in Path(__file__).resolve().parents
+    if (p / "ui/kit/grid/filter-cases.json").is_file()
 )
+CASES = json.loads(SHARED.read_text(encoding="utf-8"))
 
 meta = MetaData()
 rows = Table(

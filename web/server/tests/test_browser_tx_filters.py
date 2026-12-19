@@ -85,14 +85,14 @@ def test_columns_filter_the_list_by_the_servers_query(browser, household):
 
 def test_a_link_to_those_needing_a_category_filters_its_column(browser, household):
     """S12.2.3: ?category=none opens the list with its Category column filtered to no value,
-    the transactions still needing one, and the address loses it."""
+    the transactions still needing one, the address as the link had it."""
     h = household
     acct = made(make(h.c, "Acct", name="Needing", type="checking"))
     saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(1)}-04",
                  amount="-9.00", payee="Filt Needing"))  # fmt: skip
     page, problems = signed_in(browser, h, "/ui/transactions?category=none", ".grid-hcell")
     wait(page, f'{ROWS}:has-text("Filt Needing")', problems)
-    assert urlparse(page.url).query == ""
+    assert urlparse(page.url).query == "category=none"
     funnel = page.locator(".grid-hcell", has_text="Category").locator(".grid-funnel")
     assert funnel.get_attribute("data-tip") == "Category: no value"
     wait(page, ".pill.warn:has-text('uncategorised')", problems)
