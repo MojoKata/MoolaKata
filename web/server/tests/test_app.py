@@ -433,7 +433,7 @@ def test_two_step_sign_in_through_the_app(page):
     admin = signed_in_page(page, "admin")
     admin.wait_for_selector(".side")
     visit(admin, "/ui/users")
-    row = admin.locator("tr", has_text="john@")
+    row = admin.locator("[role=row]", has_text="john@")
     assert row.locator(".pill.ok", has_text="two-step").count() == 1
     row.locator(".row-tool").click()
     admin.get_by_role("button", name="Reset Two-Step").click()

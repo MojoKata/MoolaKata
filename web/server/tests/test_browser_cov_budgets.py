@@ -192,8 +192,8 @@ def test_last_month_is_reviewed_and_a_change_after_is_named(browser, household, 
 def test_what_recurs_is_listed_with_a_change_in_its_amount(browser, household, cov):
     h = household
     path, _ = at(h, cov, "recurring", "")
-    page, problems = signed_in(browser, h, path, 'main tr:has-text("Iron Gym")')
-    pill = page.locator('main tr:has-text("Iron Gym") .pill.warn')
+    page, problems = signed_in(browser, h, path, 'main [role=row]:has-text("Iron Gym")')
+    pill = page.locator('main [role=row]:has-text("Iron Gym") .pill.warn')
     assert pill.inner_text() == "25% higher"
     assert problems == []
     page.close()
@@ -202,7 +202,7 @@ def test_what_recurs_is_listed_with_a_change_in_its_amount(browser, household, c
 def test_a_payback_is_paired_with_what_it_pays_back(browser, household, cov):
     h = household
     path, _ = at(h, cov, "reimbursements", "")
-    row = 'main tr:has-text("Harbor Hotel")'
+    row = 'main [role=row]:has-text("Harbor Hotel")'
     page, problems = signed_in(browser, h, path, row)
     assert "(one part)" in page.locator(row).inner_text()
     assert "Pat" in page.locator(row).inner_text()

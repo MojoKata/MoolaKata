@@ -40,6 +40,7 @@ import { FIELDS } from '../api/fields.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 /** A year, by which the recovery phrase's check is due again (S15.6). */
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
@@ -469,59 +470,9 @@ function Prices() {
     ${
     v.sources.length
       ? html`
-        <div class="table-wrap">
-          <table class="t">
-            <caption class="sr-only">Price sources</caption>
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Serves</th>
-                <th>Key</th>
-                <th>Last Run</th>
-                <th class="num">Enabled</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>${v.sources.map((/** @type {any} */ src) =>
-              html`
-                <tr>
-                  <td><b>${src.label}</b>${src.name === 'stub'
-                    ? html`${' '}<span class="pill bad">dev</span>`
-                    : null}<div class="small dim">${src.terms}</div></td>
-                  <td class="small dim">${src.classes.join(', ')}</td>
-                  <td class="small">${!src.needsKey
-                    ? html`<span class="dim">none needed</span>`
-                    : src.key
-                    ? html`
-                      <span class="pill ok" data-tip=${`set ${
-                        fmt.moment(src.key.setAt)
-                      } by ${src.key.setBy}`}><${Icon} name="lock" /> set</span>
-                      <button type="button" class="linklike small" onClick=${() =>
-                        openDialog(SetKey, { src }).then((x) => x && res.reload())}>change</button>
-                    `
-                    : html`<button type="button" class="btn sm" onClick=${() =>
-                      openDialog(SetKey, { src }).then((x) =>
-                        x && res.reload()
-                      )}>Set the Key</button>`}</td>
-                  <td class="small dim">${src.lastRunAt
-                    ? ago(src.lastRunAt)
-                    : 'not yet'}${src.lastError
-                    ? html`<div style=${{ color: 'var(--deny)' }}>${src.lastError}</div>`
-                    : null}</td>
-                  <td class="num">
-                    <${Switch} on=${src.enabled} label=${'Enabled: ' +
-                      src.label} help="enabled" id=${'enabled-' +
-                      src.name}
-                      onChange=${(/** @type {boolean} */ x) => change(src, { enabled: x })} />
-                  </td>
-                  <td
-                    class="num"><button type="button" class="btn sm danger" onClick=${() =>
-                      remove(src)}>Remove</button></td>
-                </tr>
-              `
-            )}</tbody>
-          </table>
-        </div>
+        <${ListGrid} label="Price sources" name="price-sources" rows=${v.sources}
+          rowKey=${(/** @type {any} */ src) => src.name} empty="No sources yet"
+          columns=${sourceColumns(v.sources, fmt, change, remove, res.reload)} />
       `
       : html`<${Empty}>No sources yet</${Empty}>`
   }${
@@ -530,27 +481,10 @@ function Prices() {
         <h3 class="mt" data-help="unknown-symbols">Symbols No Source Knows</h3>
         ${v.unknown.length
           ? html`
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">Symbols no price source knows</caption>
-                <thead>
-                  <tr>
-                    <th>Symbol</th>
-                    <th>Class</th>
-                    <th>Since</th>
-                  </tr>
-                </thead>
-                <tbody>${v.unknown.map((/** @type {any} */ u) =>
-                  html`
-                    <tr>
-                      <td><b>${symbol(u.symbol)}</b></td>
-                      <td class="small dim">${u.instrumentClass}</td>
-                      <td class="small dim">${fmt.moment(u.missedAt)}</td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
-            </div>
+            <${ListGrid} label="Symbols no price source knows" name="unknown-symbols"
+              rows=${v.unknown} rowKey=${(/** @type {any} */ u) =>
+                `${u.symbol}|${u.instrumentClass}`}
+              empty="No symbols" columns=${unknownColumns(v.unknown, fmt)} />
           `
           : null}${v.unknownElsewhere
           ? v.unknown.length
@@ -578,6 +512,131 @@ function Prices() {
     )}><${Icon} name="refresh" /> Refresh Prices</button></div>
   </div>`;
 }
+
+/** A column's choices, from the rows' own values. @param {string[]} values */
+const choicesOf = (values) => [...new Set(values)].sort().map((x) => ({ value: x, label: x }));
+
+/**
+ * The price sources' columns (S4.2.3, S16.6), on the grid (S12.20, #932): never sorted, since
+ * their order is the preference for each class. The Enabled switch and Remove save at once
+ * (S12.15).
+ * @param {any[]} rows @param {import('../kit/formats.js').Fmt} fmt
+ * @param {(src: any, body: any) => void} change @param {(src: any) => void} remove
+ * @param {() => void} reload
+ */
+const sourceColumns = (rows, fmt, change, remove, reload) => [
+  {
+    id: 'source',
+    header: 'Source',
+    width: 260,
+    grow: true,
+    filter: { kind: 'text', value: (/** @type {any} */ src) => src.label },
+    cell: (/** @type {any} */ src) =>
+      html`<div><b>${src.label}</b>${
+        src.name === 'stub' ? html`${' '}<span class="pill bad">dev</span>` : null
+      }<div class="small dim">${src.terms}</div></div>`,
+  },
+  {
+    id: 'serves',
+    header: 'Serves',
+    width: 170,
+    filter: {
+      kind: 'tags',
+      value: (/** @type {any} */ src) => src.classes,
+      choices: () => choicesOf(rows.flatMap((src) => src.classes)),
+    },
+    cell: (/** @type {any} */ src) =>
+      html`<span class="small dim">${src.classes.join(', ')}</span>`,
+  },
+  {
+    id: 'key',
+    header: 'Key',
+    width: 170,
+    cell: (/** @type {any} */ src) =>
+      html`<span class="small">${
+        !src.needsKey ? html`<span class="dim">none needed</span>` : src.key
+          ? html`
+            <span class="pill ok" data-tip=${`set ${
+              fmt.moment(src.key.setAt)
+            } by ${src.key.setBy}`}><${Icon}
+              name="lock" /> set</span>
+            <button type="button" class="linklike small" onClick=${() =>
+              openDialog(SetKey, { src }).then((x) => x && reload())}>change</button>
+          `
+          : html`<button type="button" class="btn sm" onClick=${() =>
+            openDialog(SetKey, { src }).then((x) => x && reload())}>Set the Key</button>`
+      }</span>`,
+  },
+  {
+    id: 'lastRun',
+    header: 'Last Run',
+    width: 200,
+    cell: (/** @type {any} */ src) =>
+      html`<span class="small dim">${src.lastRunAt ? ago(src.lastRunAt) : 'not yet'}${
+        src.lastError ? html`<div style=${{ color: 'var(--deny)' }}>${src.lastError}</div>` : null
+      }</span>`,
+  },
+  {
+    id: 'enabled',
+    header: 'Enabled',
+    width: 100,
+    num: true,
+    filter: { kind: 'bool', value: (/** @type {any} */ src) => src.enabled },
+    cell: (/** @type {any} */ src) =>
+      html`
+        <${Switch} on=${src.enabled} label=${'Enabled: ' + src.label} help="enabled"
+          id=${'enabled-' + src.name} onChange=${(/** @type {boolean} */ x) =>
+            change(src, { enabled: x })} />
+      `,
+  },
+  {
+    id: 'remove',
+    header: '',
+    width: 110,
+    num: true,
+    cell: (/** @type {any} */ src) =>
+      html`<button type="button" class="btn sm danger" onClick=${() =>
+        remove(src)}>Remove</button>`,
+  },
+];
+
+/**
+ * The symbols no price source knows (S4.2.2, S4.2.3), on the grid (S12.20, #932).
+ * @param {any[]} rows @param {import('../kit/formats.js').Fmt} fmt
+ */
+const unknownColumns = (rows, fmt) => [
+  {
+    id: 'symbol',
+    header: 'Symbol',
+    width: 160,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ u) => u.symbol,
+    filter: { kind: 'text', value: (/** @type {any} */ u) => u.symbol },
+    cell: (/** @type {any} */ u) => html`<b>${symbol(u.symbol)}</b>`,
+  },
+  {
+    id: 'class',
+    header: 'Class',
+    width: 140,
+    sortable: true,
+    value: (/** @type {any} */ u) => u.instrumentClass,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ u) => u.instrumentClass,
+      choices: () => choicesOf(rows.map((u) => u.instrumentClass)),
+    },
+    cell: (/** @type {any} */ u) => html`<span class="small dim">${u.instrumentClass}</span>`,
+  },
+  {
+    id: 'since',
+    header: 'Since',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ u) => u.missedAt,
+    cell: (/** @type {any} */ u) => html`<span class="small dim">${fmt.moment(u.missedAt)}</span>`,
+  },
+];
 
 /** @param {{ close: (v?: any) => void, sources: any }} p */
 function AddSource({ close, sources }) {
@@ -1212,7 +1271,6 @@ function Backups() {
   const rec = fd.rec;
   if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;
   if (!v || !rec) return html`<${Loading} />`;
-  const mb = (/** @type {number} */ n) => (n / 1048576).toFixed(n < 1048576 * 10 ? 1 : 0) + ' MB';
   return html`
     <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Backups"
       what="These settings" saved=${() => {
@@ -1257,30 +1315,51 @@ function Backups() {
           .directory}</code></div>
         ${v.backups.length
           ? html`
-            <table class="t mt">
-              <caption class="sr-only">Backups kept</caption>
-              <thead>
-                <tr>
-                  <th>Made</th>
-                  <th class="num">Size</th>
-                  <th>Master Key</th>
-                </tr>
-              </thead>
-              <tbody>${v.backups.map((/** @type {any} */ b) =>
-                html`
-                  <tr>
-                    <td>${fmt.moment(b.made)}</td>
-                    <td class="num">${mb(b.bytes)}</td>
-                    <td><code>${b.masterKey}</code></td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
+            <div class="mt">
+              <${ListGrid} label="Backups kept" name="backups" rows=${v.backups}
+                rowKey=${(/** @type {any} */ b) => b.name} sort=${[{ id: 'made', desc: true }]}
+                empty="No backups" columns=${backupColumns(fmt)} />
+            </div>
           `
           : null}
     </${DraftForm}>
   `;
 }
+
+/** A size in MB: one decimal under 10 MB. @param {number} n */
+const mb = (n) => (n / 1048576).toFixed(n < 1048576 * 10 ? 1 : 0) + ' MB';
+
+/**
+ * The backups kept (S16.12), newest first, on the grid (S12.20, #932).
+ * @param {import('../kit/formats.js').Fmt} fmt
+ */
+const backupColumns = (fmt) => [
+  {
+    id: 'made',
+    header: 'Made',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ b) => b.made,
+    cell: (/** @type {any} */ b) => fmt.moment(b.made),
+  },
+  {
+    id: 'size',
+    header: 'Size',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ b) => asNumber(b.bytes),
+    cell: (/** @type {any} */ b) => mb(b.bytes),
+  },
+  {
+    id: 'masterKey',
+    header: 'Master Key',
+    width: 220,
+    grow: true,
+    filter: { kind: 'text', value: (/** @type {any} */ b) => b.masterKey || null },
+    cell: (/** @type {any} */ b) => html`<code>${b.masterKey}</code>`,
+  },
+];
 
 /** How a copy on the host opens (S15.7), in words. @param {string} opens */
 function opensWith(opens) {
@@ -1292,6 +1371,68 @@ function opensWith(opens) {
     ? 'needs a previous phrase'
     : 'its keyring cannot be read';
 }
+
+/**
+ * The copies on this host (S16.13, S15.7), on the grid (S12.20, #932): each with how it opens,
+ * and Remove.
+ * @param {import('../kit/formats.js').Fmt} fmt @param {(c: any) => Promise<void>} removeCopy
+ */
+const copyColumns = (fmt, removeCopy) => [
+  {
+    id: 'copy',
+    header: 'Copy',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.name,
+    filter: { kind: 'text', value: (/** @type {any} */ c) => c.name },
+    cell: (/** @type {any} */ c) =>
+      html`<div><code>${c.name}</code><div class="small dim">${c.what}</div></div>`,
+  },
+  {
+    id: 'made',
+    header: 'Made',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.made,
+    cell: (/** @type {any} */ c) => fmt.moment(c.made),
+  },
+  {
+    id: 'size',
+    header: 'Size',
+    width: 100,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => asNumber(c.bytes),
+    cell: (/** @type {any} */ c) => `${(c.bytes / 1048576).toFixed(1)} MB`,
+  },
+  {
+    id: 'opens',
+    header: 'Opens',
+    width: 260,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ c) => c.opens,
+      choices: () =>
+        ['current', 'phrase', 'previous', 'unknown'].map((x) => ({
+          value: x,
+          label: opensWith(x),
+        })),
+    },
+    cell: (/** @type {any} */ c) =>
+      html`<span class="small">${opensWith(c.opens)}${
+        c.masterKey ? html`${' '}<code>${c.masterKey}</code>` : null
+      }</span>`,
+  },
+  {
+    id: 'remove',
+    header: '',
+    width: 110,
+    cell: (/** @type {any} */ c) =>
+      html`<button type="button" class="btn sm" onClick=${() =>
+        removeCopy(c).catch((e) => toast(e.message))}>Remove</button>`,
+  },
+];
 
 /** The emails written to the mail folder while SMTP is not set up (S16.2). */
 function WrittenEmails() {
@@ -1604,32 +1745,11 @@ function Keys() {
         <div class="list-item"><div class="grow"><span class="dim k">Copies on this host</span>
           ${copies.length
             ? html`
-              <table class="t mt">
-                <caption class="sr-only">Copies on this host</caption>
-                <thead>
-                  <tr>
-                    <th>Copy</th>
-                    <th>Made</th>
-                    <th class="num">Size</th>
-                    <th>Opens</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>${copies.map((/** @type {any} */ c) =>
-                  html`
-                    <tr>
-                      <td><code>${c.name}</code><div class="small dim">${c.what}</div></td>
-                      <td>${fmt.moment(c.made)}</td>
-                      <td class="num">${(c.bytes / 1048576).toFixed(1)} MB</td>
-                      <td class="small">${opensWith(c.opens)}${c.masterKey
-                        ? html`${' '}<code>${c.masterKey}</code>`
-                        : null}</td>
-                      <td><button type="button" class="btn sm" onClick=${() =>
-                        removeCopy(c).catch((e) => toast(e.message))}>Remove</button></td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
+              <div class="mt">
+                <${ListGrid} label="Copies on this host" name="host-copies" rows=${copies}
+                  rowKey=${(/** @type {any} */ c) => c.name} empty="No copies"
+                  columns=${copyColumns(fmt, removeCopy)} />
+              </div>
             `
             : html`<span class="small dim"> none</span>`}
           <div class="small dim">${/** @type {any} */ (cps.data)?.note || ''}</div></div></div>

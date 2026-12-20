@@ -18,7 +18,7 @@ import { withReauth } from '../components/reauth.js';
 import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, saveNow, useDraft } from '../components/draft-form.js';
-import { RowTool } from '../kit/state.js';
+import { ListGrid } from '../components/listgrid.js';
 
 export default function Users() {
   const fmt = useFormats();
@@ -85,70 +85,8 @@ export default function Users() {
       <button type="button" class="btn primary" onClick=${() =>
         openDialog(NewUser, { groups: g }).then((x) => x && reload())}>
         <${Icon} name="plus" /> New User</button></div>
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <table class="t">
-        <caption class="sr-only">Users</caption>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Username</th>
-            <th>Email</th>
-            <th></th>
-            <th class="num">Active</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${list.map((x) =>
-          html`
-            <tr>
-              <td>
-                <div class="acct-row">
-                  <${Avatar} name=${x.displayName} image=${x.avatar} id=${x.id} />
-                  <div>
-                    <div class="name">${x.displayName}</div>
-                    <div class="small">${x.groupIds.length
-                      ? x.groupIds.map((/** @type {string} */ id) =>
-                        html`
-                          <span class="pill">${name(id)}</span>
-                        `
-                      )
-                      : html`<span class="dim">no groups</span>`}</div>
-                  </div>
-                </div>
-              </td>
-              <td class="dim">${x.username}</td>
-              <td class="dim">${x.email}</td>
-              <td>${x.invited
-                ? html`
-                  <span class="pill warn">invited</span> <button type="button" class="btn sm"
-                    onClick=${() =>
-                      api.post(`/users/${x.id}/invitation`).then(
-                        () => toast('Invitation sent again'),
-                        (e) => toast(e.message),
-                      )}>Resend Invitation</button>
-                `
-                : html`
-                  ${x.twoStep ? html`<span class="pill ok">two-step</span>${' '}` : null}<span
-                    class="small dim">${x.lastSignInAt
-                      ? 'signed in ' + ago(x.lastSignInAt)
-                      : 'never signed in'}</span>
-                `}</td>
-              <td class="num">
-                <${Switch} on=${x.active} label=${'Active: ' +
-                  x.displayName} disabled=${busy === x.id}
-                  id=${'active-' + x.username} help="active" onChange=${(
-                    /** @type {boolean} */ v,
-                  ) => setActive(x, v)} />
-              </td>
-              <td class="tool">
-                <${RowTool} name=${x.displayName} onClick=${() =>
-                  openDialog(EditUser, { user: x, groups: g }).then((r) => r && reload())} />
-              </td>
-            </tr>
-          `
-        )}</tbody>
-      </table>
-    </div>
+    <${ListGrid} label="Users" name="users" rows=${list} rowKey=${(/** @type {any} */ x) => x.id}
+      columns=${userColumns({ name, busy, setActive, reload, groups: g })} empty="No users" />
     <div class="toolbar mt"><h2 style=${{
       margin: 0,
       fontSize: '15px',
@@ -156,46 +94,182 @@ export default function Users() {
       <button type="button" class="btn" onClick=${() =>
         openDialog(GroupDialog, { users: u }).then((x) => x && reload())}>
         <${Icon} name="plus" /> New Group</button></div>
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <table class="t">
-        <caption class="sr-only">Groups</caption>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Members</th>
-            <th>Made</th>
-            <th class="num">Active</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${g.map((x) =>
-          html`
-            <tr>
-              <td><b>${x.name}</b>${x.builtIn
-                ? html`${' '}<span class="pill">built in</span>`
-                : null}</td>
-              <td>${x.memberIds.map((/** @type {string} */ m) => {
-                const who = u.find((y) => y.id === m);
-                return who
-                  ? html`
-                    <span title=${who.displayName}><${Avatar} sm name=${who.displayName} image=${who
-                      .avatar} id=${who.id} /></span>
-                  `
-                  : null;
-              })}</td>
-              <td class="dim">${fmt.day(x.createdAt)}</td>
-              <td class="num">${x.active ? 'yes' : 'no'}</td>
-              <td class="tool">
-                <${RowTool} name=${x.name} onClick=${() =>
-                  openDialog(GroupDialog, { users: u, group: x }).then((r) => r && reload())} />
-              </td>
-            </tr>
-          `
-        )}</tbody>
-      </table>
-    </div>
+    <${ListGrid} label="Groups" name="groups" rows=${g} rowKey=${(/** @type {any} */ x) => x.id}
+      columns=${groupColumns({ users: u, fmt, reload })} empty="No groups" />
   `;
 }
+
+/** An Edit tool, a row's pencil (S12.20.15). @param {string} who @param {() => void} onClick */
+const editTool = (who, onClick) => [{
+  glyph: 'pencil',
+  cls: 'row-tool',
+  tip: `Edit ${who}`,
+  label: `Edit ${who}`,
+  onClick,
+}];
+
+/**
+ * The Users' columns (S10.1), on the grid (S12.20, #932): each user's name and groups, their
+ * sign-in, and the Active switch, which saves at once.
+ * @param {{ name: (id: string) => string | undefined, busy: string,
+ *   setActive: (x: any, on: boolean) => void, reload: () => void, groups: any[] }} p
+ */
+const userColumns = ({ name, busy, setActive, reload, groups }) => [
+  {
+    id: 'name',
+    header: 'Name',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.displayName,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.displayName },
+    cell: (/** @type {any} */ x) =>
+      html`
+        <div class="acct-row">
+          <${Avatar} name=${x.displayName} image=${x.avatar} id=${x.id} />
+          <div>
+            <div class="name">${x.displayName}</div>
+            <div class="small">${x.groupIds.length
+              ? x.groupIds.map((/** @type {string} */ id) =>
+                html`
+                  <span class="pill">${name(id)}</span>
+                `
+              )
+              : html`<span class="dim">no groups</span>`}</div>
+          </div>
+        </div>
+      `,
+  },
+  {
+    id: 'username',
+    header: 'Username',
+    width: 140,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.username,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.username },
+    cell: (/** @type {any} */ x) => html`<span class="dim">${x.username}</span>`,
+  },
+  {
+    id: 'email',
+    header: 'Email',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.email,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.email || null },
+    cell: (/** @type {any} */ x) => html`<span class="dim">${x.email}</span>`,
+  },
+  {
+    id: 'signIn',
+    header: '',
+    width: 280,
+    cell: (/** @type {any} */ x) =>
+      x.invited
+        ? html`
+          <span class="pill warn">invited</span> <button type="button" class="btn sm"
+            onClick=${() =>
+              api.post(`/users/${x.id}/invitation`).then(
+                () => toast('Invitation sent again'),
+                (e) => toast(e.message),
+              )}>Resend Invitation</button>
+        `
+        : html`
+          ${x.twoStep ? html`<span class="pill ok">two-step</span>${' '}` : null}<span
+            class="small dim">${x.lastSignInAt
+              ? 'signed in ' + ago(x.lastSignInAt)
+              : 'never signed in'}</span>
+        `,
+  },
+  {
+    id: 'active',
+    header: 'Active',
+    width: 90,
+    num: true,
+    filter: { kind: 'bool', value: (/** @type {any} */ x) => x.active },
+    cell: (/** @type {any} */ x) =>
+      html`
+        <${Switch} on=${x.active} label=${'Active: ' + x.displayName} disabled=${busy === x.id}
+          id=${'active-' + x.username} help="active" onChange=${(/** @type {boolean} */ v) =>
+            setActive(x, v)} />
+      `,
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ x) =>
+      editTool(
+        x.displayName,
+        () => openDialog(EditUser, { user: x, groups }).then((r) => r && reload()),
+      ),
+  },
+];
+
+/**
+ * The Groups' columns (S10.2), on the grid (S12.20, #932): each group's name, its members, when
+ * it was made, and whether it is active.
+ * @param {{ users: any[], fmt: import('../kit/formats.js').Fmt, reload: () => void }} p
+ */
+const groupColumns = ({ users, fmt, reload }) => [
+  {
+    id: 'name',
+    header: 'Name',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.name,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.name },
+    cell: (/** @type {any} */ x) =>
+      html`<b>${x.name}</b>${x.builtIn ? html`${' '}<span class="pill">built in</span>` : null}`,
+  },
+  {
+    id: 'members',
+    header: 'Members',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.memberIds.length,
+    filter: { kind: 'number', value: (/** @type {any} */ x) => x.memberIds.length },
+    cell: (/** @type {any} */ x) =>
+      x.memberIds.map((/** @type {string} */ m) => {
+        const who = users.find((y) => y.id === m);
+        return who
+          ? html`
+            <span title=${who.displayName}><${Avatar} sm name=${who.displayName} image=${who
+              .avatar} id=${who.id} /></span>
+          `
+          : null;
+      }),
+  },
+  {
+    id: 'made',
+    header: 'Made',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.createdAt,
+    cell: (/** @type {any} */ x) => html`<span class="dim">${fmt.day(x.createdAt)}</span>`,
+  },
+  {
+    id: 'active',
+    header: 'Active',
+    width: 90,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => (x.active ? 1 : 0),
+    filter: { kind: 'bool', value: (/** @type {any} */ x) => x.active },
+    cell: (/** @type {any} */ x) => (x.active ? 'yes' : 'no'),
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ x) =>
+      editTool(
+        x.name,
+        () => openDialog(GroupDialog, { users, group: x }).then((r) => r && reload()),
+      ),
+  },
+];
 
 /** A user, as an admin's draft edits them (S10.1). */
 class UserRec extends Record {
