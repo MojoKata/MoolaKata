@@ -66,6 +66,41 @@ export function useTyped() {
 }
 
 /**
+ * A column's edit (S12.20.13) of a field a draft's record holds: its own field drawn while the
+ * cell is changed and written into the record as it is typed, kept in the draft until Save;
+ * Escape puts back what the field held when the change began; a refusal at Save marks its cell.
+ * `recOf` finds a row's record (the row itself, or one it has, such as a lot's pick).
+ * @returns {(recOf: (row: any) => any, name: string, draw: (row: any, rec: any) => any,
+ *   can?: (row: any) => boolean) => any}
+ */
+export function useRecEdit() {
+  const before = useRef(/** @type {Map<any, any>} */ (new Map()));
+  return useMemo(() => (recOf, name, draw, can) => ({
+    can: (/** @type {any} */ r) => !!recOf(r) && (can?.(r) ?? true),
+    draw: (/** @type {any} */ r) => {
+      const rec = recOf(r);
+      const at = before.current.get(rec) ?? {};
+      if (!(name in at)) before.current.set(rec, { ...at, [name]: rec.get(name) });
+      return draw(r, rec);
+    },
+    keep: (/** @type {any} */ r) => {
+      const at = before.current.get(recOf(r));
+      if (at) delete at[name];
+    },
+    drop: (/** @type {any} */ r) => {
+      const rec = recOf(r), at = before.current.get(rec);
+      if (!at || !(name in at)) return;
+      rec.set(name, at[name]);
+      delete at[name];
+    },
+    error: (/** @type {any} */ r) => recOf(r)?.error(name) ?? null,
+  }), []);
+}
+
+/** The words an option's value has among a field's options. @param {[string, string][]} options @param {any} v */
+export const wordsOf = (options, v) => options.find(([k]) => k === String(v ?? ''))?.[1] ?? '';
+
+/**
  * @template R
  * @param {{ label: string, name: string, columns: any[], rows: R[], rowKey: (r: R) => string,
  *   empty?: any, sort?: { id: string, desc: boolean }[], body?: (r: R) => any,

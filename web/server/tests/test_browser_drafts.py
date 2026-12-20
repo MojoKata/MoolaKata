@@ -11,12 +11,14 @@ from decimal import Decimal
 
 import pytest
 from browser import (
+    GRID_ROWS,
     SAVED_TOAST,
     Household,
     choices,
     choose,
     expect_choice,
     grid_cell,
+    grid_headers,
     grid_named,
     grid_rows,
     made,
@@ -399,7 +401,7 @@ def test_a_plan_from_history_leaves_the_lines_it_doesnt_propose(browser, househo
     before = {x["categoryId"]: x for x in plan_of(h, b)}
     page, problems = signed_in(browser, h, f"/ui/budgets/{b['id']}/month", EDIT)
     page.click('button:has-text("Estimate from history")')
-    wait(page, ".dialog table.plan tbody tr", problems)
+    wait(page, f'.dialog [role=grid][aria-label="Lines from your spending"] {GRID_ROWS}', problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     after = {x["categoryId"]: x for x in plan_of(h, b)}
@@ -431,7 +433,7 @@ def fresh_budget(h: Household, name: str) -> dict:
 def opened(browser, h: Household, b: dict):
     page, problems = signed_in(browser, h, f"/ui/budgets/{b['id']}/month", EDIT)
     page.click(EDIT)
-    wait(page, ".dialog table.plan tbody tr", problems)
+    wait(page, PLAN_ROWS, problems)
     return page, problems
 
 
@@ -440,8 +442,29 @@ def besides(problems: list, expected: str) -> list:
     return [p for p in problems if not p.startswith(expected)]
 
 
-def amount_of(page, n: int = 0):
-    return page.locator('.dialog input[aria-label="Amount"]').nth(n)
+# The plan's lines, on the dialog's grid (S12.20).
+PLAN_ROWS = f'.dialog [role=grid][aria-label="The plan\'s lines"] {GRID_ROWS}'
+
+
+def plan_cell(page, header: str, n: int = 0, has_text: str | None = None):
+    """A plan line's cell under `header`: the nth line, or the one naming `has_text`."""
+    grid = page.locator('.dialog [role=grid][aria-label="The plan\'s lines"]')
+    rows = page.locator(PLAN_ROWS)
+    row = rows.filter(has_text=has_text) if has_text else rows.nth(n)
+    return grid_cell(row, grid_headers(grid).index(header))
+
+
+def typed_in(page, header: str, text: str, n: int = 0, has_text: str | None = None) -> None:
+    """A plan line's cell changed in place (S12.20.13): its field typed into, kept with Enter."""
+    plan_cell(page, header, n, has_text).dblclick()
+    field = page.locator(f'.dialog [role=grid] input[aria-label="{header}"]')
+    field.fill(text)
+    field.press("Enter")
+
+
+def amount_shown(page, n: int = 0) -> str:
+    """A plan line's amount as its cell shows it at rest."""
+    return plan_cell(page, "Amount", n).inner_text().strip()
 
 
 def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
@@ -451,7 +474,7 @@ def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
     b = fresh_budget(h, "Discarded")
     before = plan_of(h, b)
     page, problems = opened(browser, h, b)
-    amount_of(page).fill("12.")
+    typed_in(page, "Amount", "12.")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
     # Keep editing, focused and what Escape answers; Discard, in red; and Save.
@@ -461,7 +484,7 @@ def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
     assert page.evaluate("document.activeElement.textContent.trim()") == "Keep Editing"
     page.keyboard.press("Escape")
     assert page.locator(".dialog-ask").count() == 0
-    assert amount_of(page).input_value() == "12.00", "what was typed stays, at its places"
+    assert amount_shown(page) == "$12.00", "what was typed stays, at its places"
     page.mouse.click(5, 5)
     assert page.locator(".dialog").count() == 1, "a click outside doesn't close it"
     page.click(".dialog-x")
@@ -478,14 +501,14 @@ def test_save_in_the_question_saves_and_closes(browser, household):
     h = household
     b = fresh_budget(h, "Saved from the question")
     page, problems = opened(browser, h, b)
-    amount_of(page).fill("1.2.3")
+    typed_in(page, "Amount", "1.2.3")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
     page.click('.dialog-ask-buttons button:has-text("Save")')
     wait(page, ".dialog .info-bar", problems)
     assert page.locator(".dialog-ask").count() == 0, "a refusal shows in the dialog"
     assert "Correct the fields marked first." in page.inner_text(".dialog")
-    amount_of(page).fill("12.00")
+    typed_in(page, "Amount", "12.00")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
     page.click('.dialog-ask-buttons button:has-text("Save")')
@@ -500,9 +523,9 @@ def test_a_form_set_back_closes_without_asking(browser, household):
     h = household
     b = fresh_budget(h, "Set back")
     page, problems = opened(browser, h, b)
-    was = amount_of(page).input_value()
-    amount_of(page).fill("12.00")
-    amount_of(page).fill(was.replace(",", ""))
+    was = amount_shown(page)
+    typed_in(page, "Amount", "12.00")
+    typed_in(page, "Amount", was.replace("$", "").replace(",", ""))
     page.keyboard.press("Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
@@ -516,7 +539,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     b = fresh_budget(h, "Unread")
     before = plan_of(h, b)
     page, problems = opened(browser, h, b)
-    amount_of(page).fill("1.2.3")
+    typed_in(page, "Amount", "1.2.3")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .info-bar", problems)
     assert "Correct the fields marked first." in page.inner_text(".dialog")
@@ -535,9 +558,7 @@ def test_a_question_is_listed_and_save_anyway_confirms_it(browser, household):
     h = household
     b = fresh_budget(h, "Asked")
     page, problems = opened(browser, h, b)
-    row = page.locator(".dialog tr", has_text="Car maintenance")
-    target = row.locator('input[aria-label="Target"]')
-    target.fill("")
+    typed_in(page, "Target", "", has_text="Car maintenance")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .notice ol.asks li", problems)
     assert "stops being kept" in page.inner_text(".dialog .notice")
@@ -591,7 +612,7 @@ def test_a_record_changed_meanwhile_saves_nothing_and_reloads(browser, household
     lines = [{"categoryId": repair, "amount": "100.00", "target": "1000.00"},
              {"categoryId": dining, "amount": "333.00"}]  # fmt: skip
     made(save_plan(h.c, b, f"{months_back(0)}-01", lines))
-    amount_of(page, 0).fill("150.00")
+    typed_in(page, "Amount", "150.00", 0)
     page.click(".dialog footer button.primary")
     wait(page, "text=changed since you opened this", problems)
     after = {x["categoryId"]: x["amount"] for x in plan_of(h, b)}
@@ -599,7 +620,7 @@ def test_a_record_changed_meanwhile_saves_nothing_and_reloads(browser, household
     page.click('.dialog footer button:has-text("Reload")')
     from playwright.sync_api import expect
 
-    expect(amount_of(page, 0)).to_have_value("333.00")
+    expect(plan_cell(page, "Amount", 0)).to_have_text("$333.00")
     assert besides(problems, "412 for") == []
     page.close()
 
@@ -1416,8 +1437,11 @@ def test_a_529s_contribution_and_expense_recorded_and_tagged(browser, household)
     url = f"/ui/api/accounts/{a['id']}/contributions"
     (row,) = h.c.get(url).json()["rows"]
     assert (row["amount"], row["contributor"]) == (2500, "owner")
-    wait(page, '.picker[aria-label^="Who the"]', problems)
+    row = grid_rows(grid_named(page, "Contributions")).first
+    expect(row).to_be_visible()
+    grid_cell(row, 1).dblclick()
     choose(page, '.picker[aria-label^="Who the"]', label="Lisa Doe")
+    page.keyboard.press("Enter")
     wait(page, '.toast:has-text("Saved")', problems)
     assert h.c.get(url).json()["rows"][0]["name"] == "Lisa Doe"
     page.goto(page.url.replace("/contributions", "/withdrawals"))

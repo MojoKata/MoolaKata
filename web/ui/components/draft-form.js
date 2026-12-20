@@ -596,25 +596,6 @@ export function RecField(p) {
 }
 
 /**
- * A record's refusals that its row's bare fields can't show (S12.15.4): each reason, on a row
- * of its own under the record's, across `span` columns.
- * @param {{ rec: import('../app/draft.js').Record, span: number }} p
- */
-export function RowErrors({ rec, span }) {
-  const errors = rec.errors;
-  if (!errors.length) return null;
-  return html`
-    <tr class="row-err">
-      <td colspan=${span}>
-        <div class="err" role="alert">${errors.map((e, i) =>
-          html`${i ? ' ' : ''}${said(e.message)}`
-        )}</div>
-      </td>
-    </tr>
-  `;
-}
-
-/**
  * One record saved at once, as a switch or a choice saves it: `existing` (its id, version and
  * fields as read) changed to `values`, or made from them when there is none.
  * @param {new (...a: any[]) => import('../app/draft.js').Record} Cls

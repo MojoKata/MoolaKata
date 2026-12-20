@@ -1,7 +1,7 @@
 // Adding or editing a transaction (requirements S2.6): payee, category, memo, tags and splits;
 // for an investing account, trades with their instrument, quantity, price and fees; for a
 // retirement account, the contribution year and who contributed.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
 import { ACCEPT, ReceiptLinkRec, uploadAll } from '../components/receipt.js';
 import { html } from '../app/html.js';
@@ -25,7 +25,7 @@ import { TagsField } from '../components/tags.js';
 import { confirmAction } from '../kit/confirm.js';
 import { openDialog } from '../kit/dialog.js';
 import { Action } from '../kit/state.js';
-import { asNumber, ListGrid } from '../components/listgrid.js';
+import { asNumber, ListGrid, useRecEdit } from '../components/listgrid.js';
 
 const BANK_KINDS = /** @type {[string, string][]} */ ([
   ['withdrawal', 'Money out'],
@@ -627,8 +627,7 @@ const lotColumns = (qty) => [
  */
 function LotPicks({ t, draft, saleId }) {
   const fmt = useFormats();
-  // What a lot's Take held when its cell's change began: Escape puts it back (S12.20.13).
-  const before = useRef(/** @type {Map<string, any>} */ (new Map()));
+  const edit = useRecEdit();
   const symbol = String(t.get('symbol') || '').trim().toUpperCase();
   const btc = isBitcoin(t);
   /** A quantity as the lots show it: bitcoin in the person's unit. @param {Dec | string} q */
@@ -691,24 +690,11 @@ function LotPicks({ t, draft, saleId }) {
               const q = pickOf(l)?.get('quantity');
               return q == null ? '' : qty(q);
             },
-            edit: {
-              can: (/** @type {any} */ l) => !!pickOf(l),
-              draw: (/** @type {any} */ l) => {
-                const pick = /** @type {Pick} */ (pickOf(l));
-                if (!before.current.has(l.lotId)) before.current.set(l.lotId, pick.get('quantity'));
-                return html`
-                  <${RecField} rec=${pick} name="quantity" bare help="take" bitcoin=${btc}
-                    label=${`Take from the lot bought ${l.acquiredOn}`} />
-                `;
-              },
-              keep: (/** @type {any} */ l) => before.current.delete(l.lotId),
-              drop: (/** @type {any} */ l) => {
-                if (!before.current.has(l.lotId)) return;
-                pickOf(l)?.set('quantity', before.current.get(l.lotId));
-                before.current.delete(l.lotId);
-              },
-              error: (/** @type {any} */ l) => pickOf(l)?.error('quantity') ?? null,
-            },
+            edit: edit(pickOf, 'quantity', (/** @type {any} */ l, /** @type {Pick} */ pick) =>
+              html`
+                <${RecField} rec=${pick} name="quantity" bare help="take" bitcoin=${btc}
+                  label=${`Take from the lot bought ${l.acquiredOn}`} />
+              `),
           },
         ]} />
       ${refused ? html`<div class="err">${said(refused)}</div>` : null}

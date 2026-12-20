@@ -930,3 +930,31 @@ def every_row(page, grid: str) -> list[list[str]]:
     """Each row of the grid, its cells' words, the rows out of view too (a grid draws only
     those in view, S12.20.16)."""
     return page.locator(grid).evaluate(_EVERY_ROW)
+
+
+# Scrolls a flowing grid's scrolling part until a row holding `text` is drawn, then that row
+# into view; the page is left where it is when none is found.
+_SCROLL_TO = """async (grid, text) => {
+  let page = grid.parentElement;
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  page = page || document.scrollingElement;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const found = () => [...grid.querySelectorAll('.grid-item > .grid-row:not(.loading)')]
+    .find((row) => row.innerText.includes(text));
+  page.scrollTop = 0;
+  await frame();
+  for (let last = -1; !found() && page.scrollTop !== last;) {
+    last = page.scrollTop;
+    page.scrollTop += Math.max(100, page.clientHeight / 2);
+    await frame();
+  }
+  found()?.scrollIntoView({ block: 'center' });
+  await frame();
+}"""
+
+
+def scrolled_to(page, grid: str, text: str):
+    """A flowing grid's row holding `text`, drawn and in view: a grid draws only the rows in
+    view (S12.20.16), so one further down the page isn't there until scrolled to."""
+    page.locator(grid).evaluate(_SCROLL_TO, text)
+    return page.locator(f"{grid} {GRID_ROWS}", has_text=text)

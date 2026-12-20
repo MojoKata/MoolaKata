@@ -7,7 +7,19 @@ the budget's accounts changed from a month, and each tab's failed state."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, choices, choose, made, months_back, signed_in, value_of, wait
+from browser import (
+    SAVED_TOAST,
+    choices,
+    choose,
+    grid_cell,
+    grid_named,
+    grid_rows,
+    made,
+    months_back,
+    signed_in,
+    value_of,
+    wait,
+)
 from edits import change, make, remove, saved
 from playwright.sync_api import expect
 from test_budgets import save_plan
@@ -279,11 +291,15 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
     page.get_by_role("button", name="Make It").click()
     wait(page, f'{SAVED_TOAST}:has-text("Budget made")', problems)
     # The plan from the last three months: a line left out, one changed.
-    wait(page, f"{DIALOG} table input[type=checkbox]", problems)
-    gym = page.locator(f"{DIALOG} tr", has_text="Entertainment")
-    gym.locator("input[type=checkbox]").uncheck()
-    groceries = page.locator(f"{DIALOG} tr", has_text="Food › Groceries")
-    groceries.locator("input:not([type=checkbox])").fill("90")
+    # On the grid: a line left out is unticked; an amount is changed in its cell.
+    lines = grid_rows(grid_named(page.locator(DIALOG), "Lines from your spending"))
+    expect(lines.first).to_be_visible()
+    lines.filter(has_text="Entertainment").locator(".grid-tick").click()
+    groceries = lines.filter(has_text="Food › Groceries")
+    grid_cell(groceries, 2).dblclick()  # after the tick box and the category
+    amount = page.locator(f'{DIALOG} input[aria-label="Food › Groceries: amount"]')
+    amount.fill("90")
+    amount.press("Enter")
     mark_page(page)
     page.click(f"{DIALOG} footer button.primary")
     cov_id = cov["budget"]["id"]
