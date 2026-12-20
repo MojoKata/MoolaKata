@@ -6,16 +6,24 @@
 export const NEW = 'new-category';
 
 /**
- * A list of categories to choose from: `first` (none, or leave as it is), each by its path,
- * and New category… at the end.
+ * A list of categories to choose from (S12.18.16): `first` (none, or leave as it is), each
+ * category with its subcategories under it, and New category… at the end. A category's words
+ * are its name, its path what the field shows once it is chosen.
  * @param {any[]} list @param {[string, string] | null} [first]
- * @returns {[string, string][]}
+ * @returns {({ value: string, label: string, shown?: string, children?: any[] })[]}
  */
 export function categoryOptions(list, first = ['', 'Uncategorised']) {
-  /** @type {[string, string][]} */
-  const out = first ? [first] : [];
-  for (const c of list) out.push([c.id, c.path]);
-  out.push([NEW, 'New category…']);
+  const ids = new Set(list.map((c) => c.id));
+  const one = (/** @type {any} */ c) => ({ value: c.id, label: c.name ?? c.path, shown: c.path });
+  /** @type {({ value: string, label: string, shown?: string, children?: any[] })[]} */
+  const out = first ? [{ value: first[0], label: first[1] }] : [];
+  for (const c of list) {
+    // One whose parent isn't in the list stands on its own, by its path.
+    if (c.parentId && ids.has(c.parentId)) continue;
+    const kids = list.filter((k) => k.parentId === c.id).map(one);
+    out.push(kids.length ? { ...one(c), children: kids } : one(c));
+  }
+  out.push({ value: NEW, label: 'New category…' });
   return out;
 }
 

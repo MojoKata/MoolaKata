@@ -745,7 +745,8 @@ def test_a_split_names_each_parts_category_and_whole_refuses_a_blank(browser, ho
     }
     # Principal is offered savings categories alone.
     offered = choices(page, "#f-principal-category")
-    assert "Food › Groceries" not in offered and "Savings › Emergency fund" in offered
+    # Each by its name, under its group (S12.18.16.2).
+    assert "Groceries" not in offered and "Emergency fund" in offered
     choose(page, "#f-escrow-category", by_path["Housing › Property tax"])
     page.click(f"{form} button.primary:enabled")
     wait(page, '.toast:has-text("Saved")', problems)

@@ -767,12 +767,16 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
   if (reading) {
     const v = String(value ?? '');
     const chosen = options.map((o) => (Array.isArray(o) ? o : null)).find((o) => o?.[0] === v);
-    const plain = listed.find((o) => o.value === v);
+    // A group's own included (a subcategory).
+    const flat = (/** @type {import('./picker.js').Option[]} */ os) =>
+      os.flatMap((o) => [o, ...flat(o.children ?? [])]);
+    const plain = flat(listed).find((o) => o.value === v);
     // A blank reads as blank, whatever its option says ("None", "Choose…").
     const text = v === ''
       ? '—'
       : plain
-      ? (hidden && chosen?.[2] ? chosen[2].name : chosen?.[1] ?? plain.label) || '—'
+      ? (hidden && chosen?.[2] ? chosen[2].name : chosen?.[1] ?? plain.shown ?? plain.label) ||
+        '—'
       : 'Not shared with you';
     const read = html`
       <${ReadValue} text=${text} select href=${plain ? pageOf(v) : null} id=${rest.id}

@@ -347,7 +347,7 @@ def test_categorise_and_share_through_the_app(page):
     boxes.nth(0).click()
     boxes.nth(1).click()
     page.get_by_role("button", name="Categorise…").click()
-    choose(page, ".dialog #f-category", label="Food › Groceries")
+    choose(page, ".dialog #f-category", label="Groceries")
     page.get_by_role("button", name="Categorise", exact=True).click()
     page.wait_for_selector("text=2 transactions categorised")
     visit(page, "/ui/accounts")

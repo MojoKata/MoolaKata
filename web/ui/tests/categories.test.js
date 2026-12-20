@@ -31,16 +31,27 @@ const wage = c('wage', 'Wage', 'income');
 const lonely = c('lonely', 'Lonely');
 const list = [pet, dog, toy, pets, dogs, dogLower, vet, wage, lonely];
 
-Deno.test('a list starts with its none, ends with New category…', () => {
-  equal(categoryOptions([pet, dog]), [['', 'Uncategorised'], ['pet', 'Pet'], ['dog', 'Pet › dog'], [
-    NEW,
-    'New category…',
-  ]]);
-  equal(categoryOptions([], ['', 'Leave it as it is']), [['', 'Leave it as it is'], [
-    NEW,
-    'New category…',
-  ]]);
-  equal(categoryOptions([pet], null), [['pet', 'Pet'], [NEW, 'New category…']]);
+Deno.test('a list starts with its none, groups subcategories, ends with New category…', () => {
+  equal(categoryOptions([pet, dog]), [
+    { value: '', label: 'Uncategorised' },
+    {
+      value: 'pet',
+      label: 'Pet',
+      shown: 'Pet',
+      children: [{ value: 'dog', label: 'dog', shown: 'Pet › dog' }],
+    },
+    { value: NEW, label: 'New category…' },
+  ]);
+  equal(categoryOptions([], ['', 'Leave it as it is']), [
+    { value: '', label: 'Leave it as it is' },
+    { value: NEW, label: 'New category…' },
+  ]);
+  equal(categoryOptions([pet], null), [
+    { value: 'pet', label: 'Pet', shown: 'Pet' },
+    { value: NEW, label: 'New category…' },
+  ]);
+  // One whose parent isn't listed stands on its own, by its path.
+  equal(categoryOptions([dog], null)[0], { value: 'dog', label: 'dog', shown: 'Pet › dog' });
 });
 
 Deno.test('a merge takes another of its kind, a parent with children only another parent', () => {

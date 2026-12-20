@@ -12,8 +12,9 @@ import { MAX_ROWS, useTypeDown, withMark } from './typing.js';
 
 /**
  * An option: its value, its words (what type down matches), what it is drawn as where that is
- * more than its words (an amount beside them), and its own options under it (a group).
- * @typedef {{ value: string, label: string, draw?: any, children?: Option[] }} Option
+ * more than its words (an amount beside them), what the field shows once it is chosen where
+ * that is more (a subcategory's path), and its own options under it (a group).
+ * @typedef {{ value: string, label: string, draw?: any, shown?: string, children?: Option[] }} Option
  */
 
 /** A row of the list: an option and how deep it sits. @typedef {{ o: Option, depth: number, group: boolean }} Row */
@@ -101,7 +102,10 @@ export function Picker(p) {
   const show = () => {
     if (off) return;
     loadRows();
-    const now = chosen ? reveal(chosen.value) : rows;
+    // Every group opens with the list: all its options in reach of the keys and the pointer.
+    const every = new Set(all.filter((x) => x.o.children?.length).map((x) => x.o.value));
+    setOpened(every);
+    const now = rowsOf(options, every);
     setActive(Math.max(0, now.findIndex((r) => r.o.value === chosen?.value)));
     typed.reset();
     setOpen(true);
@@ -255,7 +259,7 @@ export function Picker(p) {
       onClick=${() => (open ? hide() : show())} onKeyDown=${onKey}
       onBlur=${() => open && hide()} ...${rest} id=${fieldId}>
       <span class="pick-shown">${chosen
-        ? chosen.draw ?? chosen.label
+        ? chosen.shown ?? chosen.draw ?? chosen.label
         : placeholder ?? ''}</span><${Icon} name="chev" cls="pick-chev" />
     </button>
   `;
