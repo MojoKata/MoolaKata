@@ -881,6 +881,11 @@
     max-height: 80vh;
     overflow-y: auto;
   }
+  /* A long menu of items is as tall as ten of them and scrolls (S12.1.3); one holding a form
+     (a filter's) shows it whole. */
+  .menu:not(:has(.menu-form)) {
+    max-height: min(80vh, calc(10 * 34px + 12px));
+  }
   .menu .mh {
     font-size: 11px;
     text-transform: uppercase;
