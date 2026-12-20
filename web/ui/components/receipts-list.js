@@ -77,6 +77,9 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
   const [view, setView] = useState(() => /** @type {string} */ (readKept(name).view ?? 'cards'));
   const [filter, setFilter] = useState(() => keptQuery(name, FILTERS));
   const { source, reload } = useResult('/receipts', { ...params, filter }, ['receipt']);
+  // Drawn again as rows arrive: the toolbar counts those being read among them.
+  const [, redraw] = useState(0);
+  useEffect(() => source.listen(() => redraw((n) => n + 1)), [source]);
   const tags = useList('/tags');
   useEffect(() => {
     if (fresh) reload();

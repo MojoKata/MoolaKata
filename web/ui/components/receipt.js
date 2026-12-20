@@ -150,8 +150,6 @@ export class ReceiptLinkRec extends Rec {
 export function ReceiptDialog({ close, id, account }) {
   const fmt = useFormats();
   useDialogGuide('dialog-receipt');
-  const res = useApi(`/receipts/${id}`, {}, ['receipt']);
-  const r = /** @type {any} */ (res.data);
   const f = useDraft(async (draft) => {
     const got = await api.get(`/receipts/${id}`);
     draft.load(ReceiptRec, got);
@@ -166,6 +164,10 @@ export function ReceiptDialog({ close, id, account }) {
     }
   }, [id]);
   const rec = /** @type {ReceiptRec | undefined} */ (f.draft?.get(id) ?? undefined);
+  // Read again as the live stream says receipts changed, but not once Delete has it: the
+  // stream's word of its own delete may come before the dialog closes.
+  const res = useApi(rec?.removed ? null : `/receipts/${id}`, {}, ['receipt']);
+  const r = /** @type {any} */ (res.data);
   // The draft and its save as they stand now: one read again while Delete asks first (what
   // reading filled in) is the one Yes deletes (S9.5, S12.16).
   const live = useRef(
