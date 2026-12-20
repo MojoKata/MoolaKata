@@ -209,3 +209,8 @@
            read a block at a time, as any such list (S12.20.18.3).
         6. **Blank**: a picker that may be left blank offers it first, in the words a blank
            means there (*None*, *Choose…*, a default's own words, S12.18.4).
+    17. **Yes or no**: a value that is yes or no is a **switch**, in a form, a dialog or a grid's
+        cell (S12.20.13), never a check box. A **check box** only chooses: rows of a list to act
+        on together (S12.20.10), several items of a list (a user's groups, a budget's
+        accounts), or the rows of a review to bring in or keep. A menu's item that is on or off
+        carries a check mark, as menus do (S12.1.3).

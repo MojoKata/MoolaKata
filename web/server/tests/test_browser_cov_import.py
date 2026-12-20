@@ -189,7 +189,10 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     duke.locator("input[aria-label=Amount]").fill("-188.41")
     duke.locator("input[aria-label=Description]").fill("DUKE ENERGY CAROLINAS")
     accept = dialog.locator("#f-accept-difference")
-    expect(dialog.locator("label.list-item")).to_contain_text("the Reconcile tab will show the")
+    expect(dialog.locator(".list-item", has=page.locator("#f-accept-difference"))).to_contain_text(
+        "the Reconcile tab will show the"
+    )
+    expect(accept).to_have_attribute("role", "switch")
     accept.check()
     expect(footer).to_be_enabled()
     accept.uncheck()

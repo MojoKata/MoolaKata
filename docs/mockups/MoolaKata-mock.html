@@ -3598,6 +3598,13 @@ DIALOGS.statementImport = () => ({ title: 'Check the Statement', wide: true, bod
     return r[3] === 'left' ? row + `<tr class="asking"><td colspan="5"><div class="ask-inline" role="group" aria-label="Remember this line"><label for="ask-1">Ignore future lines starting with:</label><input class="in" id="ask-1" value="daily balance summary"><button class="btn sm" data-act="toast" data-v="Not remembered (mock)">Cancel</button><button class="btn sm primary" data-act="toast" data-v="Ignored next time (mock)">OK</button></div></td></tr>` : row;
   }).join('')}
   </tbody></table></div>`, ok: 'Import 3 New' });
+// A statement whose lines come short of its closing balance: Import anyway, a switch (S12.18.17),
+// brings them in, the Reconcile tab showing what is short.
+DIALOGS.statementShort = () => {
+  const d = DIALOGS.statementImport();
+  const short = d.body.replace(/<div class="k">Adds up<\/div><div class="v"[^]*? yes<\/div>/, `<div class="k">Adds up</div><div class="v" style="color:var(--ask)">${money(0.01)} short</div>`);
+  return { ...d, body: short + `<div class="list-item mt"><span class="grow">Import anyway: the Reconcile tab will show the ${money(0.01)} it is short</span>${sw(false).replace('<button', '<button aria-label="Import anyway"')}</div>` };
+};
 // A statement the reader refuses for what a line says (S1.3.3.6): the refusal says why, and
 // keeping it as it is is offered, as for one whose lines can't be read.
 DIALOGS.statementRefused = () => ({ title: 'Import Transactions', body: `<div class="drop">${icon('upload')}<div><b>umb-statement-2026-09.pdf</b> · 212 KB</div></div>
@@ -3814,7 +3821,7 @@ DIALOGS.tokenShown = () => ({ title: 'Your New Access Token', note: 'It is shown
 DIALOGS.copyKey = (d) => {
   const link = d.link || 'ortiz-cpa';
   return { title: `Access Key for ${link}`, note: 'They are shown once.', body: `<div class="words">${COPY_WORDS.map((w, i) => `<div class="word"><span>${i + 1}</span><b>${w}</b></div>`).join('')}</div>
-  <label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">I have saved the 12 words</span></label>`, ok: 'Done, Words Saved',
+  <div class="list-item"><span class="grow">I have saved the 12 words</span>${sw(false).replace('<button', '<button aria-label="I have saved the 12 words"')}</div>`, ok: 'Done, Words Saved',
     // Reset Copy opens it at once (S11.9.8), and its Done says the copy was deleted.
     after: (sc) => (sc.dataset.done = d.reset ? `Copy deleted; new access key made; pulling everything again from ${link}` : `Access key made · pulling from ${link}`) };
 };
@@ -3851,7 +3858,7 @@ function planDialog(p, o = {}) {
     : `<div class="row">${p.kind === 'Holiday' ? field('Holiday', sel(HOLIDAYS, p.occ)) : ''}<div class="field"><label>Date</label>${readVal(PLAN_DATES[p.kind](p))}</div></div>`;
   const per = p.recv.length > 1 ? `<div class="field"><label>Budget per receiver</label><table class="t"><tbody>${p.recv.map((r) => `<tr><td>${esc(personById(r).name)}</td><td class="num" style="width:160px">${inp(p.per[r] ? String(p.per[r]) : '', 'none', 'money').replace('<input', `<input aria-label="${esc(personById(r).name)}’s budget"`)}</td></tr>`).join('')}</tbody></table></div>` : '';
   const readers = tagBox(p.readers.map((n) => `${n} · doe-parents`), 'ex: Candace Doe', o.reader || {}).replace('<input type="text"', '<input type="text" id="f-linked-readers" aria-label="Linked readers"');
-  const line = o.giftsLine ? `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>Household</b> budget has its own Gifts line.<label class="list-item" style="cursor:pointer;padding:6px 0 0;border:0"><input type="checkbox" checked> <span class="grow">Take it out, so your gift plans set it from October</span></label></div></div>` : '';
+  const line = o.giftsLine ? `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>Household</b> budget has its own Gifts line.<div class="list-item" style="padding:6px 0 0;border:0"><span class="grow">Take it out, so your gift plans set it from October</span>${sw(true).replace('<button', '<button aria-label="Take it out"')}</div></div></div>` : '';
   // S7.8.5: a giver leaving with gifts of theirs in the plan is asked first, naming them.
   const asks = o.asks ? `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks one thing first: ${o.asks}</div></div>` : '';
   return { title: o.title || p.name, body: `${asks}${line}${field('Occasion', occ)}${when}
@@ -4002,7 +4009,7 @@ DIALOGS.filing = (d) => {
     <div class="row">${field('Capital-loss carryover', inp(cf ? '0 short · 2,100 long' : '', 'ex: 0 short · 2,100 long'))}${['Jane', 'John'].map((n) => `<div class="field" data-help="form-8606-basis"><label for="x-basis-${n.toLowerCase()}">Form 8606 basis, ${n}</label>${inp(cf ? (n === 'John' ? '6,500' : '0') : '').replace('<input', `<input id="x-basis-${n.toLowerCase()}"`)}</div>`).join('')}${field('Charitable carryover', inp(cf ? '0' : ''))}</div>`, ok: 'Save' };
 };
 DIALOGS.dependent = () => ({ title: 'Add a Dependent', body: `<div class="row">${field('Person', sel(['Lisa Doe · daughter', 'Bart Doe · son', 'Meg Doe · daughter', 'Candace Doe · mother-in-law', 'Someone else…'], 'Lisa Doe · daughter'))}${field('Claimed as', sel(['Qualifying child', 'Qualifying relative'], 'Qualifying child'))}</div>
-  <div class="row">${field('Months lived with you', inp('12', '', 'spin', '0-12'))}<div class="field"><label>Student</label><label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">Full-time student this year</span></label></div></div>
+  <div class="row">${field('Months lived with you', inp('12', '', 'spin', '0-12'))}<div class="field"><label>Student</label><div class="list-item"><span class="grow">Full-time student this year</span>${sw(false).replace('<button', '<button aria-label="Full-time student"')}</div></div></div>
   <div class="field"><label>Accounts in their name</label>${[['Bart’s UTMA', 'Jane Doe', false], ['Joint Brokerage', 'Jane Doe', false]].map((r) => `<div class="list-item"><span class="grow">${r[0]}<div class="small dim">${r[1]}</div></span>${sw(r[2])}</div>`).join('')}</div>`, ok: 'Add' });
 DIALOGS.taxDoc = (d) => {
   const filed = !!d.filed, fl = FILINGS[taxBook().id] || [], f = fl[+(d.i || 0)];
@@ -5104,6 +5111,7 @@ const HELP_ALIAS = {
   tickOff: 'account',
   statementImport: 'account',
   statementLoan: 'account',
+  statementShort: 'account',
   statementRefused: 'transactions',
   addSource: 'settings',
   btcModels: 'profile',
@@ -5693,6 +5701,7 @@ const MOCK_DIALOGS= [
   ['addSource', 'Add a price source'],
   ['statementImport', 'Import a statement (PDF)'],
   ['statementLoan', 'Import a loan’s statement (a line before the loan starts)'],
+  ['statementShort', 'Import a statement that comes up short (Import anyway)'],
   ['statementRefused', 'Import a statement the reader refuses (offered to be kept)'],
   ['typeBalance', 'Type today’s balance'],
   ['loanPayment', 'Record a loan payment'],

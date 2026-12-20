@@ -874,7 +874,7 @@ export function GiftDialog({ close, gift, start, fromRow }) {
   const locked = gift?.planId && gift.madeBy !== self.id
     ? `Only ${gift.madeByName}, who made it, takes it out of its plan.`
     : null;
-  // A received gift's receiver who didn't record it ticks its thank-you, no more (S7.8.3).
+  // A received gift's receiver who didn't record it turns on its thank-you, no more (S7.8.3).
   const thanksOnly = !!gift && !gift.access.writable && gift.status === 'received' &&
     gift.receivers.includes(self.id);
   const canWrite = !gift || gift.access.writable;

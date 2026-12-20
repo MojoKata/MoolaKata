@@ -13,7 +13,7 @@ import { cents, date, fromCents, money, symbol } from '../kit/format.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { TransactionDialog } from './transaction-dialog.js';
 import { useDialogGuide } from '../components/help.js';
-import { errAt, Field, FormError, Input, Select, TypedInput } from '../kit/fields.js';
+import { errAt, Field, FormError, Input, Select, Switch, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { StatePill } from '../kit/state.js';
@@ -624,13 +624,11 @@ function StatementReview({ review, setReview, close, done, part = null }) {
         )}</tbody>
       </table></div>
       ${diff !== 0n
-        ? html`<label class="list-item" style=${{ cursor: 'pointer' }}><input type="checkbox"
-            id="f-accept-difference" checked=${review.accept}
-            onChange=${() =>
-          setReview({ ...review, accept: !review.accept })} /><span class="grow">Import
-            anyway: the Reconcile tab will show the ${html`<${Amt} v=${
-          fromCents(diff)
-        } />`} it is short</span></label>`
+        ? html`<div class="list-item"><span class="grow">Import anyway: the Reconcile tab will
+            show the ${html`<${Amt} v=${fromCents(diff)} />`} it is short</span><${Switch}
+            on=${review.accept} label="Import anyway" id="accept-difference" onChange=${(
+          /** @type {boolean} */ on,
+        ) => setReview({ ...review, accept: on })} /></div>`
         : null}
       <${FormError} error=${error} shown=${['periodStart', 'periodEnd', 'accountId']} />
     </${Dialog}>

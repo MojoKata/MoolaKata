@@ -295,14 +295,17 @@ function Detail({ id, reloadList }) {
             reload,
           )}><${Icon} name="share" /> Share</${Action}>
       ${!x.access.mine
-        ? html`<label class="small dim" style=${{
-          display: 'flex',
-          gap: '6px',
-          alignItems: 'center',
-        }}>
-          <input type="checkbox" id="f-show-on-dashboard" checked=${x.shown} onChange=${() =>
-          showOnDashboard(x).then(reload, (e) => toast(e.message))} /> Show on my
-          Dashboard</label>`
+        ? html`
+          <span class="small dim"
+            style=${{
+              display: 'flex',
+              gap: '6px',
+              alignItems: 'center',
+            }}>Show on my Dashboard<${Switch} on=${x.shown} label="Show on my Dashboard"
+                      id="show-on-dashboard" onChange=${() =>
+                        showOnDashboard(x).then(reload, (/** @type {any} */ e) =>
+                          toast(e.message))} /></span>
+        `
         : null}
       ${!x.active
         ? html`

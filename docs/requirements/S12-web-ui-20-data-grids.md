@@ -5,9 +5,11 @@
     Positions' tabs. The same keys, look and behaviour hold on each; what differs is its
     columns and what its rows open to. Its decisions and the libraries weighed are on [#680](https://github.com/MojoKata/MoolaKata/issues/680).
     Every list in the app is on it ([#932](https://github.com/MojoKata/MoolaKata/issues/932)),
-    with no header where it is a list of choices (S12.20.18). A small table of fixed labelled
-    figures (a portfolio's returns by period, a payoff's comparison, a projection's answers,
-    gains' totals), whose rows no sort or filter would help, stays a table in the grid's look.
+    with no header where it is a list of choices (S12.20.18). A small table of figures (a
+    portfolio's returns by period, a payoff's comparison, a projection's answers) is a grid
+    too, its columns resized and hidden as every list's are. A form of named values laid out
+    in rows (Profile › Assumptions, Tax Tables, a projection's own figures, a gift plan's budget
+    per receiver) stays a form (S12.18).
     1. **The whole list scrolls.** A long list (Transactions, Activity, an account's
        Transactions) is never cut into pages: its scrollbar covers every row, and only the
        rows in view, with a few around them, are fetched from the server, a block at a time
@@ -110,7 +112,11 @@
         is faded where it was; Alt+↑ and Alt+↓ move the row the
         keyboard is on. Such a list is never sorted.
     13. **A cell edited in place.** A grid shows no field (no text box, no list to choose
-        from) until a cell is changed: at rest a cell shows its value. Where a column can be
+        from) until a cell is changed: at rest a cell shows its value, a choice its words, its
+        picker (S12.18.16) drawn only while the cell is changed. A **switch** is the one field
+        live at rest: a yes or no that saves at once (a user's Active, a price source's Enabled,
+        a transaction's Cleared) is its switch in the cell, turned by a click or Space (S12.18.17).
+        A tick box only ticks rows (S12.20.10). Where a column can be
         changed in the grid (an amount, a mark, a category), Enter, F2 or a double click turns
         its cell into the field for its kind of value (S12.18), its text selected; a row's cell
         that may not change (a row shared to read, one reconciled) never opens, says so to a

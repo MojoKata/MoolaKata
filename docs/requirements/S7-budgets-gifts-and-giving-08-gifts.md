@@ -22,9 +22,9 @@
       gives it that year and makes it *planned*; every other status has a year. A person's
       page lists every idea the reader can see for them.
    3. **Gifts received** are always direct, with the status *received*: its people are whom
-      it came from, with an occasion and its year, a **thank-you sent** tick, which no other
+      it came from, with an occasion and its year, a **thank-you sent** switch, which no other
       status has, and its **receivers**: the user who records it and any other local users
-      who got it with them (a couple). All of its receivers see it and tick the thank-you;
+      who got it with them (a couple). All of its receivers see it and turn on the thank-you;
       only its recorder changes the rest.
    4. **History**: a person's page shows what was given to them over the years, from every
       plan and direct gift the reader can see, so it isn't given twice. A plan's page shows
@@ -42,7 +42,7 @@
       however a group they are in is chosen. A plan may name **people on linked servers** who
       may read it, under their own heading in its dialog, never a receiver: a linked user
       whose person is one of its receivers is refused. It is sent to their server with its
-      gifts as S11.5 says, a gift's documents only when **Include receipts** is ticked for
+      gifts as S11.5 says, a gift's documents only when **Include receipts** is on for
       them, and nothing of it reaches anyone else there.
    6. **A deleted person** leaves every plan's receivers. Gifts bought, given or received
       for them stay, still count in past spending, and show the person as *Lisa (deleted)*
