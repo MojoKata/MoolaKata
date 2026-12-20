@@ -14,6 +14,10 @@ from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("watchlist")]
 
+# The Watchlist's rows, on the grid (#932).
+ROWS = ".grid-item > .grid-row:not(.loading)"
+AMT = "[role=gridcell] .amt"
+
 NOW = dt.datetime.now(dt.UTC).replace(microsecond=0)
 
 
@@ -67,7 +71,7 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     )
     page.fill("#f-symbol", "aapl")
     add.click()
-    expect(page.locator("tbody tr td b")).to_have_text(["AAPL"])
+    expect(page.locator(f"{ROWS} b")).to_have_text(["AAPL"])
     expect(page.locator("#f-symbol")).to_have_value("")
     expect(page.locator("#f-symbol-err")).to_have_count(0)
     page.fill("#f-symbol", "AAPL")
@@ -77,7 +81,7 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     page.fill("#f-symbol", "aapl")
     page.get_by_role("switch", name="Coin").click()
     add.click()
-    expect(page.locator("tbody tr td b")).to_have_text(["AAPL", "AAPL"])
+    expect(page.locator(f"{ROWS} b")).to_have_text(["AAPL", "AAPL"])
     expect(page.get_by_role("switch", name="Coin")).to_have_attribute("aria-checked", "false")
     classes = [x["instrumentClass"] for x in h.c.get("/ui/api/watchlist").json()["items"]]
     assert classes == ["equity", "crypto"]
@@ -87,10 +91,10 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
         "Remove AAPL from Your Watchlist?"
     )
     page.get_by_role("button", name="No", exact=True).click()
-    expect(page.locator("tbody tr")).to_have_count(2)
+    expect(page.locator(ROWS)).to_have_count(2)
     page.get_by_role("button", name="Remove AAPL").first.click()
     page.get_by_role("button", name="Yes", exact=True).click()
-    expect(page.locator("tbody tr")).to_have_count(1)
+    expect(page.locator(ROWS)).to_have_count(1)
     assert [x["instrumentClass"] for x in h.c.get("/ui/api/watchlist").json()["items"]] == [
         "crypto"
     ]
@@ -127,9 +131,9 @@ def test_each_rows_price_says_where_it_came_from_and_when(browser, household):
     ]  # fmt: skip
     page, problems = shown(browser, household, view(items))
     expect(page.locator(".toolbar .small.dim").last).to_have_text("Quotes every 2h")
-    rows = page.locator("tbody tr")
+    rows = page.locator(ROWS)
     expect(rows).to_have_count(5)
-    source = rows.locator("td:nth-child(7)")
+    source = rows.locator("[role=gridcell]:nth-child(7)")
     time = page.evaluate(
         "(iso) => new Intl.DateTimeFormat('en-US', {timeZone: 'UTC', timeStyle: 'short'})"
         ".format(new Date(iso))",
@@ -147,10 +151,10 @@ def test_each_rows_price_says_where_it_came_from_and_when(browser, household):
     )
     expect(source.nth(3)).to_have_text("—")
     expect(rows.nth(4)).to_contain_text("No price source knows VTIX")
-    expect(rows.locator("td.amt")).to_have_text(["$201.30", "$67,250.00", "$148.20", "—", "—"])
-    expect(rows.nth(0).locator("td:nth-child(4)")).to_have_text("+0.8%")
-    expect(rows.nth(1).locator("td:nth-child(4)")).to_have_text("−1.9%")
-    expect(rows.nth(2).locator("td:nth-child(5)")).to_have_text("—")
+    expect(rows.locator(AMT)).to_have_text(["$201.30", "$67,250.00", "$148.20", "—", "—"])
+    expect(rows.nth(0).locator("[role=gridcell]:nth-child(4)")).to_have_text("+0.8%")
+    expect(rows.nth(1).locator("[role=gridcell]:nth-child(4)")).to_have_text("−1.9%")
+    expect(rows.nth(2).locator("[role=gridcell]:nth-child(5)")).to_have_text("—")
     expect(rows.nth(0).locator("svg.spark polyline")).to_have_attribute("stroke", "var(--ok)")
     expect(rows.nth(1).locator("svg.spark polyline")).to_have_attribute("stroke", "var(--deny)")
     expect(rows.nth(0).locator("svg.spark")).to_have_attribute(
@@ -160,8 +164,8 @@ def test_each_rows_price_says_where_it_came_from_and_when(browser, household):
     page.evaluate("localStorage.setItem('mk-privacy', 'true')")
     try:
         page.goto(household.base + "/ui/watchlist")
-        wait(page, "tbody td.amt", problems)
-        assert "blur" in rows.locator("td.amt").first.evaluate("e => getComputedStyle(e).filter")
+        wait(page, f"{ROWS} .amt", problems)
+        assert "blur" in rows.locator(AMT).first.evaluate("e => getComputedStyle(e).filter")
     finally:
         page.evaluate("localStorage.setItem('mk-privacy', 'false')")
     assert problems == []
@@ -181,7 +185,7 @@ def test_a_watchlist_that_fails_to_load_says_so(browser, household):
     page.route("**/ui/api/watchlist*", lambda route: route.fulfill(status=500, json={}))
     page.goto(household.base + "/ui/watchlist")
     wait(page, ".content .notice, .content [role=alert]", [])
-    expect(page.locator("tbody tr")).to_have_count(0)
+    expect(page.locator(ROWS)).to_have_count(0)
     assert all(p.startswith("500 for") for p in problems)
     page.close()
 
@@ -212,12 +216,12 @@ def test_removing_an_entry_already_gone_says_why_and_keeps_the_page(browser, emp
     """Removed on another page first: the save's refusal shows as a toast."""
     h = emptied
     entry = saved(create(h.c, "Watch", symbol="MSFT"))
-    page, problems = signed_in(browser, h, "/ui/watchlist", "tbody tr")
+    page, problems = signed_in(browser, h, "/ui/watchlist", ROWS)
     assert remove(h.c, "Watch", entry).status_code == 200
     page.get_by_role("button", name="Remove MSFT").click()
     page.get_by_role("button", name="Yes", exact=True).click()
     wait(page, SAVED_TOAST, problems)
     expect(page.locator(SAVED_TOAST).last).not_to_be_empty()
-    expect(page.locator("tbody tr")).to_have_count(1)  # as the page read it
+    expect(page.locator(ROWS)).to_have_count(1)  # as the page read it
     assert problems and all(" for " in p for p in problems)
     page.close()
