@@ -17,6 +17,7 @@ import { errAt, Field, FormError, Input, Select, Switch, TypedInput } from '../k
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { StatePill } from '../kit/state.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 const LATE = 'The import is taking too long; it carries on, and its result shows later.';
 
@@ -207,13 +208,19 @@ export function ImportDialog({ close, accounts, accountId }) {
                     : 'were'} left out: notes, not rows.</p>
               `
               : null}
-            <div class="table-wrap"><table class="t"><caption class="sr-only">The file's first rows</caption>
-              <thead><tr>${mapping.headers.map((/** @type {string} */ h) =>
-                html`<th>${h}</th>`
-              )}</tr></thead>
-              <tbody>${mapping.sample.slice(0, 5).map((/** @type {string[]} */ r) =>
-                html`<tr>${r.map((c) => html`<td class="small">${c}</td>`)}</tr>`
-              )}</tbody></table></div>
+            <${ListGrid} label="The file's first rows" name="import-sample" height="auto"
+              rows=${mapping.sample.slice(0, 5).map((
+                /** @type {string[]} */ r,
+                /** @type {number} */ i,
+              ) => ({ i, r }))}
+              rowKey=${(/** @type {any} */ x) => String(x.i)}
+              columns=${mapping.headers.map((/** @type {string} */ h, /** @type {number} */ i) => ({
+                // By place: a file's headers may repeat or be blank (S1.3.2).
+                id: `c${i}`,
+                header: h || `Column ${i + 1}`,
+                width: 140,
+                cell: (/** @type {any} */ x) => html`<span class="small">${x.r[i] ?? ''}</span>`,
+              }))} />
             <${FormError} error=${error} shown=${COLUMNS.map(([k]) => 'mapping.' + k).concat([
               'mapping.dateFormat',
             ])} />
@@ -636,6 +643,80 @@ function StatementReview({ review, setReview, close, done, part = null }) {
 }
 
 /**
+ * A brokerage statement's positions against what MoolaKata holds (S1.3.3.8), on the grid
+ * (S12.20): each holding's quantity on the statement and here, its market value, and whether
+ * they match.
+ */
+const POSITION_COLUMNS = [
+  {
+    id: 'holding',
+    header: 'Holding',
+    grow: true,
+    value: (/** @type {any} */ p) => symbol(p.symbol) || p.label,
+    filter: { kind: 'text', value: (/** @type {any} */ p) => symbol(p.symbol) || p.label },
+    cell: (/** @type {any} */ p) =>
+      html`<b>${symbol(p.symbol) || p.label}</b>${
+        p.symbol
+          ? html`
+            <span class="small dim">${p.label}</span>
+          `
+          : null
+      }`,
+  },
+  {
+    id: 'statement',
+    header: 'Statement',
+    width: 120,
+    num: true,
+    value: (/** @type {any} */ p) => asNumber(p.quantity),
+    cell: (/** @type {any} */ p) => p.quantity ?? '—',
+  },
+  {
+    id: 'held',
+    header: 'MoolaKata',
+    width: 120,
+    num: true,
+    value: (/** @type {any} */ p) => asNumber(p.held),
+    cell: (/** @type {any} */ p) => p.held ?? html`<span class="dim">not held</span>`,
+  },
+  {
+    id: 'value',
+    header: 'Market Value',
+    width: 140,
+    num: true,
+    value: (/** @type {any} */ p) => asNumber(p.marketValue),
+    cell: (/** @type {any} */ p) => (p.marketValue ? html`<${Amt} v=${p.marketValue} />` : '—'),
+  },
+  {
+    id: 'check',
+    header: 'Check',
+    width: 140,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ p) => checkOf(p),
+      choices: () =>
+        ['checked', 'not matched', 'matches', 'short', 'over'].map((v) => ({ value: v, label: v })),
+    },
+    cell: (/** @type {any} */ p) =>
+      p.difference == null
+        ? html`<span class="pill">${checkOf(p)}</span>`
+        : Dec.of(p.difference).isZero()
+        ? html`<span class="pill"><${Icon} name="check" /> matches</span>`
+        : html`<span class="pill warn">${Dec.of(p.difference).abs()} ${checkOf(p)}</span>`,
+  },
+];
+
+/** A position's check against what is held, in words. @param {any} p */
+const checkOf = (p) =>
+  p.difference == null
+    ? (p.instrumentId || p.cash ? 'checked' : 'not matched')
+    : Dec.of(p.difference).isZero()
+    ? 'matches'
+    : Dec.of(p.difference).sign() > 0
+    ? 'short'
+    : 'over';
+
+/**
  * A brokerage or plan statement (S1.3.3.8): its summary, whose ending value becomes a value
  * anchor; its positions checked against what is held; and its cash lines, checked against the
  * summary and kept as transactions. Trades aren't read: each opens the trade dialog filled in.
@@ -746,39 +827,15 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
       <h4 style=${{ margin: '12px 0 8px' }} data-help="positions">Positions on ${date(
         review.periodEnd,
       )}</h4>
-      <div class="table-wrap"><table class="t">
-        <thead><tr><th>Holding</th><th class="num">Statement</th><th class="num">MoolaKata</th><th
-          class="num">Market Value</th><th></th></tr></thead>
-        <tbody>${review.positions.map((/** @type {any} */ p) =>
-          html`
-            <tr>
-              <td><b>${symbol(p.symbol) || p.label}</b>${p.symbol
-                ? html`<div class="small dim">${p.label}</div>`
-                : null}</td>
-              <td class="num">${p.quantity ?? '—'}</td>
-              <td class="num">${p.held ??
-                html`<span class="dim">not held</span>`}</td>
-              <td class="num">${p.marketValue ? html`<${Amt} v=${p.marketValue} />` : '—'}</td>
-              <td>${p.difference == null
-                ? html`<span class="pill">${
-                  p.instrumentId || p.cash ? 'checked' : 'not matched'
-                }</span>`
-                : Dec.of(p.difference).isZero()
-                ? html`<span class="pill"><${Icon} name="check" /> matches</span>`
-                : html`<span class="pill warn">${Dec.of(p.difference).abs()} ${
-                  Dec.of(p.difference).sign() > 0 ? 'short' : 'over'
-                }</span>`}</td>
-            </tr>${p.hint
-              ? html`
-                <tr>
-                  <td colspan="5" class="small"><${Icon} name="alert" /> ${symbol(p.symbol) ||
-                    p.label}: ${p.hint}.</td>
-                </tr>
-              `
-              : null}
-          `
-        )}</tbody>
-      </table></div>
+      <${ListGrid} label="Positions on the statement" name="import-positions" height="auto"
+        rows=${review.positions} columns=${POSITION_COLUMNS}
+        rowKey=${(/** @type {any} */ p) => p.symbol || p.label} />
+      ${review.positions.filter((/** @type {any} */ p) => p.hint).map((/** @type {any} */ p) =>
+        html`
+          <div class="list-item small"><${Icon} name="alert" /> ${symbol(p.symbol) ||
+            p.label}: ${p.hint}.</div>
+        `
+      )}
       <h4 style=${{ margin: '12px 0 8px' }} data-help="cash-activity">Cash Activity</h4>
       <div class="table-wrap"><table class="t">
         <thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th

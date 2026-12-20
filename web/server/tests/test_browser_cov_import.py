@@ -8,7 +8,17 @@ name an institution of their own, so what is learned of one stays theirs."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, choose, made, signed_in, value_of, wait
+from browser import (
+    SAVED_TOAST,
+    choose,
+    grid_headers,
+    grid_named,
+    grid_rows,
+    made,
+    signed_in,
+    value_of,
+    wait,
+)
 from corpus import HERE, entry
 from edits import make
 from playwright.sync_api import expect
@@ -91,9 +101,9 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Which Columns Are Which?")
     dialog = page.locator(".dialog")
-    assert dialog.locator("thead th").all_inner_texts()[:3] == [
-        "Transaction Date", "Post Date", "Description"]  # fmt: skip
-    assert dialog.locator("tbody tr").count() == 5
+    sample = grid_named(dialog, "The file's first rows")
+    expect(grid_rows(sample)).to_have_count(5)
+    assert grid_headers(sample)[:3] == ["Transaction Date", "Post Date", "Description"]
     assert dialog.locator("#f-map-symbol").count() == 0, "a card's file holds no trades"
     assert "below the rows was left out: notes, not rows." in dialog.inner_text()
     choose(dialog.locator("#f-map-memo"), None, "Memo")
@@ -386,7 +396,9 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
     )
     figures = dialog.locator(".kv").first.locator(".k").all_inner_texts()
     assert figures[0] == "Starting value" and "Ending value" in figures
-    vti = dialog.locator("tbody tr", has_text="VANGUARD TOTAL STOCK MARKET ETF").first
+    vti = grid_rows(grid_named(dialog, "Positions on the statement")).filter(
+        has_text="VANGUARD TOTAL STOCK MARKET ETF"
+    )
     assert vti.locator(".pill").inner_text() == "22.0000 short", "none held yet"
     dialog.get_by_role("link", name="enter it as a trade").first.click()
     trade = page.locator(".dialog").nth(1)
@@ -463,9 +475,13 @@ def test_a_brokerage_statements_positions_are_checked_against_what_is_held(brows
     brokerage_statement(page, problems)
     dialog = page.locator(".dialog")
     assert "The ending value becomes a balance anchor on Sep 30, 2026." in dialog.inner_text()
-    vti = dialog.locator("tbody tr", has_text="VANGUARD TOTAL STOCK MARKET ETF").first
+    vti = grid_rows(grid_named(dialog, "Positions on the statement")).filter(
+        has_text="VANGUARD TOTAL STOCK MARKET ETF"
+    )
     assert vti.locator(".pill").inner_text() == "matches"
-    schd = dialog.locator("tbody tr", has_text="SCHWAB US DIVIDEND EQUITY ETF").first
+    schd = grid_rows(grid_named(dialog, "Positions on the statement")).filter(
+        has_text="SCHWAB US DIVIDEND EQUITY ETF"
+    )
     assert schd.locator(".pill").inner_text() == "1.0000 over"
     assert dialog.locator("footer button.primary").inner_text() == "Save the Anchor and Check"
     interest = dialog.locator(
