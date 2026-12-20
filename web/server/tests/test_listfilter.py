@@ -4,7 +4,9 @@ documents refused."""
 
 import datetime as dt
 import json
+from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import (
@@ -23,7 +25,7 @@ from sqlalchemy import (
 
 from moolakata.errors import Problem
 from moolakata.store.sortings import textfold
-from moolakata.ui.listfilter import Field, period_range, text_holds, where
+from moolakata.ui.listfilter import Field, period_range, predicate, text_holds, where
 
 # The kit's cases, found from wherever these tests run (a mutation run copies them elsewhere).
 SHARED = next(
@@ -248,3 +250,31 @@ def test_text_worked_out_in_python_holds_as_sql_does(case):
     exact = case["query"]["v"].get("$exactCase", False)
     assert text_holds(op, q, exact, case["value"]) == case["expect"], case["why"]
     assert text_holds(op, q, exact, None) is False
+
+
+def _as_held(kind: str, value):
+    """A case's value as a row worked out in Python holds it."""
+    if value is None or isinstance(value, (list, bool)):
+        return value
+    if kind == "date":
+        return dt.date.fromisoformat(value)
+    if kind in ("number", "amount"):
+        return Decimal(str(value))
+    return value
+
+
+@pytest.mark.parametrize("case", CASES, ids=[f"{c['kind']}: {c['why']}" for c in CASES])
+def test_a_case_holds_in_python_as_in_sql(case):
+    """S13.8.5.3: rows worked out in Python (receipts) are filtered by the same rules."""
+    field = Field(case["kind"], get=lambda r: r)
+    test = predicate(json.dumps(case["query"]), {"v": field}, dt.date.fromisoformat(case["today"]))
+    assert test(_as_held(case["kind"], case["value"])) == case["expect"], case["why"]
+
+
+def test_a_moment_in_python_is_its_day_in_the_time_zone():
+    chicago = ZoneInfo("America/Chicago")
+    f = {"at": Field("date", get=lambda r: r, zone=chicago)}
+    late = dt.datetime(2026, 10, 11, 3, 0, tzinfo=dt.UTC)
+    on = predicate('{"at": "2026-10-10"}', f, dt.date(2026, 10, 12))
+    assert on(late) and not on(dt.datetime(2026, 10, 12, 3, 0, tzinfo=dt.UTC))
+    assert predicate(None, f, dt.date(2026, 10, 12)) is None
