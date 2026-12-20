@@ -1222,7 +1222,9 @@ def test_a_row_put_in_order_stays_at_the_lists_ends_and_a_drag_past_the_last_end
     expect(report(page, "order")).to_have_text("nothing yet")
     # The list scrolled to its foot, a row let go below the last one goes last.
     # Hovered first: Playwright waits for the handle to stop moving as the list scrolls.
-    # The grid at the window's top, so the point below it is inside the window too.
+    # The grid at the window's top, so the point below it is inside the window too: the page
+    # given room below it first, or a page ending soon after the grid can't scroll that far.
+    page.evaluate("document.body.style.paddingBottom = '1400px'")
     grid(page, "order").evaluate("g => g.scrollIntoView({ block: 'start' })")
     handle = cell(page, "order", 9, 0).locator(".grid-handle")
     handle.hover()
