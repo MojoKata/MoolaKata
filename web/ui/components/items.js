@@ -23,7 +23,7 @@ import { READ_ONLY, Record, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
-import { asNumber, ListGrid } from './listgrid.js';
+import { asNumber, editTool, ListGrid } from './listgrid.js';
 
 export const METALS = /** @type {[string, string][]} */ ([
   ['gold', 'Gold'],
@@ -169,15 +169,7 @@ const itemColumns = (metals, read, open) => [
     width: 48,
     cell: () => '',
     tools: (/** @type {any} */ i) => {
-      if (i.foot) return [];
-      const said = `${read ? 'View' : 'Edit'} ${i.name}`;
-      return [{
-        glyph: read ? 'eye' : 'pencil',
-        cls: 'row-tool',
-        tip: said,
-        label: said,
-        onClick: () => open(i.id),
-      }];
+      return i.foot ? [] : [editTool(i.name, read, () => open(i.id))];
     },
   },
 ];

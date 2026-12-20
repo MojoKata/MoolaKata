@@ -14,6 +14,7 @@ from browser import (
     GRID_ROWS,
     choices,
     choose,
+    every_row,
     expect_choice,
     made,
     months_back,
@@ -37,34 +38,6 @@ PLAN = '[role=grid][aria-label="The schedule with your plan"]'
 PLAN_ROWS = f"{PLAN} {GRID_ROWS}"
 SCHEDULE = '[role=grid][aria-label="Amortization schedule"]'
 SCHEDULE_ROWS = f"{SCHEDULE} {GRID_ROWS}"
-
-# Each row of a flowing grid, its cells' words: the page's scrolling part is scrolled through
-# it, since the grid draws only the rows in view, and the rows met are kept by their place.
-EVERY_ROW = """async (grid) => {
-  let page = grid.parentElement;
-  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
-  page = page || document.scrollingElement;
-  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const met = new Map();
-  const read = () => {
-    for (const row of grid.querySelectorAll('.grid-item > .grid-row:not(.loading)')) {
-      met.set(+row.getAttribute('aria-rowindex'),
-        [...row.querySelectorAll('[role=gridcell]')].map((c) => c.innerText));
-    }
-  };
-  page.scrollTop = 0;
-  await frame();
-  read();
-  for (let last = -1; page.scrollTop !== last;) {
-    last = page.scrollTop;
-    page.scrollTop += Math.max(100, page.clientHeight / 2);
-    await frame();
-    read();
-  }
-  page.scrollTop = 0;
-  await frame();
-  return [...met.entries()].sort((a, b) => a[0] - b[0]).map(([, cells]) => cells);
-}"""
 
 
 def money(v, cents: bool = True) -> str:
@@ -190,11 +163,6 @@ def value(page, selector: str) -> Decimal:
 def iso(shown: str) -> str:
     """A date as its field shows it (`Nov 13, 2026`, S12.18.10), as the API holds it."""
     return dt.datetime.strptime(shown, "%b %d, %Y").date().isoformat()
-
-
-def every_row(page, grid: str) -> list[list[str]]:
-    """Each row of the grid, its cells' words, the rows out of view too."""
-    return page.locator(grid).evaluate(EVERY_ROW)
 
 
 def extras(page) -> list[tuple[str, str]]:

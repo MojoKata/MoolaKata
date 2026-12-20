@@ -22,7 +22,7 @@ import { Action, Attention, StatePill } from '../kit/state.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
-import { asNumber, ListGrid } from '../components/listgrid.js';
+import { asNumber, choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 
 /** What a grant's pill and a missing acknowledgement's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';
@@ -285,28 +285,6 @@ function Donations({ year, shown, reload }) {
     </div>
   `;
 }
-
-/**
- * A row's ✎, or its 👁 where it is only read, as the grid's tool (S12.20.15); shown off with
- * its reason where it can't be pressed.
- * @param {string} name @param {boolean} read @param {() => void} onClick @param {string | null} [why]
- */
-const editTool = (name, read, onClick, why = null) => {
-  const said = `${read ? 'View' : 'Edit'} ${name}`;
-  return {
-    glyph: read ? 'eye' : 'pencil',
-    cls: 'row-tool',
-    tip: said,
-    label: said,
-    disabled: !!why,
-    why: why ?? undefined,
-    onClick,
-  };
-};
-
-/** The rows' own values of a column, as its filter's choices. @param {any[]} rows @param {(r: any) => any} of */
-const choicesOf = (rows, of) =>
-  [...new Set(rows.flatMap((r) => of(r) ?? []))].sort().map((v) => ({ value: v, label: v }));
 
 /**
  * A donation as deducted: a grant's isn't, its money deducted going into the fund (S7.9.4).

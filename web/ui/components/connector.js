@@ -18,7 +18,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { DraftForm } from './draft-form.js';
 import { useSettingsDraft } from './settings-draft.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
-import { ListGrid } from './listgrid.js';
+import { choicesOf, ListGrid } from './listgrid.js';
 
 export const DRIVERS = /** @type {Record<string, string>} */ ({
   folder: 'Folder',
@@ -198,9 +198,6 @@ export function ConnectorSection() {
   `;
 }
 
-/** A column's choices, from the rows' own values. @param {string[]} values */
-const choicesOf = (values) => [...new Set(values)].sort().map((x) => ({ value: x, label: x }));
-
 /**
  * Every Connection (S16.18, S18.5), on the grid (S12.20, #932): its driver, owner, accounts,
  * host and state, never its credentials.
@@ -229,7 +226,7 @@ const connectionColumns = (rows) => [
     filter: {
       kind: 'choice',
       value: (/** @type {any} */ c) => c.ownerName,
-      choices: () => choicesOf(rows.map((c) => c.ownerName)),
+      choices: () => choicesOf(rows, (c) => c.ownerName),
     },
     cell: (/** @type {any} */ c) => c.ownerName,
   },
@@ -269,11 +266,7 @@ const connectionColumns = (rows) => [
       kind: 'choice',
       value: (/** @type {any} */ c) => c.state,
       // Each state by its pill's word.
-      choices: () =>
-        [...new Set(rows.map((c) => c.state))].sort().map((x) => ({
-          value: x,
-          label: STATE[x]?.[0] || x,
-        })),
+      choices: () => choicesOf(rows, (c) => c.state, (x) => STATE[x]?.[0] || x),
     },
     cell: (/** @type {any} */ c) =>
       html`<div>${connectionState(c)}${

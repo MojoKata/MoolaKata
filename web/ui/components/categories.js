@@ -28,7 +28,7 @@ import {
   usesWords,
 } from '../app/categories.js';
 import { Action, Attention } from '../kit/state.js';
-import { ListGrid } from './listgrid.js';
+import { choicesOf, ListGrid } from './listgrid.js';
 
 export { categoryOptions, defaultMapping, mergeTargets, NEW };
 
@@ -436,7 +436,7 @@ const categoryColumns = (rows) => [
     filter: {
       kind: 'choice',
       value: addedBy,
-      choices: () => [...new Set(rows.map(addedBy))].sort().map((x) => ({ value: x, label: x })),
+      choices: () => choicesOf(rows, addedBy),
     },
     cell: (/** @type {any} */ c) => html`<span class="small dim">${addedBy(c)}</span>`,
   },

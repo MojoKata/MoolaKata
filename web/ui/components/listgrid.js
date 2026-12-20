@@ -15,6 +15,33 @@ export const asNumber = (v) =>
     : Number(v);
 
 /**
+ * A column's filter choices: the values its rows hold (one or several a row), each once and in
+ * order, none for a blank; `label` words one where its value isn't its words.
+ * @param {any[]} rows @param {(r: any) => any} of @param {(v: string) => string} [label]
+ */
+export const choicesOf = (rows, of, label = (v) => v) =>
+  [...new Set(rows.flatMap((r) => [of(r)].flat()).filter((v) => v != null && v !== '').map(String))]
+    .sort().map((v) => ({ value: v, label: label(v) }));
+
+/**
+ * A row's ✎, or 👁 to someone who only reads it (S12.19.5); off with its reason (`why`).
+ * @param {string} name what it opens @param {boolean} read @param {() => void} onClick
+ * @param {string | null} [why]
+ */
+export const editTool = (name, read, onClick, why = null) => {
+  const said = `${read ? 'View' : 'Edit'} ${name}`;
+  return {
+    glyph: read ? 'eye' : 'pencil',
+    cls: 'row-tool',
+    tip: said,
+    label: said,
+    disabled: !!why,
+    why: why ?? undefined,
+    onClick,
+  };
+};
+
+/**
  * @template R
  * @param {{ label: string, name: string, columns: any[], rows: R[], rowKey: (r: R) => string,
  *   empty?: any, sort?: { id: string, desc: boolean }[], body?: (r: R) => any,

@@ -35,7 +35,7 @@ import { spreadByBalance } from '../app/reserves.js';
 import { Amt, said } from '../kit/amount.js';
 import { CategoriesTab, CategoryField } from '../components/categories.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
-import { asNumber, ListGrid } from '../components/listgrid.js';
+import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
@@ -1413,11 +1413,7 @@ const awaitingColumns = (rows, pair) => [
     filter: {
       kind: 'choice',
       value: (/** @type {any} */ r) => r.category ?? null,
-      choices: () =>
-        [...new Set(rows.map((r) => r.category).filter(Boolean))].sort().map((x) => ({
-          value: x,
-          label: x,
-        })),
+      choices: () => choicesOf(rows, (r) => r.category),
     },
     cell: (/** @type {any} */ r) => r.category || '—',
   },

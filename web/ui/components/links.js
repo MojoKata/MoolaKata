@@ -20,7 +20,7 @@ import { toast } from '../kit/toast.js';
 import { DraftForm } from './draft-form.js';
 import { saveSetting, useSettingsDraft } from './settings-draft.js';
 import { Empty, StatePill } from '../kit/state.js';
-import { ListGrid } from './listgrid.js';
+import { choicesOf, ListGrid } from './listgrid.js';
 
 const KIND = /** @type {Record<string, string>} */ ({
   account: 'An account',
@@ -123,8 +123,7 @@ const linkColumns = (rows, fmt, act, pause) => [
     filter: {
       kind: 'choice',
       value: (/** @type {any} */ l) => l.state,
-      choices: () =>
-        [...new Set(rows.map((l) => l.state))].sort().map((x) => ({ value: x, label: x })),
+      choices: () => choicesOf(rows, (l) => l.state),
     },
     cell: (/** @type {any} */ l) =>
       html`<div>${linkState(l, fmt)}${

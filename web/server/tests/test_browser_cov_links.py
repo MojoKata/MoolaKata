@@ -223,8 +223,10 @@ def test_the_link_address_and_how_long_a_copy_stays_unlocked_are_saved(page):
     page.on("request", lambda r: r.url.endswith("/ui/api/save") and saves.append(r.url))
     release = page.locator("#f-link-release")
     release.fill("30m")
-    release.press("Enter")
-    release.press("Tab")
+    # Waited on by its own save: the address's Saved may still be showing.
+    with page.expect_response(lambda r: r.url.endswith("/ui/api/save")):
+        release.press("Enter")
+        release.press("Tab")
     toast(page, "Saved")
     expect(page.locator(".toast", has_text="Saved")).to_have_count(1)
     assert len(saves) == 1

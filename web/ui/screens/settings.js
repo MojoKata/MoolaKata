@@ -40,7 +40,7 @@ import { FIELDS } from '../api/fields.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
-import { asNumber, ListGrid } from '../components/listgrid.js';
+import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 
 /** A year, by which the recovery phrase's check is due again (S15.6). */
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
@@ -513,9 +513,6 @@ function Prices() {
   </div>`;
 }
 
-/** A column's choices, from the rows' own values. @param {string[]} values */
-const choicesOf = (values) => [...new Set(values)].sort().map((x) => ({ value: x, label: x }));
-
 /**
  * The price sources' columns (S4.2.3, S16.6), on the grid (S12.20, #932): never sorted, since
  * their order is the preference for each class. The Enabled switch and Remove save at once
@@ -543,7 +540,7 @@ const sourceColumns = (rows, fmt, change, remove, reload) => [
     filter: {
       kind: 'tags',
       value: (/** @type {any} */ src) => src.classes,
-      choices: () => choicesOf(rows.flatMap((src) => src.classes)),
+      choices: () => choicesOf(rows, (src) => src.classes),
     },
     cell: (/** @type {any} */ src) =>
       html`<span class="small dim">${src.classes.join(', ')}</span>`,
@@ -624,7 +621,7 @@ const unknownColumns = (rows, fmt) => [
     filter: {
       kind: 'choice',
       value: (/** @type {any} */ u) => u.instrumentClass,
-      choices: () => choicesOf(rows.map((u) => u.instrumentClass)),
+      choices: () => choicesOf(rows, (u) => u.instrumentClass),
     },
     cell: (/** @type {any} */ u) => html`<span class="small dim">${u.instrumentClass}</span>`,
   },

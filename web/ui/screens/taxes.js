@@ -32,7 +32,7 @@ import {
   useDraft,
 } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
-import { ListGrid } from '../components/listgrid.js';
+import { editTool, ListGrid } from '../components/listgrid.js';
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -663,15 +663,7 @@ const documentColumns = (b, add, open) => [
     cell: () => '',
     tools: (/** @type {any} */ x) => {
       if (!x.doc || !opensDoc(b, x.doc)) return [];
-      const read = !b.access.writable;
-      const label = `${read ? 'View' : 'Edit'} ${x.form}`;
-      return [{
-        glyph: read ? 'eye' : 'pencil',
-        cls: 'row-tool',
-        tip: label,
-        label,
-        onClick: () => open(x.doc),
-      }];
+      return [editTool(x.form, !b.access.writable, () => open(x.doc))];
     },
   },
 ];

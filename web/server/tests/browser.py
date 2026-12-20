@@ -886,3 +886,37 @@ def grid_rows(where):
 def grid_cell(row, n: int):
     """A row's nth cell, counted from 0."""
     return row.locator("[role=gridcell]").nth(n)
+
+
+# Reads a grid whole: its scrolling parent scrolled through, each row's cells read as drawn.
+_EVERY_ROW = """async (grid) => {
+  let page = grid.parentElement;
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  page = page || document.scrollingElement;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const met = new Map();
+  const read = () => {
+    for (const row of grid.querySelectorAll('.grid-item > .grid-row:not(.loading)')) {
+      met.set(+row.getAttribute('aria-rowindex'),
+        [...row.querySelectorAll('[role=gridcell]')].map((c) => c.innerText));
+    }
+  };
+  page.scrollTop = 0;
+  await frame();
+  read();
+  for (let last = -1; page.scrollTop !== last;) {
+    last = page.scrollTop;
+    page.scrollTop += Math.max(100, page.clientHeight / 2);
+    await frame();
+    read();
+  }
+  page.scrollTop = 0;
+  await frame();
+  return [...met.entries()].sort((a, b) => a[0] - b[0]).map(([, cells]) => cells);
+}"""
+
+
+def every_row(page, grid: str) -> list[list[str]]:
+    """Each row of the grid, its cells' words, the rows out of view too (a grid draws only
+    those in view, S12.20.16)."""
+    return page.locator(grid).evaluate(_EVERY_ROW)

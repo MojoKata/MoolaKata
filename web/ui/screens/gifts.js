@@ -18,7 +18,7 @@ import { Icon } from '../kit/icon.js';
 import { num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
-import { asNumber, ListGrid } from '../components/listgrid.js';
+import { asNumber, editTool, ListGrid } from '../components/listgrid.js';
 import {
   GiftDialog,
   giverNames,
@@ -73,15 +73,6 @@ function GiftTabs({ tab }) {
     </${PageBody}>
   `;
 }
-
-/**
- * A row's ✎, or its 👁 where it is only read, as the grid's tool (S12.20.15).
- * @param {string} name @param {boolean} read @param {() => void} onClick
- */
-const editTool = (name, read, onClick) => {
-  const said = `${read ? 'View' : 'Edit'} ${name}`;
-  return { glyph: read ? 'eye' : 'pencil', cls: 'row-tool', tip: said, label: said, onClick };
-};
 
 /** A gift's status as a filter's choices and its place in their order (S7.8.2). */
 const STATUS_CHOICES = () => STATUS.map(([value, label]) => ({ value, label }));

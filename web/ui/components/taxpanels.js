@@ -13,7 +13,7 @@ import { Icon } from '../kit/icon.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
-import { asNumber, ListGrid } from './listgrid.js';
+import { asNumber, choicesOf, ListGrid } from './listgrid.js';
 
 export const PANEL_TABS = /** @type {[string, string][]} */ ([
   ['gains', 'Capital Gains (8949)'],
@@ -171,10 +171,6 @@ function byPlace(list) {
   const at = new Map(list.map((r, i) => [r, String(i)]));
   return (/** @type {any} */ r) => at.get(r) ?? '';
 }
-
-/** The rows' own values of a column, as its filter's choices. @param {any[]} rows @param {(r: any) => any} of */
-const choicesOf = (rows, of) =>
-  [...new Set(rows.map(of).filter(Boolean))].sort().map((v) => ({ value: v, label: v }));
 
 /**
  * Form 8949's rows (S8.1), on the grid (S12.20, #932): each sale's box, what was sold, when

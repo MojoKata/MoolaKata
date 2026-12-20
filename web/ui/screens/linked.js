@@ -27,7 +27,7 @@ import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
-import { asNumber, ListGrid } from '../components/listgrid.js';
+import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
 
 const HUES = /** @type {Record<string, string>} */ ({
@@ -394,10 +394,6 @@ const KIND = /** @type {Record<string, string>} */ ({
 
 // The lists a linked household shares, each on the grid (S12.20, #932), read only (S12.10).
 
-/** The choices of a column, from the rows' own values. @param {any[]} rows @param {(r: any) => any} of */
-const choicesOf = (rows, of) => () =>
-  [...new Set(rows.map(of).filter(Boolean))].sort().map((x) => ({ value: x, label: x }));
-
 /**
  * An amount column, sorted and filtered by its figure; none drawn as "—".
  * @param {string} id @param {string} header @param {(r: any) => any} of
@@ -456,7 +452,7 @@ const accountColumns = (base, rows) => [
     filter: {
       kind: 'choice',
       value: (/** @type {any} */ r) => r.ownerName,
-      choices: choicesOf(rows, (r) => r.ownerName),
+      choices: () => choicesOf(rows, (r) => r.ownerName),
     },
     cell: (/** @type {any} */ r) => html`<span class="small dim">${r.ownerName}</span>`,
   },
@@ -555,7 +551,7 @@ const recurringColumns = (rows) => [
     filter: {
       kind: 'choice',
       value: (/** @type {any} */ r) => r.every,
-      choices: choicesOf(rows, (r) => r.every),
+      choices: () => choicesOf(rows, (r) => r.every),
     },
     cell: (/** @type {any} */ r) => r.every,
   },
