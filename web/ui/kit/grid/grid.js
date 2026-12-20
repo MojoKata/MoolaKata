@@ -863,6 +863,18 @@ export function Grid(p) {
       go(to);
       return;
     }
+    // A switch in a cell, the one field live at rest (S12.20.13), turns with Space; one the
+    // focus is on turns by its own.
+    if (e.key === ' ' && !head && isData(at.row) && !t.closest('[role=switch]')) {
+      const sw = root.current?.querySelector(
+        `[data-at="${uid}:${at.row}:${at.col}"] [role=switch]`,
+      );
+      if (sw instanceof HTMLElement) {
+        handled();
+        if (!e.repeat) sw.click();
+        return;
+      }
+    }
     if (e.key === ' ' && ticks && (head || isData(at.row))) {
       handled();
       if (head) p.onSelect?.(tickAll(selection, source.count));

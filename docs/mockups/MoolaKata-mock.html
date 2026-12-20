@@ -3712,8 +3712,17 @@ DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `
 DIALOGS.loanPayment = () => ({ title: 'Record a Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
   <div class="row">${field('Principal', inp('1,059.52'))}${field('Interest', inp('1,351.25'))}</div><div class="row">${field('Escrow', inp('466.20'))}${field('PMI', inp('0.00'))}</div>`, ok: 'Record' });
 DIALOGS.typeBalance = () => ({ title: 'Type Today’s Balance', body: `<div class="row">${field('Balance', inp('', '', 'money'))}${field('As of', inp('2026-10-12', '', 'date'))}</div>`, ok: 'Check' });
+// The transactions to tick off against a statement (S1.11.6): Cleared is the row's switch, the
+// one field live in a grid cell (S12.20.13).
+const TICKS = [['2026-09-29', 'Acme Corp Payroll', 4820, true], ['2026-09-27', 'Kroger #412', -142.18, true], ['2026-09-25', 'Duke Energy', -188.4, false], ['2026-09-12', 'Kroger #412', -42.18, false]];
+const TICK_COLS = [
+  { id: 'cleared', h: 'Cleared', kind: 'choice', choices: () => ['Yes', 'No'], fv: (x) => (x.r[3] ? 'Yes' : 'No'), v: (x) => (x.r[3] ? 1 : 0), cell: (x) => sw(x.r[3]).replace('<button', `<button aria-label="Cleared: ${esc(x.r[1])}"`) },
+  { id: 'd', h: 'Date', kind: 'date', v: (x) => x.r[0], fv: (x) => x.r[0], cell: (x) => `<span class="dim">${x.r[0]}</span>` },
+  { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (x) => x.r[1], cell: (x) => esc(x.r[1]) },
+  { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.r[2], cell: (x) => signed(x.r[2]) },
+];
 DIALOGS.tickOff = () => ({ title: 'Tick Off against a Statement', wide: true, body: `<div class="row">${field('Statement closing date', inp('2026-09-30', '', 'date'))}${field('Statement closing balance', inp('12,438.04'))}</div>
-  <div class="table-wrap"><table class="t"><thead><tr><th></th><th>Date</th><th>Payee</th><th class="num">Amount</th></tr></thead><tbody>${[['2026-09-29', 'Acme Corp Payroll', 4820, true], ['2026-09-27', 'Kroger #412', -142.18, true], ['2026-09-25', 'Duke Energy', -188.4, false], ['2026-09-12', 'Kroger #412', -42.18, false]].map((r) => `<tr><td><input type="checkbox" ${r[3] ? 'checked' : ''} aria-label="Cleared"></td><td class="dim">${r[0]}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td></tr>`).join('')}</tbody></table></div>
+  ${dgrid({ key: 'reconcile-ticks', cols: TICK_COLS, rows: TICKS.map((r, i) => ({ r, i })), id: (x) => String(x.i), name: (x) => x.r[1], sort: ['d', 'asc'], empty: 'Nothing left to tick', auto: true })}
   <div class="kv mt"><div><div class="k">Cleared balance</div><div class="v">${money(12668.62)}</div></div><div><div class="k">Statement</div><div class="v">${money(12438.04)}</div></div><div><div class="k">Difference</div><div class="v">${signed(230.58)}</div></div></div>`, ok: 'Mark Reconciled' });
 // Bitcoin's stored closes, a point a year here (the app draws every day's).
 const BTC_HISTORY = [[2013, 750], [2014, 320], [2015, 430], [2016, 960], [2017, 13800], [2018, 3700], [2019, 7200], [2020, 29000], [2021, 46300], [2022, 16500], [2023, 42200], [2024, 93400], [2025, 87500], [2026, BTC_NOW]];

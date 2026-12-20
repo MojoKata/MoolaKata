@@ -35,6 +35,7 @@ from edits import (
     saved,
     terms,
 )
+from playwright.sync_api import expect
 from test_budgets import save_plan
 
 from moolakata.dev.waits import until
@@ -1618,8 +1619,14 @@ def test_a_statement_ticked_off_and_reconciled_through_the_save(browser, househo
     page.fill("#f-statement-date", f"{months_back(1)}-28")
     page.fill("#f-statement-balance", "100")
     page.click(".dialog footer button.primary")
-    wait(page, 'input[aria-label="Cleared: Paycheck"]', problems)
-    page.check('input[aria-label="Cleared: Paycheck"]')
+    # Cleared is the row's switch on the grid (S12.20.13): ← from its Date, Space turns it.
+    cleared = page.locator('[role=switch][aria-label="Cleared: Paycheck"]')
+    expect(cleared).to_have_attribute("aria-checked", "false")
+    row = page.locator('[role=grid][aria-label="Transactions to tick"] [role=row]', has=cleared)
+    row.get_by_role("gridcell").nth(1).click()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Space")
+    expect(cleared).to_have_attribute("aria-checked", "true")
     wait(page, '.dialog footer button.primary:has-text("Mark Reconciled"):enabled', problems)
     page.click(".dialog footer button.primary")
     wait(page, '.toast:has-text("reconciled")', problems)
