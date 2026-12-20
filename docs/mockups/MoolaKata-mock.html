@@ -1713,7 +1713,16 @@ function payoffTab(a) {
     ${lineChart({ labels, series: [{ name: 'Schedule', color: 'var(--fg-muted)', values: yrs.map((k) => base.bals[k]), width: 1.5 }, { name: 'With your plan', color: 'var(--accent)', values: yrs.map((k) => plan.bals[Math.min(k, plan.bals.length - 1)]) }], h: 240, area: false })}
     <div class="legend mt"><span><i style="background:var(--fg-muted)"></i>Schedule · paid off ${monthLabel(L, base.months - 1)}</span><span><i style="background:var(--accent)"></i>With your plan · ${monthLabel(L, plan.months - 1)}</span></div>
     <div class="kv mt"><div><div class="k">Paid off</div><div class="v">${monthLabel(L, plan.months - 1)}</div></div><div><div class="k">Months saved</div><div class="v">${months}</div></div><div><div class="k">Interest saved</div><div class="v up">${money(saved, { cents: false })}</div></div><div><div class="k">Interest still to pay</div><div class="v">${money(plan.interest, { cents: false })}</div></div></div>
-    ${recast ? `<div class="table-wrap"><table class="t mt"><thead><tr><th>After the ${money(P.lump, { cents: false })} Lump Sum</th><th class="num">Payment</th><th>Paid Off</th><th class="num">Interest Saved</th></tr></thead><tbody><tr><td>Shorten the loan</td><td class="num">${money(base.pmt)}</td><td>${monthLabel(L, plan.months - 1)}</td><td class="num">${money(saved, { cents: false })}</td></tr><tr><td>Recast <span class="small dim">· $250 fee</span></td><td class="num">${money(recast.rows[lumpAt + 1] ? recast.rows[lumpAt + 1].pmt : base.pmt)}</td><td>${monthLabel(L, recast.months - 1)}</td><td class="num">${money(base.interest - recast.interest - 250, { cents: false })}</td></tr></tbody></table></div>` : ''}
+    ${recast ? `<div class="mt">${dgrid({ key: 'payoff-recast', auto: true, rows: [
+      { k: 'shorten', words: 'Shorten the loan', pmt: base.pmt, off: monthLabel(L, plan.months - 1), saved },
+      { k: 'recast', words: 'Recast <span class="small dim">· $250 fee</span>', pmt: recast.rows[lumpAt + 1] ? recast.rows[lumpAt + 1].pmt : base.pmt, off: monthLabel(L, recast.months - 1), saved: base.interest - recast.interest - 250 },
+    ], id: (x) => x.k, name: (x) => x.k, cols: [
+      // Shortening the loan against recasting it (S6.10.3), on the grid (S12.20).
+      { id: 'after', h: `After the ${money(P.lump, { cents: false })} Lump Sum`, grow: true, cell: (x) => x.words },
+      { id: 'pmt', h: 'Payment', num: true, kind: 'amount', v: (x) => x.pmt, cell: (x) => money(x.pmt) },
+      { id: 'off', h: 'Paid Off', v: (x) => x.off, cell: (x) => x.off },
+      { id: 'saved', h: 'Interest Saved', num: true, kind: 'amount', v: (x) => x.saved, cell: (x) => money(x.saved, { cents: false }) },
+    ] })}</div>` : ''}
     <div class="notice mt">${icon('info')}<div>Investing the same money at 6% a year instead would be worth about <b>${money(inv, { cents: false })}</b> by ${monthLabel(L, plan.months - 1)}, against <b>${money(saved, { cents: false })}</b> of interest saved.</div></div></div>
     <div class="grid"><div class="card"><h3>Your Plan</h3>${pfIn('Extra each month', 'extra')}<div class="row">${field('From', inp('', '', 'date'))}${field('Until', inp('', '', 'date'))}</div>
       <div class="row">${pfIn('Extra once a year', 'yearly')}${field('In', sel(['January', 'June', 'December'], 'December'))}</div><div class="row">${pfIn('Lump sum', 'lump')}${field('Lump sum date', inp('2027-01-01', '', 'date'))}</div>

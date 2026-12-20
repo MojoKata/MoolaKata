@@ -18,7 +18,7 @@ import { READ_ONLY, Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveNow } from './draft-form.js';
 import { Action } from '../kit/state.js';
-import { ListGrid } from './listgrid.js';
+import { asNumber, ListGrid } from './listgrid.js';
 import { amountColumn } from './loan.js';
 
 const MONTHS = /** @type {[string, string][]} */ ([
@@ -300,6 +300,47 @@ function Planner({ a, canWrite, plans, reload, start }) {
 }
 
 /**
+ * Shortening the loan against recasting it after the lump sums (S6.10.3), on the grid (S12.20):
+ * each one's payment after, the month it is paid off and the interest saved.
+ */
+const RECAST_COLUMNS = [
+  {
+    id: 'after',
+    header: 'After the Lump Sums',
+    grow: true,
+    cell: (/** @type {any} */ x) =>
+      html`${x.words}${
+        float(x.fees)
+          ? html`<span class="small dim"> · <${Amt} v=${x.fees} /> in fees</span>`
+          : null
+      }`,
+  },
+  {
+    id: 'payment',
+    header: 'Payment',
+    width: 130,
+    num: true,
+    value: (/** @type {any} */ x) => asNumber(x.paymentAfter),
+    cell: (/** @type {any} */ x) => html`<${Amt} v=${x.paymentAfter} />`,
+  },
+  {
+    id: 'paid-off',
+    header: 'Paid Off',
+    width: 130,
+    value: (/** @type {any} */ x) => x.payoffDate,
+    cell: (/** @type {any} */ x) => month(x.payoffDate),
+  },
+  {
+    id: 'saved',
+    header: 'Interest Saved',
+    width: 140,
+    num: true,
+    value: (/** @type {any} */ x) => asNumber(x.interestSaved),
+    cell: (/** @type {any} */ x) => html`<${Amt} v=${x.interestSaved} cents=${false} />`,
+  },
+];
+
+/**
  * @param {{ r: any, className: string, rows: boolean, showRows: () => void }} p
  */
 function Results({ r, className, rows, showRows }) {
@@ -350,44 +391,12 @@ function Results({ r, className, rows, showRows }) {
     </div>
     ${rc
       ? html`
-        <div class="table-wrap mt">
-          <table class="t">
-            <caption class="sr-only">Shortening the loan against recasting it</caption>
-            <thead>
-              <tr>
-                <th>After the Lump Sums</th>
-                <th class="num">Payment</th>
-                <th>Paid Off</th>
-                <th class="num">Interest Saved</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Shorten the loan</td>
-                <td class="num">
-                  <${Amt} v=${p.paymentAfter} />
-                </td>
-                <td>${month(p.payoffDate)}</td>
-                <td class="num">
-                  <${Amt} v=${p.interestSaved}
-                    cents=${false} />
-                </td>
-              </tr>
-              <tr>
-                <td>Recast${float(rc.fees)
-                  ? html`<span class="small dim"> · <${Amt} v=${rc.fees} /> in fees</span>`
-                  : null}</td>
-                <td class="num">
-                  <${Amt} v=${rc.paymentAfter} />
-                </td>
-                <td>${month(rc.payoffDate)}</td>
-                <td class="num">
-                  <${Amt} v=${rc.interestSaved}
-                    cents=${false} />
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="mt">
+          <${ListGrid} label="Shortening the loan against recasting it" name="payoff-recast"
+            rows=${[
+              { key: 'shorten', words: 'Shorten the loan', fees: null, ...p },
+              { key: 'recast', words: 'Recast', ...rc },
+            ]} rowKey=${(/** @type {any} */ x) => x.key} columns=${RECAST_COLUMNS} />
         </div>
       `
       : null}
