@@ -6,7 +6,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import Household, choose, made, months_back, signed_in, wait
+from browser import Household, choose, grid_named, grid_rows, made, months_back, signed_in, wait
 from edits import create, make, option_trade, saved
 
 from moolakata.dev.waits import idle
@@ -745,9 +745,7 @@ def test_a_portfolios_performance_shows_its_returns(browser, household):
     trade(h, acct, f"{months_back(6)}-03", "buy", "ZPF", 10, 100)
     trade(h, acct, f"{months_back(1)}-03", "buy", "ZPF", 5, 120)
     p = made(make(h.c, "Portf", name="Growth", accountIds=[acct], benchmark="60-40"))
-    page, problems = signed_in(
-        browser, h, f"/ui/portfolios/{p['id']}", "text=Time-weighted returns by period"
-    )
+    page, problems = signed_in(browser, h, f"/ui/portfolios/{p['id']}", "text=Returns by Period")
     wait(page, "main svg", problems)
     kpis = page.locator("main .kpi").all_inner_texts()
     assert "1 account" in kpis[0] and "Time-Weighted Return (1Y)" in kpis[1]
@@ -755,9 +753,10 @@ def test_a_portfolios_performance_shows_its_returns(browser, household):
     assert page.locator('main :text("Benchmark: ")').count() >= 1
     page.locator('.chips[aria-label="Range"]').get_by_role("button", name="3M").click()
     wait(page, 'main .kpi:has-text("Time-weighted return (3M)")', problems)
-    rows = page.locator('main table:has(caption:text("Time-weighted")) tbody tr')
-    assert rows.last.inner_text().startswith("Growth")
-    assert rows.count() >= 2
+    # Returns by period on the grid: each account's, the portfolio's own at its foot.
+    returns = grid_named(page, "Time-weighted returns by period")
+    assert grid_rows(returns).count() >= 1
+    assert returns.locator(".grid-foot [role=row]").inner_text().startswith("Growth")
     assert problems == []
     page.close()
 

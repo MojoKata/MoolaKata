@@ -17,6 +17,7 @@ import { AllocationChart, RANGES, TimeChart } from '../charts/chart.js';
 import { BENCHMARKS, PortfolioDialog } from './portfolio-dialog.js';
 import { whyNot, whyRead } from '../app/draft.js';
 import { Action } from '../kit/state.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['performance', 'Performance'],
@@ -62,6 +63,38 @@ export default function Portfolio({ id, tab }) {
     </${PageBody}>
   `;
 }
+
+/** The periods a portfolio's returns are given for: three and five years a year (S5.2.2). */
+const PERIODS = [['1M', '1M'], ['3M', '3M'], ['YTD', 'YTD'], ['1Y', '1Y'], ['3Y', '3Y (a Year)'], [
+  '5Y',
+  '5Y (a Year)',
+]];
+
+/**
+ * A portfolio's time-weighted returns by period (S5.2.2), on the grid (S12.20): each account's, the
+ * whole portfolio's at the foot; a period with nothing invested says so.
+ */
+const RETURN_COLUMNS = [
+  {
+    id: 'account',
+    header: 'Account',
+    grow: true,
+    value: (/** @type {any} */ r) => r.name,
+    cell: (/** @type {any} */ r) => r.name,
+  },
+  ...PERIODS.map(([k, header]) => ({
+    id: k,
+    header,
+    width: 110,
+    num: true,
+    value: (/** @type {any} */ r) => asNumber(r.periods[k]),
+    filter: { kind: 'number', value: (/** @type {any} */ r) => asNumber(r.periods[k]) },
+    cell: (/** @type {any} */ r) =>
+      html`<${Pct} v=${r.periods[k]} why=${
+        r.empty.includes(k) ? 'Nothing was invested in this period' : undefined
+      } />`,
+  })),
+];
 
 /** @param {{ p: any }} props */
 function Performance({ p }) {
@@ -133,41 +166,9 @@ function Performance({ p }) {
         : html`<${Loading} lines=${4} />`}</div>
     <div class="card mt"><h3>Returns by Period</h3>
       ${!rows ? html`<${Loading} />` : html`
-        <div class="table-wrap">
-          <table class="t">
-            <caption class="sr-only">Time-weighted returns by period</caption>
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th class="num">1M</th>
-                <th class="num">3M</th>
-                <th class="num">YTD</th>
-                <th class="num">1Y</th>
-                <th class="num">3Y (a Year)</th>
-                <th class="num">5Y (a Year)</th>
-              </tr>
-            </thead>
-            <tbody>${rows.map((r, i) =>
-              html`<tr style=${
-                i === rows.length - 1 ? { fontWeight: 600 } : undefined
-              }><td>${r.name}</td>
-          ${
-                ['1M', '3M', 'YTD', '1Y', '3Y', '5Y'].map((k) =>
-                  html`
-                    <td class="num">
-                      <${Pct}
-                        v=${r.periods[k]}
-                        why=${r.empty.includes(k)
-                          ? 'Nothing was invested in this period'
-                          : undefined}
-                      />
-                    </td>
-                  `
-                )
-              }</tr>`
-            )}</tbody>
-          </table>
-        </div>
+        <${ListGrid} label="Time-weighted returns by period" name="portfolio-returns"
+          rows=${rows.slice(0, -1)} foot=${rows.slice(-1)} columns=${RETURN_COLUMNS}
+          rowKey=${(/** @type {any} */ r) => r.name} />
       `}</div>
   `;
 }

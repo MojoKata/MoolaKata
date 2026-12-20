@@ -879,6 +879,15 @@ def grid_named(where, label: str):
     return where.get_by_role("grid", name=label, exact=True)
 
 
+def grid_headers(grid) -> list[str]:
+    """A grid's column headers' words, without their menus' ⋮, those with none left out."""
+    words = [
+        " ".join(h.replace("⋮", "").split())
+        for h in grid.get_by_role("columnheader").all_inner_texts()
+    ]
+    return [w for w in words if w]
+
+
 def grid_rows(where):
     """The rows drawn in a grid, or in every grid under `where`."""
     return where.locator(GRID_ROWS)

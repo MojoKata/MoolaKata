@@ -798,22 +798,8 @@ function Portfolio({ pid }) {
       ? html`
         <div class="card">
           <h3>Returns by Period</h3>
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Returns</caption>
-              <thead>
-                <tr><th></th>${Object.keys(ret[0].periods)
-                  .map((k) => html`<th class="num">${k}</th>`)}</tr>
-              </thead>
-              <tbody>${ret.map((x) =>
-                html`<tr><td>${x.name}</td>${
-                  Object.values(x.periods).map((v) =>
-                    html`<td class="num">${v == null ? '—' : `${v}%`}</td>`
-                  )
-                }</tr>`
-              )}</tbody>
-            </table>
-          </div>
+          <${ListGrid} label="Returns" name="linked-returns" rows=${ret}
+            rowKey=${(/** @type {any} */ x) => x.name} columns=${returnColumns(ret)} />
         </div>
       `
       : null}
@@ -828,6 +814,29 @@ function Portfolio({ pid }) {
       : null}
   `;
 }
+
+/**
+ * A linked portfolio's returns by period, on the grid (S12.20): its periods as it sends them.
+ * @param {any[]} ret
+ */
+const returnColumns = (ret) => [
+  {
+    id: 'name',
+    header: 'Account',
+    grow: true,
+    value: (/** @type {any} */ x) => x.name,
+    cell: (/** @type {any} */ x) => x.name,
+  },
+  ...Object.keys(ret[0].periods).map((k) => ({
+    id: k,
+    header: k,
+    width: 100,
+    num: true,
+    value: (/** @type {any} */ x) => asNumber(x.periods[k]),
+    filter: { kind: 'number', value: (/** @type {any} */ x) => asNumber(x.periods[k]) },
+    cell: (/** @type {any} */ x) => (x.periods[k] == null ? '—' : `${x.periods[k]}%`),
+  })),
+];
 
 /** @param {{ base: string, bid: string, tab: string }} p */
 function Budget({ base, bid, tab }) {
