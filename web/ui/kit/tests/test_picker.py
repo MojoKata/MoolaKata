@@ -146,3 +146,27 @@ def test_a_list_read_shows_its_words_and_no_picker(page, kit):
     open_page(page, kit, "fields")
     expect(page.locator("[data-demo='select-read'] .picker")).to_have_count(0)
     expect(page.locator("[data-demo='select-read'] .in.read")).to_have_text("Roth IRA")
+
+
+def test_a_list_the_server_holds_is_read_in_blocks_and_typed_down_past_them(page, kit):
+    """S12.18.16.5, S13.8.5.4: its own options first, then the server's, read a block at a time;
+    type down scans what is held and asks the server past it, landing on that row."""
+    open_page(page, kit, "fields")
+    field = picker(page, "select-server")
+    field.scroll_into_view_if_needed()
+    field.click()
+    options = listbox(page).get_by_role("option")
+    expect(options.first.locator(".pick-words")).to_have_text("Not matched yet")
+    expect(options.nth(1)).to_have_attribute("aria-setsize", "2001")
+    assert options.count() < 40, "only the rows in view drawn"
+    # Among the rows held: found at once.
+    page.keyboard.type("city")
+    expect(active(page, field)).to_have_text("City Power 2")
+    page.keyboard.press("ArrowDown")
+    # Past them: the server finds it, its block read, the row highlighted and marked.
+    page.keyboard.type("zep")
+    expect(active(page, field)).to_have_text("Zephyr Insurance")
+    expect(active(page, field).locator("mark.typed")).to_have_text("Zep")
+    page.keyboard.press("Enter")
+    expect(report(page, "select-server")).to_have_text('"p1500"')
+    expect(field).to_have_text("Zephyr Insurance")

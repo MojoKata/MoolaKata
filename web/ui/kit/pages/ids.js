@@ -63,6 +63,7 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
     'select',
     'select-long',
     'select-groups',
+    'select-server',
     'select-read',
     'switch',
     'switch-off',

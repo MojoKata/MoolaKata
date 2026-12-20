@@ -1,12 +1,13 @@
 // Taxes (requirements S8, S12.2.10): the tax-book picker, New tax book and Share, then the
 // book's Summary, Filings and Documents.
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { PageBody, PageHead, useTitle } from '../components/frame.js';
+import { useResult } from '../components/result.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -945,7 +946,8 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   const onRow = (n) => !b.access.writable && !!fromRow && FILING_ROW.includes(n);
   useDialogGuide('dialog-filing');
   const meta = useApi('/tax-forms');
-  const txns = useApi('/transactions', { limit: 200 });
+  // Every transaction, read a block at a time as the picker scrolls (S12.18.16.5).
+  const txnList = useResult('/transactions', { sort: '-date' }, ['transactions']);
   const f = useDraft(async (draft) => {
     if (!filing) {
       draft.add(FilingRec, {
@@ -968,16 +970,28 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   );
   const can = b.access.writable;
   const statuses = /** @type {any} */ (meta.data)?.statuses || [];
-  const items = /** @type {any} */ (txns.data)?.items || [];
-  // A transaction to match the result or a payment to (S8.15.4, S8.15.5).
-  const txnOptions = (/** @type {string} */ none) => [
-    ['', none],
-    ...items.map((/** @type {any} */ t) => {
-      const named = `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''}`;
-      // Its amount apart, for privacy mode (S12.3).
-      return [t.id, `${named} ${t.amount}`, { name: named, amount: t.amount }];
+  // A transaction to match the result or a payment to (S8.15.4, S8.15.5), from every one: its
+  // payee first, as type down finds it (S12.18.16.3), its amount blurred in privacy mode.
+  const named = (/** @type {any} */ t) =>
+    `${t.payee || t.kind} · ${t.accountName || ''} · ${date(t.date)}`;
+  const txnServer = useMemo(() => ({
+    source: txnList.source,
+    optionOf: (/** @type {any} */ t) => ({
+      value: t.id,
+      label: `${named(t)} ${t.amount}`,
+      draw: html`${named(t)} <span class="pick-amount"><${Amt} v=${t.amount} /></span>`,
     }),
-  ];
+    find: (/** @type {string} */ prefix, /** @type {number} */ after) =>
+      api.get('/transactions/find', {
+        sort: '-date',
+        prefix,
+        after,
+        cursorToken: txnList.source.token ?? undefined,
+      }).then((/** @type {any} */ r) => r.at),
+    words: (/** @type {string} */ id) =>
+      api.get(`/transactions/${id}`).then((/** @type {any} */ t) => named(t)),
+  }), [txnList.source]);
+  const txnOptions = (/** @type {string} */ none) => [['', none]];
   const where = rec?.get('jurisdiction');
   const carried = rec?.get('carried') || {};
   return html`
@@ -1067,7 +1081,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
               ? html`
                 <${RecField} rec=${rec} name="resultAmount" label="Amount" id="result-amount" />
                 <${RecField} rec=${rec} name="resultTransactionId" label="Paid or received in"
-                  id="result-transaction" options=${txnOptions('Not yet')} />
+                  id="result-transaction" options=${txnOptions('Not yet')} server=${txnServer} />
               `
               : null}
           </div>
@@ -1097,7 +1111,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
                         </${Field}>
                         <${Field} label="Paid in" help="estimated-payments" id=${'pay-txn-' + i}>
                           <${RecField} rec=${p} name="transactionId" bare label="Paid in"
-                            options=${txnOptions('Not matched yet')} />
+                            options=${txnOptions('Not matched yet')} server=${txnServer} />
                           </${Field}>
                           <${Action} class="icon-btn" aria-label="Remove the payment"
                             why=${whyRead(b)} onClick=${() => draft?.remove(p)}>
