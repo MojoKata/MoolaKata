@@ -70,6 +70,19 @@ const readBirthday = (/** @type {string} */ t) => {
   return 'error' in r ? r : { value: asFields(r.value, 'birth') };
 };
 
+/**
+ * The time zones to choose from, each leading with its city (S12.18.16.3): `Chicago — America`,
+ * so type down finds it by the city; in the cities' order, the field showing the zone's name.
+ * @param {string[]} zones
+ */
+function zoneOptions(zones) {
+  return zones.map((x) => {
+    const at = x.lastIndexOf('/');
+    const city = (at < 0 ? x : x.slice(at + 1)).replaceAll('_', ' ');
+    return { value: x, label: at < 0 ? city : `${city} — ${x.slice(0, at)}`, shown: x };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+}
+
 export default function Profile() {
   useTitle('Profile');
   useGuide('profile');
@@ -118,10 +131,10 @@ export default function Profile() {
           ${rec.error('avatar') ? html`<div class="err">${said(rec.error('avatar'))}</div>` : null}
           <${RecField} rec=${rec} name="displayName" label="Display name" />
           <${RecField} rec=${zrec} name="timeZone" label="Time zone"
-            options=${[[
-              'auto',
-              `Auto: the server's (${z?.server || '…'})`,
-            ], ...(z?.zones || []).map((/** @type {string} */ x) => [x, x])]} />
+            options=${[
+              ['auto', `Auto: the server's (${z?.server || '…'})`],
+              ...zoneOptions(z?.zones || []),
+            ]} />
           ${zrec.isChanged('timeZone')
             ? html`<${RecField} rec=${zrec} name="since" label="Since when?" id="since-when" />`
             : null}
