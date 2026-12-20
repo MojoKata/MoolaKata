@@ -1908,6 +1908,14 @@ function gridAllCols(g, cols = g.cols) {
   return g.order.filter((id) => by[id]).map((id) => by[id]).sort((a, b) => rank(a) - rank(b));
 }
 const gridTicked = (g, id) => (g.all ? !g.ticks.has(id) : g.ticks.has(id));
+// A review's grid as it starts (S1.3.3): the lines to bring in ticked, a line asking opened.
+function gridSeed(key, ticks, open = []) {
+  const g = gridOf(key);
+  if (g.seeded) return;
+  g.seeded = true;
+  for (const id of ticks) g.ticks.add(id);
+  for (const id of open) g.open.add(id);
+}
 const gridCount = (g) => (g.all ? g.total - g.ticks.size : g.ticks.size);
 const gridCmp = (a, b) => (a == null ? 1 : b == null ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b)));
 // A lot's or a leg's days held, as of the mockup's today.
@@ -1962,7 +1970,7 @@ function dgrid(o) {
     const id = String(o.id(r)), body = o.body ? o.body(r) : null, open = body && g.open.has(id), ticked = gridTicked(g, id);
     const name = o.name ? o.name(r) : id;
     const cells = cols.map((c) => {
-      if (c.tick) return `<td class="dg-tickcell${pinCls(c)}" data-col="${c.id}"><input type="checkbox" class="dg-tick" data-act="gtick" data-k="${o.key}" data-v="${esc(id)}" aria-label="Tick ${esc(name)}" ${ticked ? 'checked' : ''}></td>`;
+      if (c.tick) return `<td class="dg-tickcell${pinCls(c)}" data-col="${c.id}"><input type="checkbox" class="dg-tick" data-act="gtick" data-k="${o.key}" data-v="${esc(id)}" aria-label="Tick ${esc(name)}" ${ticked ? 'checked' : ''}${o.canTick && !o.canTick(r) ? ' disabled' : ''}></td>`;
       const v = c.cell(r);
       const cls = `${c.num ? 'num' : ''} ${c.cls || ''}${c.grow ? ' grow' : ''}${pinCls(c)}`.trim();
       const tog = c === lead && o.body ? `<button type="button" class="dg-toggle${body ? '' : ' none'}" ${body ? `data-act="gopen" data-k="${o.key}" data-v="${esc(id)}" aria-expanded="${!!open}" aria-label="${open ? 'Close' : 'Open'} ${esc(name)}" title="${open ? 'Close' : 'Open'} ${esc(name)}"` : 'tabindex="-1" aria-hidden="true"'}>${open ? '▾' : '▸'}</button>` : '';
@@ -3618,8 +3626,15 @@ DIALOGS.tradeSellSats = () => { const lots = [['2024-03-11', '50,000,000', 21400
   <div class="small dim">40,000,000 sats of 60,000,000 sats picked. What isn't picked goes oldest first.</div></div>`, ok: 'Record' }; };
 DIALOGS.import = () => ({ title: 'Import Transactions', wide: true, body: `<div class="drop">${icon('upload')}<div><b>fidelity-history-2026-10.csv</b> · 41 KB</div></div>
   <div class="row mt">${field('Into account', sel(['Fidelity · Individual Brokerage', 'Chase · Everyday Checking'], 'Fidelity · Individual Brokerage'))}${field('Format', sel(['Fidelity history CSV (saved mapping)', 'OFX / QFX', 'Generic CSV…'], 'Fidelity history CSV (saved mapping)'))}</div>
-  <table class="t"><thead><tr><th>Date</th><th>Action</th><th>Symbol</th><th class="num">Qty</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2026-10-08', 'DIVIDEND', 'VTI', '', 286.9, 'new'], ['2026-10-01', 'BUY', 'VXUS', '20', -1323.6, 'new'], ['2026-09-30', 'BUY', 'VTI', '5', -1496.1, 'already present'], ['2026-09-15', 'INTEREST', 'SPAXX', '', 9.81, 'already present']].map((r) => `<tr><td class="dim">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td><td class="num">${signed(r[4])}</td><td>${r[5] === 'new' ? '<span class="pill ok">new</span>' : statePill('duplicate', 'Already in the account: skipped.')}</td></tr>`).join('')}</tbody></table>
+  ${dgrid({ key: 'import-rows', auto: true, rows: [['2026-10-08', 'DIVIDEND', 'VTI', '', 286.9, 'new'], ['2026-10-01', 'BUY', 'VXUS', '20', -1323.6, 'new'], ['2026-09-30', 'BUY', 'VTI', '5', -1496.1, 'already present'], ['2026-09-15', 'INTEREST', 'SPAXX', '', 9.81, 'already present']], id: (r) => r.slice(0, 3).join('|'), name: (r) => `${r[1]} ${r[2]}`, cols: [
+    // A file's rows to bring in (S1.3.2), on the grid (S12.20).
+    { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>` },
+    { id: 'action', h: 'Action', kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
+    { id: 'symbol', h: 'Symbol', kind: 'text', v: (r) => r[2], cell: (r) => r[2] },
+    { id: 'qty', h: 'Qty', num: true, cell: (r) => r[3] },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[4], cell: (r) => signed(r[4]) },
+    { id: 'state', h: 'State', cell: (r) => (r[5] === 'new' ? '<span class="pill ok">new</span>' : statePill('duplicate', 'Already in the account: skipped.')) },
+  ] })}
   <div class="toolbar mt" style="margin-bottom:0"><a data-act="dlg" data-v="statementImport">Import a Statement</a><a data-act="dlg" data-v="statementKeep">Keep a Statement</a></div>`, ok: 'Import 14 New' });
 // A CSV from an institution for the first time (S1.3.2): its columns named, a trade history's
 // too for an account that holds instruments, and the notes below its rows left out.
@@ -3633,18 +3648,26 @@ DIALOGS.csvMapping = () => {
     // The file's first rows under its own headings, on the grid (S12.20), by place.
     cols: cols.map((h, i) => ({ id: `c${i}`, h, cell: (x) => `<span class="small">${esc(x.r[i])}</span>` })) })}`, ok: 'Import' };
 };
+// A statement's lines (S1.3.3), on the grid (S12.20): one brought in is ticked, the grid's own
+// tick box (S12.18.17), one already in the account never; a line left out asks beneath it, its
+// row's body; its words and amount are changed in their cells (S12.20.13).
+const STATEMENT_LINES = [['2026-09-29', 'ACME CORP PAYROLL', 4820, 'new', 99], ['2026-09-27', 'KROGER #412', -142.18, 'new', 97], ['2026-09-25', 'DUKE ENERGY', -188.4, 'new', 72], ['2026-09-15', 'TRANSFER TO SAVINGS', -1000, 'present', 99], ['2026-09-30', 'DAILY BALANCE SUMMARY', 0, 'left', 99], ['2026-09-30', 'SERVICE CHARGE WAIVED', 0, 'ignored', 99]];
+function statementLines() {
+  gridSeed('import-lines', STATEMENT_LINES.filter((r) => r[3] === 'new' || r[3] === 'present').map((r) => r[1]), ['DAILY BALANCE SUMMARY']);
+  return dgrid({ key: 'import-lines', auto: true, rows: STATEMENT_LINES, id: (r) => r[1], name: (r) => r[1], canTick: (r) => r[3] !== 'present', rowCls: (r) => (r[3] === 'new' || r[3] === 'present' ? '' : 'dim'),
+    body: (r) => (r[3] === 'left' ? `<div class="ask-inline" role="group" aria-label="Remember this line"><label for="ask-1">Ignore future lines starting with:</label><input class="in" id="ask-1" value="daily balance summary"><button class="btn sm" data-act="toast" data-v="Not remembered (mock)">Cancel</button><button class="btn sm primary" data-act="toast" data-v="Ignored next time (mock)">OK</button></div>` : null),
+    cols: [
+      { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+      { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>` },
+      { id: 'desc', h: 'Description', grow: true, w: 220, kind: 'text', v: (r) => r[1], cell: (r) => `${r[1]}${r[4] < 90 ? ` <span class="small ocr">${icon('info')} read with ${r[4]}% confidence · check it</span>` : ''}` },
+      { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[2], cell: (r) => signed(r[2]) },
+      { id: 'state', h: 'State', w: 260, cell: (r) => (r[3] === 'present' ? statePill('duplicate', 'It is in the account already: it counts towards the closing balance and isn’t added again.') : r[3] === 'new' ? '<span class="pill info">new</span>' : r[3] === 'ignored' ? '<span class="small dim">Ignored (starts with “service charge waived”) · <a data-act="toast" data-v="Read again from now on (mock)">Stop Ignoring</a></span>' : '') },
+    ] });
+}
 DIALOGS.statementImport = () => ({ title: 'Check the Statement', wide: true, body: `<p class="small dim" style="margin-top:0">chase-statement-2026-09.pdf · read from its text layer · Chase · Joint Household</p>
   <div class="row">${field('Period from', inp('2026-09-01', '', 'date'))}${field('Period to', inp('2026-09-30', '', 'date'))}${field('Opening balance', inp('5,710.50'))}${field('Closing balance', inp('6,120.50'))}</div>
   <div class="kv"><div><div class="k">Opening balance</div><div class="v">${money(5710.5)}</div></div><div><div class="k">47 transactions</div><div class="v">${signed(410)}</div></div><div><div class="k">Closing balance</div><div class="v">${money(6120.5)}</div></div><div><div class="k">Adds up</div><div class="v" style="color:var(--ok)">${icon('check')} yes</div></div></div>
-  <div class="table-wrap mt"><table class="t"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2026-09-29', 'ACME CORP PAYROLL', 4820, 'new', 99], ['2026-09-27', 'KROGER #412', -142.18, 'new', 97], ['2026-09-25', 'DUKE ENERGY', -188.4, 'new', 72], ['2026-09-15', 'TRANSFER TO SAVINGS', -1000, 'present', 99], ['2026-09-30', 'DAILY BALANCE SUMMARY', 0, 'left', 99], ['2026-09-30', 'SERVICE CHARGE WAIVED', 0, 'ignored', 99]].map((r) => {
-    const on = r[3] === 'new' || r[3] === 'present';
-    const state = r[3] === 'present' ? statePill('duplicate', 'It is in the account already: it counts towards the closing balance and isn’t added again.') : r[3] === 'new' ? '<span class="pill info">new</span>' : r[3] === 'ignored' ? '<span class="small dim">Ignored (starts with “service charge waived”) · <a data-act="toast" data-v="Read again from now on (mock)">Stop Ignoring</a></span>' : '';
-    const row = `<tr class="${on ? '' : 'dim'}"><td><input type="checkbox" ${on ? 'checked' : ''} ${r[3] === 'present' ? 'disabled' : ''} aria-label="Import ${r[1]}"></td><td class="dim">${r[0]}</td><td>${r[1]}${r[4] < 90 ? `<div class="small ocr">${icon('info')} read with ${r[4]}% confidence · check it</div>` : ''}</td><td class="num">${signed(r[2])}</td><td>${state}</td></tr>`;
-    // A line left out by the person: Remember… asks beneath its row (S1.3.3.4).
-    return r[3] === 'left' ? row + `<tr class="asking"><td colspan="5"><div class="ask-inline" role="group" aria-label="Remember this line"><label for="ask-1">Ignore future lines starting with:</label><input class="in" id="ask-1" value="daily balance summary"><button class="btn sm" data-act="toast" data-v="Not remembered (mock)">Cancel</button><button class="btn sm primary" data-act="toast" data-v="Ignored next time (mock)">OK</button></div></td></tr>` : row;
-  }).join('')}
-  </tbody></table></div>`, ok: 'Import 3 New' });
+  <div class="mt">${statementLines()}</div>`, ok: 'Import 3 New' });
 // A statement whose lines come short of its closing balance: Import anyway, a switch (S12.18.17),
 // brings them in, the Reconcile tab showing what is short.
 DIALOGS.statementShort = () => {
@@ -3663,9 +3686,17 @@ DIALOGS.statementRefused = () => ({ title: 'Import Transactions', body: `<div cl
 DIALOGS.statementLoan = () => ({ title: 'Check the Statement', wide: true, body: `<p class="small dim" style="margin-top:0">rocket-statement-2023-03.pdf · read from its text layer · Rocket Mortgage · Mortgage</p>
   <div class="row">${field('Period from', inp('2023-02-01', '', 'date'))}${field('Period to', inp('2023-03-31', '', 'date'))}${field('Opening balance', inp('400,000.00'))}${field('Closing balance', inp('397,123.03'))}</div>
   <div class="kv"><div><div class="k">Opening balance</div><div class="v">${money(400000)}</div></div><div><div class="k">2 transactions</div><div class="v">${signed(2876.97 + 150)}</div></div><div><div class="k">Closing balance</div><div class="v">${money(397123.03)}</div></div></div>
-  <div class="table-wrap mt"><table class="t"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2023-02-15', 'PAYMENT THANK YOU', 150, true], ['2023-03-01', 'PAYMENT THANK YOU', 2876.97, false]].map((r) => `<tr><td><input type="checkbox" checked aria-label="Import ${r[1]}"></td><td class="dim">${r[0]}${r[3] ? `<div class="small">${statePill('Before start', 'The loan starts Mar 1, 2023: this line is left out and kept with the import until the start is moved or it is left out.', 'warn')}</div>` : ''}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td><td><span class="pill info">new</span></td></tr>`).join('')}
-  </tbody></table></div>`, ok: 'Import 2 New' });
+  <div class="mt">${(() => {
+    const rows = [['2023-02-15', 'PAYMENT THANK YOU', 150, true], ['2023-03-01', 'PAYMENT THANK YOU', 2876.97, false]];
+    gridSeed('import-loan-lines', rows.map((r) => r[0]));
+    return dgrid({ key: 'import-loan-lines', auto: true, rows, id: (r) => r[0], name: (r) => `${r[1]}, ${r[0]}`, cols: [
+      { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+      { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>${r[3] ? ` ${statePill('Before start', 'The loan starts Mar 1, 2023: this line is left out and kept with the import until the start is moved or it is left out.', 'warn')}` : ''}` },
+      { id: 'desc', h: 'Description', grow: true, kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
+      { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[2], cell: (r) => signed(r[2]) },
+      { id: 'state', h: 'State', cell: () => '<span class="pill info">new</span>' },
+    ] });
+  })()}</div>`, ok: 'Import 2 New' });
 DIALOGS.statementSplit = () => ({ title: 'Part 2 of 2: Account Ending 9030', wide: true, body: `<p class="small dim" style="margin-top:0">umb-statement-2026-09.pdf · read from its text layer · UMB · part 1, checking ending 4417, saved to Joint Household</p>
   ${field('Account', sel(['Choose…', 'Emergency Savings ··9031', 'Joint Household ··4417'], 'Choose…'), 'No account here ends in 9030.')}
   <div class="row mt">${field('Period from', inp('2026-09-01', '', 'date'))}${field('Period to', inp('2026-09-30', '', 'date'))}${field('Opening balance', inp('10,000.00'))}${field('Closing balance', inp('11,502.10'))}</div>
@@ -3682,8 +3713,15 @@ DIALOGS.brokerageStatement = () => ({ title: 'Check the Statement', wide: true, 
     { id: 'check', h: 'Check', kind: 'choice', choices: () => ['matches', 'short'], fv: (r) => (r[4] ? 'matches' : 'short'), cell: (r) => (r[4] ? `<span class="pill">${icon('check')} matches</span>` : '<span class="pill warn">5.1120 short</span>') },
   ] })}
   <div class="notice mt">${icon('alert')}<div>SCHD: the Sep 24 reinvestment of 5.1120 isn’t entered yet.</div></div>
-  <h4 style="margin:12px 0 8px">Cash Activity</h4><div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2026-09-24', 'Dividend · SCHD', 87.42, 'already present'], ['2026-09-15', 'Deposit · from Joint Household', 1500, 'already present'], ['2026-09-30', 'Interest · bank sweep', 6.18, 'already present'], ['2026-09-12', 'Bought 10 AAPL @ 238.91', -2389.1, 'trade']].map((r) => `<tr><td class="dim">${r[0]}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td><td>${r[3] === 'trade' ? `${statePill('not read', 'A statement’s trades aren’t read: enter each as a trade.', 'warn')} <a data-act="dlg" data-v="trade">enter it as a trade</a>` : statePill('duplicate', 'It is in the account already (its OFX brought it): counted, and never added again.')}</td></tr>`).join('')}</tbody></table></div>`, ok: 'Save the Anchor and Check' });
+  <h4 style="margin:12px 0 8px">Cash Activity</h4>${dgrid({ key: 'import-activity', auto: true, rows: [['2026-09-24', 'Dividend · SCHD', 87.42, 'already present'], ['2026-09-15', 'Deposit · from Joint Household', 1500, 'already present'], ['2026-09-30', 'Interest · bank sweep', 6.18, 'already present'], ['2026-09-12', 'Bought 10 AAPL @ 238.91', -2389.1, 'trade']], id: (r) => r[1], name: (r) => r[1], canTick: () => false, cols: [
+    // A statement's cash activity (S1.3.3.8), on the grid (S12.20): one already in the account
+    // is never ticked; a trade isn't read.
+    { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+    { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>` },
+    { id: 'desc', h: 'Description', grow: true, w: 220, kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[2], cell: (r) => signed(r[2]) },
+    { id: 'state', h: 'State', w: 300, cell: (r) => (r[3] === 'trade' ? `${statePill('not read', 'A statement’s trades aren’t read: enter each as a trade.', 'warn')} <a data-act="dlg" data-v="trade">enter it as a trade</a>` : statePill('duplicate', 'It is in the account already (its OFX brought it): counted, and never added again.')) },
+  ] })}`, ok: 'Save the Anchor and Check' });
 DIALOGS.optionAdjust = () => ({ title: 'Options on XYZ after Its 3-for-2 Split', wide: true, note: '<a data-act="toast" data-v="Opens the OCC’s information memo search (mock)">Find the OCC’s Memo for XYZ</a>', body: `<div class="row">${field('Underlying', sel(['XYZ', 'AAPL', 'SPY'], 'XYZ'))}${field('Effective', inp('2026-10-05', '', 'date'))}</div>
   ${dgrid({ key: 'option-adjust', auto: true, rows: [['Short 2 XYZ 15 Jan 27 60 C', 'XYZ1', '60.00', '150 XYZ', '0.00'], ['Long 1 XYZ 18 Dec 26 45 P', 'XYZ1', '45.00', '150 XYZ', '0.00']], id: (r) => r[0], name: (r) => r[0], cols: [
     // Each contract's adjustment (S3.10.2), on the grid (S12.20): its figures at rest, each

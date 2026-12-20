@@ -167,10 +167,17 @@ def test_rows_are_ticked_by_space_shift_and_the_header(page, kit):
     page.keyboard.press("Space")
     expect(report(page, "held")).to_have_text('{"ticked":1}')
     expect(cell(page, "held", 0, INSTRUMENT).locator("xpath=..")).to_have_class("grid-row ticked")
+    # The second row can't be ticked (canTick): its box is off, Space passes it over, and a
+    # range ticked across it leaves it out.
+    second = cell(page, "held", 1, INSTRUMENT).locator("xpath=..")
+    expect(second.locator(".grid-tick")).to_be_disabled()
     page.keyboard.press("ArrowDown")
+    page.keyboard.press("Space")
+    expect(report(page, "held")).to_have_text('{"ticked":1}')
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Shift+Space")
-    expect(report(page, "held")).to_have_text('{"ticked":3}')
+    expect(report(page, "held")).to_have_text('{"ticked":2}')
+    expect(second).not_to_have_class("grid-row ticked")
     head = grid(page, "held").locator(".grid-head .grid-tick")
     assert head.evaluate("e => e.indeterminate")
     head.click()

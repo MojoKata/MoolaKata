@@ -971,8 +971,9 @@ def column_of(grid, header: str) -> int:
 def changed_cell(grid, row, header: str, text: str) -> None:
     """A row's cell changed in place (S12.20.13): double-clicked, its field typed into, kept
     with Enter."""
-    cell = grid_cell(row, column_of(grid, header))
-    cell.dblclick()
-    field = cell.locator("input, textarea").first
+    grid_cell(row, column_of(grid, header)).dblclick()
+    # The field the change began in, which has the focus: a row found by its words may no
+    # longer match while they are the field's value.
+    field = grid.locator(":is(input, textarea):focus")
     field.fill(text)
     field.press("Enter")
