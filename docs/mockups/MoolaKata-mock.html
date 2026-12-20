@@ -3087,10 +3087,11 @@ SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</
 // sorted; below them the symbols no source knows. Each a list on the grid (S12.20).
 const PRICE_SOURCES = [['CBOE delayed quotes', 'Stocks, ETFs, options · unofficial, 15 min delayed', 'none needed', 'Oct 11, 6:15 PM · 41 closes, 5 contracts', true, ''], ['Tiingo', 'Mutual funds · fallback for stocks and ETFs', 'set', 'Oct 11, 6:40 PM · 6 closes', true, ''], ['Coinbase', 'Crypto, major coins · gold (PAXG)', 'none needed', 'Oct 11, 6:02 PM · 4 coins', true, ''], ['Massive', 'Options · end of day · fallback', 'not set', '—', false, ''], ['Stub (dev)', 'Everything · random walks', '—', 'off outside dev', false, 'dev']];
 const SRC_COLS = [
-  { id: 'source', h: 'Source', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `<b>${r[0]}</b> ${r[5] ? '<span class="pill bad">dev</span>' : ''}` },
-  { id: 'serves', h: 'Serves', cls: 'small dim', kind: 'text', fv: (r) => r[1], cell: (r) => r[1] },
+  { id: 'source', h: 'Source', kind: 'text', fv: (r) => r[0], cell: (r) => `<b>${r[0]}</b> ${r[5] ? '<span class="pill bad">dev</span>' : ''}` },
+  // What a source serves and its last run wrap, as they did in the table.
+  { id: 'serves', h: 'Serves', cls: 'small dim', kind: 'text', fv: (r) => r[1], cell: (r) => `<div style="white-space:normal;min-width:140px">${r[1]}</div>` },
   { id: 'key', h: 'Key', cls: 'small', cell: (r) => (r[2].startsWith('set') ? `<span class="pill ok">${icon('lock')} ${r[2]}</span>` : `<span class="dim">${r[2]}</span>`) },
-  { id: 'run', h: 'Last Run', cls: 'small dim', cell: (r) => r[3] },
+  { id: 'run', h: 'Last Run', cls: 'small dim', cell: (r) => `<div style="white-space:normal;min-width:120px">${r[3]}</div>` },
   { id: 'enabled', h: 'Enabled', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: (r) => (r[4] ? 'Yes' : 'No'), cell: (r) => sw(r[4]) },
 ];
 const UNKNOWN_COLS = [
