@@ -1,7 +1,7 @@
 // Adding or editing a transaction (requirements S2.6): payee, category, memo, tags and splits;
 // for an investing account, trades with their instrument, quantity, price and fees; for a
 // retirement account, the contribution year and who contributed.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
 import { ACCEPT, ReceiptLinkRec, uploadAll } from '../components/receipt.js';
 import { html } from '../app/html.js';
@@ -25,6 +25,7 @@ import { TagsField } from '../components/tags.js';
 import { confirmAction } from '../kit/confirm.js';
 import { openDialog } from '../kit/dialog.js';
 import { Action } from '../kit/state.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 const BANK_KINDS = /** @type {[string, string][]} */ ([
   ['withdrawal', 'Money out'],
@@ -575,6 +576,49 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
 const isBitcoin = (t) => String(t?.get('symbol') || '').trim().toUpperCase() === 'BTC';
 
 /**
+ * A lot's own columns (S3.5), on the grid (S12.20): when it was bought, how many were held, their
+ * cost and their term on the day.
+ * @param {(q: any) => string} qty a quantity as the lots show it
+ */
+const lotColumns = (qty) => [
+  {
+    id: 'bought',
+    header: 'Bought',
+    width: 120,
+    value: (/** @type {any} */ l) => l.acquiredOn,
+    cell: (/** @type {any} */ l) => l.acquiredOn,
+  },
+  {
+    id: 'held',
+    header: 'Held',
+    width: 140,
+    num: true,
+    value: (/** @type {any} */ l) => asNumber(l.quantity),
+    cell: (/** @type {any} */ l) => qty(l.quantity),
+  },
+  {
+    id: 'cost',
+    header: 'Cost',
+    width: 130,
+    num: true,
+    value: (/** @type {any} */ l) => asNumber(l.basis),
+    cell: (/** @type {any} */ l) => (l.basis == null ? 'missing' : html`<${Amt} v=${l.basis} />`),
+  },
+  {
+    id: 'term',
+    header: 'Term',
+    width: 90,
+    value: (/** @type {any} */ l) => (l.longTerm ? 'long' : 'short'),
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ l) => (l.longTerm ? 'long' : 'short'),
+      choices: () => [{ value: 'long', label: 'long' }, { value: 'short', label: 'short' }],
+    },
+    cell: (/** @type {any} */ l) => (l.longTerm ? 'long' : 'short'),
+  },
+];
+
+/**
  * A sale's lots (S2.3): the lots held on its day, each with how many the sale takes from it;
  * typed, the sale is specific identification, and what isn't picked goes oldest first. A lot
  * a wash sale split is listed whole. A pick is a record of the sale, made once a quantity is
@@ -583,6 +627,8 @@ const isBitcoin = (t) => String(t?.get('symbol') || '').trim().toUpperCase() ===
  */
 function LotPicks({ t, draft, saleId }) {
   const fmt = useFormats();
+  // What a lot's Take held when its cell's change began: Escape puts it back (S12.20.13).
+  const before = useRef(/** @type {Map<string, any>} */ (new Map()));
   const symbol = String(t.get('symbol') || '').trim().toUpperCase();
   const btc = isBitcoin(t);
   /** A quantity as the lots show it: bitcoin in the person's unit. @param {Dec | string} q */
@@ -598,6 +644,7 @@ function LotPicks({ t, draft, saleId }) {
     /** @type {Pick[]} */ (draft.records.filter((/** @type {any} */ r) =>
       r instanceof Pick && r.get('saleId') === t.id
     ));
+  const pickOf = (/** @type {any} */ l) => picks.find((x) => x.get('lotId') === l.lotId);
   // Each lot listed has its pick, made only once a quantity is typed (an optional record).
   useEffect(() => {
     for (const l of lots) {
@@ -629,36 +676,41 @@ function LotPicks({ t, draft, saleId }) {
   return html`
     <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
       <legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots</legend>
-      <table class="t">
-        <thead>
-          <tr>
-            <th>Bought</th>
-            <th class="num">Held</th>
-            <th class="num">Cost</th>
-            <th>Term</th>
-            <th class="num">Take</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${lots.map((l) => {
-            const p = picks.find((x) => x.get('lotId') === l.lotId);
-            return html`
-              <tr key=${l.lotId}>
-                <td>${l.acquiredOn}</td>
-                <td class="num">${qty(l.quantity)}</td>
-                <td class="num">${l.basis == null ? 'missing' : html`<${Amt} v=${l.basis} />`}</td>
-                <td>${l.longTerm ? 'long' : 'short'}</td>
-                <td class="num">${p
-                  ? html`
-                    <${RecField} rec=${p} name="quantity" bare help="take" bitcoin=${btc}
-                      label=${`Take from the lot bought ${l.acquiredOn}`} />
-                  `
-                  : null}</td>
-              </tr>
-            `;
-          })}
-        </tbody>
-      </table>
+      <${ListGrid} label="Lots" name="sale-lots" rows=${lots} readonly=${false}
+        rowKey=${(/** @type {any} */ l) => l.lotId} sort=${[{ id: 'bought', desc: false }]}
+        columns=${[
+          ...lotColumns(qty),
+          {
+            id: 'take',
+            header: 'Take',
+            width: 150,
+            num: true,
+            help: 'take',
+            value: (/** @type {any} */ l) => asNumber(pickOf(l)?.get('quantity')),
+            cell: (/** @type {any} */ l) => {
+              const q = pickOf(l)?.get('quantity');
+              return q == null ? '' : qty(q);
+            },
+            edit: {
+              can: (/** @type {any} */ l) => !!pickOf(l),
+              draw: (/** @type {any} */ l) => {
+                const pick = /** @type {Pick} */ (pickOf(l));
+                if (!before.current.has(l.lotId)) before.current.set(l.lotId, pick.get('quantity'));
+                return html`
+                  <${RecField} rec=${pick} name="quantity" bare help="take" bitcoin=${btc}
+                    label=${`Take from the lot bought ${l.acquiredOn}`} />
+                `;
+              },
+              keep: (/** @type {any} */ l) => before.current.delete(l.lotId),
+              drop: (/** @type {any} */ l) => {
+                if (!before.current.has(l.lotId)) return;
+                pickOf(l)?.set('quantity', before.current.get(l.lotId));
+                before.current.delete(l.lotId);
+              },
+              error: (/** @type {any} */ l) => pickOf(l)?.error('quantity') ?? null,
+            },
+          },
+        ]} />
       ${refused ? html`<div class="err">${said(refused)}</div>` : null}
       <div class=${'small ' + (over ? 'err' : 'dim')}>${taken.isZero()
         ? "None picked: the account's lot method chooses."
@@ -694,30 +746,22 @@ function GivenLots({ t, draft }) {
   return html`
     <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
       <legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots given</legend>
-      <table class="t">
-        <thead>
-          <tr>
-            <th>Bought</th>
-            <th class="num">Held</th>
-            <th class="num">Cost</th>
-            <th>Term</th>
-            <th class="num">Given</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${given.map(([p, l]) =>
-            html`
-              <tr key=${l.lotId}>
-                <td>${l.acquiredOn}</td>
-                <td class="num">${qty(l.quantity)}</td>
-                <td class="num">${l.basis == null ? 'missing' : html`<${Amt} v=${l.basis} />`}</td>
-                <td>${l.longTerm ? 'long' : 'short'}</td>
-                <td class="num">${qty(p.get('quantity'))}</td>
-              </tr>
-            `
-          )}
-        </tbody>
-      </table>
+      <${ListGrid} label="Lots given" name="gift-lots" rows=${given.map(([p, l]) => ({
+        ...l,
+        given: p.get('quantity'),
+      }))}
+        rowKey=${(/** @type {any} */ l) => l.lotId} sort=${[{ id: 'bought', desc: false }]}
+        columns=${[
+          ...lotColumns(qty),
+          {
+            id: 'given',
+            header: 'Given',
+            width: 140,
+            num: true,
+            value: (/** @type {any} */ l) => asNumber(l.given),
+            cell: (/** @type {any} */ l) => qty(l.given),
+          },
+        ]} />
     </fieldset>
   `;
 }

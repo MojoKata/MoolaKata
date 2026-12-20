@@ -3586,6 +3586,16 @@ DIALOGS.trade = (d) => ({ title: d.close ? `Close ${d.close}` : 'Add Trade', bod
   <div class="row">${field('Contracts', inp('1'))}${field('Price per share', inp('4.12'))}${field('Fees', withReset(inp('0.66', '', 'money'), '0.65', '$0.65'))}</div>
   ${field('Trade date', inp('2026-10-10', '', 'date'))}
   <div class="notice">${icon('info')}<div>Sell to open 1 × AAPL 18 Dec 26 250 C at 4.12 → credit <b class="amt">$411.34</b>. Covered by 100 AAPL in Fidelity · Individual? <a>Link as Covered Call</a></div></div>`, ok: 'Record' });
+// A sale's lots, or a gift's (S3.5), on the grid (S12.20): each one's day bought, how many were
+// held, their cost and term, and how many it takes or gave; Take is changed in its cell, its field
+// drawn only then (S12.20.13).
+const saleLots = (key, lots, last, unit = '') => dgrid({ key, auto: true, rows: lots, id: (l) => l[0], name: (l) => l[0], cols: [
+  { id: 'bought', h: 'Bought', kind: 'date', v: (l) => l[0], cell: (l) => `<span style="white-space:nowrap">${l[0]}</span>` },
+  { id: 'held', h: 'Held', num: true, cell: (l) => `${l[1]}${unit}` },
+  { id: 'cost', h: 'Cost', num: true, kind: 'amount', v: (l) => l[2], cell: (l) => money(l[2]) },
+  { id: 'term', h: 'Term', kind: 'choice', choices: () => ['long', 'short'], v: (l) => l[3], cell: (l) => l[3] },
+  { id: 'take', h: last, num: true, cell: (l) => (l[4] ? `${l[4]}${unit}` : '') },
+] });
 // A sale's lots picked (S2.3, specific identification): the open lots on the trade date, how
 // many each gives; what isn't picked goes oldest first.
 DIALOGS.tradeSell = () => { const lots = [['2021-03-15', 40, 7684.0, 'long', '20'], ['2024-08-02', 25, 6721.25, 'long', ''], ['2026-06-10', 15, 4512.6, 'short', '']]; return { title: 'Add Trade', body: `<div class="toolbar"><div class="chips"><button class="chip on" data-act="seg">Stock / ETF</button><button class="chip" data-act="seg">Option</button><button class="chip" data-act="seg">Crypto</button></div></div>
@@ -3594,8 +3604,7 @@ DIALOGS.tradeSell = () => { const lots = [['2021-03-15', 40, 7684.0, 'long', '20
   <div class="row">${field('Quantity', inp('20', '', 'quantity', 'shares'))}${field('Price', inp('301.50', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
   ${field('Trade date', inp('2026-10-10', '', 'date'))}
   <div class="field"><label>Lots <span class="small dim" style="font-weight:400">the account sells oldest first</span></label>
-  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Take</th></tr></thead><tbody>
-  ${lots.map((l) => `<tr><td>${l[0]}</td><td class="num">${l[1]}</td><td class="num">${money(l[2])}</td><td>${l[3]}</td><td class="num"><input aria-label="Take from the lot bought ${l[0]}" style="width:5em" value="${l[4]}"></td></tr>`).join('')}</tbody></table>
+  ${saleLots('sale-lots', lots, 'Take')}
   <div class="small dim">20 of 20 picked</div></div>`, ok: 'Record' }; };
 // A bitcoin sale for one who counts in sats (S1.6.4): the quantity, the lots held and the picks
 // shown and typed in sats, whole; held in BTC.
@@ -3605,8 +3614,7 @@ DIALOGS.tradeSellSats = () => { const lots = [['2024-03-11', '50,000,000', 21400
   <div class="row">${field('Quantity', inp('60,000,000', '', 'quantity', 'sats'))}${field('Price', inp('98,000.00', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
   ${field('Trade date', inp('2026-10-10', '', 'date'))}
   <div class="field"><label>Lots <span class="small dim" style="font-weight:400">the account sells oldest first</span></label>
-  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Take</th></tr></thead><tbody>
-  ${lots.map((l) => `<tr><td style="white-space:nowrap">${l[0]}</td><td class="num">${l[1]} sats</td><td class="num">${money(l[2])}</td><td>${l[3]}</td><td class="num" style="width:11em">${inp(l[4], '', 'quantity', 'sats').replace('<input ', `<input aria-label="Take from the lot bought ${l[0]}" `)}</td></tr>`).join('')}</tbody></table>
+  ${saleLots('sale-lots-sats', lots, 'Take', ' sats')}
   <div class="small dim">40,000,000 sats of 60,000,000 sats picked. What isn't picked goes oldest first.</div></div>`, ok: 'Record' }; };
 DIALOGS.import = () => ({ title: 'Import Transactions', wide: true, body: `<div class="drop">${icon('upload')}<div><b>fidelity-history-2026-10.csv</b> · 41 KB</div></div>
   <div class="row mt">${field('Into account', sel(['Fidelity · Individual Brokerage', 'Chase · Everyday Checking'], 'Fidelity · Individual Brokerage'))}${field('Format', sel(['Fidelity history CSV (saved mapping)', 'OFX / QFX', 'Generic CSV…'], 'Fidelity history CSV (saved mapping)'))}</div>
@@ -4231,7 +4239,7 @@ DIALOGS.editTxReinvested = () => {
 // the donation names it.
 DIALOGS.editTxGiven = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-03-12', '', 'date'))}${field('Kind', sel(['Shares transferred in', 'Shares transferred out'], 'Shares transferred out'))}</div><div class="row">${field('Symbol', readVal('VTI'))}${field('Quantity', inp('25', '', 'quantity', 'shares'))}${field('Price', inp(''))}</div>
   <fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="color:var(--fg-dim)">Lots given</legend>
-  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Given</th></tr></thead><tbody><tr><td>2021-03-15</td><td class="num">40</td><td class="num">${money(7684.0)}</td><td>long</td><td class="num">25</td></tr></tbody></table></fieldset>
+  ${saleLots('gift-lots', [['2021-03-15', 40, 7684.0, 'long', '25']], 'Given')}</fieldset>
   <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save' });
 // S2.3: a change that drops a sale's pick asks first.
 DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks first:<ol class="asks"><li>The sale of 10 VTI on Mar 2, 2026 picks lots of this trade: its picks go, and it takes its lots first in, first out.</li></ol></div></div>${DIALOGS.transferIn().body}`, ok: 'Save Anyway' });

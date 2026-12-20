@@ -16,6 +16,9 @@ from browser import (
     choices,
     choose,
     expect_choice,
+    grid_cell,
+    grid_named,
+    grid_rows,
     made,
     months_back,
     pass_on,
@@ -1950,6 +1953,19 @@ def test_legs_proposed_together_are_grouped_or_turned_down_as_a_strategy(browser
     page.close()
 
 
+def lot_row(page, bought: str):
+    """A sale's lot on the dialog's Lots grid, by the day it was bought."""
+    return grid_rows(grid_named(page.locator(".dialog"), "Lots")).filter(has_text=bought)
+
+
+def take_from(page, bought: str, quantity: str) -> None:
+    """Take typed into a lot's cell, changed in place and kept with Enter (S12.20.13)."""
+    grid_cell(lot_row(page, bought), 4).dblclick()
+    field = page.locator(f'[aria-label="Take from the lot bought {bought}"]')
+    field.fill(quantity)
+    field.press("Enter")
+
+
 def test_a_sale_picks_its_lots_in_the_dialog(browser, household):
     # S2.3: a sale lists the lots held on its day; the quantity typed against one is
     # a pick, saved as a record of the sale, and the rest goes oldest first.
@@ -1969,9 +1985,14 @@ def test_a_sale_picks_its_lots_in_the_dialog(browser, household):
     page.fill("#f-quantity", "12")
     page.fill("#f-price", "250")
     page.fill("#f-amount", "3000.00")
-    take = f'[aria-label="Take from the lot bought {newer}"]'
-    wait(page, take, problems)
-    page.fill(take, "8")
+    expect(lot_row(page, newer)).to_have_count(1)
+    # Escape puts back what the cell held: nothing taken.
+    grid_cell(lot_row(page, newer), 4).dblclick()
+    page.locator(f'[aria-label="Take from the lot bought {newer}"]').fill("3")
+    page.keyboard.press("Escape")
+    expect(grid_cell(lot_row(page, newer), 4)).to_have_text("")
+    take_from(page, newer, "8")
+    expect(grid_cell(lot_row(page, newer), 4)).to_have_text("8")
     wait(page, '.dialog :text("8 of 12 picked")', problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
@@ -2008,11 +2029,10 @@ def test_bitcoin_is_typed_in_sats_when_the_person_counts_in_sats(browser, househ
         quantity.fill("60000000")
         page.fill("#f-price", "70000")
         page.fill("#f-amount", "42000.00")
-        take = f'[aria-label="Take from the lot bought {newer}"]'
-        wait(page, take, problems)
-        held = page.locator(f".dialog tr:has({take}) td.num").first.inner_text()
+        expect(lot_row(page, newer)).to_have_count(1)
+        held = grid_cell(lot_row(page, newer), 1).inner_text()
         assert held == "50,000,000 sats", held
-        page.fill(take, "40000000")
+        take_from(page, newer, "40000000")
         wait(page, '.dialog :text("40,000,000 sats of 60,000,000 sats picked")', problems)
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
