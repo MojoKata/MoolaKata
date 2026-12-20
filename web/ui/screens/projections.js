@@ -154,9 +154,7 @@ const comparedColumns = (cols) => {
       cell: (/** @type {any} */ x) =>
         html`<a href=${`/ui/projections/${x.id}`}>${x.name}</a>${
           x.result.answer
-            ? html`
-              <span class="pill">${x.active ? 'active' : 'scenario'}</span>
-            `
+            ? html`${' '}<span class="pill">${x.active ? 'active' : 'scenario'}</span>`
             : null
         }`,
     },

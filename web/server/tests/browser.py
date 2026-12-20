@@ -964,7 +964,8 @@ def scrolled_to(page, grid: str, text: str):
 
 def column_of(grid, header: str) -> int:
     """A column's place among a grid's cells, by its header's words (the tick box's and a
-    tool's columns, which have none, counted)."""
+    tool's columns, which have none, counted); once that header is drawn."""
+    grid.get_by_role("columnheader").filter(has_text=header).first.wait_for()
     return _header_words(grid).index(header)
 
 

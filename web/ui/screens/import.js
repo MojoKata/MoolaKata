@@ -722,11 +722,7 @@ const POSITION_COLUMNS = [
     filter: { kind: 'text', value: (/** @type {any} */ p) => symbol(p.symbol) || p.label },
     cell: (/** @type {any} */ p) =>
       html`<b>${symbol(p.symbol) || p.label}</b>${
-        p.symbol
-          ? html`
-            <span class="small dim">${p.label}</span>
-          `
-          : null
+        p.symbol ? html`${' '}<span class="small dim">${p.label}</span>` : null
       }`,
   },
   {
