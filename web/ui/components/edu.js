@@ -22,6 +22,7 @@ import { DraftDialog, DraftForm, RecField, saveNow, useDraft } from './draft-for
 import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { Action, StatePill } from '../kit/state.js';
+import { asNumber, ListGrid } from './listgrid.js';
 
 /** A 529's plan (S1.8.1), in its account's draft. */
 export class EduPlanRec extends Record {
@@ -196,6 +197,86 @@ export function PlanFacts({ a }) {
   `;
 }
 
+/** A year, sorted and filtered as a number. */
+const YEAR = {
+  id: 'year',
+  header: 'Year',
+  width: 90,
+  sortable: true,
+  value: (/** @type {any} */ y) => Number(y.year),
+  filter: { kind: 'number', value: (/** @type {any} */ y) => Number(y.year) },
+  cell: (/** @type {any} */ y) => String(y.year),
+};
+
+/**
+ * An amount column: sorted and filtered by its figure; none drawn as "—" where `dash`.
+ * @param {string} id @param {string} header @param {(y: any) => any} of
+ * @param {{ cents?: boolean, dash?: boolean, warn?: boolean }} [o] `warn`: a figure drawn as a warning
+ */
+const amount = (id, header, of, o = {}) => ({
+  id,
+  header,
+  width: 150,
+  num: true,
+  sortable: true,
+  value: (/** @type {any} */ y) => asNumber(of(y)),
+  filter: { kind: 'amount', value: of },
+  cell: (/** @type {any} */ y) =>
+    o.dash && !num(of(y))
+      ? html`<span class="dim">—</span>`
+      : o.warn
+      ? html`<span class="pill warn"><${Amt} v=${of(y)} /></span>`
+      : html`<${Amt} v=${of(y)} cents=${o.cents ?? true} />`,
+});
+
+/**
+ * Each contributor's gifts by year against the annual gift exclusion (S1.8.2), on the grid
+ * (S12.20, #932): what counts that year, a five-year election's fifth among them, and the
+ * exclusion; one over it is marked for Form 709.
+ */
+const EXCLUSION_COLUMNS = [
+  YEAR,
+  {
+    id: 'contributor',
+    header: 'Contributor',
+    width: 240,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ y) => y.name,
+    filter: { kind: 'text', value: (/** @type {any} */ y) => y.name },
+    cell: (/** @type {any} */ y) =>
+      html`${y.name}${
+        y.fromElection
+          ? html`<div class="small dim">a fifth of the ${y.fromElection} five-year election</div>`
+          : null
+      }`,
+  },
+  amount('counts', 'Counts', (y) => y.counted, { cents: false }),
+  amount('exclusion', 'Exclusion', (y) => y.exclusion, { cents: false }),
+  {
+    id: 'over',
+    header: 'Over',
+    width: 90,
+    filter: { kind: 'bool', value: (/** @type {any} */ y) => !!y.over },
+    cell: (/** @type {any} */ y) =>
+      y.over
+        ? html`<${StatePill} tone="warn" why="Over the exclusion, so it is reported on Form 709.">over</${StatePill}>`
+        : null,
+  },
+];
+
+/**
+ * A 529's distributions each year against its qualified expenses (S1.8.3), on the grid (S12.20,
+ * #932): what was rolled over, and what the expenses don't cover marked.
+ */
+const WITHDRAWAL_COLUMNS = [
+  YEAR,
+  amount('distributions', 'Distributions', (y) => y.distributions),
+  amount('expenses', 'Qualified Expenses', (y) => y.expenses),
+  amount('rolled', 'Rolled Over', (y) => y.rolledOver, { dash: true }),
+  amount('uncovered', 'Not Covered', (y) => y.notCovered, { dash: true, warn: true }),
+];
+
 /** @param {{ a: any }} p */
 export function Contributions({ a }) {
   const res = useApi(`/accounts/${a.id}/contributions`, {}, ['import']);
@@ -219,44 +300,10 @@ export function Contributions({ a }) {
     `}
     <div class="card mt" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Against the Annual Gift Exclusion</h3>
-      ${v.years.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Contributions by contributor and year</caption>
-              <thead>
-                <tr>
-                  <th>Year</th>
-                  <th>Contributor</th>
-                  <th class="num">Counts</th>
-                  <th class="num">Exclusion</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${v.years.map((/** @type {any} */ y) =>
-                html`
-                  <tr>
-                    <td>${y.year}</td>
-                    <td>${y.name}${y.fromElection
-                      ? html`<div class="small dim">a fifth of the ${y.fromElection} five-year
-                election</div>`
-                      : null}</td>
-                    <td class="num">
-                      <${Amt} v=${y.counted} cents=${false} />
-                    </td>
-                    <td class="num">
-                      <${Amt} v=${y.exclusion} cents=${false} />
-                    </td>
-                    <td>${y.over
-                      ? html`<${StatePill} tone="warn" why="Over the exclusion, so it is reported on Form 709.">over</${StatePill}>`
-                      : null}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>No contributions yet</${Empty}>`}
+      <${ListGrid} label="Contributions by contributor and year" name="edu-exclusion"
+        rows=${v.years} rowKey=${(/** @type {any} */ y) => `${y.year}|${y.name}`}
+        columns=${EXCLUSION_COLUMNS} sort=${[{ id: 'year', desc: false }]}
+        empty="No contributions yet" />
     </div>
     <div class="card mt" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Contributions</h3>
@@ -423,45 +470,10 @@ export function Withdrawals({ a }) {
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Each Year</h3>
-      ${v.years.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Distributions against qualified expenses</caption>
-              <thead>
-                <tr>
-                  <th>Year</th>
-                  <th class="num">Distributions</th>
-                  <th class="num">Qualified Expenses</th>
-                  <th class="num">Rolled Over</th>
-                  <th class="num">Not Covered</th>
-                </tr>
-              </thead>
-              <tbody>${v.years.map((/** @type {any} */ y) =>
-                html`
-                  <tr>
-                    <td>${y.year}</td>
-                    <td class="num">
-                      <${Amt} v=${y.distributions} />
-                    </td>
-                    <td class="num">
-                      <${Amt} v=${y.expenses} />
-                    </td>
-                    <td class="num">${num(y.rolledOver)
-                      ? html`<${Amt} v=${y.rolledOver} />`
-                      : html`<span class="dim">—</span>`}</td>
-                    <td class="num">${num(
-                        y.notCovered,
-                      )
-                      ? html`<span class="pill warn"><${Amt} v=${y.notCovered} /></span>`
-                      : html`<span class="dim">—</span>`}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>No withdrawals yet</${Empty}>`}
+      <${ListGrid} label="Distributions against qualified expenses" name="edu-withdrawals"
+        rows=${v.years} rowKey=${(/** @type {any} */ y) => String(y.year)}
+        columns=${WITHDRAWAL_COLUMNS} sort=${[{ id: 'year', desc: false }]}
+        empty="No withdrawals yet" />
     </div>
     ${canAdd('QExpn', a)
       ? html`<${AddExpense} a=${a} kinds=${v.kinds} done=${res.reload} />`

@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_items")]
 
 def opened(page, problems, name: str) -> None:
     """The item's dialog opened from its row, ready to save."""
-    page.click(f'tr:has-text("{name}") .row-tool')
+    page.click(f':is(tr, [role=row]):has-text("{name}") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
 
 
@@ -105,7 +105,9 @@ def test_a_homes_valuation_tab_names_the_loan_it_secures_and_its_equity(browser,
     its equity; its valuations and improvements are listed, nothing saved."""
     h = household
     path = f"/ui/accounts/{h.extra['homes']['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("1428 Elm St") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("1428 Elm St") .row-tool'
+    )
     opened(page, problems, "1428 Elm St")
     tab(page, problems, "Valuation")
     wait(page, ".dialog .chart-box", problems)
@@ -128,7 +130,9 @@ def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser,
     made(make(h.c, "Item", accountId=homes["id"], name="Shore house", acquiredOn="2020-06-01",
               costBasis="300000"))  # fmt: skip
     path = f"/ui/accounts/{homes['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Shore house") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Shore house") .row-tool'
+    )
     opened(page, problems, "Shore house")
     tab(page, problems, "Valuation")
     ahead = "2999-01-01"
@@ -171,7 +175,7 @@ def test_a_metal_valued_at_spot_shows_its_ounces_spot_and_premium(browser, house
               costBasis="3800", valuation="spot", metal="gold", quantity="2", unitWeight="1",
               weightUnit="ozt", purity=".9167", sellPremium="2", category="Coin"))  # fmt: skip
     path = f"/ui/accounts/{vault['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Eagles") .row-tool')
+    page, problems = signed_in(browser, h, path, ':is(tr, [role=row]):has-text("Eagles") .row-tool')
     card = page.locator(".card", has=page.locator("h3", has_text="Gold"))
     assert "no spot price yet" in card.locator("h3").inner_text()
     opened(page, problems, "Eagles")
@@ -194,7 +198,7 @@ def test_a_metal_valued_at_spot_shows_its_ounces_spot_and_premium(browser, house
     answered(page, f"**/ui/api/accounts/{vault['id']}/items", priced)
     answered(page, "**/ui/api/items/Item_*", priced)
     page.reload()
-    wait(page, 'tr:has-text("Eagles") .row-tool', problems)
+    wait(page, ':is(tr, [role=row]):has-text("Eagles") .row-tool', problems)
     assert "spot" in card.locator("h3").inner_text()
     assert "no spot price" not in card.locator("h3").inner_text()
     assert card.locator(".kv > div", has_text="Average cost").locator(".v").inner_text() != "—"
@@ -214,7 +218,9 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     stamp = made(make(h.c, "Item", accountId=coll["id"], name="Penny Black",
                       acquiredOn="2019-04-01", costBasis="900"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Penny Black") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Penny Black") .row-tool'
+    )
     opened(page, problems, "Penny Black")
     tab(page, problems, "Valuation")
     assert page.locator(".dialog", has_text="No documents yet").count() == 1
@@ -249,7 +255,9 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     card = made(make(h.c, "Item", accountId=coll["id"], name="Rookie card",
                      acquiredOn="2019-04-01", costBasis="40"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Rookie card") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Rookie card") .row-tool'
+    )
     opened(page, problems, "Rookie card")
     tab(page, problems, "Valuation")
     held = []
@@ -294,7 +302,7 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
     sold(h, car["id"], "9000")
 
     page, problems = signed_in(browser, h, f"/ui/accounts/{coll['id']}/items",
-                               'tr:has-text("Etching") .row-tool')  # fmt: skip
+                               ':is(tr, [role=row]):has-text("Etching") .row-tool')  # fmt: skip
     opened(page, problems, "Etching")
     tab(page, problems, "Valuation")
     wait(page, '.dialog h4:has-text("Sold")', problems)
@@ -310,7 +318,7 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
     wait(page, ".dialog", problems, state="detached")
 
     page.goto(h.base + f"/ui/accounts/{cars['id']}/items")
-    wait(page, 'tr:has-text("Sedan") .row-tool', problems)
+    wait(page, ':is(tr, [role=row]):has-text("Sedan") .row-tool', problems)
     opened(page, problems, "Sedan")
     tab(page, problems, "Valuation")
     wait(page, '.dialog h4:has-text("Sold")', problems)
@@ -330,9 +338,11 @@ def test_one_who_only_reads_sees_the_valuation_tabs_adds_off(browser, household)
         return {**body, "access": {**body["access"], "writable": False}}
 
     path = f"/ui/accounts/{h.extra['homes']['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("1428 Elm St") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("1428 Elm St") .row-tool'
+    )
     answered(page, f"**/ui/api/items/{h.extra['home']['id']}", read_only)
-    page.click('tr:has-text("1428 Elm St") .row-tool')
+    page.click(':is(tr, [role=row]):has-text("1428 Elm St") .row-tool')
     wait(page, ".dialog [role=tab]", problems)
     tab(page, problems, "Valuation")
     wait(page, ".dialog .chart-box", problems)
@@ -357,7 +367,9 @@ def test_residence_lines_are_in_order_and_one_changed_to_no_end_runs_to_the_sale
     made(make(h.c, "Item", accountId=homes["id"], name="Ski lodge", acquiredOn="2019-06-01",
               costBasis="200000"))  # fmt: skip
     path = f"/ui/accounts/{homes['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Ski lodge") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Ski lodge") .row-tool'
+    )
     opened(page, problems, "Ski lodge")
     for start, end in (("2023-01-01", "2023-06-30"), ("2020-01-01", "2020-06-30"),
                        ("2021-01-01", "2021-06-30")):  # fmt: skip
