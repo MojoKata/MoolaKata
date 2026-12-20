@@ -138,6 +138,22 @@ const KINDS = /** @type {[string, string][]} */ ([
 ]);
 
 /** A control's demo, its value kept here and reported. @param {any} p */
+/**
+ * A list whose options arrive a moment after its field takes the focus, as a dialog's read from
+ * the server: opened before they come, its groups are open when they do (S12.18.16.2).
+ * @param {{ v: string, set: (v: string) => void }} p
+ */
+function Arriving({ v, set }) {
+  const [options, setOptions] = useState(/** @type {any[]} */ ([['', 'Uncategorised']]));
+  return html`
+    <${Field} label="Category" id="select-arriving">
+      <span onFocusCapture=${() => setTimeout(() => setOptions(CATEGORIES), 400)}>
+        <${Select} value=${v} onChange=${set} options=${options} />
+      </span>
+      </${Field}>
+  `;
+}
+
 function Kept({ id, title, note, first, children }) {
   const [v, setV] = useState(first);
   const [line, setLine] = useState('nothing yet');
@@ -282,6 +298,10 @@ export default function FieldsPage() {
             <${Select} value=${v} onChange=${set} options=${CATEGORIES} />
             </${Field}>
         `}</${Kept}>
+      <${Kept} id="select-arriving" title="A list in groups, arriving once opened" first="">${(
+        v,
+        set,
+      ) => html`<${Arriving} v=${v} set=${set} />`}</${Kept}>
       <${Kept} id="select-server" title="A list the server holds" first="">${(v, set) =>
         html`
           <${Field} label="Payment" id="select-server">

@@ -88,7 +88,7 @@ def test_the_gallery_draws_the_rows_in_view_and_the_rows_filter_for_both(browser
     page.keyboard.press("Escape")
     # The gallery again: the filter holds there, said beside the switch, and clears there.
     page.get_by_role("radio", name="Cards").click()
-    clear = page.get_by_role("button", name="1 filter ×")
+    clear = page.get_by_role("button", name="1 Filter ×")
     expect(clear).to_be_visible()
     with page.expect_request(lambda r: "/ui/api/receipts?" in r.url and "filter=" not in r.url):
         clear.click()

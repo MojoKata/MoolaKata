@@ -194,3 +194,17 @@ def test_a_long_menu_draws_only_the_items_in_view_and_the_keys_reach_every_one(p
     expect(page.locator(":focus mark.typed")).to_have_text("Dogwood 09")
     page.keyboard.press("Enter")
     expect(page.locator("[data-report='menu-long'] code")).to_have_text('"Dogwood 093"')
+
+
+def test_groups_arriving_after_the_list_opened_are_open(page, kit):
+    """S12.18.16.2: every group is open but one closed with ←, a group whose options arrive after
+    the list opened (a dialog's, read from the server) too."""
+    open_page(page, kit, "fields")
+    field = picker(page, "select-arriving")
+    field.scroll_into_view_if_needed()
+    field.focus()
+    page.keyboard.press("ArrowDown")
+    options = listbox(page).get_by_role("option")
+    expect(options).to_have_count(1)
+    expect(options).to_have_count(8)
+    page.keyboard.press("Escape")

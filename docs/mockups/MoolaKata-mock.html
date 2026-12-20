@@ -2946,7 +2946,7 @@ SCREENS.receipts = () => {
   const on = RC_COLS.filter((c) => gfOf(g, c.id));
   const shown = list.filter((r) => on.every((c) => gfMatch(c, gfOf(g, c.id), r)));
   return `<div class="drop" data-act="dlg" data-v="upload">${icon('upload')}<div style="margin-top:6px"><b>Drop PDFs or photos here</b>, or click to choose.</div></div>
-  <div class="toolbar mt">${filterChips('rc', ['All', 'Inbox', 'Tax'], 'All')}${reading ? `<span class="pill info reading">${reading} reading</span>` : ''}<input class="in" style="max-width:280px" placeholder="Search the receipts’ text, payee, amount…" aria-label="Search receipts"><span class="spacer"></span>${view === 'Cards' && on.length ? `<button class="btn sm" data-act="rcClear" title="Clear the filters set in the rows">${on.length} filter${on.length === 1 ? '' : 's'} ×</button>` : ''}${filterChips('rcv', ['Cards', 'Rows'], 'Cards')}</div>
+  <div class="toolbar mt">${filterChips('rc', ['All', 'Inbox', 'Tax'], 'All')}${reading ? `<span class="pill info reading">${reading} reading</span>` : ''}<input class="in" style="max-width:280px" placeholder="Search the receipts’ text, payee, amount…" aria-label="Search receipts"><span class="spacer"></span>${view === 'Cards' && on.length ? `<button class="btn sm" data-act="rcClear" title="Clear the filters set in the rows">${on.length} Filter${on.length === 1 ? '' : 's'} ×</button>` : ''}${filterChips('rcv', ['Cards', 'Rows'], 'Cards')}</div>
   ${view === 'Rows' ? `<div class="mt">${dgrid({ key: 'receipts', cols: RC_COLS, rows: list, id: (r) => r.name, sort: ['d', 'desc'], auto: false, empty: 'No receipts yet' })}</div>` : `<div class="receipts mt">${shown.map(receiptCard).join('')}</div>`}`;
 };
 

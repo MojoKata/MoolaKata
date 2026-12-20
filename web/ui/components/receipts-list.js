@@ -173,7 +173,7 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
       ${view === 'cards' && kept
         ? html`
           <button type="button" class="btn sm" data-tip="Clear the filters set in the rows"
-            onClick=${clear}>${kept} filter${kept === 1 ? '' : 's'} ×</button>
+            onClick=${clear}>${kept} Filter${kept === 1 ? '' : 's'} ×</button>
         `
         : null}
       <${Seg} label="View" value=${view} onChange=${show}

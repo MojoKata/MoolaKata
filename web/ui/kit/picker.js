@@ -67,18 +67,33 @@ export function Picker(p) {
   const field = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const owner = useMemo(() => ({}), []);
   const [open, setOpen] = useState(false);
-  const [opened, setOpened] = useState(/** @type {Set<string>} */ (new Set()));
+  // Every group is open but those closed with ← (S12.18.16.2): kept as the closed ones, so a
+  // group arriving after the list opened (its options still on their way) is open too.
+  const [closed, setClosed] = useState(/** @type {Set<string>} */ (new Set()));
   const [active, setActive] = useState(-1);
   const all = useMemo(() => everyOption(options), [options]);
+  const opened = useMemo(
+    () =>
+      new Set(
+        all.filter((x) => x.o.children?.length && !closed.has(x.o.value)).map((x) => x.o.value),
+      ),
+    [all, closed],
+  );
+  /** The groups open with `open` opened and `shut` closed. @param {string[]} open @param {string[]} shut */
+  const regroup = (open, shut = []) => {
+    const next = new Set([...closed, ...shut].filter((g) => !open.includes(g)));
+    setClosed(next);
+    return new Set(
+      all.filter((x) => x.o.children?.length && !next.has(x.o.value)).map((x) => x.o.value),
+    );
+  };
   const rows = useMemo(() => rowsOf(options, opened), [options, opened]);
   const chosen = all.find((x) => x.o.value === String(value ?? ''))?.o;
   /** Opens a group holding option `v`, so type down or the chosen one can show it. @param {string} v */
   const reveal = (v) => {
     const path = all.find((x) => x.o.value === v)?.path ?? [];
     if (path.every((g) => opened.has(g))) return rowsOf(options, opened);
-    const next = new Set([...opened, ...path]);
-    setOpened(next);
-    return rowsOf(options, next);
+    return rowsOf(options, regroup(path));
   };
   const typed = useTypeDown({
     count: all.length,
@@ -103,9 +118,7 @@ export function Picker(p) {
     if (off) return;
     loadRows();
     // Every group opens with the list: all its options in reach of the keys and the pointer.
-    const every = new Set(all.filter((x) => x.o.children?.length).map((x) => x.o.value));
-    setOpened(every);
-    const now = rowsOf(options, every);
+    const now = rowsOf(options, regroup([...closed]));
     setActive(Math.max(0, now.findIndex((r) => r.o.value === chosen?.value)));
     typed.reset();
     setOpen(true);
@@ -146,16 +159,16 @@ export function Picker(p) {
     if (k === 'ArrowRight' && r?.group && !opened.has(r.o.value)) {
       e.preventDefault();
       typed.reset();
-      return setOpened(new Set([...opened, r.o.value]));
+      regroup([r.o.value]);
+      return;
     }
     if (k === 'ArrowLeft' && r) {
       e.preventDefault();
       typed.reset();
       // Closes the group, or goes up to the group holding it.
       if (r.group && opened.has(r.o.value)) {
-        const next = new Set(opened);
-        next.delete(r.o.value);
-        return setOpened(next);
+        regroup([], [r.o.value]);
+        return;
       }
       for (let i = active - 1; i >= 0; i--) {
         if (rows[i].depth < r.depth) return setActive(i);
