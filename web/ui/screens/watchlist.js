@@ -59,7 +59,7 @@ export function staleWhy(x) {
 }
 
 /**
- * The Watchlist's columns (S5.6): each instrument's price, its day's and year's change, its last
+ * The Watchlist's columns (S12.2.12): each instrument's price, its day's and year's change, its last
  * 30 days, and where its price comes from; Remove at its end.
  * @param {any} fmt @param {(x: any) => void} remove
  */
