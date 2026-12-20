@@ -18,6 +18,8 @@ import { READ_ONLY, Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveNow } from './draft-form.js';
 import { Action } from '../kit/state.js';
+import { ListGrid } from './listgrid.js';
+import { amountColumn } from './loan.js';
 
 const MONTHS = /** @type {[string, string][]} */ ([
   'January',
@@ -423,43 +425,32 @@ function Results({ r, className, rows, showRows }) {
   `;
 }
 
+/**
+ * The schedule as the plan makes it (S1.9.6), on the grid (S12.20, #932): each payment's day,
+ * its principal and interest, the extra the plan adds, and the balance after it.
+ */
+const PLAN_COLUMNS = [
+  {
+    id: 'due',
+    header: 'Due',
+    width: 140,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.date,
+    filter: { kind: 'date', value: (/** @type {any} */ x) => x.date },
+    cell: (/** @type {any} */ x) => date(x.date),
+  },
+  amountColumn('principal', 'Principal', (x) => x.principal),
+  amountColumn('interest', 'Interest', (x) => x.interest),
+  amountColumn('extra', 'Extra', (x) => x.overpayment, true),
+  amountColumn('balance', 'Balance', (x) => x.balance),
+];
+
 /** @param {{ rows: any[] }} p */
 function PlanRows({ rows }) {
   return html`
-    <div class="table-wrap">
-      <table class="t">
-        <caption class="sr-only">The schedule with your plan</caption>
-        <thead>
-          <tr>
-            <th>Due</th>
-            <th class="num">Principal</th>
-            <th class="num">Interest</th>
-            <th class="num">Extra</th>
-            <th class="num">Balance</th>
-          </tr>
-        </thead>
-        <tbody>${rows.map((x) =>
-          html`
-            <tr>
-              <td>${date(x.date)}</td>
-              <td class="num">
-                <${Amt} v=${x.principal} />
-              </td>
-              <td class="num">
-                <${Amt} v=${x.interest} />
-              </td>
-              <td class="num">${float(x.overpayment)
-                ? html`<${Amt} v=${x.overpayment} />`
-                : html`<span class="dim">—</span>`}</td>
-              <td class="num">
-                <${Amt} v=${x
-                  .balance} />
-              </td>
-            </tr>
-          `
-        )}</tbody>
-      </table>
-    </div>
+    <${ListGrid} label="The schedule with your plan" name="payoff-schedule" rows=${rows}
+      rowKey=${(/** @type {any} */ x) => `${x.date}|${x.balance}`} columns=${PLAN_COLUMNS} />
   `;
 }
 
