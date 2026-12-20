@@ -9,7 +9,7 @@ keys, a re-encryption's report, a restore's); the rotation reminder; each sectio
 import re
 
 import pytest
-from browser import SAVED_TOAST, choose, picked, signed_in, wait
+from browser import GRID_ROWS, SAVED_TOAST, choose, picked, signed_in, wait
 from edits import save_settings
 from playwright.sync_api import expect
 
@@ -69,7 +69,7 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
     page.get_by_role("button", name="Add the Source").click()
     wait(page, f'{SAVED_TOAST}:has-text("{src["label"]} added: set its key to enable it")',
          problems)  # fmt: skip
-    row = f'main tr:has(b:text-is("{src["label"]}"))'
+    row = f'main {GRID_ROWS}:has(b:text-is("{src["label"]}"))'
     try:
         wait(page, row, problems)
         page.locator(row).get_by_role("button", name="Set the Key").click()
@@ -134,8 +134,9 @@ def test_with_every_source_added_there_is_none_to_add(browser, household):
     page, problems = signed_in(browser, h, "/ui/", "main")
     page.route("**/ui/api/price-sources", lambda route: route.fulfill(json=every))
     page.goto(h.base + "/ui/settings/prices")
-    wait(page, "main table", problems)
-    expect(page.locator('main td div:text-is("Refused: 401")')).to_have_count(len(v["available"]))
+    wait(page, "main [role=grid]", problems)
+    refused = page.locator('main [role=gridcell] div:text-is("Refused: 401")')
+    expect(refused).to_have_count(len(v["available"]))
     page.get_by_role("button", name="Add a Source").click()
     wait(page, f'{DIALOG} .empty:has-text("Every source MoolaKata ships is added")', problems)
     expect(page.get_by_role("button", name="Add the Source")).to_be_disabled()
@@ -238,7 +239,7 @@ def test_a_backup_is_made_its_copies_and_time_changed(browser, household):
     try:
         page.get_by_role("button", name="Backup Now").click()
         wait(page, f'{SAVED_TOAST}:has-text("Backing up now")', problems)
-        wait(page, 'main table:has(caption:text-is("Backups kept")) tbody tr', problems)
+        wait(page, f'main [role=grid][aria-label="Backups kept"] {GRID_ROWS}', problems)
         page.locator("[data-help=copies-kept]").get_by_role("button", name="Change").click()
         wait(page, f"{DIALOG} #f-days-of-backups-kept", problems)
         page.fill(f"{DIALOG} #f-days-of-backups-kept", str(was["copies"] + 3))
@@ -270,7 +271,7 @@ def test_fewer_copies_than_the_days_kept_asks_for_the_phrase(browser, household)
     page.goto(h.base + "/ui/settings/backups")
     wait(page, "[data-help=copies-kept]", problems)
     assert ": failed (disk full)" in page.locator("main .notice.bad").inner_text()
-    expect(page.locator('main td.num:text-is("2048 MB")')).to_have_count(5)
+    expect(page.locator('main [role=gridcell]:text-is("2048 MB")')).to_have_count(5)
     page.locator("[data-help=copies-kept]").get_by_role("button", name="Change").click()
     wait(page, f"{DIALOG} #f-days-of-backups-kept", problems)
     page.fill(f"{DIALOG} #f-days-of-backups-kept", "4")
@@ -382,7 +383,7 @@ def test_a_copys_removal_asks_for_the_phrase(browser, household):
     job = h.c.post("/ui/api/settings/backups/run")
     assert job.status_code == 202, job.text
     wait_job(h.c, job.json())
-    copies = 'main table:has(caption:text-is("Copies on this host")) tbody tr'
+    copies = f'main [role=grid][aria-label="Copies on this host"] {GRID_ROWS}'
     page, problems = signed_in(browser, h, "/ui/settings/keys", copies)
     first = page.locator(copies).first
     name = first.locator("code").first.inner_text()

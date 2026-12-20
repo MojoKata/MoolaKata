@@ -7,7 +7,7 @@ address the connector reaches MoolaKata at, saved."""
 import copy
 
 import pytest
-from browser import press_in_dialog
+from browser import GRID_ROWS, press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -78,7 +78,7 @@ def test_a_paired_connector_not_yet_confirmed_is_confirmed_and_its_new_address_a
     card.get_by_role("button", name="Accept").click()
     expect(page.locator('.toast:has-text("Address accepted")')).to_be_visible()
     assert len(accept) == 1
-    row = page.locator(f"{CONNECTIONS} tbody tr")
+    row = page.locator(f"{CONNECTIONS} {GRID_ROWS}")
     expect(row).to_contain_text("OFX Direct Connect driver")
     expect(row).to_contain_text("none yet")
     expect(row).to_contain_text("not set")

@@ -20,6 +20,7 @@ import { toast } from '../kit/toast.js';
 import { DraftForm } from './draft-form.js';
 import { saveSetting, useSettingsDraft } from './settings-draft.js';
 import { Empty, StatePill } from '../kit/state.js';
+import { ListGrid } from './listgrid.js';
 
 const KIND = /** @type {Record<string, string>} */ ({
   account: 'An account',
@@ -76,6 +77,270 @@ function linkState(l, fmt) {
     ? html`<${StatePill} tone=${hue} why=${why}>${shown}</${StatePill}>`
     : html`<span class=${'pill ' + hue}>${shown}</span>`;
 }
+
+/** A link's name: its server's, its household's, or an invitation's. @param {any} l */
+const linkName = (l) => l.peerName || l.householdName || 'Invitation';
+
+/**
+ * The linked servers (S11.1, S11.7), on the grid (S12.20, #932): each server, its link's state
+ * and last exchange, and its actions.
+ * @param {any[]} rows @param {import('../kit/formats.js').Fmt} fmt @param {any} act
+ * @param {(l: any) => void} pause
+ */
+const linkColumns = (rows, fmt, act, pause) => [
+  {
+    id: 'server',
+    header: 'Server',
+    width: 340,
+    grow: true,
+    sortable: true,
+    value: linkName,
+    filter: { kind: 'text', value: linkName },
+    cell: (/** @type {any} */ l) =>
+      html`
+        <div class="acct-row">
+          <div class=${'tile ' + (l.state === 'active' ? 't-linked' : 't-other')}>
+            <${Icon} name="server" />
+          </div>
+          <div><b>${linkName(l)}</b>${l.householdName && l.peerName
+            ? html`<div class="small">${l.householdName}</div>`
+            : null}<div class="small dim">${l.address || ''}${l.fingerprint
+            ? html`${' '}· <code>${l.fingerprint}</code>`
+            : ''}${l.peerVersion ? ` · MoolaKata ${l.peerVersion}` : ''}${l.peerProtocol
+            ? ` · protocol ${l.peerProtocol}`
+            : ''}${l.certificate
+            ? html`${' '}· certificate <code>${l.certificate}</code>`
+            : ''}</div></div>
+        </div>
+      `,
+  },
+  {
+    id: 'state',
+    header: 'State',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ l) => l.state,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ l) => l.state,
+      choices: () =>
+        [...new Set(rows.map((l) => l.state))].sort().map((x) => ({ value: x, label: x })),
+    },
+    cell: (/** @type {any} */ l) =>
+      html`<div>${linkState(l, fmt)}${
+        l.syncTotal
+          ? html`
+            <div class="small"
+              data-help="progress">Syncing: up to ${l.syncThrough
+                ? month(l.syncThrough)
+                : '…'} (${size(l.syncBytes)} of ${size(l.syncTotal)})<div style=${{
+                height: '4px',
+                background: 'var(--border)',
+                borderRadius: '2px',
+                marginTop: '3px',
+              }}><div style=${{
+                width: `${Math.round((l.syncBytes / l.syncTotal) * 100)}%`,
+                height: '4px',
+                background: 'var(--accent)',
+                borderRadius: '2px',
+              }}></div></div></div>
+          `
+          : null
+      }${l.lastError ? html`<div class="small dim">${l.lastError}</div>` : null}${
+        l
+            .certificateOffered
+          ? html`<div class="small" data-help="certificate-changed">Its certificate changed to <code
+          >${grouped(l.certificateOffered)}</code>. Compare it with their admin before accepting
+          it.</div>`
+          : null
+      }</div>`,
+  },
+  {
+    id: 'lastExchange',
+    header: 'Last Exchange',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ l) => l.lastOkAt ?? null,
+    cell: (/** @type {any} */ l) =>
+      html`<span class="small dim">${
+        l.state === 'invited'
+          ? `code valid until ${fmt.day(l.codeExpiresAt)}`
+          : l.state === 'requested'
+          ? 'Compare the fingerprint with them before approving.'
+          : ago(l.lastOkAt)
+      }</span>`,
+  },
+  {
+    id: 'actions',
+    header: '',
+    width: 300,
+    num: true,
+    cell: (/** @type {any} */ l) =>
+      html`
+        <div style=${{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '4px',
+          justifyContent: 'flex-end',
+        }}>${l
+            .state === 'requested'
+          ? html`
+            <button class="btn sm" onClick=${() => act.run(l.id, 'end')}>Reject</button> <button
+              class="btn sm primary" onClick=${() => act.run(l.id, 'approve')}>Approve</button>
+          `
+          : html`
+            ${l.certificateOffered
+              ? html`
+                <button class="btn sm primary" disabled=${act.busy} onClick=${() =>
+                  act.run(l.id, 'accept-certificate')}>Accept It</button>
+              `
+              : null}${['active', 'pending'].includes(l.state)
+              ? html`
+                <button class="btn sm" disabled=${act.busy} onClick=${() =>
+                  act.run(l.id, 'pull')}>Pull Now</button>
+              `
+              : null}${l.state === 'active'
+              ? html`<button class="btn sm" onClick=${() => pause(l)}>Pause…</button>`
+              : l.state === 'paused'
+              ? html`
+                <button class="btn sm" onClick=${() => act.run(l.id, 'resume')}>Resume Now</button>
+              `
+              : null}<button class="btn sm danger"
+              onClick=${async () => {
+                const invited = l.state === 'invited';
+                if (
+                  !(await confirmAction({
+                    title: invited ? 'Withdraw this invitation?' : 'End this link?',
+                  }))
+                ) return;
+                act.run(l.id, 'end').catch(() => {});
+              }}>${l.state === 'invited' ? 'Withdraw' : 'End Link'}</button>
+          `}</div>
+      `,
+  },
+];
+
+/**
+ * The linked copies (S11.7, S11.9), on the grid (S12.20, #932): each copy's size, the changes
+ * waiting, its access key and lock, and Create the Access Key, Lock Now and Reset Copy.
+ * @param {import('../kit/formats.js').Fmt} fmt @param {any} act @param {() => void} reload
+ */
+const copyColumns = (fmt, act, reload) => [
+  {
+    id: 'link',
+    header: 'Link',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ l) => l.peerName,
+    filter: { kind: 'text', value: (/** @type {any} */ l) => l.peerName },
+    cell: (/** @type {any} */ l) =>
+      html`<div><b>${l.peerName}</b><div class="small dim">${l.linkedCopy.items} item${
+        l
+            .linkedCopy.items === 1
+          ? ''
+          : 's'
+      } shared</div></div>`,
+  },
+  {
+    id: 'copy',
+    header: 'Copy',
+    width: 160,
+    sortable: true,
+    value: (/** @type {any} */ l) => l.linkedCopy.sizeBytes,
+    cell: (/** @type {any} */ l) => {
+      const c = l.linkedCopy;
+      return html`<span class="small">${size(c.sizeBytes)}${
+        c.receipts ? ` · ${c.receipts} receipt${c.receipts === 1 ? '' : 's'}` : ''
+      }</span>`;
+    },
+  },
+  {
+    id: 'waiting',
+    header: 'Waiting',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ l) => l.linkedCopy.waiting || 0,
+    filter: { kind: 'number', value: (/** @type {any} */ l) => l.linkedCopy.waiting || 0 },
+    cell: (/** @type {any} */ l) => {
+      const c = l.linkedCopy;
+      return html`<span class="small">${
+        c.waiting
+          ? `${c.waiting} change${c.waiting === 1 ? '' : 's'}`
+          : html`<span class="dim">none</span>`
+      }</span>`;
+    },
+  },
+  {
+    id: 'key',
+    header: 'Access Key',
+    width: 160,
+    filter: { kind: 'bool', value: (/** @type {any} */ l) => !!l.linkedCopy.keyMadeAt },
+    cell: (/** @type {any} */ l) => {
+      const c = l.linkedCopy;
+      return html`<div class="small">${
+        c.keyMadeAt
+          ? html`${fmt.day(c.keyMadeAt)}<div class="dim">by ${c.keyMadeBy}</div>`
+          : html`<span class="pill warn">not made</span>`
+      }</div>`;
+    },
+  },
+  {
+    id: 'state',
+    header: 'State',
+    width: 220,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ l) => (l.linkedCopy.unlocked ? 'unlocked' : 'locked'),
+      choices:
+        () => [{ value: 'unlocked', label: 'unlocked' }, { value: 'locked', label: 'locked' }],
+    },
+    cell: (/** @type {any} */ l) => {
+      const c = l.linkedCopy;
+      return html`<div class="small">${
+        c.unlocked
+          ? html`
+            <span class="pill info">unlocked</span><div
+              class="dim">by ${c.unlockedBy} · locks in ${Math.ceil(
+                (c.locksInSeconds || 0) / 60,
+              )} min unused</div>
+          `
+          : html`<span class="pill"><${Icon} name="lock" /> locked</span>`
+      }</div>`;
+    },
+  },
+  {
+    id: 'actions',
+    header: '',
+    width: 260,
+    num: true,
+    cell: (/** @type {any} */ l) => {
+      const c = l.linkedCopy;
+      return html`<span style=${{ whiteSpace: 'nowrap' }}>${
+        !c.keyMadeAt
+          ? html`<button class="btn sm primary" onClick=${() =>
+            openDialog(CopyKey, { link: l }).then((made) => {
+              if (made) toast(`Access key made · pulling from ${l.peerName}`);
+              reload();
+            })}>Create the Access Key</button>`
+          : html`
+            ${c.unlocked
+              ? html`
+                <button class="btn sm" disabled=${act.busy} onClick=${() =>
+                  act.run(l, 'lock').catch(() => {})}>Lock Now</button>
+              `
+              : null}<button class="btn sm danger" disabled=${act.busy}
+              onClick=${async () => {
+                if (
+                  !(await confirmAction({ title: 'Reset This Copy?' }))
+                ) return;
+                act.run(l, 'reset-copy').catch(() => {});
+              }}>Reset Copy</button>
+          `
+      }</span>`;
+    },
+  },
+];
 
 export function LinksSection() {
   const fmt = useFormats();
@@ -192,121 +457,9 @@ export function LinksSection() {
       </${DraftForm}>
       ${live.length
         ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Linked servers</caption>
-              <thead>
-                <tr>
-                  <th>Server</th>
-                  <th>State</th>
-                  <th>Last Exchange</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${live.map((/** @type {any} */ l) =>
-                html`
-                  <tr>
-                    <td>
-                      <div class="acct-row">
-                        <div class=${'tile ' +
-                          (l.state === 'active' ? 't-linked' : 't-other')}>
-                          <${Icon} name="server" />
-                        </div>
-                        <div><b>${l.peerName || l.householdName ||
-                          'Invitation'}</b>${l.householdName &&
-                            l.peerName
-                          ? html`
-                            <div class="small">${l.householdName}</div>
-                          `
-                          : null}<div class="small dim">${l.address || ''}${l.fingerprint
-                          ? html`${' '}· <code>${l.fingerprint}</code>`
-                          : ''}${l.peerVersion
-                          ? ` · MoolaKata ${l.peerVersion}`
-                          : ''}${l.peerProtocol
-                          ? ` · protocol ${l.peerProtocol}`
-                          : ''}${l.certificate
-                          ? html`${' '}· certificate <code>${l.certificate}</code>`
-                          : ''}</div></div>
-                      </div>
-                    </td>
-                    <td>${linkState(l, fmt)}${l.syncTotal
-                      ? html`
-                        <div class="small"
-                          data-help="progress">Syncing: up to ${l.syncThrough
-                            ? month(l.syncThrough)
-                            : '…'} (${size(l.syncBytes)} of ${size(l.syncTotal)})<div style=${{
-                            height: '4px',
-                            background: 'var(--border)',
-                            borderRadius: '2px',
-                            marginTop: '3px',
-                          }}><div style=${{
-                            width: `${Math.round((l.syncBytes / l.syncTotal) * 100)}%`,
-                            height: '4px',
-                            background: 'var(--accent)',
-                            borderRadius: '2px',
-                          }}></div></div></div>
-                      `
-                      : null}${l.lastError
-                      ? html`<div class="small dim">${l.lastError}</div>`
-                      : null}${l.certificateOffered
-                      ? html`<div class="small" data-help="certificate-changed">Its certificate
-                        changed to <code>${grouped(l.certificateOffered)}</code>. Compare it with
-                        their admin before accepting it.</div>`
-                      : null}</td>
-                    <td class="small dim">${l.state === 'invited'
-                      ? `code valid until ${fmt.day(l.codeExpiresAt)}`
-                      : l.state === 'requested'
-                      ? 'Compare the fingerprint with them before approving.'
-                      : ago(l.lastOkAt)}</td>
-                    <td class="num">
-                      <div style=${{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '4px',
-                        justifyContent: 'flex-end',
-                      }}>${l.state === 'requested'
-                        ? html`
-                          <button class="btn sm" onClick=${() =>
-                            act.run(l.id, 'end')}>Reject</button> <button class="btn sm primary"
-                            onClick=${() => act.run(l.id, 'approve')}>Approve</button>
-                        `
-                        : html`
-                          ${l.certificateOffered
-                            ? html`
-                              <button class="btn sm primary" disabled=${act.busy} onClick=${() =>
-                                act.run(l.id, 'accept-certificate')}>Accept It</button>
-                            `
-                            : null}${['active', 'pending'].includes(l.state)
-                            ? html`
-                              <button class="btn sm" disabled=${act.busy} onClick=${() =>
-                                act.run(l.id, 'pull')}>Pull Now</button>
-                            `
-                            : null}${l.state === 'active'
-                            ? html`
-                              <button class="btn sm" onClick=${() => pause(l)}>Pause…</button>
-                            `
-                            : l.state === 'paused'
-                            ? html`
-                              <button class="btn sm" onClick=${() =>
-                                act.run(l.id, 'resume')}>Resume Now</button>
-                            `
-                            : null}<button class="btn sm danger"
-                            onClick=${async () => {
-                              const invited = l.state === 'invited';
-                              if (
-                                !(await confirmAction({
-                                  title: invited ? 'Withdraw this invitation?' : 'End this link?',
-                                }))
-                              ) return;
-                              act.run(l.id, 'end').catch(() => {});
-                            }}>${l.state === 'invited' ? 'Withdraw' : 'End Link'}</button>
-                        `}</div>
-                    </td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
+          <${ListGrid} label="Linked servers" name="linked-servers" rows=${live}
+            rowKey=${(/** @type {any} */ l) => l.id} empty="No links yet"
+            columns=${linkColumns(live, fmt, act, pause)} />
         `
         : html`<${Empty}>No links yet</${Empty}>`}
       ${ended.length
@@ -465,66 +618,9 @@ function copies(live, values, reload, act, release, typed, fmt) {
       <h3 data-help="linked-copies">Linked Copies</h3>
       ${rows.length
         ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Linked copies</caption>
-              <thead>
-                <tr>
-                  <th>Link</th>
-                  <th>Copy</th>
-                  <th>Waiting</th>
-                  <th>Access Key</th>
-                  <th>State</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${rows.map((l) => {
-                const c = l.linkedCopy;
-                return html`
-                  <tr>
-                    <td><b>${l.peerName}</b><div class="small dim">${c.items} item${c.items === 1
-                      ? ''
-                      : 's'} shared</div></td>
-                    <td class="small">${size(c.sizeBytes)}${c.receipts
-                      ? ` · ${c.receipts} receipt${c.receipts === 1 ? '' : 's'}`
-                      : ''}</td>
-                    <td class="small">${c.waiting
-                      ? `${c.waiting} change${c.waiting === 1 ? '' : 's'}`
-                      : html`<span class="dim">none</span>`}</td>
-                    <td class="small">${c.keyMadeAt
-                      ? html`${fmt.day(c.keyMadeAt)}<div class="dim">by ${c.keyMadeBy}</div>`
-                      : html`<span class="pill warn">not made</span>`}</td>
-                    <td class="small">${c.unlocked
-                      ? html`<span class="pill info">unlocked</span><div class="dim">by ${c.unlockedBy} · locks in ${
-                        Math.ceil((c.locksInSeconds || 0) / 60)
-                      } min
-                  unused</div>`
-                      : html`<span class="pill"><${Icon} name="lock" /> locked</span>`}</td>
-                    <td class="num" style=${{ whiteSpace: 'nowrap' }}>${!c.keyMadeAt
-                      ? html`<button class="btn sm primary" onClick=${() =>
-                        openDialog(CopyKey, { link: l }).then((made) => {
-                          if (made) toast(`Access key made · pulling from ${l.peerName}`);
-                          reload();
-                        })}>Create the Access Key</button>`
-                      : html`
-                        ${c.unlocked
-                          ? html`
-                            <button class="btn sm" disabled=${act.busy} onClick=${() =>
-                              act.run(l, 'lock').catch(() => {})}>Lock Now</button>
-                          `
-                          : null}<button class="btn sm danger" disabled=${act.busy}
-                          onClick=${async () => {
-                            if (
-                              !(await confirmAction({ title: 'Reset This Copy?' }))
-                            ) return;
-                            act.run(l, 'reset-copy').catch(() => {});
-                          }}>Reset Copy</button>
-                      `}</td>
-                  </tr>
-                `;
-              })}</tbody>
-            </table>
-          </div>
+          <${ListGrid} label="Linked copies" name="linked-copies" rows=${rows}
+            rowKey=${(/** @type {any} */ l) => l.id} empty="No linked copies yet"
+            columns=${copyColumns(fmt, act, reload)} />
         `
         : html`<${Empty}>No linked copies yet</${Empty}>`}
       <${Field} label="Release linked keys after" id="link-release">
