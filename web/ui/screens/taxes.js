@@ -1,12 +1,13 @@
 // Taxes (requirements S8, S12.2.10): the tax-book picker, New tax book and Share, then the
 // book's Summary, Filings and Documents.
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { PageBody, PageHead, useTitle } from '../components/frame.js';
+import { useResult } from '../components/result.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Amt, said } from '../kit/amount.js';
 import { Empty, Failed, Loading, Tabs } from '../kit/bits.js';
@@ -31,6 +32,7 @@ import {
   useDraft,
 } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
+import { editTool, ListGrid } from '../components/listgrid.js';
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -590,6 +592,82 @@ function Filings({ b, done }) {
   `;
 }
 
+/** Whether a document's row opens it: to change it, or to read what it holds beyond the row. */
+const opensDoc = (/** @type {any} */ b, /** @type {any} */ d) =>
+  b.access.writable || d.notes || d.accountId || d.filingId;
+
+/**
+ * The documents a book expects and those received (S8.16.1), on the grid (S12.20, #932): each
+ * with who issues it, why it is expected, and whether it came; a missing one attached from its
+ * row. A row is `{ key, form, issuer, why, doc, expected }`: `doc` the one received, if any.
+ * @param {any} b @param {(start: any) => void} add @param {(doc: any) => void} open
+ */
+const documentColumns = (b, add, open) => [
+  {
+    id: 'document',
+    header: 'Document',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.form,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.form },
+    cell: (/** @type {any} */ x) => x.form,
+  },
+  {
+    id: 'from',
+    header: 'From',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.issuer || '',
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.issuer || null },
+    cell: (/** @type {any} */ x) => html`<span class="dim">${x.issuer || '—'}</span>`,
+  },
+  {
+    id: 'why',
+    header: 'Why Expected',
+    width: 240,
+    grow: true,
+    cell: (/** @type {any} */ x) =>
+      html`<span class="small dim">${x.expected ? said(x.why) : 'added'}</span>`,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    width: 240,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.doc ? 1 : 0,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ x) => x.doc ? 'received' : 'missing',
+      choices:
+        () => [{ value: 'received', label: 'Received' }, { value: 'missing', label: 'Missing' }],
+    },
+    cell: (/** @type {any} */ x) =>
+      x.doc
+        ? html`<span class="pill ok"><${Icon} name="check" /> received</span>${
+          x.doc.fileName
+            ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${x.doc.fileName}</span>`
+            : null
+        }`
+        : html`
+          <span class="pill warn">missing</span> <${Action} class="btn sm" why=${whyRead(b)}
+            onClick=${(/** @type {Event} */ ev) => {
+              ev.stopPropagation();
+              add({ form: x.form, issuer: x.issuer, accountId: x.expected.accountId });
+            }}><${Icon} name="upload" /> Attach</${Action}>
+        `,
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ x) => {
+      if (!x.doc || !opensDoc(b, x.doc)) return [];
+      return [editTool(x.form, !b.access.writable, () => open(x.doc))];
+    },
+  },
+];
+
 /** @param {{ b: any, done: (out: any) => void }} p */
 function Documents({ b, done }) {
   const add = (/** @type {any} */ start) => openDialog(DocumentDialog, { b, start }).then(done);
@@ -605,81 +683,25 @@ function Documents({ b, done }) {
         class="btn sm" why=${whyRead(b)} onClick=${() => add(null)}><${Icon} name="plus" /> Add a
         Document</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Documents received and expected</caption>
-          <thead>
-            <tr>
-              <th>Document</th>
-              <th>From</th>
-              <th>Why Expected</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-        ${b.expected.map((/** @type {any} */ e) =>
-          html`
-            <tr>
-              <td>${e.form}</td>
-              <td class="dim">${e.issuer || '—'}</td>
-              <td class="small dim">${said(e.why)}</td>
-              <td>${e.document
-                ? html`<span class="pill ok"><${Icon} name="check" /> received</span>${
-                  e.document
-                      .fileName
-                    ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${e.document.fileName}</span>`
-                    : null
-                }`
-                : html`
-                  <span class="pill warn">missing</span> <${Action} class="btn sm"
-                    why=${whyRead(b)} onClick=${(/** @type {Event} */ ev) => {
-                      ev.stopPropagation();
-                      add({
-                        form: e.form,
-                        issuer: e.issuer,
-                        accountId: e.accountId,
-                      });
-                    }}><${Icon} name="upload" /> Attach</${Action}>
-                `}</td>
-              <td class="tool">${e.document
-                ? html`
-                  ${b.access.writable || e.document.notes || e.document.accountId ||
-                      e.document.filingId
-                    ? html`
-                      <${RowTool} name=${e.form} read=${!b.access.writable}
-                        onClick=${() => open(e.document)} />
-                    `
-                    : null}
-                `
-                : null}</td>
-            </tr>
-          `
-        )}
-        ${b.received.map((/** @type {any} */ d) =>
-          html`
-            <tr>
-              <td>${d.form}</td>
-              <td class="dim">${d.issuer || '—'}</td>
-              <td
-                class="small dim">added</td>
-              <td><span class="pill ok"><${Icon} name="check" /> received</span>${d.fileName
-                ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${d.fileName}</span>`
-                : null}</td>
-              <td class="tool">
-                ${b.access.writable || d.notes || d.accountId || d.filingId
-                  ? html`
-                    <${RowTool} name=${d.form} read=${!b.access.writable}
-                      onClick=${() => open(d)} />
-                  `
-                  : null}
-              </td>
-            </tr>
-          `
-        )}
-      </tbody>
-        </table>
-      </div>
+      <${ListGrid} label="Documents received and expected" name="tax-documents"
+        rows=${[
+          ...b.expected.map((/** @type {any} */ e, /** @type {number} */ i) => ({
+            key: e.document?.id ?? `expected:${i}`,
+            form: e.form,
+            issuer: e.issuer,
+            why: e.why,
+            doc: e.document,
+            expected: e,
+          })),
+          ...b.received.map((/** @type {any} */ d) => ({
+            key: d.id,
+            form: d.form,
+            issuer: d.issuer,
+            why: null,
+            doc: d,
+            expected: null,
+          })),
+        ]} columns=${documentColumns(b, add, open)} rowKey=${(/** @type {any} */ x) => x.key} />
     </div>
     <div
       class="toolbar mt"><h3 style=${{
@@ -945,7 +967,8 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   const onRow = (n) => !b.access.writable && !!fromRow && FILING_ROW.includes(n);
   useDialogGuide('dialog-filing');
   const meta = useApi('/tax-forms');
-  const txns = useApi('/transactions', { limit: 200 });
+  // Every transaction, read a block at a time as the picker scrolls (S12.18.16.5).
+  const txnList = useResult('/transactions', { sort: '-date' }, ['transactions']);
   const f = useDraft(async (draft) => {
     if (!filing) {
       draft.add(FilingRec, {
@@ -968,16 +991,28 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   );
   const can = b.access.writable;
   const statuses = /** @type {any} */ (meta.data)?.statuses || [];
-  const items = /** @type {any} */ (txns.data)?.items || [];
-  // A transaction to match the result or a payment to (S8.15.4, S8.15.5).
-  const txnOptions = (/** @type {string} */ none) => [
-    ['', none],
-    ...items.map((/** @type {any} */ t) => {
-      const named = `${t.accountName || ''} · ${date(t.date)} · ${t.payee || ''}`;
-      // Its amount apart, for privacy mode (S12.3).
-      return [t.id, `${named} ${t.amount}`, { name: named, amount: t.amount }];
+  // A transaction to match the result or a payment to (S8.15.4, S8.15.5), from every one: its
+  // payee first, as type down finds it (S12.18.16.3), its amount blurred in privacy mode.
+  const named = (/** @type {any} */ t) =>
+    `${t.payee || t.kind} · ${t.accountName || ''} · ${date(t.date)}`;
+  const txnServer = useMemo(() => ({
+    source: txnList.source,
+    optionOf: (/** @type {any} */ t) => ({
+      value: t.id,
+      label: `${named(t)} ${t.amount}`,
+      draw: html`${named(t)} <span class="pick-amount"><${Amt} v=${t.amount} /></span>`,
     }),
-  ];
+    find: (/** @type {string} */ prefix, /** @type {number} */ after) =>
+      api.get('/transactions/find', {
+        sort: '-date',
+        prefix,
+        after,
+        cursorToken: txnList.source.token ?? undefined,
+      }).then((/** @type {any} */ r) => r.at),
+    words: (/** @type {string} */ id) =>
+      api.get(`/transactions/${id}`).then((/** @type {any} */ t) => named(t)),
+  }), [txnList.source]);
+  const txnOptions = (/** @type {string} */ none) => [['', none]];
   const where = rec?.get('jurisdiction');
   const carried = rec?.get('carried') || {};
   return html`
@@ -1067,7 +1102,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
               ? html`
                 <${RecField} rec=${rec} name="resultAmount" label="Amount" id="result-amount" />
                 <${RecField} rec=${rec} name="resultTransactionId" label="Paid or received in"
-                  id="result-transaction" options=${txnOptions('Not yet')} />
+                  id="result-transaction" options=${txnOptions('Not yet')} server=${txnServer} />
               `
               : null}
           </div>
@@ -1097,7 +1132,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
                         </${Field}>
                         <${Field} label="Paid in" help="estimated-payments" id=${'pay-txn-' + i}>
                           <${RecField} rec=${p} name="transactionId" bare label="Paid in"
-                            options=${txnOptions('Not matched yet')} />
+                            options=${txnOptions('Not matched yet')} server=${txnServer} />
                           </${Field}>
                           <${Action} class="icon-btn" aria-label="Remove the payment"
                             why=${whyRead(b)} onClick=${() => draft?.remove(p)}>

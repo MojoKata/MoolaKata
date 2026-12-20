@@ -2,6 +2,7 @@
 // choice, a count, and a value with its fill-in controls; each also read.
 import { useState } from 'preact/hooks';
 import { html } from '../html.js';
+import { PagedRows } from '../grid/source.js';
 import {
   CountInput,
   Field,
@@ -74,6 +75,38 @@ const STATES = [
   ].map((n) => [n.toLowerCase().replace(/ /g, '-'), n]),
 ];
 
+/**
+ * A list the server holds (S12.18.16.5): 2,000 payments read a block at a time, as a server
+ * answers; type down asks its `find` past the rows read, as /transactions/find answers.
+ */
+const PAYEES = ['Acme Water', 'Blue Bottle', 'City Power', 'Delta Gas', 'Evergreen Rent'];
+const PAYMENTS = Array.from({ length: 2000 }, (_, i) => ({
+  id: `p${i}`,
+  payee: i === 1500 ? 'Zephyr Insurance' : `${PAYEES[i % PAYEES.length]} ${i}`,
+}));
+const SERVER = {
+  source: new PagedRows({
+    fetch: (offset, limit) =>
+      Promise.resolve({
+        items: PAYMENTS.slice(offset, offset + limit),
+        total: PAYMENTS.length,
+        offset,
+        limit,
+        cursorToken: 'c1.p1999',
+      }),
+    key: (/** @type {any} */ r) => r.id,
+  }),
+  optionOf: (/** @type {any} */ r) => ({ value: r.id, label: r.payee }),
+  find: (/** @type {string} */ prefix, /** @type {number} */ after) => {
+    const at = PAYMENTS.findIndex((r, i) =>
+      i > after && r.payee.toLowerCase().startsWith(prefix.toLowerCase())
+    );
+    return Promise.resolve(at < 0 ? null : at);
+  },
+  words: (/** @type {string} */ id) =>
+    Promise.resolve(PAYMENTS.find((r) => r.id === id)?.payee ?? ''),
+};
+
 /** A list in groups: a category's subcategories under it, opened with → (S12.18.16.2). */
 const CATEGORIES = [
   { value: '', label: 'Uncategorised' },
@@ -105,6 +138,22 @@ const KINDS = /** @type {[string, string][]} */ ([
 ]);
 
 /** A control's demo, its value kept here and reported. @param {any} p */
+/**
+ * A list whose options arrive a moment after its field takes the focus, as a dialog's read from
+ * the server: opened before they come, its groups are open when they do (S12.18.16.2).
+ * @param {{ v: string, set: (v: string) => void }} p
+ */
+function Arriving({ v, set }) {
+  const [options, setOptions] = useState(/** @type {any[]} */ ([['', 'Uncategorised']]));
+  return html`
+    <${Field} label="Category" id="select-arriving">
+      <span onFocusCapture=${() => setTimeout(() => setOptions(CATEGORIES), 400)}>
+        <${Select} value=${v} onChange=${set} options=${options} />
+      </span>
+      </${Field}>
+  `;
+}
+
 function Kept({ id, title, note, first, children }) {
   const [v, setV] = useState(first);
   const [line, setLine] = useState('nothing yet');
@@ -247,6 +296,17 @@ export default function FieldsPage() {
         html`
           <${Field} label="Category" id="select-groups">
             <${Select} value=${v} onChange=${set} options=${CATEGORIES} />
+            </${Field}>
+        `}</${Kept}>
+      <${Kept} id="select-arriving" title="A list in groups, arriving once opened" first="">${(
+        v,
+        set,
+      ) => html`<${Arriving} v=${v} set=${set} />`}</${Kept}>
+      <${Kept} id="select-server" title="A list the server holds" first="">${(v, set) =>
+        html`
+          <${Field} label="Payment" id="select-server">
+            <${Select} value=${v} onChange=${set} options=${[['', 'Not matched yet']]}
+              server=${SERVER} />
             </${Field}>
         `}</${Kept}>
       <${Kept} id="select-read" title="A list, read" first="ira">${(v, set) =>

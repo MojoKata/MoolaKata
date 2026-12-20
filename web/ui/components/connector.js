@@ -18,6 +18,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { DraftForm } from './draft-form.js';
 import { useSettingsDraft } from './settings-draft.js';
 import { Attention, Empty, StatePill } from '../kit/state.js';
+import { choicesOf, ListGrid } from './listgrid.js';
 
 export const DRIVERS = /** @type {Record<string, string>} */ ({
   folder: 'Folder',
@@ -188,49 +189,98 @@ export function ConnectorSection() {
       <h3>Connections</h3>
       ${v.connections.length
         ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Connections</caption>
-              <thead>
-                <tr>
-                  <th>Connection</th>
-                  <th>Owner</th>
-                  <th>Accounts</th>
-                  <th data-help="host">Host</th>
-                  <th>State</th>
-                </tr>
-              </thead>
-              <tbody>${v.connections.map((/** @type {any} */ c) =>
-                html`
-                  <tr>
-                    <td><b>${c.label}</b><div class="small dim">${DRIVERS[c.driver] ||
-                      c.driver} driver</div></td>
-                    <td>${c.ownerName}</td>
-                    <td class="small">${c.accounts.length
-                      ? c.accounts.map((/** @type {any} */ a) =>
-                        `${a.name}${a.syncAccount ? ` (${a.syncAccount})` : ''}`
-                      ).join(' · ')
-                      : html`<span class="dim">none yet</span>`}</td>
-                    <td class="mono small">${c.host ||
-                      html`<span class="dim">not set</span>`}</td>
-                    <td>${connectionState(c)}${c.credentialWaiting
-                      ? html`
-                        <div>
-                          <${StatePill} tone="info"
-                            why="Its credentials are sealed by their owner: MoolaKata holds them until the connector collects them at its next report."
-                          >sealed</${StatePill}></div>
-                      `
-                      : null}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
+          <${ListGrid} label="Connections" name="connections" rows=${v.connections}
+            rowKey=${(/** @type {any} */ c) => c.id} empty="No connections yet"
+            columns=${connectionColumns(v.connections)} />
         `
         : html`<${Empty}>No connections yet</${Empty}>`}
     </div>
   `;
 }
+
+/**
+ * Every Connection (S16.18, S18.5), on the grid (S12.20, #932): its driver, owner, accounts,
+ * host and state, never its credentials.
+ * @param {any[]} rows
+ */
+const connectionColumns = (rows) => [
+  {
+    id: 'connection',
+    header: 'Connection',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.label,
+    filter: { kind: 'text', value: (/** @type {any} */ c) => c.label },
+    cell: (/** @type {any} */ c) =>
+      html`<div><b>${c.label}</b><div class="small dim">${
+        DRIVERS[c.driver] ||
+        c.driver
+      } driver</div></div>`,
+  },
+  {
+    id: 'owner',
+    header: 'Owner',
+    width: 160,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.ownerName,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ c) => c.ownerName,
+      choices: () => choicesOf(rows, (c) => c.ownerName),
+    },
+    cell: (/** @type {any} */ c) => c.ownerName,
+  },
+  {
+    id: 'accounts',
+    header: 'Accounts',
+    width: 260,
+    grow: true,
+    filter: {
+      kind: 'text',
+      value: (/** @type {any} */ c) =>
+        c.accounts.map((/** @type {any} */ a) => a.name).join(' ') || null,
+    },
+    cell: (/** @type {any} */ c) =>
+      html`<span class="small">${
+        c.accounts.length
+          ? c.accounts.map((/** @type {any} */ a) =>
+            `${a.name}${a.syncAccount ? ` (${a.syncAccount})` : ''}`
+          ).join(' · ')
+          : html`<span class="dim">none yet</span>`
+      }</span>`,
+  },
+  {
+    id: 'host',
+    header: 'Host',
+    width: 180,
+    help: 'host',
+    filter: { kind: 'text', value: (/** @type {any} */ c) => c.host || null },
+    cell: (/** @type {any} */ c) =>
+      html`<span class="mono small">${c.host || html`<span class="dim">not set</span>`}</span>`,
+  },
+  {
+    id: 'state',
+    header: 'State',
+    width: 160,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ c) => c.state,
+      // Each state by its pill's word.
+      choices: () => choicesOf(rows, (c) => c.state, (x) => STATE[x]?.[0] || x),
+    },
+    cell: (/** @type {any} */ c) =>
+      html`<div>${connectionState(c)}${
+        c.credentialWaiting
+          ? html`
+            <div>
+              <${StatePill} tone="info"
+                why="Its credentials are sealed by their owner: MoolaKata holds them until the connector collects them at its next report."
+              >sealed</${StatePill}></div>
+          `
+          : null
+      }</div>`,
+  },
+];
 
 /** @param {{ close: (v?: any) => void, paired?: boolean }} p */
 function PairDialog({ close, paired }) {

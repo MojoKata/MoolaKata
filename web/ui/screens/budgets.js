@@ -35,6 +35,7 @@ import { spreadByBalance } from '../app/reserves.js';
 import { Amt, said } from '../kit/amount.js';
 import { CategoriesTab, CategoryField } from '../components/categories.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
+import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
@@ -1308,6 +1309,161 @@ function Trends({ b, month }) {
   `;
 }
 
+/**
+ * Rows keyed by their place: an account not shared with the viewer gives rows with no ids
+ * (S7.1.1).
+ * @param {any[]} rows
+ */
+const keyed = (rows) => rows.map((r, i) => ({ ...r, key: String(i) }));
+
+/** How far the last one was from the usual amount, in words. @param {any} r */
+const changedBy = (r) =>
+  `${Math.round(Math.abs(num(r.lastAmount) / num(r.usual) - 1) * 100)}% ${
+    dec(r.lastAmount).abs().gt(dec(r.usual).abs()) ? 'higher' : 'lower'
+  }`;
+
+/** What is recurring (S7.5), on the grid (S12.20, #932). */
+const RECURRING_COLUMNS = [
+  {
+    id: 'payee',
+    header: 'Payee',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.payee,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.payee },
+    cell: (/** @type {any} */ r) =>
+      html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`,
+  },
+  {
+    id: 'every',
+    header: 'Every',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.every,
+    cell: (/** @type {any} */ r) => html`<span class="dim">${r.every}</span>`,
+  },
+  {
+    id: 'next',
+    header: 'Next',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.next,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.next },
+    cell: (/** @type {any} */ r) => date(r.next),
+  },
+  {
+    id: 'expected',
+    header: 'Expected',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => asNumber(r.usual),
+    filter: { kind: 'amount', value: (/** @type {any} */ r) => r.usual },
+    cell: (/** @type {any} */ r) => html`<span class="amt">${money(r.usual)}</span>`,
+  },
+  {
+    id: 'state',
+    header: '',
+    width: 140,
+    cell: (/** @type {any} */ r) =>
+      r.missed ? html`<span class="pill bad">missed</span>` : r.changed
+        ? html`
+          <${StatePill} tone="warn"
+            why="How far the last one was from the usual amount.">${changedBy(r)}</${StatePill}>
+        `
+        : null,
+  },
+];
+
+/**
+ * What awaits being paid back (S2.9), oldest first, on the grid (S12.20, #932): each with
+ * Pair a Payback.
+ * @param {any[]} rows @param {(r: any) => void} pair
+ */
+const awaitingColumns = (rows, pair) => [
+  {
+    id: 'spent',
+    header: 'Spent',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.date ?? null,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.date ?? null },
+    cell: (/** @type {any} */ r) => (r.date ? date(r.date) : '—'),
+  },
+  {
+    id: 'payee',
+    header: 'Payee',
+    width: 240,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.payee ?? '',
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.payee ?? null },
+    cell: (/** @type {any} */ r) =>
+      html`<div>${r.payee || '—'}${
+        r.splitId ? html`${' '}<span class="small dim">(one part)</span>` : null
+      }<div class="small dim">${r.accountName}</div></div>`,
+  },
+  {
+    id: 'category',
+    header: 'Category',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.category ?? '',
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ r) => r.category ?? null,
+      choices: () => choicesOf(rows, (r) => r.category),
+    },
+    cell: (/** @type {any} */ r) => r.category || '—',
+  },
+  {
+    id: 'owedBy',
+    header: 'Owed By',
+    width: 150,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.owedBy ?? '',
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.owedBy ?? null },
+    cell: (/** @type {any} */ r) => r.owedBy || '—',
+  },
+  {
+    id: 'awaited',
+    header: 'Awaited',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => asNumber(r.awaited),
+    filter: { kind: 'amount', value: (/** @type {any} */ r) => r.awaited },
+    cell: (/** @type {any} */ r) =>
+      html`<div class="amt">${money(r.awaited)}${
+        dec(r.paidBack).gt(0)
+          ? html`<div class="small dim">of ${money(r.reimbursable)}</div>`
+          : null
+      }</div>`,
+  },
+  {
+    id: 'age',
+    header: 'Age',
+    width: 100,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.ageDays ?? null,
+    filter: { kind: 'number', value: (/** @type {any} */ r) => r.ageDays ?? null },
+    cell: (/** @type {any} */ r) =>
+      r.ageDays == null ? '—' : `${r.ageDays} day${r.ageDays === 1 ? '' : 's'}`,
+  },
+  {
+    id: 'pair',
+    header: '',
+    width: 150,
+    cell: (/** @type {any} */ r) =>
+      html`
+        <button type="button" class="btn sm" data-help="pair" disabled=${!r.offers
+          .length} title=${r.spendingId ? null : 'In an account not shared with you'}
+          onClick=${() => pair(r)}>Pair a Payback</button>
+      `,
+  },
+];
+
 /** @param {{ b: any }} p */
 function Recurring({ b }) {
   const res = useList(`/budgets/${b.id}/recurring`, {}, ['import']);
@@ -1318,39 +1474,9 @@ function Recurring({ b }) {
     return html`<${Empty}>Nothing recurring found yet</${Empty}>`;
   }
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <table class="t">
-        <thead>
-          <tr>
-            <th>Payee</th>
-            <th>Every</th>
-            <th>Next</th>
-            <th class="num">Expected</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${rows.map((r) =>
-          html`
-            <tr>
-              <td>${r.payee}<div class="small dim">${r.accountName}</div></td>
-              <td class="dim">${r.every}</td>
-              <td>${date(r.next)}</td>
-              <td class="num amt">${money(r.usual)}</td>
-              <td>${r.missed ? html`<span class="pill bad">missed</span>` : r.changed
-                ? html`
-                  <${StatePill} tone="warn"
-                    why="How far the last one was from the usual amount.">${Math.round(
-                      Math.abs(num(r.lastAmount) / num(r.usual) - 1) * 100,
-                    )}% ${dec(r.lastAmount).abs().gt(dec(r.usual).abs())
-                      ? 'higher'
-                      : 'lower'}</${StatePill}>
-                `
-                : null}</td>
-            </tr>
-          `
-        )}</tbody>
-      </table>
-    </div>
+    <${ListGrid} label="Recurring" name="budget-recurring" rows=${keyed(rows)}
+      rowKey=${(/** @type {any} */ r) => r.key} empty="Nothing recurring found yet"
+      columns=${RECURRING_COLUMNS} />
   `;
 }
 
@@ -1370,43 +1496,10 @@ function Reimbursements({ b }) {
   const pair = (/** @type {any} */ r) =>
     openDialog(PairDialog, { item: r }).then((x) => x && res.reload());
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <h3 style=${{ padding: '8px 8px 0' }}>Awaiting Reimbursement</h3>
-      <table class="t">
-        <thead>
-          <tr>
-            <th>Spent</th>
-            <th>Payee</th>
-            <th>Category</th>
-            <th>Owed By</th>
-            <th class="num">Awaited</th>
-            <th>Age</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${rows.map((r) =>
-          html`
-            <tr>
-              <td>${r.date ? date(r.date) : '—'}</td>
-              <td>${r.payee || '—'}${r.splitId
-                ? html`${' '}<span class="small dim">(one part)</span>`
-                : null}<div class="small dim">${r.accountName}</div></td>
-              <td>${r.category || '—'}</td>
-              <td>${r.owedBy || '—'}</td>
-              <td class="num amt">${money(r.awaited)}${dec(r.paidBack).gt(0)
-                ? html`<div class="small dim">of ${money(r.reimbursable)}</div>`
-                : null}</td>
-              <td>${r.ageDays == null ? '—' : `${r.ageDays} day${r.ageDays === 1 ? '' : 's'}`}</td>
-              <td><button type="button" class="btn sm" data-help="pair" disabled=${!r.offers
-                .length} title=${r.spendingId
-                ? null
-                : 'In an account not shared with you'} onClick=${() =>
-                pair(r)}>Pair a Payback</button></td>
-            </tr>
-          `
-        )}</tbody>
-      </table>
-    </div>
+    <h3>Awaiting Reimbursement</h3>
+    <${ListGrid} label="Awaiting reimbursement" name="budget-reimbursements" rows=${keyed(rows)}
+      rowKey=${(/** @type {any} */ r) => r.key} sort=${[{ id: 'spent', desc: false }]}
+      empty="Nothing awaits being paid back" columns=${awaitingColumns(rows, pair)} />
   `;
 }
 

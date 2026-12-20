@@ -271,6 +271,18 @@
     position: relative;
     display: block;
   }
+  /* A gallery (#932): cards wrapped into rows, only the rows in view drawn, each placed where
+     it falls in the whole list. */
+  .gallery {
+    position: relative;
+  }
+  .gallery-row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+  }
   /* The picker (S12.18.16): a field as the other inputs are, its chevron at its end turning
      while its options are open; the options in a panel of the theme's, a list without a
      header (S12.20.18), the highlighted one shaded, the chosen one ticked, and what type down
@@ -944,6 +956,13 @@
   }
   .menu button[role='menuitemcheckbox'].on::after {
     content: none;
+  }
+  /* A long menu: ten items tall, never past the window (S12.1.3). */
+  .menu.long {
+    max-height: min(calc(10 * var(--menu-row, 34px) + 12px), calc(100vh - 16px));
+  }
+  .menu .menu-gap {
+    flex: none;
   }
   .menu .menu-sep {
     height: 1px;

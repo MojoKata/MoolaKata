@@ -347,7 +347,7 @@ def test_categorise_and_share_through_the_app(page):
     boxes.nth(0).click()
     boxes.nth(1).click()
     page.get_by_role("button", name="Categorise…").click()
-    choose(page, ".dialog #f-category", label="Food › Groceries")
+    choose(page, ".dialog #f-category", label="Groceries")
     page.get_by_role("button", name="Categorise", exact=True).click()
     page.wait_for_selector("text=2 transactions categorised")
     visit(page, "/ui/accounts")
@@ -433,7 +433,7 @@ def test_two_step_sign_in_through_the_app(page):
     admin = signed_in_page(page, "admin")
     admin.wait_for_selector(".side")
     visit(admin, "/ui/users")
-    row = admin.locator("tr", has_text="john@")
+    row = admin.locator("[role=row]", has_text="john@")
     assert row.locator(".pill.ok", has_text="two-step").count() == 1
     row.locator(".row-tool").click()
     admin.get_by_role("button", name="Reset Two-Step").click()

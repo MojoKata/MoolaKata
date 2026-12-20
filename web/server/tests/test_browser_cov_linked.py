@@ -107,7 +107,7 @@ def test_its_positions_and_a_budgets_tabs_show(page, link):
     page.wait_for_selector(".peer-strip")
     page.wait_for_selector('main .content h3:has-text("Mom\'s Retirement")')
     expect(page.locator("main .content h3", has_text="Joint checking")).to_have_count(0)
-    page.wait_for_selector("main .content table.t tbody tr")
+    page.wait_for_selector("main .content [role=grid] .grid-item > .grid-row")
     for tab in ("month", "trends", "cash-flow", "recurring"):
         visit(page, f"/ui/linked/{link}/budget/{budget}/{tab}")
         page.wait_for_selector(
@@ -117,4 +117,29 @@ def test_its_positions_and_a_budgets_tabs_show(page, link):
     page.wait_for_selector(".locked-card")
     # A tab the copy holds no answer for says it couldn't be loaded.
     page.problems[:] = [p for p in page.problems if not p.startswith("404 for ")]
+    assert page.problems == []
+
+
+def test_a_shared_accounts_transactions_are_its_whole_history_on_the_grid(page, link):
+    """#932: a linked account's transactions are the grid's, read whole as the copy holds
+    them, sorted, and filtered by their columns in the browser."""
+    opened(page, link)
+    items = api_items(page, f"/ui/api/linked/{link}/items")
+    aid = next(i["id"] for i in items if i["kind"] == "account")
+    visit(page, f"/ui/linked/{link}/account/{aid}/transactions")
+    grid = page.get_by_role("grid", name="Transactions")
+    grid.wait_for()
+    rows = grid.locator(".grid-item > .grid-row:not(.loading)")
+    expect(rows.first).to_be_visible()
+    whole = rows.count()
+    payee = rows.first.locator("[role=gridcell]").nth(1).inner_text().split("\n")[0]
+    grid.locator(".grid-hcell", has_text="Payee").locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    sub = page.get_by_role("menu", name="Filter")
+    sub.get_by_role("menuitemradio", name="Equals").click()
+    sub.get_by_role("textbox").fill(payee)
+    page.keyboard.press("Enter")
+    expect(grid.locator(".grid-funnel")).to_have_count(1)
+    assert all(payee in t for t in rows.all_inner_texts())
+    assert rows.count() <= whole
     assert page.problems == []

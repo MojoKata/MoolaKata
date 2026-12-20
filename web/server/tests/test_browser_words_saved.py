@@ -6,7 +6,7 @@ take stays open and says why."""
 import json
 
 import pytest
-from browser import press_in_dialog
+from browser import GRID_ROWS, press_in_dialog
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -18,7 +18,7 @@ RESET = "Copy deleted; new access key made; pulling everything again from doe-pa
 
 
 def copy_row(page):
-    return page.locator(f"{COPIES} tbody tr", has_text="doe-parents")
+    return page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
 
 
 def asked(page) -> list[str]:

@@ -32,7 +32,9 @@ def test_a_residence_line_refused_at_both_its_ends_says_both(browser, household)
              proceeds="120000", saleFees="0")  # fmt: skip
     assert r.status_code == 200, r.text
     path = f"/ui/accounts/{homes['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Lake cabin") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Lake cabin") .row-tool'
+    )
     opened(page, problems, "Lake cabin")
     page.fill("#x-lived-from", "1990-01-01")
     page.fill("#x-lived-until", "1991-06-01")
@@ -55,7 +57,9 @@ def test_a_line_refused_twice_over_says_each_refusal(browser, household):
     h = household
     homes, _ = home(h, "Cov bungalows", "Bay bungalow")
     path = f"/ui/accounts/{homes['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Bay bungalow") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Bay bungalow") .row-tool'
+    )
     opened(page, problems, "Bay bungalow")
     tab(page, problems, "Valuation")
     ahead = "2999-01-01"
@@ -97,7 +101,9 @@ def test_reload_after_a_change_elsewhere_names_each_document(browser, household,
     coin = made(make(h.c, "Item", accountId=coll["id"], name="Double eagle",
                      acquiredOn="2018-03-01", costBasis="2500"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'tr:has-text("Double eagle") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, ':is(tr, [role=row]):has-text("Double eagle") .row-tool'
+    )
     opened(page, problems, "Double eagle")
     page.fill("#f-name", "Double eagle 1907")
     r = upload(h.c, png((150, 120, 20)), name="eagle.png")

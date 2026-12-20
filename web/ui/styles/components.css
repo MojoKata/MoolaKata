@@ -1012,6 +1012,21 @@
   .receipt:hover {
     border-color: var(--border-strong);
   }
+  /* A card not read yet holds its place, a gallery's row long (#932). */
+  .receipt.loading {
+    cursor: default;
+    opacity: .5;
+  }
+  .receipt.loading .meta {
+    color: transparent;
+  }
+  /* A receipt's picture in a grid's row. */
+  .receipt-mini {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 4px;
+  }
   .receipt .thumb {
     height: 120px;
     background: var(--bg-3);

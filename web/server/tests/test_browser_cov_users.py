@@ -5,19 +5,29 @@ approved (the password asked again) or turned down; a user's two-step sign-in re
 made, switched off, and the Admins group kept with an admin; and the screen's failed state."""
 
 import pytest
-from browser import PASSWORD, SAVED_TOAST, choose, client, signed_in, wait
+from browser import (
+    GRID_ROWS,
+    PASSWORD,
+    SAVED_TOAST,
+    choose,
+    client,
+    grid_cell,
+    signed_in,
+    wait,
+)
 from joined import JOINED_PW, join, their_client
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
-USERS = 'table:has(caption:text-is("Users"))'
-GROUPS = 'table:has(caption:text-is("Groups"))'
+# The Users and the Groups, each a list on the grid (#932).
+USERS = '[role=grid][aria-label="Users"]'
+GROUPS = '[role=grid][aria-label="Groups"]'
 DIALOG = ".dialog"
 
 
 def row(table: str, name: str) -> str:
-    return f'{table} tbody tr:has-text("{name}")'
+    return f'{table} {GRID_ROWS}:has-text("{name}")'
 
 
 def user(h, username: str) -> dict:
@@ -242,14 +252,14 @@ def test_a_group_is_made_switched_off_and_the_admins_keep_an_admin(browser, hous
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     wait(page, row(GROUPS, "Cousins"), problems)
-    assert page.locator(f"{row(GROUPS, 'Cousins')} td").nth(3).inner_text() == "yes"
+    assert grid_cell(page.locator(row(GROUPS, "Cousins")), 3).inner_text() == "yes"
     # Switched off from its own dialog.
     page.locator(row(GROUPS, "Cousins")).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     page.locator(DIALOG).get_by_role("switch", name="Active").click()
     page.click(f"{DIALOG} footer button.primary")
     wait(page, DIALOG, problems, state="detached")
-    wait(page, f'{row(GROUPS, "Cousins")} td:nth-child(4):text-is("no")', problems)
+    expect(grid_cell(page.locator(row(GROUPS, "Cousins")), 3)).to_have_text("no")
     # The built-in Admins group: its name fixed, no switch, and its last admin kept.
     page.locator(row(GROUPS, "Admins")).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)

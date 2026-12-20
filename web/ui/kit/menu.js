@@ -10,7 +10,7 @@ import { html } from './html.js';
 import { TypedInput } from './fields.js';
 import { Icon } from './icon.js';
 import { fold, searchable } from './typedown.js';
-import { withMark } from './typing.js';
+import { MAX_ROWS, withMark } from './typing.js';
 
 /**
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
@@ -66,6 +66,9 @@ const stops = (menu) =>
 /** A submenu open: its item's place in the menu it opens from, where it sits, by the keys. */
 /** @typedef {{ at: number, x: number, y: number, keys: boolean, focus?: number }} Level */
 
+/** A menu longer than this draws only the items in its scroll's view (S12.1.3). */
+const MANY = 40;
+
 export function MenuHost() {
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
   const root = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -80,6 +83,11 @@ export function MenuHost() {
     setLevelsState(v);
   };
   const [, setTick] = useState(0);
+  // A long menu's scroll, by its depth; an item waiting to be drawn for the focus; an item's
+  // height as drawn.
+  const scrolls = useRef(/** @type {Record<number, number>} */ ({}));
+  const pending = useRef(/** @type {null | { depth: number, at: number }} */ (null));
+  const rowH = useRef(34);
   useLayoutEffect(() => {
     const h = root.current?.offsetHeight ?? 0;
     setTop(m && m.y + h > innerHeight && m.above - h >= 0 ? m.above - h : null);
@@ -98,26 +106,44 @@ export function MenuHost() {
     backTo.current = { depth: depth - 1, at: lv[depth].at };
     setLevels(lv.slice(0, depth));
   };
+  // After every draw: a long menu's item the keys or type down went to, once it is drawn.
+  useLayoutEffect(() => {
+    // Closed, nothing waits (the menu's own helpers are past its early return).
+    if (!m) {
+      pending.current = null;
+      return;
+    }
+    const want = pending.current;
+    if (want) {
+      const el = itemEl(want.depth, want.at);
+      if (el) {
+        pending.current = null;
+        /** @type {HTMLElement | null} */ (el.matches('.menu-form')
+          ? el.querySelector('input')
+          : el)
+          ?.focus();
+      }
+    }
+    const one = root.current?.querySelector(':scope > button');
+    if (one instanceof HTMLElement && one.offsetHeight) rowH.current = one.offsetHeight;
+  });
   useLayoutEffect(() => {
     const last = levels[levels.length - 1];
     if (last?.keys) {
       // Opened by type down, the focus goes to the item it found; else to the first.
-      const sub = menuAt(levels.length - 1);
-      const to = last.focus === undefined
-        ? stops(sub)[0]
-        : sub?.querySelector(`:scope > [data-at="${last.focus}"]`);
-      /** @type {HTMLElement | undefined} */ (to ?? undefined)?.focus();
+      if (last.focus === undefined) stops(menuAt(levels.length - 1))[0]?.focus();
+      else focusItem(levels.length - 1, last.focus);
     }
     const back = backTo.current;
     if (back && levels.length === back.depth + 1) {
-      /** @type {HTMLElement | undefined} */ (menuAt(back.depth)?.children[back.at])?.focus();
+      itemEl(back.depth, back.at)?.focus();
       backTo.current = null;
     }
     // Each submenu beside its item by its own width, on the left where the window has no room on
     // the right; one taller than the room below its item rises to stay in the window.
     levels.forEach((lv, d) => {
       const box = /** @type {HTMLElement | null} */ (menuAt(d));
-      const item = /** @type {HTMLElement | undefined} */ (menuAt(d - 1)?.children[lv.at]);
+      const item = itemEl(d - 1, lv.at);
       if (!box || !item) return;
       const r = item.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
       const parent = /** @type {HTMLElement} */ (menuAt(d - 1)).getBoundingClientRect();
@@ -185,6 +211,11 @@ export function MenuHost() {
   /** Asked again once what a press changed has drawn (a grid's own update comes first). */
   const again = () => setTimeout(() => setTick((n) => n + 1), 0);
 
+  /** A long menu scrolled: the items in view drawn anew. @param {number} depth @param {Event} e */
+  const scrolled = (depth, e) => {
+    scrolls.current[depth] = /** @type {HTMLElement} */ (e.currentTarget).scrollTop;
+    if (itemsAt(depth).length > MANY) setTick((n) => n + 1);
+  };
   // Type down (S12.1.3): the prefix typed in a menu, and the item it marks.
   const typed = useRef({ depth: NaN, prefix: '' });
   const [mark, setMark] = useState(
@@ -214,9 +245,7 @@ export function MenuHost() {
       const it = items[at];
       if (hits(it)) {
         setMark({ depth, at, n: prefix.length });
-        /** @type {HTMLElement | null | undefined} */ (menuAt(depth)?.querySelector(
-          `:scope > [data-at="${at}"]`,
-        ))?.focus();
+        focusItem(depth, at);
         return;
       }
       if (it.sub && !it.disabled) {
@@ -246,11 +275,13 @@ export function MenuHost() {
     const here = /** @type {HTMLElement} */ (e.target);
     const menu = here.closest('.menu');
     const depth = menu?.classList.contains('sub') ? Number(menu.getAttribute('data-depth')) : -1;
-    const all = stops(menu);
-    const i = all.indexOf(here);
+    // Its items the keys go through, drawn or not (a long menu draws those in view).
+    const items = itemsAt(depth);
+    const all = items.flatMap((it, k) => (it.divider || it.head ? [] : [k]));
+    const i = all.indexOf(Number(here.closest('[data-at]')?.getAttribute('data-at')));
     const go = (/** @type {number} */ n) => {
       e.preventDefault();
-      all[(n + all.length) % all.length]?.focus();
+      focusItem(depth, all[(n + all.length) % all.length]);
     };
     // A field keeps its own keys but ↑ and ↓, which go on through the menu.
     const field = here.tagName === 'INPUT';
@@ -295,6 +326,56 @@ export function MenuHost() {
     }
   };
 
+  // Where each item of a long menu sits, by its kind's height (the drawn ones measured).
+  const heightOf = (/** @type {Item} */ it) =>
+    it.divider ? 11 : it.head ? 30 : it.field ? 46 : rowH.current;
+  /** @param {Item[]} items @param {number} at */
+  const offsetOf = (items, at) => items.slice(0, at).reduce((n, it) => n + heightOf(it), 0);
+  /** The items of a long menu in view at a scroll, a few rows either side. @param {Item[]} items @param {number} top */
+  const windowOf = (items, top) => {
+    const view = MAX_ROWS * rowH.current + 12, from = top - 3 * rowH.current;
+    const to = top + view + 3 * rowH.current;
+    let off = 0, first = -1, last = items.length - 1, before = 0;
+    for (let i = 0; i < items.length; i++) {
+      const h = heightOf(items[i]);
+      if (first < 0 && off + h > from) (first = i), (before = off);
+      if (off >= to) {
+        last = i - 1;
+        break;
+      }
+      off += h;
+    }
+    const total = offsetOf(items, items.length);
+    first = Math.max(0, first);
+    return { first, last, before, after: total - offsetOf(items, last + 1) };
+  };
+  /** An item's element in a menu, drawn. @param {number} depth @param {number} at */
+  const itemEl = (
+    depth,
+    at,
+  ) => /** @type {HTMLElement | null | undefined} */ (menuAt(depth)?.querySelector(
+    `:scope > [data-at="${at}"]`,
+  ));
+  /**
+   * The focus to an item: a field's to its input; one a long menu hasn't drawn, once it is
+   * scrolled to and drawn.
+   * @param {number} depth @param {number} at
+   */
+  const focusItem = (depth, at) => {
+    const el = itemEl(depth, at);
+    if (el) {
+      /** @type {HTMLElement | null} */ (el.matches('.menu-form') ? el.querySelector('input') : el)
+        ?.focus();
+      return;
+    }
+    const box = menuAt(depth);
+    if (!box) return;
+    box.scrollTop = Math.max(0, offsetOf(itemsAt(depth), at) - box.clientHeight / 2);
+    scrolls.current[depth] = box.scrollTop;
+    pending.current = { depth, at };
+    setTick((n) => n + 1);
+  };
+
   /** An item's icon, in the slot a check's box takes, so a menu's words line up. @param {Item} it */
   const iconOf = (it) =>
     it.icon
@@ -315,16 +396,38 @@ export function MenuHost() {
       `
       : null;
 
-  /** @param {Item[]} items @param {number} depth the menu's: -1 the root */
-  const drawn = (items, depth) =>
+  /**
+   * A menu's items; a long one (S12.1.3) only those in its scroll's view and a little either
+   * side, spacers holding the rest's room, so its scrollbar is as long as every item.
+   * @param {Item[]} items @param {number} depth the menu's: -1 the root
+   */
+  const drawn = (items, depth) => {
+    const all = drawnAll(items, depth);
+    if (items.length <= MANY) return all;
+    const { first, last, before, after } = windowOf(items, scrolls.current[depth] ?? 0);
+    return [
+      html`<div class="menu-gap" key="before" aria-hidden="true" style=${{
+        height: `${before}px`,
+      }}></div>`,
+      ...all.slice(first, last + 1),
+      html`<div class="menu-gap" key="after" aria-hidden="true" style=${{
+        height: `${after}px`,
+      }}></div>`,
+    ];
+  };
+  /** @param {Item[]} items @param {number} depth */
+  const drawnAll = (items, depth) =>
     items.map((it, at) => {
-      if (it.head) return html`<div class="mh">${it.label}</div>`;
-      if (it.divider) return html`<div class="menu-sep" role="separator"></div>`;
+      if (it.head) return html`<div class="mh" key=${at} data-at=${at}>${it.label}</div>`;
+      if (
+        it.divider
+      ) return html`<div class="menu-sep" role="separator" key=${at} data-at=${at}></div>`;
       if (it.field) {
         const f = it.field;
         return html`
-          <div class="menu-form" onKeyDown=${(/** @type {KeyboardEvent} */ e) =>
-            e.key === 'Enter' && (e.preventDefault(), f.onEnter?.())}>
+          <div class="menu-form" key=${at} data-at=${at} onKeyDown=${(
+            /** @type {KeyboardEvent} */ e,
+          ) => e.key === 'Enter' && (e.preventDefault(), f.onEnter?.())}>
             <${TypedInput} kind=${f.kind ?? 'text'} value=${f.value} aria-label=${f.label}
               placeholder=${f.placeholder} negative=${f.negative} prefix=${f.prefix}
               entry=${f.entry}
@@ -396,7 +499,7 @@ export function MenuHost() {
       }
       return html`
         <button type="button" role="menuitem" class=${it.on ? 'on' : ''} aria-disabled=${off}
-          data-at=${at}
+          key=${at} data-at=${at}
           data-tip=${tip}
           onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
           onClick=${() => {
@@ -410,14 +513,19 @@ export function MenuHost() {
     });
 
   return html`<div class="menus" ref=${ref} onKeyDown=${keys}>
-    <div class="menu" role="menu" ref=${root} style=${{
+    <div class=${list.length > MANY ? 'menu long' : 'menu'} role="menu" ref=${root} onScroll=${(
+    /** @type {Event} */ e,
+  ) => scrolled(-1, e)} style=${{
     left: m.x + 'px',
     top: (top ?? m.y) + 'px',
   }}>${drawn(list, -1)}</div>
     ${
     shown.map((items, d) =>
       html`
-        <div class="menu sub" role="menu" data-depth=${d}
+        <div class=${items.length > MANY
+          ? 'menu sub long'
+          : 'menu sub'} role="menu" data-depth=${d} onScroll=${(/** @type {Event} */ e) =>
+          scrolled(d, e)}
           aria-label=${(d === 0 ? list : shown[d - 1])[levels[d].at]?.label}
           style=${{ left: levels[d].x + 'px', top: levels[d].y + 'px' }}>${drawn(items, d)}</div>
       `

@@ -2,7 +2,7 @@
 // never mixed with this household's. The same frame, read only: its avatar and name, a colour
 // you choose for it, a header strip with its sync and lock, and only the kinds it shares with
 // you. While its copy is locked, only its name and the request for its access key show.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -19,13 +19,16 @@ import { errAt, Field, FormError, Select } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { TimeChart } from '../charts/chart.js';
 import { Panel, PANEL_TABS } from '../components/taxpanels.js';
-import { Dec, dec } from '../kit/dec.js';
+import { Dec, dec, num } from '../kit/dec.js';
 import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { PageBody, PageHead } from '../components/frame.js';
+import { Grid } from '../kit/grid/grid.js';
+import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
+import { heldRows } from '../kit/grid/source.js';
 
 const HUES = /** @type {Record<string, string>} */ ({
   teal: '#4fc6d6',
@@ -389,45 +392,212 @@ const KIND = /** @type {Record<string, string>} */ ({
   projection: 'Projection',
 });
 
+// The lists a linked household shares, each on the grid (S12.20, #932), read only (S12.10).
+
+/**
+ * An amount column, sorted and filtered by its figure; none drawn as "—".
+ * @param {string} id @param {string} header @param {(r: any) => any} of
+ * @param {{ signed?: boolean, foot?: boolean }} [o] `foot`: drawn in a total's row too
+ */
+const amountColumn = (id, header, of, o = {}) => ({
+  id,
+  header,
+  width: 140,
+  num: true,
+  sortable: true,
+  value: (/** @type {any} */ r) => asNumber(of(r)),
+  filter: { kind: 'amount', value: (/** @type {any} */ r) => of(r) ?? null },
+  cell: (/** @type {any} */ r) =>
+    r.foot && !o.foot ? '' : of(r) == null ? '—' : html`<${Amt} v=${of(r)} signed=${!!o.signed} />`,
+});
+
+/** A holding's symbol, its name under it; a total's words. */
+const HOLDING = {
+  id: 'holding',
+  header: 'Holding',
+  width: 260,
+  grow: true,
+  sortable: true,
+  value: (/** @type {any} */ x) => x.symbol,
+  filter: { kind: 'text', value: (/** @type {any} */ x) => `${x.symbol} ${x.name || ''}` },
+  cell: (/** @type {any} */ x) =>
+    x.foot ? x.foot : html`<b>${symbol(x.symbol)}</b><div class="small dim">${x.name || ''}</div>`,
+};
+
+/**
+ * The accounts shared (S12.10.3): each one's name, institution and type, whose it is, its
+ * balance and its last 30 days' change.
+ * @param {string} base @param {any[]} rows
+ */
+const accountColumns = (base, rows) => [
+  {
+    id: 'account',
+    header: 'Account',
+    width: 300,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.name,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.name },
+    cell: (/** @type {any} */ r) =>
+      html`<a href=${`${base}/account/${r.id}`}><b>${r.name}</b></a><div class="small dim">${
+        [r.row?.institution, r.row?.typeLabel].filter(Boolean).join(' · ')
+      }</div>`,
+  },
+  {
+    id: 'owner',
+    header: 'Owner',
+    width: 160,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.ownerName,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ r) => r.ownerName,
+      choices: () => choicesOf(rows, (r) => r.ownerName),
+    },
+    cell: (/** @type {any} */ r) => html`<span class="small dim">${r.ownerName}</span>`,
+  },
+  amountColumn('balance', 'Balance', (r) => r.row?.balance),
+  amountColumn('change', '30 Days', (r) => r.row?.change, { signed: true }),
+];
+
+/** An account's holdings (S12.10.3), the cash beside them at the foot. */
+const HOLDING_COLUMNS = [
+  HOLDING,
+  {
+    id: 'quantity',
+    header: 'Quantity',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => asNumber(x.quantity),
+    filter: { kind: 'number', value: (/** @type {any} */ x) => x.quantity ?? null },
+    cell: (/** @type {any} */ x) => (x.foot ? '' : quantity(x.quantity)),
+  },
+  amountColumn('value', 'Value', (x) => (num(x.value) || x.foot ? x.value : null), { foot: true }),
+  amountColumn('gain', 'Gain', (x) => (num(x.gain) ? x.gain : null), { signed: true }),
+];
+
+/** A portfolio's holdings (S12.10.3): each one's value and weight. */
+const PORTFOLIO_COLUMNS = [
+  HOLDING,
+  amountColumn('value', 'Value', (x) => (num(x.value) ? x.value : null)),
+  {
+    id: 'weight',
+    header: 'Weight',
+    width: 110,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => asNumber(x.weight),
+    filter: { kind: 'number', value: (/** @type {any} */ x) => x.weight ?? null },
+    cell: (/** @type {any} */ x) => (num(x.weight) ? `${x.weight}%` : '—'),
+  },
+];
+
+/** A budget's month (S7.4): each line's plan, what was spent, and what is left. */
+const MONTH_COLUMNS = [
+  {
+    id: 'category',
+    header: 'Category',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.label,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.label },
+    cell: (/** @type {any} */ r) => r.label,
+  },
+  amountColumn('planned', 'Planned', (r) => r.planned),
+  amountColumn('spent', 'Spent', (r) => r.actual),
+  amountColumn('left', 'Left', (r) => r.remaining, { signed: true }),
+];
+
+/** A budget's months (S7.4): what was planned and spent in each. */
+const TREND_COLUMNS = [
+  {
+    id: 'month',
+    header: 'Month',
+    width: 160,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.month,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.month },
+    cell: (/** @type {any} */ r) => date(r.month),
+  },
+  amountColumn('planned', 'Planned', (r) => r.planned),
+  amountColumn('spent', 'Spent', (r) => r.actual),
+];
+
+/**
+ * What recurs in a budget's accounts (S7.5): each payee and its account, how often, when next,
+ * and its usual amount.
+ * @param {any[]} rows
+ */
+const recurringColumns = (rows) => [
+  {
+    id: 'payee',
+    header: 'Payee',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.payee,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => `${r.payee} ${r.accountName || ''}` },
+    cell: (/** @type {any} */ r) => html`${r.payee}<div class="small dim">${r.accountName}</div>`,
+  },
+  {
+    id: 'every',
+    header: 'Every',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.every,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ r) => r.every,
+      choices: () => choicesOf(rows, (r) => r.every),
+    },
+    cell: (/** @type {any} */ r) => r.every,
+  },
+  {
+    id: 'next',
+    header: 'Next',
+    width: 140,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.next,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.next ?? null },
+    cell: (/** @type {any} */ r) => date(r.next),
+  },
+  amountColumn('usual', 'Usual', (r) => r.usual),
+];
+
+/** A year's donations (S7.9.3): each one's day, the organisation, and the amount. */
+const DONATION_COLUMNS = [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.date,
+    filter: { kind: 'date', value: (/** @type {any} */ d) => d.date },
+    cell: (/** @type {any} */ d) => html`<span class="dim">${date(d.date)}</span>`,
+  },
+  {
+    id: 'organisation',
+    header: 'Organisation',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.organisationName || d.name || '',
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.organisationName || d.name || null },
+    cell: (/** @type {any} */ d) => d.organisationName || d.name || '',
+  },
+  amountColumn('amount', 'Amount', (d) => d.amount),
+];
+
 /** @param {{ base: string, rows: any[] }} p */
 function Accounts({ base, rows }) {
   useGuide('linked-accounts');
-  if (!rows.length) return html`<${Empty}>No accounts are shared with you</${Empty}>`;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table
-          class="t">
-          <caption class="sr-only">Accounts</caption>
-          <thead>
-            <tr>
-              <th>Account</th>
-              <th>Owner</th>
-              <th class="num">Balance</th>
-              <th class="num">30 Days</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((r) =>
-            html`
-              <tr>
-                <td><a href=${`${base}/account/${r.id}`}><b>${r
-                  .name}</b></a><div class="small dim">${[
-                  r.row?.institution,
-                  r.row?.typeLabel,
-                ].filter(Boolean).join(' · ')}</div></td>
-                <td class="small dim">${r.ownerName}</td>
-                <td
-                  class="num">${r.row ? html`<${Amt} v=${r.row.balance} />` : '—'}</td>
-                <td class="num">${r.row
-                    ?.change != null
-                  ? html`<${Amt} v=${r.row.change} signed />`
-                  : '—'}</td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${ListGrid} label="Accounts" name="linked-accounts" rows=${rows}
+      rowKey=${(/** @type {any} */ r) => r.id} columns=${accountColumns(base, rows)}
+      empty="No accounts are shared with you" />
   `;
 }
 
@@ -487,35 +657,9 @@ function Holdings({ aid }) {
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!h) return html`<${Loading} lines=${4} />`;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table
-          class="t">
-          <caption class="sr-only">Holdings</caption>
-          <thead>
-            <tr>
-              <th>Holding</th>
-              <th
-                class="num">Quantity</th>
-              <th class="num">Value</th>
-              <th class="num">Gain</th>
-            </tr>
-          </thead>
-          <tbody>${h.holdings.map((/** @type {any} */ x) =>
-            html`
-              <tr>
-                <td><b>${symbol(x.symbol)}</b><div class="small dim">${x.name || ''}</div></td>
-                <td
-                  class="num">${quantity(x.quantity)}</td>
-                <td class="num">${x.value ? html`<${Amt} v=${x.value} />` : '—'}</td>
-                <td class="num">${x.gain ? html`<${Amt} v=${x.gain} signed />` : '—'}</td>
-              </tr>
-            `
-          )}<tr><td>Cash</td><td></td><td class="num"><${Amt} v=${h
-            .cash} /></td><td></td></tr></tbody>
-        </table>
-      </div>
-    </div>
+    <${ListGrid} label="Holdings" name="linked-holdings" rows=${h.holdings}
+      rowKey=${(/** @type {any} */ x) => x.instrumentId} columns=${HOLDING_COLUMNS}
+      foot=${[{ foot: 'Cash', value: h.cash }]} empty="Nothing held" />
   `;
 }
 
@@ -528,41 +672,60 @@ function Txns({ aid }) {
   return html`<${TxList} items=${v.items} />`;
 }
 
+/** The words a linked transaction's text filter matches: its payee, or its kind. @param {any} t */
+const payeeOf = (t) => t.payee || t.kind;
+
+/** A linked account's transactions: the whole history its source sent, on the grid (#932). */
+const TX_COLUMNS = [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ t) => t.date,
+    filter: { kind: 'date', value: (/** @type {any} */ t) => t.date },
+    cell: (/** @type {any} */ t) => html`<span class="small dim">${date(t.date)}</span>`,
+  },
+  {
+    id: 'payee',
+    header: 'Payee',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: payeeOf,
+    filter: { kind: 'text', value: payeeOf },
+    cell: (/** @type {any} */ t) =>
+      html`<div>${payeeOf(t)}</div>${t.memo ? html`<div class="small dim">${t.memo}</div>` : null}`,
+  },
+  {
+    id: 'category',
+    header: 'Category',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ t) => t.categoryLabel || '',
+    filter: { kind: 'text', value: (/** @type {any} */ t) => t.categoryLabel || null },
+    cell: (/** @type {any} */ t) => html`<span class="small dim">${t.categoryLabel || ''}</span>`,
+  },
+  {
+    id: 'amount',
+    header: 'Amount',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ t) => dec(t.amount).toNumber(),
+    filter: { kind: 'amount', value: (/** @type {any} */ t) => t.amount },
+    cell: (/** @type {any} */ t) => html`<${Amt} v=${t.amount} signed />`,
+  },
+];
+
 /** @param {{ items: any[] }} p */
 function TxList({ items }) {
+  const source = useMemo(() => heldRows(items), [items]);
   if (!items.length) return html`<${Empty}>No transactions</${Empty}>`;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table
-          class="t">
-          <caption class="sr-only">Transactions</caption>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Payee</th>
-              <th>Category</th>
-              <th class="num">Amount</th>
-            </tr>
-          </thead>
-          <tbody>${items.map((t) =>
-            html`
-              <tr>
-                <td class="small dim">${date(t.date)}</td>
-                <td>${t.payee || t.kind}${t.memo
-                  ? html`<div class="small dim">${t.memo}</div>`
-                  : null}</td>
-                <td class="small dim">${t.categoryLabel || ''}</td>
-                <td class="num">
-                  <${Amt}
-                    v=${t.amount} signed />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${Grid} label="Transactions" columns=${TX_COLUMNS} source=${source} height="flow"
+      rowKey=${(/** @type {any} */ t) => t.id} name="linked-transactions" readonly=${true}
+      start=${{ sort: [{ id: 'date', desc: true }] }} empty="No transactions match" />
   `;
 }
 
@@ -656,36 +819,10 @@ function Portfolio({ pid }) {
       : null}
     ${hold
       ? html`
-        <div class="card mt" style=${{ padding: '4px 8px' }}>
-          <div class="table-wrap">
-            <table
-              class="t">
-              <caption class="sr-only">Holdings</caption>
-              <thead>
-                <tr>
-                  <th>Holding</th>
-                  <th
-                    class="num">Value</th>
-                  <th class="num">Weight</th>
-                </tr>
-              </thead>
-              <tbody>${hold.holdings.map((
-                /** @type {any} */ x,
-              ) =>
-                html`
-                  <tr>
-                    <td><b>${symbol(x.symbol)}</b><div class="small dim">${x.name || ''}</div></td>
-                    <td
-                      class="num">${x.value ? html`<${Amt} v=${x.value} />` : '—'}</td>
-                    <td class="num">${x
-                        .weight
-                      ? `${x.weight}%`
-                      : '—'}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
+        <div class="mt">
+          <${ListGrid} label="Holdings" name="linked-portfolio-holdings" rows=${hold.holdings}
+            rowKey=${(/** @type {any} */ x) => x.instrumentId} columns=${PORTFOLIO_COLUMNS}
+            empty="Nothing held" />
         </div>
       `
       : null}
@@ -726,37 +863,10 @@ function BudgetMonth({ bid }) {
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Month of ${date(m.month)}</h3>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">This month</caption>
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="num">Planned</th>
-              <th class="num">Spent</th>
-              <th
-                class="num">Left</th>
-            </tr>
-          </thead>
-          <tbody>${m.rows.map((/** @type {any} */ r) =>
-            html`
-              <tr>
-                <td>${r.label}</td>
-                <td class="num">
-                  <${Amt} v=${r.planned} />
-                </td>
-                <td class="num"
-                >
-                  <${Amt} v=${r.actual} />
-                </td>
-                <td class="num">
-                  <${Amt} v=${r.remaining} signed />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
+      <${ListGrid} label="This month" name="linked-budget-month" rows=${m.rows}
+        rowKey=${(/** @type {any} */ r) =>
+          `${r.kind}|${r.categoryId ?? r.projectionId ?? r.label}`} columns=${MONTH_COLUMNS}
+        empty="Nothing planned this month" />
     </div>
   `;
 }
@@ -768,35 +878,9 @@ function BudgetTrends({ bid }) {
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} lines=${4} />`;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table
-          class="t">
-          <caption class="sr-only">Planned and spent by month</caption>
-          <thead>
-            <tr>
-              <th>Month</th>
-              <th class="num">Planned</th>
-              <th class="num">Spent</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((r) =>
-            html`
-              <tr>
-                <td>${date(r.month)}</td>
-                <td class="num">
-                  <${Amt} v=${r.planned} />
-                </td>
-                <td
-                  class="num">
-                  <${Amt} v=${r.actual} />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${ListGrid} label="Planned and spent by month" name="linked-budget-trends" rows=${rows}
+      rowKey=${(/** @type {any} */ r) => r.month} columns=${TREND_COLUMNS}
+      empty="No months yet" />
   `;
 }
 
@@ -824,35 +908,9 @@ function BudgetRecurring({ bid }) {
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} lines=${4} />`;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table
-          class="t">
-          <caption class="sr-only">Recurring</caption>
-          <thead>
-            <tr>
-              <th>Payee</th>
-              <th>Every</th>
-              <th
-              >Next</th>
-              <th class="num">Usual</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((r) =>
-            html`
-              <tr>
-                <td>${r.payee}<div class="small dim">${r.accountName}</div></td>
-                <td>${r.every}</td>
-                <td>${date(r.next)}</td>
-                <td class="num">
-                  <${Amt} v=${r.usual} />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${ListGrid} label="Recurring" name="linked-budget-recurring" rows=${rows}
+      rowKey=${(/** @type {any} */ r) => `${r.accountId}|${r.payee}|${r.every}`}
+      columns=${recurringColumns(rows)} empty="Nothing recurring found" />
   `;
 }
 
@@ -1019,27 +1077,9 @@ function Donations({ year }) {
   if (res.error || !rows?.length) return null;
   return html`
     <div class="card mt" style=${{ padding: '4px 8px' }}>
-      <h3 style=${{
-        padding: '8px 8px 0',
-      }}>Donations in ${year}</h3>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only"
-          >Donations</caption>
-          <tbody>${rows.map((d) =>
-            html`
-              <tr>
-                <td class="dim">${date(d.date)}</td>
-                <td>${d.organisationName || d.name ||
-                  ''}</td>
-                <td class="num">
-                  <${Amt} v=${d.amount} />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
+      <h3 style=${{ padding: '8px 8px 0' }}>Donations in ${year}</h3>
+      <${ListGrid} label="Donations" name="linked-donations" rows=${rows}
+        rowKey=${(/** @type {any} */ d) => d.id} columns=${DONATION_COLUMNS} />
     </div>
   `;
 }

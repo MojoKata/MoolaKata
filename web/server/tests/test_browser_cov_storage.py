@@ -140,6 +140,11 @@ def test_how_long_statements_are_kept_is_saved_and_blank_again(page):
     assert page.problems == []
 
 
+def period_row(page, path: str):
+    """A category's rows in Keep Receipts For, on the grid (#932)."""
+    return page.locator("[role=row]", has=page.locator("[role=gridcell]", has_text=path))
+
+
 def test_a_categorys_period_offers_its_parents(page):
     """S14.10.1.1: a category whose parent keeps its receipts for 7 years shows the parent's
     period; under 7 years warns of audit windows; saved, the list reads again."""
@@ -156,7 +161,7 @@ def test_a_categorys_period_offers_its_parents(page):
 
     page.route("**/ui/api/categories", with_parent)
     visit(page, "/ui/settings/storage")
-    row = page.locator("tr", has=page.locator("td", has_text=child["path"]))
+    row = period_row(page, child["path"])
     expect(row.first).to_contain_text("7 years, its parent's")
     row.first.get_by_role("button").click()
     dialog = page.locator(".dialog")
@@ -171,9 +176,7 @@ def test_a_categorys_period_offers_its_parents(page):
     expect(row.first).to_contain_text("3 years")
     # A category with no parent: a blank keeps its receipts for ever.
     top = next(c for c in cats if not c.get("parentId") and c["kind"] != "transfer")
-    page.locator("tr", has=page.locator("td", has_text=top["path"])).first.get_by_role(
-        "button"
-    ).click()
+    period_row(page, top["path"]).first.get_by_role("button").click()
     expect(dialog.locator("#f-keep-receipts-years")).to_have_attribute("placeholder", "for ever")
     dialog.get_by_role("button", name="Close").click()
     expect(dialog).to_have_count(0)

@@ -7,7 +7,7 @@ import json
 import re
 
 import pytest
-from browser import pass_on, press_in_dialog
+from browser import GRID_ROWS, pass_on, press_in_dialog
 from devapp import toast, visit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
@@ -21,7 +21,7 @@ AGAIN = {"code": "reauth-required", "detail": "Enter your password again to do t
 
 
 def copy_row(page):
-    return page.locator(f"{COPIES} tbody tr", has_text="doe-parents")
+    return page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
 
 
 def ask_again_once(page, what: str) -> list[str]:
@@ -124,7 +124,13 @@ def listed(page, *extra: dict, copy: dict | None = None) -> None:
     def answer(route):
         # A request the page left (it navigated on) is answered by nobody.
         with contextlib.suppress(PlaywrightError):
-            v = pass_on(route).json()
+            answer = pass_on(route)
+            v = answer.json() if answer.ok else None
+            # Any other answer (a server error under load) is passed on as it came, for the
+            # page and its problems to show, not hidden behind a missing key.
+            if not isinstance(v, dict) or "links" not in v:
+                route.fulfill(response=answer)
+                return
             if copy:
                 v["links"][0]["linkedCopy"] |= copy
             v["links"] += list(extra)
@@ -151,7 +157,7 @@ def acted(page, what: str, body, status: int = 200) -> list[str]:
 
 
 def row(page, name: str):
-    return page.locator(f"{LINKS} tbody tr", has_text=name)
+    return page.locator(f"{LINKS} {GRID_ROWS}", has_text=name)
 
 
 def done_routes(page) -> None:
@@ -223,8 +229,10 @@ def test_the_link_address_and_how_long_a_copy_stays_unlocked_are_saved(page):
     page.on("request", lambda r: r.url.endswith("/ui/api/save") and saves.append(r.url))
     release = page.locator("#f-link-release")
     release.fill("30m")
-    release.press("Enter")
-    release.press("Tab")
+    # Waited on by its own save: the address's Saved may still be showing.
+    with page.expect_response(lambda r: r.url.endswith("/ui/api/save")):
+        release.press("Enter")
+        release.press("Tab")
     toast(page, "Saved")
     expect(page.locator(".toast", has_text="Saved")).to_have_count(1)
     assert len(saves) == 1

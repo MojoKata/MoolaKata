@@ -19,6 +19,7 @@ import { StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { isTicked, NONE } from '../kit/grid/selection.js';
+import { choicesOf } from '../components/listgrid.js';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['open', 'Open'],
@@ -159,13 +160,6 @@ const LOT_TERMS = [
 ];
 
 const SIDES = [{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }];
-
-/** The values a column holds in the rows, each once, in order. @param {any[]} rows @param {(r: any) => any} get */
-const valuesOf = (rows, get) =>
-  [...new Set(rows.map(get).filter((v) => v != null && v !== ''))].sort().map((v) => ({
-    value: String(v),
-    label: String(v),
-  }));
 
 /** The accounts the rows are of, by name. @param {any[]} rows */
 const accountsOf = (rows) => {
@@ -463,7 +457,7 @@ export function Closed({ rows, compact = false }) {
       filter: {
         kind: 'choice',
         value: (/** @type {any} */ r) => r.how,
-        choices: () => valuesOf(rows, (r) => r.how),
+        choices: () => choicesOf(rows, (r) => r.how),
       },
       width: 150,
       cell: (/** @type {any} */ r) => html`<span class="small">${r.how ?? ''}</span>`,

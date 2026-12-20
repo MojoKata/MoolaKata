@@ -91,7 +91,7 @@ function heldEdges(page, grid, headH, foot) {
 }
 
 /** The nearest ancestor that scrolls up and down: a page's scrolling part. @param {Element | null} el */
-function scrollParent(el) {
+export function scrollParent(el) {
   for (let at = el?.parentElement; at; at = at.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   }
@@ -102,7 +102,7 @@ function scrollParent(el) {
  * Where a flowing grid's rows begin in the page's scrolling part, however far it is scrolled.
  * @param {HTMLElement | null} page @param {HTMLElement | null} rows
  */
-function flowMargin(page, rows) {
+export function flowMargin(page, rows) {
   if (!page || !rows) return 0;
   return rows.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
 }

@@ -7,7 +7,19 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import choices, choose, expect_choice, made, months_back, picked, signed_in, wait
+from browser import (
+    choices,
+    choose,
+    expect_choice,
+    grid_cell,
+    grid_named,
+    grid_rows,
+    made,
+    months_back,
+    picked,
+    signed_in,
+    wait,
+)
 from edits import make, plain, remove
 
 from moolakata.projections import taxtables
@@ -48,15 +60,14 @@ def test_the_tax_panels_show_the_apis_figures(browser, household):
         api = h.c.get(f"/ui/api/tax-books/{book['id']}/panels").json()
         page, problems = signed_in(browser, h, "/ui/taxes/gains", "#f-tax-book")
         choose(page, "#f-tax-book", book["id"])
-        wait(page, 'table:has(caption:text("Form 8949 rows")) tbody tr', problems)
-        shown = page.locator('table:has(caption:text("Form 8949 rows")) tbody tr')
+        shown = grid_rows(grid_named(page, "Form 8949 rows"))
+        shown.first.wait_for()
         assert shown.count() == len(api["rows"])
         got = []
         for i in range(shown.count()):
-            cells = shown.nth(i).locator("td")
-            got.append((cells.nth(0).inner_text(), cells.nth(1).inner_text().split("\n")[0],
-                        _money(cells.nth(4).inner_text()), _money(cells.nth(5).inner_text()),
-                        _money(cells.nth(8).inner_text())))  # fmt: skip
+            cell = [grid_cell(shown.nth(i), n).inner_text() for n in range(9)]
+            got.append((cell[0], cell[1].split("\n")[0], _money(cell[4]), _money(cell[5]),
+                        _money(cell[8])))  # fmt: skip
         want = [
             (r["box"], r["description"], Decimal(str(r["proceeds"])), Decimal(str(r["basis"])),
              Decimal(str(r["gain"])))
@@ -121,7 +132,7 @@ def test_the_retirement_and_income_panels_show_moves_and_new_kinds(browser, hous
         assert "Panel IRA → Panel Roth" in conv
         roll = page.locator('.card:has(h3:text("Rollovers"))').inner_text()
         assert "another account → Panel Roth" in roll
-        assert "set the coverage" in page.locator("table.t").inner_text()
+        assert "set the coverage" in grid_named(page, "Contributions").inner_text()
         page.goto(h.base + "/ui/taxes/income")
         wait(page, '.card:has(h3:text("Foreign tax paid")) .list-item', problems)
         assert (
@@ -263,9 +274,9 @@ def test_the_magi_typed_on_the_summary_reads_a_roth_contribution(browser, househ
         ]
         assert c["rothOver"] and "partly eligible for a Roth IRA" in plain(c["note"]), c
         page.goto(h.base + "/ui/taxes/retirement")
-        row = 'table:has(caption:text("Contributions")) tr:has-text("MAGI Roth")'
-        wait(page, row, problems)
-        text = " ".join(page.locator(row).inner_text().split())
+        row = grid_rows(grid_named(page, "Contributions")).filter(has_text="MAGI Roth")
+        row.wait_for()
+        text = " ".join(row.inner_text().split())
         assert plain(c["note"]) in text and text.endswith("over"), text
         assert problems == []
         page.close()

@@ -8,12 +8,12 @@ import urllib.parse
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, exactjson, ids, parsing, receipts, settings, tags
+from .. import access, activity, exactjson, ids, parsing, receipts, settings, tags, user_zones
 from ..access import Perms
 from ..errors import Problem, new_error_id, refuse
 from ..keys.files import FileError
@@ -25,8 +25,18 @@ from ..store.entities.education import QualifiedExpense
 from ..store.entities.receipts import Receipt, ReceiptLink
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from . import save
-from .conventions import Access, ExactRoute, IdOf, Model, Money
+from . import listfilter, save
+from .conventions import (
+    Access,
+    ExactRoute,
+    IdOf,
+    Model,
+    Money,
+    OutOfDate,
+    Page,
+    Paging,
+    listed_out_of_date,
+)
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["receipts"])
@@ -349,21 +359,15 @@ def kept_why(rt: retention.Retention, named: bool) -> str | None:
     return f"{head}: {rt.category} keeps {what} {_years(rt.years)}"
 
 
-@router.get("/receipts", response_model=list[ReceiptRow])
-def list_receipts(
-    request: Request,
-    c: Caller = Depends(caller),
-    show: str = "all",
-    q: str | None = None,
-    account: str | None = None,
-):
-    """Newest first. *inbox*: the caller's receipts attached to nothing yet. The search looks
-    in what was read from each receipt (S9.8.5) as well as its fields. With `account`, those
-    kept with that account, its transactions or what it holds, as the caller sees them (its
-    page's Receipts tab, S12.2.2)."""
-    with server(request).db.read(user=c.id) as s:
-        rows = [row(s, r, p, c.id) for r, p in receipts.visible(s, c.id)]
-        in_text = reading.search(s, q) if q else set()
+def _listed(
+    s, c: Caller, show: str, q: str | None, account: str | None, text: str | None
+) -> list[ReceiptRow]:
+    """The receipts a list shows, newest first: *inbox*, the caller's attached to nothing yet;
+    the search looking in what was read from each receipt (S9.8.5) as well as its fields; with
+    `account`, those kept with that account, its transactions or what it holds, as the caller
+    sees them (its page's Receipts tab, S12.2.2); and the grid's column filters (S13.8.5.3)."""
+    rows = [row(s, r, p, c.id) for r, p in receipts.visible(s, c.id)]
+    in_text = reading.search(s, q) if q else set()
     if account is not None:
         rows = [r for r in rows if any(x.accountId == account for x in r.links)]
     if show == "inbox":
@@ -385,7 +389,61 @@ def list_receipts(
                 for w in words
             )
         ]
-    return sorted(rows, key=lambda r: r.uploadedAt, reverse=True)
+    test = listfilter.predicate(
+        text, _fields(user_zones.zone_of(s, c.id)), user_zones.today_of(s, c.id)
+    )
+    if test is not None:
+        rows = [r for r in rows if test(r)]
+    return sorted(rows, key=lambda r: (r.uploadedAt, r.id), reverse=True)
+
+
+def _fields(zone) -> dict[str, listfilter.Field]:
+    """The columns Receipts' grid filters by (S12.2.11): what each receipt says (its date,
+    payee, amount and tags), what it is attached to (by kind; none, the inbox's), and when it
+    was uploaded, the day in the reader's time zone."""
+    return {
+        "date": listfilter.Field("date", get=lambda r: r.date),
+        "payee": listfilter.Field("text", get=lambda r: r.payee),
+        "amount": listfilter.Field("amount", get=lambda r: r.amount),
+        "attached": listfilter.Field(
+            "choice", get=lambda r: sorted({x.kind for x in r.links}) or None
+        ),
+        "tags": listfilter.Field("tags", get=lambda r: list(r.tagIds) or None),
+        "uploaded": listfilter.Field("date", get=lambda r: r.uploadedAt, zone=zone),
+    }
+
+
+@router.get("/receipts", response_model=Page[ReceiptRow])
+def list_receipts(
+    request: Request,
+    c: Caller = Depends(caller),
+    paging: Paging = Depends(),
+    show: str = "all",
+    q: str | None = None,
+    account: str | None = None,
+    filter: str | None = listfilter.FILTER,
+):
+    """Newest first, a block at a time (S13.8.5): the gallery's and the grid's one result."""
+    with server(request).db.read(user=c.id) as s:
+        rows = _listed(s, c, show, q, account, filter)
+    items, total = paging.listed(rows, Receipt)
+    return paging.wrap(items, total)
+
+
+@router.get("/receipts/newer", response_model=OutOfDate)
+def newer_receipts(
+    request: Request,
+    c: Caller = Depends(caller),
+    cursorToken: str = Query(..., max_length=64),
+    show: str = "all",
+    q: str | None = None,
+    account: str | None = None,
+    filter: str | None = listfilter.FILTER,
+):
+    """Whether receipts the list would show arrived after its result was first read."""
+    with server(request).db.read(user=c.id) as s:
+        rows = _listed(s, c, show, q, account, filter)
+    return listed_out_of_date(rows, Receipt, cursorToken)
 
 
 @router.post("/receipts", response_model=ReceiptRow, status_code=201, responses={200: {}})

@@ -7,6 +7,7 @@ import datetime as dt
 import pytest
 from browser import choose, made, signed_in, value_of, wait
 from edits import create
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
@@ -58,3 +59,18 @@ def test_changing_the_time_zone_asks_since_when(browser, household):
         # already in every time zone, and replacing what this test saved.
         since = (dt.datetime.now(dt.UTC).date() - dt.timedelta(days=1)).isoformat()
         made(create(h.c, "UsrTz", True, timeZone=was, since=since))
+
+
+def test_a_time_zone_is_found_by_its_city(browser, household):
+    """S12.18.16.3: each zone leads with its city, so typing a city finds it."""
+    page, problems = signed_in(browser, household, "/ui/profile", "#f-time-zone")
+    field = page.locator("#f-time-zone")
+    field.focus()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.type("denv")
+    active = page.locator(f'[id="{field.get_attribute("aria-activedescendant")}"] .pick-words')
+    expect(active).to_have_text("Denver — America")
+    expect(active.locator("mark.typed")).to_have_text("Denv")
+    page.keyboard.press("Escape")
+    assert problems == []
+    page.close()

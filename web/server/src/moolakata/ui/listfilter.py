@@ -14,6 +14,7 @@ from datetime import tzinfo
 from decimal import Decimal
 from typing import Any
 
+from fastapi import Query
 from sqlalchemy import and_, false, func, not_, or_, true
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -44,6 +45,13 @@ OPERATORS = {
 
 LOGIC = ("$and", "$or", "$nor")
 
+# A list's `?filter=`: its grid's column filters, a query document.
+FILTER = Query(
+    None,
+    max_length=MAX_LENGTH,
+    description="the grid's column filters, a query document (S13.8.5.3)",
+)
+
 PERIODS = ("today", "last7Days", "last30Days", "thisMonth", "lastMonth", "thisYear", "lastYear")
 
 
@@ -61,11 +69,15 @@ class Field:
     none: Callable[[], ColumnElement] | None = None
     match: Callable[[str, str, bool], ColumnElement] | None = None
     zone: tzinfo | None = None
+    # A row worked out in Python (a receipt's): its value, read by `predicate` (a list, of
+    # several; a moment, by its day in `zone`).
+    get: Callable[[Any], Any] | None = None
 
     def __post_init__(self) -> None:
         assert self.kind in KINDS, self.kind
         elsewhere = self.holds is not None or self.match is not None
-        assert (self.column is None) == (elsewhere and self.none is not None)
+        if self.get is None:
+            assert (self.column is None) == (elsewhere and self.none is not None)
         assert self.zone is None or self.kind == "date"
 
 
@@ -99,13 +111,31 @@ def where(text: str | None, fields: dict[str, Field], today: dt.date) -> ColumnE
         doc = json.loads(text, parse_float=Decimal)
     except ValueError:
         raise invalid("The filter is not JSON.") from None
-    return _Reader(fields, today).document(doc, 1)
+    return _Reader(fields, today, _Sql()).document(doc, 1)
+
+
+def predicate(text: str | None, fields: dict[str, Field], today: dt.date):
+    """`where`'s rules for rows already worked out in Python (a list whose rows aren't one
+    table's, receipts): a test of a row, or None with no filter sent; refused alike."""
+    if text is None or text.strip() == "":
+        return None
+    if len(text) > MAX_LENGTH:
+        raise invalid("The filter is too long.")
+    try:
+        doc = json.loads(text, parse_float=Decimal)
+    except ValueError:
+        raise invalid("The filter is not JSON.") from None
+    return _Reader(fields, today, _Py()).document(doc, 1)
 
 
 class _Reader:
-    def __init__(self, fields: dict[str, Field], today: dt.date) -> None:
+    """Reads a query document, checking it, into what a builder makes of it: a SQL condition
+    (`_Sql`) or a test of a row in hand (`_Py`), by the same rules."""
+
+    def __init__(self, fields: dict[str, Field], today: dt.date, b) -> None:
         self.fields = fields
         self.today = today
+        self.b = b
 
     def document(self, doc: Any, depth: int) -> ColumnElement:
         if not isinstance(doc, dict):
@@ -118,18 +148,19 @@ class _Reader:
                 if not isinstance(value, list) or not value:
                     raise invalid(f"{key} takes a list of documents.")
                 parts = [self.document(d, depth + 1) for d in value]
+                b = self.b
                 held.append(
-                    and_(*parts)
+                    b.all(*parts)
                     if key == "$and"
-                    else or_(*parts)
+                    else b.any(*parts)
                     if key == "$or"
-                    else not_(or_(*parts))
+                    else b.neg(b.any(*parts))
                 )
             elif key.startswith("$"):
                 raise invalid(f"{key} is not an operator a filter takes here.")
             else:
                 held.append(self.field(key, value, depth))
-        return and_(true(), *held)
+        return self.b.all(*held)
 
     def field(self, name: str, ops: Any, depth: int) -> ColumnElement:
         f = self.fields.get(name)
@@ -158,36 +189,37 @@ class _Reader:
             if op == "$not":
                 if not isinstance(value, dict):
                     raise invalid(f"{name}: $not takes a field's operators.")
-                held.append(not_(self.operators(f, name, value, depth + 1)))
+                held.append(self.b.neg(self.operators(f, name, value, depth + 1)))
             else:
                 held.append(self.operator(f, name, op, value, exact))
-        return and_(true(), *held)
+        return self.b.all(*held)
 
     # ---------- one operator ----------
 
     def operator(self, f: Field, name: str, op: str, value: Any, exact: bool) -> ColumnElement:
         if op not in OPERATORS[f.kind]:
             raise invalid(f"{name}: {op} is not an operator of its kind.")
+        b = self.b
         if op in ("$ne", "$nin"):
-            return not_(self.operator(f, name, "$eq" if op == "$ne" else "$in", value, exact))
+            return b.neg(self.operator(f, name, "$eq" if op == "$ne" else "$in", value, exact))
         if op == "$period":
             if value not in PERIODS:
                 raise invalid(f"{name}: no such period.")
             lo, hi = period_range(value, self.today)
-            return self.compare(f, ">=", lo) & self.compare(f, "<=", hi)
+            return b.all(b.compare(f, ">=", lo), b.compare(f, "<=", hi))
         if op in ("$in", "$all"):
             if not isinstance(value, list) or not value:
                 raise invalid(f"{name}: {op} takes a list of values.")
             values = [self.value(f, name, v, op) for v in value]
             if op == "$all":
-                return and_(*(self.any_of(f, [v]) for v in values))
-            return self.any_of(f, values, exact)
+                return b.all(*(b.any_of(f, [v]) for v in values))
+            return b.any_of(f, values, exact)
         v = self.value(f, name, value, op)
         if op == "$eq":
-            return self.any_of(f, [v], exact)
+            return b.any_of(f, [v], exact)
         if op in TEXT:
-            return self.text(f, op, v, exact)
-        return self.compare(f, {"$gt": ">", "$gte": ">=", "$lt": "<", "$lte": "<="}[op], v)
+            return b.text(f, op, v, exact)
+        return b.compare(f, {"$gt": ">", "$gte": ">=", "$lt": "<", "$lte": "<="}[op], v)
 
     def value(self, f: Field, name: str, v: Any, op: str) -> Any:
         """A value as its field's kind holds it; null (no value) only where it may stand."""
@@ -213,6 +245,23 @@ class _Reader:
         elif isinstance(v, bool):
             return v
         raise invalid(f"{name}: {json.dumps(v, default=str)} is not a value of its kind.")
+
+
+def _start_of(f: Field, day: dt.date) -> dt.datetime:
+    return dt.datetime.combine(day, dt.time(), f.zone)
+
+
+class _Sql:
+    """A query document as one SQL condition: true or false, never NULL."""
+
+    def all(self, *parts):
+        return and_(true(), *parts)
+
+    def any(self, *parts):
+        return or_(false(), *parts)
+
+    def neg(self, part):
+        return not_(part)
 
     def blank(self, f: Field) -> ColumnElement:
         """No value: nothing, an empty text; for a field held elsewhere, none held."""
@@ -241,7 +290,7 @@ class _Reader:
         col = f.column
         if f.zone is not None:
             # A day of moments: from its start, in the time zone, to the next day's.
-            start = self.start_of
+            start = _start_of
             how, v = {
                 ">": (">=", start(f, v + dt.timedelta(days=1))),
                 ">=": (">=", start(f, v)),
@@ -251,14 +300,62 @@ class _Reader:
         made = {">": col > v, ">=": col >= v, "<": col < v, "<=": col <= v}[how]
         return and_(col.is_not(None), made)
 
-    @staticmethod
-    def start_of(f: Field, day: dt.date) -> dt.datetime:
-        return dt.datetime.combine(day, dt.time(), f.zone)
-
     def text(self, f: Field, op: str, q: str, exact: bool) -> ColumnElement:
         if f.match is not None:
             return f.match(op, q, exact)
         return text_sql(f.column, op, q, exact)
+
+
+class _Py:
+    """A query document as a test of a row in hand, by the rules `_Sql` makes in SQL: a row
+    with no value fails every operator but `$eq: null` and those that negate."""
+
+    def all(self, *parts):
+        return lambda r: all(p(r) for p in parts)
+
+    def any(self, *parts):
+        return lambda r: any(p(r) for p in parts)
+
+    def neg(self, part):
+        return lambda r: not part(r)
+
+    @staticmethod
+    def _value(f: Field, r):
+        v = f.get(r)
+        # A moment is the day it falls on in the time zone (S13.8.5.3).
+        if f.zone is not None and isinstance(v, dt.datetime):
+            return v.astimezone(f.zone).date()
+        return v
+
+    def blank(self, f: Field):
+        return lambda r: (v := self._value(f, r)) is None or v == "" or v == []
+
+    def any_of(self, f: Field, values: list, exact: bool = False):
+        given = [v for v in values if v is not None]
+        blank = self.blank(f)
+
+        def held(r) -> bool:
+            if None in values and blank(r):
+                return True
+            v = self._value(f, r)
+            if v is None or not given:
+                return False
+            if isinstance(v, list):
+                return any(x in v for x in given)
+            if f.kind == "text":
+                return any(text_holds("$eq", g, exact, v) for g in given)
+            return v in given
+
+        return held
+
+    def compare(self, f: Field, how: str, v: Any):
+        import operator
+
+        op = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}[how]
+        return lambda r: (x := self._value(f, r)) is not None and op(x, v)
+
+    def text(self, f: Field, op: str, q: str, exact: bool):
+        return lambda r: text_holds(op, q, exact, self._value(f, r))
 
 
 def text_sql(col: Any, op: str, q: str, exact: bool) -> ColumnElement:

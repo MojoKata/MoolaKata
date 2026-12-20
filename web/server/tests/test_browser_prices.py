@@ -5,7 +5,7 @@ is the server's, its unknown symbols set in the browser, so the household's reco
 they are."""
 
 import pytest
-from browser import pass_on, signed_in, wait
+from browser import grid_named, grid_rows, pass_on, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -37,10 +37,10 @@ def test_settings_prices_names_what_the_admin_sees_and_counts_the_rest(
     wait(page, 'label:has-text("Daily refresh at")', problems)
     heading = page.locator("main h3", has_text="Symbols No Source Knows")
     assert heading.count() == (0 if named is None else 1)
-    table = page.locator("table:has(caption:has-text('Symbols no price source knows'))")
-    assert table.count() == (1 if named else 0)
+    grid = grid_named(page, "Symbols no price source knows")
+    assert grid.count() == (1 if named else 0)
     if named:
-        assert table.locator("tbody td b").all_inner_texts() == named
+        assert grid_rows(grid).locator("b").all_inner_texts() == named
     line = page.locator("main p", has_text="in accounts you don't see")
     assert line.all_inner_texts() == ([counted] if counted else [])
     assert problems == []

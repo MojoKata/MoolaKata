@@ -13,6 +13,7 @@ import { Icon } from '../kit/icon.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
+import { asNumber, choicesOf, ListGrid } from './listgrid.js';
 
 export const PANEL_TABS = /** @type {[string, string][]} */ ([
   ['gains', 'Capital Gains (8949)'],
@@ -161,6 +162,132 @@ const REVIEW_WHY = /** @type {Record<string, string>} */ ({
     'Shares bought to close a short sale within 30 days: whether they replace it is unsettled.',
 });
 
+/**
+ * A row's key where its record has no id of its own: its place in the list as the server sent
+ * it, which holds while the list is shown.
+ * @param {any[]} list
+ */
+function byPlace(list) {
+  const at = new Map(list.map((r, i) => [r, String(i)]));
+  return (/** @type {any} */ r) => at.get(r) ?? '';
+}
+
+/**
+ * Form 8949's rows (S8.1), on the grid (S12.20, #932): each sale's box, what was sold, when
+ * bought and sold, its proceeds, basis, code, adjustment and gain or loss.
+ * @param {any[]} all the year's rows, whichever term is shown
+ */
+const gainColumns = (all) => [
+  {
+    id: 'box',
+    header: 'Box',
+    width: 70,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.box,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ r) => r.box,
+      choices: () => choicesOf(all, (r) => r.box),
+    },
+    cell: (/** @type {any} */ r) => r.box,
+  },
+  {
+    id: 'description',
+    header: 'Description',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.description,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => `${r.description} ${r.account}` },
+    cell: (/** @type {any} */ r) =>
+      html`${symbol(r.description)}<div class="small dim">${r.account}${
+        r.collectable ? ' · collectable' : ''
+      }</div>`,
+  },
+  {
+    id: 'acquired',
+    header: 'Acquired',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.acquired ?? null,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.acquired ?? null },
+    cell: (/** @type {any} */ r) =>
+      html`<span class="small">${
+        r.inherited
+          ? html`INHERITED<div class="dim">${date(r.acquired)}</div>`
+          : r.acquired
+          ? date(r.acquired)
+          : r.lotMissing
+          ? html`<span class="pill warn">missing</span>`
+          : 'Various'
+      }</span>`,
+  },
+  {
+    id: 'sold',
+    header: 'Sold',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.sold,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.sold },
+    cell: (/** @type {any} */ r) => html`<span class="small">${date(r.sold)}</span>`,
+  },
+  {
+    id: 'proceeds',
+    header: 'Proceeds',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => asNumber(r.proceeds),
+    filter: { kind: 'amount', value: (/** @type {any} */ r) => r.proceeds },
+    cell: (/** @type {any} */ r) => html`<${Amt} v=${r.proceeds} />`,
+  },
+  {
+    id: 'basis',
+    header: 'Basis',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => asNumber(r.basis),
+    filter: { kind: 'amount', value: (/** @type {any} */ r) => r.basis },
+    cell: (/** @type {any} */ r) =>
+      r.basis ? html`<${Amt} v=${r.basis} />` : html`<span class="pill warn">missing</span>`,
+  },
+  {
+    id: 'code',
+    header: 'Code',
+    width: 70,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.code || '',
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ r) => r.code || null,
+      choices: () => choicesOf(all, (r) => r.code),
+    },
+    cell: (/** @type {any} */ r) => r.code || '',
+  },
+  {
+    id: 'adjustment',
+    header: 'Adjustment',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => asNumber(r.adjustment),
+    filter: { kind: 'amount', value: (/** @type {any} */ r) => r.adjustment },
+    cell: (/** @type {any} */ r) =>
+      num(r.adjustment) ? html`<${Amt} v=${r.adjustment} />` : html`<span class="dim">—</span>`,
+  },
+  {
+    id: 'gain',
+    header: 'Gain or Loss',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => asNumber(r.gain),
+    filter: { kind: 'amount', value: (/** @type {any} */ r) => r.gain },
+    cell: (/** @type {any} */ r) => r.gain ? html`<${Amt} v=${r.gain} signed />` : '—',
+  },
+];
+
 /** @param {{ p: any }} p */
 function Gains({ p }) {
   const [term, setTerm] = useState('all');
@@ -171,67 +298,20 @@ function Gains({ p }) {
   return html`
     <div class="grid g-main">
       <div class="card"
-        style=${{ padding: '4px 8px' }}><div class="toolbar" style=${{
-          padding: '8px 8px 0',
-        }}><h3 style=${{ margin: 0 }}>Form 8949</h3><span class="spacer"></span><${Chips}
+        style=${{ padding: '4px 8px' }}>
+        <div class="toolbar"
+          style=${{
+            padding: '8px 8px 0',
+          }}><h3 style=${{ margin: 0 }}>Form 8949</h3><span class="spacer"></span><${Chips}
         label="Term" value=${term} onChange=${setTerm} options=${[
           ['all', 'All'],
           ['short', 'Short term'],
           ['long', 'Long term'],
         ]} /></div>
-        ${rows.length
-          ? html`
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">Form 8949 rows</caption>
-                <thead>
-                  <tr>
-                    <th>Box</th>
-                    <th>Description</th>
-                    <th>Acquired</th>
-                    <th>Sold</th>
-                    <th class="num">Proceeds</th>
-                    <th class="num">Basis</th>
-                    <th>Code</th>
-                    <th class="num">Adjustment</th>
-                    <th class="num">Gain or Loss</th>
-                  </tr>
-                </thead>
-                <tbody>${rows.map((/** @type {any} */ r) =>
-                  html`
-                    <tr>
-                      <td>${r.box}</td>
-                      <td>${symbol(r.description)}<div class="small dim">${r.account}${r
-                          .collectable
-                        ? ' · collectable'
-                        : ''}</div></td>
-                      <td class="small">${r.inherited
-                        ? html`INHERITED<div class="dim">${date(r.acquired)}</div>`
-                        : r.acquired
-                        ? date(r.acquired)
-                        : r.lotMissing
-                        ? html`<span class="pill warn">missing</span>`
-                        : 'Various'}</td>
-                      <td class="small">${date(r.sold)}</td>
-                      <td class="num">
-                        <${Amt} v=${r.proceeds} />
-                      </td>
-                      <td class="num">${r.basis ? html`<${Amt} v=${r.basis} />` : html`
-                        <span
-                          class="pill warn">missing</span>
-                      `}</td>
-                      <td>${r.code || ''}</td>
-                      <td class="num">${num(r.adjustment)
-                        ? html`<${Amt} v=${r.adjustment} />`
-                        : html`<span class="dim">—</span>`}</td>
-                      <td class="num">${r.gain ? html`<${Amt} v=${r.gain} signed />` : '—'}</td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
-            </div>
-          `
-          : html`<${Empty}>No sales in ${p.year}</${Empty}>`}
+        <${ListGrid} label="Form 8949 rows" name="tax-8949" rows=${rows} columns=${gainColumns(
+          p.rows,
+        )}
+          rowKey=${byPlace(p.rows)} empty=${`No sales in ${p.year}`} />
       </div>
       <div class="grid" style=${{ alignContent: 'start' }}>
         <div class="card facts"><h3>Schedule D</h3>${d.boxes.map((/** @type {any} */ x) =>
@@ -325,56 +405,203 @@ function Income({ p }) {
   `;
 }
 
+/**
+ * Retirement contributions per account against the year's limits (S8.6), on the grid (S12.20,
+ * #932): each account's owner, what went in (and across their accounts of its kind), its limit
+ * and whether it is over.
+ * @param {any[]} all
+ */
+const contributionColumns = (all) => [
+  {
+    id: 'account',
+    header: 'Account',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.account,
+    filter: { kind: 'text', value: (/** @type {any} */ c) => `${c.account} ${c.kind}` },
+    cell: (/** @type {any} */ c) => html`${c.account}<div class="small dim">${c.kind}</div>`,
+  },
+  {
+    id: 'owner',
+    header: 'Owner',
+    width: 150,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.owner,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ c) => c.owner,
+      choices: () => choicesOf(all, (c) => c.owner),
+    },
+    cell: (/** @type {any} */ c) => c.owner,
+  },
+  {
+    id: 'contributed',
+    header: 'Contributed',
+    width: 160,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => asNumber(c.contributed),
+    filter: { kind: 'amount', value: (/** @type {any} */ c) => c.contributed },
+    cell: (/** @type {any} */ c) =>
+      html`<${Amt} v=${c.contributed} />${
+        c.across
+          ? html`<div class="small dim"><${Amt} v=${c.personTotal} /> across their ${c.across}</div>`
+          : null
+      }`,
+  },
+  {
+    id: 'limit',
+    header: 'Limit',
+    width: 200,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => asNumber(c.limit),
+    filter: { kind: 'amount', value: (/** @type {any} */ c) => c.limit },
+    cell: (/** @type {any} */ c) =>
+      html`${c.limit ? html`<${Amt} v=${c.limit} cents=${false} />` : '—'}${
+        c.note ? html`<div class="small dim">${said(c.note)}</div>` : null
+      }`,
+  },
+  {
+    id: 'over',
+    header: '',
+    width: 70,
+    cell: (/** @type {any} */ c) =>
+      c.over
+        ? html`<${StatePill} tone="warn" why="Over the limit.">over</${StatePill}>`
+        : c.rothOver
+        ? html`<${StatePill} tone="warn" why="Over what the MAGI typed allows in Roth IRAs.">over</${StatePill}>`
+        : null,
+  },
+];
+
+/**
+ * The tax-tagged categories' totals (S8.7), on the grid (S12.20, #932): each with its count of
+ * transactions and how many have a receipt.
+ */
+const DEDUCTION_COLUMNS = [
+  {
+    id: 'category',
+    header: 'Category',
+    width: 240,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.label,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.label },
+    cell: (/** @type {any} */ d) => d.label,
+  },
+  {
+    id: 'total',
+    header: 'Total',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => asNumber(d.total),
+    filter: { kind: 'amount', value: (/** @type {any} */ d) => d.total },
+    cell: (/** @type {any} */ d) => html`<${Amt} v=${d.total} />`,
+  },
+  {
+    id: 'count',
+    header: 'Transactions',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.count,
+    filter: { kind: 'number', value: (/** @type {any} */ d) => d.count },
+    cell: (/** @type {any} */ d) => String(d.count),
+  },
+  {
+    id: 'receipts',
+    header: 'Receipts',
+    width: 130,
+    sortable: true,
+    // Those missing the most receipts sort last, as the user works through them.
+    value: (/** @type {any} */ d) => d.withReceipts - d.count,
+    cell: (/** @type {any} */ d) =>
+      html`<span class=${'pill ' + (d.withReceipts === d.count ? 'ok' : 'warn')}><${Icon}
+        name="clip" /> ${d.withReceipts} of ${d.count}</span>`,
+  },
+];
+
+/** A donation's acknowledgement: received, missing where one is needed, or none. @param {any} d */
+const acked = (d) => d.acknowledged ? 'Received' : d.needsAck ? 'Missing' : null;
+
+/**
+ * The year's donations, deducted or not (S8.9), on the grid (S12.20, #932): each with its
+ * organisation, type, amount and whether its acknowledgement came.
+ */
+const DONATION_COLUMNS = [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.date,
+    filter: { kind: 'date', value: (/** @type {any} */ d) => d.date },
+    cell: (/** @type {any} */ d) => html`<span class="small dim">${date(d.date)}</span>`,
+  },
+  {
+    id: 'organisation',
+    header: 'Organisation',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.name,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.name },
+    cell: (/** @type {any} */ d) => d.name,
+  },
+  {
+    id: 'type',
+    header: 'Type',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.kindLabel,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.kindLabel },
+    cell: (/** @type {any} */ d) => html`<span class="small">${d.kindLabel}</span>`,
+  },
+  {
+    id: 'amount',
+    header: 'Amount',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => asNumber(d.amount),
+    filter: { kind: 'amount', value: (/** @type {any} */ d) => d.amount },
+    cell: (/** @type {any} */ d) => html`<${Amt} v=${d.amount} />`,
+  },
+  {
+    id: 'ack',
+    header: 'Acknowledgement',
+    width: 150,
+    sortable: true,
+    value: (/** @type {any} */ d) => acked(d) ?? '',
+    filter: {
+      kind: 'choice',
+      value: acked,
+      choices:
+        () => [{ value: 'Received', label: 'Received' }, { value: 'Missing', label: 'Missing' }],
+    },
+    cell: (/** @type {any} */ d) =>
+      d.acknowledged
+        ? html`<span class="small"><${Icon} name="clip" /> received</span>`
+        : d.needsAck
+        ? html`<span class="pill warn">missing</span>`
+        : html`<span class="dim">—</span>`,
+  },
+];
+
 /** @param {{ p: any }} p */
 function Retirement({ p }) {
   const r = p.retirement;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}><h3 style=${{ padding: '8px 8px 0' }}>
-      Contributions against the Limits</h3>${r.contributions.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Contributions</caption>
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Owner</th>
-                  <th class="num">Contributed</th>
-                  <th class="num">Limit</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${r.contributions.map((/** @type {any} */ c) =>
-                html`
-                  <tr>
-                    <td>${c.account}<div class="small dim">${c.kind}</div></td>
-                    <td>${c.owner}</td>
-                    <td class="num">
-                      <${Amt} v=${c.contributed} />${c.across
-                        ? html`<div class="small dim">${html`<${Amt} v=${c.personTotal} />`} across
-                          their ${c.across}</div>`
-                        : null}
-                    </td>
-                    <td class="num">${c.limit
-                      ? html`<${Amt} v=${c.limit} cents=${false} />`
-                      : '—'}${c.note
-                      ? html`<div class="small dim">${said(c.note)}</div>`
-                      : null}</td>
-                    <td>${c.over
-                      ? html`<${StatePill} tone="warn" why="Over the limit.">over</${StatePill}>`
-                      : c.rothOver
-                      ? html`
-                        <${StatePill} tone="warn"
-                          why="Over what the MAGI typed allows in Roth IRAs.">over</${StatePill}>
-                      `
-                      : null}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>No retirement accounts in this book</${Empty}>`}</div>
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <h3 style=${{ padding: '8px 8px 0' }}>
+      Contributions against the Limits</h3>
+      <${ListGrid} label="Contributions" name="tax-contributions" rows=${r.contributions}
+        columns=${contributionColumns(r.contributions)} rowKey=${byPlace(r.contributions)}
+        empty="No retirement accounts in this book" />
+    </div>
     <div class="grid g2 mt">
       <div class="card"><h3>Distributions</h3>${r.distributions.length
         ? r.distributions.map((/** @type {any} */ x) =>
@@ -437,38 +664,14 @@ function Deductions({ p }) {
   const total = Dec.sum(p.estimated.map((/** @type {any} */ q) => dec(q.amount)));
   return html`
     <div class="grid g-main">
-      <div class="card" style=${{ padding: '4px 8px' }}><h3 style=${{ padding: '8px 8px 0' }}>
-        Tax-Tagged Categories</h3>${p.deductions.length
-          ? html`
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">Deductions</caption>
-                <thead>
-                  <tr>
-                    <th>Category</th>
-                    <th class="num">Total</th>
-                    <th class="num">Transactions</th>
-                    <th>Receipts</th>
-                  </tr>
-                </thead>
-                <tbody>${p.deductions.map((/** @type {any} */ d) =>
-                  html`
-                    <tr>
-                      <td>${d.label}</td>
-                      <td class="num">
-                        <${Amt} v=${d.total} />
-                      </td>
-                      <td class="num">${d.count}</td>
-                      <td><span class=${'pill ' +
-                        (d.withReceipts === d.count ? 'ok' : 'warn')}><${Icon} name="clip" /> ${d
-                        .withReceipts} of ${d.count}</span></td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
-            </div>
-          `
-          : html`<${Empty}>No transactions in tax-tagged categories</${Empty}>`}</div>
+      <div class="card" style=${{ padding: '4px 8px' }}>
+        <h3 style=${{ padding: '8px 8px 0' }}>
+        Tax-Tagged Categories</h3>
+        <${ListGrid} label="Deductions" name="tax-deductions" rows=${p.deductions}
+          columns=${DEDUCTION_COLUMNS} rowKey=${(/** @type {any} */ d) => d.tag}
+          sort=${[{ id: 'total', desc: true }]}
+          empty="No transactions in tax-tagged categories" />
+      </div>
       <div class="card"><h3 data-help="estimated-payments">Estimated Payments</h3>${p.estimated
           .length
         ? p.estimated.map((/** @type {any} */ q) =>
@@ -507,41 +710,6 @@ function Deductions({ p }) {
 /** @param {{ p: any }} p */
 function Giving({ p }) {
   const g = p.giving;
-  const table = (/** @type {any[]} */ rows) =>
-    html`
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Donations</caption>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Organisation</th>
-              <th>Type</th>
-              <th class="num">Amount</th>
-              <th>Acknowledgement</th>
-            </tr>
-          </thead>
-          <tbody>${rows.map((d) =>
-            html`
-              <tr>
-                <td class="small dim">${date(d.date)}</td>
-                <td>${d.name}</td>
-                <td class="small">${d
-                  .kindLabel}</td>
-                <td class="num">
-                  <${Amt} v=${d.amount} />
-                </td>
-                <td>${d.acknowledged
-                  ? html`<span class="small"><${Icon} name="clip" /> received</span>`
-                  : d.needsAck
-                  ? html`<span class="pill warn">missing</span>`
-                  : html`<span class="dim">—</span>`}</td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    `;
   return html`
     ${g.notes.map((/** @type {any} */ n) =>
       html`
@@ -551,17 +719,22 @@ function Giving({ p }) {
         </div>
       `
     )}
-    <div class="card" style=${{ padding: '4px 8px' }}><h3 style=${{ padding: '8px 8px 0' }}>
-      Deductible<span class="spacer"></span><${Amt} v=${g.deductibleTotal} /></h3>${g.deductible
-          .length
-        ? table(g.deductible)
-        : html`<${Empty}>None</${Empty}>`}</div>
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <h3 style=${{ padding: '8px 8px 0' }}>
+      Deductible<span class="spacer"></span><${Amt} v=${g.deductibleTotal} /></h3>
+      <${ListGrid} label="Donations" name="tax-donations" rows=${g.deductible}
+        columns=${DONATION_COLUMNS} rowKey=${byPlace(g.deductible)} empty="None" />
+    </div>
     ${g.apart.length
       ? html`
         <div class="card mt"
-          style=${{ padding: '4px 8px' }}><h3 style=${{
+          style=${{ padding: '4px 8px' }}>
+          <h3 style=${{
             padding: '8px 8px 0',
-          }}>Not Deducted</h3>${table(g.apart)}</div>
+          }}>Not Deducted</h3>
+          <${ListGrid} label="Donations not deducted" name="tax-donations-apart" rows=${g.apart}
+            columns=${DONATION_COLUMNS} rowKey=${byPlace(g.apart)} />
+        </div>
       `
       : null}
   `;

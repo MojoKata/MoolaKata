@@ -476,7 +476,8 @@ const KIND = /** @type {{ [type: string]: string }} */ ({
  * it; sats are whole.
  * @param {{ rec: import('../app/draft.js').Record, name: string, label: string, id?: string,
  *   'data-help'?: string, 'aria-invalid'?: string, 'aria-describedby'?: string,
- *   options?: ([string, string] | string)[], hint?: any, help?: string, bare?: boolean,
+ *   options?: ([string, string] | string | any)[], hint?: any, help?: string, bare?: boolean,
+ *   server?: import("../kit/picker.js").Server,
  *   type?: string, placeholder?: string, disabled?: boolean, why?: string | null,
  *   onEdit?: () => void,
  *   style?: any, rows?: number, reset?: { value: string, label: string }, kind?: string,
@@ -531,7 +532,7 @@ export function RecField(p) {
   if (p.options || spec.type === 'choice' || spec.type === 'ref') {
     const options = p.options || (spec.choices || []).map(String);
     control = html`
-      <${Select} value=${rec.get(name) ?? ''} options=${options}
+      <${Select} value=${rec.get(name) ?? ''} options=${options} server=${p.server}
         disabled=${p.disabled} readonly=${reading} aria-invalid=${error ? 'true' : undefined}
         ...${named}
         onChange=${(/** @type {string} */ v) => {

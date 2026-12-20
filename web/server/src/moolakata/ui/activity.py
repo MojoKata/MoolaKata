@@ -333,12 +333,7 @@ def _filtered(q, account: str | None, person: str | None, plan: str | None = Non
     return q
 
 
-# The grid's column filters (S12.2.13, S13.8.5.3), a query document.
-FILTER = Query(
-    None,
-    max_length=listfilter.MAX_LENGTH,
-    description="the grid's column filters, a query document (S13.8.5.3)",
-)
+FILTER = listfilter.FILTER
 
 
 @router.get("/activity", response_model=Page[ActivityItem])

@@ -14,6 +14,7 @@ from test_budgets import save_plan
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_categories")]
 
 TAB = "/ui/budgets/none/categories"
+CELL = "[role=grid][aria-label=Categories] [role=gridcell]"  # the tree on the grid (#932)
 FAILED = json.dumps(
     {"status": 500, "code": "internal", "detail": "Something broke.", "errorId": "err_t"}
 )
@@ -187,6 +188,6 @@ def test_two_categories_added_in_one_visit_both_show(browser, household):
         page.fill(".dialog #f-name", name)
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
-        wait(page, f'table.categories td:has-text("{name}")', problems)
+        wait(page, f'{CELL}:has-text("{name}")', problems)
     assert problems == []
     page.close()

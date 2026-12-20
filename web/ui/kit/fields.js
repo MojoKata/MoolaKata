@@ -1,12 +1,12 @@
 // Form fields: a label, the control, a hint and the server's refusal at that field (R3.7).
 // Each control's id is "f-" and its label's slug, which the help pane follows (S12.7.3).
 import { cloneElement, createContext, isValidElement } from 'preact';
-import { useContext, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 import { amountsHidden, Amt, refusal, said } from './amount.js';
 import { slug } from './format.js';
 import { Icon } from './icon.js';
-import { Picker } from './picker.js';
+import { Picker, ServerPicker } from './picker.js';
 import { accepts, check, cleanPaste, kindOf, readText, says } from './kinds.js';
 import { hideTip, showTip } from './tooltip.js';
 import {
@@ -725,9 +725,11 @@ const AMOUNT_IN = /-?\$[\d,]+(?:\.\d+)?/;
  * @param {{ value: any, onChange: (v: string) => void,
  *   options: ([string, string] | [string, string, Priced] | string | import('./picker.js').Option)[],
  *   id?: string, readonly?: boolean, clear?: boolean,
- *   reset?: { value: string, label: string }, [k: string]: any }} p
+ *   reset?: { value: string, label: string }, server?: import('./picker.js').Server,
+ *   [k: string]: any }} p
+ * With `server`, the options are its own first, then a list the server holds (S12.18.16.5).
  */
-export function Select({ value, onChange, options, readonly, clear, reset, ...rest }) {
+export function Select({ value, onChange, options, readonly, clear, reset, server, ...rest }) {
   const reading = useReading(readonly);
   const hidden = amountsHidden.value;
   /** @type {import('./picker.js').Option[]} */
@@ -767,12 +769,23 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
   if (reading) {
     const v = String(value ?? '');
     const chosen = options.map((o) => (Array.isArray(o) ? o : null)).find((o) => o?.[0] === v);
-    const plain = listed.find((o) => o.value === v);
+    // A group's own included (a subcategory).
+    const flat = (/** @type {import('./picker.js').Option[]} */ os) =>
+      os.flatMap((o) => [o, ...flat(o.children ?? [])]);
+    const plain = flat(listed).find((o) => o.value === v);
     // A blank reads as blank, whatever its option says ("None", "Choose…").
+    // One from a list the server holds: its words asked of the server.
+    if (server && v && !plain) {
+      return html`
+        <${ServerWords} server=${server} value=${v} id=${rest.id} style=${rest.style}
+          aria-label=${rest['aria-label']} data-help=${rest['data-help']} />
+      `;
+    }
     const text = v === ''
       ? '—'
       : plain
-      ? (hidden && chosen?.[2] ? chosen[2].name : chosen?.[1] ?? plain.label) || '—'
+      ? (hidden && chosen?.[2] ? chosen[2].name : chosen?.[1] ?? plain.shown ?? plain.label) ||
+        '—'
       : 'Not shared with you';
     const read = html`
       <${ReadValue} text=${text} select href=${plain ? pageOf(v) : null} id=${rest.id}
@@ -788,9 +801,14 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
       `
       : read;
   }
-  const picker = html`
-    <${Picker} value=${value ?? ''} onChange=${onChange} options=${listed} ...${rest} />
-  `;
+  const picker = server
+    ? html`
+      <${ServerPicker} value=${value ?? ''} onChange=${onChange} lead=${listed} server=${server}
+        ...${rest} />
+    `
+    : html`
+      <${Picker} value=${value ?? ''} onChange=${onChange} options=${listed} ...${rest} />
+    `;
   // × clears it back to its blank (`clear`, while it holds something), left of its chevron.
   if (!clear || value == null || value === '') {
     return clear ? html`<span class="value-in sel">${picker}</span>` : picker;
@@ -803,6 +821,18 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
     onChange('');
     field?.focus();
   }}><${Icon} name="x" /></button></span></span>`;
+}
+
+/**
+ * A value from a list the server holds, read: its words, asked of the server once.
+ * @param {{ server: import('./picker.js').Server, value: string, [k: string]: any }} p
+ */
+function ServerWords({ server, value, ...rest }) {
+  const [words, setWords] = useState(/** @type {string | null} */ (null));
+  useEffect(() => {
+    server.words(value).then(setWords, () => setWords('Not shared with you'));
+  }, [value]);
+  return html`<${ReadValue} text=${words ?? '…'} select ...${rest} />`;
 }
 
 /**

@@ -201,7 +201,7 @@
        the plan is saved.
     2. **Results** for each plan against the schedule: the new payoff date, months saved,
        **interest saved**, total paid, and the balance over time as two lines on one chart,
-       with the amortization table of each.
+       with the amortization schedule of each.
     3. **Recast**: after a lump sum, a mortgage can be **recast** (the term kept, the payment
        lowered) instead of shortened. The planner shows both, with the servicer's recast fee.
     4. **Against investing the extra**: the same money invested in an asset class the user

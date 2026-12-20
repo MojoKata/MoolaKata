@@ -21,6 +21,7 @@ import { Icon } from '../kit/icon.js';
 import { Spark } from '../kit/spark.js';
 import { Empty, StatePill } from '../kit/state.js';
 import { toast } from '../kit/toast.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 export class WatchRec extends Record {
   /** @override */
@@ -56,6 +57,107 @@ export function staleWhy(x) {
     ? 'Older than the quote interval: the next quote could not be taken yet.'
     : 'Its last close is older than its kind allows.';
 }
+
+/**
+ * The Watchlist's columns (S12.2.12): each instrument's price, its day's and year's change, its last
+ * 30 days, and where its price comes from; Remove at its end.
+ * @param {any} fmt @param {(x: any) => void} remove
+ */
+const columns = (fmt, remove) => [
+  {
+    id: 'symbol',
+    header: 'Symbol',
+    width: 150,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.symbol,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.symbol },
+    cell: (/** @type {any} */ x) =>
+      html`<b>${symbol(x.symbol)}</b>${
+        x.unknownSymbol
+          ? html`<div class="small" style=${{ color: 'var(--ask)' }}>No price source knows ${
+            symbol(x.symbol)
+          }</div>`
+          : null
+      }`,
+  },
+  {
+    id: 'name',
+    header: 'Name',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.name || '',
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.name || null },
+    cell: (/** @type {any} */ x) => html`<span class="dim">${x.name || ''}</span>`,
+  },
+  {
+    id: 'price',
+    header: 'Price',
+    width: 110,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => asNumber(x.price),
+    filter: { kind: 'amount', value: (/** @type {any} */ x) => x.price },
+    cell: (/** @type {any} */ x) => html`<span class="amt">${price(x.price)}</span>`,
+  },
+  {
+    id: 'day',
+    header: 'Day',
+    width: 90,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => asNumber(x.dayChange),
+    filter: { kind: 'number', value: (/** @type {any} */ x) => x.dayChange },
+    cell: (/** @type {any} */ x) => html`<${Pct} v=${x.dayChange} />`,
+  },
+  {
+    id: 'year',
+    header: '1Y',
+    width: 90,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => asNumber(x.yearChange),
+    filter: { kind: 'number', value: (/** @type {any} */ x) => x.yearChange },
+    cell: (/** @type {any} */ x) => html`<${Pct} v=${x.yearChange} />`,
+  },
+  {
+    id: 'spark',
+    header: '30 Days',
+    width: 120,
+    num: true,
+    cell: (/** @type {any} */ x) =>
+      html`<${Spark} values=${x.spark} label=${`${symbol(x.symbol)}, the last 30 days`} />`,
+  },
+  {
+    id: 'source',
+    header: 'Source',
+    width: 200,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.source || null },
+    cell: (/** @type {any} */ x) =>
+      html`<span class="small dim" style=${{ whiteSpace: 'nowrap' }}>${x.source || '—'}${
+        x.priceKind
+          ? html`<div>${whence(x, fmt)}${
+            x.stale
+              ? html`${' '}<${StatePill} tone="warn" why=${staleWhy(x)}>stale</${StatePill}>`
+              : null
+          }</div>`
+          : null
+      }</span>`,
+  },
+  {
+    id: 'remove',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ x) => [{
+      glyph: 'x',
+      cls: 'row-tool',
+      tip: `Remove ${symbol(x.symbol)}`,
+      label: `Remove ${symbol(x.symbol)}`,
+      onClick: () => remove(x),
+    }],
+  },
+];
 
 export default function Watchlist() {
   useTitle('Watchlist');
@@ -106,68 +208,8 @@ export default function Watchlist() {
         ? html`<${Loading} lines=${4} />`
         : v.items.length
         ? html`
-          <div class="card" style=${{ padding: '4px 8px' }}>
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">Watchlist</caption>
-                <thead>
-                  <tr>
-                    <th>Symbol</th>
-                    <th>Name</th>
-                    <th class="num">Price</th>
-                    <th class="num">Day</th>
-                    <th class="num">1Y</th>
-                    <th class="num">30 Days</th>
-                    <th>Source</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>${v.items.map((/** @type {any} */ x) =>
-                  html`
-                    <tr>
-                      <td><b>${symbol(x.symbol)}</b>${x.unknownSymbol
-                        ? html`<div class="small" style=${{
-                          color: 'var(--ask)',
-                        }}>No price source knows ${
-                          symbol(
-                            x.symbol,
-                          )
-                        }</div>`
-                        : null}</td>
-                      <td class="dim">${x.name || ''}</td>
-                      <td class="num amt">${price(x.price)}</td>
-                      <td class="num">
-                        <${Pct} v=${x.dayChange} />
-                      </td>
-                      <td class="num">
-                        <${Pct} v=${x.yearChange} />
-                      </td>
-                      <td class="num">
-                        <${Spark} values=${x.spark} label=${`${
-                          symbol(x.symbol)
-                        }, the last 30 days`} />
-                      </td>
-                      <td class="small dim" style=${{ whiteSpace: 'nowrap' }}>${x.source ||
-                        '—'}${x.priceKind
-                        ? html`<div>${whence(x, fmt)}${
-                          x.stale
-                            ? html`${' '}<${StatePill} tone="warn" why=${
-                              staleWhy(x)
-                            }>stale</${StatePill}>`
-                            : null
-                        }</div>`
-                        : null}</td>
-                      <td
-                        class="num"><button type="button" class="icon-btn" aria-label=${`Remove ${
-                          symbol(x.symbol)
-                        }`} data-tip=${`Remove ${symbol(x.symbol)}`} onClick=${() =>
-                          remove(x)}><${Icon} name="x" /></button></td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
-            </div>
-          </div>
+          <${ListGrid} label="Watchlist" name="watchlist" rows=${v.items}
+            rowKey=${(/** @type {any} */ x) => x.id ?? x.symbol} columns=${columns(fmt, remove)} />
         `
         : html`<${Empty}>Nothing on your Watchlist yet</${Empty}>`}
   `;

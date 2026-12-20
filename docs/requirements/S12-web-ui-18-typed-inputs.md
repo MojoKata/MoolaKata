@@ -197,9 +197,10 @@
            move the highlight, Home and End go to the ends, and type down (S12.1.3) moves it to
            what is typed; Enter or a click chooses; Escape, Tab or a click outside leaves it as
            it was. The focus stays in the field.
-        2. **Groups**: options in groups (a category's subcategories) sit under their group,
-           which opens with → and closes with ←; type down passes through a closed group,
-           opening it.
+        2. **Groups**: options in groups (a category's subcategories, each by its name) sit
+           under their group, every group open as the list opens; ← closes one and → opens it
+           again; type down passes through a closed group, opening it. The field shows a chosen
+           subcategory by its path.
         3. **Its words** are what type down matches: an option leads with the words a person
            looks for (a time zone its city, `Chicago — America`).
         4. **Amounts** in an option read as every amount does, blurred while privacy mode is

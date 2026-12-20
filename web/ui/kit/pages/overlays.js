@@ -72,6 +72,13 @@ function Barred({ close }) {
   `;
 }
 
+/** A long menu: 120 items, ten in view, only those in view drawn (S12.1.3). */
+const LONG = Array.from(
+  { length: 120 },
+  (_, i) =>
+    `${['Alder', 'Birch', 'Cedar', 'Dogwood', 'Elm', 'Fir'][i % 6]} ${String(i).padStart(3, '0')}`,
+);
+
 export default function OverlaysPage() {
   const [line, setLine] = useState('nothing yet');
   const said = (/** @type {any} */ x) => setLine(show(x));
@@ -145,13 +152,18 @@ export default function OverlaysPage() {
                   { label: 'Delete', onSelect: () => said('Delete') },
                 ])}>More ▾</button>
               </${Demo}>
-              <${Demo} id="toast" title="A toast and a tooltip">
-                <div class="toolbar">
-                  <button type="button" class="btn" onClick=${() => toast('Saved')}>Save</button>
-                  <span class="pill" tabindex="0"
-                    data-tip="Every row matches the statement.">reconciled</span>
-                </div>
+              <${Demo} id="menu-long" title="A long menu" report=${line}>
+                <button type="button" class="btn" onClick=${(/** @type {MouseEvent} */ e) =>
+                  openMenu(e, LONG.map((label) => ({ label, onSelect: () => said(label) })))}
+                >Country ▾</button>
                 </${Demo}>
-                </${Page}>
+                <${Demo} id="toast" title="A toast and a tooltip">
+                  <div class="toolbar">
+                    <button type="button" class="btn" onClick=${() => toast('Saved')}>Save</button>
+                    <span class="pill" tabindex="0"
+                      data-tip="Every row matches the statement.">reconciled</span>
+                  </div>
+                  </${Demo}>
+                  </${Page}>
   `;
 }

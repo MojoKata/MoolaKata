@@ -22,7 +22,8 @@ import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from './draft-form.js';
-import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
+import { Action, Attention, StatePill } from '../kit/state.js';
+import { asNumber, editTool, ListGrid } from './listgrid.js';
 
 export const METALS = /** @type {[string, string][]} */ ([
   ['gold', 'Gold'],
@@ -65,6 +66,113 @@ const SOURCES = /** @type {[string, string][]} */ ([
 const SOURCE = Object.fromEntries(SOURCES);
 const METAL = Object.fromEntries(METALS);
 const clean = (/** @type {string} */ s) => (s ? String(s).replace(/[$,%\s]/g, '') : '');
+
+/** What an item is, beside its name: its metal or category, and how many. @param {any} i */
+const kindOf = (i) =>
+  [
+    i.metal ? METAL[i.metal] : null,
+    i.category,
+    !dec(i.quantity).eq(1) ? `× ${quantity(i.quantity)}` : null,
+  ].filter(Boolean).join(' · ');
+
+/**
+ * A physical-asset account's items (S1.10), on the grid (S12.20, #932): each one's name and kind,
+ * a metal's fine ounces, when it was acquired, its cost basis, its value with where it came
+ * from (or its sale), and its gain; the edit or view tool at its end, the total held at its foot.
+ * @param {boolean} metals @param {boolean} read @param {(id: any) => void} open
+ */
+const itemColumns = (metals, read, open) => [
+  {
+    id: 'item',
+    header: 'Item',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ i) => i.name,
+    filter: { kind: 'text', value: (/** @type {any} */ i) => `${i.name} ${kindOf(i)}` },
+    cell: (/** @type {any} */ i) =>
+      i.foot ? html`<b>${i.foot}</b>` : html`${i.name}<div class="small dim">${kindOf(i)}</div>`,
+  },
+  ...(metals
+    ? [{
+      id: 'fine',
+      header: 'Fine oz',
+      width: 110,
+      num: true,
+      sortable: true,
+      value: (/** @type {any} */ i) => asNumber(i.fineOunces),
+      filter: { kind: 'number', value: (/** @type {any} */ i) => i.fineOunces ?? null },
+      cell: (/** @type {any} */ i) => i.foot ? '' : i.fineOunces ? quantity(i.fineOunces) : '—',
+    }]
+    : []),
+  {
+    id: 'acquired',
+    header: 'Acquired',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ i) => i.acquiredOn,
+    filter: { kind: 'date', value: (/** @type {any} */ i) => i.acquiredOn ?? null },
+    cell: (/** @type {any} */ i) =>
+      i.foot
+        ? ''
+        : html`<span class="small dim" style=${{ whiteSpace: 'nowrap' }}>${
+          date(i.acquiredOn)
+        }<div>${i.years} yr</div></span>`,
+  },
+  {
+    id: 'basis',
+    header: 'Cost Basis',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ i) => asNumber(i.basis),
+    filter: { kind: 'amount', value: (/** @type {any} */ i) => i.basis },
+    cell: (/** @type {any} */ i) => html`<${Amt} v=${i.basis} cents=${false} />`,
+  },
+  {
+    id: 'value',
+    header: 'Value',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ i) => (i.sale ? null : asNumber(i.value)),
+    filter: { kind: 'amount', value: (/** @type {any} */ i) => (i.sale ? null : i.value) },
+    cell: (/** @type {any} */ i) =>
+      i.foot
+        ? html`<b><${Amt} v=${i.value} cents=${false} /></b>`
+        : i.sale
+        ? html`<span class="pill">sold ${date(i.sale.soldOn)}</span>`
+        : html`<b><${Amt} v=${i.value} cents=${false} /></b>${
+          i.latest
+            ? html`<div class="small dim">${SOURCE[i.latest.source]} · ${date(i.latest.date)} ${
+              i.stale ? html`<${StatePill} tone="warn" why=${STALE}>stale</${StatePill}>` : null
+            }</div>`
+            : html`<div class="small dim">${VALUED_BY.find(([k]) => k === i.valuation)?.[1]}</div>`
+        }${
+          i.equity != null
+            ? html`<div class="small dim">equity <${Amt} v=${i.equity} cents=${false} /></div>`
+            : null
+        }`,
+  },
+  {
+    id: 'gain',
+    header: 'Gain',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ i) => asNumber(i.gain),
+    filter: { kind: 'amount', value: (/** @type {any} */ i) => i.gain },
+    cell: (/** @type {any} */ i) => html`<${Amt} v=${i.gain} signed cents=${false} />`,
+  },
+  {
+    id: 'open',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ i) => {
+      return i.foot ? [] : [editTool(i.name, read, () => open(i.id))];
+    },
+  },
+];
 
 /** @param {{ a: any }} p */
 export function Items({ a }) {
@@ -117,82 +225,15 @@ export function Items({ a }) {
       <h3 style=${{ padding: '8px 8px 0' }}>Items<span class="spacer"></span><${Action}
         class="btn sm" why=${whyNotAdd('Item', a)} onClick=${() => open(null)}><${Icon}
         name="plus" /> Add an Item</${Action}></h3>
-      ${v.items.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Items</caption>
-              <thead>
-                <tr><th>Item</th>${metals
-                  ? html`<th class="num">Fine oz</th>`
-                  : null}<th>Acquired</th><th class="num">Cost Basis</th><th>Value</th>
-                      <th class="num">Gain</th><th></th></tr>
-              </thead>
-              <tbody>${v.items.map((/** @type {any} */ i) =>
-                html`<tr>
-              <td>${i.name}<div class="small dim">${
-                  [
-                    i.metal ? METAL[i.metal] : null,
-                    i.category,
-                    !dec(i.quantity).eq(1) ? `× ${quantity(i.quantity)}` : null,
-                  ].filter(Boolean).join(' · ')
-                }</div></td>
-              ${
-                  metals
-                    ? html`<td class="num">${i.fineOunces ? quantity(i.fineOunces) : '—'}</td>`
-                    : null
-                }
-              <td class="small dim" style=${{ whiteSpace: 'nowrap' }}>${
-                  date(i.acquiredOn)
-                }<div>${i.years} yr</div></td>
-              <td class="num"><${Amt} v=${i.basis} cents=${false} /></td>
-              <td>${
-                  i.sale
-                    ? html`<span class="pill">sold ${date(i.sale.soldOn)}</span>`
-                    : html`<b><${Amt} v=${i.value} cents=${false} /></b>${
-                      i.latest
-                        ? html`<div class="small dim">${SOURCE[i.latest.source]} · ${
-                          date(
-                            i.latest
-                              .date,
-                          )
-                        } ${
-                          i.stale
-                            ? html`<${StatePill} tone="warn" why=${STALE}>stale</${StatePill}>`
-                            : null
-                        }</div>`
-                        : html`<div class="small dim">${
-                          VALUED_BY.find(([k]) => k === i.valuation)?.[1]
-                        }</div>`
-                    }${
-                      i
-                          .equity != null
-                        ? html`<div class="small dim">equity <${Amt} v=${i.equity} cents=${false} /></div>`
-                        : null
-                    }`
-                }</td>
-              <td class="num"><${Amt} v=${i.gain} signed cents=${false} /></td>
-              <td class="tool"><${RowTool} name=${i.name} read=${!a.access.writable}
-                onClick=${() => open(i.id)} /></td></tr>`
-              )}</tbody>
-              <tfoot>
-                <tr>
-                  <td colspan=${metals ? 3 : 2}><b>Held now</b></td>
-                  <td class="num">
-                    <${Amt}
-                      v=${v.basis} cents=${false} />
-                  </td>
-                  <td><b><${Amt} v=${v.value} cents=${false} /></b></td>
-                  <td class="num">
-                    <${Amt} v=${v.gain} signed cents=${false} />
-                  </td>
-                  <td></td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>No items yet</${Empty}>`}
+      <${ListGrid} label="Items" name=${metals ? 'items-metals' : 'items'} rows=${v.items}
+        rowKey=${(/** @type {any} */ i) => i.id} columns=${itemColumns(
+          metals,
+          !a.access.writable,
+          open,
+        )}
+        foot=${v.items.length
+          ? [{ foot: 'Held now', basis: v.basis, value: v.value, gain: v.gain }]
+          : []} empty="No items yet" />
     </div>
   `;
 }

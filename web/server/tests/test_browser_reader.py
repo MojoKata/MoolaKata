@@ -113,7 +113,7 @@ def test_actions_not_open_to_a_reader_are_shown_off_with_why(browser, household,
     # On Accounts, the account it can only read: Share is shown, off, saying whose it is.
     page.goto(h.base + "/ui/accounts")
     share_btn = page.get_by_role("button", name="Share Checking")
-    wait(page, "table", problems)
+    wait(page, "[role=grid]", problems)
     assert share_btn.get_attribute("aria-disabled") == "true"
     assert share_btn.get_attribute("data-tip") == "Only its owner shares it"
     assert problems == []
@@ -337,7 +337,7 @@ def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader)
     page.goto(h.base + "/ui/giving/organisations")
     wait(page, '.chips[aria-label="Plan"]', problems)
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-    wait(page, "table", problems)
+    wait(page, "[role=grid]", problems)
     off(page, "Add an Organisation")
     assert problems == []
     page.close()
@@ -442,7 +442,7 @@ def test_a_category_another_may_delete_shows_delete_off_with_why(browser, househ
     items = h.c.get("/ui/api/categories").json()["items"]
     cat = next(c for c in items if c["shipped"] and not c["inUse"] and not c["serverNamed"])
     page, problems = signed_in_as_reader(
-        browser, h, "/ui/budgets/none/categories", "table.categories"
+        browser, h, "/ui/budgets/none/categories", "[role=grid][aria-label=Categories]"
     )
     page.click(f'button[aria-label="Edit {cat["path"]}"]')
     wait(page, ".dialog #f-name", problems)

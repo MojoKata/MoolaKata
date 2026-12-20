@@ -4,7 +4,7 @@ addresses watched by chain, the secrets the keys box clears before anything is s
 in each of its answers, and a wallet that fails to load."""
 
 import pytest
-from browser import made, pass_on, signed_in, wait
+from browser import grid_cell, grid_named, grid_rows, made, pass_on, signed_in, wait
 from edits import make, saved, wallet
 from playwright.sync_api import expect
 from test_descriptors import TR_XPUB, as_xpub
@@ -112,7 +112,8 @@ def test_a_wallet_without_keys_cant_be_checked_and_its_addresses_list_by_chain(b
     page.reload()
     wait(page, f"{CARD} details", problems)
     card.locator("details summary").click()
-    chains = card.locator("details tbody td:nth-child(2)").all_inner_texts()
+    rows = grid_rows(grid_named(card, "Addresses watched"))
+    chains = [grid_cell(rows.nth(i), 1).inner_text() for i in range(rows.count())]
     assert {"receive 0", "change 0", "typed"} <= set(chains), chains
     expect(card.locator("details .pill", has_text="used")).to_have_count(1)
     check.click()

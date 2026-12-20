@@ -360,3 +360,31 @@ def test_s9_6_cites_the_tax_books_sharing_for_who_sees_a_tax_documents_file():
     clause = text.split("a tax document's file by", 1)[1].split(")", 1)[0]
     assert clause.startswith(" whoever can read the tax book")
     assert "S8.14.3" in clause and "S8.16" not in clause
+
+
+def test_the_list_is_read_a_block_at_a_time_and_filtered_by_its_columns(jane):
+    """S13.8.5, S12.2.11: newest first, in blocks that keep what the first read found; its
+    out-of-date check; its column filters (?filter=), checked as the server's other lists'."""
+    import json
+
+    made = [upload(jane, png(color=(10 * i, 40, 90)), f"r{i}.png").json() for i in range(3)]
+    first = jane.get("/ui/api/receipts", params={"limit": 2}).json()
+    assert first["total"] == 3 and len(first["items"]) == 2
+    assert [r["id"] for r in first["items"]] == [made[2]["id"], made[1]["id"]]
+    token = first["cursorToken"]
+    newer = {"cursorToken": token}
+    assert jane.get("/ui/api/receipts/newer", params=newer).json() == {"outOfDate": False}
+    later = upload(jane, png(color=(250, 250, 10)), "later.png").json()
+    rest = jane.get("/ui/api/receipts", params={"offset": 2, "cursorToken": token}).json()
+    assert [r["id"] for r in rest["items"]] == [made[0]["id"]] and rest["total"] == 3
+    assert jane.get("/ui/api/receipts/newer", params=newer).json() == {"outOfDate": True}
+    # Attached to nothing yet: no value; uploaded today, the reader's day.
+    loose = {"filter": json.dumps({"attached": None})}
+    assert len(jane.get("/ui/api/receipts", params=loose).json()["items"]) == 4
+    today = {"filter": json.dumps({"uploaded": {"$period": "today"}})}
+    assert jane.get("/ui/api/receipts", params=today).json()["total"] == 4
+    named = {"filter": json.dumps({"payee": {"$contains": "x"}})}
+    assert jane.get("/ui/api/receipts", params=named).json()["items"] == []
+    bad = jane.get("/ui/api/receipts", params={"filter": '{"kept": "x"}'})
+    assert (bad.status_code, bad.json()["errors"][0]["code"]) == (400, "filter-invalid")
+    assert later["id"] not in [r["id"] for r in first["items"]]

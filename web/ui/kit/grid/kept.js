@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks';
 
 /** What is kept of a grid: its sort, its columns, its filters and those saved (S12.20.17.7). */
-/** @typedef {'sort' | 'layout' | 'filters' | 'saved'} Part */
+/** @typedef {'sort' | 'layout' | 'filters' | 'saved' | 'view'} Part */
 
 /** Each grid's entry: `mk-grid-` and its name, as the app's own preferences are `mk-`. */
 export const KEPT = 'mk-grid-';
@@ -13,7 +13,8 @@ export const KEPT = 'mk-grid-';
  * What a grid has kept, or nothing where the browser keeps none (or can't read it).
  * @param {string} name
  * @returns {{ sort?: import('./grid.js').SortBy[], layout?: import('./grid.js').Layout,
- *   filters?: import('./filtering.js').Filters, saved?: import('./filtering.js').Saved[] }}
+ *   filters?: import('./filtering.js').Filters, saved?: import('./filtering.js').Saved[],
+ *   view?: string }} a list's view kept with it (a gallery's or its grid's, #932)
  */
 export function readKept(name) {
   try {

@@ -435,7 +435,10 @@ def test_a_plans_page_shows_its_people_gifts_spending_and_activity(browser, hous
     gifts = page.locator('main .card:has(h3:has-text("Gifts"))')
     expect(gifts.locator("h4", has_text="Max Gifts")).to_have_count(1)
     expect(gifts).to_contain_text("Wallet")
-    year = f'main .card:has(h3:text-is("Spending")) tr:has(td:text-is("{TODAY.year}"))'
+    year = (
+        'main .card:has(h3:text-is("Spending")) '
+        f'[role=row]:has([role=gridcell]:text-is("{TODAY.year}"))'
+    )
     wait(page, year, problems)
     spend = page.locator(year)
     assert re.sub(r"\s+", " ", spend.inner_text()).split(" ")[1:] == ["$45", "$300"]
@@ -757,12 +760,12 @@ def test_each_tab_is_empty_for_one_with_nothing(browser, household):
     page, problems = signed_in_as(browser, h, "hana", "/ui/gifts", "main .empty")
     assert page.locator("main .empty").inner_text() == "No occasions in the next 60 days"
     page.goto(h.base + "/ui/gifts/plans")
-    wait(page, 'main .empty:has-text("No gift plans yet")', problems)
+    wait(page, 'main .grid-status:has-text("No gift plans yet")', problems)
     expect(page.locator('main h3:has-text("Past Plans")')).to_have_count(0)
     page.goto(h.base + "/ui/gifts/gifts")
-    wait(page, 'main .empty:has-text("No gifts yet")', problems)
+    wait(page, 'main .grid-status:has-text("No gifts yet")', problems)
     page.get_by_role("button", name="Given", exact=True).click()
-    wait(page, 'main .empty:has-text("No gifts with that status yet")', problems)
+    wait(page, 'main .grid-status:has-text("No gifts with that status yet")', problems)
     page.goto(h.base + "/ui/gifts/spending")
     wait(page, 'main .card:has(h3:has-text("By Person")) .empty', problems)
     assert page.locator('main .card:has(h3:has-text("By Plan")) .empty').inner_text() == (
