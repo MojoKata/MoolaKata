@@ -18,10 +18,11 @@ import { TimeChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { canAdd, Record as Rec, whyRead } from '../app/draft.js';
 import { ackNeeded } from '../app/warnings.js';
-import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
+import { Action, Attention, StatePill } from '../kit/state.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 /** What a grant's pill and a missing acknowledgement's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';
@@ -277,72 +278,153 @@ function Donations({ year, shown, reload }) {
     <div class="toolbar"><span class="spacer"></span><${Action} class="btn primary"
       why=${shown.why} onClick=${() => record(null)}><${Icon} name="plus" /> Record a
       Donation</${Action}></div>
-    ${rows.length
-      ? html`
-        <div class="card" style=${{ padding: '4px 8px' }}>
-          <div class="table-wrap">
-            <table
-              class="t">
-              <caption class="sr-only">Donations</caption>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Organisation</th>
-                  <th>Type</th>
-                  <th class="num">Amount</th>
-                  <th>Deductible</th>
-                  <th>Acknowledgement</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${rows.map((d) =>
-                html`
-                  <tr>
-                    <td class="small dim" style=${{ whiteSpace: 'nowrap' }}>${date(d.date)}</td>
-                    <td>${d.name}${d.id
-                      ? null
-                      : html`<div class="small dim">from a transaction</div>`}</td>
-                    <td class="small">${d.kindLabel}${d.symbol
-                      ? html`<div class="dim">${quantity(d.quantity)} ${d.symbol} · ${
-                        d.longTerm ? 'held over a year' : 'held under a year'
-                      }</div>`
-                      : null}</td>
-                    <td class="num">
-                      <${Amt} v=${d.amount} />
-                    </td>
-                    <td>${d.kind === 'daf-grant'
-                      ? html`
-                        <${StatePill} why=${GRANT_WHY}>grant</${StatePill}>
-                      `
-                      : d.deductible
-                      ? html`<${Icon} name="check" label="Deductible" />`
-                      : html`<span class="pill">no</span>`}</td>
-                    <td>${d.acknowledged
-                      ? html`<span class="small"><${Icon} name="clip" /> received</span>`
-                      : d.needsAck
-                      ? html`
-                        <${StatePill} tone="warn" why=${ACK_WHY}>missing</${StatePill}>
-                      `
-                      : html`<span class="dim">—</span>`}</td>
-                    <td class="tool">
-                      ${!d.id || d.access.writable || d.description || d.granted != null
-                        ? html`
-                          <${RowTool} name=${`${d.name}, ${date(d.date)}`}
-                            read=${!!d.id && !d.access.writable} why=${d.id ? null : whyRead(d)}
-                            onClick=${() => open(d)} />
-                        `
-                        : null}
-                    </td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        </div>
-      `
-      : html`<${Empty}>No donations in ${year} yet</${Empty}>`}
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <${ListGrid} label="Donations" name="donations" rows=${rows} columns=${donationColumns(open)}
+        rowKey=${(/** @type {any} */ d) => d.id ?? `${d.transactionId}:${d.name}:${d.amount}`}
+        sort=${[{ id: 'date', desc: true }]} empty=${`No donations in ${year} yet`} />
+    </div>
   `;
 }
+
+/**
+ * A row's ✎, or its 👁 where it is only read, as the grid's tool (S12.20.15); shown off with
+ * its reason where it can't be pressed.
+ * @param {string} name @param {boolean} read @param {() => void} onClick @param {string | null} [why]
+ */
+const editTool = (name, read, onClick, why = null) => {
+  const said = `${read ? 'View' : 'Edit'} ${name}`;
+  return {
+    glyph: read ? 'eye' : 'pencil',
+    cls: 'row-tool',
+    tip: said,
+    label: said,
+    disabled: !!why,
+    why: why ?? undefined,
+    onClick,
+  };
+};
+
+/** The rows' own values of a column, as its filter's choices. @param {any[]} rows @param {(r: any) => any} of */
+const choicesOf = (rows, of) =>
+  [...new Set(rows.flatMap((r) => of(r) ?? []))].sort().map((v) => ({ value: v, label: v }));
+
+/**
+ * A donation as deducted: a grant's isn't, its money deducted going into the fund (S7.9.4).
+ * @param {any} d
+ */
+const deducted = (d) =>
+  d.kind === 'daf-grant' ? 'Grant' : d.deductible ? 'Deductible' : 'Not deductible';
+/**
+ * A donation's acknowledgement: received, missing where the tax rules need one (S8.9), or none.
+ * @param {any} d
+ */
+const acked = (d) => d.acknowledged ? 'Received' : d.needsAck ? 'Missing' : null;
+/** @param {string[]} words */
+const asChoices = (words) => () => words.map((v) => ({ value: v, label: v }));
+
+/**
+ * The year's donations (S7.9.3), on the grid (S12.20, #932): those recorded, and those a
+ * transaction categorised charitable suggests.
+ * @param {(d: any) => void} open
+ */
+const donationColumns = (open) => [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.date,
+    filter: { kind: 'date', value: (/** @type {any} */ d) => d.date },
+    cell: (/** @type {any} */ d) =>
+      html`<span class="small dim" style=${{ whiteSpace: 'nowrap' }}>${date(d.date)}</span>`,
+  },
+  {
+    id: 'organisation',
+    header: 'Organisation',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.name,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.name },
+    cell: (/** @type {any} */ d) =>
+      html`${d.name}${d.id ? null : html`<div class="small dim">from a transaction</div>`}`,
+  },
+  {
+    id: 'type',
+    header: 'Type',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ d) => d.kindLabel,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.kindLabel },
+    cell: (/** @type {any} */ d) =>
+      html`<span class="small">${d.kindLabel}${
+        d.symbol
+          ? html`<div class="dim">${quantity(d.quantity)} ${d.symbol} · ${
+            d.longTerm ? 'held over a year' : 'held under a year'
+          }</div>`
+          : null
+      }</span>`,
+  },
+  {
+    id: 'amount',
+    header: 'Amount',
+    width: 120,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ d) => asNumber(d.amount),
+    filter: { kind: 'amount', value: (/** @type {any} */ d) => d.amount },
+    cell: (/** @type {any} */ d) => html`<${Amt} v=${d.amount} />`,
+  },
+  {
+    id: 'deductible',
+    header: 'Deductible',
+    width: 110,
+    sortable: true,
+    value: deducted,
+    filter: {
+      kind: 'choice',
+      value: deducted,
+      choices: asChoices(['Deductible', 'Not deductible', 'Grant']),
+    },
+    cell: (/** @type {any} */ d) =>
+      d.kind === 'daf-grant'
+        ? html`<${StatePill} why=${GRANT_WHY}>grant</${StatePill}>`
+        : d.deductible
+        ? html`<${Icon} name="check" label="Deductible" />`
+        : html`<span class="pill">no</span>`,
+  },
+  {
+    id: 'ack',
+    header: 'Acknowledgement',
+    width: 150,
+    sortable: true,
+    value: (/** @type {any} */ d) => acked(d) ?? '',
+    filter: { kind: 'choice', value: acked, choices: asChoices(['Received', 'Missing']) },
+    cell: (/** @type {any} */ d) =>
+      d.acknowledged
+        ? html`<span class="small"><${Icon} name="clip" /> received</span>`
+        : d.needsAck
+        ? html`<${StatePill} tone="warn" why=${ACK_WHY}>missing</${StatePill}>`
+        : html`<span class="dim">—</span>`,
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ d) =>
+      !d.id || d.access.writable || d.description || d.granted != null
+        ? [
+          editTool(
+            `${d.name}, ${date(d.date)}`,
+            !!d.id && !d.access.writable,
+            () => open(d),
+            d.id ? null : whyRead(d),
+          ),
+        ]
+        : [],
+  },
+];
 
 /** @param {{ shown: Shown }} p */
 function Organisations({ shown }) {
@@ -357,59 +439,97 @@ function Organisations({ shown }) {
       class="toolbar"><span class="spacer"></span><${Action} class="btn primary"
         why=${shown.why} onClick=${() => open(null)}><${Icon} name="plus" /> Add an
         Organisation</${Action}></div>
-    ${rows.length
-      ? html`
-        <div class="card" style=${{ padding: '4px 8px' }}>
-          <div class="table-wrap">
-            <table
-              class="t">
-              <caption class="sr-only">Organisations</caption>
-              <thead>
-                <tr>
-                  <th>Organisation</th>
-                  <th>EIN</th>
-                  <th>Deductible</th>
-                  <th>Causes</th>
-                  <th>Pledge</th>
-                  <th class="num">Given This Year</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${rows.map((o) =>
-                html`
-                  <tr>
-                    <td>${o.name}</td>
-                    <td class="small dim" style=${{ whiteSpace: 'nowrap' }}>${o.ein ||
-                      '—'}</td>
-                    <td>${o.deductible
-                      ? html`<${Icon} name="check" label="Deductible" />`
-                      : html`<span class="pill">no</span>`}</td>
-                    <td class="small">${o.causes.join(', ') ||
-                      html`<span class="dim">—</span>`}</td>
-                    <td class="small">${o.pledge
-                      ? html`<${Amt} v=${o.pledge} cents=${false} /> a ${o.pledgeEvery}`
-                      : html`<span class="dim">—</span>`}</td>
-                    <td class="num">
-                      <${Amt} v=${o.given} cents=${false} />
-                    </td>
-                    <td class="tool">
-                      ${o.access.writable || o.notes
-                        ? html`
-                          <${RowTool} name=${o.name} read=${!o.access.writable}
-                            onClick=${() => open(o)} />
-                        `
-                        : null}
-                    </td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        </div>
-      `
-      : html`<${Empty}>No organisations yet</${Empty}>`}
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <${ListGrid} label="Organisations" name="organisations" rows=${rows}
+        columns=${organisationColumns(rows, open)} rowKey=${(/** @type {any} */ o) => o.id}
+        sort=${[{ id: 'organisation', desc: false }]} empty="No organisations yet" />
+    </div>
   `;
 }
+
+/**
+ * The organisations given to (S7.9.5), on the grid (S12.20, #932): each with its EIN, whether
+ * gifts to it are deductible, its causes, its pledge and what was given it this year.
+ * @param {any[]} rows @param {(o: any) => void} open
+ */
+const organisationColumns = (rows, open) => [
+  {
+    id: 'organisation',
+    header: 'Organisation',
+    width: 240,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ o) => o.name,
+    filter: { kind: 'text', value: (/** @type {any} */ o) => o.name },
+    cell: (/** @type {any} */ o) => o.name,
+  },
+  {
+    id: 'ein',
+    header: 'EIN',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ o) => o.ein || '',
+    filter: { kind: 'text', value: (/** @type {any} */ o) => o.ein || null },
+    cell: (/** @type {any} */ o) =>
+      html`<span class="small dim" style=${{ whiteSpace: 'nowrap' }}>${o.ein || '—'}</span>`,
+  },
+  {
+    id: 'deductible',
+    header: 'Deductible',
+    width: 110,
+    sortable: true,
+    value: (/** @type {any} */ o) => o.deductible ? 1 : 0,
+    filter: { kind: 'bool', value: (/** @type {any} */ o) => !!o.deductible },
+    cell: (/** @type {any} */ o) =>
+      o.deductible
+        ? html`<${Icon} name="check" label="Deductible" />`
+        : html`<span class="pill">no</span>`,
+  },
+  {
+    id: 'causes',
+    header: 'Causes',
+    width: 160,
+    filter: {
+      kind: 'tags',
+      value: (/** @type {any} */ o) => o.causes,
+      choices: () => choicesOf(rows, (o) => o.causes),
+    },
+    cell: (/** @type {any} */ o) =>
+      html`<span class="small">${o.causes.join(', ') || html`<span class="dim">—</span>`}</span>`,
+  },
+  {
+    id: 'pledge',
+    header: 'Pledge',
+    width: 150,
+    sortable: true,
+    value: (/** @type {any} */ o) => asNumber(o.pledge),
+    filter: { kind: 'amount', value: (/** @type {any} */ o) => o.pledge },
+    cell: (/** @type {any} */ o) =>
+      html`<span class="small">${
+        o.pledge
+          ? html`<${Amt} v=${o.pledge} cents=${false} /> a ${o.pledgeEvery}`
+          : html`<span class="dim">—</span>`
+      }</span>`,
+  },
+  {
+    id: 'given',
+    header: 'Given This Year',
+    width: 140,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ o) => asNumber(o.given),
+    filter: { kind: 'amount', value: (/** @type {any} */ o) => o.given },
+    cell: (/** @type {any} */ o) => html`<${Amt} v=${o.given} cents=${false} />`,
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ o) =>
+      o.access.writable || o.notes ? [editTool(o.name, !o.access.writable, () => open(o))] : [],
+  },
+];
 
 /** @param {{ v: any, year: string, shown: Shown }} p */
 function Fund({ v, year, shown }) {

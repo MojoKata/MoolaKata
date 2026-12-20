@@ -279,7 +279,8 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     check_guide(page, ".dialog", "a person with relationships")
     close_dialog(page)
     visit(page, "/ui/gifts/plans")
-    page.locator('main tr:has-text("Christmas"):has-text("Bart Doe") .row-tool').first.click()
+    plan = 'main [role=row]:has-text("Christmas"):has-text("Bart Doe") .row-tool'
+    page.locator(plan).first.click()
     wait_guide(page, "dialog-gift-plan")
     check_guide(page, ".dialog", "a plan with two receivers")
     close_dialog(page)

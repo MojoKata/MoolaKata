@@ -8,7 +8,7 @@ import datetime as dt
 import re
 
 import pytest
-from browser import SAVED_TOAST, choices, choose, expect_choice, made, signed_in, wait
+from browser import SAVED_TOAST, choices, choose, expect_choice, grid_cell, made, signed_in, wait
 from edits import make, remove, share
 from joined import join, signed_in_as
 from playwright.sync_api import expect
@@ -73,7 +73,7 @@ def test_the_plan_is_shared_from_its_target(browser, household):
 
 def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, household):
     h = household
-    page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
+    page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "goods")
@@ -91,7 +91,7 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     assert any("Upright piano to St. Mark's Parish is over $5,000" in x for x in said), said
     # Its row opens what changes after the fact; deleted, asked first.
     page.goto(h.base + "/ui/giving/donations")
-    row = 'main tr:has-text("Goods")'
+    row = 'main [role=row]:has-text("Goods")'
     wait(page, row, problems)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
@@ -111,7 +111,7 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
     h = household
     made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{YEAR}-01-20", amount="-75.00",
               payee="Red Cross", categoryId=h.cats["Giving"]))  # fmt: skip
-    row = 'main tr:has-text("from a transaction")'
+    row = 'main [role=row]:has-text("from a transaction")'
     page, problems = signed_in(browser, h, "/ui/giving/donations", row)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{DIALOG} #f-kind", problems)
@@ -134,7 +134,7 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     from test_receipts import png  # a colour of its own: the same file is the same receipt
 
     h = household
-    page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
+    page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "qcd")
@@ -151,7 +151,7 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     page.fill(f"{DIALOG} #f-amount", "560")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
-    row = 'main tr:has-text("VTI")'
+    row = 'main [role=row]:has-text("VTI")'
     wait(page, row, problems)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
@@ -179,7 +179,7 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     said = page.locator('main .card:has(h3:text-is("Grants")) p.small').inner_text()
     assert said == "This plan counts the fund toward the target when it grants."
     page.goto(h.base + "/ui/giving/donations")
-    wait(page, "main table", problems)
+    wait(page, "main [role=grid]", problems)
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     # An account picked for cash goes with it when the type becomes a grant, which has none
@@ -194,7 +194,7 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
     # A grant recorded is a grant made; its row's pill says it isn't deducted again.
-    row = 'main tr:has-text("Grant")'
+    row = 'main [role=row]:has-text("Grant")'
     wait(page, f"{row} .pill:text-is('grant')", problems)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
@@ -214,9 +214,9 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
 def test_an_organisation_without_causes_shows_none_and_a_failed_list_says_so(browser, household):
     h = household
     made(make(h.c, "Orgzn", name="Food Bank", causes=[]))
-    row = 'main tr:has-text("Food Bank")'
+    row = 'main [role=row]:has-text("Food Bank")'
     page, problems = signed_in(browser, h, "/ui/giving/organisations", row)
-    assert page.locator(f"{row} td").nth(3).inner_text() == "—"
+    assert grid_cell(page.locator(row), 3).inner_text() == "—"
     page.route("**/ui/api/giving/organisations*", lambda r: r.fulfill(status=500, json={}))
     page.reload()
     wait(page, "main .notice.bad", problems)
@@ -234,7 +234,7 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
     church = h.extra["church"]["id"]
     made(make(h.c, "Dnatn", date=f"{YEAR}-02-03", kind="goods", organisationId=church,
               amount="120", description="Winter coats"))  # fmt: skip
-    row = 'main tr:has-text("Goods")'
+    row = 'main [role=row]:has-text("Goods")'
     page, problems = signed_in_as(browser, h, "gail", "/ui/giving/donations", "main .chips")
     page.get_by_role("button", name="Admin’s", exact=True).click()
     wait(page, row, problems)
@@ -255,7 +255,7 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
 
 def test_a_fund_funded_from_an_investing_account_takes_shares_from_a_lot(browser, household):
     h = household
-    page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
+    page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "daf-contribution")

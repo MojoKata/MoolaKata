@@ -18,6 +18,7 @@ import { Icon } from '../kit/icon.js';
 import { num } from '../kit/dec.js';
 import { whyRead } from '../app/draft.js';
 import { Action, Attention, RowTool, StatePill } from '../kit/state.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 import {
   GiftDialog,
   giverNames,
@@ -72,6 +73,19 @@ function GiftTabs({ tab }) {
     </${PageBody}>
   `;
 }
+
+/**
+ * A row's ✎, or its 👁 where it is only read, as the grid's tool (S12.20.15).
+ * @param {string} name @param {boolean} read @param {() => void} onClick
+ */
+const editTool = (name, read, onClick) => {
+  const said = `${read ? 'View' : 'Edit'} ${name}`;
+  return { glyph: read ? 'eye' : 'pencil', cls: 'row-tool', tip: said, label: said, onClick };
+};
+
+/** A gift's status as a filter's choices and its place in their order (S7.8.2). */
+const STATUS_CHOICES = () => STATUS.map(([value, label]) => ({ value, label }));
+const statusRank = (/** @type {string} */ k) => STATUS.findIndex(([x]) => x === k);
 
 /** "in 9 days", "today". @param {number} days */
 const inDays = (days) => days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
@@ -175,67 +189,132 @@ function Plans() {
   const now = mine.filter((x) => !x.past);
   const past = mine.filter((x) => x.past);
   const edit = (/** @type {any} */ x) => openDialog(PlanDialog, { plan: x }).then(res.reload);
-  /** @param {any[]} list @param {string} next @param {string} caption */
-  const table = (list, next, caption) =>
-    html`
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">${caption}</caption>
-          <thead>
-            <tr>
-              <th>Plan</th>
-              <th>Receivers</th>
-              <th>Givers</th>
-              <th>${next}</th>
-              <th class="num">Spent ${fmt.thisYear()}</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>${list.map((x) =>
-            html`
-              <tr>
-                <td><a href=${`/ui/gifts/plans/${x.id}`}><b>${x.title}</b></a><div
-                  class="small dim">${x.occasion === 'holiday' ? 'Holiday' : x
-                    .occasionLabel}</div></td>
-                <td class="small">
-                  <${ReceiverNames} plan=${x} persons=${persons.byId} />
-                </td>
-                <td class="small">${giverNames(x, who).join(', ')}</td>
-                <td class="small" style=${{ whiteSpace: 'nowrap' }}>${x.next
-                  ? html`${date(x.next.date)}<div class="dim">${inDays(x.next.days)}</div>`
-                  : html`<span class="dim">—</span>`}</td>
-                <td class="num">
-                  <${Amt} v=${x.spent} cents=${false} />
-                  <div class="small dim">${x
-                      .budget
-                    ? html`of <${Amt} v=${x.budget} cents=${false} />`
-                    : 'no budget'}</div>
-                </td>
-                <td class="tool">
-                  <${RowTool} name=${x.title} onClick=${() => edit(x)} />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    `;
+  const receivers = (/** @type {any} */ x) =>
+    x.people.map((/** @type {any} */ r) => r.name).join(', ') || null;
+  // The plans on the grid (S12.20, #932): each its receivers, givers, next date and spending.
+  const columns = [
+    {
+      id: 'plan',
+      header: 'Plan',
+      width: 240,
+      grow: true,
+      sortable: true,
+      value: (/** @type {any} */ x) => x.title,
+      filter: { kind: 'text', value: (/** @type {any} */ x) => x.title },
+      cell: (/** @type {any} */ x) =>
+        html`<a href=${`/ui/gifts/plans/${x.id}`}><b>${x.title}</b></a><div class="small dim">${
+          x
+              .occasion === 'holiday'
+            ? 'Holiday'
+            : x.occasionLabel
+        }</div>`,
+    },
+    {
+      id: 'receivers',
+      header: 'Receivers',
+      width: 200,
+      filter: { kind: 'text', value: receivers },
+      cell: (/** @type {any} */ x) =>
+        html`<span class="small"><${ReceiverNames} plan=${x} persons=${persons.byId} /></span>`,
+    },
+    {
+      id: 'givers',
+      header: 'Givers',
+      width: 180,
+      filter: { kind: 'text', value: (/** @type {any} */ x) => giverNames(x, who).join(', ') },
+      cell: (/** @type {any} */ x) =>
+        html`<span class="small">${giverNames(x, who).join(', ')}</span>`,
+    },
+    {
+      id: 'next',
+      header: 'Next',
+      width: 130,
+      sortable: true,
+      value: (/** @type {any} */ x) => x.next?.date ?? null,
+      filter: { kind: 'date', value: (/** @type {any} */ x) => x.next?.date ?? null },
+      cell: (/** @type {any} */ x) =>
+        html`<span class="small" style=${{ whiteSpace: 'nowrap' }}>${
+          x.next
+            ? html`${date(x.next.date)}<div class="dim">${inDays(x.next.days)}</div>`
+            : html`<span class="dim">—</span>`
+        }</span>`,
+    },
+    {
+      id: 'spent',
+      header: `Spent ${fmt.thisYear()}`,
+      width: 130,
+      num: true,
+      sortable: true,
+      value: (/** @type {any} */ x) => asNumber(x.spent),
+      filter: { kind: 'amount', value: (/** @type {any} */ x) => x.spent },
+      cell: (/** @type {any} */ x) =>
+        html`
+          <${Amt} v=${x.spent} cents=${false} />
+          <div class="small dim">${x.budget
+            ? html`of <${Amt} v=${x.budget} cents=${false} />`
+            : 'no budget'}</div>
+        `,
+    },
+    {
+      id: 'edit',
+      header: '',
+      width: 48,
+      cell: () => '',
+      tools: (/** @type {any} */ x) => [editTool(x.title, false, () => edit(x))],
+    },
+  ];
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Plans<span class="spacer"></span><button class="btn sm"
         onClick=${() => edit(null)}><${Icon} name="plus" /> New Gift Plan</button></h3>
-      ${now.length ? table(now, 'Next', 'Plans') : html`<${Empty}>No gift plans yet</${Empty}>`}
+      <${ListGrid} label="Plans" name="gift-plans" rows=${now} columns=${columns}
+        rowKey=${(/** @type {any} */ x) => x.id} empty="No gift plans yet" />
     </div>
     ${past.length
       ? html`
         <div class="card mt" style=${{ padding: '4px 8px' }}>
           <h3 style=${{ padding: '8px 8px 0' }} data-help="past-plans">Past Plans</h3>
-          ${table(past, 'Next', 'Past plans')}
+          <${ListGrid} label="Past plans" name="gift-plans-past" rows=${past} columns=${columns}
+            rowKey=${(/** @type {any} */ x) => x.id} />
         </div>
       `
       : null}
   `;
 }
+
+/** A plan's spending per year against its budget (S7.8.4), on the grid (S12.20, #932). */
+const YEAR_COLUMNS = [
+  {
+    id: 'year',
+    header: 'Year',
+    width: 80,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ y) => y.year,
+    cell: (/** @type {any} */ y) => String(y.year),
+  },
+  {
+    id: 'spent',
+    header: 'Spent',
+    width: 110,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ y) => asNumber(y.spent),
+    cell: (/** @type {any} */ y) => html`<${Amt} v=${y.spent} cents=${false} />`,
+  },
+  {
+    id: 'budget',
+    header: 'Budget',
+    width: 110,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ y) => asNumber(y.budget),
+    cell: (/** @type {any} */ y) =>
+      y.budget != null
+        ? html`<${Amt} v=${y.budget} cents=${false} />`
+        : html`<span class="dim">none</span>`,
+  },
+];
 
 /** A plan's page (S12.2.8): its people, its gifts, its spending per year and its Activity. */
 /** @param {{ id: string }} p */
@@ -349,31 +428,10 @@ function PlanPage({ id }) {
           })}</div>
       <div class="card"><h3>Spending</h3>${years.error
         ? html`<${Failed} error=${years.error} />`
-        : yrs.length
-        ? html`
-          <table class="t">
-            <caption class="sr-only">Spending per year</caption>
-            <thead>
-              <tr>
-                <th>Year</th>
-                <th class="num">Spent</th>
-                <th class="num">Budget</th>
-              </tr>
-            </thead>
-            <tbody>${yrs.map((y) =>
-              html`
-                <tr>
-                  <td>${y.year}</td>
-                  <td class="num">
-                    <${Amt} v=${y.spent} cents=${false} />
-                  </td>
-                  <td class="num">${y.budget != null
-                    ? html`<${Amt} v=${y.budget} cents=${false} />`
-                    : html`<span class="dim">none</span>`}</td>
-                </tr>
-              `
-            )}</tbody>
-          </table>
+        : html`
+          <${ListGrid} label="Spending per year" name="gift-plan-years" rows=${yrs}
+            columns=${YEAR_COLUMNS} rowKey=${(/** @type {any} */ y) => String(y.year)}
+            sort=${[{ id: 'year', desc: true }]} empty="Nothing spent yet" />
           ${thisYear && thisYear.receivers.length > 1
             ? html`
               <h4 style=${{ margin: '14px 0 2px' }}>Per Receiver, ${thisYear.year}</h4>
@@ -394,8 +452,7 @@ function PlanPage({ id }) {
               )}
             `
             : null}
-        `
-        : html`<${Empty}>Nothing spent yet</${Empty}>`}</div>
+        `}</div>
     </div>
     <div class="card mt"><h3>Activity</h3>${acts.error
       ? html`<${Failed} error=${acts.error} />`
@@ -442,70 +499,104 @@ function People() {
       if (pid) loc.route(`/ui/gifts/people/${pid}`);
     });
   const edit = (/** @type {any} */ p) => openDialog(PersonDialog, { person: p }).then(res.reload);
+  const theirs = (/** @type {any} */ p) => mine.filter((x) => x.receivers.includes(p.id));
+  const lastSaid = (/** @type {any} */ p) => {
+    const g = last(p.id);
+    return g ? `${g.description} · ${g.occasionLabel} ${g.occasionYear || ''}` : null;
+  };
+  // The people on the grid (S12.20, #932): each with their birthday, the plans they receive
+  // in, this year's spending on them and the last gift given them.
+  const columns = [
+    {
+      id: 'person',
+      header: 'Person',
+      width: 200,
+      sortable: true,
+      value: (/** @type {any} */ p) => p.name,
+      filter: { kind: 'text', value: (/** @type {any} */ p) => p.name },
+      cell: (/** @type {any} */ p) =>
+        html`
+          <span style=${{ whiteSpace: 'nowrap' }}><a href=${`/ui/gifts/people/${p.id}`}><b>${p
+            .name}</b></a>${p.private
+            ? html`${' '}<span class="pill">private</span>`
+            : null}</span><div
+            class="small dim">${p.relation || ''}</div>
+        `,
+    },
+    {
+      id: 'birthday',
+      header: 'Birthday',
+      width: 130,
+      sortable: true,
+      // By the day of the year it falls on.
+      value: (/** @type {any} */ p) => p.birthMonth ? birthdayOf(p).slice(5) : null,
+      cell: (/** @type {any} */ p) =>
+        html`<span class="small" style=${{ whiteSpace: 'nowrap' }}>${
+          p.birthMonth
+            ? date(birthdayOf(p), { year: !!p.birthYear })
+            : html`<span class="dim">—</span>`
+        }</span>`,
+    },
+    {
+      id: 'plans',
+      header: 'Plans',
+      width: 200,
+      filter: {
+        kind: 'text',
+        value: (/** @type {any} */ p) => theirs(p).map((x) => x.title).join(', ') || null,
+      },
+      cell: (/** @type {any} */ p) => {
+        const list = theirs(p);
+        return html`<span class="small">${
+          list.length
+            ? list.map((x, i) =>
+              html`${i ? html`<br />` : null}<a href=${`/ui/gifts/plans/${x.id}`}>${x.title}</a>`
+            )
+            : html`<span class="dim">—</span>`
+        }</span>`;
+      },
+    },
+    {
+      id: 'spent',
+      header: `Spent ${year}`,
+      width: 120,
+      num: true,
+      sortable: true,
+      value: (/** @type {any} */ p) => asNumber(spent.get(p.id) || '0'),
+      filter: { kind: 'amount', value: (/** @type {any} */ p) => spent.get(p.id) || '0' },
+      cell: (/** @type {any} */ p) => html`<${Amt} v=${spent.get(p.id) || '0'} cents=${false} />`,
+    },
+    {
+      id: 'last',
+      header: 'Last Gift',
+      width: 220,
+      grow: true,
+      filter: { kind: 'text', value: lastSaid },
+      cell: (/** @type {any} */ p) => html`<span class="small dim">${lastSaid(p) ?? '—'}</span>`,
+    },
+    {
+      id: 'edit',
+      header: '',
+      width: 48,
+      cell: () => '',
+      tools: (/** @type {any} */ p) => [editTool(p.name, !p.access.writable, () => edit(p))],
+    },
+  ];
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>People<span class="spacer"></span><button class="btn sm"
         onClick=${add}><${Icon} name="plus" /> Add Person</button></h3>
-      ${rows.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">People</caption>
-              <thead>
-                <tr>
-                  <th>Person</th>
-                  <th>Birthday</th>
-                  <th>Plans</th>
-                  <th class="num">Spent ${year}</th>
-                  <th>Last Gift</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${rows.map((p) => {
-                const theirs = mine.filter((x) => x.receivers.includes(p.id));
-                const g = last(p.id);
-                return html`
-                  <tr>
-                    <td
-                      style=${{ whiteSpace: 'nowrap' }}><a href=${`/ui/gifts/people/${p.id}`}><b>${p
-                        .name}</b></a>${p.private
-                        ? html`${' '}<span class="pill">private</span>`
-                        : null}<div class="small dim">${p.relation || ''}</div></td>
-                    <td class="small" style=${{ whiteSpace: 'nowrap' }}>${p.birthMonth
-                      ? date(
-                        `${p.birthYear || 2000}-${String(p.birthMonth).padStart(2, '0')}-${
-                          String(p.birthDay).padStart(2, '0')
-                        }`,
-                        { year: !!p.birthYear },
-                      )
-                      : html`<span class="dim">—</span>`}</td>
-                    <td class="small">${theirs.length
-                      ? theirs.map((x, i) =>
-                        html`${
-                          i ? html`<br />` : null
-                        }<a href=${`/ui/gifts/plans/${x.id}`}>${x.title}</a>`
-                      )
-                      : html`<span class="dim">—</span>`}</td>
-                    <td class="num">
-                      <${Amt} v=${spent.get(p.id) || '0'} cents=${false} />
-                    </td>
-                    <td class="small dim">${g
-                      ? `${g.description} · ${g.occasionLabel} ${g.occasionYear || ''}`
-                      : '—'}</td>
-                    <td class="tool">
-                      <${RowTool} name=${p.name} read=${!p.access.writable} onClick=${() =>
-                        edit(p)} />
-                    </td>
-                  </tr>
-                `;
-              })}</tbody>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>No people yet</${Empty}>`}
+      <${ListGrid} label="People" name="gift-people" rows=${rows} columns=${columns}
+        rowKey=${(/** @type {any} */ p) => p.id} empty="No people yet" />
     </div>
   `;
 }
+
+/** A person's birthday as a day, in the year 2000 where their year isn't known. @param {any} p */
+const birthdayOf = (p) =>
+  `${p.birthYear || 2000}-${String(p.birthMonth).padStart(2, '0')}-${
+    String(p.birthDay).padStart(2, '0')
+  }`;
 
 /** A person's page (S12.2.8): their details, the plans they receive in, ideas and history. */
 /** @param {{ id: string }} p */
@@ -537,16 +628,7 @@ function PersonPage({ id }) {
     });
   const open = (/** @type {any} */ g) =>
     openDialog(GiftDialog, { gift: g, fromRow: true }).then(reload);
-  const birthday = x.birthMonth
-    ? `birthday ${
-      date(
-        `${x.birthYear || 2000}-${String(x.birthMonth).padStart(2, '0')}-${
-          String(x.birthDay).padStart(2, '0')
-        }`,
-        { year: !!x.birthYear },
-      )
-    }`
-    : '';
+  const birthday = x.birthMonth ? `birthday ${date(birthdayOf(x), { year: !!x.birthYear })}` : '';
   const about = [x.relation ? x.relation[0].toUpperCase() + x.relation.slice(1) : '', birthday]
     .filter(Boolean).join(' · ');
   return html`
@@ -586,46 +668,79 @@ function PersonPage({ id }) {
     </div>
     <div class="card mt" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Given over the Years</h3>
-      ${given.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Given over the years</caption>
-              <thead>
-                <tr>
-                  <th>Year</th>
-                  <th>Gift</th>
-                  <th>Plan</th>
-                  <th>Status</th>
-                  <th class="num">Cost</th>
-                </tr>
-              </thead>
-              <tbody>${given.map((g) =>
-                html`
-                  <tr>
-                    <td>${g.occasionYear}</td>
-                    <td>${g.description}${g.people.length > 1
-                      ? html`<div class="small dim">with ${
-                        g.people.filter((/** @type {any} */ p) => p.id !== id).map(named).join(', ')
-                      }</div>`
-                      : null}</td>
-                    <td class="small">${g.planId
-                      ? html`<a href=${`/ui/gifts/plans/${g.planId}`}>${g.planTitle}</a>`
-                      : html`<span class="dim">Direct · ${g.occasionLabel}</span>`}</td>
-                    <td>
-                      <${StatusPill} status=${g.status} />
-                    </td>
-                    <td class="num">${g.cost ? html`<${Amt} v=${g.cost} />` : null}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>Nothing given yet</${Empty}>`}
+      <${ListGrid} label="Given over the years" name="gift-person-given" rows=${given}
+        columns=${givenColumns(id)} rowKey=${(/** @type {any} */ g) => g.id}
+        sort=${[{ id: 'year', desc: true }]} empty="Nothing given yet" />
     </div>
   `;
 }
+
+/**
+ * What was given to a person over the years (S7.8.4), on the grid (S12.20, #932): each gift's
+ * year, who else it was for, its plan, status and cost.
+ * @param {string} id the person's
+ */
+const givenColumns = (id) => [
+  {
+    id: 'year',
+    header: 'Year',
+    width: 80,
+    sortable: true,
+    value: (/** @type {any} */ g) => g.occasionYear ?? null,
+    filter: { kind: 'number', value: (/** @type {any} */ g) => g.occasionYear ?? null },
+    cell: (/** @type {any} */ g) => g.occasionYear ? String(g.occasionYear) : '',
+  },
+  {
+    id: 'gift',
+    header: 'Gift',
+    width: 240,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ g) => g.description,
+    filter: { kind: 'text', value: (/** @type {any} */ g) => g.description },
+    cell: (/** @type {any} */ g) =>
+      html`${g.description}${
+        g.people.length > 1
+          ? html`<div class="small dim">with ${
+            g.people.filter((/** @type {any} */ p) => p.id !== id).map(named).join(', ')
+          }</div>`
+          : null
+      }`,
+  },
+  {
+    id: 'plan',
+    header: 'Plan',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ g) => g.planTitle ?? '',
+    filter: { kind: 'text', value: (/** @type {any} */ g) => g.planTitle ?? 'Direct' },
+    cell: (/** @type {any} */ g) =>
+      html`<span class="small">${
+        g.planId
+          ? html`<a href=${`/ui/gifts/plans/${g.planId}`}>${g.planTitle}</a>`
+          : html`<span class="dim">Direct · ${g.occasionLabel}</span>`
+      }</span>`,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    width: 110,
+    sortable: true,
+    value: (/** @type {any} */ g) => statusRank(g.status),
+    filter: { kind: 'choice', value: (/** @type {any} */ g) => g.status, choices: STATUS_CHOICES },
+    cell: (/** @type {any} */ g) => html`<${StatusPill} status=${g.status} />`,
+  },
+  {
+    id: 'cost',
+    header: 'Cost',
+    width: 110,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ g) => asNumber(g.cost),
+    filter: { kind: 'amount', value: (/** @type {any} */ g) => g.cost },
+    cell: (/** @type {any} */ g) => g.cost ? html`<${Amt} v=${g.cost} />` : '',
+  },
+];
 
 function GiftList() {
   const [status, setStatus] = useState('');
@@ -638,63 +753,113 @@ function GiftList() {
       options=${[['', 'All'], ...STATUS]} /><span class="spacer"></span><button
       class="btn primary" onClick=${() =>
         open(null)}><${Icon} name="plus" /> Add a Gift</button></div>
-    ${res.error ? html`<${Failed} error=${res.error} />` : !rows ? html`<${Loading} />` : rows
-        .length
-      ? html`
-        <div class="card" style=${{ padding: '4px 8px' }}>
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Gifts</caption>
-              <thead>
-                <tr>
-                  <th>For</th>
-                  <th>Plan</th>
-                  <th>Occasion</th>
-                  <th>Gift</th>
-                  <th>Status</th>
-                  <th class="num">Cost</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>${rows.map((g) =>
-                html`
-                  <tr>
-                    <td style=${{ whiteSpace: 'nowrap' }}>${g.status === 'received'
-                      ? 'From '
-                      : ''}${g.people.map(named).join(', ')}</td>
-                    <td class="small">${g.planId
-                      ? html`<a href=${`/ui/gifts/plans/${g.planId}`}>${g.planTitle}</a>`
-                      : html`<span class="dim"><i>Direct</i></span>`}</td>
-                    <td class="small" style=${{ whiteSpace: 'nowrap' }}>${g
-                      .occasionLabel}${g.occasionYear ? ` ${g.occasionYear}` : ''}</td>
-                    <td>${g.description}${g.status === 'received' && g.thankYou
-                      ? html`${' '}<span class="small dim">· thanked</span>`
-                      : null}</td>
-                    <td>
-                      <${StatusPill} status=${g.status} />
-                    </td>
-                    <td class="num">${g.cost
-                      ? html`<${Amt} v=${g.cost} />`
-                      : html`<span class="dim">—</span>`}</td>
-                    <td class="tool">
-                      ${g.access.writable || g.notes || g.store || g.link || g.paid || g.cash ||
-                          g.thankYou || g.status === 'received' || g.documents?.length
-                        ? html`
-                          <${RowTool} name=${g.description}
-                            read=${!g.access.writable} onClick=${() => open(g)} />
-                        `
-                        : null}
-                    </td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        </div>
-      `
-      : html`<${Empty}>No gifts${status ? ' with that status' : ''} yet</${Empty}>`}
+    ${res.error ? html`<${Failed} error=${res.error} />` : !rows ? html`<${Loading} />` : html`
+      <div class="card" style=${{ padding: '4px 8px' }}>
+        <${ListGrid} label="Gifts" name="gifts" rows=${rows} columns=${giftColumns(open)}
+          rowKey=${(/** @type {any} */ g) => g.id}
+          empty=${`No gifts${status ? ' with that status' : ''} yet`} />
+      </div>
+    `}
   `;
 }
+
+/** Whether a gift's row opens it: to change it, or to read what it holds beyond the row. @param {any} g */
+const opens = (g) =>
+  g.access.writable || g.notes || g.store || g.link || g.paid || g.cash || g.thankYou ||
+  g.status === 'received' || g.documents?.length;
+
+/**
+ * Every gift the reader sees (S7.8), on the grid (S12.20, #932): who it is for (or from), its
+ * plan, occasion, status and cost.
+ * @param {(g: any) => void} open
+ */
+const giftColumns = (open) => [
+  {
+    id: 'for',
+    header: 'For',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ g) => g.people.map(named).join(', '),
+    filter: { kind: 'text', value: (/** @type {any} */ g) => g.people.map(named).join(', ') },
+    cell: (/** @type {any} */ g) =>
+      html`<span style=${{ whiteSpace: 'nowrap' }}>${g.status === 'received' ? 'From ' : ''}${
+        g
+          .people.map(named).join(', ')
+      }</span>`,
+  },
+  {
+    id: 'plan',
+    header: 'Plan',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ g) => g.planTitle ?? '',
+    filter: { kind: 'text', value: (/** @type {any} */ g) => g.planTitle ?? 'Direct' },
+    cell: (/** @type {any} */ g) =>
+      html`<span class="small">${
+        g.planId
+          ? html`<a href=${`/ui/gifts/plans/${g.planId}`}>${g.planTitle}</a>`
+          : html`<span class="dim"><i>Direct</i></span>`
+      }</span>`,
+  },
+  {
+    id: 'occasion',
+    header: 'Occasion',
+    width: 160,
+    sortable: true,
+    value: (/** @type {any} */ g) =>
+      `${g.occasionLabel}${g.occasionYear ? ` ${g.occasionYear}` : ''}`,
+    filter: { kind: 'text', value: (/** @type {any} */ g) => g.occasionLabel },
+    cell: (/** @type {any} */ g) =>
+      html`<span class="small" style=${{ whiteSpace: 'nowrap' }}>${g.occasionLabel}${
+        g
+            .occasionYear
+          ? ` ${g.occasionYear}`
+          : ''
+      }</span>`,
+  },
+  {
+    id: 'gift',
+    header: 'Gift',
+    width: 220,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ g) => g.description,
+    filter: { kind: 'text', value: (/** @type {any} */ g) => g.description },
+    cell: (/** @type {any} */ g) =>
+      html`${g.description}${
+        g.status === 'received' && g.thankYou
+          ? html`${' '}<span class="small dim">· thanked</span>`
+          : null
+      }`,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    width: 110,
+    sortable: true,
+    value: (/** @type {any} */ g) => statusRank(g.status),
+    cell: (/** @type {any} */ g) => html`<${StatusPill} status=${g.status} />`,
+  },
+  {
+    id: 'cost',
+    header: 'Cost',
+    width: 110,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ g) => asNumber(g.cost),
+    filter: { kind: 'amount', value: (/** @type {any} */ g) => g.cost },
+    cell: (/** @type {any} */ g) =>
+      g.cost ? html`<${Amt} v=${g.cost} />` : html`<span class="dim">—</span>`,
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ g) =>
+      opens(g) ? [editTool(g.description, !g.access.writable, () => open(g))] : [],
+  },
+];
 
 /** A row of an amount against its budget: a bar when there is a budget. */
 /** @param {{ name: any, spent: any, budget?: any }} p */
