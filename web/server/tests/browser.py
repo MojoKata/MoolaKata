@@ -865,3 +865,24 @@ def value_of(where, selector=None) -> str:
     return _picker(where, selector).evaluate(
         "e => (e.classList.contains('picker') ? e.dataset.value : e.value) ?? ''"
     )
+
+
+# ---------- a list on the data grid (#932): its rows and cells, as tests read them ----------
+
+# A grid's rows drawn and read: neither a header nor a row whose block is on its way.
+GRID_ROWS = ".grid-item > .grid-row:not(.loading)"
+
+
+def grid_named(where, label: str):
+    """The grid with this label (a table's caption became its label)."""
+    return where.get_by_role("grid", name=label)
+
+
+def grid_rows(where):
+    """The rows drawn in a grid, or in every grid under `where`."""
+    return where.locator(GRID_ROWS)
+
+
+def grid_cell(row, n: int):
+    """A row's nth cell, counted from 0."""
+    return row.locator("[role=gridcell]").nth(n)
