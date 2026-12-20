@@ -1747,6 +1747,8 @@ function goalTab() {
     <p class="small dim" data-help="assumptions"><span>Years of school: ${G.years}, from 2036</span> · <span>Cost per year: ${money(+G.cost, { cents: false })} today</span> · <span>Return: 6% a year</span> · <span>Education inflation: ${G.infl}% a year</span></p></div>
     <div class="card"><h3>Assumptions</h3>${field('First year of school', inp('2036'), 'From Lisa’s birth year, 2018.')}${gIn('Years of school', 'years')}${gIn('Cost per year (today’s dollars)', 'cost')}<div class="chips" style="margin:-4px 0 12px">${[['Public in-state', 28000], ['Public out-of-state', 47000], ['Private', 62000]].map(([l, v]) => `<button class="chip ${+G.cost === v ? 'on' : ''}" data-act="goalcost" data-v="${v}">${l}</button>`).join('')}</div>${gIn('Education inflation', 'infl')}${gIn('Monthly contribution', 'monthly')}${field('Saving until', sel(['When school starts', 'At Lisa’s age', 'On a date'], 'When school starts'))}</div></div>`;
 }
+// A 529's contributions, each one (S1.8.2): date, whom from and how related, amount, election.
+const EDU_CONTRIBS = [['2024-01-15', 'Candace Doe', 'grandmother', 90000, true], ['2025-03-01', 'John Doe', 'father', 2500, false], ['2025-06-30', 'Jane Doe', 'owner', 6000, false], ['2026-06-30', 'Jane Doe', 'owner', 6000, false]];
 function contribTab() {
   const rows = [['2026', 'Jane Doe', 'owner', 6000, ''], ['2026', 'Candace Doe', 'grandmother', 0, 'Covered by her 2024 five-year election (year 3 of 5)'], ['2025', 'Jane Doe', 'owner', 6000, ''], ['2025', 'John Doe', 'father', 2500, ''], ['2024', 'Candace Doe', 'grandmother', 90000, 'Five-year election 2024–2028: $18,000 a year against the exclusion']];
   return `<div class="card"><h3>Record a Contribution</h3><div class="row">${field('Contribution date', inp('2026-10-05', '', 'date'))}${field('Contribution amount', inp('', '', 'money'))}${field('Contributor', sel(['You', 'Candace Doe', 'John Doe'], 'You'))}${field('Paid from', sel(['Not recorded here', 'Joint Household', 'Everyday Checking'], 'Joint Household'))}</div>
@@ -1757,6 +1759,13 @@ function contribTab() {
     { id: 'who', h: 'Contributor', kind: 'text', v: (r) => r[1], cell: (r) => `<span style="white-space:nowrap">${r[1]} <span class="small dim">· ${r[2]}</span></span>` },
     { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[3], cell: (r) => (r[3] ? money(r[3], { cents: false }) : '<span class="dim">—</span>') },
     { id: 'excl', h: 'Against the Annual Gift Exclusion', grow: true, cls: 'small', cell: (r) => r[4] || `${money(r[3], { cents: false })} of ${money(19000, { cents: false })} for ${r[0]}` },
+  ] })}</div>
+  <div class="card mt" style="padding:12px"><h3>Contributions</h3>${dgrid({ key: 'edu-contributions', rows: EDU_CONTRIBS, id: (r) => r[0] + r[1], name: (r) => `${r[1]}, ${r[0]}`, sort: ['d', 'asc'], empty: 'No contributions yet', cols: [
+    // Each contribution (S1.8.2): From shows whom it was from; changed in its cell, its picker
+    // drawn there only then (S12.20.13), saved as the cell is kept.
+    { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => r[0] },
+    { id: 'from', h: 'From', grow: true, kind: 'text', v: (r) => r[1], cell: (r) => `<span class="retag">${esc(r[1])} <span class="small dim">· ${esc(r[2])}</span>${r[4] ? ' <span class="pill info">five-year election</span>' : ''}</span>` },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[3], cell: (r) => money(r[3]) },
   ] })}</div>
   <div class="grid g2 mt"><div class="card"><h3>State Tax Deduction</h3><div class="list-item"><span class="grow dim">Utah credit, ${state.year}</span>on up to ${money(2410, { cents: false })}</div></div>
   <div class="card"><h3>Rollover to a Roth IRA</h3><div class="list-item"><span class="grow dim">Possible from</span>2033-05-02 <span class="small dim">· open 15 years</span></div><div class="list-item"><span class="grow dim">Lifetime limit</span>${money(35000, { cents: false })} · used $0</div><div class="list-item"><span class="grow dim">Not eligible</span>contributions of the last 5 years and their earnings</div></div></div>`;

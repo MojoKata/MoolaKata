@@ -14,6 +14,9 @@ from browser import (
     choices,
     client,
     expect_choice,
+    grid_cell,
+    grid_named,
+    grid_rows,
     made,
     months_back,
     open_page,
@@ -24,6 +27,7 @@ from browser import (
     wait,
 )
 from edits import change, make, plan529, remove, saved, share
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import idle
 
@@ -295,12 +299,12 @@ def test_a_readers_529_shows_its_contribution_and_expense_off(browser, household
         browser, h, f"/ui/accounts/{a['id']}/contributions", "text=Record a contribution"
     )
     off(page, "Record a Contribution")
-    # Who each came from reads, its tag a value, never a list to change it (S12.18.6).
-    who = page.locator('[aria-label^="Who the"]').first
-    wait(page, '[aria-label^="Who the"]', problems)
-    assert who.get_attribute("role") == "textbox"
-    assert who.inner_text() == "Admin"
-    assert page.locator("table .picker").count() == 0
+    # Who each came from reads as a value; its cell never opens to change it (S12.18.6).
+    row = grid_rows(grid_named(page, "Contributions")).first
+    expect(grid_cell(row, 1)).to_contain_text("Admin")
+    grid_cell(row, 1).dblclick()
+    expect(grid_cell(row, 1)).to_have_attribute("aria-readonly", "true")
+    assert page.locator('[role=grid] .picker, [aria-label^="Who the"]').count() == 0
     page.goto(h.base + f"/ui/accounts/{a['id']}/withdrawals")
     wait(page, "text=Add a qualified expense", problems)
     off(page, "Add a Qualified Expense")
@@ -417,9 +421,14 @@ def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
         page, problems = signed_in_as_reader(browser, h, path, "text=Max Smith")
         assert page.locator("text=born 2015").count() == 0
         page.goto(f"{h.base}{path}/contributions")
+        # From shows its name at rest; changed in its cell, its picker still names him (R3.14).
+        row = grid_rows(grid_named(page, "Contributions")).first
+        expect(grid_cell(row, 1)).to_contain_text("Max Smith")
+        grid_cell(row, 1).dblclick()
         who = '[aria-label="Who the Jun 1, 2025 contribution was from"]'
         expect_choice(page, who, "Max Smith")
         assert shown(page, who) == "Max Smith"
+        page.keyboard.press("Escape")
         page.goto(f"{h.base}{path}/settings")
         expect_choice(page, "#f-beneficiary", "Max Smith")
         assert picked(page, "#f-beneficiary") == max_["id"]

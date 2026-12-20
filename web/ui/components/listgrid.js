@@ -1,7 +1,7 @@
 // A list held whole on the data grid (requirements S12.20, #932): the lists of records that
 // were tables, each the grid's own, as tall as its rows in the page's flow (S12.20.16.2), sorted
 // and filtered by its columns in the browser, its state kept by its name (S17.3.7).
-import { useMemo } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
@@ -40,6 +40,30 @@ export const editTool = (name, read, onClick, why = null) => {
     onClick,
   };
 };
+
+/**
+ * What is typed into a list's cells while they are changed (S12.20.13), by a key of the row and
+ * column, until Enter or leaving the cell keeps it (`take`) or Escape drops it.
+ * @returns {{ has: (k: string) => boolean, get: (k: string) => any, set: (k: string, v: any) => void,
+ *   take: (k: string) => any }}
+ */
+export function useTyped() {
+  const typed = useRef(/** @type {Map<string, any>} */ (new Map()));
+  const [, redraw] = useState(0);
+  return useMemo(() => ({
+    has: (k) => typed.current.has(k),
+    get: (k) => typed.current.get(k),
+    set: (k, v) => {
+      typed.current.set(k, v);
+      redraw((n) => n + 1);
+    },
+    take: (k) => {
+      const v = typed.current.get(k);
+      typed.current.delete(k);
+      return v;
+    },
+  }), []);
+}
 
 /**
  * @template R

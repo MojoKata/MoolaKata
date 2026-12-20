@@ -874,8 +874,9 @@ GRID_ROWS = ".grid-item > .grid-row:not(.loading)"
 
 
 def grid_named(where, label: str):
-    """The grid with this label (a table's caption became its label)."""
-    return where.get_by_role("grid", name=label)
+    """The grid with exactly this label (a table's caption became its label): "Contributions"
+    is never "Contributions by contributor and year"."""
+    return where.get_by_role("grid", name=label, exact=True)
 
 
 def grid_rows(where):

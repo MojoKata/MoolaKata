@@ -9,7 +9,7 @@ import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { Amt } from '../kit/amount.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
-import { Field, ReadValue, Select } from '../kit/fields.js';
+import { Field, Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { ACCEPT, ReceiptLinkRec, uploadAll } from './receipt.js';
@@ -22,7 +22,7 @@ import { DraftDialog, DraftForm, RecField, saveNow, useDraft } from './draft-for
 import { openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
 import { Action, StatePill } from '../kit/state.js';
-import { asNumber, ListGrid } from './listgrid.js';
+import { asNumber, ListGrid, useTyped } from './listgrid.js';
 
 /** A 529's plan (S1.8.1), in its account's draft. */
 export class EduPlanRec extends Record {
@@ -280,6 +280,8 @@ const WITHDRAWAL_COLUMNS = [
 /** @param {{ a: any }} p */
 export function Contributions({ a }) {
   const res = useApi(`/accounts/${a.id}/contributions`, {}, ['import']);
+  const people = useList('/persons');
+  const typed = useTyped();
   const plan = useApi(`/accounts/${a.id}/plan529`, {}, ['import']);
   const v = /** @type {any} */ (res.data);
   const pl = /** @type {any} */ (plan.data);
@@ -307,40 +309,10 @@ export function Contributions({ a }) {
     </div>
     <div class="card mt" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Contributions</h3>
-      ${v.rows.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Contributions</caption>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>From</th>
-                  <th class="num">Amount</th>
-                </tr>
-              </thead>
-              <tbody>${v.rows.map((/** @type {any} */ c) =>
-                html`
-                  <tr>
-                    <td>${date(c.date)}</td>
-                    <td>
-                      <div class="retag"><${Retag} a=${a} c=${c}
-                                    done=${again} />${c.relationship
-                                      ? html`<span class="small dim">${c.relationship}</span>`
-                                      : null}${c.fiveYear
-                                      ? html`<span class="pill info">five-year election</span>`
-                                      : null}</div>
-                    </td>
-                    <td class="num">
-                      <${Amt} v=${c.amount} />
-                    </td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        `
-        : null}
+      <${ListGrid} label="Contributions" name="edu-contributions" rows=${v.rows}
+        rowKey=${(/** @type {any} */ c) => c.id ?? c.transactionId} readonly=${false}
+        columns=${contribColumns(a, /** @type {any[]} */ (people.data) || [], typed, again)}
+        sort=${[{ id: 'date', desc: false }]} empty="No contributions yet" />
     </div>
     <div class="grid g2 mt">
       <div class="card facts">
@@ -417,13 +389,16 @@ function AddContribution({ a, done }) {
 }
 
 /**
- * Who an existing deposit came from: its tag made, or changed, at once; read, who it is
- * (S12.18.6).
- * @param {{ a: any, c: any, done: () => void }} p
+ * A 529's contributions on the grid (S1.8, S12.20): each one's date, whom it was from and its
+ * amount. From shows its name at rest; changed in the cell (S12.20.13), its picker chooses the
+ * owner or a person, saved as the cell is kept. The one it names stays named, whether or not the
+ * caller sees them (R3.14).
+ * @param {any} a @param {any[]} people @param {ReturnType<typeof useTyped>} typed
+ * @param {() => void} done
  */
-function Retag({ a, c, done }) {
-  const people = useList('/persons');
-  const save = useSubmit(async (/** @type {string} */ who) => {
+const contribColumns = (a, people, typed, done) => {
+  const keyOf = (/** @type {any} */ c) => `from:${c.id ?? c.transactionId}`;
+  const save = async (/** @type {any} */ c, /** @type {string} */ who) => {
     await saveNow((d) => {
       if (c.id) {
         d.load(ContribRec, { ...c, accountId: a.id, date: null, amount: null }).set(
@@ -441,25 +416,61 @@ function Retag({ a, c, done }) {
     });
     toast('Saved');
     done();
-  });
-  const label = `Who the ${date(c.date)} contribution was from`;
-  if (!a.access.writable) {
-    return html`<${ReadValue} aria-label=${label} data-help="from" text=${c.name || '—'} />`;
-  }
-  const options = [
-    ['owner', a.ownerName],
-    ...(/** @type {any[]} */ (people.data) || []).map((p) => [`person:${p.id}`, p.name]),
+  };
+  const optionsOf = (/** @type {any} */ c) => {
+    const options = [['owner', a.ownerName], ...people.map((p) => [`person:${p.id}`, p.name])];
+    if (!options.some(([k]) => k === c.contributor)) options.push([c.contributor, c.name]);
+    return options;
+  };
+  return [
+    {
+      id: 'date',
+      header: 'Date',
+      width: 130,
+      value: (/** @type {any} */ c) => c.date,
+      filter: { kind: 'date', value: (/** @type {any} */ c) => c.date },
+      cell: (/** @type {any} */ c) => date(c.date),
+    },
+    {
+      id: 'from',
+      header: 'From',
+      grow: true,
+      help: 'from',
+      value: (/** @type {any} */ c) => c.name ?? '',
+      filter: { kind: 'text', value: (/** @type {any} */ c) => c.name ?? '' },
+      cell: (/** @type {any} */ c) =>
+        html`<div class="retag">${c.name || '—'}${
+          c.relationship ? html`<span class="small dim">${c.relationship}</span>` : null
+        }${c.fiveYear ? html`<span class="pill info">five-year election</span>` : null}</div>`,
+      edit: {
+        can: () => !!a.access.writable,
+        draw: (/** @type {any} */ c) =>
+          html`
+            <${Select} keepsEnter=${true} data-help="from"
+              aria-label=${`Who the ${date(c.date)} contribution was from`}
+              value=${typed.has(keyOf(c)) ? typed.get(keyOf(c)) : c.contributor}
+              options=${optionsOf(c)} onChange=${(/** @type {string} */ v) =>
+                typed.set(keyOf(c), v)} />
+          `,
+        keep: (/** @type {any} */ c) => {
+          if (!typed.has(keyOf(c))) return;
+          const who = typed.take(keyOf(c));
+          if (who !== c.contributor) save(c, who).catch((e) => toast(e.message));
+        },
+        drop: (/** @type {any} */ c) => typed.take(keyOf(c)),
+      },
+    },
+    {
+      id: 'amount',
+      header: 'Amount',
+      width: 140,
+      num: true,
+      value: (/** @type {any} */ c) => asNumber(c.amount),
+      filter: { kind: 'amount', value: (/** @type {any} */ c) => asNumber(c.amount) },
+      cell: (/** @type {any} */ c) => html`<${Amt} v=${c.amount} />`,
+    },
   ];
-  // The one it names stays named, whether or not the caller sees them (R3.14).
-  if (people.data && !options.some(([k]) => k === c.contributor)) {
-    options.push([c.contributor, c.name]);
-  }
-  return html`
-    <${Select} aria-label=${label} data-help="from" value=${c.contributor}
-      onChange=${(/** @type {string} */ v) => save.run(v).catch((e) => toast(e.message))}
-      options=${options} />
-  `;
-}
+};
 
 /** @param {{ a: any }} p */
 export function Withdrawals({ a }) {
