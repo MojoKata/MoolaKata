@@ -124,7 +124,13 @@ def listed(page, *extra: dict, copy: dict | None = None) -> None:
     def answer(route):
         # A request the page left (it navigated on) is answered by nobody.
         with contextlib.suppress(PlaywrightError):
-            v = pass_on(route).json()
+            answer = pass_on(route)
+            v = answer.json() if answer.ok else None
+            # Any other answer (a server error under load) is passed on as it came, for the
+            # page and its problems to show, not hidden behind a missing key.
+            if not isinstance(v, dict) or "links" not in v:
+                route.fulfill(response=answer)
+                return
             if copy:
                 v["links"][0]["linkedCopy"] |= copy
             v["links"] += list(extra)
