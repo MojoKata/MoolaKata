@@ -275,7 +275,7 @@ def test_a_document_added_with_its_file_is_removed_again_and_says_so(browser, ho
     dialog.locator("footer button.primary").click()
     page.locator(SAVED_TOAST, has_text="Document kept").wait_for()
     wait(page, ".dialog", problems, state="detached")
-    row = page.locator("tr", has_text="Cov Credit Union")
+    row = page.locator("[role=row]", has_text="Cov Credit Union")
     try:
         row.locator(".row-tool").click()
         wait(page, ".dialog footer .btn.danger", problems)

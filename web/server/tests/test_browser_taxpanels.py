@@ -9,9 +9,13 @@ from decimal import Decimal
 
 import pytest
 from browser import (
+    GRID_ROWS,
     choices,
     choose,
     expect_choice,
+    grid_cell,
+    grid_named,
+    grid_rows,
     made,
     months_back,
     picked,
@@ -313,15 +317,16 @@ def opened(browser, w: World, year: int, tab: str, ready: str):
     return page, problems
 
 
-ROWS = 'table:has(caption:text("Form 8949 rows")) tbody tr'
+ROWS = f'[role=grid][aria-label="Form 8949 rows"] {GRID_ROWS}'
 
 
 def _rows(page) -> dict[str, list[str]]:
     shown = page.locator(ROWS)
     out = {}
     for i in range(shown.count()):
-        cells = [" ".join(x.split()) for x in shown.nth(i).locator("td").all_inner_texts()]
-        out[shown.nth(i).locator("td").nth(1).inner_text().split("\n")[0]] = cells
+        row = shown.nth(i)
+        cells = [" ".join(x.split()) for x in row.locator("[role=gridcell]").all_inner_texts()]
+        out[grid_cell(row, 1).inner_text().split("\n")[0]] = cells
     return out
 
 
@@ -430,7 +435,7 @@ def test_the_retirement_panel_shows_limits_distributions_and_moves(browser, worl
     page, problems = opened(
         browser, world, YEAR, "retirement", f"{_card('Roth Conversions')} .list-item"
     )
-    table = page.locator('table:has(caption:text("Contributions")) tbody tr')
+    table = grid_rows(grid_named(page, "Contributions"))
     rows = {r.split("\n")[0]: " ".join(r.split()) for r in table.all_inner_texts()}
     ira = rows["TP IRA"]
     assert ira.startswith("TP IRA Traditional IRA Admin $7,000.00 $8,000.00")
@@ -473,8 +478,10 @@ def test_the_deductions_panel_shows_tags_payments_and_dependents(browser, world)
     """S8.7, S8.17, S8.14.5.3: tax-tagged categories with their receipts, the loans' interest
     and escrowed tax among them; the estimated payments beside last year's tax; dependents'
     ages, one unknown."""
-    page, problems = opened(browser, world, YEAR, "deductions", 'td:text-is("Childcare")')
-    table = page.locator('table:has(caption:text("Deductions")) tbody tr')
+    page, problems = opened(
+        browser, world, YEAR, "deductions", '[role=gridcell]:text-is("Childcare")'
+    )
+    table = grid_rows(grid_named(page, "Deductions"))
     rows = [" ".join(r.split()) for r in table.all_inner_texts()]
     assert rows == [
         "Childcare $500.00 1 1 of 1",
@@ -509,7 +516,7 @@ def test_the_giving_panel_shows_acknowledgements_and_what_is_apart(browser, worl
     ]
     deductible = page.locator('.card:has(h3:has-text("Deductible"))')
     assert " ".join(deductible.locator("h3").inner_text().split()) == "Deductible $6,800.00"
-    rows = [" ".join(r.split()) for r in deductible.locator("tbody tr").all_inner_texts()]
+    rows = [" ".join(r.split()) for r in grid_rows(deductible).all_inner_texts()]
     assert sorted(rows) == [
         "Oct 2, 2021 St. Mark's Parish Cash $100.00 —",
         "Oct 2, 2021 St. Mark's Parish Cash $300.00 received",
@@ -689,7 +696,7 @@ def test_the_documents_tab_shows_what_came_and_what_was_filed(browser, world):
     """S8.16: an expected 1099-INT received with its file, a student's 1098-T received, the
     rest to attach; the return as filed, under its filing, with its file and notes."""
     page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
-    table = page.locator('table:has(caption:text("Documents received and expected")) tbody tr')
+    table = grid_rows(grid_named(page, "Documents received and expected"))
     rows = {" ".join(r.split()) for r in table.all_inner_texts()}
     assert (
         "1099-INT TP Ally From TP savings: $10 or more of interest received tp-1099-int.pdf"
@@ -719,7 +726,7 @@ def test_attach_opens_an_expected_document_filled_in(browser, world):
     """S8.16: Attach on an expected document starts it as that form, from its issuer, for
     its account."""
     page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
-    page.click('tr:has(td:text-is("1099-DA")) button:has-text("Attach")')
+    page.click('[role=row]:has([role=gridcell]:text-is("1099-DA")) button:has-text("Attach")')
     wait(page, ".dialog #f-issuer", problems)
     assert page.locator("#dialog-title").inner_text() == "Add a Tax Document"
     assert page.locator('.dialog [role="radio"][aria-checked="true"]').inner_text() == "Received"

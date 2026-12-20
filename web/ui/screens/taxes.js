@@ -31,6 +31,7 @@ import {
   useDraft,
 } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
+import { ListGrid } from '../components/listgrid.js';
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -590,6 +591,90 @@ function Filings({ b, done }) {
   `;
 }
 
+/** Whether a document's row opens it: to change it, or to read what it holds beyond the row. */
+const opensDoc = (/** @type {any} */ b, /** @type {any} */ d) =>
+  b.access.writable || d.notes || d.accountId || d.filingId;
+
+/**
+ * The documents a book expects and those received (S8.16.1), on the grid (S12.20, #932): each
+ * with who issues it, why it is expected, and whether it came; a missing one attached from its
+ * row. A row is `{ key, form, issuer, why, doc, expected }`: `doc` the one received, if any.
+ * @param {any} b @param {(start: any) => void} add @param {(doc: any) => void} open
+ */
+const documentColumns = (b, add, open) => [
+  {
+    id: 'document',
+    header: 'Document',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.form,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.form },
+    cell: (/** @type {any} */ x) => x.form,
+  },
+  {
+    id: 'from',
+    header: 'From',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.issuer || '',
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.issuer || null },
+    cell: (/** @type {any} */ x) => html`<span class="dim">${x.issuer || '—'}</span>`,
+  },
+  {
+    id: 'why',
+    header: 'Why Expected',
+    width: 240,
+    grow: true,
+    cell: (/** @type {any} */ x) =>
+      html`<span class="small dim">${x.expected ? said(x.why) : 'added'}</span>`,
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    width: 240,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.doc ? 1 : 0,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ x) => x.doc ? 'received' : 'missing',
+      choices:
+        () => [{ value: 'received', label: 'Received' }, { value: 'missing', label: 'Missing' }],
+    },
+    cell: (/** @type {any} */ x) =>
+      x.doc
+        ? html`<span class="pill ok"><${Icon} name="check" /> received</span>${
+          x.doc.fileName
+            ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${x.doc.fileName}</span>`
+            : null
+        }`
+        : html`
+          <span class="pill warn">missing</span> <${Action} class="btn sm" why=${whyRead(b)}
+            onClick=${(/** @type {Event} */ ev) => {
+              ev.stopPropagation();
+              add({ form: x.form, issuer: x.issuer, accountId: x.expected.accountId });
+            }}><${Icon} name="upload" /> Attach</${Action}>
+        `,
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ x) => {
+      if (!x.doc || !opensDoc(b, x.doc)) return [];
+      const read = !b.access.writable;
+      const label = `${read ? 'View' : 'Edit'} ${x.form}`;
+      return [{
+        glyph: read ? 'eye' : 'pencil',
+        cls: 'row-tool',
+        tip: label,
+        label,
+        onClick: () => open(x.doc),
+      }];
+    },
+  },
+];
+
 /** @param {{ b: any, done: (out: any) => void }} p */
 function Documents({ b, done }) {
   const add = (/** @type {any} */ start) => openDialog(DocumentDialog, { b, start }).then(done);
@@ -605,81 +690,25 @@ function Documents({ b, done }) {
         class="btn sm" why=${whyRead(b)} onClick=${() => add(null)}><${Icon} name="plus" /> Add a
         Document</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Documents received and expected</caption>
-          <thead>
-            <tr>
-              <th>Document</th>
-              <th>From</th>
-              <th>Why Expected</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-        ${b.expected.map((/** @type {any} */ e) =>
-          html`
-            <tr>
-              <td>${e.form}</td>
-              <td class="dim">${e.issuer || '—'}</td>
-              <td class="small dim">${said(e.why)}</td>
-              <td>${e.document
-                ? html`<span class="pill ok"><${Icon} name="check" /> received</span>${
-                  e.document
-                      .fileName
-                    ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${e.document.fileName}</span>`
-                    : null
-                }`
-                : html`
-                  <span class="pill warn">missing</span> <${Action} class="btn sm"
-                    why=${whyRead(b)} onClick=${(/** @type {Event} */ ev) => {
-                      ev.stopPropagation();
-                      add({
-                        form: e.form,
-                        issuer: e.issuer,
-                        accountId: e.accountId,
-                      });
-                    }}><${Icon} name="upload" /> Attach</${Action}>
-                `}</td>
-              <td class="tool">${e.document
-                ? html`
-                  ${b.access.writable || e.document.notes || e.document.accountId ||
-                      e.document.filingId
-                    ? html`
-                      <${RowTool} name=${e.form} read=${!b.access.writable}
-                        onClick=${() => open(e.document)} />
-                    `
-                    : null}
-                `
-                : null}</td>
-            </tr>
-          `
-        )}
-        ${b.received.map((/** @type {any} */ d) =>
-          html`
-            <tr>
-              <td>${d.form}</td>
-              <td class="dim">${d.issuer || '—'}</td>
-              <td
-                class="small dim">added</td>
-              <td><span class="pill ok"><${Icon} name="check" /> received</span>${d.fileName
-                ? html`${' '}<span class="small dim"><${Icon} name="clip" /> ${d.fileName}</span>`
-                : null}</td>
-              <td class="tool">
-                ${b.access.writable || d.notes || d.accountId || d.filingId
-                  ? html`
-                    <${RowTool} name=${d.form} read=${!b.access.writable}
-                      onClick=${() => open(d)} />
-                  `
-                  : null}
-              </td>
-            </tr>
-          `
-        )}
-      </tbody>
-        </table>
-      </div>
+      <${ListGrid} label="Documents received and expected" name="tax-documents"
+        rows=${[
+          ...b.expected.map((/** @type {any} */ e, /** @type {number} */ i) => ({
+            key: e.document?.id ?? `expected:${i}`,
+            form: e.form,
+            issuer: e.issuer,
+            why: e.why,
+            doc: e.document,
+            expected: e,
+          })),
+          ...b.received.map((/** @type {any} */ d) => ({
+            key: d.id,
+            form: d.form,
+            issuer: d.issuer,
+            why: null,
+            doc: d,
+            expected: null,
+          })),
+        ]} columns=${documentColumns(b, add, open)} rowKey=${(/** @type {any} */ x) => x.key} />
     </div>
     <div
       class="toolbar mt"><h3 style=${{
