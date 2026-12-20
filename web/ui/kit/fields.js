@@ -710,6 +710,9 @@ export function CountInput({ value, onInput, max, noun, ...rest }) {
 
 /** An option's name alone and the amount it names (S12.3). @typedef {{ name: string, amount: string }} Priced */
 
+/** An amount as an option's words write it: `$2,400`, `-$12.50`. */
+const AMOUNT_IN = /-?\$[\d,]+(?:\.\d+)?/;
+
 /**
  * A list to choose one from: the kit's picker (S12.18.16), never the browser's own. Read, the
  * chosen option's words in the list's place; one naming a record with a page of its own (an
@@ -717,8 +720,8 @@ export function CountInput({ value, onInput, max, noun, ...rest }) {
  * `clear` gives it a ×, left of its chevron, that clears it back to its blank. `reset` gives it
  * a **default** word under it, as a typed field's (R3.11).
  * An option that names an amount gives a third part, its name alone and the amount: the option
- * draws the amount as every amount is drawn, blurred while privacy mode is on (S12.3.2), and its
- * name alone is what type down matches.
+ * keeps its words and draws the amount in them as every amount is drawn, blurred while privacy
+ * mode is on (S12.3.2).
  * @param {{ value: any, onChange: (v: string) => void,
  *   options: ([string, string] | [string, string, Priced] | string | import('./picker.js').Option)[],
  *   id?: string, readonly?: boolean, clear?: boolean,
@@ -729,15 +732,22 @@ export function Select({ value, onChange, options, readonly, clear, reset, ...re
   const hidden = amountsHidden.value;
   /** @type {import('./picker.js').Option[]} */
   const listed = options.map((o) => {
-    if (!Array.isArray(o)) return typeof o === 'string' ? { value: o, label: o } : o;
+    // A plain value (a word, a year) is its own words; an object is an option already.
+    if (!Array.isArray(o)) {
+      return o !== null && typeof o === 'object' ? o : { value: String(o), label: String(o) };
+    }
     const [v, l, priced] = o;
-    return priced
-      ? {
-        value: v,
-        label: priced.name,
-        draw: html`${priced.name} <span class="pick-amount"><${Amt} v=${priced.amount} /></span>`,
-      }
-      : { value: v, label: l };
+    if (!priced) return { value: String(v), label: String(l) };
+    // Its words as they are, the amount in them drawn as an amount, blurred in privacy mode.
+    const m = AMOUNT_IN.exec(l);
+    const amt = html`<span class="pick-amount"><${Amt} v=${priced.amount} /></span>`;
+    return {
+      value: String(v),
+      label: l,
+      draw: m
+        ? html`${l.slice(0, m.index)}${amt}${l.slice(m.index + m[0].length)}`
+        : html`${priced.name} ${amt}`,
+    };
   });
   if (reset && !reading) {
     const words = [{

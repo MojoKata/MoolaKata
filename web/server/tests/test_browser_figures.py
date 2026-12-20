@@ -11,7 +11,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import made, pass_on, signed_in, wait
+from browser import choose, made, pass_on, signed_in, wait
 from edits import change, loan_payment, make, remove, saved, terms
 
 pytestmark = pytest.mark.browser
@@ -109,7 +109,7 @@ def test_a_loans_screen_pairs_and_its_dialog_finds_the_bank_half(browser, househ
         dialog = page.locator(".dialog")
         dialog.locator("#f-paid-on").fill(later.isoformat())
         dialog.locator("#f-amount").fill("1199.10")
-        dialog.locator("#f-from-account").select_option(bank["id"])
+        choose(dialog.locator("#f-from-account"), None, bank["id"])
         wait(page, '.dialog .notice:has-text("already holds this payment")', problems)
         assert problems == []
         page.close()

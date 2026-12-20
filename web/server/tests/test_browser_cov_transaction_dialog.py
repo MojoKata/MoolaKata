@@ -4,7 +4,7 @@ attached already is not attached again; shares moved in take lots added and remo
 uses an account of its own, taken away after it with what it holds."""
 
 import pytest
-from browser import made, signed_in, wait
+from browser import choose, made, signed_in, wait
 from edits import attach, detach, drop, make
 from playwright.sync_api import expect
 from test_receipts import png
@@ -131,7 +131,7 @@ def test_a_trade_made_cash_drops_its_shares_price_and_fees(browser, household):
     page, problems = opened(browser, h, brk, "Cov switched VTI")
     dialog = page.locator(".dialog")
     expect(dialog.locator("#f-quantity")).to_have_count(1)
-    dialog.locator("#f-kind").select_option("deposit")
+    choose(dialog.locator("#f-kind"), None, "deposit")
     expect(dialog.locator("#f-quantity")).to_have_count(0)
     expect(dialog.locator("#f-fees")).to_have_count(0)
     dialog.locator("footer button.primary").click()

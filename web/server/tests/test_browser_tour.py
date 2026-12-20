@@ -4,7 +4,7 @@ the page whose links move around the app while it stays; a step ticks itself as 
 it lasts through a reload, its width drags, and ✕ closes it."""
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import choose, made, months_back, signed_in, wait
 from edits import change, make, remove, saved
 from test_budgets import save_plan
 
@@ -56,13 +56,13 @@ def test_find_them_starts_a_tour_that_stays_while_its_links_move_around(browser,
     assert page.locator(f"{TOUR} a.here").inner_text() == "1 transaction filed under it"
     page.click(f"{TOUR} a:has-text('Browser toys budget')")
     page.wait_for_url(f"**/ui/budgets/{b['id']}/month?month={start[:7]}")
-    until(page, f"document.querySelector('#f-month')?.value === {start[:7]!r}")
+    until(page, f"document.querySelector('#f-month')?.dataset.value === {start[:7]!r}")
     page.click(f"{TOUR} a:has-text('“browser toy shop”')")
     page.wait_for_url(f"**/ui/transactions/rules/{rule['id']}")
     wait(page, ".rule-pane #f-payee-contains", problems)
 
     # A use cleared ticks its step, and the count falls.
-    page.select_option(".rule-pane #f-category", h.cats["Food › Groceries"])
+    choose(page, ".rule-pane #f-category", h.cats["Food › Groceries"])
     page.click(".rule-pane .toolbar button.primary")
     wait(page, f"{TOUR} .tour-step.done:has-text('Rules')", problems)
     assert "2 of the 3 uses you can see are left" in " ".join(page.inner_text(TOUR).split())

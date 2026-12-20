@@ -7,7 +7,17 @@ a category warns while its receipts are kept under 7 years, and its Prune offers
 files by category and the deleted receipts' files apart."""
 
 import pytest
-from browser import Household, made, months_back, pass_on, press_in_dialog, signed_in, wait
+from browser import (
+    Household,
+    choose,
+    made,
+    months_back,
+    pass_on,
+    press_in_dialog,
+    signed_in,
+    value_of,
+    wait,
+)
 from edits import make
 
 from moolakata.dev.waits import until
@@ -32,7 +42,7 @@ def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
     page.click('main button:has-text("Add a Category")')
     wait(page, ".dialog #f-name", problems)
     page.fill(".dialog #f-name", "Browser pets")
-    page.select_option(".dialog #f-tax-tag", "medical")
+    choose(page, ".dialog #f-tax-tag", "medical")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     wait(page, 'table.categories td:has-text("Browser pets")', problems)
@@ -98,24 +108,26 @@ def test_a_new_category_from_a_dialog_opens_over_it_and_is_chosen(browser, house
     page.fill(".dialog #f-date", f"{months_back(1)}-14")
     page.fill(".dialog #f-amount", "-31.00")
     page.fill(".dialog #f-payee", "Browser vet")
-    page.select_option(".dialog #f-category", "new-category")
+    choose(page, ".dialog #f-category", "new-category")
     wait(page, f"{TOP} #d1-f-name", problems)
     assert page.locator(".dialog").count() == 2
     press_in_dialog(page, "Escape")
     wait(page, ".dialog-layer", problems, state="attached")
     until(page, "document.querySelectorAll('.dialog').length === 1")
-    until(page, "document.querySelector('.dialog #f-category').value === ''")
+    until(page, "document.querySelector('.dialog #f-category')?.dataset.value === ''")
     assert page.input_value(".dialog #f-payee") == "Browser vet", "the dialog beneath waits"
-    page.select_option(".dialog #f-category", "new-category")
+    choose(page, ".dialog #f-category", "new-category")
     wait(page, f"{TOP} #d1-f-name", problems)
     page.fill(f"{TOP} #d1-f-name", "Browser vet bills")
-    page.select_option(f"{TOP} #d1-f-under", label="Health")
-    page.select_option(f"{TOP} #d1-f-tax-tag", "medical")
+    choose(page, f"{TOP} #d1-f-under", label="Health")
+    choose(page, f"{TOP} #d1-f-tax-tag", "medical")
     page.click(f"{TOP} footer button.primary")
     until(page, "document.querySelectorAll('.dialog').length === 1")
     made_cat = cats(h)["Health › Browser vet bills"]
     assert made_cat["taxTag"] == "medical"
-    until(page, f"document.querySelector('.dialog #f-category').value === {made_cat['id']!r}")
+    until(
+        page, f"document.querySelector('.dialog #f-category')?.dataset.value === {made_cat['id']!r}"
+    )
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     rows = h.c.get("/ui/api/transactions", params={"payee": "Browser vet"}).json()["items"]
@@ -141,7 +153,7 @@ def test_a_new_category_from_a_rows_list_opens_its_own_dialog(browser, household
     page, problems = signed_in(browser, h, path, row)
     # The row's category changed in its cell (S12.20.13), made there with New category….
     page.locator(row).locator("[role=gridcell]", has_text="Uncategorised").dblclick()
-    page.get_by_label("Category of Browser florist").select_option("new-category")
+    choose(page.get_by_label("Category of Browser florist"), None, "new-category")
     wait(page, ".dialog #f-name", problems)
     page.fill(".dialog #f-name", "Browser flowers")
     page.click(".dialog footer button.primary")
@@ -168,15 +180,15 @@ def test_a_merge_maps_each_of_its_categories(browser, household):
     page, problems = signed_in(browser, h, TAB, 'button[aria-label="Merge Browser pet"]')
     page.click('button[aria-label="Merge Browser pet"]')
     wait(page, ".dialog #f-merge-into", problems)
-    page.select_option(".dialog #f-merge-into", label="Browser pets two")
+    choose(page, ".dialog #f-merge-into", label="Browser pets two")
     dog_pick, cat_pick = (
         f".dialog #x-merge-child-{dog['id']}",
         f".dialog #x-merge-child-{cat['id']}",
     )
     wait(page, dog_pick, problems)
     # Dog meets dog, whatever the case; Cat has no namesake, so it moves across.
-    assert page.input_value(dog_pick) == dogs["id"]
-    assert page.input_value(cat_pick) == cat["id"]
+    assert value_of(page, dog_pick) == dogs["id"]
+    assert value_of(page, cat_pick) == cat["id"]
     wait(page, '.dialog [data-help="merge-budgets"]', problems)
     page.click(".dialog footer button.danger")
     wait(page, '.dialog-ask-box button:text-is("Yes")', problems)

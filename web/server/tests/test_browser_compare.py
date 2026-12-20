@@ -6,7 +6,7 @@ two part marked; a reserve held in no account reads *in the budget's accounts*."
 from decimal import Decimal
 
 import pytest
-from browser import Household, months_back, signed_in, wait
+from browser import Household, choose, months_back, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -41,7 +41,7 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
     page, problems = signed_in(
         browser, h, f"/ui/budgets/{h.budget['id']}/compare", f"{TABLE} >> text=Total"
     )
-    page.select_option("#f-compared-with", h.envelope["id"])
+    choose(page, "#f-compared-with", h.envelope["id"])
     # Settled on the envelope budget's answer: the one first compared may have a To Budget too.
     wait(page, f"{TABLE} >> text=To Budget", problems)
     shown = {cells(page, r)[0]: cells(page, r) for r in page.locator(f"{TABLE} tbody tr").all()}
@@ -105,7 +105,7 @@ def test_a_line_both_budgets_plan_alike_is_not_marked(browser, household):
     page, problems = signed_in(
         browser, h, f"/ui/budgets/{twin['id']}/compare", f"{TABLE} >> text=Total"
     )
-    page.select_option("#f-compared-with", h.budget["id"])
+    choose(page, "#f-compared-with", h.budget["id"])
     page.wait_for_function(
         "() => [...document.querySelectorAll('.card table.t th')]"
         ".some((t) => t.textContent.startsWith('Household'))"

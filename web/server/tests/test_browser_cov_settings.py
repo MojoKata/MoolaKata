@@ -9,7 +9,7 @@ keys, a re-encryption's report, a restore's); the rotation reminder; each sectio
 import re
 
 import pytest
-from browser import SAVED_TOAST, signed_in, wait
+from browser import SAVED_TOAST, choose, picked, signed_in, wait
 from edits import save_settings
 from playwright.sync_api import expect
 
@@ -61,8 +61,8 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
     src = next(s for s in v["available"] if s["needsKey"] and s["name"] not in added)
     page, problems = signed_in(browser, h, "/ui/settings/prices", "main .card h3")
     page.get_by_role("button", name="Add a Source").click()
-    wait(page, f'{DIALOG}:has-text("Add a Price Source") select', problems)
-    page.select_option(f"{DIALOG} select", src["name"])
+    wait(page, f'{DIALOG}:has-text("Add a Price Source") .picker', problems)
+    choose(page, f"{DIALOG} .picker", src["name"])
     if src.get("keyUrl"):
         link = page.locator(DIALOG).get_by_role("link", name="Get a Free Key")
         assert link.get_attribute("href") == src["keyUrl"]
@@ -180,8 +180,8 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
         rows = h.c.get("/ui/api/settings/tax-tables").json()["rows"]
         assert not next(r for r in rows if r["key"] == one["key"])["corrected"]
     other = next(str(y) for y in v["years"] if y != v["year"])
-    page.select_option("#f-year", other)
-    wait(page, f'#f-year option[value="{other}"]:checked', problems, state="attached")
+    choose(page, "#f-year", other)
+    wait(page, f'#f-year[data-value="{other}"]', problems)
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -298,11 +298,11 @@ def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, househo
     page.goto(h.base + "/ui/settings/bitcoin")
     wait(page, "#f-explorer-or-node", problems)
     # A node's password typed and cleared changes nothing.
-    page.select_option("#f-explorer-or-node", "bitcoinNode")
+    choose(page, "#f-explorer-or-node", "bitcoinNode")
     wait(page, "#f-node-password", problems)
     page.fill("#f-node-password", "pw")
     page.fill("#f-node-password", "")
-    page.select_option("#f-explorer-or-node", "electrum")
+    choose(page, "#f-explorer-or-node", "electrum")
     tls = page.get_by_role("switch", name="TLS")
     if tls.get_attribute("aria-checked") != "true":
         tls.click()
@@ -389,10 +389,10 @@ def test_a_copys_removal_asks_for_the_phrase(browser, household):
     assert "opens with this phrase" in first.inner_text()
     # Re-encrypting, each copy's choice is offered.
     page.get_by_role("button", name="Re-encrypt Now").click()
-    choice = page.locator("[data-help=copies-at-re-encryption] select").first
-    wait(page, "[data-help=copies-at-re-encryption] select", problems)
-    assert choice.input_value() == "reencrypt"
-    choice.select_option("leave")
+    choice = page.locator("[data-help=copies-at-re-encryption] .picker").first
+    wait(page, "[data-help=copies-at-re-encryption] .picker", problems)
+    assert picked(choice) == "reencrypt"
+    choose(choice, None, "leave")
     page.get_by_role("button", name="Cancel").click()
     first.get_by_role("button", name="Remove").click()
     wait(page, f'{DIALOG}:has-text("Remove {name}") #f-recovery-phrase', problems)
@@ -487,9 +487,9 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
     page.click(".dialog-x")
     # Re-encrypting, each copy's choice: re-encrypt those that open, leave the rest.
     page.get_by_role("button", name="Re-encrypt Now").click()
-    picks = page.locator("[data-help=copies-at-re-encryption] select")
-    wait(page, "[data-help=copies-at-re-encryption] select", problems)
-    assert [x.input_value() for x in picks.all()] == ["reencrypt", "leave", "leave"]
+    picks = page.locator("[data-help=copies-at-re-encryption] .picker")
+    wait(page, "[data-help=copies-at-re-encryption] .picker", problems)
+    assert [picked(x) for x in picks.all()] == ["reencrypt", "leave", "leave"]
     page.get_by_role("button", name="Cancel").click()
     assert problems == []
     page.close()
@@ -500,7 +500,7 @@ def test_the_rotation_reminder_is_changed(browser, household):
     was = h.c.get("/ui/api/settings").json()["values"]["keyReminderMonths"]
     page, problems = signed_in(browser, h, "/ui/settings/keys", "#x-rotation-reminder")
     try:
-        page.select_option("#x-rotation-reminder", "6" if was != 6 else "12")
+        choose(page, "#x-rotation-reminder", "6" if was != 6 else "12")
         page.click("form:has(#x-rotation-reminder) button.primary")
         wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     finally:

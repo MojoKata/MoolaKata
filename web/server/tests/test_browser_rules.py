@@ -5,7 +5,7 @@ Discard or Save; Add rule puts a new one in the list until it is saved or discar
 rule opens New rule over a transaction's dialog, which stays as it was (S2.7.6, S12.15.7)."""
 
 import pytest
-from browser import Household, made, months_back, signed_in, wait
+from browser import Household, choose, made, months_back, signed_in, wait
 from edits import make, remove, saved
 
 from moolakata.dev.waits import until
@@ -136,7 +136,7 @@ def test_add_rule_is_in_the_list_until_saved_or_discarded(browser, household):
     page.click("a.btn:has-text('Add Rule')")
     wait(page, f"{PANE} #f-payee-contains", problems)
     page.fill(f"{PANE} #f-payee-contains", "browser florist")
-    page.select_option(f"{PANE} #f-category", h.cats["Food › Groceries"])
+    choose(page, f"{PANE} #f-category", h.cats["Food › Groceries"])
     page.click(f"{PANE} .toolbar button.primary")
     wait(page, ".toast:has-text('Rule added')", problems)
     added = next(x for x in rules(h) if x["payeeMatch"] == "browser florist")
@@ -176,9 +176,8 @@ def test_make_a_rule_opens_new_rule_over_the_transaction(browser, household):
     assert page.locator(f"{TOP} h2").inner_text() == "New Rule"
     assert page.input_value(f"{TOP} #d1-f-payee-contains") == "Browser pretzels"
     # The categories come as the dialog opens: their list may arrive after the field.
-    until(
-        page, f"document.querySelector('#d1-f-category')?.value === {h.cats['Food › Groceries']!r}"
-    )
+    groceries = h.cats["Food › Groceries"]
+    until(page, f"document.querySelector('#d1-f-category')?.dataset.value === {groceries!r}")
     page.click(f"{TOP} footer button.primary")
     until(page, "document.querySelectorAll('.dialog').length === 1")
     assert page.input_value(".dialog #f-memo") == "kept while the rule is made"

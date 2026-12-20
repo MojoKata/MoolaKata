@@ -7,6 +7,7 @@ import time
 from collections import deque
 
 import pytest
+from browser import choose
 from devapp import (
     DEV,
     LOAD_FAILED,
@@ -346,7 +347,7 @@ def test_categorise_and_share_through_the_app(page):
     boxes.nth(0).click()
     boxes.nth(1).click()
     page.get_by_role("button", name="Categorise…").click()
-    page.select_option(".dialog #f-category", label="Food › Groceries")
+    choose(page, ".dialog #f-category", label="Food › Groceries")
     page.get_by_role("button", name="Categorise", exact=True).click()
     page.wait_for_selector("text=2 transactions categorised")
     visit(page, "/ui/accounts")
@@ -502,7 +503,7 @@ def test_sign_up_through_the_app(page):
     guest.goto(page.base + "/ui/")
     guest.get_by_role("button", name="Sign up").click()
     guest.fill("#f-display-name", "Erin Shaw")
-    guest.select_option("#f-sex", "female")
+    choose(guest, "#f-sex", "female")
     guest.fill("#f-email", "erin@shaw.family")
     guest.fill("#f-username", "jane")  # taken: it is asked for again once the email is confirmed
     guest.fill("#f-password", "a long passphrase for erin")
@@ -552,7 +553,7 @@ def test_import_a_statement_through_the_app(page):
     visit(page, "/ui/accounts")
     page.get_by_role("button", name="Import").first.click()
     page.wait_for_selector(".dialog")
-    page.select_option(".dialog #f-into-account", label="Emergency savings")
+    choose(page, ".dialog #f-into-account", label="Emergency savings")
     page.set_input_files(
         ".dialog input[type=file]",
         files=[{"name": "september.pdf", "mimeType": "application/pdf", "buffer": pdf}],

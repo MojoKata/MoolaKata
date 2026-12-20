@@ -7,7 +7,7 @@ import json
 import re
 
 import pytest
-from browser import pass_on, signed_in, wait
+from browser import choices, choose, pass_on, signed_in, wait
 from playwright.sync_api import expect
 from test_browser_positions import LATER, brokerage, open_rows
 
@@ -24,7 +24,7 @@ def test_a_blank_contracts_says_nothing_of_the_cash_and_is_refused(browser, hous
     acct = brokerage(h, "Cov blank contracts")
     page, problems = signed_in(browser, h, "/ui/positions/open", 'button:has-text("Add Trade")')
     adding(page, problems)
-    page.select_option("#f-account", label="Cov blank contracts")
+    choose(page, "#f-account", label="Cov blank contracts")
     page.fill("#f-underlying", "ZBC")
     page.fill("#f-strike", "45")
     page.fill("#f-expiry", LATER)
@@ -56,7 +56,7 @@ def test_with_no_account_that_takes_a_trade_there_is_nothing_to_record(browser, 
     page, problems = signed_in(browser, h, "/ui/positions/open", 'button:has-text("Add Trade")')
     page.route(re.compile(r"/ui/api/accounts(\?.*)?$"), none_investing)
     adding(page, problems)
-    assert page.locator("#f-account option").count() == 0
+    assert choices(page, "#f-account") == []
     expect(page.locator(".dialog footer button.primary")).to_be_disabled()
     assert problems == []
     page.unroute_all(behavior="ignoreErrors")

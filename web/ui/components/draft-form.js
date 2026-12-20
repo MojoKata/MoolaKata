@@ -278,7 +278,7 @@ export function DraftDialog(p) {
     const box = [...document.querySelectorAll('.dialog .body')].at(-1);
     if (!box || box.contains(document.activeElement)) return;
     /** @type {HTMLElement | null} */ (box.querySelector(
-      'input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea:not(:disabled)',
+      'input:not([type=hidden]):not(:disabled),.picker:not(:disabled),textarea:not(:disabled)',
     ))?.focus();
   }, [draft]);
   const saving = useSave(draft, {

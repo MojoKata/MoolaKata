@@ -49,6 +49,7 @@ from . import listfilter, save
 from .conventions import (
     Access,
     ExactRoute,
+    Found,
     IdOf,
     Model,
     Money,
@@ -56,6 +57,7 @@ from .conventions import (
     Page,
     Paging,
     Quantity,
+    find_after,
     held,
     if_match,
     out_of_date,
@@ -450,6 +452,24 @@ def list_transactions(
         visible = {a.id: p for a, p in access.accounts(s, c.id)}
         rows, total = paging.query(s, ordered(f.query(s, c, visible), SORTS[sort]))
         return paging.wrap(shape(s, c.id, rows, visible), total)
+
+
+@router.get("/transactions/find", response_model=Found)
+def find_transaction(
+    request: Request,
+    c: Caller = Depends(caller),
+    f: TxnFilters = Depends(),
+    sort: str = Query("-date", pattern="^-?(date|amount|payee)$"),
+    prefix: str = Query(..., min_length=1, max_length=200),
+    after: int = Query(-1, ge=-1),
+    cursorToken: str = Query(..., max_length=64),
+):
+    """Type down in a picker over the transactions (S13.8.5.4): the place of the next one,
+    after `after` in the list's order, whose payee starts with what was typed."""
+    with server(request).db.read(user=c.id) as s:
+        visible = {a.id: p for a, p in access.accounts(s, c.id)}
+        q = ordered(f.query(s, c, visible), SORTS[sort])
+        return find_after(s, q, Transaction.payee, prefix, after, cursorToken)
 
 
 @router.get("/transactions/newer", response_model=OutOfDate)

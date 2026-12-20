@@ -9,7 +9,7 @@ import datetime as dt
 import json
 
 import pytest
-from browser import made, months_back, pass_on, press_in_dialog, signed_in, wait
+from browser import choose, made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import change, loan_payment, make, remove
 from playwright.sync_api import expect
 from test_browser_loans import iso, new_loan  # noqa: F401 (a fixture)
@@ -125,7 +125,7 @@ def test_a_payment_the_bank_already_holds_is_paired_with_it(browser, household, 
         paying(page, problems)
         page.fill("#f-paid-on", paid)
         page.fill("#f-amount", "1199.10")
-        page.select_option("#f-from-account", bank["id"])
+        choose(page, "#f-from-account", bank["id"])
         wait(page, '.dialog .notice:has-text("already holds this payment")', problems)
         wait(page, ".dialog footer button.primary:enabled", problems)
         page.click(".dialog footer button.primary")

@@ -77,7 +77,7 @@ export function useTypeDown(o) {
 /**
  * The rows, each `draw`n with how much of its words type down marks.
  * @template R
- * @param {{ id: string, role: 'listbox' | 'menu', label: string,
+ * @param {{ id: string, role: 'listbox' | 'menu', label?: string, labelledBy?: string,
  *   source: import('./source.js').RowSource<R>, rowKey: (row: R) => string,
  *   draw: (row: R, mark: number) => any, active: number, chosen?: (row: R) => boolean,
  *   mark?: (i: number) => number, onPick: (i: number, row: R) => void,
@@ -120,31 +120,43 @@ export function Rows(p) {
     if (!source.count) source.want(0, 0);
     else if (items.length) source.want(items[0].index, items[items.length - 1].index);
   });
-  // The highlighted row kept in view as it moves.
+  // The highlighted row kept in view as the keys move it; one the pointer rests on is in view
+  // already, and scrolling to it would move the list under the pointer.
+  const hovered = useRef(-1);
   useEffect(() => {
-    if (p.active >= 0) virtualizer.scrollToIndex(p.active, { align: 'auto' });
+    if (p.active >= 0 && p.active !== hovered.current) {
+      virtualizer.scrollToIndex(p.active, { align: 'auto' });
+    }
   }, [p.active]);
   const tall = Math.min(source.count, MAX_ROWS) * rowHeight;
   const height = p.room ? Math.min(tall, Math.max(rowHeight, p.room)) : tall;
   const item = p.role === 'listbox' ? 'option' : 'menuitem';
   return html`
-    <div class="list-rows" role=${p.role} id=${p.id} aria-label=${p.label} ref=${scroll}
+    <div class="list-rows" role=${p.role} id=${p.id} aria-label=${p.label}
+      aria-labelledby=${p.labelledBy} ref=${scroll}
       style=${{ height: `${height}px` }}>
       <div class="list-sizer" style=${{ height: `${virtualizer.getTotalSize()}px` }}>
         ${items.map((v) => {
           const row = source.row(v.index);
           const on = v.index === p.active;
           return html`
-            <div key=${v.key} id=${`${p.id}-${v.index}`} role=${item}
+            <div key=${v.key} id=${`${p.id}-${v.index}`} role=${item} data-key=${String(v.key)}
               class=${'list-row' + (on ? ' active' : '') + (row === undefined ? ' loading' : '')}
               aria-selected=${p.role === 'listbox' ? String(!!(row && p.chosen?.(row))) : undefined}
               aria-setsize=${source.count} aria-posinset=${v.index + 1}
               style=${{ height: `${rowHeight}px`, transform: `translateY(${v.start}px)` }}
               onMouseDown=${(/** @type {MouseEvent} */ e) => e.preventDefault()}
-              onMouseMove=${() => !on && p.onHover?.(v.index)}
+              onMouseMove=${() => {
+                if (on) return;
+                hovered.current = v.index;
+                p.onHover?.(v.index);
+              }}
               onClick=${() => row !== undefined && p.onPick(v.index, row)}>${row === undefined
                 ? 'Loading…'
-                : p.draw(row, p.mark?.(v.index) ?? 0)}</div>
+                : p.draw(row, p.mark?.(v.index) ?? 0)}${// The chosen one ticked, its tick no part of its name: aria-selected says it.
+              row !== undefined && p.chosen?.(row)
+                ? html`<span class="list-tick" aria-hidden="true">✓</span>`
+                : null}</div>
           `;
         })}
       </div>

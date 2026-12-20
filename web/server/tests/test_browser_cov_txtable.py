@@ -7,7 +7,7 @@ transaction gone from the chain kept, or the refusal said."""
 import json
 
 import pytest
-from browser import made, months_back, pass_on, press_in_dialog, signed_in, wait
+from browser import choose, made, months_back, pass_on, press_in_dialog, signed_in, wait
 from edits import make
 from playwright.sync_api import expect
 from test_receipts import png
@@ -64,13 +64,13 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
     categorise.click()
     wait(page, f"{TOP} #f-category", problems)
     # New category… left: the choice is as it was.
-    page.select_option(f"{TOP} #f-category", "new-category")
+    choose(page, f"{TOP} #f-category", "new-category")
     wait(page, f"{TOP} #d1-f-name", problems)  # over a dialog: its ids carry the layer's
     press_in_dialog(page, "Escape")
     until(page, "document.querySelectorAll('.dialog').length === 1")
-    until(page, "document.querySelector('#f-category').value === ''")
+    until(page, "document.querySelector('#f-category')?.dataset.value === ''")
     # Made there, it is chosen, and both go into it.
-    page.select_option(f"{TOP} #f-category", "new-category")
+    choose(page, f"{TOP} #f-category", "new-category")
     wait(page, f"{TOP} #d1-f-name", problems)
     page.fill(f"{TOP} #d1-f-name", "Cov bulk bakery")
     page.click(f"{TOP} footer button.primary")
@@ -78,7 +78,7 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
     cat = next(
         c for c in h.c.get("/ui/api/categories").json()["items"] if c["name"] == "Cov bulk bakery"
     )
-    until(page, f"document.querySelector('#f-category').value === {cat['id']!r}")
+    until(page, f"document.querySelector('#f-category')?.dataset.value === {cat['id']!r}")
     page.get_by_role("button", name="Categorise", exact=True).click()
     page.locator(".toast", has_text="2 transactions categorised").wait_for()
     assert {t["categoryId"] for t in rows_of(h, a).values()} == {cat["id"]}
@@ -90,7 +90,7 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
     wait(page, '[role="status"]:has-text("1 ticked")', problems)
     categorise.click()
     wait(page, f"{TOP} #f-category", problems)
-    page.select_option(f"{TOP} #f-category", "")
+    choose(page, f"{TOP} #f-category", "")
     page.get_by_role("button", name="Categorise", exact=True).click()
     page.locator(".toast", has_text="1 transaction categorised").wait_for()
     got = rows_of(h, a)
@@ -106,20 +106,20 @@ def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, househol
     a, path = table
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
     row = page.locator(ROW.format("Cov baker"))
-    assert row.locator("select").count() == 0  # no field until the cell is changed
+    assert row.locator(".picker").count() == 0  # no field until the cell is changed
     category = row.locator('[role="gridcell"]', has_text="Uncategorised")
     category.dblclick()
     picker = page.get_by_label("Category of Cov baker")
     picker.wait_for()
     # New category… left: the cell is as it was.
-    picker.select_option("new-category")
+    choose(picker, None, "new-category")
     wait(page, ".dialog #f-name", problems)
     press_in_dialog(page, "Escape")
     until(page, "document.querySelectorAll('.dialog').length === 0")
     wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorised")', problems)
     business = h.cats["Business"]
     category.dblclick()
-    picker.select_option(business)
+    choose(picker, None, business)
     page.keyboard.press("Enter")
     wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Business")', problems)
     assert rows_of(h, a)["Cov baker"]["categoryId"] is None  # the draft's until Save
@@ -127,7 +127,7 @@ def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, househol
     wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorised")', problems)
     category.click()
     page.keyboard.press("F2")
-    page.get_by_label("Category of Cov baker").select_option(business)
+    choose(page.get_by_label("Category of Cov baker"), None, business)
     page.keyboard.press("Enter")
     page.get_by_role("button", name="Save", exact=True).click()
     page.locator(".toast", has_text="Saved").wait_for()

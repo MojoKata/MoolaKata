@@ -7,7 +7,7 @@ says why, and one who only reads sees the expense's actions off."""
 import json
 
 import pytest
-from browser import made, months_back, pass_on, signed_in, wait
+from browser import choose, made, months_back, pass_on, signed_in, wait
 from edits import make, plan529, saved
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -54,7 +54,7 @@ def test_the_beneficiary_is_chosen_in_settings_and_named_on_the_overview(browser
     a = a_529(h, "Cov 529 plan", beneficiary=False)
     lisa = h.c.get(f"/ui/api/persons/{h.extra['lisa']['personId']}").json()
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/settings", "#f-beneficiary")
-    page.select_option("#f-beneficiary", lisa["id"])
+    choose(page, "#f-beneficiary", lisa["id"])
     page.fill("#f-opened-on", "2019-08-01")
     page.click('main button.primary:has-text("Save")')
     page.locator(".toast", has_text="Saved").wait_for()
@@ -90,7 +90,7 @@ def test_a_deposit_is_tagged_with_who_made_it_and_a_gift_over_the_exclusion_is_m
     assert over.inner_text() == "over"
     assert over.get_attribute("data-tip") == "Over the exclusion, so it is reported on Form 709."
     lisa = h.extra["lisa"]["personId"]
-    page.select_option('[aria-label^="Who the Mar 5"]', f"person:{lisa}")
+    choose(page, '[aria-label^="Who the Mar 5"]', f"person:{lisa}")
     page.locator(".toast", has_text="Saved").wait_for()
     rows = h.c.get(f"/ui/api/accounts/{a['id']}/contributions").json()["rows"]
     [tagged] = [r for r in rows if r["date"] == f"{y}-03-05"]

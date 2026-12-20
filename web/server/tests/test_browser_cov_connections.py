@@ -5,7 +5,7 @@ confirmed), a browser that can't seal, Sign In Again, removing one after asking,
 switch on an account's Settings."""
 
 import pytest
-from browser import pass_on
+from browser import choices, choose, pass_on
 from devapp import api_items, toast, visit
 from playwright.sync_api import expect
 
@@ -36,7 +36,7 @@ def test_an_ofx_connection_typed_on_the_connectors_host_shows_its_command(page):
     while it isn't an address; typed on the host, the Connection is made and its command
     shown."""
     dialog = new_connection(page)
-    dialog.get_by_label("Institution").select_option("ofx-direct")
+    choose(dialog.get_by_label("Institution"), None, "ofx-direct")
     page.fill("#f-label", "Hometown CU")
     page.fill("#f-ofx-url", "not an address")
     expect(dialog.locator("[data-help=sealed-for]")).to_have_count(0)
@@ -47,9 +47,9 @@ def test_an_ofx_connection_typed_on_the_connectors_host_shows_its_command(page):
     page.fill("#f-ofx-org", "HCU")
     page.fill("#f-ofx-fid", "4321")
     page.fill("#f-ofx-bank-id", "101000695")
-    dialog.get_by_label("Account type").select_option("SAVINGS")
+    choose(dialog.get_by_label("Account type"), None, "SAVINGS")
     page.fill("#f-ofx-account-id", "998877")
-    dialog.get_by_label("How you sign in").select_option("host")
+    choose(dialog.get_by_label("How you sign in"), None, "host")
     dialog.get_by_role("button", name="Show the Command").click()
     command = dialog.locator("[data-help=connect-command] code")
     expect(command).to_contain_text("docker compose exec connector moolakata-connector connect ")
@@ -131,7 +131,7 @@ def test_new_credentials_typed_on_the_host_read_the_list_again(page):
     row = page.locator(CARD).locator(".list-item", has_text="Credit union")
     row.get_by_role("button", name="Sign In Again").click()
     dialog = page.locator(".dialog")
-    dialog.get_by_label("How you sign in").select_option("host")
+    choose(dialog.get_by_label("How you sign in"), None, "host")
     dialog.get_by_role("button", name="Show the Command").click()
     expect(dialog.get_by_role("heading")).to_have_text("Change Credentials")
     with page.expect_response(lambda r: r.url.endswith("/ui/api/profile/connections")):
@@ -177,34 +177,33 @@ def test_an_accounts_sync_picks_its_connection_and_institution_account(page):
     connection = page.locator("#f-connection")
     expect(connection).to_be_visible()
     which = page.locator("#f-institution-account")
-    expect(which).to_have_value("Individual ••4417")
-    names = {o.inner_text(): o.get_attribute("value")
-             for o in connection.locator("option").all()}  # fmt: skip
-    connection.select_option(names["Schwab two"])
+    expect(which).to_have_attribute("data-value", "Individual ••4417")
+    names = dict(zip(choices(connection), choices(connection, values=True), strict=True))
+    choose(connection, None, names["Schwab two"])
     expect(page.locator("input#f-institution-account")).to_have_attribute(
         "placeholder", "ex: Individual ••4417"
     )
     page.fill("#f-institution-account", "Joint ••1111")
-    connection.select_option(names["Credit union"])
-    found = page.locator("select#f-institution-account")
-    found.select_option("Everyday Checking ••1204")
-    expect(found).to_have_value("Everyday Checking ••1204")
-    connection.select_option("new")
+    choose(connection, None, names["Credit union"])
+    found = page.locator(".picker#f-institution-account")
+    choose(found, None, "Everyday Checking ••1204")
+    expect(found).to_have_attribute("data-value", "Everyday Checking ••1204")
+    choose(connection, None, "new")
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_have_text("New Connection")
     dialog.get_by_role("button", name="Close").click()
     expect(dialog).to_have_count(0)
     # One made there is the account's Connection at once.
-    connection.select_option("new")
+    choose(connection, None, "new")
     page.fill("#f-label", "Made from sync")
     page.fill("#f-schwab-app-key", "app-key-3")
-    dialog.get_by_label("How you sign in").select_option("host")
+    choose(dialog.get_by_label("How you sign in"), None, "host")
     dialog.get_by_role("button", name="Show the Command").click()
     dialog.get_by_role("button", name="Done").click()
     expect(dialog).to_have_count(0)
     made = next(c for c in api_items(page, "/ui/api/profile/connections")
                 if c["label"] == "Made from sync")  # fmt: skip
-    expect(connection).to_have_value(made["id"])
+    expect(connection).to_have_attribute("data-value", made["id"])
     page.get_by_role("switch", name="Sync using MoolaKata Connector").click()
     expect(connection).to_have_count(0)
     assert page.problems == []

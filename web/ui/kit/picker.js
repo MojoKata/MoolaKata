@@ -51,6 +51,7 @@ function everyOption(options, path = /** @type {string[]} */ ([])) {
 /**
  * @param {{ value: string, onChange: (v: string) => void, options: Option[], id?: string,
  *   label?: string, disabled?: boolean, class?: string, style?: any, placeholder?: string,
+ *   keepsEnter?: boolean,
  *   [k: string]: any }} p
  */
 export function Picker(p) {
@@ -111,6 +112,8 @@ export function Picker(p) {
   const onKey = (e) => {
     const k = e.key;
     if (!open) {
+      // In a grid's cell, Enter keeps the cell's change (S12.20.13): it passes on.
+      if (k === 'Enter' && p.keepsEnter) return;
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(k)) {
         e.preventDefault();
         show();
@@ -183,7 +186,7 @@ export function Picker(p) {
             minWidth: `${at.width}px`,
             ...(up ? { bottom: `${innerHeight - at.top + 2}px` } : { top: `${at.bottom + 2}px` }),
           }}>
-            <${Rows} id=${listId} role="listbox" label=${p.label ?? p['aria-label'] ?? 'Options'}
+            <${Rows} id=${listId} role="listbox" labelledBy=${fieldId}
               source=${heldRows(rows)} rowKey=${(/** @type {Row} */ r) => r.o.value}
               active=${active} room=${room} mark=${markAt}
               chosen=${(/** @type {Row} */ r) => r.o.value === String(value ?? '')}
@@ -219,16 +222,29 @@ export function Picker(p) {
     return () => document.removeEventListener('mousedown', away, true);
   }, [open]);
 
-  const { value: _v, onChange: _c, options: _o, label: _l, class: cls, placeholder, ...rest } = p;
+  const {
+    value: _v,
+    onChange: _c,
+    options: _o,
+    label: _l,
+    class: cls,
+    placeholder,
+    keepsEnter: _k,
+    ...rest
+  } = p;
+  // Always an id: the list names the field it belongs to, and the field is found again by it.
+  const fieldId = p.id ?? `${listId}-field`;
   return html`
     <button type="button" class=${'in picker' + (cls ? ' ' + cls : '')} role="combobox" ref=${field}
       aria-haspopup="listbox" aria-expanded=${String(open)} aria-controls=${open
         ? listId
         : undefined}
-      aria-activedescendant=${open && active >= 0 ? `${listId}-${active}` : undefined}
+      aria-activedescendant=${open && active >= 0 && active < rows.length
+        ? `${listId}-${active}`
+        : undefined}
       data-value=${String(value ?? '')}
       onClick=${() => (open ? hide() : show())} onKeyDown=${onKey}
-      onBlur=${() => open && hide()} ...${rest}>
+      onBlur=${() => open && hide()} ...${rest} id=${fieldId}>
       <span class="pick-shown">${chosen ? chosen.draw ?? chosen.label : placeholder ?? ''}</span>
       <${Icon} name="chev" cls="pick-chev" />
     </button>

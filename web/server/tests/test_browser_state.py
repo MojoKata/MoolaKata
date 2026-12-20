@@ -5,7 +5,7 @@ whom and when, and a reviewed month changed since as a notice of what changed.""
 import re
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import choose, made, months_back, signed_in, wait
 from edits import make, remove
 
 pytestmark = pytest.mark.browser
@@ -39,7 +39,7 @@ def test_a_reviewed_month_is_a_pill_saying_by_whom(browser, household):
     page, problems = signed_in(
         browser, h, f"/ui/budgets/{h.budget['id']}/review", "#f-month-reviewed"
     )
-    page.select_option("#f-month-reviewed", months_back(1))
+    choose(page, "#f-month-reviewed", months_back(1))
     pill = page.locator(".pill.ok:has-text('Reviewed')")
     wait(page, ".pill.ok:has-text('Reviewed')", problems)
     assert pill.get_attribute("tabindex") == "0"

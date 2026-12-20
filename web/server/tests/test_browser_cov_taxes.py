@@ -6,7 +6,18 @@ back after it, so the book the other tests read is as it was."""
 import re
 
 import pytest
-from browser import PASSWORD, SAVED_TOAST, client, made, press_in_dialog, signed_in, wait
+from browser import (
+    PASSWORD,
+    SAVED_TOAST,
+    choices,
+    choose,
+    client,
+    expect_choice,
+    made,
+    press_in_dialog,
+    signed_in,
+    wait,
+)
 from edits import change, make, remove, share
 from playwright.sync_api import expect
 
@@ -17,7 +28,7 @@ TIA_PW = "a long passphrase for tia"
 
 def on_summary(browser, h):
     page, problems = signed_in(browser, h, "/ui/taxes/summary", "#f-tax-book")
-    page.locator("#f-tax-book").select_option(h.extra["book"]["id"])
+    choose(page.locator("#f-tax-book"), None, h.extra["book"]["id"])
     wait(page, "h3:has-text('Dependents')", problems)
     return page, problems
 
@@ -65,15 +76,14 @@ def test_a_dependent_added_is_suggested_how_claimed_and_removed_again(browser, h
     assert dialog.locator("#dialog-title").inner_text() == "Add a Dependent"
     add = dialog.locator("footer button.primary")
     assert add.is_disabled()
-    options = dialog.locator("#f-person option").all_inner_texts()
+    options = choices(dialog, "#f-person")
     assert "Lisa Doe" not in " ".join(options), "a dependent already is no choice"
-    values = [v for v in dialog.locator("#f-person option").evaluate_all(
-        "(os) => os.map((o) => o.value)") if v]  # fmt: skip
+    values = [v for v in choices(dialog, "#f-person", values=True) if v]
     if not values:
         pytest.skip("nobody else in the household to claim")
-    dialog.locator("#f-person").select_option(values[0])
+    choose(dialog.locator("#f-person"), None, values[0])
     expect(add).to_be_enabled()
-    dialog.locator("#f-claimed-as").select_option("qualifying relative")
+    choose(dialog.locator("#f-claimed-as"), None, "qualifying relative")
     add.click()
     page.locator(SAVED_TOAST, has_text="Dependent added").wait_for()
     wait(page, ".dialog", problems, state="detached")
@@ -130,7 +140,7 @@ def test_an_account_shared_with_the_filer_is_added_to_the_book_and_left_out(
     counted = page.locator(".card", has=page.locator("h3:has-text('Accounts Counted')"))
     add = counted.get_by_role("button", name="Add", exact=True)
     assert add.is_disabled(), "nothing chosen yet"
-    counted.locator("#f-add-account").select_option(tia["account"]["id"])
+    choose(counted.locator("#f-add-account"), None, tia["account"]["id"])
     add.click()
     mine = counted.locator(".list-item", has_text="Tia's savings")
     mine.get_by_role("button", name="Leave Out").wait_for()
@@ -138,7 +148,7 @@ def test_an_account_shared_with_the_filer_is_added_to_the_book_and_left_out(
     # Left out, an account added goes back to those offered.
     mine.get_by_role("button", name="Leave Out").click()
     mine.wait_for(state="detached")
-    counted.locator("#f-add-account option", has_text="Tia's savings").wait_for(state="attached")
+    expect_choice(counted, "#f-add-account", "Tia's savings")
     # One of the filer's own, left out, waits under Left Out to be counted again.
     checking = counted.locator(".list-item", has_text="Checking").first
     checking.get_by_role("button", name="Leave Out").click()
@@ -167,7 +177,7 @@ def test_share_opens_the_books_sharing(browser, household):
 
 def on_tab(browser, h, tab: str, ready: str):
     page, problems = signed_in(browser, h, f"/ui/taxes/{tab}", "#f-tax-book")
-    page.locator("#f-tax-book").select_option(h.extra["book"]["id"])
+    choose(page.locator("#f-tax-book"), None, h.extra["book"]["id"])
     wait(page, ready, problems)
     return page, problems
 
@@ -181,7 +191,7 @@ def test_a_filing_added_is_deleted_again_and_says_so(browser, household):
     page.get_by_role("button", name="Add a Filing").click()
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-jurisdiction", problems)
-    dialog.locator("#f-jurisdiction").select_option("state")
+    choose(dialog.locator("#f-jurisdiction"), None, "state")
     expect(dialog.locator("label[for=f-place]")).to_have_text("State")
     dialog.locator("#f-place").fill("Ohio")
     dialog.locator("#f-form").fill("IT 1040")
@@ -219,15 +229,15 @@ def test_a_filings_amount_shows_only_with_a_result_that_has_one(browser, househo
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-result-kind", problems)
     expect(dialog.locator("#f-result-amount")).to_have_count(0)
-    dialog.locator("#f-result-kind").select_option("refund")
+    choose(dialog.locator("#f-result-kind"), None, "refund")
     dialog.locator("#f-result-amount").fill("120")
-    dialog.locator("#f-result-kind").select_option("none")
+    choose(dialog.locator("#f-result-kind"), None, "none")
     expect(dialog.locator("#f-result-amount")).to_have_count(0)
     expect(dialog.locator("#f-result-transaction")).to_have_count(0)
-    dialog.locator("#f-result-kind").select_option("owed")
+    choose(dialog.locator("#f-result-kind"), None, "owed")
     expect(dialog.locator("#f-result-amount")).to_have_value("")
-    dialog.locator("#f-result-kind").select_option("none")
-    dialog.locator("#f-jurisdiction").select_option("state")
+    choose(dialog.locator("#f-result-kind"), None, "none")
+    choose(dialog.locator("#f-jurisdiction"), None, "state")
     dialog.locator("#f-place").fill("Idaho")
     dialog.locator("#f-form").fill("ID 40")
     dialog.locator("#f-due-date").fill("Apr 15, 2026")

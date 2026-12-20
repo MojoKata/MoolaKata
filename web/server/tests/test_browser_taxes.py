@@ -7,7 +7,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import choices, choose, expect_choice, made, months_back, picked, signed_in, wait
 from edits import make, plain, remove
 
 from moolakata.projections import taxtables
@@ -47,7 +47,7 @@ def test_the_tax_panels_show_the_apis_figures(browser, household):
     try:
         api = h.c.get(f"/ui/api/tax-books/{book['id']}/panels").json()
         page, problems = signed_in(browser, h, "/ui/taxes/gains", "#f-tax-book")
-        page.select_option("#f-tax-book", book["id"])
+        choose(page, "#f-tax-book", book["id"])
         wait(page, 'table:has(caption:text("Form 8949 rows")) tbody tr', problems)
         shown = page.locator('table:has(caption:text("Form 8949 rows")) tbody tr')
         assert shown.count() == len(api["rows"])
@@ -115,7 +115,7 @@ def test_the_retirement_and_income_panels_show_moves_and_new_kinds(browser, hous
     book = made(make(h.c, "TaxBk", year=year, filers=[me]))
     try:
         page, problems = signed_in(browser, h, "/ui/taxes/retirement", "#f-tax-book")
-        page.select_option("#f-tax-book", book["id"])
+        choose(page, "#f-tax-book", book["id"])
         wait(page, '.card:has(h3:text("Roth Conversions")) .list-item', problems)
         conv = page.locator('.card:has(h3:text("Roth Conversions"))').inner_text()
         assert "Panel IRA → Panel Roth" in conv
@@ -145,7 +145,7 @@ def test_a_transfer_in_takes_its_lots_as_bought(browser, household):
         page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/transactions", "main")
         page.get_by_role("button", name="Add").first.click()
         dialog = page.locator(".dialog")
-        dialog.locator("#f-kind").select_option("transfer-in")
+        choose(dialog.locator("#f-kind"), None, "transfer-in")
         dialog.locator("#f-symbol").fill("VTI")
         dialog.locator("#f-quantity").fill("10")
         dialog.locator("#f-amount").fill("0")
@@ -177,7 +177,7 @@ def test_an_extension_filed_asks_for_its_new_due_date_and_offers_the_federal_one
         made(make(h.c, "Filng", bookId=book["id"], form="Form 1040"))
         due = h.c.get(f"/ui/api/tax-books/{book['id']}").json()["federalExtendedDue"]
         page, problems = signed_in(browser, h, "/ui/taxes/filings", "#f-tax-book")
-        page.select_option("#f-tax-book", book["id"])
+        choose(page, "#f-tax-book", book["id"])
         wait(page, "h3 .row-tool", problems)
         page.locator("h3 .row-tool").first.click()
         dialog = page.locator(".dialog")
@@ -214,15 +214,14 @@ def test_an_estimated_payment_is_matched_to_its_transaction_in_the_filing(browse
         pay = {"quarter": 1, "dueDate": f"{year}-04-15", "amount": "750"}
         made(make(h.c, "Filng", bookId=book["id"], form="Form 1040", payments=[pay]))
         page, problems = signed_in(browser, h, "/ui/taxes/filings", "#f-tax-book")
-        page.select_option("#f-tax-book", book["id"])
+        choose(page, "#f-tax-book", book["id"])
         wait(page, "h3 .row-tool", problems)
         page.locator("h3 .row-tool").first.click()
-        wait(page, ".dialog #x-pay-txn-0 option:has-text('TP estimated tax Q1')", problems,
-             state="attached")  # fmt: skip
+        expect_choice(page, ".dialog #x-pay-txn-0", "TP estimated tax Q1")
         dialog = page.locator(".dialog")
-        assert dialog.locator("#x-pay-txn-0").input_value() == ""
-        assert dialog.locator("#x-pay-txn-0 option").first.inner_text() == "Not matched yet"
-        dialog.locator("#x-pay-txn-0").select_option(paid["id"])
+        assert picked(dialog, "#x-pay-txn-0") == ""
+        assert choices(dialog, "#x-pay-txn-0")[0] == "Not matched yet"
+        choose(dialog.locator("#x-pay-txn-0"), None, paid["id"])
         dialog.locator("footer button.primary").click()
         wait(page, ".dialog", problems, state="detached")
         [f] = h.c.get(f"/ui/api/tax-books/{book['id']}").json()["filings"]
@@ -249,7 +248,7 @@ def test_the_magi_typed_on_the_summary_reads_a_roth_contribution(browser, househ
         start, end = taxtables.SHIPPED[year]["rothPhaseOutSingle"]
         magi = (start + end) // 2
         page, problems = signed_in(browser, h, "/ui/taxes/summary", "#f-tax-book")
-        page.select_option("#f-tax-book", book["id"])
+        choose(page, "#f-tax-book", book["id"])
         wait(page, "#f-magi", problems)
         page.locator("#f-magi").fill(str(magi))
         page.locator("form:has(#f-magi) button.primary").click()

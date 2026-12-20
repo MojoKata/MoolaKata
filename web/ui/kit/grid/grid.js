@@ -512,7 +512,7 @@ export function Grid(p) {
     const editing = editingRef.current;
     if (!editing || !editFocus.current) return;
     const el = root.current?.querySelector(`[data-at="${uid}:${editing.row}:${editing.col}"]`);
-    const input = el?.querySelector('input, textarea, select, button');
+    const input = el?.querySelector('input, textarea, button');
     if (input instanceof HTMLElement && el instanceof HTMLElement) {
       editFocus.current = false;
       input.focus({ preventScroll: true });

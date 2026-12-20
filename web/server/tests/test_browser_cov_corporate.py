@@ -5,7 +5,7 @@ says so by its name. What is held is the server's answer, changed."""
 import json
 
 import pytest
-from browser import pass_on, press_in_dialog, signed_in, wait
+from browser import choices, pass_on, press_in_dialog, signed_in, wait
 from test_browser_positions import OPENED, brokerage, trade
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_corporate")]
@@ -45,7 +45,7 @@ def test_a_corporate_actions_holdings_none_options_alone_or_short(browser, house
     page.route(HELD, variants)
     page.click('button:has-text("Corporate Action")')
     wait(page, ".dialog footer button.primary", problems)
-    labels = page.locator(".dialog select").first.locator("option").all_inner_texts()
+    labels = choices(page.locator(".dialog .picker").first)
     assert "ZCA in Cov corporate" in labels
     assert "ZCA in Cov corporate (its options)" in labels
     assert "ZCA in Cov corporate (short)" in labels

@@ -8,7 +8,7 @@ name an institution of their own, so what is learned of one stays theirs."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, made, signed_in, wait
+from browser import SAVED_TOAST, choose, made, signed_in, value_of, wait
 from corpus import HERE, entry
 from edits import make
 from playwright.sync_api import expect
@@ -63,7 +63,7 @@ def opened(browser, h, acct: dict):
     return page, problems
 
 
-def choose(page, name: str, data: bytes, mime: str) -> None:
+def upload(page, name: str, data: bytes, mime: str) -> None:
     page.set_input_files(
         ".dialog input[type=file]", files=[{"name": name, "mimeType": mime, "buffer": data}]
     )
@@ -85,7 +85,7 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     card = account(h, "Cov card", "credit-card", institution="Cov Card Co")
     page, problems = opened(browser, h, card)
     data = entry("chase-card.csv").data() + b'\r\n"Downloaded 10/01/2026"\r\n'
-    choose(page, "card.csv", data, "text/csv")
+    upload(page, "card.csv", data, "text/csv")
     page.locator(".dialog p.small.dim", has_text="card.csv").wait_for()
     assert re.fullmatch(r".*card\.csv · \d+ KB", page.locator(".dialog p.small.dim").inner_text())
     page.locator(".dialog footer button.primary").click()
@@ -96,10 +96,10 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     assert dialog.locator("tbody tr").count() == 5
     assert dialog.locator("#f-map-symbol").count() == 0, "a card's file holds no trades"
     assert "below the rows was left out: notes, not rows." in dialog.inner_text()
-    dialog.locator("#f-map-memo").select_option("Memo")
-    dialog.locator("#f-map-memo").select_option("")
-    dialog.locator("#f-map-negate").select_option("yes")
-    dialog.locator("#f-map-negate").select_option("no")
+    choose(dialog.locator("#f-map-memo"), None, "Memo")
+    choose(dialog.locator("#f-map-memo"), None, "")
+    choose(dialog.locator("#f-map-negate"), None, "yes")
+    choose(dialog.locator("#f-map-negate"), None, "no")
     fmt = dialog.locator("#f-map-date-format")
     fmt.fill("")
     dialog.get_by_role("button", name="Import").click()
@@ -130,7 +130,7 @@ def test_a_brokerage_csv_asks_for_its_trade_columns_too(browser, household):
     h = household
     brk = account(h, "Cov brokerage CSV", "brokerage", institution="Cov Broker")
     page, problems = opened(browser, h, brk)
-    choose(page, "history.csv", entry("fidelity-trailer.csv").data(), "text/csv")
+    upload(page, "history.csv", entry("fidelity-trailer.csv").data(), "text/csv")
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Which Columns Are Which?")
     dialog = page.locator(".dialog")
@@ -150,7 +150,7 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     h = household
     acct = account(h, "Cov statement", institution="Prairie Trust")
     page, problems = opened(browser, h, acct)
-    choose(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
+    upload(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
@@ -205,7 +205,7 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     # The next statement from the same institution: the line remembered is ignored, Stop
     # Ignoring takes it in again; the lines already imported are duplicates.
     page, problems = opened(browser, h, acct)
-    choose(page, "september-again.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
+    upload(page, "september-again.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
@@ -234,7 +234,7 @@ def test_a_statement_kept_without_reading_names_its_period(browser, household):
     dialog.get_by_text("Keep a Statement without Reading It").click()
     to_title(page, problems, "Keep a Statement")
     assert dialog.get_by_text("Keep a Statement without Reading It").count() == 0
-    choose(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
+    upload(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
     assert dialog.locator("footer button.primary").inner_text() == "Next"
     dialog.locator("footer button.primary").click()
     to_title(page, problems, "Keep the Statement")
@@ -262,7 +262,7 @@ def test_a_statement_with_no_lines_is_offered_to_be_kept(browser, household):
     acct = account(h, "Cov empty", institution="Prairie Trust")
     page, problems = opened(browser, h, acct)
     lines = [BANK, "Statement Period: 09/01/26 - 09/30/26", "Nothing happened."]
-    choose(page, "quiet.pdf", text_pdf(lines), PDF)
+    upload(page, "quiet.pdf", text_pdf(lines), PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.warn", problems, timeout=60_000)
     page.get_by_role("button", name="Keep It without Reading").click()
@@ -281,7 +281,7 @@ def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(brows
     acct = account(h, "Cov refused", institution="Prairie Trust")
     page, problems = opened(browser, h, acct)
     bad = PRAIRIE.replace("09/22 DUKE ENERGY 188.40", "09/22 DUKE ENERGY -188.40 CR")
-    choose(page, "refused.pdf", text_pdf(bad.splitlines()), PDF)
+    upload(page, "refused.pdf", text_pdf(bad.splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.warn", problems, timeout=60_000)
     said = page.locator(".dialog .notice.warn").inner_text()
@@ -302,7 +302,7 @@ def test_a_file_the_reader_cant_open_says_why(browser, household):
     h = household
     acct = account(h, "Cov broken", institution="Prairie Trust")
     page, problems = opened(browser, h, acct)
-    choose(page, "broken.pdf", b"%PDF-1.4\n" + b"\x00" * 64, PDF)
+    upload(page, "broken.pdf", b"%PDF-1.4\n" + b"\x00" * 64, PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.bad", problems, timeout=60_000)
     assert page.locator(".dialog .notice.bad").inner_text().startswith("Couldn't read it: ")
@@ -317,7 +317,7 @@ def test_a_statement_of_two_accounts_is_saved_part_by_part(browser, household):
     h = household
     checking = account(h, "Cov free checking", institution="Prairie Trust", mask="4821")
     page, problems = opened(browser, h, checking)
-    choose(page, "both.pdf", text_pdf(COMBINED.replace("UMB Bank, n.a.", BANK).splitlines()), PDF)
+    upload(page, "both.pdf", text_pdf(COMBINED.replace("UMB Bank, n.a.", BANK).splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Part 1 of 2: account ending 4821")
     dialog = page.locator(".dialog")
@@ -335,9 +335,9 @@ def test_a_statement_of_two_accounts_is_saved_part_by_part(browser, household):
     )
     assert footer.inner_text() == "Save part 2"
     assert footer.is_disabled(), "no account chosen yet"
-    dialog.locator("#f-part-account").select_option(label=checking["name"] + " ··4821")
+    choose(dialog.locator("#f-part-account"), label=checking["name"] + " ··4821")
     expect(footer).to_be_enabled()
-    dialog.locator("#f-part-account").select_option("")
+    choose(dialog.locator("#f-part-account"), None, "")
     dialog.get_by_role("button", name="Leave This Part Out").click()
     page.locator(SAVED_TOAST, has_text="Statement saved to 1 account").wait_for()
     wait(page, ".dialog", problems, state="detached")
@@ -349,7 +349,7 @@ def test_every_part_left_out_saves_nothing(browser, household):
     h = household
     checking = account(h, "Cov left out", institution="Prairie Trust", mask="4821")
     page, problems = opened(browser, h, checking)
-    choose(page, "both.pdf", text_pdf(COMBINED.replace("UMB Bank, n.a.", BANK).splitlines()), PDF)
+    upload(page, "both.pdf", text_pdf(COMBINED.replace("UMB Bank, n.a.", BANK).splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Part 1 of 2: account ending 4821")
     page.get_by_role("button", name="Leave This Part Out").click()
@@ -362,7 +362,7 @@ def test_every_part_left_out_saves_nothing(browser, household):
 
 def brokerage_statement(page, problems) -> None:
     lines = (HERE / "steps" / "schwab-brokerage-sep.statement.txt").read_text().splitlines()
-    choose(page, "schwab.pdf", text_pdf(lines), PDF)
+    upload(page, "schwab.pdf", text_pdf(lines), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
 
@@ -389,7 +389,7 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
     trade = page.locator(".dialog").nth(1)
     trade.wait_for()
     # A dialog over another takes ids of its own (d1-).
-    filled = {k: trade.locator(f"#d1-f-{k}").input_value()
+    filled = {k: value_of(trade, f"#d1-f-{k}")
               for k in ("account", "kind", "symbol", "quantity", "price", "date")}  # fmt: skip
     assert filled == {
         "account": brk["id"],
@@ -422,7 +422,7 @@ def test_a_statements_reinvested_shares_open_as_a_buy_so_its_income_is_saved_onc
         at, "09/25 Reinvest Shares SCHD SCHWAB US DIVIDEND EQUITY ETF 0.9388 27.80 (26.10)"
     )
     page, problems = opened(browser, h, brk)
-    choose(page, "schwab.pdf", text_pdf(lines), PDF)
+    upload(page, "schwab.pdf", text_pdf(lines), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
@@ -430,7 +430,7 @@ def test_a_statements_reinvested_shares_open_as_a_buy_so_its_income_is_saved_onc
     row.get_by_role("link", name="enter it as a trade").click()
     trade = page.locator(".dialog").nth(1)
     trade.wait_for()
-    filled = {k: trade.locator(f"#d1-f-{k}").input_value()
+    filled = {k: value_of(trade, f"#d1-f-{k}")
               for k in ("kind", "symbol", "quantity", "price")}  # fmt: skip
     assert filled == {"kind": "buy", "symbol": "SCHD", "quantity": "0.9388", "price": "27.80"}
     trade.locator("footer button.primary").click()
@@ -491,7 +491,7 @@ def test_a_brokerage_statement_that_doesnt_add_up_names_what_it_cant_read(browse
                         "09/15 Margin Interest Charged (3.50)\n"
                         "09/28 Reorg SCHD spin-off 5.00")  # fmt: skip
     page, problems = opened(browser, h, brk)
-    choose(page, "schwab.pdf", text_pdf(text.splitlines()), PDF)
+    upload(page, "schwab.pdf", text_pdf(text.splitlines()), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
@@ -511,7 +511,7 @@ def test_an_ofx_file_imports_at_once(browser, household):
     h = household
     acct = account(h, "Cov OFX")
     page, problems = opened(browser, h, acct)
-    choose(page, "bank.ofx", (HERE.parent / "bank.ofx").read_bytes(), "application/x-ofx")
+    upload(page, "bank.ofx", (HERE.parent / "bank.ofx").read_bytes(), "application/x-ofx")
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Imported")
     assert page.locator(".dialog .kv .v").first.inner_text() != "0"
@@ -533,7 +533,7 @@ def test_an_upload_that_fails_says_why_on_the_form(browser, household):
         "**/ui/api/accounts/*/imports",
         lambda route: route.fulfill(status=503, content_type="application/json", body=body),
     )
-    choose(page, "bank.ofx", (HERE.parent / "bank.ofx").read_bytes(), "application/x-ofx")
+    upload(page, "bank.ofx", (HERE.parent / "bank.ofx").read_bytes(), "application/x-ofx")
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.bad", problems)
     assert page.locator(".dialog .notice.bad").inner_text() == "The server is busy."
@@ -552,7 +552,7 @@ def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marke
     lines = [BANK, "Statement Period: 09/01/26 - 09/30/26", "Beginning Balance $100.00",
              "Ending Balance $90.00", "09/05 CORNER STORE 10.00"]  # fmt: skip
     page, problems = opened(browser, h, acct)
-    choose(page, "guessed.pdf", text_pdf(lines), PDF)
+    upload(page, "guessed.pdf", text_pdf(lines), PDF)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")

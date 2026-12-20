@@ -13,7 +13,18 @@ import datetime as dt
 import re
 
 import pytest
-from browser import SAVED_TOAST, made, months_back, press_in_dialog, signed_in, wait
+from browser import (
+    SAVED_TOAST,
+    choices,
+    choose,
+    made,
+    months_back,
+    press_in_dialog,
+    shown,
+    signed_in,
+    value_of,
+    wait,
+)
 from edits import make, remove
 from joined import join, signed_in_as, their_client
 from playwright.sync_api import expect
@@ -94,7 +105,7 @@ def test_upcoming_lists_each_plans_date_and_gaps_and_adds_a_gift_within_one(
     wait(page, f'{DIALOG}:has-text("New Gift") footer button.primary:enabled', problems)
     assert page.locator(f"{DIALOG} #x-status [aria-checked=true]").inner_text() == "Planned"
     assert page.input_value(f"{DIALOG} #f-year") == str(TODAY.year)
-    assert page.locator(f"{DIALOG} #f-plan option:checked").inner_text() == "Max Gifts's birthday"
+    assert shown(page, f"{DIALOG} #f-plan") == "Max Gifts's birthday"
     assert page.locator(f"{DIALOG} .field:has(#f-plan) .hint").inner_text() == (
         "The plan’s givers (Admin) will see it."
     )
@@ -128,9 +139,9 @@ def test_a_new_plan_for_a_holiday_is_made_with_its_budget_and_listed_on_plans(br
     off = page.locator(f'{DIALOG} button[aria-label="Remove Admin"]')
     assert off.get_attribute("aria-disabled") == "true"
     assert off.get_attribute("data-tip") == "The last giver can’t leave: add another giver first."
-    assert page.input_value(f"{DIALOG} #f-remind-us") == "14"
-    page.select_option(f"{DIALOG} #f-occasion", "holiday")
-    page.select_option(f"{DIALOG} #f-holiday", "valentines")
+    assert value_of(page, f"{DIALOG} #f-remind-us") == "14"
+    choose(page, f"{DIALOG} #f-occasion", "holiday")
+    choose(page, f"{DIALOG} #f-holiday", "valentines")
     page.fill(f"{DIALOG} #f-receivers", "Ned Gifts")
     page.press(f"{DIALOG} #f-receivers", "Enter")
     wait(page, f'{DIALOG} .tag[aria-label="Ned Gifts"]', problems)
@@ -170,7 +181,7 @@ def test_a_new_person_is_left_out_by_cancel_and_by_the_plan_discarded(browser, h
     page.click(f'{DIALOG} button:has-text("New Person")')
     wait(page, "#d1-f-name", problems)
     page.fill("#d1-f-name", "Vic Gifts")
-    page.select_option("#d1-f-sex", "male")
+    choose(page, "#d1-f-sex", "male")
     page.locator(f'{DIALOG} footer button:text-is("Done")').click()
     wait(page, f'{DIALOG} .tag[aria-label="Vic Gifts"]', problems)
     # Taken off the receivers, they aren't made; put back, they are again.
@@ -262,7 +273,7 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     wait(page, err, problems)
     assert page.locator(err).inner_text() == "Whose birthday it is: one person."
     # A custom occasion's date is typed as its month and day.
-    page.select_option(f"{DIALOG} #f-occasion", "custom")
+    choose(page, f"{DIALOG} #f-occasion", "custom")
     page.fill(f"{DIALOG} #f-occasion-name", "Graduation")
     page.fill(f"{DIALOG} #f-date", "June 5")
     page.click(SAVE)
@@ -498,7 +509,7 @@ def test_a_gift_put_into_a_plan_says_who_sees_it_and_only_its_maker_takes_it_out
     page.locator('main :is(tr, [role=row]):has-text("Drum") .row-tool').click()
     wait(page, f"{SAVE}:enabled", problems)
     assert page.locator(f"{DIALOG} .field:has(#f-plan) .hint").count() == 0
-    page.select_option(f"{DIALOG} #f-plan", plan["id"])
+    choose(page, f"{DIALOG} #f-plan", plan["id"])
     hint = page.locator(f"{DIALOG} .field:has(#f-plan) .hint").inner_text()
     assert hint in (
         "The plan’s givers (Admin, Nia Gifts) will see it.",
@@ -520,16 +531,16 @@ def test_an_idea_given_a_year_is_planned_and_planned_again_as_an_idea_has_none(b
     wait(page, f"{SAVE}:enabled", problems)
     status = f"{DIALOG} #x-status [aria-checked=true]"
     assert page.locator(status).inner_text() == "Idea"
-    assert page.locator(f"{DIALOG} #f-plan option:checked").inner_text() == "None: a direct gift"
+    assert shown(page, f"{DIALOG} #f-plan") == "None: a direct gift"
     assert page.get_attribute(f"{DIALOG} #f-year", "placeholder") == "none: an idea"
     page.fill(f"{DIALOG} #f-year", str(TODAY.year))
     wait(page, f'{status}:text-is("Planned")', problems)
     page.locator(f"{DIALOG} #x-status").get_by_role("radio", name="Idea").click()
     assert page.input_value(f"{DIALOG} #f-year") == ""
     # A named occasion has its name.
-    page.select_option(f"{DIALOG} #f-occasion", "custom")
+    choose(page, f"{DIALOG} #f-occasion", "custom")
     wait(page, f"{DIALOG} #f-occasion-name", problems)
-    page.select_option(f"{DIALOG} #f-occasion", "birthday")
+    choose(page, f"{DIALOG} #f-occasion", "birthday")
     expect(page.locator(f"{DIALOG} #f-occasion-name")).to_have_count(0)
     press_in_dialog(page, "Escape")
     page.click('.dialog-ask-buttons button:has-text("Discard")')
@@ -561,14 +572,14 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
     assert me_chip.get_attribute("data-tip") == "Whoever records it is always one of them."
     page.locator(f"{DIALOG} #x-status").get_by_role("radio", name="Bought").click()
     wait(page, f"{DIALOG} #f-paid-with", problems)
-    page.select_option(f"{DIALOG} #f-occasion", "holiday:christmas")
-    page.select_option(f"{DIALOG} #f-occasion", "")
+    choose(page, f"{DIALOG} #f-occasion", "holiday:christmas")
+    choose(page, f"{DIALOG} #f-occasion", "")
     page.fill(f"{DIALOG} #f-year", str(TODAY.year))
     # A purchase with no payee is named a purchase.
-    unnamed = page.locator(f"{DIALOG} #f-paid-with option", has_text="Purchase · ")
-    assert unnamed.first.inner_text().endswith("Checking -12.00")
-    option = page.locator(f"{DIALOG} #f-paid-with option", has_text="Toy Shop")
-    page.select_option(f"{DIALOG} #f-paid-with", value=option.get_attribute("value"))
+    paid = choices(page, f"{DIALOG} #f-paid-with")
+    unnamed = [x for x in paid if "Purchase · " in x]
+    assert unnamed[0].endswith("Checking -12.00"), unnamed
+    choose(page, f"{DIALOG} #f-paid-with", label=next(x for x in paid if "Toy Shop" in x))
     # Its cost is the purchase's, until one is typed.
     assert page.input_value(f"{DIALOG} #f-cost") == "45.00"
     page.set_input_files(
@@ -613,7 +624,7 @@ def test_a_gift_paid_long_ago_keeps_its_purchase_among_the_choices(browser, hous
     page, problems = signed_in(browser, h, "/ui/gifts/gifts", row)
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{SAVE}:enabled", problems)
-    chosen = page.locator(f"{DIALOG} #f-paid-with option:checked").inner_text()
+    chosen = shown(page, f"{DIALOG} #f-paid-with")
     assert chosen.startswith("Old Toy Shop · "), chosen
     press_in_dialog(page, "Escape")
     wait(page, DIALOG, problems, state="detached")
@@ -660,7 +671,7 @@ def test_a_private_person_by_the_name_typed_is_asked_to_be_shared(browser, house
     page.click('button:has-text("Add Person")')
     wait(page, f"{DIALOG} #f-name", problems)
     page.fill(f"{DIALOG} #f-name", "Pat Private")
-    page.select_option(f"{DIALOG} #f-sex", "female")
+    choose(page, f"{DIALOG} #f-sex", "female")
     page.click(SAVE)
     notice = f'{DIALOG} .notice:has-text("Pat Private is already here")'
     wait(page, notice, problems)
@@ -680,7 +691,7 @@ def test_a_person_already_here_is_used_and_another_is_added_then_deleted(browser
     # By a name already here: Use shows that person's page instead.
     page.click('button:has-text("Add Person")')
     page.fill(f"{DIALOG} #f-name", "Ola Gifts")
-    page.select_option(f"{DIALOG} #f-sex", "female")
+    choose(page, f"{DIALOG} #f-sex", "female")
     page.click(SAVE)
     wait(page, f'{DIALOG} .notice:has-text("Ola Gifts is already here")', problems)
     page.click(f'{DIALOG} button:has-text("Use Ola Gifts")')
@@ -689,7 +700,7 @@ def test_a_person_already_here_is_used_and_another_is_added_then_deleted(browser
     page.goto(h.base + "/ui/gifts/people")
     page.click('button:has-text("Add Person")')
     page.fill(f"{DIALOG} #f-name", "Pia Gifts")
-    page.select_option(f"{DIALOG} #f-sex", "female")
+    choose(page, f"{DIALOG} #f-sex", "female")
     page.fill(f"{DIALOG} #f-birthday", "2016-03-05")
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Pia Gifts added")', problems)

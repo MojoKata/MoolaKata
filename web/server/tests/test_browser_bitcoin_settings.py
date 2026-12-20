@@ -8,12 +8,14 @@ from browser import (
     PASSWORD,
     RESET_RETRIES,
     SAVED_TOAST,
+    choose,
     client,
     made,
     open_page,
     save,
     stop,
     unlocked,
+    value_of,
     wait,
 )
 
@@ -73,7 +75,7 @@ def test_the_first_save_writes_the_source_and_a_saved_section_saves_nothing(tmp_
                        "version": ref["version"]}]))  # fmt: skip
         page.reload()
         wait(page, UNSAVED, problems)
-        page.get_by_label("Explorer or node").select_option("blockstream")
+        choose(page.get_by_label("Explorer or node"), None, "blockstream")
         save_untouched()
         got = settings()
         assert "bitcoinSource" in got["records"] and got["values"]["bitcoinSource"] == "esplora"
@@ -125,7 +127,7 @@ def test_the_first_save_of_an_own_node_writes_its_source_and_address(tmp_path, b
                                "version": ref["version"]}]))  # fmt: skip
             page.goto(base + "/ui/settings/bitcoin")
             wait(page, UNSAVED, problems)
-            page.get_by_label("Explorer or node").select_option(node)
+            choose(page.get_by_label("Explorer or node"), None, node)
             page.locator(f"{FORM} {field}").fill(value)
             page.click(f"{FORM} button.primary:enabled")
             wait(page, SAVED_TOAST, problems)
@@ -165,15 +167,15 @@ def test_an_own_esplora_left_blank_is_refused_not_read_as_the_public_one(tmp_pat
         page.goto(base + "/ui/settings/bitcoin")
         wait(page, UNSAVED, problems)
         choice = page.get_by_label("Explorer or node")
-        choice.select_option("esplora")
-        assert choice.input_value() == "esplora"
+        choose(choice, None, "esplora")
+        assert value_of(choice) == "esplora"
         page.locator(f"{FORM} #f-esplora-url").wait_for()
         # Nothing is said while it is being filled; Save is when a blank is refused.
         assert page.locator(f'{FORM} :text("Your Esplora’s address.")').count() == 0
         page.click(f"{FORM} button.primary:enabled")
         wait(page, f'{FORM} .err:has-text("Your Esplora’s address.")', problems)
         assert "bitcoinSource" not in c.get("/ui/api/settings").json()["records"]
-        choice.select_option("blockstream")
+        choose(choice, None, "blockstream")
         assert page.locator(f'{FORM} :text("Your Esplora’s address.")').count() == 0
         page.click(f"{FORM} button.primary:enabled")
         wait(page, SAVED_TOAST, problems)

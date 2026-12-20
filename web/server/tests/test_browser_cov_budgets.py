@@ -7,7 +7,7 @@ the budget's accounts changed from a month, and each tab's failed state."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, made, months_back, signed_in, wait
+from browser import SAVED_TOAST, choices, choose, made, months_back, signed_in, value_of, wait
 from edits import change, make, remove, saved
 from playwright.sync_api import expect
 from test_budgets import save_plan
@@ -85,15 +85,15 @@ def test_the_toolbar_moves_the_month_and_the_budget_and_works_it_out_again(brows
     page, problems = signed_in(browser, h, path, "#f-month")
     page.get_by_role("button", name="Refresh").click()
     wait(page, f'{SAVED_TOAST}:has-text("Worked out again")', problems)
-    page.select_option("#f-month", months_back(1))
+    choose(page, "#f-month", months_back(1))
     wait(page, f'main .card h3:has-text("Moves in {month_label(months_back(1)).split()[0]}")',
          problems)  # fmt: skip
-    page.select_option("#f-month", months_back(0))
+    choose(page, "#f-month", months_back(0))
     # Another budget chosen opens it within the app: the page isn't loaded again.
     mark_page(page)
-    page.select_option("#f-budget", h.budget["id"])
+    choose(page, "#f-budget", h.budget["id"])
     page.wait_for_url(lambda u: u.endswith(f"/ui/budgets/{h.budget['id']}/month"))
-    wait(page, f'#f-budget option[value="{h.budget["id"]}"]:checked', problems, state="attached")
+    wait(page, f'#f-budget[data-value="{h.budget["id"]}"]', problems)
     assert same_page(page)
     assert problems == []
     page.close()
@@ -129,8 +129,8 @@ def test_a_move_is_made_and_deleted(browser, household, cov):
     page, problems = signed_in(browser, h, path, moves)
     page.locator(moves).get_by_role("button", name="Move").click()
     wait(page, f'{DIALOG}:has-text("Move Money") #f-from', problems)
-    page.select_option(f"{DIALOG} #f-from", cov_cat(h, "Food › Dining out"))
-    page.select_option(f"{DIALOG} #f-to", cov_cat(h, "Food › Groceries"))
+    choose(page, f"{DIALOG} #f-from", cov_cat(h, "Food › Dining out"))
+    choose(page, f"{DIALOG} #f-to", cov_cat(h, "Food › Groceries"))
     page.fill(f"{DIALOG} #f-amount-to-move", "15")
     page.fill(f"{DIALOG} #f-note", "a big shop")
     page.click(f"{DIALOG} footer button.primary")
@@ -171,18 +171,18 @@ def test_last_month_is_reviewed_and_a_change_after_is_named(browser, household, 
     page.get_by_role("button", name="Review Again").click()
     wait(page, f'{SAVED_TOAST}:has-text("marked reviewed")', problems)
     # The month before, reviewed and then changed: the months reviewed after it name it.
-    page.select_option("#f-month-reviewed", months_back(2))
+    choose(page, "#f-month-reviewed", months_back(2))
     wait(page, 'main button:has-text("Mark Reviewed")', problems)
     page.get_by_role("button", name="Mark Reviewed").click()
     wait(page, 'main button:has-text("Review Again")', problems)
     made(make(h.c, "Txn", accountId=cov["acct"]["id"], date=f"{months_back(2)}-20",
               amount="-15.00", payee="Corner Store",
               categoryId=h.cats["Food › Groceries"]))  # fmt: skip
-    page.select_option("#f-month-reviewed", months_back(1))
+    choose(page, "#f-month-reviewed", months_back(1))
     history = '.card:has(h3:text-is("Months Reviewed"))'
     wait(page, f"{history} .pill.warn:has-text('changed')", problems)
     # A month with nothing in it is nothing to do.
-    page.select_option("#f-month-reviewed", months_back(6))
+    choose(page, "#f-month-reviewed", months_back(6))
     wait(page, f'main .empty:has-text("Nothing left to do for {month_label(months_back(6))}")',
          problems)  # fmt: skip
     assert problems == []
@@ -236,14 +236,14 @@ def test_the_budgets_accounts_change_from_a_month_and_where_money_comes_from(
     ).check()
     counts = f"{DIALOG} #x-the-change-counts-from"
     wait(page, counts, problems)
-    options = page.locator(f"{counts} option").all_inner_texts()
+    options = choices(page, counts)
     assert options[0].endswith("(this month)") and options[-1] == "Since the budget began"
     # Focused, it marks its own heading in the guide (S12.7.3).
     page.locator(counts).focus()
     wait(page, '.help [data-anchor="counts-from"].active', problems)
-    page.select_option(counts, "start")
-    page.select_option(f"{DIALOG} [aria-label='Cov card: paid from']", cov["acct"]["id"])
-    page.select_option(f"{DIALOG} [aria-label='{savings}: moved from']", cov["acct"]["id"])
+    choose(page, counts, "start")
+    choose(page, f"{DIALOG} [aria-label='Cov card: paid from']", cov["acct"]["id"])
+    choose(page, f"{DIALOG} [aria-label='{savings}: moved from']", cov["acct"]["id"])
     # Savings taken out again, before it was saved: it never counted.
     picker.locator("label.list-item", has_text=re.compile(rf"^\s*{re.escape(savings)}")).locator(
         "input"
@@ -275,7 +275,7 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
     picker.locator(
         "label.list-item", has_text=re.compile(rf"^\s*{re.escape(checking)}")
     ).first.locator("input").uncheck()
-    page.select_option(f"{DIALOG} #f-estimate-from-history", "3")
+    choose(page, f"{DIALOG} #f-estimate-from-history", "3")
     page.get_by_role("button", name="Make It").click()
     wait(page, f'{SAVED_TOAST}:has-text("Budget made")', problems)
     # The plan from the last three months: a line left out, one changed.
@@ -288,7 +288,7 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
     page.click(f"{DIALOG} footer button.primary")
     cov_id = cov["budget"]["id"]
     page.wait_for_url(lambda u: "/ui/budgets/" in u and cov_id not in u)
-    wait(page, '#f-budget option:checked:has-text("Cov from history")', problems, state="attached")
+    wait(page, '#f-budget .pick-shown:has-text("Cov from history")', problems)
     assert same_page(page)
     made_id = page.url.split("/ui/budgets/")[1].split("/")[0]
     plan = h.c.get(f"/ui/api/budgets/{made_id}/plan", params={"month": months_back(0)}).json()
@@ -332,7 +332,7 @@ def test_a_scenario_is_made_active_and_copied(browser, household, cov):
     page.locator(DIALOG).get_by_role("button", name="Copy").click()
     page.wait_for_url(lambda u: cov["budget"]["id"] not in u)
     assert page.url.endswith("/month")
-    wait(page, '#f-budget option:checked:has-text("Cov copy")', problems, state="attached")
+    wait(page, '#f-budget .pick-shown:has-text("Cov copy")', problems)
     assert same_page(page)
     names = [b["name"] for b in h.c.get("/ui/api/budgets").json()["items"]]
     assert "Cov copy" in names
@@ -454,8 +454,8 @@ def test_an_envelope_budgets_card_is_covered_from_an_envelope(browser, household
     assert "owed, not backed" in row.inner_text()
     row.get_by_role("button", name="Cover from…").click()
     wait(page, f'{DIALOG}:has-text("Move Money") #f-to', problems)
-    assert page.input_value(f"{DIALOG} #f-to") == f"card:{card['id']}"
-    page.select_option(f"{DIALOG} #f-from", h.cats["Entertainment"])
+    assert value_of(page, f"{DIALOG} #f-to") == f"card:{card['id']}"
+    choose(page, f"{DIALOG} #f-from", h.cats["Entertainment"])
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Moved")', problems)
     wait(page, 'main .budget-row:has-text("Env card"):not(:has-text("not backed"))', problems)

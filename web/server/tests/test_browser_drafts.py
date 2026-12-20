@@ -13,11 +13,15 @@ import pytest
 from browser import (
     SAVED_TOAST,
     Household,
+    choices,
+    choose,
+    expect_choice,
     made,
     months_back,
     pass_on,
     press_in_dialog,
     signed_in,
+    value_of,
     wait,
 )
 from edits import (
@@ -457,7 +461,7 @@ def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
     page.mouse.click(5, 5)
     assert page.locator(".dialog").count() == 1, "a click outside doesn't close it"
     page.click(".dialog-x")
-    page.click('button:has-text("Discard")')
+    page.get_by_role("button", name="Discard", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
     assert plan_of(h, b) == before
     assert problems == []
@@ -514,7 +518,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     assert "Correct the fields marked first." in page.inner_text(".dialog")
     page.go_back()
     wait(page, "text=Save your changes?", problems)
-    page.click('button:has-text("Discard")')
+    page.get_by_role("button", name="Discard", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
     assert plan_of(h, b) == before
     assert problems == []
@@ -708,7 +712,7 @@ def test_a_new_gift_plan_for_a_new_person_added_over_it(browser, household):
     page.click('.dialog button:has-text("New Person")')
     wait(page, "#d1-f-name", problems)
     page.fill("#d1-f-name", "Leo Doe")
-    page.select_option("#d1-f-sex", "male")
+    choose(page, "#d1-f-sex", "male")
     page.fill("#d1-f-birthday", "2021-03-04")
     page.locator('.dialog footer button:text-is("Done")').click()
     wait(page, '.dialog .tag[aria-label="Leo Doe"]', problems)
@@ -766,7 +770,7 @@ def test_a_screens_form_holding_changes_asks_before_moving_elsewhere(browser, ho
     assert page.url.endswith(path) and page.input_value("#f-name") == "Rainy day"
     page.go_back()
     wait(page, "text=Save your changes?", problems)
-    page.click('button:has-text("Discard")')
+    page.get_by_role("button", name="Discard", exact=True).click()
     page.wait_for_url(f"**{at}")
     assert account(h, "savings")[0]["name"] == "Savings"
     assert problems == []
@@ -945,7 +949,7 @@ def test_held_since_shows_for_a_gift_and_is_saved_with_it(browser, household):
     page.click(':is(tr, [role=row]):has-text("Waterman") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     assert page.locator("#f-held-from").count() == 0
-    page.select_option("#f-acquired-how", "gift")
+    choose(page, "#f-acquired-how", "gift")
     wait(page, "#f-held-from", problems)
     page.fill("#f-held-from", "2001-05-01")
     page.click(".dialog footer button.primary")
@@ -1375,7 +1379,7 @@ def test_cancel_asks_before_discarding_too(browser, household):
     page.fill("#f-memo", "not kept")
     page.click('.dialog footer button:has-text("Cancel")')
     wait(page, "text=Save your changes?", problems)
-    page.click('button:has-text("Discard")')
+    page.get_by_role("button", name="Discard", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
     assert txn_of(h, "bill")["memo"] != "not kept"
     assert problems == []
@@ -1408,8 +1412,8 @@ def test_a_529s_contribution_and_expense_recorded_and_tagged(browser, household)
     url = f"/ui/api/accounts/{a['id']}/contributions"
     (row,) = h.c.get(url).json()["rows"]
     assert (row["amount"], row["contributor"]) == (2500, "owner")
-    wait(page, 'select[aria-label^="Who the"]', problems)
-    page.select_option('select[aria-label^="Who the"]', label="Lisa Doe")
+    wait(page, '.picker[aria-label^="Who the"]', problems)
+    choose(page, '.picker[aria-label^="Who the"]', label="Lisa Doe")
     wait(page, '.toast:has-text("Saved")', problems)
     assert h.c.get(url).json()["rows"][0]["name"] == "Lisa Doe"
     page.goto(page.url.replace("/contributions", "/withdrawals"))
@@ -1811,7 +1815,7 @@ def test_a_loan_payment_is_recorded_split_with_its_bank_half(browser, household)
     )
     page.click('button:has-text("Record a Payment")')
     wait(page, "#f-from-account", problems)
-    page.select_option("#f-from-account", label=h.checking["name"])
+    choose(page, "#f-from-account", label=h.checking["name"])
     page.click('button:has-text("Show the Split")')
     wait(page, "#x-part-principal", problems)
     page.click(".dialog footer button.primary")
@@ -1868,8 +1872,8 @@ def test_a_corporate_action_is_a_record_its_transactions_made_from(browser, hous
     )
     page.click('button:has-text("Corporate Action")')
     wait(page, "#f-holding", problems)
-    page.select_option("#f-holding", label="OLDCO in Renamed")
-    page.select_option("#f-action", "symbol-change")
+    choose(page, "#f-holding", label="OLDCO in Renamed")
+    choose(page, "#f-action", "symbol-change")
     wait(page, "#f-new-symbol", problems)
     page.fill("#f-new-symbol", "NEWCO")
     page.click(".dialog footer button.primary")
@@ -1896,12 +1900,11 @@ def test_a_corporate_action_offers_what_was_held_on_its_date(browser, household)
     )
     page.click('button:has-text("Corporate Action")')
     wait(page, "#f-holding", problems)
-    option = '#f-holding option:has-text("GONECO in Sold Since")'
-    assert page.locator(option).count() == 0, "not held today"
+    assert "GONECO in Sold Since" not in choices(page, "#f-holding"), "not held today"
     page.fill("#f-date", f"{months_back(2)}-10")
-    wait(page, option, problems, state="attached")
-    page.select_option("#f-holding", label="GONECO in Sold Since")
-    page.select_option("#f-action", "symbol-change")
+    expect_choice(page, "#f-holding", "GONECO in Sold Since")
+    choose(page, "#f-holding", label="GONECO in Sold Since")
+    choose(page, "#f-action", "symbol-change")
     wait(page, "#f-new-symbol", problems)
     page.fill("#f-new-symbol", "NEWGONE")
     page.click(".dialog footer button.primary")
@@ -1953,7 +1956,7 @@ def test_a_sale_picks_its_lots_in_the_dialog(browser, household):
     page, problems = signed_in(browser, h, path, 'main button:has-text("Add")')
     page.click('main button:has-text("Add")')
     wait(page, ".dialog footer button.primary:enabled", problems)
-    page.select_option("#f-kind", "sell")
+    choose(page, "#f-kind", "sell")
     page.fill("#f-date", f"{months_back(1)}-03")
     page.fill("#f-symbol", "IBM")
     page.fill("#f-quantity", "12")
@@ -1990,7 +1993,7 @@ def test_bitcoin_is_typed_in_sats_when_the_person_counts_in_sats(browser, househ
         page, problems = signed_in(browser, h, path, 'main button:has-text("Add")')
         page.click('main button:has-text("Add")')
         wait(page, ".dialog footer button.primary:enabled", problems)
-        page.select_option("#f-kind", "sell")
+        choose(page, "#f-kind", "sell")
         page.fill("#f-date", f"{months_back(1)}-03")
         page.fill("#f-symbol", "BTC")
         quantity = page.locator("#f-quantity")
@@ -2014,7 +2017,7 @@ def test_bitcoin_is_typed_in_sats_when_the_person_counts_in_sats(browser, househ
         bought = f"{months_back(9)}-15"
         page.click('main button:has-text("Add")')
         wait(page, ".dialog footer button.primary:enabled", problems)
-        page.select_option("#f-kind", "transfer-in")
+        choose(page, "#f-kind", "transfer-in")
         page.fill("#f-symbol", "BTC")
         wait(page, '.dialog .field:has(#f-quantity) :text-is("sats")', problems)
         page.fill("#f-quantity", "25,000,000")
@@ -2036,7 +2039,7 @@ def test_bitcoin_is_typed_in_sats_when_the_person_counts_in_sats(browser, househ
         wait(page, 'main button:has-text("Add")', problems)
         page.click('main button:has-text("Add")')
         wait(page, ".dialog footer button.primary:enabled", problems)
-        page.select_option("#f-kind", "buy")
+        choose(page, "#f-kind", "buy")
         page.fill("#f-symbol", "BTC")
         wait(page, '.dialog .field:has(#f-quantity) :text-is("BTC")', problems)
         assert problems == []
@@ -2086,25 +2089,25 @@ def test_a_529s_beneficiary_added_in_a_dialog_over_its_settings(browser, househo
     a = made(make(h.c, "Acct", name="Browser 529", type="529"))
     path = f"/ui/accounts/{a['id']}/settings"
     page, problems = signed_in(browser, h, path, "#f-beneficiary")
-    page.select_option("#f-beneficiary", "new")
+    choose(page, "#f-beneficiary", "new")
     wait(page, ".dialog #f-their-name", problems)
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     # The choice goes back once the dialog has gone.
-    until(page, lambda: page.input_value("#f-beneficiary") == "", what="the choice back")
-    page.select_option("#f-beneficiary", "new")
+    until(page, lambda: value_of(page, "#f-beneficiary") == "", what="the choice back")
+    choose(page, "#f-beneficiary", "new")
     wait(page, ".dialog #f-their-name", problems)
     page.fill(".dialog #f-their-name", "Browser Wren")
     page.fill(".dialog #f-year-of-birth", "2019")
     page.click(".dialog footer button.primary")
     wait(page, '.dialog .err:has-text("Female or male.")', problems)  # refused at its field
     problems.clear()  # the refused save's 422, expected
-    page.select_option(".dialog #f-sex", "female")
+    choose(page, ".dialog #f-sex", "female")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     people = {p["name"]: p["id"] for p in h.c.get("/ui/api/persons").json()["items"]}
     wren = people["Browser Wren"]
-    until(page, lambda: page.input_value("#f-beneficiary") == wren, what="Wren chosen")
+    until(page, lambda: value_of(page, "#f-beneficiary") == wren, what="Wren chosen")
     page.click("form.draft-form button.primary")
     wait(page, SAVED_TOAST, problems)
     plan = h.c.get(f"/ui/api/accounts/{a['id']}/plan529").json()

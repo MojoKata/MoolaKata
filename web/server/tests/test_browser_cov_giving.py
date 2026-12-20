@@ -8,7 +8,7 @@ import datetime as dt
 import re
 
 import pytest
-from browser import SAVED_TOAST, made, signed_in, wait
+from browser import SAVED_TOAST, choices, choose, expect_choice, made, signed_in, wait
 from edits import make, remove, share
 from joined import join, signed_in_as
 from playwright.sync_api import expect
@@ -40,7 +40,7 @@ def test_last_years_target_is_set_as_an_amount_then_a_percent_of_the_agi(browser
     page.locator(target).get_by_role("button", name="Edit").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     page.locator(f"{DIALOG} #x-target-kind").get_by_role("radio", name="Percent of income").click()
-    page.select_option(f"{DIALOG} #f-income-basis", "agi")
+    choose(page, f"{DIALOG} #f-income-basis", "agi")
     wait(page, f'{DIALOG} label[for=f-income]:text-is("AGI estimate")', problems)
     page.fill(f"{DIALOG} #f-income", "120,000")
     page.click(f"{DIALOG} footer button.primary")
@@ -76,10 +76,10 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
-    page.select_option(f"{DIALOG} #f-kind", "goods")
+    choose(page, f"{DIALOG} #f-kind", "goods")
     wait(page, f'{DIALOG} label[for=f-amount]:text-is("Fair market value")', problems)
     expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
-    page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
     page.fill(f"{DIALOG} #f-amount", "6,000")
     page.fill(f"{DIALOG} #f-description", "Upright piano")
     page.click(f"{DIALOG} footer button.primary")
@@ -116,11 +116,11 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
     page.locator(f"{row} .row-tool").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     # Cash alone, from the transaction: no account to choose.
-    kinds = page.eval_on_selector_all(f"{DIALOG} #f-kind option", "os => os.map((o) => o.value)")
+    kinds = choices(page, f"{DIALOG} #f-kind", values=True)
     assert kinds == ["cash"]
     expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
     assert page.input_value(f"{DIALOG} #f-amount") == "75.00"
-    page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
     wait(page, row, problems, state="detached")
@@ -137,15 +137,15 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
-    page.select_option(f"{DIALOG} #f-kind", "qcd")
-    wait(page, f'{DIALOG} #f-from-account option:text-is("Choose…")', problems, state="attached")
-    page.select_option(f"{DIALOG} #f-kind", "securities")
-    page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
-    page.select_option(f"{DIALOG} #f-from-account", label="Brokerage")
-    wait(page, f'{DIALOG} #f-lot option:has-text("VTI")', problems, state="attached")
-    lot = page.locator(f"{DIALOG} #f-lot option", has_text="VTI").first
-    assert "basis $2,400" in lot.inner_text()
-    page.select_option(f"{DIALOG} #f-lot", value=lot.get_attribute("value"))
+    choose(page, f"{DIALOG} #f-kind", "qcd")
+    expect_choice(page, f"{DIALOG} #f-from-account", "Choose…")
+    choose(page, f"{DIALOG} #f-kind", "securities")
+    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-from-account", label="Brokerage")
+    expect_choice(page, f"{DIALOG} #f-lot", "VTI")
+    lot = next(x for x in choices(page, f"{DIALOG} #f-lot") if "VTI" in x)
+    assert "basis $2,400" in lot
+    choose(page, f"{DIALOG} #f-lot", label=lot)
     page.fill(f"{DIALOG} #f-quantity", "2")
     page.locator(f"{DIALOG} #f-quantity").blur()
     page.fill(f"{DIALOG} #f-amount", "560")
@@ -184,12 +184,12 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     wait(page, f"{DIALOG} #f-kind", problems)
     # An account picked for cash goes with it when the type becomes a grant, which has none
     # (S7.9.3, R3.11): the save would refuse it.
-    wait(page, f'{DIALOG} #f-from-account option:text-is("Brokerage")', problems, state="attached")
-    page.select_option(f"{DIALOG} #f-from-account", label="Brokerage")
-    page.select_option(f"{DIALOG} #f-kind", "daf-grant")
+    expect_choice(page, f"{DIALOG} #f-from-account", "Brokerage")
+    choose(page, f"{DIALOG} #f-from-account", label="Brokerage")
+    choose(page, f"{DIALOG} #f-kind", "daf-grant")
     expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
-    page.select_option(f"{DIALOG} #f-organisation", label="St. Mark's Parish")
-    page.select_option(f"{DIALOG} #f-fund", label="Giving fund")
+    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-fund", label="Giving fund")
     page.fill(f"{DIALOG} #f-amount", "250")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
@@ -258,10 +258,10 @@ def test_a_fund_funded_from_an_investing_account_takes_shares_from_a_lot(browser
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main table")
     page.locator("main").get_by_role("button", name="Record a Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
-    page.select_option(f"{DIALOG} #f-kind", "daf-contribution")
+    choose(page, f"{DIALOG} #f-kind", "daf-contribution")
     expect(page.locator(f"{DIALOG} #f-organisation")).to_have_count(0)
-    page.select_option(f"{DIALOG} #f-from-account", label="Brokerage")
-    wait(page, f'{DIALOG} #f-lot option:has-text("VTI")', problems, state="attached")
+    choose(page, f"{DIALOG} #f-from-account", label="Brokerage")
+    expect_choice(page, f"{DIALOG} #f-lot", "VTI")
     assert page.locator(f"{DIALOG} label[for=f-amount]").inner_text() == "Market value"
     page.click(".dialog-x")
     page.click('.dialog-ask-buttons button:has-text("Discard")')

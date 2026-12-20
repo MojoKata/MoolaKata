@@ -1331,6 +1331,12 @@
  */
 
 /**
+ * Where type down's next match is (S13.8.5.4): its place in the list, or none.
+ * @typedef {Object} Found
+ * @property {(number | null)} at
+ */
+
+/**
  * @typedef {Object} FundOut
  * @property {string} accountId
  * @property {string} name

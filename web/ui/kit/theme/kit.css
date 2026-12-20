@@ -357,8 +357,7 @@
   .list-row.active {
     background: var(--bg-4);
   }
-  .list-row[aria-selected='true']::after {
-    content: '✓';
+  .list-tick {
     margin-left: auto;
     padding-left: 12px;
     color: var(--accent);

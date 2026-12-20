@@ -9,7 +9,7 @@ import os
 import re
 
 import pytest
-from browser import made, pass_on, signed_in, wait
+from browser import choices, choose, expect_choice, made, pass_on, signed_in, wait
 from edits import change, make, remove, saved
 from playwright.sync_api import expect
 
@@ -328,24 +328,24 @@ def test_a_retirements_contributions_stop_at_an_age_or_a_date(browser, household
     p = _retire(h, "Until at 62", 62)
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
-        assert page.locator("#f-until option").all_inner_texts() == [
+        assert choices(page, "#f-until") == [
             "At retirement", "At Admin's age", "On a date"]  # fmt: skip
         hint = page.locator(".field:has(#f-retirement-age) .hint")
         assert hint.inner_text().startswith("Admin, born 1979")
         assert hint.locator("a").get_attribute("href") == "/ui/profile"
-        page.select_option("#f-until", "age:0")
+        choose(page, "#f-until", "age:0")
         _run(page, problems, refused="Between 0 and 120.")
         page.fill("#f-until-age", "63")
         _run(page, problems, refused="Before retirement.")
         page.fill("#f-until-age", "55")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"age": 55, "person": 0}
-        page.select_option("#f-until", "date")
+        choose(page, "#f-until", "date")
         _run(page, problems, refused="A date.")
         page.fill("#f-until-date", "2035-07-01")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"date": "2035-07-01"}
-        page.select_option("#f-until", "")
+        choose(page, "#f-until", "")
         _run(page, problems)
         assert _inputs(h, p)["until"] is None
         assert [x for x in problems if "422" not in x] == []
@@ -421,7 +421,7 @@ def test_built_on_several_accounts_ticked(browser, household):
     a, b = h.extra["savings"], h.checking
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-built-on")
-        page.select_option("#f-built-on", "accounts")
+        choose(page, "#f-built-on", "accounts")
         _run(page, problems, refused="Choose accounts.")
         for acct in (a, b):
             name = h.c.get(f"/ui/api/accounts/{acct['id']}").json()["name"]
@@ -450,12 +450,10 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
                                **SCHOOLING, "firstYear": 2040, **SPENT}))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
-        expect(page.locator("#f-saving-until option", has_text="At Admin's age")).to_have_count(
-            1, timeout=30_000
-        )
-        options = page.locator("#f-saving-until option").all_inner_texts()
+        expect_choice(page, "#f-saving-until", "At Admin's age")
+        options = choices(page, "#f-saving-until")
         assert options[0] == "By the target date" and options[-1] == "On a date"
-        page.select_option("#f-saving-until", "date")
+        choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2031-01-01")
         _run(page, problems, refused="Before the target date.")
         page.fill("#f-saving-until-date", "2029-01-01")
@@ -463,13 +461,13 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         assert _inputs(h, p)["until"] == {"date": "2029-01-01"}
         page.goto(h.base + f"/ui/projections/{school['id']}")
         wait(page, "#f-saving-until", problems)
-        options = page.locator("#f-saving-until option").all_inner_texts()
+        options = choices(page, "#f-saving-until")
         assert options[0] == "When school starts" and options[1].endswith("'s age")
-        page.select_option("#f-saving-until", "age")
+        choose(page, "#f-saving-until", "age")
         page.fill("#f-saving-until-age", "10")
         # Their birth year isn't set: an age would be reached in no known year.
         _run(page, problems, refused="School kid's birth year isn't set: choose a date.")
-        page.select_option("#f-saving-until", "date")
+        choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2099-01-01")
         _run(page, problems, refused="Before school starts.")
         assert [x for x in problems if "422" not in x] == []
@@ -556,10 +554,10 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
     sam = made(make(h.c, "Persn", name="Until Sam", sex="male"))
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
-        page.select_option("#f-saving-until", f"who:{sam['id']}")
+        choose(page, "#f-saving-until", f"who:{sam['id']}")
         page.fill("#f-saving-until-age", "50")
         _run(page, problems, refused="Until Sam's birth year isn't set")
-        page.select_option("#f-saving-until", f"who:{lisa}")
+        choose(page, "#f-saving-until", f"who:{lisa}")
         page.fill("#f-saving-until-age", "13")
         _run(page, problems, refused="Before the target date.")
         page.fill("#f-saving-until-age", "10")
