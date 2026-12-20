@@ -40,7 +40,7 @@ def done(page) -> None:
 def opened(browser, h, change):
     """The household's receipt opened from the Receipts screen, its answer changed."""
     rid = h.extra["receipt"]["id"]
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     answered(page, f"**/ui/api/receipts/{rid}", change)
     payee = h.c.get(f"/ui/api/receipts/{rid}").json()["payee"]
     page.get_by_role("button", name=f"Receipt {payee}").click()
@@ -50,7 +50,7 @@ def opened(browser, h, change):
 
 def test_an_upload_that_fails_names_the_file_and_why(browser, household):
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.route(
         "**/ui/api/receipts",
         lambda route: route.fulfill(status=500, content_type="application/json", body=FAILED),
@@ -82,13 +82,14 @@ def test_a_card_names_its_kind_and_what_it_is_kept_with(browser, household):
             {**r, "id": "Rcpt_c", "payee": "Card C", "readStatus": "done", "alsoKeptWith": 2,
              "links": []},
         ]  # fmt: skip
+        body["total"] = len(body["items"])  # a list read in blocks: its total is its own
         return body
 
     page, problems = signed_in(browser, h, "/ui/accounts", ".side")
     answered(page, "**/ui/api/receipts?*", shaped)
     page.route("**/ui/api/receipts/Rcpt_a/thumbnail", lambda route: route.fulfill(status=404))
     page.goto(h.base + "/ui/receipts")
-    wait(page, ".receipts .receipt", problems)
+    wait(page, ".gallery .receipt", problems)
 
     def card(name):
         return page.get_by_role("button", name=f"Receipt {name}")
@@ -232,7 +233,7 @@ def test_a_receipt_is_deleted_once_asked_and_kept_when_the_delete_fails(
     Yes deletes it, whenever its reading lands: a reading moves only the receipt's back-end
     counter, never the version the delete is made against (S13.8.6)."""
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.locator("#f-receipt-files").set_input_files(
         {"name": "gone.png", "mimeType": "image/png", "buffer": png((240, 10, 10))}
     )

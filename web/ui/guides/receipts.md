@@ -18,6 +18,13 @@ you get the receipt you have.
 **All**: every receipt you can see, yours and those kept with things shared with you; or the
 **Inbox**: your receipts attached to nothing yet.
 
+## Cards and Rows {#view}
+
+**Cards** shows each receipt's picture; **Rows** lists them on a grid, its columns sorted,
+moved, hidden and filtered from each column's **⋮** (Date, Payee, Amount, Attached To, Tags,
+Uploaded). The list is the same in both: a filter set in Rows holds in Cards too, said beside
+the switch, where **×** clears it. This browser remembers which you chose.
+
 ## Search
 
 Matches the text read from each receipt (`blue bottle`, `142.18`), and its payee, amount, file name,

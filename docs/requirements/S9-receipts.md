@@ -27,8 +27,8 @@
    draft, saved with the rest (S12.15), whether in the receipt's dialog or in what it is
    attached to (a file added to a transaction is uploaded at once, into the inbox, and
    attached when the transaction is saved).
-4. **Viewing**: thumbnails in a grid, a viewer with zoom for images and the browser's own PDF
-   viewer for PDFs, served `Content-Disposition: inline` with `Content-Security-Policy:
+4. **Viewing**: thumbnails in a gallery of cards, or rows on the data grid (S12.2.11), a
+   viewer with zoom for images and the browser's own PDF viewer for PDFs, served `Content-Disposition: inline` with `Content-Security-Policy:
    sandbox` and `X-Content-Type-Options: nosniff`, from a path that needs the session. The
    server checks the type by the file's content, never by its name, and refuses anything else.
 5. **Thumbnails** are made on upload, in the reader's worker (S9.8.4: Pillow for images, with

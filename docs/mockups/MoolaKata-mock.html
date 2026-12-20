@@ -2826,13 +2826,27 @@ function receiptCard(r) {
     <div class="meta"><div style="font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.payee || r.name)}</div><div class="dim">${r.status === 'reading' ? 'uploaded just now' : r.d + (r.amt ? ' · ' + money(r.amt) : '')}</div><div style="margin-top:4px">${receiptStatus(r)}</div>
     ${r.suggested && !r.link ? `<div class="small ocr" style="margin-top:6px">${icon('info')} Attach to ${esc(r.match.split(' · ')[0])}?</div>` : ''}</div></div>`;
 }
+// Receipts' columns as Rows (S12.2.11): its picture, what it says, what it is attached to.
+const RC_COLS = [
+  { id: 'pic', h: 'Picture', v: (r) => r.kind, cell: (r) => `<span class="pill">${r.kind}</span>` },
+  { id: 'd', h: 'Date', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? '—' : r.d) },
+  { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r.payee || r.name, cell: (r) => esc(r.payee || r.name) },
+  { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => (r.amt == null ? '' : money(r.amt)) },
+  { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : '<span class="pill warn">inbox</span>') },
+  { id: 'tags', h: 'Tags', v: () => '', cell: () => '' },
+  { id: 'up', h: 'Uploaded', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? 'just now' : r.d) },
+];
 SCREENS.receipts = () => {
-  const f = state.filters.rc || 'All';
+  const f = state.filters.rc || 'All', view = state.filters.rcv || 'Cards';
   const list = RECEIPTS.filter((r) => f === 'All' || (f === 'Inbox' && !r.link) || (f === 'Tax' && r.link && r.link.startsWith('Tax')));
   const reading = RECEIPTS.filter((r) => r.status === 'reading').length;
+  // The rows' filters hold in the cards too: said beside the switch, cleared by its ×.
+  const g = gridOf('receipts', RC_COLS, ['d', 'desc']);
+  const on = RC_COLS.filter((c) => gfOf(g, c.id));
+  const shown = list.filter((r) => on.every((c) => gfMatch(c, gfOf(g, c.id), r)));
   return `<div class="drop" data-act="dlg" data-v="upload">${icon('upload')}<div style="margin-top:6px"><b>Drop PDFs or photos here</b>, or click to choose.</div></div>
-  <div class="toolbar mt">${filterChips('rc', ['All', 'Inbox', 'Tax'], 'All')}${reading ? `<span class="pill info reading">${reading} reading</span>` : ''}<span class="spacer"></span><input class="in" style="max-width:280px" placeholder="Search the receipts’ text, payee, amount…" aria-label="Search receipts"></div>
-  <div class="receipts">${list.map(receiptCard).join('')}</div>`;
+  <div class="toolbar mt">${filterChips('rc', ['All', 'Inbox', 'Tax'], 'All')}${reading ? `<span class="pill info reading">${reading} reading</span>` : ''}<input class="in" style="max-width:280px" placeholder="Search the receipts’ text, payee, amount…" aria-label="Search receipts"><span class="spacer"></span>${view === 'Cards' && on.length ? `<button class="btn sm" data-act="rcClear" title="Clear the filters set in the rows">${on.length} filter${on.length === 1 ? '' : 's'} ×</button>` : ''}${filterChips('rcv', ['Cards', 'Rows'], 'Cards')}</div>
+  ${view === 'Rows' ? `<div class="mt">${dgrid({ key: 'receipts', cols: RC_COLS, rows: list, id: (r) => r.name, sort: ['d', 'desc'], auto: false, empty: 'No receipts yet' })}</div>` : `<div class="receipts mt">${shown.map(receiptCard).join('')}</div>`}`;
 };
 
 /* ---------- gifts and giving ---------- */
@@ -4591,7 +4605,7 @@ const GUIDES = {
     <h2>Loans and Property</h2><p>Mortgage interest, points (a purchase’s in the year paid, a refinance’s share of the year: a refinance’s aren’t on the 1098), PMI and escrowed property tax (Form 1098), student-loan interest (1098-E), and physical assets sold, with collectables marked for their rate. A sold home with residence periods shows its gain, the years owned and each person’s years lived in within the five before the sale; the exclusion is the preparer’s. The escrowed property tax is worked out from the loan’s schedule: compare it with the 1098 when it arrives.</p>
     <h2 id="h-issues">Issues</h2><p>Missing or doubtful data to look at before the return is prepared. An edit made anyway to a year whose federal return is filed is listed first, with how far it moved the realized gains and in which accounts. <b>Add an Amended Return</b> goes to Filings: one that amends the federal return settles the edits, and opens the year for edits until it is filed. <b>No Amendment Needed</b> settles them instead. Within 30 days either side, a stock’s loss with an option on it bought or written, or its shares bought back through an option; an option’s loss with another on the same stock opened, or the stock bought; a short sale’s loss with another short sale of the stock; or a loss sale with shares of the stock bought to close a short sale, is a possible wash sale, listed here and on Capital Gains’ Wash Sales for the preparer to decide: MoolaKata doesn’t decide it. Lots a statement’s holdings stood in for, whose day bought isn’t known, are listed too, crypto first, and options whose expiry fell in the year with no end recorded.</p>
     <blockquote>MoolaKata doesn’t compute the tax owed and isn’t tax advice.</blockquote>`,
-  receipts: `<h1>Receipts</h1><p>PDFs and photos of receipts, attached to transactions and tax items.</p><div class="shot">screenshot · receipts</div>
+  receipts: `<h1>Receipts</h1><p>PDFs and photos of receipts, attached to transactions and tax items.</p><div class="shot">screenshot · receipts</div><h2 id="h-view">Cards and Rows</h2><p><b>Cards</b> shows each receipt’s picture; <b>Rows</b> lists them on a grid, its columns sorted, moved, hidden and filtered from each column’s <b>⋮</b>. The list is the same in both: a filter set in Rows holds in Cards too, said beside the switch, where <b>×</b> clears it. This browser remembers which you chose.</p>
     <h2>Adding receipts</h2><p>PDF, JPEG, PNG, WebP or HEIC (iPhone photos), up to 25 MB each, read on this server and never sent anywhere.</p>
     <h2 id="h-inbox">Inbox</h2><p>Receipts not attached to anything yet. Attaching suggests transactions with the same amount and date.</p>
     <h2 id="h-attach-to">Attach to</h2><p>A transaction, a tax item, or a tax document. The best match has the same amount, the same day and a similar payee; nothing is attached until you upload. Attaching and detaching are saved with the receipt’s other changes, on <b>Save</b>. A receipt is seen through what it is kept with: a transaction’s by whoever can read the transaction, a gift’s through the gift plans that show the gift, a donation’s by its owner and those who see the giving plan it counts in, an item’s, a loan’s, a 529 expense’s or a statement’s by whoever can read the account, and a tax document’s file by whoever can read the tax book. Its reader sees only what it is kept with that they can see: the rest is counted, <i>Also kept with 1 thing not shared with you</i>, never named.</p>
@@ -5692,6 +5706,7 @@ document.addEventListener('click', (e) => {
   if (inMenu && t.getAttribute('aria-disabled') === 'true') return;
   // A submenu opens beside its item; a column's check shows or hides it and stays open (S12.20.4).
   if (t.dataset.act === 'gsub') { gridSub(t, t.dataset.k, t.dataset.col, t.dataset.v); return; }
+  if (t.dataset.act === 'rcClear') { const g = gridOf('receipts', RC_COLS, ['d', 'desc']); g.filters = {}; render(); return; }
   if (['gftoggle', 'gfset', 'gfval', 'gfapply', 'gfdel', 'gfsave'].includes(t.dataset.act)) { e.stopPropagation(); gfAct(t); return; }
   if (t.dataset.act === 'gshow') {
     const g = gridOf(t.dataset.k), c = t.dataset.v;

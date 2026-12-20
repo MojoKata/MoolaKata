@@ -19,7 +19,8 @@ import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { Switch } from '../kit/fields.js';
 
 export const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
-const KIND = /** @type {Record<string, string>} */ ({
+/** A receipt's file kind, as its card names it. */
+export const KIND = /** @type {Record<string, string>} */ ({
   'application/pdf': 'PDF',
   'image/jpeg': 'JPG',
   'image/png': 'PNG',

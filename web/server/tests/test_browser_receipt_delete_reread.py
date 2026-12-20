@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("receipt_delete_rerea
 
 def test_yes_deletes_the_receipt_read_again_while_delete_asked(browser, household, uploaded):  # noqa: F811
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.locator("#f-receipt-files").set_input_files(
         {"name": "reread.png", "mimeType": "image/png", "buffer": png((10, 200, 30))}
     )

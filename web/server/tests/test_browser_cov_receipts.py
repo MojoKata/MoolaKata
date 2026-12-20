@@ -45,7 +45,7 @@ def uploaded(household):
 
 def test_one_file_chosen_is_uploaded_and_opens_its_receipt(browser, household, uploaded):
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.locator("#f-receipt-files").set_input_files(
         {"name": "lunch.png", "mimeType": "image/png", "buffer": png((10, 200, 30))}
     )
@@ -63,7 +63,7 @@ def test_files_dropped_are_uploaded_together(browser, household, uploaded):
     """S9.1: two files dropped upload together and open nothing; the drop zone shows a file
     over it, and not once it leaves."""
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     zone = page.locator("label.drop")
     # Two pictures of their own: a file uploaded again is the receipt already kept.
     data = [base64.b64encode(png(c)).decode() for c in ((40, 40, 200), (200, 40, 40))]
@@ -95,15 +95,15 @@ def test_files_dropped_are_uploaded_together(browser, household, uploaded):
 
 def test_a_drop_of_nothing_uploads_nothing(browser, household):
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
-    shown = page.locator(".receipts .receipt").count()
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
+    shown = page.locator(".gallery .receipt").count()
     page.locator("label.drop").dispatch_event("drop")  # no files with it at all
     empty = page.evaluate_handle("() => new DataTransfer()")
     page.locator("label.drop").dispatch_event("drop", {"dataTransfer": empty})
     page.locator("label.drop:not(.over)").wait_for()
     toasts = page.locator(SAVED_TOAST)
     assert toasts.count() == 0, toasts.all_inner_texts()
-    assert page.locator(".receipts .receipt").count() == shown
+    assert page.locator(".gallery .receipt").count() == shown
     assert problems == []
     page.close()
 
@@ -112,7 +112,7 @@ def test_the_inbox_and_a_search_say_what_they_found(browser, household):
     """S12.19.2: a search that matches nothing says so, in the inbox too, where a receipt
     attached to nothing still waits; the receipt read off its file is found by its payee."""
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.get_by_role("group", name="Show").get_by_role("button", name="Inbox").click()
     page.get_by_role("button", name="Receipt Blue Bottle").wait_for()
     search = page.get_by_label("Search receipts")
@@ -157,7 +157,7 @@ def test_the_receipts_being_read_are_counted(browser, household):
     page.locator(".side").get_by_role("link", name="Receipts").click()
     wait(page, ".toolbar .pill.info", problems)
     assert page.locator(".toolbar .pill.info").inner_text() == "1 being read"
-    assert page.locator(".receipts .receipt .pill.info", has_text="Reading…").count() == 1
+    assert page.locator(".gallery .receipt .pill.info", has_text="Reading…").count() == 1
     assert problems == []
     page.close()
 

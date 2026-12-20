@@ -15,7 +15,7 @@ import {
   TermsCard,
 } from '../components/loan.js';
 import { Payoff } from '../components/payoff.js';
-import { ACCEPT, ReceiptCard, ReceiptDialog, uploadAll } from '../components/receipt.js';
+import { ACCEPT, ReceiptDialog, uploadAll } from '../components/receipt.js';
 import { Closed, Open } from './positions.js';
 import { OptionTrade } from '../components/optiontrade.js';
 import { Items, ItemsSummary } from '../components/items.js';
@@ -46,6 +46,7 @@ import { useDialogGuide } from '../components/help.js';
 import { errAt, Field, FormError, SwitchRow, TypedInput } from '../kit/fields.js';
 import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
+import { ReceiptsList } from '../components/receipts-list.js';
 import { HoldingsGrid } from '../components/holdings-grid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { toast } from '../kit/toast.js';
@@ -159,17 +160,17 @@ function AccountPositions({ a }) {
 /** The receipts kept with the account (its statements), its transactions or what it holds
  * (S12.2.2), with upload as on the Receipts screen. @param {{ a: any }} p */
 function AccountReceipts({ a }) {
-  const res = useList('/receipts', { account: a.id }, ['receipt']);
-  const rows = /** @type {any[]} */ (res.data);
+  const [fresh, setFresh] = useState(0);
   const send = async (/** @type {FileList} */ files) => {
     const made = await uploadAll(files);
-    res.reload();
+    setFresh((n) => n + 1);
     if (made.length === 1) {
       openDialog(ReceiptDialog, { id: made[0].id, account: { id: a.id, name: a.name } }).then(
-        res.reload,
+        () => setFresh((n) => n + 1),
       );
     }
   };
+  const params = useMemo(() => ({ account: a.id }), [a.id]);
   return html`
     <label class="drop" for="f-receipt-files"><${Icon} name="upload" />
       <div style=${{ marginTop: '6px' }}><b>Drop PDFs or photos here</b>, or click to choose.</div>
@@ -178,18 +179,11 @@ function AccountReceipts({ a }) {
           send(e.currentTarget.files);
           e.currentTarget.value = '';
         }} /></label>
-    ${res.error
-      ? html`<${Failed} error=${res.error} />`
-      : !rows
-      ? html`<${Loading} lines=${4} />`
-      : !rows.length
-      ? html`<${Empty}>No receipts yet</${Empty}>`
-      : html`<div class="receipts mt">${
-        rows.map((r) =>
-          html`<${ReceiptCard} r=${r} onOpen=${() =>
-            openDialog(ReceiptDialog, { id: r.id }).then(res.reload)} />`
-        )
-      }</div>`}
+    <${ReceiptsList} params=${params} name="account-receipts" label=${`Receipts of ${a.name}`}
+      fresh=${fresh}
+      onOpen=${(/** @type {any} */ r, /** @type {() => void} */ reload) =>
+        openDialog(ReceiptDialog, { id: r.id }).then(reload)}
+      empty="No receipts yet" />
   `;
 }
 

@@ -106,11 +106,11 @@ def test_receipts_lists_those_kept_with_the_account_or_its_transactions(browser,
     made(attach(h.c, on_txn["id"], txn["id"]))
     made(attach(h.c, statement["id"], acct, kind="account"))
     made(attach(h.c, other["id"], away["id"]))
-    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/receipts", ".receipts")
-    cards = page.locator(".receipts .receipt").all_inner_texts()
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/receipts", ".gallery")
+    cards = page.locator(".gallery .receipt").all_inner_texts()
     assert len(cards) == 2
     assert any("tabs-txn" in c for c in cards) and any("tabs-statement" in c for c in cards)
-    page.locator(".receipts .receipt", has_text="tabs-statement").click()
+    page.locator(".gallery .receipt", has_text="tabs-statement").click()
     wait(page, ".dialog", problems)
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
@@ -146,7 +146,7 @@ def test_a_receipt_uploaded_on_the_tab_is_attached_to_the_account_in_one_click(b
     page.locator(".dialog footer").get_by_role("button", name="Save", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
     assert links(h, "tabs-up.png") == [{"kind": "account", "itemId": acct}]
-    wait(page, '.receipts .receipt:has-text("tabs-up")', problems)
+    wait(page, '.gallery .receipt:has-text("tabs-up")', problems)
     assert problems == []
     page.close()
 

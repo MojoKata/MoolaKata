@@ -40562,7 +40562,7 @@
     },
     "/ui/api/receipts": {
       "get": {
-        "description": "Newest first. *inbox*: the caller's receipts attached to nothing yet. The search looks\nin what was read from each receipt (S9.8.5) as well as its fields. With `account`, those\nkept with that account, its transactions or what it holds, as the caller sees them (its\npage's Receipts tab, S12.2.2).",
+        "description": "Newest first, a block at a time (S13.8.5): the gallery's and the grid's one result.",
         "operationId": "list_receipts_ui_api_receipts_get",
         "parameters": [
           {
@@ -40605,6 +40605,25 @@
                 }
               ],
               "title": "Account"
+            }
+          },
+          {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
             }
           },
           {
@@ -40716,6 +40735,107 @@
           }
         },
         "summary": "Upload",
+        "tags": [
+          "receipts"
+        ]
+      }
+    },
+    "/ui/api/receipts/newer": {
+      "get": {
+        "description": "Whether receipts the list would show arrived after its result was first read.",
+        "operationId": "newer_receipts_ui_api_receipts_newer_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursorToken",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Cursortoken",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          },
+          {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutOfDate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Newer Receipts",
         "tags": [
           "receipts"
         ]

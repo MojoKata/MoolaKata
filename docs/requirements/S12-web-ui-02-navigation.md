@@ -107,7 +107,15 @@
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then
        the panels of S8, with *Filings* and *Documents* (received and filed, S8.14–S8.17);
-   11. **Receipts**: the inbox and every receipt, with a grid or list view and upload;
+   11. **Receipts**: the inbox and every receipt, with upload, searched, as **Cards** (a
+       gallery, each receipt's picture with its payee, date, amount and what it is attached to)
+       or as **Rows** (the data grid, S12.20: Picture, Date, Payee, Amount, Attached To, Tags
+       and Uploaded), the switch beside the search and kept in the browser. Both are one list
+       read a block at a time (S13.8.5): the gallery wraps the cards into rows as the width
+       holds and draws only those in view, its scrollbar covering every receipt. The rows filter
+       by their columns on the server (S12.20.17), and those filters hold in the gallery too,
+       which says how many beside the switch and clears them. An account's Receipts tab is the
+       same, of that account's;
    12. **Watchlist** *(small)*: instruments the user follows without holding them, theirs
        alone (S12.10.3.4). **Symbol** and **Add** put one at the end of the list, with
        **Coin** for a coin's ticker (S2.1); a symbol on the list already, or one with no price

@@ -28,7 +28,7 @@ def test_a_reading_that_lands_while_a_change_is_open_shows_and_save_goes_in(
     uploaded,  # noqa: F811
 ):
     h = household
-    page, problems = signed_in(browser, h, "/ui/receipts", ".receipts .receipt")
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.locator("#f-receipt-files").set_input_files(
         {"name": "open.png", "mimeType": "image/png", "buffer": png((30, 60, 200))}
     )
