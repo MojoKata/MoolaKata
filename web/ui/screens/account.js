@@ -48,6 +48,7 @@ import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { ReceiptsList } from '../components/receipts-list.js';
 import { HoldingsGrid } from '../components/holdings-grid.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 import { ReloadTool } from '../kit/grid/reload.js';
 import { toast } from '../kit/toast.js';
 import { RANGES, TimeChart } from '../charts/chart.js';
@@ -328,6 +329,85 @@ function Transactions({ a, all }) {
   `;
 }
 
+/** Where a reported balance came from (S1.11.2), in words. */
+const CHECK_FROM = /** @type {Record<string, string>} */ ({
+  ofx: 'OFX file',
+  'running-balance': 'CSV balance column',
+  statement: 'Statement',
+  typed: 'Typed',
+});
+const checkFrom = (/** @type {any} */ k) => CHECK_FROM[k.source] || k.source;
+const checkKey = (/** @type {any} */ k) => `${k.date}|${k.source}|${k.ref ?? ''}|${k.reported}`;
+
+/**
+ * The balances the institution reported against MoolaKata's (S1.11.2, S1.11.3), on the grid (S12.20,
+ * #932): each one's day, where it came from, both balances, and whether they match.
+ */
+const CHECK_COLUMNS = [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ k) => k.date,
+    filter: { kind: 'date', value: (/** @type {any} */ k) => k.date },
+    cell: (/** @type {any} */ k) => date(k.date),
+  },
+  {
+    id: 'from',
+    header: 'From',
+    width: 180,
+    grow: true,
+    sortable: true,
+    value: checkFrom,
+    filter: {
+      kind: 'choice',
+      value: checkFrom,
+      choices: () => Object.values(CHECK_FROM).map((x) => ({ value: x, label: x })),
+    },
+    cell: (/** @type {any} */ k) => html`<span class="small dim">${checkFrom(k)}</span>`,
+  },
+  {
+    id: 'reported',
+    header: 'Institution',
+    width: 140,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ k) => asNumber(k.reported),
+    filter: { kind: 'amount', value: (/** @type {any} */ k) => k.reported },
+    cell: (/** @type {any} */ k) => html`<${Amt} v=${k.reported} />`,
+  },
+  {
+    id: 'computed',
+    header: 'MoolaKata',
+    width: 140,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ k) => asNumber(k.computed),
+    filter: { kind: 'amount', value: (/** @type {any} */ k) => k.computed },
+    cell: (/** @type {any} */ k) => html`<${Amt} v=${k.computed} />`,
+  },
+  {
+    id: 'check',
+    header: 'Check',
+    width: 180,
+    sortable: true,
+    value: (/** @type {any} */ k) => asNumber(k.difference),
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ k) => (k.ok ? 'matches' : 'difference'),
+      choices: () => [
+        { value: 'matches', label: 'Matches' },
+        { value: 'difference', label: 'Difference' },
+      ],
+    },
+    cell: (/** @type {any} */ k) =>
+      k.ok
+        ? html`<span class="pill ok"><${Icon} name="check" /> matches</span>`
+        : html`<span class="pill warn"><${Amt} v=${k.difference} signed /> difference</span>`,
+  },
+];
+
 /** @param {{ a: any, all: any[], reload: () => void }} p */
 function Reconcile({ a, all, reload }) {
   const res = useApi(`/accounts/${a.id}/reconcile`, {}, ['import']);
@@ -431,46 +511,9 @@ function Reconcile({ a, all, reload }) {
           x && again()
         )}>Tick Off against a Statement</${Action}>
     </h3>
-      ${v.checks.length
-        ? html`
-          <div class="table-wrap">
-            <table class="t">
-              <caption class="sr-only">Balances the institution reported, and MoolaKata's</caption>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>From</th>
-                  <th class="num">Institution</th>
-                  <th class="num">MoolaKata</th>
-                  <th>Check</th>
-                </tr>
-              </thead>
-              <tbody>${v.checks.slice(-12).reverse().map((/** @type {any} */ k) =>
-                html`
-                  <tr>
-                    <td>${date(k.date)}</td>
-                    <td class="small dim">${{
-                      ofx: 'OFX file',
-                      'running-balance': 'CSV balance column',
-                      statement: 'Statement',
-                      typed: 'Typed',
-                    }[/** @type {'ofx'} */ (k.source)] || k.source}</td>
-                    <td class="num">
-                      <${Amt} v=${k.reported} />
-                    </td>
-                    <td class="num">
-                      <${Amt} v=${k.computed} />
-                    </td>
-                    <td>${k.ok
-                      ? html`<span class="pill ok"><${Icon} name="check" /> matches</span>`
-                      : html`<span class="pill warn"><${Amt} v=${k.difference} signed /> difference</span>`}</td>
-                  </tr>
-                `
-              )}</tbody>
-            </table>
-          </div>
-        `
-        : html`<${Empty}>No balance from the institution yet</${Empty}>`}
+      <${ListGrid} label="Balances the institution reported, and MoolaKata's" name="balance-checks"
+        rows=${v.checks.slice(-12).reverse()} rowKey=${checkKey} columns=${CHECK_COLUMNS}
+        sort=${[{ id: 'date', desc: true }]} empty="No balance from the institution yet" />
       ${v.openingStandIn
         ? html`
           <div class="mt">
