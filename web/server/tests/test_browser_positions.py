@@ -6,8 +6,21 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import Household, choose, grid_named, grid_rows, made, months_back, signed_in, wait
+from browser import (
+    Household,
+    changed_cell,
+    choose,
+    column_of,
+    grid_cell,
+    grid_named,
+    grid_rows,
+    made,
+    months_back,
+    signed_in,
+    wait,
+)
 from edits import create, make, option_trade, saved
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import idle
 
@@ -709,18 +722,21 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     wait(page, "#f-adjust-underlying", problems)
     choose(page, "#f-adjust-underlying", label="ZAJ")
     wait(page, '.dialog:has-text("Options on ZAJ after a corporate action")', problems)
-    contract = page.locator(".dialog tbody tr", has_text="ZAJ ")
+    adjust = grid_named(page.locator(".dialog"), "Contracts adjusted")
+    contract = grid_rows(adjust).filter(has_text="ZAJ ")
     assert "Short 1 in Adjusted desk" in contract.inner_text()
-    assert contract.get_by_label("New root").input_value() == "ZAJ1"
-    contract.get_by_label("Deliverable").fill("150 ZAJ + 20 zak")
-    contract.get_by_label("Cash").fill("12.50")
-    contract.get_by_label("Strike").fill("25.00")
-    contract.get_by_label("New root").fill("Z-?")
+    assert grid_cell(contract, column_of(adjust, "New Root")).inner_text() == "ZAJ1"
+    changed_cell(adjust, contract, "Deliverable", "150 ZAJ + 20 zak")
+    changed_cell(adjust, contract, "Cash", "12.50")
+    changed_cell(adjust, contract, "Strike", "25.00")
+    changed_cell(adjust, contract, "New Root", "Z-?")
     page.get_by_role("button", name="Adjust 1 contract").click()
-    wait(page, '.dialog tbody .err:has-text("The new root, such as XYZ1.")', problems)
+    # The refusal marks its cell, its reason the cell's tooltip (S12.20.13).
+    root = grid_cell(contract, column_of(adjust, "New Root"))
+    expect(root).to_have_attribute("data-tip", "The new root, such as XYZ1.")
     assert [p for p in problems if "/options/adjust" not in p] == [] and len(problems) == 1
     problems.clear()
-    contract.get_by_label("New root").fill("ZAJ1")
+    changed_cell(adjust, contract, "New Root", "ZAJ1")
     page.get_by_role("button", name="Adjust 1 contract").click()
     wait(page, ".dialog", problems, state="detached")
     toast(page, "1 contract adjusted", problems)

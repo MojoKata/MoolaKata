@@ -3685,8 +3685,15 @@ DIALOGS.brokerageStatement = () => ({ title: 'Check the Statement', wide: true, 
   <h4 style="margin:12px 0 8px">Cash Activity</h4><div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
   ${[['2026-09-24', 'Dividend · SCHD', 87.42, 'already present'], ['2026-09-15', 'Deposit · from Joint Household', 1500, 'already present'], ['2026-09-30', 'Interest · bank sweep', 6.18, 'already present'], ['2026-09-12', 'Bought 10 AAPL @ 238.91', -2389.1, 'trade']].map((r) => `<tr><td class="dim">${r[0]}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td><td>${r[3] === 'trade' ? `${statePill('not read', 'A statement’s trades aren’t read: enter each as a trade.', 'warn')} <a data-act="dlg" data-v="trade">enter it as a trade</a>` : statePill('duplicate', 'It is in the account already (its OFX brought it): counted, and never added again.')}</td></tr>`).join('')}</tbody></table></div>`, ok: 'Save the Anchor and Check' });
 DIALOGS.optionAdjust = () => ({ title: 'Options on XYZ after Its 3-for-2 Split', wide: true, note: '<a data-act="toast" data-v="Opens the OCC’s information memo search (mock)">Find the OCC’s Memo for XYZ</a>', body: `<div class="row">${field('Underlying', sel(['XYZ', 'AAPL', 'SPY'], 'XYZ'))}${field('Effective', inp('2026-10-05', '', 'date'))}</div>
-  <div class="table-wrap"><table class="t"><thead><tr><th>Contract</th><th>New Root</th><th class="num">Strike</th><th>Deliverable</th><th class="num">Cash</th></tr></thead><tbody>
-  ${[['Short 2 XYZ 15 Jan 27 60 C', 'XYZ1', '60.00', '150 XYZ', '0.00'], ['Long 1 XYZ 18 Dec 26 45 P', 'XYZ1', '45.00', '150 XYZ', '0.00']].map((r) => `<tr><td><b>${r[0]}</b></td><td><input class="in" value="${r[1]}" aria-label="New root" style="max-width:90px"></td><td class="num"><input class="in" value="${r[2]}" aria-label="Strike" style="max-width:90px;text-align:right"></td><td><input class="in" value="${r[3]}" aria-label="Deliverable" style="max-width:160px"></td><td class="num"><input class="in" value="${r[4]}" aria-label="Cash" style="max-width:90px;text-align:right"></td></tr>`).join('')}</tbody></table></div>`, ok: 'Adjust 2 Contracts' });
+  ${dgrid({ key: 'option-adjust', auto: true, rows: [['Short 2 XYZ 15 Jan 27 60 C', 'XYZ1', '60.00', '150 XYZ', '0.00'], ['Long 1 XYZ 18 Dec 26 45 P', 'XYZ1', '45.00', '150 XYZ', '0.00']], id: (r) => r[0], name: (r) => r[0], cols: [
+    // Each contract's adjustment (S3.10.2), on the grid (S12.20): its figures at rest, each
+    // changed in its cell, its field drawn only then (S12.20.13).
+    { id: 'contract', h: 'Contract', grow: true, w: 220, kind: 'text', v: (r) => r[0], cell: (r) => `<b>${r[0]}</b>` },
+    { id: 'root', h: 'New Root', cell: (r) => r[1] },
+    { id: 'strike', h: 'Strike', num: true, cell: (r) => r[2] },
+    { id: 'deliver', h: 'Deliverable', cell: (r) => r[3] },
+    { id: 'cash', h: 'Cash', num: true, cell: (r) => r[4] },
+  ] })}`, ok: 'Adjust 2 Contracts' });
 DIALOGS.statementKeep = () => ({ title: 'Keep a Statement', body: `<div class="drop">${icon('upload')}<div><b>IMG_2318.heic</b> · 2.1 MB · photo of a Schwab brokerage statement</div></div>
     <div class="row mt">${field('Into account', sel(['Schwab · Individual Brokerage', 'Fidelity · Individual Brokerage'], 'Schwab · Individual Brokerage'))}</div>
   <div class="row">${field('Period from', inp('2026-09-01', '', 'date'))}${field('Period to', inp('2026-09-30', '', 'date'))}</div>`, ok: 'Keep It' });

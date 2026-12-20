@@ -879,13 +879,15 @@ def grid_named(where, label: str):
     return where.get_by_role("grid", name=label, exact=True)
 
 
+def _header_words(grid) -> list[str]:
+    """Each column header's words, without its menu's ⋮; "" for one with none."""
+    heads = grid.get_by_role("columnheader").all_inner_texts()
+    return [" ".join(h.replace("⋮", "").split()) for h in heads]
+
+
 def grid_headers(grid) -> list[str]:
-    """A grid's column headers' words, without their menus' ⋮, those with none left out."""
-    words = [
-        " ".join(h.replace("⋮", "").split())
-        for h in grid.get_by_role("columnheader").all_inner_texts()
-    ]
-    return [w for w in words if w]
+    """A grid's column headers' words, those with none left out."""
+    return [w for w in _header_words(grid) if w]
 
 
 def grid_rows(where):
@@ -958,3 +960,19 @@ def scrolled_to(page, grid: str, text: str):
     view (S12.20.16), so one further down the page isn't there until scrolled to."""
     page.locator(grid).evaluate(_SCROLL_TO, text)
     return page.locator(f"{grid} {GRID_ROWS}", has_text=text)
+
+
+def column_of(grid, header: str) -> int:
+    """A column's place among a grid's cells, by its header's words (the tick box's and a
+    tool's columns, which have none, counted)."""
+    return _header_words(grid).index(header)
+
+
+def changed_cell(grid, row, header: str, text: str) -> None:
+    """A row's cell changed in place (S12.20.13): double-clicked, its field typed into, kept
+    with Enter."""
+    cell = grid_cell(row, column_of(grid, header))
+    cell.dblclick()
+    field = cell.locator("input, textarea").first
+    field.fill(text)
+    field.press("Enter")

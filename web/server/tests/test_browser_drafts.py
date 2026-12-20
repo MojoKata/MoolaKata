@@ -14,11 +14,12 @@ from browser import (
     GRID_ROWS,
     SAVED_TOAST,
     Household,
+    changed_cell,
     choices,
     choose,
+    column_of,
     expect_choice,
     grid_cell,
-    grid_headers,
     grid_named,
     grid_rows,
     made,
@@ -446,20 +447,23 @@ def besides(problems: list, expected: str) -> list:
 PLAN_ROWS = f'.dialog [role=grid][aria-label="The plan\'s lines"] {GRID_ROWS}'
 
 
-def plan_cell(page, header: str, n: int = 0, has_text: str | None = None):
-    """A plan line's cell under `header`: the nth line, or the one naming `has_text`."""
-    grid = page.locator('.dialog [role=grid][aria-label="The plan\'s lines"]')
+PLAN = '.dialog [role=grid][aria-label="The plan\'s lines"]'
+
+
+def plan_row(page, n: int = 0, has_text: str | None = None):
+    """A plan line: the nth, or the one naming `has_text`."""
     rows = page.locator(PLAN_ROWS)
-    row = rows.filter(has_text=has_text) if has_text else rows.nth(n)
-    return grid_cell(row, grid_headers(grid).index(header))
+    return rows.filter(has_text=has_text) if has_text else rows.nth(n)
+
+
+def plan_cell(page, header: str, n: int = 0, has_text: str | None = None):
+    """A plan line's cell under `header`."""
+    return grid_cell(plan_row(page, n, has_text), column_of(page.locator(PLAN), header))
 
 
 def typed_in(page, header: str, text: str, n: int = 0, has_text: str | None = None) -> None:
-    """A plan line's cell changed in place (S12.20.13): its field typed into, kept with Enter."""
-    plan_cell(page, header, n, has_text).dblclick()
-    field = page.locator(f'.dialog [role=grid] input[aria-label="{header}"]')
-    field.fill(text)
-    field.press("Enter")
+    """A plan line's cell changed in place (S12.20.13)."""
+    changed_cell(page.locator(PLAN), plan_row(page, n, has_text), header, text)
 
 
 def amount_shown(page, n: int = 0) -> str:
@@ -1983,11 +1987,9 @@ def lot_row(page, bought: str):
 
 
 def take_from(page, bought: str, quantity: str) -> None:
-    """Take typed into a lot's cell, changed in place and kept with Enter (S12.20.13)."""
-    grid_cell(lot_row(page, bought), 4).dblclick()
-    field = page.locator(f'[aria-label="Take from the lot bought {bought}"]')
-    field.fill(quantity)
-    field.press("Enter")
+    """Take typed into a lot's cell, changed in place (S12.20.13)."""
+    lots = grid_named(page.locator(".dialog"), "Lots")
+    changed_cell(lots, lot_row(page, bought), "Take", quantity)
 
 
 def test_a_sale_picks_its_lots_in_the_dialog(browser, household):

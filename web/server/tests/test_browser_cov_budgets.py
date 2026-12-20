@@ -9,9 +9,9 @@ import re
 import pytest
 from browser import (
     SAVED_TOAST,
+    changed_cell,
     choices,
     choose,
-    grid_cell,
     grid_named,
     grid_rows,
     made,
@@ -292,14 +292,11 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
     wait(page, f'{SAVED_TOAST}:has-text("Budget made")', problems)
     # The plan from the last three months: a line left out, one changed.
     # On the grid: a line left out is unticked; an amount is changed in its cell.
-    lines = grid_rows(grid_named(page.locator(DIALOG), "Lines from your spending"))
+    estimate = grid_named(page.locator(DIALOG), "Lines from your spending")
+    lines = grid_rows(estimate)
     expect(lines.first).to_be_visible()
     lines.filter(has_text="Entertainment").locator(".grid-tick").click()
-    groceries = lines.filter(has_text="Food › Groceries")
-    grid_cell(groceries, 2).dblclick()  # after the tick box and the category
-    amount = page.locator(f'{DIALOG} input[aria-label="Food › Groceries: amount"]')
-    amount.fill("90")
-    amount.press("Enter")
+    changed_cell(estimate, lines.filter(has_text="Food › Groceries"), "Amount", "90")
     mark_page(page)
     page.click(f"{DIALOG} footer button.primary")
     cov_id = cov["budget"]["id"]

@@ -8,7 +8,16 @@ contract whose deliverable is a symbol alone and whose cash is left blank."""
 import json
 
 import pytest
-from browser import SAVED_TOAST, pass_on, press_in_dialog, signed_in, wait
+from browser import (
+    SAVED_TOAST,
+    changed_cell,
+    grid_named,
+    grid_rows,
+    pass_on,
+    press_in_dialog,
+    signed_in,
+    wait,
+)
 from edits import create, saved
 from test_browser_positions import (
     FOOT,
@@ -206,8 +215,10 @@ def test_the_adjustment_dialog_with_none_or_one_contract(browser, household):
     page.route("**/ui/api/options/adjust", adjusted)
     page.click('main button:has-text("An Underlying Was")')
     wait(page, '.dialog footer button.primary:has-text("Adjust 1 Contract")', problems)
-    page.fill('.dialog input[aria-label="Deliverable"]', "ZADW")
-    page.fill('.dialog input[aria-label="Cash"]', "")
+    adjust = grid_named(page.locator(".dialog"), "Contracts adjusted")
+    contract = grid_rows(adjust).first
+    changed_cell(adjust, contract, "Deliverable", "ZADW")
+    changed_cell(adjust, contract, "Cash", "")
     page.click(".dialog footer button.primary")
     wait(page, '.toast:has-text("1 contract adjusted")', problems)
     [c] = sent[0]["contracts"]
