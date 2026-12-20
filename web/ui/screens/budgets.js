@@ -870,7 +870,7 @@ function Compare({ b, budgets, month }) {
               <div>
                 <div class="k">${name}: To Budget</div>
                 <div class="v">${x == null
-                  ? html`<span class="small dim">a tracking budget has none</span>`
+                  ? html`<span class="dim" data-tip="A tracking budget has none">none</span>`
                   : html`<${Amt} v=${x} signed />`}</div>
               </div>
             `

@@ -1026,7 +1026,7 @@ def test_a_loans_statement_line_before_the_start_shows_it_will_be_left_out(
         files=[{"name": "mortgage.pdf", "mimeType": "application/pdf", "buffer": pdf}],
     )
     page.click(".dialog footer button.primary")
-    rows = ".dialog table.t tbody tr"
+    rows = f'.dialog [role=grid][aria-label="The statement\'s lines"] {GRID_ROWS}'
     wait(page, f"{rows} .pill.warn", problems)
     pill = page.locator(f"{rows} .pill.warn")
     assert pill.count() == 1 and pill.inner_text() == "Before start"
@@ -1034,7 +1034,7 @@ def test_a_loans_statement_line_before_the_start_shows_it_will_be_left_out(
         "The loan starts Jan 1, 2026: this line is left out and kept with the import until "
         "the start is moved or it is left out."
     )
-    page.locator(rows).first.locator("input[type=checkbox]").click()
+    page.locator(rows).first.locator(".grid-tick").click()
     wait(page, f"{rows} .pill.warn", problems, state="detached")
     assert problems == []
     page.close()

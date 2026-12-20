@@ -83,11 +83,11 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
         dollars(ta[0]), dollars(ta[1]), dollars(ta[2], signed=True),
         dollars(tb[0]), dollars(tb[1]), dollars(tb[2], signed=True),
     ]  # fmt: skip
-    # To Budget: a tracking budget has none; the envelope budget's is shown.
+    # To Budget: a tracking budget has none (its tooltip says why); the envelope budget's is shown.
     assert v["toBudget"] is None and v["otherToBudget"] is not None
     to_budget = [" ".join(t.split()) for t in page.locator(TO_BUDGET).all_inner_texts()]
     assert to_budget == [
-        f"{h.budget['name']}: To Budget a tracking budget has none",
+        f"{h.budget['name']}: To Budget none",
         f"{h.envelope['name']}: To Budget {dollars(Decimal(v['otherToBudget']), signed=True)}",
     ]
     tip = page.locator(f"{TABLE} .pill:has-text('differs')").first.get_attribute("data-tip")
@@ -113,7 +113,7 @@ def test_a_line_both_budgets_plan_alike_is_not_marked(browser, household):
     expect(page.locator(f"{TABLE} [role=columnheader]").nth(4)).to_contain_text("Household")
     texts = " ".join((page.locator(TABLE).inner_text() + page.locator(".kv").inner_text()).split())
     assert "differs" not in texts, texts
-    assert texts.count("a tracking budget has none") == 2
+    assert page.locator('.kv [data-tip="A tracking budget has none"]').count() == 2
     assert problems == []
     page.close()
 
