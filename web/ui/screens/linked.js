@@ -2,7 +2,7 @@
 // never mixed with this household's. The same frame, read only: its avatar and name, a colour
 // you choose for it, a header strip with its sync and lock, and only the kinds it shares with
 // you. While its copy is locked, only its name and the request for its access key show.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -26,6 +26,8 @@ import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { PageBody, PageHead } from '../components/frame.js';
+import { Grid } from '../kit/grid/grid.js';
+import { heldRows } from '../kit/grid/source.js';
 
 const HUES = /** @type {Record<string, string>} */ ({
   teal: '#4fc6d6',
@@ -528,41 +530,60 @@ function Txns({ aid }) {
   return html`<${TxList} items=${v.items} />`;
 }
 
+/** The words a linked transaction's text filter matches: its payee, or its kind. @param {any} t */
+const payeeOf = (t) => t.payee || t.kind;
+
+/** A linked account's transactions: the whole history its source sent, on the grid (#932). */
+const TX_COLUMNS = [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ t) => t.date,
+    filter: { kind: 'date', value: (/** @type {any} */ t) => t.date },
+    cell: (/** @type {any} */ t) => html`<span class="small dim">${date(t.date)}</span>`,
+  },
+  {
+    id: 'payee',
+    header: 'Payee',
+    width: 260,
+    grow: true,
+    sortable: true,
+    value: payeeOf,
+    filter: { kind: 'text', value: payeeOf },
+    cell: (/** @type {any} */ t) =>
+      html`<div>${payeeOf(t)}</div>${t.memo ? html`<div class="small dim">${t.memo}</div>` : null}`,
+  },
+  {
+    id: 'category',
+    header: 'Category',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ t) => t.categoryLabel || '',
+    filter: { kind: 'text', value: (/** @type {any} */ t) => t.categoryLabel || null },
+    cell: (/** @type {any} */ t) => html`<span class="small dim">${t.categoryLabel || ''}</span>`,
+  },
+  {
+    id: 'amount',
+    header: 'Amount',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ t) => dec(t.amount).toNumber(),
+    filter: { kind: 'amount', value: (/** @type {any} */ t) => t.amount },
+    cell: (/** @type {any} */ t) => html`<${Amt} v=${t.amount} signed />`,
+  },
+];
+
 /** @param {{ items: any[] }} p */
 function TxList({ items }) {
+  const source = useMemo(() => heldRows(items), [items]);
   if (!items.length) return html`<${Empty}>No transactions</${Empty}>`;
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table
-          class="t">
-          <caption class="sr-only">Transactions</caption>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Payee</th>
-              <th>Category</th>
-              <th class="num">Amount</th>
-            </tr>
-          </thead>
-          <tbody>${items.map((t) =>
-            html`
-              <tr>
-                <td class="small dim">${date(t.date)}</td>
-                <td>${t.payee || t.kind}${t.memo
-                  ? html`<div class="small dim">${t.memo}</div>`
-                  : null}</td>
-                <td class="small dim">${t.categoryLabel || ''}</td>
-                <td class="num">
-                  <${Amt}
-                    v=${t.amount} signed />
-                </td>
-              </tr>
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${Grid} label="Transactions" columns=${TX_COLUMNS} source=${source} height="flow"
+      rowKey=${(/** @type {any} */ t) => t.id} name="linked-transactions" readonly=${true}
+      start=${{ sort: [{ id: 'date', desc: true }] }} empty="No transactions match" />
   `;
 }
 
