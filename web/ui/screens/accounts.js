@@ -18,6 +18,7 @@ import { NewAccount } from './new-account.js';
 import { ImportDialog } from './import.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Action } from '../kit/state.js';
+import { asNumber, ListGrid } from '../components/listgrid.js';
 
 const FILTERS = /** @type {[string, string][]} */ ([
   ['all', 'All'],
@@ -55,6 +56,89 @@ export function ShareMarks({ a }) {
     <${Icon} name=${a.access.writable ? 'pencil' : 'eye'} /></span>`;
 }
 
+/** An account's type, institution and mask, as its row says them. @param {any} a */
+const about = (a) =>
+  [a.institution, a.typeLabel, a.mask ? '··' + a.mask : null].filter(Boolean).join(' · ') +
+  (a.closedOn ? ' · closed' : '');
+
+/**
+ * A group's accounts on the grid (S12.20, #932): each one's name and kind, its sharing marks
+ * (S10.6), when it was last updated with what needs a look, its balance and change; Share at
+ * its end.
+ * @param {(a: any) => void} share
+ */
+const columns = (share) => [
+  {
+    id: 'account',
+    header: 'Account',
+    width: 320,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ a) => a.name,
+    filter: { kind: 'text', value: (/** @type {any} */ a) => `${a.name} ${about(a)}` },
+    cell: (/** @type {any} */ a) =>
+      html`<a href=${`/ui/accounts/${a.id}`} class="acct-row" style=${{ color: 'inherit' }}><${Tile}
+        group=${a.group} icon=${BY_TYPE[a.type]?.icon} /><div><div class="name">${a.name}</div>
+        <div class="sub">${about(a)}</div></div></a>`,
+  },
+  {
+    id: 'sharing',
+    header: 'Sharing',
+    width: 110,
+    cell: (/** @type {any} */ a) => html`<${ShareMarks} a=${a} />`,
+  },
+  {
+    id: 'updated',
+    header: 'Updated',
+    width: 220,
+    sortable: true,
+    value: (/** @type {any} */ a) => a.lastUpdated || '',
+    cell: (/** @type {any} */ a) =>
+      html`<span class="small dim"><${Icon} name="sync" /> ${ago(a.lastUpdated)}${
+        a.mismatch
+          ? html`${' '}<a class="pill warn" href=${`/ui/accounts/${a.id}${
+            a.reconcilable ? '/reconcile' : ''
+          }`}>mismatch</a>`
+          : a.needsAnchor
+          ? html`${' '}<a class="pill" href=${`/ui/accounts/${a.id}/reconcile`}>balance needed</a>`
+          : null
+      }</span>`,
+  },
+  {
+    id: 'balance',
+    header: 'Balance',
+    width: 150,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ a) => asNumber(a.balance),
+    filter: { kind: 'amount', value: (/** @type {any} */ a) => a.balance },
+    cell: (/** @type {any} */ a) =>
+      html`<b><${Amt} v=${a.balance} /></b>${
+        a.change != null
+          ? html`<div class="small"><${Amt} v=${a.change} signed /> <span class="dim">30d</span></div>`
+          : null
+      }`,
+  },
+  {
+    id: 'share',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ a) => {
+      const why = whyNot(a, 'shareable');
+      return [{
+        glyph: 'share',
+        cls: 'row-tool',
+        tip: 'Share',
+        label: `Share ${a.name}`,
+        disabled: !!why,
+        why: why || undefined,
+        onClick: () => share(a),
+      }];
+    },
+  },
+];
+
 export default function Accounts() {
   useTitle('Accounts');
   useGuide('accounts');
@@ -73,6 +157,8 @@ export default function Accounts() {
       : true
   );
   const labels = /** @type {Record<string, string>} */ (GROUP_LABELS);
+  const share = (/** @type {any} */ a) =>
+    openDialog(ShareDialog, { kind: 'account', id: a.id, name: a.name }).then(() => res.reload());
   const sum = (/** @type {any[]} */ xs) => {
     let cents = 0n;
     for (const a of xs) cents += BigInt(String(a.balance).replace('.', ''));
@@ -108,62 +194,8 @@ export default function Accounts() {
           <div
             class="group-head"><h2 id=${'g-' + g}>${labels[g]}</h2><span class="dim small">${as
               .length}</span> <span class="num"><${Amt} v=${sum(as)} /></span></div>
-          <div class="card" style=${{ padding: '4px 8px' }}>
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">${labels[g]} accounts</caption>
-                <tbody>
-                  ${as.map((a) =>
-                    html`
-                      <tr>
-                        <td><a href=${`/ui/accounts/${a.id}`} class="acct-row" style=${{
-                          color: 'inherit',
-                        }}>
-                                    <${Tile} group=${a.group} icon=${BY_TYPE[a.type]
-                                      ?.icon} /><div><div class="name">${a.name}</div>
-                                    <div class="sub">${[
-                                      a.institution,
-                                      a.typeLabel,
-                                      a.mask ? '··' + a.mask : null,
-                                    ].filter(Boolean)
-                                      .join(' · ')}${a.closedOn
-                                      ? ' · closed'
-                                      : ''}</div></div></a></td>
-                        <td>
-                          <${ShareMarks} a=${a} />
-                        </td>
-                        <td class="small dim"><${Icon} name="sync" /> ${ago(a.lastUpdated)}
-                                    ${a.mismatch
-                                      ? html`
-                                        ${' '}<a class="pill warn" href=${`/ui/accounts/${a.id}${
-                                          a.reconcilable ? '/reconcile' : ''
-                                        }`}>mismatch</a>
-                                      `
-                                      : null}
-                                    ${!a.mismatch && a.needsAnchor
-                                      ? html`
-                                        ${' '}<a class="pill" href=${`/ui/accounts/${a.id}/reconcile`}>balance needed</a>
-                                      `
-                                      : null}</td>
-                        <td class="num"><b><${Amt} v=${a.balance} /></b>${a.change != null
-                          ? html`<div class="small"><${Amt} v=${a.change} signed /> <span class="dim">30d</span></div>`
-                          : null}</td>
-                        <td class="num">
-                          <${Action} class="icon-btn" aria-label=${'Share ' +
-                            a.name} data-tip="Share" why=${whyNot(a, 'shareable')}
-                            onClick=${() =>
-                              openDialog(ShareDialog, { kind: 'account', id: a.id, name: a.name })
-                                .then(() => res.reload())}>
-                            <${Icon} name="share" />
-                            </${Action}>
-                            </td>
-                            </tr>
-                    `
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <${ListGrid} label=${`${labels[g]} accounts`} name=${`accounts-${g}`} rows=${as}
+            rowKey=${(/** @type {any} */ a) => a.id} columns=${columns(share)} />
         </section>
       `;
     })}

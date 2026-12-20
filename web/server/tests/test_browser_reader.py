@@ -113,7 +113,7 @@ def test_actions_not_open_to_a_reader_are_shown_off_with_why(browser, household,
     # On Accounts, the account it can only read: Share is shown, off, saying whose it is.
     page.goto(h.base + "/ui/accounts")
     share_btn = page.get_by_role("button", name="Share Checking")
-    wait(page, "table", problems)
+    wait(page, "[role=grid]", problems)
     assert share_btn.get_attribute("aria-disabled") == "true"
     assert share_btn.get_attribute("data-tip") == "Only its owner shares it"
     assert problems == []

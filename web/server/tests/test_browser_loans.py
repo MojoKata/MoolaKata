@@ -11,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 from browser import (
+    GRID_ROWS,
     choices,
     choose,
     expect_choice,
@@ -31,7 +32,39 @@ pytestmark = pytest.mark.browser
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 RESULTS = '.card:has(h3:text("Balance: The Schedule against Your Plan"))'
 SAVED = '.card:has(h3:text("Saved Plans"))'
-PLAN_ROWS = 'table:has(caption:text("The schedule with your plan")) tbody tr'
+# The schedules, on the grid (#932): drawn as they come into view, so read whole by every_row.
+PLAN = '[role=grid][aria-label="The schedule with your plan"]'
+PLAN_ROWS = f"{PLAN} {GRID_ROWS}"
+SCHEDULE = '[role=grid][aria-label="Amortization schedule"]'
+SCHEDULE_ROWS = f"{SCHEDULE} {GRID_ROWS}"
+
+# Each row of a flowing grid, its cells' words: the page's scrolling part is scrolled through
+# it, since the grid draws only the rows in view, and the rows met are kept by their place.
+EVERY_ROW = """async (grid) => {
+  let page = grid.parentElement;
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  page = page || document.scrollingElement;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const met = new Map();
+  const read = () => {
+    for (const row of grid.querySelectorAll('.grid-item > .grid-row:not(.loading)')) {
+      met.set(+row.getAttribute('aria-rowindex'),
+        [...row.querySelectorAll('[role=gridcell]')].map((c) => c.innerText));
+    }
+  };
+  page.scrollTop = 0;
+  await frame();
+  read();
+  for (let last = -1; page.scrollTop !== last;) {
+    last = page.scrollTop;
+    page.scrollTop += Math.max(100, page.clientHeight / 2);
+    await frame();
+    read();
+  }
+  page.scrollTop = 0;
+  await frame();
+  return [...met.entries()].sort((a, b) => a[0] - b[0]).map(([, cells]) => cells);
+}"""
 
 
 def money(v, cents: bool = True) -> str:
@@ -159,14 +192,14 @@ def iso(shown: str) -> str:
     return dt.datetime.strptime(shown, "%b %d, %Y").date().isoformat()
 
 
+def every_row(page, grid: str) -> list[list[str]]:
+    """Each row of the grid, its cells' words, the rows out of view too."""
+    return page.locator(grid).evaluate(EVERY_ROW)
+
+
 def extras(page) -> list[tuple[str, str]]:
     """The plan's schedule shown: each row's due date and its extra."""
-    rows = page.locator(PLAN_ROWS)
-    out = []
-    for i in range(rows.count()):
-        cells = rows.nth(i).locator("td").all_inner_texts()
-        out.append((cells[0], cells[3]))
-    return out
+    return [(cells[0], cells[3]) for cells in every_row(page, PLAN)]
 
 
 # ---------- the Payoff tab ----------
@@ -553,11 +586,11 @@ def test_a_paid_off_loan(browser, household, new_loan):
     assert f"Paid off\n{month(paid)} · scheduled {month(v['originalPayoff'])}" in text
     assert f"Overpaid\n{money(v['overpaid'])}" in text
     # Its schedule: the one payment, paid, with what it paid beyond the schedule.
-    tab(page, problems, "Schedule", 'table:has(caption:text("Amortization schedule"))')
-    rows = page.locator('table:has(caption:text("Amortization schedule")) tbody tr')
+    tab(page, problems, "Schedule", SCHEDULE_ROWS)
+    rows = page.locator(SCHEDULE_ROWS)
     assert rows.count() == 1
     assert rows.first.locator(".pill.ok").inner_text() == "paid"
-    assert rows.first.locator("td").all_inner_texts() == [
+    assert rows.first.locator("[role=gridcell]").all_inner_texts() == [
         f"{day(paid)} paid", "$1,205.00", "$1,200.00", "$5.00", money(v["overpaid"]), "$0.00"
     ]  # fmt: skip
     # Nothing left to plan: no payoff date, and nothing an overpayment would save.
@@ -582,23 +615,23 @@ def test_a_helocs_draw_period_is_interest_only(browser, household, new_loan):
     # The schedule: interest alone until the draw period ends, all of it on asking. None
     # recorded, the days passed are assumed as scheduled (S1.9.3): three are shown before the
     # next.
-    tab(page, problems, "Schedule", 'table:has(caption:text("Amortization schedule"))')
-    rows = page.locator('table:has(caption:text("Amortization schedule")) tbody tr')
-    assert rows.count() == 15
-    assert rows.first.locator(".pill.info").inner_text() == "assumed"
-    first = rows.nth(3).locator("td").all_inner_texts()
-    assert first == [day(v["nextDate"]), "$333.33", "$0.00", "$333.33", "—", "$50,000.00"]
-    assert page.locator("thead").inner_text().count("Escrow") == 0
+    tab(page, problems, "Schedule", SCHEDULE_ROWS)
+    rows = every_row(page, SCHEDULE)
+    assert len(rows) == 15
+    assert page.locator(SCHEDULE_ROWS).first.locator(".pill.info").inner_text() == "assumed"
+    assert rows[3] == [day(v["nextDate"]), "$333.33", "$0.00", "$333.33", "—", "$50,000.00"]
+    head = page.locator(f"{SCHEDULE} .grid-hlabel").all_inner_texts()
+    assert "Escrow and PMI" not in head
     note = page.locator('.toolbar:has(button:text("Show All")) .small').inner_text()
     assert note == f"{len(v['rows'])} payments"
     page.get_by_role("button", name="Show All").click()
     wait(page, 'button:text("Show Fewer")', problems)
-    assert rows.count() == len(v["rows"])
-    last = rows.last.locator("td").all_inner_texts()
-    assert last[0] == day(v["payoffDate"]) and last[-1] == "$0.00"
+    rows = every_row(page, SCHEDULE)
+    assert len(rows) == len(v["rows"])
+    assert rows[-1][0] == day(v["payoffDate"]) and rows[-1][-1] == "$0.00"
     page.get_by_role("button", name="Show Fewer").click()
     wait(page, 'button:text("Show All")', problems)
-    assert rows.count() == 15
+    assert len(every_row(page, SCHEDULE)) == 15
     # Its payoff plan: an extra each month during the draw period pays principal down.
     tab(page, problems, "Payoff", f"{RESULTS} .kv")
     worked_out(page, problems, lambda: page.fill("#f-extra-each-month", "250"))
@@ -621,18 +654,18 @@ def test_the_schedule_shows_escrow_paid_rows_and_an_overpayment(browser, househo
     extra = Decimal(str(due["total"])) + 500
     assert loan_payment(h.c, a["id"], second, str(extra)).status_code == 200
     v = h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()
-    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/schedule",
-                               'table:has(caption:text("Amortization schedule"))')  # fmt: skip
-    head = page.locator("thead th").all_inner_texts()
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/schedule", SCHEDULE_ROWS)
+    head = page.locator(f"{SCHEDULE} .grid-hlabel").all_inner_texts()
     assert head == ["Due", "Payment", "Principal", "Interest", "Escrow and PMI", "Extra",
                     "Balance"]  # fmt: skip
-    rows = page.locator('table:has(caption:text("Amortization schedule")) tbody tr')
-    cells = [rows.nth(i).locator("td").all_inner_texts() for i in range(rows.count())]
+    rows = page.locator(SCHEDULE_ROWS)
+    cells = every_row(page, SCHEDULE)
     # The date and its pill are written without a space between them.
     assert [c[0] for c in cells[:3]] == [f"{day(first)} paid", f"{day(second)} paid",
                                          day(v["nextDate"])]  # fmt: skip
     assert rows.nth(1).locator(".pill.ok").inner_text() == "paid"
-    assert rows.nth(0).get_attribute("class") == "dim" and rows.nth(2).get_attribute("class") == ""
+    dim = [("dim" in (rows.nth(i).get_attribute("class") or "").split()) for i in (0, 2)]
+    assert dim == [True, False]
     assert {c[4] for c in cells} == {"$330.00"}
     assert cells[0][5] == "—" and cells[1][5] == "$500.00" and cells[2][5] == "—"
     assert cells[1][1] == money(extra)
@@ -859,15 +892,16 @@ def test_the_payments_setting_and_a_payment_missed(browser, household, new_loan)
         f"Missed {v['missed']} payments {money(v['overdue'])} overdue"
     )
     # The Schedule: each a row marked missed, with what was due and the balance as it was.
-    tab(page, problems, "Schedule", 'table:has(caption:text("Amortization schedule"))')
-    rows = page.locator('table:has(caption:text("Amortization schedule")) tbody tr')
+    tab(page, problems, "Schedule", SCHEDULE_ROWS)
+    rows = page.locator(SCHEDULE_ROWS)
     missed = [r for r in v["rows"] if r["status"] == "missed"]
     shown = rows.filter(has=page.locator(".pill.bad"))
     assert shown.count() == min(len(missed), 3)
     last = missed[-1]
-    cells = shown.last.locator("td").all_inner_texts()
+    cells = shown.last.locator("[role=gridcell]").all_inner_texts()
     assert cells[0] == f"{day(last['date'])} missed" and cells[-1] == money(v["balance"])
-    assert cells[1] == money(last["payment"]) and shown.last.get_attribute("class") == ""
+    assert cells[1] == money(last["payment"])
+    assert "dim" not in (shown.last.get_attribute("class") or "").split()
     # Settings: Automatic names what it reads as; assumed as scheduled, nothing is missed.
     form = 'form.draft-form:has-text("Loan Terms")'
     tab(page, problems, "Settings", form)

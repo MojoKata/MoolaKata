@@ -28,6 +28,6 @@ The principal owed after the payment.
 
 ## Show All
 
-The table shows the last few payments and the next year. **Show All** lists every one to the payoff.
+The schedule shows the last few payments and the next year. **Show All** lists every one to the payoff.
 
 A payment that differs from the schedule, a rate reset or a recast recomputes the rest.

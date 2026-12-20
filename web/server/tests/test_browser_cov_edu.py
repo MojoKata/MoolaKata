@@ -7,7 +7,17 @@ says why, and one who only reads sees the expense's actions off."""
 import json
 
 import pytest
-from browser import choose, made, months_back, pass_on, signed_in, wait
+from browser import (
+    GRID_ROWS,
+    choose,
+    grid_cell,
+    grid_named,
+    made,
+    months_back,
+    pass_on,
+    signed_in,
+    wait,
+)
 from edits import make, plan529, saved
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -86,7 +96,7 @@ def test_a_deposit_is_tagged_with_who_made_it_and_a_gift_over_the_exclusion_is_m
     made(make(h.c, "Txn", accountId=a["id"], date=f"{y}-03-05", kind="deposit", amount="300"))
     path = f"/ui/accounts/{a['id']}/contributions"
     page, problems = signed_in(browser, h, path, '[aria-label^="Who the Mar 5"]')
-    over = page.locator("table:has(caption:text('Contributions by contributor and year')) .pill")
+    over = grid_named(page, "Contributions by contributor and year").locator(".pill")
     assert over.inner_text() == "over"
     assert over.get_attribute("data-tip") == "Over the exclusion, so it is reported on Form 709."
     lisa = h.extra["lisa"]["personId"]
@@ -135,10 +145,14 @@ def test_withdrawals_name_what_was_rolled_over_and_not_covered(browser, househol
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}", ".facts")
     answered(page, f"**/ui/api/accounts/{a['id']}/withdrawals", years)
     page.goto(h.base + f"/ui/accounts/{a['id']}/withdrawals")
-    wait(page, "table:has(caption:text('Distributions against qualified expenses'))", problems)
-    cells = page.locator("table:has(caption:text('Distributions against')) tbody td")
+    grid = grid_named(page, "Distributions against qualified expenses")
+    wait(page, f"[role=grid] {GRID_ROWS}", problems)
+    cells = grid.locator(GRID_ROWS).first.locator("[role=gridcell]")
     assert cells.all_inner_texts() == ["2025", "$9,000.00", "$6,000.00", "$1,000.00", "$2,000.00"]
-    assert page.locator("tbody td .pill.warn").inner_text() == "$2,000.00"
+    assert (
+        grid_cell(grid.locator(GRID_ROWS).first, 4).locator(".pill.warn").inner_text()
+        == "$2,000.00"
+    )
     assert problems == []
     page.close()
 

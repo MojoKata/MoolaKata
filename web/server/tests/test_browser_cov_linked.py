@@ -107,7 +107,7 @@ def test_its_positions_and_a_budgets_tabs_show(page, link):
     page.wait_for_selector(".peer-strip")
     page.wait_for_selector('main .content h3:has-text("Mom\'s Retirement")')
     expect(page.locator("main .content h3", has_text="Joint checking")).to_have_count(0)
-    page.wait_for_selector("main .content table.t tbody tr")
+    page.wait_for_selector("main .content [role=grid] .grid-item > .grid-row")
     for tab in ("month", "trends", "cash-flow", "recurring"):
         visit(page, f"/ui/linked/{link}/budget/{budget}/{tab}")
         page.wait_for_selector(

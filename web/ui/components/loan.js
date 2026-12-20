@@ -20,6 +20,7 @@ import { toast } from '../kit/toast.js';
 import { CategoryField, useCategories } from './categories.js';
 import { dec, num } from '../kit/dec.js';
 import { Action, StatePill } from '../kit/state.js';
+import { asNumber, ListGrid } from './listgrid.js';
 import { ACCEPT, ReceiptDialog, ReceiptLinkRec, uploadAll } from './receipt.js';
 
 export const METHODS = /** @type {[string, string][]} */ ([
@@ -511,6 +512,49 @@ function Candidates({ a, again }) {
   `;
 }
 
+/** An amount column of a schedule: sorted and filtered by its figure. @param {string} id
+ * @param {string} header @param {(r: any) => any} of @param {boolean} [dash] none drawn as "—" */
+export const amountColumn = (id, header, of, dash = false) => ({
+  id,
+  header,
+  width: 130,
+  num: true,
+  sortable: true,
+  value: (/** @type {any} */ r) => asNumber(of(r)),
+  filter: { kind: 'amount', value: of },
+  cell: (/** @type {any} */ r) =>
+    dash && !num(of(r)) ? html`<span class="dim">—</span>` : html`<${Amt} v=${of(r)} />`,
+});
+
+/**
+ * The amortization schedule's columns (S1.9.3), on the grid (S12.20, #932): each payment's day
+ * with a past one's state, its parts, any extra paid, and the balance after it.
+ * @param {boolean} escrow whether any payment carries escrow or PMI
+ */
+const scheduleColumns = (escrow) => [
+  {
+    id: 'due',
+    header: 'Due',
+    width: 170,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.date,
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.date },
+    cell: (/** @type {any} */ r) =>
+      html`<span style=${{ whiteSpace: 'nowrap' }}>${date(r.date)}${
+        r.past ? html`${' '}<${RowPill} status=${r.status} />` : null
+      }</span>`,
+  },
+  amountColumn('payment', 'Payment', (r) => r.payment),
+  amountColumn('principal', 'Principal', (r) => r.principal),
+  amountColumn('interest', 'Interest', (r) => r.interest),
+  ...(escrow
+    ? [amountColumn('escrow', 'Escrow and PMI', (r) => String(dec(r.escrow).add(dec(r.pmi))))]
+    : []),
+  amountColumn('extra', 'Extra', (r) => r.overpayment, true),
+  amountColumn('balance', 'Balance', (r) => r.balance),
+];
+
 /** @param {{ a: any }} p */
 export function Schedule({ a }) {
   const res = useApi(`/accounts/${a.id}/loan`, {}, ['import']);
@@ -526,41 +570,15 @@ export function Schedule({ a }) {
   const from = Math.max(0, (firstAhead < 0 ? v.rows.length : firstAhead) - 3);
   const shown = all ? v.rows : v.rows.slice(from, from + 15);
   return html`
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t">
-          <caption class="sr-only">Amortization schedule</caption>
-          <thead>
-            <tr><th>Due</th><th class="num">Payment</th><th class="num">Principal</th>
-          <th class="num">Interest</th>${escrow
-            ? html`<th class="num">Escrow and PMI</th>`
-            : null}<th class="num">Extra</th><th class="num">Balance</th></tr>
-          </thead>
-          <tbody>${shown.map((/** @type {any} */ r) =>
-            html`<tr class=${r.past && r.status !== 'missed' ? 'dim' : ''}><td style=${{
-              whiteSpace: 'nowrap',
-            }}>${date(r.date)}${r.past ? html`${' '}<${RowPill} status=${r.status} />` : null}</td>
-            <td class="num"><${Amt} v=${r.payment} /></td><td class="num"><${Amt} v=${r.principal} /></td><td class="num"><${Amt} v=${r.interest} /></td>${
-              escrow
-                ? html`
-                  <td class="num">
-                    <${Amt} v=${dec(r.escrow).add(dec(r.pmi))} />
-                  </td>
-                `
-                : null
-            }<td class="num">${
-              num(r.overpayment)
-                ? html`<${Amt} v=${r.overpayment} />`
-                : html`<span class="dim">—</span>`
-            }</td><td class="num"><${Amt} v=${r.balance} /></td></tr>`
-          )}</tbody>
-        </table>
-      </div>
-      <div class="toolbar"
-        style=${{ padding: '0 8px' }}><span class="small dim">${v.rows
-          .length} payments</span><span class="spacer"></span><button class="btn sm"
-          onClick=${() => setAll(!all)}>${all ? 'Show Fewer' : 'Show All'}</button></div>
-    </div>
+    <${ListGrid} label="Amortization schedule" name="loan-schedule" rows=${shown}
+      rowKey=${(/** @type {any} */ r) => `${r.date}|${r.balance}`} columns=${scheduleColumns(
+        escrow,
+      )}
+      rowClass=${(/** @type {any} */ r) => (r.past && r.status !== 'missed' ? 'dim' : undefined)} />
+    <div
+      class="toolbar mt"><span class="small dim">${v.rows
+        .length} payments</span><span class="spacer"></span><button class="btn sm"
+      onClick=${() => setAll(!all)}>${all ? 'Show Fewer' : 'Show All'}</button></div>
   `;
 }
 

@@ -21,7 +21,9 @@ def item_dialog(browser, h, account: str, name: str):
     it = made(make(h.c, "Item", accountId=coll["id"], name=name, acquiredOn="2020-01-01",
                    costBasis="100"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, f'tr:has-text("{name}") .row-tool')
+    page, problems = signed_in(
+        browser, h, path, f':is(tr, [role=row]):has-text("{name}") .row-tool'
+    )
     opened(page, problems, name)
     return page, problems, it
 

@@ -12,6 +12,7 @@ import { RecField } from './draft-form.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { toast } from '../kit/toast.js';
 import { Action } from '../kit/state.js';
+import { ListGrid } from './listgrid.js';
 
 const SCRIPT = /** @type {Record<string, string>} */ ({
   p2pkh: 'legacy (1…)',
@@ -104,6 +105,58 @@ export function WalletFields({ rec, readonly }) {
   `;
 }
 
+/** Where an address falls in its wallet (S1.6.1): its chain and index, or typed. @param {any} r */
+const chainOf = (r) =>
+  r.chain === 0 ? `receive ${r.index}` : r.chain === 1 ? `change ${r.index}` : 'typed';
+
+/**
+ * The addresses a wallet watches (S1.6.1), on the grid (S12.20, #932): each one, where it falls
+ * in the wallet, how many transactions it has, and whether it was used. Under a disclosure, it
+ * is drawn whole.
+ */
+const ADDRESS_COLUMNS = [
+  {
+    id: 'address',
+    header: 'Address',
+    width: 400,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.address,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.address },
+    cell: (/** @type {any} */ r) => html`<span class="mono small">${r.address}</span>`,
+  },
+  {
+    id: 'chain',
+    header: 'Chain',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ r) => (r.chain ?? 2) * 1e6 + (r.index ?? 0),
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ r) => chainOf(r).split(' ')[0],
+      choices: () => ['receive', 'change', 'typed'].map((x) => ({ value: x, label: x })),
+    },
+    cell: (/** @type {any} */ r) => html`<span class="small dim">${chainOf(r)}</span>`,
+  },
+  {
+    id: 'transactions',
+    header: 'Transactions',
+    width: 130,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.txCount,
+    filter: { kind: 'number', value: (/** @type {any} */ r) => r.txCount },
+    cell: (/** @type {any} */ r) => String(r.txCount),
+  },
+  {
+    id: 'used',
+    header: 'Used',
+    width: 90,
+    filter: { kind: 'bool', value: (/** @type {any} */ r) => !!r.used },
+    cell: (/** @type {any} */ r) => (r.used ? html`<span class="pill">used</span>` : null),
+  },
+];
+
 /**
  * The wallet's keys and the addresses it watches, on its Settings tab: the keys box is a field
  * of the Settings form's draft, saved with its Save. Only those who configure the account see
@@ -154,34 +207,9 @@ export function WalletCard({ a, rec }) {
         ? html`
           <details class="mt">
             <summary class="small">Addresses</summary>
-            <div class="table-wrap">
-              <table class="t">
-                <caption class="sr-only">Addresses watched</caption>
-                <thead>
-                  <tr>
-                    <th>Address</th>
-                    <th>Chain</th>
-                    <th class="num">Transactions</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>${v.addresses.map((/** @type {any} */ r) =>
-                  html`
-                    <tr>
-                      <td class="mono small">${r.address}</td>
-                      <td class="small dim">${r.chain ===
-                          0
-                        ? `receive ${r.index}`
-                        : r.chain === 1
-                        ? `change ${r.index}`
-                        : 'typed'}</td>
-                      <td class="num">${r.txCount}</td>
-                      <td>${r.used ? html`<span class="pill">used</span>` : null}</td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
-            </div>
+            <${ListGrid} label="Addresses watched" name="wallet-addresses" rows=${v.addresses}
+              rowKey=${(/** @type {any} */ r) => r.address} columns=${ADDRESS_COLUMNS}
+              height="auto" />
           </details>
         `
         : null}
