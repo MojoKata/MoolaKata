@@ -14,6 +14,7 @@ from datetime import tzinfo
 from decimal import Decimal
 from typing import Any
 
+from fastapi import Query
 from sqlalchemy import and_, false, func, not_, or_, true
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -43,6 +44,13 @@ OPERATORS = {
 }
 
 LOGIC = ("$and", "$or", "$nor")
+
+# A list's `?filter=`: its grid's column filters, a query document.
+FILTER = Query(
+    None,
+    max_length=MAX_LENGTH,
+    description="the grid's column filters, a query document (S13.8.5.3)",
+)
 
 PERIODS = ("today", "last7Days", "last30Days", "thisMonth", "lastMonth", "thisYear", "lastYear")
 

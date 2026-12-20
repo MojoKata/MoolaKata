@@ -328,6 +328,18 @@ class Paging:
             out["cursorToken"] = self.token
         return out
 
+    def listed(self, rows: list, model) -> tuple[list, int]:
+        """A page of rows worked out in Python, in their order (receipts, S13.8.5): marked as a
+        SELECT's result is, by the highest id at its first read, and its later blocks only the
+        rows that read found. `model` gives the ids' prefix."""
+        if self.cursor is None:
+            mark = max((r.id for r in rows), default=NONE)
+        else:
+            mark = _cursor(self.cursor, model)
+        kept = [] if mark == NONE else [r for r in rows if r.id <= mark]
+        self.token = CURSOR + mark
+        return kept[self.offset : self.offset + self.limit], len(kept)
+
     def query(self, s, q) -> tuple[list, int]:
         """A page of a SELECT, in its order, with how many rows it has in all. A first read
         marks the result with the highest id it finds; a later one, given that cursor, reads
@@ -392,6 +404,12 @@ def out_of_date(s, q, token: str) -> OutOfDate:
     mark = _cursor(token, model)
     later = q if mark == NONE else q.where(model.id > mark)
     return OutOfDate(outOfDate=bool(s.scalar(select(exists(later.order_by(None).subquery())))))
+
+
+def listed_out_of_date(rows: list, model, token: str) -> OutOfDate:
+    """`out_of_date` for rows worked out in Python: whether one arrived after the cursor."""
+    mark = _cursor(token, model)
+    return OutOfDate(outOfDate=any(mark == NONE or r.id > mark for r in rows))
 
 
 def everything() -> Paging:
