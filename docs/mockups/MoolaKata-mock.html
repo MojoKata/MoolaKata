@@ -1925,7 +1925,8 @@ function dgrid(o) {
   const cols = gridCols(g);
   const n = cols.length;
   const inner = !!o.auto;
-  const empty = !inner && state.gridEmpty, failed = !inner && state.gridFailed && !empty;
+  // Empty when the MOCK pill says so, or when the list has no rows at all.
+  const empty = !inner && (state.gridEmpty || !o.rows.length), failed = !inner && state.gridFailed && !empty;
   let rows = empty || (failed && o.loading == null) ? [] : o.rows;
   // The grid's filters in force keep a row only if each holds of it (S12.20.17).
   const filtered = !inner && Object.keys(g.filters || {}).some((id) => gfOf(g, id));
@@ -2890,14 +2891,24 @@ SCREENS.taxes = (param) => {
     <div class="notice mt">${icon('home')}<div>12 Maple Ct sold Apr 12, 2026 after 7.3 years (of the five before it, lived in: Jane 3.5 years, John 2.0 years): a gain of ${money(84200)}</div></div></div></div>`;
   else if (cur === 'Documents') body = `<div class="toolbar"><h3 style="margin:0">Received</h3><span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="taxDoc">${icon('plus')} Add Document</button></div><div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-documents', cols: TAX_DOC_COLS, rows: TAX_DOCS, id: (r) => `${r[0]}|${r[1]}`, name: (r) => r[0] })}</div>
     <div class="toolbar mt"><h3 style="margin:0">Filed</h3></div>
-    ${fl.some((f) => f.docs.length) ? `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Document</th><th>Filing</th><th>From</th></tr></thead><tbody>${fl.flatMap((f) => f.docs.map((d) => `<tr><td>${icon('clip')} ${d[0]}</td><td class="dim">${f.j} · ${f.form}</td><td class="dim small">${d[1]}</td></tr>`)).join('')}</tbody></table></div></div>` : `<div class="card">${empty('Nothing filed yet')}</div>`}`;
+    <div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-documents-filed', rows: fl.flatMap((f) => f.docs.map((d) => ({ d, f }))), id: (x) => x.d[0] + x.f.form, name: (x) => x.d[0], empty: 'No filed documents yet', cols: [
+      // The documents filed with a return (S8.16.2), on the grid (S12.20).
+      { id: 'doc', h: 'Document', kind: 'text', v: (x) => x.d[0], cell: (x) => esc(x.d[0]) },
+      { id: 'filing', h: 'Filing', kind: 'text', v: (x) => `${x.f.j} · ${x.f.form}`, cell: (x) => `<span class="dim">${x.f.j} · ${x.f.form}</span>` },
+      { id: 'from', h: 'From', grow: true, kind: 'text', v: (x) => x.d[1], cell: (x) => `<span class="dim small">${esc(x.d[1])}</span>` },
+      { id: 'file', h: 'File', cell: (x) => `<span class="small dim">${icon('clip')} ${esc(x.d[0].toLowerCase().replace(/[^a-z0-9]+/g, '-'))}.pdf</span>` },
+    ] })}</div>`;
   else if (cur === 'Issues') body = `<div class="card">${taxBook().id === 'tb25' && !state.waived ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains changed by +$412.50 after the federal return was filed</span><div class="row-more">Options Account, 2 edits · since the 1040-X was filed on Jun 20</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Filings">Add an Amended Return</button><button class="btn sm" data-act="waive">No Amendment Needed</button></div>` : ''}${taxBook().id === 'tb25' ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains differ by −$18.40 from those when the federal return was filed, by no change made here</span><div class="row-more">Coinbase · a rule corrected since, or a backup restored: check the return</div></div></div>` : ''}<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">ETH: 1.2 transferred in without a cost basis</span><div class="row-more">Coinbase · 2024-01-22 · from an outside wallet</div></div><button class="btn sm">Enter Basis…</button></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Fidelity · Individual: the sale of 5 NFLX on Feb 10 has no basis or day bought</span><div class="row-more">sold without a lot to match: enter the shares it sold</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Capital Gains (8949)">Form 8949</button></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Coinbase: 0.4 BTC held on Jan 31, 2025, as a statement reported it: when it was bought, and its basis, aren’t known</span><div class="row-more">a statement’s holdings stood in for its history</div></div><a class="btn sm" style="color:inherit" href="#/account/cb">Holdings</a></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Options Account: AMD 15MAY26 150 P expired on May 15 with no end recorded: expired, assigned or exercised</span><div class="row-more">no gain or loss reaches Form 8949 until its end is recorded</div></div><a class="btn sm" style="color:inherit" href="#/positions">Positions</a></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Possible wash sale: AMD sold at a loss of $1,240.00 on Mar 28 in Options Account, near an option on it bought or written: for the preparer to decide</span><div class="row-more">a short AMD put opened Apr 10</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Capital Gains (8949)">Wash Sales</button></div></div>`;
-  else body = `<div class="card" style="padding:4px 8px"><table class="t"><thead><tr><th>Payer</th><th>Form</th><th class="num">Ordinary Div.</th><th class="num">Qualified Div.</th><th class="num">Cap. Gain Dist.</th><th class="num">Interest</th></tr></thead><tbody>
-    ${[['Fidelity · Individual', '1099-DIV/INT', 980.1, 4120.4, 210.0, 42.1], ['Vanguard · Roth IRA', '— (not taxable)', 0, 0, 0, 0], ['Ally · Savings', '1099-INT', 0, 0, 0, 1311.4], ['Schwab · Options', '1099-DIV/INT', 0, 2000, 0, 125.1]].map((r) => `<tr><td>${r[0]}</td><td class="dim">${r[1]}</td>${r.slice(2).map((v) => `<td class="num">${v ? money(v) : '<span class="dim">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  else body = `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-income-payers', rows: [['Fidelity · Individual', '1099-DIV/INT', 980.1, 4120.4, 210.0, 42.1], ['Vanguard · Roth IRA', '— (not taxable)', 0, 0, 0, 0], ['Ally · Savings', '1099-INT', 0, 0, 0, 1311.4], ['Schwab · Options', '1099-DIV/INT', 0, 2000, 0, 125.1]], id: (r) => r[0], name: (r) => r[0], empty: 'No income in this book', cols: [
+      // Each payer's figures by box (S8.5), on the grid (S12.20; the app's are #946).
+      { id: 'payer', h: 'Payer', grow: true, kind: 'text', v: (r) => r[0], cell: (r) => esc(r[0]) },
+      { id: 'form', h: 'Form', kind: 'text', v: (r) => r[1], cell: (r) => `<span class="dim">${esc(r[1])}</span>` },
+      ...[['ord', 'Ordinary Div.', 2], ['qual', 'Qualified Div.', 3], ['cgd', 'Cap. Gain Dist.', 4], ['int', 'Interest', 5]].map(([id, h, i]) => ({ id, h, num: true, kind: 'amount', v: (r) => r[i], cell: (r) => (r[i] ? money(r[i]) : '<span class="dim">—</span>') })),
+    ] })}</div>
     <div class="grid g2 mt"><div class="card"><h3>Foreign Tax Paid (7)</h3><div class="list-item"><span class="grow">Fidelity · Individual<div class="small dim">VXUS, on its dividends</div></span>${money(41.6)}</div></div>
     <div class="card"><h3>Crypto Income</h3><div class="list-item"><span class="grow">Coinbase</span>${money(186.2)}</div></div></div>`;
   // Named on a book someone else made (S8.14.1): accept, or decline and be taken off it.
