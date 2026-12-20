@@ -1911,7 +1911,9 @@ function gridHead(key, g, c, first) {
   const pin = gridPin(g, c) ? ' pin' : '';
   if (c.fixed) return `<th class="${c.num ? 'num' : ''}${pin}" data-col="${c.id}"><span class="sr-only">${esc(c.label || c.h)}</span></th>`;
   const s = g.sort && g.sort[0] === c.id ? g.sort[1] : null;
-  const w = g.w[c.id] ? ` style="width:${g.w[c.id]}px;min-width:${g.w[c.id]}px"` : '';
+  // A column's width: as the person dragged it, else its own (c.w), else as the table lays it out.
+  const wd = g.w[c.id] || c.w;
+  const w = wd ? ` style="width:${wd}px;min-width:${wd}px"` : '';
   const sorts = c.v ? ` data-act="gsort" data-k="${key}" data-v="${c.id}" aria-sort="${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : 'none'}"` : '';
   return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${gfOf(g, c.id) ? `<span class="dg-funnel" role="img" aria-label="${esc(gfWords(c, gfOf(g, c.id)))}" title="${esc(gfWords(c, gfOf(g, c.id)))}">${icon('filter')}</span>` : ''}${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div></th>`;
 }
@@ -2647,10 +2649,17 @@ SCREENS.budgets = (param) => {
     const total = (i) => rows.reduce((t, r) => t + (i < 0 ? lefts(r)[-i - 1] : r[i]), 0);
     const leftCell = (r, k) => `<td class="num">${r[5 + k] != null ? money(r[5 + k]) : signed(lefts(r)[k])}</td>`;
     body = `<div class="toolbar"><span class="small dim">The active budget beside</span>${sel([other.name, 'Jane (personal)'], other.name).replace('class="in"', 'class="in" style="max-width:220px" aria-label="Scenario"')}${sel(['October 2026', 'Year to date'], 'October 2026').replace('class="in"', 'class="in" style="max-width:160px" aria-label="Range"')}</div>
-    <div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th></th><th class="num">Household: Available</th><th class="num">Spent</th><th class="num">Left</th><th class="num">${esc(other.name)}: Available</th><th class="num">Spent</th><th class="num">Left</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td>${r[0]}${r[5] != null ? ' <span class="pill">reserve</span>' : ''}${differs(r) ? ` ${statePill('differs', 'The two budgets part on this line.', 'warn')}` : ''}</td><td class="num">${money(r[1])}</td><td class="num">${money(r[2])}</td>${leftCell(r, 0)}<td class="num">${money(r[3])}</td><td class="num">${money(r[4])}</td>${leftCell(r, 1)}</tr>`).join('')}
-      <tr><td><b>Total</b></td><td class="num"><b>${money(total(1))}</b></td><td class="num"><b>${money(total(2))}</b></td><td class="num"><b>${signed(total(-1))}</b></td><td class="num"><b>${money(total(3))}</b></td><td class="num"><b>${money(total(4))}</b></td><td class="num"><b>${signed(total(-2))}</b></td></tr>
-      <tr><td><b>To Budget</b></td><td class="num dim" colspan="3">a tracking budget has none</td><td class="num" colspan="3"><b>${money(412)}</b></td></tr></tbody></table></div>
+    <div class="card" style="padding:4px 8px">${dgrid({ key: 'budgets-compared', rows, id: (r) => r[0], name: (r) => r[0], cols: [
+      // Two budgets side by side (S7.12.3), on the grid (S12.20): each line's Available, Spent
+      // and Left in each, a reserve's Left its balance.
+      { id: 'line', h: 'Line', grow: true, w: 260, kind: 'text', v: (r) => r[0], cell: (r) => `<span style="white-space:nowrap">${r[0]}${r[5] != null ? ' <span class="pill">reserve</span>' : ''}${differs(r) ? ` ${statePill('differs', 'The two budgets part on this line.', 'warn')}` : ''}</span>` },
+      ...[0, 1].flatMap((k) => [
+        { id: `a${k}`, h: `${k ? esc(other.name) : 'Household'}: Available`, num: true, kind: 'amount', v: (r) => r[1 + 2 * k], cell: (r) => money(r[1 + 2 * k]) },
+        { id: `s${k}`, h: 'Spent', num: true, kind: 'amount', v: (r) => r[2 + 2 * k], cell: (r) => money(r[2 + 2 * k]) },
+        { id: `l${k}`, h: 'Left', num: true, kind: 'amount', v: (r) => lefts(r)[k], cell: (r) => leftCell(r, k).replace(/^<td class="num">|<\/td>$/g, '') },
+      ]),
+    ], foot: { label: '<b>Total</b>', cells: { a0: `<b>${money(total(1))}</b>`, s0: `<b>${money(total(2))}</b>`, l0: `<b>${signed(total(-1))}</b>`, a1: `<b>${money(total(3))}</b>`, s1: `<b>${money(total(4))}</b>`, l1: `<b>${signed(total(-2))}</b>` } } })}
+      <div class="kv mt"><div><div class="k">Household: To Budget</div><div class="v"><span class="small dim">a tracking budget has none</span></div></div><div><div class="k">${esc(other.name)}: To Budget</div><div class="v">${money(412)}</div></div></div>
       <p class="small dim">Where they part: the envelope budget assigned ${money(435, { cents: false })} more to Gifts from To Budget, and still has ${money(412, { cents: false })} to hand out.</p></div>`;
   } else if (cur === 'Cash Flow') body = `<div class="card"><h3>September: Where the Money Went</h3>${sankey([{ name: 'Salary', v: 9640, color: 'var(--c2)' }, { name: 'Dividends', v: 520, color: 'var(--c1)' }, { name: 'Interest', v: 180, color: 'var(--c5)' }], [{ name: 'Housing', v: 3410, color: 'var(--c3)' }, { name: 'Food', v: 1180, color: 'var(--c7)' }, { name: 'Transport', v: 420, color: 'var(--c4)' }, { name: 'Health', v: 310, color: 'var(--c6)' }, { name: 'Other spending', v: 1150, color: 'var(--c8)' }, { name: 'Saved & invested', v: 3870, color: 'var(--c2)' }])}</div>`;
   else if (cur === 'Trends') body = `<div class="card"><h3>Spending by Month<span class="spacer"></span>${sel(['All categories', 'Food', 'Housing', 'Transport'], 'All categories').replace('class="in"', 'class="in" style="max-width:180px" aria-label="Category"')}</h3>${bars({ labels: MONTHS.slice(-12).map((m) => m.split(' ')[0]), series: [{ name: 'Planned', color: 'var(--border-strong)', values: Array(12).fill(6500) }, { name: 'Actual', color: 'var(--c1)', values: [6120, 6840, 5980, 7210, 6390, 6020, 6610, 7480, 6230, 5890, 6670, 5187] }] })}</div>`;

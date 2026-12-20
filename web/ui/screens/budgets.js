@@ -802,18 +802,8 @@ function Compare({ b, budgets, month }) {
     });
   const amt = (/** @type {any} */ v, /** @type {boolean} */ signed = false) =>
     v == null ? '—' : html`<${Amt} v=${String(v)} signed=${signed} />`;
-  const cells = (/** @type {any[]} */ side) =>
-    html`
-      <td class="num">${amt(side[0])}</td>
-      <td class="num">${amt(side[1])}</td>
-      <td class="num">${side[3] ? amt(side[2]) : amt(side[2], true)}</td>
-    `;
   const sum = (/** @type {any[]} */ rows, /** @type {number} */ k, /** @type {number} */ i) =>
     rows.reduce((t, r) => (sides(r)[k][i] == null ? t : t.add(dec(sides(r)[k][i]))), Dec.of(0));
-  const toBudget = (/** @type {any} */ v) =>
-    v == null
-      ? html`<td class="num dim" colspan="3">a tracking budget has none</td>`
-      : html`<td class="num" colspan="3"><b><${Amt} v=${v} signed /></b></td>`;
   return html`
     <div class="toolbar">
       <span class="small dim">${b.name} beside</span>
@@ -831,49 +821,60 @@ function Compare({ b, budgets, month }) {
       ? html`<${Loading} lines=${6} />`
       : html`
         <div class="card" style=${{ padding: '4px 8px' }}>
-          <table class="t">
-            <thead>
-              <tr>
-                <th></th>
-                <th class="num">${b.name}: Available</th>
-                <th class="num">Spent</th>
-                <th class="num">Left</th>
-                <th class="num">${otherName}: Available</th>
-                <th class="num">Spent</th>
-                <th class="num">Left</th>
-              </tr>
-            </thead>
-            <tbody>${v.rows.map((/** @type {any} */ r) =>
-              html`
-                <tr>
-                  <td>${r.label}${r.balance != null || r.otherBalance != null
-                    ? html`${' '}<span class="pill">reserve</span>`
-                    : null}${differs(r)
-                    ? html`
-                      ${' '}<${StatePill} tone="warn"
-                        why="The two budgets part on this line.">differs</${StatePill}>
-                    `
-                    : null}</td>
-                  ${cells(sides(r)[0])}${cells(sides(r)[1])}
-                </tr>
-              `
-            )}
-              <tr class="total">
-                <td><b>Total</b></td>
-                ${[0, 1].map((k) =>
-                  html`
-                    <td class="num"><b>${amt(sum(v.rows, k, 0))}</b></td>
-                    <td class="num"><b>${amt(sum(v.rows, k, 1))}</b></td>
-                    <td class="num"><b>${amt(sum(v.rows, k, 2), true)}</b></td>
-                  `
-                )}
-              </tr>
-              <tr>
-                <td><b>To Budget</b></td>
-                ${toBudget(v.toBudget)}${toBudget(v.otherToBudget)}
-              </tr>
-            </tbody>
-          </table>
+          <${ListGrid} label="Budgets compared" name="budgets-compared" rows=${v.rows}
+            foot=${[{ total: true }]} rowKey=${(/** @type {any} */ r) => r.label}
+            columns=${[
+              {
+                id: 'line',
+                header: 'Line',
+                grow: true,
+                value: (/** @type {any} */ r) => r.label,
+                filter: { kind: 'text', value: (/** @type {any} */ r) => r.label },
+                cell: (/** @type {any} */ r) =>
+                  r.total ? html`<b>Total</b>` : html`${r.label}${
+                    r.balance != null ||
+                      r.otherBalance != null
+                      ? html`${' '}<span class="pill">reserve</span>`
+                      : null
+                  }${
+                    differs(r)
+                      ? html`
+                        ${' '}<${StatePill} tone="warn"
+                          why="The two budgets part on this line.">differs</${StatePill}>
+                      `
+                      : null
+                  }`,
+              },
+              ...[0, 1].flatMap((k) =>
+                [[0, `${k ? otherName : b.name}: Available`], [1, 'Spent'], [2, 'Left']].map((
+                  [i, header],
+                ) => ({
+                  id: `${k}-${i}`,
+                  header,
+                  width: 140,
+                  num: true,
+                  value: (/** @type {any} */ r) => asNumber(sides(r)[k][i]),
+                  cell: (/** @type {any} */ r) =>
+                    r.total
+                      ? html`<b>${amt(sum(v.rows, k, Number(i)), i === 2)}</b>`
+                      : i === 2 && !sides(r)[k][3]
+                      ? amt(sides(r)[k][2], true)
+                      : amt(sides(r)[k][i]),
+                }))
+              ),
+            ]} />
+        </div>
+        <div class="kv mt">
+          ${[[b.name, v.toBudget], [otherName, v.otherToBudget]].map(([name, x]) =>
+            html`
+              <div>
+                <div class="k">${name}: To Budget</div>
+                <div class="v">${x == null
+                  ? html`<span class="small dim">a tracking budget has none</span>`
+                  : html`<${Amt} v=${x} signed />`}</div>
+              </div>
+            `
+          )}
         </div>
       `}
   `;
