@@ -26,12 +26,12 @@ def test_a_grant_taken_away_and_given_again_is_changed_not_made_anew(browser, ho
     page, problems = signed_in(
         browser, h, f"/ui/budgets/{b['id']}/month", 'button:has-text("Share")'
     )
-    page.click('button:has-text("Share")')
+    page.get_by_role("button", name="Share", exact=True).click()
     wait(page, '[aria-label="Access for John Doe"]', problems)
     seg(page, "John Doe", "Read")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    page.click('button:has-text("Share")')
+    page.get_by_role("button", name="Share", exact=True).click()
     wait(page, '[aria-label="Access for John Doe"]', problems)
     assert chosen(page, "John Doe") == "Read"
     seg(page, "John Doe", "None")

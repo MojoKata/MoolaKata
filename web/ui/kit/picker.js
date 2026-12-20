@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 import { Icon } from './icon.js';
 import { heldRows } from './grid/source.js';
-import { MAX_ROWS, Rows, useTypeDown, withMark } from './grid/list.js';
+import { MAX_ROWS, useTypeDown, withMark } from './typing.js';
 
 /**
  * An option: its value, its words (what type down matches), what it is drawn as where that is
@@ -17,6 +17,12 @@ import { MAX_ROWS, Rows, useTypeDown, withMark } from './grid/list.js';
  */
 
 /** A row of the list: an option and how deep it sits. @typedef {{ o: Option, depth: number, group: boolean }} Row */
+
+/** The list's own module (its virtual rows), read the first time a picker opens. */
+const listModule = signal(/** @type {null | typeof import('./grid/list.js')} */ (null));
+const loadRows = () => {
+  if (!listModule.value) import('./grid/list.js').then((m) => (listModule.value = m));
+};
 
 /** The open picker's list, drawn by the host. */
 const shown = signal(/** @type {null | { owner: object, draw: () => any }} */ (null));
@@ -94,6 +100,7 @@ export function Picker(p) {
   const off = !!p.disabled || p['aria-disabled'] === true || p['aria-disabled'] === 'true';
   const show = () => {
     if (off) return;
+    loadRows();
     const now = chosen ? reveal(chosen.value) : rows;
     setActive(Math.max(0, now.findIndex((r) => r.o.value === chosen?.value)));
     typed.reset();
@@ -178,8 +185,9 @@ export function Picker(p) {
     const room = (up ? above : below) - 6;
     shown.value = {
       owner,
-      draw: () =>
-        html`
+      draw: () => {
+        const Rows = listModule.value?.Rows;
+        return !Rows ? null : html`
           <div class="picker-pop" onMouseDown=${(/** @type {MouseEvent} */ e) =>
             e.preventDefault()} style=${{
             left: `${at.left}px`,
@@ -203,7 +211,8 @@ export function Picker(p) {
                       withMark(r.o.label, n)}</span></span>
                 `} />
           </div>
-        `,
+        `;
+      },
     };
   });
   useEffect(() => () => {
@@ -245,8 +254,9 @@ export function Picker(p) {
       data-value=${String(value ?? '')}
       onClick=${() => (open ? hide() : show())} onKeyDown=${onKey}
       onBlur=${() => open && hide()} ...${rest} id=${fieldId}>
-      <span class="pick-shown">${chosen ? chosen.draw ?? chosen.label : placeholder ?? ''}</span>
-      <${Icon} name="chev" cls="pick-chev" />
+      <span class="pick-shown">${chosen
+        ? chosen.draw ?? chosen.label
+        : placeholder ?? ''}</span><${Icon} name="chev" cls="pick-chev" />
     </button>
   `;
 }

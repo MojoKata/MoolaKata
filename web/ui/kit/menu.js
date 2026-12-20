@@ -10,7 +10,7 @@ import { html } from './html.js';
 import { TypedInput } from './fields.js';
 import { Icon } from './icon.js';
 import { fold, searchable } from './typedown.js';
-import { withMark } from './grid/list.js';
+import { withMark } from './typing.js';
 
 /**
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
