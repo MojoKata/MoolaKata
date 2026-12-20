@@ -596,6 +596,7 @@ button.in.picker[disabled], button.in.picker[aria-disabled='true'] { opacity: .6
 .picker-pop { position: fixed; z-index: 61; background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; max-width: min(520px, 92vw); overflow-y: auto; }
 .picker-pop .list-row { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 .picker-pop .list-row.active { background: var(--bg-4); }
+.picker-pop .list-row.sub { padding-left: 28px; }
 .picker-pop .list-tick { margin-left: auto; padding-left: 12px; color: var(--accent); }
 mark.typed { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
 .menu { position: fixed; z-index: 60; background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; min-width: 230px; max-height: 80vh; overflow-y: auto; }
@@ -3140,7 +3141,7 @@ SCREENS.settings = () => {
 };
 
 SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid g2" style="align-items:start"><div class="card"><h3>Profile</h3><div class="acct-row" style="margin-bottom:14px"><span class="avatar av-${u.username}" style="width:56px;height:56px;font-size:18px">${u.initials}</span><button class="btn sm">Change Avatar</button></div>
-  ${field('Display name', inp(u.name))}${field('Email address', inp(u.email))}${field('Alert emails', sel(['Each alert', 'Daily summary', 'None'], u.admin ? 'Each alert' : 'Daily summary'))}${field('Bitcoin in', sel(['BTC: 0.12345678 BTC', 'Sats: 12,345,678 sats'], 'BTC: 0.12345678 BTC'))}${field('Time zone', sel(['Auto: the server’s (America/Chicago)', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Other…'], state.zoneChanged ? 'America/New_York' : 'Auto: the server’s (America/Chicago)'), 'Your daily summary goes out at 07:00.')}${state.zoneChanged ? field('Since when?', inp('2026-11-26')) : ''}<div class="row">${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (u.username === 'john' ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp('1979-04-12'))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>
+  ${field('Display name', inp(u.name))}${field('Email address', inp(u.email))}${field('Alert emails', sel(['Each alert', 'Daily summary', 'None'], u.admin ? 'Each alert' : 'Daily summary'))}${field('Bitcoin in', sel(['BTC: 0.12345678 BTC', 'Sats: 12,345,678 sats'], 'BTC: 0.12345678 BTC'))}${field('Time zone', sel(['Auto: the server’s (America/Chicago)', 'Chicago — America', 'Denver — America', 'Los Angeles — America', 'New York — America', 'Other…'], state.zoneChanged ? 'New York — America' : 'Auto: the server’s (America/Chicago)'), 'Your daily summary goes out at 07:00.')}${state.zoneChanged ? field('Since when?', inp('2026-11-26')) : ''}<div class="row">${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (u.username === 'john' ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp('1979-04-12'))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>
   <div class="grid"><div class="card"><h3>Relationships<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="relationship">${icon('plus')} Add</button></h3>
     ${[[u.username === 'john' ? 'Jane Doe' : 'John Doe', u.username === 'john' ? 'Wife' : 'Husband', 'spouse since Jun 14, 2009', state.spouseWaiting, !state.spouseWaiting ? statePill('confirmed', 'Confirmed: it is used for wash sales and joint tax books.', 'ok') : statePill('waiting', `Waiting for ${u.username === 'john' ? 'you or Jane Doe' : 'you or John Doe'} to confirm: it counts for gifts only until then.`)], ['Lisa Doe', 'Daughter', 'child'], ['Bart Doe', 'Daughter', 'child'], ['John Smith', 'Friend', 'friend since 2015']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div>${r[4] ? `<div>${r[4]}</div>` : ''}</div>${r[3] ? '<button class="btn sm primary" data-act="mconfirm">Confirm</button>' : ''}${rowTool(`${r[0]}, ${r[1]}`, 'data-act="dlg" data-v="relationship"')}</div>`).join('')}
     <h4 style="margin:10px 0 4px">Worked Out from These</h4>
@@ -3802,7 +3803,7 @@ const RULES = [
   { payee: 'netflix', cat: 'Personal › Subscriptions', tags: 'streaming' },
   { payee: 'acme corp payroll', dir: 'Money in', cat: 'Income › Salary' },
 ];
-const RULE_CATS = ['Leave it as it is', 'Food › Groceries', 'Food › Dining out', 'Transportation › Fuel', 'Personal › Subscriptions', 'Income › Salary', 'New category…'];
+const RULE_CATS = ['Leave it as it is', 'Food', 'Food › Groceries', 'Food › Dining out', 'Income', 'Income › Salary', 'Personal', 'Personal › Subscriptions', 'Transportation', 'Transportation › Fuel', 'New category…'];
 const RULE_DIRS = ['Money in or out', 'Money out', 'Money in'];
 const RULE_ACCTS = ['Any account', 'Everyday Checking', 'Blue Cash Preferred'];
 // A rule's fields: the Rules tab's right side, and New rule over a transaction's dialog (S2.7.6).
@@ -5883,6 +5884,12 @@ document.addEventListener('keydown', (e) => {
 const PICK_ROW = 34, PICK_MAX = 10;
 let picking = null; // { sel, btn, pop, rows, active, prefix, hit }
 const pickFold = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+// A subcategory (`Food › Groceries`) sits under its group by its name, the field showing its
+// path (S12.18.16.2); type down matches the words a row shows.
+const pickWords = (o) => {
+  const t = o.textContent, at = t.lastIndexOf(' › ');
+  return at > 0 && [...o.parentElement.options].some((x) => x.textContent === t.slice(0, at)) ? t.slice(at + 3) : t;
+};
 function pickShown(sel, btn) {
   const o = sel.options[sel.selectedIndex];
   btn.querySelector('.pick-shown').textContent = o ? o.textContent : '';
@@ -5922,10 +5929,10 @@ function pickClose() {
 function pickDraw() {
   const { pop, rows, active, prefix, hit, sel } = picking;
   pop.innerHTML = rows.map((o, i) => {
-    const words = o.textContent;
+    const words = pickWords(o), sub = words !== o.textContent;
     const n = hit && i === active ? prefix.length : 0;
     const shown = n ? `<mark class="typed">${esc(words.slice(0, n))}</mark>${esc(words.slice(n))}` : esc(words);
-    return `<div class="list-row${i === active ? ' active' : ''}" role="option" id="pick-opt-${i}" data-i="${i}" aria-selected="${o.value === sel.value}">${shown}${o.value === sel.value ? '<span class="list-tick" aria-hidden="true">✓</span>' : ''}</div>`;
+    return `<div class="list-row${i === active ? ' active' : ''}${sub ? ' sub' : ''}" role="option" id="pick-opt-${i}" data-i="${i}" aria-selected="${o.value === sel.value}">${shown}${o.value === sel.value ? '<span class="list-tick" aria-hidden="true">✓</span>' : ''}</div>`;
   }).join('');
   picking.btn.setAttribute('aria-activedescendant', `pick-opt-${active}`);
   pop.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
@@ -5993,7 +6000,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); e.stopPropagation();
     p.prefix += e.key;
     const want = pickFold(p.prefix);
-    const at = p.rows.findIndex((o, i) => i >= p.active && pickFold(o.textContent).startsWith(want));
+    const at = p.rows.findIndex((o, i) => i >= p.active && pickFold(pickWords(o)).startsWith(want));
     p.hit = at >= 0;
     if (p.hit) p.active = at;
     pickDraw();
