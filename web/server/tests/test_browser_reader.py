@@ -337,7 +337,7 @@ def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader)
     page.goto(h.base + "/ui/giving/organisations")
     wait(page, '.chips[aria-label="Plan"]', problems)
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-    wait(page, "table", problems)
+    wait(page, "[role=grid]", problems)
     off(page, "Add an Organisation")
     assert problems == []
     page.close()
