@@ -8,7 +8,7 @@ statement lines ignored, taken back; and the screen's failed state."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, made, signed_in, wait
+from browser import SAVED_TOAST, choices, choose, made, picked, signed_in, wait
 from edits import make, remove
 from joined import JOINED_PW, join, signed_in_as, their_client
 from jscoverage import keep
@@ -89,14 +89,14 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     # another relation is (R3.11).
     label = page.locator(DIALOG).get_by_label("Label", exact=True)
     expect(label).to_have_count(0)
-    page.select_option("#f-relation", "family")
+    choose(page, "#f-relation", "family")
     label.fill("Godfather")
-    page.select_option("#f-relation", "child-of")
+    choose(page, "#f-relation", "child-of")
     expect(label).to_have_count(0)
-    page.select_option("#f-relation", "family")
+    choose(page, "#f-relation", "family")
     expect(label).to_have_value("")
-    page.select_option("#f-relation", "child-of")
-    page.select_option("#f-other-person", label="John Doe")
+    choose(page, "#f-relation", "child-of")
+    choose(page, "#f-other-person", label="John Doe")
     page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()
     wait(page, DIALOG, problems, state="detached")
     john = f'{RELS} .list-item:has-text("John Doe")'
@@ -104,8 +104,8 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     # Opened again, it reads from Rex's side; made parent of John, with a date.
     page.locator(john).locator(".row-tool").click()
     wait(page, f'{DIALOG}:has-text("A Relationship")', problems)
-    assert page.input_value("#f-relation") == "child-of"
-    page.select_option("#f-relation", "parent-of")
+    assert picked(page, "#f-relation") == "child-of"
+    choose(page, "#f-relation", "parent-of")
     page.fill("#f-from-date", "2001-02-03")
     page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
     wait(page, DIALOG, problems, state="detached")
@@ -113,7 +113,7 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     wait(page, f'{RELS} .list-item:has-text("John Doe"):has-text("Feb 3, 2001")', problems)
     page.locator(john).locator(".row-tool").click()
     wait(page, f'{DIALOG}:has-text("A Relationship")', problems)
-    assert page.input_value("#f-relation") == "parent-of"
+    assert picked(page, "#f-relation") == "parent-of"
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
     c = their_client(h, "rex")
@@ -135,10 +135,10 @@ def test_an_admin_relates_two_others(browser, household):
     before = rows.count()
     page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
     wait(page, f'{DIALOG}:has-text("Add a Relationship") #f-person', problems)
-    page.select_option("#f-person", label="John Doe")
+    choose(page, "#f-person", label="John Doe")
     assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "They are the"
-    page.select_option("#f-relation", "friend")
-    page.select_option("#f-other-person", label="Lisa Doe")
+    choose(page, "#f-relation", "friend")
+    choose(page, "#f-other-person", label="Lisa Doe")
     page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()
     wait(page, DIALOG, problems, state="detached")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
@@ -252,10 +252,10 @@ def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
     first_volatility.fill("14")
     page.fill("#f-general-inflation", "2.8")
     page.fill("#f-education-inflation", "4.5")
-    models = page.eval_on_selector_all("#f-bitcoin-model option", "os => os.map((o) => o.value)")
-    chosen = page.input_value("#f-bitcoin-model")
+    models = choices(page, "#f-bitcoin-model", values=True)
+    chosen = picked(page, "#f-bitcoin-model")
     other = next(m for m in models if m != chosen)
-    page.select_option("#f-bitcoin-model", other)
+    choose(page, "#f-bitcoin-model", other)
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved · projections recompute when opened")', problems)
     c = their_client(h, "ada")

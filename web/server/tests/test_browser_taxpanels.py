@@ -8,7 +8,17 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import (
+    choices,
+    choose,
+    expect_choice,
+    made,
+    months_back,
+    picked,
+    signed_in,
+    value_of,
+    wait,
+)
 from edits import (
     change,
     create,
@@ -298,7 +308,7 @@ def opened(browser, w: World, year: int, tab: str, ready: str):
     """The Taxes screen at `tab`, the year's book chosen, once `ready` shows: something only
     that book shows, since the screen first shows the book it picks itself."""
     page, problems = signed_in(browser, w.h, f"/ui/taxes/{tab}", "#f-tax-book")
-    page.select_option("#f-tax-book", w.books[year]["id"])
+    choose(page, "#f-tax-book", w.books[year]["id"])
     wait(page, ready, problems)
     return page, problems
 
@@ -713,14 +723,14 @@ def test_attach_opens_an_expected_document_filled_in(browser, world):
     wait(page, ".dialog #f-issuer", problems)
     assert page.locator("#dialog-title").inner_text() == "Add a Tax Document"
     assert page.locator('.dialog [role="radio"][aria-checked="true"]').inner_text() == "Received"
-    assert page.input_value("#f-form") == "1099-DA"
+    assert value_of(page, "#f-form") == "1099-DA"
     assert page.input_value("#f-issuer") == "TP Coinbase"
-    assert page.input_value("#f-account") == world.accounts["exchange"]["id"]
+    assert picked(page, "#f-account") == world.accounts["exchange"]["id"]
     assert page.locator("#f-filing").count() == 0, "a received document has no filing"
     # Every document names the account it is for (S8.16): made a filed one, it keeps it.
     page.click('.dialog [role="radio"]:has-text("Filed")')
     wait(page, ".dialog #f-filing", problems)
-    assert page.input_value("#f-account") == world.accounts["exchange"]["id"]
+    assert picked(page, "#f-account") == world.accounts["exchange"]["id"]
     _close_dialog(page, problems)
     assert problems == []
     page.close()
@@ -734,11 +744,11 @@ def test_add_a_filed_document_starts_on_the_first_filing(browser, world):
     wait(page, ".dialog #f-filing", problems)
     assert page.locator("#dialog-title").inner_text() == "Add a Filed Document"
     assert page.locator('.dialog [role="radio"][aria-checked="true"]').inner_text() == "Filed"
-    assert page.input_value("#f-form") == "Return as filed"
+    assert value_of(page, "#f-form") == "Return as filed"
     first = world.book(YEAR)["filings"][0]["id"]
-    assert page.input_value("#f-filing") == first
+    assert value_of(page, "#f-filing") == first
     assert page.get_attribute("#f-issuer", "placeholder") is None, "a name is no placeholder"
-    assert page.input_value("#f-account") == "", "a filed document names its account too"
+    assert picked(page, "#f-account") == "", "a filed document names its account too"
     _close_dialog(page, problems)
     assert problems == []
     page.close()
@@ -838,9 +848,9 @@ def test_new_tax_book_makes_this_years_book(browser, world):
         page.click('.toolbar button:has-text("New Tax Book")')
         wait(page, ".dialog #f-year", problems)
         assert page.locator("#dialog-title").inner_text() == "New Tax Book"
-        options = page.locator("#f-year option").all_inner_texts()
+        options = choices(page, "#f-year")
         assert options == [str(year), str(year - 1), str(year - 2)]
-        assert page.input_value("#f-year") == str(year - 1)
+        assert picked(page, "#f-year") == str(year - 1)
         # Off, each with its reason as its tooltip (S12.19.1).
         joint = page.locator(".dialog #f-filing-jointly")
         assert joint.get_attribute("aria-disabled") == "true"
@@ -849,17 +859,15 @@ def test_new_tax_book_makes_this_years_book(browser, world):
         )
         start = page.locator(".dialog #f-start-from-last-year")
         assert start.get_attribute("data-tip") == "No book for the year before"
-        page.select_option("#f-year", str(year))
+        choose(page, "#f-year", str(year))
         wait(page, ".dialog #f-start-from-last-year:not([data-tip])", problems)
-        assert page.input_value("#f-bitcoin-fees") == "sale"
+        assert picked(page, "#f-bitcoin-fees") == "sale"
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
         books = c.get("/ui/api/tax-books").json()["books"]
         made_id = next(b["id"] for b in books if b["year"] == year)
-        wait(page, f'#f-tax-book option[value="{made_id}"]', problems, state="attached")
-        page.wait_for_function(
-            "id => document.querySelector('#f-tax-book').value === id", arg=made_id
-        )
+        expect_choice(page, "#f-tax-book", value=made_id)
+        wait(page, f'#f-tax-book[data-value="{made_id}"]', problems)
         assert problems == []
         page.close()
     finally:

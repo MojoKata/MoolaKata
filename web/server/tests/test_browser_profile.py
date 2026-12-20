@@ -3,7 +3,7 @@ browser alone (S12.1.1, S17.3.7): the sidebar's button sets it, the browser reme
 a new browser starts from the default, whatever another chose."""
 
 import pytest
-from browser import signed_in, wait
+from browser import choose, picked, signed_in, wait
 from test_browser_settings_general import PNG
 
 from moolakata.dev.waits import until
@@ -16,7 +16,7 @@ THEME = "document.documentElement.dataset.theme"
 def test_profile_holds_one_bitcoin_unit_and_connections_and_no_theme(browser, household):
     page, problems = signed_in(browser, household, "/ui/profile", "#f-bitcoin-unit")
     assert page.locator("#f-theme").count() == 0, "the theme is the sidebar's button alone"
-    assert page.locator("select#f-bitcoin-unit").count() == 1
+    assert page.locator(".picker#f-bitcoin-unit").count() == 1
     wait(page, "#connections h3:has-text('Connections')", problems)
     assert problems == []
     page.close()
@@ -75,8 +75,8 @@ def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, 
     card.get_by_role("button", name="Add", exact=True).click()
     dialog = page.locator(".dialog")
     wait(page, '.dialog :text("Add a Relationship")', problems)
-    page.select_option("#f-relation", "colleague")
-    page.select_option("#f-other-person", label="John Doe")
+    choose(page, "#f-relation", "colleague")
+    choose(page, "#f-other-person", label="John Doe")
     page.fill("#f-from-date", "2020-01-01")
     page.fill("#f-to-date", "2019-01-01")
     dialog.get_by_role("button", name="Add", exact=True).click()
@@ -90,7 +90,7 @@ def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, 
     wait(page, '[data-help=relationships] .list-item:has-text("John Doe")', problems)
     row.locator(".row-tool").click()
     wait(page, '.dialog :text("A Relationship")', problems)
-    assert page.input_value("#f-relation") == "colleague"
+    assert picked(page, "#f-relation") == "colleague"
     dialog.get_by_role("button", name="Remove", exact=True).click()
     page.get_by_role("button", name="Yes", exact=True).click()
     wait(page, '.toast:has-text("Relationship removed")', problems)

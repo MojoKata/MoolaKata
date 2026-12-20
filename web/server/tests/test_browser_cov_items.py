@@ -6,7 +6,7 @@ uploaded and removed, a sale as recorded and undone, and what one who only reads
 import json
 
 import pytest
-from browser import made, pass_on, press_in_dialog, signed_in, wait
+from browser import choose, made, pass_on, press_in_dialog, signed_in, wait
 from edits import edit, make
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -89,7 +89,7 @@ def test_a_vehicle_valued_otherwise_drops_its_depreciation(browser, household):
     page.fill("#f-name", "Cov wagon")
     page.fill("#f-acquired-on", "2024-02-01")
     page.fill("#f-cost-basis", "1000")
-    page.select_option("#f-valuation", "valuations")
+    choose(page, "#f-valuation", "valuations")
     wait(page, ".dialog #f-depreciation-rate", problems, state="detached")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
@@ -134,7 +134,7 @@ def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser,
     ahead = "2999-01-01"
     page.fill("#x-valuation-value", "350000")
     page.fill("#x-valuation-date", ahead)
-    page.select_option("#x-valuation-source", "appraisal")
+    choose(page, "#x-valuation-source", "appraisal")
     page.click('.dialog button:has-text("Add"):not(:has-text("Improvement"))')
     row = page.locator(".dialog .list-item", has_text="Appraisal")
     row.wait_for()

@@ -3,7 +3,7 @@
 it reads, its expiry and its last use, and revoked after asking."""
 
 import pytest
-from browser import pass_on
+from browser import choose, pass_on
 from devapp import visit
 from playwright.sync_api import expect
 
@@ -26,7 +26,7 @@ def test_a_token_for_chosen_items_is_shown_once_copied_and_listed(page):
     card.get_by_role("button", name="New Token").click()
     expect(dialog.get_by_role("heading")).to_have_text("New Access Token")
     page.fill("#f-token-name", "Chosen reader")
-    dialog.get_by_label("Can read").select_option("chosen")
+    choose(dialog.get_by_label("Can read"), None, "chosen")
     boxes = dialog.locator("[data-help=chosen-items] label")
     # Both lists arrived: a portfolio and one of the seed's accounts.
     expect(boxes.filter(has_text="(portfolio)").first).to_be_visible()
@@ -39,8 +39,8 @@ def test_a_token_for_chosen_items_is_shown_once_copied_and_listed(page):
     other = next(n for n in names if n not in (portfolio, account))
     # Back to Everything I can see, the items picked go: none are sent with it (R3.11).
     dialog.get_by_role("checkbox", name=account, exact=True).check()
-    dialog.get_by_label("Can read").select_option("all")
-    dialog.get_by_label("Can read").select_option("chosen")
+    choose(dialog.get_by_label("Can read"), None, "all")
+    choose(dialog.get_by_label("Can read"), None, "chosen")
     expect(dialog.get_by_role("checkbox", name=account, exact=True)).not_to_be_checked()
     for name in (account, portfolio, other):
         dialog.get_by_role("checkbox", name=name, exact=True).check()

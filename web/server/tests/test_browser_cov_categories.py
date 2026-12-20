@@ -7,7 +7,7 @@ refused it. What a non-admin is shown is the server's answer, changed."""
 import json
 
 import pytest
-from browser import made, months_back, pass_on, signed_in, wait
+from browser import choose, made, months_back, pass_on, signed_in, wait
 from edits import make
 from test_budgets import save_plan
 
@@ -139,10 +139,10 @@ def test_a_merge_maps_names_the_budgets_is_asked_and_says_why_it_was_refused(bro
     page, problems = signed_in(browser, h, TAB, 'button[aria-label="Merge Cov pet"]')
     page.click('button[aria-label="Merge Cov pet"]')
     wait(page, ".dialog #f-merge-into", problems)
-    page.select_option(".dialog #f-merge-into", label="Cov pets two")
+    choose(page, ".dialog #f-merge-into", label="Cov pets two")
     pick = f".dialog #x-merge-child-{dog['id']}"
     wait(page, pick, problems)
-    page.select_option(pick, hound["id"])
+    choose(page, pick, hound["id"])
     wait(page, '.dialog [data-help="merge-budgets"]:has-text("Cov pet budget")', problems)
     said = " ".join(page.inner_text('.dialog [data-help="merge-budgets"]').split())
     assert said.startswith("The plans of Cov pet budget change")
@@ -165,7 +165,7 @@ def test_a_merge_maps_names_the_budgets_is_asked_and_says_why_it_was_refused(bro
         "**/ui/api/categories/*/merge-preview",
         lambda route: route.fulfill(status=500, content_type="application/json", body=FAILED),
     )
-    page.select_option(pick, dog["id"])
+    choose(page, pick, dog["id"])
     wait(page, '.dialog .notice.bad:has-text("Something broke.")', problems)
     assert page.locator(".dialog footer button.danger").is_disabled()
     assert [p for p in problems if "500 for" not in p and "422 for" not in p] == []

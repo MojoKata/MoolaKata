@@ -10,7 +10,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import press_in_dialog, signed_in, wait
+from browser import choices, press_in_dialog, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -105,7 +105,7 @@ def move_dialog(page, problems, h) -> None:
     page.goto(f"{h.base}/ui/budgets/{h.budget['id']}/month")
     wait(page, "h3:has-text('Moves in') button:has-text('Move')", problems)
     page.click("h3:has-text('Moves in') button:has-text('Move')")
-    wait(page, ".dialog #f-from option >> nth=1", problems, state="attached")
+    wait(page, ".dialog #f-from", problems)
 
 
 def test_a_dropdowns_amounts_stand_beside_it_in_privacy_mode(browser, household):
@@ -115,21 +115,30 @@ def test_a_dropdowns_amounts_stand_beside_it_in_privacy_mode(browser, household)
     page, problems = signed_in(browser, h, "/ui/", "main")
     private(page, problems, "/ui/", False)
     move_dialog(page, problems, h)
-    names = page.locator(".dialog #f-from option").all_inner_texts()
+    names = choices(page, ".dialog #f-from")
     assert any(re.search(r": \$[\d,]+\.\d\d (left|over)$", n) for n in names), names
-    assert page.locator(".dialog .sel-amount").count() == 0
+    blur = "e => getComputedStyle(e).filter"
+    field = page.locator(".dialog #f-from")
+    field.click()
+    amount = page.get_by_role("listbox").locator("[role=option] .amt").first
+    amount.wait_for()
+    assert "blur" not in amount.evaluate(blur)
+    field.press("Escape")
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     private(page, problems, "/ui/", True)
     move_dialog(page, problems, h)
-    hidden = page.locator(".dialog #f-from option").all_inner_texts()
-    assert all("$" not in n for n in hidden), hidden
-    chosen = page.eval_on_selector(".dialog #f-from", "s => s.options[s.selectedIndex].text")
-    full = next(n for n in names if n.startswith(chosen + ":"))
-    amount = re.search(r"\$[\d,]+\.\d\d", full)[0]
-    beside = page.locator(".dialog .sel-amount .amt")
-    assert beside.inner_text() == amount
-    assert "blur" in beside.evaluate("e => getComputedStyle(e).filter")
+    # S12.3.2: the options keep their words, each amount in them blurred, in the list and in
+    # the field showing the chosen one.
+    assert choices(page, ".dialog #f-from") == names
+    field.click()
+    amounts = page.get_by_role("listbox").locator("[role=option] .amt")
+    amounts.first.wait_for()
+    assert amounts.count() and all("blur" in a.evaluate(blur) for a in amounts.all())
+    field.press("Escape")
+    chosen = field.locator(".pick-shown .amt")
+    if chosen.count():
+        assert "blur" in chosen.evaluate(blur)
     assert problems == []
     page.close()
 

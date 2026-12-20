@@ -7872,6 +7872,27 @@
         "title": "Forms",
         "type": "object"
       },
+      "Found": {
+        "description": "Where type down's next match is (S13.8.5.4): its place in the list, or none.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "Found",
+        "type": "object"
+      },
       "FundOut": {
         "additionalProperties": false,
         "properties": {
@@ -43856,6 +43877,128 @@
           }
         },
         "summary": "Categorise",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/ui/api/transactions/find": {
+      "get": {
+        "description": "Type down in a picker over the transactions (S13.8.5.4): the place of the next one,\nafter `after` in the list's order, whose payee starts with what was typed.",
+        "operationId": "find_transaction_ui_api_transactions_find_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-date",
+              "pattern": "^-?(date|amount|payee)$",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Prefix",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": -1,
+              "minimum": -1,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursorToken",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Cursortoken",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Account",
+              "type": "array"
+            }
+          },
+          {
+            "description": "searched for in the payee and the memo",
+            "in": "query",
+            "name": "payee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "searched for in the payee and the memo",
+              "title": "Payee"
+            }
+          },
+          {
+            "description": "the grid's column filters, a query document (S13.8.5.3)",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the grid's column filters, a query document (S13.8.5.3)",
+              "title": "Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Found"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Find Transaction",
         "tags": [
           "transactions"
         ]

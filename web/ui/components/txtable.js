@@ -316,7 +316,7 @@ export function TxGrid(
         can: canCategorise,
         draw: (/** @type {any} */ t) =>
           html`
-            <${Select} value=${typed.current.get(t.id) ?? categoryOf(t) ?? ''}
+            <${Select} value=${typed.current.get(t.id) ?? categoryOf(t) ?? ''} keepsEnter=${true}
               aria-label=${'Category of ' + payeeOf(t)} options=${options}
               onChange=${async (/** @type {string} */ v) => {
                 if (v !== NEW) {

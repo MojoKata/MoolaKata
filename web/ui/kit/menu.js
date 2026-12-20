@@ -9,6 +9,8 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 import { TypedInput } from './fields.js';
 import { Icon } from './icon.js';
+import { fold, searchable } from './typedown.js';
+import { withMark } from './typing.js';
 
 /**
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
@@ -62,7 +64,7 @@ const stops = (menu) =>
     : [];
 
 /** A submenu open: its item's place in the menu it opens from, where it sits, by the keys. */
-/** @typedef {{ at: number, x: number, y: number, keys: boolean }} Level */
+/** @typedef {{ at: number, x: number, y: number, keys: boolean, focus?: number }} Level */
 
 export function MenuHost() {
   const ref = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -98,7 +100,14 @@ export function MenuHost() {
   };
   useLayoutEffect(() => {
     const last = levels[levels.length - 1];
-    if (last?.keys) stops(menuAt(levels.length - 1))[0]?.focus();
+    if (last?.keys) {
+      // Opened by type down, the focus goes to the item it found; else to the first.
+      const sub = menuAt(levels.length - 1);
+      const to = last.focus === undefined
+        ? stops(sub)[0]
+        : sub?.querySelector(`:scope > [data-at="${last.focus}"]`);
+      /** @type {HTMLElement | undefined} */ (to ?? undefined)?.focus();
+    }
     const back = backTo.current;
     if (back && levels.length === back.depth + 1) {
       /** @type {HTMLElement | undefined} */ (menuAt(back.depth)?.children[back.at])?.focus();
@@ -159,12 +168,15 @@ export function MenuHost() {
     items = sub;
   }
 
-  /** @param {HTMLElement} el @param {number} at @param {boolean} keys @param {number} depth */
-  const openSub = (el, at, keys, depth) => {
+  /**
+   * @param {HTMLElement} el @param {number} at @param {boolean} keys @param {number} depth
+   * @param {number} [focus] the item to focus in it (type down's), else its first
+   */
+  const openSub = (el, at, keys, depth, focus) => {
     const r = el.getBoundingClientRect();
     // Beside its item, on the left where the window has no room on the right.
     const x = r.right + 230 + 8 > innerWidth ? r.left - 230 - 4 : r.right + 4;
-    setLevels([...levelsRef.current.slice(0, depth), { at, x, y: r.top - 6, keys }]);
+    setLevels([...levelsRef.current.slice(0, depth), { at, x, y: r.top - 6, keys, focus }]);
   };
   /** The submenus opened from a menu close as the pointer moves to another of its items. */
   const leave = (/** @type {number} */ depth) => {
@@ -172,6 +184,62 @@ export function MenuHost() {
   };
   /** Asked again once what a press changed has drawn (a grid's own update comes first). */
   const again = () => setTimeout(() => setTick((n) => n + 1), 0);
+
+  // Type down (S12.1.3): the prefix typed in a menu, and the item it marks.
+  const typed = useRef({ depth: NaN, prefix: '' });
+  const [mark, setMark] = useState(
+    /** @type {null | { depth: number, at: number, n: number }} */ (
+      null
+    ),
+  );
+  /** An item's words, as type down matches them. @param {Item} it */
+  const wordsOf = (it) =>
+    it.divider || it.head || it.field || typeof it.label !== 'string' ? null : it.label;
+  /** The menu's items at a depth: -1 the root. @param {number} depth */
+  const itemsAt = (depth) => (depth < 0 ? list : shown[depth] ?? []);
+  /**
+   * A character typed: the focus moves down from its item to the first whose words start with
+   * the prefix, a submenu's own included (opened); none leaves it where it is, unmarked.
+   * @param {KeyboardEvent} e @param {HTMLElement} here @param {number} depth
+   */
+  const typeDown = (e, here, depth) => {
+    e.preventDefault();
+    const prefix = (typed.current.depth === depth ? typed.current.prefix : '') + e.key;
+    typed.current = { depth, prefix };
+    const want = fold(prefix);
+    const hits = (/** @type {Item} */ it) => fold(wordsOf(it) ?? '\u0000').startsWith(want);
+    const items = itemsAt(depth);
+    const from = Math.max(0, Number(here.dataset.at ?? 0));
+    for (let at = from; at < items.length; at++) {
+      const it = items[at];
+      if (hits(it)) {
+        setMark({ depth, at, n: prefix.length });
+        /** @type {HTMLElement | null | undefined} */ (menuAt(depth)?.querySelector(
+          `:scope > [data-at="${at}"]`,
+        ))?.focus();
+        return;
+      }
+      if (it.sub && !it.disabled) {
+        const k = (typeof it.sub === 'function' ? it.sub() : it.sub).findIndex(hits);
+        const el = /** @type {HTMLElement | null | undefined} */ (menuAt(depth)?.querySelector(
+          `:scope > [data-at="${at}"]`,
+        ));
+        if (k >= 0 && el) {
+          // The prefix goes on in the submenu it opens.
+          typed.current = { depth: depth + 1, prefix };
+          setMark({ depth: depth + 1, at: k, n: prefix.length });
+          openSub(el, at, true, depth + 1, k);
+          return;
+        }
+      }
+    }
+    setMark(null);
+  };
+  /** An item's words, marked where type down found them. @param {Item} it @param {number} depth @param {number} at */
+  const said = (it, depth, at) =>
+    mark && mark.depth === depth && mark.at === at && typeof it.label === 'string'
+      ? withMark(it.label, mark.n)
+      : it.label;
 
   /** @param {KeyboardEvent} e */
   const keys = (e) => {
@@ -188,6 +256,14 @@ export function MenuHost() {
     const field = here.tagName === 'INPUT';
     const box = /** @type {HTMLElement | null} */ (here.querySelector(':scope > .menu-box'));
     const x = /** @type {HTMLElement | null} */ (here.querySelector(':scope > .menu-x'));
+    // Space checks a check unless a prefix is being typed, when it is one of its characters.
+    const spaced = e.key === ' ' && !(typed.current.depth === depth && typed.current.prefix);
+    if (!field && searchable(e) && !spaced) return typeDown(e, here, depth);
+    // Any other key starts type down's prefix afresh.
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
+      typed.current = { depth: NaN, prefix: '' };
+      if (mark) setMark(null);
+    }
     if (e.key === 'ArrowDown') go(i + 1);
     else if (e.key === 'ArrowUp') go(i - 1);
     else if (field) return;
@@ -258,7 +334,7 @@ export function MenuHost() {
       }
       if (it.href) {
         return html`
-          <a class="hh-item" role="menuitem" href=${it.href} target=${it.target}
+          <a class="hh-item" role="menuitem" href=${it.href} target=${it.target} data-at=${at}
             onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
             onClick=${() => (open.value = null)}>${it.content || it.label}</a>
         `;
@@ -295,12 +371,18 @@ export function MenuHost() {
                 at,
                 e.detail === 0,
                 depth + 1,
-              )}>${box}${it.label}<span class="menu-more" aria-hidden="true">›</span></button>
+              )}>${box}${said(
+                it,
+                depth,
+                at,
+              )}<span class="menu-more" aria-hidden="true">›</span></button>
         `;
       }
       if (it.check !== undefined) {
         return html`
-          <button type="button" role=${it.radio ? 'menuitemradio' : 'menuitemcheckbox'}
+          <button type="button" role=${it.radio
+            ? 'menuitemradio'
+            : 'menuitemcheckbox'} data-at=${at}
             aria-checked=${String(it.check)} class=${it.check ? 'on' : ''} aria-disabled=${off}
             data-tip=${tip}
             onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
@@ -309,11 +391,12 @@ export function MenuHost() {
               if (it.disabled) return;
               it.onToggle?.();
               again();
-            }}>${it.label}${removing(it)}</button>
+            }}>${said(it, depth, at)}${removing(it)}</button>
         `;
       }
       return html`
         <button type="button" role="menuitem" class=${it.on ? 'on' : ''} aria-disabled=${off}
+          data-at=${at}
           data-tip=${tip}
           onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
           onClick=${() => {
@@ -322,7 +405,7 @@ export function MenuHost() {
             // then takes it, and gives it back there.
             close();
             it.onSelect?.();
-          }}>${iconOf(it)}${it.label}</button>
+          }}>${iconOf(it)}${said(it, depth, at)}</button>
       `;
     });
 

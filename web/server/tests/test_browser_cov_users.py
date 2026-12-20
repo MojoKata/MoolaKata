@@ -5,7 +5,7 @@ approved (the password asked again) or turned down; a user's two-step sign-in re
 made, switched off, and the Admins group kept with an admin; and the screen's failed state."""
 
 import pytest
-from browser import PASSWORD, SAVED_TOAST, client, signed_in, wait
+from browser import PASSWORD, SAVED_TOAST, choose, client, signed_in, wait
 from joined import JOINED_PW, join, their_client
 from playwright.sync_api import expect
 
@@ -31,7 +31,7 @@ def test_a_new_user_is_invited_into_the_groups_ticked_and_a_taken_name_refused(b
     wait(page, f'{DIALOG} :text("Email address")', problems)
     dialog = page.locator(DIALOG)
     dialog.get_by_label("Name", exact=True).fill("Nia New")
-    dialog.get_by_label("Sex", exact=True).select_option("female")
+    choose(dialog.get_by_label("Sex", exact=True), None, "female")
     dialog.get_by_label("Username", exact=True).fill("john")
     dialog.get_by_label("Email address", exact=True).fill("nia@home.lan")
     # A group ticked and unticked is left out; Household, ticked, is kept.
@@ -150,7 +150,7 @@ def test_a_sign_up_request_is_approved_into_a_group_once_the_password_is_given(b
     assert "Erin Shaw · erin@shaw.family" in page.locator(card).inner_text()
     assert "erin · sign-up · " in page.locator(card).inner_text()
     group = next(g for g in h.c.get("/ui/api/groups").json()["items"] if g["name"] == "Household")
-    page.get_by_label("Group for Erin Shaw").select_option(group["id"])
+    choose(page.get_by_label("Group for Erin Shaw"), None, group["id"])
     page.locator(card).get_by_role("button", name="Approve").click()
     # Refused: its words beside the request.
     wait(page, f'{card} .err:has-text("erin@shaw.family already has an account.")', problems)

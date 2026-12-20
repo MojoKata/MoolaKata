@@ -775,11 +775,11 @@ function TaxTables() {
         toast('Saved');
         res.reload();
       }}>
-      <h3>Tax Tables<span class="spacer"></span><select class="in" style=${{ maxWidth: '100px' }}
-        aria-label="Year" id="f-year" value=${v.year} disabled=${draft.changed}
+      <h3>Tax Tables<span class="spacer"></span><${Select} style=${{ maxWidth: '100px' }}
+        aria-label="Year" id="f-year" value=${String(v.year)} disabled=${draft.changed}
         title=${draft.changed ? 'Save or put back the changes first' : undefined}
-        onChange=${(/** @type {any} */ ev) => setYear(Number(ev.currentTarget.value))}>${v.years
-          .map((/** @type {number} */ y) => html`<option value=${y}>${y}</option>`)}</select></h3>
+        onChange=${(/** @type {string} */ y) => setYear(Number(y))}
+        options=${v.years.map((/** @type {number} */ y) => [String(y), String(y)])} /></h3>
       ${groups.map((g) =>
         html`
           <h4 class="small dim mt">${g}</h4>

@@ -7,7 +7,7 @@ server once for this module."""
 import re
 
 import pytest
-from browser import press_in_dialog
+from browser import choose, press_in_dialog
 from devapp import (
     SETTINGS_SECTIONS,
     account_ids,
@@ -214,7 +214,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     # New category… opens New category over the dialog that chose it, with its own guide; the
     # one beneath's comes back when it closes (S12.15.7).
     open_dialog(page, f"/ui/accounts/{ids['checking']}/transactions", "Add", "dialog-transaction")
-    page.select_option(".dialog #f-category", "new-category")
+    choose(page, ".dialog #f-category", "new-category")
     wait_guide(page, "dialog-edit-category")
     check_guide(page, ".dialog-layer:not([inert]) .dialog", "a transaction's new category")
     press_in_dialog(page, "Escape")
@@ -222,7 +222,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     close_dialog(page)
     # A merge into a category with categories of its own maps each of them.
     open_dialog(page, "/ui/budgets/x/categories", "Merge Health", "dialog-merge-category")
-    page.select_option(".dialog #f-merge-into", label="Personal")
+    choose(page, ".dialog #f-merge-into", label="Personal")
     page.wait_for_selector('.dialog [data-help="merge-budgets"]')
     check_guide(page, ".dialog", "a merge with categories of its own")
     close_dialog(page)
@@ -295,8 +295,8 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     check_guide(page, ".dialog", "the giving plan")
     close_dialog(page)
     open_dialog(page, "/ui/giving/donations", "Record a Donation", "dialog-donation")
-    page.select_option(".dialog #f-kind", "securities")
-    page.select_option(".dialog #f-from-account", label="Taxable brokerage")
+    choose(page, ".dialog #f-kind", "securities")
+    choose(page, ".dialog #f-from-account", label="Taxable brokerage")
     page.wait_for_selector(".dialog #f-lot")
     check_guide(page, ".dialog", "a donation of shares")
     close_dialog(page)
@@ -337,7 +337,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     page.get_by_role("button", name=re.compile("^529 plan")).click()
     wait_guide(page, "dialog-account-form")
     check_guide(page, ".dialog", "the 529 form")
-    page.select_option(".dialog #f-beneficiary", "new")
+    choose(page, ".dialog #f-beneficiary", "new")
     wait_guide(page, "dialog-new-person")
     check_guide(page, ".dialog-layer:not([inert]) .dialog", "a 529's new person")
     press_in_dialog(page, "Escape")
@@ -345,10 +345,10 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     close_dialog(page)
     # A token's chosen items, then the token shown once.
     open_dialog(page, "/ui/profile", "New Token", "dialog-new-token")
-    page.select_option(".dialog #f-can-read", "chosen")
+    choose(page, ".dialog #f-can-read", "chosen")
     check_guide(page, ".dialog", "a token's chosen items")
     page.fill(".dialog #f-token-name", "A test token")
-    page.select_option(".dialog #f-can-read", "all")
+    choose(page, ".dialog #f-can-read", "all")
     page.get_by_role("button", name="Create token").click()
     wait_guide(page, "dialog-token-shown")
     check_guide(page, ".dialog", "a token shown once")
@@ -383,7 +383,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     # Settings › Bitcoin with each kind of node's fields.
     visit(page, "/ui/settings/bitcoin")
     for node in ("esplora", "electrum", "bitcoinNode"):
-        page.select_option(".content #f-explorer-or-node", node)
+        choose(page, ".content #f-explorer-or-node", node)
         check_guide(page, ".content", f"Settings › Bitcoin ({node})")
     # A wallet's form, which clears a seed phrase at once.
     open_dialog(page, "/ui/accounts", "New Account", "dialog-new-account")
@@ -406,7 +406,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     close_dialog(page)
     # Splits add rows that name their heading.
     open_dialog(page, "/ui/transactions", "Add", "dialog-transaction")
-    page.select_option(".dialog #f-account", label="Everyday checking")
+    choose(page, ".dialog #f-account", label="Everyday checking")
     page.get_by_role("button", name="Split…").click()
     check_guide(page, ".dialog", "a split transaction")
     close_dialog(page)

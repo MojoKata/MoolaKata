@@ -19,8 +19,8 @@ def report(page, demo: str):
 
 def test_a_list_takes_its_choice_and_reads_as_its_words(page, kit):
     open_page(page, kit, "fields")
-    s = page.locator("[data-demo='select'] select")
-    s.select_option("savings")
+    page.locator("[data-demo='select'] .picker").click()
+    page.get_by_role("option", name="Savings").click()
     expect(report(page, "select")).to_have_text('"savings"')
     expect(page.locator("[data-demo='select-read'] .in.read")).to_have_text("Roth IRA")
 
@@ -324,18 +324,17 @@ def test_clear_sits_beside_the_fields_other_tools_and_hands_back_the_focus(
             page.locator(f"{d} .unit.post").bounding_box(),
             page.locator(f"{d} .spin-btns").bounding_box(),
         ), "the unit clear of the chevrons"
-    field = page.locator(f"{d} input, {d} select").first
+    field = page.locator(f"{d} input, {d} .picker").first
     if demo == "select-clear":
-        # Left of the list's chevron, drawn at its end inside the list's padding.
-        f = field.bounding_box()
-        pad, chev = field.evaluate(
-            "e => [getComputedStyle(e).paddingRight, getComputedStyle(e, '::picker-icon').width]"
-            ".map(parseFloat)"
-        )
-        assert box["x"] + box["width"] <= f["x"] + f["width"] - pad - chev
+        # Left of the list's chevron, drawn at its end.
+        chev = page.locator(f"{d} .pick-chev").bounding_box()
+        assert box["x"] + box["width"] <= chev["x"]
     x.click()
     expect(field).to_be_focused()
-    expect(field).to_have_value(cleared)
+    if demo == "select-clear":
+        expect(field).to_have_attribute("data-value", cleared)
+    else:
+        expect(field).to_have_value(cleared)
     expect(x).to_have_count(0)
     if demo == "spin-unit-clear":
         assert _apart(

@@ -2402,3 +2402,34 @@ def test_an_accounts_imports_are_its_live_ones_alone(server):
         mine_id = mine.id
     with server.db.read(unscoped="test: the account's imports") as s:
         assert [i.fileName for i in imports_of(s, mine_id)] == ["live.ofx"]
+
+
+def test_type_down_finds_the_next_row_from_a_place_in_the_list(server):
+    """S13.8.5.4: …/find answers the place, in the list's order and among the rows its result
+    held, of the next row after `after` whose words start with the prefix, case and accents
+    ignored; none where nothing further does."""
+    make_user(server, "jane")
+    c = sign_in(server, "jane")
+    a = new_account(c, openingBalance="0.00", openingDate="2026-08-31")
+    for day, payee in (("01", "Café Rio"), ("02", "Shell"), ("03", "Shop"), ("04", "Costco")):
+        add(c, a["id"], "-1.00", f"2026-09-{day}", payee=payee)
+    page = c.get("/ui/api/transactions", params={"sort": "payee"}).json()
+    order = [t["payee"] for t in page["items"]]
+    token = page["cursorToken"]
+
+    def find(prefix, after=-1):
+        params = {"sort": "payee", "prefix": prefix, "after": after, "cursorToken": token}
+        r = c.get("/ui/api/transactions/find", params=params)
+        assert r.status_code == 200, r.text
+        return r.json()["at"]
+
+    assert order[find("sh")] == "Shell"
+    assert order[find("sh", find("sh"))] == "Shop"
+    assert find("sh", order.index("Shop")) is None
+    assert order[find("CAFE")] == "Café Rio"
+    assert find("zz") is None
+    # A row arriving later is not among the places the result holds.
+    add(c, a["id"], "-1.00", "2026-09-05", payee="Shoes")
+    assert find("shoe") is None
+    bad = c.get("/ui/api/transactions/find", params={"prefix": "s", "cursorToken": "c1.x"})
+    assert bad.status_code == 400

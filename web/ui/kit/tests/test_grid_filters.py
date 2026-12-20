@@ -6,7 +6,7 @@ import json
 
 from conftest import keep_coverage, open_page
 from playwright.sync_api import expect
-from test_grid import INSTRUMENT, QUANTITY, cell, grid, report
+from test_grid import INSTRUMENT, QUANTITY, cell, grid, headers, report
 
 ACCOUNT, VALUE, GAIN = 2, 4, 5
 ROWS = ".grid-item > .grid-row:not(.loading):not(.grid-body)"
@@ -177,8 +177,10 @@ def test_a_date_filters_by_a_period_and_between_asks_a_second_day(page, kit):
     expect(filter_item(page)).to_have_attribute("aria-checked", "false")
 
 
-def test_a_long_list_of_choices_is_searched(page, kit):
-    """S12.20.17.5: past eight, a search at its top narrows what is listed."""
+def test_a_long_list_of_choices_is_typed_down_ten_rows_tall(page, kit):
+    """S12.20.17.5, S12.1.3: a long list of choices is as tall as ten items and scrolls; type
+    down moves the focus to the first from it down starting with what is typed, marked; a
+    character that matches none clears the mark; an arrow starts afresh."""
     open_page(page, kit, "grid")
     grid(page, "report").scroll_into_view_if_needed()
     head = grid(page, "report").get_by_role("columnheader", name="Account")
@@ -188,11 +190,37 @@ def test_a_long_list_of_choices_is_searched(page, kit):
     menu.get_by_role("menuitemcheckbox", name="Filter").click()
     sub = page.get_by_role("menu", name="Filter")
     listed = sub.get_by_role("menuitemcheckbox")
-    whole = listed.count()
-    assert whole > 9
-    sub.get_by_role("textbox").fill("savings")
-    expect(listed).not_to_have_count(whole)
-    assert all("Savings" in t for t in listed.all_inner_texts()[:-1])
+    names = [t.strip() for t in listed.all_inner_texts()][:-1]  # Negate last
+    assert len(names) > 10
+    assert sub.get_by_role("textbox").count() == 0, "no search: typed down"
+    box = sub.bounding_box()
+    assert box["height"] <= 10 * 34 + 12 + 1
+    listed.first.focus()
+    target = names[6]
+    prefix = target[:4]
+    want = next(n for n in names if n.lower().startswith(prefix.lower()))
+    page.keyboard.type(prefix.lower())
+    focused = page.locator(":focus")
+    expect(focused).to_have_text(want)
+    expect(focused.locator("mark.typed")).to_have_text(want[:4])
+    page.keyboard.type("~~")
+    expect(page.locator(":focus")).to_have_text(want)
+    expect(page.locator(":focus mark.typed")).to_have_count(0)
+    page.keyboard.press("ArrowDown")
+    expect(page.locator(":focus mark.typed")).to_have_count(0)
+
+
+def test_type_down_goes_into_a_submenu_opening_it(page, kit):
+    """S12.1.3: an item inside a submenu is found too, its submenu opened, the focus on it."""
+    open_page(page, kit, "grid")
+    cell(page, "held", -1, QUANTITY).locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem").first.focus()
+    page.keyboard.type("pin r")
+    move = page.get_by_role("menu", name="Move")
+    expect(move).to_be_visible()
+    expect(page.locator(":focus")).to_have_text("Pin right")
+    page.keyboard.press("Enter")
+    assert headers(page, "held")[-1] == "Quantity"
 
 
 def test_filters_are_saved_by_name_put_back_removed_and_kept(page, kit):

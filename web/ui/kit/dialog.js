@@ -24,7 +24,7 @@ export function placeDialogs(p) {
 }
 
 const FOCUSABLE =
-  'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[contenteditable]';
+  'a[href],button,input:not([type=hidden]),textarea,summary,[tabindex],[contenteditable]';
 
 /**
  * The first and last places Tab stops in a part of the page.
@@ -219,7 +219,7 @@ export function Dialog(
     const el = box.current;
     if (!el) return;
     const first = el.querySelector(
-      'input:not([type=hidden]),select,textarea,button:not(.dialog-x):not(.info-bar *)',
+      'input:not([type=hidden]),.picker,textarea,button:not(.dialog-x):not(.info-bar *)',
     );
     /** @type {HTMLElement | null} */ (first)?.focus();
     const onKey = (/** @type {KeyboardEvent} */ e) => {

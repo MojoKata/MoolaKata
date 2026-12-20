@@ -11,11 +11,15 @@ from browser import (
     PASSWORD,
     RESET_RETRIES,
     SAVED_TOAST,
+    choices,
     client,
+    expect_choice,
     made,
     months_back,
     open_page,
+    picked,
     press_in_dialog,
+    shown,
     signed_in,
     wait,
 )
@@ -296,7 +300,7 @@ def test_a_readers_529_shows_its_contribution_and_expense_off(browser, household
     wait(page, '[aria-label^="Who the"]', problems)
     assert who.get_attribute("role") == "textbox"
     assert who.inner_text() == "Admin"
-    assert page.locator("table select").count() == 0
+    assert page.locator("table .picker").count() == 0
     page.goto(h.base + f"/ui/accounts/{a['id']}/withdrawals")
     wait(page, "text=Add a qualified expense", problems)
     off(page, "Add a Qualified Expense")
@@ -414,11 +418,11 @@ def test_her_529_names_its_beneficiary_she_cant_see(browser, household, reader):
         assert page.locator("text=born 2015").count() == 0
         page.goto(f"{h.base}{path}/contributions")
         who = '[aria-label="Who the Jun 1, 2025 contribution was from"]'
-        wait(page, f'{who} option:has-text("Max Smith")', problems, state="attached")
-        assert page.eval_on_selector(who, "s => s.selectedOptions[0].textContent") == "Max Smith"
+        expect_choice(page, who, "Max Smith")
+        assert shown(page, who) == "Max Smith"
         page.goto(f"{h.base}{path}/settings")
-        wait(page, '#f-beneficiary option:has-text("Max Smith")', problems, state="attached")
-        assert page.input_value("#f-beneficiary") == max_["id"]
+        expect_choice(page, "#f-beneficiary", "Max Smith")
+        assert picked(page, "#f-beneficiary") == max_["id"]
         # Her plan is hers to change, keeping Max (S1.8.1).
         page.fill("#f-plan-name", "my529 Plus")
         page.click("form.draft-form button.primary")
@@ -616,12 +620,11 @@ def test_a_writer_of_a_shared_giving_plan_pays_from_its_owners_accounts(browser,
             page, problems = signed_in_as_reader(
                 browser, h, "/ui/giving/donations", '.chips[aria-label="Plan"]'
             )
-            options = ".dialog #f-from-account option"
             page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
             wait(page, 'button:has-text("Record a Donation"):not([aria-disabled="true"])', problems)
             page.click('button:has-text("Record a Donation")')
-            wait(page, f'{options}:text-is("Giving Checking")', problems, state="attached")
-            assert page.locator(options).all_inner_texts() == [
+            expect_choice(page, ".dialog #f-from-account", "Giving Checking")
+            assert choices(page, ".dialog #f-from-account") == [
                 "Not recorded here",
                 "Giving Checking",
             ]
@@ -629,7 +632,7 @@ def test_a_writer_of_a_shared_giving_plan_pays_from_its_owners_accounts(browser,
             wait(page, ".dialog", problems, state="detached")
             page.click('.chips[aria-label="Plan"] button:has-text("Mine")')
             page.click('button:has-text("Record a Donation")')
-            wait(page, f'{options}:text-is("Rita\'s Checking")', problems, state="attached")
+            expect_choice(page, ".dialog #f-from-account", "Rita's Checking")
             assert problems == []
             page.close()
         finally:

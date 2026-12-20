@@ -10,7 +10,17 @@ import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import (
+    choices,
+    choose,
+    expect_choice,
+    made,
+    months_back,
+    picked,
+    signed_in,
+    value_of,
+    wait,
+)
 from edits import loan_payment, make, plain, remove, saved, terms
 
 from moolakata import paths
@@ -222,7 +232,7 @@ def test_a_monthly_extra_from_and_until_and_where_it_would_be_invested(
     # Invested in another class, at its own expected return.
     classes = h.c.get("/ui/api/assumptions").json()["classes"]
     other, label = next((k, v) for k, v in classes if k != "usStocks")
-    worked_out(page, problems, lambda: page.select_option("#f-invest-class", other))
+    worked_out(page, problems, lambda: choose(page, "#f-invest-class", other))
     r = plan(h, a, monthly="1000", monthlyFrom=start, monthlyUntil=until, investClass=other)
     assert flat(notice.inner_text()) == invested_notice(r, label)
     assert problems == []
@@ -234,7 +244,7 @@ def test_a_yearly_extra_goes_with_the_payment_of_its_month(browser, household, n
     a = fixed(new_loan, "Payoff yearly mortgage")
     page, problems = planner(browser, h, a)
     worked_out(page, problems, lambda: page.fill("#f-extra-once-a-year", "5000"))
-    worked_out(page, problems, lambda: page.select_option("#f-yearly-month", "3"))
+    worked_out(page, problems, lambda: choose(page, "#f-yearly-month", "3"))
     r = plan(h, a, yearly="5000", yearlyMonth=3)
     assert_outcome(page, r)
     assert r["plan"]["monthsSaved"] > 0
@@ -723,7 +733,7 @@ def test_a_split_names_each_parts_category_and_whole_refuses_a_blank(browser, ho
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/settings", form)
     wait(page, "#f-escrow-category", problems)
     shown = {
-        f: page.locator(f"#f-{f}-category").input_value()
+        f: value_of(page, f"#f-{f}-category")
         for f in ("interest", "escrow", "pmi", "fees", "principal")
     }
     assert shown == {
@@ -734,31 +744,31 @@ def test_a_split_names_each_parts_category_and_whole_refuses_a_blank(browser, ho
         "principal": by_path["Loan payments › Principal"],
     }
     # Principal is offered savings categories alone.
-    offered = page.locator("#f-principal-category option").all_inner_texts()
+    offered = choices(page, "#f-principal-category")
     assert "Food › Groceries" not in offered and "Savings › Emergency fund" in offered
-    page.select_option("#f-escrow-category", by_path["Housing › Property tax"])
+    choose(page, "#f-escrow-category", by_path["Housing › Property tax"])
     page.click(f"{form} button.primary:enabled")
     wait(page, '.toast:has-text("Saved")', problems)
     t = h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()["terms"]
     assert t["escrowCategoryId"] == by_path["Housing › Property tax"]
     # Whole, its category starts blank and is refused so at Save.
-    page.select_option("#f-in-budgets", "whole")
+    choose(page, "#f-in-budgets", "whole")
     assert page.locator("#f-escrow-category").count() == 0
-    assert page.locator("#f-budget-category").input_value() == ""
+    assert picked(page, "#f-budget-category") == ""
     page.click(f"{form} button.primary:enabled")
     wait(page, "#f-budget-category-err", problems)
     said = page.locator("#f-budget-category-err").inner_text()
     assert said in ("The category the whole payment counts in.", "Required.")
     page.get_by_role("button", name="Use the default: Loan payments").click()
-    assert page.locator("#f-budget-category").input_value() == by_path["Loan payments"]
+    assert picked(page, "#f-budget-category") == by_path["Loan payments"]
     page.click(f"{form} button.primary:enabled")
     wait(page, '.toast:has-text("Saved")', problems)
     t = h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()["terms"]
     assert (t["budgetCounting"], t["budgetCategoryId"]) == ("whole", by_path["Loan payments"])
     assert t["escrowCategoryId"] == by_path["Housing › Property tax"], "kept while whole"
-    page.select_option("#f-in-budgets", "split")
+    choose(page, "#f-in-budgets", "split")
     escrow = page.locator("#f-escrow-category")
-    until(page, lambda: escrow.input_value() == by_path["Housing › Property tax"], what="escrow")
+    until(page, lambda: value_of(escrow) == by_path["Housing › Property tax"], what="escrow")
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -785,7 +795,7 @@ def test_a_loans_documents_are_uploaded_attached_and_detached_on_its_overview(
     page.set_input_files("#f-loan-files", files=[{"name": "closing.pdf", **pdf}])
     wait(page, f'{card} button:has-text("closing.pdf")', problems)
     assert docs() == ["closing.pdf"]
-    page.select_option("#f-attach-document", label="note.pdf")
+    choose(page, "#f-attach-document", label="note.pdf")
     wait(page, f'{card} button:has-text("note.pdf")', problems)
     assert docs() == ["closing.pdf", "note.pdf"]
     page.get_by_role("button", name="Detach closing.pdf").click()
@@ -860,12 +870,11 @@ def test_the_payments_setting_and_a_payment_missed(browser, household, new_loan)
     # Settings: Automatic names what it reads as; assumed as scheduled, nothing is missed.
     form = 'form.draft-form:has-text("Loan Terms")'
     tab(page, problems, "Settings", form)
-    wait(page, '#f-payments-mode option:text("Automatic: recorded here")', problems,
-         state="attached")  # fmt: skip
-    options = page.locator("#f-payments-mode option").all_inner_texts()
+    expect_choice(page, "#f-payments-mode", "Automatic: recorded here")
+    options = choices(page, "#f-payments-mode")
     assert options == ["Automatic: recorded here", "Recorded here", "Assumed as scheduled"]
-    assert page.locator("#f-payments-mode").input_value() == ""
-    page.select_option("#f-payments-mode", "assumed")
+    assert picked(page, "#f-payments-mode") == ""
+    choose(page, "#f-payments-mode", "assumed")
     page.click(f"{form} button.primary:enabled")
     wait(page, '.toast:has-text("Saved")', problems)
     v = h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()
@@ -874,7 +883,7 @@ def test_the_payments_setting_and_a_payment_missed(browser, household, new_loan)
     assert page.locator("#loan-missed").count() == 0
     # Back to Automatic: recorded here again.
     tab(page, problems, "Settings", form)
-    page.select_option("#f-payments-mode", "")
+    choose(page, "#f-payments-mode", "")
     page.click(f"{form} button.primary:enabled")
     wait(page, '.toast:has-text("Saved")', problems)
     v = h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()

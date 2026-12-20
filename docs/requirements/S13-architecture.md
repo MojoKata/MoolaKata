@@ -337,6 +337,11 @@
             column filters in force are one document, several under `$and`. Every filter must
             hold with the list's search and its named filters beside it. The same document is
             the cursor's and the `…/newer` check's.
+      4. **Type down.** A list read a block at a time that a picker or a menu shows has a
+         `…/find` check: with the list's filters and cursor, a `prefix` and the place `after`
+         which to look, it answers `{at}`, the place in the list's order of the first row after
+         it whose words (the field the list names for them) start with the prefix, case and
+         accents ignored as text filters ignore them, or `null` where none does (S12.20.18.3).
    6. **Versions**: each record has a `version` that goes up with every save of what a person
       edits. A field only the server writes counts its changes elsewhere, and one nothing
       watches counts none, so a change is checked only against the counter governing what it

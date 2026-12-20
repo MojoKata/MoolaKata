@@ -584,7 +584,22 @@ body.mock-open .scrim:not(.prompt) { left: 300px; }
 .mock-pane a[aria-current] { background: var(--mock-bg); }
 .mock-pane .mp-kind { margin-left: auto; flex: none; font-size: 10px; color: var(--fg-muted); text-transform: uppercase; letter-spacing: .04em; }
 .mock-pane .mp-on::before { content: '✓ '; color: var(--accent); }
+/* The picker (S12.18.16): every list chosen from is the kit's picker, a combobox field that keeps
+   the focus, its options a list without a header (S12.20.18), ten rows tall at most, typed down. */
+select.in.picked { display: none !important; }
+button.in.picker { display: flex; align-items: center; gap: 6px; height: var(--control); border-radius: 8px; border: 1px solid var(--border-strong); background: var(--inset); padding: 0 8px 0 10px; width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+button.in.picker:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+button.in.picker[disabled], button.in.picker[aria-disabled='true'] { opacity: .6; cursor: default; }
+.picker .pick-shown { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .pick-chev { flex: none; width: 14px; height: 14px; color: var(--fg-muted); rotate: -90deg; transition: rotate .15s; }
+.picker[aria-expanded='true'] .pick-chev { rotate: 90deg; }
+.picker-pop { position: fixed; z-index: 61; background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; max-width: min(520px, 92vw); overflow-y: auto; }
+.picker-pop .list-row { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.picker-pop .list-row.active { background: var(--bg-4); }
+.picker-pop .list-tick { margin-left: auto; padding-left: 12px; color: var(--accent); }
+mark.typed { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
 .menu { position: fixed; z-index: 60; background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; min-width: 230px; max-height: 80vh; overflow-y: auto; }
+.menu:not(:has(.menu-form)) { max-height: min(80vh, calc(10 * 34px + 12px)); }
 .menu .mh { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-muted); padding: 8px 10px 4px; }
 .menu button { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
 .menu button:hover { background: var(--bg-4); }
@@ -2106,7 +2121,8 @@ function gfForm(g, c, key, id) {
   const values = c.choices();
   const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
   const list = c.kind === 'cats' ? Object.keys(values).map((p0) => val(p0, values[p0].length)).join('') : values.map((v) => val(v)).join('');
-  return (values.length > 8 ? '<div class="menu-form"><input class="in sm" type="search" placeholder="Find" aria-label="Find a value"></div>' : '') + list + sep + (c.kind === 'tags' ? check('all', 'All of these') : '') + (c.kind === 'bool' ? '' : check('neg', 'Negate'));
+  // A long list is typed down, as every menu is (S12.20.17.5).
+  return list + sep + (c.kind === 'tags' ? check('all', 'All of these') : '') + (c.kind === 'bool' ? '' : check('neg', 'Negate'));
 }
 // A category's subcategories, beside it (a third level).
 function gfSub2(item, key, id, parent) {
@@ -5812,6 +5828,165 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.closest?.('.rule-pane')) ruleMarks(); });
 document.addEventListener('change', (e) => { if (e.target.closest?.('.rule-pane')) ruleMarks(); });
+// ---------- Type down in a menu (S12.1.3) ----------
+// Each character typed adds to a prefix kept for the menu, and the focus moves down from its
+// item to the first whose words start with it, that prefix marked; none clears the mark; any
+// other key starts afresh. Space checks a check unless a prefix is being typed.
+let menuTyped = { menu: null, prefix: '' };
+document.addEventListener('keydown', (e) => {
+  const menu = e.target.closest?.('#menu, #menu-sub');
+  if (!menu || e.target.tagName === 'INPUT') return;
+  const typing = menuTyped.menu === menu && menuTyped.prefix;
+  const ch = !e.ctrlKey && !e.metaKey && !e.altKey && /^[\p{L}\p{N}\p{P}\p{S} ]$/u.test(e.key) && !(e.key === ' ' && !typing);
+  for (const m of document.querySelectorAll('mark.typed-menu')) m.replaceWith(m.textContent);
+  if (!ch) { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) menuTyped = { menu: null, prefix: '' }; return; }
+  e.preventDefault(); e.stopPropagation();
+  const prefix = (typing ? menuTyped.prefix : '') + e.key;
+  menuTyped = { menu, prefix };
+  const items = [...menu.querySelectorAll(':scope > button, :scope > a')];
+  const from = Math.max(0, items.indexOf(e.target));
+  const want = pickFold(prefix);
+  const words = (b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+  const hit = items.slice(from).find((b) => pickFold(words(b)).startsWith(want));
+  if (!hit) return;
+  hit.focus();
+  const t = [...hit.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+  if (t) {
+    const lead = t.textContent.match(/^\s*/)[0], n = lead.length + prefix.length;
+    const m = document.createElement('mark');
+    m.className = 'typed typed-menu';
+    m.textContent = t.textContent.slice(lead.length, n);
+    const rest = document.createTextNode(t.textContent.slice(n));
+    t.textContent = lead;
+    t.after(m, rest);
+  }
+}, true);
+
+// ---------- The picker (S12.18.16) ----------
+// Every list drawn as a select is shown as the kit's picker: the select stays, hidden, holding
+// the value, so whatever reads it reads it still; the picker beside it is what a person uses.
+const PICK_ROW = 34, PICK_MAX = 10;
+let picking = null; // { sel, btn, pop, rows, active, prefix, hit }
+const pickFold = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function pickShown(sel, btn) {
+  const o = sel.options[sel.selectedIndex];
+  btn.querySelector('.pick-shown').textContent = o ? o.textContent : '';
+  btn.dataset.value = sel.value;
+}
+function enhancePickers(root) {
+  for (const sel of root.querySelectorAll('select.in:not([multiple]):not(.picked)')) {
+    sel.classList.add('picked');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'in picker';
+    btn.setAttribute('role', 'combobox');
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    for (const a of ['aria-label', 'aria-describedby', 'aria-description', 'title', 'data-help', 'data-tip', 'style']) {
+      if (sel.hasAttribute(a)) btn.setAttribute(a, sel.getAttribute(a));
+    }
+    if (sel.disabled) btn.disabled = true;
+    if (sel.getAttribute('aria-disabled') === 'true') btn.setAttribute('aria-disabled', 'true');
+    // The label's `for` and the guide's anchor follow the field a person uses.
+    if (sel.id) { btn.id = sel.id; sel.removeAttribute('id'); }
+    btn.innerHTML = '<span class="pick-shown"></span><svg class="i pick-chev" aria-hidden="true"><use href="#i-chev"/></svg>';
+    sel.after(btn);
+    btn._sel = sel;
+    pickShown(sel, btn);
+    sel.addEventListener('change', () => pickShown(sel, btn));
+  }
+}
+new MutationObserver(() => enhancePickers(document)).observe(document.body, { childList: true, subtree: true });
+function pickClose() {
+  if (!picking) return;
+  picking.btn.setAttribute('aria-expanded', 'false');
+  picking.btn.removeAttribute('aria-activedescendant');
+  picking.pop.remove();
+  picking = null;
+}
+function pickDraw() {
+  const { pop, rows, active, prefix, hit, sel } = picking;
+  pop.innerHTML = rows.map((o, i) => {
+    const words = o.textContent;
+    const n = hit && i === active ? prefix.length : 0;
+    const shown = n ? `<mark class="typed">${esc(words.slice(0, n))}</mark>${esc(words.slice(n))}` : esc(words);
+    return `<div class="list-row${i === active ? ' active' : ''}" role="option" id="pick-opt-${i}" data-i="${i}" aria-selected="${o.value === sel.value}">${shown}${o.value === sel.value ? '<span class="list-tick" aria-hidden="true">✓</span>' : ''}</div>`;
+  }).join('');
+  picking.btn.setAttribute('aria-activedescendant', `pick-opt-${active}`);
+  pop.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+}
+function pickOpen(btn) {
+  if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
+  pickClose();
+  const sel = btn._sel, rows = [...sel.options];
+  const pop = document.createElement('div');
+  pop.className = 'picker-pop';
+  pop.setAttribute('role', 'listbox');
+  pop.id = 'pick-list';
+  const r = btn.getBoundingClientRect(), below = innerHeight - r.bottom - 8, above = r.top - 8;
+  const tall = Math.min(rows.length, PICK_MAX) * PICK_ROW + 8, up = below < tall && above > below;
+  pop.style.cssText = `left:${r.left}px;min-width:${r.width}px;max-height:${Math.min(tall, up ? above : below)}px;${up ? `bottom:${innerHeight - r.top + 2}px` : `top:${r.bottom + 2}px`}`;
+  document.body.append(pop);
+  btn.setAttribute('aria-expanded', 'true');
+  btn.setAttribute('aria-controls', 'pick-list');
+  picking = { sel, btn, pop, rows, active: Math.max(0, sel.selectedIndex), prefix: '', hit: false };
+  pickDraw();
+}
+function pickChoose(i) {
+  const { sel, btn } = picking;
+  pickClose();
+  if (sel.selectedIndex !== i) {
+    sel.selectedIndex = i;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  btn.focus();
+}
+document.addEventListener('mousedown', (e) => {
+  const row = e.target.closest?.('.picker-pop .list-row');
+  if (row) { e.preventDefault(); pickChoose(+row.dataset.i); return; }
+  if (e.target.closest?.('.picker-pop')) { e.preventDefault(); return; }
+  const btn = e.target.closest?.('button.picker');
+  if (btn) { e.preventDefault(); btn.focus(); if (picking?.btn === btn) pickClose(); else pickOpen(btn); return; }
+  pickClose();
+}, true);
+document.addEventListener('mousemove', (e) => {
+  const row = e.target.closest?.('.picker-pop .list-row');
+  if (row && picking && +row.dataset.i !== picking.active) { picking.active = +row.dataset.i; pickDraw(); }
+});
+document.addEventListener('keydown', (e) => {
+  const btn = e.target.closest?.('button.picker');
+  if (!btn) return;
+  if (!picking || picking.btn !== btn) {
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); pickOpen(btn); }
+    return;
+  }
+  const p = picking, last = p.rows.length - 1;
+  const go = (i) => { e.preventDefault(); e.stopPropagation(); p.prefix = ''; p.hit = false; p.active = Math.max(0, Math.min(last, i)); pickDraw(); };
+  if (e.key === 'ArrowDown') return go(p.active + 1);
+  if (e.key === 'ArrowUp') return go(p.active - 1);
+  if (e.key === 'Home') return go(0);
+  if (e.key === 'End') return go(last);
+  if (e.key === 'PageDown') return go(p.active + PICK_MAX);
+  if (e.key === 'PageUp') return go(p.active - PICK_MAX);
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); return pickChoose(p.active); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return pickClose(); }
+  if (e.key === 'Tab') return pickClose();
+  // Type down (S12.1.3): the prefix grows, and the highlight moves down to the first row
+  // starting with it, the prefix marked; none clears the mark; another key starts afresh.
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[\p{L}\p{N}\p{P}\p{S} ]$/u.test(e.key)) {
+    e.preventDefault(); e.stopPropagation();
+    p.prefix += e.key;
+    const want = pickFold(p.prefix);
+    const at = p.rows.findIndex((o, i) => i >= p.active && pickFold(o.textContent).startsWith(want));
+    p.hit = at >= 0;
+    if (p.hit) p.active = at;
+    pickDraw();
+    return;
+  }
+  p.prefix = ''; p.hit = false;
+}, true);
+
 document.addEventListener('input', (e) => {
   const el = e.target; if (el.dataset.check !== 'seed') return;
   const v = el.value.trim(), words = v.split(/\s+/).filter(Boolean);

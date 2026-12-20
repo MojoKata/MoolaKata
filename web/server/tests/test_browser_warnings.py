@@ -5,7 +5,7 @@ already here (S10.10.3). Each dialog is left unsaved. Each condition's every dat
 the unit tests (`web/ui/tests/warnings.test.js`); these see each warning come and go."""
 
 import pytest
-from browser import signed_in, wait
+from browser import choose, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -85,7 +85,7 @@ def test_a_different_person_by_a_name_already_here_needs_a_birth_year(browser, h
     wait(page, ".dialog #f-name", problems)
     hint = ".dialog .field:has(#f-birthday) .hint"
     page.fill(".dialog #f-name", "Lisa Doe")
-    page.select_option(".dialog #f-sex", "female")
+    choose(page, ".dialog #f-sex", "female")
     page.click(".dialog footer button.primary")
     wait(page, '.dialog .notice:has-text("Lisa Doe is already here")', problems)
     assert page.locator(hint).count() == 0, "not yet marked a different person"

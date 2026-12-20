@@ -4,7 +4,7 @@ left, never while typed, and any change clearing the mark; a merger's cash asked
 merger, Min filling in $0.00; a gift's link a web address."""
 
 import pytest
-from browser import made, months_back, press_in_dialog, signed_in, wait
+from browser import choose, made, months_back, press_in_dialog, signed_in, wait
 from edits import create, make, saved
 
 pytestmark = pytest.mark.browser
@@ -27,8 +27,8 @@ def test_a_mergers_cash_is_asked_and_min_fills_in_none(browser, household):
     )
     page.click('button:has-text("Corporate Action")')
     wait(page, "#f-holding", problems)
-    page.select_option("#f-holding", label="TARGCO in Merged")
-    page.select_option("#f-action", "merger")
+    choose(page, "#f-holding", label="TARGCO in Merged")
+    choose(page, "#f-action", "merger")
     wait(page, "#f-cash-for-each-share-held", problems)
     cash = page.locator("#f-cash-for-each-share-held")
     assert cash.get_attribute("placeholder") in (None, ""), "no value a blank seems to get"
@@ -101,8 +101,8 @@ def test_each_kind_draws_its_own_control(browser, household):
     page, problems = signed_in(browser, h, "/ui/transactions", 'button:has-text("Add")')
     page.click('main button:has-text("Add")')
     wait(page, ".dialog #f-date", problems)
-    page.select_option(".dialog #f-account", acct["id"])
-    page.select_option(".dialog #f-kind", "buy")
+    choose(page, ".dialog #f-account", acct["id"])
+    choose(page, ".dialog #f-kind", "buy")
     wait(page, ".dialog #f-quantity", problems)
     seen = page.evaluate(DRAWN)
     press_in_dialog(page, "Escape")

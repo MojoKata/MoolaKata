@@ -12,6 +12,8 @@ from browser import (
     PASSWORD,
     RESET_RETRIES,
     SAVED_TOAST,
+    choices,
+    choose,
     client,
     made,
     open_page,
@@ -118,21 +120,21 @@ def test_an_education_scenarios_cost_typed_and_what_it_is_built_on(browser, hous
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{plan['id']}", "#f-cost-basis")
         assert page.locator("#f-cost").count() == 0
-        page.locator("#f-cost-basis").select_option("typed")
+        choose(page.locator("#f-cost-basis"), None, "typed")
         page.locator("#f-cost").fill("31000")
         expect(page.locator("#f-typed-amount")).to_have_value(re.compile(r"^5,?000(\.00)?$"))
         page.locator("#f-typed-amount").fill("7500")
         portfolio = f"portfolio:{h.extra['portfolio']['id']}"
-        page.locator("#f-built-on").select_option(portfolio)
+        choose(page.locator("#f-built-on"), None, portfolio)
         page.locator("#f-typed-amount").wait_for(state="detached")
-        page.locator("#f-built-on").select_option("typed")
+        choose(page.locator("#f-built-on"), None, "typed")
         page.locator("#f-typed-amount").wait_for()
         who = page.locator("#f-beneficiary")
-        options = who.locator("option").evaluate_all("(os) => os.map((o) => o.value)")
+        options = choices(who, values=True)
         assert f"person:{lisa}" in options
         other = next(o for o in options if o != f"person:{lisa}")
-        who.select_option(other)
-        who.select_option(f"person:{lisa}")
+        choose(who, None, other)
+        choose(who, None, f"person:{lisa}")
         page.get_by_role("button", name="Run", exact=True).click()
         page.locator(SAVED_TOAST).first.wait_for()
         saved = projection(h, plan["id"])
@@ -141,7 +143,7 @@ def test_an_education_scenarios_cost_typed_and_what_it_is_built_on(browser, hous
         assert saved["builtOn"]["kind"] == "typed"
         page.locator(SAVED_TOAST).first.wait_for(state="detached", timeout=30_000)
         # A shipped average reads no typed cost: chosen, the cost goes with the typed one (R3.11).
-        page.locator("#f-cost-basis").select_option("private")
+        choose(page.locator("#f-cost-basis"), None, "private")
         page.locator("#f-cost").wait_for(state="detached")
         page.get_by_role("button", name="Run", exact=True).click()
         page.locator(SAVED_TOAST).first.wait_for()
@@ -163,7 +165,7 @@ def test_a_withdrawal_rule_chosen_keeps_only_its_own_figure(browser, household):
                      builtOn={"kind": "typed", "amount": 5000}, inputs=inputs))  # fmt: skip
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{plan['id']}", "#f-withdrawal")
-        page.locator("#f-withdrawal").select_option("percent")
+        choose(page.locator("#f-withdrawal"), None, "percent")
         expect(page.locator("#f-withdrawal-percent")).to_have_value(re.compile(r"^4(\.0+)?$"))
         page.get_by_role("button", name="Run", exact=True).click()
         page.locator(SAVED_TOAST).first.wait_for()
@@ -172,7 +174,7 @@ def test_a_withdrawal_rule_chosen_keeps_only_its_own_figure(browser, household):
             "method": "percent",
             "percent": 4,
         }
-        page.locator("#f-withdrawal").select_option("fixed")
+        choose(page.locator("#f-withdrawal"), None, "fixed")
         expect(page.locator("#f-withdrawal-amount")).to_have_value("")
         page.locator("#f-withdrawal-amount").fill("55000")
         page.get_by_role("button", name="Run", exact=True).click()

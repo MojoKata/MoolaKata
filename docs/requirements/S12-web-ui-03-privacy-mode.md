@@ -8,8 +8,7 @@
       amount (an alert, a Dashboard line, a tax issue, a refusal) as its words with a place for
       each amount and the amounts as data, never as text it formatted, and the browser draws
       each amount in the person's formats.
-   2. **Dropdowns**: a dropdown's options can't blur part of themselves, so while privacy mode
-      is on, options that name an amount (a move's categories with what each has left, a
-      donation's lots with their basis, a filing's transactions) show their names alone, and
-      the chosen option's amount stands beside the dropdown, blurred. Off, the options read
-      with their amounts.
+   2. **Choices**: a picker's options that name an amount (a move's categories with what each
+      has left, a donation's lots with their basis, a filing's transactions) show it as every
+      amount shows, blurred while privacy mode is on, in the list and in the chosen option the
+      field shows (S12.18.16).

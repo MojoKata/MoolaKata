@@ -2,7 +2,7 @@
 
 import httpx
 import pytest
-from browser import RESET_RETRIES, open_page, start, stop, unlocked
+from browser import RESET_RETRIES, choose, open_page, start, stop, unlocked
 
 from moolakata.dev.waits import until
 from moolakata.keys import phrase
@@ -80,7 +80,7 @@ def test_the_welcome_makes_the_key_and_the_first_admin(tmp_path, browser):
         page.get_by_text("Set Up the Admin Account").wait_for(timeout=60000)
         assert httpx.get(base + "/healthz").status_code == 200
         page.locator("#f-your-name").fill("Pat Tester")
-        page.locator("select").select_option("female")
+        choose(page.locator(".picker"), None, "female")
         page.locator("#f-email-address").fill("pat@home.lan")
         page.locator("#f-password").fill("a long admin passphrase")
         page.get_by_role("button", name="Save and Continue").click()

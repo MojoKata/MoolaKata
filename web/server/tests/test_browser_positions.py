@@ -6,7 +6,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import Household, made, months_back, signed_in, wait
+from browser import Household, choose, made, months_back, signed_in, wait
 from edits import create, make, option_trade, saved
 
 from moolakata.dev.waits import idle
@@ -279,11 +279,11 @@ def test_an_option_trade_recorded_from_positions_says_what_it_comes_to(browser, 
     page, problems = signed_in(browser, h, "/ui/positions/open", 'button:has-text("Add Trade")')
     page.click('button:has-text("Add Trade")')
     wait(page, "#f-underlying", problems)
-    page.select_option("#f-account", label="Desk")
+    choose(page, "#f-account", label="Desk")
     page.get_by_role("radio", name="Buy to open").click()
     assert "negative lot" not in page.locator(".dialog").inner_text()
     page.fill("#f-underlying", "ZDK")
-    page.select_option("#f-right", "call")
+    choose(page, "#f-right", "call")
     page.fill("#f-strike", "45")
     page.fill("#f-expiry", LATER)
     page.fill("#f-contracts", "2")
@@ -707,7 +707,7 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     )
     page.click('button:has-text("An Underlying Was Adjusted")')
     wait(page, "#f-adjust-underlying", problems)
-    page.select_option("#f-adjust-underlying", label="ZAJ")
+    choose(page, "#f-adjust-underlying", label="ZAJ")
     wait(page, '.dialog:has-text("Options on ZAJ after a corporate action")', problems)
     contract = page.locator(".dialog tbody tr", has_text="ZAJ ")
     assert "Short 1 in Adjusted desk" in contract.inner_text()

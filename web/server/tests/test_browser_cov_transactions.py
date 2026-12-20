@@ -2,7 +2,7 @@
 afresh once Import or Add closes, a transaction added showing at once."""
 
 import pytest
-from browser import made, press_in_dialog, signed_in, wait
+from browser import choose, made, press_in_dialog, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import idle
@@ -31,7 +31,7 @@ def test_import_and_add_read_the_list_afresh_once_closed(browser, household):
     page.get_by_role("button", name="Add", exact=True).click()
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-amount", problems)
-    dialog.locator("#f-account").select_option(acct["id"])
+    choose(dialog.locator("#f-account"), None, acct["id"])
     dialog.locator("#f-amount").fill("-12.34")
     dialog.locator("#f-payee").fill("Cov corner shop")
     dialog.locator("footer button.primary").click()

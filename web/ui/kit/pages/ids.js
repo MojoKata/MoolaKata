@@ -61,6 +61,8 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
     'spin-unit-clear',
     'home-end',
     'select',
+    'select-long',
+    'select-groups',
     'select-read',
     'switch',
     'switch-off',

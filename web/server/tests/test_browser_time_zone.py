@@ -5,7 +5,7 @@ today; saved, the new time zone is the one in effect, and the form reads it agai
 import datetime as dt
 
 import pytest
-from browser import made, signed_in, wait
+from browser import choose, made, signed_in, value_of, wait
 from edits import create
 
 pytestmark = pytest.mark.browser
@@ -25,11 +25,11 @@ def test_changing_the_time_zone_asks_since_when(browser, household):
     try:
         page, problems = signed_in(browser, h, "/ui/profile", "#f-time-zone")
         assert page.locator("#f-since-when").count() == 0, "asked only when it changes"
-        page.select_option("#f-time-zone", "America/Denver")
+        choose(page, "#f-time-zone", "America/Denver")
         wait(page, "#f-since-when", problems)
-        page.select_option("#f-time-zone", was)
+        choose(page, "#f-time-zone", was)
         page.wait_for_selector("#f-since-when", state="detached")
-        page.select_option("#f-time-zone", ZONE)
+        choose(page, "#f-time-zone", ZONE)
         wait(page, "#f-since-when", problems)
         today = _today(page, ZONE)
         shown = page.evaluate(
@@ -49,7 +49,7 @@ def test_changing_the_time_zone_asks_since_when(browser, household):
         page.get_by_role("button", name="Save", exact=True).first.click()
         wait(page, "text=Saved", problems)
         page.wait_for_selector("#f-since-when", state="detached")
-        assert page.input_value("#f-time-zone") == ZONE
+        assert value_of(page, "#f-time-zone") == ZONE
         assert h.c.get("/ui/api/profile").json()["timeZone"] == ZONE
         assert problems == []
         page.close()

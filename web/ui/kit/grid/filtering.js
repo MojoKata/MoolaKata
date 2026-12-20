@@ -95,9 +95,6 @@ export function said(all, v) {
   return find(all) ?? v;
 }
 
-/** What is typed into a long list of choices' search, by column, while its menu is open. */
-const finding = new Map();
-
 /**
  * A column's Filter and the grid's Filters, as its menu's items.
  * @param {{ id: string, header: string, def: FilterDef, filters: Filters, saved: Saved[],
@@ -304,27 +301,9 @@ function form(def, f, set, header, applyNow) {
     onToggle: () => toggle(c, group),
     ...(c.children?.length ? { sub: () => c.children?.map((k) => item(k, c)) ?? [] } : {}),
   });
-  // A list longer than eight has a search at its top (S12.20.17.5).
-  const q = String(finding.get(header) ?? '').toLowerCase();
-  const search = all.length > 8
-    ? [{
-      field: {
-        value: finding.get(header) ?? '',
-        label: `Find in ${header}`,
-        placeholder: 'Find',
-        onInput: (/** @type {string} */ v) => finding.set(header, v),
-      },
-    }]
-    : [];
-  const listed = q
-    ? all.filter((c) =>
-      c.label.toLowerCase().includes(q) ||
-      (c.children ?? []).some((k) => k.label.toLowerCase().includes(q))
-    )
-    : all;
+  // A long list is typed down, as every menu is (S12.20.17.5).
   return [
-    ...search,
-    ...listed.map((c) => item(c, undefined)),
+    ...all.map((c) => item(c, undefined)),
     ...(def.kind === 'bool' ? [] : [sep]),
     ...(def.kind === 'tags'
       ? [{ label: 'All of these', check: f.all, onToggle: () => set({ all: !f.all }) }]

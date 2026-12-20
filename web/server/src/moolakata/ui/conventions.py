@@ -354,6 +354,29 @@ def held(q, token: str):
     return _within(q, model, _cursor(token, model))
 
 
+class Found(BaseModel):
+    """Where type down's next match is (S13.8.5.4): its place in the list, or none."""
+
+    at: int | None
+
+
+def find_after(s, q, words, prefix: str, after: int, token: str) -> Found:
+    """The place, in the list's order, of the first row after `after` whose words start with
+    the prefix, case and accents ignored as text filters ignore them (S13.8.5.4): among the
+    rows the result held at its first read, so places agree with the blocks the browser holds.
+    `q` is the list's query, ordered; `words` the column type down matches."""
+
+    from ..store.sortings import textfold
+
+    model = _model_of(q)
+    rows = _within(q, model, _cursor(token, model)).with_only_columns(words)
+    want = textfold(prefix) or ""
+    for i, w in enumerate(s.scalars(rows)):
+        if i > after and (textfold(w) or "").startswith(want):
+            return Found(at=i)
+    return Found(at=None)
+
+
 class OutOfDate(BaseModel):
     """Whether a result is out of date: a row its query keeps arrived after its first read."""
 

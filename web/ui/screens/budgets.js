@@ -130,21 +130,15 @@ export default function Budgets({ id, tab }) {
   return html`
     <${PageHead}>
     <div class="toolbar">
-      <select class="in" style=${{ maxWidth: '180px' }} aria-label="Month" id="f-month"
-        value=${shown.value} onChange=${(
-          /** @type {any} */ e,
-        ) => (shown.value = e.currentTarget.value)}>
-        ${months.map((m) => html`<option value=${m}>${monthLabel(m)}</option>`)}
-      </select>
-      <select class="in" style=${{ maxWidth: '220px' }} aria-label="Budget" id="f-budget"
-        value=${b.id} onChange=${(/** @type {any} */ e) =>
-          route(`/ui/budgets/${e.currentTarget.value}/${current}`)}>
-        ${budgets.map((x) =>
-          html`<option value=${x.id}>${x.name}${x.access.mine ? '' : ` (${x.ownerName})`}${
-            x.active ? ' (active)' : ''
-          }</option>`
-        )}
-      </select>
+      <${Select} style=${{ maxWidth: '180px' }} aria-label="Month" id="f-month"
+        value=${shown.value} onChange=${(/** @type {string} */ v) => (shown.value = v)}
+        options=${months.map((m) => [m, monthLabel(m)])} />
+      <${Select} style=${{ maxWidth: '220px' }} aria-label="Budget" id="f-budget"
+        value=${b.id} onChange=${(/** @type {string} */ v) => route(`/ui/budgets/${v}/${current}`)}
+        options=${budgets.map((x) => [
+          x.id,
+          `${x.name}${x.access.mine ? '' : ` (${x.ownerName})`}${x.active ? ' (active)' : ''}`,
+        ])} />
       <button type="button" class="icon-btn" title="Refresh: work the month out again"
         aria-label="Refresh" data-help="refresh"
         onClick=${async () => {
@@ -571,11 +565,9 @@ function Review({ b }) {
   const months = Array.from({ length: 12 }, (_, i) => monthKey(new Date(y, m - 2 - i, 1)));
   return html`
     <div class="toolbar">
-      <select class="in" style=${{ maxWidth: '180px' }} aria-label="Month reviewed"
-        id="f-month-reviewed" value=${month} onChange=${(/** @type {any} */ e) =>
-          setMonth(e.currentTarget.value)}>
-        ${months.map((x) => html`<option value=${x}>${monthLabel(x)}</option>`)}
-      </select>
+      <${Select} style=${{ maxWidth: '180px' }} aria-label="Month reviewed"
+        id="f-month-reviewed" value=${month} onChange=${setMonth}
+        options=${months.map((x) => [x, monthLabel(x)])} />
       <span class="spacer"></span><${Action} class="btn primary" disabled=${mark.busy}
         why=${write ? null : READ_ONLY} onClick=${() => mark.run().catch(() => {})}><${Icon}
         name="check" /> ${v.reviewed ? 'Review Again' : 'Mark Reviewed'}</${Action}>
@@ -824,17 +816,13 @@ function Compare({ b, budgets, month }) {
   return html`
     <div class="toolbar">
       <span class="small dim">${b.name} beside</span>
-      <select class="in" style=${{
-        maxWidth: '220px',
-      }} aria-label="Compared with" id="f-compared-with"
-        value=${other} onChange=${(/** @type {any} */ e) => setOther(e.currentTarget.value)}>
-        ${others.map((x) => html`<option value=${x.id}>${x.name}</option>`)}
-      </select>
-      <select class="in" style=${{ maxWidth: '160px' }} aria-label="Range" id="f-range"
-        value=${span} onChange=${(/** @type {any} */ e) => setSpan(e.currentTarget.value)}>
-        <option value="month">${monthLabel(month)}</option>
-        <option value="year">The year to ${monthLabel(month).split(' ')[0]}</option>
-      </select>
+      <${Select} style=${{ maxWidth: '220px' }} aria-label="Compared with" id="f-compared-with"
+        value=${other} onChange=${setOther} options=${others.map((x) => [x.id, x.name])} />
+      <${Select} style=${{ maxWidth: '160px' }} aria-label="Range" id="f-range"
+        value=${span} onChange=${setSpan} options=${[
+          ['month', monthLabel(month)],
+          ['year', `The year to ${monthLabel(month).split(' ')[0]}`],
+        ]} />
     </div>
     ${res.error
       ? html`<${Failed} error=${res.error} />`
@@ -1300,10 +1288,8 @@ function Trends({ b, month }) {
   ]);
   return html`
     <div class="card"><h3>Spending by Month<span class="spacer"></span>
-      <select class="in" style=${{ maxWidth: '220px' }} aria-label="Category" id="f-category"
-        value=${category} onChange=${(/** @type {any} */ e) => setCategory(e.currentTarget.value)}>
-        ${options.map(([v, l]) => html`<option value=${v}>${l}</option>`)}
-      </select></h3>
+      <${Select} style=${{ maxWidth: '220px' }} aria-label="Category" id="f-category"
+        value=${category} onChange=${setCategory} options=${options} /></h3>
       ${res.error
         ? html`<${Failed} error=${res.error} />`
         : !t

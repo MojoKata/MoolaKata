@@ -4,6 +4,10 @@
     Activity, an account's Transactions and Holdings, a portfolio's Holdings, and each of
     Positions' tabs. The same keys, look and behaviour hold on each; what differs is its
     columns and what its rows open to. Its decisions and the libraries weighed are on [#680](https://github.com/MojoKata/MoolaKata/issues/680).
+    Every list in the app is on it ([#932](https://github.com/MojoKata/MoolaKata/issues/932)),
+    with no header where it is a list of choices (S12.20.18). A small table of fixed labelled
+    figures (a portfolio's returns by period, a payoff's comparison, a projection's answers,
+    gains' totals), whose rows no sort or filter would help, stays a table in the grid's look.
     1. **The whole list scrolls.** A long list (Transactions, Activity, an account's
        Transactions) is never cut into pages: its scrollbar covers every row, and only the
        rows in view, with a few around them, are fetched from the server, a block at a time
@@ -202,7 +206,7 @@
            field and stay relative, so a period saved moves with the day; a divider; Negate.
         5. **Choices** (an account, a category, a tag, a side, a term, a status): a check for
            each value the column can hold, not only those in the rows read, staying open as
-           they are checked, with a search field at the top past eight; a divider; Negate
+           they are checked, typed down (S12.1.3); a divider; Negate
            (none of these). A category with subcategories is a check whose own submenu holds
            theirs, each a check; checking it checks them all, and unchecking one of them
            unchecks it. A column of several values a row
@@ -225,3 +229,15 @@
            from its top (S12.20.1.2). Both match by the same rules, the kit's and the
            server's checked against each other on the same cases. A column of such a list that
            its server can't filter has no Filter.
+    18. **Lists without a header.** The same grid draws a list with no header, of one column
+        or several: a picker's options (S12.18.16), a long menu (S12.1.3), a list on a page.
+        1. **Its role is where it is used**: in a picker a listbox of options under the
+           combobox its field is, the chosen one selected ("option, 3 of 40"); in a menu a menu
+           of items and checks; on a page a grid. Its keys follow the role: a listbox or a menu
+           moves by row (↑, ↓, Home, End, type down), a grid by cell (S12.20.14).
+        2. **Height**: in a picker or a menu, as tall as its rows up to ten, never past the
+           window's room, then scrolling; on a page, as the page's rules have it (S12.20.16).
+           Only the rows in view are drawn.
+        3. **A list the server holds** is read a block at a time (S12.20.1); type down scans
+           the rows held from the highlighted one, and asks the server for the next match
+           only where it reaches a row not yet read (S13.8.5.4).

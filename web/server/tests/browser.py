@@ -4,6 +4,7 @@ Chromium, one household seeded once through the API, signing in, and waiting wit
 Test modules import the fixtures they use (`from browser import browser, household  # noqa`).
 The server runs on the real clock, so months count back from today."""
 
+import contextlib
 import datetime as dt
 import os
 import re
@@ -26,6 +27,8 @@ from edits import (
     terms,
     wallet,
 )
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from playwright.sync_api import expect
 
 from moolakata.config import load
 from moolakata.dev.settled import SETTLED, TRACK_FETCHES
@@ -745,3 +748,120 @@ def signed_in(browser, h: Household, path: str, ready: str):
     page.goto(h.base + path)
     wait(page, ready, problems)
     return page, problems
+
+
+# ---------- the picker (S12.18.16): chosen as a person does, read from its field ----------
+
+
+def _picker(where, selector=None):
+    return where.locator(selector) if selector is not None else where
+
+
+def _opened(field):
+    """The picker opened, and its list; the field found again by its id, as its label also
+    names its list."""
+    page = field.page
+    field = page.locator(f'[id="{field.first.get_attribute("id")}"]')
+    if field.get_attribute("aria-expanded") != "true":
+        field.click()
+    expect(field).to_have_attribute("aria-expanded", "true")
+    return page.locator("#" + field.get_attribute("aria-controls"))
+
+
+def _active(field) -> str | None:
+    return field.get_attribute("aria-activedescendant")
+
+
+def _pages(field):
+    """The list gone through as a keyboard does: Home, then a page down at a time, each step
+    in view before the next; yields after each step, until the highlight stops moving."""
+    page = field.page
+    field.press("Home")
+    last = None
+    for _ in range(400):
+        at = _active(field)
+        if at:
+            expect(page.locator(f'[id="{at}"]')).to_be_in_viewport()
+        yield
+        if at == last:
+            return
+        last = at
+        field.press("PageDown")
+
+
+def choose(where, selector=None, value=None, *, label=None):
+    """Chooses an option in a picker as a person does: opens it, goes down it a page at a
+    time until the option is in view, and clicks it; by its value or its words (as Playwright's
+    own select_option took either). `where` is the page or a locator; `selector` finds the
+    field."""
+    field = _picker(where, selector)
+    field = field.page.locator(f'[id="{field.first.get_attribute("id")}"]')
+    listbox = _opened(field)
+    row = (
+        listbox.locator(f'[role=option][data-key="{value}"]').or_(
+            listbox.get_by_role("option", name=str(value), exact=True)
+        )
+        if label is None
+        else listbox.get_by_role("option", name=label, exact=True)
+    )
+    # Options still on their way (a list read as the dialog opens): a moment for them.
+    with contextlib.suppress(PlaywrightTimeout):
+        row.first.wait_for(state="attached", timeout=2_000)
+    for _ in _pages(field):
+        if row.count():
+            break
+    expect(row.first).to_be_attached()
+    row.first.click()
+    # Closed: its list gone (the field itself may be drawn anew by what the choice opens).
+    expect(listbox).to_have_count(0)
+
+
+def picked(where, selector=None) -> str:
+    """The value a picker holds."""
+    return _picker(where, selector).get_attribute("data-value") or ""
+
+
+def choices(where, selector=None, *, values=False) -> list[str]:
+    """Every option of a picker, in order: their words, or their values. Closed again after."""
+    field = _picker(where, selector)
+    field = field.page.locator(f'[id="{field.first.get_attribute("id")}"]')
+    listbox = _opened(field)
+    # Options still on their way: a moment for the first, an empty list being one answer.
+    with contextlib.suppress(PlaywrightTimeout):
+        listbox.locator("[role=option]").first.wait_for(state="attached", timeout=5_000)
+    seen: dict[int, str] = {}
+    for _ in _pages(field):
+        for r in listbox.locator("[role=option]").all():
+            n = int(r.get_attribute("aria-posinset"))
+            seen[n] = (
+                r.get_attribute("data-key") if values else r.locator(".pick-words").inner_text()
+            )
+    field.press("Escape")
+    return [seen[k] for k in sorted(seen)]
+
+
+def expect_choice(where, selector, words: str | None = None, *, value=None) -> None:
+    """Waits until a picker offers an option with these words, or this value: opened, looked
+    at, closed."""
+    field = _picker(where, selector)
+    field = field.page.locator(f'[id="{field.first.get_attribute("id")}"]')
+    listbox = _opened(field)
+    row = (
+        listbox.locator(f'[role=option][data-key="{value}"]')
+        if words is None
+        else listbox.locator("[role=option]", has_text=words)
+    )
+    expect(row.first).to_be_attached()
+    field.press("Escape")
+
+
+def shown(where, selector=None) -> str:
+    """The words a picker's field shows: its chosen option's."""
+    return _picker(where, selector).locator(".pick-shown").inner_text()
+
+
+def value_of(where, selector=None) -> str:
+    """A field's value: a picker's chosen one, or what an input holds."""
+    return _picker(where, selector).evaluate(
+        "e => (e.classList.contains('picker') ? e.dataset.value : e.value) ?? ''"
+    )

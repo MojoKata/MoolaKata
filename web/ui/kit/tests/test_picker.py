@@ -1,0 +1,140 @@
+"""The picker (requirements S12.18.16): a combobox that keeps the focus, its options a list
+without a header (S12.20.18) as tall as ten rows and scrolling, only those in view drawn; type
+down (S12.1.3); groups opened with → and closed with ←; Escape and Tab leave it as it was."""
+
+from conftest import open_page
+from playwright.sync_api import expect
+
+
+def report(page, demo: str):
+    return page.locator(f"[data-report='{demo}'] code")
+
+
+def picker(page, demo: str):
+    return page.locator(f"[data-demo='{demo}'] .picker")
+
+
+def listbox(page):
+    return page.get_by_role("listbox")
+
+
+def active(page, field):
+    """The highlighted option's words (a group's twisty left out)."""
+    return page.locator(f"#{field.get_attribute('aria-activedescendant')} .pick-words")
+
+
+def test_a_click_opens_it_and_another_chooses_the_focus_staying_in_the_field(page, kit):
+    open_page(page, kit, "fields")
+    field = picker(page, "select")
+    expect(field).to_have_attribute("role", "combobox")
+    expect(field).to_have_attribute("aria-expanded", "false")
+    field.click()
+    expect(field).to_have_attribute("aria-expanded", "true")
+    expect(field).to_be_focused()
+    options = listbox(page).get_by_role("option")
+    expect(options).to_have_count(5)
+    # The highlighted option is the field's active descendant; the chosen one is selected.
+    active = field.get_attribute("aria-activedescendant")
+    expect(page.locator(f"#{active}")).to_have_attribute("aria-selected", "true")
+    listbox(page).get_by_role("option", name="Brokerage").click()
+    expect(field).to_have_attribute("aria-expanded", "false")
+    expect(field).to_have_text("Brokerage")
+    expect(report(page, "select")).to_have_text('"brokerage"')
+    expect(field).to_be_focused()
+
+
+def test_the_keys_move_choose_and_leave_it_as_it_was(page, kit):
+    open_page(page, kit, "fields")
+    field = picker(page, "select")
+    field.focus()
+    page.keyboard.press("ArrowDown")
+    expect(field).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("End")
+    expect(active(page, field)).to_have_text("Roth IRA")
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Escape")
+    expect(field).to_have_attribute("aria-expanded", "false")
+    expect(report(page, "select")).to_have_text("nothing yet")
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Tab")
+    expect(report(page, "select")).to_have_text("nothing yet")
+    field.focus()
+    page.keyboard.press(" ")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(report(page, "select")).to_have_text('"checking"')
+    # A press elsewhere closes it, as it was.
+    field.click()
+    page.mouse.click(5, 5)
+    expect(field).to_have_attribute("aria-expanded", "false")
+
+
+def test_a_long_list_shows_ten_rows_draws_only_those_and_types_down(page, kit):
+    open_page(page, kit, "fields")
+    field = picker(page, "select-long")
+    field.scroll_into_view_if_needed()
+    field.click()
+    rows = listbox(page).get_by_role("option")
+    expect(rows.first).to_be_visible()
+    # Ten in view, a few more drawn either side, never all 51.
+    assert 10 <= rows.count() < 30
+    box = listbox(page).bounding_box()
+    assert box["height"] <= 10 * 34 + 1
+    expect(rows.first).to_have_attribute("aria-setsize", "51")
+    # Type down: the highlight moves down to the first starting with what is typed, marked.
+    page.keyboard.type("new")
+    expect(active(page, field)).to_have_text("New Hampshire")
+    expect(active(page, field).locator("mark.typed")).to_have_text("New")
+    page.keyboard.type(" y")
+    expect(active(page, field)).to_have_text("New York")
+    expect(active(page, field).locator("mark.typed")).to_have_text("New Y")
+    # A character that matches none clears the mark; the highlight stays.
+    page.keyboard.type("q")
+    expect(active(page, field)).to_have_text("New York")
+    expect(active(page, field).locator("mark.typed")).to_have_count(0)
+    # An arrow starts the prefix afresh.
+    page.keyboard.press("ArrowDown")
+    page.keyboard.type("o")
+    expect(active(page, field)).to_have_text("Ohio")
+    page.keyboard.press("PageUp")
+    page.keyboard.press("PageDown")
+    page.keyboard.press("Enter")
+    expect(report(page, "select-long")).to_have_text('"ohio"')
+
+
+def test_groups_open_with_right_close_with_left_and_type_down_opens_them(page, kit):
+    open_page(page, kit, "fields")
+    field = picker(page, "select-groups")
+    field.scroll_into_view_if_needed()
+    field.focus()
+    page.keyboard.press("ArrowDown")
+    options = listbox(page).get_by_role("option")
+    expect(options).to_have_count(4)
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
+    expect(options).to_have_count(6)
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowLeft")
+    expect(active(page, field)).to_have_text("Food")
+    page.keyboard.press("ArrowLeft")
+    expect(options).to_have_count(4)
+    # Type down through a closed group: Home's own open to show Utilities.
+    page.keyboard.type("ut")
+    expect(active(page, field)).to_have_text("Utilities")
+    page.keyboard.press("Enter")
+    expect(report(page, "select-groups")).to_have_text('"utilities"')
+    # Opened again, the chosen one is shown, its group open.
+    page.keyboard.press("ArrowDown")
+    expect(active(page, field)).to_have_text("Utilities")
+    page.keyboard.press("Escape")
+
+
+def test_a_list_read_shows_its_words_and_no_picker(page, kit):
+    open_page(page, kit, "fields")
+    expect(page.locator("[data-demo='select-read'] .picker")).to_have_count(0)
+    expect(page.locator("[data-demo='select-read'] .in.read")).to_have_text("Roth IRA")
