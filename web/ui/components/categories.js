@@ -27,7 +27,8 @@ import {
   NEW,
   usesWords,
 } from '../app/categories.js';
-import { Action, Attention, RowTool } from '../kit/state.js';
+import { Action, Attention } from '../kit/state.js';
+import { ListGrid } from './listgrid.js';
 
 export { categoryOptions, defaultMapping, mergeTargets, NEW };
 
@@ -375,66 +376,105 @@ export function MergeDialog({ close, cat }) {
   `;
 }
 
-/** A category's row in the tree. @param {{ c: any, child?: boolean }} p */
-function CategoryRow({ c, child }) {
-  const me = session.value?.user?.id;
-  const by = c.shipped ? 'shipped' : c.createdById === me ? 'you' : c.createdByName;
-  return html`
-    <tr>
-      <td class=${child ? 'child' : ''}>${child
-        ? html`<span class="dim" aria-hidden="true">└ </span>${c.name}`
-        : html`<b>${c.name}</b>`}</td>
-      <td>${KIND_NAMES[c.kind]}</td>
-      <td>${c.taxTag ? html`<span class="pill">${TAG_NAMES[c.taxTag]}</span>` : null}</td>
-      <td class="small dim">${by}</td>
-      <td class="num tool">
-        ${c.allowed.merge
-          ? html`
-            <button type="button" class="btn sm" aria-label=${`Merge ${c.path}`}
-              onClick=${() => openDialog(MergeDialog, { cat: c })}>Merge…</button>
-          `
-          : null}<${RowTool} name=${c.path} onClick=${() =>
-          openDialog(CategoryDialog, { cat: c })} />
-      </td>
-    </tr>
-  `;
-}
+/** Who added a category: shipped, you, or the user by name. @param {any} c */
+const addedBy = (c) =>
+  c.shipped ? 'shipped' : c.createdById === session.value?.user?.id ? 'you' : c.createdByName;
+
+/**
+ * The household's categories (S7.2, S12.2.6), on the grid (S12.20, #932): one row each, its
+ * subcategories under it, sorted by path so each parent leads its own. A subcategory names its
+ * parent before it, so the tree reads however the list is sorted or filtered.
+ * @param {any[]} rows
+ */
+const categoryColumns = (rows) => [
+  {
+    id: 'category',
+    header: 'Category',
+    width: 300,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.path,
+    filter: { kind: 'text', value: (/** @type {any} */ c) => c.path },
+    cell: (/** @type {any} */ c) =>
+      c.parentId
+        ? html`<span class="dim">${c.path.slice(0, c.path.length - c.name.length)}</span>${c.name}`
+        : html`<b>${c.name}</b>`,
+  },
+  {
+    id: 'kind',
+    header: 'Kind',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ c) => KIND_NAMES[c.kind],
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ c) => c.kind,
+      choices: () => KINDS.map(([value, label]) => ({ value, label })),
+    },
+    cell: (/** @type {any} */ c) => KIND_NAMES[c.kind],
+  },
+  {
+    id: 'taxTag',
+    header: 'Tax Tag',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ c) => (c.taxTag ? TAG_NAMES[c.taxTag] : ''),
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ c) => c.taxTag || null,
+      choices: () => TAX_TAGS.filter(([v]) => v).map(([value, label]) => ({ value, label })),
+    },
+    cell: (/** @type {any} */ c) =>
+      c.taxTag ? html`<span class="pill">${TAG_NAMES[c.taxTag]}</span>` : null,
+  },
+  {
+    id: 'addedBy',
+    header: 'Added By',
+    width: 140,
+    sortable: true,
+    value: addedBy,
+    filter: {
+      kind: 'choice',
+      value: addedBy,
+      choices: () => [...new Set(rows.map(addedBy))].sort().map((x) => ({ value: x, label: x })),
+    },
+    cell: (/** @type {any} */ c) => html`<span class="small dim">${addedBy(c)}</span>`,
+  },
+  {
+    id: 'tools',
+    header: '',
+    width: 130,
+    num: true,
+    cell: (/** @type {any} */ c) =>
+      c.allowed.merge
+        ? html`
+          <button type="button" class="btn sm" aria-label=${`Merge ${c.path}`}
+            onClick=${() => openDialog(MergeDialog, { cat: c })}>Merge…</button>
+        `
+        : '',
+    tools: (/** @type {any} */ c) => [{
+      glyph: 'pencil',
+      cls: 'row-tool',
+      tip: `Edit ${c.path}`,
+      label: `Edit ${c.path}`,
+      onClick: () => openDialog(CategoryDialog, { cat: c }),
+    }],
+  },
+];
 
 /** Budgets › Categories (S12.2.6): the household's tree, every user's. */
 export function CategoriesTab() {
   const cats = useCategories();
   if (cats.error) return html`<${Failed} error=${cats.error} />`;
   if (!cats.loaded) return html`<${Loading} lines=${8} />`;
-  const tops = cats.list.filter((c) => !c.parentId);
   return html`
     <div class="toolbar">
       <span class="spacer"></span>
       <button type="button" class="btn" onClick=${() => addCategory()}><${Icon}
         name="plus" /> Add a Category</button>
     </div>
-    <div class="card" style=${{ padding: '4px 8px' }}>
-      <div class="table-wrap">
-        <table class="t categories">
-          <caption class="sr-only">Categories</caption>
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th>Kind</th>
-              <th>Tax Tag</th>
-              <th>Added By</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>${tops.map((t) =>
-            html`
-              <${CategoryRow} c=${t} />
-              ${cats.list.filter((c) => c.parentId === t.id).map((c) =>
-                html`<${CategoryRow} c=${c} child />`
-              )}
-            `
-          )}</tbody>
-        </table>
-      </div>
-    </div>
+    <${ListGrid} label="Categories" name="categories" rows=${cats.list}
+      rowKey=${(/** @type {any} */ c) => c.id} sort=${[{ id: 'category', desc: false }]}
+      empty="No categories yet" columns=${categoryColumns(cats.list)} />
   `;
 }

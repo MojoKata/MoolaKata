@@ -442,7 +442,7 @@ def test_a_category_another_may_delete_shows_delete_off_with_why(browser, househ
     items = h.c.get("/ui/api/categories").json()["items"]
     cat = next(c for c in items if c["shipped"] and not c["inUse"] and not c["serverNamed"])
     page, problems = signed_in_as_reader(
-        browser, h, "/ui/budgets/none/categories", "table.categories"
+        browser, h, "/ui/budgets/none/categories", "[role=grid][aria-label=Categories]"
     )
     page.click(f'button[aria-label="Edit {cat["path"]}"]')
     wait(page, ".dialog #f-name", problems)

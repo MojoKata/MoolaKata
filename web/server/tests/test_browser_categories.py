@@ -25,6 +25,8 @@ from moolakata.dev.waits import until
 pytestmark = pytest.mark.browser
 
 TAB = "/ui/budgets/none/categories"
+TREE = "[role=grid][aria-label=Categories]"
+CELL = f"{TREE} [role=gridcell]"  # the tree on the grid (#932)
 
 
 def cats(h: Household) -> dict[str, dict]:
@@ -37,7 +39,7 @@ def new(h: Household, name: str, **kw) -> dict:
 
 def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
     h = household
-    page, problems = signed_in(browser, h, TAB, 'table.categories td:has-text("Groceries")')
+    page, problems = signed_in(browser, h, TAB, f'{CELL}:has-text("Groceries")')
     assert page.locator("[role=tab][aria-selected=true]").inner_text().strip() == "Categories"
     page.click('main button:has-text("Add a Category")')
     wait(page, ".dialog #f-name", problems)
@@ -45,10 +47,10 @@ def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
     choose(page, ".dialog #f-tax-tag", "medical")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    wait(page, 'table.categories td:has-text("Browser pets")', problems)
+    wait(page, f'{CELL}:has-text("Browser pets")', problems)
     got = cats(h)["Browser pets"]
     assert got["taxTag"] == "medical" and got["parentId"] is None and not got["shipped"]
-    row = page.locator('table.categories :is(tr, [role=row]):has-text("Browser pets")')
+    row = page.locator(f'{TREE} [role=row]:has-text("Browser pets")')
     assert "you" in row.inner_text()
     assert problems == []
     page.close()
@@ -56,7 +58,7 @@ def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
 
 def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
     h = household
-    page, problems = signed_in(browser, h, TAB, 'table.categories td:has-text("Gifts")')
+    page, problems = signed_in(browser, h, TAB, f'{CELL}:has-text("Gifts")')
     # The server counts in Gifts by its own rules: its kind stays, even for an admin.
     page.click('button[aria-label="Edit Gifts"]')
     wait(page, ".dialog #f-name", problems)
@@ -72,7 +74,7 @@ def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
     page.fill(".dialog #f-name", "Browser crafts")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    wait(page, 'table.categories td:has-text("Browser crafts")', problems)
+    wait(page, f'{CELL}:has-text("Browser crafts")', problems)
     assert cats(h)["Browser crafts"]["id"] == mine["id"]
     assert problems == []
     page.close()

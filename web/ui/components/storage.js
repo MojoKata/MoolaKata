@@ -17,7 +17,8 @@ import { keptUnderSeven } from '../app/warnings.js';
 import { DraftDialog, DraftForm, RecField, useDraft } from './draft-form.js';
 import { useSettingsDraft } from './settings-draft.js';
 import { FIELDS } from '../api/fields.js';
-import { Attention, Empty, RowTool } from '../kit/state.js';
+import { Attention, Empty } from '../kit/state.js';
+import { ListGrid } from './listgrid.js';
 
 const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
 
@@ -207,35 +208,70 @@ function CategoryPeriods({ reload }) {
       }
     });
   const parent = (/** @type {any} */ c) => list.find((x) => x.id === c.parentId);
+  const rows = list.filter((c) => c.kind !== 'transfer');
+  /** Its own period, or its parent's when it has none (S14.10.1.1). @param {any} c */
+  const kept = (c) => {
+    const own = c.keepReceiptsYears;
+    return { own, from: own == null && c.parentId ? parent(c)?.keepReceiptsYears ?? null : null };
+  };
   return html`
     <div class="card">
       <h3 data-help="keep-receipts-for">Keep Receipts For</h3>
-      <div class="table-wrap">
-        <table class="t">
-          <tbody>${list.filter((c) => c.kind !== 'transfer')
-            .map((c) => {
-              const own = c.keepReceiptsYears;
-              const from = own == null && c.parentId ? parent(c)?.keepReceiptsYears : null;
-              return html`
-                <tr>
-                  <td>${c.path}</td>
-                  <td
-                    class="num">${own != null
-                      ? `${own} years`
-                      : from != null
-                      ? html`<span class="dim">${from} years, its parent's</span>`
-                      : html`<span class="dim">for ever</span>`}</td>
-                  <td class="tool">
-                    <${RowTool} name=${c.path} onClick=${() => open(c)} />
-                  </td>
-                </tr>
-              `;
-            })}</tbody>
-        </table>
-      </div>
+      <${ListGrid} label="Keep receipts for" name="keep-receipts" rows=${rows}
+        rowKey=${(/** @type {any} */ c) => c.id} empty="No categories"
+        columns=${periodColumns(kept, open)} />
     </div>
   `;
 }
+
+/**
+ * Each category's *Keep receipts for* (S14.10.1.1), on the grid (S12.20, #932): its own years,
+ * its parent's, or for ever.
+ * @param {(c: any) => { own: number | null, from: number | null }} kept
+ * @param {(c: any) => void} open
+ */
+const periodColumns = (kept, open) => [
+  {
+    id: 'category',
+    header: 'Category',
+    width: 300,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => c.path,
+    filter: { kind: 'text', value: (/** @type {any} */ c) => c.path },
+    cell: (/** @type {any} */ c) => c.path,
+  },
+  {
+    id: 'years',
+    header: 'Keep Receipts For',
+    width: 200,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ c) => kept(c).own ?? kept(c).from,
+    filter: { kind: 'number', value: (/** @type {any} */ c) => kept(c).own ?? kept(c).from },
+    cell: (/** @type {any} */ c) => {
+      const { own, from } = kept(c);
+      return own != null
+        ? `${own} years`
+        : from != null
+        ? html`<span class="dim">${from} years, its parent's</span>`
+        : html`<span class="dim">for ever</span>`;
+    },
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ c) => [{
+      glyph: 'pencil',
+      cls: 'row-tool',
+      tip: `Edit ${c.path}`,
+      label: `Edit ${c.path}`,
+      onClick: () => open(c),
+    }],
+  },
+];
 
 /** A category (S2.5), as its dialog's draft edits how long its receipts are kept. */
 class CategoryRec extends Record {
