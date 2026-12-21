@@ -289,7 +289,7 @@ function Holdings({ a }) {
   return html`
     ${trade}
     <${HoldingsGrid} name="account-holdings" label=${`Holdings of ${a.name}`} fill=${true}
-      holdings=${h.holdings} lots=${true}
+      holdings=${h.holdings} lots=${true} scope=${`/accounts/${a.id}`}
       foot=${[{ label: 'Cash', value: h.cash }, { label: 'Total', value: h.total }]} />
       ${h.problems.length
         ? html`

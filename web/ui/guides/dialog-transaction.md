@@ -146,10 +146,12 @@ counts it.
 
 ## Receipts
 
-The receipts attached to it; each opens its file. **Add a Receipt** uploads one or more and attaches
-them here when you save. Whoever can read this account can see its receipts.
+The receipts attached to it; each opens its file. **Attach a Receipt…** picks one or more you
+have uploaded and attaches them here when you save. Whoever can read this account can see its
+receipts.
 
-## Add a Receipt {#add-receipt}
+## Attach a Receipt… {#attach-receipt}
 
-Upload PDFs or photos; they are kept at once, in the inbox, and attached to this transaction when
-you save. ✕ leaves one in the inbox.
+Lists the receipts you have uploaded on **Receipts**, the inbox first; **All** lists every one.
+Those you tick are attached to this transaction when you save; ✕ leaves one where it was. Upload a
+new one on Receipts first.

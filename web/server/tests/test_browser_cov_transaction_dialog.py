@@ -4,7 +4,7 @@ attached already is not attached again; shares moved in take lots added and remo
 uses an account of its own, taken away after it with what it holds."""
 
 import pytest
-from browser import choose, made, signed_in, wait
+from browser import choose, made, pick_receipts, signed_in, wait
 from edits import attach, detach, drop, make
 from playwright.sync_api import expect
 from test_receipts import png
@@ -62,8 +62,8 @@ def test_reimbursable_offers_the_money_out_as_what_is_paid_back(browser, househo
 
 
 def test_a_transactions_receipts_show_and_one_attached_already_is_not_again(browser, household):
-    """S9.3: the receipts attached show as links to their files; a file uploaded again is the
-    receipt already kept, attached once."""
+    """S9.3: the receipts attached show as links to their files; one attached already,
+    picked again, is attached once."""
     h = household
     acct = account(h, "Cov with receipt")
     txn = made(make(h.c, "Txn", accountId=acct["id"], date="2026-09-11", amount="-9.99",
@@ -77,10 +77,8 @@ def test_a_transactions_receipts_show_and_one_attached_already_is_not_again(brow
     pill.first.wait_for()
     assert pill.count() == 1
     assert pill.first.get_attribute("href") == f"/ui/api/receipts/{receipt['id']}/file"
-    dialog.locator("#f-add-receipt").set_input_files(
-        files=[{"name": "pens.png", "mimeType": "image/png", "buffer": data}]
-    )
-    page.locator(".toast", has_text="Uploaded 1 receipt").wait_for()
+    dialog.get_by_role("button", name="Attach a Receipt…").click()
+    pick_receipts(page, ["pens.png"], every=True)
     assert dialog.locator("#x-receipts .pill.info").count() == 0, "not attached twice"
     page.keyboard.press("Escape")
     wait(page, ".dialog", problems, state="detached")

@@ -648,3 +648,80 @@ export function ModelsChart({ rows: given, history: closes, names }) {
       })} />
   `;
 }
+
+/**
+ * A holding's price over time, its buys ▲ and sells ▼ marked on it (S5.2.3.3): each mark's
+ * tooltip its day, quantity, price and account. The table view lists the trades.
+ * @param {{ label: string, closes: { date: string, close: string }[],
+ *   marks: { date: string, side: 'buy' | 'sell', quantity: string, price: string | null,
+ *   account: string }[] }} p
+ */
+export function PriceChart({ label, closes, marks }) {
+  const line = closes.map((c) => /** @type {[string, number]} */ ([c.date, num(c.close)]));
+  // A mark sits on the trade's own price, or the close of its day when it has none.
+  const at = new Map(line);
+  const point = (/** @type {any} */ m) => [m.date, m.price != null ? num(m.price) : at.get(m.date)];
+  const said = (/** @type {any} */ m) =>
+    `${m.side === 'buy' ? 'Bought' : 'Sold'} ${m.quantity} at ${
+      m.price != null ? money(m.price) : '—'
+    } on ${date(m.date)} · ${m.account}`;
+  const side = (/** @type {'buy' | 'sell'} */ s, /** @type {(n: string) => string} */ t) => ({
+    name: s === 'buy' ? 'Buys' : 'Sells',
+    type: 'scatter',
+    symbol: 'triangle',
+    symbolSize: 11,
+    symbolRotate: s === 'buy' ? 0 : 180,
+    itemStyle: { color: t(s === 'buy' ? '--ok' : '--deny') },
+    tooltip: { trigger: 'item', formatter: (/** @type {any} */ x) => x.data.said },
+    data: marks.filter((m) => m.side === s && point(m)[1] != null).map((m) => ({
+      value: point(m),
+      said: said(m),
+    })),
+  });
+  return html`
+    <${Chart} label=${label}
+      legend=${[['Price', '--c1'], ['▲ Buys', '--ok'], ['▼ Sells', '--deny']]}
+      head=${['Date', 'Trade', 'Quantity', 'Price', 'Account']}
+      rows=${marks.map((m) => [
+        date(m.date),
+        m.side === 'buy' ? 'Buy' : 'Sell',
+        String(m.quantity),
+        m.price != null ? money(m.price) : '—',
+        m.account,
+      ])}
+      deps=${[line.length, line[line.length - 1]?.[1], marks.length]}
+      option=${(/** @type {(n: string) => string} */ t) => ({
+        grid: { left: 64, right: 16, top: 16, bottom: 28 },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: t('--bg-4'),
+          borderColor: t('--border-strong'),
+          textStyle: { color: t('--fg') },
+          valueFormatter: (/** @type {number} */ v) => money(v.toFixed(2)),
+        },
+        xAxis: {
+          type: 'time',
+          axisLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted') },
+        },
+        yAxis: {
+          type: 'value',
+          scale: true,
+          splitLine: { lineStyle: { color: t('--border') } },
+          axisLabel: { color: t('--fg-muted'), formatter: (/** @type {number} */ v) => short(v) },
+        },
+        series: [
+          {
+            name: 'Price',
+            type: 'line',
+            showSymbol: false,
+            data: line,
+            lineStyle: { color: t('--c1'), width: 2 },
+            itemStyle: { color: t('--c1') },
+          },
+          side('buy', t),
+          side('sell', t),
+        ],
+      })} />
+  `;
+}

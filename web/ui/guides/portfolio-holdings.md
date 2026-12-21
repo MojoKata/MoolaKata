@@ -13,6 +13,23 @@ real estate, a metal item metals, and any other item, such as a car or a collect
 option is *other*. What you owe, on a loan or a card, takes no share.
 **Show as table** lists each class's value and share.
 
+## Lots
+
+**▸** at a holding opens its lots across the portfolio's accounts: the day each was acquired, how
+many, how long held, the term, the cost basis and its account.
+
+## Day
+
+The change on the price's own day against the close or typed price before it, the day named in its
+tooltip. A holding valued from a statement or its last trade shows a dash; cash and a money-market
+fund show 0.00%.
+
+## View
+
+**👁** at a holding's end opens it: its price, Day, value, cost basis and gain; its price over two
+years with the buys ▲ and sells ▼ of the portfolio's accounts marked; and its lots, each naming
+its account.
+
 ## Weight
 
 Each holding's share of what the portfolio holds: cash, holdings and items. What a loan owes takes

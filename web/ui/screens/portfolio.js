@@ -195,6 +195,8 @@ function Holdings({ p }) {
     <div class="mt">
       <${HoldingsGrid} name="portfolio-holdings" label=${`Holdings of ${p.name}`}
         holdings=${h.holdings} others=${h.others} weights=${true} accounts=${true}
+        lots=${true}
+        scope=${`/portfolios/${p.id}`}
         foot=${[
           { label: 'Cash in these accounts', value: h.cash },
           { label: 'Total', value: h.total },

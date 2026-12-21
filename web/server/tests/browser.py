@@ -986,3 +986,16 @@ def changed_cell(grid, row, header: str, text: str) -> None:
     field = grid.locator(":is(input, textarea):focus")
     field.fill(text)
     field.press("Enter")
+
+
+def pick_receipts(page, names: list[str], every: bool = False) -> None:
+    """The receipt picker (S12.2.3): the receipts named ticked, from All when `every`, and
+    attached; the picker gone."""
+    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker.wait_for()
+    if every:
+        picker.get_by_role("radio", name="All", exact=True).click()
+    for name in names:
+        picker.locator(f'{GRID_ROWS}:has-text("{name}") .grid-tick').click()
+    picker.get_by_role("button", name="Attach", exact=True).click()
+    picker.wait_for(state="detached")

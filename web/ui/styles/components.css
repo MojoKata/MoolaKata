@@ -1632,3 +1632,25 @@
     }
   }
 }
+
+/* A holding's dialog (S5.2.3.3): its figures in a row over its chart. */
+@layer components {
+  .holding-figures {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .holding-figures .label {
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+  .holding-figures .value {
+    font-size: 18px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+  .holding-figures .value .small {
+    font-weight: 400;
+  }
+}

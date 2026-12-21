@@ -1,8 +1,9 @@
 // The transactions' grid that the Transactions screen and an account's Transactions tab share
 // (requirements S12.2.3, S12.20): one result of the list's filters, read a block at a time
 // through its cursor (S13.8.5) and reloaded once out of date (S12.20.1.1); rows ticked, every row
-// of the list included, to categorise together; a category changed in its cell (S12.20.13); a
-// receipt attached from its row; a row opened in its dialog.
+// of the list included, to categorise together or to attach receipts to; a category changed in
+// its cell (S12.20.13); a receipt attached from its row; a row opened in its dialog. Receipts
+// are attached from those already uploaded, never uploaded here (S9.3).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
 import { html } from '../app/html.js';
@@ -11,7 +12,8 @@ import { Draft } from '../app/draft.js';
 import { DraftForm, useDraft } from './draft-form.js';
 import { useResult } from './result.js';
 import { addCategory, categoryOptions, NEW, useCategories } from './categories.js';
-import { ReceiptLinkRec, uploadAll } from './receipt.js';
+import { ReceiptLinkRec } from './receipt.js';
+import { ReceiptPicker } from './receipt-picker.js';
 import { date, price, quantity, symbol } from '../kit/format.js';
 import { Amt, plainSaid } from '../kit/amount.js';
 import { Icon } from '../kit/icon.js';
@@ -107,6 +109,26 @@ async function categoriseTicked(result, categoryId) {
   return r.changed;
 }
 
+/**
+ * Attach receipts already uploaded to the rows ticked, as `categoriseTicked` takes them
+ * (S12.2.3). Resolves with how many rows took one.
+ * @param {TxResult} result @param {string[]} receiptIds
+ */
+async function attachTicked(result, receiptIds) {
+  const { selection, source, filters } = result;
+  const body = selection.all
+    ? {
+      result: { ...filters, cursorToken: source.token, unticked: [...selection.ids] },
+      receiptIds,
+    }
+    : { ids: [...selection.ids], receiptIds };
+  const r = await api.post('/transactions/attach', body);
+  return r.changed;
+}
+
+/** "1 receipt", "3 transactions". @param {number} n @param {string} noun */
+const howMany = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
+
 /** @param {{ close: (v?: any) => void, count: number }} p */
 function CategoriseDialog({ close, count }) {
   const cats = useCategories();
@@ -152,6 +174,18 @@ export function TxActions({ result }) {
         toast(`${changed} transaction${changed === 1 ? '' : 's'} categorised`);
         result.reload();
       }}>Categorise…</${Action}>
+    <${Action} class="btn sm" why=${n ? null : 'Tick the transactions to attach it to first'}
+      onClick=${async () => {
+        const got = await openDialog(ReceiptPicker, { count: n });
+        if (!got?.length) return;
+        const changed = await attachTicked(result, got.map((r) => r.id));
+        toast(
+          changed
+            ? `${howMany(got.length, 'receipt')} attached to ${howMany(changed, 'transaction')}`
+            : 'Attached to those already',
+        );
+        result.reload();
+      }}>Attach a Receipt…</${Action}>
   `;
 }
 
@@ -160,25 +194,20 @@ const canCategorise = (/** @type {any} */ t) =>
   t.access.writable && !t.splits.length && !t.transferId && !t.symbol;
 
 /**
- * Upload files and attach them to one transaction (S9.3): saved at once, as its dialog would.
+ * Attach receipts already uploaded to one transaction, picked (S12.2.3): saved at once, as its
+ * dialog would save them.
  * @param {any} t @param {() => void} done
  */
-function attachTo(t, done) {
-  const pick = document.createElement('input');
-  pick.type = 'file';
-  pick.multiple = true;
-  pick.addEventListener('change', async () => {
-    const made = await uploadAll(/** @type {FileList} */ (pick.files));
-    if (!made.length) return;
-    const draft = new Draft();
-    for (const r of made) {
-      draft.add(ReceiptLinkRec, { receiptId: r.id, kind: 'transaction', itemId: t.id });
-    }
-    const saved = await draft.save();
-    if (saved.status === 'saved') done();
-    else toast(saved.status === 'refused' ? saved.message : 'The receipt was not attached');
-  });
-  pick.click();
+async function attachTo(t, done) {
+  const got = await openDialog(ReceiptPicker, { count: 1 });
+  if (!got?.length) return;
+  const draft = new Draft();
+  for (const r of got) {
+    draft.add(ReceiptLinkRec, { receiptId: r.id, kind: 'transaction', itemId: t.id });
+  }
+  const saved = await draft.save();
+  if (saved.status === 'saved') done();
+  else toast(saved.status === 'refused' ? saved.message : 'The receipt was not attached');
 }
 
 /**
