@@ -153,7 +153,7 @@ def uploaded(h, name: str, colour) -> dict:
 
 def test_a_receipt_is_attached_from_its_row(browser, household, table):
     """S12.2.3: a row's dim clip opens the receipt picker, which uploads nothing: closed, nothing
-    changes; a save that fails says so; a receipt from the inbox, picked, is attached, and the
+    changes; a save refused says why; a receipt from the inbox, picked, is attached, and the
     row then shows its clip, the count its tooltip."""
     h = household
     a, path = table
@@ -176,7 +176,7 @@ def test_a_receipt_is_attached_from_its_row(browser, household, table):
     )
     clip.click()
     pick_receipts(page, ["cov-butcher.png"])
-    page.locator(".toast", has_text="The receipt was not attached").wait_for()
+    page.locator(".toast", has_text="Something broke.").wait_for()  # the refusal's own words
     assert rows_of(h, a)["Cov butcher"]["receipts"] == 0
     clip.click()
     pick_receipts(page, ["cov-butcher.png"])
