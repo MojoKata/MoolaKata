@@ -27,13 +27,18 @@ def s12_2() -> list[str]:
 
 
 def s16() -> list[str]:
-    """Settings' sections in S16's order: as numbered, but Storage (17) follows Backups and
-    Connector (18) follows Linked servers."""
+    """Settings' sections in S16's order: as numbered, but each its opening names as following
+    another (Storage (17) follows Backups) placed after that one."""
     text = (REQ / "S16-settings.md").read_text()
     named = {int(n): x.lower() for n, x in re.findall(r"^(\d+)\. \*\*(.+?)\*\*", text, re.M)}
-    order = [named[n] for n in sorted(named) if n < 17]
-    order.insert(order.index("backups") + 1, named[17])
-    order.insert(order.index("linked servers") + 1, named[18])
+    opening = " ".join(text[: text.index("\n1. ")].split())
+    moved = {
+        int(n): x.lower()
+        for n, x in re.findall(r"\((\d+)\), which follows ([A-Za-z ]+?)[,;]", opening)
+    }
+    order = [named[n] for n in sorted(named) if n not in moved]
+    for n, after in moved.items():
+        order.insert(order.index(after) + 1, named[n])
     return order
 
 
@@ -48,6 +53,7 @@ def test_the_requirements_lists_read_as_expected():
     assert s12_2()[-3:] == ["Alerts", "Users and Groups", "Settings"]
     assert s16()[:2] == ["general", "email (smtp)"]
     assert s16()[6:10] == ["bitcoin", "imports", "linked servers", "connector"]
+    assert s16()[11:15] == ["tax tables", "bitcoin models", "backups", "storage"]
 
 
 def test_the_navigation_is_in_s12_2s_order_in_the_app_and_the_mockup(browser, household):
