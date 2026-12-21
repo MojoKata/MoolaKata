@@ -1046,10 +1046,10 @@ def test_the_federal_due_date_is_the_books_own_years_with_an_admins_correction(s
 
     st.put(
         TaxFigure(
-            changedById=SYSTEM, id=ids.new_id("TaxFg"), year=2025, key="federalDue", value="[5, 1]"
+            changedById=SYSTEM, id=ids.new_id("TaxFg"), year=2025, key="federalDueMonth", value="5"
         )
     )
-    assert books.federal_due(st.s, 2025) == dt.date(2026, 5, 1)  # a Friday
+    assert books.federal_due(st.s, 2025) == dt.date(2026, 5, 15)  # a Friday
     assert books.federal_due(st.s, 2026) == dt.date(2027, 4, 15)
 
 

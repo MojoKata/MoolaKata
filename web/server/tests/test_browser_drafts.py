@@ -367,6 +367,12 @@ FORMS = [
         'form.card:has-text("Tax Tables")',
         "/settings/tax-tables",
     ),
+    settings_form(
+        "Settings › Bitcoin Models",
+        "bitcoin-models",
+        'form.card:has-text("Bitcoin Models")',
+        "/settings/bitcoin-models",
+    ),
     settings_form("Settings › Backups", "backups", 'form.card:has-text("Copies Kept")'),
     settings_form(
         "Settings › Key Storage's reminder", "keys", 'form.card:has-text("Remind admins")'

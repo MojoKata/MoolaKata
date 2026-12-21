@@ -60,6 +60,7 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['connector', 'Connector'],
   ['receipts', 'Receipts'],
   ['tax-tables', 'Tax Tables'],
+  ['bitcoin-models', 'Bitcoin Models'],
   ['backups', 'Backups'],
   ['storage', 'Storage'],
   ['keys', 'Key Storage'],
@@ -100,6 +101,8 @@ export default function Settings({ section }) {
         ? html`<${ConnectorSection} />`
         : current === 'tax-tables'
         ? html`<${TaxTables} />`
+        : current === 'bitcoin-models'
+        ? html`<${BitcoinModels} />`
         : html`<${Plain} section=${current} />`}</div>
     </div>
   `;
@@ -773,6 +776,116 @@ class FigureRec extends Rec {
   static fields = FIELDS.FigureRecord;
 }
 
+/** An admin's correction of a bitcoin model's shipped figure, kept once (S16.19). */
+class ModelFigureRec extends Rec {
+  /** @override */
+  static prefix = 'MdlFg';
+  /** @override */
+  static fields = FIELDS.ModelFigureRecord;
+}
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * Shipped figures an admin corrects (S16.11, S16.19), each one value in a field of its own:
+ * each correction is a record of the draft, typing a figure makes or changes one, and the
+ * shipped value again removes it.
+ * @param {{ rows: any[], Rec: any, base: object, deps: any[] }} p
+ */
+function useFigures({ rows, Rec, base, deps }) {
+  const fd = useDraft(
+    (draft) => {
+      for (const r of rows) {
+        if (!r.figureId) continue;
+        draft.load(Rec, {
+          id: r.figureId,
+          version: r.version,
+          ...base,
+          key: r.key,
+          value: r.value,
+        });
+      }
+    },
+    [...deps, JSON.stringify(rows.map((r) => r.version))],
+  );
+  const draft = fd.draft;
+  const recOf = (/** @type {string} */ key) =>
+    draft && /** @type {any[]} */ (draft.records).find((x) => x.get('key') === key);
+  const read = (/** @type {string} */ text) => {
+    const x = Number(String(text).replace(/[$,%\s]/g, ''));
+    return String(text).trim() === '' || Number.isNaN(x)
+      ? { error: 'A number.' }
+      : { value: { value: x } };
+  };
+  /** @param {any} r @param {string} text */
+  const type = (r, text) => {
+    // Typed only once the draft has drawn the fields.
+    const d = /** @type {any} */ (draft);
+    let rec = recOf(r.key);
+    const x = read(text);
+    if (x.value && x.value.value === r.shipped) {
+      if (rec) d.remove(rec);
+      return;
+    }
+    if (!rec) rec = d.add(Rec, { ...base, key: r.key, value: r.shipped });
+    else if (rec.removed) d.unremove(rec);
+    rec.inputAs('value', text, read);
+  };
+  /** @param {any} r */
+  const shown = (r) => {
+    const rec = recOf(r.key);
+    return rec && !rec.removed ? rec.typed('value') ?? String(rec.get('value')) : String(r.shipped);
+  };
+  return { fd, draft, recOf, type, shown };
+}
+
+/**
+ * A table of figures, a row a figure: its label (marked when corrected, the shipped value in
+ * its tooltip), its source under it, and its one field: a month picks a month (S16.11).
+ * @param {{ rows: any[], f: any, help: string, label?: (r: any) => string }} p
+ */
+function FigureTable({ rows, f, help, label = (r) => r.label }) {
+  return html`
+    <table class="t">
+      <tbody>${rows.map((r) => {
+        const error = f.recOf(r.key)?.error('value');
+        return html`
+          <tr>
+            <td>${r.label}${r.corrected
+              ? html`${' '}<span class="pill warn" title=${`Shipped: ${r.shipped}`}>corrected</span>`
+              : null}${r.source ? html`<div class="small dim">${r.source}</div>` : null}</td>
+            <td class="num">${r.kind === 'month'
+              ? html`
+                <${Select} style=${{ maxWidth: '200px' }} data-help=${help} id=${`f-${r.key}`}
+                  aria-label=${label(r)} value=${f.shown(r)}
+                  onChange=${(/** @type {string} */ v) => f.type(r, v)}
+                  options=${MONTHS.map((m, i) => [String(i + 1), m])} />
+              `
+              : html`
+                <input class="in num" style=${{ maxWidth: '200px' }} data-help=${help}
+                  aria-label=${label(r)} value=${f.shown(r)}
+                  onInput=${(/** @type {any} */ ev) => f.type(r, ev.currentTarget.value)} />
+              `}${error ? html`<div class="err">${said(error)}</div>` : null}</td>
+          </tr>
+        `;
+      })}</tbody>
+    </table>
+  `;
+}
+
 /**
  * Tax tables (S16.11): per year, the figures that ship with MoolaKata, each correctable if the
  * IRS changes it before an update; the shipped value again removes the correction.
@@ -781,106 +894,65 @@ function TaxTables() {
   const [year, setYear] = useState(/** @type {number | null} */ (null));
   const res = useApi('/settings/tax-tables', year ? { year } : {});
   const v = /** @type {any} */ (res.data);
-  // Each correction is a record of the draft: typing a figure makes or changes one, and the
-  // shipped value again removes it (S16.11).
-  const fd = useDraft(
-    (draft) => {
-      for (const r of v?.rows || []) {
-        if (!r.figureId) continue;
-        draft.load(FigureRec, {
-          id: r.figureId,
-          version: r.version,
-          year: v.year,
-          key: r.key,
-          value: r.value,
-        });
-      }
-    },
-    [v?.year, JSON.stringify((v?.rows || []).map((/** @type {any} */ r) => r.version))],
-  );
-  const draft = fd.draft;
+  const f = useFigures({
+    rows: v?.rows || [],
+    Rec: FigureRec,
+    base: { year: v?.year },
+    deps: [v?.year],
+  });
   if (res.error) return html`<${Failed} error=${res.error} />`;
-  if (!v || !draft) return html`<${Loading} />`;
-  const recOf = (/** @type {string} */ key) =>
-    /** @type {FigureRec[]} */ (draft.records).find((x) => x.get('key') === key);
-  const read = (/** @type {any} */ r) => (/** @type {string} */ text) => {
-    const x = parse(r, text);
-    return [x].flat().some((n) => Number.isNaN(n))
-      ? { error: r.kind === 'numbers' ? 'Numbers, separated by commas.' : 'A number.' }
-      : { value: { value: x } };
-  };
-  const shown = (/** @type {any} */ r) => {
-    const rec = recOf(r.key);
-    return rec && !rec.removed ? rec.typed('value') ?? show(rec.get('value')) : show(r.shipped);
-  };
-  const type = (/** @type {any} */ r, /** @type {string} */ text) => {
-    let rec = recOf(r.key);
-    const x = read(r)(text);
-    if (x.value && JSON.stringify(x.value.value) === JSON.stringify(r.shipped)) {
-      if (rec) draft.remove(rec);
-      return;
-    }
-    if (!rec) rec = draft.add(FigureRec, { year: v.year, key: r.key, value: r.shipped });
-    else if (rec.removed) draft.unremove(rec);
-    rec.inputAs('value', text, read(r));
-  };
+  if (!v || !f.draft) return html`<${Loading} />`;
   const groups = [...new Set(v.rows.map((/** @type {any} */ r) => r.group))];
   return html`
-    <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Tax Tables"
+    <${DraftForm} f=${f.fd} class="card content-narrow" where="Settings › Tax Tables"
       what=${`The ${v.year} tables`} saved=${() => {
         toast('Saved');
         res.reload();
       }}>
       <h3>Tax Tables<span class="spacer"></span><${Select} style=${{ maxWidth: '100px' }}
-        aria-label="Year" id="f-year" value=${String(v.year)} disabled=${draft.changed}
-        title=${draft.changed ? 'Save or put back the changes first' : undefined}
+        aria-label="Year" id="f-year" value=${String(v.year)} disabled=${f.draft.changed}
+        title=${f.draft.changed ? 'Save or put back the changes first' : undefined}
         onChange=${(/** @type {string} */ y) => setYear(Number(y))}
         options=${v.years.map((/** @type {number} */ y) => [String(y), String(y)])} /></h3>
       ${groups.map((g) =>
         html`
           <h4 class="small dim mt">${g}</h4>
-          <table class="t">
-            <tbody>${v.rows.filter((/** @type {any} */ r) => r.group === g).map((
-              /** @type {any} */ r,
-            ) =>
-              html`
-                <tr>
-                  <td>${r.label}${r.corrected
-                    ? html`${' '}<span class="pill warn" title=${`Shipped: ${
-                      show(r.shipped)
-                    }`}>corrected</span>`
-                    : null}<div class="small dim">${r.source}</div></td>
-                  <td class="num"><input class="in num" style=${{
-                    maxWidth: '200px',
-                  }} data-help="figure"
-                                aria-label=${r.label} value=${shown(r)} onInput=${(
-                                  /** @type {any} */ ev,
-                                ) => type(r, ev.currentTarget.value)} />${recOf(r.key)?.error(
-                                    'value',
-                                  )
-                                  ? html`<div class="err">${
-                                    said(recOf(r.key)?.error('value'))
-                                  }</div>`
-                                  : null}</td>
-                </tr>
-              `
-            )}</tbody>
-          </table>
+          <${FigureTable} f=${f} help="figure"
+            rows=${v.rows.filter((/** @type {any} */ r) => r.group === g)} />
         `
       )}
     </${DraftForm}>
   `;
 }
 
-/** @param {any} value */
-function show(value) {
-  return Array.isArray(value) ? value.join(', ') : String(value ?? '');
-}
-
-/** @param {any} row @param {string} text */
-function parse(row, text) {
-  if (row.kind === 'numbers') return text.split(',').map((x) => Number(x.trim()));
-  return Number(String(text).replace(/[$,%\s]/g, ''));
+/**
+ * Bitcoin models (S16.19): the published figures each model is drawn from, kept once, under
+ * the model's name and source, corrected as the tax tables are.
+ */
+function BitcoinModels() {
+  const res = useApi('/settings/bitcoin-models');
+  const v = /** @type {any} */ (res.data);
+  const f = useFigures({ rows: v?.rows || [], Rec: ModelFigureRec, base: {}, deps: [!!v] });
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  if (!v || !f.draft) return html`<${Loading} />`;
+  return html`
+    <${DraftForm} f=${f.fd} class="card content-narrow" where="Settings › Bitcoin Models"
+      what="The bitcoin models' figures" saved=${() => {
+        toast('Saved');
+        res.reload();
+      }}>
+      <h3>Bitcoin Models</h3>
+      ${v.models.map((/** @type {any} */ m) =>
+        html`
+          <h4 class="mt" style=${{ marginBottom: 0 }}>${m.name}</h4>
+          <div class="small dim">${m.source}</div>
+          <${FigureTable} f=${f} help="model-figure"
+            label=${(/** @type {any} */ r) => `${m.name}: ${r.label}`}
+            rows=${v.rows.filter((/** @type {any} */ r) => r.model === m.key)} />
+        `
+      )}
+    </${DraftForm}>
+  `;
 }
 
 /** The reading queue (S9.8.7): its state, and Re-read all receipts. */

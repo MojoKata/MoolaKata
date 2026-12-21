@@ -15,9 +15,15 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, exactjson, gifts, ids, projections
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, refused_words
-from ..projections import assumptions, bitcoin, taxtables
+from ..projections import assumptions, bitcoin, modelfigures, taxtables
 from ..store import scoping
-from ..store.entities.projections import AssumptionSet, Projection, ShownProjection, TaxFigure
+from ..store.entities.projections import (
+    AssumptionSet,
+    ModelFigure,
+    Projection,
+    ShownProjection,
+    TaxFigure,
+)
 from ..store.entities.users import User
 from ..store.sortings import ordered
 from . import save
@@ -1093,7 +1099,6 @@ class ModelsView(Model):
     rows: list[ModelRow]
     # Bitcoin's stored daily closes, oldest first, drawn behind the paths (S6.3.1.1).
     history: list[tuple[dt.date, Ratio]]
-    figuresYear: int
 
 
 @router.get("/bitcoin-models", response_model=ModelsView)
@@ -1102,16 +1107,13 @@ def bitcoin_models(request: Request, c: Caller = Depends(caller)):
     2035 and 2045, with the price history behind them; with no price, none (S6.3.1.5)."""
     with server(request).db.read(user=c.id) as s:
         price = projections.btc_price(s)
-        year = clock.today().year
         rows = (
-            bitcoin.compare(taxtables.figures(s, year), float(price), clock.today())
+            bitcoin.compare(modelfigures.figures(s), float(price), clock.today())
             if price is not None
             else []
         )
         history = projections.btc_history(s)
-    return ModelsView(
-        price=price, rows=[ModelRow(**r) for r in rows], history=history, figuresYear=year
-    )
+    return ModelsView(price=price, rows=[ModelRow(**r) for r in rows], history=history)
 
 
 # ---------- Settings › Tax Tables (S16.11) ----------
@@ -1204,9 +1206,17 @@ def _figure_check(body: FigureRecord):
 
 
 def _figure_noted(ctx, row: TaxFigure) -> None:
-    """One Activity entry a save, naming the figures it corrected and their year."""
+    """One Activity entry a save, naming the figures it corrected and their year; and the
+    year's figures that go together checked together once every op is done (S16.11)."""
     years = ctx.notes.setdefault("tax-tables", {})
     years.setdefault(row.year, set()).add(row.key)
+    year = row.year
+
+    def fit() -> None:
+        for key, why in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
+            raise refuse("value", "figures-clash", f"{taxtables.BY_KEY[key].label}: {why}")
+
+    ctx.verify(f"tax-tables-{year}", fit)
 
     def record() -> None:
         for year, keys in years.items():
@@ -1280,5 +1290,162 @@ save.register(
         update=_figure_update,
         delete=_figure_delete,
         read=lambda ctx, record_id: _tables(ctx.s, ctx.s.get(TaxFigure, record_id).year),
+    )
+)
+
+
+# ---------- Settings › Bitcoin Models (S16.19) ----------
+
+
+class ModelHead(Model):
+    key: str
+    name: str
+    source: str
+
+
+class ModelFigureRow(Model):
+    key: str
+    label: str
+    kind: str  # number (a coefficient) or money (a target)
+    model: str
+    value: int | float
+    shipped: int | float
+    corrected: bool
+    # Its correction, a record of the save: none while it stands as shipped.
+    figureId: str | None = None
+    version: int = 0
+
+
+class ModelTables(Model):
+    models: list[ModelHead]
+    rows: list[ModelFigureRow]
+
+
+def _model_tables(s) -> ModelTables:
+    vals = modelfigures.figures(s)
+    rows = {
+        r.key: r
+        for r in s.scalars(
+            ordered(select(ModelFigure).where(ModelFigure.deleted == false()), "default")
+        )
+    }
+    return ModelTables(
+        models=[ModelHead(key=m.key, name=m.name, source=m.source) for m in modelfigures.MODELS],
+        rows=[
+            ModelFigureRow(
+                key=f.key,
+                label=f.label,
+                kind=f.kind,
+                model=f.model,
+                value=vals[f.key],
+                shipped=modelfigures.SHIPPED[f.key],
+                corrected=f.key in rows,
+                figureId=rows[f.key].id if f.key in rows else None,
+                version=rows[f.key].version if f.key in rows else 0,
+            )
+            for f in modelfigures.FIGURES
+        ],
+    )
+
+
+@router.get("/settings/bitcoin-models", response_model=ModelTables)
+def get_bitcoin_models(request: Request, c: Caller = Depends(admin)):
+    with server(request).db.read(user=c.id) as s:
+        return _model_tables(s)
+
+
+class ModelFigureRecord(Model):
+    """An admin's correction of one bitcoin model's shipped figure (S16.19), as the section's
+    draft saves it; the shipped value again deletes it."""
+
+    key: str
+    value: Any
+
+
+def _model_figure_check(body: ModelFigureRecord) -> float:
+    try:
+        value = modelfigures.check(body.key, body.value)
+    except modelfigures.Invalid as e:
+        raise refuse("value", "figure-invalid", f"Must be {e}.") from None
+    if value == modelfigures.SHIPPED[body.key]:
+        raise refuse(
+            "value", "figure-shipped", "That is the figure as shipped: nothing to correct."
+        )
+    return value
+
+
+def _model_figure_noted(ctx, row: ModelFigure) -> None:
+    """One Activity entry a save, naming the figures it corrected; and each model's targets
+    checked in order once every op is done (S16.19)."""
+    keys = ctx.notes.setdefault("bitcoin-models", set())
+    keys.add(row.key)
+
+    def record() -> None:
+        activity.record(
+            ctx.s,
+            "settings.bitcoin-models",
+            actor=ctx.caller.id,
+            for_admins=True,
+            detail={"fields": sorted(keys)},
+        )
+
+    def fit() -> None:
+        for name in modelfigures.out_of_order(modelfigures.figures(ctx.s)):
+            raise refuse(
+                "value",
+                "figures-clash",
+                f"{name}: its bear must be below its base, and its base below its bull.",
+            )
+
+    ctx.verify("bitcoin-models", record)
+    ctx.verify("bitcoin-models-order", fit)
+
+
+def _model_figure_create(ctx, record_id: str, body: ModelFigureRecord) -> None:
+    _figure_admin(ctx)
+    value = _model_figure_check(body)
+    if body.key in modelfigures.corrected(ctx.s):
+        raise refuse("key", "figure-corrected", "It is corrected: change its correction.", 409)
+    row = ModelFigure(
+        id=record_id, key=body.key, value=exactjson.dumps(value), changedById=ctx.caller.id
+    )
+    ctx.s.add(row)
+    _model_figure_noted(ctx, row)
+
+
+def _model_figure_editable(ctx, record_id: str) -> ModelFigure:
+    _figure_admin(ctx)
+    row = ctx.s.get(ModelFigure, record_id)
+    if row is None or row.deleted:
+        raise Problem(404, "not-found", "Not found")
+    return row
+
+
+def _model_figure_update(ctx, row: ModelFigure, body: ModelFigureRecord) -> None:
+    if body.key != row.key:
+        raise refuse("key", "figure-fixed", "A correction stays with its figure.")
+    value = _model_figure_check(body)
+    row.value, row.changedById = exactjson.dumps(value), ctx.caller.id
+    _model_figure_noted(ctx, row)
+
+
+def _model_figure_delete(ctx, row: ModelFigure) -> None:
+    """The figure as shipped again."""
+    _figure_admin(ctx)
+    row.mark_deleted(ctx.caller.id)
+    _model_figure_noted(ctx, row)
+
+
+save.register(
+    save.Kind(
+        prefix="MdlFg",
+        entity=ModelFigure,
+        fields=ModelFigureRecord,
+        create=_model_figure_create,
+        editable=_model_figure_editable,
+        current=lambda ctx, row: {"key": row.key, "value": json.loads(row.value)},
+        update=_model_figure_update,
+        delete=_model_figure_delete,
+        read=lambda ctx, record_id: _model_tables(ctx.s),
     )
 )

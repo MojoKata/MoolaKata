@@ -16,6 +16,8 @@ PLAIN = {
     *("AI", "GB", "ID", "JPEG", "MB", "PDF", "PM", "PNG", "QR", "URL", "US"),
     # tickers and a bank in the examples
     *("ABC", "AMZN", "BND", "MSFT", "SPY", "UMB", "VT", "XYZ"),
+    # a firm's name, which stands for nothing (ARK Invest, a bitcoin model's source)
+    "ARK",
 }
 # Not guides: the lists the guides draw on.
 LISTS = ("terms.md", "forms.md")

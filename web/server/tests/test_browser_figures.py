@@ -225,7 +225,7 @@ def test_compare_models_shows_a_dash_after_a_targets_year(browser, household):
            "at": {"2030": 1200000, "2035": None, "2045": None}, "record": "ARK"}  # fmt: skip
     power = {**ark, "model": "powerLaw", "path": [[2026, 100000], [2045, 900000]],
              "at": {"2030": 200000, "2035": 400000, "2045": 900000}}  # fmt: skip
-    body = {"price": 100000, "rows": [power, ark], "history": [], "figuresYear": 2026}
+    body = {"price": 100000, "rows": [power, ark], "history": []}
     page, problems = signed_in(browser, h, "/ui/profile", 'button:has-text("Compare models")')
     page.route("**/ui/api/bitcoin-models", lambda route: route.fulfill(json=body))
     page.click('button:has-text("Compare models")')

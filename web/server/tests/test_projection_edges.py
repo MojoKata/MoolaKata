@@ -787,7 +787,7 @@ def test_the_bitcoin_grows_as_the_model_does_in_the_same_year(server, jane, clos
     """S6.3.1, S6.4.2.3: a bitcoin model sets the bitcoin's growth each year; the projection's
     year grows by the model's growth into that year, its first year's included, so the
     stock-to-flow step at the 2028 halving lands in 2028."""
-    from moolakata.projections import bitcoin, taxtables
+    from moolakata.projections import bitcoin, modelfigures
 
     _bitcoin(server)
     btc = {"kind": "typed", "amount": 100000, "allocation": {"crypto": 100}}
@@ -797,7 +797,7 @@ def test_the_bitcoin_grows_as_the_model_does_in_the_same_year(server, jane, clos
     res = made(r)["result"]
     years, path = res["years"], [float(v) for v in res["expected"]]
     with server.db.read(unscoped="test") as s:
-        f = taxtables.figures(s, 2026)
+        f = modelfigures.figures(s)
     model = [bitcoin.stock_to_flow(y, f) for y in years]
     # Every whole year: the last counts only the part up to the target date.
     for t in range(1, len(years) - 1):
@@ -920,40 +920,62 @@ def test_a_cases_path_grows_from_its_first_year():
     plan = engine.Plan(start=100.0, weights={"crypto": 1.0}, returns={"crypto": 0.0},
                        vols={"crypto": 0.0}, inflation=0.0, fees=0.0, first_year=2026,
                        years=4)  # fmt: skip
-    f = {"btcArk2030": [200_000.0, 400_000.0, 800_000.0]}
+    f = {"arkBear": 200_000.0, "arkBase": 400_000.0, "arkBull": 800_000.0}
     paths = engine.scenario_paths(plan, "ark", f, 100_000.0)
     assert paths["base"] == pytest.approx([100.0, 100.0 * 4**0.25, 200.0, 100.0 * 4**0.75])
 
 
-@pytest.mark.parametrize("value", [[4], [4, 31], [13, 1], [0, 15], [4.5, 15], [2, 29],
-                                   [4, 15, 1], [float("nan"), 15], [float("inf"), 15],
-                                   [True, 15], 415])  # fmt: skip
-def test_a_federal_due_date_is_a_month_and_a_day(value):
-    """S16.11, S8.15.3, R3.11: a corrected federal due date is a real month and day of any
-    year: a list of two numbers, never a yes or no or an infinity."""
+@pytest.mark.parametrize(
+    ("key", "value", "words"),
+    [
+        ("federalDueMonth", 0, "a month"),
+        ("federalDueMonth", 13, "a month"),
+        ("federalDueMonth", 4.5, "a month"),
+        ("federalDueDay", 0, "a day of the month, 1 to 31"),
+        ("federalDueDay", 32, "a day of the month, 1 to 31"),
+        ("federalDueDay", 15.5, "a day of the month, 1 to 31"),
+        ("federalDueDay", True, "a number, zero or more"),
+        ("federalDueDay", float("nan"), "a number, zero or more"),
+        ("federalDueDay", [4, 15], "a number, zero or more"),
+        ("rothPhaseOutSingleStart", -1, "a number, zero or more"),
+        ("rothPhaseOutJointEnd", float("inf"), "a number, zero or more"),
+    ],
+)
+def test_a_due_dates_month_and_day_and_a_phase_outs_ends_are_each_one_value(key, value, words):
+    """S16.11, S8.15.3, R3.11: each field holds one value: the due date's month is one of
+    twelve and its day 1 to 31, each whole; a phase-out's start and end are each an amount of
+    zero or more; never a yes or no, a list, NaN or an infinity."""
     from moolakata.projections import taxtables
 
-    with pytest.raises(taxtables.Invalid, match="a month and a day"):
-        taxtables.check("federalDue", value)
-    assert taxtables.check("federalDue", [4, 30]) == [4, 30]
-    assert taxtables.check("federalDue", [4.0, 30]) == [4, 30]
+    with pytest.raises(taxtables.Invalid) as e:
+        taxtables.check(key, value)
+    assert str(e.value) == words
+    assert taxtables.check("federalDueMonth", 12.0) == 12
+    assert taxtables.check("federalDueDay", 31) == 31
+    assert taxtables.check("rothPhaseOutSeparateStart", 0) == 0
 
 
-@pytest.mark.parametrize("value", [[150000], [165000, 150000], [150000, 150000], [-1, 10],
-                                   [0, float("inf")], [float("nan"), 1], [True, 5], 150000,
-                                   [1, 2, 3]])  # fmt: skip
-def test_a_roth_phase_out_is_two_amounts_the_end_above_the_start(value):
-    """S16.11, S8.6: a corrected Roth IRA phase-out starts at zero or more and ends above it."""
+@pytest.mark.parametrize(
+    ("changed", "refused"),
+    [
+        ({"federalDueMonth": 2, "federalDueDay": 30}, {"federalDueDay"}),
+        ({"federalDueMonth": 4, "federalDueDay": 31}, {"federalDueDay"}),
+        # Only a leap year has it: the books would find no date in the others.
+        ({"federalDueMonth": 2, "federalDueDay": 29}, {"federalDueDay"}),
+        ({"federalDueMonth": 2, "federalDueDay": 28}, set()),
+        ({"rothPhaseOutSingleEnd": 153000}, {"rothPhaseOutSingleEnd"}),
+        ({"rothPhaseOutJointStart": 260000}, {"rothPhaseOutJointEnd"}),
+        ({"rothPhaseOutSeparateStart": 10001, "rothPhaseOutSingleEnd": 1}, {
+            "rothPhaseOutSeparateEnd", "rothPhaseOutSingleEnd"}),
+        ({}, set()),
+    ],
+)  # fmt: skip
+def test_figures_that_go_together_are_checked_together(changed, refused):
+    """S16.11: a phase-out's end is above its start, and the due date's day is one its month
+    has, read together, so either half may change first."""
     from moolakata.projections import taxtables
 
-    for key in ("rothPhaseOutSingle", "rothPhaseOutJoint", "rothPhaseOutSeparate"):
-        with pytest.raises(taxtables.Invalid) as e:
-            taxtables.check(key, value)
-        # The admin reads it at the field (S16.11).
-        assert str(e.value) == (
-            "two amounts, where it starts and where it ends, the end above the start"
-        )
-        assert taxtables.check(key, [0, 10000]) == [0, 10000]
+    assert set(taxtables.clashes({**taxtables.SHIPPED[2026], **changed})) == refused
 
 
 @pytest.mark.parametrize(
@@ -968,15 +990,18 @@ def test_a_roth_phase_out_is_two_amounts_the_end_above_the_start(value):
 )
 def test_every_year_ships_its_roth_phase_outs(year, single, joint):
     """S16.11, S8.6: the IRS's Roth IRA phase-outs by filing status, every year a book may
-    cover; married filing separately's is $0 to $10,000 each year."""
+    cover, each a start and an end; married filing separately's is $0 to $10,000 each year."""
     from moolakata.projections import taxtables
 
     f = {**taxtables.SHIPPED[taxtables._year(year)]}
-    assert (f["rothPhaseOutSingle"], f["rothPhaseOutJoint"]) == (single, joint)
-    assert f["rothPhaseOutSeparate"] == [0, 10000]
-    assert {"rothPhaseOutSingle", "rothPhaseOutJoint", "rothPhaseOutSeparate"} <= {
-        x.key for x in taxtables.of_year(year)
+    pairs = {
+        status: [f[f"rothPhaseOut{status}Start"], f[f"rothPhaseOut{status}End"]]
+        for status in ("Single", "Joint", "Separate")
     }
+    assert pairs == {"Single": single, "Joint": joint, "Separate": [0, 10000]}
+    assert taxtables.clashes(f) == {}
+    assert {f"rothPhaseOut{x}{e}" for x in ("Single", "Joint", "Separate")
+            for e in ("Start", "End")} <= {x.key for x in taxtables.of_year(year)}  # fmt: skip
 
 
 def test_a_year_outside_the_tables_takes_the_nearest_shipped():
@@ -1002,23 +1027,21 @@ def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(serv
     assert (f["collegePublic"], f["slvOzPerShare"]) == (26000, 0.8634)  # 2025's, not 2026's
 
 
-@pytest.mark.parametrize("key", ["iraLimit", "collectablesRate", "rmdAge", "btcArk2030"])
+@pytest.mark.parametrize("key", ["iraLimit", "collectablesRate", "rmdAge", "federalDueMonth"])
 def test_no_figure_is_nan_or_infinite(key):
     """R3.11: a correction is a number, never NaN or an infinity, whatever its kind."""
-    from moolakata.projections import taxtables
+    from moolakata.projections import modelfigures, taxtables
 
     for bad in (float("nan"), float("inf")):
-        value = [bad, 1.0, 2.0] if key == "btcArk2030" else bad
         with pytest.raises(taxtables.Invalid):
-            taxtables.check(key, value)
+            taxtables.check(key, bad)
+        with pytest.raises(modelfigures.Invalid):
+            modelfigures.check("arkBase", bad)
 
 
 @pytest.mark.parametrize(
     ("key", "value", "words"),
     [
-        ("btcArk2030", [500_000, 1_200_000], "3 numbers"),
-        ("btcArk2030", [], "numbers separated by commas"),
-        ("btcArk2030", "1,2,3", "numbers separated by commas"),
         ("collectablesRate", 101, "a percentage up to 100"),
         ("iraLimit", -1, "a number, zero or more"),
         ("iraLimit", True, "a number, zero or more"),
@@ -1026,8 +1049,8 @@ def test_no_figure_is_nan_or_infinite(key):
     ],
 )
 def test_a_correction_is_of_its_figures_kind(key, value, words):
-    """S16.11, R3.11: a correction is a figure's kind: so many numbers for a model, a
-    percentage up to 100, an amount of zero or more; and only of a figure MoolaKata ships."""
+    """S16.11, R3.11: a correction is a figure's kind: a percentage up to 100, an amount of
+    zero or more; and only of a figure MoolaKata ships."""
     from moolakata.projections import taxtables
 
     with pytest.raises(taxtables.Invalid) as e:
@@ -1035,7 +1058,46 @@ def test_a_correction_is_of_its_figures_kind(key, value, words):
     assert str(e.value) == words
     assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
     assert taxtables.check("collectablesRate", 100) == 100
-    assert taxtables.check("btcArk2030", [1, 2.5, 3]) == [1, 2.5, 3]
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "words"),
+    [
+        ("powerLawA", "1e-17", "a number"),
+        ("powerLawN", True, "a number"),
+        ("saylorBear", 0, "an amount above zero"),
+        ("arkBull", -5, "an amount above zero"),
+        ("btcArk2030", 1, "there is no such figure"),
+    ],
+)
+def test_a_models_figure_is_a_number_and_a_target_above_zero(key, value, words):
+    """S16.19, R3.11: a model's coefficient is any number, negative too; a target an amount
+    above zero; and only a figure MoolaKata ships."""
+    from moolakata.projections import modelfigures
+
+    with pytest.raises(modelfigures.Invalid) as e:
+        modelfigures.check(key, value)
+    assert str(e.value) == words
+    assert modelfigures.check("logRegressionB", -17.9) == -17.9
+    assert modelfigures.check("arkBear", 0.01) == 0.01
+
+
+@pytest.mark.parametrize(
+    ("changed", "named"),
+    [
+        ({}, []),
+        ({"saylorBear": 13_000_000}, ["Saylor, 2045"]),
+        ({"arkBull": 1_200_000}, ["ARK, 2030"]),
+        ({"arkBase": 100, "saylorBull": 1}, ["Saylor, 2045", "ARK, 2030"]),
+        ({"powerLawA": -1}, []),
+    ],
+)
+def test_a_models_targets_run_bear_base_bull(changed, named):
+    """S16.19: a model's bear is below its base and its base below its bull, read together so
+    any of them may change first; the curves' coefficients have no order."""
+    from moolakata.projections import modelfigures
+
+    assert modelfigures.out_of_order({**modelfigures.SHIPPED, **changed}) == named
 
 
 def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
@@ -1061,6 +1123,22 @@ def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
     assert "oldFigure" not in got and got["iraLimit"] == 7600
 
 
+def test_a_models_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
+    """S16.19: the models' figures read only the corrections of figures this release ships:
+    one kept of a figure since dropped is left out, never sent on as a figure."""
+    from moolakata import ids
+    from moolakata.projections import modelfigures
+    from moolakata.store.entities.projections import ModelFigure
+
+    with server.db.tx(unscoped="test: a correction of a dropped model figure") as s:
+        for key, value in (("oldFigure", "5"), ("powerLawN", "5.9")):
+            s.add(ModelFigure(changedById=SYSTEM, id=ids.new_id("MdlFg"), key=key, value=value))
+        s.flush()
+        got = modelfigures.figures(s)
+        s.rollback()
+    assert "oldFigure" not in got and got["powerLawN"] == 5.9
+
+
 def test_a_years_figures_are_asked_for_by_their_year(server):
     """A year's figures are read for the year their caller names: none named is refused,
     never taken for this year."""
@@ -1078,13 +1156,28 @@ def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client
     their due date."""
     from moolakata.taxes import books
 
-    fig = {"year": 2026, "key": "federalDue", "value": [4, 31]}
+    fig = {"year": 2026, "key": "federalDueDay", "value": 31}
     op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": fig}
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     e = r.json()["errors"][0]
-    assert (e["field"], e["code"], e["message"]) == ("value", "figure-invalid",
-                                                     "Must be a month and a day.")  # fmt: skip
+    assert (e["field"], e["code"], e["message"]) == (
+        "value",
+        "figures-clash",
+        "Federal return due, day: Must be a day its month has.",
+    )
+    # Its month changed in the same save, the pair fits.
+    month = {"year": 2026, "key": "federalDueMonth", "value": 5}
+    ops = [op, {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": month}]
+    r = admin_client.post("/ui/api/save", json={"ops": ops})
+    assert r.status_code == 200, r.text
+    with server.db.read(unscoped="test") as s:
+        assert books.federal_due(s, 2026) == dt.date(2027, 6, 1)  # May 31 2027 is Memorial Day
+    for x in ops:
+        got = admin_client.get("/ui/api/settings/tax-tables", params={"year": 2026}).json()
+        row = next(r for r in got["rows"] if r["key"] == x["fields"]["key"])
+        rm = {"op": "delete", "entity": "TaxFg", "id": row["figureId"], "version": row["version"]}
+        assert admin_client.post("/ui/api/save", json={"ops": [rm]}).status_code == 200
     with server.db.read(unscoped="test") as s:
         assert books.federal_due(s, 2026).month == 4
 
@@ -2444,7 +2537,8 @@ def test_the_power_law_and_log_regression_price_a_year_at_its_middle():
     10^(a × ln(days) − b), a year's days counted to its July 1; at the shipped fits (S16.11)."""
     from moolakata.projections import bitcoin
 
-    fits = {"btcPowerLaw": [1e-17, 5.8], "btcLogRegression": [2.66167155, 17.91837619]}
+    fits = {"powerLawA": 1e-17, "powerLawN": 5.8, "logRegressionA": 2.66167155,
+            "logRegressionB": 17.91837619}  # fmt: skip
     # Jan 3 to Jul 1, 2009: 28 + 28 + 31 + 30 + 31 + 30 + 1.
     assert bitcoin.days_since_genesis(2009) == 179
     assert bitcoin.days_since_genesis(2030) == 7849
@@ -2460,7 +2554,7 @@ def test_stock_to_flow_prices_a_year_by_its_supply_over_its_issuance():
 
     from moolakata.projections import bitcoin
 
-    fits = {"btcStockToFlow": [14.6, 3.3]}
+    fits = {"stockToFlowA": 14.6, "stockToFlowB": 3.3}
     a, b = math.exp(14.6), 3.3
     # 2026: no halving since 2024's; 2030: one, the supply 600,000 more; 2040: four, and the
     # supply at its cap, 21.15M short of it.

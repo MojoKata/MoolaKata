@@ -83,3 +83,14 @@ TaxFigure = record(
     sortings={"default": ("year", "key", "id")},
 )
 unique_live(TaxFigure, "year", "key")
+# An admin's correction of a bitcoin model's shipped figure, kept once (S16.19).
+ModelFigure = record(
+    "ModelFigure",
+    "MdlFg",
+    Column("key", Text, nullable=False),
+    Column("value", Text, nullable=False),
+    Column("changedById", Text, ForeignKey("User.id"), nullable=False),
+    seen=Seen.household(creates="admin"),
+    sortings={"default": ("key", "id")},
+)
+unique_live(ModelFigure, "key")

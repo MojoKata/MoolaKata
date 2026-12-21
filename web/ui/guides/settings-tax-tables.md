@@ -1,9 +1,10 @@
 # Tax Tables
 
-Figures that change each year and ship with MoolaKata: contribution limits, the gift exclusion, the
-QCD limit, the bitcoin models' published figures, and more. They are updated with MoolaKata; correct
-one here if it changes before an update. A corrected figure is marked, and setting it back to the
-shipped value removes the correction.
+Figures that change each year and ship with MoolaKata: contribution limits, the Roth IRA
+phase-outs, the gift exclusion, the QCD limit, the federal return's due date, and more. They are
+updated with MoolaKata; correct one here if it changes before an update. A corrected figure is
+marked, and setting it back to the shipped value removes the correction. The bitcoin models'
+figures are in Settings › Bitcoin Models.
 
 ![Settings: Tax Tables](shots/settings-tax-tables.png)
 
@@ -13,7 +14,8 @@ The tax year shown. A year after the latest shipped uses the latest.
 
 ## Figure
 
-Dollars, a percentage, a number, or several numbers separated by commas (a model's parameters, or
-bear, base and bull targets). The federal return's due date is a month and a day, *4, 15* for
-April 15. A Roth IRA phase-out is two dollar amounts, where it starts and where it ends, the end
-above the start: *153000, 168000*.
+One value each: dollars, a percentage or a number. A Roth IRA phase-out is two figures, where it
+starts and where it ends; its end must be above its start. The federal return's due date is its
+month, chosen from the list, and its day, 1 to 31, in the year after the tax year; the day must be
+one its month has every year (February 29 is refused). Either is refused at Save, so both of a
+pair can be changed before saving.

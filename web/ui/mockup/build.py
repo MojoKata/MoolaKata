@@ -86,6 +86,7 @@ SETTINGS = (
     "imports",
     "receipts",
     "tax-tables",
+    "bitcoin-models",
     "backups",
     "storage",
     "keys",

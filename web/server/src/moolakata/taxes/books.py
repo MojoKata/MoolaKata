@@ -123,7 +123,8 @@ def federal_due(s: Session, year: int) -> dt.date:
     year's April 15), moved past a weekend or a legal holiday (Emancipation Day among them)."""
     from .dates import next_business_day
 
-    month, day = taxtables.figures(s, year)["federalDue"]
+    f = taxtables.figures(s, year)
+    month, day = f["federalDueMonth"], f["federalDueDay"]
     return next_business_day(dt.date(year + 1, int(month), int(day)))
 
 

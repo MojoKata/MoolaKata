@@ -2339,6 +2339,34 @@
  */
 
 /**
+ * An admin's correction of one bitcoin model's shipped figure (S16.19), as the section's
+ * draft saves it; the shipped value again deletes it.
+ * @typedef {Object} ModelFigureRecord
+ * @property {string} key
+ * @property {unknown} value
+ */
+
+/**
+ * @typedef {Object} ModelFigureRow
+ * @property {string} key
+ * @property {string} label
+ * @property {string} kind
+ * @property {string} model
+ * @property {number} value
+ * @property {number} shipped
+ * @property {boolean} corrected
+ * @property {(string | null)} [figureId]
+ * @property {number} [version]
+ */
+
+/**
+ * @typedef {Object} ModelHead
+ * @property {string} key
+ * @property {string} name
+ * @property {string} source
+ */
+
+/**
  * @typedef {Object} ModelRow
  * @property {string} model
  * @property {Array<Array<unknown>>} path
@@ -2347,11 +2375,16 @@
  */
 
 /**
+ * @typedef {Object} ModelTables
+ * @property {Array<ModelHead>} models
+ * @property {Array<ModelFigureRow>} rows
+ */
+
+/**
  * @typedef {Object} ModelsView
  * @property {(import('../kit/dec.js').Dec | null)} price
  * @property {Array<ModelRow>} rows
  * @property {Array<Array<unknown>>} history
- * @property {number} figuresYear
  */
 
 /**
@@ -3697,6 +3730,7 @@
  *   | "figure-invalid"
  *   | "figure-not-of-year"
  *   | "figure-shipped"
+ *   | "figures-clash"
  *   | "file-empty"
  *   | "file-pruned"
  *   | "file-refused"
@@ -4252,6 +4286,7 @@
  *       | "figure-invalid"
  *       | "figure-not-of-year"
  *       | "figure-shipped"
+ *       | "figures-clash"
  *       | "file-empty"
  *       | "file-pruned"
  *       | "file-refused"

@@ -2,7 +2,8 @@
 
 One screen with a section list on the left, **General first** and selected when Settings opens.
 Each section has its own help guide. In the order below, except Storage (17), which follows
-Backups, and Connector (18), which follows Linked servers; 15 is not a section:
+Backups, Connector (18), which follows Linked servers, and Bitcoin models (19), which follows Tax
+tables; 15 is not a section:
 
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a colour; shown at the top of the sidebar here, and sent to linked servers,
@@ -64,16 +65,17 @@ Backups, and Connector (18), which follows Linked servers; 15 is not a section:
     sandbox here, which admins are alerted to as well (S9.8.4.2).
 11. **Tax tables**: per year, for every year a tax book may cover (S8.14), shipped and
     correctable: contribution limits and thresholds, the Roth IRA phase-outs by filing status
-    (where each starts and ends, S8.6), the annual gift exclusion, the 529-to-Roth
+    (where each starts and where it ends, S8.6), the annual gift exclusion, the 529-to-Roth
     lifetime limit, the QCD limit, the collectables rate, the unearned income above which Form
-    8615 applies (S8.14.5.3), the federal return's due date (a month and a day of the year
-    after, before IRC §7503's moves, S8.15.3), the shipped college-cost averages (S6.2.2), the
-    bitcoin models' published figures (S6.3.1), and the metal per share of SLV, PPLT and PALL
-    (S4.3). A corrected figure is marked, with the shipped value beside it; setting it back to
-    the shipped value removes the correction. A year after the latest shipped uses the latest:
-    for the due date, its month and day in the year after that year. The
-    college-cost averages and the metal per share arrive with the features that use them (529s,
-    physical assets).
+    8615 applies (S8.14.5.3), the federal return's due date (its **month** and **day** in the
+    year after, before IRC §7503's moves, S8.15.3), the shipped college-cost averages (S6.2.2),
+    and the metal per share of SLV, PPLT and PALL (S4.3). Each field holds one value, with its
+    own label and refusal: a phase-out's end is above its start, and the due date's day is one
+    its month has, each refused at Save. A corrected figure is marked, with the shipped value
+    beside it; setting it back to the shipped value removes the correction. A year after the
+    latest shipped uses the latest: for the due date, its month and day in the year after that
+    year. The college-cost averages and the metal per share arrive with the features that use
+    them (529s, physical assets).
 12. **Backups**: the time of day (02:30 by default) and the **copies kept**: the days of
     backups kept, every backup of each of the most recent days that have one (14 by default,
     3 to 365, so one bad copy is never the only one); a second backup the same day, **Backup
@@ -137,3 +139,11 @@ Backups, and Connector (18), which follows Linked servers; 15 is not a section:
     the fingerprints were compared, who confirmed and when, **Unpair**), whether it is locked, its last report and the address it reports from (with
     **Accept** when that address changed, S18.2.4.4), and every Connection's state, owner,
     accounts and the host its credentials go to, never the credentials.
+19. **Bitcoin models** (S6.3.1): the published figures of each model, kept once, not by tax
+    year: the power law's A and n, the log regression's a and b, stock-to-flow's a and b, and
+    the bear, base and bull targets of Saylor (2045) and ARK (2030). Each model is headed by its
+    name and its source, and each figure has a field of its own. They ship with MoolaKata and
+    are corrected as the tax tables are: a corrected figure is marked, with the shipped value
+    beside it, and setting it back to the shipped value removes the correction. A coefficient
+    is any number; a target is an amount above zero, and a model's bear is below its base, and
+    its base below its bull, refused at Save.

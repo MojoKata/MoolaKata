@@ -722,7 +722,7 @@ def test_tax_tables_ship_and_can_be_corrected(server, frozen, admin_client):
     t = admin_client.get("/ui/api/settings/tax-tables", params={"year": 2025}).json()
     was = next(x for x in t["rows"] if x["key"] == "iraLimit")
     assert (t["year"], was["value"], was["corrected"]) == (2025, 7000, False)
-    bad = {"year": 2026, "key": "btcArk2030", "value": [1, 2]}
+    bad = {"year": 2026, "key": "federalDueMonth", "value": 13}
     op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": bad}
     assert admin_client.post("/ui/api/save", json={"ops": [op]}).status_code == 422
     # The shipped value is no correction; deleting the correction puts it back.
@@ -954,6 +954,53 @@ def test_a_bitcoin_model_drives_the_bitcoin_only():
     assert list(all_btc) == [1.0, 1.0] and list(half) == [0.5, 0.5]
 
 
+def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admin_client, jane):
+    """S16.19: each model's figures, under its name and source, not by year; an admin's
+    correction is marked and moves the model's path; a target out of order is refused at
+    Save; the shipped value again removes it; one who isn't an admin reads none."""
+    t = admin_client.get("/ui/api/settings/bitcoin-models").json()
+    assert [m["key"] for m in t["models"]] == [
+        "powerLaw", "logRegression", "stockToFlow", "saylor", "ark"]  # fmt: skip
+    ark = next(x for x in t["rows"] if x["key"] == "arkBase")
+    assert (ark["model"], ark["label"], ark["value"], ark["corrected"]) == (
+        "ark", "Base", 1_200_000, False)  # fmt: skip
+    fig = {"key": "arkBase", "value": 2_500_000}
+    op = {"op": "create", "entity": "MdlFg", "id": new_id("MdlFg"), "fields": fig}
+    r = admin_client.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 422, r.text
+    assert r.json()["errors"][0]["message"] == (
+        "ARK, 2030: its bear must be below its base, and its base below its bull."
+    )
+    fig["value"] = 0
+    r = admin_client.post("/ui/api/save", json={"ops": [op]})
+    assert r.json()["errors"][0]["message"] == "Must be an amount above zero."
+    fig["value"] = 1_500_000
+    t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
+    ark = next(x for x in t["rows"] if x["key"] == "arkBase")
+    assert (ark["value"], ark["shipped"], ark["corrected"]) == (1_500_000, 1_200_000, True)
+    again = {"op": "create", "entity": "MdlFg", "id": new_id("MdlFg"), "fields": fig}
+    r = admin_client.post("/ui/api/save", json={"ops": [again]})
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "figure-corrected"
+    assert jane.get("/ui/api/settings/bitcoin-models").status_code == 403
+    correction = {"id": ark["figureId"], "version": ark["version"]}
+    # A correction changed again stays a correction, of its new value.
+    t = saved(change(admin_client, "MdlFg", correction, value=1_600_000))
+    ark = next(x for x in t["rows"] if x["key"] == "arkBase")
+    assert (ark["value"], ark["corrected"]) == (1_600_000, True)
+    correction = {"id": ark["figureId"], "version": ark["version"]}
+    r = change(admin_client, "MdlFg", correction, value=1_200_000)
+    assert r.json()["errors"][0]["code"] == "figure-shipped"
+    r = change(admin_client, "MdlFg", correction, key="arkBear", value=1)
+    assert r.json()["errors"][0]["code"] == "figure-fixed"
+    assert remove(admin_client, "MdlFg", correction).status_code == 200
+    # One gone is no correction to change.
+    gone = {**correction, "version": correction["version"] + 1}
+    assert change(admin_client, "MdlFg", gone, value=1_700_000).status_code == 404
+    t = admin_client.get("/ui/api/settings/bitcoin-models").json()
+    ark = next(x for x in t["rows"] if x["key"] == "arkBase")
+    assert (ark["value"], ark["corrected"]) == (1_200_000, False)
+
+
 def test_every_year_a_book_may_cover_has_its_own_figures(admin_client):
     # A book ten years back takes that year's figures, never 2025's; a past year lists
     # its tax figures only.
@@ -961,7 +1008,7 @@ def test_every_year_a_book_may_cover_has_its_own_figures(admin_client):
     assert t["year"] == 2016 and 2016 in t["years"]
     rows = {r["key"]: r["value"] for r in t["rows"]}
     assert rows["iraLimit"] == 5500 and rows["giftExclusion"] == 14000
-    assert "collegePublic" not in rows and "btcArk2030" not in rows
+    assert "collegePublic" not in rows and "federalDueMonth" in rows
     fig = {"year": 2016, "key": "collegePublic", "value": 1}
     op = {"op": "create", "entity": "TaxFg", "id": new_id("TaxFg"), "fields": fig}
     r = admin_client.post("/ui/api/save", json={"ops": [op]})
