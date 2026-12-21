@@ -1123,6 +1123,22 @@ def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
     assert "oldFigure" not in got and got["iraLimit"] == 7600
 
 
+def test_a_models_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
+    """S16.19: the models' figures read only the corrections of figures this release ships:
+    one kept of a figure since dropped is left out, never sent on as a figure."""
+    from moolakata import ids
+    from moolakata.projections import modelfigures
+    from moolakata.store.entities.projections import ModelFigure
+
+    with server.db.tx(unscoped="test: a correction of a dropped model figure") as s:
+        for key, value in (("oldFigure", "5"), ("powerLawN", "5.9")):
+            s.add(ModelFigure(changedById=SYSTEM, id=ids.new_id("MdlFg"), key=key, value=value))
+        s.flush()
+        got = modelfigures.figures(s)
+        s.rollback()
+    assert "oldFigure" not in got and got["powerLawN"] == 5.9
+
+
 def test_a_years_figures_are_asked_for_by_their_year(server):
     """A year's figures are read for the year their caller names: none named is refused,
     never taken for this year."""
