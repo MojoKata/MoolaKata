@@ -222,7 +222,8 @@ def test_income_retirement_and_an_rmd(jane):
     add(jane, ira["id"], "265000.00", "2025-06-01", kind="deposit")
     add(jane, ira["id"], "9000.00", "2026-02-01", kind="deposit")
     p = panels(jane, book(jane))
-    assert p["income"]["interest"] == [{"label": "Ally", "amount": "120.50"}]
+    ally = [x for x in p["income"]["payers"] if x["label"].startswith("Ally")]
+    assert [(x["form"], x["interest"]) for x in ally] == [("1099-INT", "120.50")]
     assert p["income"]["ordinary"] == "350.00" and p["income"]["qualified"] == "300.00"
     c = p["retirement"]["contributions"][0]
     assert c["contributed"] == "9000.00" and c["limit"] == "8600.00" and c["over"]
@@ -754,7 +755,9 @@ def test_a_reinvestment_read_from_an_ofx_file_counts_its_income_once(jane):
     # S2.5.1: the file's reinvestment is its income row plus a buy; the buy carries none (#787).
     inc = _income_of(jane, "reinvest.ofx", (FIX / "reinvest.ofx").read_bytes())
     assert (inc["ordinary"], inc["qualified"]) == ("100.00", "0.00")
-    assert inc["dividendsByPayer"] == [{"label": "Example Brokerage", "amount": "100.00"}]
+    assert [(x["label"].split(" · ")[0], x["ordinary"]) for x in inc["payers"]] == [
+        ("Example Brokerage", "100.00")
+    ]
 
 
 def test_a_reinvestment_read_from_a_csv_file_counts_its_income_once(jane):
@@ -767,7 +770,9 @@ def test_a_reinvestment_read_from_a_csv_file_counts_its_income_once(jane):
     )
     inc = _income_of(jane, "history.csv", data)
     assert (inc["ordinary"], inc["qualified"]) == ("100.00", "0.00")
-    assert inc["dividendsByPayer"] == [{"label": "Example Brokerage", "amount": "100.00"}]
+    assert [(x["label"].split(" · ")[0], x["ordinary"]) for x in inc["payers"]] == [
+        ("Example Brokerage", "100.00")
+    ]
 
 
 def test_a_book_lists_the_wash_sales_of_the_accounts_it_counts(jane):
@@ -842,7 +847,9 @@ def test_foreign_tax_and_crypto_income_on_the_income_panel(jane):
         price="2500")  # fmt: skip
     b = book(jane)
     inc = panels(jane, b)["income"]
-    assert [(x["label"], x["amount"]) for x in inc["foreignTax"]] == [("Fidelity", "14.22")]
+    assert [(x["label"], x["amount"]) for x in inc["foreignTax"]] == [
+        ("Fidelity · Brokerage", "14.22")
+    ]
     assert [(x["label"], x["amount"]) for x in inc["cryptoIncome"]] == [("Exchange", "25.00")]
     lots = jane.get(f"/ui/api/accounts/{ex['id']}/holdings").json()["holdings"]
     assert [(h["symbol"], h["costBasis"]) for h in lots] == [("ETH", "25.00")]

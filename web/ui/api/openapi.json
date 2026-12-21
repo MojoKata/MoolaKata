@@ -10527,25 +10527,11 @@
             "title": "Cryptoincome",
             "type": "array"
           },
-          "dividendsByPayer": {
-            "items": {
-              "$ref": "#/components/schemas/Amount"
-            },
-            "title": "Dividendsbypayer",
-            "type": "array"
-          },
           "foreignTax": {
             "items": {
               "$ref": "#/components/schemas/Amount"
             },
             "title": "Foreigntax",
-            "type": "array"
-          },
-          "interest": {
-            "items": {
-              "$ref": "#/components/schemas/Amount"
-            },
-            "title": "Interest",
             "type": "array"
           },
           "interestTotal": {
@@ -10563,6 +10549,13 @@
             "format": "money",
             "title": "Ordinary",
             "type": "number"
+          },
+          "payers": {
+            "items": {
+              "$ref": "#/components/schemas/PayerOut"
+            },
+            "title": "Payers",
+            "type": "array"
           },
           "qualified": {
             "examples": [
@@ -10582,13 +10575,12 @@
           }
         },
         "required": [
-          "interest",
+          "payers",
           "interestTotal",
           "ordinary",
           "qualified",
           "capitalGainDistributions",
           "returnOfCapital",
-          "dividendsByPayer",
           "foreignTax",
           "cryptoIncome"
         ],
@@ -18961,6 +18953,71 @@
           }
         },
         "title": "PauseIn",
+        "type": "object"
+      },
+      "PayerOut": {
+        "additionalProperties": false,
+        "description": "An account's income by its 1099's boxes (S8.5).",
+        "properties": {
+          "capitalGain": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Capitalgain",
+            "type": "number"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "interest": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Interest",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ordinary": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Ordinary",
+            "type": "number"
+          },
+          "qualified": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Qualified",
+            "type": "number"
+          },
+          "returnOfCapital": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Returnofcapital",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "form",
+          "interest",
+          "ordinary",
+          "qualified",
+          "capitalGain",
+          "returnOfCapital"
+        ],
+        "title": "PayerOut",
         "type": "object"
       },
       "PaymentRecord": {

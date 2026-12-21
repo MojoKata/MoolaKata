@@ -9,14 +9,21 @@ Interest and dividends in the book's taxable accounts, as the 1099s report them.
 The book shown, for one tax year. Its panels count the book's accounts only, and say which were left
 out.
 
-## Interest (1099-INT)
+## Income by Payer (1099-INT, 1099-DIV) {#payers}
 
-Interest by payer.
+Interest and dividends by the account that paid them, as each account's 1099 reports them, so the
+form can be checked against them:
 
-## Dividends (1099-DIV)
+- **Form**: 1099-INT, 1099-DIV, or both.
+- **Interest**: 1099-INT box 1.
+- **Ordinary Div.**: 1099-DIV box 1a, qualified dividends included.
+- **Qualified Div.**: box 1b.
+- **Cap. Gain Dist.**: box 2a.
+- **Return of Capital**: box 3, which lowers the shares' cost basis and is not a dividend.
 
-Ordinary dividends (qualified ones included), qualified dividends, capital-gain distributions and
-returns of capital, with the totals by payer.
+The last row totals the payers shown. Two accounts at one bank or broker are two payers, as each
+sends its own 1099. Only taxable accounts are listed: an IRA's or a 401(k)'s income is reported on
+no 1099-INT or 1099-DIV.
 
 ## Foreign Tax Paid (7) {#foreign-tax}
 
