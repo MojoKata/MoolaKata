@@ -14,6 +14,7 @@ from browser import (
     choose,
     expect_choice,
     grid_cell,
+    grid_headers,
     grid_named,
     grid_rows,
     made,
@@ -412,17 +413,28 @@ def test_form_8949_shows_one_term_at_a_time(browser, world):
 
 
 def test_the_income_panel_shows_each_line(browser, world):
-    """S8.5: interest by payer, dividends ordinary and qualified, a capital-gain distribution,
-    a return of capital, dividends by payer, foreign tax and crypto income."""
-    page, problems = opened(browser, world, YEAR, "income", 'text="TP Credit Union"')
-    interest = _text(page, _card("Interest (1099-INT)"))
-    assert "TP Credit Union $3,000.00" in interest and "TP Ally $120.50" in interest
-    div = _text(page, _card("Dividends (1099-DIV)"))
-    assert (
-        "Ordinary (1a) $350.00 Qualified (1b) $300.00 Capital-gain distributions (2a) $25.00 "
-        "Return of capital $130.00 TP Schwab $375.00"
-    ) in div
-    assert _text(page, _card("Foreign Tax Paid (7)")).endswith("TP Schwab $12.34")
+    """S8.5: each taxable account that paid any, its form and its figures by box, totalled at
+    the foot (#946); foreign tax and crypto income."""
+    page, problems = opened(browser, world, YEAR, "income", 'text="TP Credit Union · TP custodial"')
+    payers = grid_named(page, "Income by payer")
+    assert grid_headers(payers) == [
+        "Payer",
+        "Form",
+        "Interest",
+        "Ordinary Div.",
+        "Qualified Div.",
+        "Cap. Gain Dist.",
+        "Return of Capital",
+    ]
+    rows = [" ".join(r.split()) for r in grid_rows(payers).all_inner_texts()]
+    assert rows == [
+        "TP Ally · TP savings 1099-INT $120.50 — — — —",
+        "TP Credit Union · TP custodial 1099-INT $3,000.00 — — — —",
+        "TP Schwab · TP broker 1099-DIV — $350.00 $300.00 $25.00 $130.00",
+    ]
+    foot = " ".join(payers.locator(".grid-foot").inner_text().split())
+    assert foot == "Total, all shown $3,120.50 $350.00 $300.00 $25.00 $130.00"
+    assert _text(page, _card("Foreign Tax Paid (7)")).endswith("TP Schwab · TP broker $12.34")
     assert _text(page, _card("Crypto Income")).endswith("TP exchange $20.00")
     assert problems == []
     page.close()
@@ -781,7 +793,7 @@ def test_the_documents_filed_are_a_grid_each_opened_by_its_tool(browser, world):
 
 EMPTY_STATES = {
     "gains": ["No sales in 2020", "None found"],
-    "income": ["No interest in 2020", "None in 2020", "No staking or rewards in 2020"],
+    "income": ["No interest or dividends in 2020", "None in 2020", "No staking or rewards in 2020"],
     "retirement": [
         "No retirement accounts in this book",
         "None in 2020",

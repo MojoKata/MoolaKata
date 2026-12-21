@@ -36,7 +36,12 @@ produces worksheets and exports. It never files, and says so (R1.16).
    preparer (S3.8.5), and edits made since the federal return was filed (S8.15).
 5. **Income**: interest (1099-INT), dividends ordinary, qualified and capital-gain
    distributions (1099-DIV), foreign tax paid, and crypto income (staking, rewards) at fair
-   value when received. Foreign tax is a transaction of its own kind (`foreign-tax`, money
+   value when received. Interest and dividends are listed **by payer**, so each 1099 can be
+   checked against them: each taxable account that paid any (an account sends its own 1099,
+   so two at one institution are two payers), named by its institution and its name, with its
+   form (1099-INT, 1099-DIV, or both) and its figures by box: interest (1099-INT box 1),
+   ordinary dividends (1099-DIV box 1a, qualified ones in it), qualified dividends (1b),
+   capital-gain distributions (2a) and return of capital (3), totalled below. Foreign tax is a transaction of its own kind (`foreign-tax`, money
    out, of the fund that paid it), shown by payer as box 7; a broker's file brings it on its
    own line (Fidelity's *Foreign Tax Paid*), and it can be typed. Coins received as income are
    a `reward`: a quantity at the day's price (typed, else the owner's price that day), no
