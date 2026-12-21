@@ -13,7 +13,7 @@
       that added nothing, or transaction), and sharing marks. **New account** offers a
       type picker, then the account form. An **account page** has the tabs *Overview*
       (balance chart), *Holdings* (investing only; a data grid, S12.20, each holding opening to
-      its lots, Cash and Total at its foot), *Positions* (investing, but not a 529 or
+      its lots and its 👁 to the holding's dialog, Cash and Total at its foot, S5.2.3), *Positions* (investing, but not a 529 or
       a DAF: the Positions screen's open and closed positions, of this account alone),
       *Transactions*, *Reconcile* (banking, card, brokerage and loan accounts, S1.11),
       *Receipts* (those kept with the account, its statements among them, or with its
@@ -34,8 +34,13 @@
          **Categorise…**, the count ticked beside it. A row's category changes in its cell
          (S12.20.13): a split, a trade or a transfer has none to change. The Receipt column
          shows a clip where receipts are attached, the count its tooltip, and on a row the
-         person may change, a dim clip that uploads one and attaches it; attaching one to the
-         rows ticked is [#924](https://github.com/MojoKata/MoolaKata/issues/924). An account's
+         person may change, a dim clip that attaches one. **Attach a Receipt…**, beside
+         **Categorise…**, attaches receipts to the rows ticked, every row included, those the
+         person may change, and Activity says how many transactions they went on. These and
+         a transaction's dialog attach receipts already uploaded (S9.3), and never upload one:
+         the **receipt picker** is the Receipts list in small, its search and its **Inbox** /
+         **All** switch on Inbox, the receipts ticked attached; with the inbox empty it says
+         so and links to Receipts. An account's
          *Transactions* tab is the same grid without the Account column. A
          transaction's dialog marks it reimbursable (S2.9), and its **In budgets** line names
          each budget counting it, what it counts as there, and that budget's **Leave out**
@@ -69,7 +74,9 @@
             first, naming how many transactions it comes off; a public tag comes off everyone's.
    4. **Portfolios**: the user's portfolios and those shared with them; a portfolio page with
       the charts of S5.2, its holdings (a data grid, S12.20: each instrument, loan and item a row,
-      with its weight; Cash, Total and its options' capital at risk at its foot), and its
+      with its weight; a holding opening to its lots across the portfolio's accounts and its 👁
+      to the holding's dialog, S5.2.3; Cash, Total and its options' capital at risk at its
+      foot), and its
       *Projections*;
    5. **Positions**: open and closed positions across accounts, with stocks, options and
       crypto as filters, and P/L per S3.9. Its tabs are data grids (S12.20): an open position
