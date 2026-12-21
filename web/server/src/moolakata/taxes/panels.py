@@ -643,28 +643,58 @@ def schedule_d(s: Session, book: TaxBook, rows: list[Row]) -> ScheduleD:
 
 
 @dataclass
+class Payer:
+    """An account's income by the box its 1099 reports it in (S8.5): interest (1099-INT box
+    1), ordinary dividends (1099-DIV 1a, qualified ones in it), qualified (1b), capital-gain
+    distributions (2a) and return of capital (3)."""
+
+    label: str
+    interest: Decimal = ZERO
+    ordinary: Decimal = ZERO
+    qualified: Decimal = ZERO
+    capitalGain: Decimal = ZERO
+    returnOfCapital: Decimal = ZERO
+
+    @property
+    def form(self) -> str:
+        div = any((self.ordinary, self.capitalGain, self.returnOfCapital))
+        return "1099-DIV/INT" if div and self.interest else "1099-DIV" if div else "1099-INT"
+
+
+@dataclass
 class Income:
-    interest: list[tuple[str, Decimal]]  # by payer
+    payers: list[Payer]  # each account that paid any, by its label
     ordinary: Decimal
     qualified: Decimal
     capitalGainDistributions: Decimal
     returnOfCapital: Decimal
-    byPayer: list[tuple[str, Decimal]]  # dividends by payer
     # Foreign tax paid by payer (1099-DIV box 7), and crypto received as income, at its value
     # when received, by account (S8.5).
     foreignTax: list[tuple[str, Decimal]]
     crypto: list[tuple[str, Decimal]]
 
+    @property
+    def interest(self) -> Decimal:
+        return sum((p.interest for p in self.payers), ZERO)
+
+
+def payer_label(a: Account) -> str:
+    """An account as its 1099 names it: its institution and its name, the name alone when it
+    names the institution already. Each account's 1099 is its own, so two at one institution
+    are two payers."""
+    inst = a.institution
+    return f"{inst} · {a.name}" if inst and inst.casefold() not in a.name.casefold() else a.name
+
 
 def income(s: Session, book: TaxBook) -> Income:
     first, last = _span(book.year)
-    interest: dict[str, Decimal] = defaultdict(lambda: ZERO)
     divs: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    by_payer: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    payers: list[Payer] = []
     foreign: dict[str, Decimal] = defaultdict(lambda: ZERO)
     crypto: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for a in _taxable(books.counted(s, book).accounts):
-        payer = a.institution or a.name
+        payer = payer_label(a)
+        row = Payer(payer)
         rewards = {
             lot.transactionId: lot.costBasis
             for lot in repo.load(s, a).lots
@@ -697,26 +727,31 @@ def income(s: Session, book: TaxBook) -> Income:
                 # Ordinary income at its value when received, the basis of its lot (S8.5).
                 crypto[a.name] += rewards.get(t.id, ZERO)
             elif t.kind == "interest":
-                interest[payer] += t.amount
+                row.interest += t.amount
             elif t.kind == "capital-gain":
                 divs["capital-gain"] += t.amount
-                by_payer[payer] += t.amount
+                row.capitalGain += t.amount
             elif t.kind == "return-of-capital":
                 # 1099-DIV box 3: off the basis, not a dividend on Schedule B.
                 divs["return-of-capital"] += abs(t.amount)
+                row.returnOfCapital += abs(t.amount)
             else:
                 # A dividend, ordinary unless typed. A reinvestment is its income row plus the
-                # buy, which carries none (S2.5): its income is counted here, once.
-                divs[t.dividendType or "ordinary"] += t.amount
-                by_payer[payer] += t.amount
+                # buy, which carries none (S2.5): its income is counted here, once. Qualified
+                # dividends are part of ordinary ones (1099-DIV box 1a includes 1b).
+                kind = t.dividendType or "ordinary"
+                divs[kind] += t.amount
+                row.ordinary += t.amount
+                if kind == "qualified":
+                    row.qualified += t.amount
+        if any((row.interest, row.ordinary, row.capitalGain, row.returnOfCapital)):
+            payers.append(row)
     return Income(
-        interest=sorted(((k, v) for k, v in interest.items() if v), key=lambda x: -x[1]),
-        # Qualified dividends are part of ordinary dividends (1099-DIV box 1a includes 1b).
+        payers=sorted(payers, key=lambda p: (p.label.casefold(), p.label)),
         ordinary=divs["ordinary"] + divs["qualified"],
         qualified=divs["qualified"],
         capitalGainDistributions=divs["capital-gain"],
         returnOfCapital=divs["return-of-capital"],
-        byPayer=sorted(((k, v) for k, v in by_payer.items() if v), key=lambda x: -x[1]),
         foreignTax=sorted(((k, v) for k, v in foreign.items() if v), key=lambda x: -x[1]),
         crypto=sorted(((k, v) for k, v in crypto.items() if v), key=lambda x: -x[1]),
     )

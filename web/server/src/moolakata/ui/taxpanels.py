@@ -73,14 +73,25 @@ class Amount(Model):
     amount: Money
 
 
+class PayerOut(Model):
+    """An account's income by its 1099's boxes (S8.5)."""
+
+    label: str
+    form: str  # 1099-INT, 1099-DIV or 1099-DIV/INT
+    interest: Money
+    ordinary: Money
+    qualified: Money
+    capitalGain: Money
+    returnOfCapital: Money
+
+
 class IncomeOut(Model):
-    interest: list[Amount]
+    payers: list[PayerOut]
     interestTotal: Money
     ordinary: Money
     qualified: Money
     capitalGainDistributions: Money
     returnOfCapital: Money
-    dividendsByPayer: list[Amount]
     foreignTax: list[Amount]  # by payer (1099-DIV box 7)
     cryptoIncome: list[Amount]  # coins received as income, by account (S8.5)
 
@@ -331,13 +342,23 @@ def _build(s, b) -> Panels:
             net=d.net,
         ),
         income=IncomeOut(
-            interest=[Amount(label=k, amount=v) for k, v in inc.interest],
-            interestTotal=sum((v for _, v in inc.interest), Decimal(0)),
+            payers=[
+                PayerOut(
+                    label=x.label,
+                    form=x.form,
+                    interest=x.interest,
+                    ordinary=x.ordinary,
+                    qualified=x.qualified,
+                    capitalGain=x.capitalGain,
+                    returnOfCapital=x.returnOfCapital,
+                )
+                for x in inc.payers
+            ],
+            interestTotal=inc.interest,
             ordinary=inc.ordinary,
             qualified=inc.qualified,
             capitalGainDistributions=inc.capitalGainDistributions,
             returnOfCapital=inc.returnOfCapital,
-            dividendsByPayer=[Amount(label=k, amount=v) for k, v in inc.byPayer],
             foreignTax=[Amount(label=k, amount=v) for k, v in inc.foreignTax],
             cryptoIncome=[Amount(label=k, amount=v) for k, v in inc.crypto],
         ),
@@ -516,7 +537,11 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
             (
                 "Income",
                 [
-                    *(f"Interest from {x.label}: {grouped(x.amount)}" for x in p.income.interest),
+                    *(
+                        f"Interest from {x.label}: {grouped(x.interest)}"
+                        for x in p.income.payers
+                        if x.interest
+                    ),
                     f"Ordinary dividends {grouped(p.income.ordinary)} (qualified "
                     f"{grouped(p.income.qualified)}); capital-gain distributions "
                     f"{grouped(p.income.capitalGainDistributions)}",

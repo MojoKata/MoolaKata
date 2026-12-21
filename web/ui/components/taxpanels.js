@@ -93,8 +93,7 @@ export function SummaryFigures({ b }) {
           <${Amt}
             v=${p.income.interestTotal} cents=${false} />
         </div>
-        <div class="delta dim">${p.income.interest
-          .length} payer${p.income.interest.length === 1 ? '' : 's'}</div>
+        <div class="delta dim">${interestPayers(p.income.payers)}</div>
       </div>
       <div class="card kpi">
         <div class="label">Charitable Gifts</div>
@@ -367,30 +366,73 @@ function Gains({ p }) {
   `;
 }
 
+/** How many payers paid interest, in words. @param {any[]} payers */
+function interestPayers(payers) {
+  const n = payers.filter((x) => !dec(x.interest).isZero()).length;
+  return `${n} payer${n === 1 ? '' : 's'}`;
+}
+
+/** A payer's figure by box, a dash for none, so a 1099's boxes read across (S8.5). */
+const boxColumn = (/** @type {string} */ id, /** @type {string} */ header) => ({
+  id,
+  header,
+  width: 125,
+  num: true,
+  sortable: true,
+  value: (/** @type {any} */ x) => asNumber(x[id]),
+  filter: { kind: 'amount', value: (/** @type {any} */ x) => x[id] },
+  cell: (/** @type {any} */ x) =>
+    dec(x[id]).isZero() ? html`<span class="dim">—</span>` : html`<${Amt} v=${x[id]} />`,
+});
+
+/** Each payer, an account, with its form and its figures by box (S8.5, #946). */
+const PAYER_COLUMNS = [
+  {
+    id: 'payer',
+    header: 'Payer',
+    width: 200,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.label,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.label },
+    cell: (/** @type {any} */ x) => (x.foot ? html`<b>${x.foot}</b>` : x.label),
+  },
+  {
+    id: 'form',
+    header: 'Form',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ x) => x.form,
+    filter: { kind: 'text', value: (/** @type {any} */ x) => x.form },
+    cell: (/** @type {any} */ x) => (x.foot ? '' : html`<span class="dim">${x.form}</span>`),
+  },
+  boxColumn('interest', 'Interest'),
+  boxColumn('ordinary', 'Ordinary Div.'),
+  boxColumn('qualified', 'Qualified Div.'),
+  boxColumn('capitalGain', 'Cap. Gain Dist.'),
+  boxColumn('returnOfCapital', 'Return of Capital'),
+];
+const BOXES = ['interest', 'ordinary', 'qualified', 'capitalGain', 'returnOfCapital'];
+
 /** @param {{ p: any }} p */
 function Income({ p }) {
   const i = p.income;
   return html`
-    <div class="grid g2">
-      <div class="card"><h3>Interest (1099-INT)</h3>${i.interest.length
-        ? i.interest.map((/** @type {any} */ x) =>
-          html`<div class="list-item"><span class="grow">${x.label}</span><${Amt} v=${x.amount} /></div>`
-        )
-        : html`<${Empty}>No interest in ${p.year}</${Empty}>`}</div>
-      <div class="card facts"><h3>Dividends (1099-DIV)</h3>
-        <div class="list-item"><span class="grow dim">Ordinary (1a)</span><${Amt} v=${i
-          .ordinary} /></div>
-        <div class="list-item"><span class="grow dim">Qualified (1b)</span><${Amt} v=${i
-          .qualified} /></div>
-        <div class="list-item"><span class="grow dim">Capital-gain distributions (2a)</span><${Amt}
-          v=${i.capitalGainDistributions} /></div>
-        <div class="list-item"><span class="grow dim">Return of capital</span><${Amt}
-          v=${i.returnOfCapital} /></div>
-        ${i.dividendsByPayer.map((/** @type {any} */ x) =>
-          html`<div class="list-item"><span class="grow small">${x.label}</span><${Amt}
-            v=${x.amount} /></div>`
-        )}
-      </div>
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <${ListGrid} label="Income by payer" name="tax-income-payers" rows=${i.payers}
+        columns=${PAYER_COLUMNS} rowKey=${(/** @type {any} */ x) => x.label}
+        foot=${(/** @type {any[]} */ shown) =>
+          shown.length > 1
+            ? [{
+              foot: 'Total, all shown',
+              ...Object.fromEntries(
+                BOXES.map((k) => [k, String(Dec.sum(shown.map((x) => dec(x[k]))))]),
+              ),
+            }]
+            : []}
+        empty=${`No interest or dividends in ${p.year}`} />
+    </div>
+    <div class="grid g2 mt">
       <div class="card"><h3 data-help="foreign-tax">Foreign Tax Paid (7)</h3>${i.foreignTax.length
         ? i.foreignTax.map((/** @type {any} */ x) =>
           html`<div class="list-item"><span class="grow">${x.label}</span><${Amt} v=${x.amount} /></div>`

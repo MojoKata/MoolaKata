@@ -772,9 +772,9 @@ def _reward(s, account: str, iid: str, day, value) -> None:
 
 
 def test_interest_is_summed_by_payer_largest_first_over_the_years_days(db):
-    """A payer is the account's institution, or its name without one; the year runs from its
-    first day through its last; a payer whose interest nets to nothing isn't listed; deleted
-    rows and accounts not taxed count nothing."""
+    """A payer is an account, named with its institution, or its name alone without one; the
+    year runs from its first day through its last; a payer whose interest nets to nothing isn't
+    listed; deleted rows and accounts not taxed count nothing (S8.5)."""
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
         ally = _acct(s, u, "A savings", "savings", institution="Ally")
@@ -791,13 +791,18 @@ def test_interest_is_summed_by_payer_largest_first_over_the_years_days(db):
         _txn(s, none, d(2026, 7, 1), "interest", "-7.00")
         _txn(s, ira, d(2026, 6, 1), "interest", "99")
         b = _book(s, u)
-    assert _income(db, b).interest == [("Credit union", D("20.00")), ("Ally", D("15.25"))]
+    inc = _income(db, b)
+    assert [(p.label, p.interest) for p in inc.payers] == [
+        ("Ally · A savings", D("15.25")),
+        ("Credit union", D("20.00")),
+    ]
+    assert inc.interest == D("35.25")
 
 
 def test_dividends_by_kind_and_by_payer(db):
     """Ordinary dividends include qualified ones and those untyped; a reinvested dividend's income
-    is its dividend row, the buy counting none (S2.5.1); capital-gain distributions count by
-    payer with dividends; a return of capital is its own line and no payer's dividend (S8.5)."""
+    is its dividend row, the buy counting none (S2.5.1); each account is a payer, its figures by
+    box; a return of capital is its own box (3), no dividend (S8.5)."""
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
         small = _acct(s, u, "A small", "brokerage", institution="Alpha Co")
@@ -818,7 +823,14 @@ def test_dividends_by_kind_and_by_payer(db):
     inc = _income(db, b)
     assert (inc.ordinary, inc.qualified) == (D("370"), D("220"))
     assert (inc.capitalGainDistributions, inc.returnOfCapital) == (D("33"), D("525"))
-    assert inc.byPayer == [("Zed Co", D("373")), ("Alpha Co", D("30"))]
+    # Each account its own payer, by its label, its figures by box (S8.5).
+    assert [
+        (p.label, p.form, p.ordinary, p.qualified, p.capitalGain, p.returnOfCapital)
+        for p in inc.payers
+    ] == [
+        ("Alpha Co · A small", "1099-DIV", D("30"), D("20"), D("0"), D("525")),
+        ("Zed Co · B big", "1099-DIV", D("340"), D("200"), D("33"), D("0")),
+    ]
 
 
 def test_foreign_tax_by_payer_and_coins_received_by_account_largest_first(db):
@@ -826,7 +838,10 @@ def test_foreign_tax_by_payer_and_coins_received_by_account_largest_first(db):
         u = _user(s, "Ann", 1980)
         small = _acct(s, u, "A small", "brokerage", institution="Alpha Co")
         big = _acct(s, u, "B big", "brokerage", institution="Zed Co")
+        # A name that already says its institution isn't named twice.
+        joint = _acct(s, u, "Zed Co joint", "brokerage", institution="ZED CO")
         x = _instrument(s, "VXUS")
+        _txn(s, joint, d(2026, 6, 1), "foreign-tax", "-1.00", instrumentId=x)
         _txn(s, small, d(2026, 6, 1), "foreign-tax", "-2.00", instrumentId=x)
         _txn(s, big, d(2026, 6, 1), "foreign-tax", "-3.00", instrumentId=x)
         _txn(s, big, d(2026, 9, 1), "foreign-tax", "-4.50", instrumentId=x)
@@ -840,7 +855,11 @@ def test_foreign_tax_by_payer_and_coins_received_by_account_largest_first(db):
         _reward(s, two, eth, d(2026, 5, 2), None)
         b = _book(s, u)
     inc = _income(db, b)
-    assert inc.foreignTax == [("Zed Co", D("7.50")), ("Alpha Co", D("2.00"))]
+    assert inc.foreignTax == [
+        ("Zed Co · B big", D("7.50")),
+        ("Alpha Co · A small", D("2.00")),
+        ("Zed Co joint", D("1.00")),
+    ]
     assert inc.crypto == [("B Exchange", D("45.00")), ("A Exchange", D("10.00"))]
 
 
@@ -1388,8 +1407,8 @@ def test_the_panels_interest_total_is_its_payers_sum(db):
         _txn(s, own, d(2026, 6, 1), "interest", "20.00")
         b = _book(s, u)
     p = _panels(db, b).income
-    assert ([(x.label, x.amount) for x in p.interest], p.interestTotal) == (
-        [("Credit union", D("20.00")), ("Ally", D("15.25"))],
+    assert ([(x.label, x.form, x.interest) for x in p.payers], p.interestTotal) == (
+        [("Ally · A savings", "1099-INT", D("15.25")), ("Credit union", "1099-INT", D("20.00"))],
         D("35.25"),
     )
 

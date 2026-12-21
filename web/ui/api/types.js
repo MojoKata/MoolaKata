@@ -1762,13 +1762,12 @@
 
 /**
  * @typedef {Object} IncomeOut
- * @property {Array<Amount>} interest
+ * @property {Array<PayerOut>} payers
  * @property {import('../kit/dec.js').Dec} interestTotal
  * @property {import('../kit/dec.js').Dec} ordinary
  * @property {import('../kit/dec.js').Dec} qualified
  * @property {import('../kit/dec.js').Dec} capitalGainDistributions
  * @property {import('../kit/dec.js').Dec} returnOfCapital
- * @property {Array<Amount>} dividendsByPayer
  * @property {Array<Amount>} foreignTax
  * @property {Array<Amount>} cryptoIncome
  */
@@ -3206,6 +3205,18 @@
 /**
  * @typedef {Object} PauseIn
  * @property {(string | null)} [for]
+ */
+
+/**
+ * An account's income by its 1099's boxes (S8.5).
+ * @typedef {Object} PayerOut
+ * @property {string} label
+ * @property {string} form
+ * @property {import('../kit/dec.js').Dec} interest
+ * @property {import('../kit/dec.js').Dec} ordinary
+ * @property {import('../kit/dec.js').Dec} qualified
+ * @property {import('../kit/dec.js').Dec} capitalGain
+ * @property {import('../kit/dec.js').Dec} returnOfCapital
  */
 
 /**
