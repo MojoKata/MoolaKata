@@ -163,6 +163,7 @@ TEXT = {
     "projection.deleted": "{actor} deleted the projection {subject}",
     "profile.assumptions": "{actor} changed their assumptions for projections",
     "settings.tax-tables": "{actor} corrected {fields} in the tax tables",
+    "settings.bitcoin-models": "{actor} corrected {fields} in the bitcoin models",
     "budget.created": "{actor} made the budget {subject}",
     "budget.updated": "{actor} changed {fields} of the budget {subject}",
     "budget.planned": "{actor} changed the plan of the budget {subject}",

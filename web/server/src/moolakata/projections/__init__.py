@@ -23,7 +23,7 @@ from ..store.entities.accounts import Account, Instrument
 from ..store.entities.projections import Projection
 from ..store.entities.sharing import Portfolio
 from ..store.repos import ledger as repo
-from . import assumptions, bitcoin, engine, taxtables
+from . import assumptions, bitcoin, engine, modelfigures, taxtables
 
 INTL = re.compile(
     r"\b(international|intl|ex-?us|emerging|developed|world ex|foreign|global ex)\b|"
@@ -533,7 +533,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     if model not in ("assumption", None) and base.bitcoin > 0 and btc_now is not None:
         # A model other than "your assumption", which a save checks is one, has a path.
         prices = bitcoin.median_path(
-            model, taxtables.figures(s, year), btc_now, list(range(year, year + years))
+            model, modelfigures.figures(s), btc_now, list(range(year, year + years))
         )
         crypto_path = engine.growth_by_year(prices)
     c = figures["classes"]
@@ -604,7 +604,7 @@ def compute(s: Session, p: Projection, viewer: str) -> dict:
     cases = prep.model in ("saylor", "ark") and prep.follows_model and prep.base.whole
     if cases and prep.btc_now is not None:
         out["scenarios"] = engine.scenario_paths(
-            plan, prep.model, taxtables.figures(s, plan.first_year), prep.btc_now
+            plan, prep.model, modelfigures.figures(s), prep.btc_now
         )
     for k in ("percentiles", "real", "scenarios"):
         out[k] = {name: _cents(path) for name, path in out[k].items()}

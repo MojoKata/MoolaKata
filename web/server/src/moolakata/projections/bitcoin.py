@@ -31,17 +31,17 @@ def days_since_genesis(year: int) -> int:
 
 
 def power_law(year: int, f: dict) -> float:
-    a, n = f["btcPowerLaw"]
+    a, n = f["powerLawA"], f["powerLawN"]
     return a * days_since_genesis(year) ** n
 
 
 def log_regression(year: int, f: dict) -> float:
-    a, b = f["btcLogRegression"]
+    a, b = f["logRegressionA"], f["logRegressionB"]
     return 10 ** (a * math.log(days_since_genesis(year)) - b)
 
 
 def stock_to_flow(year: int, f: dict) -> float:
-    a, b = f["btcStockToFlow"]
+    a, b = f["stockToFlowA"], f["stockToFlowB"]
     supply = min(21e6, SUPPLY_2026 + (year - 2026) * 0.15e6)
     flow = 3.125 * BLOCKS_A_YEAR / 2 ** ((year - HALVING_2024) // 4)
     return math.exp(a) * (supply / flow) ** b / supply
@@ -60,9 +60,9 @@ def toward(now: float, now_year: int, target: float, target_year: int, year: int
 def scenarios(model: str, f: dict) -> tuple[int, list[float]] | None:
     """A model's bear, base and bull targets with their year, for those that give them."""
     if model == "saylor":
-        return 2045, f["btcSaylor2045"]
+        return 2045, [f["saylorBear"], f["saylorBase"], f["saylorBull"]]
     if model == "ark":
-        return 2030, f["btcArk2030"]
+        return 2030, [f["arkBear"], f["arkBase"], f["arkBull"]]
     return None
 
 

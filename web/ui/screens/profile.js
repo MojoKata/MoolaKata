@@ -914,7 +914,6 @@ function BitcoinModels({ close }) {
             <${ListGrid} label="Bitcoin models" name="bitcoin-models" rows=${v.rows}
               rowKey=${(/** @type {any} */ r) => r.model} columns=${modelColumns(fmt)} />
           </div>
-          <p class="small dim">Figures of ${v.figuresYear}</p>
         `
         : html`<p class="dim">Loading…</p>`}
     </${Dialog}>

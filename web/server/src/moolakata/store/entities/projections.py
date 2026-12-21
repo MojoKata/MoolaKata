@@ -42,3 +42,11 @@ class TaxFigure(Record):
     key: str
     value: str
     changedById: str
+
+
+@dataclass(kw_only=True, eq=False)
+class ModelFigure(Record):
+    id: str
+    key: str
+    value: str
+    changedById: str

@@ -38,6 +38,7 @@ SETTINGS_SECTIONS = (
     "connector",
     "receipts",
     "tax-tables",
+    "bitcoin-models",
     "backups",
     "keys",
     "network",

@@ -148,8 +148,7 @@ def test_with_every_source_added_there_is_none_to_add(browser, household):
 def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
     h = household
     v = h.c.get("/ui/api/settings/tax-tables").json()
-    one = next(r for r in v["rows"] if r["kind"] != "numbers" and not r["corrected"])
-    many = next((r for r in v["rows"] if r["kind"] == "numbers"), None)
+    one = next(r for r in v["rows"] if r["kind"] == "money" and not r["corrected"])
     page, problems = signed_in(browser, h, "/ui/settings/tax-tables", "main form h3")
     box = page.get_by_label(one["label"], exact=True)
     shipped = box.input_value()
@@ -160,11 +159,6 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
         assert page.locator(
             f'main tr:has(input[aria-label="{one["label"]}"]) .err'
         ).inner_text() == ("A number.")
-        if many is not None:
-            nums = page.get_by_label(many["label"], exact=True)
-            nums.fill("1, two")
-            assert nums.input_value() == "1, two"
-            nums.fill(", ".join(str(x) for x in many["shipped"]))
         # The year can't change while a change waits.
         expect(page.locator("#f-year")).to_be_disabled()
         box.fill(str(float(one["shipped"]) + 1))
@@ -183,6 +177,70 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
     other = next(str(y) for y in v["years"] if y != v["year"])
     choose(page, "#f-year", other)
     wait(page, f'#f-year[data-value="{other}"]', problems)
+    assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()
+
+
+def test_a_due_dates_day_its_month_hasnt_is_refused_and_both_save_together(browser, household):
+    """S16.11: the due date's month is picked and its day typed, one value each; a day its
+    month hasn't is refused at Save, and the month changed with it in the same save fits."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/settings/tax-tables", "main form h3")
+    day = page.get_by_label("Federal return due, day", exact=True)
+    try:
+        day.fill("31")
+        page.click(f"{form('Tax Tables')} button.primary")
+        err = 'main tr:has(input[aria-label="Federal return due, day"]) .err'
+        wait(page, err, problems)
+        assert page.locator(err).inner_text() == (
+            "Federal return due, day: Must be a day its month has."
+        )
+        choose(page, "#f-federalDueMonth", "5")
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        corrected = 'main tr:has(input[aria-label="Federal return due, day"]) .pill.warn'
+        wait(page, corrected, problems)
+        # Both back as shipped, together.
+        page.get_by_label("Federal return due, day", exact=True).fill("15")
+        choose(page, "#f-federalDueMonth", "4")
+        page.click(f"{form('Tax Tables')} button.primary")
+        wait(page, corrected, problems, state="detached")
+    finally:
+        rows = h.c.get("/ui/api/settings/tax-tables").json()["rows"]
+        assert not any(r["corrected"] for r in rows if r["key"].startswith("federalDue"))
+    assert [p for p in problems if not p.startswith("422 for")] == []
+    page.close()
+
+
+def test_a_bitcoin_models_figure_is_corrected_refused_out_of_order_and_put_back(browser, household):
+    """S16.19: each model under its name and source, a field a figure; a target that breaks
+    bear, base, bull is refused at Save; a correction is marked and the shipped value removes
+    it."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/settings/bitcoin-models", "main form h3")
+    assert page.locator("main h4").all_inner_texts() == [
+        "Power law", "Log regression", "Stock-to-flow", "Saylor, 2045", "ARK, 2030"]  # fmt: skip
+    base = page.get_by_label("ARK, 2030: Base", exact=True)
+    assert base.input_value() == "1200000"
+    row = 'main tr:has(input[aria-label="ARK, 2030: Base"])'
+    try:
+        base.fill("9000000")
+        page.click(f"{form('Bitcoin Models')} button.primary")
+        wait(page, f"{row} .err", problems)
+        assert page.locator(f"{row} .err").inner_text() == (
+            "ARK, 2030: its bear must be below its base, and its base below its bull."
+        )
+        base.fill("1500000")
+        page.click(f"{form('Bitcoin Models')} button.primary")
+        wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
+        wait(page, f"{row} .pill.warn", problems)
+        assert page.locator(f"{row} .pill.warn").get_attribute("title") == "Shipped: 1200000"
+        page.get_by_label("ARK, 2030: Base", exact=True).fill("1200000")
+        page.click(f"{form('Bitcoin Models')} button.primary")
+        wait(page, f"{row} .pill.warn", problems, state="detached")
+    finally:
+        rows = h.c.get("/ui/api/settings/bitcoin-models").json()["rows"]
+        assert not any(r["corrected"] for r in rows)
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -516,6 +574,7 @@ def test_the_rotation_reminder_is_changed(browser, household):
         ("general", "**/ui/api/settings"),
         ("prices", "**/ui/api/price-sources"),
         ("tax-tables", "**/ui/api/settings/tax-tables*"),
+        ("bitcoin-models", "**/ui/api/settings/bitcoin-models"),
         ("email", "**/ui/api/settings/email"),
         ("backups", "**/ui/api/settings/backups"),
         ("keys", "**/ui/api/settings/keys"),

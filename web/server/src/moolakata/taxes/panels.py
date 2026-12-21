@@ -993,7 +993,7 @@ def _phase_out(s: Session, book: TaxBook, figures: dict) -> tuple[Decimal, Decim
         if not typed:
             return None
         key = _PHASE_OUTS[typed[0]]
-    start, end = figures[key]
+    start, end = figures[f"{key}Start"], figures[f"{key}End"]
     return Decimal(str(start)), Decimal(str(end))
 
 

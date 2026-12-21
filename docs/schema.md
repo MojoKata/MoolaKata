@@ -172,6 +172,7 @@ and each prefix is unique.
 | LotPk  | LotPick          | How much of a lot a sale took, when the lots were picked.                                             |
 | Lyout  | StatementLayout  | What statement import learned of an institution's layout: section signs, lines to skip.               |
 | Map    | ImportMapping    | A saved column mapping for one institution's CSV files.                                               |
+| MdlFg  | ModelFigure      | An admin's correction of a bitcoin model's shipped figure, kept once (S16.19).                        |
 | OTTkn  | OneTimeToken     | An emailed link's token, as its hash: an invitation, a reset, an email change.                        |
 | OptCt  | OptionContract   | An option's contract: underlying, call or put, strike, expiry, multiplier, root and deliverable.      |
 | Orgzn  | Organisation     | An organisation given to: its EIN, whether gifts to it are deductible, causes, pledges.               |
@@ -333,7 +334,7 @@ as they change.
 
    | Its own end | Tables |
    |---|---|
-   | never | `Instrument`, `Price` (requirements S4.6), `TypedPrice`, `TaxFigure`, `Setting` while set; `TaxBook` and with it `Filing`, `EstimatedPayment`, `TaxDocument`, `TaxBookDependent`, `TaxBookFiler`, `TaxBookAccount`, `TaxDependentAccounts`; `User` (users are made inactive, not deleted, S10.2) |
+   | never | `Instrument`, `Price` (requirements S4.6), `TypedPrice`, `TaxFigure`, `ModelFigure`, `Setting` while set; `TaxBook` and with it `Filing`, `EstimatedPayment`, `TaxDocument`, `TaxBookDependent`, `TaxBookFiler`, `TaxBookAccount`, `TaxDependentAccounts`; `User` (users are made inactive, not deleted, S10.2) |
    | its date | `Transaction`, `Anchor`, `Holding` (as of), `HoldingCheck` (as of), `Reconciliation` (the statement's), `Donation`, `QualifiedExpense`; `Receipt` (its own date, or when it was uploaded) |
    | an event | `Account`: deleted, or closed (`closedOn`) with nothing in it still open; `Lot`: the sale of its last share; `Import`: its latest transaction's end; `BudgetLine`: the month before a later line for its category starts; `Gift`, given or received: the later of its year's end and its purchase; `GivingPlan`: the end of its year; `Item`: its sale; `AccessToken`: expiry or revoking; `SignupRequest`: decided, or expired unconfirmed; `Link`: unlinked; `Connector`: unpaired or replaced; `Connection`: removed; `Relationship`: its `to` date; `Strategy`: its last option leg closed |
    | when deleted | `TransferMatch`, `Budget`, `Portfolio`, `Projection`, `AssumptionSet`, `UserTimeZone`, `Person`, `GiftPlan`, a `Gift` still an idea or planned, `Organisation`, `PayoffPlan`, `Group`, the share tables (`AccountShare`, …), `PriceSource`, `ImportMapping`, `StatementLayout`, `Rule`; a remote `User` with its link |
@@ -396,7 +397,7 @@ ever read for them.
    | per-user (its user column) | `AccessToken`, `AlertState`, `BudgetReviewViewer`, `CountedAccount`, `LinkColour`, `TypedPrice`, `WatchedInstrument`, `Tag`, `Rule`, `AssumptionSet`, `UserTimeZone`, `Connection` | generated: its user's alone, `writable` and `deletable`; `Connection` also `configurable` (its credentials) |
    | admin | `Setting`, `PriceSource`, `Connector`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
    | relation | the many-to-many tables (§1.2) | none: a query asks for one side's records and joins that side's view, and the other side's when it returns both |
-   | household | `Category`, `Instrument`, `OptionContract`, `Price`, `Quote`, `TaxFigure` | none: every signed-in user reads it |
+   | household | `Category`, `Instrument`, `ModelFigure`, `OptionContract`, `Price`, `Quote`, `TaxFigure` | none: every signed-in user reads it |
    | server | `Secret`, `TaskRun`, `DataVersion`, `Session`, `RecoveryCode`, `OneTimeToken` | none: only the server's own code reads it |
 
 2. **Columns.** One row per live record and user who reads it:
@@ -611,6 +612,7 @@ Each table's default, by the table's name:
 | Loan                  | `createdAt`, `id`                           |
 | Lot                   | `acquiredOn`, `createdAt`, `id`             |
 | LotPick               | `createdAt`, `id`                           |
+| ModelFigure           | `key`, `id`                                 |
 | OneTimeToken          | `createdAt`, `id`                           |
 | OptionContract        | `expiry`, `strike`, `id`                    |
 | Organisation          | `name` folded, `id`                         |

@@ -14214,6 +14214,127 @@
         "title": "MetalOut",
         "type": "object"
       },
+      "ModelFigureRecord": {
+        "additionalProperties": false,
+        "description": "An admin's correction of one bitcoin model's shipped figure (S16.19), as the section's\ndraft saves it; the shipped value again deletes it.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "ModelFigureRecord",
+        "type": "object",
+        "x-creates": {
+          "who": "admin"
+        },
+        "x-entity": "MdlFg"
+      },
+      "ModelFigureRow": {
+        "additionalProperties": false,
+        "properties": {
+          "corrected": {
+            "title": "Corrected",
+            "type": "boolean"
+          },
+          "figureId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Figureid"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "shipped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Shipped"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Value"
+          },
+          "version": {
+            "default": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "model",
+          "value",
+          "shipped",
+          "corrected"
+        ],
+        "title": "ModelFigureRow",
+        "type": "object"
+      },
+      "ModelHead": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "source"
+        ],
+        "title": "ModelHead",
+        "type": "object"
+      },
       "ModelRow": {
         "additionalProperties": false,
         "properties": {
@@ -14266,13 +14387,34 @@
         "title": "ModelRow",
         "type": "object"
       },
+      "ModelTables": {
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelHead"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ModelFigureRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models",
+          "rows"
+        ],
+        "title": "ModelTables",
+        "type": "object"
+      },
       "ModelsView": {
         "additionalProperties": false,
         "properties": {
-          "figuresYear": {
-            "title": "Figuresyear",
-            "type": "integer"
-          },
           "history": {
             "items": {
               "maxItems": 2,
@@ -14321,8 +14463,7 @@
         "required": [
           "price",
           "rows",
-          "history",
-          "figuresYear"
+          "history"
         ],
         "title": "ModelsView",
         "type": "object"
@@ -20894,6 +21035,7 @@
               "figure-invalid",
               "figure-not-of-year",
               "figure-shipped",
+              "figures-clash",
               "file-empty",
               "file-pruned",
               "file-refused",
@@ -21488,6 +21630,7 @@
                   "figure-invalid",
                   "figure-not-of-year",
                   "figure-shipped",
+                  "figures-clash",
                   "file-empty",
                   "file-pruned",
                   "file-refused",
@@ -41554,6 +41697,30 @@
         "summary": "Bitcoin Status",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/ui/api/settings/bitcoin-models": {
+      "get": {
+        "operationId": "get_bitcoin_models_ui_api_settings_bitcoin_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelTables"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Get Bitcoin Models",
+        "tags": [
+          "projections"
         ]
       }
     },

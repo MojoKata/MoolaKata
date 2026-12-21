@@ -3,8 +3,10 @@ updated with it, which an admin can correct in Settings › Tax Tables if the IR
 before an update. Projections take contribution limits and the bitcoin models' published
 figures from here; taxes, 529s and giving take the rest as they are built.
 
-Each figure has a kind, which says how it is checked and shown: money (dollars), percent,
-number, or a list of numbers (the bitcoin models' parameters and targets).
+Each figure is one value, with a kind that says how it is checked and shown: money
+(dollars), percent, number, or month. Figures that go together are checked together at Save
+(`clashes`): a Roth IRA phase-out's end above its start, the due date's day one its month has.
+The bitcoin models' figures are kept apart, once (modelfigures.py, S16.19).
 """
 
 import datetime as dt
@@ -23,7 +25,7 @@ from ..store.sortings import ordered
 class Figure:
     key: str
     label: str
-    kind: str  # money, percent, number, numbers
+    kind: str  # money, percent, number, month
     group: str
     source: str
 
@@ -40,26 +42,20 @@ FIGURES = [
     Figure("rmdAge", "RMD starting age", "number", "Retirement", "IRS"),
     # Where a Roth IRA contribution phases out, by the return's filing status: the modified
     # AGI it starts at and the one it ends at (S8.6).
-    Figure(
-        "rothPhaseOutSingle",
-        "Roth IRA phase-out (single, head of household)",
-        "numbers",
-        "Retirement",
-        "IRS",
-    ),
-    Figure(
-        "rothPhaseOutJoint",
-        "Roth IRA phase-out (joint, qualifying surviving spouse)",
-        "numbers",
-        "Retirement",
-        "IRS",
-    ),
-    Figure(
-        "rothPhaseOutSeparate",
-        "Roth IRA phase-out (married filing separately)",
-        "numbers",
-        "Retirement",
-        "IRS",
+    *(
+        Figure(
+            f"rothPhaseOut{status}{end}",
+            f"Roth IRA phase-out {word} ({who})",
+            "money",
+            "Retirement",
+            "IRS",
+        )
+        for status, who in (
+            ("Single", "single, head of household"),
+            ("Joint", "joint, qualifying surviving spouse"),
+            ("Separate", "married filing separately"),
+        )
+        for end, word in (("Start", "starts"), ("End", "ends"))
     ),
     Figure("giftExclusion", "Annual gift exclusion", "money", "Gifts and giving", "IRS"),
     Figure("rothFrom529", "529 to Roth IRA, lifetime", "money", "Gifts and giving", "IRS"),
@@ -67,8 +63,9 @@ FIGURES = [
     Figure("collectablesRate", "Collectables rate (max)", "percent", "Taxes", "IRS"),
     # A dependent child's unearned income above which Form 8615 applies (S8.14.5.3).
     Figure("form8615Threshold", "Form 8615 unearned income", "money", "Taxes", "IRS"),
-    # The federal return's due date in the following year: month and day (S8.15.3).
-    Figure("federalDue", "Federal return due (month, day)", "numbers", "Taxes", "IRS"),
+    # The federal return's due date in the following year: its month and its day (S8.15.3).
+    Figure("federalDueMonth", "Federal return due, month", "month", "Taxes", "IRS"),
+    Figure("federalDueDay", "Federal return due, day", "number", "Taxes", "IRS"),
     # A year of college, tuition, fees, room and board, for the education goal (S6.2.2).
     Figure(
         "collegePublic",
@@ -89,51 +86,8 @@ FIGURES = [
     Figure("slvOzPerShare", "Silver per SLV share (troy oz)", "number", "Metal spot", "iShares"),
     Figure("ppltOzPerShare", "Platinum per PPLT share (troy oz)", "number", "Metal spot", "abrdn"),
     Figure("pallOzPerShare", "Palladium per PALL share (troy oz)", "number", "Metal spot", "abrdn"),
-    Figure(
-        "btcPowerLaw",
-        "Bitcoin power law (A, n)",
-        "numbers",
-        "Bitcoin models",
-        "Santostasi's fit: price = A × days since the genesis block ^ n",
-    ),
-    Figure(
-        "btcLogRegression",
-        "Bitcoin log regression (a, b)",
-        "numbers",
-        "Bitcoin models",
-        "the rainbow chart's curve: log10(price) = a × ln(days) − b",
-    ),
-    Figure(
-        "btcStockToFlow",
-        "Bitcoin stock-to-flow (a, b)",
-        "numbers",
-        "Bitcoin models",
-        "PlanB (2019): market value = e^a × SF^b",
-    ),
-    Figure(
-        "btcSaylor2045",
-        "Saylor 2045 (bear, base, bull)",
-        "numbers",
-        "Bitcoin models",
-        "Michael Saylor, Bitcoin24 (2024)",
-    ),
-    Figure(
-        "btcArk2030",
-        "ARK 2030 (bear, base, bull)",
-        "numbers",
-        "Bitcoin models",
-        "ARK Invest, Big Ideas (2025)",
-    ),
 ]
 BY_KEY = {f.key: f for f in FIGURES}
-
-_BTC = {
-    "btcPowerLaw": [1e-17, 5.8],
-    "btcLogRegression": [2.66167155, 17.91837619],
-    "btcStockToFlow": [14.6, 3.3],
-    "btcSaylor2045": [3_000_000, 13_000_000, 49_000_000],
-    "btcArk2030": [500_000, 1_200_000, 2_400_000],
-}
 
 # The figures of a tax year, for every year a tax book may cover (ten back, S8.14): the IRS's
 # limits and thresholds as they were. 2019's and 2020's returns were due on the postponed
@@ -176,9 +130,12 @@ def _roth(year: int) -> dict:
     # pragma: no mutate start
     single, joint = _ROTH[year]
     return {
-        "rothPhaseOutSingle": single,
-        "rothPhaseOutJoint": joint,
-        "rothPhaseOutSeparate": [0, 10000],
+        "rothPhaseOutSingleStart": single[0],
+        "rothPhaseOutSingleEnd": single[1],
+        "rothPhaseOutJointStart": joint[0],
+        "rothPhaseOutJointEnd": joint[1],
+        "rothPhaseOutSeparateStart": 0,
+        "rothPhaseOutSeparateEnd": 10000,
     }
     # pragma: no mutate end
 
@@ -196,14 +153,15 @@ _KEYS = (
     "rothFrom529",
     "qcdLimit",
     "form8615Threshold",
-    "federalDue",
 )
 
 SHIPPED: dict[int, dict] = {
     # The HSA catch-up at 55 is the statute's $1,000, not indexed (IRC §223(b)(3)).
     **{
         row[0]: {
-            **dict(zip(_KEYS, row[1:], strict=True)),
+            **dict(zip(_KEYS, row[1:-1], strict=True)),
+            "federalDueMonth": row[-1][0],
+            "federalDueDay": row[-1][1],
             "collectablesRate": 28,
             "hsaCatchUp": 1000,
             **_roth(row[0]),
@@ -226,13 +184,13 @@ SHIPPED: dict[int, dict] = {
         "qcdLimit": 108000,
         "collectablesRate": 28,
         "form8615Threshold": 2700,
-        "federalDue": [4, 15],
+        "federalDueMonth": 4,
+        "federalDueDay": 15,
         "collegePublic": 26000,
         "collegePrivate": 58000,
         "slvOzPerShare": 0.8634,
         "ppltOzPerShare": 0.0915,
         "pallOzPerShare": 0.0915,
-        **_BTC,
     },
     2026: {
         **_roth(2026),
@@ -250,13 +208,13 @@ SHIPPED: dict[int, dict] = {
         "qcdLimit": 111000,
         "collectablesRate": 28,
         "form8615Threshold": 2700,
-        "federalDue": [4, 15],
+        "federalDueMonth": 4,
+        "federalDueDay": 15,
         "collegePublic": 27100,
         "collegePrivate": 60300,
         "slvOzPerShare": 0.8591,
         "ppltOzPerShare": 0.0909,
         "pallOzPerShare": 0.0909,
-        **_BTC,
     },
 }
 
@@ -272,8 +230,8 @@ def _year(year: int) -> int:
 
 
 def of_year(year: int) -> list[Figure]:
-    """The figures a year ships: a past tax year has its tax figures only; the college costs,
-    the metal per share and the bitcoin models start with the years that use them."""
+    """The figures a year ships: a past tax year has its tax figures only; the college costs
+    and the metal per share start with the years that use them."""
     return [f for f in FIGURES if f.key in SHIPPED[_year(year)]]
 
 
@@ -317,50 +275,32 @@ def _finite(v) -> bool:
     return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
 
 
-def _month_day(value) -> list[int]:
-    """The federal due date (S8.15.3): two whole numbers that are a month and a day of any
-    year, as the books build a date of them."""
-    try:
-        if not isinstance(value, list) or len(value) != 2 or not all(_finite(v) for v in value):
-            raise ValueError
-        month, day = value
-        if month != int(month) or day != int(day):
-            raise ValueError
-        dt.date(2001, int(month), int(day))
-    except ValueError:
-        raise Invalid("a month and a day") from None
-    return [int(month), int(day)]
-
-
-def _phase_out(value) -> list:
-    """A Roth IRA phase-out (S8.6): two amounts, zero or more, where it starts and where it
-    ends, the end above the start."""
-    if (
-        not isinstance(value, list)
-        or len(value) != 2
-        or not all(_finite(v) and v >= 0 for v in value)
-        or value[0] >= value[1]
-    ):
-        raise Invalid("two amounts, where it starts and where it ends, the end above the start")
-    return value
-
-
 def check(key: str, value) -> object:
+    """One figure's own refusal; those that go together are `clashes`'."""
     f = BY_KEY.get(key)
     if f is None:
         raise Invalid("there is no such figure")
-    if f.kind == "numbers":
-        if key == "federalDue":
-            return _month_day(value)
-        if key.startswith("rothPhaseOut"):
-            return _phase_out(value)
-        if not isinstance(value, list) or not value or not all(_finite(v) for v in value):
-            raise Invalid("numbers separated by commas")
-        if len(value) != len(_BTC.get(key, value)):
-            raise Invalid(f"{len(_BTC[key])} numbers")
-        return value
     if not _finite(value) or value < 0:
         raise Invalid("a number, zero or more")
     if f.kind == "percent" and value > 100:
         raise Invalid("a percentage up to 100")
-    return value
+    if f.kind == "month" and (value != int(value) or not 1 <= value <= 12):
+        raise Invalid("a month")
+    if key == "federalDueDay" and (value != int(value) or not 1 <= value <= 31):
+        raise Invalid("a day of the month, 1 to 31")
+    return int(value) if f.kind == "month" or key == "federalDueDay" else value
+
+
+def clashes(values: dict) -> dict[str, str]:
+    """Figures of a year that don't fit together, by the key to refuse and why: a phase-out's
+    end at or below its start (S8.6), the due date's day one its month hasn't (S8.15.3)."""
+    out = {}
+    for status in ("Single", "Joint", "Separate"):
+        start, end = values[f"rothPhaseOut{status}Start"], values[f"rothPhaseOut{status}End"]
+        if end <= start:
+            out[f"rothPhaseOut{status}End"] = "Must be above where the phase-out starts."
+    try:
+        dt.date(2001, int(values["federalDueMonth"]), int(values["federalDueDay"]))
+    except ValueError:
+        out["federalDueDay"] = "Must be a day its month has."
+    return out

@@ -256,7 +256,8 @@ def test_the_magi_typed_on_the_summary_reads_a_roth_contribution(browser, househ
     book = made(make(h.c, "TaxBk", year=year, filers=[me]))
     try:
         made(make(h.c, "Filng", bookId=book["id"], form="Form 1040", filingStatus="Single"))
-        start, end = taxtables.SHIPPED[year]["rothPhaseOutSingle"]
+        f = taxtables.SHIPPED[year]
+        start, end = f["rothPhaseOutSingleStart"], f["rothPhaseOutSingleEnd"]
         magi = (start + end) // 2
         page, problems = signed_in(browser, h, "/ui/taxes/summary", "#f-tax-book")
         choose(page, "#f-tax-book", book["id"])

@@ -346,6 +346,10 @@ export const FIELDS = {
     date: {"type": "date", "nullable": true},
     amount: {"type": "money", "nullable": true},
   },
+  ModelFigureRecord: {
+    key: {"type": "text"},
+    value: {"type": "json"},
+  },
   MoveRecord: {
     month: {"type": "date"},
     fromCategoryId: {"type": "text", "nullable": true},
@@ -667,6 +671,7 @@ export const CREATES = {
   LkCol: {"who": "own"},
   Loan: {"via": "accountId", "needs": "writable"},
   LotPk: {"via": "lotId", "needs": "writable"},
+  MdlFg: {"who": "admin"},
   Orgzn: {"who": "code"},
   Persn: {"who": "code"},
   PfShr: {"via": "targetId", "needs": "shareable"},

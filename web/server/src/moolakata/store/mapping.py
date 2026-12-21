@@ -201,6 +201,7 @@ def map_all() -> None:
     _versioned(pj.AssumptionSet, projections.AssumptionSet)
     _versioned(pj.Projection, projections.Projection)
     _versioned(pj.TaxFigure, projections.TaxFigure)
+    _versioned(pj.ModelFigure, projections.ModelFigure)
     _map(pj.ShownProjection, projections.ShownProjections)
     _versioned(sh.CountedAccount, sharing.CountedAccount)
     _counted(Setting, core.Setting)  # the bitcoin sync's certificate offer (S1.6.2)
