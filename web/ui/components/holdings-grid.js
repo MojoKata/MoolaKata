@@ -7,7 +7,7 @@ import { useMemo } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { Amt, Pct } from '../kit/amount.js';
 import { openDialog } from '../kit/dialog.js';
-import { dayTip, HoldingDialog, priceSaid } from './holding-dialog.js';
+import { dayOf, dayTip, HoldingDialog, priceSaid } from './holding-dialog.js';
 import { date, price, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { StatePill } from '../kit/state.js';
@@ -212,7 +212,9 @@ export function HoldingsGrid(p) {
       width: 90,
       num: true,
       cell: (/** @type {any} */ x) =>
-        x.row !== 'holding' ? '' : html`<span data-tip=${dayTip(x)}><${Pct} v=${x.day} /></span>`,
+        x.row !== 'holding'
+          ? ''
+          : html`<span data-tip=${dayTip(x)}><${Pct} v=${dayOf(x)} /></span>`,
     },
     {
       id: 'value',

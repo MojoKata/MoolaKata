@@ -96,8 +96,8 @@ export function ReceiptPicker({ close, count }) {
   return html`
     <${Dialog} title="Attach a Receipt" wide=${true} close=${close}
       footer=${html`
-        <span class="small dim" role="status">${n ? `${n} ticked` : ''}</span>
-        <span class="spacer"></span>
+        <span class="small dim" role="status">${n ? `${n} ticked` : ''}</span><span
+          class="spacer"></span>
         <button type="button" class="btn" data-cancel onClick=${() => close()}>Cancel</button>
         <button type="button" class="btn primary" disabled=${!n} onClick=${pick}>Attach</button>
       `}>

@@ -47,6 +47,12 @@ export function dayTip(x) {
   return `Change on ${wd}, ${date(x.priceAsOf, { year: false })}`;
 }
 
+/**
+ * Day to two places, as the mockup shows it ("+0.62%", "+10.00%"): the server sends a whole
+ * figure without its places. @param {any} x
+ */
+export const dayOf = (x) => (x.day == null ? null : dec(x.day).round(2));
+
 /** Two years back from today, as the price list takes a day. */
 function twoYearsAgo() {
   const d = new Date();
@@ -149,7 +155,9 @@ export function HoldingDialog({ close, h, scope, portfolio }) {
           <span class="amt">${h.price != null ? price(h.price) : '—'}</span>
           <div class="small dim">${priceSaid(h)}</div>
         </${Figure}>
-        <${Figure} label="Day"><span data-tip=${dayTip(h)}><${Pct} v=${h.day} /></span></${Figure}>
+        <${Figure} label="Day"><span data-tip=${dayTip(h)}><${Pct} v=${dayOf(
+          h,
+        )} /></span></${Figure}>
         <${Figure} label="Value">${h.value != null
           ? html`<${Amt} v=${h.value} />`
           : html`<span class="dim">—</span>`}</${Figure}>

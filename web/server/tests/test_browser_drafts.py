@@ -1197,7 +1197,7 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
     made(h.c.post("/ui/api/receipts", files={
         "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
     }))  # fmt: skip
-    page.get_by_role("button", name="Attach a Receipt…").click()
+    page.locator(".dialog #x-receipts").get_by_role("button", name="Attach a Receipt…").click()
     pick_receipts(page, ["bakery.pdf"])
     wait(page, '.dialog .pill:has-text("bakery.pdf")', problems)
     receipts = lambda: h.c.get(f"/ui/api/transactions/{t['id']}/receipts").json()["items"]  # noqa: E731

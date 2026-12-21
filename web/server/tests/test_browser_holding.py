@@ -5,9 +5,12 @@ each naming its account."""
 
 import datetime as dt
 
+import pytest
 from browser import GRID_ROWS, made, signed_in, wait
 from edits import make
 from playwright.sync_api import expect
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("holding")]
 
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
